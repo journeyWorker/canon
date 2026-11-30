@@ -4,6 +4,10 @@ The full release notes before 0.32 are readable with `git show e304d13b:README.m
 
 ## Unreleased
 
+## 0.46.0 — 2026-12-01
+
+canon 0.46 is not breaking for callers: a repository with no `delegation:` entry in `.canon/policy.yaml` behaves exactly as in 0.45, and a caller has nothing to change. What is new is for the owner and the agents who work for them: the owner can delegate the approval of briefs to an agent role, and an independent plan review of the brief stands in for the human's answer.
+
 ### Added
 
 - **Approval delegation** (`canon-0-46-approval-delegation`; additive: a repository with no `delegation:` entry behaves exactly as before, and nothing has to change). The owner can delegate the approval of briefs to an agent role while they sleep or are busy, and an independent plan review of the brief stands in for the human's answer:
