@@ -124,8 +124,11 @@ Source: 오너 지시(2026-12-01, 대화: "그니까 위임 기능이 있는거 
 
 ### F2 계획 리뷰는 canon 기록이다
 
-- 명령은 `canon review brief <CHANGE_ID> --actor <id> --round <N> --verdict approve|revise`다. 나머지 옵션은 `review change`의 공통 옵션에서 가져온다: `--session`, `--reviewer-provider`, `--reviewer-model`, `--reviewer-harness`, `--repo`, `--json`, `--input`(`cli/review.rs:39-85`). 증거 파일(`--artifact`), 출처(`--upstream-ref`, `--original-spec-ref`), `--rev`, `--review-outcome`은 받지 않는다. 역할 칸은 `review change`처럼 reviewer다(`schema.rs:165`).
-- 기록하는 순간의 brief digest를 묶는다. `canon brief show <id> --body --json`이 `digest`로 보이는 값과 같다(`brief_approve.rs:89-91`). brief가 없으면 `BRIEF_NOT_FOUND`, 닫힌 change면 `CHANGE_CONFLICT`(reason `CLOSED`)다. 둘 다 `brief approve`가 이미 내는 거절이다.
+- 명령은 `canon review brief <CHANGE_ID> --actor <id> --round <N> --verdict approve|revise --digest <change>=sha256:<hex>`다. 나머지 옵션은 `review change`의 공통 옵션에서 가져온다: `--session`, `--reviewer-provider`, `--reviewer-model`, `--reviewer-harness`, `--repo`, `--json`, `--input`(`cli/review.rs:39-85`). 증거 파일(`--artifact`), 출처(`--upstream-ref`, `--original-spec-ref`), `--rev`, `--review-outcome`은 받지 않는다. 역할 칸은 `review change`처럼 reviewer다(`schema.rs:165`).
+- ==**`--digest`는 필수이고 리뷰어가 읽은 brief의 digest다.**== `canon brief show <id> --body --json`이 `digest`로 보이는 값이다(`brief_approve.rs:89-91`). 리뷰가 묶는 값은 이 digest이므로 리뷰어가 읽지 않은 판은 묶이지 않는다.
+  - 지금 brief의 digest와 다르면 relayed `brief approve`의 digest 불일치와 같은 거절(`RELAY_DIGEST_STALE`, 종료 2)이고 아무것도 쓰지 않는다. 이 코드의 뜻은 계획 리뷰까지 넓힌다.
+  - 빠졌거나 `<change>=sha256:<hex>` 모양이 아니면 `USAGE`다(`brief_approve.rs:460-494`의 규칙과 같다).
+  - brief가 없으면 `BRIEF_NOT_FOUND`, 닫힌 change면 `CHANGE_CONFLICT`(reason `CLOSED`)다. 둘 다 `brief approve`가 이미 내는 거절이다.
 - ==**기록 종류는 기존 `Review`를 확장한다. 새 종류를 만들지 않는다.**== 근거는 셋이다.
   - change 수준 리뷰가 이미 있다. `change_id`를 가진 `Review`(`records.rs:811`, `for_change` 921-948)이고 finding은 `review_id`로 리뷰에 이어진다(`records.rs:852,1924-1929`, `cli/finding.rs:53`). `finding add --review`는 ledger와 archive의 리뷰를 찾는다.
   - 새 종류는 `RecordKind`의 닫힌 집합을 늘린다. `canon-model`의 `state-model` 지침은 기존 종류의 확장을 먼저 고르게 한다.
@@ -138,7 +141,7 @@ Source: 오너 지시(2026-12-01, 대화: "그니까 위임 기능이 있는거 
   - 필드는 `skip_serializing_if`로 비어 있으면 쓰지 않아 옛 기록이 같은 바이트로 다시 직렬화된다(`records.rs:783-785`의 0.15 방식). `Review`의 `at`은 기록 시각이라 `schema`를 올리지 않는다[INFERENCE: `state-model` 지침의 byte-stable 규칙은 plan에서 파생되는 `Task`, `Change`의 것으로 읽었다].
   - `canon-model`의 `schemas/*.schema.json`과 `fixtures/well-formed/review.json`은 `cargo xtask write`로 다시 만들고 값이 든 예를 하나 더한다.
   - 읽는 곳이 `plan`을 구분한다. `change_review_gap`은 `plan`이 있는 리뷰를 건너뛰고, 접기·보관·반복 판정의 키는 `plan` 여부를 더한다. 조사 시점에 `change_id`를 읽는 곳은 `review_gate.rs:767`, `derived.rs:167`, `archive.rs:144`, `review.rs:370`, `migrate_briefs.rs:544,611`, `change_state.rs:718`이다. 구현자가 다시 찾아 곳마다 계획 리뷰가 답을 바꾸지 못한다는 시험을 둔다.
-- `provenance_ref`는 필수 필드이고 리뷰어가 대는 값을 지어내지 않는다는 규칙이 있다(`review.rs:12-21`). 계획 리뷰는 리뷰 대상인 brief의 저장소 상대 경로(`.canon/changes/<id>/brief.md`)를 `original_spec_ref`로 적는다(질문 3). `pin`은 `review change`처럼 HEAD의 커밋이다. 커밋이 없는 저장소는 `COMMIT_REQUIRED`다[INFERENCE: `review change`가 같은 거절을 내는 것으로 읽었다].
+- `provenance_ref`는 필수 필드이고 리뷰어가 대는 값을 지어내지 않는다는 규칙이 있다(`review.rs:12-21`). 계획 리뷰는 옵션을 받지 않고 리뷰 대상인 brief의 저장소 상대 경로(`.canon/changes/<id>/brief.md`)를 `original_spec_ref`로 적는다. 이 값은 리뷰 대상의 경로이므로 규칙을 지킨다. `pin`은 `review change`처럼 HEAD의 커밋이다. 커밋이 없는 저장소는 `COMMIT_REQUIRED`다[INFERENCE: `review change`가 같은 거절을 내는 것으로 읽었다].
 - finding은 기존 명령 그대로다: `canon finding add --change <id> --review <review-id> --round <N> --seq <k> --severity blocker|should-fix|note`. `review-id`는 `review brief`의 출력이 준다. 새 blocker와 should-fix는 `--introduced-rev`나 `--introduced-unknown`이 필요하다(`cli/finding.rs:50-52`). 심각도는 리뷰어의 우선순위에서 온다.
 
   | 리뷰의 우선순위 | `--severity` |
@@ -156,8 +159,8 @@ Source: 오너 지시(2026-12-01, 대화: "그니까 위임 기능이 있는거 
   2. planner가 brief를 고쳐 `brief check`를 통과시키고, 고친 finding은 `canon finding close <change> --round 1 --seq <k> --disposition fixed`로, 받아들이지 않을 finding은 `--disposition rejected --reason "<이유>"`로 닫는다.
   3. 새 독립 세션의 리뷰어가 `review brief --round 2`를 기록한다. brief가 바뀌어 digest가 새 값이므로 1회차 리뷰는 더 세지 않는다.
   4. `blocker`가 없는 `approve`가 나올 때까지 3과 2를 반복한다.
-- 팀의 리뷰 규칙은 한 단계에 3회차까지다. 가이드는 3회차에도 `revise`이면 멈추고 사람에게 보고하라고 적는다. canon은 회차를 세지 않는다(질문 5).
-- 리뷰어는 독립이어야 한다. 별도 프로세스와 세션이고 `--session`을 적는다. canon이 확인하는 것은 리뷰어의 actor id가 승인하는 actor와 다르다는 것뿐이다(질문 6).
+- canon은 회차 상한을 두지 않고 회차를 세지 않는다. 팀의 리뷰 규칙은 한 단계에 3회차까지이므로 가이드는 3회차에도 P0·P1이 남으면 멈추고 오너에게 보고하라고 적는다.
+- 리뷰어는 독립이어야 한다. 별도 프로세스와 세션이고 `--session`을 적는다. canon이 확인하는 것은 리뷰어의 actor id가 승인하는 actor와 다르다는 것뿐이다. `--actor`는 스스로 선언하는 값이고 승인 호출은 세션을 받지 않으므로 세션은 비교하지 않는다. relay도 사람이 답했는지 확인하지 못하는 같은 한계에 있다(`relay.rs:7-11`).
 - `fixed`로 닫은 blocker는 게이트가 구현의 증거로 재검증을 요구한다(`review_gate.rs:56-70,593-600`). 계획 단계의 finding은 구현 증거보다 먼저 닫히므로 이 변경은 그 규칙을 바꾸지 않는다.
   - [INFERENCE] 규칙이 gate 범위의 주제에만 걸린다는 `review_gate.rs:50-54`의 문장으로 읽었다. 구현자가 확인한다.
 
@@ -176,7 +179,7 @@ Source: 오너 지시(2026-12-01, 대화: "그니까 위임 기능이 있는거 
   | `NO_REVIEW` | 현재 digest에 묶인 계획 리뷰가 없다. brief를 고쳤으면 옛 리뷰는 세지 않는다 | `review` |
   | `REVIEW_REVISE` | 현재 digest의 가장 최근 계획 리뷰(회차, 같으면 기록 시각 순)가 `revise`다 | `review` |
   | `SAME_ACTOR` | 그 리뷰의 리뷰어(`reviewer`와 envelope의 actor)가 승인하는 `--actor`와 같다 | `--actor` |
-  | `OPEN_BLOCKER` | 그 리뷰의 finding 가운데 가장 최근 판이 `blocker`이고 `fixed`도 `rejected`도 아닌 것이 있다. `deferred`는 열린 것으로 센다(질문 4) | `finding` |
+  | `OPEN_BLOCKER` | 그 리뷰의 finding 가운데 가장 최근 판이 `blocker`이고 `fixed`도 `rejected`도 아닌 것이 있다. `deferred`는 문제가 남았으므로 열린 것으로 센다. 이전 회차 리뷰의 finding은 이 조건이 보지 않는다. 범위 안의 주제에서는 게이트의 `open-blocker`가 계속 본다 | `finding` |
 
   `OPEN_BLOCKER`는 열린 finding마다 `error.details[]` 한 항목을 내고 그 `field`는 `<change>#<round>.<seq>`다(게이트가 쓰는 표기와 같다, `review_gate.rs:550`).
 - 이미 있는 거절이 앞선다. brief 검사의 blocker(`BRIEF_INVALID`), `BRIEF_NOT_FOUND`, `CHANGE_CONFLICT`는 위임 조건보다 먼저 거절한다(`brief_approve.rs:213-217`). id가 여럿이면 id마다 따로 평가하고 하나라도 어긋나면 모두 쓰지 않는다. 첫 거절의 코드와 `details`는 지금의 `refused_many`가 낸다(`brief_approve.rs:333-347`).
@@ -222,6 +225,7 @@ Source: 오너 지시(2026-12-01, 대화: "그니까 위임 기능이 있는거 
 
 - F1 정책에 유효한 항목과 승인이 있으면 `brief approve --delegated`가 조건 확인까지 간다. `policy.yaml`을 고치면 `POLICY_UNAPPROVED`로 거절하고 승인 파일의 바이트가 그대로다. 다음 어긋남은 각각 경고 `DELEGATION_INVALID`(필드는 항목 순번)이고 그 항목은 `NO_GRANT`다: 키 빠짐, 모르는 키, `acts: [policy-approve]`, `to: boss`, 빈 `approver`, `requires` 없음, 같은 `to`와 행위의 항목 둘. `delegation`이 바뀐 정책에서 사람의 `brief approve`와 relay `brief approve`는 `policyHeld`에 `delegation`을 담고 `.canon/policy.approval.json`이 그대로다. `canon policy approve` 뒤에는 항목이 선다. `canon init`의 정책은 `delegation` 키 없이 파싱되고 `canon init --check`가 경고 없이 통과한다.
 - F2 `review brief`는 `data`에 `reviewId`, `round`, `verdict`, `digest`를 내고 그 `digest`가 같은 순간의 `brief show --body --json`의 `digest`와 같다. 기록은 `kind: review`이고 `plan`이 있으며 `canon query --kind review --change <id> --json`에 나온다. 같은 인수의 반복은 `unchanged`다. 없는 change는 `BRIEF_NOT_FOUND`, 닫힌 change는 `CHANGE_CONFLICT`/`CLOSED`다. ==**계획 리뷰는 chore의 서명을 대신하지 못한다.**== chore에 계획 리뷰만 있으면 `change_review_gap`이 여전히 공백을 낸다. 같은 리뷰어의 계획 리뷰가 나중에 쓰여도 chore 서명은 `.canon/archive`로 밀려나지 않고, 그 반대도 같다. `plan`이 없는 옛 `Review` 기록은 같은 바이트로 읽고 쓴다. `finding add --review <계획 리뷰 id>`가 통과한다.
+- F2, `--digest`: 지금 brief와 다른 digest를 준 `review brief`는 `RELAY_DIGEST_STALE`, 종료 2이고 ledger의 디렉터리 해시가 그대로다. `--digest`가 없거나 모양이 틀리면 `USAGE`다. 맞는 digest를 주면 기록의 `plan.digest`가 그 값이다.
 - F3 `revise` 리뷰 뒤 brief를 고치면(digest가 바뀌면) 1회차 리뷰는 `NO_REVIEW`로 읽힌다. 2회차 `approve`가 있고 1회차 finding이 `fixed`로 닫히면 조건이 맞는다. 같은 회차를 두 리뷰어가 다른 digest에 기록해도 현재 digest의 것만 센다.
 - F4 성공: 조건이 모두 맞는 brief 둘에 `--delegated`를 한 호출로 주면 종료 0이고 두 `Approved:` 줄에 위임 표지가 digest 앞에 있고 `brief show`의 `state`가 `approved`다. `data.delegation`의 `reviewId`가 그 리뷰의 id다. 같은 인수의 반복은 `unchanged`이고 파일이 그대로다. 정책 승인 파일은 호출 전후로 같다. 표지가 없는 `Approved:` 줄과 relay 표지의 줄은 지금처럼 읽힌다. `--approver`, `--note`, `--relayed-via`, `--digest` 중 하나와 `--delegated`를 같이 주면 `USAGE`, 역할 없이 주면 `USAGE`이고 아무것도 쓰이지 않는다. 승인 뒤 brief를 한 글자 고치면 `BRIEF_APPROVAL_STALE`이다.
 - F5 `DELEGATION_UNMET`가 여섯 `reason`마다 한 저장소로 종료 2이고 `error.reason`이 그 값이다: `NO_GRANT`(`--as planner`인데 항목이 orchestrator), `POLICY_UNAPPROVED`, `NO_REVIEW`(리뷰 없음, 그리고 brief를 고친 뒤), `REVIEW_REVISE`, `SAME_ACTOR`(`--actor`가 리뷰의 `--actor`와 같음), `OPEN_BLOCKER`(`approve` 리뷰에 열린 blocker 둘이면 `error.details[]`가 둘이고 `field`가 `<change>#<round>.<seq>`). 거절마다 brief 파일, 정책 승인 파일, ledger의 디렉터리 해시가 그대로다. 둘 중 하나만 어긋난 id 둘의 호출은 둘 다 쓰지 않는다. brief 검사 blocker가 있는 brief는 위임 조건 전에 `BRIEF_INVALID`다. `canon schema --errors --json`에 `DELEGATION_UNMET`가 있고 그 `reasons`가 여섯 값이다.
@@ -235,14 +239,13 @@ Source: 오너 지시(2026-12-01, 대화: "그니까 위임 기능이 있는거 
 
 - 결정(오너): 2026-12-01 대화에서 정했다. 위임은 오너가 자거나 바쁠 때를 위한 것이다. 독립 계획 리뷰에서 P0·P1이 나오면 에이전트가 고치고 다시 리뷰받아 P0·P1이 없어진 뒤 위임으로 통과한다. 그 사이에 오너의 단계는 없다.
 - 설계 결정(리드, 2026-12-01): 위임은 `.canon/policy.yaml`의 `delegation:`이고 정책이 승인된 동안만 선다. 계획 리뷰는 canon 기록이고 `canon review brief`로 남긴다. 위임 승인은 `canon brief approve --delegated`이다. 조건 어긋남은 코드 하나와 `reason`이다. relay는 그대로이고, 시작 정책에는 주석 예시만 넣고, 호환 경로와 별칭을 두지 않는다.
-- 질문 1(리드, 열림): 이 변경은 `subject-lifecycle`에 채택했다. relay 승인의 시나리오(`@flow:canon-0-32-relay-approval`)가 이 주제에 있다. `review-attestation`(새 `review brief`와 `Review.plan`)과 `gate-trust-spine`(승인 표지의 자리와 chore 서명의 구분, 0.37 `approval-tree` 시나리오가 승인 종류를 열거한다)에도 채택했다. 출시된 주제를 다시 출시할 때 변경 수준 리뷰 하나와 증거가 필요하다(0.46 `storage-local-mode` 질문 1의 오너 결정)는 비용이 주제마다 든다. 추천은 이 셋만이다. `finding-lifecycle`(finding 명령이 바뀌지 않는다), `atip-schema`(인수 규칙 시나리오는 이 변경의 시나리오로 더한다), `skills-install`(가이드 문장)은 채택하지 않았다. 다르게 하려면 `canon subject adopt`로 더하거나 `unadopt`로 뺀다.
-- 질문 2(리드, 열림): 리뷰의 digest는 기록하는 순간의 판이다. 리뷰어가 읽고 기록하는 사이에 brief가 바뀌면 읽지 않은 판이 묶인다. 추천은 지금의 설계(옵션 없음)이다. `review change`도 기록하는 순간의 판을 묶고, 가이드가 읽은 직후 바로 기록하게 한다. 막으려면 relay처럼 필수 `--digest <sha256:...>`를 더하고 다르면 `RELAY_DIGEST_STALE` 같은 코드로 거절한다. 그러면 옵션 하나가 모든 리뷰어 호출에 더해진다.
-- 질문 3(리드, 열림): `Review`는 `provenance_ref`가 필수이고 "지어내지 않는다"는 규칙이 있다. 계획 리뷰는 옵션을 받지 않고 brief의 상대 경로를 쓴다. 이 값은 리뷰 대상의 경로이고 리뷰어가 대는 값을 지어낸 것이 아니므로 규칙을 지킨다고 본다. 옵션을 받게 하면 모든 호출이 `--original-spec-ref`를 더 쓴다.
-- 질문 4(오너, 열림): 판단이 갈리는 두 가지를 정했다. `deferred`인 blocker는 열린 것으로 센다. 문제가 남아 있기 때문이다. 이전 회차의 열린 blocker는 이 조건이 보지 않는다. 범위 안의 주제에서는 게이트의 `open-blocker`가 그것을 계속 본다. 이전 회차까지 이 조건이 보게 하려면 현재 digest가 아닌 계획 리뷰의 blocker도 센다. 추천은 지금의 정함이다.
-- 질문 5(오너, 열림): 오너의 말에는 회차 상한이 없다. 팀의 리뷰 규칙은 한 단계 3회차까지이고 넘으면 사람에게 올린다. 가이드는 3회차에도 `revise`이면 멈추고 보고하라고 쓴다. 상한 없이 에이전트가 계속 돌게 하려면 가이드의 그 문장을 뺀다. canon은 어느 쪽이든 회차를 세지 않는다. 추천은 상한을 두는 것이다. 오너가 자는 동안 무한히 도는 일을 막는다.
-- 질문 6(가정): canon은 리뷰어가 정말 독립인지 확인하지 못한다. `SAME_ACTOR`는 actor id 글자가 같은지만 보고, `--actor`는 스스로 선언하는 값이다. 승인 호출은 세션을 받지 않아 세션도 비교하지 않는다. relay도 사람이 답했는지 확인하지 못한다는 같은 한계에 있다(`relay.rs:7-11`). 독립은 가이드(별도 프로세스, 자기 세션 id)와 리뷰의 `--session` 기록에 의지한다.
-- 질문 7(리드, 열림): 리드의 설계가 말하지 않은 구멍을 하나 메웠다. 정책을 고치면 승인이 풀린다는 것만으로는 부족하다. `brief approve`가 같은 호출에서 정책도 승인하므로(`brief_approve.rs:297-299`), 에이전트가 정책에 항목을 적고 사람이 brief 하나를 승인하면 위임이 함께 승인된다. 0.38이 `code_scopes`에 건 막음을 `delegation`에도 걸었다(F1). 그래서 위임 항목을 바꾼 뒤에는 사람의 "brief와 정책을 한 번에 승인"이 정책을 승인하지 않고, 사람이 `canon policy approve`를 따로 돌린다. 한 번에 승인되는 길은 추천하지 않는다. 사람이 항목을 읽었는지 canon이 확인할 수 없기 때문이다.
-- 질문 8(가정): `brief approve`의 역할 칸을 `[planner, orchestrator]`로 했다. 이 둘의 가이드가 이미 이 명령을 부르라고 적는다. `policy approve`, `divergence accept`, `change defer|drop|reopen`의 칸은 이 변경이 바꾸지 않는다. 같은 relay를 쓰는데 칸이 비어 있어 같은 문제가 남는다. 따로 다룬다.
+- 결정(리드, 2026-12-01): 이 변경은 `subject-lifecycle`, `review-attestation`, `gate-trust-spine` 셋에 채택한다. 셋 모두 실제로 바뀐다. `subject-lifecycle`은 relay 승인의 시나리오(`@flow:canon-0-32-relay-approval`)가 있고, `review-attestation`은 새 `review brief`와 `Review.plan`을, `gate-trust-spine`은 승인 표지의 자리와 chore 서명의 구분을 맡는다. `finding-lifecycle`, `atip-schema`, `skills-install`에는 채택하지 않는다.
+- 결정(리드, 2026-12-01): `canon review brief`는 `--digest <change>=sha256:<hex>`를 필수로 받고, 다르면 relayed `brief approve`와 같은 digest 불일치로 거절한다(F2).
+- 결정(리드, 2026-12-01): 계획 리뷰의 `provenance_ref`는 brief의 상대 경로다(F2). `deferred`인 blocker는 열린 것으로 세고 가장 최근 리뷰의 finding만 이 조건이 본다(F4).
+- 결정(리드, 2026-12-01): canon은 회차 상한을 두지 않는다. 가이드는 3회차 뒤에도 P0·P1이 열려 있으면 멈추고 오너에게 보고하라고 적는다(F3).
+- 결정(리드, 2026-12-01): `SAME_ACTOR`는 actor id 글자만 비교하고 세션은 비교하지 않는다(F3).
+- 결정(리드, 2026-12-01): `brief approve`는 변경된 `delegation` 항목을 승인하지 않는다. 항목을 바꾼 뒤에는 사람이 `canon policy approve`를 따로 돌려야 한다(F1).
+- 결정(리드, 2026-12-01): `brief approve`의 역할 칸은 `[planner, orchestrator]`이고, `policy approve`, `divergence accept`, `change defer|drop|reopen`의 칸은 이 변경이 바꾸지 않는다(F6).
 - 가정: 같은 digest에 리뷰어 둘이 다른 verdict를 내면 가장 최근(회차, 같으면 기록 시각)이 이긴다. 리뷰어마다 가장 최근 리뷰만 ledger에 남는다(`archive.rs:140-149`). 둘의 판정을 모두 요구하려면 현재 digest의 리뷰어별 최신이 모두 `approve`여야 한다고 바꿀 수 있다. 오너의 "마지막 리뷰에 P0·P1이 없으면"이라는 문장에는 가장 최근 하나가 맞다.
 - 가정: `change reopen` 뒤에도 현재 digest의 옛 리뷰는 세어진다. reopen은 사람이 다시 답하라는 뜻이지만(`brief_approve.rs:19-23`), 위임은 오너가 미리 준 것이고 brief가 같다. reopen 이후 기록만 세려면 리뷰의 시각을 reopen의 시각과 비교하는 조건이 하나 늘어난다.
 - 가정: 이 계획은 cargo를 돌리지 않았다. 줄 번호는 `996293df4` 기준이고 구현자가 이름으로 다시 찾는다.
