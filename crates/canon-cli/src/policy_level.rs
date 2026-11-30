@@ -80,6 +80,9 @@ const RAISE: &str = "  # To raise the level, uncomment what the next level adds 
   # edit with `canon policy approve --approver <who>`.
 ";
 
+/// The `delegation:` example every starter policy ends with, commented out (0.46): canon writes no entry, the owner does, and approves the policy.
+pub const DELEGATION_DOC: &str = "\n# To let an agent role approve briefs while you are away, uncomment this and run `canon policy approve --approver <who>`:\n# delegation:\n#   - approver: <your name>          # who delegates; written into the delegated `Approved:` line\n#     to: orchestrator               # one canon role\n#     acts: [brief-approve]          # the one act of this release\n#     requires: clean-plan-review    # the latest plan review of the brief is an approve with no open blocker\n";
+
 /// Comment every line of `text` out (`  # ` after the indent).
 fn commented(text: &str) -> String {
     text.lines().map(|line| format!("  # {}\n", line.trim_start())).collect()
@@ -115,6 +118,7 @@ pub fn starter_policy(level: PolicyLevel) -> String {
             out.push_str(REVIEW_KEY);
         }
     }
+    out.push_str(DELEGATION_DOC);
     out
 }
 

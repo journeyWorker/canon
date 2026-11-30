@@ -164,7 +164,12 @@ fn changed_by_037(place: &str) -> bool {
 
 /// The places that had no pattern with white space in 0.36.0 and have the text pattern or the regime key now.
 fn new_in_option_values(place: &str) -> bool {
-    changed_by_option_values(place) || place == "dispatch begin --regime" || new_in_change_drop(place)
+    changed_by_option_values(place) || place == "dispatch begin --regime" || new_in_change_drop(place) || new_in_plan_review(place)
+}
+
+/// The place of the plan review (0.46, `canon-0-46-approval-delegation`): `review brief` takes `--session` as the other review leaves do.
+fn new_in_plan_review(place: &str) -> bool {
+    place == "review brief --session"
 }
 
 /// The places of the three closing leaves of 0.42 (`canon-0-42-change-drop`) that take `--ref`, the one evidence reference domain (not blank), and the tree's union of the same option.

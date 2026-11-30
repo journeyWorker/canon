@@ -964,6 +964,14 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
         report.push_str(&format!("[WARN] gitignore: {gap}\n"));
     }
 
+    // `delegation:` of the policy (0.46): an entry that gives no authority is advice, not a config failure, so it never changes the exit code.
+    for warning in crate::delegation::warnings(repo) {
+        report.push_str(&format!("[WARN] delegation: {}\n", warning.message));
+        if json {
+            crate::json_out::warn_at("DELEGATION_INVALID", warning.field.as_deref(), warning.message);
+        }
+    }
+
     // `artifact_store:` (0.23 D3): absent is the local default and prints
     // nothing, like `language:`. A backend that names no s3 tier fails
     // here, not at the first evidence write.
@@ -1121,7 +1129,7 @@ spec_coverage:
   # author, and an open blocker finding on an adopted change blocks.
   require_review: {}
 ";
-        assert_eq!(starter_policy(PolicyLevel::Strict), format!("# canon policy level: strict\n{PRE_LEVEL_STARTER}"));
+        assert_eq!(starter_policy(PolicyLevel::Strict), format!("# canon policy level: strict\n{PRE_LEVEL_STARTER}{}", crate::policy_level::DELEGATION_DOC));
     }
 
     #[test]

@@ -49,6 +49,7 @@ fn scratch_repo() -> TempDir {
 fn value_for(command: &str, name: &str, regime: &str) -> String {
     let by_command: BTreeMap<(&str, &str), &str> = BTreeMap::from([
                 (("export", "kind"), "evidence"),
+        (("review brief", "verdict"), "approve"),
         (("query", "kind"), "evidence"),
         (("purge", "kind"), "session"),
         (("change new", "slug"), "another-change"),
@@ -97,6 +98,7 @@ fn value_for(command: &str, name: &str, regime: &str) -> String {
         "task" => "add-login#1",
         "plugin" => "no-such-plugin",
         "hash" => "abcdef012345",
+        "digest" => "add-login=sha256:0000000000000000000000000000000000000000000000000000000000000000",
         "area" => "area",
         "surface" => "auth.login",
         "tag" => "auth.login.02",
@@ -111,6 +113,8 @@ fn extra_args(command: &str, scratch: &Path) -> Vec<String> {
     let path = |p: &str| scratch.join(p).display().to_string();
     match command {
         "init" => vec!["--repo".into(), path("fresh"), "--no-harness".into()],
+        // The human's answer, or `--delegated`: `--approver` and `--note` are no longer required by the parser (0.46).
+        "brief approve" => vec!["--approver".into(), "Ana".into(), "--note".into(), "Go.".into()],
         "demo init" => vec!["--repo".into(), path("demo")],
         // `--role` is optional in the schema (a declared role supplies it), but the sweep declares none.
         "divergence accept" | "divergence add" | "divergence defer" | "divergence resolve" | "dispatch begin" | "evidence audit" | "review scenario" | "review change" => vec!["--role".into(), "reviewer".into()],

@@ -16,6 +16,7 @@ use crate::cli::DivergenceCliCommand;
 use crate::cli::evidence::EvidenceCommand;
 use crate::cli::finding::FindingCommand;
 use crate::cli::policy::PolicyCommand;
+use crate::cli::review::ReviewCommand;
 use crate::cli_error::{CliError, CliErrorExt as _};
 
 /// Parses `args` in the order ATIP 11.7 step 6 fixes for a tool that declares 1.2, and answers the first failure, so that the same call
@@ -80,6 +81,7 @@ pub fn refusal(cli: &Cli, root: &clap::Command, matches: &clap::ArgMatches) -> O
             _ => return None,
         },
         Command::Finding { action: FindingCommand::Add(args) } => ("canon finding add", crate::finding::check_add(args)),
+        Command::Review { action: ReviewCommand::Brief(args) } => ("canon review brief", crate::review::plan_digest_of(&args.change_id, &args.digest).map(|_| ())),
         Command::Query(args) => ("canon query", crate::query::validate_scope(args.kind, args.change_id.as_ref(), args.status.as_deref(), args.domain.as_deref()).map_err(|error| error.to_cli_error())),
         Command::Export(args) => ("canon export", crate::retention::check_window(args)),
         _ => return None,

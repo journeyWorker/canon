@@ -88,6 +88,7 @@ pub fn path(cmd: &Command) -> &'static str {
         Command::Review { action } => match action {
             ReviewCommand::Scenario(_) => "review scenario",
             ReviewCommand::Change(_) => "review change",
+            ReviewCommand::Brief(_) => "review brief",
         },
         Command::Divergence { action } => match action {
             DivergenceCliCommand::Add(_) => "divergence add",

@@ -36,6 +36,7 @@ const NEEDS_STATE: &[(&str, &str)] = &[
     ("prompt add", "a prompt bundle manifest file"),
     ("prompt show", "a registered prompt bundle"),
     ("report check", "a written report: `canon report build` creates .canon/REPORT.md, and a missing one is stale"),
+    ("review brief", "the digest `canon brief show <change> --body` prints for the brief as it is now: the example's is a stale one (RELAY_DIGEST_STALE)"),
     ("review change", "a chore change: the scratch repo's add-login is a feature, and a feature is reviewed per scenario"),
 ];
 

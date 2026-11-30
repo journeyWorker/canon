@@ -191,11 +191,11 @@ impl ScopeError {
 /// (task 3.2): per-flag kind-gating (design D5) first, then — only
 /// once gating passes — `--status`'s value against the queried kind's
 /// own domain (design D5, task 3.3). `--change` applies to
-/// `change`/`task`; `--status` to `change`/`task`/`subject` (s36);
+/// `change`/`task`/`change_state`/`review` (a change's plan or chore reviews); `--status` to `change`/`task`/`subject` (s36);
 /// `--domain` to `subject` only (s36).
 pub fn validate_scope(kind: RecordKind, change_id: Option<&ChangeId>, status: Option<&str>, domain: Option<&str>) -> Result<(), ScopeError> {
-    if change_id.is_some() && !matches!(kind, RecordKind::Change | RecordKind::Task | RecordKind::ChangeState) {
-        return Err(ScopeError::UnsupportedKind { flag: "--change", supported: "`--kind change`/`--kind task`/`--kind change_state`", kind });
+    if change_id.is_some() && !matches!(kind, RecordKind::Change | RecordKind::Task | RecordKind::ChangeState | RecordKind::Review) {
+        return Err(ScopeError::UnsupportedKind { flag: "--change", supported: "`--kind change`/`--kind task`/`--kind change_state`/`--kind review`", kind });
     }
     if status.is_some() && !matches!(kind, RecordKind::Change | RecordKind::Task | RecordKind::Subject | RecordKind::ChangeState) {
         return Err(ScopeError::UnsupportedKind { flag: "--status", supported: "`--kind change`/`--kind task`/`--kind subject`/`--kind change_state`", kind });
@@ -227,7 +227,7 @@ fn record_task_id(raw: &RawRecord) -> Option<TaskId> {
 /// parsing of the task id string.
 fn matches_change_id(kind: RecordKind, raw: &RawRecord, change_id: &ChangeId) -> bool {
     match kind {
-        RecordKind::Change | RecordKind::ChangeState => record_change_id(raw).as_ref() == Some(change_id),
+        RecordKind::Change | RecordKind::ChangeState | RecordKind::Review => record_change_id(raw).as_ref() == Some(change_id),
         RecordKind::Task => record_task_id(raw).map(|t| t.change_id()).as_ref() == Some(change_id),
         _ => true,
     }

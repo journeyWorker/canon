@@ -157,6 +157,7 @@ pub const FACTS: &[LeafFacts] = &[
     leaf("report check").out(&[report("ReportCheckReport")]),
     leaf("report snapshot").idem(ReplaySafe).out(&[report("ReportSnapshotReport")]),
     leaf("retrieve").out(&[report("RetrieveReport")]),
+    leaf("review brief").idem(ContentKeyed).out(&[report("ReviewBriefReport")]),
     leaf("review change").idem(ContentKeyed).out(&[report("ReviewChangeReport")]),
     leaf("review scenario").idem(ContentKeyed).out(&[report("ReviewScenarioReport")]),
     leaf("scenario new").idem(Once).out(&[report("ScenarioNewReport")]),

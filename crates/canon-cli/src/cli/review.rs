@@ -10,6 +10,8 @@ pub enum ReviewCommand {
     Scenario(ReviewScenarioArgs),
     /// Write one attributed Review record for a chore change directly to the ledger (exactly one provenance ref required). The review signs the chore's invariants and checks against the diff and pins the change's brief; an edit to the brief stales it. A chore needs exactly this one review before `subject move --to shipped`
     Change(ReviewChangeArgs),
+    /// Record an independent reviewer's verdict on a change's brief (a plan review), bound to the brief's digest as the reviewer read it (`canon brief show --body`): `approve` or `revise`, in a round. Findings of the review are `canon finding add --review <review id>`. The plan review is what `canon brief approve --delegated` reads under a policy `delegation:` entry; it is never a chore's sign-off. A digest that is not the brief's now is refused (exit 2) and nothing is written
+    Brief(ReviewBriefArgs),
 }
 
 /// The flags of `review scenario`.
@@ -32,6 +34,48 @@ pub struct ReviewChangeArgs {
     pub change_id: ChangeId,
     #[command(flatten)]
     pub review: ReviewOptions,
+    #[command(flatten)]
+    pub input: crate::cli::InputArgs,
+}
+
+/// The flags of `review brief`.
+#[derive(Debug, Args)]
+pub struct ReviewBriefArgs {
+    /// The change whose brief was reviewed
+    #[arg(value_name = "CHANGE_ID", value_parser = crate::query::parse_change_id)]
+    pub change_id: ChangeId,
+    /// Spec corpus id of the change. Required only when canon.yaml configures more than one spec root
+    #[arg(long = "project", value_parser = crate::review::parse_project_id, value_name = "PROJECT_ID")]
+    pub project_id: Option<ProjectId>,
+    /// The reviewer's id (recorded as the review's author and as its reviewer). One line of text: the white space around it is trimmed; a control character or line break inside it is refused. A delegated approval is refused when its `--actor` is this id
+    #[arg(long = "actor", value_name = "ACTOR_ID", value_parser = crate::cli::trimmed)]
+    pub actor_id: String,
+    /// The review's round, from 1: the first review of a brief is round 1, the review of the brief the planner revised after it is round 2
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    pub round: u32,
+    /// approve (the brief has no blocker left in the reviewer's view) or revise (it needs changes; its blockers are findings)
+    #[arg(long, value_parser = crate::review::plan_verdict_parser(), value_name = "VERDICT")]
+    pub verdict: canon_model::PlanVerdict,
+    /// The digest of the brief the reviewer read, as `<change>=<sha256:digest>` (`canon brief show <change> --body` prints it). A review binds to this digest: it counts only while it is the brief's digest. One that is not the brief's now is refused
+    #[arg(long = "digest", value_name = "DIGEST")]
+    pub digest: String,
+    /// The reviewing session (recorded as actor.session_id): a separate process from the planner's
+    #[arg(long = "session", value_parser = crate::review::parse_session_id, value_name = "SESSION_ID")]
+    pub session_id: Option<canon_model::SessionId>,
+    /// The reviewer runtime's provider (e.g. anthropic, openai)
+    #[arg(long, value_parser = crate::review::parse_runtime_label, value_name = "NAME")]
+    pub reviewer_provider: Option<String>,
+    /// The reviewer runtime's model id
+    #[arg(long, value_parser = crate::review::parse_runtime_label, value_name = "NAME")]
+    pub reviewer_model: Option<String>,
+    /// The harness that ran the reviewer (e.g. omp, codex, claude)
+    #[arg(long, value_parser = crate::review::parse_runtime_label, value_name = "NAME")]
+    pub reviewer_harness: Option<String>,
+    #[command(flatten)]
+    pub repo: crate::cli::RepoArgs,
+    /// Output JSON instead of the human-readable form
+    #[arg(long)]
+    pub json: bool,
     #[command(flatten)]
     pub input: crate::cli::InputArgs,
 }

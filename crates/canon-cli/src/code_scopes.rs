@@ -159,7 +159,7 @@ pub fn changed_since_approval(repo: &Path) -> Option<Vec<String>> {
 }
 
 /// The policy file as it was when its digest was `digest`, from git history.
-fn approved_bytes(repo: &Path, digest: &str) -> Option<String> {
+pub(crate) fn approved_bytes(repo: &Path, digest: &str) -> Option<String> {
     let git = |args: &[&str]| GitCall::new(repo).args(args).run().ok().map(|output| output.stdout);
     let revs = git(&["log", "--format=%H", "--", paths::POLICY_FILE])?;
     for rev in String::from_utf8_lossy(&revs).lines() {

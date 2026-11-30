@@ -129,6 +129,8 @@ const REFUSALS: &[Row] = &[
     lit("purge", &["purge", "--kind", "session", "--before", "2020-01-01T00:00:00Z", "--commit", "--plan-digest", "bogus"], "PLAN_STALE"),
     lit("report build", &["report", "build"], "CONFIG_INVALID").setup(BROKEN_CONFIG),
     lit("report snapshot", &["report", "snapshot", "snapshot-out"], "CONFIG_INVALID").setup(BROKEN_CONFIG),
+    // The spec's example: the digest it names is not the brief's now.
+    example("review brief", &[], "RELAY_DIGEST_STALE"),
     // The spec's example: `add-login` is a feature, and only a chore change is reviewed whole.
     example("review change", &[], "REVIEW_ARGUMENT_INVALID"),
     example("review scenario", &["--project", "nosuchroot"], "SPEC_ROOT_NOT_FOUND"),
@@ -151,6 +153,7 @@ const KNOWN_BUGS: &[(&str, &str, &str)] = &[];
 /// Replay-safe, content-keyed or once leaves whose example cannot run to
 /// success in the fixture, and the state they need.
 const IDEMPOTENCY_NEEDS_STATE: &[(&str, &str)] = &[
+    ("review brief", "the digest `canon brief show <change> --body` prints for the brief as it is now: the example's is a stale one (RELAY_DIGEST_STALE)"),
     ("change reopen", "a deferred change: the scratch repo's add-login was never closed, so the reopen is refused (CHANGE_CONFLICT, NOT_DEFERRED)"),
     (
         "strategy rollback",

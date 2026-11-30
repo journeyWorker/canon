@@ -48,7 +48,13 @@ const SHORTS: &[(char, Option<&str>)] = &[('h', None), ('V', None), ('o', Some("
 /// `finding add --scenario <SCENARIO_ID>...` names every scenario a finding is about, `evidence add` takes one;
 /// `search --kind <KIND>...` keeps hits of several kinds, `query` reads one. `--ref` (0.42): `change defer|drop|reopen` take one `--ref` per
 /// piece of evidence for the decision, `evidence add` and `evidence audit` one reference.
-const REPEATABLE_DIFFERS: &[&str] = &["scenario", "kind", "ref"];
+const REPEATABLE_DIFFERS: &[&str] = &["scenario", "kind", "ref", "digest"];
+
+/// An option name a leaf uses for its own meaning, with a value set the other leaves of the name do not share (0.46): `review brief --verdict` is
+/// the plan review's `approve|revise`, where `evidence add --verdict` is the evidence's `faithful|not-applicable|divergent`. The leaf keeps the
+/// value name (`VERDICT`) and is left out of the shared value set. `--digest` (`brief approve` repeats it, once per change; `review brief`
+/// takes the one) is in [`REPEATABLE_DIFFERS`].
+const OWN_MEANING: &[(&str, &str)] = &[("verdict", "review brief")];
 
 fn all_options() -> Vec<(String, &'static Value)> {
     let mut out = Vec::new();
@@ -197,6 +203,9 @@ fn the_spec_carries_the_defaults_sets_and_arities_the_table_writes() {
 fn one_name_has_one_value_name_arity_and_value_set_on_every_leaf() {
     let mut by_name: BTreeMap<String, Vec<(String, &Value)>> = BTreeMap::new();
     for (leaf, option) in all_options() {
+        if OWN_MEANING.iter().any(|(o, l)| *o == name(option) && *l == leaf) {
+            continue;
+        }
         by_name.entry(name(option).to_string()).or_default().push((leaf, option));
     }
     let mut problems = Vec::new();

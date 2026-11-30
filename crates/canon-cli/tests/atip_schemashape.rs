@@ -33,7 +33,7 @@ const OPTIONS: [(&str, &str, &str); 3] = [("dispatch begin", "skill", "SKILL_ID"
 const ALL_ROLES: [&str; 13] = ["completion", "context", "divergence list", "finding list", "format", "gate check", "query", "retrieve", "schema", "search", "skills show", "status", "trace"];
 
 /// The commands only a human runs: the empty array of roles.
-const HUMAN_ONLY: [&str; 6] = ["brief approve", "change defer", "change drop", "change reopen", "divergence accept", "policy approve"];
+const HUMAN_ONLY: [&str; 5] = ["change defer", "change drop", "change reopen", "divergence accept", "policy approve"];
 
 const ROLES: [&str; 4] = ["planner", "implementer", "reviewer", "orchestrator"];
 
@@ -328,6 +328,8 @@ fn atip_schemashape_06_a_value_the_three_options_refuse_is_refused_with_the_code
 
 /// The commands of the 0.37.0 tree that later releases removed (0.39: `canon ingest sessions`).
 const REMOVED_SINCE_0_37: [&str; 1] = ["ingest sessions"];
+/// The one command of 0.37 whose roles grew: `brief approve` was a human-only act and is also the planner's and the orchestrator's under a delegation (0.46).
+const ROLES_GREW_IN_0_46: [(&str, [&str; 2]); 1] = [("brief approve", ["planner", "orchestrator"])];
 
 /// The tree of 0.37.0 as that binary printed `x-canon.roles`: `(command, roles)` for each of its 78 commands.
 static ROLES_0_37: LazyLock<BTreeMap<String, Vec<String>>> = LazyLock::new(|| {
@@ -397,6 +399,10 @@ fn atip_schemashape_07_a_command_all_four_roles_use_says_all_and_every_other_com
         }
         let entry = commands.iter().find(|entry| entry["command"] == command.as_str()).unwrap_or_else(|| panic!("`{command}` is still listed"));
         let now = &entry["x-canon"]["roles"];
+        if let Some((_, grown)) = ROLES_GREW_IN_0_46.iter().find(|(name, _)| *name == command.as_str()) {
+            assert_eq!(*now, json!(grown), "`{command}` grew in 0.46");
+            continue;
+        }
         let is_all = ROLES.iter().all(|role| before.iter().any(|name| name == role));
         if is_all {
             assert_eq!(now, "all", "`{command}` was the four names");
@@ -424,7 +430,7 @@ fn atip_schemashape_08_the_listings_of_a_role_are_the_commands_it_had_and_the_gu
         // What 0.37 listed for the role: every command of that tree whose roles array held the role.
         let before: BTreeSet<String> = ROLES_0_37.iter().filter(|(command, roles)| !REMOVED_SINCE_0_37.contains(&command.as_str()) && roles.iter().any(|name| name == role)).map(|(command, _)| command.clone()).collect();
         assert!(before.is_subset(&by_schema), "{role}: a command 0.37 listed is gone: {:?}", before.difference(&by_schema).collect::<Vec<_>>());
-        assert!(by_schema.difference(&before).all(|command| !ROLES_0_37.contains_key(command)), "{role}: a command 0.37 did not list for the role is listed: {:?}", by_schema.difference(&before).collect::<Vec<_>>());
+        assert!(by_schema.difference(&before).all(|command| !ROLES_0_37.contains_key(command) || ROLES_GREW_IN_0_46.iter().any(|(name, _)| name == command)), "{role}: a command 0.37 did not list for the role is listed: {:?}", by_schema.difference(&before).collect::<Vec<_>>());
         assert!(ALL_ROLES.iter().all(|command| by_schema.contains(*command)), "{role} lists the thirteen commands of all four roles");
         assert_eq!(listed(&["context", "--as", role, "--json"]), by_schema, "context --as {role} lists what schema --as {role} lists");
         let status = canon_in(dir.path(), &["status", "--as", role, "--json"]);

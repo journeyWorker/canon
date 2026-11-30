@@ -45,7 +45,7 @@ pub(crate) static TABLES: Tables = Tables {
         name(&["evidence add", "evidence audit"], "actor", "EVIDENCE_ARGUMENT_INVALID"),
         name(&["feature new", "scenario new"], "actor", "SCAFFOLD_ARGUMENT_INVALID"),
         name(&["finding add", "finding close"], "actor", "FINDING_ARGUMENT_INVALID"),
-        name(&["review change", "review scenario"], "actor", "REVIEW_ARGUMENT_INVALID"),
+        name(&["review brief", "review change", "review scenario"], "actor", "REVIEW_ARGUMENT_INVALID"),
         name(&["strategy rollback"], "actor", "STRATEGY_ARGUMENT_INVALID"),
         name(&["subject move", "subject new"], "actor", "SUBJECT_ARGUMENT_INVALID"),
         // ------------------------------------------------------------------------------------------- a name: --approver
@@ -76,6 +76,7 @@ pub(crate) static TABLES: Tables = Tables {
         // ---------------------------------------------------------------------------------------------- an id: --domain
         // The subject's domain is a kebab slug wherever it is given; whether it is in the repo's vocabulary is state.
         DomainRow::new(Scope::Arguments(&["subject new"], "domain"), Domain::matching(KEBAB), "SUBJECT_ARGUMENT_INVALID").inside(&["dev", "a-1"]).outside(&["Dev", "a_b", "-a", "a-", "a--b", "d e", ""]),
+        DomainRow::new(Scope::Arguments(&["review brief"], "round"), Domain::at_least(1), "USAGE"),
         DomainRow::new(Scope::Arguments(&["query"], "domain"), Domain::matching(KEBAB), "QUERY_ARGUMENT_INVALID").inside(&["dev", "a-1"]).outside(&["Dev", "a_b", "-a", "a-", "a--b", "d e", ""]),
         DomainRow::new(Scope::Arguments(&["retrieve"], "domain"), Domain::matching(KEBAB), "USAGE").inside(&["join-spine", "a-1"]).outside(&["Join", "a_b", "-a", "a-", "a--b", "d e", ""]),
         // ----------------------------------------------------------------------------------------------- the bounds

@@ -379,13 +379,18 @@
       "command": "brief approve",
       "constraints": [
         {
-          "if": {
-            "name": "actor"
-          },
-          "rule": "requires",
-          "then": [
-            "relayed-via"
-          ]
+          "names": [
+            "approver",
+            "delegated"
+          ],
+          "rule": "atLeastOne"
+        },
+        {
+          "names": [
+            "note",
+            "delegated"
+          ],
+          "rule": "atLeastOne"
         },
         {
           "if": {
@@ -395,9 +400,22 @@
           "then": [
             "relayed-via"
           ]
+        },
+        {
+          "if": {
+            "name": "delegated"
+          },
+          "rule": "forbids",
+          "then": [
+            "approver",
+            "note",
+            "relayed-via",
+            "digest"
+          ]
         }
       ],
       "effect": "write",
+      "effectNote": "--delegated approves under the policy's delegation: it writes only the brief, never the policy approval; a refused call writes nothing",
       "errors": [
         "ACTOR_DENIED",
         "BRIEF_DENIED",
@@ -412,6 +430,7 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "DELEGATION_REQUIRED",
         "POLICY_APPROVAL_FAILED",
         "RELAY_DIGEST_STALE",
         "REPO_DENIED",
@@ -460,19 +479,26 @@
           "domain": {
             "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
           },
-          "help": "Who approved (the human, not the agent)",
+          "help": "Who approved (the human, not the agent). Required unless --delegated",
           "name": "approver",
-          "required": true,
           "valueName": "NAME"
         },
         {
-          "help": "The human's own words",
+          "help": "The human's own words. Required unless --delegated",
           "name": "note",
-          "required": true,
           "valueName": "TEXT"
         },
         "relayed-via",
-        "actor",
+        {
+          "defaultNote": "the CANON_ACTOR environment variable, with --relayed-via",
+          "domain": {
+            "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
+          },
+          "env": "CANON_ACTOR",
+          "help": "With --relayed-via or --delegated, the agent's actor id (default: the CANON_ACTOR environment variable)",
+          "name": "actor",
+          "valueName": "ACTOR_ID"
+        },
         {
           "domain": {
             "pattern": "^[^=]+=sha256:[^\u0000]*$"
@@ -480,6 +506,11 @@
           "help": "With --relayed-via, the digest `canon brief show --body` showed the human, as `<change>=<sha256:digest>`, once per change; a brief whose digest differs is refused",
           "name": "digest",
           "repeatable": true
+        },
+        {
+          "help": "Approve under a delegation (`delegation:` in `.canon/policy.yaml`, approved with the policy) instead of a human's answer: the declared role (--as or CANON_ROLE) must hold a `brief-approve` entry, and the latest plan review of each brief (`canon review brief`) must be an `approve` by another actor with no open blocker finding. Takes no --approver, --note, --relayed-via or --digest; an unmet condition is DELEGATION_REQUIRED with the condition as its reason, and nothing is written",
+          "name": "delegated",
+          "valueType": "switch"
         },
         "repo",
         "as"
@@ -502,7 +533,7 @@
           "when": "--input is an array or NDJSON"
         }
       ],
-      "summary": "Record the human's approval of the brief, bound to its text; refused while `brief check` has blockers",
+      "summary": "Record the human's approval of the brief, bound to its text; refused while `brief check` has blockers. With --delegated, the approval the owner delegated in the policy",
       "validators": [
         {
           "arguments": [
@@ -558,10 +589,29 @@
           ],
           "code": "USAGE",
           "description": "`--digest` names a change once: two entries for the same change must carry the same digest."
+        },
+        {
+          "arguments": [
+            "delegated",
+            "as"
+          ],
+          "code": "USAGE",
+          "description": "`--delegated` approves as the role a `delegation:` entry of the policy names: a role is declared, with `--as` or the `CANON_ROLE` variable."
+        },
+        {
+          "arguments": [
+            "delegated",
+            "actor"
+          ],
+          "code": "USAGE",
+          "description": "A delegated approval names the agent that recorded it: `--actor`, else the `CANON_ACTOR` variable, is given and is one word."
         }
       ],
       "x-canon": {
-        "roles": []
+        "roles": [
+          "planner",
+          "orchestrator"
+        ]
       }
     },
     {
@@ -5421,13 +5471,12 @@
         },
         {
           "code": "QUERY_ARGUMENT_INVALID",
-          "help": "`--change` applies only to `--kind change`, `--kind task` and `--kind change_state`.",
+          "help": "`--change` applies only to `--kind change`, `--kind task`, `--kind change_state` and `--kind review`.",
           "if": {
             "in": [
               "scenario",
               "run",
               "handoff",
-              "review",
               "divergence",
               "trajectory",
               "strategy_item",
@@ -5551,7 +5600,7 @@
           "domain": {
             "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
           },
-          "help": "Scope --kind change/task/change_state to one ChangeId (other kinds exit 2)",
+          "help": "Scope --kind change/task/change_state/review to one ChangeId (other kinds exit 2)",
           "name": "change",
           "valueName": "CHANGE_ID"
         },
@@ -5628,6 +5677,7 @@
               "parent_run_id",
               "pin",
               "pins",
+              "plan",
               "pr",
               "project_id",
               "provenance_ref",
@@ -6012,6 +6062,159 @@
       }
     },
     {
+      "command": "review brief",
+      "effect": "write",
+      "errors": [
+        "ARTIFACTS_DIGEST_INVALID",
+        "ARTIFACTS_STORE_DENIED",
+        "ARTIFACTS_STORE_FAILED",
+        "ARTIFACTS_STORE_INVALID",
+        "ARTIFACTS_STORE_REQUIRED",
+        "ARTIFACTS_STORE_UNAVAILABLE",
+        "BRIEF_DENIED",
+        "BRIEF_INVALID",
+        "BRIEF_NOT_FOUND",
+        "BRIEF_UNAVAILABLE",
+        "COMMIT_REQUIRED",
+        "CONFIG_DENIED",
+        "CONFIG_INVALID",
+        "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
+        "LAYOUT_MIGRATION_REQUIRED",
+        "RELAY_DIGEST_STALE",
+        "REPO_LOCK_UNAVAILABLE",
+        "REVIEW_ARTIFACT_DENIED",
+        "REVIEW_ARTIFACT_INVALID",
+        "REVIEW_ARTIFACT_NOT_FOUND",
+        "REVIEW_ARTIFACT_STALE",
+        "REVIEW_ARTIFACT_UNAVAILABLE",
+        "ROLE_INVALID",
+        "WRITE_DENIED",
+        "WRITE_FAILED",
+        "WRITE_INVALID"
+      ],
+      "examples": [
+        "canon review brief add-login --actor alice --round 1 --verdict approve --digest add-login=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef --json"
+      ],
+      "idempotency": "content-keyed",
+      "input": {
+        "argumentsRef": "#/schemas/ReviewBriefArguments",
+        "batch": true,
+        "example": {
+          "actor": "alice",
+          "digest": "add-login=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "operands": [
+            "add-login"
+          ],
+          "round": 1,
+          "verdict": "approve"
+        },
+        "maxBytes": 8388608,
+        "maxItems": 10000
+      },
+      "kind": "command",
+      "operands": [
+        {
+          "domain": {
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "help": "The change whose brief was reviewed",
+          "name": "change",
+          "required": true,
+          "valueName": "CHANGE_ID"
+        }
+      ],
+      "options": [
+        {
+          "domain": {
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "help": "Spec corpus id of the change. Required only when canon.yaml configures more than one spec root",
+          "name": "project",
+          "valueName": "PROJECT_ID"
+        },
+        {
+          "domain": {
+            "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
+          },
+          "help": "The reviewer's id (recorded as the review's author and as its reviewer). One line of text: the white space around it is trimmed; a control character or line break inside it is refused. A delegated approval is refused when its `--actor` is this id",
+          "name": "actor",
+          "required": true,
+          "valueName": "ACTOR_ID"
+        },
+        {
+          "domain": {
+            "maximum": 4294967295,
+            "minimum": 1
+          },
+          "help": "The review's round, from 1: the first review of a brief is round 1, the review of the brief the planner revised after it is round 2",
+          "name": "round",
+          "required": true,
+          "valueName": "N",
+          "valueType": "integer"
+        },
+        {
+          "help": "approve (the brief has no blocker left in the reviewer's view) or revise (it needs changes; its blockers are findings)",
+          "name": "verdict",
+          "possibleValues": [
+            "approve",
+            "revise"
+          ],
+          "required": true,
+          "valueType": "enum"
+        },
+        {
+          "domain": {
+            "pattern": "^[^=]+=sha256:[^\u0000]*$"
+          },
+          "help": "The digest of the brief the reviewer read, as `<change>=<sha256:digest>` (`canon brief show <change> --body` prints it). A review binds to this digest: it counts only while it is the brief's digest. One that is not the brief's now is refused",
+          "name": "digest",
+          "required": true
+        },
+        {
+          "domain": {
+            "pattern": "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$"
+          },
+          "help": "The reviewing session (recorded as actor.session_id): a separate process from the planner's",
+          "name": "session",
+          "valueName": "SESSION_ID"
+        },
+        "reviewer-provider",
+        "reviewer-model",
+        "reviewer-harness",
+        "repo",
+        "as"
+      ],
+      "outputs": [
+        {
+          "schemaRef": "#/schemas/ReviewBriefReport",
+          "schemaVersion": "1.1"
+        },
+        {
+          "batch": true,
+          "schemaRef": "#/schemas/BatchReviewBriefReport",
+          "schemaVersion": "1.1",
+          "when": "--input is an array or NDJSON"
+        }
+      ],
+      "summary": "Record an independent reviewer's verdict on a change's brief (a plan review), bound to the brief's digest as the reviewer read it (`canon brief show --body`): `approve` or `revise`, in a round. Findings of the review are `canon finding add --review <review id>`. The plan review is what `canon brief approve --delegated` reads under a policy `delegation:` entry; it is never a chore's sign-off. A digest that is not the brief's now is refused (exit 2) and nothing is written",
+      "validators": [
+        {
+          "arguments": [
+            "digest",
+            "change"
+          ],
+          "code": "USAGE",
+          "description": "`--digest` names the operand as its change: `<change>=sha256:<digest>` with the change `<change>` the one the review is of; a digest that is not the brief's now is `RELAY_DIGEST_STALE`."
+        }
+      ],
+      "x-canon": {
+        "roles": [
+          "reviewer"
+        ]
+      }
+    },
+    {
       "command": "review change",
       "constraints": [
         {
@@ -6031,13 +6234,18 @@
         "ARTIFACTS_STORE_INVALID",
         "ARTIFACTS_STORE_REQUIRED",
         "ARTIFACTS_STORE_UNAVAILABLE",
+        "BRIEF_DENIED",
+        "BRIEF_INVALID",
         "BRIEF_MIGRATION_REQUIRED",
+        "BRIEF_NOT_FOUND",
+        "BRIEF_UNAVAILABLE",
         "COMMIT_REQUIRED",
         "CONFIG_DENIED",
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "RELAY_DIGEST_STALE",
         "REPO_LOCK_UNAVAILABLE",
         "REVIEW_ARTIFACT_DENIED",
         "REVIEW_ARTIFACT_INVALID",
@@ -6168,12 +6376,17 @@
         "ARTIFACTS_STORE_INVALID",
         "ARTIFACTS_STORE_REQUIRED",
         "ARTIFACTS_STORE_UNAVAILABLE",
+        "BRIEF_DENIED",
+        "BRIEF_INVALID",
+        "BRIEF_NOT_FOUND",
+        "BRIEF_UNAVAILABLE",
         "COMMIT_REQUIRED",
         "CONFIG_DENIED",
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "RELAY_DIGEST_STALE",
         "REPO_LOCK_UNAVAILABLE",
         "REVIEW_ARTIFACT_DENIED",
         "REVIEW_ARTIFACT_INVALID",
@@ -8584,6 +8797,45 @@
       "retryable": false
     },
     {
+      "code": "DELEGATION_REQUIRED",
+      "exit": 2,
+      "fix": "Meet the condition the reason names (`canon brief show <change>` says where each entry stands), then run the call again; with no entry for your role a human approves the brief, or you relay their answer.",
+      "meaning": "`brief approve --delegated` found a condition of the policy's delegation not met, so it approved nothing and wrote nothing: `reason` names the first condition not met, in the order the role's entry, the approved policy, a plan review bound to the brief now, that review's verdict, its reviewer against the approving actor, and its open blocker findings",
+      "reasons": [
+        {
+          "fix": "The owner writes the entry for your role and approves the policy (`canon policy approve`); until then a human approves the brief, or you relay their answer. `canon status` names invalid entries (DELEGATION_INVALID).",
+          "meaning": "the declared role (--as or CANON_ROLE) holds no valid `brief-approve` entry in `delegation:` of .canon/policy.yaml (no entry, or the entry is invalid: a key missing or unknown, an act or condition this release does not know, a `to` that is no canon role, a blank `approver`, or two entries for the same role)",
+          "reason": "NO_GRANT"
+        },
+        {
+          "fix": "An independent reviewer reads `canon brief show <change> --body` and records `canon review brief <change> --actor <reviewer id> --round <n> --verdict approve|revise --digest <change>=<the digest shown>`.",
+          "meaning": "no plan review (`canon review brief`) is bound to the brief as it is now; after an edit, a review of the older text does not count",
+          "reason": "NO_REVIEW"
+        },
+        {
+          "fix": "Fix and close each blocker finding (`canon finding close`), or have the reviewer close it as rejected with a reason, then run the call again.",
+          "meaning": "the latest plan review is an approve, but a finding of that review is still an open `blocker` (its latest version is not `fixed` or `rejected`; `deferred` counts as open); `error.details` names each as <change>#<round>.<seq>",
+          "reason": "OPEN_BLOCKER"
+        },
+        {
+          "fix": "A human reads `delegation:` and runs `canon policy approve --approver <human>`; `canon brief approve` never approves a changed `delegation:` itself.",
+          "meaning": "the policy is not the approved one (never approved, or edited after its approval), so its `delegation:` gives no authority",
+          "reason": "POLICY_UNAPPROVED"
+        },
+        {
+          "fix": "Fix the brief for each blocker finding, close the findings (`canon finding close`), run `canon brief check`, then have an independent reviewer record the next round; stop and report to the owner when round 3 still leaves P0 or P1 findings.",
+          "meaning": "the latest plan review of the brief (by round, then by the time it was recorded) says revise",
+          "reason": "REVIEW_REVISE"
+        },
+        {
+          "fix": "Have an independent reviewer, another actor in another session, record the plan review.",
+          "meaning": "the reviewer of the latest plan review is the actor approving (`--actor`)",
+          "reason": "SAME_ACTOR"
+        }
+      ],
+      "retryable": false
+    },
+    {
       "code": "DEMO_REQUIRED",
       "exit": 2,
       "fix": "Run `canon demo init` before `canon demo review`.",
@@ -8930,7 +9182,7 @@
     {
       "code": "FINDING_REVIEW_NOT_FOUND",
       "exit": 2,
-      "fix": "Pass the review id that `canon review scenario` or `canon review change` printed; `canon query --kind review` shows the ids.",
+      "fix": "Pass the review id that `canon review scenario`, `canon review change` or `canon review brief` printed; `canon query --kind review` shows the ids.",
       "meaning": "--review names no review in the ledger or the archive",
       "retryable": false
     },
@@ -12630,9 +12882,49 @@
         ],
         [
           "canon brief approve add-login --approver alice --note ok --relayed-via ask --as implementer --actor impl --digest add-login=sha256:aa --digest add-login=sha256:bb"
+        ],
+        [
+          "canon brief approve add-login --delegated --actor impl"
+        ],
+        [
+          "canon brief approve add-login --as orchestrator --delegated",
+          "canon brief approve add-login --as orchestrator --delegated --actor \"a b\""
         ]
       ],
       "schemas": {
+        "ApprovalDelegation": {
+          "description": "`delegated to <role> <actor> under policy <digest> after review <id>`, what an `Approved:` line records of a delegation.",
+          "properties": {
+            "actor": {
+              "description": "The agent that recorded it.",
+              "type": "string"
+            },
+            "approver": {
+              "description": "The policy entry's `approver`: the owner who delegated.",
+              "type": "string"
+            },
+            "policyDigest": {
+              "description": "The digest of the approved policy the entry stood in (`sha256:<hex>`).",
+              "type": "string"
+            },
+            "reviewId": {
+              "description": "The plan review the approval rests on.",
+              "type": "string"
+            },
+            "role": {
+              "description": "The role the approval was given as.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "approver",
+            "role",
+            "actor",
+            "policyDigest",
+            "reviewId"
+          ],
+          "type": "object"
+        },
         "ApprovalEntry": {
           "description": "One id of an [`ApprovedMany`].",
           "properties": {
@@ -12645,6 +12937,17 @@
             },
             "change": {
               "type": "string"
+            },
+            "delegation": {
+              "anyOf": [
+                {
+                  "$ref": "#/schemas/ApprovalDelegation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Set when this id was approved under the policy's delegation (0.46): the plan review it rests on is `reviewId`."
             },
             "digest": {
               "description": "The digest the approval binds; omitted for a `failed` or `skipped` id.",
@@ -12719,6 +13022,17 @@
             "change": {
               "type": "string"
             },
+            "delegation": {
+              "anyOf": [
+                {
+                  "$ref": "#/schemas/ApprovalDelegation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Set when the approval was given under the policy's delegation (0.46, `--delegated`)."
+            },
             "digest": {
               "type": "string"
             },
@@ -12726,7 +13040,7 @@
               "type": "boolean"
             },
             "policyHeld": {
-              "description": "The `code_scopes` keys that differ from the last approved policy (0.38): the policy approval was not recorded, so it stays stale until a human runs `canon policy approve`.",
+              "description": "The policy keys that differ from the last approved policy (0.38 `code_scopes` keys, 0.46 `delegation`): the policy approval was not recorded, so it stays stale until a human runs `canon policy approve`.",
               "items": {
                 "type": "string"
               },
@@ -12834,12 +13148,16 @@
           "additionalProperties": false,
           "properties": {
             "actor": {
-              "description": "With --relayed-via, the agent's actor id (default: the CANON_ACTOR environment variable)",
+              "description": "With --relayed-via or --delegated, the agent's actor id (default: the CANON_ACTOR environment variable)",
               "type": "string"
             },
             "approver": {
-              "description": "Who approved (the human, not the agent)",
+              "description": "Who approved (the human, not the agent). Required unless --delegated",
               "type": "string"
+            },
+            "delegated": {
+              "description": "Approve under a delegation (`delegation:` in `.canon/policy.yaml`, approved with the policy) instead of a human's answer: the declared role (--as or CANON_ROLE) must hold a `brief-approve` entry, and the latest plan review of each brief (`canon review brief`) must be an `approve` by another actor with no open blocker finding. Takes no --approver, --note, --relayed-via or --digest; an unmet condition is DELEGATION_REQUIRED with the condition as its reason, and nothing is written",
+              "type": "boolean"
             },
             "digest": {
               "description": "With --relayed-via, the digest `canon brief show --body` showed the human, as `<change>=<sha256:digest>`, once per change; a brief whose digest differs is refused",
@@ -12849,7 +13167,7 @@
               "type": "array"
             },
             "note": {
-              "description": "The human's own words",
+              "description": "The human's own words. Required unless --delegated",
               "type": "string"
             },
             "operands": {
@@ -12865,10 +13183,6 @@
               "type": "string"
             }
           },
-          "required": [
-            "approver",
-            "note"
-          ],
           "title": "`canon brief approve` arguments after the --input document is merged with the command line",
           "type": "object"
         },
@@ -12946,6 +13260,17 @@
             "change": {
               "type": "string"
             },
+            "delegation": {
+              "anyOf": [
+                {
+                  "$ref": "#/schemas/ApprovalDelegation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Set when the approval was given under the policy's delegation (0.46, `--delegated`)."
+            },
             "digest": {
               "type": "string"
             },
@@ -12958,7 +13283,7 @@
               "type": "boolean"
             },
             "policyHeld": {
-              "description": "The `code_scopes` keys that differ from the last approved policy (0.38): the policy approval was not recorded, so it stays stale until a human runs `canon policy approve`.",
+              "description": "The policy keys that differ from the last approved policy (0.38 `code_scopes` keys, 0.46 `delegation`): the policy approval was not recorded, so it stays stale until a human runs `canon policy approve`.",
               "items": {
                 "type": "string"
               },
@@ -13141,6 +13466,9 @@
             },
             "approver": {
               "type": "string"
+            },
+            "delegated": {
+              "type": "boolean"
             },
             "digest": {
               "items": {
@@ -13433,6 +13761,39 @@
       "command": "brief show",
       "kind": "schemas",
       "schemas": {
+        "ApprovalDelegation": {
+          "description": "`delegated to <role> <actor> under policy <digest> after review <id>`, what an `Approved:` line records of a delegation.",
+          "properties": {
+            "actor": {
+              "description": "The agent that recorded it.",
+              "type": "string"
+            },
+            "approver": {
+              "description": "The policy entry's `approver`: the owner who delegated.",
+              "type": "string"
+            },
+            "policyDigest": {
+              "description": "The digest of the approved policy the entry stood in (`sha256:<hex>`).",
+              "type": "string"
+            },
+            "reviewId": {
+              "description": "The plan review the approval rests on.",
+              "type": "string"
+            },
+            "role": {
+              "description": "The role the approval was given as.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "approver",
+            "role",
+            "actor",
+            "policyDigest",
+            "reviewId"
+          ],
+          "type": "object"
+        },
         "ApprovalRelay": {
           "description": "How an approval reached canon when an agent recorded it for a human\n(0.32): the agent's declared role and actor, the tool the human was asked\nwith, and, where the record has no field of its own for them, the human's\nname and answer. Written only for a relayed approval; a record without it\nis the human's own.",
           "properties": {
@@ -13470,9 +13831,32 @@
           ],
           "type": "object"
         },
+        "ApprovalView": {
+          "description": "How the brief's approval was given, when not by a human's own answer or a relay of it (0.46).",
+          "properties": {
+            "delegation": {
+              "$ref": "#/schemas/ApprovalDelegation"
+            }
+          },
+          "required": [
+            "delegation"
+          ],
+          "type": "object"
+        },
         "BriefShowReport": {
           "description": "The `brief show` report: the brief's state and the next steps.",
           "properties": {
+            "approval": {
+              "anyOf": [
+                {
+                  "$ref": "#/schemas/ApprovalView"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Set when the brief's approval was given under the policy's delegation (0.46): who delegated, the role and actor that approved, the policy and the plan review."
+            },
             "brief": {
               "type": "string"
             },
@@ -13481,6 +13865,13 @@
             },
             "counts": {
               "$ref": "#/schemas/Counts"
+            },
+            "delegation": {
+              "description": "One entry per valid `delegation:` entry of the policy (0.46): the role it gives the approval to, whether the brief may be approved under it now, why not, and the plan review read.",
+              "items": {
+                "$ref": "#/schemas/Entry"
+              },
+              "type": "array"
             },
             "emptySections": {
               "description": "The sections that hold nothing yet, each with its guidance in the brief's language.",
@@ -13559,6 +13950,40 @@
             "key",
             "heading",
             "guidance"
+          ],
+          "type": "object"
+        },
+        "Entry": {
+          "description": "One entry's readiness for one brief, as `brief show --json` says it (`data.delegation[]`).",
+          "properties": {
+            "ready": {
+              "description": "Whether the brief may be approved under the entry now.",
+              "type": "boolean"
+            },
+            "reviewId": {
+              "description": "The plan review the condition read, `null` before one exists.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "to": {
+              "description": "The role the entry gives the act to.",
+              "type": "string"
+            },
+            "unmet": {
+              "description": "The reason `canon brief approve --delegated` would refuse with; `null` when ready.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "to",
+            "ready",
+            "unmet",
+            "reviewId"
           ],
           "type": "object"
         },
@@ -30703,6 +31128,9 @@
             "pins": {
               "description": "a member of the records of: review"
             },
+            "plan": {
+              "description": "a member of the records of: review"
+            },
             "pr": {
               "description": "a member of the records of: trajectory"
             },
@@ -31675,6 +32103,529 @@
             "strategy_id",
             "title",
             "content"
+          ],
+          "type": "object"
+        }
+      }
+    },
+    "review brief": {
+      "command": "review brief",
+      "kind": "schemas",
+      "rejects": [
+        [
+          "canon review brief add-login --actor alice --round 1 --verdict approve --digest other=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        ]
+      ],
+      "schemas": {
+        "BatchItem": {
+          "description": "One element of a batch, in input order.",
+          "properties": {
+            "data": {
+              "anyOf": [
+                {
+                  "$ref": "#/schemas/BatchReviewBriefReportReviewBriefReport"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "$ref": "#/schemas/ErrorBody"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
+            },
+            "index": {
+              "description": "0-based position in the input.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "status": {
+              "$ref": "#/schemas/ItemStatus"
+            }
+          },
+          "required": [
+            "index",
+            "status"
+          ],
+          "type": "object"
+        },
+        "BatchReviewBriefReport": {
+          "description": "`Batch<Name>Report`: the `data` of a leaf run with a JSON array or NDJSON as `--input`.\n`R` is the leaf's ordinary report; the binary itself carries each element's report as JSON.",
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/schemas/BatchItem"
+              },
+              "type": "array"
+            },
+            "nextOmitted": {
+              "description": "How many further `meta.next` steps were left out past the limit",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "unchanged": {
+              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
+              "type": "boolean"
+            },
+            "waitingOn": {
+              "additionalProperties": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
+              "type": "object"
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "BatchReport",
+          "type": "object"
+        },
+        "BatchReviewBriefReportReviewBriefReport": {
+          "description": "`canon review brief` data: [`ReviewReport`] of the one review, with the review's id, round, verdict and the digest it binds.",
+          "properties": {
+            "blobsStored": {
+              "description": "Attached files stored in the artifact store.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "digest": {
+              "description": "The brief digest the review binds (`sha256:<hex>`).",
+              "type": "string"
+            },
+            "outcome": {
+              "type": "string"
+            },
+            "reviewId": {
+              "description": "The id the review carries: this run's for a review it wrote, the stored review's for an identical one it found.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reviews": {
+              "items": {
+                "$ref": "#/schemas/ReviewEntry"
+              },
+              "type": "array"
+            },
+            "round": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "verdict": {
+              "description": "`approve` or `revise`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "reviews",
+            "blobsStored",
+            "round",
+            "verdict",
+            "digest"
+          ],
+          "type": "object"
+        },
+        "ErrorBody": {
+          "description": "The `error` member of a failure envelope. Field order is the document\norder: `code` first. An optional member with no value is left out of the\ndocument, so the body validates against the contract's error schema.",
+          "properties": {
+            "code": {
+              "description": "Stable SCREAMING_SNAKE code a caller branches on, registered in the tool's error registry.",
+              "type": "string"
+            },
+            "details": {
+              "description": "Every error of an input that yields several, in the order the tool found them (spec 7.1.1); absent for one error.",
+              "items": {
+                "$ref": "#/schemas/ErrorDetailBody"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "expected": {
+              "description": "The valid values of `field`, when it takes a closed set.",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "field": {
+              "description": "The refused argv name (`--scenario`) or an RFC 6901 JSON pointer into `--input`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "hint": {
+              "description": "A working invocation or the next step.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "reason": {
+              "description": "Which of the situations registered under `code` this is (since 1.1); registered in the code's row.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "received": {
+              "description": "The value that was refused, with secrets redacted; `\"\"` for an empty value the caller sent (1.1).",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "retryable": {
+              "description": "True only where running the same command again can succeed; equal to the registry row's.",
+              "type": "boolean"
+            },
+            "suggestions": {
+              "description": "The nearest valid commands, options or values.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "retryable"
+          ],
+          "type": "object"
+        },
+        "ErrorDetailBody": {
+          "description": "One item of `details` (spec 7.1.1): the members of [`ErrorBody`] except `retryable` and `details`.",
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "expected": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "field": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "hint": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "received": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "suggestions": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "type": "object"
+        },
+        "Input": {
+          "additionalProperties": false,
+          "properties": {
+            "actor": {
+              "type": "string"
+            },
+            "digest": {
+              "type": "string"
+            },
+            "operands": {
+              "items": false,
+              "maxItems": 1,
+              "minItems": 1,
+              "prefixItems": [
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "project": {
+              "type": "string"
+            },
+            "reviewerHarness": {
+              "type": "string"
+            },
+            "reviewerModel": {
+              "type": "string"
+            },
+            "reviewerProvider": {
+              "type": "string"
+            },
+            "round": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^-?(0|[1-9][0-9]*)$",
+                  "type": "string"
+                }
+              ]
+            },
+            "session": {
+              "type": "string"
+            },
+            "verdict": {
+              "enum": [
+                "approve",
+                "revise"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "ItemStatus": {
+          "description": "What happened to one element of a batch.",
+          "oneOf": [
+            {
+              "const": "written",
+              "description": "The element ran and wrote.",
+              "type": "string"
+            },
+            {
+              "const": "unchanged",
+              "description": "The element ran and found its record already present with identical content.",
+              "type": "string"
+            },
+            {
+              "const": "failed",
+              "description": "The element ran and failed; `error` says why.",
+              "type": "string"
+            },
+            {
+              "const": "skipped",
+              "description": "An earlier element failed, so this one never ran.",
+              "type": "string"
+            }
+          ]
+        },
+        "ReviewBriefArguments": {
+          "additionalProperties": false,
+          "properties": {
+            "actor": {
+              "description": "The reviewer's id (recorded as the review's author and as its reviewer). One line of text: the white space around it is trimmed; a control character or line break inside it is refused. A delegated approval is refused when its `--actor` is this id",
+              "type": "string"
+            },
+            "digest": {
+              "description": "The digest of the brief the reviewer read, as `<change>=<sha256:digest>` (`canon brief show <change> --body` prints it). A review binds to this digest: it counts only while it is the brief's digest. One that is not the brief's now is refused",
+              "type": "string"
+            },
+            "operands": {
+              "description": "The change whose brief was reviewed",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 1,
+              "minItems": 1,
+              "type": "array"
+            },
+            "project": {
+              "description": "Spec corpus id of the change. Required only when canon.yaml configures more than one spec root",
+              "type": "string"
+            },
+            "reviewerHarness": {
+              "description": "The harness that ran the reviewer (e.g. omp, codex, claude)",
+              "type": "string"
+            },
+            "reviewerModel": {
+              "description": "The reviewer runtime's model id",
+              "type": "string"
+            },
+            "reviewerProvider": {
+              "description": "The reviewer runtime's provider (e.g. anthropic, openai)",
+              "type": "string"
+            },
+            "round": {
+              "description": "The review's round, from 1: the first review of a brief is round 1, the review of the brief the planner revised after it is round 2",
+              "pattern": "^-?(0|[1-9][0-9]*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "session": {
+              "description": "The reviewing session (recorded as actor.session_id): a separate process from the planner's",
+              "type": "string"
+            },
+            "verdict": {
+              "description": "approve (the brief has no blocker left in the reviewer's view) or revise (it needs changes; its blockers are findings)",
+              "enum": [
+                "approve",
+                "revise"
+              ]
+            }
+          },
+          "required": [
+            "operands",
+            "actor",
+            "round",
+            "verdict",
+            "digest"
+          ],
+          "title": "`canon review brief` arguments after the --input document is merged with the command line",
+          "type": "object"
+        },
+        "ReviewBriefReport": {
+          "description": "`canon review brief` data: [`ReviewReport`] of the one review, with the review's id, round, verdict and the digest it binds.",
+          "properties": {
+            "blobsStored": {
+              "description": "Attached files stored in the artifact store.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "digest": {
+              "description": "The brief digest the review binds (`sha256:<hex>`).",
+              "type": "string"
+            },
+            "nextOmitted": {
+              "description": "How many further `meta.next` steps were left out past the limit",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "outcome": {
+              "type": "string"
+            },
+            "reviewId": {
+              "description": "The id the review carries: this run's for a review it wrote, the stored review's for an identical one it found.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reviews": {
+              "items": {
+                "$ref": "#/schemas/ReviewEntry"
+              },
+              "type": "array"
+            },
+            "round": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "unchanged": {
+              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
+              "type": "boolean"
+            },
+            "verdict": {
+              "description": "`approve` or `revise`.",
+              "type": "string"
+            },
+            "waitingOn": {
+              "additionalProperties": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
+              "type": "object"
+            }
+          },
+          "required": [
+            "outcome",
+            "reviews",
+            "blobsStored",
+            "round",
+            "verdict",
+            "digest"
+          ],
+          "title": "ReviewBriefReport",
+          "type": "object"
+        },
+        "ReviewEntry": {
+          "description": "One review `canon review scenario` or `canon review change` wrote, or found already written.",
+          "properties": {
+            "deduped": {
+              "description": "Whether an identical record was already stored (a write).",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "location": {
+              "description": "The ledger path of the review record.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reviewId": {
+              "description": "The review id the record carries (0.30): this run's for a review it wrote, the stored\nreview's for one it skipped; absent only for a stored review written before 0.30.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "scenarioId": {
+              "description": "The scenario (or, for `review change`, the change) the review is of.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "unchanged": {
+              "description": "`true` when an identical review already existed and nothing was written.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "location"
           ],
           "type": "object"
         }
@@ -35171,6 +36122,39 @@
       "command": "status",
       "kind": "schemas",
       "schemas": {
+        "ApprovalDelegation": {
+          "description": "`delegated to <role> <actor> under policy <digest> after review <id>`, what an `Approved:` line records of a delegation.",
+          "properties": {
+            "actor": {
+              "description": "The agent that recorded it.",
+              "type": "string"
+            },
+            "approver": {
+              "description": "The policy entry's `approver`: the owner who delegated.",
+              "type": "string"
+            },
+            "policyDigest": {
+              "description": "The digest of the approved policy the entry stood in (`sha256:<hex>`).",
+              "type": "string"
+            },
+            "reviewId": {
+              "description": "The plan review the approval rests on.",
+              "type": "string"
+            },
+            "role": {
+              "description": "The role the approval was given as.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "approver",
+            "role",
+            "actor",
+            "policyDigest",
+            "reviewId"
+          ],
+          "type": "object"
+        },
         "ApprovalRelay": {
           "description": "How an approval reached canon when an agent recorded it for a human\n(0.32): the agent's declared role and actor, the tool the human was asked\nwith, and, where the record has no field of its own for them, the human's\nname and answer. Written only for a relayed approval; a record without it\nis the human's own.",
           "properties": {
@@ -35320,6 +36304,17 @@
                 "string",
                 "null"
               ]
+            },
+            "delegation": {
+              "anyOf": [
+                {
+                  "$ref": "#/schemas/ApprovalDelegation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Set when the approval was given under the policy's delegation (0.46): the line's `(delegated to …)` marker, read back."
             },
             "enforced": {
               "description": "Whether the missing approval blocks (module doc): not approved,\nand the change has a brief to answer. Then status\nasks the human and the ship guard refuses; otherwise both only\nreport it.",
@@ -40418,9 +41413,12 @@
       {
         "command": "brief approve",
         "effect": "write",
-        "summary": "Record the human's approval of the brief, bound to its text; refused while `brief check` has blockers",
+        "summary": "Record the human's approval of the brief, bound to its text; refused while `brief check` has blockers. With --delegated, the approval the owner delegated in the policy",
         "x-canon": {
-          "roles": []
+          "roles": [
+            "planner",
+            "orchestrator"
+          ]
         }
       },
       {
@@ -41019,6 +42017,16 @@
         "summary": "Record an attributed review verdict"
       },
       {
+        "command": "review brief",
+        "effect": "write",
+        "summary": "Record an independent reviewer's verdict on a change's brief (a plan review), bound to the brief's digest as the reviewer read it (`canon brief show --body`): `approve` or `revise`, in a round. Findings of the review are `canon finding add --review <review id>`. The plan review is what `canon brief approve --delegated` reads under a policy `delegation:` entry; it is never a chore's sign-off. A digest that is not the brief's now is refused (exit 2) and nothing is written",
+        "x-canon": {
+          "roles": [
+            "reviewer"
+          ]
+        }
+      },
+      {
         "command": "review change",
         "effect": "write",
         "summary": "Write one attributed Review record for a chore change directly to the ledger (exactly one provenance ref required). The review signs the chore's invariants and checks against the diff and pins the change's brief; an edit to the brief stales it. A chore needs exactly this one review before `subject move --to shipped`",
@@ -41324,16 +42332,6 @@
         "valueName": "NAME"
       },
       {
-        "defaultNote": "the CANON_ACTOR environment variable, with --relayed-via",
-        "domain": {
-          "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
-        },
-        "env": "CANON_ACTOR",
-        "help": "With --relayed-via, the agent's actor id (default: the CANON_ACTOR environment variable)",
-        "name": "actor",
-        "valueName": "ACTOR_ID"
-      },
-      {
         "domain": {
           "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
         },
@@ -41360,6 +42358,16 @@
         "name": "approver",
         "required": true,
         "valueName": "NAME"
+      },
+      {
+        "defaultNote": "the CANON_ACTOR environment variable, with --relayed-via",
+        "domain": {
+          "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
+        },
+        "env": "CANON_ACTOR",
+        "help": "With --relayed-via, the agent's actor id (default: the CANON_ACTOR environment variable)",
+        "name": "actor",
+        "valueName": "ACTOR_ID"
       },
       {
         "help": "Repository-relative input manifest",
@@ -41483,27 +42491,6 @@
         "valueType": "path"
       },
       {
-        "help": "Provenance ref (mutually exclusive with --original-spec-ref; exactly one required)",
-        "name": "upstream-ref",
-        "valueName": "TEXT"
-      },
-      {
-        "help": "Provenance ref (mutually exclusive with --upstream-ref; exactly one required)",
-        "name": "original-spec-ref",
-        "valueName": "TEXT"
-      },
-      {
-        "default": "signed",
-        "help": "How the reviewer's run ended: signed (an approval), indeterminate (ran, reached no verdict) or unavailable (could not run). Only signed counts; the others are recorded as review gaps",
-        "name": "review-outcome",
-        "possibleValues": [
-          "signed",
-          "indeterminate",
-          "unavailable"
-        ],
-        "valueType": "enum"
-      },
-      {
         "domain": {
           "pattern": "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$"
         },
@@ -41526,6 +42513,27 @@
         "help": "The harness that ran the reviewer (e.g. omp, codex, claude)",
         "name": "reviewer-harness",
         "valueName": "NAME"
+      },
+      {
+        "help": "Provenance ref (mutually exclusive with --original-spec-ref; exactly one required)",
+        "name": "upstream-ref",
+        "valueName": "TEXT"
+      },
+      {
+        "help": "Provenance ref (mutually exclusive with --upstream-ref; exactly one required)",
+        "name": "original-spec-ref",
+        "valueName": "TEXT"
+      },
+      {
+        "default": "signed",
+        "help": "How the reviewer's run ended: signed (an approval), indeterminate (ran, reached no verdict) or unavailable (could not run). Only signed counts; the others are recorded as review gaps",
+        "name": "review-outcome",
+        "possibleValues": [
+          "signed",
+          "indeterminate",
+          "unavailable"
+        ],
+        "valueType": "enum"
       },
       {
         "help": "A file the reviewer looked at (screenshot, recording); repeatable; must be inside the repo. Stored in .canon/artifacts/sha256/ and re-hashed by `canon gate check`",
@@ -41616,6 +42624,11 @@
       "code": "DASHBOARD_SNAPSHOT_UNAVAILABLE",
       "fix": "Run `canon report snapshot` for the repo, or pass a readable --snapshot directory, then start the dashboard again.",
       "meaning": "the dashboard started without a readable panels snapshot, so its panels page shows the reason instead of panels"
+    },
+    {
+      "code": "DELEGATION_INVALID",
+      "fix": "Correct the entry in `.canon/policy.yaml`, then have the human approve the policy with `canon policy approve`; `canon init --check` confirms.",
+      "meaning": "an entry of `delegation:` in .canon/policy.yaml gives no authority (a key missing or unknown, an act or condition this release does not know, a `to` that is no canon role, a blank or multi-line `approver`, or two entries for one role), or the key is not a list; `field` is the entry's position in the list, from 0"
     },
     {
       "code": "DISPATCH_DIFF_RECORDS_UNAVAILABLE",

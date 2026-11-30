@@ -61,6 +61,7 @@ report build	report.generation.01,report.generation.10	report.generation.11
 report check	report.generation.03,report.generation.13	report.generation.02,report.generation.04
 report snapshot	report.generation.07	report.generation.14
 retrieve	retrieve.guidance.01	retrieve.guidance.04
+review brief	gate.check.103	review.add.99
 review change	gate.check.103	review.add.99
 review scenario	review.add.80,review.add.20	review.add.02,review.add.21
 scenario new	authoring.scaffold.01,authoring.scaffold.12	authoring.scaffold.03,authoring.scaffold.11

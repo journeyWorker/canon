@@ -1090,6 +1090,19 @@
       "retryable": false
     },
     {
+      "code": "DELEGATION_REQUIRED",
+      "exit": 2,
+      "reasons": [
+        "NO_GRANT",
+        "NO_REVIEW",
+        "OPEN_BLOCKER",
+        "POLICY_UNAPPROVED",
+        "REVIEW_REVISE",
+        "SAME_ACTOR"
+      ],
+      "retryable": false
+    },
+    {
       "code": "DEMO_REQUIRED",
       "exit": 2,
       "retryable": false
@@ -2186,6 +2199,7 @@
     "CONFIG_MISSING",
     "CONFIG_UNREADABLE",
     "DASHBOARD_SNAPSHOT_UNAVAILABLE",
+    "DELEGATION_INVALID",
     "DISPATCH_DIFF_RECORDS_UNAVAILABLE",
     "DISPATCH_MANIFEST_MISMATCH",
     "DISPATCH_MANIFEST_UNREADABLE",
