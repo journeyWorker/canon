@@ -2138,7 +2138,13 @@ fn delegation_view(repo: &Path, checked: &Checked) -> (Vec<Step>, Vec<crate::del
         crate::delegation::steps(&ctx, &standing, &checked.change, &checked.brief)
             .into_iter()
             .map(|step| {
-                let kind = if step.command.starts_with("canon review brief") { "review" } else if step.command.starts_with("canon brief check") { "revise" } else { "delegate" };
+                // By the step's role: the reviewer's step is the plan review (even when the entry delegates to the reviewer role, the approval itself is `brief approve`).
+                let approves = step.command.starts_with("canon brief approve");
+                let kind = match step.role {
+                    Some(crate::role::Role::Reviewer) if !approves => "review",
+                    Some(crate::role::Role::Planner) if !approves => "revise",
+                    _ => "delegate",
+                };
                 Step { step: kind, why: format!("{} — {}", step.command, step.why) }
             })
             .collect()

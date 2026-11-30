@@ -476,3 +476,19 @@ fn f7_a_delegated_approval_shows_as_delegation_and_withdrawing_the_entry_refuses
     let show = json(&ok(r, &["brief", "show", "a", "--json"]));
     assert_eq!(show["data"]["state"], "approved");
 }
+
+#[test]
+fn f2_an_uppercase_hex_digest_is_stored_canonical_and_the_review_is_accepted_by_the_approval() {
+    let dir = repo_with(Some(ENTRY));
+    let r = dir.path();
+    let shown = shown_digest(r, "a");
+    let (prefix, hex) = shown.split_at("sha256:".len());
+    let upper = format!("a={prefix}{}", hex.to_uppercase());
+    let out = run(r, &["review", "brief", "a", "--as", "reviewer", "--actor", "rev-1", "--session", "s-rev-1", "--round", "1", "--verdict", "approve", "--digest", &upper, "--json"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert_eq!(json(&out)["data"]["digest"].as_str().unwrap(), shown, "the report names the canonical digest");
+    let found = json(&ok(r, &["query", "--kind", "review", "--change", "a", "--json"]));
+    assert_eq!(found["data"]["records"][0]["plan"]["digest"].as_str().unwrap(), shown, "the record stores the canonical digest");
+    let approved = approve_delegated(r, &["a"], "orchestrator", "orch-1");
+    assert!(approved.status.success(), "{}", text(&approved));
+}
