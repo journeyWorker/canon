@@ -233,7 +233,7 @@ fn f1_the_init_policy_has_no_delegation_key_and_the_check_is_clean() {
 // ── F2 and F3: the plan review ──
 
 #[test]
-fn f2_a_plan_review_is_a_review_record_bound_to_the_digest_and_a_repeat_is_unchanged() {
+fn review_add_104_a_plan_review_is_a_review_record_bound_to_the_digest_and_a_repeat_is_unchanged() {
     let dir = repo_with(Some(ENTRY));
     let r = dir.path();
     let out = plan_review(r, "a", "rev-1", "1", "approve");
@@ -259,7 +259,7 @@ fn f2_a_plan_review_is_a_review_record_bound_to_the_digest_and_a_repeat_is_uncha
 }
 
 #[test]
-fn f2_a_stale_or_ill_formed_digest_and_a_missing_or_closed_change_are_refused() {
+fn review_add_105_a_stale_or_ill_formed_digest_and_a_missing_or_closed_change_are_refused() {
     let dir = repo_with(Some(ENTRY));
     let r = dir.path();
     let args = |digest: &str| -> Vec<String> {
@@ -305,7 +305,7 @@ fn f3_only_the_review_of_the_current_digest_counts_and_a_fixed_round_one_finding
 // ── F4: the approval ──
 
 #[test]
-fn f4_two_changes_are_approved_in_one_call_and_a_repeat_changes_nothing() {
+fn subject_lifecycle_61_two_changes_are_approved_in_one_call_and_a_repeat_changes_nothing() {
     let dir = repo_with(Some(ENTRY));
     let r = dir.path();
     let ids: Vec<String> = ["a", "b"].iter().map(|c| review_id(&plan_review(r, c, "rev-1", "1", "approve"))).collect();
@@ -349,6 +349,9 @@ fn f4_the_human_options_with_delegated_and_a_missing_role_are_usage_and_write_no
         let out = run(r, &args);
         assert_eq!(code(&out), "USAGE", "{args:?}: {}", text(&out));
     }
+    // `--actor` alone, with neither `--relayed-via` nor `--delegated`, is refused and nothing is written.
+    let bare = run(r, &["brief", "approve", "a", "--approver", "Ana", "--note", "x", "--actor", "orch-1", "--json"]);
+    assert_eq!((bare.status.code(), code(&bare), json(&bare)["error"]["field"].as_str().map(str::to_string)), (Some(2), "USAGE".to_string(), Some("--relayed-via".to_string())), "{}", text(&bare));
     let no_role = run(r, &["brief", "approve", "a", "--actor", "orch-1", "--delegated", "--json"]);
     assert_eq!(code(&no_role), "USAGE", "{}", text(&no_role));
     assert_eq!(state(r), before);
@@ -357,7 +360,7 @@ fn f4_the_human_options_with_delegated_and_a_missing_role_are_usage_and_write_no
 // ── F5: the six reasons ──
 
 #[test]
-fn f5_each_unmet_condition_is_its_own_reason_and_writes_nothing() {
+fn subject_lifecycle_62_each_unmet_condition_is_its_own_reason_and_writes_nothing() {
     // NO_GRANT: the entry is the orchestrator's.
     let dir = repo_with(Some(ENTRY));
     let r = dir.path();

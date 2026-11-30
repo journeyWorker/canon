@@ -515,10 +515,13 @@ fn verify_bytes(brief: &str, bytes: Option<&[u8]>, expected: &str) -> Result<(),
 /// `canon brief approve`: the `--digest` entries are `<change>=sha256:<digest>` and name a change
 /// once; a relayed approval names, for every change it approves, the digest the human was shown,
 /// and no digest of another change. A delegated approval (0.46) is an agent's under a role, with no answer of a human's:
-/// [`crate::delegation::check_arguments`].
+/// [`crate::delegation::check_arguments`]; `--actor` belongs to a relayed or a delegated approval only.
 pub(crate) fn check_approve(args: &crate::cli::brief::BriefApproveArgs) -> Result<(), CliError> {
     if args.delegated {
         return crate::delegation::check_arguments(args.actor.as_deref());
+    }
+    if args.actor.is_some() && args.relayed_via.is_none() {
+        return Err(CliError::refused("USAGE", "--actor names the agent that records a relayed or a delegated approval: pass it with --relayed-via or --delegated").field("--relayed-via").hint("drop --actor in the human's own shell, or add --relayed-via <the question tool> (a human's answer) or --delegated (the policy's delegation)"));
     }
     let (approver, note) = (args.approver.as_deref().unwrap_or_default(), args.note.as_deref().unwrap_or_default());
     crate::relay::check_arguments("canon brief approve", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(approver), note: Some(note) })?;

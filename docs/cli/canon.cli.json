@@ -605,6 +605,15 @@
           ],
           "code": "USAGE",
           "description": "A delegated approval names the agent that recorded it: `--actor`, else the `CANON_ACTOR` variable, is given and is one word."
+        },
+        {
+          "arguments": [
+            "actor",
+            "relayed-via",
+            "delegated"
+          ],
+          "code": "USAGE",
+          "description": "`--actor` names the agent that records a relayed or a delegated approval: it comes with `--relayed-via` or `--delegated`."
         }
       ],
       "x-canon": {
@@ -12889,6 +12898,9 @@
         [
           "canon brief approve add-login --as orchestrator --delegated",
           "canon brief approve add-login --as orchestrator --delegated --actor \"a b\""
+        ],
+        [
+          "canon brief approve add-login --approver alice --note ok --actor impl"
         ]
       ],
       "schemas": {
