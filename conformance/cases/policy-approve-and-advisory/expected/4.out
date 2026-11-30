@@ -1,2 +1,2 @@
-canon policy approve: .canon/policy.yaml (sha256:6685ea3d3d4930a17ccbeb086701210fd1e3b77d43fd0b9683116fd8e157bf91) approved by `alice` — wrote .canon/policy.approval.json — written directly; nothing to promote
+canon policy approve: .canon/policy.yaml (sha256:9fb766ee5589696e6a9fdff6d16c098cac6d002afea90e585185227db3d1dfd4) approved by `alice` — wrote .canon/policy.approval.json — written directly; nothing to promote
 next: canon subject new <id> --domain <domain> --title "<title>" --actor <unit> --session <session> — no subject exists yet; a subject is the unit status, review and shipping track

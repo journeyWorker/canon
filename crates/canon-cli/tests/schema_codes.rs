@@ -114,6 +114,8 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     ("dashboard.rs", &["dashboard"]),
     ("dashboard_briefs.rs", &["dashboard"]),
     ("demo.rs", &["demo"]),
+    // `Unmet::error`, emitted by `brief approve --delegated`.
+    ("delegation.rs", &["brief approve"]),
     ("dispatch.rs", &["dispatch begin", "dispatch end"]),
     ("divergence.rs", &["divergence"]),
     ("evidence.rs", &["evidence add", "evidence audit"]),
@@ -139,7 +141,9 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     // `project_for`: `--project` is required when several spec roots exist, for each of these.
     ("run/divergence.rs", &["divergence add", "divergence resolve", "divergence defer", "divergence accept"]),
     ("run/evidence.rs", &["evidence add", "evidence audit", "evidence approval-payload"]),
-    ("run/review.rs", &["review scenario", "review change"]),
+    ("run/review.rs", &["review scenario", "review change", "review brief"]),
+    // `denied_with_delegation`: the `ACTOR_DENIED` of `brief approve` with the delegated call first.
+    ("run/brief.rs", &["brief approve"]),
     ("run/top.rs", &[]),
     ("run/adapter.rs", &[]),
     ("run/context_pack.rs", &[]),
@@ -161,7 +165,7 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     // `ScopeError::to_cli_error`, emitted by `query`.
     ("query.rs", &["query"]),
     ("retention.rs", &["export", "purge"]),
-    ("review.rs", &["review scenario", "review change"]),
+    ("review.rs", &["review scenario", "review change", "review brief"]),
     // Every code is next to its `human("canon selftest")`.
     // `open_index` builds the refusals of the index for both leaves; every other code is next to its emit.
     ("search/mod.rs", &["search", "trace"]),
@@ -172,7 +176,7 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
         &[
             "artifacts move", "artifacts prune", "artifacts store", "brief approve", "change defer", "change drop", "change new", "change reopen", "context-pack add", "dashboard", "dispatch begin", "dispatch end", "divergence accept",
             "divergence add", "divergence defer", "divergence resolve", "evidence add", "evidence audit", "feature new", "finding add", "finding close", "gate install-hooks", "gate promote", "ingest plans", "ingest records",
-            "init", "inventory sync", "ledger compact", "migrate", "plugin sync", "policy approve", "prompt add", "purge", "review change", "review scenario", "scenario new", "skills install", "strategy promote",
+            "init", "inventory sync", "ledger compact", "migrate", "plugin sync", "policy approve", "prompt add", "purge", "review brief", "review change", "review scenario", "scenario new", "skills install", "strategy promote",
             "strategy rollback", "subject adopt", "subject move", "subject new", "subject unadopt", "task done", "tier age",
         ],
     ),

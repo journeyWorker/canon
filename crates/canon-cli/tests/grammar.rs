@@ -241,7 +241,8 @@ fn every_command_declares_its_roles_and_humans_only_commands_declare_none() {
     let by_name = |name: &str| all.iter().find(|c| c["command"] == name).unwrap_or_else(|| panic!("no `{name}`"));
     assert_eq!(by_name("evidence add")["x-canon"]["roles"], json!(["implementer"]));
     assert_eq!(by_name("review scenario")["x-canon"]["roles"], json!(["reviewer"]));
-    assert_eq!(by_name("brief approve")["x-canon"]["roles"], json!([]));
+    assert_eq!(by_name("brief approve")["x-canon"]["roles"], json!(["planner", "orchestrator"]), "0.46: a human's act that a delegation also gives the planner and the orchestrator");
+    assert_eq!(by_name("policy approve")["x-canon"]["roles"], json!([]));
     assert_eq!(by_name("status")["x-canon"]["roles"], json!("all"), "a command all four roles use says all");
     assert!(all.iter().filter(|c| c["kind"] != "group").all(|c| c["x-canon"]["roles"] == "all" || c["x-canon"]["roles"].is_array()));
     assert!(all.iter().filter(|c| c["kind"] == "group").all(|c| c.get("x-canon").is_none()), "a group has no roles");

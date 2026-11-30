@@ -8,7 +8,7 @@ artifacts move	evidence.add.118	evidence.add.119,evidence.add.120
 artifacts prune	artifacts.prune.01,artifacts.prune.04	artifacts.prune.02,artifacts.prune.05
 artifacts store	evidence.add.17,inventory.sync.40	inventory.sync.42
 artifacts verify	evidence.add.116	evidence.add.117
-brief approve	skills.install.20,report.dashboard.06	skills.install.68
+brief approve	skills.install.20,report.dashboard.06,subject.lifecycle.61	skills.install.68,subject.lifecycle.62
 brief check	authoring.brief-check.01,authoring.brief-check.05	authoring.brief-check.06,authoring.brief-check.16
 brief show	authoring.brief-check.01	context.capability.45
 change defer	change.drop.01,change.drop.02,change.drop.03,change.drop.29	change.drop.04,change.drop.05,change.drop.06,change.drop.28
@@ -61,6 +61,7 @@ report build	report.generation.01,report.generation.10	report.generation.11
 report check	report.generation.03,report.generation.13	report.generation.02,report.generation.04
 report snapshot	report.generation.07	report.generation.14
 retrieve	retrieve.guidance.01	retrieve.guidance.04
+review brief	review.add.104	review.add.105
 review change	gate.check.103	review.add.99
 review scenario	review.add.80,review.add.20	review.add.02,review.add.21
 scenario new	authoring.scaffold.01,authoring.scaffold.12	authoring.scaffold.03,authoring.scaffold.11

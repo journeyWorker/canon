@@ -1504,4 +1504,31 @@ mod tests {
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].subject, "spec_coverage.require_review");
     }
+
+    /// 0.46: a plan review of a change is the brief's, never a chore's sign-off: with only a plan review a chore still has no change-level review,
+    /// and a chore's own review next to it still stands.
+    #[test]
+    fn a_plan_review_is_not_a_chores_change_review() {
+        use canon_model::{PlanReview, PlanVerdict};
+        let change = ChangeId::parse("add-cart").unwrap();
+        let brief = SpecDigest::of(b"brief");
+        let envelope = || Envelope::new(1, RecordKind::Review, Utc::now(), Actor::new("rev", RoleId::parse("reviewer").unwrap()));
+        let provenance = || ProvenanceRef::OriginalSpecRef("brief".into());
+        let plan = PlanReview { round: 1, verdict: PlanVerdict::Approve, digest: format!("sha256:{}", "a".repeat(64)) };
+        let plan_review = Review::for_plan(envelope(), project(), change.clone(), "rev", "pin", provenance(), plan);
+        let mut chore = Review::for_change(envelope(), project(), change.clone(), "rev-2", "pin", provenance());
+        chore.pins = Some(canon_model::ReviewPins { scenario_digest: brief.clone(), scenario_digest_scope: canon_model::PinnedSpec::Brief, checks: None, evidence: Vec::new() });
+
+        let mut corpus = Corpus::new();
+        corpus.subjects = vec![subject("live", SubjectStatus::Building)];
+        corpus.reviews = vec![plan_review.clone()];
+        let ctx = context(corpus, None);
+        let subject = subject("live", SubjectStatus::Building);
+        assert!(crate::review_gate::change_review_gap(&ctx, &subject, &change, &brief, false, None).is_some(), "a plan review alone is no sign-off");
+
+        let mut corpus = Corpus::new();
+        corpus.reviews = vec![plan_review, chore];
+        let ctx = context(corpus, None);
+        assert!(crate::review_gate::change_review_gap(&ctx, &subject, &change, &brief, false, None).is_none(), "the chore's own review stands beside it");
+    }
 }

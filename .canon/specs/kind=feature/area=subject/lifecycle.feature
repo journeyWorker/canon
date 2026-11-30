@@ -625,3 +625,25 @@ Feature: subject lifecycle
     When a relayed brief approval runs, and the written canon.yaml is read
     Then the approval is recorded, and the init template carries approval: and relay: allow | deny as comments
     And a malformed approval section is refused CONFIG_INVALID rather than read as allow
+
+  # canon: {"schema":1,"at":"2026-11-30T20:23:35Z","actor":{"agent_id":"impl-0-46","role":"implementer","session_id":"s-0-46-impl"}}
+  @subject:subject-lifecycle
+  @case:happy
+  @flow:canon-0-46-approval-delegation.F4
+  @subject.lifecycle.61
+  Scenario: brief approve --delegated approves a brief under a standing delegation after a clean plan review
+    Given an approved policy that delegates brief approval to the orchestrator, and two briefs each with an approving plan review by another actor and no open blocker
+    When canon brief approve runs with both changes, --as orchestrator, --actor and --delegated, and again
+    Then both Approved lines carry the delegation marker before the digest, brief show reads them as approved with the delegation and the review id, and the policy approval file is unchanged
+    And the repeat writes nothing
+
+  # canon: {"schema":1,"at":"2026-11-30T20:23:46Z","actor":{"agent_id":"impl-0-46","role":"implementer","session_id":"s-0-46-impl"}}
+  @subject:subject-lifecycle
+  @case:failure
+  @flow:canon-0-46-approval-delegation.F5
+  @subject.lifecycle.62
+  Scenario: brief approve --delegated is refused with DELEGATION_REQUIRED and its reason when a condition is unmet and writes nothing
+    Given repos where the entry is for another role, the policy is edited, no review is bound to the brief, the review says revise, the reviewer is the approving actor, and the approving review has two open blockers
+    When canon brief approve runs with --delegated in each
+    Then each exits 2 with DELEGATION_REQUIRED and the reason NO_GRANT, POLICY_UNAPPROVED, NO_REVIEW, REVIEW_REVISE, SAME_ACTOR or OPEN_BLOCKER, the last naming both findings in details
+    And the briefs, the policy approval file and the ledger are unchanged, and a call with two changes of which one is unmet writes neither

@@ -67,6 +67,7 @@ pub(crate) const EXAMPLES: &[(&str, &str)] = &[
     ("search", "canon search timeout --kind finding"),
     ("trace", "canon trace add-login_1_1"),
     ("retrieve", "canon retrieve --for-role reviewer --domain dev --limit 20"),
+    ("review brief", "canon review brief add-login --actor alice --round 1 --verdict approve --digest add-login=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
     ("review change", "canon review change add-login --actor alice --role reviewer --original-spec-ref docs/prd.md"),
     ("review scenario", "canon review scenario auth.login.01 --actor alice --role reviewer --original-spec-ref docs/prd.md"),
     ("scenario new", "canon scenario new auth.login.02 --title \"Sign out\" --feature .canon/specs/kind=feature/area=auth/login.feature"),

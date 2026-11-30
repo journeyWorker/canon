@@ -25,9 +25,10 @@ command-result	TEXT	captured output backing a summary
 commit	-	mode: act on the previewed plan
 contradicting-trajectory	TRAJECTORY_ID	trajectory that contradicts a strategy
 cursor	CURSOR	paging position
+delegated	-	mode: approve under the policy's delegation, not a human's answer
 detail	TEXT	free-text detail of a record
 dialect	NAME	plan dialect
-digest	DIGEST	the digest of a brief the human was shown, as <change>=<sha256:digest>
+digest	DIGEST	the digest of a brief the human was shown or a reviewer read, as <change>=<sha256:digest>
 disposition	DISPOSITION	what became of a finding
 domain	NAME	subject domain
 dry-run	-	mode: validate fully and write nothing

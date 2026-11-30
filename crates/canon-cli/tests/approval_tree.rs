@@ -447,7 +447,7 @@ fn gate_approval_tree_09_a_line_from_before_0_37_is_read_with_no_error_and_no_ne
     other_change_edits_code(r);
     let at = (Utc::now() + Span::seconds(3)).to_rfc3339_opts(SecondsFormat::Secs, true);
     for relay in [None, Some(ApprovalRelay { role: "planner".into(), actor: "plan-1".into(), tool: "ask".into(), approver: None, answer: None })] {
-        let approved = canon_cli::brief_approve::approved_text(CHORE, "Journey", &at, "go", relay.as_ref(), None).unwrap();
+        let approved = canon_cli::brief_approve::approved_text(CHORE, "Journey", &at, "go", relay.as_ref(), None, None).unwrap();
         write(r, CHORE_BRIEF, &approved);
         assert!(!approval_line(&approved).contains("code tree"));
 

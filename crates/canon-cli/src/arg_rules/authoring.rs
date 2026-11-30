@@ -19,7 +19,15 @@ const DIGEST: &str = "^[^=]+=sha256:[^\u{0}]*$";
 
 pub(crate) static TABLES: Tables = Tables {
     rules: &[
-        ("brief approve", &[Rule::requires("actor", &["relayed-via"]), Rule::requires("digest", &["relayed-via"])]),
+        (
+            "brief approve",
+            &[
+                Rule::at_least_one(&["approver", "delegated"]),
+                Rule::at_least_one(&["note", "delegated"]),
+                Rule::requires("digest", &["relayed-via"]),
+                Rule::forbids("delegated", &["approver", "note", "relayed-via", "digest"]),
+            ],
+        ),
         ("change defer", &[Rule::requires("actor", &["relayed-via"])]),
         ("change drop", &[Rule::requires("actor", &["relayed-via"])]),
         ("change reopen", &[Rule::requires("actor", &["relayed-via"])]),
@@ -76,7 +84,34 @@ pub(crate) static TABLES: Tables = Tables {
                     description: "`--digest` names a change once: two entries for the same change must carry the same digest.",
                     rejects: &["canon brief approve add-login --approver alice --note ok --relayed-via ask --as implementer --actor impl --digest add-login=sha256:aa --digest add-login=sha256:bb"],
                 },
+                Validator {
+                    arguments: &["delegated", "as"],
+                    code: "USAGE",
+                    description: "`--delegated` approves as the role a `delegation:` entry of the policy names: a role is declared, with `--as` or the `CANON_ROLE` variable.",
+                    rejects: &["canon brief approve add-login --delegated --actor impl"],
+                },
+                Validator {
+                    arguments: &["delegated", "actor"],
+                    code: "USAGE",
+                    description: "A delegated approval names the agent that recorded it: `--actor`, else the `CANON_ACTOR` variable, is given and is one word.",
+                    rejects: &["canon brief approve add-login --as orchestrator --delegated", "canon brief approve add-login --as orchestrator --delegated --actor \"a b\""],
+                },
+                Validator {
+                    arguments: &["actor", "relayed-via", "delegated"],
+                    code: "USAGE",
+                    description: "`--actor` names the agent that records a relayed or a delegated approval: it comes with `--relayed-via` or `--delegated`.",
+                    rejects: &["canon brief approve add-login --approver alice --note ok --actor impl"],
+                },
             ],
+        ),
+        (
+            "review brief",
+            &[Validator {
+                arguments: &["digest", "change"],
+                code: "USAGE",
+                description: "`--digest` names the operand as its change: `<change>=sha256:<digest>` with the change `<change>` the one the review is of; a digest that is not the brief's now is `RELAY_DIGEST_STALE`.",
+                rejects: &["canon review brief add-login --actor alice --round 1 --verdict approve --digest other=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"],
+            }],
         ),
         (
             "policy approve",
@@ -204,7 +239,7 @@ pub(crate) static TABLES: Tables = Tables {
         DomainRow::new(Scope::Arguments(&["scenario new"], "case"), Domain::matching(KEBAB), "USAGE").inside(&["a", "a-1"]).outside(&["A", "a_b", "-a", "a-", "a--b", ""]),
         DomainRow::new(Scope::Arguments(&["feature new"], "surface"), Domain::matching(SURFACE), "USAGE").inside(&["auth.login", "a-.-b", "1.2"]).outside(&["auth", "auth.login.01", "Auth.login", ".login", "auth.", "a_b.c", ""]),
         // A shown digest: `<change>=sha256:<digest>`.
-        DomainRow::new(Scope::Arguments(&["brief approve"], "digest"), Domain::matching(DIGEST), "USAGE").inside(&["add-login=sha256:0123456789abcdef", "add-login=sha256:"]).outside(&["add-login", "=sha256:aa", "add-login=aa", "add-login=SHA256:aa", "add-login=sha256", ""]),
+        DomainRow::new(Scope::Arguments(&["brief approve", "review brief"], "digest"), Domain::matching(DIGEST), "USAGE").inside(&["add-login=sha256:0123456789abcdef", "add-login=sha256:"]).outside(&["add-login", "=sha256:aa", "add-login=aa", "add-login=SHA256:aa", "add-login=sha256", ""]),
         // `NAME@VERSION`, by clap's parser.
         DomainRow::new(Scope::Arguments(&["prompt add", "prompt show"], "bundle"), Domain::matching(NAME_AT_VERSION), "USAGE").inside(&["reviewer@v1", "a@b", "a b@c d"]).outside(&["reviewer", "@v1", "reviewer@", "a@b@c", "@", ""]),
         // The id of a context pack, read by the handler.

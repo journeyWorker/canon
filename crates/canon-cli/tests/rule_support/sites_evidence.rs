@@ -51,6 +51,8 @@ pub const SITES: &[Site] = &[
     site("review.rs:run_add:REVIEW_ARGUMENT_INVALID#1", Kind::Unreachable("clap's `provenance` ArgGroup (exactly one of `--upstream-ref`, `--original-spec-ref`) refuses first; declared as the `exactlyOne` rule")),
     site("review.rs:run_add:REVIEW_ARGUMENT_INVALID#2", Kind::Unreachable("clap's `provenance` ArgGroup refuses the pair first; declared as the `exactlyOne` rule")),
     site("review.rs:run_add:REVIEW_ARGUMENT_INVALID#3", Kind::Precondition("reads the change's brief: a change-level review is for a chore whose brief is in the repository")),
+    site("review.rs:plan_digest_of:USAGE#1", Kind::Validator { command: "review brief", arguments: &["digest"] }),
+    site("review.rs:run_brief:REVIEW_ARGUMENT_INVALID#1", Kind::Precondition("reads canon.yaml: `--project` defaults to the only spec root and is required when there are several")),
     // ----------------------------------------------------------------------------------------- dispatch.rs
     site("dispatch.rs:to_cli_error:DISPATCH_ROLE_CONFLICT#1", Kind::Validator { command: "dispatch begin", arguments: &["role", "regime"] }),
     site("dispatch.rs:to_cli_error:DISPATCH_ARGUMENT_INVALID#1", Kind::Rule { command: "dispatch begin", rule: "requires", arguments: &["skill-digest", "skill"] }),

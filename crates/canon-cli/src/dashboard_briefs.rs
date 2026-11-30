@@ -107,6 +107,7 @@ pub fn list(repo: &Path) -> Reply {
 
     let mut briefs = Vec::new();
     let mut relayed = Vec::new();
+    let mut delegated = Vec::new();
     let mut unreadable = Vec::new();
     for (change, path) in live {
         // A closed change needs no approval, and the page would be offering one the approval core refuses.
@@ -130,9 +131,13 @@ pub fn list(repo: &Path) -> Reply {
             crate::brief::Approval::Missing => None,
         };
         let relay = line.and_then(crate::relay::parse_marker);
+        let delegation = line.and_then(crate::delegation::parse_marker);
         if approval.approved() {
-            if let (Some(relay), Some(line)) = (relay, line) {
-                relayed.push(RelayedBrief { change_id: change.as_str().to_string(), brief: path.strip_prefix(repo).unwrap_or(&path).to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"), approval: line.to_string(), relay });
+            let brief_path = path.strip_prefix(repo).unwrap_or(&path).to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
+            match (relay, delegation, line) {
+                (Some(relay), _, Some(line)) => relayed.push(RelayedBrief { change_id: change.as_str().to_string(), brief: brief_path, approval: line.to_string(), relay }),
+                (None, Some(delegation), Some(line)) => delegated.push(DelegatedBrief { change_id: change.as_str().to_string(), brief: brief_path, approval: line.to_string(), delegation }),
+                _ => {}
             }
             continue;
         }
@@ -175,7 +180,7 @@ pub fn list(repo: &Path) -> Reply {
             text,
         });
     }
-    Reply::ok(crate::json_out::envelope("dashboard briefs", &DashboardBriefsReport { briefs, relayed, unreadable }))
+    Reply::ok(crate::json_out::envelope("dashboard briefs", &DashboardBriefsReport { briefs, relayed, delegated, unreadable }))
 }
 
 /// A brief the page could not read.
@@ -213,6 +218,19 @@ pub struct RelayedBrief {
     pub relay: canon_model::ApprovalRelay,
 }
 
+/// An approved brief whose approval was given under the policy's delegation (0.46): kept apart from the relayed ones, which carry a human's answer.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DelegatedBrief {
+    pub change_id: String,
+    /// The brief file, relative to the repo root.
+    pub brief: String,
+    /// The `Approved:` line's text.
+    pub approval: String,
+    /// Who delegated, the role and actor that approved, the policy and the plan review.
+    pub delegation: crate::delegation::ApprovalDelegation,
+}
+
 /// One brief still waiting for the human's answer.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -245,6 +263,8 @@ pub struct DashboardBriefsReport {
     pub briefs: Vec<PendingBrief>,
     /// The approved briefs an agent recorded the approval of for the human (0.32), with who relayed it and through which tool.
     pub relayed: Vec<RelayedBrief>,
+    /// The approved briefs whose approval was given under the policy's delegation (0.46), apart from the relayed ones.
+    pub delegated: Vec<DelegatedBrief>,
     pub unreadable: Vec<UnreadableBrief>,
 }
 

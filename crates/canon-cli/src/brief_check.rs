@@ -2041,8 +2041,9 @@ fn approve_step(ev: &Evaluation, fresh: &str) -> Step {
     Step { step: "approve", why }
 }
 
-/// The next one to three steps for `ev` (module doc).
-fn next_steps(ev: &Evaluation) -> Vec<Step> {
+/// The next one to three steps for `ev` (module doc). `delegated` are the steps a standing delegation gives (0.46, [`crate::delegation::steps`]): they
+/// come before the human's `approve`, which stays after them because a human may answer for the brief as well.
+fn next_steps(ev: &Evaluation, delegated: Vec<Step>) -> Vec<Step> {
     let mut steps = Vec::new();
     if ev.old_format {
         steps.push(Step {
@@ -2085,6 +2086,7 @@ fn next_steps(ev: &Evaluation) -> Vec<Step> {
         steps.push(Step { step: "polish", why: "prose advisories remain in the brief".to_string() });
     }
     if ev.counts().blockers == 0 && !ev.approved {
+        steps.extend(delegated);
         steps.push(approve_step(ev, "no blockers; the human answers the brief"));
     }
     steps.truncate(3);
@@ -2105,6 +2107,51 @@ pub struct BriefShowReport<'a> {
     /// Set when an agent recorded the brief's approval for the human (0.32).
     #[serde(skip_serializing_if = "Option::is_none")]
     relay: Option<canon_model::ApprovalRelay>,
+    /// Set when the brief's approval was given under the policy's delegation (0.46): who delegated, the role and actor that approved, the policy and the plan review.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    approval: Option<ApprovalView>,
+    /// One entry per valid `delegation:` entry of the policy (0.46): the role it gives the approval to, whether the brief may be approved under it now, why not, and the plan review read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    delegation: Vec<crate::delegation::Entry>,
+}
+
+/// How the brief's approval was given, when not by a human's own answer or a relay of it (0.46).
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ApprovalView {
+    delegation: crate::delegation::ApprovalDelegation,
+}
+
+/// What a standing delegation says about the brief just checked: the steps it gives, and an entry per valid policy entry. Nothing without an
+/// entry (the ledger is not read), and no steps for a brief that is approved, has blockers or is in an old format.
+fn delegation_view(repo: &Path, checked: &Checked) -> (Vec<Step>, Vec<crate::delegation::Entry>) {
+    let standing = crate::delegation::Standing::read(repo);
+    if standing.declared.grants.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let ev = &checked.evaluation;
+    let Ok(ctx) = crate::delegation::load_context(repo) else { return (Vec::new(), Vec::new()) };
+    let Some(digest) = crate::delegation::digest_of(repo, &checked.brief) else { return (Vec::new(), Vec::new()) };
+    let entries = crate::delegation::entries(&ctx, &standing, &checked.change, &digest);
+    let waiting = !ev.approved && !ev.old_format && !ev.legacy && ev.counts().blockers == 0;
+    let steps = if waiting {
+        crate::delegation::steps(&ctx, &standing, &checked.change, &checked.brief)
+            .into_iter()
+            .map(|step| {
+                // By the step's role: the reviewer's step is the plan review (even when the entry delegates to the reviewer role, the approval itself is `brief approve`).
+                let approves = step.command.starts_with("canon brief approve");
+                let kind = match step.role {
+                    Some(crate::role::Role::Reviewer) if !approves => "review",
+                    Some(crate::role::Role::Planner) if !approves => "revise",
+                    _ => "delegate",
+                };
+                Step { step: kind, why: format!("{} — {}", step.command, step.why) }
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    (steps, entries)
 }
 
 /// The `brief show --body` report: the brief file as it is and the digest an approval of it records.
@@ -2182,14 +2229,17 @@ pub fn run_next(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
         (false, false, 0) => "ready",
         (false, false, _) => "draft",
     };
-    let next = next_steps(ev);
+    let (delegated_steps, delegation) = delegation_view(&repo, &checked);
+    let next = next_steps(ev, delegated_steps);
     let empty_sections: Vec<EmptySection> = ev.empty_sections.iter().map(|key| EmptySection { key: key.clone(), heading: heading_of(key), guidance: guidance(&checked.language, key) }).collect();
     if json {
-        let relay = match &ev.approval {
-            crate::brief::Approval::Bound { line } | crate::brief::Approval::Unbound { line } | crate::brief::Approval::Changed { line, .. } => crate::relay::parse_marker(line),
+        let approval_line = match &ev.approval {
+            crate::brief::Approval::Bound { line } | crate::brief::Approval::Unbound { line } | crate::brief::Approval::Changed { line, .. } => Some(line.as_str()),
             crate::brief::Approval::Missing | crate::brief::Approval::Reopened { .. } => None,
         };
-        let body = BriefShowReport { change: checked.change.as_str(), brief: &checked.brief, state, counts, empty_sections, next, relay };
+        let relay = approval_line.and_then(crate::relay::parse_marker);
+        let approval = approval_line.and_then(crate::delegation::parse_marker).map(|delegation| ApprovalView { delegation });
+        let body = BriefShowReport { change: checked.change.as_str(), brief: &checked.brief, state, counts, empty_sections, next, relay, approval, delegation };
         crate::json_out::data("brief show", &body);
     } else {
         println!("canon brief show: {} — {state} ({} blocker(s), {} advisory(ies))", checked.brief, counts.blockers, counts.advisories);
@@ -2197,6 +2247,12 @@ pub fn run_next(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
             if let Some(relay) = crate::relay::parse_marker(line) {
                 println!("  approval: {}", crate::relay::describe(&relay));
             }
+            if let Some(delegation) = crate::delegation::parse_marker(line) {
+                println!("  approval: {}", crate::delegation::describe(&delegation));
+            }
+        }
+        for entry in &delegation {
+            println!("  delegation: {} — {}", entry.to, entry.unmet.as_deref().map_or_else(|| "ready".to_string(), |reason| format!("not ready ({reason})")));
         }
         for section in &empty_sections {
             println!("  empty: ## {} — {}", section.heading, section.guidance);

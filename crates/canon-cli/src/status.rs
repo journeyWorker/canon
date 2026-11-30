@@ -654,6 +654,7 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
     };
     let derived = Derived { code_tree: crate::reverify::CodeTreeMemo::lazy(), flow_changes: crate::brief_check::FlowChangesIndex::lazy() };
     warnings.extend(crate::reverify::scope_warnings(repo, &ctx, &derived.code_tree).into_iter().map(|line| Warning::new("CODE_SCOPES_UNMATCHED", line)));
+    warnings.extend(crate::delegation::warnings(repo));
     // The cells of passing evidence whose base commit git could not read (0.39): the sentence `canon gate check` says as an advisory.
     let unresolvable = canon_gate::staleness::unresolvable_cells(&ctx, || derived.code_tree.get(repo).map(str::to_string));
     if !unresolvable.is_empty() {
@@ -1281,6 +1282,14 @@ fn polish_step(id: &str, brief: &BriefStatus, draft: bool) -> Option<NextStep> {
     })
 }
 
+/// The steps a standing delegation gives a brief that waits for approval (0.46, [`crate::delegation::steps`]): the plan review it lacks, the fixes it
+/// needs, or the delegated approval itself, each for the role that takes it. None without a valid entry under an approved policy. The human's step
+/// stays after them: a human may answer for the brief as well.
+fn delegation_steps(ctx: &GateContext, brief: &BriefStatus) -> Vec<NextStep> {
+    let (Some(change), true) = (brief.change.as_deref().and_then(|change| ChangeId::parse(change).ok()), brief.brief_exists) else { return Vec::new() };
+    crate::delegation::steps(ctx, &crate::delegation::Standing::read(&ctx.ctx.repo), &change, brief.brief.as_deref().unwrap_or_default())
+}
+
 fn awaits_brief(summary: &SubjectSummary) -> bool {
     !blocking(summary).is_empty()
 }
@@ -1328,6 +1337,7 @@ fn subject_steps(
                 // Advisories never block the human's answer: the planner's
                 // polish step comes first, the human step stays after it.
                 next.extend(polish_step(id, brief, true));
+                next.extend(delegation_steps(ctx, brief));
                 next.push(NextStep {
                     actor: StepActor::Human,
                     role: None,
@@ -1362,6 +1372,7 @@ fn subject_steps(
         }
         for brief in &waiting {
             next.extend(polish_step(id, brief, false));
+            next.extend(delegation_steps(ctx, brief));
         }
         let places = waiting.iter().map(|brief| brief.report_in().to_string()).collect::<Vec<_>>().join(", ");
         let named = waiting.iter().map(|brief| brief.unanswered()).collect::<Vec<_>>().join("; ");

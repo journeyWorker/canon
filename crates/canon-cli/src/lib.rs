@@ -23,6 +23,7 @@ pub mod context_pack;
 pub mod coverage;
 pub mod dashboard;
 pub mod dashboard_briefs;
+pub mod delegation;
 pub mod removed;
 pub mod removed_028;
 pub mod reports;

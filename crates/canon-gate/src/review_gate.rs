@@ -747,6 +747,11 @@ fn fixed_blocker_violation(ctx: &GateContext, fixed: &FixedBlocker<'_>, subjects
     )
 }
 
+/// The change-level reviews of `change` that are a chore's sign-off: a plan review (0.46, `plan`) is the brief's, never a chore's.
+fn chore_reviews<'a>(ctx: &'a GateContext, change: &ChangeId) -> Vec<&'a Review> {
+    ctx.reviews.iter().filter(|r| r.change_id.as_ref() == Some(change) && !r.is_plan()).collect()
+}
+
 /// Why a chore change has no qualifying change-level review (0.23 D5), or
 /// `None` when it has one. The reviews of `change` are folded to the latest
 /// per reviewer; one must be `signed`, pinned to the brief as it reads now
@@ -764,7 +769,7 @@ fn fixed_blocker_violation(ctx: &GateContext, fixed: &FixedBlocker<'_>, subjects
 /// same brief was approved again) no longer counts, nor does one that recorded
 /// no tree.
 pub fn change_review_gap(ctx: &GateContext, subject: &Subject, change: &ChangeId, brief: &SpecDigest, distinct_actor: bool, on_tree: Option<&str>) -> Option<String> {
-    let reviews: Vec<&Review> = ctx.reviews.iter().filter(|r| r.change_id.as_ref() == Some(change)).collect();
+    let reviews = chore_reviews(ctx, change);
     let reviews: Vec<&Review> = latest_by_key(&reviews, |r| r.reviewer.clone()).into_iter().copied().collect();
     if reviews.is_empty() {
         return Some(format!("no review of change `{}` (a chore needs one change-level review)", change.as_str()));

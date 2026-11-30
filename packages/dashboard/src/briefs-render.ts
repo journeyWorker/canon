@@ -58,6 +58,14 @@ export interface RelayedBrief {
   relay: { role: string; actor: string; tool: string };
 }
 
+/** An approved brief whose approval was given under the policy's delegation (0.46): not the human's answer, and not a relay of it. */
+export interface DelegatedBrief {
+  changeId: string;
+  brief: string;
+  approval: string;
+  delegation: { approver: string; role: string; actor: string; policyDigest: string; reviewId: string };
+}
+
 export const EMPTY_MESSAGE = "No brief awaits approval";
 
 /** `code`, **bold** and the ==key sentence== marks; everything else is text. */
@@ -366,8 +374,25 @@ export function renderRelayed(relayed: RelayedBrief[]): VNode | null {
   );
 }
 
-/** The whole page body: the waiting briefs (or the empty message), then the relayed approvals. The relayed panel stays when the last waiting brief is approved. */
-export function renderBriefsPage(briefs: Brief[], relayed: RelayedBrief[], handlers: BriefHandlers): VNode[] {
+/** "delegated by Journey to orchestrator `impl-1` after plan review 01J…": who delegated, who approved, and the review it rests on. */
+export function delegationText(delegation: DelegatedBrief["delegation"]): string {
+  return `delegated by ${delegation.approver} to ${delegation.role} \`${delegation.actor}\` after plan review ${delegation.reviewId}`;
+}
+
+/** The approved briefs whose approval was given under a delegation, in a panel of their own, apart from the ones an agent relayed. */
+export function renderDelegated(delegated: DelegatedBrief[]): VNode | null {
+  if (delegated.length === 0) return null;
+  return h(
+    "section",
+    { class: "panel briefs-delegated" },
+    h("h2", {}, "Approved under a delegation"),
+    h("ul", { class: "delegated-list" }, delegated.map((one) => h("li", { "data-change": one.changeId }, h("strong", {}, one.changeId), ` · ${one.brief} · ${delegationText(one.delegation)}`))),
+  );
+}
+
+/** The whole page body: the waiting briefs (or the empty message), then the relayed approvals, then the delegated ones. Both panels stay when the last waiting brief is approved. */
+export function renderBriefsPage(briefs: Brief[], relayed: RelayedBrief[], handlers: BriefHandlers, delegated: DelegatedBrief[] = []): VNode[] {
   const panel = renderRelayed(relayed);
-  return [renderBriefs(briefs, handlers), ...(panel ? [panel] : [])];
+  const delegatedPanel = renderDelegated(delegated);
+  return [renderBriefs(briefs, handlers), ...(panel ? [panel] : []), ...(delegatedPanel ? [delegatedPanel] : [])];
 }

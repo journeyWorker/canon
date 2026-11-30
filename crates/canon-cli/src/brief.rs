@@ -290,6 +290,9 @@ pub struct BriefStatus {
     /// `(relayed by …)` marker of the approval line, read back.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relay: Option<canon_model::ApprovalRelay>,
+    /// Set when the approval was given under the policy's delegation (0.46): the line's `(delegated to …)` marker, read back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delegation: Option<crate::delegation::ApprovalDelegation>,
     /// The brief changed after its approval (0.19 D3): the line's digest
     /// no longer matches, so it is not approved and `canon brief approve`
     /// must run again.
@@ -429,6 +432,7 @@ pub fn brief_of(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes:
             source: None,
             approval: None,
             relay: None,
+            delegation: None,
             changed: false,
             reopened: None,
             legacy_approval: false,
@@ -462,6 +466,7 @@ pub fn brief_of(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes:
                 brief_exists: true,
                 source: field(&text, "Source:").map(str::to_string),
                 relay: approval.as_deref().and_then(crate::relay::parse_marker),
+                delegation: approval.as_deref().and_then(crate::delegation::parse_marker),
                 approval,
                 changed: matches!(verdict, Approval::Changed { .. }),
                 reopened,
@@ -485,6 +490,7 @@ pub fn brief_of(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes:
                 source: Some(rel(repo, &proposal)),
                 approval: None,
                 relay: None,
+                delegation: None,
                 changed: false,
                 reopened: None,
                 legacy_approval: false,
@@ -506,6 +512,7 @@ pub fn brief_of(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes:
                 source: None,
                 approval: None,
                 relay: None,
+                delegation: None,
                 changed: false,
                 reopened: None,
                 legacy_approval: false,

@@ -43,7 +43,7 @@ pub use ids::{
 pub use records::{
     ApprovalRelay, AuditResult, BriefOverride, Change, ChangeDecision, ChangeState, ChangeStatus, CheckPin, CiReport, CiRun, Divergence, DivergenceFields, DivergenceStatus, EvidenceApproval, EvidenceAttachment, EvidenceAudit, EvidenceRecord,
     EvidenceVerdict, Finding, FindingDisposition, ReportFormat, ReportOutcome,
-    FindingSeverity, ProvenanceRef, Review, ReviewArtifact, ReviewOutcome, ReviewPins, PinnedSpec, EvidencePin, Run, RunLineage, RunStatus, SkillSnapshot, ContextSnapshot, PolicySnapshot, Scenario, ScenarioStep, StepOrigin,
+    FindingSeverity, PlanReview, PlanVerdict, PlanVerdictError, ProvenanceRef, Review, ReviewArtifact, ReviewOutcome, ReviewPins, PinnedSpec, EvidencePin, Run, RunLineage, RunStatus, SkillSnapshot, ContextSnapshot, PolicySnapshot, Scenario, ScenarioStep, StepOrigin,
     Reopen, StatusOverride, StatusReason, StrategyItem, StrategyRef, Subject, WaivedViolation,
     SubjectStatus, Task, TaskStatus, Trajectory,
 };

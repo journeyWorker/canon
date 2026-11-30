@@ -506,15 +506,19 @@ fn atip_checkorder_08_a_constraint_is_answered_before_a_validator() {
 /// the two alone keeps its own code: the constraint's call is not swallowed by the validator, nor the validator's by the constraint.
 #[test]
 fn atip_checkorder_18_a_constraint_beside_a_validators_fault_answers_and_each_alone_keeps_its_code() {
-    // brief approve: `--actor` needs `--relayed-via` (a constraint, USAGE); a blank `--note` is a validator (APPROVAL_INVALID).
+    // brief approve: `--digest` needs `--relayed-via` (a constraint, USAGE); a blank `--note` is a validator (APPROVAL_INVALID).
     let validator = empty("canon brief approve add-login --approver alice --note \" \"", &[]);
     assert_answer(&validator, "APPROVAL_INVALID", "--note");
-    let constraint = empty("canon brief approve add-login --approver alice --note ok --actor impl", &[]);
+    let digest = "add-login=sha256:0123456789abcdef";
+    let constraint = empty(&format!("canon brief approve add-login --approver alice --note ok --digest {digest}"), &[]);
     assert_answer(&constraint, "USAGE", "--relayed-via");
-    let both = empty("canon brief approve add-login --approver alice --note \" \" --actor impl", &[]);
+    let both = empty(&format!("canon brief approve add-login --approver alice --note \" \" --digest {digest}"), &[]);
     assert_answer(&both, "USAGE", "--relayed-via");
-    let flipped = empty("canon brief approve add-login --actor impl --approver alice --note \" \"", &[]);
+    let flipped = empty(&format!("canon brief approve add-login --digest {digest} --approver alice --note \" \""), &[]);
     assert_answer(&flipped, "USAGE", "--relayed-via");
+    // `--actor` without `--relayed-via` or `--delegated` is refused by the validator of `brief approve`; a blank `--note` beside it is answered by the same field.
+    let actor = empty("canon brief approve add-login --approver alice --note ok --actor impl", &[]);
+    assert_answer(&actor, "USAGE", "--relayed-via");
     // The name of the human is a domain (0.37), which answers before a constraint: a blank `--approver` is `APPROVAL_INVALID` beside the same constraint.
     let domain = empty("canon brief approve add-login --approver \" \" --note ok", &[]);
     assert_answer(&domain, "APPROVAL_INVALID", "--approver");

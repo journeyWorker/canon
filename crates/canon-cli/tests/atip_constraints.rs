@@ -517,8 +517,11 @@ fn atip_constraints_14_a_relayed_approval_is_a_relation_with_its_validators_and_
         let doc = leaf(command);
         assert!(validator_of(doc, &["relayed-via", "actor"]).is_some_and(|validator| validator["code"] == "USAGE"), "`{command}`");
         assert_eq!(harness::option(doc, "actor").expect("--actor")["env"], "CANON_ACTOR", "`{command}`");
-        // The environment is not "given" for a constraint: `--actor` still requires `--relayed-via` as a rule.
-        assert!(rules(doc, "requires").iter().any(|rule| rule["if"]["name"] == "actor" && rule["then"] == json!(["relayed-via"])), "`{command}`: {:?}", doc["constraints"]);
+        // The environment is not "given" for a constraint: `--actor` still requires `--relayed-via` as a rule. `brief approve` (0.46) alone takes `--actor`
+        // with `--delegated` as well, so its rules are `atLeastOne` and `forbids` over `--delegated`, not this one.
+        if command != "brief approve" {
+            assert!(rules(doc, "requires").iter().any(|rule| rule["if"]["name"] == "actor" && rule["then"] == json!(["relayed-via"])), "`{command}`: {:?}", doc["constraints"]);
+        }
     }
     // The name of the human has one domain, and the code of the human's own answer is its code on both paths (0.37: a blank name under `--relayed-via` was `USAGE`);
     // the words, `--note`, have no domain: the code depends on `--relayed-via`, so a validator holds each.

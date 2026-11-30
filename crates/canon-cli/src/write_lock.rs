@@ -115,6 +115,7 @@ pub const POLICY: &[(&str, Holds, &str)] = &[
     ("purge", Holds::OnCommit, "a destructive commit: deletes records and appends the audit line"),
     ("report build", Holds::Never, "writes its scratch files under the system temp dir and a derived report no plan reads"),
     ("report snapshot", Holds::Never, "writes the derived, gitignored dashboard snapshot no plan reads"),
+    ("review brief", Holds::Always, RECORD_WRITER),
     ("review change", Holds::Always, RECORD_WRITER),
     ("review scenario", Holds::Always, RECORD_WRITER),
     ("scenario new", Holds::Always, "appends a scenario to a .feature file under a spec root, which `migrate` moves"),

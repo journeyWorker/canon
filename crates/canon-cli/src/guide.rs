@@ -102,6 +102,7 @@ This repo is managed with canon (canon {version}). Canon records the work as evi
 - Run `canon skills show role-implementer` for your role (also `role-planner`, `role-reviewer`, `role-orchestrator`).
 - Never guess a flag: your role guide's Commands block lists every option of every leaf the role uses; ask `canon schema <command>` only for a leaf it does not list, or after a `USAGE` refusal.
 - Human-only acts (`canon brief approve`, `canon policy approve`, `canon divergence accept`, `canon change drop`, `canon change defer`, `canon change reopen`, a `canon migrate --commit` that re-binds `Approved:` lines): show the human what they approve (`canon brief show <slug> --body`, to their own view, never retyped), ask with the harness question tool (`ask` in omp, `AskUserQuestion` in Claude Code, otherwise in the chat), count only an explicit approval, then record it with `--relayed-via <tool>`; never remove your role to get past the refusal (`canon skills show role-planner` has the steps).
+- Delegated approval: when the owner delegated the approval of briefs to your role (`delegation:` in the approved `.canon/policy.yaml`; `canon status` names the steps), no human's answer is needed: an independent reviewer records `canon review brief`, and the orchestrator runs `canon brief approve <slug> --as orchestrator --actor <your actor id> --delegated` once the latest review is a clean approve (`canon skills show role-orchestrator`).
 "
     )
 }

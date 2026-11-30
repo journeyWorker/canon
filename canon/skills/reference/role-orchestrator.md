@@ -67,6 +67,13 @@ usage: canon artifacts verify [--full]
 canon artifacts verify --json
 ```
 ```text
+# Record the human's approval of the brief, bound to its text; refused while `brief check` has blockers
+usage: canon brief approve [<CHANGE_ID>]* [--approver <NAME> | --delegated] [--note <TEXT> | --delegated] [--relayed-via <NAME> | --delegated] [--actor <ACTOR_ID>] [--digest <DIGEST> | --delegated]* [--input]
+```
+```bash
+canon brief approve add-search --approver alice --note "approved as written" --json
+```
+```text
 # Write the shell completion script for canon (bash, zsh or fish)
 usage: canon completion <SHELL>
 ```
@@ -510,6 +517,21 @@ implementer's context, and have it record its real session id as
 `--session` (#39). A reviewer that cannot run the tests says so and does
 not sign off.
 
+## Approve under a delegation
+
+The owner can delegate the approval of briefs to a role while they sleep or are busy: a `delegation:` entry in
+`.canon/policy.yaml` (`approver`, `to`, `acts: [brief-approve]`, `requires: clean-plan-review`), in force only while the
+policy is the one a human approved. You never write the entry, and `canon brief approve` never approves a changed
+`delegation:` along with a brief (`policyHeld` says so): the human reads it and runs `canon policy approve`.
+
+When `canon status` or `canon brief show <slug>` names a delegation step for your role, follow the order and stop for no human:
+
+1. A reviewer in a separate process and session records the plan review: `canon review brief <slug> --actor <reviewer id> --session <its session> --round <n> --verdict approve|revise --digest <slug>=<digest>`, where `<digest>` is the last line `canon brief show <slug> --body` printed, and each finding with `canon finding add --change <slug> --review <review id> --round <n> --seq <k> --severity blocker`: P0 and P1 are `blocker` (with `--introduced-rev` or `--introduced-unknown`), P2 `should-fix`, P3 `note`.
+2. On `revise`, or an open `blocker`, the planner fixes the brief, runs `canon brief check`, closes the findings (`canon finding close <slug> --round <n> --seq <k> --disposition fixed`, or `rejected --reason "<why>"`), and a new independent reviewer records the next round. The earlier review no longer counts: it was of another text. Repeat until the latest review is an `approve` with no open `blocker`. If round 3 still leaves P0 or P1 findings, stop and report to the owner.
+3. Approve with one call: `canon brief approve <slug> --as orchestrator --actor <your actor id> --delegated` (several slugs take one call; none is written unless every one is approvable). There is no name, answer, relay tool or digest to give: canon writes them. `DELEGATION_REQUIRED` names the condition not met in its `reason` (`NO_GRANT`, `POLICY_UNAPPROVED`, `NO_REVIEW`, `REVIEW_REVISE`, `SAME_ACTOR`, `OPEN_BLOCKER`), and nothing is written.
+
+The reviewer must be another actor than the one approving: canon compares the actor ids only, so the separate session is yours to keep. The `Approved:` line says `(delegated to <role> <actor> under policy <digest> after review <id>)`, and `status`, `brief show` and the dashboard show it apart from a human's answer and a relayed one. To take a delegation back the owner deletes the entry and runs `canon policy approve`.
+
 ## Relay the human's answer
 
 When `status` or `meta.next` shows a step with `x-canon.actor: human` (the brief's
@@ -595,7 +617,7 @@ its preview, never from an old digest.
 |---|---|
 | "Edit the policy so the gate passes." | A changed policy fails closed (`POLICY_APPROVAL_STALE`); ask the human to re-approve or restore it from git. |
 | "The reviewer can be me under another label." | The reviewer is a separate process with its own real session id (#39). |
-| "Approve the brief; the human said they are busy." | An answer they did not give is not recorded. Show the brief, ask, and record only an explicit approval with `--relayed-via`. |
+| "Approve the brief; the human said they are busy." | An answer they did not give is not recorded. If `delegation:` of the approved policy holds an entry for your role, `canon brief approve --delegated` is the call; otherwise show the brief, ask, and record only an explicit approval with `--relayed-via`. |
 | "Override the refusal to ship." | Fix the gap the refusal names; `--override-reason` waives only the `require_review` gaps and the brief gap, is recorded on the subject, and is for the human's call, not a shortcut. |
 | "Run the commit now, the preview looked fine earlier." | A bare run previews; `--commit --plan-digest` acts only on the plan you just previewed (`PLAN_STALE` otherwise). Preview again, then act. |
 | "I have corrected this agent before." | A correction repeated across runs belongs in a scenario, the policy or a gate, not more prose. Tell the human. |

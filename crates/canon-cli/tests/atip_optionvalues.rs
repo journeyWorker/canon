@@ -22,7 +22,10 @@ use serde_json::{json, Value};
 use tempfile::TempDir;
 
 /// The names of the options whose commands do not share a domain or a set of values, and why: each is a decision of another change.
-const ALLOWED: &[(&str, &str)] = &[("kind", "the set of values differs by command (the contract's L1.one-meaning-values asks for one meaning, as a SHOULD; a change of its own)")];
+const ALLOWED: &[(&str, &str)] = &[
+    ("kind", "the set of values differs by command (the contract's L1.one-meaning-values asks for one meaning, as a SHOULD; a change of its own)"),
+    ("verdict", "`review brief --verdict` is the plan review's `approve|revise`, `evidence add --verdict` the evidence's (0.46: `canon-0-46-approval-delegation`)"),
+];
 
 // ---------------------------------------------------------------------------
 // The story repo and the calls.
@@ -209,7 +212,7 @@ fn atip_optionvalues_01_project_role_and_domain_take_a_kebab_slug_and_nothing_el
             }
         }
     }
-    assert_eq!(seen, BTreeMap::from([("domain", 3), ("project", 11), ("role", 11)]), "every command that has an id option was read");
+    assert_eq!(seen, BTreeMap::from([("domain", 3), ("project", 12), ("role", 11)]), "every command that has an id option was read");
     // The reviewer-only refusal of `divergence accept --role` is a validator beside the domain, not a second domain.
     assert!(doc_of("divergence accept")["validators"].as_array().expect("validators").iter().any(|validator| validator["code"] == "DIVERGENCE_DENIED" && validator["arguments"] == json!(["role"])));
     // Values inside the grammar are taken where the call can run.
@@ -607,8 +610,8 @@ fn atip_optionvalues_13_a_command_that_declares_another_domain_for_the_same_name
     let option = doc["options"].as_array_mut().expect("options").iter_mut().find(|option| option["name"] == "kind").expect("kind");
     option["possibleValues"] = json!(["change", "no-such-kind"]);
     let refs_seeded: Vec<&Value> = seeded.iter().collect();
-    assert!(sweep_problems(&refs_seeded, &["kind"]).is_empty());
-    assert!(sweep_problems(&refs, &["kind"]).is_empty());
+    assert!(sweep_problems(&refs_seeded, &["kind", "verdict"]).is_empty());
+    assert!(sweep_problems(&refs, &["kind", "verdict"]).is_empty());
 }
 
 // ---------------------------------------------------------------------------

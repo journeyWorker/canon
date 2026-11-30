@@ -21,7 +21,7 @@ const REGIME_HASH: &str = concat!("^", white_space!(), "*[0-9A-Fa-f]{6,64}", whi
 /// alone, before any read; a pattern is a necessary condition: it admits some text (` _1_2`) that the parser then calls unrecognised.
 const TRACE_OPERAND: &str = concat!("^", white_space!(), "*([0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}|[0-9A-Fa-f]{7,40}|", any_char!(), "+_[0-9]+_[0-9]+)", white_space!(), "*$");
 
-const NOT_CHANGE_KINDS: &[&str] = &["scenario", "run", "handoff", "review", "divergence", "trajectory", "strategy_item", "evidence", "subject", "finding"];
+const NOT_CHANGE_KINDS: &[&str] = &["scenario", "run", "handoff", "divergence", "trajectory", "strategy_item", "evidence", "subject", "finding"];
 const NOT_STATUS_KINDS: &[&str] = &["scenario", "run", "handoff", "review", "divergence", "trajectory", "strategy_item", "evidence", "finding"];
 const NOT_DOMAIN_KINDS: &[&str] = &["change", "task", "scenario", "run", "handoff", "review", "divergence", "trajectory", "strategy_item", "evidence", "finding", "change_state"];
 
@@ -32,7 +32,7 @@ pub(crate) static TABLES: Tables = Tables {
         (
             "query",
             &[
-                Rule::forbids_in("kind", NOT_CHANGE_KINDS, &["change"]).code("QUERY_ARGUMENT_INVALID").help("`--change` applies only to `--kind change`, `--kind task` and `--kind change_state`."),
+                Rule::forbids_in("kind", NOT_CHANGE_KINDS, &["change"]).code("QUERY_ARGUMENT_INVALID").help("`--change` applies only to `--kind change`, `--kind task`, `--kind change_state` and `--kind review`."),
                 Rule::forbids_in("kind", NOT_STATUS_KINDS, &["status"]).code("QUERY_ARGUMENT_INVALID").help("`--status` applies only to `--kind change`, `--kind task`, `--kind subject` and `--kind change_state`."),
                 Rule::forbids_in("kind", NOT_DOMAIN_KINDS, &["domain"]).code("QUERY_ARGUMENT_INVALID").help("`--domain` applies only to `--kind subject`."),
             ],

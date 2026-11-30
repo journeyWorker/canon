@@ -429,3 +429,25 @@ Feature: review scenario
     Given a chore whose frontmatter says kind: chore and one in the 0.30 format
     When canon review change runs for each
     Then the first pins the brief digest of the new text and the second is refused with BRIEF_MIGRATION_REQUIRED
+
+  # canon: {"schema":1,"at":"2026-11-30T20:23:11Z","actor":{"agent_id":"impl-0-46","role":"implementer","session_id":"s-0-46-impl"}}
+  @subject:review-attestation
+  @case:happy
+  @flow:canon-0-46-approval-delegation.F2
+  @review.add.104
+  Scenario: A plan review is recorded bound to the brief digest the reviewer read
+    Given a change with a brief and a reviewer who read it with canon brief show --body
+    When canon review brief runs with the round, a verdict and the digest shown, and again with the same arguments
+    Then a Review record with a plan (round, verdict, digest) is written and answered with its reviewId, the digest equal to the one shown
+    And the repeat is unchanged, canon query --kind review --change lists the record, and canon finding add --review accepts its id
+
+  # canon: {"schema":1,"at":"2026-11-30T20:23:23Z","actor":{"agent_id":"impl-0-46","role":"implementer","session_id":"s-0-46-impl"}}
+  @subject:review-attestation
+  @case:failure
+  @flow:canon-0-46-approval-delegation.F2
+  @review.add.105
+  Scenario: A plan review of a stale digest, a missing change or a closed change is refused and writes nothing
+    Given a change with a brief, a change that does not exist and a dropped change
+    When canon review brief runs with a digest that is not the brief's now, an ill-formed or missing digest, and for each of the other two changes
+    Then they are refused with RELAY_DIGEST_STALE, USAGE, BRIEF_NOT_FOUND and CHANGE_CONFLICT (reason CLOSED), all exit 2
+    And the ledger is byte for byte what it was

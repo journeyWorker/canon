@@ -79,7 +79,7 @@ Check a change's brief (PRD format) and see the next steps; never edits.
 
 | 명령 | 피연산자 | 필수 옵션 | 효과 | 예시 |
 |---|---|---|---|---|
-| `canon brief approve` | `<change-id>` (optional) (repeatable) | `--approver <NAME>`, `--note <TEXT>` | 쓰기: Record the human's approval of the brief, bound to its text; refused while `brief check` has blockers | `canon brief approve add-search --approver alice --note "approved as written" --json` |
+| `canon brief approve` | `<change-id>` (optional) (repeatable) | none | 쓰기: Record the human's approval of the brief, bound to its text; refused while `brief check` has blockers | `canon brief approve add-search --approver alice --note "approved as written" --json` |
 | `canon brief check` | `<change-id>` (optional) | none | 읽기: Read the brief against the rules | `canon brief check --json` |
 | `canon brief show` | `<change-id>` (optional) | none | 읽기: Show where the change stands and the next one to three steps; never edits | `canon brief show --json` |
 {/* canon:generated cli-brief end */}
@@ -284,6 +284,7 @@ Record an attributed review verdict.
 
 | 명령 | 피연산자 | 필수 옵션 | 효과 | 예시 |
 |---|---|---|---|---|
+| `canon review brief` | `<change-id>` | `--actor <ACTOR_ID>`, `--round <N>`, `--verdict <VERDICT>`, `--digest <DIGEST>` | 쓰기: Record an independent reviewer's verdict on a change's brief (a plan review), bound to the brief's digest as the reviewer read it (`canon brief show --body`) | `canon review brief add-login --actor alice --round 1 --verdict approve --digest add-login=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef --json` |
 | `canon review change` | `<change-id>` | `--actor <ACTOR_ID>`, one of `--upstream-ref` or `--original-spec-ref` | 쓰기: Write one attributed Review record for a chore change directly to the ledger (exactly one provenance ref required) | `canon review change add-login --actor alice --role reviewer --original-spec-ref docs/prd.md --json` |
 | `canon review scenario` | `<scenario-id>` (repeatable) | `--actor <ACTOR_ID>`, one of `--upstream-ref` or `--original-spec-ref` | 쓰기: Write one attributed Review record per scenario directly to the ledger, nothing to promote (exactly one provenance ref required) | `canon review scenario auth.login.01 --actor alice --role reviewer --original-spec-ref docs/prd.md --json` |
 {/* canon:generated cli-review end */}

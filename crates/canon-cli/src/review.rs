@@ -367,7 +367,7 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
         .map(|(review, _)| {
             let body = serde_json::to_value(review).expect("a Review always serializes");
             crate::retry::repeats_latest(ledger_root, None, RecordKind::Review.as_str(), &body, |stored| {
-                ["project_id", "scenario_id", "change_id", "reviewer"].iter().all(|key| stored.get(key) == body.get(key))
+                ["project_id", "scenario_id", "change_id", "reviewer"].iter().all(|key| stored.get(key) == body.get(key)) && same_review_kind(stored, &body)
             }, None)
         })
         .collect();
@@ -436,6 +436,167 @@ fn stored_review_id(ledger_root: &Path, existing: &crate::retry::Existing) -> Op
     body.get("review_id").and_then(serde_json::Value::as_str).map(str::to_string)
 }
 
+/// `--verdict`'s `clap` value parser on `review brief`: one of the two plan verdicts, so the spec lists them as `possibleValues`.
+pub fn plan_verdict_parser() -> impl clap::builder::TypedValueParser<Value = canon_model::PlanVerdict> {
+    crate::cli_error::closed_set(canon_model::PlanVerdict::ALL.iter().map(|v| v.as_str()).collect::<Vec<_>>(), canon_model::PlanVerdict::parse)
+}
+
+/// Whether a stored review record is the kind `body` is: a plan review (0.46, `plan`) or not. A reviewer's plan review and chore sign-off of one
+/// change are two subjects of the repeat check, as they are two groups of the gate's fold and of the archive.
+fn same_review_kind(stored: &serde_json::Value, body: &serde_json::Value) -> bool {
+    stored.get("plan").is_some() == body.get("plan").is_some()
+}
+
+/// The ledger's review directory can be written: made if absent, and not read-only. Refused with nothing written otherwise.
+fn ensure_review_dir(ledger_root: &Path) -> Result<(), CliError> {
+    let unwritable = |code: &'static str, message: String| CliError::refused(code, message).hint("make the review directory writable, then run the command again; nothing was written");
+    let dir = ledger_root.join(format!("kind={}", RecordKind::Review.as_str()));
+    match std::fs::create_dir_all(&dir).and_then(|()| std::fs::metadata(&dir)) {
+        Ok(meta) if meta.permissions().readonly() => Err(unwritable("WRITE_DENIED", format!("{} is read-only", dir.display()))),
+        Ok(_) => Ok(()),
+        Err(e) => Err(unwritable(crate::read_cause::write_code_of_text(&e.to_string()), format!("cannot prepare {}: {e}", dir.display()))),
+    }
+}
+
+/// `canon review brief`'s arguments: one library path, the leaf's flags.
+#[derive(Debug)]
+pub struct PlanArgs {
+    pub project_id: Option<ProjectId>,
+    pub change: ChangeId,
+    pub actor_id: String,
+    pub round: u32,
+    pub verdict: canon_model::PlanVerdict,
+    /// `--digest`, as given: `<change>=sha256:<hex>`.
+    pub digest: String,
+    pub session_id: Option<SessionId>,
+    pub reviewer_provider: Option<String>,
+    pub reviewer_model: Option<String>,
+    pub reviewer_harness: Option<String>,
+    pub json: bool,
+}
+
+/// `canon review brief` data: [`ReviewReport`] of the one review, with the review's id, round, verdict and the digest it binds.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewBriefReport {
+    #[serde(flatten)]
+    pub report: ReviewReport,
+    /// The id the review carries: this run's for a review it wrote, the stored review's for an identical one it found.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review_id: Option<String>,
+    pub round: u32,
+    /// `approve` or `revise`.
+    pub verdict: &'static str,
+    /// The brief digest the review binds (`sha256:<hex>`).
+    pub digest: String,
+}
+
+impl crate::reports::Report for ReviewBriefReport {}
+
+/// The digest `--digest` names for `change`: `<change>=sha256:<digest>`, the change the operand's. Whether the digest is the brief's now is the next check's
+/// (`RELAY_DIGEST_STALE`), as for a relayed approval.
+pub(crate) fn plan_digest_of(change: &ChangeId, given: &str) -> Result<String, CliError> {
+    let digest = given.split_once('=').filter(|(named, digest)| *named == change.as_str() && digest.starts_with("sha256:")).map(|(_, digest)| digest.to_string());
+    digest.ok_or_else(|| {
+        CliError::refused("USAGE", format!("--digest takes `{}=sha256:<digest>`, got `{given}`", change.as_str())).field("--digest").hint(format!("copy the `digest:` line `canon brief show {} --body` printed, after `{}=`", change.as_str(), change.as_str()))
+    })
+}
+
+/// `canon review brief` (module doc, 0.46): one plan review of `change`'s brief, bound to the digest the reviewer read. The brief must exist and be
+/// open (`BRIEF_NOT_FOUND`, `CHANGE_CONFLICT`), the digest must be the brief's now (`RELAY_DIGEST_STALE`); every refusal writes nothing. The review's
+/// provenance is the brief's own path (the thing reviewed), its `pin` the commit at `HEAD`, and it records no pins, code tree or dirty flag.
+/// A repeat of the latest plan review by this reviewer is `unchanged`. Returns the process exit code.
+pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
+    const COMMAND: &str = "canon review brief";
+    let digest = match plan_digest_of(&args.change, &args.digest) {
+        Ok(digest) => digest,
+        Err(error) => return error.emit(COMMAND, args.json),
+    };
+    let repo = resolve_repo_root(repo);
+    let checked = match crate::brief_check::check(&repo, Some(&args.change)) {
+        Ok(checked) => checked,
+        Err(error) => return error.emit(COMMAND, args.json),
+    };
+    if let Some(error) = crate::change_state::closed_refusal(&repo, &checked.change) {
+        return error.emit(COMMAND, args.json);
+    }
+    let path = repo.join(&checked.brief);
+    let text = match canon_store::eio::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) => return crate::read_cause::brief_unreadable(CliError::failed(crate::read_cause::brief_code(&e), format!("cannot read `{}`: {e}", checked.brief))).emit(COMMAND, args.json),
+    };
+    let now = crate::brief_approve::approval_digest(&text);
+    if !digest.eq_ignore_ascii_case(&now) {
+        return CliError::refused("RELAY_DIGEST_STALE", format!("{} is {now} now, but the reviewer read {digest}; a plan review binds to the brief as it was read, so nothing was recorded", checked.brief))
+            .field("--digest")
+            .hint(format!("run `canon brief show {0} --body` again, read the brief as it is, and record the review with the digest it prints", args.change.as_str()))
+            .emit(COMMAND, args.json);
+    }
+    // What is stored, reported and compared later is the digest as the brief hashes now, never the caller's spelling of it.
+    let digest = now;
+    let gate_ctx = match GateCtx::from_repo(&repo) {
+        Ok(ctx) => ctx,
+        Err(e) => return crate::read_cause::config_error(e.to_string()).emit(COMMAND, args.json),
+    };
+    let project_id = match crate::inventory::resolve_project_id(&repo, args.project_id.as_ref(), "REVIEW_ARGUMENT_INVALID", COMMAND, args.json) {
+        Ok(id) => id,
+        Err(code) => return code,
+    };
+    let pin = match crate::git_rev::resolve_rev(&repo, crate::git_rev::DEFAULT_REV).and_then(|sha| canon_model::Sha::parse(&sha).map_err(|e| CliError::refused("COMMIT_REQUIRED", format!("HEAD resolves to `{sha}`, which is not a 40-digit sha: {e}")))) {
+        Ok(sha) => sha,
+        Err(error) => return error.emit(COMMAND, args.json),
+    };
+    let reviewer_role = RoleId::parse("reviewer").expect("`reviewer` is a role id");
+    let actor = crate::role::attributed(&args.actor_id, Some(&reviewer_role), args.session_id.as_ref());
+    let mut review = Review::for_plan(
+        Envelope::current(RecordKind::Review, Utc::now(), actor),
+        project_id,
+        checked.change.clone(),
+        &args.actor_id,
+        pin.as_str(),
+        ProvenanceRef::OriginalSpecRef(checked.brief.clone()),
+        canon_model::PlanReview { round: args.round, verdict: args.verdict, digest: digest.clone() },
+    )
+    .with_review_id(ReviewId::new());
+    review.reviewer_provider = args.reviewer_provider.clone();
+    review.reviewer_model = args.reviewer_model.clone();
+    review.reviewer_harness = args.reviewer_harness.clone();
+
+    let ledger_root = &gate_ctx.ledger_root;
+    let body = serde_json::to_value(&review).expect("a Review always serializes");
+    let repeat = crate::retry::repeats_latest(ledger_root, None, RecordKind::Review.as_str(), &body, |stored| {
+        ["project_id", "scenario_id", "change_id", "reviewer"].iter().all(|key| stored.get(key) == body.get(key)) && same_review_kind(stored, &body)
+    }, None);
+    let scope = crate::next::Scope::Change(checked.change.as_str().to_string());
+    let report = |entry: ReviewEntry, review_id: Option<String>| ReviewBriefReport {
+        report: ReviewReport { outcome: "signed", reviews: vec![entry], blobs_stored: 0 },
+        review_id,
+        round: args.round,
+        verdict: args.verdict.as_str(),
+        digest: digest.clone(),
+    };
+    if let Some(existing) = repeat {
+        let stored_id = stored_review_id(ledger_root, &existing);
+        crate::say!(args.json, "{COMMAND}: unchanged — an identical plan review of {} is already {}; nothing written", checked.change.as_str(), existing.describe());
+        let entry = ReviewEntry { location: existing.committed.clone(), deduped: None, scenario_id: Some(checked.change.as_str().to_string()), review_id: stored_id.clone(), unchanged: Some(true) };
+        crate::json_out::mark_unchanged();
+        crate::next::finish(&repo, "review brief", &scope, false, args.json, &report(entry, stored_id));
+        return 0;
+    }
+    if let Err(error) = ensure_review_dir(ledger_root) {
+        return error.emit(COMMAND, args.json);
+    }
+    let receipt = match GitTier::new(ledger_root).write(&review) {
+        Ok(receipt) => receipt,
+        Err(e) => return CliError::refused("WRITE_FAILED", e.to_string()).hint("check that the path is writable and the disk has room, then run the command again").emit(COMMAND, args.json),
+    };
+    let review_id = review.review_id.map(|id| id.to_string());
+    crate::say!(args.json, "{COMMAND}: wrote {} ({}) — {}; plan review round {} {} of {} at {digest}; review id {}", receipt.location, if receipt.deduped { "deduped" } else { "new" }, crate::write_mode::DIRECT, args.round, args.verdict.as_str(), checked.change.as_str(), review_id.as_deref().unwrap_or_default());
+    let entry = ReviewEntry { location: Some(receipt.location), deduped: Some(receipt.deduped), scenario_id: Some(checked.change.as_str().to_string()), review_id: review_id.clone(), unchanged: None };
+    crate::next::finish(&repo, "review brief", &scope, false, args.json, &report(entry, review_id));
+    0
+}
+
 /// The digest a change-level review of `change` pins: its chore brief as
 /// the gate reads it now. A change with no brief in the repository, or a
 /// brief that is not a chore's, is refused with the reason.
@@ -464,13 +625,7 @@ fn write_reviews(
     write: &mut dyn FnMut(&GitTier, &Review) -> Result<canon_store::tier::WriteReceipt, canon_store::tier::StoreError>,
 ) -> Result<(usize, Vec<(String, bool)>), CliError> {
     const WRITE_HINT: &str = "check that the path is writable and the disk has room, then run the command again";
-    let unwritable = |code: &'static str, message: String| CliError::refused(code, message).hint("make the review directory writable, then run the command again; nothing was written");
-    let dir = ledger_root.join(format!("kind={}", RecordKind::Review.as_str()));
-    match std::fs::create_dir_all(&dir).and_then(|()| std::fs::metadata(&dir)) {
-        Ok(meta) if meta.permissions().readonly() => return Err(unwritable("WRITE_DENIED", format!("{} is read-only", dir.display()))),
-        Ok(_) => {}
-        Err(e) => return Err(unwritable(crate::read_cause::write_code_of_text(&e.to_string()), format!("cannot prepare {}: {e}", dir.display()))),
-    }
+    ensure_review_dir(ledger_root)?;
     let held = crate::evidence_attach::store_files_held(repo, files).map_err(|(file, e)| {
         let message = format!("could not store {} in the artifact store: {e} ({})", file.resolved.display(), e.hint());
         store_refusal(&e, message)

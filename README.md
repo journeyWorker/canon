@@ -81,6 +81,13 @@ rolled back. Capability authorization defaults to deny (`execution=false`).
 Quality and cost outcomes are currently unknown/null; Canon does not claim that
 retrieved guidance improves outcomes.
 
+Approvals are a human's answer, an agent's record of that answer (`--relayed-via`), or, since 0.46, a delegation:
+the owner writes a `delegation:` entry in `.canon/policy.yaml` (valid only while a human has approved the policy), an
+independent reviewer records a plan review of the brief (`canon review brief`), and the agent role the entry names approves
+with `canon brief approve --delegated` once the latest review is an `approve` with no open blocker finding. The `Approved:`
+line says it was delegated, to which role and actor, under which policy and after which review; canon cannot tell that the
+reviewer was a separate session, only that the actor ids differ.
+
 Knowledge-map and check scripts govern canonical-source/projection ownership;
 they are not substitutes for implementation or runtime enforcement.
 

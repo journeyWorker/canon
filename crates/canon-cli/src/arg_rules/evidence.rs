@@ -234,9 +234,9 @@ pub(crate) static TABLES: Tables = Tables {
         DomainRow::new(Scope::Arguments(&["evidence add", "evidence approval-payload"], "surface-ref"), Domain::matching(SURFACE_REF), "USAGE").inside(&["src/lib.rs", "effect:payments", "a b"]).outside(&["", " a", "a ", "a\nb", "a\rb"]),
         DomainRow::new(Scope::Arguments(&["evidence add", "evidence audit"], "report"), Domain::matching(REPORT), "USAGE").inside(&["junit:r.xml", "cucumber:r.json", "swift-testing:e.jsonl", "junit:a:b"]).outside(&["r.xml", "junit:", "mocha:r.xml", ":r.xml", "JUnit:r.xml"]),
         // review: the runtime labels clap's value parser reads.
-        DomainRow::new(Scope::Arguments(&["review scenario", "review change"], "reviewer-provider"), Domain::matching(RUNTIME_LABEL), "USAGE").inside(&["anthropic", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
-        DomainRow::new(Scope::Arguments(&["review scenario", "review change"], "reviewer-model"), Domain::matching(RUNTIME_LABEL), "USAGE").inside(&["claude-sonnet-5", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
-        DomainRow::new(Scope::Arguments(&["review scenario", "review change"], "reviewer-harness"), Domain::matching(RUNTIME_LABEL), "USAGE").inside(&["omp", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
+        DomainRow::new(Scope::Arguments(&["review scenario", "review change", "review brief"], "reviewer-provider"), Domain::matching(RUNTIME_LABEL), "USAGE").inside(&["anthropic", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
+        DomainRow::new(Scope::Arguments(&["review scenario", "review change", "review brief"], "reviewer-model"), Domain::matching(RUNTIME_LABEL), "USAGE").inside(&["claude-sonnet-5", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
+        DomainRow::new(Scope::Arguments(&["review scenario", "review change", "review brief"], "reviewer-harness"), Domain::matching(RUNTIME_LABEL), "USAGE").inside(&["omp", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
         // divergence accept.
         DomainRow::new(Scope::Arguments(&["divergence accept"], "tracking"), Domain::matching(NOT_BLANK), "DIVERGENCE_ARGUMENT_INVALID").says("is empty: a blank tracking reference names no issue").inside(&["https://example.com/issues/1", " a "]).outside(&["", " ", "\t"]),
         // finding add / close.

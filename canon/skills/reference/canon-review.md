@@ -338,6 +338,27 @@ produced the review, as given. An empty or padded label is a usage error.
 whitespace, no control characters. Anything else is a usage error
 (exit 2) and nothing is written.
 
+## `canon review brief`
+
+```bash
+canon review brief add-login --actor reviewer-1 --round 1 --verdict approve --digest add-login=sha256:0123456789abcdef
+```
+
+`--verdict` is `approve` or `revise`; `--digest` is `<change>=sha256:<hex>`. `--project`, `--session`, `--reviewer-provider`, `--reviewer-model` and `--reviewer-harness` are as on `review change`.
+
+A plan review (0.46): an independent reviewer's verdict on a change's brief, written to the ledger as a `Review` with a `plan`
+(`round`, `verdict`, `digest`) and no `pins`. `--digest` is the digest `canon brief show <change> --body` printed for the brief the
+reviewer read; one that is not the brief's now is `RELAY_DIGEST_STALE` (exit 2), a missing or ill-formed one `USAGE`, a change with no brief
+`BRIEF_NOT_FOUND`, a closed change `CHANGE_CONFLICT` (reason `CLOSED`), and nothing is written. The data carries `reviewId`, `round`,
+`verdict` and `digest`; a repeat of the same call is `unchanged`. The provenance is the brief's path and the pin is `HEAD` (`COMMIT_REQUIRED`
+in a repo with no commit).
+
+Findings of the review are `canon finding add --change <id> --review <review id>`, with `--severity blocker` for P0 and P1, `should-fix`
+for P2 and `note` for P3. `canon brief approve --delegated` reads the latest plan review of the brief as it is now (by round, then by the
+time it was recorded): it must be an `approve` by another actor than the approving one, and none of its findings may be an open `blocker`
+(`deferred` counts as open; the findings of earlier rounds are not read). A plan review never counts as a chore's sign-off, never
+replaces one in the ledger or the archive, and `canon query --kind review --change <id>` lists it with its `plan`.
+
 ## The `require_review` policy (opt-in)
 
 ```yaml
