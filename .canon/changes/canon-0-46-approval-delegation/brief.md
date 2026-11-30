@@ -259,3 +259,5 @@ Source: 오너 지시(2026-12-01, 대화: "그니까 위임 기능이 있는거 
 - chore의 변경 수준 리뷰(`review change`)의 변경. 이 변경이 더하는 `plan`은 그것을 대신하지 않는다.
 - 대시보드의 승인 폼. 위임 승인은 명령으로만 한다.
 - 새 기록 종류, `schema` 번호의 상승, ATIP `contractVersion`의 상승.
+
+Approved: journey 2026-11-30T18:12:58Z — "Owner delegated plan approval (2026-12-01: 위임 시 P0/P1을 고쳐 없어지면 위임 통과); independent plan review r2 approve with no P0/P1; the owner did not read the brief." (relayed by orchestrator canon-BEA via chat) (code tree 015da5e386c11c3c068fee90e2981b6b5dd47729) (brief sha256:8bc9fe4c5e99ce4db560d33fe58cde5cf729311f42e759ee890aaf31ef8d3d9a)
