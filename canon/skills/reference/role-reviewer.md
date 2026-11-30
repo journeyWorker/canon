@@ -128,6 +128,13 @@ usage: canon retrieve --for-role <ROLE> (--regime <KEY> | --domain <NAME>) [--su
 canon retrieve --for-role reviewer --domain dev --limit 20 --json
 ```
 ```text
+# Record an independent reviewer's verdict on a change's brief (a plan review), bound to the brief's digest as the reviewer read it (`canon brief show --body`)
+usage: canon review brief <CHANGE_ID> --actor <ACTOR_ID> --round <N> --verdict <approve|revise> --digest <DIGEST> [--project <PROJECT_ID>] [--session <SESSION_ID>] [--reviewer-provider <NAME>] [--reviewer-model <NAME>] [--reviewer-harness <NAME>] [--input]
+```
+```bash
+canon review brief add-login --actor alice --round 1 --verdict approve --digest add-login=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef --json
+```
+```text
 # Write one attributed Review record for a chore change directly to the ledger (exactly one provenance ref required)
 usage: canon review change <CHANGE_ID> --actor <ACTOR_ID> (--upstream-ref <TEXT> | --original-spec-ref <TEXT>) [--project <PROJECT_ID>] [--rev <REV>] [--role <ROLE>] [--session <SESSION_ID>] [--review-outcome <signed|indeterminate|unavailable>] [--reviewer-provider <NAME>] [--reviewer-model <NAME>] [--reviewer-harness <NAME>] [--artifact <PATH>]* [--max-artifact-mib <N>] [--input]
 ```
@@ -308,6 +315,30 @@ evidence: new evidence for the scenario, or its expiry, ends it, and the
 human accepts (or the implementer fixes) again. An accepted gap counts as
 covered for the ship guard and stays listed as `accepted-divergence` in
 `status` and `gate check`.
+
+## Review a brief (a plan review)
+
+When `canon status` or `canon brief show <slug>` names a plan review (the owner delegated the approval of briefs), you read the
+brief as an independent reviewer, in a session of your own, never the planner's or the orchestrator's. Read it with
+`canon brief show <slug> --body`, which prints the text and, last, `digest: sha256:<hex>`, and record the verdict bound to that digest:
+
+```bash
+canon review brief add-login --actor reviewer-1 --session reviewer-session --round 1 --verdict revise --digest add-login=sha256:0123456789abcdef
+```
+
+Record every defect with `canon finding add --change add-login --review <review id> --round 1 --seq <k> --severity <s>`
+(`--introduced-unknown` for a new blocker or should-fix). The `review id` is in the output. Severity follows your priority:
+
+| Your priority | `--severity` |
+|---|---|
+| P0, P1 | `blocker` |
+| P2 | `should-fix` |
+| P3 | `note` |
+
+`--verdict approve` is for a brief with no P0 or P1 left in your view; `revise` otherwise. The review counts only while the brief's
+digest is the one you read: when the planner edits the brief, record the next round (`--round 2`) on the new digest. A digest that is
+not the brief's now is `RELAY_DIGEST_STALE` and nothing is written. canon counts no rounds: after round 3 with P0 or P1 findings still open,
+the orchestrator stops and reports to the owner. A plan review is not a chore's sign-off (`review change`).
 
 ## Record
 

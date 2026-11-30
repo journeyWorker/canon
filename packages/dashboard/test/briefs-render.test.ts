@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { advisoryTotal, approvalRequest, approveDisabled, approveFailure, EMPTY_MESSAGE, groupAdvisories, inline, refusedIds, renderApproveError, renderBody, renderBrief, renderBriefs, renderRelayed, renderBriefsPage, relayText, selectionText, type Brief, type BriefHandlers } from "../src/briefs-render";
+import { advisoryTotal, approvalRequest, approveDisabled, approveFailure, EMPTY_MESSAGE, groupAdvisories, inline, refusedIds, renderApproveError, renderBody, renderBrief, renderBriefs, renderDelegated, renderRelayed, renderBriefsPage, relayText, selectionText, type Brief, type BriefHandlers } from "../src/briefs-render";
 import { elements, escapeHtml, toHtml } from "../src/vnode";
 
 const handlers: BriefHandlers = { onChange: () => {}, onApprove: () => {} };
@@ -297,4 +297,18 @@ test("subject.lifecycle.52: the relayed panel stays on the page when the last wa
   expect(afterLast).toContain(EMPTY_MESSAGE);
   expect(afterLast).toContain("Approved through an agent");
   expect(afterLast).toContain("add-login");
+});
+
+test("approval delegation: the page lists delegated approvals in a panel of their own, apart from the relayed ones", () => {
+  const delegation = { approver: "Ana", role: "orchestrator", actor: "orch-1", policyDigest: "sha256:" + "a".repeat(64), reviewId: "rev-1" };
+  expect(renderDelegated([])).toBeNull();
+  const delegated = [{ changeId: "add-cart", brief: ".canon/changes/add-cart/brief.md", approval: "Ana 2026-12-01T00:00:00Z", delegation }];
+  const relayed = [{ changeId: "add-login", brief: ".canon/changes/add-login/brief.md", approval: "Ana", relay: { role: "planner", actor: "plan-1", tool: "ask" } }];
+  const html = renderBriefsPage([], relayed, handlers, delegated).map((n) => toHtml(n)).join("");
+  expect(html).toContain("briefs-delegated");
+  expect(html).toContain("add-cart");
+  expect(html).toContain("rev-1");
+  expect(html).toContain("Approved through an agent");
+  const panel = toHtml(renderDelegated(delegated)!);
+  expect(panel).not.toContain("add-login");
 });

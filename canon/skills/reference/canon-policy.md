@@ -9,19 +9,43 @@ appears, it is a CEL expression evaluated against the target record.
 ## Top-level keys
 
 `.canon/policy.yaml` accepts exactly these top-level keys:
-`adapter_capabilities`, `allowed_signers`, `approval`, `experimental`,
-`query`, `risk_approvals`, `risk_routing`, `risk_tiers`, `schema`,
-`spec_coverage`, `staleness`, `trust_required`, `trust_sample`
+`adapter_capabilities`, `allowed_signers`, `approval`, `code_scopes`,
+`delegation`, `experimental`, `query`, `risk_approvals`, `risk_routing`,
+`risk_tiers`, `schema`, `spec_coverage`, `staleness`, `trust_required`,
+`trust_sample`
 (`risk_approvals` and a top-level `allowed_signers` are compatibility
 aliases for `approval.allowed_signers`). Any other key, usually a typo,
 is a policy diagnostic, and `canon gate check` fails on it:
 
 ```
-uncovered-cell spec_coverag — `spec_coverag` is not a known top-level policy.yaml key (known keys: adapter_capabilities, allowed_signers, approval, experimental, query, risk_approvals, risk_routing, risk_tiers, schema, spec_coverage, staleness, trust_required, trust_sample); fix it or remove it — an unknown key is never silently ignored
+uncovered-cell spec_coverag — `spec_coverag` is not a known top-level policy.yaml key (known keys: adapter_capabilities, allowed_signers, approval, code_scopes, delegation, experimental, query, risk_approvals, risk_routing, risk_tiers, schema, spec_coverage, staleness, trust_required, trust_sample); fix it or remove it — an unknown key is never silently ignored
 ```
 
 The known keys still resolve normally, and `canon context` lists the
 diagnostic and reports `clean: false`.
+
+### `delegation:` (0.46)
+
+The owner delegates the approval of briefs to an agent role while they sleep or are busy. The entry is written by the owner,
+never by an agent, and stands only while the policy is the one a human approved:
+
+```yaml
+delegation:
+  - approver: Journey Hwang     # who delegates: the <who> of the delegated Approved: line
+    to: orchestrator            # one canon role (planner, implementer, reviewer, orchestrator)
+    acts: [brief-approve]       # the one act of this release
+    requires: clean-plan-review # the one condition of this release; the key is required
+```
+
+All four keys are required and unknown keys are refused. With the entry and an approved policy the role may run
+`canon brief approve <slug> --as <role> --actor <id> --delegated`, which canon grants when the latest plan review of the brief
+as it is now (`canon review brief`) is an `approve` by another actor with no open `blocker` finding. An entry that is invalid
+(a key missing or unknown, an act this release does not know, a `to` that is no canon role, a blank `approver`, two entries
+for one role, or a key that is not a list) gives no authority and `canon status` and `canon init --check` say
+`DELEGATION_INVALID`, with the entry's position in the list (from 0) as the `field`. Editing the policy undoes its approval,
+so the delegation stops until a human runs `canon policy approve`; `canon brief approve` never approves a changed `delegation:`
+along with a brief (`policyHeld` names it). `canon init` writes no entry, only a commented example. To withdraw a
+delegation, delete the entry and run `canon policy approve`; an `Approved:` line already written stays.
 
 ## The starter policy `canon init` writes
 

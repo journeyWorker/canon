@@ -25,6 +25,13 @@ Every leaf takes `--as <ROLE>` and `--json`; `--repo <DIR>` too, except `complet
 A `usage:` line shows the syntax and is not itself a command to run (the runnable example under it is): `<X>` is a value, `[x]` optional, `a | b` a choice, `(a | b)` exactly one is required, `[--x <V>]*` may repeat, `<X>+` is one or more, `[--a --b <V>]` go together. An option that is not on the line does not exist: it is refused (`USAGE`).
 
 ```text
+# Record the human's approval of the brief, bound to its text; refused while `brief check` has blockers
+usage: canon brief approve [<CHANGE_ID>]* [--approver <NAME> | --delegated] [--note <TEXT> | --delegated] [--relayed-via <NAME> | --delegated] [--actor <ACTOR_ID>] [--digest <DIGEST> | --delegated]* [--input]
+```
+```bash
+canon brief approve add-search --approver alice --note "approved as written" --json
+```
+```text
 # Read the brief against the rules
 usage: canon brief check [<CHANGE_ID>]
 ```
@@ -308,6 +315,13 @@ ids); the human step comes after it. A policy that no longer matches its approva
    needs a new answer, shown and asked again, and a new `brief approve`. A follow-up that
    adds or changes a step of the brief is a scope change and needs a new
    answer.
+
+When the owner delegated the approval (`delegation:` in the approved policy; `canon status` and `canon brief show` say so), a clean
+brief does not wait for a human: an independent reviewer records a plan review (`canon review brief`), and on `revise` or an open
+`blocker` you fix the brief, run `canon brief check`, close the findings (`canon finding close <slug> --round <n> --seq <k>
+--disposition fixed`, or `rejected --reason "<why>"` for a finding you do not accept), and a new independent reviewer records the
+next round. The earlier round no longer counts once the brief changes. After round 3 with P0 or P1 findings still open, stop and
+report to the owner. The orchestrator then approves with `canon brief approve <slug> --as orchestrator --actor <id> --delegated`.
 
 When no human can answer one of the brief's questions, write the question
 into Questions and assumptions, state the assumption you will build on, and

@@ -1,6 +1,6 @@
 import "./style.css";
 import { renderNav } from "./nav";
-import { advisoryTotal, approvalRequest, approvedChanges, approveDisabled, approveFailure, refusedIds, renderApproveError, renderBriefsPage, type RelayedBrief, selectionText, type Brief, type BriefHandlers, type Refusal } from "./briefs-render";
+import { advisoryTotal, approvalRequest, approvedChanges, approveDisabled, approveFailure, refusedIds, renderApproveError, renderBriefsPage, type DelegatedBrief, type RelayedBrief, selectionText, type Brief, type BriefHandlers, type Refusal } from "./briefs-render";
 import { h, toDom } from "./vnode";
 
 // The briefs page: the changes whose brief awaits the human, and the form
@@ -118,18 +118,21 @@ let shown: Brief[] = [];
 
 let relayedShown: RelayedBrief[] = [];
 
-function render(briefs: Brief[], relayed: RelayedBrief[] = relayedShown): void {
+let delegatedShown: DelegatedBrief[] = [];
+
+function render(briefs: Brief[], relayed: RelayedBrief[] = relayedShown, delegated: DelegatedBrief[] = delegatedShown): void {
   shown = briefs;
   relayedShown = relayed;
-  main!.replaceChildren(...renderBriefsPage(briefs, relayed, handlers).map(toDom));
+  delegatedShown = delegated;
+  main!.replaceChildren(...renderBriefsPage(briefs, relayed, handlers, delegated).map(toDom));
 }
 
 async function load(): Promise<void> {
   try {
     const response = await fetch("/api/briefs", { headers: { accept: "application/json" } });
-    const json = (await response.json()) as { data?: { briefs: Brief[]; relayed?: RelayedBrief[]; unreadable: { changeId: string; message: string }[] } } & Partial<ApiError>;
+    const json = (await response.json()) as { data?: { briefs: Brief[]; relayed?: RelayedBrief[]; delegated?: DelegatedBrief[]; unreadable: { changeId: string; message: string }[] } } & Partial<ApiError>;
     if (!response.ok || !json.data) throw new Error(json.error ? `${json.error.code}: ${json.error.message}` : `the server answered ${response.status}`);
-    render(json.data.briefs, json.data.relayed ?? []);
+    render(json.data.briefs, json.data.relayed ?? [], json.data.delegated ?? []);
     for (const skipped of json.data.unreadable) {
       notices!.append(toDom(h("div", { class: "banner" }, `${skipped.changeId}: ${skipped.message}`)));
     }
