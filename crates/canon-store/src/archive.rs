@@ -139,13 +139,16 @@ fn classify(kind: RecordKind, raw: &RawRecord) -> Judged {
         },
         RecordKind::Review => {
             // Grouped like the gate's `in_effect_reviews`: per (project,
-            // scenario or change, reviewer). A change-level review (a
-            // chore's, 0.23 D5) has no scenario and is keyed by its change.
+            // scenario or change, plan or not, reviewer). A change-level review (a
+            // chore's, 0.23 D5) has no scenario and is keyed by its change; a plan
+            // review (0.46, `plan`) is its own group, so it and a chore's sign-off by
+            // the same reviewer never supersede each other.
             let target = text(&raw.0, "scenario_id").map(str::to_string).or_else(|| text(&raw.0, "change_id").map(|c| format!("change-{c}")));
             let (Some(project), Some(target), Some(reviewer)) = (text(&raw.0, "project_id"), target, text(&raw.0, "reviewer")) else {
                 return unjudged();
             };
-            Judged { groups: vec![(format!("review|{project}|{target}|{reviewer}"), latest_rank(raw))], pinned: false, approval: None }
+            let plan = if raw.0.get("plan").is_some() { "|plan" } else { "" };
+            Judged { groups: vec![(format!("review|{project}|{target}{plan}|{reviewer}"), latest_rank(raw))], pinned: false, approval: None }
         }
         RecordKind::Divergence => classify_divergence(raw),
         RecordKind::Evidence => classify_evidence(raw),
@@ -759,6 +762,27 @@ mod tests {
         tier.write(&review("brief-b", 10)).unwrap();
         assert_eq!(names(&tier, RecordKind::Review).len(), 1, "the re-review is the one in effect");
         assert_eq!(archived(&tier, RecordKind::Review), 1);
+    }
+
+    /// 0.46: a plan review of a change never supersedes a chore's change review of it, nor the reverse.
+    #[test]
+    fn a_plan_review_and_a_chore_review_of_one_change_do_not_supersede_each_other() {
+        use canon_model::{PlanReview, PlanVerdict};
+        let dir = tempfile::tempdir().unwrap();
+        let tier = ledger(&dir);
+        let env = |at: i64| Envelope::new(1, RecordKind::Review, base() + Duration::seconds(at), actor("reviewer"));
+        let id = || ChangeId::parse("split-tables").unwrap();
+        let provenance = || ProvenanceRef::OriginalSpecRef("docs/prd.md".into());
+        let plan = || PlanReview { round: 1, verdict: PlanVerdict::Approve, digest: format!("sha256:{}", "a".repeat(64)) };
+        let chore = |at: i64| Review::for_change(env(at), ProjectId::parse("root").unwrap(), id(), "alice", "brief-a", provenance());
+        let planned = |at: i64| Review::for_plan(env(at), ProjectId::parse("root").unwrap(), id(), "alice", "head", provenance(), plan());
+        tier.write(&chore(0)).unwrap();
+        tier.write(&planned(5)).unwrap();
+        assert_eq!(names(&tier, RecordKind::Review).len(), 2, "both are in effect");
+        tier.write(&chore(10)).unwrap();
+        tier.write(&planned(15)).unwrap();
+        assert_eq!(names(&tier, RecordKind::Review).len(), 2, "each replaced only its own kind");
+        assert_eq!(archived(&tier, RecordKind::Review), 2);
     }
 
     #[test]

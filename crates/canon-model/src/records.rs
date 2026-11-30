@@ -850,6 +850,11 @@ pub struct Review {
     /// on a review written before 0.30; such a review stays valid.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_id: Option<ReviewId>,
+    /// Set on a plan review (0.46, `canon review brief`): the independent reviewer's verdict on a change's brief, bound to the digest of the brief as the
+    /// reviewer read it. A review with `plan` is not a chore's sign-off: it has no `pins`, `code_tree` or `worktree_dirty`, and every reader that
+    /// folds or counts reviews by change tells the two apart. Absent on every other review, so those reserialize byte-identically.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<PlanReview>,
 }
 
 /// A file a [`Review`] binds (0.16 D5): what the reviewer looked at,
@@ -861,6 +866,50 @@ pub struct ReviewArtifact {
     /// 64 lowercase hex characters: sha256 over the file's bytes.
     #[serde(deserialize_with = "deserialize_sha256_hex")]
     pub sha256: String,
+}
+
+/// The verdict of a plan review.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PlanVerdict {
+    /// The brief has no blocker left in the reviewer's view.
+    Approve,
+    /// The brief needs changes; its blockers are findings of the review.
+    Revise,
+}
+
+impl PlanVerdict {
+    pub const ALL: [PlanVerdict; 2] = [PlanVerdict::Approve, PlanVerdict::Revise];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PlanVerdict::Approve => "approve",
+            PlanVerdict::Revise => "revise",
+        }
+    }
+
+    pub fn parse(s: &str) -> Result<Self, PlanVerdictError> {
+        Self::ALL.into_iter().find(|v| v.as_str() == s).ok_or_else(|| PlanVerdictError { value: s.to_string() })
+    }
+}
+
+/// `s` names no [`PlanVerdict`].
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("unknown plan review verdict `{value}` (expected one of: approve, revise)")]
+pub struct PlanVerdictError {
+    pub value: String,
+}
+
+/// What a plan review (0.46) says: the round, the verdict and the digest of the brief it read (`sha256:<64 lowercase hex>`, the digest `canon brief show
+/// --body` prints). The review counts only while that digest is the brief's current one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PlanReview {
+    /// The review's round, from 1: the planner's next brief after a `revise` is round 2.
+    pub round: u32,
+    pub verdict: PlanVerdict,
+    /// `sha256:` and 64 lowercase hex characters.
+    #[serde(deserialize_with = "deserialize_prefixed_sha256")]
+    pub digest: String,
 }
 
 impl Review {
@@ -903,6 +952,7 @@ impl Review {
             code_tree: None,
             worktree_dirty: None,
             review_id: None,
+            plan: None,
         }
     }
 
@@ -944,7 +994,28 @@ impl Review {
             code_tree: None,
             worktree_dirty: None,
             review_id: None,
+            plan: None,
         }
+    }
+
+    /// A plan review (0.46): the verdict of an independent reviewer on `change_id`'s brief, whose digest `plan` binds. It pins nothing and records no code.
+    pub fn for_plan(
+        envelope: Envelope,
+        project_id: ProjectId,
+        change_id: ChangeId,
+        reviewer: impl Into<String>,
+        pin: impl Into<String>,
+        provenance_ref: ProvenanceRef,
+        plan: PlanReview,
+    ) -> Self {
+        let mut review = Self::for_change(envelope, project_id, change_id, reviewer, pin, provenance_ref);
+        review.plan = Some(plan);
+        review
+    }
+
+    /// Whether this is a plan review (0.46), not a scenario review or a chore's sign-off.
+    pub fn is_plan(&self) -> bool {
+        self.plan.is_some()
     }
 }
 
@@ -1388,6 +1459,18 @@ pub struct EvidenceAttachment {
     pub case: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<ReportOutcome>,
+}
+
+fn deserialize_prefixed_sha256<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let s = String::deserialize(deserializer)?;
+    let valid = s.strip_prefix("sha256:").is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
+    if !valid {
+        return Err(serde::de::Error::custom(format!("plan digest {s:?} is not `sha256:` and 64 lowercase hex characters")));
+    }
+    Ok(s)
 }
 
 fn deserialize_sha256_hex<'de, D>(deserializer: D) -> Result<String, D::Error>

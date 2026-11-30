@@ -147,8 +147,8 @@ pub(crate) struct ReviewFold {
     /// Per `(project_id, scenario_id)`: positions in `ctx.reviews` of the
     /// latest review of each reviewer, in reviewer order.
     pub(crate) by_scenario: HashMap<(ProjectId, ScenarioId), Vec<usize>>,
-    /// The latest review per `(project_id, scenario_id, change_id, reviewer)`,
-    /// in key order.
+    /// The latest review per `(project_id, scenario_id, change_id, plan or not, reviewer)`,
+    /// in key order. A plan review (0.46) and a chore's change-level review of the same reviewer are two keys.
     pub(crate) in_effect: Vec<usize>,
 }
 
@@ -164,7 +164,7 @@ impl ReviewFold {
         let by_scenario = grouped.into_iter().map(|(key, group)| (key, latest_of(&stamps, group, |i| ctx.reviews[i].reviewer.clone()))).collect();
         let in_effect = latest_of(&stamps, 0..ctx.reviews.len(), |i| {
             let r = &ctx.reviews[i];
-            (r.project_id.clone(), r.scenario_id.clone(), r.change_id.clone(), r.reviewer.clone())
+            (r.project_id.clone(), r.scenario_id.clone(), r.change_id.clone(), r.is_plan(), r.reviewer.clone())
         });
         Self { by_scenario, in_effect }
     }

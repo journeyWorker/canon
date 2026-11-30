@@ -57,6 +57,17 @@
         }
       ]
     },
+    "plan": {
+      "description": "Set on a plan review (0.46, `canon review brief`): the independent reviewer's verdict on a change's brief, bound to the digest of the brief as the\nreviewer read it. A review with `plan` is not a chore's sign-off: it has no `pins`, `code_tree` or `worktree_dirty`, and every reader that\nfolds or counts reviews by change tells the two apart. Absent on every other review, so those reserialize byte-identically.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PlanReview"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "project_id": {
       "$ref": "#/$defs/ProjectId"
     },
@@ -244,6 +255,45 @@
           "description": "A change's brief (`brief.md` less its approval line): a\nchange-level review (0.23) goes stale when the brief is edited.",
           "type": "string",
           "const": "brief"
+        }
+      ]
+    },
+    "PlanReview": {
+      "description": "What a plan review (0.46) says: the round, the verdict and the digest of the brief it read (`sha256:<64 lowercase hex>`, the digest `canon brief show\n--body` prints). The review counts only while that digest is the brief's current one.",
+      "type": "object",
+      "properties": {
+        "digest": {
+          "description": "`sha256:` and 64 lowercase hex characters.",
+          "type": "string"
+        },
+        "round": {
+          "description": "The review's round, from 1: the planner's next brief after a `revise` is round 2.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "verdict": {
+          "$ref": "#/$defs/PlanVerdict"
+        }
+      },
+      "required": [
+        "round",
+        "verdict",
+        "digest"
+      ]
+    },
+    "PlanVerdict": {
+      "description": "The verdict of a plan review.",
+      "oneOf": [
+        {
+          "description": "The brief has no blocker left in the reviewer's view.",
+          "type": "string",
+          "const": "approve"
+        },
+        {
+          "description": "The brief needs changes; its blockers are findings of the review.",
+          "type": "string",
+          "const": "revise"
         }
       ]
     },
