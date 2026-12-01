@@ -517,6 +517,9 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
         Err(error) => return error.emit(COMMAND, args.json),
     };
     let repo = resolve_repo_root(repo);
+    if let Err(error) = crate::artifacts::storage_of(&repo) {
+        return error.emit(COMMAND, args.json);
+    }
     let checked = match crate::brief_check::check(&repo, Some(&args.change)) {
         Ok(checked) => checked,
         Err(error) => return error.emit(COMMAND, args.json),
@@ -626,11 +629,13 @@ fn write_reviews(
     write: &mut dyn FnMut(&GitTier, &Review) -> Result<canon_store::tier::WriteReceipt, canon_store::tier::StoreError>,
 ) -> Result<(usize, Vec<(String, bool)>), CliError> {
     const WRITE_HINT: &str = "check that the path is writable and the disk has room, then run the command again";
-    ensure_review_dir(ledger_root)?;
-    let held = crate::evidence_attach::store_files_held(repo, attached).map_err(|(file, e)| {
+    let refused = |(file, e): (&crate::evidence_attach::BoundFile, canon_gate::artifact_store::ArtifactStoreError)| {
         let message = format!("could not store {} in the artifact store: {e} ({})", file.resolved.display(), e.hint());
         store_refusal(&e, message)
-    })?;
+    };
+    crate::evidence_attach::require_store(repo, attached).map_err(refused)?;
+    ensure_review_dir(ledger_root)?;
+    let held = crate::evidence_attach::store_files_held(repo, attached).map_err(refused)?;
     // Every refusal is behind us (an unwritable directory and a blob that cannot be stored are two): the index refresh this writer owes happens with the first review.
     crate::inventory::refresh_stale_index(repo, command);
     let committed = GitTier::new(ledger_root);

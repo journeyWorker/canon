@@ -169,10 +169,10 @@ fn tier_local_09_lfs_attachments_get_the_filter_file_and_a_pointer_is_bytes_not_
     assert_eq!(canon(repo, &["gate", "check", "--json"]).status.code(), Some(0));
 }
 
-/// tier.local.10 (F5 failure): with git-lfs hidden from `PATH`, `evidence add`, `review scenario --artifact` and `artifacts store` exit 2 with
-/// `ARTIFACTS_STORE_REQUIRED`, and `.canon/artifacts` is as it was. Reads need no git-lfs.
+/// tier.local.10 (F5 failure): with git-lfs hidden from `PATH`, `evidence add` (test-run and audit), `review scenario --artifact`, `review change --artifact` and
+/// `artifacts store` exit 2 with `ARTIFACTS_STORE_REQUIRED`, and `.canon/artifacts` is as it was. Reads need no git-lfs.
 #[test]
-fn tier_local_10_without_git_lfs_the_three_attachment_writers_refuse_and_write_nothing() {
+fn tier_local_10_without_git_lfs_every_attachment_writer_refuses_and_writes_nothing() {
     let dir = new_repo(true);
     let repo = dir.path();
     // A record whose blob is gone, so that `artifacts store` has a file to store.
@@ -182,14 +182,30 @@ fn tier_local_10_without_git_lfs_the_three_attachment_writers_refuse_and_write_n
     set_attachments(repo, "lfs");
     std::fs::write(repo.join("reports/other.json"), b"another report").unwrap();
     std::fs::write(repo.join("reports/shot.png"), b"a screenshot").unwrap();
+    std::fs::write(repo.join("reports/audit.json"), b"an audit report").unwrap();
+    std::fs::write(repo.join("reports/change.png"), b"a change screenshot").unwrap();
+    ok(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
+    std::fs::write(repo.join(".canon/changes/add-login/brief.md"), "---\nkind: chore\n---\n\n# Bump the client\n\n## Intent\n\nBump the client\n\n## Category\n\ndependency\n\n## Invariants\n\n- Nothing changes. ==**No behavior changes.**==\n\n## Checks\n\n- The suite runs again. ==**The suite is the check.**==\n\n## Out of scope\n\nNone.\n").unwrap();
 
     let hidden = path_without_git_lfs(dir.path());
     let before = artifacts_tree(repo);
-    let attempts: [(&str, Vec<&str>); 3] = [
+    let attempts: [(&str, Vec<&str>); 5] = [
         ("evidence add", vec!["evidence", "add", "--scenario", "game.run.01", "--project", "root", "--class", "test-run", "--ref", "npm run smoke", "--role", "implementer", "--artifact", "reports/other.json", "--json"]),
         (
             "review scenario",
             vec!["review", "scenario", "game.run.01", "--project", "root", "--original-spec-ref", "specs/run.feature", "--actor", "reviewer-2", "--role", "reviewer", "--artifact", "reports/shot.png", "--json"],
+        ),
+        (
+            "evidence audit",
+            vec![
+                "evidence", "audit", "game.run.01", "--project", "root", "--ref", "audit.json", "--evaluator", "eval-1", "--evaluator-version", "2.1", "--evaluator-digest",
+                "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "--audit-result", "confirmed", "--role", "reviewer", "--artifact", "reports/audit.json", "--json",
+            ],
+        ),
+        (
+            "review change",
+            vec!["review", "change", "add-login", "--actor", "reviewer-2", "--role", "reviewer", "--original-spec-ref", ".canon/changes/add-login/brief.md", "--artifact", "reports/change.png", "--json"],
         ),
         ("artifacts store", vec!["artifacts", "store", "--json"]),
     ];

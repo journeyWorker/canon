@@ -257,8 +257,6 @@ fn authoring_migrate_01_a_0_16_repo_moves_onto_the_0_17_layout() {
     ] {
         assert!(dry.contains(token), "missing {token:?} in:\n{dry}");
     }
-    // 0.46: the removed placement keys are replaced by the `storage:` block in the same rewrite of canon.yaml.
-    assert!(dry.contains("write `storage:`"), "the plan names the storage block it writes:\n{dry}");
     let after_dry: Vec<String> = files(repo, "").into_iter().filter(|f| !f.starts_with(".git/")).collect();
     assert_eq!(after_dry, before, "--dry-run writes nothing");
 

@@ -1762,6 +1762,8 @@ fn land_batch_inner(
             }
         }
     }
+    crate::evidence_attach::require_store(repo, attached)
+        .map_err(|(file, e)| rolled_back(crate::artifacts::evidence_store_code(&e), format!("could not store {} in the artifact store: {e} ({})", file.resolved.display(), e.hint())))?;
     let staging_root = evidence_staging_dir(ledger_root);
     let kind_dir = format!("kind={}", RecordKind::Evidence.as_str());
     let mut destinations = vec![staging_root.join(&kind_dir)];

@@ -397,6 +397,14 @@ pub struct Attached<'f> {
     pub attachments: Attachments,
 }
 
+/// The refusal [`store_files_held`] gives for a missing git-lfs, made before the caller prepares any directory: a refused write leaves the tree as it was.
+pub fn require_store<'f>(repo: &Path, attached: Attached<'f>) -> Result<(), (&'f BoundFile, canon_gate::artifact_store::ArtifactStoreError)> {
+    match attached.files.first() {
+        Some(first) if attached.attachments == Attachments::Lfs => canon_gate::artifact_store::require_lfs(repo).map_err(|e| (first, e)),
+        _ => Ok(()),
+    }
+}
+
 /// [`store_files`], keeping the store lock for a caller that writes
 /// several records naming these blobs (0.18): if one of those writes
 /// fails, [`HeldStore::rollback`] removes exactly the blobs this call

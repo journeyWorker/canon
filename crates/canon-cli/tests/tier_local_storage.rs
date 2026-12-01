@@ -111,7 +111,18 @@ fn tier_local_01_a_removed_key_is_refused_and_canon_migrate_rewrites_it() {
         write(repo, "canon.yaml", &old_yaml);
         let before = tree(repo);
 
-        for args in [&["status"][..], &["query", "--kind", "evidence"], &["gate", "check"], &["init", "--check"]] {
+        let digest_arg = format!("add-cart=sha256:{}", "0".repeat(64));
+        let refused: [Vec<&str>; 7] = [
+            vec!["status"],
+            vec!["query", "--kind", "evidence"],
+            vec!["gate", "check"],
+            vec!["init", "--check"],
+            vec!["review", "brief", "add-cart", "--digest", &digest_arg, "--actor", "reviewer-2", "--round", "1", "--verdict", "approve"],
+            vec!["artifacts", "prune"],
+            vec!["brief", "approve", "add-cart", "--delegated", "--as", "orchestrator", "--actor", "orchestrator-1"],
+        ];
+        for args in &refused {
+            let args = args.as_slice();
             let (out, doc) = canon(repo, args);
             assert_eq!(out.status.code(), Some(2), "{key} {args:?}: {}", text(&out));
             assert_eq!(error_of(&doc), (Some("CONFIG_INVALID"), Some("STORAGE"), Some(key)), "{key} {args:?}: {doc}");

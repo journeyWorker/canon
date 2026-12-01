@@ -50,7 +50,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use canon_gate::artifact_store::{bound_files, is_sha256_hex, store_dir, ArtifactStoreError, Binder, StoreLock};
-use canon_gate::{GateContext, GateCtx};
+use canon_gate::GateContext;
 use canon_model::{EvidenceRecord, RecordKind, Review};
 use canon_policy::SchemaRegistry;
 use canon_store::git_tier::GitTier;
@@ -366,7 +366,11 @@ fn counts<'a>(blobs: impl IntoIterator<Item = &'a Blob>) -> PruneCounts {
 pub fn run_prune(repo: &crate::cli::RepoArgs, keep_days: Option<u64>, page: &Page, mode: &Mode, json: bool) -> u8 {
     let repo = resolve_repo_root(repo);
 
-    let context = match GateContext::load(GateCtx::from_repo(&repo), &SchemaRegistry::load(), Utc::now()) {
+    let ctx = match crate::gate::checked_ctx(&repo) {
+        Ok(ctx) => ctx,
+        Err(e) => return e.emit("canon artifacts prune", json),
+    };
+    let context = match GateContext::load(ctx, &SchemaRegistry::load(), Utc::now()) {
         Ok(context) => context,
         Err(e) => return crate::read_cause::repo_error(e.to_string()).emit("canon artifacts prune", json),
     };
