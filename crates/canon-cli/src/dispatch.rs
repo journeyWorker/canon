@@ -101,6 +101,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use canon_ingest::PlanSourceConfig;
 use canon_learn::guidance::retrieve_guidance;
@@ -109,6 +110,7 @@ use canon_model::envelope::{Actor, Envelope, RecordKind};
 use canon_model::ids::{ChangeId, RunId, TaskId};
 use canon_model::records::{ContextSnapshot, PolicySnapshot, Run, RunLineage, RunStatus, SkillSnapshot};
 use canon_model::{RegimeKey, RoleId};
+use canon_store::file_lock::{FileLock, FileLockError};
 use canon_store::registry::TierRegistry;
 use canon_store::write_atomic;
 use chrono::{DateTime, TimeDelta, Utc};
@@ -244,17 +246,13 @@ pub enum DispatchError {
     )]
     RunIdMismatch { path: String, expected: String, found: String },
 
-    /// Another `canon dispatch end` holds this run's exclusive lock
-    /// sidecar. NOT a usage error (exit `1`): the invocation is
-    /// perfectly well-formed and the correct response is to retry once
-    /// the other close finishes. A sidecar left behind by a KILLED
-    /// process is reported by path here, so an operator can remove it
-    /// deliberately — the same posture [`DispatchError::AlreadyEnded`]
-    /// takes toward a manifest the CLI will not guess about.
-    #[error(
-        "run `{run_id}` is being closed by another process (lock held at {lock_path}) — retry once it finishes, or remove that sidecar if the holder was killed"
-    )]
-    EndInProgress { run_id: String, lock_path: String },
+    /// Another `canon dispatch end` holds this run's close lock. NOT a
+    /// usage error (exit `1`): the invocation is perfectly well-formed and
+    /// the correct response is to retry once the other close finishes. The
+    /// lock is the OS's ([`EndLock`]), so a holder that died has already
+    /// let go of it and never produces this.
+    #[error("run `{run_id}` is being closed by another process — retry once it finishes")]
+    EndInProgress { run_id: String },
 
     /// The manifest exists but does not deserialize as a `Run`: state canon wrote that is broken (`DISPATCH_MANIFEST_CORRUPT`).
     #[error("the dispatch manifest at {path} is not a readable Run record: {detail}")]
@@ -1058,8 +1056,9 @@ pub struct Ended {
     pub tier: TierPersist,
 }
 
-/// The exclusive per-run sidecar [`end`] holds across its whole
-/// read -> validate -> replace sequence: `<run_id>.json.lock`, beside
+/// The exclusive per-run lock [`end`] holds across its whole
+/// read -> validate -> replace sequence: an OS advisory lock
+/// ([`canon_store::file_lock::FileLock`]) on `<run_id>.json.lock`, beside
 /// the manifest it guards.
 ///
 /// # Why a lock at all, and why THIS one
@@ -1070,29 +1069,29 @@ pub struct Ended {
 /// timestamp. [`write_atomic`] cannot help: it makes ONE write
 /// all-or-nothing, it does not make read-then-write exclusive.
 ///
-/// `create_new` is the mechanism because it is the one exclusion
-/// primitive `std::fs` already exposes — an `O_CREAT|O_EXCL` create,
-/// atomic on every filesystem canon targets — so no new dependency
-/// (`fs2`, `fd-lock`) joins the tree for a single call site. It is a
-/// separate FILE rather than a lock on the manifest itself because
+/// The lock is the OS's, not the file's existence: the OS releases it when
+/// the holder's descriptor closes, however the holder died, so a hosting
+/// unit that is stopped or killed mid-close leaves at most an empty file
+/// that blocks nothing, and the next close locks that file and removes it.
+/// It is a separate FILE rather than a lock on the manifest itself because
 /// `write_atomic` replaces the manifest by rename: any handle-based
-/// lock would be attached to the inode that rename discards.
+/// lock would be attached to the inode that rename discards. Nobody
+/// waits: a held lock is [`DispatchError::EndInProgress`] at once.
 ///
-/// The `.lock` suffix keeps the sidecar out of
+/// The `.lock` suffix keeps the file out of
 /// [`read_dispatch_manifests`]' `*.json` scan by construction.
 ///
-/// Released on Drop, so BOTH the success path and every rejection
-/// return unlock. A sidecar surviving that only means the holder was
-/// killed outright; [`DispatchError::EndInProgress`] names its path so
-/// an operator removes it deliberately — never auto-reaped on a
-/// guessed age, which would reintroduce exactly the race it exists to
-/// close.
+/// Dropping removes the file while the lock is still held (a
+/// [`FileLock`] waiter that locked the removed file notices and opens
+/// the file that is there instead), then lets go, so BOTH the success
+/// path and every rejection leave `.canon/dispatch/` as they found it.
 struct EndLock {
     path: PathBuf,
+    _lock: FileLock,
 }
 
 impl EndLock {
-    /// Take the lock for `manifest_path`, or report who holds it.
+    /// Take the lock for `manifest_path`, or report that another close holds it.
     /// Callers MUST already have established the manifest's directory
     /// exists (a `dispatch end` that mints `.canon/dispatch/` for a run
     /// that was never begun would be its own defect).
@@ -1102,22 +1101,19 @@ impl EndLock {
         // characters, never a dot), so the manifest's extension is
         // always exactly `json`.
         let path = manifest_path.with_extension("json.lock");
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(_) => Ok(Self { path }),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                Err(DispatchError::EndInProgress { run_id: run_id.to_string(), lock_path: path.display().to_string() })
-            }
-            Err(e) => Err(DispatchError::Io(e)),
+        match FileLock::acquire(&path, Duration::ZERO) {
+            Ok(lock) => Ok(Self { path, _lock: lock }),
+            Err(FileLockError::Busy(_)) => Err(DispatchError::EndInProgress { run_id: run_id.to_string() }),
+            Err(FileLockError::Io(e)) => Err(DispatchError::Io(e)),
         }
     }
 }
 
 impl Drop for EndLock {
     fn drop(&mut self) {
-        // Best-effort by necessity: a destructor cannot report, and
-        // panicking here would replace a recoverable stale sidecar
-        // with an abort. A removal that fails leaves a lock the NEXT
-        // `end` names by path, which is strictly the better failure.
+        // Best-effort by necessity: a destructor cannot report. A removal
+        // that fails leaves an empty file that blocks nothing: the next
+        // close locks it and removes it.
         let _ = std::fs::remove_file(&self.path);
     }
 }
@@ -2252,14 +2248,14 @@ mod tests {
 
     #[test]
     fn an_empty_corpus_reports_zero_edges_and_still_succeeds() {
-        // No `canon.yaml` at all: BOTH tier reads fail, which is the
-        // harshest read this command can meet, and it still reports.
+        // No `canon.yaml` and no `.canon` at all: both stores read as empty, which is the
+        // barest corpus this command can meet, and it still reports.
         let dir = TempDir::new().expect("tempdir");
 
         let report = diff(dir.path());
         assert!(report.edges.is_empty());
         assert_eq!((report.declared, report.observed), (0, 0));
-        assert_eq!(report.notes.len(), 2, "one degrade note per side, never an abort: {:?}", report.notes);
+        assert!(report.notes.is_empty(), "nothing is unreadable, so nothing degrades: {:?}", report.notes);
         assert_eq!(
             format_human(&report),
             "canon dispatch diff: declared=0 observed=0 satisfied=0 declared-not-observed=0 observed-not-declared=0\
@@ -2954,7 +2950,7 @@ mod begin_tests {
         assert_eq!(round_tripped.ended_at, first.run.ended_at, "the rejected close must not have rewritten ended_at");
     }
 
-    /// The exclusive sidecar [`end`] holds, by the same construction
+    /// The close lock file [`end`] locks, by the same construction
     /// [`EndLock::acquire`] uses.
     fn lock_path_for(repo: &Path, run_id: RunId) -> PathBuf {
         repo.join(DISPATCH_DIR).join(format!("{run_id}.json.lock"))
@@ -2973,23 +2969,36 @@ mod begin_tests {
         let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
         let before = std::fs::read(&begun.manifest_path).expect("the begun manifest");
 
-        // Stand in for the other process: it holds the sidecar across
+        // Stand in for the other process: it holds the OS lock across
         // its own read -> validate -> replace.
         let lock = lock_path_for(tmp.path(), begun.run_id);
-        std::fs::write(&lock, b"").expect("simulate a held lock");
+        let holder = FileLock::acquire(&lock, Duration::ZERO).expect("hold the close lock");
 
         let err = end(tmp.path(), begun.run_id, RunStatus::Failed).expect_err("a close already in flight must not be raced");
         assert!(matches!(err, DispatchError::EndInProgress { .. }), "expected EndInProgress, got {err:?}");
-        assert!(err.to_string().contains(&lock.display().to_string()), "the message must name the sidecar to remove: {err}");
         assert!(!err.is_usage(), "a concurrent close is retryable machinery, exit 1 — never a flag to fix");
         assert_eq!(std::fs::read(&begun.manifest_path).expect("the manifest survives"), before, "a blocked close must not touch a byte");
 
         // Once the holder is gone the close proceeds normally, and
-        // leaves no sidecar of its own behind.
-        std::fs::remove_file(&lock).expect("release the simulated lock");
+        // leaves no lock file of its own behind.
+        drop(holder);
         let ended = end(tmp.path(), begun.run_id, RunStatus::Failed).expect("the close succeeds once the lock is free");
         assert_eq!(ended.run.status, RunStatus::Failed);
-        assert!(!lock.exists(), "the lock is released on the success path");
+        assert!(!lock.exists(), "the lock file is removed on the success path");
+    }
+
+    /// A lock file nobody holds (what a killed close leaves behind) blocks nothing: the close
+    /// locks it, closes the run and removes it.
+    #[test]
+    fn an_unheld_lock_file_does_not_block_the_close() {
+        let tmp = repo_without_plan_sources();
+        let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
+        let lock = lock_path_for(tmp.path(), begun.run_id);
+        std::fs::write(&lock, b"").expect("leave the file a dead holder leaves");
+
+        let ended = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("an unheld lock file blocks nothing");
+        assert_eq!(ended.run.status, RunStatus::Succeeded);
+        assert!(!lock.exists(), "the close removes the file it locked");
     }
 
     /// A rejected close must release the lock too — otherwise one bad
@@ -3001,7 +3010,8 @@ mod begin_tests {
         end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("the first close succeeds");
 
         end(tmp.path(), begun.run_id, RunStatus::Failed).expect_err("the second close is rejected");
-        assert!(!lock_path_for(tmp.path(), begun.run_id).exists(), "a rejected close must not leave its sidecar behind");
+        let lock = lock_path_for(tmp.path(), begun.run_id);
+        assert!(!lock.exists(), "a rejected close must not leave its lock file behind");
     }
 
     /// BLOCKER regression (`ReviewDispatch`): checking `ended_at`

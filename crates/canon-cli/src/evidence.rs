@@ -1005,6 +1005,10 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
         return CliError::refused("EVIDENCE_ARGUMENT_INVALID", format!("{flag} carries the line separator {separator:?} at byte offset {offset}; it is written into a plan document as ONE checkbox row, so a separator there appends a second row (a `- [x] ` one, if the value says so) that no evidence record backs")).field(flag).hint("`canon schema evidence add` lists the accepted arguments and their forms").emit(&args.full(), args.json);
     }
     if args.all_scenarios {
+        let attachments = match crate::artifacts::storage_of(&repo) {
+            Ok(storage) => storage.attachments,
+            Err(error) => return error.emit(&args.full(), args.json),
+        };
         return run_add_all(&repo, args, promote);
     }
 
@@ -1034,6 +1038,10 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
             return e.to_cli_error().emit(&args.full(), args.json);
         }
     }
+    let attachments = match crate::artifacts::storage_of(&repo) {
+        Ok(storage) => storage.attachments,
+        Err(error) => return error.emit(&args.full(), args.json),
+    };
 
     // A summary is allowed with or without a task (0.14 D5, dogfood F8:
     // refusing it on scenario-only evidence pushed an agent into

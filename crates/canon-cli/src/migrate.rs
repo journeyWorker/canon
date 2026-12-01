@@ -603,6 +603,7 @@ fn plan(repo: &Path, text: &str) -> Result<Plan, String> {
     }
     plan.gitignore = crate::init::missing_gitignore_lines(repo).into_iter().map(|(_, line)| line).collect();
     plan.legacy = crate::legacy::plan(repo).map_err(|e| e.to_string())?;
+    plan.legacy = crate::legacy::plan(repo).map_err(|e| e.to_string())?;
     Ok(plan)
 }
 

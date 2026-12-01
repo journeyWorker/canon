@@ -534,10 +534,7 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
     }
     // What is stored, reported and compared later is the digest as the brief hashes now, never the caller's spelling of it.
     let digest = now;
-    let gate_ctx = match GateCtx::from_repo(&repo) {
-        Ok(ctx) => ctx,
-        Err(e) => return crate::read_cause::config_error(e.to_string()).emit(COMMAND, args.json),
-    };
+    let gate_ctx = GateCtx::from_repo(&repo);
     let project_id = match crate::inventory::resolve_project_id(&repo, args.project_id.as_ref(), "REVIEW_ARGUMENT_INVALID", COMMAND, args.json) {
         Ok(id) => id,
         Err(code) => return code,
