@@ -71,7 +71,7 @@ Source: 오너 방향(2026-11-19~23, 대화), 0.46으로 계획해 승인했으�
 
 ## Intent
 
-canon은 기록 종류마다 저장 위치를 `canon.yaml`로 정한다. `tiers:`는 local·hot·cold 세 계층에 백엔드(git, sqlite, postgres, s3)를 붙이고, `routing:`은 기록 종류 열세 개를 계층에 배치하고, `aging:`은 오래된 기록을 다른 계층으로 옮기고, `artifact_store:`는 증거 파일의 바이트를 객체 저장소에 둔다. 이 선택지를 받치려고 canon은 Postgres와 S3 클라이언트, 환경 변수 아홉 개, 오류 코드 열 개와 경고 코드 넷, CI 작업 둘(컨테이너 둘을 띄우는 `live-tier`, 정적 바이너리의 네트워크 스모크 `smoke-network`)을 유지한다. 저장소 아홉 곳의 설정은 이 선택지를 거의 쓰지 않는다. 객체 저장소를 쓰던 oshiz-qa도 증거 바이트를 git LFS로 옮기고 `artifact_store`와 `cold:`를 `canon.yaml`에서 뺐다.
+canon은 기록 종류마다 저장 위치를 `canon.yaml`로 정한다. `tiers:`는 local·hot·cold 세 계층에 백엔드(git, sqlite, postgres, s3)를 붙이고, `routing:`은 기록 종류 열세 개를 계층에 배치하고, `aging:`은 오래된 기록을 다른 계층으로 옮기고, `artifact_store:`는 증거 파일의 바이트를 객체 저장소에 둔다. 이 선택지를 받치려고 canon은 Postgres와 S3 클라이언트, 환경 변수 열 개, 오류 코드 열 개와 경고 코드 넷, CI 작업 둘(컨테이너 둘을 띄우는 `live-tier`, 정적 바이너리의 네트워크 스모크 `smoke-network`)을 유지한다. 저장소 아홉 곳의 설정은 이 선택지를 거의 쓰지 않는다. 객체 저장소를 쓰던 oshiz-qa도 증거 바이트를 git LFS로 옮기고 `artifact_store`와 `cold:`를 `canon.yaml`에서 뺐다.
 
 | 저장소 | hot | cold | 증거 바이트 | 읽은 값 |
 | --- | --- | --- | --- | --- |
@@ -105,7 +105,7 @@ canon은 저장 방식을 둘로 줄인다. 전부 로컬이거나 전부 원격
   | 학습 parquet | `.canon/learn/` | 아니오(지금과 같다) |
 
 - 옛 설정(위 네 키 중 하나)은 거절된다. 거절은 한 줄이고, `canon migrate`가 파일을 고친다. 옛 설정을 읽는 호환 경로, 별칭, 경고 뒤 계속 실행은 없다.
-- 없어지는 것은 F6의 표와 F7이 정한다. 명령 둘, 환경 변수 아홉 개, 오류·경고 코드, Postgres·S3 의존성, CI 작업 둘이다.
+- 없어지는 것은 F6의 표와 F7이 정한다. 명령 둘, 환경 변수 열 개, 오류·경고 코드, Postgres·S3 의존성, CI 작업 둘이다.
 - 로컬 저장소에서 기록, 종료 코드, 보고서 값은 지금과 같다. 달라지는 출력 필드는 F6의 표가 전부다.
 - `canon dispatch end`의 닫기 잠금은 OS가 푸는 잠금이다. 잠금을 쥔 프로세스가 어떻게 죽었든 그 run의 다음 닫기를 막지 않는다.
 - `canon init`과 `canon migrate`가 쓰는 `AGENTS.md`의 canon 블록이 상시 위임의 호출 `canon brief approve <slug> --delegated`를 이름으로 말한다.
@@ -141,7 +141,7 @@ canon은 Postgres와 S3 클라이언트를 잃으므로 원격 저장소에서 �
 | `tiers.hot`이 postgres | 적용한다. 미리보기가 경고 `STORAGE_ROWS_NOT_CARRIED`(스키마 이름을 필드로)를 낸다. 로컬 `.canon/hot.db`는 비어 시작한다 |
 | `tiers.cold`가 s3 | 적용한다. 같은 경고를 낸다(버킷 이름을 필드로) |
 | `tiers.local.root`가 `.canon/ledger`가 아니거나 `tiers.hot.path`가 `.canon/hot.db`가 아님 | 거절한다(종료 코드 2, 사유 `STORAGE`, 필드는 키). 디렉터리를 기본 위치로 옮기고 다시 돌린다 |
-| `routing.<종류>` 또는 `aging.<종류>.to`가 원장 종류(열 종류)를 로컬 백엔드(git 또는 sqlite)의 고정 위치와 다른 곳에 보냄. 예: `evidence: hot`이 sqlite, `aging: { evidence: { to: hot } }`가 sqlite, `task: local` | 거절한다(종료 코드 2, `CONFIG_INVALID`/`STORAGE`, 필드는 그 항목 `routing.evidence` 또는 `aging.evidence`). 그 행이 로컬에 남아 있고 지우면 아무 읽기도 찾지 못하게 되기 때문이다. `.canon/hot.db`나 원장을 옮기고 다시 돌린다 |
+| `routing.<종류>` 또는 `aging.<종류>.to`가 `trajectory`를 뺀 어느 기록 종류든 로컬 백엔드(git 또는 sqlite)의 고정 위치와 다른 곳에 보냄. 원장 종류(열 종류)를 sqlite `hot`에, 또는 `task`·`handoff`·`run`을 git `local`에 보내는 경우다. 예: `evidence: hot`이 sqlite, `aging: { evidence: { to: hot } }`가 sqlite, `task: local` | 거절한다(종료 코드 2, `CONFIG_INVALID`/`STORAGE`, 필드는 그 항목 `routing.evidence` 또는 `aging.evidence`). 그 행이 로컬에 남아 있고 지우면 아무 읽기도 찾지 못하게 되기 때문이다. `.canon/hot.db`나 원장을 옮기고 다시 돌린다 |
 | 같은 항목이 postgres 또는 s3 쪽을 가리킴. 예: `evidence: cold`, `aging: { handoff: { to: cold } }`, postgres hot에 `task: hot` | 적용한다. 경고 `STORAGE_ROWS_NOT_CARRIED`를 항목 이름으로 낸다(위의 `tiers.hot`·`tiers.cold` 행의 경고와 한 번만 센다). 오너가 정한 대로 원격 행은 옮기지 않는다 |
 | `artifact_store`가 객체 저장소 | 거절한다. 게이트가 읽을 바이트가 로컬에 없게 된다. 안내는 한 줄이고, CHANGELOG가 바이트를 로컬로 내려받는 방법을 싣는다 |
 | `artifact_store: { backend: local }` 또는 키 없음 | 적용한다 |
@@ -168,7 +168,7 @@ canon은 Postgres와 S3 클라이언트를 잃으므로 원격 저장소에서 �
 canon은 LFS 프로토콜을 쓰지 않는다. 바이트는 같은 경로 `.canon/artifacts/sha256/<다이제스트>`에 실제 내용으로 놓이고, git의 LFS 필터가 `git add` 때 포인터로 바꾼다. canon이 더하는 것은 넷이다.
 
 - ==**바이트를 쓰기 전에 필터 파일을 보장한다.**== 증거나 검토 첨부를 저장할 때 `.canon/artifacts/.gitattributes`에 `sha256/* filter=lfs diff=lfs merge=lfs -text`가 없으면 만든다. `canon migrate`도 `attachments: lfs`인 저장소에서 그 줄이 없으면 더한다(이미 빠진 `.gitignore` 줄을 더하는 단계와 같은 자리이고, 바꿀 것이 없는 저장소에서도 돈다). 새 저장소의 `canon init`은 `git`만 쓰고, 이미 `canon.yaml`이 있는 저장소에서는 거절하므로(`CONFIG_EXISTS`) 줄을 쓰지 않는다. `canon init --check`는 `attachments: lfs`인데 그 줄이 없으면 실패하고 고치는 명령으로 `canon migrate`를 가리킨다.
-- ==**git-lfs가 없으면 쓰기 전에 거절한다.**== 첨부를 저장하는 명령(`evidence add`, `review scenario|change|brief --artifact`, `artifacts store`)은 `git lfs version`이 성공하고 `git config filter.lfs.clean`이 값을 가질 때만 바이트를 쓴다. 아니면 종료 코드 2, 기존 코드 `ARTIFACTS_STORE_REQUIRED`이고 아무것도 쓰지 않는다. 필터 없이 올라간 바이트가 git에 평문으로 남는 일을 막는 규칙이다.
+- ==**git-lfs가 없으면 쓰기 전에 거절한다.**== 첨부를 저장하는 명령(`evidence add`, `evidence audit --artifact`, `review scenario|change --artifact`, `artifacts store`)은 `git lfs version`이 성공하고 `git config filter.lfs.clean`이 값을 가질 때만 바이트를 쓴다. 아니면 종료 코드 2, 기존 코드 `ARTIFACTS_STORE_REQUIRED`이고 아무것도 쓰지 않는다. 필터 없이 올라간 바이트가 git에 평문으로 남는 일을 막는 규칙이다.
 - ==**LFS 포인터 파일은 받지 않은 바이트로 읽는다.**== 블롭 이름과 같은 `oid sha256:`를 가진 포인터 파일(`version https://git-lfs.github.com/spec/v1`로 시작하는 1KiB 이하 파일)은 `artifacts verify`에서 상태 `lfs_pointer`(종료 코드 1)이고, 게이트는 그 첨부를 위반으로 센다. 안내는 `git lfs pull`이다. 포인터를 "바이트가 바뀜"으로 읽지 않는다.
 - 이미 git에 평문으로 든 블롭은 canon이 바꾸지 않는다. `git add --renormalize`와 기록 다시 쓰기(`git lfs migrate`)는 사용자의 git 명령이다.
 
@@ -211,7 +211,7 @@ canon은 LFS 프로토콜을 쓰지 않는다. 바이트는 같은 경로 `.cano
 - F2 원격 설정은 가져가지 않거나 막고, 로컬 행이 갈 곳을 잃는 설정은 막는다. 표의 행마다 한 저장소: postgres hot, s3 cold, `evidence: cold`, postgres hot의 `task: hot`은 적용되고 `meta.warnings`에 `STORAGE_ROWS_NOT_CARRIED`가 있다. 기본이 아닌 `root`/`path`, 로컬 쪽 오배치(`routing: { evidence: hot }`가 sqlite, `aging: { evidence: { after: 90d, to: hot } }`가 sqlite, `task: local`), 객체 저장소 `artifact_store`는 종료 코드 2, `CONFIG_INVALID`/`STORAGE`, 필드는 그 항목이고 `canon.yaml`의 해시가 그대로다. `routing.trajectory`와 `aging.trajectory`는 어느 백엔드든 경고 없이 지워진다.
 - F3 빈 저장소에서 `canon init` 뒤 `canon.yaml`이 파싱되고 네 옛 키가 없고 `storage.mode`가 `local`, `storage.attachments`가 `git`이다. `subject new`, `evidence add`, `dispatch begin`/`end` 뒤 `.canon/ledger/kind=evidence/` 아래에 증거 파일이 있고 `query --kind run --json`의 `count`가 1이며 그 행이 `.canon/hot.db`에 있다. `init --check`는 종료 코드 0이고, `.canon/hot.db`를 파일이 아닌 디렉터리로 두면 1이다. `mode: remote`, `attachments: s3`, 모르는 `storage` 키는 `CONFIG_INVALID`/`STORAGE`다. `attachments: lfs`로 바꾼 저장소에서 `.gitattributes`의 줄이 없으면 `init --check`가 1이고, `canon migrate --commit`이 줄을 쓰면 0이다.
 - F4 적합성 말뭉치 117건이 통과한다. 픽스처의 `canon.yaml`만 새 모양으로 다시 쓰고, `expected/`가 바뀌는 것은 F6 표의 필드와 거절 사례뿐이며 바뀐 사례의 목록을 증거 메모에 남긴다. 같은 픽스처 저장소의 `report snapshot` 표들이 변경 전후로 같다(`source_tier`의 `r2` 행만 없다). `.canon/hot.db`를 깨뜨린 저장소에서 `query --kind evidence`는 종료 코드 0이고 `--kind task`는 1이다. `purge --kind session`은 원장과 `.canon/hot.db`의 행을 지운다. 0.46의 `review brief`와 `brief approve --delegated`를 쓰는 기존 시험(`tests/delegation.rs`)은 고치지 않고 통과한다.
-- F5 `git-lfs`가 있는 환경에서: `attachments: lfs`로 `evidence add`한 뒤 `.canon/artifacts/.gitattributes`가 그 줄을 갖고, `git add` 뒤 색인의 블롭이 LFS 포인터이고(`git cat-file -p`가 `version https://git-lfs.github.com/spec/v1`로 시작), `artifacts verify --full`이 종료 코드 0이다. 블롭 파일을 포인터 텍스트로 바꾸면 `artifacts verify`가 종료 코드 1에 상태 `lfs_pointer`이고 `gate check`가 위반을 내며, 실제 바이트로 되돌리면 깨끗하다. 실패: 실행 파일 경로에서 `git-lfs`를 숨기면 첨부를 저장하는 명령(`evidence add`, `review scenario`·`review change`·`review brief`의 `--artifact`, `artifacts store`)이 종료 코드 2, `ARTIFACTS_STORE_REQUIRED`이고 `.canon/artifacts`가 그대로다. 시험은 `git lfs version`이 실패하면 건너뛰지 않고 실패한다.
+- F5 `git-lfs`가 있는 환경에서: `attachments: lfs`로 `evidence add`한 뒤 `.canon/artifacts/.gitattributes`가 그 줄을 갖고, `git add` 뒤 색인의 블롭이 LFS 포인터이고(`git cat-file -p`가 `version https://git-lfs.github.com/spec/v1`로 시작), `artifacts verify --full`이 종료 코드 0이다. 블롭 파일을 포인터 텍스트로 바꾸면 `artifacts verify`가 종료 코드 1에 상태 `lfs_pointer`이고 `gate check`가 위반을 내며, 실제 바이트로 되돌리면 깨끗하다. 실패: 실행 파일 경로에서 `git-lfs`를 숨기면 첨부를 저장하는 명령(`evidence add`, `evidence audit`·`review scenario`·`review change`의 `--artifact`, `artifacts store`)이 종료 코드 2, `ARTIFACTS_STORE_REQUIRED`이고 `.canon/artifacts`가 그대로다. 시험은 `git lfs version`이 실패하면 건너뛰지 않고 실패한다.
 - F6 `canon tier age`와 `canon artifacts move --tier cold`는 종료 코드 2, `USAGE`이고 쓰는 것이 없다. `canon schema --json`에 `tier` 그룹과 `artifacts move`가 없고, `--errors`와 `--warnings`에 위 표의 코드가 없고 `STORAGE_ROWS_NOT_CARRIED`가 있다. `purge --json`의 `data.stores[].store`가 `ledger`·`hot`이고 `rungs`가 없다.
 - F7 `Cargo.lock`에 `object_store`와 `sqlx-postgres`가 없고 `cargo tree -p canon-store`에 `arrow`·`parquet`이 없다(`canon-learn`·`canon-report`는 `arrow`·`parquet`을 계속 쓴다). `.github/workflows`에 `live-tier`와 `smoke-network`가 없고 릴리스 점검기와 그 시험이 통과한다. `docker-compose.yml`과 `docker/`가 없다. `just lint`, 워크스페이스 시험, `canon gate check`가 통과한다. 시험은 오류 `message`·`hint` 문구를 단언하지 않고 종료 코드, 코드, 사유, 필드, 해시, 개수만 본다.
 - F8 Unix에서 실행을 시작(`dispatch begin`)한 저장소로 점검한다. (1) 아무도 쥐지 않은 빈 `<run_id>.json.lock`이 있어도 `dispatch end`는 종료 코드 0이고, manifest의 `status`와 `ended_at`이 기록되고, 닫은 뒤 그 파일이 없다. (2) 다른 프로세스가 그 파일의 OS 잠금을 쥔 동안 `dispatch end`는 `DISPATCH_RUN_UNAVAILABLE`이고, 종료 코드와 `retryable`은 변경 전과 같고, manifest의 바이트가 그대로다. (3) 그 프로세스를 SIGKILL로 죽인 뒤 같은 `dispatch end`는 종료 코드 0이다. (4) 같은 run에 `dispatch end` 둘을 함께 돌리면 종료 코드 0은 하나뿐이고 manifest의 `status`와 `ended_at`은 그 첫 닫기의 값이다. 시험은 잠금 파일을 쓰기만 하는 방식으로 잠금을 흉내 내지 않는다.
