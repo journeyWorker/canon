@@ -19,7 +19,7 @@ python3 scripts/bench/check_shape.py /tmp/bench.tsv
 ## The corpus
 
 `gen_corpus.py` writes records straight into `.canon/ledger` under the names
-the git tier derives (`<key>__<content_digest12>.json`), so thousands of
+the ledger derives (`<key>__<content_digest12>.json`), so thousands of
 records take seconds, and the same arguments give the same bytes and the same
 commit shas. The scenario index (gitignored, normally rebuilt by `canon
 inventory sync`) is written too: `inventory sync` on a corpus reports 0 records

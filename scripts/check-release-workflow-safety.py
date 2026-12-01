@@ -288,7 +288,7 @@ EXPECTED_TARGETS = (
 )
 LG_PAGE_TARGET = "aarch64-unknown-linux-musl"
 LG_PAGE = "16"
-SMOKE_JOBS = {"smoke-binary": "binary", "smoke-install": "install", "smoke-network": "network"}
+SMOKE_JOBS = {"smoke-binary": "binary", "smoke-install": "install"}
 BINARY_CHECK_STEP = "Check the binary keeps the floor of its platform"
 RUNNER_REF = re.compile(r"^\$\{\{\s*matrix\.settings\.(\w+)\s*\}\}$")
 
@@ -652,8 +652,8 @@ def _image_family(image: str) -> str:
 
 
 def smoke_errors(publish_text: str, build_text: str, other_texts: dict[str, str]) -> list[str]:
-    """Three smokes run in publish.yml, on x64 and arm64 each in a glibc image (debian:12, glibc 2.36: the 0.41
-    floor killed it) and a musl one, and `publish` waits for all three; no other workflow has them."""
+    """Two smokes run in publish.yml, on x64 and arm64 each in a glibc image (debian:12, glibc 2.36: the 0.41
+    floor killed it) and a musl one, and `publish` waits for both; no other workflow has them."""
     errors: list[str] = []
     names = set(_job_names(publish_text))
     publish = _job_block(publish_text, "publish")
@@ -1491,7 +1491,7 @@ def fetch_build_errors(text: str, workflow: str) -> list[str]:
             if re.search(r"^\s+(?:- )?uses:\s*actions/upload-artifact@", step, re.MULTILINE) and not (i > verify_at and i > floor_at):
                 errors.append(f"{workflow}: `{FETCH_JOB}` uploads before it has verified and read the floor of the binaries")
                 break
-    for name in ("package", "smoke-binary", "smoke-network"):
+    for name in ("package", "smoke-binary"):
         needs = _needs(_job_block(text, name))
         if FETCH_JOB not in needs or "build" in needs:
             errors.append(f"{workflow}: job `{name}` must wait for `{FETCH_JOB}`, not `build` (needs: {sorted(needs)})")
@@ -1640,7 +1640,7 @@ def cache_save_errors(text: str, workflow: str) -> list[str]:
 
 TESTED_JOB = "tested"
 RECORD_JOB = "record"
-SEEDED_JOBS = ("offline", "clippy", "atip", "bench-shape", "live-tier")
+SEEDED_JOBS = ("offline", "clippy", "atip", "bench-shape")
 SKIPPED_WHEN_SEEDING = ("launcher", "platformer")
 SEED_SCENARIOS = (
     # (label, event, ref, `tested` output, seeding)
@@ -1656,8 +1656,8 @@ SEED_SCENARIOS = (
 
 def tested_errors(text: str, workflow: str) -> list[str]:
     """test.yml: `tested` reads the artifacts API (`actions: read`) and nothing else; every other job waits for it, and runs when it failed or said nothing;
-    a run is a seeding run (the five cache jobs build no more than the cache holds; `launcher` and `platformer` do not run) only for a push to main of a tree
-    `tested` says `true` of; `record` waits for the seven jobs, runs for a pull request and is the one job that uploads `tested-<tree>`."""
+    a run is a seeding run (the four cache jobs build no more than the cache holds; `launcher` and `platformer` do not run) only for a push to main of a tree
+    `tested` says `true` of; `record` waits for the six jobs, runs for a pull request and is the one job that uploads `tested-<tree>`."""
     errors: list[str] = []
     tested = _job_block(text, TESTED_JOB)
     if not tested:
@@ -2254,7 +2254,6 @@ def main(argv: list[str] | None = None) -> int:
         "CHANGELOG.md",
         "bun.lock",
         "canon.yaml",
-        "docker-compose.yml",
         # The contributor command recipes (`just --list`); each mirrors a CI step.
         "justfile",
         # The Orca "Forca" workspace recipe (#66); Orca reads it from the root.

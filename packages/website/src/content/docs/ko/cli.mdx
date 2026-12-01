@@ -39,7 +39,7 @@ Commands without a group word.
 | `canon init` | none | none | 쓰기: Set up canon in a repo (canon.yaml, a starter policy, the AGENTS.md block, a plans home) | `canon init --json` |
 | `canon migrate` | none | none | 파괴적 (미리보기 후 `--commit --plan-digest`): Bring a repo from an earlier canon up to date | `canon migrate --json` |
 | `canon purge` | none | `--kind <KIND>`, `--before <TIMESTAMP>` | 파괴적 (미리보기 후 `--commit --plan-digest`): Remove allowlisted records older than a cutoff | `canon purge --kind run --before 2020-01-01T00:00:00Z --json` |
-| `canon query` | none | `--kind <KIND>` | 읽기: Read stored records across every storage tier | `canon query --kind evidence --json` |
+| `canon query` | none | `--kind <KIND>` | 읽기: Read stored records | `canon query --kind evidence --json` |
 | `canon retrieve` | none | `--for-role <ROLE>`, one of `--regime` or `--domain` | 읽기: Fetch role-scoped strategy guidance | `canon retrieve --for-role reviewer --domain dev --limit 20 --json` |
 | `canon schema` | `<path>` (optional) (repeatable) | none | 읽기: Describe canon's own commands | `canon schema evidence add --json` |
 | `canon search` | `<text>` | none | 읽기: Search records, brief sections and scenario text, with each hit's neighbors in the record graph | `canon search timeout --kind finding --json` |
@@ -62,14 +62,13 @@ Validate a provider-neutral adapter response without executing a provider.
 ### `canon artifacts`
 
 {/* canon:generated cli-artifacts begin */}
-Check or move the evidence artifact store (local, or an object-store tier).
+Check the evidence artifact store.
 
 | 명령 | 피연산자 | 필수 옵션 | 효과 | 예시 |
 |---|---|---|---|---|
-| `canon artifacts move` | none | `--tier <TIER>` | 파괴적 (미리보기 후 `--commit --plan-digest`): Move the local artifact blobs to an object-store tier, verify them, and remove the local copies | `canon artifacts move --tier cold --json` |
 | `canon artifacts prune` | none | none | 파괴적 (미리보기 후 `--commit --plan-digest`): Delete the artifact blobs no record binds any more (the bare run previews; --commit --plan-digest deletes) | `canon artifacts prune --keep-days 30 --json` |
 | `canon artifacts store` | none | none | 쓰기: Store the bound files of existing evidence records and current reviews in the artifact store (.canon/artifacts/sha256/) | `canon artifacts store --json` |
-| `canon artifacts verify` | none | none | 읽기: Check that the artifact store holds every file the latest evidence and current reviews bind (--full re-hashes the stored bytes) | `canon artifacts verify --json` |
+| `canon artifacts verify` | none | none | 읽기: Check that the artifact store holds every file the latest evidence and current reviews bind | `canon artifacts verify --json` |
 {/* canon:generated cli-artifacts end */}
 
 ### `canon brief`
@@ -387,8 +386,8 @@ canon schema --warnings --json    # 모든 경고 코드(meta.warnings)와 의�
 가른 `*_INVALID`, `*_REQUIRED` 인수 코드 포함), `INTERNAL`, `INPUT_INVALID`,
 `INPUT_CONFLICT`, `INPUT_TOO_LARGE`, `BATCH_INCOMPLETE`, `PLAN_STALE`(`--commit`이 있을
 때), `CURSOR_INVALID`(`--cursor`가 있을 때)는 내재되어 `errors`에 없습니다.
-`--commit`과 `--plan-digest`는 그것을 제공하는 명령(`purge`, `artifacts move`,
-`artifacts prune`, `migrate`, `ledger compact`, `tier age`)에만 이름으로 실려, 문서만 보고 맨 호출이
+`--commit`과 `--plan-digest`는 그것을 제공하는 명령(`purge`,
+`artifacts prune`, `migrate`, `ledger compact`)에만 이름으로 실려, 문서만 보고 맨 호출이
 미리보기인지 알 수 있습니다. 출력마다 JSON Schema 이름(`schemaRef`, `#/schemas/<Name>`)이
 있고, 배열이나 NDJSON `--input`의 보고서는 `batch: true`입니다. `input`에는 병합 뒤
 인수의 스키마(`argumentsRef`)와 완전한 `example` 하나가 있습니다. `examples`는 `--json`으로
@@ -519,8 +518,8 @@ evidence 사슬을 시간순으로 냅니다(`data.chain[]`: 시각, id, kind, �
 exit 2이고 메시지가 받는 모양 셋을 적습니다. 둘 다 파생 색인 `.canon/index/search.db`를 읽고,
 입력(레저 레코드와 이 worktree의 sqlite hot 저장소, brief, `.feature`)이 바뀌었으면 먼저
 전체를 다시 만듭니다. 색인은 gitignore되고(`canon init`이 줄을 넣고, 그 전에는 명령이
-경고합니다) 레코드의 원본이 아니며, 지워도 `data.index.rebuilt`만 달라집니다. staged 레코드와
-postgres, 객체 저장소의 레코드는 읽지 않고 `data.index.unreadStores`가 그 저장소를 적습니다.
+경고합니다) 레코드의 원본이 아니며, 지워도 `data.index.rebuilt`만 달라집니다. staged 레코드는
+읽지 않습니다.
 
 **쓰기 뒤의 `meta.next`.** 성공한 쓰기 명령은 다음 단계를 직접 알려 주므로,
 에이전트가 그것만 알아내려고 `canon status`를 부를 필요가 없습니다. `--json`은
@@ -583,8 +582,8 @@ canon skills show role-implementer
 
 ### 파괴적 명령은 계획이 먼저입니다
 
-삭제하거나 기존 데이터를 다시 쓰는 `purge`, `tier age`, `ledger compact`,
-`artifacts move`, `artifacts prune`, `migrate`는 **미리보기가 기본**입니다. `--commit` 없이 실행하면
+삭제하거나 기존 데이터를 다시 쓰는 `purge`, `ledger compact`,
+`artifacts prune`, `migrate`는 **미리보기가 기본**입니다. `--commit` 없이 실행하면
 `planDigest`와 `effects`를 출력하고 아무것도 바꾸지 않으며 exit `0`입니다.
 실제로 실행하려면 `--commit --plan-digest <planDigest>`를 줍니다. 지금 다시 계산한
 plan의 digest가 같을 때만 실행하고, 아니면 `PLAN_STALE`입니다. 이 명령들에

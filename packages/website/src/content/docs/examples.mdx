@@ -21,45 +21,18 @@ Scaffold `canon.yaml`, then validate and index a spec corpus.
    bunx @journeykit/canon init
    ```
 
-   Writes a working `canon.yaml`. `canon init` uses Git for durable,
-   reviewable records and local SQLite for high-volume operational
-   records. PostgreSQL and S3-compatible storage are optional scale-up
-   backends. Nine of canon-model's twelve record kinds route to the
-   zero-env-var `local` (git-backed) rung; `task`, `handoff`, and
-   `run` route to `hot` (SQLite by default, at
-   `.canon/hot.db`, gitignored). Commented `postgres`/`s3` stanzas show
-   the scale-up swap, plus one real `specs.roots[]` entry and an empty
+   Writes a working `canon.yaml`. `canon init` keeps durable, reviewable
+   records in Git and high-volume operational records in a local SQLite
+   file. Ten of canon-model's thirteen record kinds go to the git-backed
+   ledger (`.canon/ledger`); `task`, `handoff`, and `run` go to
+   `.canon/hot.db` (gitignored). The place is fixed, so `canon.yaml` holds
+   only a `storage:` block, one real `specs.roots[]` entry and an empty
    `plans: { sources: [] }`:
 
    ```yaml
-   tiers:
-     local:
-       backend: git
-       root: .canon/ledger
-     hot:
-       backend: sqlite
-       path: .canon/hot.db
-     # swap hot to postgres once you need a real server:
-     #   backend: postgres
-     #   dsn_env: CANON_PG_DSN
-     #   schema: canon_v1
-     # cold:
-     #   backend: s3
-     #   bucket_env: CANON_R2_BUCKET
-     #   prefix: "canon/"
-   routing:
-     change: local
-     task: hot
-     scenario: local
-     run: hot
-     handoff: hot
-     review: local
-     divergence: local
-     trajectory: local
-     strategy_item: local
-     evidence: local
-     subject: local
-     change_state: local
+   storage:
+     mode: local        # the only value
+     attachments: git   # or lfs
    specs:
      # The .feature corpus: <root>/kind=feature/area=<area>/<surface>.feature.
      roots:
@@ -70,8 +43,9 @@ Scaffold `canon.yaml`, then validate and index a spec corpus.
    ```
 
    `canon init` refuses to overwrite an existing `canon.yaml`. Re-validate
-   it any time (chains the same three strict loaders `inventory sync` /
-   `ingest plans` / `tier age` use):
+   it any time (chains the strict loaders `inventory sync` and
+   `ingest plans` use, and checks that `storage:` is valid and `.canon/hot.db`
+   opens):
 
    ```bash
    bunx @journeykit/canon init --check
@@ -341,7 +315,7 @@ guidance, then drive it through its evidence-gated lifecycle.
 
 - [CLI reference](/cli/) — every subcommand and flag
 - [Trust spine](/concepts/trust-spine/) — the ten failure classes in full
-- [Tiered storage](/concepts/tiered-storage/) — how `local`/`hot`/`cold` routing works
+- [Tiered storage](/concepts/tiered-storage/) — where each record kind lives and the `storage:` block
 
 ## Case study: Red Panda Ridge
 

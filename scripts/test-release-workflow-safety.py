@@ -646,10 +646,6 @@ class ImageDigestTests(unittest.TestCase):
         errors = CHECKER.image_digest_errors(text, "publish.yml")
         self.assertEqual(len(errors), 1, errors)
 
-    def test_rejects_the_service_image_without_a_digest(self) -> None:
-        text = mutate(workflow("publish.yml"), "POSTGRES_IMAGE: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea", "POSTGRES_IMAGE: postgres:16-alpine")
-        self.assertTrue(any("postgres:16-alpine" in error for error in CHECKER.image_digest_errors(text, "publish.yml")))
-
     def test_rejects_a_container_without_a_digest(self) -> None:
         text = workflow("publish.yml") + "    container: node:26\n"
         self.assertTrue(CHECKER.image_digest_errors(text, "publish.yml"))
@@ -679,10 +675,10 @@ class SmokeTests(unittest.TestCase):
 
     def test_rejects_a_publish_job_that_does_not_wait_for_a_smoke(self) -> None:
         for job in CHECKER.SMOKE_JOBS:
-            text = mutate(workflow("publish.yml"), f"needs: [read-version, package, smoke-binary, smoke-install, smoke-network]", "needs: [read-version, package, " + ", ".join(j for j in CHECKER.SMOKE_JOBS if j != job) + "]")
+            text = mutate(workflow("publish.yml"), "needs: [read-version, package, smoke-binary, smoke-install]", "needs: [read-version, package, " + ", ".join(j for j in CHECKER.SMOKE_JOBS if j != job) + "]")
             errors = self.check(publish=text)
             self.assertTrue(any(job in error for error in errors), (job, errors))
-        text = mutate(workflow("publish.yml"), "needs: [read-version, package, smoke-binary, smoke-install, smoke-network]", "needs: [read-version, smoke-binary, smoke-install, smoke-network]")
+        text = mutate(workflow("publish.yml"), "needs: [read-version, package, smoke-binary, smoke-install]", "needs: [read-version, smoke-binary, smoke-install]")
         self.assertTrue(self.check(publish=text))
 
     def test_rejects_a_smoke_without_an_image_family_on_a_runner(self) -> None:
@@ -1510,7 +1506,7 @@ class TestedTests(unittest.TestCase):
         self.assertTrue(self.check(mutate(workflow(self.NAME), "      actions: read\n", "      actions: write\n")))
 
     def test_rejects_a_job_that_does_not_wait_for_tested(self) -> None:
-        for job in ("offline", "launcher", "live-tier"):
+        for job in ("offline", "launcher"):
             self.assertTrue(self.check(with_job_field(workflow(self.NAME), job, "needs", "[]")), job)
 
     def test_rejects_a_job_that_runs_in_a_seeding_run_though_it_must_not(self) -> None:

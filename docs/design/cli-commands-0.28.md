@@ -2,6 +2,8 @@
 
 0.31 update: every option that takes a record or config id is the bare noun (`--actor`, not `--actor-id`), in the options columns and in the "0.28 spelling" column of the migration tables below; the "0.27 spelling" column is as 0.27 spelled it. The 0.31 renames are in the CHANGELOG's 0.31.0 Upgrading steps.
 
+0.47 update: `canon tier age` and `canon artifacts move` no longer exist (canon keeps every record in one local place; the CHANGELOG's 0.47 section lists what was removed). The tables below stay as the 0.28 record of those two leaves.
+
 Status: normative draft, reviewed together with the 0.28 grammar plan (`docs/superpowers/plans/2026-10-22-canon-cli-grammar.md`, removed in 0.30; `git show 0977bce1:<path>`). This is the final table of every leaf that plan D1 promises. The spec generator (D2), the skill, the website reference and the "Removed in 0.28" hints are generated from it; an agent must be able to build any command from this table alone.
 
 76 leaves: 29 read, 42 write, 5 destructive. A leaf is a command you can run. Every group requires a subcommand and none is runnable (D2). `help`, `-h/--help` and `-V/--version` are clap built-ins, not leaves.
@@ -182,7 +184,6 @@ One row per leaf. Columns: command id; operand; required options; optional optio
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `canon artifacts verify` | — | — | `--full` | `--full` downloads and re-hashes every blob. An unusable or unreachable store is refused (exit 2), never a pass | read; roles O | report `ArtifactsVerifyReport` (`backend`, `bound`, `stored`, `workingTreeOnly`, `problems[]`); exit 1 = a bound file is missing or altered | `canon artifacts verify --full` |
 | `canon artifacts store` | — | — | `--max-artifact-mib <N>=25` (at least 1); `--dry-run` | Copies working-tree files whose hash still matches into `.canon/artifacts/sha256/` (or uploads to the object store); files over the limit, outside the repo or missing are listed in `notStored`. Renamed from `evidence vault` (D1 Renames). Runs `refresh_stale_index` first, so its effectNote names the index | write; replay-safe (everything counts as `alreadyStored`); effectNote: refreshes stale scenario-index records first; roles O | report `ArtifactsStoreReport` (`boundFiles`, `stored[]`, `alreadyStored`, `notStored[]`); exit 0 whenever the pass ran | `canon artifacts store --dry-run` |
-| `canon artifacts move` | — | `--tier <TIER>` (the name of an `s3` tier in `canon.yaml`, e.g. `cold`) | — | Preview by default; acts only with `--commit --plan-digest` (D6). Uploads every local blob, reads each back, then removes the local copies, adds `artifact_store:` to `canon.yaml` and `.canon/artifacts/` to `.gitignore`. Moving back to local is refused (exit 2); `--tier local` on a local repo is a no-op. `--dry-run` is gone: the bare run is the preview (D6). Renamed from `artifacts migrate --to` (D1 Renames) | destructive; replay-safe (resumable); roles O | report `ArtifactsMoveReport` (`planDigest`, `effects[]`, `committed`, `blobs`, `uploaded`, `alreadyInStore`, `removedLocal`) | `canon artifacts move --tier cold` |
 
 ### `finding`
 
@@ -257,7 +258,6 @@ One row per leaf. Columns: command id; operand; required options; optional optio
 
 | Command | Operand | Required options | Optional options | Exclusive, dependent, notes | Effect; idempotency; roles | Output | Example |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `canon tier age` | — | — | — | Applies `canon.yaml` aging rules, moving old records to their destination tier (write, confirm, delete). Preview by default; `--commit --plan-digest` acts (D6). `--dry-run` and `--canon-yaml` are gone (D6, O2). No aging rules configured: "nothing to do", exit 0 | destructive; replay-safe (already aged records are counted, not moved); roles O | report `TierAgeReport` (`planDigest`, `effects[]`, `committed`, `rules[]`) | `canon tier age` |
 
 ### `ledger`
 

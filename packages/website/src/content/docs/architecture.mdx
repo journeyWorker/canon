@@ -1,6 +1,6 @@
 ---
 title: Architecture
-description: The crate map, storage tiers, packaging model, and per-repo layout behind canon.
+description: The crate map, storage, packaging model, and per-repo layout behind canon.
 ---
 
 canon is **one Rust core**, split into single-purpose crates, distributed as a
@@ -13,7 +13,7 @@ toolchain required.
 ┌──── canon (this repo) ────────────────────────────────┐
 │ crates/                                               │
 │    canon-model   types + versioned JSON schemas       │
-│    canon-store   git / pg / r2 tier adapters          │
+│    canon-store   ledger and hot.db stores             │
 │    canon-ingest  plan + artifact adapters             │
 │    canon-gate    trust spine (covered/green)          │
 │    canon-learn   role-namespaced strategy memory      │
@@ -38,8 +38,8 @@ toolchain required.
   corpus — canon records the dependency, never schedules or executes from
   it. Dispatch also records an immutable, content-addressed ContextPack
   lineage; see [`context-pack`](/cli/#setup).
-- **canon-store** — one storage trait behind git / Postgres / R2 tier
-  adapters.
+- **canon-store** — one `Store` that sends each record kind to the
+  git-backed ledger or the sqlite hot database.
 - **canon-ingest** — the adapter registry that turns artifact evidence
   (ledger, divergences, openspec tasks, handoffs) and plan dialects into
   canon-model records.
@@ -65,37 +65,36 @@ toolchain required.
   dashboard reads. The report contains 9 marts; the dashboard intentionally
   renders 6 panels. See [CLI surface](/cli/#surface).
 
-## Storage tiers
+## Storage
 
-canon-store routes every record kind to one of two zero-credential tiers by
-default, plus optional scale-up backends, and ages records between them on a
-schedule (`canon tier age`):
+canon-store sends every record kind to one fixed place on the disk of the
+working tree. No setting changes the place and no credential is needed:
 
 ```
-┌──────────────────────┬──────────────────────────┬────────────────────────┐
-│ local (Git)          │ hot (SQLite, default)    │ optional scale-up      │
-├──────────────────────┼──────────────────────────┼────────────────────────┤
-│ authored specs       │ task / handoff /         │ Postgres — hot swap    │
-│ promoted strategies  │ run                      │ for shared, concurrent │
-│ evidence ledger      │ (.canon/hot.db,          │ R2 / S3 — cold, bulk   │
-│ (Hive, append-only)  │ gitignored)              │ data (credentialed)    │
-└──────────────────────┴──────────────────────────┴────────────────────────┘
+┌──────────────────────┬──────────────────────────┬──────────────────────────┐
+│ ledger (Git)         │ hot database (SQLite)    │ attachments              │
+├──────────────────────┼──────────────────────────┼──────────────────────────┤
+│ authored specs       │ task / handoff /         │ evidence bytes           │
+│ promoted strategies  │ run                      │ (.canon/artifacts/       │
+│ evidence ledger      │ (.canon/hot.db,          │ sha256/, Git or Git LFS) │
+│ (Hive, append-only)  │ gitignored)              │                          │
+└──────────────────────┴──────────────────────────┴──────────────────────────┘
 ```
 
 `canon init` uses Git for durable, reviewable records — append-only,
 Hive-partitioned JSON reviewable in a normal PR diff — and local SQLite for
 high-volume operational records (`.canon/hot.db`, gitignored by `canon init`).
-PostgreSQL and S3-compatible storage are optional scale-up backends that
-require operator-supplied credentials. See
+The only storage setting is the optional `storage:` block of `canon.yaml`
+(`mode: local`, `attachments: git | lfs`). See
 [Tiered storage](/concepts/tiered-storage/).
 
 Retention is a separate lifecycle boundary: `canon purge` removes only the
-allowlisted operational records from every configured routed/aging destination.
+allowlisted operational records from the ledger and `.canon/hot.db`.
 It does not rewrite Git history.
 `canon export` produces a redacted manifest, and access to query/export/purge
 is appended to `.canon/audit/access.jsonl` of the repository whose
-`canon.yaml` was read (nothing is written where there is no `canon.yaml`); backend credentials and deployment
-RBAC remain external prerequisites.
+`canon.yaml` was read (nothing is written where there is no `canon.yaml`);
+deployment RBAC remains an external prerequisite.
 
 Retention is bounded by `canon purge`, which removes only allowlisted
 operational records; Git history remains outside that lifecycle. See
@@ -109,7 +108,7 @@ team runs agents → ingest (plans, reviews, handoffs, CI/PR)
                  → distill (success → quarantined strategy, review-finding → guardrail)
                  → occurrence/paired-CRN eligibility
                  → paired evaluation + policy-pinned SSH approval
-                 → activate in git tier (versioned, PR-reviewed)
+                 → activate in git (versioned, PR-reviewed)
                  → retrieve-before-task (role + regime scoped, advisory)
                  → later agent runs (uplift not yet measured)
 ```
@@ -158,10 +157,10 @@ what makes `bunx @journeykit/canon` work from any repo with zero local Rust tool
 Every repo canon operates on carries its own config at the repo root:
 
 ```
-<repo>/canon.yaml           # tier endpoints, specs.roots[], plans: sources
+<repo>/canon.yaml           # storage:, specs.roots[], plans: sources
 <repo>/.canon/policy.yaml   # required-cell derivation for evidence gating
 <repo>/.canon/ledger/       # Hive: kind=<kind>/<key>_<digest8>.json, append-only
-<repo>/.canon/strategies/   # promoted strategy items (git tier, PR-reviewed)
+<repo>/.canon/strategies/   # promoted strategy items (in git, PR-reviewed)
 <repo>/.canon/plugins/      # <id>/plugin.yaml ledger-overlay manifests
 ```
 

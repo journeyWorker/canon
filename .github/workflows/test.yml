@@ -9,19 +9,7 @@ name: Test
 # runs on every PR touching Rust sources — followed by canon's own gate
 # over its own spec corpus. `launcher` tests the npm launcher every user
 # runs. `platformer` runs the example game's own tests, the ones its
-# scenarios' evidence binds. `live-tier` is S2 tiered-
-# storage's local docker-compose retrofit (operator directive
-# 2026-07-10): it spins the repo-root `docker-compose.yml` stack
-# (`postgres` backs `PgTier`, `minio` backs `R2Tier`) and runs
-# `crates/canon-store`'s `live-pg`/`live-r2`-gated integration tests
-# against REAL local services, never real cloud credentials, then `crates/
-# canon-cli/tests/ledger_pg_live.rs` (`canon migrate` over a Postgres hot tier).
-# Both tests'
-# own skip-if-down probes (`tests/pg_tier_live.rs`/`tests/r2_tier_live.rs`)
-# are told to fail hard instead of skipping via `CANON_REQUIRE_LIVE=1` —
-# without it, a docker-compose regression that left the stack unreachable
-# would go GREEN, exercising nothing; `CANON_REQUIRE_LIVE=1` makes that a
-# hard CI failure instead. `bench-shape` (0.29) holds the cost of `canon
+# scenarios' evidence binds. `bench-shape` (0.29) holds the cost of `canon
 # gate check`, `canon status` and batch `canon evidence add` to the size of
 # the corpus: 10x the corpus may not cost more than 20x the CPU or memory.
 #
@@ -32,12 +20,12 @@ name: Test
 # measured, rounded up to 5) and a pull request run is cancelled by the next push to the same pull request. The runners are pinned to `ubuntu-26.04`, the image
 # every time and size measured here comes from (the floating label moves to it between 2026-10-19 and 2026-11-19).
 #
-# Tested trees (0.44, `canon-0-44-ci-optimize`): a pull request run whose seven jobs (`offline`, `clippy`, `atip`, `bench-shape`, `launcher`, `platformer`,
-# `live-tier`) are all green ends with the job `record`, which uploads the artifact `tested-<tree of the merge ref>` (14 days). The first job `tested`
+# Tested trees (0.44, `canon-0-44-ci-optimize`): a pull request run whose six jobs (`offline`, `clippy`, `atip`, `bench-shape`, `launcher`, `platformer`)
+# are all green ends with the job `record`, which uploads the artifact `tested-<tree of the merge ref>` (14 days). The first job `tested`
 # runs on every run; on a push to main it asks `scripts/ci-tested.py` whether that artifact exists for the tree of the pushed commit and came from a green
 # `pull_request` run of this repository's test.yml, and says so in its output `tested`. Only `true` (not `false`, not empty, not a failed job) makes the run a
-# seeding run: `launcher` and `platformer` do not run, and the five cache jobs restore their cache and, when the exact key was restored, end there; when it
-# was not, they build the dependencies and save them as above, and run none of the tests, the checks, the gate, the measurement or the docker stack
+# seeding run: `launcher` and `platformer` do not run, and the four cache jobs restore their cache and, when the exact key was restored, end there; when it
+# was not, they build the dependencies and save them as above, and run none of the tests, the checks, the gate or the measurement
 # (`SEED` in each job's `env`). A pull request, a tree no pull request tested (a direct push, a base that moved on) and a manual run run everything.
 
 # `push` to main is included because canon's releases land as direct
@@ -49,7 +37,6 @@ on:
       - "crates/**"
       - "Cargo.toml"
       - "Cargo.lock"
-      - "docker-compose.yml"
       - ".canon/**"
       - "canon.yaml"
       - "packages/cli/**"
@@ -70,7 +57,6 @@ on:
       - "crates/**"
       - "Cargo.toml"
       - "Cargo.lock"
-      - "docker-compose.yml"
       - ".canon/**"
       - "canon.yaml"
       - "packages/cli/**"
@@ -290,10 +276,9 @@ jobs:
   # toolchain `rust-toolchain.toml` pins; a floating stable adds lints
   # and would turn a clean tree red with no code change. Bumping the pin
   # re-checks the lint list (the `-D` flags below and `clippy.toml`) in the same
-  # change. Five steps, each fails on its own:
-  # everything incl. tests, no `unwrap` in production code, the live-tier test
-  # files (compiled only with `live-pg,live-r2`), the visibility ban, and the
-  # git boundary (0.39: no git call outside `canon_store::git`).
+  # change. Four steps, each fails on its own:
+  # everything incl. tests, no `unwrap` in production code, the visibility ban,
+  # and the git boundary (0.39: no git call outside `canon_store::git`).
   clippy:
     name: clippy and visibility rule
     runs-on: ubuntu-26.04
@@ -331,12 +316,8 @@ jobs:
 
       - name: clippy, libraries and binaries without unwrap
         if: ${{ env.SEED != 'true' || steps.cache.outputs.cache-hit != 'true' }}
-        run: cargo clippy --workspace --lib --bins --locked -- -D warnings -D clippy::unwrap_used
-
-      - name: clippy, canon-store live-tier tests
-        if: ${{ env.SEED != 'true' || steps.cache.outputs.cache-hit != 'true' }}
         id: build
-        run: cargo clippy -p canon-store --all-targets --features live-pg,live-r2 --locked -- -D warnings
+        run: cargo clippy --workspace --lib --bins --locked -- -D warnings -D clippy::unwrap_used
 
       - name: no pub(super) or pub(in ..) in crate sources
         if: env.SEED != 'true'
@@ -597,113 +578,11 @@ jobs:
         working-directory: examples/platformer
         run: bun run test:junit
 
-  live-tier:
-    name: cargo test -p canon-store --features live-pg,live-r2 (docker-compose)
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    needs: tested
-    if: ${{ !cancelled() }}
-    env:
-      SEED: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.tested.outputs.tested == 'true' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Rust
-        uses: ./.github/actions/setup-rust
-
-      - name: Restore cargo cache
-        id: cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: canon-test-live-tier-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            canon-test-live-tier-deps-${{ hashFiles('rust-toolchain.toml') }}-
-
-      # The build of both test runs below, before the stack starts: the dependencies' build is what is saved to the cache (on main), so it must not wait for the services.
-      # The images the stack needs are prepared at the same time (`postgres` is pulled, `minio` and `minio-init` are built from their Dockerfiles: a Go build), and
-      # the step waits for both at its end and fails when either failed. A seeding run (see the top of this file) prepares no images.
-      - name: build the live-tier tests and prepare the service images
-        id: build
-        if: ${{ env.SEED != 'true' || steps.cache.outputs.cache-hit != 'true' }}
-        run: |
-          set -euo pipefail
-          pids=()
-          if [ "$SEED" != "true" ]; then
-            docker compose pull postgres &
-            pids+=($!)
-            docker compose build minio minio-init &
-            pids+=($!)
-          fi
-          cargo test -p canon-store --features live-pg,live-r2 --locked --no-run
-          cargo test -p canon-cli --test ledger_pg_live --locked --no-run
-          failed=0
-          for pid in ${pids[@]+"${pids[@]}"}; do
-            wait "$pid" || failed=1
-          done
-          exit "$failed"
-
-      - name: docker compose up (postgres + minio)
-        if: env.SEED != 'true'
-        run: docker compose up -d --wait postgres minio
-
-      - name: docker compose up minio-init (create the `canon` bucket)
-        if: env.SEED != 'true'
-        run: docker compose up minio-init
-
-      - name: cargo test -p canon-store --features live-pg,live-r2
-        if: env.SEED != 'true'
-        env:
-          CANON_REQUIRE_LIVE: "1"
-          CANON_PG_DSN: "postgres://canon:canon@127.0.0.1:55432/canon_v1"
-          CANON_S3_ENDPOINT: "http://127.0.0.1:59000"
-          CANON_S3_BUCKET: "canon"
-          CANON_S3_ACCESS_KEY: "canon"
-          CANON_S3_SECRET_KEY: "canoncanon"
-        run: cargo test -p canon-store --features live-pg,live-r2 --locked
-
-      - name: cargo test -p canon-cli --test ledger_pg_live
-        if: env.SEED != 'true'
-        env:
-          CANON_REQUIRE_LIVE: "1"
-          CANON_PG_DSN: "postgres://canon:canon@127.0.0.1:55432/canon_v1"
-          CANON_S3_ENDPOINT: "http://127.0.0.1:59000"
-          CANON_S3_BUCKET: "canon"
-          CANON_S3_ACCESS_KEY: "canon"
-          CANON_S3_SECRET_KEY: "canoncanon"
-        run: cargo test -p canon-cli --test ledger_pg_live --locked
-
-      - name: docker compose down
-        if: ${{ always() && env.SEED != 'true' }}
-        run: docker compose down -v
-
-      # Main only, when no cache of this exact key was restored, and only after the build step succeeded: a failed test does not stop it (see the top of this file).
-      - name: Keep only the dependency build
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' && steps.build.outcome == 'success' }}
-        env:
-          CACHE_KEY: canon-test-live-tier-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
-        run: scripts/ci-strip-workspace-build.sh
-
-      - name: Save cargo cache
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' && steps.build.outcome == 'success' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: canon-test-live-tier-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
-
-  # The last job of a pull request run: when the seven jobs above are all green, the tree of this merge ref is recorded as tested (see the top of this
+  # The last job of a pull request run: when the six jobs above are all green, the tree of this merge ref is recorded as tested (see the top of this
   # file). Re-running failed jobs until they are green runs it again and replaces the marker. Nothing else uploads a `tested-` artifact.
   record:
     name: Record that this tree was tested
-    needs: [offline, clippy, atip, bench-shape, launcher, platformer, live-tier]
+    needs: [offline, clippy, atip, bench-shape, launcher, platformer]
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5

@@ -10,9 +10,6 @@ target := env("CARGO_TARGET_DIR", "target")
 # The checker `just atip-install` installs; the recipes call it by path, never from PATH.
 atip_bin := "tools/atip-check/node_modules/.bin/atip"
 
-# The live tier's environment contract (see the README).
-live_env := "CANON_REQUIRE_LIVE=1 CANON_PG_DSN=postgres://canon:canon@127.0.0.1:55432/canon_v1 CANON_S3_ENDPOINT=http://127.0.0.1:59000 CANON_S3_BUCKET=canon CANON_S3_ACCESS_KEY=canon CANON_S3_SECRET_KEY=canoncanon"
-
 # List the recipes.
 default:
     @just --list
@@ -37,11 +34,10 @@ test-callers:
     env CANON_ROLE=implementer CANON_ACTOR=impl-someone cargo test -p canon-cli --lib --locked
     env -u CANON_ACTOR CANON_ROLE=no-such-role cargo test -p canon-cli --lib --locked
 
-# The three clippy runs of test.yml `clippy`, and its git boundary scan (every git call goes through `canon_store::git`).
+# The two clippy runs of test.yml `clippy`, and its git boundary scan (every git call goes through `canon_store::git`).
 lint:
     cargo clippy --workspace --all-targets --locked -- -D warnings
     cargo clippy --workspace --lib --bins --locked -- -D warnings -D clippy::unwrap_used
-    cargo clippy -p canon-store --all-targets --features live-pg,live-r2 --locked -- -D warnings
     python3 scripts/check_git_boundary.py
 
 # Canon gates its own spec corpus: build, sync the scenario index, check.
@@ -104,16 +100,6 @@ bench:
     python3 scripts/bench/run.py --canon {{ target }}/release/canon --grid small --out {{ target }}/bench.tsv
     python3 scripts/bench/check_shape.py {{ target }}/bench.tsv --max-factor 20
 
-# The live tier against docker-compose Postgres and MinIO (test.yml `live-tier`); needs docker.
-live:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    trap 'docker compose down -v' EXIT
-    docker compose up -d --wait postgres minio
-    docker compose up minio-init
-    env {{ live_env }} cargo test -p canon-store --features live-pg,live-r2 --locked
-    env {{ live_env }} cargo test -p canon-cli --test ledger_pg_live --locked
-
 # Install the checker canon is held to: the pre-built `@journeykit/atip-check` (atip repo, `atip check`) from the lockfile in `tools/atip-check/`, which pins its
 # version and the sha512 of its platform packages. The CI job `atip` runs the same command.
 atip-install:
@@ -129,5 +115,5 @@ atip-deep:
     cargo build --locked -p canon-cli
     {{ atip_bin }} check --bin {{ target }}/debug/canon --level L2 --jobs 4 --deep --fixture crates/canon-cli/tests/atip/canon.fixture.json
 
-# Every CI check that needs no docker.
+# Every CI check.
 ci: release-check lint test test-callers gate launcher platformer atip-deep

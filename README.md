@@ -58,8 +58,7 @@ user-facing install; maintainers may materialize it explicitly when developing
 Canon with `canon skills install --source canon/skills-dev`.
 
 Contributors: run `just` to list the recipes for the build, the tests, the lint,
-canon's own gate and the other CI checks (`just ci` runs every check that needs
-no docker). The atip/1 contract crate and its checker are the
+canon's own gate and the other CI checks (`just ci` runs every check). The atip/1 contract crate and its checker are the
 [atip repository](https://github.com/journeyWorker/atip)'s, not this workspace's: `canon-cli` links the
 `atip` crate at the tag `atip-crate-v0.3.2` (a git dependency, pinned by `Cargo.lock`), and the
 tests of the crate and the checker run there. Canon proves its own conformance by running the
@@ -116,34 +115,16 @@ docs/              Design docs and specs
 openspec/          Imported plan dialect (openspec change dirs) — scaffolded at plan time
 ```
 
-## Live tiers: env contract
+## Storage
 
-`crates/canon-store`'s hot (Postgres) and cold (S3-compatible) tiers
-resolve their credentials from these env vars — never hardcoded, never
-committed to `canon.yaml` (which only names WHICH var to read, e.g.
-`tiers.hot.dsn_env: CANON_PG_DSN`, keeping the config file itself
-commit-safe).
+canon keeps every record on the disk of the working tree, in one place per record
+kind: `task`, `handoff` and `run` in `.canon/hot.db` (sqlite, not in git), the other
+ten kinds in `.canon/ledger/` and `.canon/archive/`, and evidence bytes in
+`.canon/artifacts/sha256/` (git, or git LFS with `attachments: lfs`). The only
+storage setting is the optional `canon.yaml` block
+`storage: { mode: local, attachments: git }`. canon reads no environment variable
+for storage and starts no service.
 
-| Var | Purpose |
-|---|---|
-| `CANON_PG_DSN` | Full Postgres DSN URL (`postgres://user:pass@host:port/db`) for the hot tier. A URL, not split user/pass/host fields: one atomic secret to rotate, and the env-name indirection (`canon.yaml`'s `dsn_env` names this var, never the DSN itself) is what keeps `canon.yaml` safe to commit. |
-| `CANON_R2_BUCKET` | Cold-tier bucket name (`canon.yaml`'s `tiers.cold.bucket_env` default). |
-| `CANON_S3_ENDPOINT` | S3-compatible endpoint URL (MinIO, Cloudflare R2, real S3, …). |
-| `CANON_S3_ACCESS_KEY` | S3-compatible access key. |
-| `CANON_S3_SECRET_KEY` | S3-compatible secret key. |
-| `CANON_S3_REGION` | S3 region; defaults to `us-east-1` in every build (a wrong region is not the silent-misdirection risk a defaulted endpoint/credential pair is). |
-
-**Debug builds** default every `CANON_S3_*` var to the local
-`docker-compose.yml` MinIO stack (`http://127.0.0.1:59000`,
-`canon`/`canoncanon`) when unset — zero exported env vars needed for
-local dev/CI. **Release builds** (`cargo build --release`) REQUIRE
-`CANON_S3_ENDPOINT`, `CANON_S3_ACCESS_KEY`, and `CANON_S3_SECRET_KEY`
-to be set explicitly (s29 `store-hardening` D1); a missing one fails
-attachment loud, naming every unset var, rather than silently
-attaching to the loopback dev stack.
-
-`docker compose up -d --wait postgres minio` starts the local stack:
-Postgres on `127.0.0.1:55432` (`canon`/`canon`, database `canon_v1`),
-MinIO on `127.0.0.1:59000` (`canon`/`canoncanon`). See
-`docker-compose.yml`'s own header comment for the full quick-start
-(including `docker compose up minio-init` to create the bucket).
+A `canon.yaml` of canon 0.45 or older that holds `tiers:`, `routing:`, `aging:` or
+`artifact_store:` is refused until `canon migrate` rewrites it. The CHANGELOG lists
+what 0.47 removed. `canon skills show canon-storage` has the details.
