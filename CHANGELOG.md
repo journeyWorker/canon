@@ -44,7 +44,7 @@ storage:
 
 | removed | 0.46 | 0.47 |
 |---|---|---|
-| `canon tier age` (the `tier` group) and `canon artifacts move`, and the option `--tier` | aged records between tiers; moved local blobs to an object store | refused as an unknown command or option: `USAGE`, exit 2, nothing written; no replacement |
+| `canon tier age` (the `tier` group) and `canon artifacts move`, and the option `--tier` | aged records between tiers; moved local blobs to an object store | refused, exit 2, nothing written, no replacement: the commands as unknown commands (`UNKNOWN_COMMAND`, as every unknown command is), the option as an unknown option (`USAGE`) |
 | environment variables `CANON_PG_DSN`, `CANON_R2_BUCKET`, `CANON_R2_LOCAL_ROOT`, `CANON_R2_ROOT`, `CANON_S3_ENDPOINT`, `CANON_S3_BUCKET`, `CANON_S3_REGION`, `CANON_S3_ACCESS_KEY`, `CANON_S3_SECRET_KEY`, `CANON_REQUIRE_LIVE` | chose and credentialed the Postgres and S3 backends and made the live tests fail instead of skip | not read; setting one changes nothing |
 | error codes `TIER_FAILED`, `TIER_INCOMPLETE`, `TIER_UNAVAILABLE`, `ARTIFACTS_MOVE_INCOMPLETE`, `ARTIFACTS_TIER_INVALID`, `ARTIFACTS_BLOB_CORRUPT`, `ARTIFACTS_BLOB_DENIED`, `RETENTION_TIERS_REQUIRED` | raised by the removed commands and by a tier that could not attach | not in `canon schema --errors --json` |
 | error codes `RETENTION_TIERS_DENIED`, `_INVALID`, `_UNAVAILABLE`, `_CORRUPT` | a local cause or a tier | renamed `RETENTION_STORE_DENIED`, `_INVALID`, `_UNAVAILABLE`, `_CORRUPT`; `_CORRUPT` is a damaged parquet under `.canon/learn/` read by `purge` and `export --kind trajectory` |
@@ -72,7 +72,7 @@ canon deletes nothing in the bucket.
 - A repository with rows in a Postgres hot tier or objects in an S3 cold tier migrates, but canon does not carry them: the warning `STORAGE_ROWS_NOT_CARRIED` names each. Read what you need with canon 0.46 or the database first. Of the nine working folders read before this release, none held rows there (canon's own repository never connected its Postgres), so the warning was the whole effect.
 - A `tiers.local.root` other than `.canon/ledger`, a `tiers.hot.path` other than `.canon/hot.db`, or a `routing`/`aging` entry that puts a ledger kind in a local place other than its own is refused with the key or the entry named. Move the directory or the rows, then run again.
 - A repository older than 0.30 (the 0.29 layout) must be moved up with canon 0.46 first. The step that re-keyed Postgres rows and S3 objects is gone with their clients, so 0.47 does not carry such a repository over.
-- A script that sets one of the ten environment variables or runs `canon tier age`, `canon artifacts move` or a `--tier` option changes behaviour: the variables are ignored and the commands exit 2 with `USAGE`.
+- A script that sets one of the ten environment variables or runs `canon tier age`, `canon artifacts move` or a `--tier` option changes behaviour: the variables are ignored, the commands exit 2 with `UNKNOWN_COMMAND`, and the option exits 2 with `USAGE`.
 
 ### Added
 
