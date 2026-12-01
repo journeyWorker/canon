@@ -4,7 +4,7 @@ Feature: subject lifecycle
   @subject:subject-lifecycle
   @case:happy
   @subject.lifecycle.01
-  Scenario: A new subject is born proposed and reads back through the routed tier
+  Scenario: A new subject is born proposed and reads back
   # canon: {"schema":1,"at":"2026-08-06T07:00:00.000000Z","actor":{"agent_id":"canon"}}
     Given a repo with no subjects
     When one is authored with a domain and a title

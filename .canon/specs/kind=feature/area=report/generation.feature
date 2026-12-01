@@ -73,36 +73,15 @@ Feature: report generation
     And the manifest beside them lists exactly those nine tables
     And the markdown report is not written, because exporting and generating are different actions
 
-  @subject:report-generation
-  @case:happy
-  @report.generation.08
-  Scenario: A multi-tier repo is warned about the kinds the report does not read directly
-  # canon: {"schema":1,"at":"2026-08-06T07:00:00.000000Z","actor":{"agent_id":"canon"}}
-    Given a repo routing some kinds to rungs the report does not read directly and others to a directly-read rung
-    When the report is generated
-    Then it carries a section naming exactly the kinds it did not read directly, sorted
-    And it points the reader at the query command for those kinds
-    And a directly-read kind is never named there
-
-  @subject:report-generation
-  @case:edge
-  @report.generation.09
-  Scenario: A repo whose every routed rung is read directly gets no boundary warning at all
-  # canon: {"schema":1,"at":"2026-08-06T07:00:00.000000Z","actor":{"agent_id":"canon"}}
-    Given a repo whose routing resolves every kind to a directly-read rung
-    When the report is generated
-    Then the boundary section is absent entirely
-    And the warning is a statement about this repo's routing, not boilerplate
-
   # canon: {"schema":1,"at":"2026-10-12T14:00:00Z","actor":{"agent_id":"canon"}}
   @subject:report-generation
   @case:happy
   @report.generation.10
-  Scenario: A fresh canon init repo's report fills its task columns from the sqlite hot tier
-    Given a fresh canon init repo, whose canon.yaml routes task to a sqlite hot rung, with a change carrying two tasks and its brief approved
+  Scenario: A fresh canon init repo's report fills its task columns from the sqlite hot database
+    Given a fresh canon init repo with a change carrying two tasks and its brief approved
     When one task is attested and flipped with canon task done, and the report is generated with canon report build
     Then the trust matrix carries each task's title and status, the flipped one done
-    And no task record reached the git ledger, so those rows were read from sqlite
+    And no task record reached the ledger, so those rows were read from sqlite
     And no warning is printed
     And canon report check reads the same report back
 
@@ -111,7 +90,7 @@ Feature: report generation
   @case:failure
   @report.generation.11
   Scenario: A missing hot db is no rows and an unreadable one fails the report loud
-    Given a canon.yaml backing hot with a sqlite file that does not exist yet
+    Given a repo whose `.canon/hot.db` does not exist yet
     When the report is generated
     Then it succeeds with no warning and does not create the file
     And once that file holds something that is not a sqlite database, the report exits 1 naming the file instead of rendering without its tasks
@@ -120,9 +99,9 @@ Feature: report generation
   @subject:report-generation
   @case:edge
   @report.generation.12
-  Scenario: A record held by both the git ledger and the sqlite hot tier is counted once
-    Given a fresh canon init repo whose flipped task has one evidence record in the git ledger
-    And a byte-identical copy of that record written to the sqlite hot tier
+  Scenario: A record held by both the ledger and the sqlite hot database is counted once
+    Given a fresh canon init repo whose flipped task has one evidence record in the ledger
+    And a byte-identical copy of that record written to the sqlite hot database
     When the report is generated
     Then the task's evidence count is 1, not 2
 
@@ -131,10 +110,10 @@ Feature: report generation
   @case:edge
   @report.generation.13
   Scenario: A report check reads its empty sources from scratch and writes nothing into the repo
-    Given a committed report and a repository whose r2 and learn sources are empty
+    Given a committed report and a repository whose learn source is empty
     When canon report check runs
     Then it compares and reports no drift, and creates no seed file, directory or parquet under .canon
-    And the empty sources are seeded in a scratch directory that is gone when the run ends
+    And the empty source is seeded in a scratch directory that is gone when the run ends
 
   # canon: {"schema":1,"at":"2026-10-26T11:42:45Z","actor":{"agent_id":"impl-030-sb-f4","role":"implementer","session_id":"sb-f4-2026-10-26"}}
   @subject:report-generation
@@ -153,7 +132,7 @@ Feature: report generation
   @flow:canon-0-31-loop.F4
   @report.generation.15
   Scenario: A directory or a file that is no database at the hot path makes report build, check and snapshot fail naming the path
-    Given a repository whose canon.yaml backs a rung with a sqlite hot path, and a directory at that path, or a file that is no database
+    Given a repository with a directory at `.canon/hot.db`, or a file there that is no database
     When canon report build, report check and report snapshot run
     Then each exits 1 and the error names the hot path
     And no report file was written for the directory case
@@ -164,7 +143,7 @@ Feature: report generation
   @flow:canon-0-31-loop.F4
   @report.generation.16
   Scenario: A hot path with nothing at it reads as no hot records and is never created
-    Given a repository whose canon.yaml backs a rung with a sqlite hot path and nothing at that path
+    Given a repository with nothing at `.canon/hot.db`
     When canon report build, report check and report snapshot run
     Then each succeeds, reads no hot record, and the path stays absent
 

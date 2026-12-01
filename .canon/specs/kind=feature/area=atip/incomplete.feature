@@ -17,7 +17,7 @@ Feature: atip incomplete
   @flow:canon-0-36-codes-incomplete.F2
   @atip.incomplete.02
   Scenario: A promotion the gate blocks after a contradicting trajectory demoted the strategy is STRATEGY_INCOMPLETE, and one with nothing demoted is a refusal
-    Given an active strategy whose git-tier file has its front matter, a contradicting failed trajectory and a regime the promotion gate blocks, and a second repository with a blocked strategy and no contradicting trajectory
+    Given an active strategy whose ledger file has its front matter, a contradicting failed trajectory and a regime the promotion gate blocks, and a second repository with a blocked strategy and no contradicting trajectory
     When strategy promote runs on each
     Then the first exits 1 with STRATEGY_INCOMPLETE, the reason STRATEGY_PROMOTION_INVALID, not retryable, meta.next leading with the preview of the same strategy and the strategy still demoted; the second exits 2 with STRATEGY_PROMOTION_INVALID, no data and nothing written
 
@@ -47,9 +47,9 @@ Feature: atip incomplete
   @flow:canon-0-36-codes-incomplete.F5
   @atip.incomplete.05
   Scenario: A purge that stops after it deleted is RETENTION_PURGE_INCOMPLETE and its digest is stale
-    Given a repository with two trajectories past the cutoff and a debug-build seam that stops the purge once the tiers were deleted
+    Given a repository with two trajectories past the cutoff and a debug-build seam that stops the purge once the stores were deleted
     When purge runs with the seam on the plan it previewed, then the same digest again, then on a second repository without the seam, then with a seam that fails the purge before it deleted anything
-    Then the first exits 1 with RETENTION_PURGE_INCOMPLETE, the reason WRITE_FAILED, not retryable, data naming the counts, meta.next leading with status and the records gone; the same digest exits 2 with PLAN_STALE; the unstopped purge exits 0 and deletes the same records; the purge that deleted nothing exits 2 with RETENTION_TIERS_INVALID, never RETENTION_PURGE_INCOMPLETE, and the records stay
+    Then the first exits 1 with RETENTION_PURGE_INCOMPLETE, the reason WRITE_FAILED, not retryable, data naming the counts, meta.next leading with status and the records gone; the same digest exits 2 with PLAN_STALE; the unstopped purge exits 0 and deletes the same records; the purge that deleted nothing exits 2 with RETENTION_STORE_INVALID, never RETENTION_PURGE_INCOMPLETE, and the records stay
 
   # canon: {"schema":1,"at":"2026-11-04T10:52:21Z","actor":{"agent_id":"impl-codes-incomplete","role":"implementer","session_id":"s-0-36-codes-incomplete"}}
   @subject:atip-contract
@@ -60,16 +60,6 @@ Feature: atip incomplete
     Given a ledger of three versions of one subject with an empty archive and a debug-build seam that stops the compaction once the versions moved
     When ledger compact runs with the seam on the plan it previewed, then the same digest again, then on a second ledger without the seam, then as a preview and as a commit over a ledger whose kind directories are mode 000
     Then the first exits 1 with LEDGER_COMPACT_INCOMPLETE, the reason WRITE_FAILED, not retryable, meta.next leading with status and the superseded versions in the archive; the same digest exits 2 with PLAN_STALE; the unstopped compaction exits 0 and moves the same versions; over the unreadable ledger the preview and the commit exit 2 with REPO_DENIED, never LEDGER_COMPACT_INCOMPLETE, with no read-what-moved next, and nothing moved
-
-  # canon: {"schema":1,"at":"2026-11-04T10:52:26Z","actor":{"agent_id":"impl-codes-incomplete","role":"implementer","session_id":"s-0-36-codes-incomplete"}}
-  @subject:atip-contract
-  @case:failure
-  @flow:canon-0-36-codes-incomplete.F5
-  @atip.incomplete.07
-  Scenario: Tier aging that stops after records moved is TIER_INCOMPLETE and one that moved none is TIER_FAILED
-    Given a repository with two trajectories past the aging threshold and one recent, and a debug-build seam that stops the aging once the records moved
-    When tier age runs with the cold tier not attached, then with the seam on the plan it previewed
-    Then the first exits 1 with TIER_FAILED, not retryable, and every record is where it was; the second exits 1 with TIER_INCOMPLETE, the reason WRITE_FAILED, not retryable, meta.next leading with status and only the recent record left in the tier
 
   # canon: {"schema":1,"at":"2026-11-04T10:52:30Z","actor":{"agent_id":"impl-codes-incomplete","role":"implementer","session_id":"s-0-36-codes-incomplete"}}
   @subject:atip-contract

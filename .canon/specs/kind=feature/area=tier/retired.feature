@@ -4,70 +4,11 @@ Feature: retired record kinds
   # canon: {"schema":1,"at":"2026-11-08T06:20:00Z","actor":{"agent_id":"spec-ingest","role":"planner"}}
   @subject:tier-storage
   @lane:behavior
-  @case:happy
-  @flow:canon-0-39-session-kinds-removal.F1
-  @tier.retired.01
-  Scenario: An old canon.yaml that routes or ages the retired kinds loads, warns RETIRED_KIND_KEYS and leads with canon migrate
-    Given a canon.yaml with `routing.session`, `routing.event` and `aging.event`, whose values need not be rungs
-    When canon status, canon gate check and canon context run
-    Then each exits without an error and warns RETIRED_KIND_KEYS naming each key found, in one sorted message
-    And `meta.next` leads with `canon migrate --json`, nothing is routed by those keys and their values are not checked
-
-  # canon: {"schema":1,"at":"2026-11-08T06:20:00Z","actor":{"agent_id":"spec-ingest","role":"planner"}}
-  @subject:tier-storage
-  @lane:behavior
-  @case:failure
-  @flow:canon-0-39-session-kinds-removal.F1
-  @tier.retired.02
-  Scenario: Any other unknown kind name in routing is still a configuration error
-    Given a canon.yaml that routes a misspelled kind such as `sesion`
-    When the policy is loaded
-    Then it is refused as an unknown record kind, and the retired names are the only ones read as keys that route nothing
-
-  # canon: {"schema":1,"at":"2026-11-08T06:20:00Z","actor":{"agent_id":"spec-ingest","role":"planner"}}
-  @subject:tier-storage
-  @lane:behavior
-  @case:failure
-  @flow:canon-0-39-session-kinds-removal.F1
-  @tier.retired.03
-  Scenario: A repo holding the retired keys refuses no write
-    Given a repo whose canon.yaml holds the retired keys
-    When canon change new and canon evidence add run
-    Then both succeed, as the keys are not a 0.29 layout
-
-  # canon: {"schema":1,"at":"2026-11-08T06:20:00Z","actor":{"agent_id":"spec-ingest","role":"planner"}}
-  @subject:tier-storage
-  @lane:behavior
-  @case:happy
-  @flow:canon-0-39-session-kinds-removal.F2
-  @tier.retired.04
-  Scenario: canon migrate deletes exactly the retired key lines and revert restores them
-    Given a canon.yaml with the three retired keys among other keys and comments
-    When canon migrate runs as a preview, then with --commit and the plan digest, then bare again, then with --revert
-    Then the preview names the lines to delete by number and writes nothing
-    And the commit deletes only those lines, a section left empty becomes an empty mapping, the warning is gone and the next plan is empty
-    And --revert restores the old file byte for byte, and a file without the keys is returned byte for byte
-
-  # canon: {"schema":1,"at":"2026-11-08T06:20:00Z","actor":{"agent_id":"spec-ingest","role":"planner"}}
-  @subject:tier-storage
-  @lane:behavior
-  @case:failure
-  @flow:canon-0-39-session-kinds-removal.F2
-  @tier.retired.05
-  Scenario: A retired key that cannot be deleted line by line is refused and the file stays as it was
-    Given a canon.yaml whose retired key is a flow mapping entry, an anchor or a tagged value
-    When canon migrate runs
-    Then it is refused with exit 2 as a configuration error
-    And the file is unchanged
-
-  # canon: {"schema":1,"at":"2026-11-08T06:20:00Z","actor":{"agent_id":"spec-ingest","role":"planner"}}
-  @subject:tier-storage
-  @lane:behavior
   @case:edge
   @flow:canon-0-39-session-kinds-removal.F2
   @tier.retired.06
   Scenario: A 0.29-named file under kind=session does not make migrate refuse
-    Given a repo whose git tier holds `kind=session/legacy-session__0123456789ab.json` with a body that is no JSON
+    Given a repo whose ledger holds `kind=session/legacy-session__0123456789ab.json` with a body that is no JSON
     When canon migrate runs
     Then it does not refuse on that file and does not rename it
 
@@ -77,12 +18,12 @@ Feature: retired record kinds
   @case:happy
   @flow:canon-0-39-session-kinds-removal.F3
   @tier.retired.07
-  Scenario: canon purge --kind session deletes the stored rows of every tier whatever the routing says
-    Given a git row and a sqlite row of kind session before the cutoff and one after, an event row, and a canon.yaml that still routes the keys or had them migrated away
+  Scenario: canon purge --kind session deletes the stored rows of the ledger and of .canon/hot.db
+    Given a ledger row and a .canon/hot.db row of kind session before the cutoff and one after, and an event row
     When canon purge --kind session --before the cutoff runs bare, then with --commit and the plan digest
     Then the preview matches the two old rows, deletes none and writes nothing
     And the commit deletes only the rows before the cutoff, never an event row and never a newer session row
-    And every configured tier is searched without reading the routing, a symlink is refused and a file with no readable body or time is not a candidate
+    And both stores are searched, a symlink is refused and a file with no readable body or time is not a candidate
 
   # canon: {"schema":1,"at":"2026-11-08T06:20:00Z","actor":{"agent_id":"spec-ingest","role":"planner"}}
   @subject:tier-storage
@@ -137,21 +78,10 @@ Feature: retired record kinds
   @case:happy
   @flow:canon-0-39-session-kinds-removal.F7
   @tier.retired.15
-  Scenario: A kind=session directory in the git tier breaks no command and is left alone
-    Given a git tier holding `kind=session` and `kind=event` files, one with a body that does not parse
+  Scenario: A kind=session directory in the ledger breaks no command and is left alone
+    Given a ledger holding `kind=session` and `kind=event` files, one with a body that does not parse
     When canon status, canon gate check and canon ledger compact run
     Then each succeeds and every file is as it was
-
-  # canon: {"schema":1,"at":"2026-11-08T06:20:00Z","actor":{"agent_id":"spec-ingest","role":"planner"}}
-  @subject:tier-storage
-  @lane:behavior
-  @case:failure
-  @flow:canon-0-39-session-kinds-removal.F8
-  @tier.retired.17
-  Scenario: init --check on an old scaffold warns RETIRED_KIND_KEYS
-    Given a repo whose canon.yaml carries the retired routing lines an older scaffold wrote
-    When canon init --check runs
-    Then it passes and warns RETIRED_KIND_KEYS with `canon migrate --json` first in `meta.next`
 
   # canon: {"schema":1,"at":"2026-11-08T08:36:14Z","actor":{"agent_id":"impl-0-39","role":"implementer","session_id":"s-0-39-impl"}}
   @subject:tier-storage
@@ -160,7 +90,7 @@ Feature: retired record kinds
   @flow:canon-0-39-session-kinds-removal.F7
   @tier.retired.20
   Scenario: Files in kind=session and kind=event whose bodies cannot be read add no violation, warning or error, while the same body under a live kind is named
-    Given a git tier holding, in kind=session and kind=event, a file that is not UTF-8, an empty one, a truncated JSON one and a JSON array
+    Given a ledger holding, in kind=session and kind=event, a file that is not UTF-8, an empty one, a truncated JSON one and a JSON array
     When canon status, canon gate check, canon inventory sync and canon ledger compact run in the repo with those files and in the same repo without them
     Then each exits as it does without the files, with the same violations and warnings and no mention of the retired directories, and every retired file is as it was
     And the same truncated body put under kind=evidence makes canon gate check exit 1 naming that row, and names no retired file

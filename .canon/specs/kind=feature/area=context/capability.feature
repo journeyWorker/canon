@@ -153,7 +153,7 @@ Feature: context capability
     Given the --kind options of query, export and purge
     When their accepted values are listed by `canon schema <command> --json`
     Then every value is a record kind without the _record suffix, so the evidence kind is evidence
-    And the record's own kind field, the ledger directories and the canon.yaml routing keys spell it the same way, evidence
+    And the record's own kind field and the ledger directories spell it the same way, evidence
 
   # canon: {"schema":1,"at":"2026-10-18T15:07:37Z","actor":{"agent_id":"canon"}}
   @subject:context-capability
@@ -357,7 +357,7 @@ Feature: context capability
   @case:failure
   @context.capability.36
   Scenario: A removed option is a usage error whose hint names the option that replaced it
-    Given the 0.27 options format --check, query --canon-yaml, retrieve -k, init --check-config, evidence add --kind audit and tier age --dry-run
+    Given the 0.27 options format --check, query --canon-yaml, retrieve -k, init --check-config and evidence add --kind audit
     When each is run with --json
     Then each exits 2 with the USAGE error and the removed option in field
     And the hint names the option that replaced it, which the command takes

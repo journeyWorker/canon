@@ -41,7 +41,7 @@ Feature: review scenario
     When its storage coordinate is resolved
     Then the natural key is the project, the scenario kind and the scenario id joined, without the pin
     And a review of that same scenario at a different pin resolves the same key prefix
-    And two attestations at two commits are two committed files told apart by digest, and both read back from the tier
+    And two attestations at two commits are two committed files told apart by digest, and both read back from the ledger
 
   @subject:review-attestation
   @case:edge

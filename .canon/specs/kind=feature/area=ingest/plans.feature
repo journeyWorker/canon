@@ -140,8 +140,8 @@ Feature: ingest plans
   @flow:canon-0-30-record-links.F5
   @ingest.plans.14
   Scenario: The other commands that write hot records print the hot store location too
-    Given a repo whose hot rung is the sqlite file `.canon/hot.db`
-    When canon ingest plans, ingest records and dispatch begin run, and canon subject new, subject move, subject adopt, subject unadopt and change new write records that are routed to the hot rung
+    Given a repo with the hot database `.canon/hot.db`
+    When canon ingest plans, ingest records and dispatch begin run, and canon subject new, subject move, subject adopt, subject unadopt and change new write records that are stored in the hot database
     Then each output names the hot store path
     And the --json documents of ingest plans carry it as `hotStore`
     And the --json documents of change new carry it as `hotStore`, and those of the subject leaves as `meta.x-canon.hotStore`

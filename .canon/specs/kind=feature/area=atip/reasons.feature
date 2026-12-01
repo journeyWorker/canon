@@ -37,9 +37,9 @@ Feature: atip reasons
   @flow:canon-0-36-code-reasons.F3
   @atip.reasons.05
   Scenario: A wrong specs section, a wrong policy and a wrong canon.yaml are CONFIG_INVALID, each with its own reason
-    Given a repository whose canon.yaml does not parse, one whose specs section is wrong, one whose skills section is wrong, one whose artifact_store section is wrong and one whose policy file is wrong
+    Given a repository whose canon.yaml does not parse, one whose specs section is wrong, one whose skills section is wrong, one whose storage section is wrong and one whose policy file is wrong
     When a command that reads each runs, the ones that read canon.yaml and the specs section twice
-    Then each answers CONFIG_INVALID with its own reason (CANON_YAML, SPECS, SKILLS, ARTIFACT_STORE, POLICY), exit 2 and not retryable, and the canon.yaml and specs reasons are the same both times
+    Then each answers CONFIG_INVALID with its own reason (CANON_YAML, SPECS, SKILLS, STORAGE, POLICY), exit 2 and not retryable, and the canon.yaml and specs reasons are the same both times
 
   # canon: {"schema":1,"at":"2026-11-04T11:58:50Z","actor":{"agent_id":"impl-code-reasons","role":"implementer","session_id":"s-0-36-code-reasons"}}
   @subject:atip-contract
@@ -111,12 +111,3 @@ Feature: atip reasons
     When evidence add and evidence approval-payload run with --task
     Then they answer TASK_NOT_FOUND and PLAN_SOURCES_REQUIRED, and canon schema lists both codes and the PLAN_CORPUS codes for both commands
 
-  # canon: {"schema":1,"at":"2026-11-04T11:59:40Z","actor":{"agent_id":"impl-code-reasons","role":"implementer","session_id":"s-0-36-code-reasons"}}
-  @subject:atip-contract
-  @case:failure
-  @flow:canon-0-36-code-reasons.F5
-  @atip.reasons.14
-  Scenario: A Postgres DSN that is set and cannot be reached is RETENTION_TIERS_UNAVAILABLE, an unset one RETENTION_TIERS_REQUIRED
-    Given a canon.yaml whose hot tier is Postgres, and a DSN that is unset, then empty, then malformed, then one that names a host that does not resolve
-    When export, purge, query and tier age run
-    Then the unset DSN is RETENTION_TIERS_REQUIRED and not retryable, the unreachable one is RETENTION_TIERS_UNAVAILABLE and retryable (REPO_UNAVAILABLE for query, TIER_UNAVAILABLE for tier age), and an empty or malformed DSN is RETENTION_TIERS_INVALID (CONFIG_INVALID with reason TIERS for query and tier age) and not retryable, with no data and nothing written

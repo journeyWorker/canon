@@ -158,7 +158,7 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @atip.constraints.16
   Scenario: The shape of --input is the parser's: an array on a command that takes no batch, --input twice and --input - beside another stdin reader are refused by the parser with no validator declared
     Given an empty directory with an empty HOME
-    When purge, ledger compact, tier age, artifacts move, dashboard and migrate run with --input a two-object array, purge runs with --input twice, and evidence add runs with --input - and --report junit:- or --artifact - in both orders
+    When purge, ledger compact, dashboard and migrate run with --input a two-object array, purge runs with --input twice, and evidence add runs with --input - and --report junit:- or --artifact - in both orders
     Then each array is exit 2, INPUT_INVALID, reason BATCH_UNSUPPORTED, field --input; the twice is USAGE naming --input; the stdin pair is USAGE naming the option given later; no document declares a validator over input, and no rejected call or example carries --input; nothing is written
 
   # canon: {"schema":1,"at":"2026-11-01T14:23:19Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r2"}}

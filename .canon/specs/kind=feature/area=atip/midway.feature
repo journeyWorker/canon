@@ -87,7 +87,7 @@ Feature: atip: the INCOMPLETE codes of a command that stopped after its earlier 
   @flow:canon-0-35-canon-stopped-midway.F4
   @atip.midway.10
   Scenario: The failure codes of the work keep their names, exits and retryability
-    Given the failure codes of the work: WRITE_FAILED, ARTIFACTS_STORE_FAILED, PROMOTION_FAILED, TIER_FAILED and the other *_FAILED codes that write
+    Given the failure codes of the work: WRITE_FAILED, ARTIFACTS_STORE_FAILED, PROMOTION_FAILED and the other *_FAILED codes that write
     When the registry is read
     Then each keeps its name, exit 1 and retryability, and has no reason of its own
 

@@ -56,17 +56,6 @@ Feature: context status
 
   # canon: {"schema":1,"at":"2026-10-10T15:35:47Z","actor":{"agent_id":"canon"}}
   @subject:context-capability
-  @case:failure
-  @context.status.06
-  Scenario: Status on an unreadable manifest still prints its report and exits 1 as unverifiable
-    Given a manifest whose tier section does not parse
-    When status is run
-    Then it still prints the report and warns that the ledger cannot be read, naming the parse error
-    And it exits 1 with UNVERIFIABLE and names the skipped ledger in its coverage, never a silent zero
-    And nothing was counted, so no scenario or subject is reported clean
-
-  # canon: {"schema":1,"at":"2026-10-10T15:35:47Z","actor":{"agent_id":"canon"}}
-  @subject:context-capability
   @case:edge
   @context.status.07
   Scenario: Status is a read that exits zero and writes nothing
@@ -93,18 +82,6 @@ Feature: context status
     Given subjects and a .feature corpus with scenarios that its own refresh cannot index, so the ledger holds no scenario records
     When status is run
     Then its only next command is the inventory sync, not one empty-subject step per subject
-
-  # canon: {"schema":1,"at":"2026-10-10T15:59:34Z","actor":{"agent_id":"canon"}}
-  @subject:context-capability
-  @case:failure
-  @context.status.10
-  Scenario: Status fails closed when a corpus kind routes away from the rung it reads
-    Given a manifest that routes scenario records to a rung other than the local one status reads
-    And a verifying subject that would otherwise read as owning nothing
-    When status is run
-    Then it warns that the scenario kind routes away and its records are not counted
-    And its only next command is the configuration check, with the reason naming the routing setting to restore
-    And no step derived from the unread corpus is listed
 
   # canon: {"schema":1,"at":"2026-10-10T15:59:34Z","actor":{"agent_id":"canon"}}
   @subject:context-capability

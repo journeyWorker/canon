@@ -40,11 +40,11 @@ Feature: ledger naming
   @case:edge
   @flow:canon-0-30-ledger-naming.F1
   @ledger.naming.04
-  Scenario: An id that needs escaping is escaped only in the name, and a run id is written lowercase, the same in git and R2
+  Scenario: An id that needs escaping is escaped only in the name, and a run id is written lowercase, the same in the ledger and the hot database
     Given a strategy item regime key with an uppercase letter and an underscore in its free-text segments, and a run id that is an uppercase ULID
-    When they are written to the git tier and to an R2 tier and read back
+    When they are written to the ledger and to the hot database and read back
     Then every byte outside `[a-z0-9.-]` is `+` and two lowercase hex digits, and the run id is its 26 lowercase characters
-    And the git path and the R2 object key are the same string, which unescapes to the original value
+    And the ledger path and the sqlite row key are the same string, which unescapes to the original value
     And a query, a cursor and an error message show the value before escaping
 
   # canon: {"schema":1,"at":"2026-10-26T16:24:10Z","actor":{"agent_id":"impl-030-ln","role":"implementer","session_id":"ln-2026-10-26"}}
@@ -69,24 +69,13 @@ Feature: ledger naming
     Then the write is refused as a key conflict naming the path
     And the first record of the batch is not in the ledger either, and the ledger holds exactly what it held before
 
-  # canon: {"schema":1,"at":"2026-10-26T16:24:12Z","actor":{"agent_id":"impl-030-ln","role":"implementer","session_id":"ln-2026-10-26"}}
-  @subject:tier-storage
-  @case:failure
-  @flow:canon-0-30-ledger-naming.F1
-  @ledger.naming.07
-  Scenario: An R2 object under the same key with other content is refused, not reported deduped
-    Given an R2 tier holding an object at a key whose stored row differs from the record being written
-    When the record is written
-    Then the write is refused as a key conflict instead of reporting that the record was already stored
-    And the same record written twice reports deduped, and a batch with a conflict puts no object
-
   # canon: {"schema":1,"at":"2026-10-26T16:24:14Z","actor":{"agent_id":"impl-030-ln","role":"implementer","session_id":"ln-2026-10-26"}}
   @subject:tier-storage
   @case:failure
   @flow:canon-0-30-ledger-naming.F1
   @ledger.naming.08
-  Scenario: sqlite and Postgres rows under the same key with other canonical JSON are refused and roll the batch back
-    Given a hot tier holding a row at a key, and a batch whose later record lands on that key with different JSON
+  Scenario: sqlite rows under the same key with other canonical JSON are refused and roll the batch back
+    Given a hot database holding a row at a key, and a batch whose later record lands on that key with different JSON
     When the batch is written, in one transaction
     Then the batch is refused as a key conflict, comparing the canonical JSON of the two bodies rather than relying on do-nothing
     And no row of the batch is stored, whichever chunk it was in
@@ -117,9 +106,9 @@ Feature: ledger naming
   @case:happy
   @flow:canon-0-30-ledger-naming.F1
   @ledger.naming.11
-  Scenario: Tier age effects and export and purge ids follow the new rule
-    Given records past their aging threshold, an export and a purge of operational records
-    When `canon tier age`, `canon export` and `canon purge` run
+  Scenario: Export and purge ids follow the new rule
+    Given an export and a purge of operational records
+    When `canon export` and `canon purge` run
     Then the effect and manifest ids are `<kind>:<components>:<digest8>` with the components unescaped
 
   # canon: {"schema":1,"at":"2026-10-26T16:24:18Z","actor":{"agent_id":"impl-030-ln","role":"implementer","session_id":"ln-2026-10-26"}}
@@ -172,7 +161,7 @@ Feature: ledger naming
   @ledger.naming.16
   Scenario: The kind is called evidence in every place
     Given a repo on the 0.30 layout
-    When its ledger directory, a record's kind field, `canon.yaml` routing and aging keys, the schemas, `canon context`, the report views and `--kind` are read
+    When its ledger directory, a record's kind field, the schemas, `canon context`, the report views and `--kind` are read
     Then all of them say `evidence`, and none says `evidence_record`
 
   # canon: {"schema":1,"at":"2026-10-26T16:24:24Z","actor":{"agent_id":"impl-030-ln","role":"implementer","session_id":"ln-2026-10-26"}}
@@ -184,7 +173,7 @@ Feature: ledger naming
     Given the guides canon ships and installs
     When the repo's guide check reads them
     Then any guide that names `evidence_record`, an `area=` ledger level or a 12-hex digest suffix is reported
-    And the storage and tier guides describe `kind=<kind>/<components>_<digest8>.json` and name `canon migrate` for a 0.29 repo
+    And the storage guide describes `kind=<kind>/<components>_<digest8>.json` and names `canon migrate` for a 0.29 repo
 
   # canon: {"schema":1,"at":"2026-10-26T16:24:38Z","actor":{"agent_id":"impl-030-ln","role":"implementer","session_id":"ln-2026-10-26"}}
   @subject:evidence-attestation
@@ -193,7 +182,7 @@ Feature: ledger naming
   @ledger.naming.18
   Scenario: Evidence that names no task, scenario or run is refused by the model for every writer
     Given an evidence record with no task id, scenario id or run id
-    When it is written through the git, sqlite, Postgres and R2 tiers, by plugin sync and by ingest
+    When it is written through the ledger and the hot database, by plugin sync and by ingest
     Then the model refuses it and no store changes
     And the CLI's own requirement of a task or scenario id is the same rule
 
@@ -227,17 +216,6 @@ Feature: ledger naming
     When they are promoted
     Then each is named `<project>_<scenario>_<run seq>_<round>_<digest8>` with no padding
     And the order they commit in is the typed components in table order and then the body digest, not the order staging was scanned in
-
-  # canon: {"schema":1,"at":"2026-10-26T19:33:28Z","actor":{"agent_id":"impl-030-ln-fix","role":"implementer","session_id":"ln-fix-2026-10-26b"}}
-  @subject:context-capability
-  @case:failure
-  @flow:canon-0-30-ledger-naming.F2
-  @ledger.naming.22
-  Scenario: A canon.yaml key still spelled evidence_record is read only to send the user to canon migrate
-    Given a repo on the 0.30 layout whose `canon.yaml` routes the kind as `evidence_record: local`
-    When `canon context --json` runs
-    Then it exits 0, warns with a message naming `evidence_record`, and its first next step is `canon migrate --json`
-    And `canon evidence add` exits 2 with `LAYOUT_MIGRATION_REQUIRED`, a hint naming `canon migrate`, and writes nothing
 
   # canon: {"schema":1,"at":"2026-10-26T21:17:31Z","actor":{"agent_id":"impl-030-ln-fix","role":"implementer","session_id":"ln-fix-2026-10-26c"}}
   @subject:divergence-lifecycle

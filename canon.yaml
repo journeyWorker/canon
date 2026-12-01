@@ -1,7 +1,7 @@
 # canon's per-repo configuration. S1 (`s1-state-model-join-spine`) owns
-# only the `handoff_templates:` key below (design D5) — later changes add
-# their own top-level sections here (e.g. S2's `tiers:` / `TierPolicy`,
-# design D3 of `s2-tiered-storage`) without touching this one.
+# the `handoff_templates:` key below (design D5); later changes add their
+# own top-level sections here. Where records live is fixed; the only
+# storage setting is `storage:`.
 
 # Domains registered for this repo's Handoff body template registry
 # (`canon_model::TemplateRegistry::from_manifest`). A template compiled
@@ -15,8 +15,6 @@ handoff_templates:
 storage:
   mode: local
   attachments: git
-
-
 
 # canon's own changes live in .canon/changes/<slug>/ (`canon change new`
 # writes brief.md there); every reader reads them with no entry here.

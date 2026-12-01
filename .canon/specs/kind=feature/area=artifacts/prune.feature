@@ -108,31 +108,6 @@ Feature: canon artifacts prune deletes the blobs no record binds
     When canon artifacts prune is run with --keep-days 0, -1, 1.5, a word and nothing, with and without --commit
     Then each exits 2, the runs without --commit with USAGE naming --keep-days, and nothing is deleted
 
-  # canon: {"schema":1,"at":"2026-11-06T05:19:19Z","actor":{"agent_id":"impl-artifacts-prune","role":"implementer","session_id":"s-0-38-artifacts-prune"}}
-  @subject:evidence-attestation
-  @lane:behavior
-  @case:happy
-  @flow:canon-0-38-artifacts-prune.F4
-  @artifacts.prune.10
-  Scenario: With an object-store tier the unneeded objects are deleted by the same rule and verify --full passes
-    Given a repo whose artifact_store is the object-store tier cold holding a superseded record's object and two objects no record binds, and a blob copy left in the local directory that no record binds
-    When canon artifacts prune is run, and its digest is committed
-    Then the preview counts the objects and the local copy and deletes nothing
-    And the commit deletes the unneeded objects and the local copy, the latest evidence's object stays, and artifacts verify --full and gate check are clean
-
-  # canon: {"schema":1,"at":"2026-11-06T05:20:06Z","actor":{"agent_id":"impl-artifacts-prune","role":"implementer","session_id":"s-0-38-artifacts-prune"}}
-  @subject:evidence-attestation
-  @lane:behavior
-  @case:failure
-  @flow:canon-0-38-artifacts-prune.F4
-  @artifacts.prune.11
-  Scenario: A tier that refuses the delete, or cannot be listed, stops the run and the kept objects stay
-    Given a tier that refuses to delete an object, and a tier that does not answer
-    When the previewed plan is committed against the first and canon artifacts prune is run against the second
-    Then the first exits 1 with ARTIFACTS_STORE_FAILED and every object, the kept one included, is still there
-    And a tier that gives out after its first delete exits 1 with ARTIFACTS_PRUNE_INCOMPLETE and the reason ARTIFACTS_STORE_FAILED, data.deleted says one object was deleted and the kept object is untouched, and a new preview and its commit delete the rest
-    And the second exits 2 with ARTIFACTS_STORE_UNAVAILABLE and deletes nothing
-
   # canon: {"schema":1,"at":"2026-11-06T05:20:58Z","actor":{"agent_id":"impl-artifacts-prune","role":"implementer","session_id":"s-0-38-artifacts-prune"}}
   @subject:evidence-attestation
   @lane:behavior
@@ -180,18 +155,6 @@ Feature: canon artifacts prune deletes the blobs no record binds
     When canon artifacts prune is run bare
     Then staleTemps counts no file and lists none, and no --commit command is offered
     And none of those files is deleted or changed
-
-  # canon: {"schema":1,"at":"2026-11-08T06:17:36Z","actor":{"agent_id":"spec-prune","role":"planner","session_id":"s-0-39-prune-temps"}}
-  @subject:evidence-attestation
-  @lane:behavior
-  @case:edge
-  @flow:canon-0-39-prune-temps.F1
-  @artifacts.prune.24
-  Scenario: With an object-store tier the local temp files are counted by the same rule, apart from the tier's objects
-    Given a repo whose artifact_store is the object-store tier cold holding the latest evidence's object, and a stale temp file in the local directory
-    When canon artifacts prune is run and its digest is committed
-    Then the preview counts the temp file, counts no tier object to delete and has no irreversible text
-    And the commit deletes the temp file, the tier object stays and artifacts verify --full is clean
 
   # canon: {"schema":1,"at":"2026-11-08T06:17:44Z","actor":{"agent_id":"spec-prune","role":"planner","session_id":"s-0-39-prune-temps"}}
   @subject:evidence-attestation
@@ -299,3 +262,27 @@ Feature: canon artifacts prune deletes the blobs no record binds
     When one of them is deleted, or one more is written, and canon artifacts prune is run with --commit and the old digest, and with --commit and no digest
     Then each commit with the old digest exits 2 with PLAN_STALE, the commit without a digest exits 2 with USAGE, and every file stays
     And previewing again prints a new digest whose commit deletes the listed temp files
+
+  # canon: {"schema":1,"at":"2026-11-23T07:20:00Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
+  @subject:evidence-attestation
+  @lane:behavior
+  @case:happy
+  @flow:canon-0-47-storage-local-mode.F4
+  @artifacts.prune.30
+  Scenario: With the local store evidence add, artifacts store and prune write and keep the plain blobs and never a .zst
+    Given a repo in local mode with evidence whose artifact is bound, and a blob no record binds
+    When canon evidence add, canon artifacts store and canon artifacts prune run, the last with its --commit and planDigest
+    Then every blob under .canon/artifacts/sha256 is a plain file named by its digest and holding the bound bytes, and no <digest>.zst is written
+    And prune deletes only the blob no record binds
+
+  # canon: {"schema":1,"at":"2026-11-23T07:20:10Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
+  @subject:evidence-attestation
+  @lane:behavior
+  @case:failure
+  @flow:canon-0-47-storage-local-mode.F4
+  @artifacts.prune.31
+  Scenario: A <digest>.zst in the blob directory is no blob: the store reads the digest as missing, verify skips it and prune does not delete it
+    Given a blob directory holding a file named <digest>.zst and no plain blob of that digest, and a record that binds the digest
+    When canon artifacts verify, canon gate check and canon artifacts prune run
+    Then the digest is read as missing, and verify does not count the .zst as a blob
+    And prune lists and deletes nothing for the .zst file

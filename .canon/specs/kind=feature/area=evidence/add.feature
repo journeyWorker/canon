@@ -776,44 +776,6 @@ Feature: evidence add
     And data.problems holds one entry naming the bound path and its digest with blob missing
     And nothing in the tree changed
 
-  # canon: {"schema":1,"at":"2026-10-26T11:43:31Z","actor":{"agent_id":"impl-030-sb-f2","role":"implementer","session_id":"sb-f2-2026-10-26"}}
-  @subject:evidence-attestation
-  @case:happy
-  @flow:canon-0-30-spec-backfill.F2
-  @evidence.add.118
-  Scenario: Artifacts move previews its plan, then moves the blobs to an object-store tier when the plan digest is given
-    Given a repo with an object-store tier cold in canon.yaml and a scenario attested with one bound artifact held in the local store
-    When canon artifacts move --tier cold is run bare, then again with --commit and the planDigest it printed
-    Then the bare run exits 0 with committed false, prints a planDigest, uploads nothing and changes no file
-    And the committed run exits 0 with committed true, one blob uploaded and one local copy removed
-    And the store holds the blob under its digest, the local copy is gone and canon.yaml names the tier as the artifact store
-    And canon artifacts verify --full then exits 0
-
-  # canon: {"schema":1,"at":"2026-10-26T11:43:32Z","actor":{"agent_id":"impl-030-sb-f2","role":"implementer","session_id":"sb-f2-2026-10-26"}}
-  @subject:evidence-attestation
-  @case:failure
-  @flow:canon-0-30-spec-backfill.F2
-  @evidence.add.119
-  Scenario: Artifacts move refuses a tier that is no object store or a missing tier and changes nothing
-    Given a repo with an object-store tier cold and a scenario attested with one bound artifact in the local store
-    When canon artifacts move names tier hot, which is no object store, with --json
-    Then it exits 2 with ARTIFACTS_TIER_INVALID
-    And canon artifacts move with no --tier exits 2 naming --tier, and --commit without --plan-digest exits 2 naming --plan-digest
-    And after each refusal the tree is unchanged, the local blob is still there and the store holds nothing
-
-  # canon: {"schema":1,"at":"2026-10-26T11:43:32Z","actor":{"agent_id":"impl-030-sb-f2","role":"implementer","session_id":"sb-f2-2026-10-26"}}
-  @subject:evidence-attestation
-  @case:failure
-  @flow:canon-0-30-spec-backfill.F2
-  @evidence.add.120
-  Scenario: Artifacts move refuses a plan that changed since its preview and moves nothing
-    Given a preview of canon artifacts move --tier cold that printed a plan digest
-    And another artifact was bound by new evidence after that preview
-    When canon artifacts move is run with --commit and the old digest
-    Then it exits 2 with PLAN_STALE
-    And nothing was uploaded and the tree is unchanged
-    And previewing again prints a new digest that commits
-
   # canon: {"schema":1,"at":"2026-10-26T11:43:32Z","actor":{"agent_id":"impl-030-sb-f2","role":"implementer","session_id":"sb-f2-2026-10-26"}}
   @subject:evidence-attestation
   @case:happy
