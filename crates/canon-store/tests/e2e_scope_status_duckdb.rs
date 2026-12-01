@@ -8,10 +8,7 @@
 //!
 //! Shape: (write via a real `canon-store` `GitTier`, then open
 //! `sql/views.sql` through the real `duckdb` CLI against the same
-//! fixture root) — no local Postgres needed; one throwaway r2-tier
-//! record is still seeded purely so `stg_r2_records`' `read_parquet`
-//! glob (which hard-errors on a zero-file match) has at least one file
-//! to find. Skips cleanly (never fails) when the `duckdb` CLI is
+//! fixture root). Skips cleanly (never fails) when the `duckdb` CLI is
 //! absent, matching that same established convention.
 
 use canon_model::envelope::{Actor, Envelope, RecordKind};
@@ -93,10 +90,8 @@ fn a_declared_covered_evidenced_scenario_resolves_fully_green_in_one_query() {
     git.write_namespaced("porting.coverage", &["e2e-join-project".to_string(), covered_scenario.as_str().to_string()], overlay).expect("persist porting.coverage overlay");
 
     let views_sql = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("sql/views.sql");
-    let r2_dir = tempfile::tempdir().unwrap();
     let learn_dir = tempfile::tempdir().unwrap();
     seed_empty_learn_root(learn_dir.path());
-    seed_empty_r2_root(r2_dir.path());
 
     let run_query = |query: &str| -> String {
         let output = std::process::Command::new("duckdb")
@@ -106,7 +101,6 @@ fn a_declared_covered_evidenced_scenario_resolves_fully_green_in_one_query() {
             .arg("-c")
             .arg(query)
             .env("CANON_GIT_ROOT", git_dir.path())
-            .env("CANON_R2_ROOT", r2_dir.path().join("canon"))
             .env("CANON_LEARN_ROOT", learn_dir.path())
             .output()
             .expect("run duckdb -init sql/views.sql");
@@ -141,44 +135,17 @@ fn a_declared_covered_evidenced_scenario_resolves_fully_green_in_one_query() {
 /// Seeds a zero-row placeholder parquet file under `<learn_root>/
 /// {strategies,trajectories}` so `sql/views.sql`'s `stg_strategy_items`/
 /// `stg_trajectories` (`read_parquet`-backed, which hard-errors on a
-/// zero-file glob) never abort loading the init script.
+/// zero-file glob) never abort loading the init script. The `duckdb` CLI
+/// writes them, so this crate needs no parquet writer of its own.
 fn seed_empty_learn_root(learn_root: &std::path::Path) {
-    use arrow::array::{ArrayRef, StringArray};
-    use arrow::datatypes::{DataType, Field, Schema};
-    use arrow::record_batch::RecordBatch;
-    use parquet::arrow::ArrowWriter;
-    use std::sync::Arc;
-
-    let schema = Arc::new(Schema::new(vec![
-        Field::new("id", DataType::Utf8, false),
-        Field::new("regime_key", DataType::Utf8, false),
-        Field::new("role", DataType::Utf8, false),
-        Field::new("recorded_at", DataType::Utf8, false),
-        Field::new("body", DataType::Utf8, false),
-    ]));
     for sub in ["strategies", "trajectories"] {
         let path = learn_root.join(sub).join("_seed").join("_seed").join("_seed").join("_seed").join("_seed.parquet");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let empty: ArrayRef = Arc::new(StringArray::from(Vec::<&str>::new()));
-        let batch = RecordBatch::try_new(Arc::clone(&schema), vec![Arc::clone(&empty), Arc::clone(&empty), Arc::clone(&empty), Arc::clone(&empty), empty]).unwrap();
-        let file = std::fs::File::create(&path).unwrap();
-        let mut writer = ArrowWriter::try_new(file, Arc::clone(&schema), None).unwrap();
-        writer.write(&batch).unwrap();
-        writer.close().unwrap();
+        let copy = format!(
+            "COPY (SELECT ''::VARCHAR AS id, ''::VARCHAR AS regime_key, ''::VARCHAR AS role, ''::VARCHAR AS recorded_at, ''::VARCHAR AS body WHERE false) TO '{}' (FORMAT parquet);",
+            path.display()
+        );
+        let output = std::process::Command::new("duckdb").arg("-c").arg(copy).output().expect("run duckdb");
+        assert!(output.status.success(), "duckdb could not write the placeholder: {}", String::from_utf8_lossy(&output.stderr));
     }
-}
-
-/// `stg_r2_records`' `read_parquet('.../kind=*/**/*.parquet')` glob
-/// (unlike `read_text`) hard-errors on a zero-file match — seed a
-/// throwaway r2-tier record via [`canon_store::r2_tier::R2Tier`] purely
-/// so DuckDB has at least one file to bind the view's schema against.
-/// This record is never part of the join under test.
-fn seed_empty_r2_root(r2_root: &std::path::Path) {
-    use canon_model::ids::ChangeId;
-    use canon_model::records::{Change, ChangeStatus};
-    use canon_store::r2_tier::R2Tier;
-
-    let r2 = R2Tier::local(r2_root, "canon/").unwrap();
-    let filler = Change::new(Envelope::new(1, RecordKind::Change, Utc::now(), actor()), ChangeId::parse("e2e-scope-status-filler").unwrap(), "S2", "r2 glob filler", ChangeStatus::InProgress);
-    r2.write(&filler).expect("persist r2 filler record");
 }

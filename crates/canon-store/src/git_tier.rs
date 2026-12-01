@@ -1,7 +1,6 @@
-//! `GitTier`: Hive-partitioned, append-only files under the consumer
-//! repo (design D2, tier-adapter-trait spec, git-tier-layout-enforcement
-//! spec) — the only tier that MUST work with zero network (design §9
-//! local-first) and is fully offline-tested.
+//! `GitTier`: Hive-partitioned, append-only files under the repository's
+//! `.canon/ledger`, the store of the ten committed record kinds. It needs no
+//! network and no database.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -11,8 +10,8 @@ use canon_model::evidence::{EvidenceViolation, RawRecord};
 use canon_model::FailureClass;
 
 use crate::partition::{content_digest, expected_relative_path, validate_body, validate_kind_matches_content, validate_layout};
-use crate::policy::Backend;
-use crate::tier::{retired_purge_id, retired_record_at, AgeReport, AgingRule, RetiredKind, StoreError, StoredRecord, Tier, TierQuery, TierReadResult, WriteReceipt};
+use crate::storage::Placement;
+use crate::tier::{retired_purge_id, retired_record_at, RetiredKind, StoreError, StoredRecord, Tier, TierQuery, TierReadResult, WriteReceipt};
 
 /// [`GitTier::scan_kind_where`]/[`GitTier::scan_namespaced_kind`]'s
 /// return shape: kept `(path, record)` pairs plus every violation
@@ -798,8 +797,8 @@ impl GitTier {
 }
 
 impl Tier for GitTier {
-    fn backend(&self) -> Backend {
-        Backend::Git
+    fn placement(&self) -> Placement {
+        Placement::Ledger
     }
 
     /// Write, then move the versions this record supersedes to the
@@ -899,34 +898,6 @@ impl Tier for GitTier {
             deleted += 1;
         }
         Ok(crate::tier::PurgeCount { matched, deleted })
-    }
-
-    /// A genuine move-and-delete, exercised whenever a repo's own
-    /// `canon.yaml` routes/ages a kind through `git` (S2's OWN shipped
-    /// `canon.yaml` never does — git-tier kinds are authored/promoted
-    /// content, routed there permanently — but `Tier::age` is a
-    /// required capability on every adapter, not just the two design
-    /// context expects to age in practice). Deleting an aged-out
-    /// git-tier file is NOT an append-only violation: append-only
-    /// forbids *overwriting* a path with different content; removing a
-    /// file once its content is confirmed durable at the destination
-    /// tier is the sanctioned aging mutation (tier-policy spec).
-    fn age(&self, rule: &AgingRule) -> Result<AgeReport, StoreError> {
-        let cutoff = chrono::Utc::now() - rule.after;
-        let (candidates, _violations) = self.scan_kind_where(rule.kind, |at| at < cutoff)?;
-
-        let mut moved = 0;
-        let mut already_aged = 0;
-        for (relative, raw) in candidates {
-            let receipt = rule.destination.write(&crate::tier::RawWrite(raw))?;
-            if receipt.deduped {
-                already_aged += 1;
-            } else {
-                moved += 1;
-            }
-            std::fs::remove_file(self.absolute(&relative))?;
-        }
-        Ok(AgeReport { kind: rule.kind, moved, already_aged })
     }
 }
 
