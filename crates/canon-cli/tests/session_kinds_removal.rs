@@ -1,9 +1,8 @@
 //! `canon-0-39-session-kinds-removal`: the record kinds `session` and `event` are gone and the rows an older canon stored stay readable only to
 //! `canon purge`, through the real binary.
 //!
-//! F1 an old `canon.yaml` that routes or ages them loads, warns `RETIRED_KIND_KEYS` and never refuses a write, F2 `canon migrate` deletes
-//! exactly those lines (and `--revert` restores them), F3 `canon purge --kind session|event` deletes the stored rows in every tier whatever
-//! the routing says, F7 a `kind=session/` directory in the ledger breaks nothing, F8 `canon init --check` warns of an old scaffold.
+//! F2 a `kind=session/` file named the 0.29 way does not make `canon migrate` refuse, F3 `canon purge --kind session|event` deletes the stored
+//! rows of the ledger and of `.canon/hot.db`, F7 a `kind=session/` directory in the ledger breaks nothing.
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
@@ -24,23 +23,6 @@ struct Repo {
     home: TempDir,
 }
 
-/// The retired routing keys an old scaffold carried, inserted after `run`'s line.
-const OLD_ROUTING: &str = "  session: hot\n  event: hot\n";
-/// The retired aging key, and the section it leaves empty once migrated.
-const OLD_AGING: &str = "aging:\n  event: { after: 7d, to: cold }\n";
-
-/// A `canon.yaml` of `canon init` with the retired keys an older canon wrote added.
-fn with_retired_keys(fresh: &str) -> String {
-    let marker = "  run: hot\n";
-    assert!(fresh.contains(marker), "init no longer routes `run` to hot:\n{fresh}");
-    format!("{}{OLD_AGING}", fresh.replacen(marker, &format!("{marker}{OLD_ROUTING}"), 1))
-}
-
-/// The inverse of [`with_retired_keys`]: the text before the keys were added.
-fn without_retired_keys(old: &str) -> String {
-    old.replacen(OLD_ROUTING, "", 1).replacen(OLD_AGING, "", 1)
-}
-
 impl Repo {
     fn bare() -> Self {
         let repo = Self { dir: TempDir::new().unwrap(), home: TempDir::new().unwrap() };
@@ -54,15 +36,6 @@ impl Repo {
         let out = repo.run(&["init", "--no-agents-md", "--policy", "light", "--no-harness"]);
         assert!(out.status.success(), "canon init: {}", combined(&out));
         repo.commit_all("init");
-        repo
-    }
-
-    /// A `canon init` repo whose `canon.yaml` is the one an older canon wrote: `routing.session`, `routing.event` and `aging.event`.
-    fn old() -> Self {
-        let repo = Self::init();
-        let fresh = repo.read("canon.yaml");
-        repo.write("canon.yaml", &with_retired_keys(&fresh));
-        repo.commit_all("an old canon.yaml");
         repo
     }
 
@@ -93,15 +66,6 @@ impl Repo {
 
     fn run(&self, args: &[&str]) -> Output {
         hermetic::canon().args(args).current_dir(self.path()).env("HOME", self.home.path()).env("CANON_ACTOR", "kinds-tests").output().expect("spawn canon binary")
-    }
-
-    /// `canon <args> --json` with extra environment variables.
-    fn json_env(&self, args: &[&str], envs: &[(&str, &str)]) -> (Value, Output) {
-        let mut all = args.to_vec();
-        all.push("--json");
-        let out = hermetic::canon().args(&all).current_dir(self.path()).env("HOME", self.home.path()).env("CANON_ACTOR", "kinds-tests").envs(envs.iter().copied()).output().expect("spawn canon binary");
-        let doc = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("`canon {all:?}` printed no JSON document ({e}):\nstdout: {}\nstderr: {}", text(&out.stdout), text(&out.stderr)));
-        (doc, out)
     }
 
     /// `canon <args> --json`: the document and the process output.
@@ -161,17 +125,8 @@ fn combined(out: &Output) -> String {
     format!("{}{}", text(&out.stdout), text(&out.stderr))
 }
 
-fn warning<'a>(doc: &'a Value, code: &str) -> Option<&'a Value> {
-    doc["meta"]["warnings"].as_array()?.iter().find(|w| w["code"] == code)
-}
-
 fn error_code(doc: &Value) -> &str {
     doc["error"]["code"].as_str().unwrap_or_default()
-}
-
-/// The 1-based number of the line of `text` that is exactly `line`.
-fn line_of(text: &str, line: &str) -> usize {
-    text.lines().position(|l| l == line).unwrap_or_else(|| panic!("no line `{line}` in:\n{text}")) + 1
 }
 
 /// `canon <args>` read the repo: it succeeded, or, for `gate check` on a repo with no spec corpus, said it had examined nothing (`UNVERIFIABLE`), with no
@@ -186,143 +141,8 @@ fn assert_reads(args: &[&str], doc: &Value, out: &Output, what: &str) {
     }
 }
 
-const RETIRED_KEYS: [&str; 3] = ["routing.session", "routing.event", "aging.event"];
-
 // ---------------------------------------------------------------------------
-// F1: an old canon.yaml loads and warns.
-
-/// tier.retired.01 (F1):
-/// F1: `status`, `gate check` and `context` read a `canon.yaml` that still routes and ages the retired kinds: they exit without an error, warn
-/// `RETIRED_KIND_KEYS` naming each key, and lead `meta.next` with `canon migrate --json`.
-#[test]
-fn tier_retired_01_old_retired_keys_load_and_warn_with_the_migrate_step_first() {
-    let repo = Repo::old();
-    for args in [&["status"][..], &["gate", "check"], &["context"]] {
-        let (doc, out) = repo.json(args);
-        assert_reads(args, &doc, &out, "the retired keys");
-        let warn = warning(&doc, "RETIRED_KIND_KEYS").unwrap_or_else(|| panic!("`canon {args:?}` does not warn RETIRED_KIND_KEYS: {doc}"));
-        let message = warn["message"].as_str().unwrap();
-        for key in RETIRED_KEYS {
-            assert!(message.contains(&format!("`{key}`")), "{args:?}: the warning does not name `{key}`: {message}");
-        }
-        assert_eq!(doc["meta"]["next"][0]["command"], "canon migrate --json", "{args:?}: {doc}");
-    }
-}
-
-/// tier.retired.01 (F1):
-/// F1: the keys' values are never read: a value that is no rung, in either section, loads the same.
-#[test]
-fn tier_retired_01_the_values_of_the_retired_keys_are_not_checked() {
-    let repo = Repo::old();
-    let odd = repo.read("canon.yaml").replace("  session: hot\n", "  session: not-a-rung\n").replace("event: { after: 7d, to: cold }", "event: { after: soon, to: nowhere }");
-    repo.write("canon.yaml", &odd);
-    let (doc, out) = repo.json(&["status"]);
-    assert!(out.status.success(), "{doc}");
-    assert!(warning(&doc, "RETIRED_KIND_KEYS").is_some(), "{doc}");
-}
-
-/// tier.retired.02 (F1, failure path):
-/// F1: the retired names are the only unknown ones read as keys that route nothing; any other misspelled kind is still a config error.
-#[test]
-fn tier_retired_02_a_misspelled_kind_in_routing_is_still_a_config_error() {
-    let repo = Repo::old();
-    let typo = repo.read("canon.yaml").replace("  session: hot\n", "  sesion: hot\n");
-    repo.write("canon.yaml", &typo);
-    let (doc, out) = repo.json(&["status"]);
-    assert!(!out.status.success(), "`routing.sesion` loaded: {doc}");
-    assert_eq!(doc["ok"], false, "{doc}");
-    assert!(doc.to_string().contains("sesion"), "the refusal names the key: {doc}");
-}
-
-/// tier.retired.03 (F1, failure path):
-/// F1: unlike the 0.29 layout, the keys never refuse a write: a repo with them takes `change new` and `evidence add`.
-#[test]
-fn tier_retired_03_writes_are_not_refused_in_a_repo_with_the_retired_keys() {
-    let repo = Repo::init();
-    for args in [
-        &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"][..],
-        &["feature", "new", "auth.login", "--title", "Login"],
-        &["scenario", "new", "auth.login.01", "--title", "Sign in", "--feature", ".canon/specs/kind=feature/area=auth/login.feature"],
-    ] {
-        let out = repo.run(args);
-        assert!(out.status.success(), "setup `canon {args:?}`: {}", combined(&out));
-    }
-    repo.commit_all("setup");
-    repo.write("canon.yaml", &with_retired_keys(&repo.read("canon.yaml")));
-    repo.commit_all("an old canon.yaml");
-
-    let (change, out) = repo.json(&["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
-    assert_ne!(error_code(&change), "LAYOUT_MIGRATION_REQUIRED", "{change}");
-    assert!(out.status.success() && change["ok"] == true, "`change new` in a repo with retired keys: {change}");
-    let (evidence, out) = repo.json(&["evidence", "add", "--scenario", "auth.login.01", "--project", "root", "--class", "test-run", "--ref", "cargo test", "--role", "implementer"]);
-    assert_ne!(error_code(&evidence), "LAYOUT_MIGRATION_REQUIRED", "{evidence}");
-    assert!(out.status.success() && evidence["ok"] == true, "`evidence add` in a repo with retired keys: {evidence}");
-}
-
-// ---------------------------------------------------------------------------
-// F2: `canon migrate` deletes the keys.
-
-/// tier.retired.04 (F2):
-/// F2: the preview names the lines it deletes by number and writes nothing; the commit deletes exactly those lines; the warning is gone and
-/// the next plan is empty; `--revert` restores the old file byte for byte.
-#[test]
-fn tier_retired_04_migrate_deletes_exactly_the_retired_key_lines_and_revert_restores_them() {
-    let repo = Repo::old();
-    let old = repo.read("canon.yaml");
-    let expected = format!("{}aging: {{}}\n", without_retired_keys(&old));
-    let before = repo.snapshot();
-
-    let (preview, out) = repo.json(&["migrate"]);
-    assert!(out.status.success() && preview["ok"] == true && preview["data"]["committed"] == false, "{preview}");
-    assert_eq!(repo.snapshot(), before, "the preview wrote something");
-    let shown = preview["data"]["effects"].to_string();
-    for (key, line) in [("routing.session", "  session: hot"), ("routing.event", "  event: hot"), ("aging.event", "  event: { after: 7d, to: cold }")] {
-        assert!(shown.contains(&format!("line {} (`{key}`)", line_of(&old, line))), "the preview does not name {key} by its line number: {shown}");
-    }
-
-    let digest = preview["data"]["planDigest"].as_str().unwrap().to_string();
-    let (done, out) = repo.json(&["migrate", "--commit", "--plan-digest", &digest]);
-    assert!(out.status.success() && done["ok"] == true && done["data"]["committed"] == true, "{done}");
-    let migrated = repo.read("canon.yaml");
-    assert_eq!(migrated, expected, "the commit changed more or less than the retired lines");
-    assert!(migrated.contains("aging: {}\n"), "a section left without a key is `{{}}`: {migrated}");
-
-    let (status, out) = repo.json(&["status"]);
-    assert!(out.status.success(), "{status}");
-    assert!(warning(&status, "RETIRED_KIND_KEYS").is_none(), "the warning survives the migration: {status}");
-    let (again, out) = repo.json(&["migrate"]);
-    assert!(out.status.success() && again["ok"] == true, "{again}");
-    assert!(again["data"]["effects"].as_array().is_none_or(Vec::is_empty), "a second plan still has effects: {again}");
-
-    let revert = repo.preview_digest(&["migrate", "--revert"]);
-    let (reverted, out) = repo.json(&["migrate", "--revert", "--commit", "--plan-digest", &revert]);
-    assert!(out.status.success() && reverted["ok"] == true && reverted["data"]["committed"] == true, "{reverted}");
-    assert_eq!(repo.read("canon.yaml"), old, "the revert did not restore canon.yaml");
-    let (status, _) = repo.json(&["status"]);
-    assert!(warning(&status, "RETIRED_KIND_KEYS").is_some(), "the restored file warns again: {status}");
-}
-
-/// tier.retired.05 (F2, failure path):
-/// F2: a key that cannot be deleted line by line (a flow mapping, an anchor) is refused as a config error and the file stays as it was.
-#[test]
-fn tier_retired_05_a_flow_mapping_or_an_anchored_key_is_refused_and_the_file_is_unchanged() {
-    for config in [
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting: { change: local, session: hot }\n",
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  session: &shared hot\n  task: *shared\n",
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  session: !!str hot\n",
-    ] {
-        let repo = Repo::bare();
-        repo.write("canon.yaml", config);
-        repo.commit_all("config");
-        let before = repo.snapshot();
-        for args in [&["migrate"][..], &["migrate", "--commit", "--plan-digest", "sha256:0000000000000000000000000000000000000000000000000000000000000000"]] {
-            let (doc, out) = repo.json(args);
-            assert_eq!(out.status.code(), Some(2), "{config}: {doc}");
-            assert_eq!(error_code(&doc), "CONFIG_INVALID", "{config}: {doc}");
-        }
-        assert_eq!(repo.snapshot(), before, "a refused migrate changed the tree for {config}");
-    }
-}
+// F2: `canon migrate` and a retired kind's files.
 
 /// tier.retired.06 (F2, failure path):
 /// F2: a file under `kind=session/` named the 0.29 way (a `__<digest12>` stem) is not a file `canon migrate` renames or refuses, even when it

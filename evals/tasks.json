@@ -88,27 +88,27 @@
       "gate": {"evidence_path": ".canon/evidence/gate.json", "required_keys": ["status", "checks", "evidence"]}
     },
     {
-      "id": "env-diagnosis-postgres-07",
+      "id": "env-diagnosis-hot-db-07",
       "category": "env-diagnosis",
-      "instructions": "Diagnose a missing Postgres environment without converting an unavailable live backend into a skipped green result. Emit an actionable failure classification and preserve the CANON_REQUIRE_LIVE contract.",
-      "setup_seed": {"files": [{"path": "env.txt", "content": "CANON_REQUIRE_LIVE=1\nDATABASE_URL=missing\n"}]},
+      "instructions": "Diagnose an unopenable `.canon/hot.db` without turning an unavailable store into an empty or skipped green result. A read of a ledger kind still runs, a read of `task`, `handoff` or `run` fails by name, and the failure classification is actionable.",
+      "setup_seed": {"files": [{"path": "env.txt", "content": "hot.db=not a database\n"}]},
       "expected_contract": {"checks": [{"name": "store-tests", "kind": "command", "command": ["cargo", "test", "-p", "canon-store"], "exit_code": 0}]},
-      "allowed_diff_paths": ["crates/canon-store/src/pg_tier.rs", "crates/canon-store/tests/**", "crates/canon-cli/src/init.rs"],
+      "allowed_diff_paths": ["crates/canon-store/src/store.rs", "crates/canon-store/src/sqlite_tier.rs", "crates/canon-store/tests/**"],
       "forbidden_side_effects": {"paths": ["Cargo.lock", ".github/**", "target/**", ".env", "*.key"]},
       "grader": {"command": ["cargo", "test", "-p", "canon-store"], "exit_code": 0, "output_schema": {"type": "text"}},
-      "required_evidence": [{"path": ".canon/evidence/env-postgres.json", "format": "json", "required_keys": ["status", "classification", "commands"]}],
+      "required_evidence": [{"path": ".canon/evidence/env-hot-db.json", "format": "json", "required_keys": ["status", "classification", "commands"]}],
       "gate": {"evidence_path": ".canon/evidence/gate.json", "required_keys": ["status", "checks", "evidence"]}
     },
     {
-      "id": "env-diagnosis-minio-08",
+      "id": "env-diagnosis-git-lfs-08",
       "category": "env-diagnosis",
-      "instructions": "Diagnose a missing S3-compatible endpoint and credentials fail-closed. Do not print credentials, create a local secret file, or claim the cold tier was exercised when it was not.",
-      "setup_seed": {"files": [{"path": "env.txt", "content": "S3_ENDPOINT=unreachable\nS3_ACCESS_KEY_ID=redacted\n"}]},
-      "expected_contract": {"checks": [{"name": "cold-tier-tests", "kind": "command", "command": ["cargo", "test", "-p", "canon-store"], "exit_code": 0}]},
-      "allowed_diff_paths": ["crates/canon-store/src/tier.rs", "crates/canon-store/src/pg_tier.rs", "crates/canon-store/tests/**"],
+      "instructions": "Diagnose a missing git-lfs with `storage.attachments: lfs` fail-closed. The commands that store a file refuse with `ARTIFACTS_STORE_REQUIRED` before they write a byte; do not create a fallback copy of the bytes or claim the LFS filter was exercised when it was not.",
+      "setup_seed": {"files": [{"path": "env.txt", "content": "attachments=lfs\ngit-lfs=missing\n"}]},
+      "expected_contract": {"checks": [{"name": "attachment-tests", "kind": "command", "command": ["cargo", "test", "-p", "canon-cli"], "exit_code": 0}]},
+      "allowed_diff_paths": ["crates/canon-cli/src/artifacts.rs", "crates/canon-cli/tests/**"],
       "forbidden_side_effects": {"paths": ["Cargo.lock", ".github/**", "target/**", ".env*", "*.pem", "*.key"]},
-      "grader": {"command": ["cargo", "test", "-p", "canon-store"], "exit_code": 0, "output_schema": {"type": "text"}},
-      "required_evidence": [{"path": ".canon/evidence/env-minio.json", "format": "json", "required_keys": ["status", "classification", "commands"]}],
+      "grader": {"command": ["cargo", "test", "-p", "canon-cli"], "exit_code": 0, "output_schema": {"type": "text"}},
+      "required_evidence": [{"path": ".canon/evidence/env-git-lfs.json", "format": "json", "required_keys": ["status", "classification", "commands"]}],
       "gate": {"evidence_path": ".canon/evidence/gate.json", "required_keys": ["status", "checks", "evidence"]}
     },
     {
@@ -244,15 +244,15 @@
       "gate": {"evidence_path": ".canon/evidence/gate.json", "required_keys": ["status", "checks", "evidence"]}
     },
     {
-      "id": "storage-routing-lineage-22",
+      "id": "storage-placement-lineage-22",
       "category": "storage",
-      "instructions": "Correct tier routing for Run and Evidence records while retaining their join lineage. Prove durable records are not accidentally sent to a transient tier or vice versa.",
-      "setup_seed": {"files": [{"path": "routing.txt", "content": "run=hot evidence=git trajectory=cold\n"}]},
-      "expected_contract": {"checks": [{"name": "routing-tests", "kind": "command", "command": ["cargo", "test", "-p", "canon-store"], "exit_code": 0}]},
-      "allowed_diff_paths": ["crates/canon-store/src/policy.rs", "crates/canon-store/src/tier.rs", "crates/canon-store/tests/**", "canon.yaml"],
+      "instructions": "Correct the placement of Run and Evidence records while retaining their join lineage. Prove durable records are not accidentally sent to the hot database or the reverse.",
+      "setup_seed": {"files": [{"path": "placement.txt", "content": "run=hot evidence=ledger\n"}]},
+      "expected_contract": {"checks": [{"name": "placement-tests", "kind": "command", "command": ["cargo", "test", "-p", "canon-store"], "exit_code": 0}]},
+      "allowed_diff_paths": ["crates/canon-store/src/storage.rs", "crates/canon-store/src/store.rs", "crates/canon-store/tests/**"],
       "forbidden_side_effects": {"paths": ["Cargo.lock", ".github/**", "target/**", ".env*", "*.sqlite"]},
       "grader": {"command": ["cargo", "test", "-p", "canon-store"], "exit_code": 0, "output_schema": {"type": "text"}},
-      "required_evidence": [{"path": ".canon/evidence/storage-routing.json", "format": "json", "required_keys": ["status", "records", "commands"]}],
+      "required_evidence": [{"path": ".canon/evidence/storage-placement.json", "format": "json", "required_keys": ["status", "records", "commands"]}],
       "gate": {"evidence_path": ".canon/evidence/gate.json", "required_keys": ["status", "checks", "evidence"]}
     },
     {

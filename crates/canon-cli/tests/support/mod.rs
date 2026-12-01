@@ -30,24 +30,17 @@ pub fn preview_digest(stdout: &str) -> Option<String> {
     stdout.lines().find_map(|line| line.strip_prefix("planDigest ")).and_then(|rest| rest.split(';').next()).map(str::to_string)
 }
 
-/// A tempdir-rooted fixture: `<root>/canon.yaml`, `<root>/.canon/ledger`
-/// (git tier), `<root>/r2-local` (the offline r2 tier's local root,
-/// bound in via `canon-cli`'s `CANON_R2_LOCAL_ROOT` test seam).
+/// A tempdir-rooted fixture: `<root>/canon.yaml` (the default local
+/// `storage:` setting), `<root>/.canon/ledger` (the git ledger) and
+/// `<root>/.canon/hot.db` (`task`, `handoff` and `run` records).
 pub struct Fixture {
     pub root: tempfile::TempDir,
 }
 
 impl Fixture {
-    /// `routing`/`aging` are pasted verbatim under their respective
-    /// `canon.yaml` keys — the caller supplies exactly the YAML body
-    /// each test needs, mirroring `canon-store`'s own `registry::tests`
-    /// `POLICY_YAML` fixtures.
-    pub fn new(routing_yaml: &str, aging_yaml: &str) -> Self {
+    pub fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
-        let canon_yaml = format!(
-            "tiers:\n  local: {{ backend: git, root: .canon/ledger }}\n  cold: {{ backend: s3, bucket_env: CANON_R2_BUCKET_TEST_UNUSED, prefix: \"canon/\" }}\nrouting:\n{routing_yaml}\naging:\n{aging_yaml}\n"
-        );
-        std::fs::write(root.path().join("canon.yaml"), canon_yaml).unwrap();
+        std::fs::write(root.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
         Self { root }
     }
 
@@ -57,10 +50,6 @@ impl Fixture {
 
     pub fn git_root(&self) -> PathBuf {
         self.root.path().join(".canon/ledger")
-    }
-
-    pub fn r2_root(&self) -> PathBuf {
-        self.root.path().join("r2-local")
     }
 
     /// Write a `Trajectory` record straight into the git tier via
@@ -118,25 +107,22 @@ impl Fixture {
         git.write(&record).unwrap()
     }
 
-    /// Write a `Task` record straight into the git tier (s19
-    /// `query-scope-filters` fixtures).
-    pub fn plant_task_in_git(&self, task_id: &str, title: &str, status: TaskStatus, at: DateTime<Utc>) -> WriteReceipt {
-        let git = GitTier::new(self.git_root());
+    /// Write a `Task` record into `.canon/hot.db` through `canon-store`'s
+    /// own `Store` (s19 `query-scope-filters` fixtures).
+    pub fn plant_task(&self, task_id: &str, title: &str, status: TaskStatus, at: DateTime<Utc>) -> WriteReceipt {
         let record = Task::new(Envelope::current(RecordKind::Task, at, actor()), TaskId::parse(task_id).unwrap(), title, status, None);
-        git.write(&record).unwrap()
+        canon_store::store::Store::new(self.root.path(), false).persist(&record).unwrap()
     }
 
-    /// Write a `Handoff` record straight into the git tier (s21 P4
-    /// `cross-tier-supersession` reader-migration fixtures) —
+    /// Write a `Handoff` record into `.canon/hot.db` through `canon-store`'s `Store` —
     /// `content_tag` varies the body so two writes at the SAME `id`
     /// produce distinct digests (a genuine second version, never a
     /// dedup no-op).
-    pub fn plant_handoff_in_git(&self, id: &str, content_tag: &str, at: DateTime<Utc>) -> WriteReceipt {
-        let git = GitTier::new(self.git_root());
+    pub fn plant_handoff(&self, id: &str, content_tag: &str, at: DateTime<Utc>) -> WriteReceipt {
         let body = HandoffBody { domain: DomainId::parse("기획").unwrap(), template_version: 1, fields: serde_json::json!({"tag": content_tag}) };
         let record =
             Handoff::new(HandoffFields { envelope: Envelope::new(1, RecordKind::Handoff, at, actor()), id: HandoffId::parse(id).unwrap(), chain_id: uuid::Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: content_tag.to_string(), openspec_change_slug: None, body });
-        git.write(&record).unwrap()
+        canon_store::store::Store::new(self.root.path(), false).persist(&record).unwrap()
     }
 
     /// Write `.canon/plugins/<id>/plugin.yaml` under this fixture's
@@ -149,37 +135,19 @@ impl Fixture {
         std::fs::write(dir.join("plugin.yaml"), yaml).unwrap();
     }
 
-    /// Same, but written straight into the local r2 tier (simulating a
-    /// record that has already aged there, without running `canon tier
-    /// age` first).
-    pub fn plant_trajectory_in_r2(&self, at: DateTime<Utc>, reward: f64) -> RunId {
-        let r2 = canon_store::r2_tier::R2Tier::local(self.r2_root(), "canon/").unwrap();
-        let run_id = RunId::new();
-        let record = Trajectory::new(Envelope::new(1, RecordKind::Trajectory, at, actor()), run_id, None, None, None, None, Some(reward));
-        r2.write(&record).unwrap();
-        run_id
-    }
-
     pub fn git_file_count(&self) -> usize {
         count_files(&self.git_root())
     }
 
-    pub fn r2_file_count(&self) -> usize {
-        count_files(&self.r2_root())
-    }
-
     /// Run the built `canon` binary against this fixture's repo (`--repo`
-    /// names its root), with `CANON_R2_LOCAL_ROOT` bound to this fixture's
-    /// local r2 root (the offline-r2 test seam `canon-cli`'s `tiers` module
-    /// documents). `subcommand_args` is the full subcommand path plus any of
-    /// its own flags (e.g. `["tier", "age"]` or `["query", "--kind",
-    /// "trajectory"]`); `--repo` is a per-subcommand option, so it is
-    /// appended after the subcommand path, never before it.
+    /// names its root). `subcommand_args` is the full subcommand path plus any of
+    /// its own flags (e.g. `["query", "--kind", "trajectory"]`); `--repo` is a
+    /// per-subcommand option, so it is appended after the subcommand path, never before it.
     pub fn run_canon(&self, subcommand_args: &[&str]) -> Output {
         let mut args: Vec<String> = subcommand_args.iter().map(std::string::ToString::to_string).collect();
         args.push("--repo".to_string());
         args.push(self.root.path().display().to_string());
-        hermetic::canon().args(&args).env("CANON_R2_LOCAL_ROOT", self.r2_root()).output().expect("spawning the built `canon` binary")
+        hermetic::canon().args(&args).output().expect("spawning the built `canon` binary")
     }
 }
 

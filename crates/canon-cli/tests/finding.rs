@@ -42,7 +42,7 @@ fn stderr(output: &Output) -> String {
 /// have.
 fn repo() -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("a temp dir");
-    std::fs::write(dir.path().join("canon.yaml"), "routing:\n  finding: local\n").expect("writing canon.yaml");
+    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n").expect("writing canon.yaml");
     // Every finding command binds a git revision, so the fixture is a
     // work tree with one commit.
     git(dir.path(), &["init", "-q", "-b", "main"]);
@@ -877,7 +877,7 @@ fn finding_close_02_a_close_adds_only_the_disposition_resolution_sha_reason_acto
 fn finding_close_86_a_staged_close_with_a_reason_promotes_and_a_bare_reason_change_does_not() {
     let dir = repo();
     let repo = dir.path();
-    std::fs::write(repo.join("canon.yaml"), "routing:\n  finding: local\nwrite:\n  promote: manual\n").unwrap();
+    std::fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\nwrite:\n  promote: manual\n").unwrap();
     committed_open(repo);
     let out = close(repo, &["--disposition", "rejected", "--reason", "works as designed"]);
     assert!(out.status.success() && stdout(&out).contains("canon gate promote"), "{}{}", stdout(&out), stderr(&out));

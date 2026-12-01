@@ -119,7 +119,7 @@ fn bad_preview(args: &[&str], cwd: &Path, roots: &[&Path]) -> String {
     code
 }
 
-const LOCAL_TIER: &str = "tiers:\n  local: { backend: git, root: .canon/ledger }\n";
+const LOCAL_TIER: &str = "storage:\n  mode: local\n  attachments: git\n";
 
 fn repo_with(canon_yaml: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();

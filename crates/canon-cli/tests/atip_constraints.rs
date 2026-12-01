@@ -582,13 +582,11 @@ fn atip_constraints_16_the_shape_of_input_is_the_parsers_and_no_document_declare
         }
     }
     for line in [
-        "canon artifacts move --tier cold --input '[{},{}]'",
         "canon artifacts prune --input '[{},{}]'",
         "canon dashboard --input '[{},{}]'",
         "canon ledger compact --input '[{},{}]'",
         "canon migrate --input '[{},{}]'",
         "canon purge --kind session --before 2020-01-01T00:00:00Z --input '[{},{}]'",
-        "canon tier age --input '[{},{}]'",
     ] {
         let outcome = rule_support::run_empty(&words(line), None);
         assert_eq!((outcome.exit, outcome.code.as_deref(), outcome.reason.as_deref(), outcome.field.as_deref()), (2, Some("INPUT_INVALID"), Some("BATCH_UNSUPPORTED"), Some("--input")), "{line}: {outcome:?}");

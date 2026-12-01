@@ -176,17 +176,6 @@ fn first_step_problems(envelope: &Value, command: &str, root: &Path, source: &Pa
 /// The `<SUBJECT>_INCOMPLETE` codes of canon (the contract's one per subject, spec 8.3.2), each with its retryability and the reasons registered
 /// under it. `BATCH_INCOMPLETE` is the batch's own core code and is not in the table.
 const INCOMPLETE: &[(&str, bool, &[&str])] = &[
-    (
-        "ARTIFACTS_MOVE_INCOMPLETE",
-        false,
-        &[
-            "ARTIFACTS_BLOB_CORRUPT",
-            "ARTIFACTS_STORE_DENIED",
-            "ARTIFACTS_STORE_INVALID",
-            "ARTIFACTS_STORE_REQUIRED",
-            "ARTIFACTS_STORE_UNAVAILABLE",
-        ],
-    ),
     ("ARTIFACTS_PRUNE_INCOMPLETE", false, &["WRITE_FAILED"]),
     ("ARTIFACTS_STORE_INCOMPLETE", true, &["ARTIFACTS_STORE_FAILED", "ARTIFACTS_STORE_UNAVAILABLE"]),
     ("CHANGE_ADOPTION_INCOMPLETE", false, &["WRITE_FAILED"]),
@@ -212,12 +201,10 @@ const INCOMPLETE: &[(&str, bool, &[&str])] = &[
         false,
         &["STRATEGY_PROMOTION_INVALID"],
     ),
-    ("TIER_INCOMPLETE", false, &["WRITE_FAILED"]),
 ];
 
 /// The codes whose reasons are the codes of the refusals the later step met (the others name where the work stopped).
 const REFUSAL_REASONS: &[&str] = &[
-    "ARTIFACTS_MOVE_INCOMPLETE",
     "DIVERGENCE_INCOMPLETE",
     "EVIDENCE_INCOMPLETE",
     "FINDING_INCOMPLETE",
@@ -465,7 +452,7 @@ fn atip_midway_02_a_registry_that_registers_the_reserved_code_or_breaks_a_row_fa
     let at_exit_two: Vec<CodeInfo> = all_codes()
         .iter()
         .map(|row| {
-            if row.code == "TIER_INCOMPLETE" {
+            if row.code == "RETENTION_PURGE_INCOMPLETE" {
                 CodeInfo {
                     exit: EXIT_REFUSED,
                     ..*row
@@ -477,7 +464,7 @@ fn atip_midway_02_a_registry_that_registers_the_reserved_code_or_breaks_a_row_fa
         .collect();
     assert_eq!(
         registry_problems(&at_exit_two),
-        ["TIER_INCOMPLETE is exit 2 retryable false, not exit 1 retryable false"]
+        ["RETENTION_PURGE_INCOMPLETE is exit 2 retryable false, not exit 1 retryable false"]
     );
     let retryable: Vec<CodeInfo> = all_codes()
         .iter()
@@ -588,13 +575,11 @@ fn atip_incomplete_11_a_leaf_lists_one_incomplete_code_of_its_own_and_two_fail_t
         ("finding close", "FINDING_INCOMPLETE"),
         ("divergence add", "DIVERGENCE_INCOMPLETE"),
         ("strategy promote", "STRATEGY_INCOMPLETE"),
-        ("artifacts move", "ARTIFACTS_MOVE_INCOMPLETE"),
         ("artifacts prune", "ARTIFACTS_PRUNE_INCOMPLETE"),
         ("artifacts store", "ARTIFACTS_STORE_INCOMPLETE"),
         ("gate install-hooks", "HOOKS_INSTALL_INCOMPLETE"),
         ("purge", "RETENTION_PURGE_INCOMPLETE"),
         ("ledger compact", "LEDGER_COMPACT_INCOMPLETE"),
-        ("tier age", "TIER_INCOMPLETE"),
         ("plugin sync", "PLUGIN_SYNC_INCOMPLETE"),
         ("inventory sync", "INVENTORY_INCOMPLETE"),
         ("migrate", "MIGRATION_INCOMPLETE"),
@@ -605,7 +590,7 @@ fn atip_incomplete_11_a_leaf_lists_one_incomplete_code_of_its_own_and_two_fail_t
     doubled.push((
         "made up".to_string(),
         vec![
-            "ARTIFACTS_MOVE_INCOMPLETE".to_string(),
+            "ARTIFACTS_PRUNE_INCOMPLETE".to_string(),
             "ARTIFACTS_STORE_INCOMPLETE".to_string(),
             "BATCH_INCOMPLETE".to_string(),
         ],
@@ -619,7 +604,7 @@ fn atip_incomplete_11_a_leaf_lists_one_incomplete_code_of_its_own_and_two_fail_t
     let batch_only = vec![(
         "made up".to_string(),
         vec![
-            "ARTIFACTS_MOVE_INCOMPLETE".to_string(),
+            "ARTIFACTS_PRUNE_INCOMPLETE".to_string(),
             "BATCH_INCOMPLETE".to_string(),
         ],
     )];
@@ -891,14 +876,13 @@ fn atip_midway_08_a_batch_element_that_stops_part_way_is_failed_with_its_reason_
 
 /// The failure codes of the work that keep their own name (spec 8.3: a category with a during-the-work code keeps it): the code and whether it is
 /// retryable.
-const IO_CODES: [(&str, bool); 8] = [
+const IO_CODES: [(&str, bool); 7] = [
     ("ARTIFACTS_STORE_FAILED", true),
     ("BRIEF_WRITE_FAILED", false),
     ("INVENTORY_FAILED", false),
     ("POLICY_APPROVAL_FAILED", false),
     ("PROMOTION_FAILED", false),
     ("RETENTION_EXPORT_FAILED", false),
-    ("TIER_FAILED", false),
     ("WRITE_FAILED", false),
 ];
 
@@ -974,13 +958,13 @@ fn atip_midway_13_an_io_failure_code_that_moves_or_is_absorbed_fails_the_check()
         .copied()
         .collect();
     assert_eq!(io_problems(&absent), ["WRITE_FAILED is not registered"]);
-    let refusal = changed("TIER_FAILED", &|row| CodeInfo {
+    let refusal = changed("RETENTION_EXPORT_FAILED", &|row| CodeInfo {
         exit: EXIT_REFUSED,
         ..*row
     });
     assert_eq!(
         io_problems(&refusal),
-        ["TIER_FAILED is exit 2 retryable false, not exit 1 retryable false"]
+        ["RETENTION_EXPORT_FAILED is exit 2 retryable false, not exit 1 retryable false"]
     );
     let retryable = changed("WRITE_FAILED", &|row| CodeInfo {
         retryable: true,
@@ -1007,7 +991,7 @@ fn atip_midway_13_an_io_failure_code_that_moves_or_is_absorbed_fails_the_check()
         ["INVENTORY_FAILED has a reason of its own"]
     );
     // A failure code is the reason of a stop that has no refusal to name: that is no fault of the failure code.
-    let as_reason = changed("TIER_INCOMPLETE", &|row| CodeInfo {
+    let as_reason = changed("RETENTION_PURGE_INCOMPLETE", &|row| CodeInfo {
         reasons: &WRITE_FAILED_AS_REASON,
         ..*row
     });
@@ -1041,18 +1025,12 @@ fn atip_midway_12_a_half_written_adoption_keeps_change_adoption_incomplete_and_i
             String::from_utf8_lossy(&out.stderr)
         );
     }
-    let r2 = dir.path().join("r2-local");
-    std::fs::write(
-        dir.path().join("canon.yaml"),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\n  cold: { backend: s3, bucket_env: CANON_R2_BUCKET_TEST_UNUSED, prefix: \"canon/\" }\nrouting:\n  subject: local\n  change: cold\n  scenario: local\n  evidence: local\n",
-    )
-    .expect("canon.yaml");
+    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n").expect("canon.yaml");
     let run = |args: &[&str]| {
         hermetic::canon()
             .args(args)
             .current_dir(dir.path())
             .env_remove("CANON_ROLE")
-            .env("CANON_R2_LOCAL_ROOT", &r2)
             .output()
             .expect("spawn canon")
     };
@@ -1083,7 +1061,7 @@ fn atip_midway_12_a_half_written_adoption_keeps_change_adoption_incomplete_and_i
     ])
     .status
     .success());
-    let stored_changes = r2.join("canon/kind=change");
+    let stored_changes = dir.path().join(".canon/ledger/kind=change");
     std::fs::set_permissions(&stored_changes, std::fs::Permissions::from_mode(0o557))
         .expect("make the change store refuse its owner");
     if std::fs::write(stored_changes.join("probe"), "").is_ok() {
@@ -1620,8 +1598,6 @@ fn atip_incomplete_04_a_script_write_that_fails_after_both_hook_files_is_incompl
 
 // ------------------------------------------------------------------ purge, compaction and tier aging
 
-const ROUTING: &str = "  trajectory: local\n  handoff: local\n  subject: local\n";
-const AGING: &str = "  trajectory: { after: 1d, to: cold }\n";
 
 fn old_trajectories(fixture: &support::Fixture) {
     fixture.plant_trajectory_in_git(chrono::Utc::now() - chrono::Duration::days(5), 0.1);
@@ -1660,13 +1636,12 @@ fn trajectories_in_ledger(fixture: &support::Fixture) -> usize {
 /// `canon status`; the same `--plan-digest` is then stale (`PLAN_STALE`, exit 2). A purge that nothing stops deletes the same records and exits 0.
 #[test]
 fn atip_incomplete_05_a_purge_that_stops_after_it_deleted_is_incomplete_and_its_digest_is_stale() {
-    let fixture = support::Fixture::new(ROUTING, AGING);
+    let fixture = support::Fixture::new();
     std::fs::create_dir_all(fixture.root.path().join(".canon/learn")).unwrap();
     old_trajectories(&fixture);
     let root = fixture.root.path();
     let cutoff = (chrono::Utc::now() - chrono::Duration::days(1)).to_rfc3339();
-    let r2 = fixture.r2_root().display().to_string();
-    let env = [("CANON_R2_LOCAL_ROOT", r2.as_str())];
+    let env: [(&str, &str); 0] = [];
     let preview = canon_env(
         root,
         &[
@@ -1683,10 +1658,7 @@ fn atip_incomplete_05_a_purge_that_stops_after_it_deleted_is_incomplete_and_its_
     let digest = digest_of(&preview);
     assert_eq!(trajectories_in_ledger(&fixture), 2);
 
-    let seam = [
-        ("CANON_R2_LOCAL_ROOT", r2.as_str()),
-        ("CANON_TEST_STOP_AT", "purge-after-delete"),
-    ];
+    let seam = [("CANON_TEST_STOP_AT", "purge-after-delete")];
     let out = canon_env(
         root,
         &[
@@ -1750,11 +1722,10 @@ fn atip_incomplete_05_a_purge_that_stops_after_it_deleted_is_incomplete_and_its_
     assert_eq!(stale["error"]["code"], "PLAN_STALE", "{stale}");
 
     // Nothing stops the same purge on a fresh fixture: it deletes the records and exits 0.
-    let other = support::Fixture::new(ROUTING, AGING);
+    let other = support::Fixture::new();
     std::fs::create_dir_all(other.root.path().join(".canon/learn")).unwrap();
     old_trajectories(&other);
-    let other_r2 = other.r2_root().display().to_string();
-    let other_env = [("CANON_R2_LOCAL_ROOT", other_r2.as_str())];
+    let other_env: [(&str, &str); 0] = [];
     let other_digest = digest_of(&canon_env(
         other.root.path(),
         &[
@@ -1796,7 +1767,7 @@ fn compactable() -> support::Fixture {
     use canon_store::git_tier::GitTier;
     use canon_store::tier::Tier;
 
-    let fixture = support::Fixture::new(ROUTING, AGING);
+    let fixture = support::Fixture::new();
     let git = GitTier::new(fixture.git_root());
     let role = RoleId::parse("implementer").unwrap();
     let actor = Actor::new("test-agent", role.clone());
@@ -1947,96 +1918,23 @@ fn atip_incomplete_06_a_compaction_that_stops_after_it_moved_is_incomplete_and_i
     assert!(archived(&other) >= 2);
 }
 
-/// atip.incomplete.07: `tier age --commit` moves the records past their threshold; when it stops after records moved (the debug seam `tier-age-after-move`)
-/// they stay moved and the answer is `TIER_INCOMPLETE`: exit 1, not retryable, `meta.next` leads with `canon status`. A run that fails before any record
-/// moved (the cold tier cannot be attached) is `TIER_FAILED` and every record is where it was.
-#[test]
-fn atip_incomplete_07_tier_aging_that_stops_after_records_moved_is_incomplete_and_one_that_moved_none_is_failed(
-) {
-    let fixture = support::Fixture::new(ROUTING, AGING);
-    old_trajectories(&fixture);
-    fixture.plant_trajectory_in_git(chrono::Utc::now(), 0.9);
-    let root = fixture.root.path();
-    let r2 = fixture.r2_root().display().to_string();
-    let env = [("CANON_R2_LOCAL_ROOT", r2.as_str())];
-    assert_eq!(trajectories_in_ledger(&fixture), 3);
-
-    // The cold tier is not attached: the aging fails before it moved anything.
-    let failed = canon_env(root, &["tier", "age", "--json"], None, &[]);
-    let failed_body = document(&failed);
-    assert_eq!(failed.status.code(), Some(1), "{failed_body}");
-    assert_eq!(
-        (
-            failed_body["error"]["code"].as_str(),
-            failed_body["error"]["retryable"].as_bool()
-        ),
-        (Some("TIER_FAILED"), Some(false)),
-        "{failed_body}"
-    );
-    assert_eq!(
-        trajectories_in_ledger(&fixture),
-        3,
-        "every record is where it was"
-    );
-
-    let digest = digest_of(&canon_env(root, &["tier", "age", "--json"], None, &env));
-    let seam = [
-        ("CANON_R2_LOCAL_ROOT", r2.as_str()),
-        ("CANON_TEST_STOP_AT", "tier-age-after-move"),
-    ];
-    let out = canon_env(
-        root,
-        &[
-            "tier",
-            "age",
-            "--commit",
-            "--plan-digest",
-            &digest,
-            "--json",
-        ],
-        None,
-        &seam,
-    );
-    let body = document(&out);
-    assert_eq!(out.status.code(), Some(1), "{body}");
-    assert_eq!(
-        (
-            body["error"]["code"].as_str(),
-            body["error"]["retryable"].as_bool()
-        ),
-        (Some("TIER_INCOMPLETE"), Some(false)),
-        "{body}"
-    );
-    assert_eq!(
-        body["meta"]["next"][0]["argv"],
-        serde_json::json!(["status", "--json"]),
-        "{body}"
-    );
-    assert_eq!(
-        trajectories_in_ledger(&fixture),
-        1,
-        "the records that moved stay moved: only the recent one is left"
-    );
-}
-
 /// atip.incomplete.05 (nothing deleted): a purge that fails before it deleted its first record (the debug seam `purge-before-delete`) is answered by
-/// its cause, the refusal `RETENTION_TIERS_INVALID` (exit 2), never `RETENTION_PURGE_INCOMPLETE`: nothing was deleted, no `meta.next` read of what
+/// its cause, the refusal `RETENTION_STORE_INVALID` (exit 2), never `RETENTION_PURGE_INCOMPLETE`: nothing was deleted, no `meta.next` read of what
 /// was deleted, and the records stay.
 #[test]
 fn atip_incomplete_05_a_purge_that_fails_before_it_deleted_anything_is_not_incomplete() {
-    let fixture = support::Fixture::new(ROUTING, AGING);
+    let fixture = support::Fixture::new();
     std::fs::create_dir_all(fixture.root.path().join(".canon/learn")).unwrap();
     old_trajectories(&fixture);
     let root = fixture.root.path();
     let cutoff = (chrono::Utc::now() - chrono::Duration::days(1)).to_rfc3339();
-    let r2 = fixture.r2_root().display().to_string();
-    let env = [("CANON_R2_LOCAL_ROOT", r2.as_str())];
+    let env: [(&str, &str); 0] = [];
     let digest = digest_of(&canon_env(root, &["purge", "--kind", "trajectory", "--before", &cutoff, "--json"], None, &env));
-    let seam = [("CANON_R2_LOCAL_ROOT", r2.as_str()), ("CANON_TEST_STOP_AT", "purge-before-delete")];
+    let seam = [("CANON_TEST_STOP_AT", "purge-before-delete")];
     let out = canon_env(root, &["purge", "--kind", "trajectory", "--before", &cutoff, "--commit", "--plan-digest", &digest, "--json"], None, &seam);
     let body = document(&out);
     assert_eq!(out.status.code(), Some(2), "{body}");
-    assert_eq!(body["error"]["code"], "RETENTION_TIERS_INVALID", "{body}");
+    assert_eq!(body["error"]["code"], "RETENTION_STORE_INVALID", "{body}");
     assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| step["argv"] != serde_json::json!(["status", "--json"]))), "{body}");
     assert_eq!(trajectories_in_ledger(&fixture), 2, "nothing was deleted");
 }

@@ -761,37 +761,14 @@
       "retryable": false
     },
     {
-      "code": "ARTIFACTS_BLOB_CORRUPT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "ARTIFACTS_BLOB_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
       "code": "ARTIFACTS_DIGEST_INVALID",
       "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "ARTIFACTS_MOVE_INCOMPLETE",
-      "exit": 1,
-      "reasons": [
-        "ARTIFACTS_BLOB_CORRUPT",
-        "ARTIFACTS_STORE_DENIED",
-        "ARTIFACTS_STORE_INVALID",
-        "ARTIFACTS_STORE_REQUIRED",
-        "ARTIFACTS_STORE_UNAVAILABLE"
-      ],
       "retryable": false
     },
     {
       "code": "ARTIFACTS_PRUNE_INCOMPLETE",
       "exit": 1,
       "reasons": [
-        "ARTIFACTS_STORE_FAILED",
         "WRITE_FAILED"
       ],
       "retryable": false
@@ -829,11 +806,6 @@
       "code": "ARTIFACTS_STORE_UNAVAILABLE",
       "exit": 2,
       "retryable": true
-    },
-    {
-      "code": "ARTIFACTS_TIER_INVALID",
-      "exit": 2,
-      "retryable": false
     },
     {
       "code": "ARTIFACTS_VERIFY_FAILED",
@@ -986,13 +958,12 @@
       "code": "CONFIG_INVALID",
       "exit": 2,
       "reasons": [
-        "ARTIFACT_STORE",
         "CANON_YAML",
         "DASHBOARD",
         "POLICY",
         "SKILLS",
         "SPECS",
-        "TIERS"
+        "STORAGE"
       ],
       "retryable": false
     },
@@ -1692,27 +1663,22 @@
       "retryable": false
     },
     {
-      "code": "RETENTION_TIERS_CORRUPT",
+      "code": "RETENTION_STORE_CORRUPT",
       "exit": 2,
       "retryable": false
     },
     {
-      "code": "RETENTION_TIERS_DENIED",
+      "code": "RETENTION_STORE_DENIED",
       "exit": 2,
       "retryable": false
     },
     {
-      "code": "RETENTION_TIERS_INVALID",
+      "code": "RETENTION_STORE_INVALID",
       "exit": 2,
       "retryable": false
     },
     {
-      "code": "RETENTION_TIERS_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "RETENTION_TIERS_UNAVAILABLE",
+      "code": "RETENTION_STORE_UNAVAILABLE",
       "exit": 2,
       "retryable": true
     },
@@ -1998,24 +1964,6 @@
       "retryable": false
     },
     {
-      "code": "TIER_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "TIER_INCOMPLETE",
-      "exit": 1,
-      "reasons": [
-        "WRITE_FAILED"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "TIER_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
       "code": "TRACE_CONFLICT",
       "exit": 2,
       "retryable": false
@@ -2204,9 +2152,7 @@
     "DISPATCH_MANIFEST_MISMATCH",
     "DISPATCH_MANIFEST_UNREADABLE",
     "DISPATCH_RUN_COPIES_DIVERGE",
-    "DISPATCH_TIER_NOT_PERSISTED",
     "LAYOUT_MIGRATION_REQUIRED",
-    "LEDGER_KIND_ROUTED_AWAY",
     "LEDGER_NO_SCENARIOS",
     "LEDGER_RECORDS_UNREADABLE",
     "LEDGER_ROLLBACK_NOT_RESTORED",
@@ -2227,8 +2173,6 @@
     "POLICY_UNREADABLE",
     "QUERY_PLUGIN_DIAGNOSTIC",
     "REFERENCES_UNCHECKED",
-    "REPORT_TIER_NOT_READ_DIRECTLY",
-    "RETIRED_KIND_KEYS",
     "RETRIEVE_REGIME_FELL_BACK",
     "REVIEW_RECORDS_UNMIGRATED",
     "ROLE_UNKNOWN_RECORDED",
@@ -2240,6 +2184,7 @@
     "SEARCH_INDEX_IN_MEMORY",
     "SEARCH_INDEX_REBUILT",
     "STALENESS_UNRESOLVABLE",
+    "STORAGE_ROWS_NOT_CARRIED",
     "STRATEGY_DEMOTED",
     "SUBJECT_OVERRIDE_ON_RECORD",
     "SUBJECT_REOPENED",

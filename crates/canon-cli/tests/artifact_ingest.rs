@@ -169,7 +169,7 @@ fn build_native_flywheel_repo(tmp: &Path) -> PathBuf {
     std::fs::create_dir_all(&repo).unwrap();
     std::fs::write(
         repo.join("canon.yaml"),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\n\nrouting:\n  review: local\n  divergence: local\n\nartifacts:\n  native_records: true\n",
+        "storage:\n  mode: local\n  attachments: git\nartifacts:\n  native_records: true\n",
     )
     .unwrap();
 
@@ -190,7 +190,7 @@ fn build_fixture_repo(tmp: &Path) -> PathBuf {
 
     std::fs::write(
         repo.join("canon.yaml"),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\n\nrouting:\n  handoff: local\n\nartifacts:\n  ledger_root: fixtures/ledger\n",
+        "storage:\n  mode: local\n  attachments: git\nartifacts:\n  ledger_root: fixtures/ledger\n",
     )
     .unwrap();
 
@@ -267,7 +267,7 @@ fn ingest_artifacts_drives_both_source_shapes_persists_trajectories_and_feeds_re
          above only prove the write side) — a missing `duckdb` CLI must FAIL this test, never \
          silently skip past the one proof this capstone test exists to give"
     );
-    let roots = canon_report::roots::Roots::new(repo.join(".canon/ledger"), repo.join(".canon/r2"), &learn_root);
+    let roots = canon_report::roots::Roots::new(repo.join(".canon/ledger"), &learn_root);
 
     let role_memory = canon_report::marts::fetch_role_memory(&roots).expect("mart_role_memory query must succeed");
     assert!(!role_memory.rows.is_empty(), "mart_role_memory must render non-empty after this ingest");
@@ -405,7 +405,6 @@ fn a_second_ingest_over_an_unchanged_corpus_persists_zero_new_trajectories() {
     assert_eq!(after_second[0].verdicts, after_first[0].verdicts, "verdict content must be byte-identical across both passes");
 }
 
-    std::fs::write(repo.join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n\nartifacts:\n  ledger_root: fixtures/ledger\n").unwrap();
 /// ReviewS14 finding 1: `canon_cli::artifact_ingest::run` must
 /// propagate `LearnConfig::from_manifest`'s `Err` — a malformed
 /// `learn:` section (here, a `roles:` entry that is not a valid
@@ -544,7 +543,7 @@ fn native_records_true_with_a_raw_path_fails_the_xor_before_any_read() {
     std::fs::create_dir_all(&repo).unwrap();
     std::fs::write(
         repo.join("canon.yaml"),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\n\nartifacts:\n  native_records: true\n  ledger_root: fixtures/ledger\n",
+        "storage:\n  mode: local\n  attachments: git\nartifacts:\n  native_records: true\n  ledger_root: fixtures/ledger\n",
     )
     .unwrap();
     plant_ledger_code_review_finding(&repo.join("fixtures/ledger"));
@@ -583,14 +582,14 @@ fn handoff_adapter_is_unaffected_by_the_native_records_switch() {
 
     let repo_off = tmp.path().join("acme-repo-switch-off");
     std::fs::create_dir_all(&repo_off).unwrap();
-    std::fs::write(repo_off.join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n\nrouting:\n  handoff: local\n").unwrap();
+    std::fs::write(repo_off.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
     plant_handoff(&repo_off);
 
     let repo_on = tmp.path().join("acme-repo-switch-on");
     std::fs::create_dir_all(&repo_on).unwrap();
     std::fs::write(
         repo_on.join("canon.yaml"),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\n\nrouting:\n  handoff: local\n  review: local\n  divergence: local\n\nartifacts:\n  native_records: true\n",
+        "storage:\n  mode: local\n  attachments: git\nartifacts:\n  native_records: true\n",
     )
     .unwrap();
     plant_handoff(&repo_on);

@@ -43,7 +43,7 @@ fn report_writes_canon_report_md_under_the_resolved_repo_root() {
         return;
     }
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n").unwrap(); // `canon report` refuses a directory canon was never set up in
+    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap(); // `canon report` refuses a directory canon was never set up in
 
     let output = run_canon(&["report", "build", "--repo", "."], dir.path());
 
@@ -60,7 +60,7 @@ fn check_exit_codes_track_missing_no_drift_and_drift_across_the_full_lifecycle()
         return;
     }
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n").unwrap(); // `canon report` refuses a directory canon was never set up in
+    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap(); // `canon report` refuses a directory canon was never set up in
 
     // MISSING — no report has been written yet.
     let missing = run_canon(&["report", "check", "--repo", "."], dir.path());
@@ -95,7 +95,7 @@ fn tier_retired_14_a_0_38_report_with_the_session_costs_section_is_drift_until_i
         return;
     }
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n").unwrap();
+    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
     let write = run_canon(&["report", "build", "--repo", "."], dir.path());
     assert!(write.status.success(), "stderr: {}", stderr(&write));
     let report_path = dir.path().join(".canon/REPORT.md");
@@ -143,7 +143,7 @@ fn report_check_over_empty_sources_reports_no_drift_creates_nothing_and_leaves_n
         return;
     }
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n").unwrap();
+    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
     let write = run_canon(&["report", "build", "--repo", "."], dir.path());
     assert!(write.status.success(), "stderr: {}", stderr(&write));
     // The check must work from a repo with no ledger directory at all, and leave it that way.
@@ -173,7 +173,7 @@ fn tier_retired_13_snapshot_writes_nine_parquet_files_and_a_manifest_under_the_g
         return;
     }
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n").unwrap(); // `canon report` refuses a directory canon was never set up in
+    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap(); // `canon report` refuses a directory canon was never set up in
     let snapshot_dir = dir.path().join("snap-out");
 
     let output = run_canon(&["report", "snapshot", "--repo", ".", snapshot_dir.to_str().unwrap()], dir.path());
@@ -221,7 +221,7 @@ fn tier_retired_13_snapshot_writes_nine_parquet_files_and_a_manifest_under_the_g
 #[test]
 fn report_refuses_an_unparseable_canon_yaml_in_every_mode() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), "tiers:\n  local: [backend: git\n").unwrap();
+    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: [local\n").unwrap();
     let snapshot = dir.path().join("snap");
     let snapshot_arg = snapshot.to_str().unwrap();
     for args in [&["report", "build"][..], &["report", "check"][..], &["report", "snapshot", snapshot_arg][..]] {

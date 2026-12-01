@@ -18,18 +18,7 @@ use tempfile::TempDir;
 
 mod support;
 
-const CANON_YAML: &str = "\
-tiers:
-  local: { backend: git, root: .canon/ledger }
-routing:
-  subject: local
-  change: local
-  scenario: local
-  evidence: local
-  divergence: local
-  finding: local
-  change_state: local
-";
+const CANON_YAML: &str = "storage:\n  mode: local\n  attachments: git\n";
 
 const SCENARIO: &str = "world.demo.01";
 
@@ -316,7 +305,7 @@ fn a_finding_closed_after_a_re_verification_keeps_its_close_time_in_the_ledger()
     ledger(repo).write(&closed).unwrap();
 
     assert_eq!((ledger_count(repo, "finding"), archive_count(repo, "finding")), (1, 1), "the open version is history; the close is the record");
-    let ctx = canon_gate::GateCtx::from_repo(repo).unwrap();
+    let ctx = canon_gate::GateCtx::from_repo(repo);
     let context = canon_gate::GateContext::load(ctx, &canon_policy::SchemaRegistry::load(), Utc::now()).unwrap();
     let fixed = canon_gate::review_gate::fixed_blockers(&context);
     assert_eq!(fixed.len(), 1);

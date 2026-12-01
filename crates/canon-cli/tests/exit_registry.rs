@@ -169,7 +169,7 @@ fn atip_l0_25_every_split_gives_each_exit_its_own_code() {
         ("INVENTORY_INDEX_UNAVAILABLE", 2),
         ("POLICY_REQUIRED", 2),
         ("RETENTION_EXPORT_DENIED", 2),
-        ("RETENTION_TIERS_UNAVAILABLE", 2),
+        ("RETENTION_STORE_UNAVAILABLE", 2),
         // `ADAPTER_REFUSED` was exit 1 and 2.
         ("ADAPTER_FILE_NOT_FOUND", 2),
         ("ADAPTER_VALIDATION_FAILED", 1),

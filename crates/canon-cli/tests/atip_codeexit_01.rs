@@ -193,7 +193,7 @@ fn repo_with_dashboard() -> TempDir {
 fn repo_with_openspec(root: &str) -> TempDir {
     let dir = git_repo();
     let d = dir.path();
-    std::fs::write(d.join("canon.yaml"), format!("tiers:\n  local: {{ backend: git, root: .canon/ledger }}\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: {root}\n")).unwrap();
+    std::fs::write(d.join("canon.yaml"), format!("storage:\n  mode: local\nplans:\n  sources:\n    - dialect: openspec\n      root: {root}\n")).unwrap();
     std::fs::create_dir_all(d.join("openspec/changes/widget")).unwrap();
     std::fs::write(d.join("openspec/changes/widget/proposal.md"), "## Why\n\nWidgets.\n").unwrap();
     std::fs::write(d.join("openspec/changes/widget/tasks.md"), "- [ ] 1.1 wire it\n").unwrap();
@@ -226,7 +226,7 @@ fn atip_codeexit_01_the_task_evidence_refusals_are_exit_2_and_write_nothing() {
     let repo_with_atom = |kind: &str, evidence_ref: &str| {
         let dir = git_repo();
         let repo = dir.path();
-        std::fs::write(repo.join("canon.yaml"), "tiers:\n  local:\n    backend: git\n    root: .canon/ledger\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n").unwrap();
+        std::fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n").unwrap();
         std::fs::create_dir_all(repo.join(".canon/vocab/canon.core/directives")).unwrap();
         std::fs::write(repo.join(".canon/policy.yaml"), "trust_required:\n  test-run: agent\n").unwrap();
         let core = repo.join(".canon/vocab/canon.core");

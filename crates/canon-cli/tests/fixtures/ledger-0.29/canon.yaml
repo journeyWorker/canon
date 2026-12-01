@@ -1,47 +1,6 @@
-# canon.yaml -- scaffolded by `canon init` (s19 canon-init-scaffold).
-# `local` (git-backed) and `hot` (sqlite-backed, s32 sqlite-hot-
-# backend) both need zero operator-supplied credentials, so every
-# kind below is already routed -- task/handoff/session/run/event to
-# `hot`, everything else to `local`. Flip a `routing:` line to `cold`
-# once you have a real `bucket_env` credential `init` cannot guess
-# (see the commented `tiers.cold` stanza below; s27
-# tier-role-backend-split: routing/aging name a capability RUNG, the
-# backend is tagged separately via `tiers.<rung>.backend`).
-tiers:
-  local:
-    backend: git
-    root: .canon/ledger
-  hot:
-    backend: sqlite
-    path: .canon/hot.db
-  # hot (same-class swap for team-scale multi-agent concurrency --
-  # sqlite's WAL journal mode already covers concurrent batch
-  # ingest from a single operator; swap to postgres once you need a
-  # real server -- comment out the live `hot:` block above and
-  # uncomment this one):
-  #   backend: postgres
-  #   dsn_env: CANON_PG_DSN
-  #   schema: canon_v1
-  # cold:
-  #   backend: s3
-  #   bucket_env: CANON_R2_BUCKET
-  #   prefix: "canon/"
-routing:
-  change: local
-  task: hot
-  scenario: local
-  session: hot
-  run: hot
-  event: hot
-  handoff: hot
-  review: local
-  divergence: local
-  trajectory: local
-  strategy_item: local
-  evidence_record: local
-  subject: local
-  finding: local
-  change_state: local
+storage:
+  mode: local
+  attachments: git
 specs:
   # The .feature corpus: <root>/kind=feature/area=<area>/<surface>.feature.
   roots:

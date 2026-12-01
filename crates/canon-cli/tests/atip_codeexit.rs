@@ -249,7 +249,7 @@ fn atip_codeexit_08_a_command_that_cannot_start_is_exit_2_with_its_code_and_writ
     // INGEST_SOURCE_INVALID: `root:` one level above the `changes` directory.
     let dir = git_repo();
     let d = dir.path();
-    std::fs::write(d.join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec\n").unwrap();
+    std::fs::write(d.join("canon.yaml"), "storage:\n  mode: local\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec\n").unwrap();
     std::fs::create_dir_all(d.join("openspec/changes/widget")).unwrap();
     std::fs::write(d.join("openspec/changes/widget/proposal.md"), "## Why\n\nWidgets.\n").unwrap();
     std::fs::write(d.join("openspec/changes/widget/tasks.md"), "- [ ] 1.1 wire it\n").unwrap();
@@ -330,7 +330,7 @@ fn atip_codeexit_04_a_subject_move_blocked_for_two_causes_lists_both_in_details(
 fn atip_codeexit_08_a_refused_ingest_does_not_create_the_hot_store() {
     let dir = git_repo();
     let d = dir.path();
-    std::fs::write(d.join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  task: hot\n  change: local\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec\n").unwrap();
+    std::fs::write(d.join("canon.yaml"), "storage:\n  mode: local\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec\n").unwrap();
     std::fs::create_dir_all(d.join("openspec/changes/widget")).unwrap();
     std::fs::write(d.join("openspec/changes/widget/proposal.md"), "## Why\n\nWidgets.\n").unwrap();
     std::fs::write(d.join("openspec/changes/widget/tasks.md"), "- [ ] 1.1 wire it\n").unwrap();

@@ -14,7 +14,7 @@ use std::process::{Command, Output};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
-const YAML: &str = "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  subject: local\n  scenario: local\n  review: local\n  divergence: local\n  evidence: local\n  finding: local\n  change_state: local\nspecs:\n  roots:\n    - id: root\n      root: .canon/specs\nwrite:\n  promote: auto\n";
+const YAML: &str = "storage:\n  mode: local\n  attachments: git\nspecs:\n  roots:\n    - id: root\n      root: .canon/specs\nwrite:\n  promote: auto\n";
 const IGNORE: &str = ".canon/index/\n.canon/hot.db*\n";
 
 fn canon(args: &[&str], cwd: &Path) -> Output {

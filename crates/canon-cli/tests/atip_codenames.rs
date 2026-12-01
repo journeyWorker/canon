@@ -135,7 +135,7 @@ fn atip_codenames_01_a_call_that_raised_an_old_name_raises_the_new_one_with_the_
 fn atip_codenames_01_a_task_of_a_plan_dialect_that_cannot_be_flipped_is_task_unsupported() {
     let dir = TempDir::new().unwrap();
     let d = dir.path();
-    std::fs::write(d.join("canon.yaml"), "tiers:\n  local:\n    backend: git\n    root: .canon/ledger\nplans:\n  sources:\n    - dialect: superpowers\n      root: docs/plans\n").unwrap();
+    std::fs::write(d.join("canon.yaml"), "storage:\n  mode: local\nplans:\n  sources:\n    - dialect: superpowers\n      root: docs/plans\n").unwrap();
     std::fs::create_dir_all(d.join("docs/plans")).unwrap();
     std::fs::write(d.join("docs/plans/sp.md"), "# Plan\n\n### Task 1: Do it\n\n- [ ] step\n").unwrap();
     fails(d, None, &["task", "done", "sp#1"], 2, "TASK_UNSUPPORTED", None, None);

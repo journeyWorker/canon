@@ -97,7 +97,7 @@ fn report_generation_11_a_missing_hot_db_is_no_rows_and_an_unreadable_one_fails_
     let repo = dir.path();
     fs::write(
         repo.join("canon.yaml"),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  task: hot\n  change: local\n",
+        "storage:\n  mode: local\n  attachments: git\n",
     )
     .unwrap();
 
@@ -147,7 +147,7 @@ fn repo_with_hot_path() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     fs::write(
         dir.path().join("canon.yaml"),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  task: hot\n  change: local\n",
+        "storage:\n  mode: local\n  attachments: git\n",
     )
     .unwrap();
     dir

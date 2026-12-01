@@ -198,7 +198,7 @@ fn ingest_removal_10_the_session_scenarios_left_with_their_feature_file_and_the_
 #[test]
 fn ingest_removal_11_a_scenario_whose_feature_file_is_deleted_is_tombstoned_and_leaves_query() {
     let dir = tempfile::tempdir().unwrap();
-    fs::write(dir.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  scenario: local\n").unwrap();
+    fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
     support::declare_scenario(dir.path(), "demo", "gone.leaf.01", None);
     support::declare_scenario(dir.path(), "demo", "kept.leaf.01", None);
     let scenarios = |dir: &Path| -> Vec<String> {

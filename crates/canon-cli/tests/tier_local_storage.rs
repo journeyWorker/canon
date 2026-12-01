@@ -1,0 +1,400 @@
+//! `tier.local.01` to `tier.local.06`, `.11` and `.12` (0.46 `storage-local-mode`): a `canon.yaml` that still holds a removed placement key is refused
+//! by every command that opens a record store and rewritten by `canon migrate`; a Postgres or S3 setting is dropped with a warning or refused when
+//! its records would be left where nothing reads them; a new repository gets the `storage:` block; the removed commands and codes are gone.
+//!
+//! The tests read exit codes, error codes, reasons, fields, counts and file bytes; they pin no message or hint text.
+
+#[path = "support/hermetic.rs"]
+mod hermetic;
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::process::Output;
+
+use serde_json::Value;
+
+fn canon(repo: &Path, args: &[&str]) -> (Output, Value) {
+    let out = hermetic::canon().args(args).arg("--json").env("CANON_ACTOR", "storage-tests").current_dir(repo).output().expect("spawn canon");
+    let doc = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+    (out, doc)
+}
+
+fn text(out: &Output) -> String {
+    format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr))
+}
+
+fn read(repo: &Path, relative: &str) -> String {
+    std::fs::read_to_string(repo.join(relative)).unwrap_or_else(|e| panic!("{relative}: {e}"))
+}
+
+fn write(repo: &Path, relative: &str, body: &str) {
+    let path = repo.join(relative);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, body).unwrap();
+}
+
+/// Every file of the tree but `.git` and the write lock, with its bytes: the "directory hash" of the acceptance.
+fn tree(repo: &Path) -> BTreeMap<String, Vec<u8>> {
+    fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let relative = path.strip_prefix(root).unwrap().display().to_string();
+            if relative == ".git" || relative.ends_with("repo-write.lock") {
+                continue;
+            }
+            if path.is_dir() {
+                walk(root, &path, out);
+            } else {
+                out.insert(relative, std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(repo, repo, &mut out);
+    out
+}
+
+/// A repository `canon init` made, and its `canon.yaml`.
+fn fresh() -> (tempfile::TempDir, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let (out, _) = canon(dir.path(), &["init", "--repo", ".", "--no-harness", "--no-agents-md", "--no-policy"]);
+    assert!(out.status.success(), "{}", text(&out));
+    let yaml = read(dir.path(), "canon.yaml");
+    (dir, yaml)
+}
+
+const LOCAL: &str = "  local: { backend: git, root: .canon/ledger }\n";
+const HOT_SQLITE: &str = "  hot: { backend: sqlite, path: .canon/hot.db }\n";
+const HOT_POSTGRES: &str = "  hot: { backend: postgres, dsn_env: CANON_PG_DSN, schema: canon_v1 }\n";
+const COLD_S3: &str = "  cold: { backend: s3, bucket_env: CANON_R2_BUCKET, prefix: \"canon/\" }\n";
+
+fn tiers(rungs: &[&str]) -> String {
+    format!("tiers:\n{}", rungs.concat())
+}
+
+fn preview(repo: &Path) -> (Output, Value) {
+    canon(repo, &["migrate"])
+}
+
+fn digest_of(doc: &Value) -> String {
+    doc["data"]["planDigest"].as_str().unwrap_or_else(|| panic!("a planDigest: {doc}")).to_string()
+}
+
+fn commit(repo: &Path, digest: &str) -> (Output, Value) {
+    canon(repo, &["migrate", "--commit", &format!("--plan-digest={digest}")])
+}
+
+fn error_of(doc: &Value) -> (Option<&str>, Option<&str>, Option<&str>) {
+    (doc["error"]["code"].as_str(), doc["error"]["reason"].as_str(), doc["error"]["field"].as_str())
+}
+
+fn warning_fields(doc: &Value) -> Vec<String> {
+    doc["meta"]["warnings"].as_array().into_iter().flatten().filter(|w| w["code"] == "STORAGE_ROWS_NOT_CARRIED").map(|w| w["field"].as_str().unwrap_or_default().to_string()).collect()
+}
+
+const OLD_BLOCKS: [(&str, &str); 4] = [
+    ("tiers", "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\n"),
+    ("routing", "routing:\n  change: local\n  task: hot\n"),
+    ("aging", "aging: {}\n"),
+    ("artifact_store", "artifact_store:\n  backend: local\n"),
+];
+
+/// tier.local.01 (F1): each of the four removed keys, added to the default `canon.yaml`, is refused by the commands that open a store and by
+/// `init --check`; `canon migrate` previews, applies (only those blocks go), the commands run again, the second run has nothing to do and
+/// `--revert` brings the bytes back.
+#[test]
+fn tier_local_01_a_removed_key_is_refused_and_canon_migrate_rewrites_it() {
+    for (key, block) in OLD_BLOCKS {
+        let (dir, init_yaml) = fresh();
+        let repo = dir.path();
+        let old_yaml = format!("{init_yaml}{block}");
+        write(repo, "canon.yaml", &old_yaml);
+        let before = tree(repo);
+
+        for args in [&["status"][..], &["query", "--kind", "evidence"], &["gate", "check"], &["init", "--check"]] {
+            let (out, doc) = canon(repo, args);
+            assert_eq!(out.status.code(), Some(2), "{key} {args:?}: {}", text(&out));
+            assert_eq!(error_of(&doc), (Some("CONFIG_INVALID"), Some("STORAGE"), Some(key)), "{key} {args:?}: {doc}");
+            assert_eq!(doc["error"]["retryable"], false, "{key} {args:?}");
+            assert_eq!(tree(repo), before, "{key} {args:?}: a refusal writes nothing");
+        }
+
+        let (out, doc) = preview(repo);
+        assert_eq!(out.status.code(), Some(0), "{key}: {}", text(&out));
+        let digest = digest_of(&doc);
+        assert_eq!(tree(repo), before, "{key}: a preview writes nothing");
+
+        let (out, _) = commit(repo, &digest);
+        assert_eq!(out.status.code(), Some(0), "{key}: {}", text(&out));
+        assert_eq!(read(repo, "canon.yaml"), init_yaml, "{key}: only the removed block went");
+
+        let (out, again) = preview(repo);
+        assert_eq!(out.status.code(), Some(0), "{key}: {}", text(&out));
+        assert!(again["data"]["effects"].as_array().is_some_and(Vec::is_empty), "{key}: the second run has nothing to do: {again}");
+
+        // The revert comes before any read command: a read writes the access audit, which a revert would discard and so refuses.
+        let after = tree(repo);
+        let (out, revert) = canon(repo, &["migrate", "--revert"]);
+        assert_eq!(out.status.code(), Some(0), "{key}: {}", text(&out));
+        let digest = digest_of(&revert);
+        let (out, _) = canon(repo, &["migrate", "--revert", "--commit", &format!("--plan-digest={digest}")]);
+        assert_eq!(out.status.code(), Some(0), "{key}: {}", text(&out));
+        assert_eq!(read(repo, "canon.yaml"), old_yaml, "{key}: the revert restores the bytes");
+        assert_ne!(tree(repo), after, "{key}: the revert changed the tree");
+
+        let (out, doc) = preview(repo);
+        assert_eq!(out.status.code(), Some(0), "{key}: {}", text(&out));
+        let (out, _) = commit(repo, &digest_of(&doc));
+        assert_eq!(out.status.code(), Some(0), "{key}: {}", text(&out));
+        assert_eq!(read(repo, "canon.yaml"), init_yaml, "{key}: the migrate again leaves the same file");
+
+        for args in [&["status"][..], &["query", "--kind", "evidence"], &["init", "--check"]] {
+            let (out, doc) = canon(repo, args);
+            assert_eq!(out.status.code(), Some(0), "{key} {args:?} after the migrate: {doc}");
+        }
+        let (out, doc) = canon(repo, &["gate", "check"]);
+        assert_ne!(doc["error"]["code"], "CONFIG_INVALID", "{key}: {doc}");
+        assert!(out.status.code().is_some_and(|code| code != 2) || doc["error"]["code"] != "CONFIG_INVALID", "{key}");
+    }
+}
+
+/// tier.local.01: with no `storage:` key the block goes where `tiers:` was, every other line stays, and comments right above a removed key go with it.
+#[test]
+fn tier_local_01_the_storage_block_takes_the_place_of_tiers() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    let old = "# the head\n\n# placement\ntiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\n  # a comment inside\n\n# routing of kinds\nrouting:\n  change: local\n  task: hot\n  trajectory: local\nwrite:\n  promote: auto\naging: {}\nartifact_store: { backend: local }\n";
+    write(repo, "canon.yaml", old);
+    let (_, doc) = preview(repo);
+    let (out, _) = commit(repo, &digest_of(&doc));
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert_eq!(read(repo, "canon.yaml"), "# the head\n\nstorage:\n  mode: local\n  attachments: git\n\nwrite:\n  promote: auto\n");
+    // Without `tiers:` it is written last.
+    write(repo, "canon.yaml", "write:\n  promote: auto\nrouting:\n  task: hot\n");
+    let (_, doc) = preview(repo);
+    commit(repo, &digest_of(&doc));
+    assert_eq!(read(repo, "canon.yaml"), "write:\n  promote: auto\nstorage:\n  mode: local\n  attachments: git\n");
+}
+
+/// tier.local.02 (F1 failure): a file changed after the preview is `PLAN_STALE`; a file that cannot be edited safely is refused (exit 2) and stays;
+/// `format`, `brief check` and `schema` do not open a store and do not refuse.
+#[test]
+fn tier_local_02_a_stale_plan_and_an_unsafe_file_write_nothing() {
+    let (dir, init_yaml) = fresh();
+    let repo = dir.path();
+    write(repo, "canon.yaml", &format!("{init_yaml}{}", OLD_BLOCKS[1].1));
+    let (_, doc) = preview(repo);
+    let digest = digest_of(&doc);
+    let edited = format!("{init_yaml}{}# edited after the preview\n", OLD_BLOCKS[1].1);
+    write(repo, "canon.yaml", &edited);
+    let before = tree(repo);
+    let (out, doc) = commit(repo, &digest);
+    assert_eq!((out.status.code(), doc["error"]["code"].as_str()), (Some(2), Some("PLAN_STALE")), "{doc}");
+    assert_eq!(tree(repo), before);
+
+    let unsafe_yaml = format!("{init_yaml}routing: &r\n  task: hot\nelsewhere: *r\n");
+    write(repo, "canon.yaml", &unsafe_yaml);
+    let before = tree(repo);
+    for args in [&["migrate"][..], &["migrate", "--commit", "--plan-digest=sha256:0000000000000000000000000000000000000000000000000000000000000000"]] {
+        let (out, doc) = canon(repo, args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {doc}");
+        assert_eq!(doc["error"]["code"], "CONFIG_INVALID", "{doc}");
+        assert_eq!(tree(repo), before, "{args:?}: an unsafe file stays as it is");
+    }
+
+    write(repo, "canon.yaml", &format!("{init_yaml}{}", OLD_BLOCKS[0].1));
+    for args in [&["schema"][..], &["format"], &["brief", "check"]] {
+        let (out, doc) = canon(repo, args);
+        assert_ne!(doc["error"]["reason"], "STORAGE", "{args:?} must not refuse an old key: {}", text(&out));
+    }
+}
+
+/// tier.local.03 (F2): a Postgres hot rung, an S3 cold rung, an entry that points at the cold rung and a `task: hot` on Postgres are applied; the
+/// preview and the commit say `STORAGE_ROWS_NOT_CARRIED`, and entries of `trajectory` add no warning of their own.
+#[test]
+fn tier_local_03_remote_settings_are_applied_with_a_warning_for_the_rows_that_are_not_carried() {
+    let rows: [(&str, String, &str); 4] = [
+        ("postgres hot", tiers(&[LOCAL, HOT_POSTGRES]), "canon_v1"),
+        ("s3 cold", tiers(&[LOCAL, COLD_S3]), "CANON_R2_BUCKET"),
+        ("evidence: cold", format!("{}routing:\n  evidence: cold\n", tiers(&[LOCAL, COLD_S3])), "routing.evidence"),
+        ("task: hot on postgres", format!("{}routing:\n  task: hot\n", tiers(&[LOCAL, HOT_POSTGRES])), "routing.task"),
+    ];
+    for (row, block, field) in rows {
+        let (dir, init_yaml) = fresh();
+        let repo = dir.path();
+        write(repo, "canon.yaml", &format!("{init_yaml}{block}"));
+        let (out, doc) = preview(repo);
+        assert_eq!(out.status.code(), Some(0), "{row}: {}", text(&out));
+        assert!(warning_fields(&doc).contains(&field.to_string()), "{row}: {doc}");
+        let (out, doc) = commit(repo, &digest_of(&doc));
+        assert_eq!(out.status.code(), Some(0), "{row}: {}", text(&out));
+        assert!(warning_fields(&doc).contains(&field.to_string()), "{row}: the commit says it too: {doc}");
+        assert_eq!(read(repo, "canon.yaml"), init_yaml, "{row}");
+    }
+
+    // `trajectory` is dropped without a word whichever rung it points at; the S3 rung's own warning is the only one.
+    let trajectory = |rung: &str| format!("routing:\n  trajectory: {rung}\naging:\n  trajectory: {{ after: 1d, to: {rung} }}\n");
+    for rung in ["cold", "hot", "local"] {
+        let (dir, init_yaml) = fresh();
+        let repo = dir.path();
+        let block = format!("{}{}", tiers(&[LOCAL, HOT_SQLITE, COLD_S3]), trajectory(rung));
+        write(repo, "canon.yaml", &format!("{init_yaml}{block}"));
+        let (out, doc) = preview(repo);
+        assert_eq!(out.status.code(), Some(0), "{rung}: {}", text(&out));
+        assert_eq!(warning_fields(&doc), ["CANON_R2_BUCKET"], "{rung}: trajectory entries are dropped without a warning: {doc}");
+        let (out, _) = commit(repo, &digest_of(&doc));
+        assert_eq!(out.status.code(), Some(0), "{rung}: {}", text(&out));
+        assert_eq!(read(repo, "canon.yaml"), init_yaml, "{rung}");
+    }
+}
+
+/// tier.local.04 (F2 failure): a setting whose local records would be left where nothing reads them, and an object-store `artifact_store`, are
+/// refused with exit 2, `CONFIG_INVALID`/`STORAGE` and the entry as `field`; `canon.yaml` is untouched.
+#[test]
+fn tier_local_04_a_setting_that_would_strand_records_is_refused_with_the_entry_as_the_field() {
+    let rows: [(String, &str); 6] = [
+        (tiers(&["  local: { backend: git, root: records }\n"]), "tiers.local.root"),
+        (tiers(&[LOCAL, "  hot: { backend: sqlite, path: data/hot.db }\n"]), "tiers.hot.path"),
+        (format!("{}routing:\n  evidence: hot\n", tiers(&[LOCAL, HOT_SQLITE])), "routing.evidence"),
+        (format!("{}aging:\n  evidence: {{ after: 90d, to: hot }}\n", tiers(&[LOCAL, HOT_SQLITE])), "aging.evidence"),
+        (format!("{}routing:\n  task: local\n", tiers(&[LOCAL, HOT_SQLITE])), "routing.task"),
+        (format!("{}artifact_store:\n  backend: cold\n", tiers(&[LOCAL, COLD_S3])), "artifact_store"),
+    ];
+    for (block, field) in rows {
+        let (dir, init_yaml) = fresh();
+        let repo = dir.path();
+        write(repo, "canon.yaml", &format!("{init_yaml}{block}"));
+        let before = tree(repo);
+        for args in [&["migrate"][..], &["migrate", "--commit", "--plan-digest=sha256:0000000000000000000000000000000000000000000000000000000000000000"]] {
+            let (out, doc) = canon(repo, args);
+            assert_eq!(out.status.code(), Some(2), "{field} {args:?}: {}", text(&out));
+            assert_eq!(error_of(&doc), (Some("CONFIG_INVALID"), Some("STORAGE"), Some(field)), "{args:?}: {doc}");
+            assert_eq!(tree(repo), before, "{field}: canon.yaml and the rest stay");
+        }
+    }
+}
+
+/// tier.local.05 (F3): `canon init` writes the `storage:` block and none of the removed keys, `init --check` passes, a run lands in
+/// `.canon/hot.db` and a ledger record under `.canon/ledger`, and `attachments: lfs` without the filter line fails the check until `canon migrate`
+/// writes it.
+#[test]
+fn tier_local_05_init_writes_the_storage_block_and_the_records_land_where_the_table_says() {
+    let (dir, yaml) = fresh();
+    let repo = dir.path();
+    let doc: serde_yaml::Value = serde_yaml::from_str(&yaml).unwrap();
+    assert_eq!((doc["storage"]["mode"].as_str(), doc["storage"]["attachments"].as_str()), (Some("local"), Some("git")), "{yaml}");
+    for key in ["tiers", "routing", "aging", "artifact_store"] {
+        assert!(doc.get(key).is_none(), "{key}");
+    }
+    assert!(!read(repo, ".gitignore").contains(".canon/r2"));
+    let (out, _) = canon(repo, &["init", "--check"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+
+    let (out, _) = canon(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(repo.join(".canon/ledger/kind=subject").is_dir(), "a ledger kind is a file under .canon/ledger");
+    assert!(!repo.join(".canon/hot.db").exists(), "a ledger kind opens no hot store");
+    let (out, _) = canon(repo, &["dispatch", "begin", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a"]);
+    assert!(out.status.success(), "{}", text(&out));
+    let (out, runs) = canon(repo, &["query", "--kind", "run"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert_eq!(runs["data"]["count"], 1, "{runs}");
+    assert!(repo.join(".canon/hot.db").is_file(), "the run is a row of the work tree's sqlite file");
+    assert!(!repo.join(".canon/ledger/kind=run").exists());
+
+    let lfs = yaml.replace("attachments: git", "attachments: lfs");
+    write(repo, "canon.yaml", &lfs);
+    let (out, doc) = canon(repo, &["init", "--check"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert_eq!(doc["error"]["code"], "CONFIG_CHECK_FAILED", "{doc}");
+    let (_, plan) = preview(repo);
+    let (out, _) = commit(repo, &digest_of(&plan));
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(read(repo, ".canon/artifacts/.gitattributes").contains("sha256/* filter=lfs diff=lfs merge=lfs -text"));
+    let (out, _) = canon(repo, &["init", "--check"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+}
+
+/// tier.local.06 (F3 failure): `.canon/hot.db` that is a directory fails the check (exit 1); a `mode` other than `local`, an `attachments` outside
+/// `git` and `lfs` and an unknown `storage` key are `CONFIG_INVALID`/`STORAGE` with that key as the field, for the check and for a command that
+/// opens a store.
+#[test]
+fn tier_local_06_an_unusable_storage_setting_or_hot_store_is_refused() {
+    let (dir, yaml) = fresh();
+    let repo = dir.path();
+    std::fs::create_dir_all(repo.join(".canon/hot.db")).unwrap();
+    let (out, doc) = canon(repo, &["init", "--check"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert_eq!(doc["error"]["code"], "CONFIG_CHECK_FAILED", "{doc}");
+    std::fs::remove_dir(repo.join(".canon/hot.db")).unwrap();
+
+    for (edit, field) in [("mode: remote", "storage.mode"), ("attachments: s3", "storage.attachments"), ("attachments: git\n  layout: flat", "storage.layout")] {
+        let broken = if edit.starts_with("mode") { yaml.replace("mode: local", edit) } else { yaml.replace("attachments: git", edit) };
+        assert_ne!(broken, yaml);
+        write(repo, "canon.yaml", &broken);
+        for args in [&["init", "--check"][..], &["status"]] {
+            let (out, doc) = canon(repo, args);
+            assert_eq!(out.status.code(), Some(2), "{edit} {args:?}: {}", text(&out));
+            assert_eq!(error_of(&doc), (Some("CONFIG_INVALID"), Some("STORAGE"), Some(field)), "{edit} {args:?}: {doc}");
+        }
+    }
+}
+
+const REMOVED_CODES: [&str; 6] = ["TIER_FAILED", "TIER_INCOMPLETE", "TIER_UNAVAILABLE", "ARTIFACTS_MOVE_INCOMPLETE", "ARTIFACTS_TIER_INVALID", "RETENTION_TIERS_REQUIRED"];
+const REMOVED_WARNINGS: [&str; 4] = ["DISPATCH_TIER_NOT_PERSISTED", "LEDGER_KIND_ROUTED_AWAY", "REPORT_TIER_NOT_READ_DIRECTLY", "RETIRED_KIND_KEYS"];
+
+/// tier.local.11 (F6): `canon tier age` and `canon artifacts move --tier cold` are usage errors (exit 2) and write nothing; `canon schema` has
+/// neither.
+#[test]
+fn tier_local_11_the_removed_commands_are_usage_errors_and_leave_the_schema() {
+    let (dir, _) = fresh();
+    let repo = dir.path();
+    let before = tree(repo);
+    // A removed command word is an unknown command (`UNKNOWN_COMMAND`), a removed option an unexpected argument (`USAGE`): both exit 2.
+    for (args, code) in [
+        (&["tier", "age"][..], "UNKNOWN_COMMAND"),
+        (&["artifacts", "move", "--tier", "cold"][..], "UNKNOWN_COMMAND"),
+        (&["query", "--kind", "evidence", "--tier", "hot"][..], "USAGE"),
+        (&["purge", "--kind", "run", "--before", "2030-01-01", "--tier", "cold"][..], "USAGE"),
+    ] {
+        let (out, doc) = canon(repo, args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {}", text(&out));
+        assert_eq!(doc["error"]["code"], code, "{args:?}: {doc}");
+        assert_eq!(tree(repo), before, "{args:?}");
+    }
+    let (out, _) = canon(repo, &["schema"]);
+    let schema = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success());
+    for gone in ["\"tier age\"", "\"artifacts move\"", "TierAgeReport", "ArtifactsMoveReport"] {
+        assert!(!schema.contains(gone), "`canon schema --json` still names {gone}");
+    }
+    let (out, _) = canon(repo, &["schema", "tier", "age"]);
+    assert_eq!(out.status.code(), Some(2));
+}
+
+/// tier.local.12 (F6): the error and warning declarations lack the removed codes and carry `STORAGE_ROWS_NOT_CARRIED`, `RETENTION_STORE_*` and the
+/// reason `STORAGE`.
+#[test]
+fn tier_local_12_the_declarations_lack_the_removed_codes() {
+    let (dir, _) = fresh();
+    let repo = dir.path();
+    let (out, _) = canon(repo, &["schema", "--errors"]);
+    let errors = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{}", text(&out));
+    for code in REMOVED_CODES {
+        assert!(!errors.contains(&format!("\"{code}\"")), "{code} is still declared");
+    }
+    for code in ["RETENTION_STORE_DENIED", "RETENTION_STORE_INVALID", "RETENTION_STORE_UNAVAILABLE", "RETENTION_STORE_CORRUPT", "STORAGE"] {
+        assert!(errors.contains(&format!("\"{code}\"")), "{code} is not declared");
+    }
+    for removed in ["RETENTION_TIERS_DENIED", "RETENTION_TIERS_INVALID", "RETENTION_TIERS_UNAVAILABLE", "RETENTION_TIERS_CORRUPT", "\"TIERS\"", "\"ARTIFACT_STORE\""] {
+        assert!(!errors.contains(removed), "{removed} is still declared");
+    }
+    let (out, _) = canon(repo, &["schema", "--warnings"]);
+    let warnings = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{}", text(&out));
+    for code in REMOVED_WARNINGS {
+        assert!(!warnings.contains(&format!("\"{code}\"")), "{code} is still declared");
+    }
+    assert!(warnings.contains("\"STORAGE_ROWS_NOT_CARRIED\""));
+}

@@ -14,7 +14,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use canon_store::r2_tier::{ObjectRekey, R2Tier};
 use canon_store::sqlite_tier::SqliteTier;
 use canon_store::tier::RowRekey;
 use serde_json::{json, Value};
@@ -92,7 +91,6 @@ type Snapshot = BTreeMap<PathBuf, Vec<u8>>;
 struct Repo {
     dir: TempDir,
     home: TempDir,
-    r2: Option<TempDir>,
 }
 
 impl Repo {
@@ -101,7 +99,7 @@ impl Repo {
         let dir = TempDir::new().unwrap();
         copy_tree(&fixture_dir(), dir.path());
         fs::rename(dir.path().join("gitignore"), dir.path().join(".gitignore")).unwrap();
-        let repo = Self { dir, home: TempDir::new().unwrap(), r2: None };
+        let repo = Self { dir, home: TempDir::new().unwrap() };
         repo.git(&["init", "-q"]);
         repo.commit_all("fixture");
         repo
@@ -109,7 +107,7 @@ impl Repo {
 
     /// An empty git repo.
     fn empty() -> Self {
-        let repo = Self { dir: TempDir::new().unwrap(), home: TempDir::new().unwrap(), r2: None };
+        let repo = Self { dir: TempDir::new().unwrap(), home: TempDir::new().unwrap() };
         repo.git(&["init", "-q"]);
         repo
     }
@@ -157,12 +155,8 @@ impl Repo {
             .args(args)
             .current_dir(self.path())
             .env_remove("CANON_ROLE")
-            .env_remove("CANON_R2_LOCAL_ROOT")
             .env("CANON_ACTOR", "ln-tests")
             .env("HOME", self.home.path());
-        if let Some(r2) = &self.r2 {
-            command.env("CANON_R2_LOCAL_ROOT", r2.path());
-        }
         command
     }
 
@@ -222,22 +216,6 @@ impl Repo {
         let (doc, out) = self.json(&["migrate", "--commit", "--plan-digest", &digest]);
         assert!(out.status.success() && doc["ok"] == true && doc["data"]["committed"] == true, "the commit failed: {doc}\n{}", text(&out.stderr));
         doc
-    }
-
-    /// The repo gets a local object store (`CANON_R2_LOCAL_ROOT`) and a `cold` s3 tier in canon.yaml.
-    fn with_object_store(mut self) -> Self {
-        self.r2 = Some(TempDir::new().unwrap());
-        let yaml = self.read("canon.yaml");
-        let marker = "    root: .canon/ledger\n";
-        assert!(yaml.contains(marker), "the fixture's canon.yaml changed");
-        let yaml = yaml.replacen(marker, &format!("{marker}  cold:\n    backend: s3\n    bucket_env: CANON_R2_BUCKET_TEST_UNUSED\n    prefix: \"canon/\"\n"), 1);
-        self.write("canon.yaml", &yaml);
-        self.commit_all("cold tier");
-        self
-    }
-
-    fn object_store(&self) -> R2Tier {
-        R2Tier::local(self.r2.as_ref().expect("a repo with an object store").path(), "canon/").unwrap()
     }
 }
 
@@ -502,7 +480,7 @@ fn ledger_migrate_03_one_old_named_file_is_reported_alone() {
 
 /// ledger.migrate.04 -- Then: the bare preview lists the files to move (ledger, archive,
 /// staging, overlay), the evidence bodies to rewrite with old key, digest and body hash, the
-/// canon.yaml keys, the gitignore lines and the sqlite rows, with a plan digest; the working
+/// gitignore lines and the sqlite rows, with a plan digest; the working
 /// tree, the sqlite file and canon.yaml are byte-identical afterwards.
 #[test]
 fn ledger_migrate_04_preview_lists_everything_and_writes_nothing() {
@@ -541,9 +519,8 @@ fn ledger_migrate_04_preview_lists_everything_and_writes_nothing() {
         assert!(rows.iter().any(|r| r.starts_with(prefix)), "no row `{prefix}…` in {rows:?}");
     }
     let rewrites: Vec<String> = effects_of(&doc, "rewrite").into_iter().map(|e| e["path"].as_str().unwrap_or_default().to_string()).collect();
-    assert!(rewrites.contains(&"canon.yaml".to_string()) && rewrites.contains(&".gitignore".to_string()), "{rewrites:?}");
+    assert!(rewrites.contains(&".gitignore".to_string()), "{rewrites:?}");
     let all_steps = steps(&doc).join("\n");
-    assert!(all_steps.contains("routing.evidence_record"), "the canon.yaml key is not named: {all_steps}");
     assert!(all_steps.contains("kind=evidence_record") && all_steps.contains("kind=evidence`"), "the gitignore line is not named: {all_steps}");
     let ignore = effects_of(&doc, "rewrite").into_iter().find(|e| e["path"] == ".gitignore" && e["detail"].as_str().is_some_and(|d| d.contains("kind=evidence_record"))).expect("a .gitignore effect for the negation");
     assert!(ignore["detail"].as_str().unwrap().contains("kind=evidence`"), "{ignore}");
@@ -624,7 +601,7 @@ fn ledger_migrate_05c_a_modified_tracked_file_under_a_moved_directory_refuses_th
 // ledger.migrate.06
 
 /// ledger.migrate.06 -- Then: committing the previewed plan moves the files with git, evidence
-/// bodies carry `kind: evidence` and their recomputed digests, canon.yaml says `evidence` and the
+/// bodies carry `kind: evidence` and their recomputed digests and the
 /// gitignore negation follows.
 #[test]
 fn ledger_migrate_06_commit_renames_with_git_and_rewrites_evidence_canon_yaml_and_gitignore() {
@@ -662,9 +639,6 @@ fn ledger_migrate_06_commit_renames_with_git_and_rewrites_evidence_canon_yaml_an
             assert!(!stem.contains("__"), "{root}/{name}: still named by the 0.29 rule");
         }
     }
-    // canon.yaml and the gitignore.
-    let yaml = repo.read("canon.yaml");
-    assert!(yaml.lines().any(|l| l.trim() == "evidence: local") && !yaml.contains("evidence_record"), "canon.yaml:\n{yaml}");
     let ignore = repo.read(".gitignore");
     assert!(ignore.lines().any(|l| l == "!.canon/ledger/kind=evidence/") && !ignore.contains("evidence_record"), ".gitignore:\n{ignore}");
 }
@@ -925,51 +899,6 @@ fn ledger_migrate_09b_revert_from_a_named_backup_and_without_one() {
     assert_eq!(changed(&before, &repo.snapshot(true)), Vec::<PathBuf>::new());
 }
 
-/// A 0.29 object in the local object store: the archived evidence of `auth.login.01`, named
-/// the 0.29 way. Returns its key and body.
-fn seed_old_object(repo: &Repo) -> (String, Value) {
-    let body: Value = serde_json::from_slice(&fixture_bytes(".canon/archive/kind=evidence_record/auth.login.01__c429c5afaa0c.json")).unwrap();
-    let key = "kind=evidence_record/auth.login.01__c429c5afaa0c.parquet".to_string();
-    let put = ObjectRekey { from: key.clone(), to: key.clone(), kind: "evidence_record".into(), natural_key: "auth.login.01".into(), digest: "c429c5afaa0c".into(), at: body["at"].as_str().unwrap().into(), body: body.clone() };
-    repo.object_store().rekey_objects(&[put]).unwrap();
-    (key, body)
-}
-
-/// ledger.migrate.09 / .10 -- Then: the configured object store's keys are re-keyed through the
-/// plan (its old keys recorded), and a revert restores them from the old keys the plan recorded.
-#[test]
-fn ledger_migrate_09c_object_store_keys_are_rekeyed_and_restored() {
-    let repo = Repo::old().with_object_store();
-    let (old_key, old_body) = seed_old_object(&repo);
-    let before = repo.snapshot(false);
-
-    let preview = repo.preview();
-    let planned = effects_of(&preview, "rekey").into_iter().find(|e| e["record"].as_str().is_some_and(|r| r.starts_with("s3:"))).expect("an s3 re-key effect in the preview");
-    assert_eq!(planned["record"], format!("s3:{old_key}").as_str());
-    let new_key = planned["detail"].as_str().unwrap().strip_prefix("to ").unwrap().to_string();
-    assert_eq!(new_key, "kind=evidence/root_scenario_auth.login.01_c817aa1b.parquet");
-
-    repo.migrate();
-    let objects = repo.object_store().all_objects().unwrap();
-    assert_eq!(objects.len(), 1, "{objects:?}");
-    assert_eq!((objects[0].key.as_str(), objects[0].kind.as_str()), (new_key.as_str(), "evidence"));
-    assert_eq!(objects[0].body["kind"], "evidence");
-    assert_eq!(objects[0].digest, digest8(&objects[0].body), "the object's digest is not the new body's");
-
-    let (preview, out) = repo.json(&["migrate", "--revert"]);
-    assert!(out.status.success(), "{preview}");
-    assert!(effects(&preview).iter().any(|e| e["action"] == "rekey" && e["record"] == format!("s3:{new_key}").as_str() && e["detail"].as_str().is_some_and(|d| d.contains(old_key.as_str()))), "the revert preview does not name the object's old key: {:?}", effects_of(&preview, "rekey"));
-    let digest = preview["data"]["planDigest"].as_str().unwrap().to_string();
-    let (done, out) = repo.json(&["migrate", "--revert", "--commit", "--plan-digest", &digest]);
-    assert!(out.status.success() && done["ok"] == true, "{done}");
-
-    let objects = repo.object_store().all_objects().unwrap();
-    assert_eq!(objects.len(), 1, "{objects:?}");
-    assert_eq!((objects[0].key.as_str(), objects[0].kind.as_str()), (old_key.as_str(), "evidence_record"));
-    assert_eq!(objects[0].body, old_body, "the object's body was not restored");
-    assert_eq!(changed(&before, &repo.snapshot(true)), Vec::<PathBuf>::new(), "the tree differs from before the migration");
-}
-
 // ---------------------------------------------------------------------------
 // ledger.migrate.10
 
@@ -1025,30 +954,6 @@ fn ledger_migrate_10b_a_row_holding_a_planned_key_with_other_json_refuses_the_ru
     assert!(repo.status().is_empty(), "git status: {:?}", repo.status());
 }
 
-/// ledger.migrate.10 -- Then: an object whose planned key another object holds with other JSON
-/// refuses the whole run and leaves the store and the tree as they were.
-#[test]
-fn ledger_migrate_10c_an_object_holding_a_planned_key_with_other_json_refuses_the_run() {
-    let repo = Repo::old().with_object_store();
-    let (_, body) = seed_old_object(&repo);
-    let target = "kind=evidence/root_scenario_auth.login.01_c817aa1b.parquet";
-    let other = json!({"kind": "evidence", "held": "by another object"});
-    repo.object_store()
-        .rekey_objects(&[ObjectRekey { from: target.into(), to: target.into(), kind: "evidence".into(), natural_key: "root_scenario_auth.login.01".into(), digest: "c817aa1b".into(), at: body["at"].as_str().unwrap().into(), body: other }])
-        .unwrap();
-    let before = repo.snapshot(false);
-    let objects_before: Vec<_> = repo.object_store().all_objects().unwrap().into_iter().map(|o| (o.key, o.body)).collect();
-
-    let stale = "0".repeat(64);
-    for args in [vec!["migrate"], vec!["migrate", "--commit", "--plan-digest", &stale]] {
-        let (doc, out) = repo.json(&args);
-        assert!(!out.status.success() && doc["ok"] == false, "`canon {args:?}` is not refused: {doc}");
-    }
-    assert_unchanged(&before, &repo, "the refused run");
-    let objects_after: Vec<_> = repo.object_store().all_objects().unwrap().into_iter().map(|o| (o.key, o.body)).collect();
-    assert_eq!(objects_after, objects_before, "the object store changed");
-}
-
 // ---------------------------------------------------------------------------
 // ledger.migrate.11
 
@@ -1081,40 +986,6 @@ fn ledger_migrate_11_evidence_written_after_the_move_shows_up_in_git_status() {
 // ---------------------------------------------------------------------------
 // ledger.migrate.12
 
-/// ledger.migrate.12 -- Then: a canon.yaml whose routing says `evidence_record` fails neither
-/// `canon status` nor `canon context` on configuration; the key routes the kind and a warning
-/// names `canon migrate`.
-#[test]
-fn ledger_migrate_12_the_old_key_routes_the_kind_and_warns() {
-    let repo = Repo::old();
-    repo.migrate();
-    repo.commit_all("migrated");
-    let current = repo.read("canon.yaml");
-    assert!(current.contains("\n  evidence: local\n"));
-    let route = |key: &str, rung: &str| repo.write("canon.yaml", &current.replacen("\n  evidence: local\n", &format!("\n  {key}: {rung}\n"), 1));
-
-    // The new key sends evidence to `hot`: the sqlite row only. Baseline for the old key below.
-    route("evidence", "hot");
-    let (hot, out) = repo.json(&["query", "--kind", "evidence", "--all"]);
-    assert!(out.status.success(), "{hot}");
-    let on_hot = hot["data"]["count"].clone();
-    route("evidence", "local");
-    let on_local = repo.json(&["query", "--kind", "evidence", "--all"]).0["data"]["count"].clone();
-    assert_ne!(on_hot, on_local, "the two rungs hold the same number of records; the test cannot tell them apart");
-
-    route("evidence_record", "hot");
-    for args in [["status"], ["context"]] {
-        let (doc, out) = repo.json(&args);
-        assert!(out.status.success() && doc["ok"] == true, "`canon {args:?}` fails with the old key: {doc}");
-        assert!(doc["error"]["code"].as_str().is_none_or(|c| !c.starts_with("CONFIG")), "{doc}");
-        let named = warnings(&doc).into_iter().any(|w| w.contains("canon migrate") && w.contains("evidence_record"));
-        assert!(named, "`canon {args:?}` has no warning naming `evidence_record` and `canon migrate`: {:?}", warnings(&doc));
-    }
-    let (routed, out) = repo.json(&["query", "--kind", "evidence", "--all"]);
-    assert!(out.status.success(), "{routed}");
-    assert_eq!(routed["data"]["count"], on_hot, "the old `evidence_record` key does not route the kind (ledger: {on_local}, hot: {on_hot})");
-}
-
 /// ledger.migrate.12 -- Then: canon itself never writes the 0.29 key: not `canon init`, not
 /// `canon migrate`, not `canon evidence add` on a migrated repo.
 #[test]
@@ -1126,10 +997,6 @@ fn ledger_migrate_12b_canon_never_writes_the_old_key() {
     for (path, bytes) in fresh.snapshot(false) {
         assert!(!text(&bytes).contains("evidence_record"), "`canon init` wrote `evidence_record` into {}", path.display());
     }
-    assert!(fresh
-        .read("canon.yaml")
-        .lines()
-        .any(|l| l.trim() == "evidence: local"));
 
     // `canon migrate` and then `canon evidence add` on the fixture.
     let repo = Repo::old();

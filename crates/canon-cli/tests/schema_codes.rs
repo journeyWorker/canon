@@ -40,7 +40,9 @@ const IGNORED: &[&str] = &["cli_error.rs", "schema_codes.rs", "context.rs", "inp
 /// the codes and is not an error site.
 const HELPER_SITES: &[(&str, &[&str])] = &[
     ("read_cause::config_error(", &["CONFIG_DENIED", "CONFIG_INVALID", "CONFIG_UNAVAILABLE"]),
-    ("read_cause::repo_error(", &["CONFIG_INVALID", "REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE"]),
+    ("read_cause::repo_error(", &["REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE"]),
+    ("read_cause::store_cli_error(", &["CONFIG_DENIED", "CONFIG_INVALID", "CONFIG_UNAVAILABLE", "REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE"]),
+    ("read_cause::storage_error(", &["CONFIG_DENIED", "CONFIG_INVALID", "CONFIG_UNAVAILABLE"]),
     ("read_cause::repo_io_error(", &["REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE"]),
     ("read_cause::brief_code(", &["BRIEF_DENIED", "BRIEF_INVALID", "BRIEF_NOT_FOUND", "BRIEF_UNAVAILABLE"]),
     ("read_cause::brief_read_error(", &["BRIEF_DENIED", "BRIEF_INVALID", "BRIEF_NOT_FOUND", "BRIEF_UNAVAILABLE"]),
@@ -74,8 +76,8 @@ const CALL_SITES: &[(&str, &[&str], &[&str])] = &[
     ("err.cli_error().expect(", &["PLAN_CORPUS_UNAVAILABLE", "CONFIG_DENIED", "CONFIG_INVALID"], &["ingest plans"]),
     // `query_failure`: a read of the ledger the system failed, before the query had anything to leave half done.
     ("read_cause::unavailable_before_work(", &["REPO_UNAVAILABLE"], &["query"]),
-    // `query_failure`: a tier the caller configured wrongly (`policy: …`) is refused as the configuration, the same way every read of the repository is.
-    ("return crate::read_cause::repo_error(message);", &["CONFIG_INVALID", "REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE"], &["query"]),
+    // `query_failure`: a store that cannot be read is refused as the repository, the same way every read of the repository is.
+    ("return crate::read_cause::repo_error(message);", &["REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE"], &["query"]),
     // `query_error`: a query whose store could not be opened (a removed placement key, an unreadable canon.yaml) answers the store refusal.
     ("QueryError::Open(open) => crate::read_cause::store_cli_error(open)", &["CONFIG_DENIED", "CONFIG_INVALID", "CONFIG_UNAVAILABLE", "REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE"], &["query"]),
     // `gate::checked_ctx`: every command that builds the gate context first checks canon.yaml's `storage:` setting.
@@ -98,7 +100,7 @@ const AWAITING_WIRING: &[&str] = &[];
 /// or a group (`brief` is `brief approve` and `brief check`).
 const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     // `store_error`: the refusal of a store that cannot be opened or attached, emitted by both commands.
-    ("artifacts.rs", &["artifacts verify", "artifacts move"]),
+    ("artifacts.rs", &["artifacts verify"]),
     // `emit(CMD, …)` takes the command from a constant the scan cannot read: every code of the file is the command's.
     ("artifacts_prune.rs", &["artifacts prune"]),
     // `CHANGED_CODE`, picked by `evidence add`'s brief refusal.
@@ -161,7 +163,6 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     ("adapter.rs", &["adapter validate", "adapter authorize"]),
     ("run/plugin.rs", &["plugin sync"]),
     ("run/skills.rs", &["skills install", "skills check", "skills doctor"]),
-    ("run/tier.rs", &[]),
     ("migrate.rs", &["migrate"]),
     ("migrate_briefs.rs", &["migrate"]),
     ("migrate_storage.rs", &["migrate"]),
@@ -178,15 +179,15 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     // Every code is next to its `human("canon selftest")`.
     // `open_index` builds the refusals of the index for both leaves; every other code is next to its emit.
     ("search/mod.rs", &["search", "trace"]),
-    ("safety.rs", &["purge", "artifacts move", "artifacts prune", "migrate", "ledger compact", "tier age"]),
+    ("safety.rs", &["purge", "artifacts prune", "migrate", "ledger compact"]),
     // `Refused::error`: the refusal of the repository write lock, made for every leaf that holds it (`write_lock::POLICY`), and for the dashboard's approval.
     (
         "write_lock.rs",
         &[
-            "artifacts move", "artifacts prune", "artifacts store", "brief approve", "change defer", "change drop", "change new", "change reopen", "context-pack add", "dashboard", "dispatch begin", "dispatch end", "divergence accept",
+            "artifacts prune", "artifacts store", "brief approve", "change defer", "change drop", "change new", "change reopen", "context-pack add", "dashboard", "dispatch begin", "dispatch end", "divergence accept",
             "divergence add", "divergence defer", "divergence resolve", "evidence add", "evidence audit", "feature new", "finding add", "finding close", "gate install-hooks", "gate promote", "ingest plans", "ingest records",
             "init", "inventory sync", "ledger compact", "migrate", "plugin sync", "policy approve", "prompt add", "purge", "review brief", "review change", "review scenario", "scenario new", "skills install", "strategy promote",
-            "strategy rollback", "subject adopt", "subject move", "subject new", "subject unadopt", "task done", "tier age",
+            "strategy rollback", "subject adopt", "subject move", "subject new", "subject unadopt", "task done",
         ],
     ),
     ("selftest.rs", &[]),
@@ -197,7 +198,7 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     ("status.rs", &["status"]),
     ("subject.rs", &["subject"]),
     // `unavailable`: the up-front refusal of a target that cannot be written, made by every command that checks it before its first write.
-    ("write_mode.rs", &["change new", "change defer", "change drop", "change reopen", "feature new", "scenario new", "demo", "divergence", "evidence add", "evidence audit", "finding", "task done", "gate install-hooks", "init", "migrate", "artifacts move", "artifacts prune", "brief approve", "policy approve", "export", "review scenario", "review change"]),
+    ("write_mode.rs", &["change new", "change defer", "change drop", "change reopen", "feature new", "scenario new", "demo", "divergence", "evidence add", "evidence audit", "finding", "task done", "gate install-hooks", "init", "migrate", "artifacts prune", "brief approve", "policy approve", "export", "review scenario", "review change"]),
 ];
 
 /// An `emit(&format!("canon <prefix> {verb}"), …)` shared by several commands:
@@ -218,7 +219,7 @@ const CALLER_LEAVES: &[(&str, &[&str])] = &[
     ("run/top.rs", &["report build", "report check", "report snapshot"]),
     ("search/mod.rs", &["search", "trace"]),
     // `write_mode::refuse_unwritable`: the up-front refusal of a target that cannot be written, made for the command that checks it.
-    ("write_mode.rs", &["change new", "change defer", "change drop", "change reopen", "feature new", "scenario new", "demo init", "demo review", "divergence add", "divergence accept", "evidence add", "evidence audit", "finding add", "finding close", "task done", "gate install-hooks", "init", "migrate", "artifacts move", "artifacts prune", "brief approve", "policy approve", "export", "review scenario", "review change"]),
+    ("write_mode.rs", &["change new", "change defer", "change drop", "change reopen", "feature new", "scenario new", "demo init", "demo review", "divergence add", "divergence accept", "evidence add", "evidence audit", "finding add", "finding close", "task done", "gate install-hooks", "init", "migrate", "artifacts prune", "brief approve", "policy approve", "export", "review scenario", "review change"]),
 ];
 
 /// The leaves that record a human's decision and refuse every agent role.

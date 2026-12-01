@@ -42,7 +42,7 @@ fn feature_path(repo: &Path) -> PathBuf {
 fn fixture() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path();
-    std::fs::write(repo.join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  finding: local\n  review: local\n").unwrap();
+    std::fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
     std::fs::create_dir_all(feature_path(repo).parent().unwrap()).unwrap();
     std::fs::write(feature_path(repo), feature("Given one")).unwrap();
     std::fs::create_dir_all(repo.join(".canon/changes/kept")).unwrap();
@@ -512,7 +512,7 @@ fn query_read_83_a_query_marks_a_reference_to_a_source_that_is_not_committed_and
 fn query_read_84_a_query_whose_references_all_resolve_marks_nothing_and_counts_zero() {
     let dir = fixture();
     let repo = dir.path();
-    std::fs::write(repo.join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  finding: local\n  review: local\n  evidence: local\n  subject: local\n  change: local\n  task: local\n").unwrap();
+    std::fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
     std::fs::write(repo.join(".canon/changes/kept/tasks.md"), "- [ ] 1 Keep the cart\n").unwrap();
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "tasks"]);
@@ -568,7 +568,7 @@ fn context_status_84_status_counts_references_to_missing_sources_per_kind_and_gi
 ) {
     let dir = fixture();
     let repo = dir.path();
-    std::fs::write(repo.join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  finding: local\n  review: local\n  evidence: local\n  subject: local\n").unwrap();
+    std::fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
     // finding.change_id and finding.review_id: a finding of a change nobody committed, citing a review whose file is then gone.
     let review_id = review_ids(&review(repo, &["cart.add.01"]))[0].1.clone();
     assert!(add_finding(
@@ -700,8 +700,7 @@ fn init_repo(yaml: &str) -> tempfile::TempDir {
     dir
 }
 
-const ROUTED_HOT: &str = "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  run: hot\n  change: hot\n  task: hot\n  trajectory: hot\n";
-const WITH_HOT: &str = "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\n";
+const WITH_HOT: &str = "storage:\n  mode: local\n  attachments: git\n";
 
 #[test]
 fn authoring_init_101_init_check_shows_where_the_hot_store_is() {
@@ -714,16 +713,17 @@ fn authoring_init_101_init_check_shows_where_the_hot_store_is() {
 }
 
 #[test]
-fn authoring_init_102_init_check_says_so_when_no_hot_store_is_configured_and_fails_a_hot_store_it_cannot_open(
-) {
-    let none = init_repo("tiers:\n  local: { backend: git, root: .canon/ledger }\n");
-    assert!(text(&canon(&["init", "--check"], none.path())).contains("[not configured] hot-store"));
-    let broken = init_repo(WITH_HOT);
-    std::fs::create_dir_all(broken.path().join(".canon")).unwrap();
-    std::fs::write(broken.path().join(".canon/hot.db"), "this is not a database").unwrap();
-    let out = canon(&["init", "--check"], broken.path());
-    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
-    assert!(text(&out).contains("[FAIL] hot-store"), "{}", text(&out));
+fn authoring_init_102_init_check_fails_a_hot_store_it_cannot_open() {
+    let not_a_database = init_repo(WITH_HOT);
+    std::fs::create_dir_all(not_a_database.path().join(".canon")).unwrap();
+    std::fs::write(not_a_database.path().join(".canon/hot.db"), "this is not a database").unwrap();
+    let a_directory = init_repo(WITH_HOT);
+    std::fs::create_dir_all(a_directory.path().join(".canon/hot.db")).unwrap();
+    for broken in [&not_a_database, &a_directory] {
+        let out = canon(&["init", "--check"], broken.path());
+        assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+        assert!(text(&out).contains("[FAIL] hot-store"), "{}", text(&out));
+    }
 }
 
 #[test]
@@ -738,8 +738,6 @@ fn ingest_plans_14_the_other_hot_writers_print_the_hot_store_location_too() {
     assert!(text(&begin).contains(".canon/hot.db"), "{}", text(&begin));
 }
 
-    let hot = "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  subject: hot\n  change: hot\n";
-    let local = init_repo("tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  subject: local\n");
 /// Every `canon finding add` command written by hand in the skill guides (the generated blocks are checked by `docs_generated`)
 /// that raises a blocker or should-fix names the introducing commit, or says it is unknown: `finding add` refuses it otherwise.
 #[test]
@@ -806,9 +804,8 @@ fn hand_written_finding_add_blocker_and_should_fix_examples_name_the_introducing
 /// ingest.plans.14: the hot store line names only a write that went there. `subject new` writes the subject to the ledger
 /// and prints no hot store line.
 #[test]
-fn ingest_plans_14_a_subject_write_routed_to_the_ledger_prints_no_hot_store_line() {
-    let routing = "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  subject: local\n  change: hot\n";
-    let dir = init_repo(routing);
+fn ingest_plans_14_a_subject_write_goes_to_the_ledger_and_prints_no_hot_store_line() {
+    let dir = init_repo(WITH_HOT);
     let repo = dir.path();
     git(repo, &["init", "-q", "-b", "main"]);
     let new = canon(&["subject", "new", "demo", "--domain", "d", "--title", "T", "--actor", "a"], repo);

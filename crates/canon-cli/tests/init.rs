@@ -50,20 +50,9 @@ fn init_scaffolds_a_working_config_in_a_fresh_repo() {
     assert!(stdout(&out).contains("canon skills install"), "init must name the skills install next step: {}", stdout(&out));
 
     let text = std::fs::read_to_string(dir.path().join("canon.yaml")).unwrap();
-    assert!(text.contains("tiers:"), "{text}");
-    assert!(text.contains("root: .canon/ledger"), "{text}");
-    assert!(text.contains("backend: sqlite"), "{text}");
-    assert!(text.contains("path: .canon/hot.db"), "{text}");
-    assert!(text.contains("#   backend: postgres"), "postgres must stay present as a commented same-class swap: {text}");
-    assert!(text.contains("dsn_env: CANON_PG_DSN"), "the commented postgres swap must keep its dsn_env line intact: {text}");
-    for kind in ["task", "handoff", "run"] {
-        assert!(text.contains(&format!("{kind}: hot")), "missing hot-routing line for `{kind}`: {text}");
-    }
-    for retired in ["session", "event"] {
-        assert!(!text.lines().any(|l| l.trim_start().starts_with(&format!("{retired}:"))), "the retired kind `{retired}` is not routed: {text}");
-    }
-    for kind in ["change", "scenario", "review", "divergence", "trajectory", "strategy_item", "evidence", "subject", "finding", "change_state"] {
-        assert!(text.contains(&format!("{kind}: local")), "missing local-routing line for `{kind}`: {text}");
+    assert!(text.contains("storage:\n  mode: local\n  attachments: git\n"), "{text}");
+    for old in ["tiers:", "routing:", "aging:", "artifact_store:"] {
+        assert!(!text.lines().any(|line| line.starts_with(old)), "the removed key `{old}` is not written: {text}");
     }
     assert!(text.contains("specs:"), "{text}");
     assert!(text.contains("root: .canon/specs"), "{text}");
@@ -91,7 +80,7 @@ fn init_scaffolds_a_working_config_in_a_fresh_repo() {
 #[test]
 fn init_rerun_keeps_canon_yaml_and_policy_and_refreshes_only_the_agents_md_block() {
     let dir = tempfile::tempdir().unwrap();
-    write(dir.path(), "canon.yaml", "# a hand-authored config\ntiers:\n  git:\n    root: .canon/ledger\n");
+    write(dir.path(), "canon.yaml", "# a hand-authored config\nstorage:\n  mode: local\n");
     write(dir.path(), ".canon/policy.yaml", "# hand-written\ntrust_required:\n  test-run: agent\n");
     write(dir.path(), "AGENTS.md", "# Rules\n\n<!-- canon:begin -->\nold block\n<!-- canon:end -->\n\nTrailing text.\n");
     let canon_yaml = std::fs::read(dir.path().join("canon.yaml")).unwrap();
@@ -116,7 +105,7 @@ fn init_rerun_keeps_canon_yaml_and_policy_and_refreshes_only_the_agents_md_block
 #[test]
 fn init_rerun_with_no_agents_md_leaves_an_existing_canon_yaml_alone_and_reports_unchanged() {
     let dir = tempfile::tempdir().unwrap();
-    write(dir.path(), "canon.yaml", "# a hand-authored config\ntiers:\n  git:\n    root: .canon/ledger\n");
+    write(dir.path(), "canon.yaml", "# a hand-authored config\nstorage:\n  mode: local\n");
     write(dir.path(), ".gitignore", CANON_GITIGNORE);
     let before = std::fs::read(dir.path().join("canon.yaml")).unwrap();
 
@@ -132,7 +121,7 @@ fn init_rerun_with_no_agents_md_leaves_an_existing_canon_yaml_alone_and_reports_
 
 /// Every canon `.gitignore` line, as a repo set up by `canon init` 0.17 has them.
 const CANON_GITIGNORE: &str =
-    ".canon/hot.db*\n.canon/audit/\n.canon/ledger/kind=scenario/\n.canon/archive/kind=scenario/\n.canon/scenario-index.lock\n.canon/artifact-store.lock\n.canon/repo-write.lock\n.canon/dashboard-snapshot/\n.canon/learn/\n.canon/r2/\n.canon/migrate-backup/\n.canon/index/\n";
+    ".canon/hot.db*\n.canon/audit/\n.canon/ledger/kind=scenario/\n.canon/archive/kind=scenario/\n.canon/scenario-index.lock\n.canon/artifact-store.lock\n.canon/repo-write.lock\n.canon/dashboard-snapshot/\n.canon/learn/\n.canon/migrate-backup/\n.canon/index/\n";
 
 /// authoring.init.97 (#35): `canon init` re-run on a repo an older canon
 /// set up adds the canon `.gitignore` lines it lacks, each once, and keeps
@@ -142,7 +131,7 @@ const CANON_GITIGNORE: &str =
 #[test]
 fn authoring_init_97_a_rerun_adds_the_missing_canon_gitignore_lines() {
     let dir = tempfile::tempdir().unwrap();
-    write(dir.path(), "canon.yaml", "# a 0.15 config\ntiers:\n  git:\n    root: .canon/ledger\n");
+    write(dir.path(), "canon.yaml", "# a 0.15 config\nstorage:\n  mode: local\n");
     write(dir.path(), ".gitignore", "target/\n.canon/hot.db*");
     let canon_yaml = std::fs::read(dir.path().join("canon.yaml")).unwrap();
 
@@ -156,7 +145,7 @@ fn authoring_init_97_a_rerun_adds_the_missing_canon_gitignore_lines() {
     assert_eq!(std::fs::read(dir.path().join("canon.yaml")).unwrap(), canon_yaml);
 
     let other = tempfile::tempdir().unwrap();
-    write(other.path(), "canon.yaml", "# a 0.15 config\ntiers:\n  git:\n    root: .canon/ledger\n");
+    write(other.path(), "canon.yaml", "# a 0.15 config\nstorage:\n  mode: local\n");
     let out = run_canon(&["init", "--repo", ".", "--no-agents-md"], other.path());
     assert!(out.status.success(), "{}", stderr(&out));
     assert!(!other.path().join("AGENTS.md").exists());
@@ -413,7 +402,7 @@ fn check_config_on_the_freshly_scaffolded_config_reports_all_sections_pass() {
     let out = run_canon(&["init", "--check", "--repo", "."], dir.path());
     assert!(out.status.success(), "check-config on the fresh skeleton must exit 0: {}", stderr(&out));
     let report = stdout(&out);
-    assert!(report.contains("[PASS]") && report.contains("tiers"), "{report}");
+    assert!(report.contains("[PASS] storage") && report.contains("[PASS] hot-store"), "{report}");
     assert!(report.contains("[PASS] specs"), "{report}");
     assert!(report.contains("[PASS] plans"), "{report}");
 }
@@ -434,13 +423,13 @@ fn check_config_surfaces_a_malformed_section_without_hiding_the_others() {
     write(
         dir.path(),
         "canon.yaml",
-        "tiers:\n  local:\n    backend: git\n    root: .canon/ledger\nrouting:\n  change: local\nspecs:\n  roots:\n    - id: root\n      root: specs\nplans:\n  sources:\n    - dialect: not-a-real-dialect\n      root: plans-src\n",
+        "storage:\n  mode: local\nspecs:\n  roots:\n    - id: root\n      root: specs\nplans:\n  sources:\n    - dialect: not-a-real-dialect\n      root: plans-src\n",
     );
 
     let out = run_canon(&["init", "--check", "--repo", "."], dir.path());
     assert!(!out.status.success(), "a malformed plans section must fail the whole check nonzero");
     let report = stdout(&out);
-    assert!(report.contains("[PASS]") && report.contains("tiers"), "{report}");
+    assert!(report.contains("[PASS] storage"), "{report}");
     assert!(report.contains("[PASS] specs"), "{report}");
     assert!(report.contains("[FAIL] plans"), "{report}");
     assert!(report.contains("not-a-real-dialect"), "must name the unregistered dialect id: {report}");
@@ -452,61 +441,13 @@ fn check_config_treats_an_absent_plans_key_as_not_configured_not_a_failure() {
     write(
         dir.path(),
         "canon.yaml",
-        "tiers:\n  local:\n    backend: git\n    root: .canon/ledger\nrouting:\n  change: local\nspecs:\n  roots:\n    - id: root\n      root: specs\n",
+        "storage:\n  mode: local\nspecs:\n  roots:\n    - id: root\n      root: specs\n",
     );
 
     let out = run_canon(&["init", "--check", "--repo", "."], dir.path());
     assert!(out.status.success(), "an absent `plans:` key must not fail the check: {}", stderr(&out));
     let report = stdout(&out);
     assert!(report.contains("[not configured] plans"), "{report}");
-}
-
-/// s29 design D9 / spec scenario "check-config catches a malformed
-/// schema": `TierPolicy::from_yaml` itself has no `canon-store`
-/// dependency to call `validate_schema_ident`, so a `tiers.<rung>.schema`
-/// `PgTier::connect` would reject at attach time must be caught by
-/// `check-config` itself — the command fails naming the schema and
-/// must NEVER print `[PASS] tiers/routing/aging` over it.
-#[test]
-fn check_config_fails_on_a_malformed_pg_schema_and_never_prints_pass_for_tiers() {
-    let dir = tempfile::tempdir().unwrap();
-    write(
-        dir.path(),
-        "canon.yaml",
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: postgres, dsn_env: CANON_PG_DSN, schema: Bad-Schema }\nrouting:\n  task: hot\n",
-    );
-
-    let out = run_canon(&["init", "--check", "--repo", "."], dir.path());
-    assert!(!out.status.success(), "a malformed pg schema must fail check-config nonzero");
-    let report = stdout(&out);
-    assert!(report.contains("[FAIL] tiers/routing/aging"), "{report}");
-    assert!(report.contains("Bad-Schema"), "must name the offending schema: {report}");
-    assert!(!report.contains("[PASS] tiers/routing/aging"), "must never print PASS over a malformed schema: {report}");
-}
-
-// ── s32 `sqlite-hot-backend` ──
-
-#[test]
-fn check_config_validates_a_sqlite_hot_config_end_to_end() {
-    let dir = tempfile::tempdir().unwrap();
-    write(dir.path(), "canon.yaml", "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  task: hot\n");
-
-    let out = run_canon(&["init", "--check", "--repo", "."], dir.path());
-    assert!(out.status.success(), "check-config on a valid sqlite hot config must exit 0: {}", stderr(&out));
-    let report = stdout(&out);
-    assert!(report.contains("[PASS] tiers/routing/aging"), "{report}");
-}
-
-#[test]
-fn check_config_fails_loud_on_a_sqlite_entry_missing_path() {
-    let dir = tempfile::tempdir().unwrap();
-    write(dir.path(), "canon.yaml", "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite }\nrouting:\n  task: hot\n");
-
-    let out = run_canon(&["init", "--check", "--repo", "."], dir.path());
-    assert!(!out.status.success(), "a sqlite entry missing `path` must fail check-config nonzero");
-    let report = stdout(&out);
-    assert!(report.contains("[FAIL] tiers/routing/aging"), "{report}");
-    assert!(report.contains("path"), "the parse error must name the missing `path` field: {report}");
 }
 
 /// ingest.removal.14 (F2): spec.md "Fresh init writes without docker" — the s32 headline
@@ -726,14 +667,14 @@ fn git(repo: &Path, args: &[&str]) -> String {
     stdout(&out)
 }
 
-const DERIVED_DIRS: [&str; 3] = [".canon/dashboard-snapshot/", ".canon/learn/", ".canon/r2/"];
+const DERIVED_DIRS: [&str; 2] = [".canon/dashboard-snapshot/", ".canon/learn/"];
 
 /// authoring.init.98 (#105, #107): after `canon init` and a commit,
 /// `canon report --snapshot` at the default directory (what `canon
 /// dashboard` regenerates) leaves the snapshot directory on disk and `git
 /// status` empty; without the managed line it is untracked. The report seeds
-/// its empty learn and r2 sources in a scratch directory (0.27), so it
-/// creates neither of those.
+/// its empty learn source in a scratch directory (0.27), so it
+/// creates no directory of its own.
 #[test]
 fn authoring_init_98_the_derived_directories_dashboard_and_report_write_stay_out_of_git() {
     let dir = tempfile::tempdir().unwrap();
@@ -750,12 +691,10 @@ fn authoring_init_98_the_derived_directories_dashboard_and_report_write_stay_out
     let out = run_canon(&["report", "snapshot", ".canon/dashboard-snapshot", "--repo", "."], repo);
     assert!(out.status.success(), "{}{}", stdout(&out), stderr(&out));
     assert!(repo.join(".canon/dashboard-snapshot/manifest.json").exists(), "the snapshot is written by the run, or this test proves nothing");
-    for derived in [".canon/learn", ".canon/r2"] {
-        assert!(!repo.join(derived).exists(), "a report only reads: {derived} is not created");
-    }
+    assert!(!repo.join(".canon/learn").exists(), "a report only reads: .canon/learn is not created");
     assert_eq!(git(repo, &["status", "--porcelain", "-uall"]), "", "nothing untracked after the snapshot run");
 
-    let without: String = gitignore.lines().filter(|line| !DERIVED_DIRS.contains(&line.trim()) && !line.starts_with("# the snapshot `canon dashboard`") && !line.starts_with("# canon's learn scratch") && !line.starts_with("# canon's local object-store")).map(|line| format!("{line}\n")).collect();
+    let without: String = gitignore.lines().filter(|line| !DERIVED_DIRS.contains(&line.trim()) && !line.starts_with("# the snapshot `canon dashboard`") && !line.starts_with("# canon's learn scratch")).map(|line| format!("{line}\n")).collect();
     std::fs::write(repo.join(".gitignore"), without).unwrap();
     let status = git(repo, &["status", "--porcelain", "-uall"]);
     assert!(status.contains(".canon/dashboard-snapshot/"), "the snapshot directory is untracked without its line: {status}");
@@ -775,11 +714,11 @@ fn authoring_init_99_check_config_warns_about_a_missing_gitignore_line_and_names
     assert!(clean.status.success() && !stdout(&clean).contains("[WARN]"), "{}", stdout(&clean));
 
     let gitignore = std::fs::read_to_string(repo.join(".gitignore")).unwrap();
-    std::fs::write(repo.join(".gitignore"), gitignore.replace(".canon/r2/\n", "")).unwrap();
+    std::fs::write(repo.join(".gitignore"), gitignore.replace(".canon/index/\n", "")).unwrap();
     let out = run_canon(&["init", "--check", "--repo", "."], repo);
     assert_eq!(out.status.code(), Some(0), "a missing ignore line is advice, not a config failure: {}{}", stdout(&out), stderr(&out));
     let warn = stdout(&out).lines().find(|line| line.starts_with("[WARN] gitignore")).unwrap_or_else(|| panic!("{}", stdout(&out))).to_string();
-    assert!(warn.contains(".canon/r2/") && warn.contains("`canon migrate`"), "{warn}");
+    assert!(warn.contains(".canon/index/") && warn.contains("`canon migrate`"), "{warn}");
     assert!(!warn.contains(".canon/learn/"), "only the missing line is named: {warn}");
 
     let json = run_canon(&["init", "--check", "--repo", ".", "--json"], repo);
@@ -793,7 +732,7 @@ fn authoring_init_99_check_config_warns_about_a_missing_gitignore_line_and_names
     assert!(!stdout(&run_canon(&["init", "--check", "--repo", "."], repo)).contains("[WARN]"));
 
     let plain = tempfile::tempdir().unwrap();
-    write(plain.path(), "canon.yaml", "tiers:\n  git:\n    root: .canon/ledger\n");
+    write(plain.path(), "canon.yaml", "storage:\n  mode: local\n");
     let out = run_canon(&["init", "--check", "--repo", "."], plain.path());
     assert!(!stdout(&out).contains("[WARN]"), "no git checkout and no .gitignore: {}", stdout(&out));
 }
@@ -829,30 +768,6 @@ fn authoring_init_100_a_scenario_edit_and_a_reader_run_leave_only_the_feature_mo
     assert!(second.status.success(), "{}{}", stdout(&second), stderr(&second));
     assert!(repo.join(".canon/archive/kind=scenario").exists(), "the rewrite archived the superseded version, or this test proves nothing");
     assert_eq!(git(repo, &["status", "--porcelain", "-uall"]), format!(" M {path}\n"));
-}
-
-// ── change.drop.24 / change.drop.23: the skeleton routes `change_state`; its records are not ignored ──
-
-/// change.drop.24 (F8): `canon init` writes one `routing:` line per record kind, all thirteen, `change_state: local` among them, and the config it
-/// wrote is the one `init --check` and `change defer` (which needs the line) accept.
-#[test]
-fn change_drop_24_init_routes_every_record_kind_and_change_state_to_local() {
-    let dir = tempfile::tempdir().unwrap();
-    let out = run_canon(&["init", "--repo", ".", "--no-harness"], dir.path());
-    assert!(out.status.success(), "{}", stderr(&out));
-    let text = std::fs::read_to_string(dir.path().join("canon.yaml")).unwrap();
-    let doc: serde_yaml::Value = serde_yaml::from_str(&text).unwrap();
-    let routing = doc.get("routing").and_then(serde_yaml::Value::as_mapping).expect("a routing section");
-    assert_eq!(routing.len(), canon_model::RecordKind::ALL.len(), "one line per kind: {text}");
-    for kind in canon_model::RecordKind::ALL {
-        assert!(routing.contains_key(kind.as_str()), "no routing line for `{}`: {text}", kind.as_str());
-    }
-    assert_eq!(routing.get("change_state").and_then(serde_yaml::Value::as_str), Some("local"), "{text}");
-    assert!(text.contains("\n  change_state: local\n"), "{text}");
-
-    // A repo `init` made has nothing for `canon migrate` to add.
-    let check = run_canon(&["init", "--check", "--repo", "."], dir.path());
-    assert!(check.status.success(), "{}{}", stdout(&check), stderr(&check));
 }
 
 /// `git check-ignore -q <path>` in `repo`: `true` when git ignores the path (exit 0), `false` when it does not (exit 1).

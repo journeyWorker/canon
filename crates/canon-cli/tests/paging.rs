@@ -9,9 +9,6 @@ use chrono::{Duration, Utc};
 use serde_json::Value;
 use support::{stderr, stdout, Fixture};
 
-const ROUTING: &str = "  trajectory: local\n  handoff: local\n";
-const AGING: &str = "  trajectory: { after: 30d, to: cold }\n";
-
 fn json(output: &std::process::Output) -> Value {
     serde_json::from_str(&stdout(output)).unwrap_or_else(|e| panic!("stdout is not JSON ({e}): {}\nstderr: {}", stdout(output), stderr(output)))
 }
@@ -22,7 +19,7 @@ fn error_code(output: &std::process::Output) -> String {
 
 /// Five trajectories, oldest first, rewards 0.1 .. 0.5.
 fn five_trajectories() -> Fixture {
-    let fixture = Fixture::new(ROUTING, AGING);
+    let fixture = Fixture::new();
     for i in 1..=5 {
         fixture.plant_trajectory_in_git(Utc::now() - Duration::days(10 - i), i as f64 / 10.0);
     }
@@ -92,8 +89,8 @@ fn the_default_page_is_bounded_and_human_mode_names_the_next_cursor() {
 #[test]
 fn a_cursor_from_another_listing_or_garbage_is_refused() {
     let fixture = five_trajectories();
-    fixture.plant_handoff_in_git("20260713-0900-first-topic-a1a1", "a", Utc::now());
-    fixture.plant_handoff_in_git("20260713-0901-second-topic-b2b2", "b", Utc::now() + Duration::seconds(1));
+    fixture.plant_handoff("20260713-0900-first-topic-a1a1", "a", Utc::now());
+    fixture.plant_handoff("20260713-0901-second-topic-b2b2", "b", Utc::now() + Duration::seconds(1));
     let page = json(&fixture.run_canon(&["query", "--kind", "trajectory", "--json", "--limit", "2"]));
     let cursor = page["meta"]["page"]["nextCursor"].as_str().unwrap().to_string();
 
@@ -151,7 +148,7 @@ fn a_field_path_is_the_records_own_key_and_an_unknown_one_gets_suggestions() {
 }
 
 fn purge_fixture() -> Fixture {
-    let fixture = Fixture::new(ROUTING, AGING);
+    let fixture = Fixture::new();
     std::fs::create_dir_all(fixture.root.path().join(".canon/learn")).unwrap();
     fixture.plant_trajectory_in_git(Utc::now() - Duration::days(5), 0.1);
     fixture.plant_trajectory_in_git(Utc::now() - Duration::days(4), 0.2);

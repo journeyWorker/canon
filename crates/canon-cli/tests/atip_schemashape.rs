@@ -155,7 +155,7 @@ fn atip_schemashape_01_the_trace_operand_is_named_for_what_it_takes() {
 fn trace_repo() -> TempDir {
     let dir = TempDir::new().expect("a repository");
     let repo = dir.path();
-    let yaml = "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  subject: local\n  scenario: local\n  review: local\n  divergence: local\n  evidence: local\n  finding: local\nspecs:\n  roots:\n    - id: root\n      root: .canon/specs\nwrite:\n  promote: auto\n";
+    let yaml = "storage:\n  mode: local\nspecs:\n  roots:\n    - id: root\n      root: .canon/specs\nwrite:\n  promote: auto\n";
     std::fs::write(repo.join("canon.yaml"), yaml).expect("canon.yaml");
     std::fs::write(repo.join(".gitignore"), ".canon/index/\n.canon/hot.db*\n").expect("gitignore");
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["commit", "-q", "-m", "base"]] {
