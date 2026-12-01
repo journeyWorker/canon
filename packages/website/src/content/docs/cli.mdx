@@ -345,16 +345,6 @@ Flip a plan task's checkbox once committed evidence supports it.
 | `canon task done` | `<task-id>` | none | write: Flip one task checkbox, gated on real evidence (fails closed) | `canon task done add-login#1 --json` |
 {/* canon:generated cli-task end */}
 
-### `canon tier`
-
-{/* canon:generated cli-tier begin */}
-Age records between storage tiers.
-
-| Command | Operands | Required options | Effect | Example |
-|---|---|---|---|---|
-| `canon tier age` | none | none | destructive (preview, then `--commit --plan-digest`): Apply canon.yaml aging rules, moving old records to their destination tier | `canon tier age --json` |
-{/* canon:generated cli-tier end */}
-
 ## Driving canon from an agent
 
 Every command shares one machine contract, so an agent never has to scrape

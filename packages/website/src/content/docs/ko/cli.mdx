@@ -348,16 +348,6 @@ Flip a plan task's checkbox once committed evidence supports it.
 | `canon task done` | `<task-id>` | none | 쓰기: Flip one task checkbox, gated on real evidence (fails closed) | `canon task done add-login#1 --json` |
 {/* canon:generated cli-task end */}
 
-### `canon tier`
-
-{/* canon:generated cli-tier begin */}
-Age records between storage tiers.
-
-| 명령 | 피연산자 | 필수 옵션 | 효과 | 예시 |
-|---|---|---|---|---|
-| `canon tier age` | none | none | 파괴적 (미리보기 후 `--commit --plan-digest`): Apply canon.yaml aging rules, moving old records to their destination tier | `canon tier age --json` |
-{/* canon:generated cli-tier end */}
-
 ## 에이전트로 canon 구동하기
 
 모든 명령은 하나의 머신 계약을 공유하므로, 에이전트가 `--help`나 사람용
