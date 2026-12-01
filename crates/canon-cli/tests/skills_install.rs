@@ -1329,14 +1329,14 @@ fn skills_install_64_doctor_reports_a_missing_gitignore_line_with_the_fix() {
     fs::write(target.join("canon.yaml"), CONFIG_WITHOUT_SKILLS).unwrap();
     let install = canon(&["skills", "install", "--harness", "claude"], &source, &target);
     assert_eq!(install.status.code(), Some(0), "{}", String::from_utf8_lossy(&install.stdout));
-    let managed = ".canon/hot.db*\n.canon/audit/\n.canon/ledger/kind=scenario/\n.canon/archive/kind=scenario/\n.canon/scenario-index.lock\n.canon/artifact-store.lock\n.canon/repo-write.lock\n.canon/dashboard-snapshot/\n.canon/learn/\n.canon/r2/\n.canon/migrate-backup/\n.canon/index/\n";
+    let managed = ".canon/hot.db*\n.canon/audit/\n.canon/ledger/kind=scenario/\n.canon/archive/kind=scenario/\n.canon/scenario-index.lock\n.canon/artifact-store.lock\n.canon/repo-write.lock\n.canon/dashboard-snapshot/\n.canon/learn/\n.canon/migrate-backup/\n.canon/index/\n";
 
-    fs::write(target.join(".gitignore"), managed.replace(".canon/learn/\n", "").replace(".canon/r2/\n", "")).unwrap();
+    fs::write(target.join(".gitignore"), managed.replace(".canon/dashboard-snapshot/\n", "").replace(".canon/learn/\n", "")).unwrap();
     let doctor = canon(&["skills", "doctor"], &source, &target);
     let out = String::from_utf8_lossy(&doctor.stdout);
     assert_eq!(doctor.status.code(), Some(0), "{out}");
     let line = out.lines().find(|line| line.starts_with("gitignore: ")).unwrap_or_else(|| panic!("{out}"));
-    assert!(line.contains(".canon/learn/, .canon/r2/") && line.contains("fix: `canon migrate`"), "{line}");
+    assert!(line.contains(".canon/dashboard-snapshot/, .canon/learn/") && line.contains("fix: `canon migrate`"), "{line}");
     assert!(!out.contains("status: healthy"), "{out}");
 
     fs::write(target.join(".gitignore"), managed).unwrap();

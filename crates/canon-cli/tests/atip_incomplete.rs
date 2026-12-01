@@ -187,7 +187,7 @@ const INCOMPLETE: &[(&str, bool, &[&str])] = &[
             "ARTIFACTS_STORE_UNAVAILABLE",
         ],
     ),
-    ("ARTIFACTS_PRUNE_INCOMPLETE", false, &["ARTIFACTS_STORE_FAILED", "WRITE_FAILED"]),
+    ("ARTIFACTS_PRUNE_INCOMPLETE", false, &["WRITE_FAILED"]),
     ("ARTIFACTS_STORE_INCOMPLETE", true, &["ARTIFACTS_STORE_FAILED", "ARTIFACTS_STORE_UNAVAILABLE"]),
     ("CHANGE_ADOPTION_INCOMPLETE", false, &["WRITE_FAILED"]),
     ("DIVERGENCE_INCOMPLETE", false, &["PROMOTION_INVALID"]),
@@ -1014,9 +1014,9 @@ fn atip_midway_13_an_io_failure_code_that_moves_or_is_absorbed_fails_the_check()
     assert!(io_problems(&as_reason).is_empty());
 }
 
-/// atip.midway.12: the adoption writes the subject record, then the change record. When the second store write fails (the change store
-/// is read-only, which no up-front check can see in an object store), the failure keeps `CHANGE_ADOPTION_INCOMPLETE` (exit 1, reason `WRITE_FAILED`, one code
-/// per subject): the first record stays and the repair `canon subject adopt` completes it.
+/// atip.midway.12: the adoption writes the subject record, then the change record. When the second store write fails (the change store's
+/// directory refuses its owner but not the group or others, so the up-front check that reads the mode bits passes), the failure keeps
+/// `CHANGE_ADOPTION_INCOMPLETE` (exit 1, reason `WRITE_FAILED`, one code per subject): the first record stays and the repair `canon subject adopt` completes it.
 #[cfg(unix)]
 #[test]
 fn atip_midway_12_a_half_written_adoption_keeps_change_adoption_incomplete_and_its_repair_completes_the_link(
@@ -1084,8 +1084,8 @@ fn atip_midway_12_a_half_written_adoption_keeps_change_adoption_incomplete_and_i
     .status
     .success());
     let stored_changes = r2.join("canon/kind=change");
-    std::fs::set_permissions(&stored_changes, std::fs::Permissions::from_mode(0o555))
-        .expect("make the change store read-only");
+    std::fs::set_permissions(&stored_changes, std::fs::Permissions::from_mode(0o557))
+        .expect("make the change store refuse its owner");
     if std::fs::write(stored_changes.join("probe"), "").is_ok() {
         // Root ignores directory permissions; there is no failure to force.
         std::fs::remove_file(stored_changes.join("probe")).expect("remove the probe");
@@ -2097,7 +2097,7 @@ fn write(dir: &Path, rel: &str, body: &str) {
     std::fs::write(path, body).unwrap();
 }
 
-const TWO_ROOTS: &str = "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  scenario: local\nspecs:\n  roots:\n    - id: first\n      root: first\n    - id: second\n      root: second\n";
+const TWO_ROOTS: &str = "specs:\n  roots:\n    - id: first\n      root: first\n    - id: second\n      root: second\n";
 
 /// A repository with two spec roots, the first clean and the second holding `second` as its corpus.
 fn two_roots(second: &str) -> tempfile::TempDir {
@@ -2163,7 +2163,7 @@ fn atip_incomplete_09_a_spec_root_left_unindexed_after_an_earlier_one_was_indexe
 fn atip_incomplete_09_a_sync_that_indexed_nothing_answers_the_corpus_refusal_and_a_preview_never_answers_incomplete() {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path();
-    write(repo, "canon.yaml", "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  scenario: local\nspecs:\n  roots:\n    - id: first\n      root: first\n");
+    write(repo, "canon.yaml", "specs:\n  roots:\n    - id: first\n      root: first\n");
     write(repo, "first/kind=feature/area=one/a.feature", "Feature: one a\n\n  @one.a.01\n  Scenario: no provenance\n    Given a step\n");
     let out = canon_env(repo, &["inventory", "sync", "--json"], None, &[]);
     let body = document(&out);

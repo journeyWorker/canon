@@ -399,7 +399,7 @@ fn an_identical_repeat_of_a_write_leaf_is_unchanged_and_writes_nothing() {
     }
     // Unlinking comes last: it takes the adoption the cases above rely on away.
     repeats_unchanged(d, &["subject", "unadopt", "demo", "--change", "add-login"]);
-    for args in [&["ledger", "compact"][..], &["migrate"], &["tier", "age"], &["purge", "--kind", "session", "--before", "2020-01-01T00:00:00Z"], &["artifacts", "move", "--tier", "local"]] {
+    for args in [&["ledger", "compact"][..], &["migrate"], &["purge", "--kind", "session", "--before", "2020-01-01T00:00:00Z"]] {
         commit_repeats_unchanged(d, args);
     }
 }
@@ -409,7 +409,7 @@ fn an_identical_repeat_of_a_write_leaf_is_unchanged_and_writes_nothing() {
 #[test]
 fn context_exits_zero_even_when_canon_yaml_is_unreadable_and_says_so() {
     let dir = TempDir::new().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), "tiers: [broken\n").unwrap();
+    std::fs::write(dir.path().join("canon.yaml"), "storage: [broken\n").unwrap();
     let out = run(dir.path(), &["context", "--json"]);
     assert_eq!(out.status.code(), Some(0));
     assert!(body(&out)["data"]["policy"].is_object(), "the surface is still described");

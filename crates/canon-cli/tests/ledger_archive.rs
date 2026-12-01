@@ -323,12 +323,3 @@ fn a_finding_closed_after_a_re_verification_keeps_its_close_time_in_the_ledger()
     assert_eq!(fixed[0].closed, closed_at, "the close time is the latest record's `at`: no archive read needed");
     assert!(canon_gate::review_gate::open_blockers(&context).is_empty());
 }
-
-#[test]
-fn a_custom_ledger_root_has_no_archive_and_compact_says_so() {
-    let dir = TempDir::new().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), CANON_YAML.replace(".canon/ledger", "records")).unwrap();
-    let refused = canon(dir.path(), &["ledger", "compact"]);
-    assert_eq!(refused.status.code(), Some(2), "{}", out(&refused));
-    assert!(out(&refused).contains("LEDGER_ARCHIVE_INVALID"), "{}", out(&refused));
-}

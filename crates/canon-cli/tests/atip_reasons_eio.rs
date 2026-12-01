@@ -278,9 +278,9 @@ fn atip_reasons_12_the_dispatch_manifest_the_plan_corpus_and_the_run_lock_are_un
         unavailable(&run(d, Some("*/canon.yaml"), &[], command), "PLAN_CORPUS_UNAVAILABLE", &leaf);
     }
 
-    // A run another process is closing: the lock sidecar exists; nothing is read, and the answer is retryable all the same.
+    // A run another process is closing: it holds the OS lock of the close lock file; nothing is read, and the answer is retryable all the same.
     let manifest = d.join(".canon/dispatch").join(format!("{run_id}.json"));
-    fs::write(manifest.with_extension("json.lock"), "").unwrap();
+    let _holder = canon_store::file_lock::FileLock::acquire(&manifest.with_extension("json.lock"), std::time::Duration::ZERO).expect("hold the close lock");
     let out = run(d, None, &[], &["dispatch", "end", &run_id, "--run-outcome", "succeeded"]);
     let document = body(&out);
     assert_eq!((out.status.code(), document["error"]["code"].as_str(), document["error"]["retryable"].as_bool()), (Some(2), Some("DISPATCH_RUN_UNAVAILABLE"), Some(true)), "{document}");

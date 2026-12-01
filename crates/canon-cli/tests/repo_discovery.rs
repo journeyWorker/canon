@@ -130,7 +130,6 @@ fn every_command_that_needs_canon_state_refuses_without_a_canon_yaml() {
         &["inventory", "sync"],
         &["report", "build"],
         &["ingest", "records"],
-        &["tier", "age"],
         &["ledger", "compact"],
         &["format"],
         &["gate", "check"],

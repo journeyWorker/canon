@@ -26,7 +26,6 @@ use canon_plugin::manifest::snapshot::OverlayDecl;
 use canon_plugin::manifest::schema::FieldDecl;
 use canon_plugin::manifest::types::Type;
 use canon_store::git_tier::GitTier;
-use canon_store::tier::Tier;
 use chrono::Utc;
 use uuid::Uuid;
 use serde_json::{Value, json};

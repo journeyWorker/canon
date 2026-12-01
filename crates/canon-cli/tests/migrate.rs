@@ -358,7 +358,10 @@ fn authoring_migrate_05_an_external_approval_moves_into_a_pointer_brief() {
     let proposal = "## Why\n\nShip checkout.\n\nApproved: ana 2026-10-10 — \"go\"\n";
     write(repo, "openspec/changes/checkout/proposal.md", proposal);
     write(repo, "openspec/changes/checkout/tasks.md", "- [ ] 1 Pay\n");
+    // The import runs on the 0.16 repo's config without the removed keys: a command that opens the record store refuses them.
+    write(repo, "canon.yaml", SETUP_YAML);
     ok(repo, &["ingest", "plans"]);
+    write(repo, "canon.yaml", OLD_YAML);
     commit_all(repo, "an external change");
 
     ok_commit(repo);

@@ -22,14 +22,12 @@ fn usage_hint(args: &[&str]) -> String {
 fn renamed_leaves_and_options_exit_2_and_name_the_new_spelling() {
     assert!(usage_hint(&["evidence", "vault"]).contains("artifacts store"));
     assert!(usage_hint(&["ingest", "artifacts"]).contains("ingest records"));
-    assert!(usage_hint(&["artifacts", "migrate", "--to", "cold"]).contains("artifacts move --tier"));
-    assert!(usage_hint(&["artifacts", "move", "--to", "cold"]).contains("--tier"));
     assert!(usage_hint(&["ingest", "plans", "--dialect", "openspec", "--source", "plans"]).contains("--plan-source"));
 }
 
 #[test]
 fn commit_and_plan_digest_come_together_and_purge_takes_only_its_four_kinds() {
-    for args in [&["ledger", "compact", "--commit"][..], &["tier", "age", "--plan-digest", "abc"], &["migrate", "--commit"]] {
+    for args in [&["ledger", "compact", "--commit"][..], &["migrate", "--commit"]] {
         assert_eq!(canon(args).status.code(), Some(2), "{args:?}");
     }
     assert_eq!(canon(&["purge", "--kind", "evidence", "--before", "2026-01-01"]).status.code(), Some(2), "evidence is not a purge kind");

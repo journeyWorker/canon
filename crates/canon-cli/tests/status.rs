@@ -479,27 +479,7 @@ fn status_next_names_the_command_for_each_gap() {
     }
 }
 
-/// Finding 1: a corpus kind routed away from the rung status reads would
-/// read as empty. Status fails closed: only the routing repair is listed,
-/// never a step derived from the empty corpus.
-#[test]
-fn status_fails_closed_when_scenarios_route_away() {
-    let dir = repo();
-    std::fs::write(
-        dir.path().join("canon.yaml"),
         "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  subject: local\n  scenario: hot\n  evidence: local\n",
-    )
-    .unwrap();
-    write_policy(dir.path(), FULL_POLICY);
-    seed_subject(dir.path(), "demo-subject", SubjectStatus::Verifying, &[]);
-
-    let report = status_json(dir.path());
-    assert_eq!(commands(&report), ["canon init --check"], "{report}");
-    assert!(report["next"][0]["why"].as_str().unwrap().contains("`routing.scenario: local`"), "{report}");
-    assert!(!report["warnings"].as_array().unwrap().is_empty(), "{report}");
-    assert_eq!(report["nextOmitted"], 0);
-}
-
 /// Finding 2: an unusable `spec_coverage` makes the gate refuse, so status
 /// lists the policy repair first and suggests no status move, even for a
 /// subject whose scenarios are all evidenced.

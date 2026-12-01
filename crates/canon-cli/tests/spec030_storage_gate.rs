@@ -1,8 +1,8 @@
 //! 0.30 spec backfill, F2 (storage maintenance) and F3 (gate and policy): one
 //! test per scenario, named by the scenario id. Each runs the built `canon`
 //! binary against a tempdir repo and pins today's behaviour of `artifacts
-//! move`, `artifacts verify`, `evidence approval-payload`, `ledger compact`,
-//! `export`, `purge`, `gate install-hooks`, `selftest` and `policy show`.
+//! verify`, `evidence approval-payload`, `ledger compact`, `export`, `purge`,
+//! `gate install-hooks`, `selftest` and `policy show`.
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
@@ -12,7 +12,7 @@ use std::process::{Command, Output};
 
 use canon_model::{Actor, Envelope, EvidenceRecord, EvidenceVerdict, ProjectId, RecordKind, RoleId, RunId, RunStatus, ScenarioId, SessionId, Subject, SubjectId, SubjectStatus};
 use canon_store::git_tier::GitTier;
-use canon_store::tier::Tier;
+use canon_store::tier::{Tier, TierQuery};
 use chrono::{DateTime, Duration, Utc};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -69,11 +69,8 @@ fn commit_all(repo: &Path) {
 
 struct Repo {
     dir: TempDir,
-    /// The object store's root: what a bucket holds (the offline substitute).
-    store: TempDir,
 }
 
-const COLD_STANZA: &str = "  cold:\n    backend: s3\n    bucket_env: CANON_R2_BUCKET\n    prefix: \"canon/\"\n";
 const V1: &[u8] = br#"{"at":"2026-10-10T14:00:00Z","checks":16}"#;
 
 impl Repo {
@@ -86,7 +83,6 @@ impl Repo {
             .args(args)
             .env("CANON_ACTOR", "canon")
             .env_remove("CANON_ROLE")
-            .env("CANON_R2_LOCAL_ROOT", self.store.path())
             .current_dir(self.path())
             .output()
             .expect("spawn canon")
@@ -98,16 +94,8 @@ impl Repo {
         out
     }
 
-    fn canon_yaml(&self) -> String {
-        std::fs::read_to_string(self.path().join("canon.yaml")).unwrap()
-    }
-
     fn local_blob(&self, bytes: &[u8]) -> PathBuf {
         self.path().join(".canon/artifacts/sha256").join(sha(bytes))
-    }
-
-    fn object(&self, bytes: &[u8]) -> PathBuf {
-        self.store.path().join("artifacts/sha256").join(format!("{}.zst", sha(bytes)))
     }
 
     /// Attest `game.run.01` with `reports/smoke.json` bound as its artifact.
@@ -119,16 +107,12 @@ impl Repo {
     }
 }
 
-/// `git init` + `canon init --no-policy` + one scenario, with an s3 tier `cold` declared, committed.
+/// `git init` + `canon init --no-policy` + one scenario, committed.
 fn new_repo() -> Repo {
-    let repo = Repo { dir: tempfile::tempdir().unwrap(), store: tempfile::tempdir().unwrap() };
+    let repo = Repo { dir: tempfile::tempdir().unwrap() };
     git(repo.path(), &["init", "-q"]);
     repo.ok(&["init", "--repo", ".", "--no-policy"]);
     commit_all(repo.path());
-    let yaml = repo.canon_yaml();
-    let marker = "  # cold:\n  #   backend: s3\n  #   bucket_env: CANON_R2_BUCKET\n  #   prefix: \"canon/\"\n";
-    assert!(yaml.contains(marker), "the skeleton's commented cold tier moved:\n{yaml}");
-    std::fs::write(repo.path().join("canon.yaml"), yaml.replace(marker, COLD_STANZA)).unwrap();
     repo.ok(&["scenario", "new", "game.run.01", "--title", "A run ends at zero health", "--case", "failure"]);
     repo.ok(&["inventory", "sync"]);
     repo
@@ -168,84 +152,6 @@ fn evidence_add_117_artifacts_verify_names_a_bound_file_the_store_lost_and_exits
     assert_eq!(problems.len(), 1, "{body}");
     assert_eq!((problems[0]["path"].as_str(), problems[0]["blob"].as_str(), problems[0]["sha256"].as_str()), (Some("reports/smoke.json"), Some("missing"), Some(sha(V1).as_str())), "{body}");
     assert_eq!(snapshot(repo.path()), before, "a failed verify changes nothing");
-}
-
-// ── evidence.add.118 / 119 / 120: artifacts move ──
-
-#[test]
-fn evidence_add_118_artifacts_move_previews_its_plan_then_moves_the_blobs_when_the_plan_digest_is_given() {
-    let repo = new_repo();
-    repo.attest_report();
-    let before = snapshot(repo.path());
-
-    let preview = repo.canon(&["artifacts", "move", "--tier", "cold", "--json"]);
-    assert_eq!(preview.status.code(), Some(0), "{}", text(&preview));
-    let body = stdout_json(&preview);
-    assert_eq!(body["data"]["committed"], false, "{body}");
-    let digest = body["data"]["planDigest"].as_str().expect("a preview carries a planDigest").to_string();
-    assert_eq!(snapshot(repo.path()), before, "the preview writes nothing");
-    assert!(!repo.object(V1).exists(), "the preview uploads nothing");
-
-    let commit = repo.canon(&["artifacts", "move", "--tier", "cold", "--commit", "--plan-digest", &digest, "--json"]);
-    assert_eq!(commit.status.code(), Some(0), "{}", text(&commit));
-    let body = stdout_json(&commit);
-    assert_eq!((body["data"]["committed"].as_bool(), body["data"]["uploaded"].as_u64(), body["data"]["removedLocal"].as_u64()), (Some(true), Some(1), Some(1)), "{body}");
-    assert_eq!(zstd::decode_all(std::fs::read(repo.object(V1)).unwrap().as_slice()).unwrap(), V1, "the store holds the blob, compressed, under its digest");
-    assert!(!repo.local_blob(V1).exists(), "the local copy is removed");
-    assert!(repo.canon_yaml().contains("artifact_store:") && repo.canon_yaml().contains("backend: cold"), "canon.yaml names the tier:\n{}", repo.canon_yaml());
-
-    let verify = repo.canon(&["artifacts", "verify", "--full"]);
-    assert_eq!(verify.status.code(), Some(0), "the moved blobs still verify: {}", text(&verify));
-}
-
-#[test]
-fn evidence_add_119_artifacts_move_refuses_a_tier_that_is_no_object_store_or_a_missing_tier_and_changes_nothing() {
-    let repo = new_repo();
-    repo.attest_report();
-    let before = snapshot(repo.path());
-
-    let hot = repo.canon(&["artifacts", "move", "--tier", "hot", "--json"]);
-    assert_eq!(hot.status.code(), Some(2), "{}", text(&hot));
-    let body = stdout_json(&hot);
-    assert_eq!(body["error"]["code"], "ARTIFACTS_TIER_INVALID", "{body}");
-    assert_eq!(snapshot(repo.path()), before, "a refused tier changes nothing");
-
-    let none = repo.canon(&["artifacts", "move"]);
-    assert_eq!(none.status.code(), Some(2), "{}", text(&none));
-    assert!(text(&none).contains("--tier"), "{}", text(&none));
-    assert_eq!(snapshot(repo.path()), before, "a missing --tier changes nothing");
-
-    let no_digest = repo.canon(&["artifacts", "move", "--tier", "cold", "--commit"]);
-    assert_eq!(no_digest.status.code(), Some(2), "{}", text(&no_digest));
-    assert!(text(&no_digest).contains("--plan-digest"), "{}", text(&no_digest));
-    assert_eq!(snapshot(repo.path()), before, "--commit without a digest changes nothing");
-    assert!(repo.local_blob(V1).exists() && !repo.object(V1).exists());
-}
-
-#[test]
-fn evidence_add_120_artifacts_move_refuses_a_plan_that_changed_since_its_preview_and_moves_nothing() {
-    let repo = new_repo();
-    repo.attest_report();
-    let preview = repo.canon(&["artifacts", "move", "--tier", "cold", "--json"]);
-    let digest = stdout_json(&preview)["data"]["planDigest"].as_str().unwrap().to_string();
-
-    // Another blob lands after the preview, so the plan recomputed now is another plan.
-    std::fs::write(repo.path().join("reports/second.json"), br#"{"checks":15}"#).unwrap();
-    repo.ok(&["evidence", "add", "--scenario", "game.run.01", "--project", "root", "--class", "test-run", "--ref", "npm run smoke", "--role", "reviewer", "--artifact", "reports/second.json"]);
-    let before = snapshot(repo.path());
-
-    let stale = repo.canon(&["artifacts", "move", "--tier", "cold", "--commit", "--plan-digest", &digest, "--json"]);
-    assert_eq!(stale.status.code(), Some(2), "{}", text(&stale));
-    assert_eq!(stdout_json(&stale)["error"]["code"], "PLAN_STALE");
-    assert_eq!(snapshot(repo.path()), before, "a stale digest changes nothing");
-    assert!(!repo.object(V1).exists(), "nothing was uploaded");
-
-    // Previewing again prints a new digest that commits.
-    let again = repo.canon(&["artifacts", "move", "--tier", "cold", "--json"]);
-    let fresh = stdout_json(&again)["data"]["planDigest"].as_str().unwrap().to_string();
-    assert_ne!(fresh, digest);
-    let commit = repo.canon(&["artifacts", "move", "--tier", "cold", "--commit", "--plan-digest", &fresh, "--json"]);
-    assert_eq!(commit.status.code(), Some(0), "{}", text(&commit));
 }
 
 // ── evidence.add.121 / 122: approval-payload ──
@@ -327,17 +233,7 @@ fn evidence_add_122_an_approval_payload_is_refused_without_a_task_or_scenario_or
 
 // ───────────────────────── ledger compact ─────────────────────────
 
-const LEDGER_YAML: &str = "\
-tiers:
-  local: { backend: git, root: .canon/ledger }
-routing:
-  subject: local
-  change: local
-  scenario: local
-  evidence: local
-  divergence: local
-  finding: local
-";
+const LEDGER_YAML: &str = "storage:\n  mode: local\n";
 
 const SCENARIO: &str = "world.demo.01";
 
@@ -469,11 +365,6 @@ fn tier_storage_13_ledger_compact_refuses_a_plan_that_changed_a_commit_without_a
     assert!(text(&no_digest).contains("--plan-digest"), "{}", text(&no_digest));
     assert_eq!(snapshot(repo), before, "--commit without a digest moves nothing");
 
-    let custom = TempDir::new().unwrap();
-    std::fs::write(custom.path().join("canon.yaml"), LEDGER_YAML.replace(".canon/ledger", "records")).unwrap();
-    let refused = canon_in(custom.path(), &["ledger", "compact", "--json"]);
-    assert_eq!(refused.status.code(), Some(2), "{}", text(&refused));
-    assert_eq!(stdout_json(&refused)["error"]["code"], "LEDGER_ARCHIVE_INVALID");
 }
 
 // ───────────────────────── export ─────────────────────────
@@ -536,11 +427,16 @@ fn run_record(at: DateTime<Utc>) -> canon_model::records::Run {
 }
 
 fn purge_fixture() -> support::Fixture {
-    let fixture = support::Fixture::new("  run: local\n", "");
-    let git = GitTier::new(fixture.git_root());
-    git.write(&run_record("2026-01-01T00:00:00Z".parse().unwrap())).unwrap();
-    git.write(&run_record("2027-06-01T00:00:00Z".parse().unwrap())).unwrap();
+    let fixture = support::Fixture::new();
+    let store = canon_store::store::Store::new(fixture.root.path(), false);
+    store.persist(&run_record("2026-01-01T00:00:00Z".parse().unwrap())).unwrap();
+    store.persist(&run_record("2027-06-01T00:00:00Z".parse().unwrap())).unwrap();
     fixture
+}
+
+/// The `run` rows in `.canon/hot.db`.
+fn hot_runs(fixture: &support::Fixture) -> usize {
+    canon_store::store::Store::new(fixture.root.path(), true).query(&TierQuery::kind(RecordKind::Run)).unwrap().records.len()
 }
 
 fn out_text(o: &Output) -> String {
@@ -550,7 +446,7 @@ fn out_text(o: &Output) -> String {
 #[test]
 fn tier_storage_16_purge_previews_the_removal_set_then_deletes_exactly_that_set_on_the_previewed_digest() {
     let fixture = purge_fixture();
-    assert_eq!(fixture.git_file_count(), 2);
+    assert_eq!(hot_runs(&fixture), 2);
     let before = snapshot(fixture.root.path());
 
     let preview = fixture.run_canon(&["purge", "--kind", "run", "--before", "2026-06-01"]);
@@ -560,7 +456,7 @@ fn tier_storage_16_purge_previews_the_removal_set_then_deletes_exactly_that_set_
 
     let commit = fixture.run_canon(&["purge", "--kind", "run", "--before", "2026-06-01", "--commit", "--plan-digest", &digest]);
     assert_eq!(commit.status.code(), Some(0), "{}", out_text(&commit));
-    assert_eq!(fixture.git_file_count(), 1, "only the record before the cutoff is gone");
+    assert_eq!(hot_runs(&fixture), 1, "only the record before the cutoff is gone");
 }
 
 #[test]
@@ -588,7 +484,7 @@ fn tier_storage_17_purge_refuses_a_stale_digest_a_kind_outside_its_four_and_a_mi
     assert_eq!(no_digest.status.code(), Some(2), "{}", out_text(&no_digest));
     assert!(out_text(&no_digest).contains("--plan-digest"), "{}", out_text(&no_digest));
     assert_eq!(snapshot(fixture.root.path()), before);
-    assert_eq!(fixture.git_file_count(), 2);
+    assert_eq!(hot_runs(&fixture), 2);
 }
 
 // ───────────────────────── gate install-hooks, selftest, policy show ─────────────────────────
@@ -597,7 +493,7 @@ fn tier_storage_17_purge_refuses_a_stale_digest_a_kind_outside_its_four_and_a_mi
 fn hook_repo() -> TempDir {
     let dir = TempDir::new().unwrap();
     git(dir.path(), &["init", "-q"]);
-    std::fs::write(dir.path().join("canon.yaml"), "tiers: {}\n").unwrap();
+    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n").unwrap();
     dir
 }
 

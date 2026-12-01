@@ -748,7 +748,7 @@ fn the_destructive_leaves_take_one_object_and_never_a_commit() {
     let base = fixture(home.path(), false);
     let repo = base.path();
     let before = tree(repo);
-    for leaf in ["purge", "artifacts move", "artifacts prune", "migrate", "ledger compact", "tier age"] {
+    for leaf in ["purge", "artifacts prune", "migrate", "ledger compact"] {
         let words: Vec<&str> = leaf.split(' ').collect();
         let doc_args = |doc: &str| -> Vec<String> {
             let mut argv: Vec<String> = words.iter().map(std::string::ToString::to_string).collect();

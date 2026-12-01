@@ -49,15 +49,15 @@ fn provenance() -> String {
     "  # canon: {\"schema\":1,\"at\":\"2026-07-10T00:00:00Z\",\"actor\":{\"agent_id\":\"canon-fmt\"}}".to_string()
 }
 
-/// A fixture repo carrying: `canon.yaml` (git tier + `scenario: git`
-/// routing), `.canon/plugins/porting/plugin.yaml` (task 4.1's own
+/// A fixture repo carrying: `canon.yaml` (the default local `storage:`),
+/// `.canon/plugins/porting/plugin.yaml` (task 4.1's own
 /// manifest, byte-identical to the checked-in one), a clean two-scenario
 /// `.feature` corpus (`idolive.hub.01` covered, `idolive.hub.02` not),
 /// and an `inventory/` entry whose `covered_by` names ONLY
 /// `idolive.hub.01` — the exact "one covered, one not" shape
 /// `porting-plugin` spec's own scenarios describe.
 fn write_repo(dir: &Path) {
-    write(dir, "canon.yaml", "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  scenario: local\n");
+    write(dir, "canon.yaml", "storage:\n  mode: local\n  attachments: git\n");
     write(dir, ".canon/plugins/porting/plugin.yaml", PORTING_YAML);
 
     let prov = provenance();

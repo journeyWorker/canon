@@ -113,10 +113,6 @@ impl Repo {
         (doc, out)
     }
 
-    fn read(&self, relative: &str) -> String {
-        fs::read_to_string(self.path().join(relative)).unwrap_or_else(|e| panic!("`{relative}`: {e}"))
-    }
-
     fn write(&self, relative: &str, content: &str) {
         let path = self.path().join(relative);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -333,7 +329,7 @@ fn tier_retired_05_a_flow_mapping_or_an_anchored_key_is_refused_and_the_file_is_
 /// is no JSON at all.
 #[test]
 fn tier_retired_06_a_0_29_named_file_under_kind_session_does_not_make_migrate_refuse() {
-    let repo = Repo::old();
+    let repo = Repo::init();
     repo.write(".canon/ledger/kind=session/legacy-session__0123456789ab.json", "this is not json");
     repo.write(".canon/ledger/kind=session/area=x/another__abcdef012345.json", "{\"kind\":\"session\"}");
     repo.commit_all("0.29-named rows of a retired kind");
@@ -351,7 +347,7 @@ fn tier_retired_06_a_0_29_named_file_under_kind_session_does_not_make_migrate_re
             assert_eq!(after.get(path), Some(bytes), "{} changed", path.display());
         }
     }
-    assert!(!repo.read("canon.yaml").contains("session: hot"), "the keys were not deleted");
+    assert!(repo.exists(".canon/ledger/kind=session/legacy-session__0123456789ab.json"));
 }
 
 // ---------------------------------------------------------------------------
@@ -390,11 +386,15 @@ fn plant_rows(repo: &Repo) {
 }
 
 fn matched(doc: &Value) -> u64 {
-    doc["data"]["rungs"].as_array().unwrap().iter().map(|rung| rung["matched"].as_u64().unwrap()).sum()
+    doc["data"]["stores"].as_array().unwrap().iter().map(|store| store["matched"].as_u64().unwrap()).sum()
 }
 
 fn deleted(doc: &Value) -> u64 {
-    doc["data"]["rungs"].as_array().unwrap().iter().map(|rung| rung["deleted"].as_u64().unwrap()).sum()
+    doc["data"]["stores"].as_array().unwrap().iter().map(|store| store["deleted"].as_u64().unwrap()).sum()
+}
+
+fn store_names(doc: &Value) -> Vec<&str> {
+    doc["data"]["stores"].as_array().unwrap().iter().map(|store| store["store"].as_str().unwrap()).collect()
 }
 
 fn delete_effects(doc: &Value) -> usize {
@@ -409,7 +409,8 @@ fn purge_session_flow(repo: &Repo) {
 
     let (preview, out) = repo.json(&["purge", "--kind", "session", "--before", "2026-06-01"]);
     assert!(out.status.success() && preview["ok"] == true && preview["data"]["committed"] == false, "{preview}");
-    assert_eq!(matched(&preview), 2, "one old session row in the git tier and one in the sqlite file: {preview}");
+    assert_eq!(matched(&preview), 2, "one old session row in the ledger and one in the sqlite file: {preview}");
+    assert_eq!(store_names(&preview), ["ledger", "hot"], "{preview}");
     assert_eq!(delete_effects(&preview), 2, "{preview}");
     assert_eq!(preview["data"]["kind"], "session");
     assert_eq!(repo.snapshot(), before, "the preview deleted something");
@@ -427,6 +428,7 @@ fn purge_session_flow(repo: &Repo) {
     let (done, out) = repo.json(&["purge", "--kind", "session", "--before", "2026-06-01", "--commit", "--plan-digest", &digest]);
     assert!(out.status.success() && done["ok"] == true && done["data"]["committed"] == true, "{done}");
     assert_eq!((matched(&done), deleted(&done)), (2, 2), "{done}");
+    assert_eq!(store_names(&done), ["ledger", "hot"], "{done}");
     assert!(!repo.exists(".canon/ledger/kind=session/old-session.json"), "the old git row is still there");
     assert!(repo.exists(".canon/ledger/kind=session/new-session.json"), "the newer git row was deleted");
     assert!(repo.exists(".canon/ledger/kind=event/old-event.json"), "the purge of `session` deleted an `event` row");
@@ -442,36 +444,23 @@ fn purge_session_flow(repo: &Repo) {
     assert_eq!(hot_ids(repo, "session"), ["new-hot-session"]);
 }
 
-/// tier.retired.07 (F3):
-/// F3: with `routing.session` and `routing.event` still in `canon.yaml`.
+/// tier.retired.07 (F3): `canon purge --kind session|event` deletes the stored rows of the ledger and of `.canon/hot.db`.
 #[test]
-fn tier_retired_07_purge_session_deletes_the_stored_rows_of_every_tier() {
-    purge_session_flow(&Repo::old());
-}
-
-/// tier.retired.07 (F3):
-/// F3: the same after `canon migrate` deleted the keys: a retired kind is scanned in every tier `canon.yaml` configures, routed or not.
-#[test]
-fn tier_retired_07_purge_session_finds_the_rows_after_the_routing_keys_were_migrated_away() {
-    let repo = Repo::old();
-    let digest = repo.preview_digest(&["migrate"]);
-    let (done, out) = repo.json(&["migrate", "--commit", "--plan-digest", &digest]);
-    assert!(out.status.success() && done["ok"] == true, "{done}");
-    assert!(!repo.read("canon.yaml").contains("session: hot"));
-    purge_session_flow(&repo);
+fn tier_retired_07_purge_session_deletes_the_stored_rows_of_the_ledger_and_of_the_hot_store() {
+    purge_session_flow(&Repo::init());
 }
 
 /// tier.retired.08 (F3, failure path):
 /// F3: only the four names are purgeable; every other kind keeps its closed-value refusal, and the rows stay.
 #[test]
 fn tier_retired_08_purge_of_another_kind_is_refused_and_deletes_nothing() {
-    let repo = Repo::old();
+    let repo = Repo::init();
     plant_rows(&repo);
     let before = repo.snapshot();
     for kind in ["change", "task", "evidence"] {
-        let out = repo.run(&["purge", "--kind", kind, "--before", "2026-06-01"]);
-        assert_eq!(out.status.code(), Some(2), "{kind}: {}", combined(&out));
-        assert!(combined(&out).contains("expected: run, trajectory, session, event"), "{kind}: {}", combined(&out));
+        let (refused, out) = repo.json(&["purge", "--kind", kind, "--before", "2026-06-01"]);
+        assert_eq!(out.status.code(), Some(2), "{kind}: {refused}");
+        assert_eq!(refused["error"]["expected"], serde_json::json!(["run", "trajectory", "session", "event"]), "{kind}: {refused}");
     }
     // The same refusal for a kind named in an `--input` document lists the same four values.
     let doc = serde_json::json!({"kind": "change", "before": "2026-06-01T00:00:00Z"}).to_string();
@@ -513,23 +502,6 @@ fn tier_retired_15_a_kind_session_directory_in_the_ledger_breaks_no_command_and_
     for (path, bytes) in &planted {
         assert_eq!(after.get(path), Some(bytes), "{} was touched", path.display());
     }
-}
-
-// ---------------------------------------------------------------------------
-// F8: what `canon init` writes.
-
-/// tier.retired.17 (F8, failure path):
-/// F8: an old scaffold (routing lines for the retired kinds) gets the F1 warning in `init --check`, which still passes.
-#[test]
-fn tier_retired_17_init_check_warns_of_an_old_scaffold() {
-    let repo = Repo::old();
-    let (check, out) = repo.json(&["init", "--check"]);
-    assert!(out.status.success() && check["ok"] == true, "init --check on an old scaffold: {check}");
-    let warn = warning(&check, "RETIRED_KIND_KEYS").unwrap_or_else(|| panic!("init --check does not warn: {check}"));
-    for key in RETIRED_KEYS {
-        assert!(warn["message"].as_str().unwrap().contains(&format!("`{key}`")), "{key}: {warn}");
-    }
-    assert_eq!(check["meta"]["next"][0]["command"], "canon migrate --json", "{check}");
 }
 
 /// What `canon <args>` says that a retired directory could change: the exit status, the error code, the violations and the warning codes.
@@ -577,149 +549,4 @@ fn tier_retired_20_unreadable_bodies_in_the_retired_directories_change_nothing_a
     assert_eq!(out.status.code(), Some(1), "{doc}");
     let named: Vec<String> = doc["data"]["violations"].as_array().unwrap().iter().map(|v| v["subject"].as_str().unwrap_or_default().to_string()).collect();
     assert!(named.iter().any(|subject| subject.contains("kind=evidence")) && !named.iter().any(|subject| subject.contains("kind=session") || subject.contains("kind=event")), "{named:?}");
-}
-
-// ---------------------------------------------------------------------------
-// canon-0-40-retire-followups.
-
-/// The `cold` s3 tier, declared in the commented place `canon init` leaves for it. Its bucket variable is unset in a test run, so the tier cannot attach.
-fn declare_cold_tier(repo: &Repo) {
-    let marker = "  # cold:\n  #   backend: s3\n  #   bucket_env: CANON_R2_BUCKET\n  #   prefix: \"canon/\"\n";
-    let yaml = repo.read("canon.yaml");
-    assert!(yaml.contains(marker), "the skeleton's commented cold tier moved:\n{yaml}");
-    repo.write("canon.yaml", &yaml.replacen(marker, "  cold:\n    backend: s3\n    bucket_env: CANON_R2_BUCKET\n    prefix: \"canon/\"\n", 1));
-    repo.commit_all("a cold tier that cannot attach");
-}
-
-fn commit_steps(doc: &Value) -> Vec<String> {
-    doc["meta"]["next"].as_array().into_iter().flatten().filter_map(|step| step["command"].as_str()).filter(|command| command.contains("--commit")).map(str::to_string).collect()
-}
-
-/// tier.purge-preview.01 (F2): a preview that a commit would refuse offers no commit command, and says which tier to attach.
-#[test]
-fn tier_purge_preview_01_a_preview_with_a_tier_that_cannot_attach_names_it_and_offers_no_commit_command() {
-    let repo = Repo::old();
-    plant_rows(&repo);
-    declare_cold_tier(&repo);
-    let before = repo.snapshot();
-    let (preview, out) = repo.json(&["purge", "--kind", "session", "--before", "2026-06-01"]);
-    assert_eq!(out.status.code(), Some(0), "{preview}");
-    assert_eq!(preview["data"]["committed"], false, "{preview}");
-    assert_eq!(matched(&preview), 2, "the removal set of the tiers that attach is still listed: {preview}");
-    assert!(preview["data"]["planDigest"].as_str().is_some(), "{preview}");
-    let unavailable = preview["data"]["unavailable"].as_array().unwrap();
-    assert!(unavailable.len() == 1 && unavailable[0].as_str().unwrap().contains("cold"), "{preview}");
-    assert_eq!(commit_steps(&preview), Vec::<String>::new(), "a commit that would be refused is not offered: {preview}");
-    assert_eq!(repo.snapshot(), before, "the preview wrote something");
-
-    let human = repo.run(&["purge", "--kind", "session", "--before", "2026-06-01"]);
-    let human = text(&human.stdout);
-    assert!(!human.contains("--commit"), "{human}");
-}
-
-/// tier.purge-preview.02 (F2, failure path): the commit of that preview's digest is refused as before and deletes nothing.
-#[test]
-fn tier_purge_preview_02_committing_the_digest_of_that_preview_is_refused_and_deletes_nothing() {
-    let repo = Repo::old();
-    plant_rows(&repo);
-    declare_cold_tier(&repo);
-    let digest = repo.preview_digest(&["purge", "--kind", "session", "--before", "2026-06-01"]);
-    let before = repo.snapshot();
-    let (refused, out) = repo.json(&["purge", "--kind", "session", "--before", "2026-06-01", "--commit", "--plan-digest", &digest]);
-    assert_eq!(out.status.code(), Some(2), "{refused}");
-    assert_eq!(error_code(&refused), "RETENTION_TIERS_REQUIRED", "{refused}");
-    assert_eq!(repo.snapshot(), before, "a refused purge changed the tree");
-    assert_eq!(hot_ids(&repo, "session"), ["new-hot-session", "old-hot-session"]);
-}
-
-/// tier.purge-preview.03 (F2): with the cold tier's bucket set to one it can attach (the debug seam `CANON_R2_LOCAL_ROOT`), the preview that was blocked offers the commit command and that commit deletes.
-#[test]
-fn tier_purge_preview_03_a_preview_whose_tiers_all_attach_offers_the_commit_command_and_it_deletes() {
-    let repo = Repo::old();
-    plant_rows(&repo);
-    declare_cold_tier(&repo);
-    let args = ["purge", "--kind", "session", "--before", "2026-06-01"];
-    let (blocked, _) = repo.json(&args);
-    assert_eq!(blocked["data"]["unavailable"].as_array().unwrap().len(), 1, "the Given: the unset bucket blocks the preview: {blocked}");
-    let cold = tempfile::tempdir().unwrap();
-    let envs = [("CANON_R2_BUCKET", "attachable"), ("CANON_R2_LOCAL_ROOT", cold.path().to_str().unwrap())];
-    let (preview, out) = repo.json_env(&args, &envs);
-    assert_eq!(out.status.code(), Some(0), "{preview}");
-    assert_eq!(preview["data"]["unavailable"], serde_json::json!([]), "{preview}");
-    let steps = commit_steps(&preview);
-    assert_eq!(steps.len(), 1, "{preview}");
-    assert_eq!(preview["meta"]["next"][0]["command"], steps[0].as_str(), "{preview}");
-    let digest = preview["data"]["planDigest"].as_str().unwrap();
-    assert!(steps[0].contains(digest), "{}", steps[0]);
-    let (done, out) = repo.json_env(&["purge", "--kind", "session", "--before", "2026-06-01", "--commit", "--plan-digest", digest], &envs);
-    assert!(out.status.success() && deleted(&done) == 2, "{done}");
-    assert_eq!(hot_ids(&repo, "session"), ["new-hot-session"]);
-}
-
-/// tier.purge-preview.01 (F2), the other cause: a tier that is configured and did not answer is a retry, not a variable to set; its commit is `RETENTION_TIERS_UNAVAILABLE`.
-#[test]
-fn tier_purge_preview_01_a_configured_tier_that_does_not_answer_is_unavailable_in_the_preview_and_refuses_the_commit() {
-    let repo = Repo::init();
-    let yaml = repo.read("canon.yaml");
-    let sqlite = format!("  hot:\n    backend: sqlite\n    path: {}\n", ".canon/hot.db");
-    assert!(yaml.contains(&sqlite), "the skeleton's hot tier moved:\n{yaml}");
-    repo.write("canon.yaml", &yaml.replacen(&sqlite, "  hot:\n    backend: postgres\n    dsn_env: CANON_PG_DSN\n    schema: canon_v1\n", 1));
-    repo.commit_all("a hot tier that does not answer");
-    let envs = [("CANON_PG_DSN", "postgres://u:p@127.0.0.1:1/x?connect_timeout=1")];
-    let args = ["purge", "--kind", "run", "--before", "2030-01-01"];
-    let (preview, out) = repo.json_env(&args, &envs);
-    assert_eq!(out.status.code(), Some(0), "{preview}");
-    assert_eq!(preview["data"]["unavailable"].as_array().unwrap().len(), 1, "{preview}");
-    assert_eq!(commit_steps(&preview), Vec::<String>::new(), "{preview}");
-    let digest = preview["data"]["planDigest"].as_str().unwrap();
-    let (refused, out) = repo.json_env(&["purge", "--kind", "run", "--before", "2030-01-01", "--commit", "--plan-digest", digest], &envs);
-    assert_eq!(out.status.code(), Some(2), "{refused}");
-    assert_eq!(error_code(&refused), "RETENTION_TIERS_UNAVAILABLE", "{refused}");
-}
-
-/// tier.retired-keys.01 (F3): the refusal names the key that could not be deleted, and its line when it is known.
-#[test]
-fn tier_retired_keys_01_the_refusal_names_the_key_and_its_line() {
-    let head = "tiers:\n  local: { backend: git, root: .canon/ledger }\n";
-    for (config, line) in [
-        ("routing: { change: local, session: hot }\n", None),
-        ("routing:\n  change: local\n  session: &shared hot\n  task: *shared\n", Some(5)),
-        ("routing:\n  change: local\n  session: !!str hot\n", Some(5)),
-    ] {
-        let config = format!("{head}{config}");
-        let repo = Repo::bare();
-        repo.write("canon.yaml", &config);
-        repo.commit_all("config");
-        let before = repo.snapshot();
-        for args in [&["migrate"][..], &["migrate", "--commit", "--plan-digest", "sha256:0000000000000000000000000000000000000000000000000000000000000000"]] {
-            let (doc, out) = repo.json(args);
-            assert_eq!(out.status.code(), Some(2), "{config}: {doc}");
-            assert_eq!(error_code(&doc), "CONFIG_INVALID", "{config}: {doc}");
-            let message = doc["error"]["message"].as_str().unwrap();
-            assert!(message.contains("`routing.session`"), "{config}: {message}");
-            match line {
-                Some(line) => assert!(message.contains(&format!("line {line}")), "{config}: {message}"),
-                None => assert!(!message.split("line ").skip(1).any(|rest| rest.starts_with(|c: char| c.is_ascii_digit())), "a key in a flow mapping has no line: {message}"),
-            }
-        }
-        assert_eq!(repo.snapshot(), before, "a refused migrate changed the tree for {config}");
-    }
-}
-
-/// tier.retired-keys.02 (F3, failure path): a key that can be deleted is not named, and a file with no retired key is not refused.
-#[test]
-fn tier_retired_keys_02_only_the_keys_that_cannot_be_deleted_are_named() {
-    let repo = Repo::bare();
-    repo.write("canon.yaml", "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  event: hot\n  session: &shared hot\n  task: *shared\n");
-    repo.commit_all("config");
-    let (doc, out) = repo.json(&["migrate"]);
-    assert_eq!(out.status.code(), Some(2), "{doc}");
-    let message = doc["error"]["message"].as_str().unwrap();
-    assert!(message.contains("`routing.session`") && !message.contains("routing.event"), "{message}");
-
-    let clean = Repo::bare();
-    clean.write("canon.yaml", "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n");
-    clean.commit_all("config");
-    let (doc, out) = clean.json(&["migrate"]);
-    assert!(out.status.success() && doc["ok"] == true, "a canon.yaml with no retired key is not refused: {doc}");
 }

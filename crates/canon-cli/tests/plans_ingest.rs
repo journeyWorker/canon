@@ -28,18 +28,10 @@ fn query_data(stdout: &str) -> Value {
     body["data"].clone()
 }
 
-/// A `--json` failure document: `error` plus `meta.warnings`, rendered (`--json` writes nothing to stderr).
 /// `meta.warnings` of a `--json` document.
 fn warnings_of(output: &Output) -> Vec<Value> {
     let body: Value = serde_json::from_slice(&output.stdout).unwrap_or_else(|e| panic!("invalid JSON: {e}\nstdout: {}", stdout(output)));
     body["meta"]["warnings"].as_array().cloned().unwrap_or_default()
-}
-
-fn failure_text(output: &Output) -> String {
-    let body: Value = serde_json::from_slice(&output.stdout).unwrap_or_else(|e| panic!("invalid JSON: {e}\nstdout: {}", stdout(output)));
-    assert_eq!(body["ok"], false, "{body}");
-    assert_eq!(stderr(output), "", "--json writes nothing to stderr");
-    format!("{} {}", body["error"], body["meta"]["warnings"])
 }
 
 fn run_canon(args: &[&str], cwd: &Path) -> Output {

@@ -240,20 +240,26 @@ fn artifacts_case() -> Case {
     Case { leaf: "artifacts move", root, args: words(&["artifacts", "move", "--tier", "cold"]), env, change: Some(change), _keep: vec![Box::new(dir), Box::new(store)] }
 }
 
-/// `artifacts prune` with one blob no record binds: a line added to canon.yaml, which the plan read, leaves its effects alone.
+/// `artifacts prune` with one blob no record binds: an evidence record added after the preview (it binds no blob) is something the plan read, and leaves its
+/// effects alone.
 fn prune_case() -> Case {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().to_path_buf();
-    init_repo(&root, false);
+    init_repo(&root, true);
+    let setup = |args: &[&str]| {
+        let out = canon_in(&root, &words(args), &[]);
+        assert!(out.status.success(), "{args:?}: {}", text(&out));
+    };
+    setup(&["scenario", "new", "auth.login.01", "--title", "A user signs in", "--case", "happy"]);
+    setup(&["inventory", "sync"]);
     let bytes: &[u8] = br#"{"checks":15}"#;
     let blobs = root.join(".canon/artifacts/sha256");
     std::fs::create_dir_all(&blobs).unwrap();
     std::fs::write(blobs.join(sha256_hex(bytes)), bytes).unwrap();
     let change_root = root.clone();
     let change: Box<dyn Fn()> = Box::new(move || {
-        let mut text = std::fs::read_to_string(change_root.join("canon.yaml")).unwrap();
-        text.push_str("# a line the plan did not list\n");
-        std::fs::write(change_root.join("canon.yaml"), text).unwrap();
+        let out = canon_in(&change_root, &words(&["evidence", "add", "--scenario", "auth.login.01", "--project", "root", "--class", "test-run", "--ref", "r", "--role", "implementer"]), &[]);
+        assert!(out.status.success(), "{}", text(&out));
     });
     Case { leaf: "artifacts prune", root, args: words(&["artifacts", "prune"]), env: Vec::new(), change: Some(change), _keep: vec![Box::new(dir)] }
 }

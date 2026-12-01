@@ -79,7 +79,7 @@ impl Row {
 }
 
 /// A `canon.yaml` that does not parse: every leaf that reads the config refuses it.
-const BROKEN_CONFIG: &[Setup] = &[Setup::File("canon.yaml", "tiers: [\n")];
+const BROKEN_CONFIG: &[Setup] = &[Setup::File("canon.yaml", "storage: [\n")];
 const HOOKS_JSON_IS_A_DIRECTORY: &[Setup] = &[Setup::Dir(".codex/hooks.json")];
 const NO_POLICY: &[Setup] = &[Setup::Remove(".canon/policy.yaml")];
 const FEATURE: &str = ".canon/specs/kind=feature/area=auth/login.feature";
@@ -89,7 +89,6 @@ const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789
 /// `USAGE` row would be a leaf with nothing else to refuse; there is none.
 #[rustfmt::skip]
 const REFUSALS: &[Row] = &[
-    lit("artifacts move", &["artifacts", "move", "--tier", "cold"], "ARTIFACTS_TIER_INVALID"),
     lit("artifacts prune", &["artifacts", "prune", "--commit", "--plan-digest", "bogus"], "PLAN_STALE"),
     lit("artifacts store", &["artifacts", "store"], "CONFIG_INVALID").setup(BROKEN_CONFIG),
     lit("brief approve", &["brief", "approve", "no-such-change", "--approver", "alice", "--note", "ok"], "BRIEF_NOT_FOUND"),
@@ -143,7 +142,6 @@ const REFUSALS: &[Row] = &[
     lit("subject new", &["subject", "new", "demo", "--domain", "dev", "--title", "Again"], "SUBJECT_EXISTS"),
     lit("subject unadopt", &["subject", "unadopt", "no-such", "--change", "add-login"], "SUBJECT_NOT_FOUND"),
     lit("task done", &["task", "done", "add-login#1"], "TASK_NOT_FOUND"),
-    lit("tier age", &["tier", "age", "--commit", "--plan-digest", "bogus"], "PLAN_STALE"),
 ];
 
 /// Cases the checks catch that are not fixed: (leaf, check, what is wrong).

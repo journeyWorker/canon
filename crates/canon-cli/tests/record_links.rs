@@ -701,7 +701,6 @@ fn init_repo(yaml: &str) -> tempfile::TempDir {
 }
 
 const ROUTED_HOT: &str = "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  run: hot\n  change: hot\n  task: hot\n  trajectory: hot\n";
-
 const WITH_HOT: &str = "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\n";
 
 #[test]
@@ -729,7 +728,7 @@ fn authoring_init_102_init_check_says_so_when_no_hot_store_is_configured_and_fai
 
 #[test]
 fn ingest_plans_14_the_other_hot_writers_print_the_hot_store_location_too() {
-    let dir = init_repo(ROUTED_HOT);
+    let dir = init_repo(WITH_HOT);
     let repo = dir.path();
     let plans = canon(&["ingest", "plans", "--json"], repo);
     assert_eq!(json(&plans)["data"]["hotStore"], ".canon/hot.db", "{}", text(&plans));
@@ -739,158 +738,8 @@ fn ingest_plans_14_the_other_hot_writers_print_the_hot_store_location_too() {
     assert!(text(&begin).contains(".canon/hot.db"), "{}", text(&begin));
 }
 
-#[test]
-fn ingest_plans_14_subject_and_change_writes_to_the_hot_store_print_its_location_too() {
     let hot = "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  subject: hot\n  change: hot\n";
-    let dir = init_repo(hot);
-    let repo = dir.path();
-    git(repo, &["init", "-q", "-b", "main"]);
-    let new = canon(
-        &[
-            "subject",
-            "new",
-            "demo",
-            "--domain",
-            "d",
-            "--title",
-            "T",
-            "--actor",
-            "a",
-        ],
-        repo,
-    );
-    assert!(
-        new.status.success() && text(&new).contains("hot store: .canon/hot.db"),
-        "{}",
-        text(&new)
-    );
-    let new_json = json(&canon(
-        &[
-            "subject",
-            "new",
-            "other",
-            "--domain",
-            "d",
-            "--title",
-            "T",
-            "--actor",
-            "a",
-            "--json",
-        ],
-        repo,
-    ));
-    // A subject record is the report verbatim, so the extra rides in `meta.x-canon`.
-    assert_eq!(new_json["meta"]["x-canon"]["hotStore"], ".canon/hot.db", "{new_json}");
-    assert!(new_json["meta"].get("hotStore").is_none(), "{new_json}");
-    let change = canon(
-        &[
-            "change",
-            "new",
-            "add-it",
-            "--subject",
-            "demo",
-            "--title",
-            "Add it",
-            "--json",
-        ],
-        repo,
-    );
-    assert_eq!(
-        json(&change)["data"]["hotStore"],
-        ".canon/hot.db",
-        "{}",
-        text(&change)
-    );
-    let human = canon(
-        &[
-            "change",
-            "new",
-            "add-two",
-            "--subject",
-            "demo",
-            "--title",
-            "Add two",
-        ],
-        repo,
-    );
-    assert!(
-        text(&human).contains("hot store: .canon/hot.db"),
-        "{}",
-        text(&human)
-    );
-    let adopt = canon(
-        &["subject", "adopt", "other", "--change", "add-it"],
-        repo,
-    );
-    assert!(
-        text(&adopt).contains("hot store: .canon/hot.db"),
-        "{}",
-        text(&adopt)
-    );
-    let unadopt = canon(
-        &[
-            "subject",
-            "unadopt",
-            "other",
-            "--change",
-            "add-it",
-            "--json",
-        ],
-        repo,
-    );
-    assert_eq!(
-        json(&unadopt)["meta"]["x-canon"]["hotStore"],
-        ".canon/hot.db",
-        "{}",
-        text(&unadopt)
-    );
-    let moved = canon(&["subject", "move", "demo", "--to", "specced"], repo);
-    assert!(
-        text(&moved).contains("hot store: .canon/hot.db"),
-        "{}",
-        text(&moved)
-    );
-    // Nothing written, nothing said: a preview and an unchanged repeat.
-    let preview = canon(
-        &[
-            "subject",
-            "adopt",
-            "other",
-            "--change",
-            "add-it",
-            "--dry-run",
-        ],
-        repo,
-    );
-    assert!(!text(&preview).contains("hot store:"), "{}", text(&preview));
-    let again = canon(
-        &["subject", "unadopt", "other", "--change", "add-it"],
-        repo,
-    );
-    assert!(!text(&again).contains("hot store:"), "{}", text(&again));
-    // Routed to the ledger: no hot store line.
     let local = init_repo("tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  subject: local\n");
-    let out = canon(
-        &[
-            "subject",
-            "new",
-            "demo",
-            "--domain",
-            "d",
-            "--title",
-            "T",
-            "--actor",
-            "a",
-        ],
-        local.path(),
-    );
-    assert!(
-        out.status.success() && !text(&out).contains("hot store:"),
-        "{}",
-        text(&out)
-    );
-}
-
 /// Every `canon finding add` command written by hand in the skill guides (the generated blocks are checked by `docs_generated`)
 /// that raises a blocker or should-fix names the introducing commit, or says it is unknown: `finding add` refuses it otherwise.
 #[test]
@@ -954,10 +803,8 @@ fn hand_written_finding_add_blocker_and_should_fix_examples_name_the_introducing
     assert!(problems.is_empty(), "these examples raise a blocker or should-fix without --introduced-rev or --introduced-unknown:\n{}", problems.join("\n"));
 }
 
-/// ingest.plans.14: the hot store line names only a write that went
-/// there. With only `change` routed hot, `subject new` writes the subject to
-/// the ledger and prints no hot store line; `subject adopt` rewrites the
-/// change in the hot store and prints it.
+/// ingest.plans.14: the hot store line names only a write that went there. `subject new` writes the subject to the ledger
+/// and prints no hot store line.
 #[test]
 fn ingest_plans_14_a_subject_write_routed_to_the_ledger_prints_no_hot_store_line() {
     let routing = "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  subject: local\n  change: hot\n";

@@ -7,12 +7,11 @@
 //!   the config-driven scan `canon_ingest::artifact_registry::
 //!   resolve_and_parse` already drives unmodified), and
 //! - a RECORDS-source `Handoff` row planted straight into canon-store's
-//!   own git tier (`canon.yaml` `routing.handoff: git`) — the exact
-//!   input `canon_ingest::artifact_adapters::handoff`'s own module doc
-//!   names as "a driver living OUTSIDE this crate ... resolving canon's
-//!   own Postgres-tier `Handoff` table through `canon_store::Tier::read`"
-//!   (git tier here, offline, mirroring `canon-ingest`'s own
-//!   `tests/handoff_fixture.rs`).
+//!   own `Store` (the work tree's `.canon/hot.db`, where `handoff`
+//!   records live) — the exact input
+//!   `canon_ingest::artifact_adapters::handoff`'s own module doc names
+//!   as "a driver living OUTSIDE this crate ... resolving canon's own
+//!   `Handoff` table through `canon_store::Tier::read`".
 //!
 //! This proves the join spine is ACTUALLY connected, not merely that
 //! each half compiles in isolation (operator directive, 2026-07-11):
@@ -41,6 +40,7 @@ use canon_model::{
     RecordKind, RegimeKey, Review, RoleId, ScenarioId, Sha, TotalOrder,
 };
 use canon_store::git_tier::GitTier;
+use canon_store::store::Store;
 use canon_store::tier::Tier;
 use serde_json::Value;
 
@@ -92,15 +92,14 @@ fn plant_ledger_code_review_finding(ledger_scan_root: &Path) {
 }
 
 /// The RECORDS-source half: a real, typed `Handoff` — created, claimed,
-/// then completed — written through canon-store's own `GitTier`
-/// (`tiers.git.root`/`routing.handoff: git` in the fixture's
-/// `canon.yaml`), so `crate::artifact_ingest`'s `TierRegistry::query`
-/// read step has a genuine row to return. `events_for` (handoff.rs)
+/// then completed — written through canon-store's own `Store` into the
+/// repo's `.canon/hot.db`, so `crate::artifact_ingest`'s read step has
+/// a genuine row to return. `events_for` (handoff.rs)
 /// emits exactly THREE events for this shape: created, claimed, done —
 /// all `NonVerdict` (design D3: "a handoff is management plumbing"),
 /// so this contributes zero verdicts on its own; its sole job here is
 /// proving the records-source READ itself actually ran.
-fn plant_handoff_in_git(git_root: &Path) -> HandoffId {
+fn plant_handoff(repo: &Path) -> HandoffId {
     let id = HandoffId::parse("20260701-0910-s14-fixture-a1b2").unwrap();
     let envelope = Envelope::new(
         1,
@@ -112,13 +111,13 @@ fn plant_handoff_in_git(git_root: &Path) -> HandoffId {
     let mut handoff = Handoff::new(HandoffFields { envelope, id: id.clone(), chain_id: Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: "S14 fixture handoff".into(), openspec_change_slug: None, body });
     handoff.transition_to(HandoffState::InProgress, "2026-07-01T09:11:00Z".parse().unwrap(), Some("s14-agent")).unwrap();
     handoff.transition_to(HandoffState::Done, "2026-07-01T09:20:00Z".parse().unwrap(), None).unwrap();
-    GitTier::new(git_root).write(&handoff).expect("write handoff fixture into the git tier");
+    Store::new(repo, false).persist(&handoff).expect("write handoff fixture into .canon/hot.db");
     id
 }
 
 /// S15 P4 (design D7) fixture: a native `Review` record, planted
-/// straight into canon-store's own git tier (`canon.yaml`
-/// `routing.review: git`) — `canon_ingest::artifact_adapters::review`'s
+/// straight into canon-store's own git tier —
+/// `canon_ingest::artifact_adapters::review`'s
 /// real input. Actor role is deliberately `content` — NOT `dev`/
 /// `design` — the exact non-hard-coded-role proof spec
 /// `native-record-flywheel` Requirement 2 requires (`content` is one
@@ -161,11 +160,10 @@ fn plant_divergence_resolved_in_git(git_root: &Path) {
 }
 
 /// Builds `<tmp>/acme-repo-native` with `artifacts.native_records:
-/// true` and BOTH `review`/`divergence` routed to the git tier, seeded
-/// with one `Review` AND one resolved `Divergence` — the S15 P4
-/// flywheel fixture (design D7 Scenario "A Review and a Divergence in
-/// the same run both produce trajectories"). No raw-artifact path
-/// field is set, satisfying the XOR.
+/// true`, seeded with one `Review` AND one resolved `Divergence` — the
+/// S15 P4 flywheel fixture (design D7 Scenario "A Review and a
+/// Divergence in the same run both produce trajectories"). No
+/// raw-artifact path field is set, satisfying the XOR.
 fn build_native_flywheel_repo(tmp: &Path) -> PathBuf {
     let repo = tmp.join("acme-repo-native");
     std::fs::create_dir_all(&repo).unwrap();
@@ -184,9 +182,8 @@ fn build_native_flywheel_repo(tmp: &Path) -> PathBuf {
 /// Builds `<tmp>/acme-repo` (a FIXED basename — `regime_key`'s `<repo>`
 /// segment is this directory's basename, module doc; a random tempdir
 /// name would make the expected key unpredictable) with a `canon.yaml`
-/// routing `handoff` to the git tier and pointing
-/// `artifacts.ledger_root` at the seeded ledger fixture, then plants
-/// both fixture halves. Returns the repo root.
+/// pointing `artifacts.ledger_root` at the seeded ledger fixture, then
+/// plants both fixture halves. Returns the repo root.
 fn build_fixture_repo(tmp: &Path) -> PathBuf {
     let repo = tmp.join("acme-repo");
     std::fs::create_dir_all(&repo).unwrap();
@@ -198,7 +195,7 @@ fn build_fixture_repo(tmp: &Path) -> PathBuf {
     .unwrap();
 
     plant_ledger_code_review_finding(&repo.join("fixtures/ledger"));
-    plant_handoff_in_git(&repo.join(".canon/ledger"));
+    plant_handoff(&repo);
 
     repo
 }
@@ -408,41 +405,7 @@ fn a_second_ingest_over_an_unchanged_corpus_persists_zero_new_trajectories() {
     assert_eq!(after_second[0].verdicts, after_first[0].verdicts, "verdict content must be byte-identical across both passes");
 }
 
-/// The documented seam (module doc of `crate::artifact_ingest`): when
-/// `handoff` is NOT routed (no `routing.handoff` entry in `canon.yaml`),
-/// the records-source read fails BEFORE `parse` ever runs — reported as
-/// `status: "unavailable"` with an explicit reason, never silently
-/// folded into the same shape a genuinely-empty read would produce.
-/// Every PATH-source adapter (and persistence) still completes
-/// normally — an absent records source degrades only its OWN
-/// contribution, never the whole pass.
-#[test]
-fn an_unrouted_handoff_source_degrades_to_unavailable_without_aborting_the_rest_of_the_pass() {
-    let tmp = tempfile::tempdir().unwrap();
-    let repo = tmp.path().join("acme-repo-unrouted");
-    std::fs::create_dir_all(&repo).unwrap();
     std::fs::write(repo.join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n\nartifacts:\n  ledger_root: fixtures/ledger\n").unwrap();
-    plant_ledger_code_review_finding(&repo.join("fixtures/ledger"));
-
-    let output = run_canon(&["ingest", "records", "--repo", ".", "--json"], &repo);
-    assert!(output.status.success(), "stderr: {}", stderr(&output));
-
-    let payload = data_of(&stdout(&output));
-    let adapters = payload["adapters"].as_array().unwrap();
-    let handoff_summary = adapters.iter().find(|a| a["adapterId"] == "handoff").expect("handoff adapter entry present");
-    assert_eq!(handoff_summary["status"], "unavailable", "{payload}");
-    assert_eq!(handoff_summary["eventsParsed"], 0);
-    assert!(
-        handoff_summary["unavailableReason"].as_str().is_some_and(|s| !s.is_empty()),
-        "an unavailable records source must carry a non-empty reason: {payload}"
-    );
-
-    // The ledger PATH-source adapter, and persistence, still ran.
-    let ledger_summary = adapters.iter().find(|a| a["adapterId"] == "ledger").unwrap();
-    assert_eq!(ledger_summary["status"], "read");
-    assert_eq!(payload["trajectoriesPersisted"].as_array().unwrap().len(), 1, "{payload}");
-}
-
 /// ReviewS14 finding 1: `canon_cli::artifact_ingest::run` must
 /// propagate `LearnConfig::from_manifest`'s `Err` — a malformed
 /// `learn:` section (here, a `roles:` entry that is not a valid
@@ -612,7 +575,7 @@ fn native_records_true_with_a_raw_path_fails_the_xor_before_any_read() {
 /// `ArtifactAdapterSummary` is byte-identical across both runs, while
 /// the native `review`/`divergence-native` adapters visibly change
 /// status (`"disabled"` when the switch is off, `"read"` when it's on
-/// with their kinds routed) — proving the switch scopes ONLY the two
+/// with `review` and `divergence` read from the ledger) — proving the switch scopes ONLY the two
 /// native adapters.
 #[test]
 fn handoff_adapter_is_unaffected_by_the_native_records_switch() {
@@ -621,7 +584,7 @@ fn handoff_adapter_is_unaffected_by_the_native_records_switch() {
     let repo_off = tmp.path().join("acme-repo-switch-off");
     std::fs::create_dir_all(&repo_off).unwrap();
     std::fs::write(repo_off.join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n\nrouting:\n  handoff: local\n").unwrap();
-    plant_handoff_in_git(&repo_off.join(".canon/ledger"));
+    plant_handoff(&repo_off);
 
     let repo_on = tmp.path().join("acme-repo-switch-on");
     std::fs::create_dir_all(&repo_on).unwrap();
@@ -630,7 +593,7 @@ fn handoff_adapter_is_unaffected_by_the_native_records_switch() {
         "tiers:\n  local: { backend: git, root: .canon/ledger }\n\nrouting:\n  handoff: local\n  review: local\n  divergence: local\n\nartifacts:\n  native_records: true\n",
     )
     .unwrap();
-    plant_handoff_in_git(&repo_on.join(".canon/ledger"));
+    plant_handoff(&repo_on);
 
     let off = run_canon(&["ingest", "records", "--repo", ".", "--json"], &repo_off);
     assert!(off.status.success(), "stderr: {}", stderr(&off));
@@ -656,6 +619,6 @@ fn handoff_adapter_is_unaffected_by_the_native_records_switch() {
     assert_eq!(review_off["status"], "disabled", "native_records is off in repo_off — `review` must be disabled, never read/unavailable");
 
     let review_on = on_payload["adapters"].as_array().unwrap().iter().find(|a| a["adapterId"] == "review").expect("review entry (on)");
-    assert_eq!(review_on["status"], "read", "native_records is on and `review` is routed in repo_on — it must actually run");
+    assert_eq!(review_on["status"], "read", "native_records is on in repo_on — `review` must actually run");
     assert_eq!(review_on["eventsParsed"], 0, "no Review record was planted in repo_on — zero events, but still a genuine READ, not disabled");
 }

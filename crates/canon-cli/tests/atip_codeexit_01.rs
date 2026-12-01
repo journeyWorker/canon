@@ -476,17 +476,17 @@ fn atip_codeexit_01_the_dashboard_refusals_are_exit_2_and_write_nothing() {
     refused(live.path(), None, &["dashboard", "--port", &port], "DASHBOARD_PORT_UNAVAILABLE");
 }
 
-/// `DISPATCH_RUN_UNAVAILABLE`: a `dispatch end` while another process holds the run's close lock (`<run>.json.lock`); retryable, so the same
-/// call closes the run once the lock is gone.
+/// `DISPATCH_RUN_UNAVAILABLE`: a `dispatch end` while another process holds the OS lock of the run's close lock file (`<run>.json.lock`); retryable,
+/// so the same call closes the run once the lock is let go.
 #[test]
 fn atip_codeexit_01_dispatch_run_unavailable_is_exit_2_retryable_and_writes_nothing() {
     let (dir, run_id) = repo_with_run();
     let repo = dir.path();
     let lock = repo.join(".canon/dispatch").join(format!("{run_id}.json.lock"));
-    std::fs::write(&lock, b"").unwrap();
+    let holder = canon_store::file_lock::FileLock::acquire(&lock, std::time::Duration::ZERO).expect("hold the close lock");
     assert!(registered("DISPATCH_RUN_UNAVAILABLE").retryable);
     refused(repo, None, &["dispatch", "end", &run_id, "--run-outcome", "succeeded"], "DISPATCH_RUN_UNAVAILABLE");
-    std::fs::remove_file(&lock).unwrap();
+    drop(holder);
     ok(repo, &["dispatch", "end", &run_id, "--run-outcome", "succeeded"], None);
 }
 

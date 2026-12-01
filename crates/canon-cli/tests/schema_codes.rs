@@ -76,6 +76,10 @@ const CALL_SITES: &[(&str, &[&str], &[&str])] = &[
     ("read_cause::unavailable_before_work(", &["REPO_UNAVAILABLE"], &["query"]),
     // `query_failure`: a tier the caller configured wrongly (`policy: …`) is refused as the configuration, the same way every read of the repository is.
     ("return crate::read_cause::repo_error(message);", &["CONFIG_INVALID", "REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE"], &["query"]),
+    // `query_error`: a query whose store could not be opened (a removed placement key, an unreadable canon.yaml) answers the store refusal.
+    ("QueryError::Open(open) => crate::read_cause::store_cli_error(open)", &["CONFIG_DENIED", "CONFIG_INVALID", "CONFIG_UNAVAILABLE", "REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE"], &["query"]),
+    // `gate::checked_ctx`: every command that builds the gate context first checks canon.yaml's `storage:` setting.
+    ("crate::stores::read_storage(&canon_yaml).map_err(|e| crate::read_cause::store_cli_error(&e))?", &["CONFIG_DENIED", "CONFIG_INVALID", "CONFIG_UNAVAILABLE", "REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE"], &["gate check", "gate promote", "task done", "divergence", "finding", "ledger compact"]),
     // `change_state::closed_refusal`: a deferred or dropped change takes no approval and no new flow-tagged scenario (`CHANGE_CONFLICT`, reason `CLOSED`).
     ("change_state::closed_refusal(", &["CHANGE_CONFLICT"], &["brief approve", "scenario new", "dashboard"]),
 ];
@@ -144,6 +148,10 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     ("run/review.rs", &["review scenario", "review change", "review brief"]),
     // `denied_with_delegation`: the `ACTOR_DENIED` of `brief approve` with the delegated call first.
     ("run/brief.rs", &["brief approve"]),
+    // `PlansError::cli_error`: the store refusal of the commands that read the plan corpus.
+    ("plans.rs", &["dispatch begin", "evidence add", "evidence approval-payload", "task done", "ingest plans"]),
+    // `ReportConfigError::to_cli_error`: the refusal `canon report` and `canon dashboard` print.
+    ("report.rs", &["report build", "report check", "report snapshot", "dashboard"]),
     ("run/top.rs", &[]),
     ("run/adapter.rs", &[]),
     ("run/context_pack.rs", &[]),
@@ -156,6 +164,7 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     ("run/tier.rs", &[]),
     ("migrate.rs", &["migrate"]),
     ("migrate_briefs.rs", &["migrate"]),
+    ("migrate_storage.rs", &["migrate"]),
     // `refusal` builds the error for the command that judges the brief.
     ("old_briefs.rs", &["evidence add", "evidence audit", "subject move", "subject adopt", "scenario new", "review change"]),
     // `run_revert` builds the revert's refusals with its own `refused` closure.

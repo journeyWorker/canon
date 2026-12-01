@@ -406,7 +406,6 @@ fn context_capability_36_a_removed_option_is_exit_two_with_the_option_that_repla
         (&["retrieve", "-k", "3", "--for-role", "reviewer", "--domain", "dev", "--json"], "-k", "retrieve", "--limit"),
         (&["init", "--check-config", "--json"], "--check-config", "init", "--check"),
         (&["evidence", "add", "--kind", "audit", "--scenario", "a.b.01", "--json"], "--kind", "evidence add", "--class"),
-        (&["tier", "age", "--dry-run", "--json"], "--dry-run", "tier age", "--commit"),
     ] {
         let error = refused(dir.path(), args);
         assert_eq!(error["field"], removed, "{args:?}: field is the removed option: {error}");

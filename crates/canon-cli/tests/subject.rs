@@ -245,12 +245,12 @@ fn adopt_failing_between_its_two_writes_prints_a_repair_that_completes_the_link(
         "tiers:\n  local: { backend: git, root: .canon/ledger }\n  cold: { backend: s3, bucket_env: CANON_R2_BUCKET_TEST_UNUSED, prefix: \"canon/\" }\nrouting:\n  subject: local\n  change: cold\n  scenario: local\n  evidence: local\n",
     )
     .unwrap();
-    let run_cold = |args: &[&str]| hermetic::canon().args(args).current_dir(dir.path()).env_remove("CANON_ROLE").env("CANON_R2_LOCAL_ROOT", &r2).output().expect("spawn canon binary");
+    let run_cold = |args: &[&str]| hermetic::canon().args(args).current_dir(dir.path()).env_remove("CANON_ROLE").output().expect("spawn canon binary");
     assert!(run_cold(&["subject", "new", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
     assert!(run_cold(&["subject", "new", "other", "--domain", "dev", "--title", "Other"]).status.success());
     assert!(run_cold(&["change", "new", "s36-demo", "--subject", "other", "--title", "Demo"]).status.success());
-    let stored_changes = r2.join("canon/kind=change");
-    std::fs::set_permissions(&stored_changes, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let stored_changes = dir.path().join(".canon/ledger/kind=change");
+    std::fs::set_permissions(&stored_changes, std::fs::Permissions::from_mode(0o557)).unwrap();
     if std::fs::write(stored_changes.join("probe"), "").is_ok() {
         // Root ignores directory permissions; there is no failure to force.
         std::fs::remove_file(stored_changes.join("probe")).unwrap();

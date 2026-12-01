@@ -237,7 +237,7 @@ fn atip_codesplit_04_a_broken_section_and_a_bad_provider_answer_with_their_condi
     let before = tree(d);
     refused(d, &["skills", "install"], "CONFIG_INVALID", Some("SKILLS"));
     assert_eq!(tree(d), before);
-    std::fs::write(d.join("canon.yaml"), format!("{yaml}\nspecs:\n  bogus: 1\n")).unwrap();
+    std::fs::write(d.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\nspecs:\n  bogus: 1\n").unwrap();
     let before = tree(d);
     refused(d, &["inventory", "sync"], "CONFIG_INVALID", Some("SPECS"));
     refused(d, &["plugin", "sync", "some-plugin"], "CONFIG_INVALID", Some("SPECS"));

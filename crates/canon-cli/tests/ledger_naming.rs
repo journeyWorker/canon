@@ -623,7 +623,7 @@ fn ledger_naming_11_effect_and_manifest_ids_follow_the_new_rule() {
     git.write(&raw(&run)).unwrap();
     let want = format!("run:{RUN_LOWER}:{}", d8(&run));
     let purge = json_of(&fixture.run_canon(&["purge", "--kind", "run", "--before", "2026-06-01", "--json"]));
-    let record = purge["data"]["effects"][0]["record"].as_str().unwrap();
+    let record = purge["data"]["effects"][0]["record"].as_str().unwrap_or_else(|| panic!("{purge}"));
     assert!(record.contains(&want), "purge names `{want}`: {record}");
     assert!(!record.contains("+2f") && !record.contains(".json"), "the components unescaped, not the path: {record}");
 }
@@ -846,7 +846,7 @@ fn ledger_naming_20_overlay_files_that_do_not_match_are_reported_and_skipped() {
 // ── ledger.naming.16 ─────────────────────────────────────────────────────
 
 /// ledger.naming.16: the kind is `evidence` in the ledger directory, the record's `kind` field,
-/// `canon.yaml` routing and aging keys, the schemas, `canon context`, the report views and `--kind`.
+/// the schemas, `canon context`, the report views and `--kind`.
 #[test]
 fn ledger_naming_16_the_kind_is_called_evidence_in_every_place() {
     let dir = repo30(1);
@@ -860,14 +860,9 @@ fn ledger_naming_16_the_kind_is_called_evidence_in_every_place() {
     let body: Value = serde_json::from_slice(&std::fs::read(repo.join(".canon/ledger/kind=evidence").join(file)).unwrap()).unwrap();
     assert_eq!(body["kind"], "evidence");
 
-    // `canon.yaml` routing (written by `init`) and an aging key (read by `tier age`).
+    // `canon.yaml` (written by `init`) holds no record-suffixed kind.
     let config = std::fs::read_to_string(repo.join("canon.yaml")).unwrap();
-    assert!(config.lines().any(|l| l.trim() == "evidence: local"), "routing.evidence: {config}");
     assert!(!config.contains("evidence_record"));
-    let aged = format!("{config}aging:\n  evidence: {{ after: 1d, to: hot }}\n");
-    std::fs::write(repo.join("canon.yaml"), aged).unwrap();
-    let age = json_of(&canon_in(repo, &["tier", "age", "--json"], &[]));
-    assert_eq!(age["data"]["rules"][0]["kind"], "evidence", "{age}");
 
     // The schemas, `canon context`, the report views, and `--kind`.
     let schemas = Path::new(env!("CARGO_MANIFEST_DIR")).join("../canon-model/schemas");
@@ -1120,37 +1115,6 @@ fn ledger_naming_21_promotion_breaks_ties_by_components_then_digest() {
     let committed_ev = committed("evidence", &|b| b["evidence_note"]["summary"].as_str().unwrap().to_string());
     assert_eq!(committed_ev.iter().map(|c| c.1.clone()).collect::<Vec<_>>(), evidence.iter().map(|d| d.1.clone()).collect::<Vec<_>>(), "evidence commits in the same order");
     assert!(committed_ev.iter().all(|(seq, _, name)| name.starts_with("root_scenario_auth.login.01_") && *seq >= 1));
-}
-
-/// ledger.naming.22: a `canon.yaml` key still spelled `evidence_record` is
-/// read only to send the user to `canon migrate`.
-#[test]
-fn ledger_naming_22_a_canon_yaml_key_spelled_evidence_record_sends_the_user_to_migrate() {
-    let dir = tempfile::tempdir().unwrap();
-    let repo = dir.path();
-    let canon = |args: &[&str]| hermetic::canon().args(args).current_dir(repo).env_remove("CANON_ROLE").output().unwrap();
-    let git = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(repo).output().unwrap().status.success());
-    git(&["init", "-q"]);
-    assert!(canon(&["init", "--repo", ".", "--no-policy"]).status.success());
-    let yaml = std::fs::read_to_string(repo.join("canon.yaml")).unwrap();
-    std::fs::write(repo.join("canon.yaml"), format!("{yaml}routing:\n  evidence_record: local\n")).unwrap();
-    git(&["add", "-A"]);
-    git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "0.30 repo with a 0.29 key"]);
-
-    let o = canon(&["context", "--json"]);
-    assert!(o.status.success(), "{}", text(&o));
-    let doc = json_of(&o);
-    let warnings = doc["meta"]["warnings"].as_array().expect("a warning");
-    assert!(warnings.iter().any(|w| w["message"].as_str().is_some_and(|w| w.contains("`evidence_record`"))), "{doc}");
-    assert_eq!(doc["meta"]["next"][0]["command"], "canon migrate --json", "{doc}");
-
-    let before = files(&repo.join(".canon"));
-    let o = canon(&["evidence", "add", "--scenario", "cart.add.01", "--class", "test-run", "--ref", "x", "--verdict", "faithful", "--role", "implementer", "--actor", "a", "--session", "s", "--json"]);
-    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
-    let doc = json_of(&o);
-    assert_eq!(doc["error"]["code"], "LAYOUT_MIGRATION_REQUIRED", "{doc}");
-    assert!(doc["error"]["hint"].as_str().is_some_and(|h| h.contains("canon migrate")), "{doc}");
-    assert_eq!(files(&repo.join(".canon")), before, "nothing is written");
 }
 
 // ── ledger.naming.23 ─────────────────────────────────────────────────────

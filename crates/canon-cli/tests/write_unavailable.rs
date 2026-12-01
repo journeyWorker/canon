@@ -215,7 +215,7 @@ fn atip_l0_24_ingest_plans_into_a_read_only_change_store_is_refused() {
 fn atip_l0_24_ingest_records_into_a_read_only_trajectory_store_is_refused() {
     let dir = TempDir::new().unwrap();
     let repo = dir.path();
-    fs::write(repo.join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n\nartifacts:\n  ledger_root: fixtures/ledger\n").unwrap();
+    fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n\nartifacts:\n  ledger_root: fixtures/ledger\n").unwrap();
     let review = repo.join("fixtures/ledger/kind=code-review/area=world");
     fs::create_dir_all(&review).unwrap();
     fs::write(review.join("world.firstbuy-hotdeal.26.json"), r#"{"kind":"code-review","scenario_id":"world.firstbuy-hotdeal.26","at":"2026-07-01T00:00:00Z"}"#).unwrap();
@@ -291,7 +291,7 @@ fn atip_l0_24_plugin_sync_into_a_read_only_ledger_is_refused() {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, content).unwrap();
     };
-    write("canon.yaml", "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  scenario: local\n");
+    write("canon.yaml", "storage:\n  mode: local\n  attachments: git\n");
     write(".canon/plugins/porting/plugin.yaml", "id: porting\nnamespace: porting\noverlays:\n  - kind: coverage\n    attaches_to:\n      core_kind: scenario\n      join_key: [project_id, scenario_id]\n    fields:\n      - name: covered\n        type: bool\n      - name: surface_ref\n        type: { list: string }\n");
     let provenance = "  # canon: {\"schema\":1,\"at\":\"2026-07-10T00:00:00Z\",\"actor\":{\"agent_id\":\"canon-fmt\"}}";
     write(".canon/specs/kind=feature/area=idolive/hub.feature", &format!("Feature: idolive hub\n{provenance}\n\n  @idolive.hub.01\n  Scenario: Opening the hub\n{provenance}\n    Given a step\n"));
