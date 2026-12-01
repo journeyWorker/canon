@@ -115,7 +115,7 @@ Per configured root, in order:
    visible; plain tags (`@p2`) are ignored. The index derives from the
    `.feature` corpus alone. See `canon-authoring` for the organizing rule.
 3. **Materialize** — upserts ONE scenario index record per
-   `(project_id, scenario_id)` via the append-only git-tier write.
+   `(project_id, scenario_id)` via the append-only ledger write.
    Logically idempotent: an unchanged `source_digest` is a no-op; a
    changed `.feature` file appends exactly one new record. A `.feature`
    edit re-materializes every scenario in that file (file granularity).

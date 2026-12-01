@@ -37,14 +37,6 @@ usage: canon adapter validate --response <FILE>
 canon adapter validate --response adapter-response.json --json
 ```
 ```text
-# Move the local artifact blobs to an object-store tier, verify them, and remove the local copies
-usage: canon artifacts move --tier <TIER> [--commit --plan-digest <PLAN_DIGEST>] [--input]
-# a bare run previews and prints planDigest; `--commit --plan-digest <PLAN_DIGEST>` with that digest acts
-```
-```bash
-canon artifacts move --tier cold --json
-```
-```text
 # Delete the artifact blobs no record binds any more (the bare run previews; --commit --plan-digest deletes)
 usage: canon artifacts prune [--keep-days <N>] [--limit <N> | --all] [--cursor <CURSOR>] [--commit --plan-digest <PLAN_DIGEST>] [--input]
 # a bare run previews and prints planDigest; `--commit --plan-digest <PLAN_DIGEST>` with that digest acts
@@ -60,7 +52,7 @@ usage: canon artifacts store [--max-artifact-mib <N>] [--dry-run] [--input]
 canon artifacts store --json
 ```
 ```text
-# Check that the artifact store holds every file the latest evidence and current reviews bind (--full re-hashes the stored bytes)
+# Check that the artifact store holds every file the latest evidence and current reviews bind
 usage: canon artifacts verify [--full]
 ```
 ```bash
@@ -280,7 +272,7 @@ usage: canon purge --kind <run|trajectory|session|event> --before <TIMESTAMP> [-
 canon purge --kind run --before 2020-01-01T00:00:00Z --json
 ```
 ```text
-# Read stored records across every storage tier
+# Read stored records
 usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <N> | --all] [--cursor <CURSOR>] [--fields <FIELDS>]
 ```
 ```bash
@@ -432,14 +424,6 @@ usage: canon subject unadopt <SUBJECT_ID> --change <CHANGE_ID> [--dry-run] [--in
 ```
 ```bash
 canon subject unadopt demo --change add-login --json
-```
-```text
-# Apply canon.yaml aging rules, moving old records to their destination tier
-usage: canon tier age [--commit --plan-digest <PLAN_DIGEST>] [--input]
-# a bare run previews and prints planDigest; `--commit --plan-digest <PLAN_DIGEST>` with that digest acts
-```
-```bash
-canon tier age --json
 ```
 ```text
 # Follow a finding's review loop in time order: review, finding, fix, re-review, evidence
@@ -659,8 +643,8 @@ read the refusal in `error` of `canon subject move demo --to shipped --json`.
 
 ## Destructive commands preview first
 
-`canon purge`, `canon tier age`, `canon ledger compact`, `canon artifacts
-move` and `canon migrate` delete or rewrite existing data. A bare run only
+`canon purge`, `canon ledger compact`, `canon artifacts prune` and
+`canon migrate` delete or rewrite existing data. A bare run only
 previews: exit 0, nothing written, a report with `planDigest` and
 `effects[]`. Read the effects, then act with `--commit --plan-digest
 <planDigest>`; it refuses (`PLAN_STALE`, exit 2) when the plan recomputed
@@ -670,21 +654,19 @@ read that changed since is `PLAN_STALE` too, and `meta.next[0]` is the preview
 to run again. A commit holds the repository write lock for its whole run:
 another command that writes waits for it, and one that waited 30 seconds
 answers `REPO_LOCK_UNAVAILABLE` (exit 2, retryable): run it again. A document passed
-with `--input` never carries `--commit` or `--plan-digest`, and these six
+with `--input` never carries `--commit` or `--plan-digest`, and these four
 leaves take one object only (`INPUT_INVALID`).
 
 ```bash
 canon purge --kind session --before 2026-01-01
-canon tier age
+canon artifacts prune
 canon ledger compact
 ```
 
-`canon artifacts move --tier <tier>` moves the local artifact store to an
-object store and removes the local blobs, `canon artifacts prune` deletes the
+`canon artifacts prune` deletes the
 blobs no record binds any more and the stale `.tmp-` files a killed write left
-in the store (a deleted local blob stays in git history; a deleted object of a
-tier is gone for good; `canon artifacts verify` only counts the temp files), and
-`purge` deletes records. They
+in the store (a deleted blob stays in git history; `canon artifacts verify`
+only counts the temp files), and `purge` deletes records. They
 are the repo owner's decisions, not steps of the loop: run the preview, give
 the human the effects, and run the commit only on their answer. If the repo is
 large, the store is slow or the human has not asked for it, do not run it.

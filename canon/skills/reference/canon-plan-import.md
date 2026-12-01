@@ -74,7 +74,7 @@ canon ingest plans --repo ../svc
 
 Per source the summary reports `changes_parsed`/`tasks_parsed`,
 `changes_persisted`/`tasks_persisted`, `changes_unwritten`/
-`tasks_unwritten` (an unreachable tier — printed, never silently
+`tasks_unwritten` (a store that cannot be written — printed, never silently
 dropped), `duplicate_change_id` (two sources producing the same
 `change_id` this pass — the LATER is skipped and counted, never merged),
 the adapter's `unmapped` drop counts, and `malformed` (structurally

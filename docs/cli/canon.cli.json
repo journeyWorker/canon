@@ -85,87 +85,6 @@
       }
     },
     {
-      "command": "artifacts move",
-      "constraints": [
-        {
-          "if": {
-            "name": "commit"
-          },
-          "rule": "requires",
-          "then": [
-            "plan-digest"
-          ]
-        },
-        {
-          "if": {
-            "name": "plan-digest"
-          },
-          "rule": "requires",
-          "then": [
-            "commit"
-          ]
-        }
-      ],
-      "effect": "destructive",
-      "errors": [
-        "ARTIFACTS_BLOB_CORRUPT",
-        "ARTIFACTS_BLOB_DENIED",
-        "ARTIFACTS_DIGEST_INVALID",
-        "ARTIFACTS_MOVE_INCOMPLETE",
-        "ARTIFACTS_STORE_DENIED",
-        "ARTIFACTS_STORE_FAILED",
-        "ARTIFACTS_STORE_INVALID",
-        "ARTIFACTS_STORE_REQUIRED",
-        "ARTIFACTS_STORE_UNAVAILABLE",
-        "ARTIFACTS_TIER_INVALID",
-        "CONFIG_DENIED",
-        "CONFIG_INVALID",
-        "CONFIG_REQUIRED",
-        "CONFIG_UNAVAILABLE",
-        "EVIDENCE_BINDING_STALE",
-        "REPO_LOCK_UNAVAILABLE",
-        "ROLE_INVALID",
-        "WRITE_DENIED",
-        "WRITE_FAILED",
-        "WRITE_INVALID"
-      ],
-      "examples": [
-        "canon artifacts move --tier cold --json"
-      ],
-      "idempotency": "replay-safe",
-      "input": {
-        "argumentsRef": "#/schemas/ArtifactsMoveArguments",
-        "example": {
-          "tier": "cold"
-        },
-        "maxBytes": 8388608
-      },
-      "kind": "command",
-      "options": [
-        {
-          "help": "The tier to move to: the name of an `s3` tier in canon.yaml (for example `cold`)",
-          "name": "tier",
-          "required": true
-        },
-        "commit",
-        "plan-digest",
-        "repo",
-        "as"
-      ],
-      "outputs": [
-        {
-          "schemaRef": "#/schemas/ArtifactsMoveReport",
-          "schemaVersion": "1.2"
-        }
-      ],
-      "summary": "Move the local artifact blobs to an object-store tier, verify them, and remove the local copies",
-      "x-canon": {
-        "roles": [
-          "orchestrator"
-        ]
-      }
-    },
-    {
       "command": "artifacts prune",
       "constraints": [
         {
@@ -199,7 +118,6 @@
         "ARTIFACTS_DIGEST_INVALID",
         "ARTIFACTS_PRUNE_INCOMPLETE",
         "ARTIFACTS_STORE_DENIED",
-        "ARTIFACTS_STORE_FAILED",
         "ARTIFACTS_STORE_INVALID",
         "ARTIFACTS_STORE_REQUIRED",
         "ARTIFACTS_STORE_UNAVAILABLE",
@@ -277,7 +195,10 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "REPO_DENIED",
+        "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "WRITE_DENIED",
         "WRITE_INVALID"
@@ -332,21 +253,21 @@
       "command": "artifacts verify",
       "effect": "read",
       "errors": [
-        "ARTIFACTS_BLOB_CORRUPT",
-        "ARTIFACTS_BLOB_DENIED",
         "ARTIFACTS_DIGEST_INVALID",
         "ARTIFACTS_STORE_DENIED",
         "ARTIFACTS_STORE_FAILED",
         "ARTIFACTS_STORE_INVALID",
         "ARTIFACTS_STORE_REQUIRED",
         "ARTIFACTS_STORE_UNAVAILABLE",
-        "ARTIFACTS_TIER_INVALID",
         "ARTIFACTS_VERIFY_FAILED",
         "CONFIG_DENIED",
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "EVIDENCE_BINDING_STALE",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID"
       ],
       "examples": [
@@ -355,7 +276,7 @@
       "kind": "command",
       "options": [
         {
-          "help": "Download every blob and re-hash it, instead of trusting the store's size and digest metadata",
+          "help": "Re-hash every stored blob (a blob is always hashed when it is read, so the answer is the same without the flag)",
           "name": "full",
           "valueType": "switch"
         },
@@ -368,7 +289,7 @@
           "schemaVersion": "1.1"
         }
       ],
-      "summary": "Check that the artifact store holds every file the latest evidence and current reviews bind (--full re-hashes the stored bytes)",
+      "summary": "Check that the artifact store holds every file the latest evidence and current reviews bind",
       "x-canon": {
         "roles": [
           "orchestrator"
@@ -1435,7 +1356,9 @@
         "BRIEF_NOT_FOUND",
         "BRIEF_PAGE_STALE",
         "CHANGE_CONFLICT",
+        "CONFIG_DENIED",
         "CONFIG_INVALID",
+        "CONFIG_UNAVAILABLE",
         "DASHBOARD_FAILED",
         "DASHBOARD_PORT_UNAVAILABLE",
         "DASHBOARD_REQUEST_DENIED",
@@ -1609,6 +1532,7 @@
       "errors": [
         "CONFIG_DENIED",
         "CONFIG_INVALID",
+        "CONFIG_UNAVAILABLE",
         "DISPATCH_CONFLICT",
         "DISPATCH_MANIFEST_CORRUPT",
         "DISPATCH_MANIFEST_DENIED",
@@ -1621,7 +1545,10 @@
         "PLAN_CORPUS_INVALID",
         "PLAN_CORPUS_UNAVAILABLE",
         "PLAN_SOURCES_REQUIRED",
+        "REPO_DENIED",
+        "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SERIALIZE_FAILED",
         "TASK_NOT_FOUND",
@@ -1786,6 +1713,9 @@
       "command": "dispatch end",
       "effect": "write",
       "errors": [
+        "CONFIG_DENIED",
+        "CONFIG_INVALID",
+        "CONFIG_UNAVAILABLE",
         "DISPATCH_CONFLICT",
         "DISPATCH_MANIFEST_CORRUPT",
         "DISPATCH_MANIFEST_DENIED",
@@ -1798,7 +1728,10 @@
         "PLAN_CORPUS_INVALID",
         "PLAN_CORPUS_UNAVAILABLE",
         "PLAN_SOURCES_REQUIRED",
+        "REPO_DENIED",
+        "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SERIALIZE_FAILED",
         "TASK_NOT_FOUND",
@@ -1900,7 +1833,10 @@
         "DIVERGENCE_CONFLICT",
         "DIVERGENCE_DENIED",
         "LAYOUT_MIGRATION_REQUIRED",
+        "REPO_DENIED",
+        "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_NOT_FOUND",
         "WRITE_DENIED",
@@ -2109,7 +2045,10 @@
         "DIVERGENCE_INCOMPLETE",
         "LAYOUT_MIGRATION_REQUIRED",
         "PROMOTION_FAILED",
+        "REPO_DENIED",
+        "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_NOT_FOUND",
         "WRITE_DENIED",
@@ -2243,7 +2182,10 @@
         "DIVERGENCE_DENIED",
         "DIVERGENCE_INVALID",
         "LAYOUT_MIGRATION_REQUIRED",
+        "REPO_DENIED",
+        "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_NOT_FOUND",
         "WRITE_DENIED",
@@ -2372,6 +2314,9 @@
         "CONFIG_UNAVAILABLE",
         "DIVERGENCE_CONFLICT",
         "DIVERGENCE_DENIED",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "WRITE_DENIED",
         "WRITE_FAILED",
@@ -2442,7 +2387,10 @@
         "DIVERGENCE_DENIED",
         "DIVERGENCE_INVALID",
         "LAYOUT_MIGRATION_REQUIRED",
+        "REPO_DENIED",
+        "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_NOT_FOUND",
         "WRITE_DENIED",
@@ -2988,6 +2936,9 @@
         "PLAN_CORPUS_INVALID",
         "PLAN_CORPUS_UNAVAILABLE",
         "PLAN_SOURCES_REQUIRED",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SCENARIO_INDEX_REQUIRED",
         "SPEC_ROOT_NOT_FOUND",
@@ -3360,15 +3311,20 @@
       "effect": "write",
       "effectNote": "writes the --output file (mode 0600), replacing it if it exists, and appends one line to .canon/audit/access.jsonl on each run that succeeds; a refused run writes neither",
       "errors": [
+        "CONFIG_DENIED",
+        "CONFIG_INVALID",
         "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_UNAVAILABLE",
         "RETENTION_EXPORT_DENIED",
         "RETENTION_EXPORT_FAILED",
         "RETENTION_PURGE_INCOMPLETE",
-        "RETENTION_TIERS_CORRUPT",
-        "RETENTION_TIERS_DENIED",
-        "RETENTION_TIERS_INVALID",
-        "RETENTION_TIERS_REQUIRED",
-        "RETENTION_TIERS_UNAVAILABLE",
+        "RETENTION_STORE_CORRUPT",
+        "RETENTION_STORE_DENIED",
+        "RETENTION_STORE_INVALID",
+        "RETENTION_STORE_UNAVAILABLE",
         "ROLE_INVALID",
         "WRITE_DENIED",
         "WRITE_FAILED",
@@ -4322,7 +4278,10 @@
         "LAYOUT_MIGRATION_REQUIRED",
         "PROMOTION_FAILED",
         "PROMOTION_INVALID",
+        "REPO_DENIED",
+        "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SUBJECT_APPROVAL_REQUIRED",
         "SUBJECT_INVALID",
@@ -4407,11 +4366,15 @@
         "CONFIG_DENIED",
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
         "INGEST_FAILED",
         "INGEST_SOURCE_INVALID",
         "LAYOUT_MIGRATION_REQUIRED",
         "PLAN_CORPUS_UNAVAILABLE",
+        "REPO_DENIED",
+        "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "WRITE_DENIED",
         "WRITE_INVALID"
@@ -4467,10 +4430,16 @@
       "command": "ingest records",
       "effect": "write",
       "errors": [
+        "CONFIG_DENIED",
+        "CONFIG_INVALID",
         "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
         "INGEST_FAILED",
         "LAYOUT_MIGRATION_REQUIRED",
+        "REPO_DENIED",
+        "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "WRITE_DENIED",
         "WRITE_INVALID"
@@ -4579,9 +4548,11 @@
       "effectNote": "--check writes nothing",
       "errors": [
         "CONFIG_CHECK_FAILED",
+        "CONFIG_DENIED",
         "CONFIG_EXISTS",
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
         "INIT_AGENTS_MD_CONFLICT",
         "INIT_INCOMPLETE",
         "REPO_DENIED",
@@ -4710,7 +4681,10 @@
         "INVENTORY_INDEX_UNAVAILABLE",
         "INVENTORY_INVALID",
         "LAYOUT_MIGRATION_REQUIRED",
+        "REPO_DENIED",
+        "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "WRITE_DENIED",
         "WRITE_INVALID"
@@ -4929,7 +4903,7 @@
         "commit",
         "plan-digest",
         {
-          "help": "Undo the last committed migrate (restores what it backed up, undoes its moves and its Postgres and R2 re-keying); previews first, `--commit --plan-digest` acts",
+          "help": "Undo the last committed migrate (restores what it backed up, undoes its moves); previews first, `--commit --plan-digest` acts",
           "name": "revert",
           "valueType": "switch"
         },
@@ -5384,16 +5358,21 @@
       "effect": "destructive",
       "effectNote": "a committed run writes one audit line; a preview writes nothing",
       "errors": [
+        "CONFIG_DENIED",
+        "CONFIG_INVALID",
         "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "REPO_DENIED",
+        "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "RETENTION_EXPORT_DENIED",
         "RETENTION_PURGE_INCOMPLETE",
-        "RETENTION_TIERS_CORRUPT",
-        "RETENTION_TIERS_DENIED",
-        "RETENTION_TIERS_INVALID",
-        "RETENTION_TIERS_REQUIRED",
-        "RETENTION_TIERS_UNAVAILABLE",
+        "RETENTION_STORE_CORRUPT",
+        "RETENTION_STORE_DENIED",
+        "RETENTION_STORE_INVALID",
+        "RETENTION_STORE_UNAVAILABLE",
         "ROLE_INVALID",
         "WRITE_DENIED",
         "WRITE_FAILED",
@@ -5551,8 +5530,10 @@
       "effect": "read",
       "effectNote": "appends one line to .canon/audit/access.jsonl; a refused run writes none",
       "errors": [
+        "CONFIG_DENIED",
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
         "QUERY_FAILED",
         "REPO_DENIED",
         "REPO_INVALID",
@@ -5744,7 +5725,7 @@
           "schemaRef": "#/schemas/QueryReport"
         }
       ],
-      "summary": "Read stored records across every storage tier",
+      "summary": "Read stored records",
       "validators": [
         {
           "arguments": [
@@ -5844,6 +5825,9 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "REPORT_FAILED",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID"
       ],
       "examples": [
@@ -5892,6 +5876,9 @@
         "CONFIG_UNAVAILABLE",
         "REPORT_CHECK_FAILED",
         "REPORT_FAILED",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID"
       ],
       "examples": [
@@ -5924,6 +5911,9 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "REPORT_FAILED",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID"
       ],
       "examples": [
@@ -6091,7 +6081,10 @@
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
         "RELAY_DIGEST_STALE",
+        "REPO_DENIED",
+        "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "REVIEW_ARTIFACT_DENIED",
         "REVIEW_ARTIFACT_INVALID",
         "REVIEW_ARTIFACT_NOT_FOUND",
@@ -6255,7 +6248,10 @@
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
         "RELAY_DIGEST_STALE",
+        "REPO_DENIED",
+        "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "REVIEW_ARTIFACT_DENIED",
         "REVIEW_ARTIFACT_INVALID",
         "REVIEW_ARTIFACT_NOT_FOUND",
@@ -6396,7 +6392,10 @@
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
         "RELAY_DIGEST_STALE",
+        "REPO_DENIED",
+        "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "REVIEW_ARTIFACT_DENIED",
         "REVIEW_ARTIFACT_INVALID",
         "REVIEW_ARTIFACT_NOT_FOUND",
@@ -6775,6 +6774,9 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SEARCH_INDEX_FAILED"
       ],
@@ -7138,7 +7140,13 @@
       "command": "status",
       "effect": "read",
       "errors": [
+        "CONFIG_DENIED",
+        "CONFIG_INVALID",
         "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "UNVERIFIABLE"
       ],
@@ -7525,7 +7533,6 @@
         "BRIEF_MIGRATION_REQUIRED",
         "CHANGE_ADOPTION_INCOMPLETE",
         "CHANGE_NOT_FOUND",
-        "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "LAYOUT_MIGRATION_REQUIRED",
         "REPO_DENIED",
@@ -7607,8 +7614,10 @@
         "BRIEF_MIGRATION_REQUIRED",
         "CHANGE_ADOPTION_INCOMPLETE",
         "CHANGE_NOT_FOUND",
+        "CONFIG_DENIED",
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
         "EVIDENCE_STALE",
         "LAYOUT_MIGRATION_REQUIRED",
         "POLICY_APPROVAL_CORRUPT",
@@ -7728,8 +7737,10 @@
       "errors": [
         "CHANGE_ADOPTION_INCOMPLETE",
         "CHANGE_NOT_FOUND",
+        "CONFIG_DENIED",
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
         "REPO_DENIED",
         "REPO_INVALID",
@@ -7843,8 +7854,10 @@
       "errors": [
         "CHANGE_ADOPTION_INCOMPLETE",
         "CHANGE_NOT_FOUND",
+        "CONFIG_DENIED",
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
@@ -7891,7 +7904,6 @@
       "errors": [
         "CHANGE_ADOPTION_INCOMPLETE",
         "CHANGE_NOT_FOUND",
-        "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "LAYOUT_MIGRATION_REQUIRED",
         "REPO_DENIED",
@@ -8044,74 +8056,6 @@
       }
     },
     {
-      "command": "tier age",
-      "constraints": [
-        {
-          "if": {
-            "name": "commit"
-          },
-          "rule": "requires",
-          "then": [
-            "plan-digest"
-          ]
-        },
-        {
-          "if": {
-            "name": "plan-digest"
-          },
-          "rule": "requires",
-          "then": [
-            "commit"
-          ]
-        }
-      ],
-      "effect": "destructive",
-      "errors": [
-        "CONFIG_INVALID",
-        "CONFIG_REQUIRED",
-        "LAYOUT_MIGRATION_REQUIRED",
-        "REPO_DENIED",
-        "REPO_INVALID",
-        "REPO_LOCK_UNAVAILABLE",
-        "REPO_UNAVAILABLE",
-        "ROLE_INVALID",
-        "TIER_FAILED",
-        "TIER_INCOMPLETE",
-        "TIER_UNAVAILABLE",
-        "WRITE_DENIED",
-        "WRITE_FAILED",
-        "WRITE_INVALID"
-      ],
-      "examples": [
-        "canon tier age --json"
-      ],
-      "idempotency": "replay-safe",
-      "input": {
-        "argumentsRef": "#/schemas/TierAgeArguments",
-        "example": {},
-        "maxBytes": 8388608
-      },
-      "kind": "command",
-      "options": [
-        "commit",
-        "plan-digest",
-        "repo",
-        "as"
-      ],
-      "outputs": [
-        {
-          "schemaRef": "#/schemas/TierAgeReport",
-          "schemaVersion": "1.2"
-        }
-      ],
-      "summary": "Apply canon.yaml aging rules, moving old records to their destination tier",
-      "x-canon": {
-        "roles": [
-          "orchestrator"
-        ]
-      }
-    },
-    {
       "command": "trace",
       "effect": "read",
       "effectNote": "first brings the derived index up to date: writes the gitignored .canon/index/search.db (and the -wal and -shm files SQLite may add) and .canon/index/.gitignore when an input changed or the index is missing; a current index is not written",
@@ -8120,6 +8064,9 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SEARCH_INDEX_FAILED",
         "TRACE_CONFLICT",
@@ -8163,28 +8110,8 @@
       "name": "CANON_ACTOR"
     },
     {
-      "about": "Connection string of the Postgres tier (falls back to `DATABASE_URL`)",
-      "name": "CANON_PG_DSN"
-    },
-    {
       "about": "The role you act as: planner, implementer, reviewer or orchestrator; `--as` overrides it. Never filters or fails `context` or `skills show`; `schema` does not read it",
       "name": "CANON_ROLE"
-    },
-    {
-      "about": "Access key of an s3 tier's object store (required in a release build)",
-      "name": "CANON_S3_ACCESS_KEY"
-    },
-    {
-      "about": "Endpoint of an s3 tier's object store (required in a release build)",
-      "name": "CANON_S3_ENDPOINT"
-    },
-    {
-      "about": "Region of an s3 tier's object store (default `us-east-1`)",
-      "name": "CANON_S3_REGION"
-    },
-    {
-      "about": "Secret key of an s3 tier's object store (required in a release build)",
-      "name": "CANON_S3_SECRET_KEY"
     },
     {
       "about": "Developer override: a directory `skills install|check|doctor` read `SKILL.src.md` and `scripts/` from, when `--skills-source` is not given (default: the text built into the binary)",
@@ -8249,20 +8176,6 @@
       "retryable": false
     },
     {
-      "code": "ARTIFACTS_BLOB_CORRUPT",
-      "exit": 2,
-      "fix": "Run `canon artifacts verify` to see which blobs differ, restore or delete any local blob whose content does not match its name, replace the bad object-store copy the error names, then run the command again. `canon artifacts verify` answers the same situation with exit 1.",
-      "meaning": "a local artifact blob does not match its name, or the object store holds a bad copy of it; the stored bytes canon wrote are damaged, and nothing was moved. A blob that cannot be read at all is ARTIFACTS_BLOB_DENIED, ARTIFACTS_STORE_INVALID or ARTIFACTS_STORE_UNAVAILABLE",
-      "retryable": false
-    },
-    {
-      "code": "ARTIFACTS_BLOB_DENIED",
-      "exit": 2,
-      "fix": "Make the local blob the error names readable by this user, then run the command again.",
-      "meaning": "a local artifact blob exists but this user may not read it, so it can be neither verified nor moved; nothing was moved",
-      "retryable": false
-    },
-    {
       "code": "ARTIFACTS_DIGEST_INVALID",
       "exit": 2,
       "fix": "A recorded digest must be 64 lowercase hex characters; fix or re-create the record, then run the command again.",
@@ -8270,50 +8183,11 @@
       "retryable": false
     },
     {
-      "code": "ARTIFACTS_MOVE_INCOMPLETE",
-      "exit": 1,
-      "fix": "Read what was done first (the first `meta.next` step), deal with what the reason names, then preview and commit a new plan; the same `--commit --plan-digest` is refused as `PLAN_STALE`.",
-      "meaning": "`artifacts move --commit` uploaded some blobs and then stopped, because a later blob was rewritten or cannot be read, or the object store stopped answering; the uploads stay, no local blob was removed and canon.yaml is unchanged (`data` says what was uploaded, the reason says what stopped it)",
-      "reasons": [
-        {
-          "fix": "Read what was done (`canon artifacts verify`, the first `meta.next` step), find out what rewrote the blob or damaged the object, then preview and commit a new plan: running the same `--commit --plan-digest` again is refused as `PLAN_STALE`.",
-          "meaning": "`canon artifacts move --commit` uploaded blobs, then a later blob was rewritten by another process while it was uploaded, or its object already in the store does not verify; the uploads stay, no local blob was removed and canon.yaml is unchanged (`data` says what was uploaded)",
-          "reason": "ARTIFACTS_BLOB_CORRUPT"
-        },
-        {
-          "fix": "Read what was done (`canon artifacts verify`), make the blob the message names readable, then preview and commit a new plan.",
-          "meaning": "`canon artifacts move --commit` uploaded blobs, then a later local blob could not be read because this user may not read it; the uploads stay, no local blob was removed and canon.yaml is unchanged",
-          "reason": "ARTIFACTS_STORE_DENIED"
-        },
-        {
-          "fix": "Read what was done (`canon artifacts verify`), replace what the message names with a real blob or remove it, then preview and commit a new plan.",
-          "meaning": "`canon artifacts move --commit` uploaded blobs, then a later local blob turned out to be no regular file; the uploads stay, no local blob was removed and canon.yaml is unchanged",
-          "reason": "ARTIFACTS_STORE_INVALID"
-        },
-        {
-          "fix": "Read what was done (`canon artifacts verify`), set the tier's endpoint, credentials and bucket again, then preview and commit a new plan.",
-          "meaning": "`canon artifacts move --commit` uploaded blobs, then the object-store tier could not be attached any more; the uploads stay, no local blob was removed and canon.yaml is unchanged",
-          "reason": "ARTIFACTS_STORE_REQUIRED"
-        },
-        {
-          "fix": "Read what was done (`canon artifacts verify`), wait for the object store to answer, then preview and commit a new plan: running the same `--commit --plan-digest` again is refused as `PLAN_STALE`.",
-          "meaning": "`canon artifacts move --commit` uploaded blobs, then the object store stopped answering, or a later local blob could not be read in a way a repeat can pass; the uploads stay, no local blob was removed and canon.yaml is unchanged",
-          "reason": "ARTIFACTS_STORE_UNAVAILABLE"
-        }
-      ],
-      "retryable": false
-    },
-    {
       "code": "ARTIFACTS_PRUNE_INCOMPLETE",
       "exit": 1,
       "fix": "Read what was done first (the first `meta.next` step), deal with what the reason names, then preview and commit a new plan; the same `--commit --plan-digest` is refused as `PLAN_STALE`.",
-      "meaning": "`artifacts prune --commit` deleted some blobs and then stopped, because the object store failed or refused a later delete, or a later local blob could not be removed; what it deleted stays deleted and no blob a record binds was touched (`data` says what was deleted, the reason says what stopped it)",
+      "meaning": "`artifacts prune --commit` deleted some blobs and then stopped, because a later local blob could not be removed; what it deleted stays deleted and no blob a record binds was touched (`data` says what was deleted, the reason says what stopped it)",
       "reasons": [
-        {
-          "fix": "Read what was done (`canon artifacts verify`), check that the object store is reachable and that its credentials may delete objects, then preview and commit a new plan.",
-          "meaning": "`canon artifacts prune --commit` deleted some blobs, then the object store failed or refused the delete of a later object; what it deleted stays deleted, no blob a record binds was touched (`data` says what was deleted)",
-          "reason": "ARTIFACTS_STORE_FAILED"
-        },
         {
           "fix": "Read what was done (`canon artifacts verify`), make `.canon/artifacts/sha256` writable, then preview and commit a new plan.",
           "meaning": "`canon artifacts prune --commit` deleted some blobs, then a later local blob could not be removed; what it deleted stays deleted, no blob a record binds was touched (`data` says what was deleted)",
@@ -8332,8 +8206,8 @@
     {
       "code": "ARTIFACTS_STORE_FAILED",
       "exit": 1,
-      "fix": "Check that the artifact store is writable and reachable and has space, then run the command again.",
-      "meaning": "writing or uploading a blob to the artifact store failed and nothing it wrote was kept: a record or batch that bound the file was rolled back, or no blob had been stored yet; `artifacts prune --commit` got an object-store delete refused before it had deleted anything",
+      "fix": "Check that the artifact store is writable and has space, then run the command again.",
+      "meaning": "writing a blob to the artifact store failed and nothing it wrote was kept: a record or batch that bound the file was rolled back, or no blob had been stored yet",
       "retryable": true
     },
     {
@@ -8365,23 +8239,16 @@
     {
       "code": "ARTIFACTS_STORE_REQUIRED",
       "exit": 2,
-      "fix": "Set CANON_S3_ENDPOINT, CANON_S3_ACCESS_KEY, CANON_S3_SECRET_KEY and the tier's bucket variable, or set `artifact_store: { backend: local }` in canon.yaml, then run the command again.",
-      "meaning": "the object-store tier `artifact_store.backend` names cannot be attached because its endpoint, credentials or bucket are not set; nothing was written, and waiting does not help",
+      "fix": "Install git-lfs and run `git lfs install`, or set `attachments: git` in the `storage:` section of canon.yaml, then run the command again.",
+      "meaning": "canon.yaml says `attachments: lfs` and git-lfs is not usable: `git lfs version` fails or `git config filter.lfs.clean` has no value; nothing was written, and waiting does not help",
       "retryable": false
     },
     {
       "code": "ARTIFACTS_STORE_UNAVAILABLE",
       "exit": 2,
-      "fix": "Wait for the other canon process or for the object store to answer, then run the command again.",
-      "meaning": "the artifact store could not be opened or reached before any blob was written: another canon process holds the store lock, the object store did not answer, or the system failed the open in a way a repeat can pass; nothing was written",
+      "fix": "Wait for the other canon process, then run the command again.",
+      "meaning": "the artifact store could not be opened before any blob was written: another canon process holds the store lock, or the system failed the open in a way a repeat can pass; nothing was written",
       "retryable": true
-    },
-    {
-      "code": "ARTIFACTS_TIER_INVALID",
-      "exit": 2,
-      "fix": "Pass --tier naming an `s3` tier of canon.yaml `tiers:` (for example `cold`).",
-      "meaning": "`artifacts move` was asked to move to a target that is not an s3 tier of canon.yaml (`local` cannot take bytes back from an object store)",
-      "retryable": false
     },
     {
       "code": "ARTIFACTS_VERIFY_FAILED",
@@ -8621,17 +8488,12 @@
     {
       "code": "CONFIG_INVALID",
       "exit": 2,
-      "fix": "Fix canon.yaml (`canon init --check` names the problem), or the section the reason names (`ARTIFACT_STORE`: the `artifact_store:` section; `DASHBOARD`: the dashboard section of canon.yaml; `POLICY`: the adapter policy in .canon/policy.yaml; `SPECS`: the `specs:` section; `SKILLS`: the `skills:` section; `TIERS`: the `tiers:`, `routing:` and `aging:` sections), then run the command again.",
+      "fix": "Fix canon.yaml (`canon init --check` names the problem), or the section the reason names (`DASHBOARD`: the dashboard section of canon.yaml; `POLICY`: the adapter policy in .canon/policy.yaml; `SPECS`: the `specs:` section; `SKILLS`: the `skills:` section; `STORAGE`: the key `field` names in the `storage:` section, or a removed key, which `canon migrate` rewrites), then run the command again.",
       "meaning": "canon.yaml or a policy file a person edits is present but unusable: it does not parse, it is a directory, or a section of it is malformed (the reason, when there is one, names which); a file this user may not read is CONFIG_DENIED",
       "reasons": [
         {
-          "fix": "Fix the `artifact_store:` section of canon.yaml (`canon init --check` names the problem), or set `artifact_store: { backend: local }`, then run the command again.",
-          "meaning": "the `artifact_store:` section of canon.yaml (or the tier it names) is present but unusable",
-          "reason": "ARTIFACT_STORE"
-        },
-        {
           "fix": "Fix canon.yaml so it parses (`canon init --check` names the problem), then run the command again.",
-          "meaning": "canon.yaml itself is present but unusable: it does not parse, is not a mapping, or is no file, in a part no other reason of this code names (`specs:`, `skills:`, `artifact_store:`, the tiers and the dashboard have their own)",
+          "meaning": "canon.yaml itself is present but unusable: it does not parse, is not a mapping, or is no file, in a part no other reason of this code names (`specs:`, `skills:`, `storage:` and the dashboard have their own)",
           "reason": "CANON_YAML"
         },
         {
@@ -8655,9 +8517,9 @@
           "reason": "SPECS"
         },
         {
-          "fix": "Fix the `tiers:`, `routing:` and `aging:` sections of canon.yaml (every record kind needs a `routing:` entry), then run the command again.",
-          "meaning": "the `tiers:`, `routing:` or `aging:` section of canon.yaml is present but unusable, or a record kind has no `routing:` entry",
-          "reason": "TIERS"
+          "fix": "Fix or remove the key `field` names; for a removed key run `canon migrate` to preview the rewrite, then `canon migrate --commit --plan-digest <digest>`.",
+          "meaning": "the `storage:` section of canon.yaml is unusable (a key it does not have, a `mode` other than `local`, an `attachments` other than `git` or `lfs`), or canon.yaml still holds a key of the removed per-kind storage settings (`tiers`, `routing`, `aging`, `artifact_store`); `field` names the key and nothing was written",
+          "reason": "STORAGE"
         }
       ],
       "retryable": false
@@ -9471,7 +9333,7 @@
         },
         {
           "fix": "Read what was done (`canon status`), fix what the message names, then preview again with `canon ledger compact`.",
-          "meaning": "`canon ledger compact --commit` moved some versions, then a later kind of the ledger could not be read (a path that is no directory, or a tier that cannot be attached); what moved stays in the archive",
+          "meaning": "`canon ledger compact --commit` moved some versions, then a later kind of the ledger could not be read (a path that is no directory); what moved stays in the archive",
           "reason": "REPO_INVALID"
         },
         {
@@ -9745,8 +9607,8 @@
     {
       "code": "REPO_INVALID",
       "exit": 2,
-      "fix": "Check that --repo points at a directory that holds canon.yaml and that its tiers can be attached, then run the command again.",
-      "meaning": "the path given as the repository is not a repository canon can read (it is missing or not a directory), or a tier canon.yaml names cannot be attached (a backend's credentials are unset)",
+      "fix": "Check that --repo points at a directory that holds canon.yaml, then run the command again.",
+      "meaning": "the path given as the repository is not a repository canon can read (it is missing or not a directory)",
       "retryable": false
     },
     {
@@ -9792,38 +9654,31 @@
       "retryable": false
     },
     {
-      "code": "RETENTION_TIERS_CORRUPT",
+      "code": "RETENTION_STORE_CORRUPT",
       "exit": 2,
-      "fix": "Restore the damaged object the error names from a copy, or remove it, then run the command again.",
-      "meaning": "a stored object of a tier a purge or export reads does not decode (a Parquet file canon wrote is damaged); nothing was deleted or written",
+      "fix": "Restore the damaged file the error names from a copy, or remove it, then run the command again.",
+      "meaning": "a parquet file of `.canon/learn` that `purge` or `export --kind trajectory` reads does not decode (a file canon wrote is damaged); nothing was deleted or written",
       "retryable": false
     },
     {
-      "code": "RETENTION_TIERS_DENIED",
+      "code": "RETENTION_STORE_DENIED",
       "exit": 2,
       "fix": "Make the file the error names readable by this user, then run the command again.",
-      "meaning": "a file the tiers of a purge or export need (canon.yaml, a ledger directory) exists but this user may not read it; nothing was deleted or written",
+      "meaning": "a file the stores of a purge or export need (canon.yaml, a ledger directory, `.canon/hot.db`) exists but this user may not read it; nothing was deleted or written",
       "retryable": false
     },
     {
-      "code": "RETENTION_TIERS_INVALID",
+      "code": "RETENTION_STORE_INVALID",
       "exit": 2,
-      "fix": "Fix the tier or policy problem the error names in canon.yaml, then run the command again.",
-      "meaning": "the tiers cannot be used for a purge or export: the policy, a routing entry or the learn retention config is malformed, or a path they name is missing or no directory; nothing was deleted or written",
+      "fix": "Fix the policy or path the error names, then run the command again.",
+      "meaning": "the stores cannot be used for a purge or export: the policy or the learn retention config is malformed, or a path they name is missing or no directory; nothing was deleted or written",
       "retryable": false
     },
     {
-      "code": "RETENTION_TIERS_REQUIRED",
+      "code": "RETENTION_STORE_UNAVAILABLE",
       "exit": 2,
-      "fix": "Set the variables the error names for the tier (or add its `tiers:` entry to canon.yaml), then run the command again.",
-      "meaning": "a tier a purge or export needs is not attached or not configured: its backend's endpoint, DSN or credentials are unset, or canon.yaml has no entry for it; nothing was deleted or written, and waiting does not help",
-      "retryable": false
-    },
-    {
-      "code": "RETENTION_TIERS_UNAVAILABLE",
-      "exit": 2,
-      "fix": "Check that the tier backends are reachable, then run the command again.",
-      "meaning": "a tier's backend a purge or export reads is down or does not answer (a SQL or object-store error, or a Postgres DSN that is set and cannot be reached), or the system failed the read of a file in a way a repeat can pass; nothing was deleted or written",
+      "fix": "Check that `.canon/hot.db` opens and no other process holds it, then run the command again.",
+      "meaning": "the store a purge or export reads (`.canon/hot.db`) does not open or answer (a SQL error), or the system failed the read of a file in a way a repeat can pass; nothing was deleted or written",
       "retryable": true
     },
     {
@@ -10246,34 +10101,6 @@
       "retryable": false
     },
     {
-      "code": "TIER_FAILED",
-      "exit": 1,
-      "fix": "Read the error message, fix its cause, then run tier aging again.",
-      "meaning": "tier aging failed before it moved any record, or a move failed and no record had left its tier",
-      "retryable": false
-    },
-    {
-      "code": "TIER_INCOMPLETE",
-      "exit": 1,
-      "fix": "Read what was done first (the first `meta.next` step), fix the cause the error names, then preview with `canon tier age` and move the rest with `--commit --plan-digest <PLAN_DIGEST>` (the same digest is stale now).",
-      "meaning": "tier aging stopped after it moved some records: what moved stays moved",
-      "reasons": [
-        {
-          "fix": "Read what was done (`canon status`), fix the cause the message names, then preview again with `canon tier age` and commit its new plan.",
-          "meaning": "tier aging moved some records, then a later move failed; what moved stays moved",
-          "reason": "WRITE_FAILED"
-        }
-      ],
-      "retryable": false
-    },
-    {
-      "code": "TIER_UNAVAILABLE",
-      "exit": 2,
-      "fix": "Wait a moment, check that the tier backends are reachable, then run tier aging again.",
-      "meaning": "tier aging could not read a tier before it moved any record: a tier backend whose settings are all there did not answer (a Postgres DSN that is set and cannot be reached), or the system failed the read of a file in a way a repeat can pass; nothing was moved",
-      "retryable": true
-    },
-    {
       "code": "TRACE_CONFLICT",
       "exit": 2,
       "fix": "Pass more characters of the commit sha; `expected` lists the candidates.",
@@ -10494,15 +10321,6 @@
     ]
   },
   "removed": [
-    {
-      "kind": "command",
-      "new": "artifacts move --tier",
-      "note": "the bare run previews; `--commit --plan-digest` acts",
-      "old": "artifacts migrate",
-      "rule": "D6, D1 Renames",
-      "scope": [],
-      "since": "0.28.0"
-    },
     {
       "kind": "bare",
       "new": "brief show",
@@ -11213,17 +11031,6 @@
     },
     {
       "kind": "option",
-      "new": "--tier",
-      "note": "",
-      "old": "--to",
-      "rule": "D1 Renames",
-      "scope": [
-        "artifacts move"
-      ],
-      "since": "0.28.0"
-    },
-    {
-      "kind": "option",
       "new": "--repo",
       "note": "the repo is `--repo` on every command; omit it to use the nearest directory holding canon.yaml",
       "old": "--target",
@@ -11242,8 +11049,7 @@
       "old": "--canon-yaml",
       "rule": "D5",
       "scope": [
-        "query",
-        "tier age"
+        "query"
       ],
       "since": "0.28.0"
     },
@@ -11254,11 +11060,9 @@
       "old": "--dry-run",
       "rule": "D6",
       "scope": [
-        "artifacts move",
         "ledger compact",
         "migrate",
-        "purge",
-        "tier age"
+        "purge"
       ],
       "since": "0.28.0"
     },
@@ -11807,156 +11611,6 @@
         }
       }
     },
-    "artifacts move": {
-      "command": "artifacts move",
-      "kind": "schemas",
-      "schemas": {
-        "ArtifactsMoveArguments": {
-          "additionalProperties": false,
-          "properties": {
-            "tier": {
-              "description": "The tier to move to: the name of an `s3` tier in canon.yaml (for example `cold`)",
-              "type": "string"
-            }
-          },
-          "required": [
-            "tier"
-          ],
-          "title": "`canon artifacts move` arguments after the --input document is merged with the command line",
-          "type": "object"
-        },
-        "ArtifactsMoveReport": {
-          "description": "`canon artifacts move`'s `data`: the plan and what the run did to the blobs.",
-          "properties": {
-            "alreadyInStore": {
-              "description": "Blobs the store already held, verified.",
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "backend": {
-              "description": "The tier the blobs live in after the move (`local` for the no-op).",
-              "type": "string"
-            },
-            "blobs": {
-              "description": "Blobs in the local store.",
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "committed": {
-              "description": "`false` for a preview, `true` after the commit.",
-              "type": "boolean"
-            },
-            "configWritten": {
-              "type": "boolean"
-            },
-            "effects": {
-              "description": "Every effect the commit would make, in the order it makes them.",
-              "items": {
-                "$ref": "#/schemas/Effect"
-              },
-              "type": "array"
-            },
-            "gitignoreAdded": {
-              "type": "boolean"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "planDigest": {
-              "description": "The digest of the plan (`sha256:` and 64 lower-case hex digits); `--commit --plan-digest` repeats it.",
-              "type": "string"
-            },
-            "removedLocal": {
-              "description": "Local copies this run removed (0 in a preview).",
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "skipped": {
-              "description": "Entries of the local store that are not blobs and stay.",
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "uploaded": {
-              "description": "Blobs this run uploaded (0 in a preview).",
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
-            }
-          },
-          "required": [
-            "backend",
-            "blobs",
-            "uploaded",
-            "alreadyInStore",
-            "removedLocal",
-            "configWritten",
-            "gitignoreAdded",
-            "skipped",
-            "planDigest",
-            "effects",
-            "committed"
-          ],
-          "title": "ArtifactsMoveReport",
-          "type": "object"
-        },
-        "Effect": {
-          "description": "One thing a commit would do (spec 12.4): the `action` and its target, precise enough that a caller can decide from the\neffects alone. `path` is a file (relative to the tool's root), `record` a record that is not a file, `detail` where it goes or\nwhy. A tool may add members of its own ([`Effect::with`]); they are part of the digest.",
-          "properties": {
-            "action": {
-              "description": "What happens: `delete`, `move`, `upload`, `rewrite`, `append`, ...",
-              "type": "string"
-            },
-            "detail": {
-              "description": "Where it goes, or why: a sentence, or a JSON value the tool structures (`{\"from\": 1, \"to\": 2}`)."
-            },
-            "path": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "record": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "action"
-          ],
-          "type": "object"
-        },
-        "Input": {
-          "additionalProperties": false,
-          "properties": {
-            "tier": {
-              "type": "string"
-            }
-          },
-          "type": "object"
-        }
-      }
-    },
     "artifacts prune": {
       "command": "artifacts prune",
       "kind": "schemas",
@@ -11979,10 +11633,6 @@
         "ArtifactsPruneReport": {
           "description": "`canon artifacts prune`'s `data`: what the plan deletes and keeps, the page of the blobs to delete, and what a commit did.",
           "properties": {
-            "backend": {
-              "description": "`local`, or the name of the artifact store tier the blobs live in.",
-              "type": "string"
-            },
             "blobs": {
               "description": "One page of the blobs the plan deletes, in digest order: empty in a commit (`meta.page` pages a preview).",
               "items": {
@@ -12010,14 +11660,7 @@
               "type": "array"
             },
             "gitNote": {
-              "description": "Present when the plan deletes local blobs: what stays in git.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "irreversible": {
-              "description": "Present when the plan deletes objects of a tier, which cannot be undone.",
+              "description": "Present when the plan deletes blobs: what stays in git.",
               "type": [
                 "string",
                 "null"
@@ -12047,7 +11690,7 @@
             },
             "staleTemps": {
               "$ref": "#/schemas/PruneTemps",
-              "description": "The stale temp files of the local store the plan deletes (a dead write's leftovers), apart from the blobs."
+              "description": "The stale temp files of the store the plan deletes (a dead write's leftovers), apart from the blobs."
             },
             "unchanged": {
               "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
@@ -12063,7 +11706,6 @@
             }
           },
           "required": [
-            "backend",
             "delete",
             "keep",
             "deleted",
@@ -12157,19 +11799,11 @@
             },
             "sha256": {
               "type": "string"
-            },
-            "storedIn": {
-              "description": "Where it is deleted from: `local`, the tier's name, or both.",
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
             }
           },
           "required": [
             "sha256",
-            "bytes",
-            "storedIn"
+            "bytes"
           ],
           "type": "object"
         },
@@ -12183,29 +11817,15 @@
               "type": "integer"
             },
             "bytes": {
-              "description": "Bytes of every copy of them.",
+              "description": "Bytes of them.",
               "format": "uint64",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "localCopies": {
-              "description": "Copies in the local directory.",
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "tierObjects": {
-              "description": "Objects in the tier.",
-              "format": "uint",
               "minimum": 0,
               "type": "integer"
             }
           },
           "required": [
             "blobs",
-            "bytes",
-            "localCopies",
-            "tierObjects"
+            "bytes"
           ],
           "type": "object"
         },
@@ -12219,33 +11839,19 @@
               "type": "integer"
             },
             "bytes": {
-              "description": "Bytes of every copy of them.",
+              "description": "Bytes of them.",
               "format": "uint64",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "localCopies": {
-              "description": "Copies in the local directory.",
-              "format": "uint",
               "minimum": 0,
               "type": "integer"
             },
             "staleTemps": {
               "$ref": "#/schemas/TempCounts",
               "description": "Stale temp files this run deleted."
-            },
-            "tierObjects": {
-              "description": "Objects in the tier.",
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
             }
           },
           "required": [
             "blobs",
             "bytes",
-            "localCopies",
-            "tierObjects",
             "staleTemps"
           ],
           "type": "object"
@@ -12289,7 +11895,7 @@
           "type": "object"
         },
         "PruneTemps": {
-          "description": "The stale temp files of the local store (`.tmp-<sha256>-<pid>-<nanos>`, a regular file modified more than five minutes ago): what a write that\ndied left. They sit beside the blobs and are not counted among them, in a tier repo too (they are local files).",
+          "description": "The stale temp files of the store (`.tmp-<sha256>-<pid>-<nanos>`, a regular file modified more than five minutes ago): what a write that\ndied left. They sit beside the blobs and are not counted among them.",
           "properties": {
             "bytes": {
               "description": "Their bytes together.",
@@ -12753,10 +12359,6 @@
         "ArtifactsVerifyReport": {
           "description": "`canon artifacts verify`: what the check looked at and the files that failed it.",
           "properties": {
-            "backend": {
-              "description": "`local`, or the name of the artifact store tier.",
-              "type": "string"
-            },
             "bound": {
               "description": "Files the ledger's evidence binds.",
               "format": "uint",
@@ -12764,7 +12366,7 @@
               "type": "integer"
             },
             "full": {
-              "description": "Whether every blob was re-hashed (`--full`).",
+              "description": "Whether `--full` was given.",
               "type": "boolean"
             },
             "problems": {
@@ -12775,7 +12377,7 @@
             },
             "staleTemps": {
               "$ref": "#/schemas/StaleTempsFound",
-              "description": "The stale staging temp files a dead write left in the local store: they change neither `problems` nor the exit."
+              "description": "The stale staging temp files a dead write left in the store: they change neither `problems` nor the exit."
             },
             "stored": {
               "description": "Files whose blob is in the store.",
@@ -12784,14 +12386,13 @@
               "type": "integer"
             },
             "workingTreeOnly": {
-              "description": "Files proven by the working tree alone (local store only).",
+              "description": "Files proven by the working tree alone.",
               "format": "uint",
               "minimum": 0,
               "type": "integer"
             }
           },
           "required": [
-            "backend",
             "full",
             "bound",
             "stored",
@@ -12803,7 +12404,7 @@
           "type": "object"
         },
         "StaleTempsFound": {
-          "description": "What `artifacts verify` found of the stale temp files (`.tmp-<sha256>-<pid>-<nanos>` older than five minutes) of the local store.",
+          "description": "What `artifacts verify` found of the stale temp files (`.tmp-<sha256>-<pid>-<nanos>` older than five minutes) of the store.",
           "properties": {
             "bytes": {
               "description": "Their bytes together; absent with `files`.",
@@ -12834,10 +12435,10 @@
           "type": "object"
         },
         "VerifyProblem": {
-          "description": "One bound file `artifacts verify` found missing or altered.",
+          "description": "One bound file `artifacts verify` found missing, altered or only a pointer.",
           "properties": {
             "blob": {
-              "description": "What the store holds: `missing`, or what it observed instead.",
+              "description": "What the store holds: `missing`, `lfs_pointer` (a Git LFS pointer file, the bytes not downloaded), or the digest of what it holds instead.",
               "type": "string"
             },
             "detail": {
@@ -14211,13 +13812,6 @@
               "description": "A `--dry-run`: nothing was written.",
               "type": "boolean"
             },
-            "hotStore": {
-              "description": "Where the record went, when that is the hot store.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
             "nextOmitted": {
               "description": "How many further `meta.next` steps were left out past the limit",
               "minimum": 1,
@@ -14317,13 +13911,6 @@
             "dryRun": {
               "description": "A `--dry-run`: nothing was written.",
               "type": "boolean"
-            },
-            "hotStore": {
-              "description": "Where the record went, when that is the hot store.",
-              "type": [
-                "string",
-                "null"
-              ]
             },
             "reason": {
               "description": "The human's words.",
@@ -14807,13 +14394,6 @@
               "description": "A `--dry-run`: nothing was written.",
               "type": "boolean"
             },
-            "hotStore": {
-              "description": "Where the record went, when that is the hot store.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
             "nextOmitted": {
               "description": "How many further `meta.next` steps were left out past the limit",
               "minimum": 1,
@@ -14913,13 +14493,6 @@
             "dryRun": {
               "description": "A `--dry-run`: nothing was written.",
               "type": "boolean"
-            },
-            "hotStore": {
-              "description": "Where the record went, when that is the hot store.",
-              "type": [
-                "string",
-                "null"
-              ]
             },
             "reason": {
               "description": "The human's words.",
@@ -15256,13 +14829,6 @@
             "changeId": {
               "type": "string"
             },
-            "hotStore": {
-              "description": "Where the change record went (0.30): the hot store's location; absent when the change is not routed to a hot store.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
             "subjectId": {
               "type": "string"
             }
@@ -15360,13 +14926,6 @@
             },
             "changeId": {
               "type": "string"
-            },
-            "hotStore": {
-              "description": "Where the change record went (0.30): the hot store's location; absent when the change is not routed to a hot store.",
-              "type": [
-                "string",
-                "null"
-              ]
             },
             "nextOmitted": {
               "description": "How many further `meta.next` steps were left out past the limit",
@@ -15778,13 +15337,6 @@
               "description": "A `--dry-run`: nothing was written.",
               "type": "boolean"
             },
-            "hotStore": {
-              "description": "Where the record went, when that is the hot store.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
             "nextOmitted": {
               "description": "How many further `meta.next` steps were left out past the limit",
               "minimum": 1,
@@ -15884,13 +15436,6 @@
             "dryRun": {
               "description": "A `--dry-run`: nothing was written.",
               "type": "boolean"
-            },
-            "hotStore": {
-              "description": "Where the record went, when that is the hot store.",
-              "type": [
-                "string",
-                "null"
-              ]
             },
             "reason": {
               "description": "The human's words.",
@@ -18939,10 +18484,10 @@
           "type": "object"
         },
         "BatchDispatchBeginReportDispatchBeginReport": {
-          "description": "`canon dispatch begin`: the run opened. Binding keys are absent when unset;\n`lineage` only when the manifest records it; `tierDegraded` only when the\ntier write degraded.",
+          "description": "`canon dispatch begin`: the run opened. Binding keys are absent when unset;\n`lineage` only when the manifest records it.",
           "properties": {
             "hotStore": {
-              "description": "Where the run record goes (0.30): the hot store's location; absent with no hot rung.",
+              "description": "Where the run record is kept: `.canon/hot.db`.",
               "type": [
                 "string",
                 "null"
@@ -18979,12 +18524,6 @@
               "type": "string"
             },
             "taskId": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "tierDegraded": {
               "type": [
                 "string",
                 "null"
@@ -19123,10 +18662,10 @@
           "type": "object"
         },
         "DispatchBeginReport": {
-          "description": "`canon dispatch begin`: the run opened. Binding keys are absent when unset;\n`lineage` only when the manifest records it; `tierDegraded` only when the\ntier write degraded.",
+          "description": "`canon dispatch begin`: the run opened. Binding keys are absent when unset;\n`lineage` only when the manifest records it.",
           "properties": {
             "hotStore": {
-              "description": "Where the run record goes (0.30): the hot store's location; absent with no hot rung.",
+              "description": "Where the run record is kept: `.canon/hot.db`.",
               "type": [
                 "string",
                 "null"
@@ -19168,12 +18707,6 @@
               "type": "string"
             },
             "taskId": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "tierDegraded": {
               "type": [
                 "string",
                 "null"
@@ -19632,7 +19165,7 @@
           "type": "object"
         },
         "BatchDispatchEndReportDispatchEndReport": {
-          "description": "`canon dispatch end`: the run closed. `tierDegraded` is present only when the\ntier write degraded.",
+          "description": "`canon dispatch end`: the run closed.",
           "properties": {
             "endedAt": {
               "format": "date-time",
@@ -19642,7 +19175,7 @@
               ]
             },
             "hotStore": {
-              "description": "Where the run record goes (0.30): the hot store's location; absent with no hot rung.",
+              "description": "Where the run record is kept: `.canon/hot.db`.",
               "type": [
                 "string",
                 "null"
@@ -19657,12 +19190,6 @@
             "status": {
               "description": "The outcome the run was closed with (`succeeded`, `failed`, …).",
               "type": "string"
-            },
-            "tierDegraded": {
-              "type": [
-                "string",
-                "null"
-              ]
             }
           },
           "required": [
@@ -19742,7 +19269,7 @@
           "type": "object"
         },
         "DispatchEndReport": {
-          "description": "`canon dispatch end`: the run closed. `tierDegraded` is present only when the\ntier write degraded.",
+          "description": "`canon dispatch end`: the run closed.",
           "properties": {
             "endedAt": {
               "format": "date-time",
@@ -19752,7 +19279,7 @@
               ]
             },
             "hotStore": {
-              "description": "Where the run record goes (0.30): the hot store's location; absent with no hot rung.",
+              "description": "Where the run record is kept: `.canon/hot.db`.",
               "type": [
                 "string",
                 "null"
@@ -19772,12 +19299,6 @@
             "status": {
               "description": "The outcome the run was closed with (`succeeded`, `failed`, …).",
               "type": "string"
-            },
-            "tierDegraded": {
-              "type": [
-                "string",
-                "null"
-              ]
             },
             "unchanged": {
               "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
@@ -29073,7 +28594,7 @@
               "type": "string"
             },
             "revert": {
-              "description": "Undo the last committed migrate (restores what it backed up, undoes its moves and its Postgres and R2 re-keying); previews first, `--commit --plan-digest` acts",
+              "description": "Undo the last committed migrate (restores what it backed up, undoes its moves); previews first, `--commit --plan-digest` acts",
               "type": "boolean"
             }
           },
@@ -30807,7 +30328,7 @@
           "type": "object"
         },
         "PurgeReport": {
-          "description": "`canon purge`'s `data`: the plan (`planDigest`, `effects[]`, `committed`)\nand what each rung matched and deleted.",
+          "description": "`canon purge`'s `data`: the plan (`planDigest`, `effects[]`, `committed`)\nand what each store matched and deleted.",
           "properties": {
             "before": {
               "type": "string"
@@ -30845,19 +30366,12 @@
               "description": "The digest of the plan (`sha256:` and 64 lower-case hex digits); `--commit --plan-digest` repeats it.",
               "type": "string"
             },
-            "rungs": {
-              "items": {
-                "$ref": "#/schemas/PurgeRung"
-              },
-              "type": "array"
-            },
             "sourceScope": {
               "type": "string"
             },
-            "unavailable": {
-              "description": "Rungs the plan could not reach.",
+            "stores": {
               "items": {
-                "type": "string"
+                "$ref": "#/schemas/PurgeStore"
               },
               "type": "array"
             },
@@ -30878,8 +30392,7 @@
             "kind",
             "before",
             "sourceScope",
-            "rungs",
-            "unavailable",
+            "stores",
             "planDigest",
             "effects",
             "committed"
@@ -30887,12 +30400,9 @@
           "title": "PurgeReport",
           "type": "object"
         },
-        "PurgeRung": {
-          "description": "One rung's counts in a purge report.",
+        "PurgeStore": {
+          "description": "One store's counts in a purge report.",
           "properties": {
-            "backend": {
-              "type": "string"
-            },
             "deleted": {
               "format": "uint",
               "minimum": 0,
@@ -30903,13 +30413,13 @@
               "minimum": 0,
               "type": "integer"
             },
-            "rung": {
+            "store": {
+              "description": "`ledger` or `hot`.",
               "type": "string"
             }
           },
           "required": [
-            "rung",
-            "backend",
+            "store",
             "matched",
             "deleted"
           ],
@@ -35232,13 +34742,6 @@
             "rebuilt": {
               "description": "Whether this run built the index (it was missing, stale or corrupt, or lives in memory).",
               "type": "boolean"
-            },
-            "unreadStores": {
-              "description": "The backends of the stores no record was read from (`postgres`, `s3`).",
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
             }
           },
           "required": [
@@ -35246,7 +34749,6 @@
             "nodes",
             "edges",
             "rebuilt",
-            "unreadStores",
             "inMemory"
           ],
           "type": "object"
@@ -41009,145 +40511,6 @@
         }
       }
     },
-    "tier age": {
-      "command": "tier age",
-      "kind": "schemas",
-      "schemas": {
-        "Effect": {
-          "description": "One thing a commit would do (spec 12.4): the `action` and its target, precise enough that a caller can decide from the\neffects alone. `path` is a file (relative to the tool's root), `record` a record that is not a file, `detail` where it goes or\nwhy. A tool may add members of its own ([`Effect::with`]); they are part of the digest.",
-          "properties": {
-            "action": {
-              "description": "What happens: `delete`, `move`, `upload`, `rewrite`, `append`, ...",
-              "type": "string"
-            },
-            "detail": {
-              "description": "Where it goes, or why: a sentence, or a JSON value the tool structures (`{\"from\": 1, \"to\": 2}`)."
-            },
-            "path": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "record": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "action"
-          ],
-          "type": "object"
-        },
-        "Input": {
-          "additionalProperties": false,
-          "properties": {},
-          "type": "object"
-        },
-        "TierAgeArguments": {
-          "additionalProperties": false,
-          "properties": {},
-          "title": "`canon tier age` arguments after the --input document is merged with the command line",
-          "type": "object"
-        },
-        "TierAgeReport": {
-          "description": "`canon tier age`'s `data`: the plan and one entry per `aging:` rule.",
-          "properties": {
-            "committed": {
-              "description": "`false` for a preview, `true` after the commit.",
-              "type": "boolean"
-            },
-            "effects": {
-              "description": "Every effect the commit would make, in the order it makes them.",
-              "items": {
-                "$ref": "#/schemas/Effect"
-              },
-              "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "planDigest": {
-              "description": "The digest of the plan (`sha256:` and 64 lower-case hex digits); `--commit --plan-digest` repeats it.",
-              "type": "string"
-            },
-            "rules": {
-              "items": {
-                "$ref": "#/schemas/TierAgeRule"
-              },
-              "type": "array"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
-            }
-          },
-          "required": [
-            "rules",
-            "planDigest",
-            "effects",
-            "committed"
-          ],
-          "title": "TierAgeReport",
-          "type": "object"
-        },
-        "TierAgeRule": {
-          "description": "One `aging:` rule in `canon tier age`'s report.",
-          "properties": {
-            "after": {
-              "description": "The rule's threshold (`30d`).",
-              "type": "string"
-            },
-            "alreadyAged": {
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "candidates": {
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "destination": {
-              "type": "string"
-            },
-            "kind": {
-              "type": "string"
-            },
-            "moved": {
-              "format": "uint",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "source": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind",
-            "source",
-            "destination",
-            "after",
-            "candidates",
-            "moved",
-            "alreadyAged"
-          ],
-          "type": "object"
-        }
-      }
-    },
     "trace": {
       "command": "trace",
       "kind": "schemas",
@@ -41177,13 +40540,6 @@
             "rebuilt": {
               "description": "Whether this run built the index (it was missing, stale or corrupt, or lives in memory).",
               "type": "boolean"
-            },
-            "unreadStores": {
-              "description": "The backends of the stores no record was read from (`postgres`, `s3`).",
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
             }
           },
           "required": [
@@ -41191,7 +40547,6 @@
             "nodes",
             "edges",
             "rebuilt",
-            "unreadStores",
             "inMemory"
           ],
           "type": "object"
@@ -41375,17 +40730,7 @@
       {
         "command": "artifacts",
         "kind": "group",
-        "summary": "Check or move the evidence artifact store (local, or an object-store tier)"
-      },
-      {
-        "command": "artifacts move",
-        "effect": "destructive",
-        "summary": "Move the local artifact blobs to an object-store tier, verify them, and remove the local copies",
-        "x-canon": {
-          "roles": [
-            "orchestrator"
-          ]
-        }
+        "summary": "Check the evidence artifact store"
       },
       {
         "command": "artifacts prune",
@@ -41410,7 +40755,7 @@
       {
         "command": "artifacts verify",
         "effect": "read",
-        "summary": "Check that the artifact store holds every file the latest evidence and current reviews bind (--full re-hashes the stored bytes)",
+        "summary": "Check that the artifact store holds every file the latest evidence and current reviews bind",
         "x-canon": {
           "roles": [
             "orchestrator"
@@ -41960,7 +41305,7 @@
       {
         "command": "query",
         "effect": "read",
-        "summary": "Read stored records across every storage tier",
+        "summary": "Read stored records",
         "x-canon": {
           "roles": "all"
         }
@@ -42256,21 +41601,6 @@
         "x-canon": {
           "roles": [
             "implementer"
-          ]
-        }
-      },
-      {
-        "command": "tier",
-        "kind": "group",
-        "summary": "Age records between storage tiers"
-      },
-      {
-        "command": "tier age",
-        "effect": "destructive",
-        "summary": "Apply canon.yaml aging rules, moving old records to their destination tier",
-        "x-canon": {
-          "roles": [
-            "orchestrator"
           ]
         }
       },
@@ -42644,8 +41974,8 @@
     },
     {
       "code": "DISPATCH_DIFF_RECORDS_UNAVAILABLE",
-      "fix": "Fix the tier routing or store the message names, then run `canon dispatch diff` again.",
-      "meaning": "`dispatch diff` could not read the task or run records of a tier, so that side of the diff is empty"
+      "fix": "Fix the store the message names, then run `canon dispatch diff` again.",
+      "meaning": "`dispatch diff` could not read the task or run records of the store, so that side of the diff is empty"
     },
     {
       "code": "DISPATCH_MANIFEST_MISMATCH",
@@ -42660,22 +41990,12 @@
     {
       "code": "DISPATCH_RUN_COPIES_DIVERGE",
       "fix": "Run `canon dispatch end` to bring the two copies back together.",
-      "meaning": "a run's tier copy and its dispatch manifest differ; the tier copy is used"
-    },
-    {
-      "code": "DISPATCH_TIER_NOT_PERSISTED",
-      "fix": "Fix the tier the message names, then run `canon dispatch end` again so the tier holds the run.",
-      "meaning": "a dispatch begin or end could not be persisted to the run's routed tier; the manifest file is the only home of the record"
+      "meaning": "a run's stored copy and its dispatch manifest differ; the stored copy is used"
     },
     {
       "code": "LAYOUT_MIGRATION_REQUIRED",
       "fix": "Run `canon migrate` to move the spec root to the current layout.",
       "meaning": "the spec root uses a pre-0.17 layout, or a command that writes records was refused in a repo whose ledger is laid out by canon 0.29; nothing was written; `canon migrate` moves it"
-    },
-    {
-      "code": "LEDGER_KIND_ROUTED_AWAY",
-      "fix": "Route the kind to the `local` rung in canon.yaml, then run `canon status` again.",
-      "meaning": "a record kind is routed away from the `local` rung that status reads, so its records are not counted"
     },
     {
       "code": "LEDGER_NO_SCENARIOS",
@@ -42778,16 +42098,6 @@
       "meaning": "the sources that records refer to could not be read, so references to missing sources were not checked"
     },
     {
-      "code": "REPORT_TIER_NOT_READ_DIRECTLY",
-      "fix": "Route the kinds the message names to a rung the report reads, then run the report again.",
-      "meaning": "a report was built from a ledger where some record kinds are not read directly from their routed tier"
-    },
-    {
-      "code": "RETIRED_KIND_KEYS",
-      "fix": "Run `canon migrate --json` to preview deleting the lines, then `canon migrate --commit --plan-digest <digest>`.",
-      "meaning": "canon.yaml still names the `session` or `event` record kind under `routing` or `aging`; canon 0.39 has no such kinds, so the keys route and age nothing"
-    },
-    {
       "code": "RETRIEVE_REGIME_FELL_BACK",
       "fix": "Pass the regime that holds the guidance you want with --regime, or record guidance under the requested regime.",
       "meaning": "`retrieve` served guidance from a regime derived by fallback instead of the one asked for"
@@ -42841,6 +42151,11 @@
       "code": "STALENESS_UNRESOLVABLE",
       "fix": "Read the base commits: in a shallow clone run `git fetch --unshallow`, and check that `git` runs in this repository; a base that is not an ancestor of HEAD (a squash merge, a rebase) is judged as `<base>..HEAD`, so record fresh evidence on the code as it stands to clear it.",
       "meaning": "some (subject, role) cells of passing evidence could not be checked for staleness against their base commit: it is not in this repository (`base_missing`: a shallow clone, a pruned commit), it is not an ancestor of HEAD (`base_not_ancestor`), or git did not answer (`git_unavailable`); the message counts the cells of each reason and names the first subjects. `canon gate check` says the same as its `staleness_unresolvable` advisory; verdicts and exit statuses are unchanged"
+    },
+    {
+      "code": "STORAGE_ROWS_NOT_CARRIED",
+      "fix": "Nothing to do for a store that never held records; otherwise export the rows with canon 0.45 first and keep them outside the repository.",
+      "meaning": "`canon migrate` removed a Postgres or S3 setting of canon.yaml: the rows or objects that setting held are not copied, and `.canon/hot.db` starts empty; `field` names the schema, the bucket or the routing or aging entry"
     },
     {
       "code": "STRATEGY_DEMOTED",

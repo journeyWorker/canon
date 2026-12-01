@@ -464,9 +464,7 @@ closed again (`CLOSED`) and a change that is not deferred cannot be reopened
 <change>` on a closed change are refused (reason `CLOSED`).
 
 A closed change drops out of the requirements: the subject no longer answers
-for it and the scenarios only closed changes made are not asked for. A repo
-whose `canon.yaml` has no `change_state` line under `routing:` refuses the
-three leaves with `CONFIG_INVALID`; `canon migrate` adds the line.
+for it and the scenarios only closed changes made are not asked for.
 
 - `canon status --json`: `data.subjects[].setAsideChanges` (each `change`,
   `state`, `reason`, `refs`, `approver`, `at`) and `setAsideScenarios` (each
@@ -773,11 +771,6 @@ uses, so status and the gate cannot disagree about a gap:
 
 Status fails closed rather than suggest progress the gate would refuse:
 
-- When `scenario`, `subject`, `review` or `finding` routes away from the
-  `local` rung (the only rung status and the gate read), its records
-  would read as empty. The only `next:` step is
-  `canon init --check`, with the reason naming the
-  `routing.<kind>: local` setting to restore.
 - When `spec_coverage` is present but unusable, `canon gate check`
   refuses. The first `next:` step is `canon gate check`, with the reason
   naming the section to fix, and no subject is suggested to move to its

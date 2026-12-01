@@ -1,5 +1,5 @@
-tiers:
-  local: [backend: git
+storage:
+  mode: [local
 specs:
   roots:
     - id: root

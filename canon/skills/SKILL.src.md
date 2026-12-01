@@ -168,22 +168,20 @@ what its own write names: evidence carries nothing forward from an earlier
 record, and a review stays current while the verdict and checks of the
 evidence it saw are unchanged and the code tree is the one it saw.
 
-Where artifact bytes live is the repo's choice: `canon.yaml`'s `artifact_store:`
-block defaults to the local, git-tracked `.canon/artifacts/sha256/`, or names
-an object-store tier, in which case `evidence add`, `review scenario`, `review change` and
-`artifacts store` upload by digest and keep nothing locally. The gate and
-`canon artifacts verify` (`--full` re-hashes every blob) ask the store and
-refuse, never pass, when it cannot be reached. Moving an existing store with
-`canon artifacts move --tier <tier>` is the repo owner's decision, not a step
-of the loop. So is `canon artifacts prune`, which deletes the blobs no record
-binds any more (the store only grows: a report written anew on every run adds a
+Evidence attachment bytes live in `.canon/artifacts/sha256/`, git-tracked. With
+`storage: { attachments: lfs }` in `canon.yaml` git LFS stores them, and
+`evidence add`, `review scenario --artifact` and `artifacts store` write bytes
+only when git-lfs is installed (`ARTIFACTS_STORE_REQUIRED` otherwise). The gate
+and `canon artifacts verify` (`--full` re-hashes every blob) read that
+directory. `canon artifacts prune` is the repo owner's decision, not a step
+of the loop. It deletes the blobs no record binds any more (the store only
+grows: a report written anew on every run adds a
 blob per run). A blob stays while the latest evidence or a current review binds
 it (what the gate and `artifacts verify` read), while a record not promoted yet
 binds it, and, with `--keep-days N`, while any evidence or review of the last
 `N` days binds it; the bare run previews the blobs it deletes and why the rest
-stay, and `--commit --plan-digest` deletes. A deleted local blob stays in git
-history (shrinking that history is the repo owner's call, not the command's); a
-deleted object of an object-store tier is gone for good. The preview and the
+stay, and `--commit --plan-digest` deletes. A deleted blob stays in git
+history (shrinking that history is the repo owner's call, not the command's). The preview and the
 commit also cover the stale temp files a killed blob write leaves in
 `.canon/artifacts/sha256` (`.tmp-<sha256>-<pid>-<nanos>`, a regular file
 modified over five minutes ago): the plan lists them in `data.staleTemps`, and
@@ -207,8 +205,7 @@ fix, re-review and evidence chain of a loop in time order, the archive's
 earlier versions included. Both read, and first refresh, a derived index,
 `.canon/index/search.db`: gitignored, never a source of records, safe to delete
 (the next run rebuilds it, and only `data.index.rebuilt` differs). Records still
-staged, and those in postgres or an object store, are not in it; `data.index`
-names the stores not read.
+staged are not in it.
 
 ## Know your role
 
@@ -358,9 +355,9 @@ leaves below take one object only.
 
 ### Preview, then `--commit`
 
-The six commands that delete or rewrite existing data (`canon purge`,
-`canon tier age`, `canon ledger compact`, `canon artifacts move`,
-`canon artifacts prune`, `canon migrate`) act in two steps. The bare run previews: it writes nothing,
+The four commands that delete or rewrite existing data (`canon purge`,
+`canon ledger compact`, `canon artifacts prune`, `canon migrate`) act in
+two steps. The bare run previews: it writes nothing,
 exits 0 and prints the effects and a `planDigest`. Read the effects, then act
 with `--commit --plan-digest <planDigest>`. It refuses (`PLAN_STALE`) when
 the plan differs from the one you previewed, so run the preview again. Appends
@@ -473,7 +470,7 @@ current step needs.
 | `canon-review` | Findings and reviews. |
 | `canon-artifact-ingest` | `canon ingest records`: artifacts into verdict trajectories. |
 | `canon-plan-import` | `canon ingest plans`: plan state into change and task records. |
-| `canon-storage` | Storage rungs, tiers, retention, export, purge. |
+| `canon-storage` | Where records live, the `storage:` block, retention, export, purge. |
 | `canon-policy` | The policy and the CEL expressions behind it. |
 | `canon-plugins` | Plugin overlays on core records. |
 | `canon-learn` | Strategy memory: promote, approve, roll back. |

@@ -1,7 +1,3 @@
-tiers:
-  local:
-    backend: git
-    root: .canon/ledger
-routing:
-  finding: local
-  change_state: local
+storage:
+  mode: local
+  attachments: git

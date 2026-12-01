@@ -1,17 +1,10 @@
-tiers:
-  local:
-    backend: git
-    root: .canon/ledger
+storage:
+  mode: local
+  attachments: git
 specs:
   roots:
     - id: root
       root: specs
-routing:
-  scenario: local
-  evidence: local
-  subject: local
-  change: local
-  change_state: local
 plans:
   sources:
     - dialect: openspec

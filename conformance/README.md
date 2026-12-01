@@ -11,8 +11,7 @@ reading canon's source:
 
 Each case is a frozen fixture repository plus an ordered list of `canon`
 invocations, each with its expected exit code, stdout, and stderr. Unit tests
-pin internals; this corpus pins what a consumer actually sees. It does not
-exercise network tiers (Postgres/R2).
+pin internals; this corpus pins what a consumer actually sees.
 
 CI enforces it through the cargo integration test
 `crates/canon-cli/tests/conformance.rs`, so `cargo test --workspace` fails on

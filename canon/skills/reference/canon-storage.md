@@ -1,103 +1,57 @@
 # canon-storage
 
-canon stores every record in one of three capability **rungs**:
+canon keeps every record in one place per record kind, on the disk of the working tree. The place follows from the kind and is not a setting. The only storage setting in `canon.yaml` is the optional `storage:` block.
 
-- `local` — diffable files in the repo (git-backed), zero network.
-- `hot` — live-queryable state (sqlite or postgres).
-- `cold` — bulk archive (s3).
+## Where each record lives
 
-A rung is a *role*; which backend implements it is a separate
-declaration. `routing:`/`aging:` name a rung (`local`/`hot`/`cold`),
-never a backend name. `tiers.<rung>.backend:` names the backend.
+| record | place | in git |
+| --- | --- | --- |
+| `task`, `handoff`, `run` | `.canon/hot.db` (sqlite, one per working tree) | no |
+| the other ten kinds (`change`, `evidence`, `strategy_item`, …) | `.canon/ledger/` (latest version) and `.canon/archive/` (superseded versions) | yes |
+| evidence attachment bytes | `.canon/artifacts/sha256/<digest>` | yes; through git LFS with `attachments: lfs` |
+| learn parquet | `.canon/learn/` | no |
 
-## Backends and their config
+`.canon/hot.db` is a sqlite file in WAL mode with a busy timeout: one writer at a time. canon creates it with mode `0600`, and the `-wal` and `-shm` files beside it too. No command needs an environment variable or a service.
 
-| backend    | rung role | `tiers.<rung>` config              | credentials / network |
-| ---------- | --------- | ---------------------------------- | --------------------- |
-| `git`      | local     | `root:` (relative to canon.yaml)   | none — zero network   |
-| `sqlite`   | hot       | `path:` (relative to canon.yaml)   | none                  |
-| `postgres` | hot       | `dsn_env:` + `schema:`             | live network + creds  |
-| `s3`       | cold      | `bucket_env:` + `prefix:`          | live network + creds  |
-
-`canon init` scaffolds `sqlite` as the zero-dependency `hot` default
-(WAL journal + busy timeout, fine for one operator's batch ingest).
-sqlite is a **single-writer store**: for heavy multi-agent concurrent
-writers, swap the `hot` rung to `postgres` — same hot role, a one-block
-canon.yaml swap (the scaffold ships the postgres stanza commented right
-beside the sqlite one). A postgres/s3 rung that can't attach fails loud
-at startup — never a silent fallback to local files.
+## The `storage:` block
 
 ```yaml
-tiers:
-  local: { backend: git, root: .canon/ledger }
-  hot:   { backend: sqlite, path: .canon/hot.db }
-  # hot: { backend: postgres, dsn_env: CANON_PG_DSN, schema: canon }
-  cold:  { backend: s3, bucket_env: CANON_BUCKET, prefix: canon/ }
+storage:
+  mode: local        # the only value, and the value when the key is absent
+  attachments: git   # git (default) or lfs
 ```
 
-Using a backend name (`git`/`pg`/`s3`) where a rung is expected is
-rejected with a hint:
+`canon init` writes the block. Both fields take a closed set of values: `mode` is `local`, `attachments` is `git` or `lfs`. Any other value (`mode: remote` included) and any other key under `storage:` is refused with `CONFIG_INVALID`, reason `STORAGE`, and the field names the key.
 
-```
-canon.yaml TierPolicy: `git` is a BACKEND name, not a rung — canon.yaml's
-`routing`/`aging`/`tiers` keys now name a capability rung
-(local/hot/cold); declare the backend separately via
-`tiers.<rung>.backend: git`
-```
+## An old canon.yaml is refused, and `canon migrate` fixes it
 
-## Routing a record kind
-
-`routing:` is the only place a kind's rung is decided. Keys are the
-stable snake_case kind wire strings (`change`, `evidence`,
-`strategy_item`, …) — the same string the record's own `kind` field
-serializes to. Values are `local`/`hot`/`cold`.
-
-```yaml
-routing:
-  scenario: local   # change this to move FUTURE `scenario` writes
-```
-
-Changing a routing value moves future writes only; re-run reads
-resolve the policy live. An unknown kind or rung name is a loud config
-parse error. Every record kind needs a `routing:` entry — an unrouted
-kind fails hard at its first write/query, never silently dropped.
-
-## Aging a kind to another rung
-
-`aging:` moves records from their routed rung to a `to:` rung once
-their age exceeds `after:`:
-
-```yaml
-aging:
-  handoff: { after: 30d, to: cold }   # <n>d/h/m/s — one integer, one unit
-```
-
-`canon tier age` applies every `aging:` rule once. It is
-content-digest idempotent: re-running finds nothing left to move
-(`moved == 0`); a partial run (destination written, source not deleted)
-re-selects the record but the destination write is a no-op. A kind
-split across two rungs (some aged, some not) still reads correctly —
-`canon query` fans out.
-
-**Done when:** after `canon tier age --commit --plan-digest <digest from the
-preview>`, a bare `canon tier age` previews no effect (`moved` is `0`).
-
-## Running `canon tier age` / `canon query`
-
-Both read the `canon.yaml` of `--repo <dir>` (default: the nearest ancestor
-directory holding one).
+The keys `tiers:`, `routing:`, `aging:` and `artifact_store:` are gone. A command that opens the record store and finds one of them exits `2` with `CONFIG_INVALID`, reason `STORAGE`, the field naming the key, and writes nothing. `canon migrate`, `canon format`, `canon brief check` and `canon schema` do not open the store and do not refuse. Run the preview, then commit it:
 
 ```bash
-# Preview what would move (the bare run is read-only; writes/deletes nothing).
-canon tier age
+canon migrate
+canon migrate --commit --plan-digest "$PLAN_DIGEST"
+```
 
-# Apply every `aging:` rule once (the destructive move+delete), with the
-# `planDigest` the preview printed.
-canon tier age --commit --plan-digest "$PLAN_DIGEST"
+The commit removes the four blocks and the comment right above each, writes `storage:` where `tiers:` was (at the end of the file when there was none) and keeps every other byte of `canon.yaml`. `--revert` restores the file from `.canon/migrate-backup/`. A second run finds nothing to do. Migrate moves no file: `.canon/hot.db` and `.canon/ledger` stay where they are.
 
-# Read a kind, fanning out across its routed rung AND its aging
-# destination, merged by time. --kind is the kind wire string — the
-# same vocabulary as routing:/aging: (`change`, `handoff`, …).
+Migrate reads the old values and does this with them:
+
+| old setting | migrate |
+| --- | --- |
+| `tiers.hot` on postgres, `tiers.cold` on s3, or a `routing` or `aging` entry that points at either | applies, and the preview warns `STORAGE_ROWS_NOT_CARRIED` naming the schema, the bucket or the entry. canon reads no Postgres rows and no S3 objects: they stay where they are, and `.canon/hot.db` starts empty |
+| `tiers.local.root` other than `.canon/ledger`, or `tiers.hot.path` other than `.canon/hot.db` | refuses (exit `2`, `CONFIG_INVALID`/`STORAGE`, the field is the key). Move the directory to the default place and run again |
+| a `routing` or `aging` entry that sends a ledger kind to a local place other than its own (`evidence: hot` on sqlite, `task: local`) | refuses, the field is the entry. The rows are local, and removing the entry would hide them |
+| `routing.trajectory`, `aging.trajectory` | removed without a warning |
+| `artifact_store` on an object store | refuses: the bytes the gate reads are not on disk. Download them into `.canon/artifacts/sha256/` first (the CHANGELOG has the steps) |
+| `artifact_store: { backend: local }`, or no `artifact_store` | applies |
+
+## Reading records
+
+`canon query --kind <kind>` opens only the store of that kind. A damaged `.canon/hot.db` stops `--kind task`, `--kind handoff` and `--kind run` and leaves every ledger kind readable. A `.canon/hot.db` that does not exist yet reads as empty, and a read does not create it.
+
+```bash
+# Read a kind. --kind is the kind wire string (`change`, `handoff`, …):
+# the stable snake_case name the record's own `kind` field holds.
 canon query --kind handoff --since 2026-06-01T00:00:00Z
 
 # Machine-readable output instead of the human table.
@@ -114,7 +68,7 @@ canon query --kind trajectory --json --limit 50 --fields at,kind --cursor <nextC
 
 ## The ledger is latest-only; the archive holds history
 
-The `local` rung's directory (`.canon/ledger`) holds the current record of
+The directory `.canon/ledger` holds the current record of
 each key. Appending a newer version (evidence for a scenario and role, a
 closed finding, a rewritten scenario, a subject's next status) moves the
 versions it supersedes to `.canon/archive`: same `kind=<kind>/…` layout and
@@ -131,9 +85,7 @@ canon ledger compact --commit --plan-digest "$PLAN_DIGEST"
 ```
 
 A crash between the write and the move leaves a readable ledger that the next
-append or `canon ledger compact` finishes. The archive is local, not routed
-through `tiers:`; a `tiers.local.root` whose directory is not named `ledger`
-has no archive and keeps every version.
+append or `canon ledger compact` finishes.
 
 **Done when:** after `canon ledger compact --commit --plan-digest <digest
 from the preview>`, a bare `canon ledger compact` previews no effect.
@@ -155,31 +107,18 @@ is `evidence` everywhere (the 0.29 spelling `evidence_record` is gone). A
 then `canon migrate --commit --plan-digest <digest>`, moves it. Full rule:
 `docs/design/ledger-layout.md`.
 
-## Where artifact bytes live (`artifact_store:`)
+## Where artifact bytes live (`attachments:`)
 
-```yaml
-artifact_store: { backend: local }                  # default
-# artifact_store: { backend: cold, prefix: artifacts/ }   # an `s3` tier of `tiers:`
-```
+Evidence attachment bytes are plain files at `.canon/artifacts/sha256/<digest>`, tracked by git. The digest is the sha256 of the bytes. A `<digest>.zst` in that directory is no blob: the store reads the digest as missing, `canon artifacts verify` skips it and `canon artifacts prune` does not delete it. The gate and `canon artifacts verify [--full]` read these files; `--full` hashes the bytes again.
 
-`local` is `.canon/artifacts/sha256/`, git-tracked and credential-free. An
-object-store tier gets `evidence add`, `review scenario` and `artifacts store`
-uploads under `<prefix>sha256/<digest>.zst` and keeps nothing locally. The
-`.zst` object is one zstd frame (level 19) of the bound bytes; the digest is
-the sha256 of the bytes before compression, so a record's digest means what
-it always did. To read a blob without canon, download it and run
-`zstd -d <digest>.zst` (`zstd -t` checks it). An object an older canon wrote
-at `<prefix>sha256/<digest>` (plain bytes) stays valid: the gate, `verify`,
-`move` and `prune` read both names; canon writes only `.zst`. A canon 0.39 or
-older reads a `.zst` blob as missing, so upgrade every canon that reads the
-tier before the first `.zst` is written. The local `.canon/artifacts/sha256/`
-is never compressed (git's own delta compression works on plain blobs). The
-gate and `canon artifacts verify [--full]` ask the store and refuse, never
-pass, when it cannot be reached. `canon artifacts move --tier <tier>` (a preview; `--commit --plan-digest <digest>` acts)
-uploads, reads back and verifies every local blob, then writes the
-`artifact_store:` block, removes the local copies and ignores
-`.canon/artifacts/`; commit the removals, `.gitignore` and `canon.yaml`. It is
-resumable and a second run finds nothing to do.
+`attachments: git` (the default) leaves the files to git. `attachments: lfs` stores them with git LFS. canon does not speak the LFS protocol: it writes the real bytes to the same path, and git's LFS filter turns them into a pointer on `git add`. canon adds four things:
+
+- **The filter file comes first.** Before it writes bytes, canon writes `.canon/artifacts/.gitattributes` with the line `sha256/* filter=lfs diff=lfs merge=lfs -text` when that line is missing. `canon migrate` adds the line too. `canon init --check` fails when it is missing and names `canon migrate` as the fix.
+- **No git-lfs, no write.** `evidence add`, `review scenario --artifact` and `artifacts store` write bytes only when `git lfs version` succeeds and `git config filter.lfs.clean` has a value. Otherwise they exit `2` with `ARTIFACTS_STORE_REQUIRED` and write nothing, so no bytes reach git as plain text. Install git-lfs and run `git lfs install`.
+- **A pointer is bytes not received.** A blob file of 1 KiB or less that starts with `version https://git-lfs.github.com/spec/v1` and whose `oid sha256:` is the blob's own digest is an LFS pointer. `canon artifacts verify` reports it with the state `lfs_pointer` (exit `1`) and `canon gate check` counts the attachment as a violation. Run `git lfs pull`.
+- **Reads need no git-lfs.** `gate check`, `artifacts verify` and `query` run without it.
+
+A blob already committed as plain bytes stays plain. `git add --renormalize` and `git lfs migrate` are your git commands, not canon's.
 
 The store only grows: a report written anew on every run adds a blob per run.
 `canon artifacts prune [--keep-days N]` (a preview; `--commit --plan-digest
@@ -189,9 +128,7 @@ evidence per task and per `(project_id, scenario_id)` binds it, what the gate an
 `artifacts verify` read), `current-review` (a review still in effect binds it),
 `staged` (a record not promoted yet binds it) and `within-keep-days` (with
 `--keep-days N`, evidence or a review of the last `N` days, in the ledger or its
-archive, binds it). Everything else in the configured store goes: the local
-directory, or the objects of the tier `artifact_store:` names by the same rule
-(a copy left in the local directory of such a repo is judged by it too). The
+archive, binds it). Everything else in `.canon/artifacts/sha256/` goes. The
 preview counts the blobs and bytes that go and stay, lists the blobs to delete
 a page at a time (`--limit`, `--cursor`, `--all`) and offers no `--commit` when
 there is nothing to delete. The plan digest covers the blobs to delete, the
@@ -199,13 +136,11 @@ blobs to keep with their reasons and every record read, so evidence added since
 the preview is `PLAN_STALE` and nothing is deleted. A repo whose records,
 staging area or archive cannot be read in full is refused: a blob is never
 deleted on a guess. After a prune, `artifacts verify` and `gate check` answer as
-they did. A deleted local blob leaves the working tree: commit the removal. It
+they did. A deleted blob leaves the working tree: commit the removal. It
 stays in git history, and shrinking that history is the repo owner's call, not
-the command's. A deleted object of a tier cannot be undone, and the preview says
-so with the object count. A delete that fails stops the run: with nothing deleted yet
-it is `ARTIFACTS_STORE_FAILED` (an object) or `WRITE_FAILED` (a local file); after
-some, `ARTIFACTS_PRUNE_INCOMPLETE` names what was deleted, and a new preview
-lists what remains.
+the command's. A delete that fails stops the run: with nothing deleted yet it is
+`WRITE_FAILED`; after some, `ARTIFACTS_PRUNE_INCOMPLETE` names what was deleted,
+and a new preview lists what remains.
 
 A blob write stages `.canon/artifacts/sha256/.tmp-<sha256>-<pid>-<nanos>` and
 renames it when it is complete; a write killed in between (SIGKILL, a power
@@ -227,23 +162,15 @@ file is no finished blob, so deleting it changes no record. One that was
 already committed is a tracked file: take it out of the commit (`git rm`, then
 commit); the preview's `staleTemps.gitNote` says so.
 
-## What `canon report build` does and doesn't read
+## What `canon report build` reads
 
 canon exposes layered `stg_`/`int_`/`mart_` query views; `canon report build`
-builds its numbers from the `mart_` views. Those read ONLY local roots
-— the git ledger, the sqlite `hot` db file (local, no credential; read
-since 0.18) and a LOCAL `.canon/r2` parquet mirror. `canon report build`
-never opens a live DB connection or the live bucket, so:
-
-- Kinds routed to a postgres `hot` rung do NOT appear in `canon report
-  build`; kinds routed to `canon init`'s default sqlite `hot` rung do.
-- Kinds routed to `cold` (s3) appear only if a local `.canon/r2` mirror
-  has been separately materialized — there is no automatic sync.
-
-These kinds are not lost: read them with `canon query --kind <kind>`.
-The gap is named loud, not under-counted — when any routed kind isn't
-report-readable, `canon report build` renders a `## Kinds not read directly`
-section listing them and emits a matching stderr `WARN`.
+builds its numbers from the `mart_` views. They read every record directly: the
+ledger (`source_tier` `git`), `.canon/hot.db` (`source_tier` `hot`) and the
+learn parquet under `.canon/learn/`. A record held by both the ledger and
+`.canon/hot.db` is counted once. A `.canon/hot.db` that does not exist reads as
+no rows and is not created; one that is no database fails the report, exit `1`,
+naming the path. `canon report build` opens no network connection.
 
 ## Retention, export, and access audit
 
@@ -254,24 +181,20 @@ the plan recomputed now has the same digest (`PLAN_STALE`, exit 2, when the
 data moved). The only purgeable kinds are
 `run` and `trajectory`, plus the retired `session` and `event` (kept for this
 release only so stored rows can be deleted — delete them now, after the next
-release only direct database access remains; they read no routing, so they
-find rows in every configured tier even after `canon migrate` removes the
-`routing:`/`aging:` keys); the cutoff applies to every
-routed rung and every configured aging destination, including retained
-historical versions. For `trajectory`, the command also purges the
-operator-local Parquet learn store under `learn.root` in `canon.yaml`;
-an unavailable configured learn root is an explicit error, never a
-successful zero-row purge. The operation is idempotent. Apply mode
-preflights all attached destinations before the first delete, but storage
-backends are not one transaction: a failure after a prior delete returns
-an explicit `partial` result with matched/deleted counts and a nonzero
-status. Purge never rewrites Git history or deletes source transcript
-files. A tier that `canon.yaml` declares but that cannot attach (its bucket
-variable or DSN is unset) stops a commit, `RETENTION_TIERS_REQUIRED`, before
-anything is deleted; the preview of such a repository says so: it lists the
-removal set and the tier under `unavailable`, and its first `meta.next` step names
-the tier and what to set instead of a `--commit` command. Set the value and run
-the preview again to get the commit command.
+release only direct database access remains). The cutoff applies to the ledger,
+`.canon/hot.db` and the retained historical versions in the archive; a retired
+kind reads no setting, so it finds its rows in both stores. For `trajectory`,
+the command also purges the operator-local Parquet learn store under
+`learn.root` in `canon.yaml`; an unavailable configured learn root is an
+explicit error, never a successful zero-row purge, and a learn file that is no
+Parquet file is `RETENTION_STORE_CORRUPT` (exit `2`, not retryable), which
+stops `export --kind trajectory` too. The operation is idempotent. Apply mode
+preflights both stores before the first delete, but the ledger and
+`.canon/hot.db` are not one transaction: a failure after a prior delete returns
+an explicit `partial` result with matched/deleted counts and a nonzero status.
+`data.stores` lists one entry per store (`store` is `ledger` or `hot`,
+`matched`, `deleted`). Purge never rewrites Git history or deletes source
+transcript files.
 
 **Done when:** after `canon purge --kind <kind> --before <time> --commit
 --plan-digest <digest from the preview>`, a bare `canon purge` with the same
@@ -286,8 +209,7 @@ answers with what it would write and writes nothing.
 
 `canon export --kind <kind> [--before <RFC3339 date or date-time>] [--after <RFC3339 date or date-time>]
 [--output <file>] [--json] [--limit <n> | --all] [--cursor <c>]` emits a versioned manifest containing source scope,
-counts, digests, and redacted metadata. It does not authorize backend access;
-credentials remain an operator prerequisite. New output files are mode
+counts, digests, and redacted metadata. New output files are mode
 `0600`. Raw event detail text is excluded unless `--include-sensitive` is
 passed and `.canon/policy.yaml` explicitly contains:
 
@@ -444,8 +366,8 @@ retry (the command exits `2` and writes no record).
 
 ## The repository write lock
 
-A committed destructive command (`canon purge`, `canon tier age`, `canon ledger
-compact`, `canon artifacts move`, `canon artifacts prune`, `canon migrate`) recomputes its plan, checks
+A committed destructive command (`canon purge`, `canon ledger compact`,
+`canon artifacts prune`, `canon migrate`) recomputes its plan, checks
 its digest and then makes the effects, and nothing may change the plan in
 between. It holds an OS file lock on `.canon/repo-write.lock` for the whole
 span, from before it recomputes the plan to after its last effect; a preview
@@ -467,7 +389,7 @@ call that needs the lock makes the file, in any repository.
 A fresh `canon init` writes these lines to `.gitignore` (each under a
 comment, only the missing ones):
 
-- `.canon/hot.db*` — the sqlite hot tier and its WAL/SHM sidecars.
+- `.canon/hot.db*` — the sqlite hot database and its WAL/SHM sidecars.
 - `.canon/audit/` — the query/export/purge access log.
 - `.canon/ledger/kind=scenario/` — the scenario index; every reader
   rebuilds it.
@@ -480,8 +402,7 @@ comment, only the missing ones):
   every writer of what its plan reads hold.
 - `.canon/dashboard-snapshot/` — the snapshot `canon dashboard`
   regenerates on every run.
-- `.canon/learn/` and `.canon/r2/` — local learn scratch and the local
-  object-store stand-in `canon report build` writes.
+- `.canon/learn/` — local learn scratch.
 
 A rerun on a repo that already has `canon.yaml` only refreshes
 `AGENTS.md`; `canon migrate` adds the lines an existing `.gitignore`

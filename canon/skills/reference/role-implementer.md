@@ -155,7 +155,7 @@ usage: canon inventory sync [--spec-root <DIR>] [--dry-run] [--input]
 canon inventory sync --json
 ```
 ```text
-# Read stored records across every storage tier
+# Read stored records
 usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <N> | --all] [--cursor <CURSOR>] [--fields <FIELDS>]
 ```
 ```bash
@@ -300,14 +300,12 @@ canon evidence add --input '[{"scenario":"auth.login.01","class":"test-run","ref
    A record binds exactly what its own write names (`--report`,
    `--artifact`): nothing is carried forward from an earlier record, so name
    every file the record should prove again. canon stores the bytes by digest
-   in the artifact store (by default `.canon/artifacts/sha256/`, committed
-   with the ledger; an object store when `canon.yaml`'s `artifact_store:` block
-   names one, in which case nothing is kept locally) and `canon gate check`
+   in `.canon/artifacts/sha256/` (committed with the ledger; with
+   `storage.attachments: lfs` through git LFS, and the write is refused with
+   `ARTIFACTS_STORE_REQUIRED` when git-lfs is missing) and `canon gate check`
    re-checks them, so the working-tree report may be gitignored. Run
-   `canon artifacts verify` to ask the store yourself; it refuses, never
-   passes, when an object store cannot be reached. Moving an existing store
-   (`canon artifacts move --tier`) and deleting the blobs no record binds
-   (`canon artifacts prune`) are the repo owner's call: do not run them.
+   `canon artifacts verify` to check the store yourself. Deleting the blobs no
+   record binds (`canon artifacts prune`) is the repo owner's call: do not run it.
    For a scenario about what users see, let the test report carry its
    screenshots: Playwright's JUnit reporter attaches, per test case, what a
    test attaches (`testInfo.attach(name, {path})`, or `screenshot: 'on'`), and

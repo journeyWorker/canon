@@ -102,7 +102,7 @@ usage: canon gate check [--release]
 canon gate check --json
 ```
 ```text
-# Read stored records across every storage tier
+# Read stored records
 usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <N> | --all] [--cursor <CURSOR>] [--fields <FIELDS>]
 ```
 ```bash
@@ -362,9 +362,6 @@ editing files or by `subject unadopt`; you ask, then record their answer.
   change is refused (reason `CLOSED`).
 - Evidence, reviews and findings stay as they are; the warning
   `CHANGE_RECORDS_KEPT` lists what the closed change keeps.
-- A repo whose `canon.yaml` has no `change_state` line under `routing:` refuses
-  these leaves with `CONFIG_INVALID`; `canon migrate` previews and, committed
-  with its plan digest, adds the line.
 
 A closed change drops out of what the subject and the gate require. `canon
 status --json` lists it per subject in `setAsideChanges` and its scenarios in
