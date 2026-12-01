@@ -4,6 +4,97 @@ The full release notes before 0.32 are readable with `git show e304d13b:README.m
 
 ## Unreleased
 
+canon 0.47 keeps every record in one place on the local disk and drops everything that chose another place. `tiers:`, `routing:`, `aging:` and `artifact_store:` leave `canon.yaml` for an optional `storage:` block, `canon tier age` and `canon artifacts move` are removed, and the Postgres and S3 clients go with their environment variables, error and warning codes, dependencies and CI jobs. It is BREAKING for callers: a `canon.yaml` that holds one of the four old keys is refused by every command that opens the record store until `canon migrate` has rewritten it. A repository that keeps evidence bytes only in an object store cannot be migrated until the bytes are on disk (see "Evidence bytes in an object store").
+
+### Breaking
+
+**Upgrade with `canon migrate`** (`canon-0-47-storage-local-mode`): `canon migrate` previews the rewrite and prints a `planDigest`, `canon migrate --commit --plan-digest <planDigest>` applies it, and `--revert` restores the file byte for byte from `.canon/migrate-backup/`. The commit removes the four blocks and the comment right above each, writes `storage:` where `tiers:` was (at the end of the file when there was none) and keeps every other byte of `canon.yaml`. It moves no file: `.canon/hot.db` and `.canon/ledger` stay where they are. A second run finds nothing to do.
+
+**`canon.yaml` has one storage key.** The new block is optional; without it canon runs in local mode with `git` attachments.
+
+```yaml
+storage:
+  mode: local        # the only value, and the value when the key is absent
+  attachments: git   # git (default) or lfs
+```
+
+- **Old keys are refused.** A command that opens the record store and finds `tiers`, `routing`, `aging` or `artifact_store` exits 2 with `CONFIG_INVALID`, reason `STORAGE` and the key as the field, in one line that says to run `canon migrate`, and writes nothing. `canon init --check` does the same. `canon migrate`, `canon format`, `canon brief check` and `canon schema` do not open the store and do not refuse. There is no alias and no warning-and-continue path.
+- **New values are a closed set.** `mode` is `local` and `attachments` is `git` or `lfs`. Any other value (`mode: remote` and `attachments: s3` included) and any other key under `storage:` is `CONFIG_INVALID`, reason `STORAGE`, with the key as the field. There is no remote mode in this release and no branch or hint for one.
+- **Where a record lives is fixed.** It is not a setting.
+
+| record | place | in git |
+|---|---|---|
+| `task`, `handoff`, `run` | `.canon/hot.db` (sqlite, one per working tree) | no |
+| the other ten kinds | `.canon/ledger/` (latest version) and `.canon/archive/` (superseded versions) | yes |
+| evidence attachment bytes | `.canon/artifacts/sha256/<digest>` | yes; through git LFS with `attachments: lfs` |
+| learn parquet | `.canon/learn/` | no |
+
+**What `canon migrate` does with the old values.**
+
+| old setting | `canon migrate` |
+|---|---|
+| `tiers.hot` on Postgres, `tiers.cold` on S3, or a `routing` or `aging` entry that points at either | applies, with the warning `STORAGE_ROWS_NOT_CARRIED` naming the schema, the bucket or the entry (each counted once). canon reads no Postgres rows and no S3 objects: they stay where they are, and `.canon/hot.db` starts empty |
+| `tiers.local.root` other than `.canon/ledger`, or `tiers.hot.path` other than `.canon/hot.db` | refuses (exit 2, `CONFIG_INVALID`, reason `STORAGE`, the key as the field); `canon.yaml` is unchanged. Move the directory to the default place and run again |
+| a `routing` or `aging` entry that sends a ledger kind to a local place other than its own (`evidence: hot` on sqlite, `aging: { evidence: { to: hot } }` on sqlite, `task: local`) | refuses, the field is the entry: the rows are local and removing the entry would hide them |
+| `routing.trajectory`, `aging.trajectory` | removed without a warning (the learn store is the parquet under `.canon/learn/`) |
+| `artifact_store` on an object store | refuses: the bytes the gate reads are not on disk. See "Evidence bytes in an object store" |
+| `artifact_store: { backend: local }`, or no `artifact_store` | applies |
+
+**What is gone.**
+
+| removed | 0.46 | 0.47 |
+|---|---|---|
+| `canon tier age` (the `tier` group) and `canon artifacts move`, and the option `--tier` | aged records between tiers; moved local blobs to an object store | refused as an unknown command or option: `USAGE`, exit 2, nothing written; no replacement |
+| environment variables `CANON_PG_DSN`, `CANON_R2_BUCKET`, `CANON_R2_LOCAL_ROOT`, `CANON_R2_ROOT`, `CANON_S3_ENDPOINT`, `CANON_S3_BUCKET`, `CANON_S3_REGION`, `CANON_S3_ACCESS_KEY`, `CANON_S3_SECRET_KEY`, `CANON_REQUIRE_LIVE` | chose and credentialed the Postgres and S3 backends and made the live tests fail instead of skip | not read; setting one changes nothing |
+| error codes `TIER_FAILED`, `TIER_INCOMPLETE`, `TIER_UNAVAILABLE`, `ARTIFACTS_MOVE_INCOMPLETE`, `ARTIFACTS_TIER_INVALID`, `ARTIFACTS_BLOB_CORRUPT`, `ARTIFACTS_BLOB_DENIED`, `RETENTION_TIERS_REQUIRED` | raised by the removed commands and by a tier that could not attach | not in `canon schema --errors --json` |
+| error codes `RETENTION_TIERS_DENIED`, `_INVALID`, `_UNAVAILABLE`, `_CORRUPT` | a local cause or a tier | renamed `RETENTION_STORE_DENIED`, `_INVALID`, `_UNAVAILABLE`, `_CORRUPT`; `_CORRUPT` is a damaged parquet under `.canon/learn/` read by `purge` and `export --kind trajectory` |
+| `CONFIG_INVALID` reasons `TIERS` and `ARTIFACT_STORE` | a wrong `tiers`/`routing`/`aging` or `artifact_store` section | one reason, `STORAGE` |
+| warnings `DISPATCH_TIER_NOT_PERSISTED`, `LEDGER_KIND_ROUTED_AWAY`, `REPORT_TIER_NOT_READ_DIRECTLY`, `RETIRED_KIND_KEYS` | a run not stored, a kind routed off the gate's rung, kinds the report did not read, the 0.39 retired keys | not in `canon schema --warnings --json`; the one new warning is `STORAGE_ROWS_NOT_CARRIED` |
+| `purge` output `rungs[]` (`rung`, `backend`) and `unavailable` | one entry per rung and a list of tiers that did not answer | `stores[]`, one entry per store: `store` is `ledger` or `hot`, with `matched` and `deleted` |
+| `search` and `trace` output `index.unreadStores` | named the Postgres and object stores they did not read | not there: no store is unreadable by design |
+| `hotStore` "may not exist" | absent when no hot rung was configured | always the path `.canon/hot.db` |
+| the report's source `r2`, the view `stg_r2_records`, the seed parquet and the section `## Kinds not read directly` | read a local R2 mirror and named the kinds it could not read | `source_tier` is `git` or `hot`; every kind is read directly |
+| the `.canon/r2` line of the `.gitignore` block `canon init` writes | written | not written (an existing line stays) |
+
+**Evidence bytes in an object store (`artifact_store` on an object store).** canon 0.47 cannot read them and `canon migrate` refuses such a repository, because the bytes the gate reads would not be on disk. The owner of such a repository has two ways, and canon's code is the same for both. Stay on canon 0.46 until a remote mode exists: nothing changes, 0.45 keeps reading the object store. Or put the bytes on disk by hand and then migrate (canon has no command for the download):
+
+1. Download every object under `<prefix>sha256/` of the bucket (the bucket is the one `tiers.cold.bucket_env` names, the prefix is `artifact_store.prefix`, the endpoint and keys are the ones your `CANON_S3_*` variables hold) into a scratch directory with any S3 client, for example `aws s3 sync "s3://$BUCKET/${PREFIX}sha256/" "$SCRATCH/objects/" --endpoint-url "$CANON_S3_ENDPOINT"`.
+2. Write each object to `.canon/artifacts/sha256/<digest>`, the name without any extension. An object `<digest>.zst` is a single zstd frame of the bound bytes: `zstd -d -o .canon/artifacts/sha256/<digest> "$SCRATCH/objects/<digest>.zst"`. An object named `<digest>` with no extension is the plain bytes (written by canon before 0.40): copy it as it is. The digest is the sha256 of the plain bytes, so `sha256sum .canon/artifacts/sha256/<digest>` must print it.
+3. In `canon.yaml` set `artifact_store: { backend: local }` (or delete the key). Then on canon 0.46 `canon artifacts verify --full` re-hashes every bound blob from the directory, and with `canon gate check` it must exit 0 before you go on.
+4. Commit `.canon/artifacts/`: the bytes are git-tracked now. For large files set `storage.attachments: lfs` after the migrate (git-lfs required); a blob already committed as plain bytes stays plain, and `git add --renormalize` and `git lfs migrate` are your git commands.
+5. Install canon 0.47 and run `canon migrate` (preview, then `--commit --plan-digest`).
+
+canon deletes nothing in the bucket.
+
+**Repositories that stay at risk.** Check these before you upgrade:
+
+- A repository whose `artifact_store` names an object store (above) is refused until the bytes are local.
+- A repository with rows in a Postgres hot tier or objects in an S3 cold tier migrates, but canon does not carry them: the warning `STORAGE_ROWS_NOT_CARRIED` names each. Read what you need with canon 0.46 or the database first. Of the nine working folders read before this release, none held rows there (canon's own repository never connected its Postgres), so the warning was the whole effect.
+- A `tiers.local.root` other than `.canon/ledger`, a `tiers.hot.path` other than `.canon/hot.db`, or a `routing`/`aging` entry that puts a ledger kind in a local place other than its own is refused with the key or the entry named. Move the directory or the rows, then run again.
+- A repository older than 0.30 (the 0.29 layout) must be moved up with canon 0.46 first. The step that re-keyed Postgres rows and S3 objects is gone with their clients, so 0.47 does not carry such a repository over.
+- A script that sets one of the ten environment variables or runs `canon tier age`, `canon artifacts move` or a `--tier` option changes behaviour: the variables are ignored and the commands exit 2 with `USAGE`.
+
+### Added
+
+- **`storage.attachments: lfs` stores evidence bytes in git LFS** (`canon-0-47-storage-local-mode`, scenarios `tier.local.09-10`). canon does not speak the LFS protocol: the bytes sit at the same path `.canon/artifacts/sha256/<digest>` and git's LFS filter turns them into a pointer on `git add`. canon writes `.canon/artifacts/.gitattributes` with `sha256/* filter=lfs diff=lfs merge=lfs -text` before it writes bytes (`canon migrate` adds the line too, and `canon init --check` fails when it is missing). `evidence add`, `review scenario --artifact` and `artifacts store` write only when `git lfs version` succeeds and `git config filter.lfs.clean` has a value; otherwise they exit 2 with `ARTIFACTS_STORE_REQUIRED` and write nothing. A blob file that is an LFS pointer (at most 1 KiB, starting `version https://git-lfs.github.com/spec/v1`, its `oid sha256:` the blob's own digest) is bytes not received: `artifacts verify` reports `lfs_pointer` (exit 1), `gate check` counts it as a violation, and `git lfs pull` fixes it. Read commands need no git-lfs. `ARTIFACTS_STORE_REQUIRED` keeps its name and now means this.
+
+### Changed
+
+- **`canon init --check` reports the storage block.** It lists a `storage` entry and opens `.canon/hot.db`: exit 1 when the file cannot be opened. `canon init` writes the `storage:` block and no `tiers:`, `routing:`, `aging:` or `artifact_store:`; the rest of the scaffold is the same.
+- **A read of one kind opens only the store of that kind.** `canon query --kind evidence` runs when `.canon/hot.db` is damaged; `--kind task`, `handoff` and `run` fail by name. In a repository with no `.canon/hot.db` a read treats it as empty and does not create it. Records, exit values and every other `--json` field are those of 0.46.
+- **The `AGENTS.md` block names the standing delegation** (scenarios `authoring.init.103-104`). The canon block that `canon init` writes, and `canon migrate` writes over an older block, says that where `.canon/policy.yaml` holds a `delegation:` grant for the role, an independent `canon review brief` that ended in `approve` with no open `blocker` finding is approved with `canon brief approve <slug> --delegated`, and that a reviewer records its P0 and P1 findings as `blocker`. The rule that a human answer approves a brief is unchanged.
+
+### Fixed
+
+- **`canon dispatch end` no longer leaves a lock that blocks the run** (`canon-0-47-storage-local-mode`, scenarios `dispatch.manifest.33-34`). The close lock `<run_id>.json.lock` was a file made with `create_new`: a hosting unit that was stopped or killed in the middle of a close left it, and every later `dispatch end` of that run was `DISPATCH_RUN_UNAVAILABLE` until someone deleted the file. The lock is now an OS advisory lock (`canon_store::file_lock::FileLock`, the one the repository write lock uses): the OS lets go when the holder dies however it died, so a file left behind blocks nothing, and the next close locks it and removes it. A close that finds the lock held still answers `DISPATCH_RUN_UNAVAILABLE` at once (exit code, `retryable` and the manifest bytes as before), and two closes started together still close once. The error text no longer tells you to delete the file.
+
+### Contributors
+
+- **Postgres, S3 and their CI are gone** (`canon-0-47-storage-local-mode`). `canon-store` loses `object_store`, `arrow` and `parquet` (`canon-learn` and `canon-report` keep their own), `bytes`, `futures`, `zstd` and the dev dependencies `async-trait` and `uuid`; `sqlx` keeps only `sqlite`, `chrono`, `json` and `runtime-tokio`, so `object_store` and the trees only it and the Postgres client held (78 of the 425 locked packages) leave `Cargo.lock` (`sqlx-postgres` stays in the lock as the unactivated optional dependency every `sqlx` 0.9 lists, and is not built); the features `live-pg` and `live-r2` do not exist. `test.yml` loses the job `live-tier` (and its entry in the path filter, in the `needs` of `record` and the live step of `clippy`), `publish.yml` loses the job `smoke-network`, and `docker-compose.yml`, `docker/`, the `justfile` recipe `live` and variable `live_env`, `scripts/release-smoke.sh network` and `scripts/lint-counts.sh`'s live pass are deleted. `scripts/check-release-workflow-safety.py`, its test and its fixtures no longer require `smoke-network`; `publish` waits for `smoke-binary` and `smoke-install`. The static binary makes no network call.
+- **Scenarios.** 52 scenarios are retired and 2 move (the rung/backend pairing `tier.storage.01-07`, aging and move, unconnected tiers `tier.purge-preview.01-03`, object-store evidence `artifacts.object-zstd.01-10` and `evidence.add.118-120`, the old-key cases of `tier.retired` and `tier.retired-keys`, the report boundary warnings, `artifacts move` and `tier age`), the rest that spoke of tiers are reworded, and `tier.local.01-14`, `dispatch.manifest.33-34` and `authoring.init.103-104` are added (subject `tier-storage`, one success and one failure for each of the seven steps of the brief). `artifacts.object-zstd.11` and `.12` moved to `artifacts.prune.30` and `.31`, reworded to the local store.
+- **Diff size.** About 440 files changed, +5.6k and −21.7k lines against 0.46.0 (the generated CLI spec, the conformance corpus and the skills copies included); the net is 16k lines fewer, most of it the Postgres, S3 and R2 tiers, the object store and the blob store.
+
+
 ## 0.46.0 — 2026-12-01
 
 canon 0.46 is not breaking for callers: a repository with no `delegation:` entry in `.canon/policy.yaml` behaves exactly as in 0.45, and a caller has nothing to change. What is new is for the owner and the agents who work for them: the owner can delegate the approval of briefs to an agent role, and an independent plan review of the brief stands in for the human's answer.
@@ -1692,7 +1783,6 @@ One grammar for the whole CLI, generated from one command spec. Old spellings fa
 <!-- canon:generated removed begin -->
 | 0.27 spelling | 0.28 spelling | What changed |
 |---|---|---|
-| `canon artifacts migrate` | `canon artifacts move --tier` | the bare run previews; `--commit --plan-digest` acts |
 | `canon brief` (bare) | `canon brief show` | a group is never runnable; the change is an optional operand |
 | `canon context-pack new` | `canon context-pack add --manifest` |  |
 | `canon demo add` | `canon demo review` |  |
@@ -1758,10 +1848,9 @@ One grammar for the whole CLI, generated from one command spec. Old spellings fa
 | `--source` on `canon ingest plans` | `--plan-source` |  |
 | `--role` on `canon regime show` | `--role-segment` |  |
 | `--repo` on `canon regime show` | `--repo-name` | the repo segment of the key; `--repo` names a directory on other commands |
-| `--to` on `canon artifacts move` | `--tier` |  |
 | `--target` on `canon skills install`, `canon skills check`, `canon skills doctor` | `--repo` | the repo is `--repo` on every command; omit it to use the nearest directory holding canon.yaml |
-| `--canon-yaml` on `canon query`, `canon tier age` | `--repo` | the repo's canon.yaml is found from `--repo`, or from the nearest directory holding one when it is omitted |
-| `--dry-run` on `canon artifacts move`, `canon ledger compact`, `canon migrate`, `canon purge`, `canon tier age` | `--commit --plan-digest` | the bare run previews; `--commit --plan-digest` acts |
+| `--canon-yaml` on `canon query` | `--repo` | the repo's canon.yaml is found from `--repo`, or from the nearest directory holding one when it is omitted |
+| `--dry-run` on `canon ledger compact`, `canon migrate`, `canon purge` | `--commit --plan-digest` | the bare run previews; `--commit --plan-digest` acts |
 | `--plan` on `canon purge` | `canon purge` | the bare run previews; `--commit --plan-digest` acts |
 | `--confirm` on `canon purge` | `--commit --plan-digest` | the bare run previews; `--commit --plan-digest` acts |
 | `--evaluator-id` on `canon evidence add` | `canon evidence audit` | an external evaluator's re-audit is its own command |
