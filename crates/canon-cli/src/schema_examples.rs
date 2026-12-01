@@ -13,7 +13,6 @@
 pub(crate) const EXAMPLES: &[(&str, &str)] = &[
     ("adapter authorize", "canon adapter authorize --response adapter-response.json --repo ."),
     ("adapter validate", "canon adapter validate --response adapter-response.json"),
-    ("artifacts move", "canon artifacts move --tier cold"),
     ("artifacts prune", "canon artifacts prune --keep-days 30"),
     ("artifacts verify", "canon artifacts verify"),
     ("brief approve", "canon brief approve add-search --approver alice --note \"approved as written\""),
@@ -81,7 +80,6 @@ pub(crate) const EXAMPLES: &[(&str, &str)] = &[
     ("subject adopt", "canon subject adopt demo --change add-login"),
     ("subject new", "canon subject new payments --domain dev --title Payments"),
     ("subject unadopt", "canon subject unadopt demo --change add-login"),
-    ("tier age", "canon tier age"),
     ("divergence list", "canon divergence list --as-of 2030-01-01"),
     ("task done", "canon task done add-login#1"),
     ("strategy approval-payload", "canon strategy approval-payload 01ARZ3NDEKTSV4RRFFQ69G5FAV --evaluation evaluation.json --approver alice --approval-at 2030-01-01T00:00:00Z"),

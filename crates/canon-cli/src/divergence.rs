@@ -23,7 +23,6 @@
 use std::path::Path;
 
 use canon_gate::promote::UNASSIGNED_RUN_SEQ;
-use canon_gate::GateCtx;
 use canon_model::{Actor, Divergence, DivergenceFields, DivergenceStatus, Envelope, ProjectId, RecordKind, RoleId, ScenarioId, SessionId, Sha, TotalOrder};
 use canon_store::tier::Tier;
 use canon_policy::SchemaRegistry;
@@ -178,10 +177,10 @@ pub fn run_stage(args: CommitArgs<'_>, status: DivergenceStatus, promote: crate:
             return crate::read_cause::config_error(error.to_string()).emit("canon divergence add", json);
         }
     };
-    let gate_ctx = match GateCtx::from_repo(&repo) {
+    let gate_ctx = match crate::gate::checked_ctx(&repo) {
         Ok(ctx) => ctx,
         Err(e) => {
-            return crate::read_cause::config_error(e.to_string()).emit("canon divergence add", json);
+            return e.emit("canon divergence add", json);
         }
     };
     let candidate = candidate(CandidateSpec { project_id, scenario_id, sha: &commit.sha, code: Some((&commit.code_tree, commit.worktree_dirty)), status, round, reviewer, detail, actor: actor_in(actor_id, role, session), at: Utc::now() });
@@ -299,10 +298,10 @@ fn run_commit(verb: &str, status: DivergenceStatus, args: CommitArgs<'_>) -> u8 
     if let Err(error) = crate::inventory::require_spec_root(&repo, project_id) {
         return error.emit(&format!("canon divergence {verb}"), json);
     }
-    let gate_ctx = match GateCtx::from_repo(&repo) {
+    let gate_ctx = match crate::gate::checked_ctx(&repo) {
         Ok(ctx) => ctx,
         Err(e) => {
-            return crate::read_cause::config_error(e.to_string()).emit(&format!("canon divergence {verb}"), json);
+            return e.emit(&format!("canon divergence {verb}"), json);
         }
     };
     let candidate = candidate(CandidateSpec { project_id, scenario_id, sha: &commit.sha, code: Some((&commit.code_tree, commit.worktree_dirty)), status, round, reviewer, detail, actor: actor_in(actor_id, role, session), at: Utc::now() });
@@ -422,7 +421,11 @@ pub fn run_accept(repo: &Path, args: &AcceptArgs) -> u8 {
     if let Err(error) = crate::inventory::require_spec_root(&repo, &args.project_id) {
         return error.emit(CMD, args.json);
     }
-    let context = match GateCtx::from_repo(&repo).map_err(|e| e.to_string()).and_then(|ctx| canon_gate::GateContext::load(ctx, &SchemaRegistry::load(), Utc::now()).map_err(|e| e.to_string())).map(|mut ctx| {
+    let checked = match crate::gate::checked_ctx(&repo) {
+        Ok(ctx) => ctx,
+        Err(e) => return e.emit(CMD, args.json),
+    };
+    let context = match canon_gate::GateContext::load(checked, &SchemaRegistry::load(), Utc::now()).map_err(|e| e.to_string()).map(|mut ctx| {
         // The index a refresh would write, in memory: a refusal below must leave the files as they were (spec 8.2).
         crate::inventory::overlay_stale_index(&mut ctx);
         ctx
@@ -543,10 +546,10 @@ pub fn run_list(repo: &Path, as_of: Option<DateTime<Utc>>, json: bool, page: &cr
         return e.emit("canon divergence list", json);
     }
     let repo = resolve_repo_root(repo);
-    let gate_ctx = match GateCtx::from_repo(&repo) {
+    let gate_ctx = match crate::gate::checked_ctx(&repo) {
         Ok(ctx) => ctx,
         Err(e) => {
-            return crate::read_cause::config_error(e.to_string()).emit("canon divergence list", json);
+            return e.emit("canon divergence list", json);
         }
     };
     let as_of = as_of.unwrap_or_else(Utc::now);
@@ -633,6 +636,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use canon_gate::GateCtx;
 
     #[test]
     fn the_value_parsers_refuse_in_their_old_words() {
@@ -651,7 +655,7 @@ mod tests {
     }
 
     fn gate_ctx_root(dir: &TempDir) -> std::path::PathBuf {
-        GateCtx::from_repo(dir.path()).unwrap().ledger_root
+        GateCtx::from_repo(dir.path()).ledger_root
     }
 
     fn commit_args<'a>(repo: &'a Path, project_id: &'a ProjectId, scenario_id: &'a ScenarioId, commit: &'a crate::git_rev::Bound, role: &'a RoleId) -> CommitArgs<'a> {
@@ -679,7 +683,7 @@ mod tests {
         let code = crate::gate::run_promote(dir.path(), Some(RecordKind::Divergence), false, false);
         assert_eq!(code, 0);
 
-        let gate_ctx = GateCtx::from_repo(dir.path()).unwrap();
+        let gate_ctx = GateCtx::from_repo(dir.path());
         let committed = GitTier::new(&gate_ctx.ledger_root);
         let landed = committed.read(&TierQuery::kind(RecordKind::Divergence)).unwrap();
         assert_eq!(landed.records.len(), 2);
@@ -718,7 +722,7 @@ mod tests {
         // well-formed one stays staged beside it and no `run_seq` was consumed.
         let code = crate::gate::run_promote(dir.path(), Some(RecordKind::Divergence), false, false);
         assert_eq!(code, 2, "a refusal of the gate is exit 2: it refused to promote and wrote nothing");
-        let gate_ctx = GateCtx::from_repo(dir.path()).unwrap();
+        let gate_ctx = GateCtx::from_repo(dir.path());
         let committed = GitTier::new(&gate_ctx.ledger_root);
         assert!(committed.read(&TierQuery::kind(RecordKind::Divergence)).unwrap().records.is_empty(), "nothing landed");
 
@@ -759,7 +763,7 @@ mod tests {
 
         // Something else is mid-`stage`.
         assert_eq!(run_stage(commit_args(dir.path(), &project_id, &ScenarioId::parse("world.firstbuy-hotdeal.50").unwrap(), &sha, &role), DivergenceStatus::Open, Default::default()), 0);
-        let gate_ctx = GateCtx::from_repo(dir.path()).unwrap();
+        let gate_ctx = GateCtx::from_repo(dir.path());
         let staging_dir = crate::gate::evidence_staging_dir(&gate_ctx.ledger_root);
         let staged_before = files_with_bytes(&staging_dir);
         assert_eq!(staged_before.len(), 1, "exactly the one unrelated candidate is staged");
@@ -795,7 +799,7 @@ mod tests {
         // Read-only capability query — always exits 0.
         assert_eq!(run_list(dir.path(), None, false, &crate::paging::Page::first_page(), None), 0);
 
-        let gate_ctx = GateCtx::from_repo(dir.path()).unwrap();
+        let gate_ctx = GateCtx::from_repo(dir.path());
         let states = canon_report::divergence::current_states(&gate_ctx.ledger_root, Utc::now());
         assert_eq!(states.get(&(project_id, scenario_id)), Some(&canon_model::FoldedState::Resolved));
     }
@@ -811,7 +815,7 @@ mod tests {
         let (project_id, scenario_id, role, sha) = ids();
         assert_eq!(run_resolve(commit_args(dir.path(), &project_id, &scenario_id, &sha, &role)), 0);
 
-        let gate_ctx = GateCtx::from_repo(dir.path()).unwrap();
+        let gate_ctx = GateCtx::from_repo(dir.path());
         let moved = Sha::parse("b".repeat(40)).unwrap();
         let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("agent-x", RoleId::parse("implementer").unwrap()));
         let binding = canon_model::EvidenceRecord::new(envelope, None, Some(scenario_id.clone()), None, canon_model::EvidenceVerdict::Faithful)

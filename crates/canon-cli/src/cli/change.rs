@@ -32,8 +32,7 @@ the date of a conversation).
 Refused (CHANGE_CONFLICT, nothing written): `SHIPPED` for a change that already shipped (write
 a new change that removes the behavior), `CLOSED` for a change already deferred or dropped with
 other values (the same call again is `unchanged`). CHANGE_NOT_FOUND for a change with no
-record. A repo with no `change_state:` line under `routing:` is refused (CONFIG_INVALID, TIERS):
-run `canon migrate`. Not destructive: nothing is deleted, so there is no --commit.")]
+record. Not destructive: nothing is deleted, so there is no --commit.")]
     Defer(ChangeCloseArgs),
     /// Give up an approved change for good (a human's decision: needs a reason, a reference and the approver); it is never brought back
     #[command(after_help = "\

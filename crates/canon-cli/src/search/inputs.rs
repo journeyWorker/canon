@@ -3,8 +3,7 @@
 //! Four inputs, read fresh on every run, in the order the index is judged stale by:
 //!
 //! - the promoted, current versions of the ledger records of every kind `canon query` reads, and this
-//!   worktree's sqlite hot store (rungs backed by `git` or `sqlite`; a rung backed by postgres or an
-//!   object store is never read, and its backend is named in [`Corpus::unread`]);
+//!   worktree's sqlite hot db (`.canon/hot.db`);
 //! - the superseded versions of finding, review and evidence records in the ledger's archive, which only
 //!   `canon trace` uses;
 //! - the briefs of `.canon/changes/<change>/brief.md`, section by section as `canon brief check` reads them;
@@ -13,7 +12,7 @@
 //! Records staged and not yet promoted are not read: they are not under a ledger kind directory.
 //!
 //! [`Corpus::fingerprint`] hashes all of it (contents, never modification times), so the index is stale
-//! as soon as any input differs, and two checkouts of one commit with one hot store agree on it.
+//! as soon as any input differs, and two checkouts of one commit with one hot db agree on it.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -21,11 +20,13 @@ use std::sync::Arc;
 
 use canon_model::{paths, RawRecord, RecordKind};
 use canon_store::git_tier::GitTier;
-use canon_store::policy::{BackendConfig, TierPolicy};
 use canon_store::sqlite_tier::SqliteTier;
+use canon_store::storage::{placement, Placement, HOT_DB, LEDGER_ROOT};
 use canon_store::tier::{Tier, TierQuery};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+
+use crate::stores::StoreCliError;
 
 /// What differs between the index's layouts: part of the fingerprint, so a canon that indexes more (or
 /// differently) never reuses an older file.
@@ -42,6 +43,8 @@ type Hashed = Vec<(String, String)>;
 pub enum InputError {
     /// canon.yaml, or a spec root it names, cannot be used: exit 2.
     Config(String),
+    /// canon.yaml's `storage:` setting is unusable, or it still holds a removed placement key: exit 2.
+    Storage(StoreCliError),
     /// A record store cannot be read: exit 1.
     Unreadable(String),
 }
@@ -103,8 +106,6 @@ pub struct Corpus {
     pub briefs: Vec<BriefNode>,
     pub scenarios: Vec<FeatureScenario>,
     pub dangling: Vec<Dangling>,
-    /// The backends of the stores nothing was read from, sorted (`postgres`, `s3`).
-    pub unread: Vec<String>,
     /// Why the references were not checked, when the sources could not be read.
     pub references_unchecked: Option<String>,
     pub fingerprint: String,
@@ -118,10 +119,9 @@ fn unreadable(what: &str, error: impl std::fmt::Display) -> InputError {
 pub fn load(repo: &Path) -> Result<Corpus, InputError> {
     let canon_yaml = repo.join("canon.yaml");
     let yaml_text = std::fs::read_to_string(&canon_yaml).map_err(|e| InputError::Config(format!("reading `{}`: {e}", canon_yaml.display())))?;
-    let policy = TierPolicy::from_yaml_at(&yaml_text, repo).map_err(|e| InputError::Config(format!("parsing `{}`: {e}", canon_yaml.display())))?;
+    crate::stores::read_storage(&canon_yaml).map_err(InputError::Storage)?;
 
-    let mut unread: BTreeSet<String> = BTreeSet::new();
-    let mut versions = read_records(repo, &policy, &mut unread)?;
+    let mut versions = read_records(repo)?;
     let (briefs, mut hashed) = read_briefs(repo)?;
     let (scenarios, features_hashed) = read_features(repo)?;
     hashed.extend(features_hashed);
@@ -141,7 +141,6 @@ pub fn load(repo: &Path) -> Result<Corpus, InputError> {
 
     versions.sort_by(|a, b| (a.kind.as_str(), &a.key, &a.digest).cmp(&(b.kind.as_str(), &b.key, &b.digest)));
     dangling.sort_by(|a, b| (a.kind.as_str(), &a.key, &a.digest, a.field, &a.id).cmp(&(b.kind.as_str(), &b.key, &b.digest, b.field, &b.id)));
-    let unread: Vec<String> = unread.into_iter().collect();
 
     let mut hasher = Sha256::new();
     let mut feed = |line: String| {
@@ -159,11 +158,10 @@ pub fn load(repo: &Path) -> Result<Corpus, InputError> {
     for found in &dangling {
         feed(format!("dangling {} {} {} {} {}", found.kind.as_str(), found.key, found.field, found.target, found.id));
     }
-    feed(format!("unread {}", unread.join(",")));
     feed(format!("unchecked {}", references_unchecked.is_some()));
     let fingerprint = hex(&hasher.finalize());
 
-    Ok(Corpus { versions, briefs, scenarios, dangling, unread, references_unchecked, fingerprint })
+    Ok(Corpus { versions, briefs, scenarios, dangling, references_unchecked, fingerprint })
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -187,36 +185,35 @@ fn archived_version(kind: RecordKind, raw: &RawRecord) -> Option<Version> {
     Some(Version { kind, key: partition.natural_key, digest: canon_store::partition::content_digest(&raw.0), at, current: false, body: Arc::new(RawRecord(loop_fields(&raw.0))) })
 }
 
-/// The ledger and hot-store records of every kind, and the archive's old versions of the traced kinds.
-fn read_records(repo: &Path, policy: &TierPolicy, unread: &mut BTreeSet<String>) -> Result<Vec<Version>, InputError> {
+/// The ledger and hot-db records of every kind, and the archive's old versions of the traced kinds.
+fn read_records(repo: &Path) -> Result<Vec<Version>, InputError> {
+    let ledger = GitTier::new(repo.join(LEDGER_ROOT));
+    let hot_path = repo.join(HOT_DB);
+    let mut hot: Option<SqliteTier> = None;
     let mut out = Vec::new();
     for kind in RecordKind::ALL {
-        let Ok(rungs) = crate::tiers::tiers_needed_for(policy, kind) else { continue };
+        let query = TierQuery::kind(kind);
         let mut rows: Vec<Arc<RawRecord>> = Vec::new();
         let mut archived: Vec<Version> = Vec::new();
-        for rung in rungs {
-            let query = TierQuery::kind(kind);
-            match policy.tiers.get(&rung) {
-                Some(BackendConfig::Git(cfg)) => {
-                    let tier = GitTier::new(repo.join(&cfg.root));
-                    rows.extend(tier.read_shared(&query).map_err(|e| unreadable(&format!("the `{}` records of the ledger at `{}`", kind.as_str(), tier.root().display()), e))?.records);
-                    if TRACED_KINDS.contains(&kind) {
-                        if let Some(archive) = tier.archive_tier() {
-                            // One version at a time: an archived body is not kept past its own fields.
-                            archive
-                                .visit(&query, |raw| archived.extend(archived_version(kind, &raw)))
-                                .map_err(|e| unreadable(&format!("the `{}` records of the archive at `{}`", kind.as_str(), archive.root().display()), e))?;
-                        }
+        match placement(kind) {
+            Placement::Ledger => {
+                rows.extend(ledger.read_shared(&query).map_err(|e| unreadable(&format!("the `{}` records of the ledger at `{}`", kind.as_str(), ledger.root().display()), e))?.records);
+                if TRACED_KINDS.contains(&kind) {
+                    if let Some(archive) = ledger.archive_tier() {
+                        // One version at a time: an archived body is not kept past its own fields.
+                        archive
+                            .visit(&query, |raw| archived.extend(archived_version(kind, &raw)))
+                            .map_err(|e| unreadable(&format!("the `{}` records of the archive at `{}`", kind.as_str(), archive.root().display()), e))?;
                     }
                 }
-                Some(BackendConfig::Sqlite(cfg)) => {
-                    let tier = SqliteTier::connect_read_only(&cfg.path).map_err(|e| unreadable(&format!("the sqlite hot store at `{}`", cfg.path.display()), e))?;
-                    rows.extend(tier.read(&query).map_err(|e| unreadable(&format!("the `{}` records of the sqlite hot store at `{}`", kind.as_str(), cfg.path.display()), e))?.records.into_iter().map(Arc::new));
+            }
+            Placement::Hot => {
+                if hot.is_none() {
+                    hot = Some(SqliteTier::connect_read_only(&hot_path).map_err(|e| unreadable(&format!("the sqlite hot db at `{}`", hot_path.display()), e))?);
                 }
-                Some(other) => {
-                    unread.insert(other.backend().as_str().to_string());
+                if let Some(tier) = &hot {
+                    rows.extend(tier.read(&query).map_err(|e| unreadable(&format!("the `{}` records of the sqlite hot db at `{}`", kind.as_str(), hot_path.display()), e))?.records.into_iter().map(Arc::new));
                 }
-                None => {}
             }
         }
         let current: BTreeSet<String> = crate::query::current_of(kind, rows.clone()).iter().map(|raw| canon_store::partition::content_digest(&raw.0)).collect();

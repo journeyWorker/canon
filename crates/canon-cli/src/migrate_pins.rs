@@ -131,9 +131,6 @@ impl Report {
 /// Why a pin migration stopped.
 #[derive(Debug, thiserror::Error)]
 pub enum MigratePinsError {
-    /// `canon.yaml` cannot be read into a gate context.
-    #[error(transparent)]
-    Config(#[from] canon_gate::CanonYamlError),
     /// The ledger cannot be read into a gate context.
     #[error(transparent)]
     Context(#[from] canon_gate::GateContextError),
@@ -183,7 +180,7 @@ pub fn run(repo: &Path, apply: bool) -> Result<Report, MigratePinsError> {
 /// [`run`] over `ledger_root` instead of the repo's own (a preview of a ledger the renaming has not moved yet),
 /// judging the file digests legacy pins hold against `old`, the 0.29 record of the evidence files.
 pub fn run_in(repo: &Path, ledger_root: Option<&Path>, old: &OldWorld, apply: bool) -> Result<Report, MigratePinsError> {
-    let mut ctx = GateCtx::from_repo(repo)?;
+    let mut ctx = GateCtx::from_repo(repo);
     if let Some(root) = ledger_root {
         ctx.ledger_root = root.to_path_buf();
     }
@@ -192,7 +189,7 @@ pub fn run_in(repo: &Path, ledger_root: Option<&Path>, old: &OldWorld, apply: bo
         // A preview judges the reviews against the scenario index the migration rebuilds first, in memory, so it names the records the commit rewrites.
         crate::inventory::overlay_stale_index(&mut ctx);
     }
-    let prefix = GateCtx::from_repo(repo)?.ledger_root.strip_prefix(repo).unwrap_or(&ctx.ctx.ledger_root).to_path_buf();
+    let prefix = GateCtx::from_repo(repo).ledger_root.strip_prefix(repo).unwrap_or(&ctx.ctx.ledger_root).to_path_buf();
     let live: BTreeMap<(&ProjectId, &ScenarioId), &Scenario> = latest_scenarios(&ctx).into_iter().map(|s| ((&s.project_id, &s.scenario_id), s)).collect();
     let tier = GitTier::new(&ctx.ctx.ledger_root);
     let file_digests = evidence_file_digests(old);

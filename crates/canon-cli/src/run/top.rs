@@ -5,10 +5,19 @@ use crate::cli_error::{CliError, CliErrorExt as _};
 use crate::cli::top::QueryArgs;
 use std::process::ExitCode;
 
-/// The error of a query that could not read the ledger: `REPO_UNAVAILABLE` (exit 2, retryable) when the system failed the read in a way a
-/// repeat can pass, because a query only reads and no work is left half done (spec 8.3); `QUERY_FAILED` for any other failure.
+/// The error of a query that could not read the records: the `storage:` refusal (`CONFIG_INVALID`) when `canon.yaml` still holds a removed
+/// placement key or an unusable `storage:` setting; `REPO_UNAVAILABLE` (exit 2, retryable) when the system failed the read in a way a
+/// repeat can pass, because a query only reads and no work is left half done (spec 8.3); `QUERY_FAILED` for any other failure (a store
+/// that cannot be opened names itself).
+fn query_error(error: &crate::query::QueryError) -> CliError {
+    match error {
+        crate::query::QueryError::Open(open) => crate::read_cause::store_cli_error(open),
+        crate::query::QueryError::Store(store) => query_failure(&store.to_string()),
+    }
+}
+
 fn query_failure(message: &str) -> CliError {
-    // A tier the caller configured wrongly (a malformed or empty DSN: `policy: …`) is a refusal of the configuration, which waiting does not fix.
+    // A refusal of the file system (a path that is no file or no directory: `policy: …`) is a refusal of the path, which waiting does not fix.
     if message.starts_with("policy: ") {
         return crate::read_cause::repo_error(message);
     }
@@ -47,7 +56,7 @@ pub(crate) fn run_query(args: QueryArgs) -> ExitCode {
                 ExitCode::SUCCESS
             }
             Err(err) => {
-                ExitCode::from(query_failure(&err.to_string()).emit("canon query", json))
+                ExitCode::from(query_error(&err).emit("canon query", json))
             }
         };
     };
@@ -77,7 +86,7 @@ pub(crate) fn run_query(args: QueryArgs) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(err) => {
-            ExitCode::from(query_failure(&err.to_string()).emit("canon query", json))
+            ExitCode::from(query_error(&err).emit("canon query", json))
         }
     }
 }
@@ -282,16 +291,8 @@ pub(crate) fn run_regime_show(role: &str, repo: &str, area: &str, hash: &str, js
 /// (module doc of the `Report` clap variant); otherwise `--check`
 /// surfaces `canon_report::CheckOutcome::exit_code()` UNCHANGED (`0`
 /// no-drift / `1` `MISSING`/`DRIFT`, design D2); the flagless default
-/// writes the report. Before any of those three modes, prints a
-/// one-line stderr `canon report: WARN …` naming any record kind
-/// routed to a backend that is not read directly by the report (s25
-/// `report-pg-tier-boundary` design D3/D4, s27 `tier-role-backend-
-/// split` design D2, s28 `rung-backend-capability` design D2/D3) —
-/// computed via the SAME
-/// `canon_report::tier_boundary::kinds_not_read_directly`
-/// derivation the written report's own `## Kinds not read directly`
-/// section reads, so the two can never disagree; silent for a repo
-/// with nothing routed to a backend that is not read directly.
+/// writes the report. The report reads every record kind directly (the
+/// ledger, `.canon/hot.db` and `.canon/learn`), so it has nothing to warn about.
 pub(crate) fn run_report(repo: &std::path::Path, check: bool, snapshot_dir: Option<&std::path::Path>, json: bool) -> ExitCode {
     let command = if check {
         "canon report check"
@@ -301,21 +302,14 @@ pub(crate) fn run_report(repo: &std::path::Path, check: bool, snapshot_dir: Opti
         "canon report build"
     };
     // A present but unusable `canon.yaml` is a usage error (exit 2),
-    // the same refusal `canon gate check` makes — never a report of
-    // the default ledger.
+    // the same refusal every command that opens the records makes —
+    // never a report of the default ledger.
     let (repo, inputs) = match crate::report::resolve_inputs(repo) {
         Ok(resolved) => resolved,
         Err(err) => {
-            return ExitCode::from(crate::read_cause::config_error(err.to_string()).emit(command, json));
+            return ExitCode::from(err.to_cli_error().emit(command, json));
         }
     };
-
-    let kinds_not_read_directly = canon_report::tier_boundary::kinds_not_read_directly(&repo);
-    let mut report_warnings = Vec::new();
-    if let Some(msg) = canon_report::tier_boundary::warn_line(&kinds_not_read_directly) {
-        crate::say_err!(json, "canon report: WARN {msg}");
-        report_warnings.push(crate::json_out::Warning::new("REPORT_TIER_NOT_READ_DIRECTLY", format!("canon report: WARN {msg}")));
-    }
 
     if let Some(dir) = snapshot_dir {
         // The snapshot is written into `dir` (created when absent): a directory that cannot take it is refused first.
@@ -327,7 +321,7 @@ pub(crate) fn run_report(repo: &std::path::Path, check: bool, snapshot_dir: Opti
                 crate::say!(json, "canon report snapshot: wrote {} table(s) to {}", manifest.tables.len(), dir.display());
                 if json {
                     let tables: Vec<_> = manifest.tables.iter().map(|t| crate::report::SnapshotTable { table: &t.table, file: &t.file }).collect();
-                    crate::json_out::data_with_meta("report snapshot", &crate::report::ReportSnapshotReport { directory: dir.display().to_string(), tables }, crate::json_out::warnings_meta(&report_warnings));
+                    crate::json_out::data("report snapshot", &crate::report::ReportSnapshotReport { directory: dir.display().to_string(), tables });
                 }
                 ExitCode::SUCCESS
             }
@@ -351,7 +345,7 @@ pub(crate) fn run_report(repo: &std::path::Path, check: bool, snapshot_dir: Opti
                 let data = crate::report::ReportCheckReport { state, path: report_path.display().to_string() };
                 if outcome.exit_code() == 0 {
                     if json {
-                        crate::json_out::data_with_meta("report check", &data, crate::json_out::warnings_meta(&report_warnings));
+                        crate::json_out::data("report check", &data);
                     }
                     ExitCode::SUCCESS
                 } else {
@@ -369,7 +363,7 @@ pub(crate) fn run_report(repo: &std::path::Path, check: bool, snapshot_dir: Opti
         Ok(_content) => {
             crate::say!(json, "canon report build: wrote {}", report_path.display());
             if json {
-                crate::json_out::data_with_meta("report build", &crate::report::ReportBuildReport { path: report_path.display().to_string() }, crate::json_out::warnings_meta(&report_warnings));
+                crate::json_out::data("report build", &crate::report::ReportBuildReport { path: report_path.display().to_string() });
             }
             ExitCode::SUCCESS
         }

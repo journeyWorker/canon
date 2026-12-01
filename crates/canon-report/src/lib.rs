@@ -19,9 +19,9 @@
 //!   panel mart to Parquet + a declared `manifest.json` (design D3).
 //!
 //! # Where the numbers come from
-//! [`ReportInputs::roots`] names the three physical sources
-//! `canon_store::VIEWS_SQL` reads (git tier, r2 tier, `canon-learn`'s
-//! operator-local store — [`roots::Roots`]); [`report`] shells out to
+//! [`ReportInputs::roots`] names the physical sources
+//! `canon_store::VIEWS_SQL` reads (the ledger, the `.canon/hot.db` rows,
+//! `canon-learn`'s operator-local store — [`roots::Roots`]); [`report`] shells out to
 //! the real `duckdb` CLI with that view layer as its `-init` file,
 //! never a parallel Rust-side computation of any mart (design D1).
 //! [`snapshot`] shells out to the SAME `duckdb` CLI to `COPY` those
@@ -43,7 +43,6 @@ pub mod query;
 pub mod render;
 pub mod roots;
 pub mod snapshot;
-pub mod tier_boundary;
 
 use std::path::{Path, PathBuf};
 
@@ -54,8 +53,8 @@ pub use roots::Roots;
 pub use snapshot::snapshot;
 
 /// Everything [`report`] needs: where the corpus/policy/ledger digest
-/// is computed from (`repo_root`), and the three DuckDB view-layer
-/// roots (`roots`).
+/// is computed from (`repo_root`), and the DuckDB view-layer roots
+/// (`roots`).
 #[derive(Debug, Clone)]
 pub struct ReportInputs {
     /// The consumer repo's root — where `.canon/policy.yaml` and the
@@ -85,13 +84,7 @@ impl ReportInputs {
 pub fn report(inputs: &ReportInputs) -> Result<String, ReportError> {
     let digest = digest::DigestHeader::compute(&inputs.repo_root, &inputs.roots.git_root)?;
     let marts = marts::fetch_all(&inputs.roots)?;
-    // Design D3: `canon-report` reads `<repo_root>/canon.yaml` itself
-    // (mirroring `digest::DigestHeader::compute`'s own direct
-    // `.canon/policy.yaml` read) — an input `report()` DERIVES, never a
-    // live, non-directly-readable-backend read (module doc of
-    // `tier_boundary`, s28 design D2).
-    let kinds_not_read_directly = tier_boundary::kinds_not_read_directly(&inputs.repo_root);
-    Ok(render::render(&digest, &marts, &kinds_not_read_directly))
+    Ok(render::render(&digest, &marts))
 }
 
 /// [`report`] + persist to `report_path` (parent directories created

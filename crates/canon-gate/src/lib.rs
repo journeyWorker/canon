@@ -77,7 +77,7 @@ pub use artifact_store::{unstored_attachments, ArtifactStoreCheck, UnstoredAttac
 pub use audit::AuditCheck;
 pub use checkbox::{gate_task, TaskFlipDecision};
 pub use approval::{verify_risk_approval, verify_ssh_signature, ApprovalError};
-pub use context::{CanonYamlError, GateCheck, GateContext, GateContextError, GateCtx};
+pub use context::{GateCheck, GateContext, GateContextError, GateCtx};
 pub use derived::Derived;
 pub use coverage::CoverageCheck;
 pub use risk::{artifact_changed_paths, ArtifactPathsError, RiskApprovalCheck};

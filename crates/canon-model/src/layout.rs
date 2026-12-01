@@ -10,15 +10,13 @@
 //! the record's own body. Folds, query output, cursors and error messages
 //! use the typed components ([`display_key`]); only [`Name`] escapes and
 //! joins them, so the git ledger, the archive, `_staging`, a plugin
-//! overlay, the sqlite and Postgres `(kind, id, digest)` keys and the R2
-//! object key are the same string.
+//! overlay and the sqlite `(kind, id, digest)` keys are the same string.
 //!
 //! # Escaping (R6)
 //! A component is written in its canonical lowercase form. Every byte
 //! outside `[a-z0-9.-]` (an uppercase letter, `_`, `/`, `#` …) becomes `+`
 //! and two lowercase hex digits: reversible ([`unescape`]), safe on
-//! case-insensitive file systems, and left alone by the R2 object-store
-//! client. Typed ids of the kebab/dot grammars never need it; a free-text
+//! case-insensitive file systems. Typed ids of the kebab/dot grammars never need it; a free-text
 //! id (handoff id, regime key) and a task id's `#` do. A name whose stem
 //! (key and digest) is over [`MAX_STEM_BYTES`] bytes replaces its
 //! free-text components with `h` and the first 16 hex digits of the

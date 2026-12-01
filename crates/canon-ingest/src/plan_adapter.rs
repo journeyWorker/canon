@@ -129,7 +129,7 @@ pub struct MalformedEntry {
 /// of [`MalformedEntry`] values for every structurally broken construct
 /// (s18 `loud-plan-import-diagnostics` spec). Never a `canon-store`
 /// type — a candidate is an ordinary `canon_model::records` value the
-/// P3 CLI driver persists through `TierRegistry::persist`, exactly like
+/// P3 CLI driver persists through `Store::persist`, exactly like
 /// any other adapter's normalized output.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct PlanParseOutcome {

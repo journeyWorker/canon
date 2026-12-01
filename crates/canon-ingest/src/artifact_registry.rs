@@ -7,7 +7,7 @@
 //! groups 1-4), each landing independently. S15 P4 (design D7) appends
 //! two more — `review`, `divergence-native`, the NATIVE verdict
 //! records-source adapters over canon's OWN `Review`/`Divergence`
-//! tiers — WITHOUT touching
+//! records — WITHOUT touching
 //! [`ArtifactAdapter`](crate::artifact_adapter::ArtifactAdapter),
 //! [`ArtifactEvent`](crate::artifact_adapter::ArtifactEvent), or
 //! [`crate::verdict::VerdictRow`] (the frozen contract this module,
@@ -27,8 +27,8 @@ use crate::artifact_adapters::review::ReviewFlywheelAdapter;
 /// `divergence`/`openspec-task`), or is fed an already-resolved
 /// [`crate::artifact_adapter::ArtifactSourceHandle::Records`] batch by
 /// a driver living OUTSIDE this crate (`Records` — `handoff`, whose
-/// production driver resolves canon's own Postgres-tier `Handoff`
-/// table through `canon-store::Tier::read`; that driver is a DEFERRED
+/// production driver resolves canon's own `Handoff` records
+/// (`.canon/hot.db`) through `canon-store::Store::query`; that driver is a DEFERRED
 /// residual — the future `canon ingest` artifact-ingest CLI wiring —
 /// not shipped anywhere in this workspace yet).
 ///
@@ -147,8 +147,8 @@ pub enum ArtifactDispatchOutcome {
 /// supply the pre-fetched `Records` handle it needs (that supply is
 /// the DEFERRED `canon ingest` CLI-wiring driver's job — see
 /// `crate::artifact_adapters::handoff`'s module doc — resolving
-/// canon's own Postgres-tier `Handoff` table through
-/// `canon_store::Tier::read` and calling `parse` with the result
+/// canon's own `Handoff` records (`.canon/hot.db`) through
+/// `canon_store::Store::query` and calling `parse` with the result
 /// directly, entirely outside this registry-scan seam), so it returns
 /// an explicit [`ArtifactDispatchOutcome::UnsupportedSource`] instead
 /// of a silently empty outcome.

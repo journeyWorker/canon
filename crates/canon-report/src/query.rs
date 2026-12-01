@@ -38,18 +38,18 @@ fn duckdb_available() -> bool {
 /// [`run_pinned_command`]) appends to the `-init` file, after
 /// `canon_store::VIEWS_SQL`'s own definitions.
 ///
-/// `views.sql` reads the filesystem in exactly FIVE places — the
+/// `views.sql` reads the filesystem in exactly FOUR places — the
 /// `read_text`/`read_parquet` calls in `stg_git_records`,
-/// `stg_r2_records`, `stg_hot_records`, `stg_strategy_items` and
+/// `stg_hot_records`, `stg_strategy_items` and
 /// `stg_trajectories` (verified by grepping every `read_*(`/`glob(` in
 /// that file, and the only reason this list can be short enough to be
 /// trustworthy). Every `int_*`/`mart_*` view is a pure derivation over
-/// those five. So materializing the five into temp tables and
-/// repointing the five staging views at them PINS the whole corpus:
+/// those four. So materializing the four into temp tables and
+/// repointing the four staging views at them PINS the whole corpus:
 /// every mart the batch goes on to compute reads the same rows, and a
 /// record written to the ledger after this DDL runs reaches NONE of
-/// them. (The hot tier is already a per-invocation snapshot,
-/// [`Roots::materialize_hot`]; it is pinned anyway so the five staging
+/// them. (The hot db is already a per-invocation snapshot,
+/// [`Roots::materialize_hot`]; it is pinned anyway so the four staging
 /// views stay one rule.)
 ///
 /// Why this is needed at all: a DuckDB glob is re-expanded and the
@@ -68,19 +68,17 @@ fn duckdb_available() -> bool {
 /// than re-globbing the ledger.
 const PIN_CORPUS_SQL: &str = "
 CREATE TEMP TABLE _canon_pinned_git_records   AS SELECT * FROM stg_git_records;
-CREATE TEMP TABLE _canon_pinned_r2_records    AS SELECT * FROM stg_r2_records;
 CREATE TEMP TABLE _canon_pinned_hot_records   AS SELECT * FROM stg_hot_records;
 CREATE TEMP TABLE _canon_pinned_strategies    AS SELECT * FROM stg_strategy_items;
 CREATE TEMP TABLE _canon_pinned_trajectories  AS SELECT * FROM stg_trajectories;
 CREATE OR REPLACE VIEW stg_git_records   AS SELECT * FROM _canon_pinned_git_records;
-CREATE OR REPLACE VIEW stg_r2_records    AS SELECT * FROM _canon_pinned_r2_records;
 CREATE OR REPLACE VIEW stg_hot_records   AS SELECT * FROM _canon_pinned_hot_records;
 CREATE OR REPLACE VIEW stg_strategy_items AS SELECT * FROM _canon_pinned_strategies;
 CREATE OR REPLACE VIEW stg_trajectories  AS SELECT * FROM _canon_pinned_trajectories;
 ";
 
 /// The scratch files one `duckdb` invocation needs alive until it
-/// exits: the `-init` file and the directory the sqlite hot tier is
+/// exits: the `-init` file and the directory the sqlite hot db is
 /// materialized into (`CANON_HOT_ROOT`, [`Roots::materialize_hot`]).
 struct Scratch {
     _init_file: tempfile::NamedTempFile,
@@ -91,9 +89,9 @@ struct Scratch {
 /// Builds the base `duckdb -init <views.sql> [-json]` `Command` every
 /// caller needs — env vars set, `roots` seeded first
 /// ([`Roots::seeded_in`], into a scratch directory, never the repo) so an
-/// empty r2/learn source never aborts an unrelated query (module doc of
+/// empty learn source never aborts an unrelated query (module doc of
 /// [`crate::roots`]), and the sqlite
-/// hot tier materialized under `CANON_HOT_ROOT`. Returns the backing
+/// hot db materialized under `CANON_HOT_ROOT`. Returns the backing
 /// [`Scratch`] alongside the `Command` — it must outlive the `duckdb`
 /// invocation, since `-init` takes a filename, never inline SQL.
 ///
@@ -141,7 +139,7 @@ fn parse_rows(stdout: &str) -> Result<Vec<Row>, ReportError> {
 
 /// Runs ONE `sql` statement against `canon_store::VIEWS_SQL` opened
 /// over `roots`, returning every row `-json` mode printed. `roots` is
-/// seeded first ([`Roots::seeded_in`]) so an empty r2/learn source
+/// seeded first ([`Roots::seeded_in`]) so an empty learn source
 /// never aborts an unrelated query (module doc of [`crate::roots`]).
 ///
 /// Deliberately UNPINNED: a single statement has nothing to be

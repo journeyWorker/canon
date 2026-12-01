@@ -138,6 +138,16 @@ pub struct GateCheckReport<'a> {
 
 impl crate::reports::Report for GateCheckReport<'_> {}
 
+/// The gate context of the repo at `repo`, after `canon.yaml`'s `storage:` setting has been checked: a removed placement key or an
+/// unusable setting refuses the command (`CONFIG_INVALID`/`STORAGE`) before it reads anything. A repo with no `canon.yaml` is the default.
+pub(crate) fn checked_ctx(repo: &Path) -> Result<GateCtx, CliError> {
+    let canon_yaml = repo.join("canon.yaml");
+    if canon_yaml.exists() {
+        crate::stores::read_storage(&canon_yaml).map_err(|e| crate::read_cause::store_cli_error(&e))?;
+    }
+    Ok(GateCtx::from_repo(repo))
+}
+
 /// `canon gate check [--repo] [--release]` (task 1.9, the dispatcher):
 /// assembles `canon_gate::check_set(release)` (coverage/ledger/staleness/
 /// trust-ladder, plus the release-scoped `ReleaseTrustCheck` when
@@ -147,10 +157,10 @@ impl crate::reports::Report for GateCheckReport<'_> {}
 pub fn run_check(repo: &Path, release: bool, json: bool) -> u8 {
     let repo = resolve_repo_root(repo);
     crate::legacy::announce(&repo);
-    let ctx = match GateCtx::from_repo(&repo) {
+    let ctx = match checked_ctx(&repo) {
         Ok(ctx) => ctx,
         Err(e) => {
-            return crate::read_cause::config_error(e.to_string()).emit("canon gate check", json);
+            return e.emit("canon gate check", json);
         }
     };
     let registry = SchemaRegistry::load();
@@ -567,10 +577,10 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
         }
     };
 
-    let ctx = match GateCtx::from_repo(&repo) {
+    let ctx = match checked_ctx(&repo) {
         Ok(ctx) => ctx,
         Err(e) => {
-            return crate::read_cause::config_error(e.to_string()).emit("canon task done", json);
+            return e.emit("canon task done", json);
         }
     };
     let registry = SchemaRegistry::load();
@@ -1016,10 +1026,10 @@ fn holds_a_file(dir: &Path) -> bool {
 /// committing it twice, and still exits `0`.
 pub fn run_promote(repo: &Path, kind: Option<RecordKind>, dry_run: bool, json: bool) -> u8 {
     let repo = resolve_repo_root(repo);
-    let ctx = match GateCtx::from_repo(&repo) {
+    let ctx = match checked_ctx(&repo) {
         Ok(ctx) => ctx,
         Err(e) => {
-            return crate::read_cause::config_error(e.to_string()).emit("canon gate promote", json);
+            return e.emit("canon gate promote", json);
         }
     };
     // Something staged is about to move into the ledger: both directories must take it before the first record moves. An empty staging area writes nothing and is not refused.

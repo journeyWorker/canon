@@ -1,9 +1,8 @@
 //! Hive-style regime-key -> filesystem path derivation shared by both
 //! parquet stores: `<store_root>/<role>/<repo>/<area>/<hash>/`. One
 //! trajectory/strategy row per file inside that leaf directory
-//! (`<id>.parquet`) — mirrors `canon-store::r2_tier`'s "one object per
-//! write" append-log shape, just on a plain local directory instead of
-//! `ObjectStore`.
+//! (`<id>.parquet`) — an append-log shape ("one file per write") on a
+//! plain local directory.
 
 use std::path::{Path, PathBuf};
 

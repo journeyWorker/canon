@@ -1,5 +1,5 @@
-//! Preview and commit for the six destructive leaves (0.28 D6; `atip::plan` since 0.35): `purge`, `artifacts move`,
-//! `artifacts prune`, `migrate` (and `migrate --revert`), `ledger compact`, `tier age`.
+//! Preview and commit for the four destructive leaves (0.28 D6; `atip::plan` since 0.35): `purge`,
+//! `artifacts prune`, `migrate` (and `migrate --revert`), `ledger compact`.
 //!
 //! A bare run computes the plan and prints it: `effects[]`, the `planDigest` over them and what they were computed from,
 //! `committed: false`, exit 0, nothing written (no audit line either). `--commit --plan-digest <PLAN_DIGEST>` computes the plan again
@@ -329,7 +329,7 @@ impl Plan {
     }
 
     /// A preview's output: the report with the commit call as `meta.next[0]` (JSON), or the effects and that command as lines
-    /// (human). `command` is the `data` command id (`purge`, `artifacts move`, ...).
+    /// (human). `command` is the `data` command id (`purge`, `artifacts prune`, ...).
     pub fn finish_preview<R: Report>(&self, command: &str, why: &str, json: bool, report: &R) {
         if json {
             crate::json_out::data_with_next(command, report, &self.next_step(why));
@@ -342,7 +342,7 @@ impl Plan {
 }
 
 impl Plan {
-    /// [`Plan::finish_preview`] for a plan a commit would refuse (a tier it needs is not attached): the same report, but the step after it
+    /// [`Plan::finish_preview`] for a plan a commit would refuse (something it needs is not usable): the same report, but the step after it
     /// is the preview again with what to set (`blocked`), never the `--commit` command; the human closing line says the same.
     pub fn finish_blocked_preview<R: Report>(&self, command: &str, blocked: &str, json: bool, report: &R) {
         if json {

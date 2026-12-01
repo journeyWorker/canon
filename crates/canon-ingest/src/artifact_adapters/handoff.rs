@@ -2,7 +2,7 @@
 //! canon's OWN `Handoff` records — S1's type
 //! (`crates/canon-model/src/handoff.rs`), wire-compatible field-for-
 //! field with a prior session/event store's `handoffs` table, but read from canon's OWN
-//! storage tier — into the state-transition [`ArtifactEvent`]s design
+//! storage — into the state-transition [`ArtifactEvent`]s design
 //! §5 D3 names: row insert = created, `claimed_by` set = claimed,
 //! `state` = `done`/`abandoned` = terminal.
 //!
@@ -15,7 +15,7 @@
 //! `crate::artifact_registry::resolve_and_parse`'s generic config-driven
 //! path never calls [`parse`](HandoffAdapter::parse) for this adapter at
 //! all. A wave-2 driver living OUTSIDE `canon-ingest` resolves canon's
-//! own Postgres-tier `Handoff` table through `canon_store::Tier::read`,
+//! own `Handoff` records (`.canon/hot.db`) through `canon_store::Store::query`,
 //! converts each `RawRecord` it returns, and calls `parse` directly with
 //! `ArtifactSourceHandle::Records(..)` — `canon-ingest` gains no
 //! *production* `canon-store` dependency (task 0.1: "so the handoff
@@ -43,7 +43,7 @@
 //! receives each handoff's CURRENT row, not an append-only transition
 //! log — the caller (`crate::artifact_ingest::read_records_for` in
 //! `canon-cli`, this module's own doc names it) is what guarantees
-//! that, folding `PgTier::read`'s post-s21 raw multi-version history
+//! that, folding the raw multi-version history `Store::query` returns
 //! down to one current row per `handoff_id` BEFORE calling `parse`
 //! (s21 P4: `Tier::read` itself no longer pre-folds for ANY adapter) —
 //! so one `Handoff` value normalizes to every transition its own state

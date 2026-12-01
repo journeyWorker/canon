@@ -225,6 +225,7 @@ use canon_model::{
 };
 use canon_policy::SchemaRegistry;
 use canon_store::git_tier::GitTier;
+use canon_store::storage::Attachments;
 use canon_store::tier::{RawWrite, Tier};
 use chrono::Utc;
 use schemars::JsonSchema;
@@ -275,9 +276,7 @@ fn bind_refusal(error: &crate::evidence_attach::BindError) -> CliError {
 
 /// The gate's view of the repository, as every check here reads it.
 fn load_gate_context(repo: &Path) -> Result<GateContext, String> {
-    GateCtx::from_repo(repo)
-        .map_err(|e| e.to_string())
-        .and_then(|ctx| GateContext::load(ctx, &SchemaRegistry::load(), Utc::now()).map_err(|e| e.to_string()))
+    GateContext::load(GateCtx::from_repo(repo), &SchemaRegistry::load(), Utc::now()).map_err(|e| e.to_string())
 }
 
 /// [`load_gate_context`] with the scenario index as a refresh would leave it, in memory ([`crate::inventory::overlay_stale_index`]):
@@ -1009,7 +1008,7 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
             Ok(storage) => storage.attachments,
             Err(error) => return error.emit(&args.full(), args.json),
         };
-        return run_add_all(&repo, args, promote);
+        return run_add_all(&repo, args, promote, attachments);
     }
 
     // At least one coverage subject, checked before anything else
@@ -1248,7 +1247,7 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
 
     // Store the bound bytes before staging (module doc): every refusal
     // is behind us, and a record must never name a blob the store lacks.
-    let stored = match crate::evidence_attach::store_files(&repo, &bound.files) {
+    let stored = match crate::evidence_attach::store_files(&repo, crate::evidence_attach::Attached { files: &bound.files, attachments }) {
         Ok(stored) => stored,
         Err((file, e)) => {
             let (code, reason) = crate::artifacts::evidence_store_code(&e);
@@ -1256,7 +1255,7 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
         }
     };
     if !bound.files.is_empty() {
-        crate::say!(args.json, "{}", crate::evidence_attach::stored_line(&repo, &args.full(), bound.files.len(), stored));
+        crate::say!(args.json, "{}", crate::evidence_attach::stored_line(&args.full(), bound.files.len(), stored));
     }
 
     // Every refusal is behind us: the refresh this writer owes (`effectNote`) happens now, with the record it belongs to.
@@ -1510,7 +1509,7 @@ fn check_artifact_scopes(artifacts: &[std::path::PathBuf], all_scenarios: bool, 
 /// share the stored report blob and `--artifact` files. Prints one line
 /// per record, then each unindexed scenario id it skipped, then any
 /// review the batch makes stale.
-fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool) -> u8 {
+fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Attachments) -> u8 {
     let project_id = args.project_id.as_ref().expect("--all-scenarios requires --project, checked by check_all_scenarios_flags");
     // `--from-ci` (0.40): the environment and the work tree are judged before anything is read or written. The
     // record's code is the work tree the tests ran in, so it must be HEAD's (`--rev` and `--verdict` are refused
@@ -1641,7 +1640,7 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool) -> u8 {
     let stale_reviews = stale_review_notices(&mut gate_context, &records);
 
     let bodies_len = bodies.len();
-    let landed = match land_batch(repo, &ledger_root, &batch.files, bodies, promote, &mut |tier, write| tier.write(write)) {
+    let landed = match land_batch(repo, &ledger_root, crate::evidence_attach::Attached { files: &batch.files, attachments }, bodies, promote, &mut |tier, write| tier.write(write)) {
         Ok(landed) => landed,
         Err((error, None)) => return error.emit("canon evidence add", args.json),
         // The batch stopped after it wrote: `data.items` says which records were written, which one stopped it and which were skipped (spec 11.11).
@@ -1658,7 +1657,7 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool) -> u8 {
         }
     };
     let json = args.json;
-    crate::say!(json, "{}", crate::evidence_attach::stored_line(repo, "canon evidence add", batch.files.len(), landed.stored));
+    crate::say!(json, "{}", crate::evidence_attach::stored_line("canon evidence add", batch.files.len(), landed.stored));
     let mut written = Vec::new();
     for ((record, location), id) in records.iter().zip(&landed.locations).zip(&scenario_ids) {
         let settled = match &location.promoted {
@@ -1735,19 +1734,19 @@ struct Stopped {
 fn land_batch(
     repo: &Path,
     ledger_root: &Path,
-    files: &[crate::evidence_attach::BoundFile],
+    attached: crate::evidence_attach::Attached<'_>,
     bodies: Vec<serde_json::Value>,
     promote: bool,
     write: &mut dyn FnMut(&GitTier, &RawWrite) -> Result<canon_store::tier::WriteReceipt, canon_store::tier::StoreError>,
 ) -> Result<LandedBatch, (CliError, Option<Stopped>)> {
     let mut stopped = None;
-    land_batch_inner(repo, ledger_root, files, bodies, promote, write, &mut stopped).map_err(|error| (error, stopped))
+    land_batch_inner(repo, ledger_root, attached, bodies, promote, write, &mut stopped).map_err(|error| (error, stopped))
 }
 
 fn land_batch_inner(
     repo: &Path,
     ledger_root: &Path,
-    files: &[crate::evidence_attach::BoundFile],
+    attached: crate::evidence_attach::Attached<'_>,
     bodies: Vec<serde_json::Value>,
     promote: bool,
     write: &mut dyn FnMut(&GitTier, &RawWrite) -> Result<canon_store::tier::WriteReceipt, canon_store::tier::StoreError>,
@@ -1779,7 +1778,7 @@ fn land_batch_inner(
         }
     }
 
-    let held = crate::evidence_attach::store_files_held(repo, files)
+    let held = crate::evidence_attach::store_files_held(repo, attached)
         .map_err(|(file, e)| rolled_back(crate::artifacts::evidence_store_code(&e), format!("could not store {} in the artifact store: {e} ({})", file.resolved.display(), e.hint())))?;
     // Every refusal is behind us (a blob that cannot be stored is one): the index refresh this writer owes happens with the first record.
     crate::inventory::refresh_stale_index(repo, "canon evidence add");
@@ -1951,20 +1950,24 @@ fn repin_command(review: &Review) -> String {
 /// gate's question, and a superseded record's lost file never does. `2`
 /// when the ledger cannot be read or a write fails.
 pub fn run_store(repo: &Path, max_artifact_mib: u64, dry_run: bool, json: bool) -> u8 {
-    use canon_gate::artifact_store::{working_tree_path, ArtifactStore, ArtifactStoreError, Observed, StoreLock, StoreOutcome, MIB};
+    use canon_gate::artifact_store::{blob_display, ensure_lfs_attributes, require_lfs, stored_blob, working_tree_path, ArtifactStoreError, StoreLock, StoreOutcome, MIB};
 
     let repo = resolve_repo_root(repo);
+    let attachments = match crate::artifacts::storage_of(&repo) {
+        Ok(storage) => storage.attachments,
+        Err(error) => return error.emit("canon artifacts store", json),
+    };
     // The gate's own context, so the reviews vaulted are exactly the ones
     // it re-checks. Its evidence read is `validate_evidence_batch` over
     // every committed record, split into declared records and audits.
-    let gate_context = match GateCtx::from_repo(&repo).map_err(|e| e.to_string()).and_then(|ctx| GateContext::load(ctx, &SchemaRegistry::load(), Utc::now()).map_err(|e| e.to_string())).map(|mut ctx| {
-        // The index a refresh would write, in memory: the pass below refreshes it only once nothing refuses.
-        crate::inventory::overlay_stale_index(&mut ctx);
-        ctx
-    }) {
-        Ok(gate_context) => gate_context,
+    let gate_context = match GateContext::load(GateCtx::from_repo(&repo), &SchemaRegistry::load(), Utc::now()) {
+        Ok(mut ctx) => {
+            // The index a refresh would write, in memory: the pass below refreshes it only once nothing refuses.
+            crate::inventory::overlay_stale_index(&mut ctx);
+            ctx
+        }
         Err(e) => {
-            return crate::read_cause::config_error(e.clone()).emit("canon artifacts store", json);
+            return crate::read_cause::repo_error(e.to_string()).emit("canon artifacts store", json);
         }
     };
     let files: std::collections::BTreeSet<(String, String)> = gate_context
@@ -1978,12 +1981,18 @@ pub fn run_store(repo: &Path, max_artifact_mib: u64, dry_run: bool, json: bool) 
     let max_bytes = max_artifact_mib.saturating_mul(MIB);
     let (mut stored, mut already) = (Vec::new(), 0usize);
     let mut missing = Vec::new();
-    // The lock and (for the local store) the blob directory must take a blob before the lock file is created: refused first, nothing changed.
+    // The lock and the blob directory must take a blob before the lock file is created: refused first, nothing changed.
     if !files.is_empty() && !dry_run {
         let targets = crate::artifacts::store_targets(&repo);
         let targets: Vec<&Path> = targets.iter().map(PathBuf::as_path).collect();
         if let Some(code) = crate::write_mode::refuse_unwritable(&targets, "canon artifacts store", json) {
             return code;
+        }
+        // `attachments: lfs` without git-lfs refuses before the lock file, a blob or the filter file is written.
+        if attachments == Attachments::Lfs {
+            if let Err(e) = require_lfs(&repo) {
+                return crate::artifacts::store_refusal(&e, format!("the artifact store cannot be used: {e}")).emit("canon artifacts store", json);
+            }
         }
     }
     // One hold of the store lock for the whole pass, so "already
@@ -1995,25 +2004,13 @@ pub fn run_store(repo: &Path, max_artifact_mib: u64, dry_run: bool, json: bool) 
             return crate::artifacts::store_error(&e).emit("canon artifacts store", json);
         }
     };
-    // Read under the lock, like every writer (`store_files_held`).
-    let store = match ArtifactStore::open(&repo) {
-        Ok(store) => store,
-        Err(e) => return crate::artifacts::store_refusal(&e, format!("the artifact store cannot be used: {e}")).emit("canon artifacts store", json),
-    };
-    // The lock guards the local store only; an object store is not held
-    // against other writers for the length of its uploads.
-    let lock = lock.filter(|_| store.is_local());
-    for (path, sha256) in &files {
-        let observed = store.observe(&repo, sha256, false);
-        if let Observed::Unavailable(why) = &observed {
-            // Nothing written yet: the store is a prerequisite that is not there; after a blob was stored it is the command stopping part-way.
-            let code = if !dry_run && !stored.is_empty() { "ARTIFACTS_STORE_INCOMPLETE" } else { "ARTIFACTS_STORE_UNAVAILABLE" };
-            if code == "ARTIFACTS_STORE_INCOMPLETE" {
-                crate::incomplete::read_first("canon artifacts verify --json", "read which bound files the store holds now: the blobs this run stored stay, and the same call stores the rest");
-            }
-            let error = CliError::refused(code, format!("could not check {}: {why}", store.display(sha256))).hint(canon_gate::artifact_store::OBJECT_STORE_HINT);
-            return if code == "ARTIFACTS_STORE_INCOMPLETE" { error.reason("ARTIFACTS_STORE_UNAVAILABLE") } else { error }.emit("canon artifacts store", json);
+    if lock.is_some() && attachments == Attachments::Lfs {
+        if let Err(e) = ensure_lfs_attributes(&repo) {
+            return crate::artifacts::store_refusal(&e, format!("the artifact store cannot be used: {e}")).emit("canon artifacts store", json);
         }
+    }
+    for (path, sha256) in &files {
+        let observed = stored_blob(&repo, sha256);
         if observed.as_str() == sha256 {
             already += 1;
             continue;
@@ -2035,17 +2032,16 @@ pub fn run_store(repo: &Path, max_artifact_mib: u64, dry_run: bool, json: bool) 
             continue;
         }
         if dry_run {
-            stored.push(format!("{} <- {path}", store.display(sha256)));
+            stored.push(format!("{} <- {path}", blob_display(sha256)));
             continue;
         }
         // `artifacts-store-second` (a debug build's test seam, `incomplete::injected_stop`): the write of the second blob fails once one was stored.
-        let outcome = match (crate::incomplete::injected_stop("artifacts-store-second").filter(|_| !stored.is_empty()), &store) {
-            (Some(stop), _) => Err(ArtifactStoreError::from(stop)),
-            (None, ArtifactStore::Local) => lock.as_ref().expect("the lock is taken whenever there is a file").store(sha256, file),
-            (None, ArtifactStore::Object(object)) => object.upload(sha256, file),
+        let outcome = match crate::incomplete::injected_stop("artifacts-store-second").filter(|_| !stored.is_empty()) {
+            Some(stop) => Err(ArtifactStoreError::from(stop)),
+            None => lock.as_ref().expect("the lock is taken whenever there is a file").store(sha256, file),
         };
         match outcome {
-            Ok(StoreOutcome::Stored) => stored.push(format!("{} <- {path}", store.display(sha256))),
+            Ok(StoreOutcome::Stored) => stored.push(format!("{} <- {path}", blob_display(sha256))),
             Ok(StoreOutcome::AlreadyStored) => already += 1,
             Err(ArtifactStoreError::Changed { actual, .. }) => missing.push(format!("{path} (recorded sha256 {sha256}): working tree: {actual}")),
             Err(e) => {
@@ -2054,7 +2050,7 @@ pub fn run_store(repo: &Path, max_artifact_mib: u64, dry_run: bool, json: bool) 
                 if !stored.is_empty() {
                     crate::incomplete::read_first("canon artifacts verify --json", "read which bound files the store holds now: the blobs this run stored stay, and the same call stores the rest");
                 }
-                let error = CliError::refused(code, format!("could not write {}: {e}", store.display(sha256))).hint(e.hint());
+                let error = CliError::refused(code, format!("could not write {}: {e}", blob_display(sha256))).hint(e.hint());
                 return if code == "ARTIFACTS_STORE_INCOMPLETE" { error.reason("ARTIFACTS_STORE_FAILED") } else { error }.emit("canon artifacts store", json);
             }
         }
@@ -2078,7 +2074,7 @@ pub fn run_store(repo: &Path, max_artifact_mib: u64, dry_run: bool, json: bool) 
     for line in &missing {
         crate::say!(json, "  not stored {line}");
     }
-    if !stored.is_empty() && store.is_local() && !dry_run {
+    if !stored.is_empty() && !dry_run {
         crate::say!(json, "commit {}/ with the ledger", canon_model::paths::ARTIFACTS_SHA256_DIR);
     }
     if !missing.is_empty() {
@@ -2204,12 +2200,12 @@ mod tests {
     }
 
     fn staged_count(repo: &Path) -> usize {
-        let root = evidence_staging_dir(&GateCtx::from_repo(repo).unwrap().ledger_root);
+        let root = evidence_staging_dir(&GateCtx::from_repo(repo).ledger_root);
         GitTier::new(root).read(&TierQuery::kind(RecordKind::Evidence)).map_or(0, |read| read.records.len())
     }
 
     fn committed(repo: &Path) -> Vec<RawRecord> {
-        GitTier::new(GateCtx::from_repo(repo).unwrap().ledger_root).read(&TierQuery::kind(RecordKind::Evidence)).expect("reading the committed ledger").records
+        GitTier::new(GateCtx::from_repo(repo).ledger_root).read(&TierQuery::kind(RecordKind::Evidence)).expect("reading the committed ledger").records
     }
 
     /// s42 task 4.3, the whole point of the change: a checkbox flips on
@@ -2455,7 +2451,7 @@ mod tests {
         let object = body.as_object_mut().expect("an EvidenceRecord's serialized body is always a JSON object");
         object.insert("evidence".to_string(), serde_json::json!({ "kind": "test-run", "ref": "cargo test -p canon-cli evidence" }));
         object.insert("evidence_note".to_string(), serde_json::json!({ "summary": summary }));
-        GitTier::new(evidence_staging_dir(&GateCtx::from_repo(repo).unwrap().ledger_root))
+        GitTier::new(evidence_staging_dir(&GateCtx::from_repo(repo).ledger_root))
             .write(&RawWrite(RawRecord(body)))
             .expect("staging a hand-built record");
     }
@@ -2495,7 +2491,7 @@ mod tests {
     fn evidence_add_115_a_batch_that_fails_partway_leaves_nothing_behind() {
         let tmp = repo_with_plan_corpus();
         let repo = tmp.path();
-        let ledger_root = GateCtx::from_repo(repo).unwrap().ledger_root;
+        let ledger_root = GateCtx::from_repo(repo).ledger_root;
         std::fs::write(repo.join("junit.xml"), "<testsuite/>").unwrap();
         let files: Vec<crate::evidence_attach::BoundFile> =
             crate::evidence_attach::bind_artifacts(repo, &[repo.join("junit.xml")], 1024).unwrap().into_iter().map(|(_, file)| file).collect();
@@ -2513,14 +2509,14 @@ mod tests {
             }
             tier.write(write)
         };
-        let Err((error, _)) = land_batch(repo, &ledger_root, &files, bodies(), true, &mut failing_second) else { panic!("the second write fails") };
+        let Err((error, _)) = land_batch(repo, &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, bodies(), true, &mut failing_second) else { panic!("the second write fails") };
         assert_eq!((error.code, error.exit), ("WRITE_FAILED", 1), "{}", error.message);
         assert_eq!((staged_count(repo), committed(repo).len(), blobs()), (0, 0, 0), "nothing staged, committed or stored");
 
         // The gate judges every record before the first write: the second has no role, so the batch is refused with that record's code,
         // `field` `/1`, and nothing is staged, committed or stored (atip.codeexit.05).
         let refused = vec![batch_body("cart.add.01", implementer()), batch_body("cart.add.02", Actor::new_unattributed("legacy-writer"))];
-        let Err((error, _)) = land_batch(repo, &ledger_root, &files, refused, true, &mut |tier, write| tier.write(write)) else { panic!("the second record is refused") };
+        let Err((error, _)) = land_batch(repo, &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, refused, true, &mut |tier, write| tier.write(write)) else { panic!("the second record is refused") };
         assert_eq!((error.code, error.exit), ("PROMOTION_INVALID", 2), "{}", error.message);
         assert_eq!(error.field_name(), Some("/1"), "the refused record is named by its index");
         assert_eq!((staged_count(repo), committed(repo).len(), blobs()), (0, 0, 0), "nothing was written, not even the first record");
@@ -2531,12 +2527,12 @@ mod tests {
         let mut readonly = original.clone();
         readonly.set_readonly(true);
         std::fs::set_permissions(&staging_kind, readonly).unwrap();
-        let outcome = land_batch(repo, &ledger_root, &files, bodies(), true, &mut |tier, write| tier.write(write));
+        let outcome = land_batch(repo, &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, bodies(), true, &mut |tier, write| tier.write(write));
         std::fs::set_permissions(&staging_kind, original).unwrap();
         assert!(matches!(&outcome, Err((e, _)) if e.code == "WRITE_DENIED" && e.exit == 2), "{:?}", outcome.as_ref().err());
         assert_eq!(blobs(), 0);
 
-        let landed = land_batch(repo, &ledger_root, &files, bodies(), true, &mut |tier, write| tier.write(write)).unwrap();
+        let landed = land_batch(repo, &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, bodies(), true, &mut |tier, write| tier.write(write)).unwrap();
         assert_eq!((landed.stored, landed.locations.len(), committed(repo).len(), blobs()), (1, 2, 2, 1), "the same batch lands whole");
         assert!(landed.locations.iter().all(|l| l.promoted.is_some()));
     }
@@ -2544,7 +2540,7 @@ mod tests {
     fn batch_fixture() -> (tempfile::TempDir, std::path::PathBuf, Vec<crate::evidence_attach::BoundFile>) {
         let tmp = repo_with_plan_corpus();
         let repo = tmp.path();
-        let ledger_root = GateCtx::from_repo(repo).unwrap().ledger_root;
+        let ledger_root = GateCtx::from_repo(repo).ledger_root;
         std::fs::write(repo.join("junit.xml"), "<testsuite/>").unwrap();
         let files = crate::evidence_attach::bind_artifacts(repo, &[repo.join("junit.xml")], 1024).unwrap().into_iter().map(|(_, file)| file).collect();
         (tmp, ledger_root, files)
@@ -2560,7 +2556,7 @@ mod tests {
         let implementer = || Actor::new("impl", RoleId::parse("implementer").unwrap());
         let mut writes = 0;
         let bodies = vec![batch_body("cart.add.01", implementer()), batch_body("cart.add.02", Actor::new_unattributed("legacy-writer"))];
-        let Err((error, stopped)) = land_batch(repo, &ledger_root, &files, bodies, true, &mut |tier, write| {
+        let Err((error, stopped)) = land_batch(repo, &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, bodies, true, &mut |tier, write| {
             writes += 1;
             tier.write(write)
         }) else {
@@ -2584,7 +2580,7 @@ mod tests {
         let staging = evidence_staging_dir(&ledger_root);
         let mut calls = 0;
         // The second record's staged file is damaged after it was written, which the gate's earlier judgement of the body could not see.
-        let Err((error, stopped)) = land_batch(repo, &ledger_root, &files, bodies, true, &mut |tier, write| {
+        let Err((error, stopped)) = land_batch(repo, &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, bodies, true, &mut |tier, write| {
             calls += 1;
             let receipt = tier.write(write)?;
             if calls == 2 {

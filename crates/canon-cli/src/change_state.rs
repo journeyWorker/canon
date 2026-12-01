@@ -42,6 +42,7 @@ use canon_model::{Actor, ApprovalRelay, Change, ChangeDecision, ChangeId, Change
 use canon_policy::SchemaRegistry;
 use canon_store::git::GitCall;
 use canon_store::git_tier::GitTier;
+use canon_store::store::Store;
 use canon_store::tier::TierQuery;
 use chrono::{DateTime, SecondsFormat, Utc};
 use schemars::JsonSchema;
@@ -147,9 +148,6 @@ pub struct ChangeStateReport {
     pub returned_scenarios: Vec<String>,
     /// The evidence, review and finding records of the change and of its set-aside scenarios, none of them removed.
     pub records_kept: RecordsKept,
-    /// Where the record went, when that is the hot store.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub hot_store: Option<String>,
     /// A `--dry-run`: nothing was written.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dry_run: bool,
@@ -162,7 +160,7 @@ impl crate::reports::Report for ChangeStateReport {}
 /// Every `change_state` record the local ledger holds, unfolded. Empty when the ledger cannot be read: the readers
 /// that call this treat "no decision" as the answer, as the gate does for a kind it cannot read.
 pub(crate) fn local_states(repo: &Path) -> Vec<ChangeState> {
-    let Ok(ctx) = GateCtx::from_repo(repo) else { return Vec::new() };
+    let ctx = GateCtx::from_repo(repo);
     let Ok(read) = canon_store::tier::Tier::read(&GitTier::new(&ctx.ledger_root), &TierQuery::kind(RecordKind::ChangeState)) else { return Vec::new() };
     read.records.into_iter().filter_map(|raw| serde_json::from_value::<ChangeState>(raw.0).ok()).collect()
 }
@@ -212,32 +210,6 @@ pub(crate) fn closed_refusal(repo: &Path, change: &ChangeId) -> Option<CliError>
         format!("a dropped change is final: write a new change (`canon change new <slug> --subject <id> --title <title>`) and name `{id}` in its `Source:` line")
     };
     Some(CliError::refused("CHANGE_CONFLICT", format!("change `{id}` is {} (decided by {}: {}), so nothing is written for it", state.state.as_str(), state.approver, state.reason)).reason("CLOSED").hint(hint))
-}
-
-/// Whether `canon.yaml` has no `routing:` section with an entry in it: `canon migrate` adds a line to a section that exists
-/// and leaves any other file as it is, so for this file its preview is no way to the line.
-fn has_no_routing_entries(canon_yaml: &Path) -> bool {
-    let Ok(text) = std::fs::read_to_string(canon_yaml) else { return false };
-    let Ok(document) = serde_yaml::from_str::<serde_yaml::Value>(&text) else { return false };
-    document.get("routing").and_then(serde_yaml::Value::as_mapping).is_none_or(serde_yaml::Mapping::is_empty)
-}
-
-/// The refusal for a call on a repo whose `canon.yaml` has no `change_state` line under `routing:`. With a `routing:` section the hint names
-/// `canon migrate`, which adds the line; with none `canon migrate` adds nothing, so the hint says to add the section by hand. Any other
-/// fault of the tiers is as every read of the repo says it.
-fn tiers_refusal(canon_yaml: &Path, message: String) -> CliError {
-    let error = crate::read_cause::repo_error(message);
-    let names_kind = {
-        let lower = error.message.to_ascii_lowercase();
-        lower.contains("changestate") || lower.contains("change_state")
-    };
-    if error.code == "CONFIG_INVALID" && error.reason_name() == Some("TIERS") && names_kind {
-        if has_no_routing_entries(canon_yaml) {
-            return error.hint("canon.yaml has no `routing:` section (canon 0.42 routes every record kind with a line there), and `canon migrate` adds nothing to a file without one: add a `routing:` section with the entry `change_state: local` by hand (the lines `canon init` writes show the other kinds), then run this command again");
-        }
-        return error.hint("canon.yaml has no `change_state` line under `routing:` (canon 0.42 added the record kind): run `canon migrate` to preview the line it adds, then `canon migrate --commit --plan-digest <PLAN_DIGEST>`, then run this command again");
-    }
-    error
 }
 
 // ------------------------------------------------------------------------------------------------ the verdict
@@ -475,9 +447,6 @@ fn refuse_shipped(repo: &Path, ctx: &GateContext, change: &ChangeId) -> Result<(
             .reason("SHIPPED")
             .hint("a shipped change is not closed; if the history is only short (a shallow clone), run `git fetch --unshallow` and call again, otherwise write a new change that removes the behavior (`canon change new <slug> --subject <id> --title <title>`, naming this change in its `Source:`)")
     };
-    if ctx.unreadable_kinds.contains(&RecordKind::Subject) {
-        return Err(unreadable("subject records are routed to a store the local ledger does not hold".to_string()));
-    }
     let read = GitTier::new(&ctx.ctx.ledger_root).read_history(RecordKind::Subject).map_err(|e| unreadable(format!("the subjects' move history cannot be read: {e}")))?;
     if !read.violations.is_empty() {
         return Err(unreadable("a stored subject version does not read".to_string()));
@@ -490,9 +459,6 @@ fn refuse_shipped(repo: &Path, ctx: &GateContext, change: &ChangeId) -> Result<(
         }
     }
     let decisions = || -> Result<Decisions, String> {
-        if ctx.unreadable_kinds.contains(&RecordKind::ChangeState) {
-            return Err("change_state records are routed to a store the local ledger does not hold".to_string());
-        }
         let read = GitTier::new(&ctx.ctx.ledger_root).read_history(RecordKind::ChangeState).map_err(|e| format!("the change's decision history cannot be read: {e}"))?;
         if !read.violations.is_empty() {
             return Err("a stored change_state record does not read".to_string());
@@ -551,14 +517,14 @@ fn authorize(root: &Path, leaf: Leaf, call: &Call<'_>) -> Result<Option<Approval
         .map(|relay| relay.map(|relay| ApprovalRelay { approver: Some(call.approver.to_string()), answer: Some(call.reason.to_string()), ..relay }))
 }
 
-fn read_states(registry: &canon_store::registry::TierRegistry, canon_yaml: &Path) -> Result<Vec<ChangeState>, CliError> {
-    let raws = crate::subject::latest_records(registry, RecordKind::ChangeState).map_err(|e| tiers_refusal(canon_yaml, e.to_string()))?;
+fn read_states(registry: &Store) -> Result<Vec<ChangeState>, CliError> {
+    let raws = crate::subject::latest_records(registry, RecordKind::ChangeState).map_err(|e| crate::read_cause::repo_error(e.to_string()))?;
     raws.into_iter()
         .map(|raw| serde_json::from_value::<ChangeState>(raw.0).map_err(|e| crate::read_cause::repo_error(format!("a stored change_state record is malformed: {e}")).hint("fix or remove the record the message names, then run the command again")))
         .collect()
 }
 
-fn read_change(registry: &canon_store::registry::TierRegistry, id: &ChangeId) -> Result<Option<Change>, CliError> {
+fn read_change(registry: &Store, id: &ChangeId) -> Result<Option<Change>, CliError> {
     let raws = crate::subject::latest_records(registry, RecordKind::Change).map_err(|e| crate::read_cause::repo_error(e.to_string()))?;
     for raw in raws {
         if raw.0.get("change_id").and_then(serde_json::Value::as_str) == Some(id.as_str()) {
@@ -569,10 +535,8 @@ fn read_change(registry: &canon_store::registry::TierRegistry, id: &ChangeId) ->
 }
 
 fn load_context(root: &Path) -> Result<GateContext, CliError> {
-    GateCtx::from_repo(root)
-        .map_err(|e| e.to_string())
-        .and_then(|ctx| GateContext::load(ctx, &SchemaRegistry::load(), Utc::now()).map_err(|e| e.to_string()))
-        .map_err(|e| crate::read_cause::config_error(e).hint("fix canon.yaml (`canon init --check` names the problem), then run the command again"))
+    GateContext::load(GateCtx::from_repo(root), &SchemaRegistry::load(), Utc::now())
+        .map_err(|e| crate::read_cause::config_error(e.to_string()).hint("fix canon.yaml (`canon init --check` names the problem), then run the command again"))
 }
 
 /// `canon change defer | drop | reopen` (module doc). Exit `0` written (or `unchanged`, or a `--dry-run` that would
@@ -596,8 +560,8 @@ fn execute(root: &Path, leaf: Leaf, call: &Call<'_>, relay: Option<ApprovalRelay
     let change = call.change;
     let id = change.as_str();
     let canon_yaml = resolve_canon_yaml(root);
-    let registry = crate::subject::registry_for(&canon_yaml, &[RecordKind::ChangeState, RecordKind::Change, RecordKind::Subject]).map_err(|e| tiers_refusal(&canon_yaml, e.to_string()))?;
-    let states = read_states(&registry, &canon_yaml)?;
+    let registry = crate::stores::open_store(&canon_yaml).map_err(|e| crate::read_cause::store_cli_error(&e))?;
+    let states = read_states(&registry)?;
     let Some(record) = read_change(&registry, change)? else {
         return Err(CliError::refused("CHANGE_NOT_FOUND", format!("change `{id}` does not exist (it has no change record, so there is nothing to {})", leaf.word()))
             .hint(format!("import the change first: `canon ingest plans` reads `.canon/changes/{id}/brief.md` into a change record and `canon subject adopt <subject> --change {id}` links it to its subject; check the id against the changes `canon status` lists")));
@@ -668,7 +632,6 @@ fn execute(root: &Path, leaf: Leaf, call: &Call<'_>, relay: Option<ApprovalRelay
         ids.dedup();
         ids
     };
-    let hot = (!unchanged && !call.dry_run).then(|| crate::hot_store::HotStore::written_by(&canon_yaml, &[RecordKind::ChangeState])).flatten();
     let report = ChangeStateReport {
         change_id: id.to_string(),
         state: stored.state.as_str().to_string(),
@@ -681,7 +644,6 @@ fn execute(root: &Path, leaf: Leaf, call: &Call<'_>, relay: Option<ApprovalRelay
         set_aside_scenarios: ids(&set_aside),
         returned_scenarios: ids(&returned),
         records_kept: kept,
-        hot_store: hot.as_ref().map(crate::hot_store::HotStore::location),
         dry_run: call.dry_run,
     };
 
@@ -697,7 +659,7 @@ fn execute(root: &Path, leaf: Leaf, call: &Call<'_>, relay: Option<ApprovalRelay
             format!("change `{id}` and the {} scenario(s) only it made have {} record(s); none was removed and `canon query` still lists them", report.set_aside_scenarios.len(), parts.join(", ")),
         );
     }
-    say(leaf, call, &report, unchanged, hot.as_ref());
+    say(leaf, call, &report, unchanged);
     if unchanged {
         crate::json_out::mark_unchanged();
     }
@@ -721,7 +683,7 @@ fn records_kept(ctx: &GateContext, change: &ChangeId, made: &[(ProjectId, Scenar
 }
 
 /// The human lines of a success.
-fn say(leaf: Leaf, call: &Call<'_>, report: &ChangeStateReport, unchanged: bool, hot: Option<&crate::hot_store::HotStore>) {
+fn say(leaf: Leaf, call: &Call<'_>, report: &ChangeStateReport, unchanged: bool) {
     let command = leaf.command();
     let json = call.json;
     let id = &report.change_id;
@@ -731,9 +693,6 @@ fn say(leaf: Leaf, call: &Call<'_>, report: &ChangeStateReport, unchanged: bool,
         crate::say!(json, "{command}: would record change `{id}` as {} (decided by {}: {}) — dry run, nothing written", report.state, report.approver, report.reason);
     } else {
         crate::say!(json, "{command}: recorded change `{id}` as {} (decided by {}: {}) — {}", report.state, report.approver, report.reason, crate::write_mode::DIRECT);
-    }
-    if let Some(hot) = hot {
-        crate::say!(json, "{}", hot.line());
     }
     let list = |ids: &[String]| ids.iter().map(|id| format!("`{id}`")).collect::<Vec<_>>().join(", ");
     if !report.subjects.is_empty() {

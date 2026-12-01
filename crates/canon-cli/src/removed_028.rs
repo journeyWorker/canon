@@ -77,7 +77,7 @@ const SCENARIO_OPERAND: &[&str] = &["divergence add", "divergence defer", "diver
 const REVIEWER: &[&str] = &["divergence add", "divergence defer", "divergence resolve", "divergence accept", "finding add", "review scenario", "review change"];
 const SKILLS: &[&str] = &["skills install", "skills check", "skills doctor"];
 const HARNESS_COMMANDS: &[&str] = &["init", "skills install", "skills check", "skills doctor"];
-const DESTRUCTIVE: &[&str] = &["artifacts move", "ledger compact", "migrate", "purge", "tier age"];
+const DESTRUCTIVE: &[&str] = &["ledger compact", "migrate", "purge"];
 
 /// Every removed spelling, in the order of the table's 0.27 → 0.28 sections.
 /// `new` is a spelling (a command path with its option names), never a command
@@ -85,7 +85,6 @@ const DESTRUCTIVE: &[&str] = &["artifacts move", "ledger compact", "migrate", "p
 /// and `note` says in words what an operand is.
 pub const ROWS: &[Row] = &[
     // ── Commands ──
-    command("artifacts migrate", "artifacts move --tier", "the bare run previews; `--commit --plan-digest` acts", "D6, D1 Renames"),
     bare("brief", "brief show", "a group is never runnable; the change is an optional operand", "D2"),
     command("context-pack new", "context-pack add --manifest", "", "D1 Renames"),
     command("demo add", "demo review", "", "D1 Renames"),
@@ -156,9 +155,8 @@ pub const ROWS: &[Row] = &[
     option("--source", &["ingest plans"], "--plan-source", "", "D1 Renames, D12"),
     option("--role", &["regime show"], "--role-segment", "", "D1 Renames, D5"),
     option("--repo", &["regime show"], "--repo-name", "the repo segment of the key; `--repo` names a directory on other commands", "D1 Renames, D5"),
-    option("--to", &["artifacts move"], "--tier", "", "D1 Renames"),
     option("--target", SKILLS, "--repo", "the repo is `--repo` on every command; omit it to use the nearest directory holding canon.yaml", "D5"),
-    option("--canon-yaml", &["query", "tier age"], "--repo", "the repo's canon.yaml is found from `--repo`, or from the nearest directory holding one when it is omitted", "D5"),
+    option("--canon-yaml", &["query"], "--repo", "the repo's canon.yaml is found from `--repo`, or from the nearest directory holding one when it is omitted", "D5"),
     // ── Destructive leaves preview by default ──
     option("--dry-run", DESTRUCTIVE, "--commit --plan-digest", "the bare run previews; `--commit --plan-digest` acts", "D6"),
     option("--plan", &["purge"], "purge", "the bare run previews; `--commit --plan-digest` acts", "D6"),

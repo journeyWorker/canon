@@ -62,8 +62,7 @@ use crate::trust_ladder::TrustLevel;
 
 /// `policy.yaml`'s fixed on-disk location relative to a repo root
 /// (infra layout doc: `<repo>/.canon/policy.yaml # required-cell
-/// derivation (D7 pattern)`) — unlike `canon.yaml`'s own
-/// `tiers.git.root`, this path is NOT per-repo-configurable.
+/// derivation (D7 pattern)`) — not per-repo-configurable.
 pub const POLICY_YAML_RELATIVE_PATH: &str = canon_model::paths::POLICY_FILE;
 
 /// Every top-level `policy.yaml` key some canon reader consumes, sorted.

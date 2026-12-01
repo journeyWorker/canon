@@ -21,7 +21,7 @@ pub const RETIRED_KIND_COMMANDS: &[&str] = &["export", "query", "search"];
 
 /// `value` when it names one of the two retired record kinds.
 fn retired_kind(value: &str) -> Option<&'static str> {
-    canon_store::policy::RETIRED_KIND_NAMES.iter().copied().find(|name| *name == value)
+    canon_store::tier::RetiredKind::parse(value).map(canon_store::tier::RetiredKind::as_str)
 }
 
 /// The canonical `--kind` value a removed `<kind>_record` one stood for.

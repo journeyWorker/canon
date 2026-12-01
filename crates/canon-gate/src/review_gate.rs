@@ -143,36 +143,10 @@ pub fn active_require_review(ctx: &GateContext) -> Option<(&RequireReview, &[Str
     }
 }
 
-/// The kinds this rule reads that route away from the rung the gate
-/// reads. A non-empty answer means the rule cannot run honestly: it would
-/// see no reviews and report every scenario, or see no findings and pass.
-pub fn unreadable_review_kinds(ctx: &GateContext, require_review: &RequireReview) -> Vec<RecordKind> {
-    let mut kinds = vec![RecordKind::Review];
-    if require_review.block_on_findings {
-        kinds.push(RecordKind::Finding);
-    }
-    kinds.retain(|kind| ctx.unreadable_kinds.contains(kind));
-    kinds
-}
-
-/// The violation reported when [`unreadable_review_kinds`] is non-empty.
-pub fn unreadable_violation(kinds: &[RecordKind]) -> Violation {
-    let kinds = kinds.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(", ");
-    Violation::new(
-        FailureClass::UncoveredCell,
-        "spec_coverage.require_review",
-        format!("`require_review` is enabled but these kinds route away from the rung the gate reads ({kinds}), so the rule would judge an empty corpus; route them to `local` or remove `require_review`"),
-    )
-}
-
 /// Every in-scope advisory `canon gate check` prints below its
-/// violations. `None` when `require_review` is not active, or when it
-/// cannot run (its violation is already in the check's output).
+/// violations. `None` when `require_review` is not active.
 pub fn review_advisories(ctx: &GateContext) -> Option<Vec<ReviewAdvisory>> {
     let (require_review, exclude_lanes) = active_require_review(ctx)?;
-    if !unreadable_review_kinds(ctx, require_review).is_empty() {
-        return None;
-    }
     Some(evaluate(ctx, require_review, exclude_lanes).advisories)
 }
 
@@ -418,12 +392,9 @@ pub fn unmigrated_review_scenarios(ctx: &GateContext) -> Vec<String> {
 /// The one advisory line `canon gate check`, `canon subject status` and
 /// `canon status` print about reviews [`unmigrated_review_scenarios`]
 /// names, or `None` when there are none or `require_review` is not
-/// active and readable.
+/// active.
 pub fn unmigrated_review_note(ctx: &GateContext) -> Option<String> {
-    let (require_review, _) = active_require_review(ctx)?;
-    if !unreadable_review_kinds(ctx, require_review).is_empty() {
-        return None;
-    }
+    active_require_review(ctx)?;
     let ids = unmigrated_review_scenarios(ctx);
     if ids.is_empty() {
         return None;

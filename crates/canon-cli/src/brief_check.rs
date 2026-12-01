@@ -290,9 +290,6 @@ pub enum FlowError {
     /// The brief defines steps, but not the one asked for.
     #[error("the brief of change `{change}` defines no flow step `{flow}` (it has {known})")]
     UnknownFlowStep { change: String, flow: String, known: String },
-    /// `canon.yaml` cannot be read into a gate context.
-    #[error(transparent)]
-    Config(#[from] canon_gate::CanonYamlError),
     /// The ledger cannot be read into a gate context.
     #[error(transparent)]
     Ledger(#[from] canon_gate::GateContextError),
@@ -457,7 +454,7 @@ pub fn newest_change_of(repo: &Path, subject: &canon_model::SubjectId) -> Result
     use canon_gate::spec_coverage::{latest_subjects, subject_change_ids};
     use canon_gate::{GateContext, GateCtx};
     let registry = canon_policy::SchemaRegistry::load();
-    let ctx = GateContext::load(GateCtx::from_repo(repo)?, &registry, chrono::Utc::now())?;
+    let ctx = GateContext::load(GateCtx::from_repo(repo), &registry, chrono::Utc::now())?;
     let found = latest_subjects(&ctx).into_iter().find(|s| &s.subject_id == subject).ok_or_else(|| FlowError::NoSubject(subject.as_str().to_string()))?;
     subject_change_ids(&ctx, found).pop().ok_or_else(|| FlowError::NoAdoptedChange(subject.as_str().to_string()))
 }
@@ -1718,7 +1715,7 @@ pub fn phase_of(repo: &Path, change: &ChangeId, text: &str) -> Phase {
         return Phase::Shaping;
     }
     let registry = canon_policy::SchemaRegistry::load();
-    let Ok(ctx) = GateCtx::from_repo(repo) else { return Phase::Unknown };
+    let ctx = GateCtx::from_repo(repo);
     let Ok(ctx) = GateContext::load(ctx, &registry, chrono::Utc::now()) else { return Phase::Unknown };
     let building = change_subjects(&ctx, change).iter().any(|s| matches!(s.status, SubjectStatus::Building | SubjectStatus::Verifying | SubjectStatus::Shipped));
     if building {
@@ -1797,7 +1794,7 @@ fn flow_refusal(error: &FlowError) -> CliError {
     let (message, hint) = (format!("cannot read the scenarios the flow steps point at: {error}"), "fix canon.yaml (`canon init --check` reports what is wrong), then run the command again");
     match error {
         FlowError::SpecRoots(InventoryError::Config(_)) => CliError::refused("CONFIG_INVALID", message).reason("SPECS").hint("fix the `specs:` section of canon.yaml (`canon init --check` reports what is wrong), then run the command again"),
-        FlowError::SpecRoots(InventoryError::CanonYaml(_)) | FlowError::Config(_) => crate::read_cause::config_error(message),
+        FlowError::SpecRoots(InventoryError::Storage(open)) => crate::read_cause::store_cli_error(open),
         FlowError::SpecRootDir { source, .. } => CliError::refused(crate::read_cause::spec_root_dir_code(source), message).hint("make the spec root directory a readable directory (`specs.roots` in canon.yaml names it), then run the command again"),
         FlowError::SpecRoots(_) | FlowError::Ledger(_) => crate::read_cause::repo_error(message),
         _ => CliError::refused("REPO_INVALID", message).hint(hint),

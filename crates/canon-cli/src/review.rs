@@ -243,6 +243,10 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
     let scenario_ids = if args.change.is_some() { Vec::new() } else { requested_scenarios(args) };
 
     let repo = resolve_repo_root(repo);
+    let attachments = match crate::artifacts::storage_of(&repo) {
+        Ok(storage) => storage.attachments,
+        Err(error) => return error.emit(&args.full(), args.json),
+    };
     let commit = match crate::git_rev::bind(&repo, &args.rev) {
         Ok(commit) => commit,
         Err(error) => return error.emit(&args.full(), args.json),
@@ -250,14 +254,14 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
     if let Err(error) = crate::inventory::require_spec_root(&repo, &args.project_id) {
         return error.emit(&args.full(), args.json);
     }
-    let gate_context = match GateCtx::from_repo(&repo).map_err(|e| e.to_string()).and_then(|ctx| GateContext::load(ctx, &SchemaRegistry::load(), Utc::now()).map_err(|e| e.to_string())).map(|mut ctx| {
-        // The index a refresh would write, in memory: a refusal below must leave the files as they were (spec 8.2).
-        crate::inventory::overlay_stale_index(&mut ctx);
-        ctx
-    }) {
-        Ok(ctx) => ctx,
+    let gate_context = match GateContext::load(GateCtx::from_repo(&repo), &SchemaRegistry::load(), Utc::now()) {
+        Ok(mut ctx) => {
+            // The index a refresh would write, in memory: a refusal below must leave the files as they were (spec 8.2).
+            crate::inventory::overlay_stale_index(&mut ctx);
+            ctx
+        }
         Err(e) => {
-            return crate::read_cause::config_error(e.clone()).emit(&args.full(), args.json);
+            return crate::read_cause::repo_error(e.to_string()).emit(&args.full(), args.json);
         }
     };
     if let Some(error) = args.change.as_ref().and_then(|change| crate::old_briefs::refusal_among(&repo, std::slice::from_ref(change))) {
@@ -396,7 +400,7 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
     // store lacks. All or nothing (0.18 D1): a failed write removes what
     // this call wrote and stored.
     let only_reviews: Vec<Review> = reviews.iter().map(|(review, _)| review.clone()).collect();
-    let (stored, written) = match write_reviews(&repo, &cmd, &gate_context.ctx.ledger_root, &files, &only_reviews, &mut |tier, review| tier.write(review)) {
+    let (stored, written) = match write_reviews(&repo, &cmd, &gate_context.ctx.ledger_root, crate::evidence_attach::Attached { files: &files, attachments }, &only_reviews, &mut |tier, review| tier.write(review)) {
         Ok(landed) => landed,
         Err(error) => {
             let error = if reviews.len() > 1 && error.code == "WRITE_FAILED" { error.hint("no review is written: every review and blob this run wrote or stored was removed") } else { error };
@@ -407,7 +411,7 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
         crate::say!(args.json, "{pinned}");
     }
     if !files.is_empty() {
-        crate::say!(args.json, "{}", crate::evidence_attach::stored_line(&repo, &args.full(), files.len(), stored));
+        crate::say!(args.json, "{}", crate::evidence_attach::stored_line(&args.full(), files.len(), stored));
     }
     if !args.outcome.is_signed() {
         crate::say!(args.json, "{cmd}: outcome `{}` is recorded as a review gap, never as an approval", args.outcome.as_str());
@@ -617,13 +621,13 @@ fn write_reviews(
     repo: &Path,
     command: &str,
     ledger_root: &Path,
-    files: &[crate::evidence_attach::BoundFile],
+    attached: crate::evidence_attach::Attached<'_>,
     reviews: &[Review],
     write: &mut dyn FnMut(&GitTier, &Review) -> Result<canon_store::tier::WriteReceipt, canon_store::tier::StoreError>,
 ) -> Result<(usize, Vec<(String, bool)>), CliError> {
     const WRITE_HINT: &str = "check that the path is writable and the disk has room, then run the command again";
     ensure_review_dir(ledger_root)?;
-    let held = crate::evidence_attach::store_files_held(repo, files).map_err(|(file, e)| {
+    let held = crate::evidence_attach::store_files_held(repo, attached).map_err(|(file, e)| {
         let message = format!("could not store {} in the artifact store: {e} ({})", file.resolved.display(), e.hint());
         store_refusal(&e, message)
     })?;
@@ -667,6 +671,7 @@ fn store_refusal(e: &canon_gate::artifact_store::ArtifactStoreError, message: St
 #[cfg(test)]
 mod tests {
     use canon_model::{EvidenceRecord, EvidenceVerdict, Scenario, SpecDigest};
+    use canon_store::storage::Attachments;
     use canon_store::tier::TierQuery;
     use tempfile::TempDir;
 
@@ -683,7 +688,7 @@ mod tests {
         assert_eq!((stale.code, stale.exit, stale.retryable), ("REVIEW_ARTIFACT_STALE", 2, false));
         let unsafe_dir = store_refusal(&ArtifactStoreError::UnsafeStoreDir, "m".to_string());
         assert_eq!((unsafe_dir.code, unsafe_dir.exit), ("ARTIFACTS_STORE_INVALID", 2));
-        let failed = store_refusal(&ArtifactStoreError::Remote { tier: "cold".to_string(), reason: "down".to_string() }, "m".to_string());
+        let failed = store_refusal(&ArtifactStoreError::Io(std::io::Error::from_raw_os_error(28)), "m".to_string());
         assert_eq!((failed.code, failed.exit), ("ARTIFACTS_STORE_FAILED", 1));
     }
 
@@ -738,7 +743,7 @@ mod tests {
     }
 
     fn ledger(dir: &TempDir) -> GitTier {
-        GitTier::new(GateCtx::from_repo(dir.path()).unwrap().ledger_root)
+        GitTier::new(GateCtx::from_repo(dir.path()).ledger_root)
     }
 
     /// A repo whose feature file declares `args()`'s scenario and whose index holds its record: `run_add` reads the index as a refresh
@@ -858,7 +863,7 @@ mod tests {
     #[test]
     fn review_add_100_a_batch_whose_second_write_fails_leaves_nothing() {
         let dir = repo_with_scenario();
-        let ledger_root = GateCtx::from_repo(dir.path()).unwrap().ledger_root;
+        let ledger_root = GateCtx::from_repo(dir.path()).ledger_root;
         std::fs::write(dir.path().join("shot.png"), b"png").unwrap();
         let files: Vec<crate::evidence_attach::BoundFile> =
             crate::evidence_attach::bind_artifacts(dir.path(), &[dir.path().join("shot.png")], 1024).unwrap().into_iter().map(|(_, file)| file).collect();
@@ -885,7 +890,7 @@ mod tests {
             }
             tier.write(review)
         };
-        let error = write_reviews(dir.path(), "canon review scenario", &ledger_root, &files, &batch, &mut failing_second).unwrap_err();
+        let error = write_reviews(dir.path(), "canon review scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch, &mut failing_second).unwrap_err();
         assert_eq!((error.code, error.exit), ("WRITE_FAILED", 1), "{}", error.message);
         assert!(reviews(&dir).is_empty(), "the first review is removed");
         assert_eq!(blobs(), 0, "the blob this call stored is removed");
@@ -893,7 +898,7 @@ mod tests {
         // One scenario: the error is the write's own, as before 0.18,
         // so `run_add` prints `canon review add: <error>` unchanged.
         let disk_full = || canon_store::tier::StoreError::Io(std::io::Error::other("disk full"));
-        let single = write_reviews(dir.path(), "canon review scenario", &ledger_root, &files, &batch[..1], &mut |_, _| Err(disk_full())).unwrap_err();
+        let single = write_reviews(dir.path(), "canon review scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch[..1], &mut |_, _| Err(disk_full())).unwrap_err();
         assert_eq!((single.code, single.exit), ("WRITE_FAILED", 1));
         assert_eq!((reviews(&dir).len(), blobs()), (0, 0));
 
@@ -902,13 +907,13 @@ mod tests {
         let mut readonly = original.clone();
         readonly.set_readonly(true);
         std::fs::set_permissions(&review_dir, readonly).unwrap();
-        let refused = write_reviews(dir.path(), "canon review scenario", &ledger_root, &files, &batch, &mut |tier, review| tier.write(review));
+        let refused = write_reviews(dir.path(), "canon review scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch, &mut |tier, review| tier.write(review));
         std::fs::set_permissions(&review_dir, original).unwrap();
         let refused = refused.unwrap_err();
         assert_eq!((refused.code, refused.exit), ("WRITE_DENIED", 2));
         assert_eq!(blobs(), 0);
 
-        let (stored, written) = write_reviews(dir.path(), "canon review scenario", &ledger_root, &files, &batch, &mut |tier, review| tier.write(review)).unwrap();
+        let (stored, written) = write_reviews(dir.path(), "canon review scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch, &mut |tier, review| tier.write(review)).unwrap();
         assert_eq!((stored, written.len(), reviews(&dir).len(), blobs()), (1, 2, 2, 1));
     }
 }

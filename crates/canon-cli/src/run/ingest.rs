@@ -28,7 +28,7 @@ fn run_ingest_records(repo: &std::path::Path, watch: bool, interval_secs: u64, d
         };
         match crate::artifact_ingest::run(repo, run_id, dry_run) {
             Ok(mut outcome) => {
-                let hot = crate::hot_store::HotStore::of(&repo.join("canon.yaml")).filter(|_| !outcome.dry_run);
+                let hot = (!outcome.dry_run).then_some(crate::hot_store::HotStore);
                 outcome.hot_store = hot.as_ref().map(crate::hot_store::HotStore::location);
                 if json {
                     crate::next::finish(repo, "ingest records", &crate::next::Scope::Repo, false, true, &outcome);
@@ -42,6 +42,7 @@ fn run_ingest_records(repo: &std::path::Path, watch: bool, interval_secs: u64, d
             Err(err) => {
                 let error = match &err {
                     crate::artifact_ingest::ArtifactIngestError::Unavailable(error) => error.clone(),
+                    crate::artifact_ingest::ArtifactIngestError::Open(open) => crate::read_cause::store_cli_error(open),
                     _ => CliError::failed("INGEST_FAILED", err.to_string()).hint("check that the source is readable and run the command again"),
                 };
                 return ExitCode::from(error.emit("canon ingest records", json));
@@ -60,7 +61,7 @@ fn run_ingest_records(repo: &std::path::Path, watch: bool, interval_secs: u64, d
 /// module doc. Prints the human summary (or `--json`'s full structured
 /// outcome), then ALWAYS also prints the documented `unwritten`
 /// seam's JSON body when non-empty, regardless of `--json`, so a
-/// routed-but-unreachable tier's candidates are never the one copy of
+/// candidate no store could take is never the one copy of
 /// output silently discarded by a flagless default run.
 ///
 /// s18 `loud-plan-import-diagnostics` spec's "A malformed-nonzero,
@@ -74,7 +75,7 @@ fn run_ingest_records(repo: &std::path::Path, watch: bool, interval_secs: u64, d
 fn run_ingest_plans(repo: &std::path::Path, dialect: Option<&str>, source: Option<&std::path::Path>, dry_run: bool, json: bool) -> ExitCode {
     match crate::plans::run(repo, dialect, source, dry_run) {
         Ok(mut outcome) => {
-            let hot = crate::hot_store::HotStore::of(&repo.join("canon.yaml")).filter(|_| !outcome.dry_run);
+            let hot = (!outcome.dry_run).then_some(crate::hot_store::HotStore);
             outcome.hot_store = hot.as_ref().map(crate::hot_store::HotStore::location);
             if json {
                 crate::next::finish(repo, "ingest plans", &crate::next::Scope::Repo, false, true, &outcome);
@@ -94,7 +95,7 @@ fn run_ingest_plans(repo: &std::path::Path, dialect: Option<&str>, source: Optio
                 crate::plans::PlansError::Unavailable(error) => error.clone(),
                 // canon.yaml, where the sources are configured, cannot be read: nothing was persisted, and it is the refusal every plan-corpus
                 // reader gives (`PLAN_CORPUS_UNAVAILABLE`, `CONFIG_DENIED` or `CONFIG_INVALID`).
-                crate::plans::PlansError::CanonYamlRead { .. } => err.cli_error().expect("a canon.yaml read has its refusal"),
+                crate::plans::PlansError::CanonYamlRead { .. } | crate::plans::PlansError::Open(_) => err.cli_error().expect("a canon.yaml read has its refusal"),
                 // Several malformed constructs are `error.details`, one entry each: nothing was persisted.
                 crate::plans::PlansError::SourcesInvalid(causes) => crate::gate_refusal::refusal(
                     causes.iter().map(|cause| crate::gate_refusal::Cause::new("INGEST_SOURCE_INVALID", cause.clone())).collect(),

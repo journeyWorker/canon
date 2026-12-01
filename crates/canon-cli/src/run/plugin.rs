@@ -56,7 +56,7 @@ fn run_plugin_sync(repo: &std::path::Path, plugin_id: &str, spec_root: Option<&s
                 ) => unreachable!("`plugin sync` takes no scenario-index lock and writes no index: {err}"),
                 crate::plugin_sync::PluginSyncError::Unavailable(error) => error.clone(),
                 crate::plugin_sync::PluginSyncError::Inventory(crate::inventory::InventoryError::Config(_)) => CliError::refused("CONFIG_INVALID", err.to_string()).reason("SPECS").hint("fix the `specs:` section of canon.yaml, then run `canon plugin sync` again"),
-                crate::plugin_sync::PluginSyncError::Inventory(crate::inventory::InventoryError::CanonYaml(_)) => crate::read_cause::config_error(err.to_string()),
+                crate::plugin_sync::PluginSyncError::Inventory(crate::inventory::InventoryError::Storage(open)) => crate::read_cause::store_cli_error(open),
                 crate::plugin_sync::PluginSyncError::UnknownSource(_) | crate::plugin_sync::PluginSyncError::UnresolvedPlugin(_) | crate::plugin_sync::PluginSyncError::NoOverlay(_) => CliError::refused("PLUGIN_REQUIRED", err.to_string()).hint("check that the plugin is installed under `.canon/plugins/` and declares an overlay, then run `canon plugin sync` again"),
             };
             ExitCode::from(error.emit("canon plugin sync", json))

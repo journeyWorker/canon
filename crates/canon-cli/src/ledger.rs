@@ -34,17 +34,16 @@ use crate::context::resolve_repo_root;
 /// One compaction pass over `repo`'s ledger: every archived kind's
 /// outcome, in kind order. `Err` is the refusal or failure to report.
 pub fn compact(repo: &Path, dry_run: bool) -> Result<Vec<KindCompaction>, CliError> {
-    let ctx = GateCtx::from_repo(repo).map_err(|e| {
-        crate::read_cause::config_error(e.to_string())
-    })?;
+    compact_ctx(crate::gate::checked_ctx(repo)?, dry_run)
+}
+
+/// [`compact`] for `canon migrate`, which runs before the storage step has rewritten an old `canon.yaml` and so must not refuse it.
+fn compact_unchecked(repo: &Path, dry_run: bool) -> Result<Vec<KindCompaction>, CliError> {
+    compact_ctx(canon_gate::GateCtx::from_repo(repo), dry_run)
+}
+
+fn compact_ctx(ctx: canon_gate::GateCtx, dry_run: bool) -> Result<Vec<KindCompaction>, CliError> {
     let tier = GitTier::new(&ctx.ledger_root);
-    if tier.archive_root().is_none() {
-        return Err(CliError::refused(
-            "LEDGER_ARCHIVE_INVALID",
-            format!("the ledger root `{}` is not a directory named `ledger`, so it has no archive beside it and keeps every version", ctx.ledger_root.display()),
-        )
-        .hint("name the local tier's root `<dir>/ledger` in canon.yaml (`tiers.local.root`, default `.canon/ledger`) to archive superseded versions"));
-    }
     let mut kinds: Vec<KindCompaction> = Vec::new();
     let mut moved = 0usize;
     for kind in canon_store::archive::ARCHIVED_KINDS {
@@ -101,10 +100,8 @@ fn kib(bytes: u64) -> String {
 
 /// The archive's path relative to `repo`, for messages.
 fn archive_label(repo: &Path) -> String {
-    GateCtx::from_repo(repo)
-        .ok()
-        .and_then(|ctx| canon_store::archive::archive_root_of(&ctx.ledger_root))
-        .map_or_default(|root| root.strip_prefix(repo).unwrap_or(&root).display().to_string())
+    let ctx = GateCtx::from_repo(repo);
+    canon_store::archive::archive_root_of(&ctx.ledger_root).map_or_default(|root| root.strip_prefix(repo).unwrap_or(&root).display().to_string())
 }
 
 /// One kind's row in a compaction report.
@@ -159,26 +156,17 @@ fn report(repo: &Path, kinds: &[KindCompaction], plan: Preview) -> LedgerCompact
 
 /// One `move` per superseded file: from the ledger to the archive.
 fn effects(repo: &Path, kinds: &[KindCompaction]) -> Vec<Effect> {
-    let (ledger, archive) = GateCtx::from_repo(repo)
-        .ok()
-        .map(|ctx| {
-            let archive = canon_store::archive::archive_root_of(&ctx.ledger_root);
-            (ctx.ledger_root, archive)
-        })
-        .unzip();
+    let ctx = GateCtx::from_repo(repo);
+    let archive = canon_store::archive::archive_root_of(&ctx.ledger_root);
+    let (ledger, archive) = (Some(ctx.ledger_root), archive);
     let label = |root: &Option<std::path::PathBuf>, path: &Path| root.as_ref().map_or_else(|| path.display().to_string(), |root| root.join(path).strip_prefix(repo).map_or_else(|_| root.join(path), Path::to_path_buf).display().to_string());
-    let archive = archive.flatten();
     kinds.iter().flat_map(|k| k.paths.iter()).map(|path| Effect::path("move", label(&ledger, path)).detail(format!("to {}", label(&archive, path)))).collect()
 }
 
 /// What a migration's compaction step would move, as plan effects; none when
 /// the ledger has no archive ([`migrate_lines`]).
 pub fn migrate_effects(repo: &Path) -> Result<Vec<Effect>, CliError> {
-    match compact(repo, true) {
-        Ok(kinds) => Ok(effects(repo, &kinds)),
-        Err(e) if e.code == "LEDGER_ARCHIVE_INVALID" => Ok(Vec::new()),
-        Err(e) => Err(e),
-    }
+    compact_unchecked(repo, true).map(|kinds| effects(repo, &kinds))
 }
 
 /// The lines `canon ledger compact` (and `canon migrate`) print.
@@ -213,7 +201,8 @@ pub fn run_compact(repo: &crate::cli::RepoArgs, mode: &Mode, json: bool) -> u8 {
     };
     // What the pass read to tell a superseded version from the live one: the ledger and its archive, file by file.
     let mut reads = Reads::new();
-    if let Ok(ctx) = GateCtx::from_repo(&repo_dir) {
+    {
+        let ctx = GateCtx::from_repo(&repo_dir);
         reads = reads.digest("ledger", path_digest(&repo_dir, &ctx.ledger_root));
         if let Some(archive) = canon_store::archive::archive_root_of(&ctx.ledger_root) {
             reads = reads.digest("archive", path_digest(&repo_dir, &archive));
@@ -233,7 +222,8 @@ pub fn run_compact(repo: &crate::cli::RepoArgs, mode: &Mode, json: bool) -> u8 {
         return 0;
     }
     // Superseded versions move out of the ledger's `kind=` directories into the archive's: each must take the change before the first move. A pass with nothing to move writes nothing and is not refused.
-    if let Ok(ctx) = GateCtx::from_repo(&repo_dir) {
+    {
+        let ctx = GateCtx::from_repo(&repo_dir);
         let archive = canon_store::archive::archive_root_of(&ctx.ledger_root);
         let mut targets: Vec<PathBuf> = Vec::new();
         for path in preview.iter().flat_map(|kind| &kind.paths) {
@@ -274,7 +264,7 @@ pub fn run_compact(repo: &crate::cli::RepoArgs, mode: &Mode, json: bool) -> u8 {
 /// ledger is already one file per key or has no archive (a custom ledger
 /// root keeps every version, and migrate is not refused over it).
 pub fn migrate_lines(repo: &Path, dry_run: bool) -> Result<Vec<String>, CliError> {
-    match compact(repo, dry_run) {
+    match compact_unchecked(repo, dry_run) {
         Ok(kinds) if kinds.iter().all(|k| k.superseded == 0) => Ok(Vec::new()),
         Ok(kinds) => Ok(lines(repo, dry_run, &kinds)),
         Err(e) if e.code == "LEDGER_ARCHIVE_INVALID" => Ok(Vec::new()),

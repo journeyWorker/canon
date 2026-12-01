@@ -2,10 +2,9 @@
 //! operator-local parquet files under a `canon.yaml`-configured learn
 //! root (`crate::config::LearnConfig::root`), one file per trajectory,
 //! Hive-nested `<root>/<role>/<repo>/<area>/<hash>/<id>.parquet`
-//! (`crate::store::path::namespace_dir`) — mirrors
-//! `canon-store::r2_tier::R2Tier`'s "typed key columns + one JSON
-//! `body` blob column, one object per write" encoding, adapted to a
-//! plain local directory instead of `ObjectStore`.
+//! (`crate::store::path::namespace_dir`) — "typed key columns + one JSON
+//! `body` blob column, one file per write" encoding on a plain local
+//! directory.
 //!
 //! [`canon_ingest::verdict::VerdictRow`]/`Polarity`/`Becomes` carry no
 //! `serde` impls (S4's frozen shape) — this module owns the ONE wire

@@ -79,21 +79,16 @@
 //! checked at all — exactly the repo F9 came from. Records with no
 //! attachment cost nothing here.
 //!
-//! # Object-store backend (0.23 D3)
-//! `canon.yaml`'s `artifact_store: { backend: local | <tier>, prefix: artifacts/ }`
-//! moves the bytes off git: [`ArtifactStore`] is the local directory above
-//! (the default, no credentials) or the object-store tier named by
-//! `backend`, keyed `<prefix>sha256/<digest>.zst` (one zstd frame; an older canon's plain
-//! `<prefix>sha256/<digest>` object is still read). Records keep only digests.
-//! The rules above hold unchanged, asked of the store instead of the
-//! directory, with two differences: the store is asked once per distinct
-//! digest (a HEAD and its size/digest metadata; `canon artifacts verify
-//! --full` downloads and re-hashes), and the working-tree fallback does
-//! not apply — a blob the store lacks is `stale-evidence` whatever the
-//! working tree holds, because the fallback exists for records older than
-//! the store, and `canon artifacts store` uploads those. A store that
-//! cannot be reached or attached ([`Observed::Unavailable`],
-//! [`ArtifactStoreError::Unattached`]) is a violation with a hint, never a pass.
+//! # `attachments: lfs` (0.46)
+//! With `storage.attachments: lfs` the bytes stay where they are, under their own name, and git's LFS filter
+//! turns them into pointers on `git add`; canon speaks no LFS protocol. It does three things: before it
+//! writes a byte, it refuses unless `git lfs version` succeeds and the `lfs` filter is configured
+//! ([`require_lfs`]: bytes added without the filter stay plain text in git for good) and makes sure
+//! `.canon/artifacts/.gitattributes` holds [`LFS_ATTRIBUTES_LINE`] ([`ensure_lfs_attributes`]); and a blob that
+//! is a pointer to its own digest ([`is_lfs_pointer`]) reads as [`Observed::LfsPointer`], a clone that never
+//! ran `git lfs pull`. The gate counts such an attachment as `stale-evidence` and says `git lfs pull`;
+//! `canon artifacts verify` reports it as `lfs_pointer`. A pointer is never read as "bytes changed". Reads
+//! need no git-lfs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -103,8 +98,8 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use canon_model::{paths, EvidenceAttachment, EvidenceRecord, Review, ReviewArtifact};
-use canon_store::artifact_blobs::{ArtifactsBackend, ArtifactsConfig, BlobError, ObjectBlobStore, Probe};
 use canon_store::file_lock::{FileLock, FileLockError};
+use canon_store::git::GitCall;
 use sha2::{Digest, Sha256};
 
 use crate::context::{GateCheck, GateContext};
@@ -159,14 +154,21 @@ pub fn sha256_reader(mut reader: impl Read) -> std::io::Result<String> {
 /// itself a real directory, counts. A symlink there (pointing anywhere)
 /// or a store directory that is a symlink reads as [`Observed::Missing`]
 /// — a link can make an outside file look stored, and the gate must
-/// never vouch for bytes that live outside the store.
+/// never vouch for bytes that live outside the store. A file that is an
+/// LFS pointer to `sha256` is [`Observed::LfsPointer`], not "altered".
 pub fn stored_blob(repo: &Path, sha256: &str) -> Observed {
     if !is_sha256_hex(sha256) || !store_dir_is_real(repo) {
         return Observed::Missing;
     }
     let path = blob_path(repo, sha256);
     match std::fs::symlink_metadata(&path) {
-        Ok(meta) if meta.file_type().is_file() => Observed::of(&path),
+        Ok(meta) if meta.file_type().is_file() => {
+            let seen = Observed::of(&path);
+            if !seen.matches(sha256) && meta.len() <= LFS_POINTER_MAX_BYTES && std::fs::read(&path).is_ok_and(|bytes| is_lfs_pointer(&bytes, sha256)) {
+                return Observed::LfsPointer;
+            }
+            seen
+        }
         _ => Observed::Missing,
     }
 }
@@ -192,8 +194,13 @@ fn store_dir_is_real(repo: &Path) -> bool {
 /// follow a symlinked `.canon/artifacts` and create `sha256` outside the
 /// store before any check could refuse it.
 fn create_store_dir(repo: &Path) -> Result<PathBuf, ArtifactStoreError> {
+    create_dirs(repo, Path::new(paths::ARTIFACTS_SHA256_DIR))
+}
+
+/// [`create_store_dir`] for any directory `relative` to the repo root.
+fn create_dirs(repo: &Path, relative: &Path) -> Result<PathBuf, ArtifactStoreError> {
     let mut path = repo.to_path_buf();
-    for component in Path::new(paths::ARTIFACTS_SHA256_DIR).components() {
+    for component in relative.components() {
         path.push(component);
         match std::fs::symlink_metadata(&path) {
             Ok(meta) if meta.file_type().is_dir() => continue,
@@ -213,18 +220,90 @@ fn create_store_dir(repo: &Path) -> Result<PathBuf, ArtifactStoreError> {
     Ok(path)
 }
 
-/// What a file at a path, or a blob in a store, holds now.
+/// The line `.canon/artifacts/.gitattributes` holds when `storage.attachments` is `lfs`:
+/// git's LFS filter turns every blob into a pointer on `git add`.
+pub const LFS_ATTRIBUTES_LINE: &str = "sha256/* filter=lfs diff=lfs merge=lfs -text";
+
+/// The largest file that can be an LFS pointer.
+pub const LFS_POINTER_MAX_BYTES: u64 = 1024;
+
+const LFS_POINTER_VERSION: &str = "version https://git-lfs.github.com/spec/v1";
+
+/// `<repo>/.canon/artifacts/.gitattributes`.
+pub fn lfs_attributes_path(repo: &Path) -> PathBuf {
+    store_dir(repo).with_file_name(".gitattributes")
+}
+
+fn has_lfs_attributes_line(text: &str) -> bool {
+    text.lines().any(|line| line.split_whitespace().eq(LFS_ATTRIBUTES_LINE.split_whitespace()))
+}
+
+/// Whether `.canon/artifacts/.gitattributes` holds [`LFS_ATTRIBUTES_LINE`].
+pub fn has_lfs_attributes(repo: &Path) -> std::io::Result<bool> {
+    match canon_store::eio::read_to_string(lfs_attributes_path(repo)) {
+        Ok(text) => Ok(has_lfs_attributes_line(&text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/// Make sure `.canon/artifacts/.gitattributes` holds [`LFS_ATTRIBUTES_LINE`], appending it to what the file
+/// already says (or creating the file). `true` when it wrote, `false` when the line was already there.
+/// The directories are made without following a link ([`create_store_dir`]).
+pub fn ensure_lfs_attributes(repo: &Path) -> Result<bool, ArtifactStoreError> {
+    let path = lfs_attributes_path(repo);
+    let mut text = match canon_store::eio::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e.into()),
+    };
+    if has_lfs_attributes_line(&text) {
+        return Ok(false);
+    }
+    let dir = Path::new(paths::ARTIFACTS_SHA256_DIR).parent().expect("the artifact store directory has a parent");
+    create_dirs(repo, dir)?;
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(LFS_ATTRIBUTES_LINE);
+    text.push('\n');
+    canon_store::atomic::write_atomic(&path, text.as_bytes())?;
+    Ok(true)
+}
+
+/// Refuse unless git can turn bytes under `.canon/artifacts` into LFS objects: `git lfs version` succeeds and
+/// `git config filter.lfs.clean` has a value. Without the filter the bytes would be added to git as plain text.
+pub fn require_lfs(repo: &Path) -> Result<(), ArtifactStoreError> {
+    if let Err(e) = GitCall::new(repo).args(["lfs", "version"]).run() {
+        return Err(ArtifactStoreError::LfsUnavailable(format!("git-lfs is not available ({e})")));
+    }
+    match GitCall::new(repo).args(["config", "filter.lfs.clean"]).run() {
+        Ok(out) if !out.stdout_trimmed().is_empty() => Ok(()),
+        _ => Err(ArtifactStoreError::LfsUnavailable("git's lfs filter is not set up (`git config filter.lfs.clean` has no value)".to_string())),
+    }
+}
+
+/// Whether `bytes` is a Git LFS pointer to the content with this `sha256`: at most [`LFS_POINTER_MAX_BYTES`], the
+/// `version https://git-lfs.github.com/spec/v1` line first, and an `oid sha256:<digest>` line naming the digest.
+pub fn is_lfs_pointer(bytes: &[u8], sha256: &str) -> bool {
+    if bytes.len() as u64 > LFS_POINTER_MAX_BYTES {
+        return false;
+    }
+    let Ok(text) = std::str::from_utf8(bytes) else { return false };
+    let mut lines = text.lines();
+    lines.next() == Some(LFS_POINTER_VERSION) && lines.any(|line| line.strip_prefix("oid sha256:") == Some(sha256))
+}
+
+/// What a file at a path, or a blob in the store, holds now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Observed {
     /// No readable file there.
     Missing,
     /// A file whose bytes hash to this digest.
     Sha256(String),
-    /// An object that contradicts its own name; the text says how.
-    Altered(String),
-    /// The store could not be asked (offline, denied); the text says why.
-    /// Never read as present, never read as absent.
-    Unavailable(String),
+    /// A Git LFS pointer file that names the digest asked for: the bytes
+    /// are in LFS and were never downloaded here (`git lfs pull`).
+    LfsPointer,
 }
 
 /// What each file hashed so far in this process held, while its size and
@@ -257,12 +336,12 @@ impl Observed {
         matches!(self, Observed::Sha256(actual) if actual == sha256)
     }
 
-    /// `missing`, the digest, or what is wrong with the object.
+    /// `missing`, the digest, or `lfs_pointer`.
     pub fn as_str(&self) -> &str {
         match self {
             Observed::Missing => "missing",
             Observed::Sha256(sha) => sha,
-            Observed::Altered(why) | Observed::Unavailable(why) => why,
+            Observed::LfsPointer => "lfs_pointer",
         }
     }
 }
@@ -297,35 +376,13 @@ pub enum ArtifactStoreError {
         paths::ARTIFACT_STORE_LOCK_FILE
     )]
     Locked(Duration),
-    /// `canon.yaml` or its `artifact_store:` block cannot be used.
-    #[error(transparent)]
-    Config(#[from] ArtifactConfigError),
-    /// The object-store tier `artifact_store.backend` names cannot be attached
-    /// (credentials or bucket unset).
-    #[error("the artifact store tier `{tier}` cannot be attached: {reason}")]
-    Unattached { tier: String, reason: String },
-    /// The object store was reached for, and failed or refused.
-    #[error("the artifact store tier `{tier}` failed: {reason}")]
-    Remote { tier: String, reason: String },
+    /// `storage.attachments` is `lfs`, but git cannot turn the bytes into
+    /// LFS objects: they would reach git as plain text. The text says why.
+    #[error("`storage.attachments` is `lfs`, but {0}")]
+    LfsUnavailable(String),
     #[error("{0}")]
     Io(#[from] std::io::Error),
 }
-
-/// Why `canon.yaml`'s `artifact_store:` block could not be resolved.
-#[derive(Debug, thiserror::Error)]
-pub enum ArtifactConfigError {
-    #[error("reading `{}`: {source}", path.display())]
-    Read {
-        path: PathBuf,
-        #[source]
-        source: std::io::Error,
-    },
-    #[error(transparent)]
-    Policy(#[from] canon_store::policy::TierPolicyError),
-}
-
-/// The next step when the object store cannot be attached or reached.
-pub const OBJECT_STORE_HINT: &str = "check that the object store is reachable and that CANON_S3_ENDPOINT, CANON_S3_ACCESS_KEY, CANON_S3_SECRET_KEY and the tier's bucket variable are set, then run the command again (`canon artifacts verify` re-checks the store)";
 
 impl ArtifactStoreError {
     /// The next step for the operator.
@@ -335,8 +392,7 @@ impl ArtifactStoreError {
             ArtifactStoreError::InvalidDigest(_) => "a recorded digest must be 64 lowercase hex characters; fix or re-create the record",
             ArtifactStoreError::UnsafeStoreDir | ArtifactStoreError::Io(_) => "check that the artifact store is writable (permissions, disk space), then run the command again",
             ArtifactStoreError::Locked(_) => "wait for the other canon process to finish, then run the command again",
-            ArtifactStoreError::Config(_) => "fix the `artifact_store:` block of canon.yaml (`canon init --check` names the problem), or set `artifact_store: { backend: local }`",
-            ArtifactStoreError::Unattached { .. } | ArtifactStoreError::Remote { .. } => OBJECT_STORE_HINT,
+            ArtifactStoreError::LfsUnavailable(_) => "install git-lfs and run `git lfs install` in this repository, or set `storage.attachments: git` in canon.yaml, then run the command again",
         }
     }
 }
@@ -527,158 +583,6 @@ fn copy_hashed(reader: &mut impl Read, file: &mut File) -> std::io::Result<Strin
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-/// Where a repo keeps the bytes behind its evidence digests (0.23 D3):
-/// the local `.canon/artifacts/sha256` store, git-tracked and the
-/// default, or an object-store tier chosen by `canon.yaml`'s
-/// `artifact_store: { backend: <tier>, prefix: artifacts/ }`.
-///
-/// With an object store, a write uploads by digest key
-/// (`<prefix>sha256/<digest>.zst`, zstd-compressed), reads it back, and keeps no local copy;
-/// the gate asks the store (one HEAD plus size/digest metadata per
-/// distinct digest; [`ArtifactStore::observe`] with `full` downloads and
-/// re-hashes). A store that cannot be reached is
-/// [`Observed::Unavailable`], which fails the gate with a hint — absence
-/// is only ever the store's own "not found", and the working-tree
-/// fallback of the local store does not apply.
-#[derive(Debug)]
-pub enum ArtifactStore {
-    Local,
-    Object(ObjectArtifacts),
-}
-
-/// The object-store side of [`ArtifactStore`]: the tier's name and the
-/// digest-keyed blobs in its bucket.
-#[derive(Debug)]
-pub struct ObjectArtifacts {
-    pub tier: String,
-    blobs: ObjectBlobStore,
-}
-
-/// `<repo>/canon.yaml`'s `artifact_store:` block, resolved; the local default
-/// when the file or the block is absent.
-pub fn artifacts_config(repo: &Path) -> Result<ArtifactsConfig, ArtifactStoreError> {
-    let path = repo.join("canon.yaml");
-    let content = match std::fs::read_to_string(&path) {
-        Ok(content) => content,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(ArtifactsConfig::local()),
-        Err(source) => return Err(ArtifactConfigError::Read { path, source }.into()),
-    };
-    Ok(ArtifactsConfig::from_yaml_at(&content, repo).map_err(ArtifactConfigError::from)?)
-}
-
-impl ArtifactStore {
-    /// The store `<repo>/canon.yaml` configures. Builds the client for
-    /// an object store (credentials from the tier's own configuration);
-    /// performs no network I/O.
-    pub fn open(repo: &Path) -> Result<Self, ArtifactStoreError> {
-        Self::from_config(artifacts_config(repo)?)
-    }
-
-    /// The store `config` names, as [`ArtifactStore::open`].
-    pub fn from_config(config: ArtifactsConfig) -> Result<Self, ArtifactStoreError> {
-        match config.backend {
-            ArtifactsBackend::Local => Ok(ArtifactStore::Local),
-            ArtifactsBackend::Tier { name, config: tier } => match ObjectBlobStore::attach(&tier, &config.prefix) {
-                Ok(blobs) => Ok(ArtifactStore::Object(ObjectArtifacts { tier: name, blobs })),
-                Err(e) => Err(ArtifactStoreError::Unattached { tier: name, reason: e.to_string() }),
-            },
-        }
-    }
-
-    pub fn is_local(&self) -> bool {
-        matches!(self, ArtifactStore::Local)
-    }
-
-    /// The blob's name as printed to operators.
-    pub fn display(&self, sha256: &str) -> String {
-        match self {
-            ArtifactStore::Local => blob_display(sha256),
-            ArtifactStore::Object(object) => format!("{}:{}", object.tier, object.blobs.key(sha256)),
-        }
-    }
-
-    /// The directory-like key blobs live under, as printed to operators (`<tier>:<prefix>sha256/`).
-    pub fn display_dir(&self) -> String {
-        match self {
-            ArtifactStore::Local => format!("{}/", paths::ARTIFACTS_SHA256_DIR),
-            ArtifactStore::Object(object) => format!("{}:{}", object.tier, object.blobs.dir_key()),
-        }
-    }
-
-    /// Where the store keeps blobs, for a sentence ("under …").
-    pub fn location(&self) -> String {
-        match self {
-            ArtifactStore::Local => format!("{}/", paths::ARTIFACTS_SHA256_DIR),
-            ArtifactStore::Object(object) => format!("the `{}` object store ({})", object.tier, object.blobs.dir_key()),
-        }
-    }
-
-    /// What the store holds for `sha256`. The local store reads the file
-    /// (no links followed, [`stored_blob`]); an object store answers
-    /// from one HEAD, or downloads and re-hashes with `full`.
-    pub fn observe(&self, repo: &Path, sha256: &str, full: bool) -> Observed {
-        match self {
-            ArtifactStore::Local => stored_blob(repo, sha256),
-            ArtifactStore::Object(object) => {
-                let probe = if full { object.blobs.verify_full(sha256) } else { object.blobs.probe(sha256) };
-                match probe {
-                    Ok(Probe::Missing) => Observed::Missing,
-                    Ok(Probe::Present { .. }) => Observed::Sha256(sha256.to_string()),
-                    Ok(Probe::Altered(why)) => Observed::Altered(why),
-                    Err(BlobError::InvalidDigest(_)) => Observed::Missing,
-                    Err(e) => Observed::Unavailable(format!("unavailable: {e}")),
-                }
-            }
-        }
-    }
-}
-
-impl ObjectArtifacts {
-    /// Upload the bytes `reader` yields as the blob for `expected`, read
-    /// it back, keep nothing locally. [`ArtifactStoreError::Changed`], with
-    /// nothing uploaded, when the bytes do not hash to `expected`;
-    /// [`StoreOutcome::AlreadyStored`] when an object of that size is
-    /// already there.
-    pub fn upload(&self, expected: &str, mut reader: impl Read) -> Result<StoreOutcome, ArtifactStoreError> {
-        let mut bytes = Vec::new();
-        reader.read_to_end(&mut bytes)?;
-        match self.blobs.put(expected, bytes) {
-            Ok(true) => Ok(StoreOutcome::Stored),
-            Ok(false) => Ok(StoreOutcome::AlreadyStored),
-            Err(e) => Err(self.error(e)),
-        }
-    }
-
-    /// Every digest the store holds.
-    pub fn list(&self) -> Result<Vec<String>, ArtifactStoreError> {
-        self.blobs.list().map_err(|e| self.error(e))
-    }
-
-    /// Every digest the store holds, with the size of each object form (`.zst`, uncompressed), sorted by digest.
-    pub fn list_objects(&self) -> Result<Vec<canon_store::artifact_blobs::ObjectEntry>, ArtifactStoreError> {
-        self.blobs.list_objects().map_err(|e| self.error(e))
-    }
-
-    /// Delete the object for `digest` (`canon artifacts prune`); one the store already lacks is no error. Irreversible: the store keeps
-    /// no other copy.
-    ///
-    /// `Err((error, true))` when the first object of the digest was deleted and the second was refused.
-    pub fn delete(&self, digest: &str) -> Result<(), (ArtifactStoreError, bool)> {
-        self.blobs.delete(digest).map_err(|e| {
-            let partly = matches!(e, BlobError::PartlyDeleted(_));
-            (self.error(e), partly)
-        })
-    }
-
-    fn error(&self, e: BlobError) -> ArtifactStoreError {
-        match e {
-            BlobError::Changed { expected, actual } => ArtifactStoreError::Changed { expected, actual },
-            BlobError::InvalidDigest(digest) => ArtifactStoreError::InvalidDigest(digest),
-            other => ArtifactStoreError::Remote { tier: self.tier.clone(), reason: other.to_string() },
-        }
-    }
-}
-
 /// The working-tree file a repository-relative attachment path names,
 /// or `None` when the recorded path would leave the repository (a
 /// hand-written record; the CLI only ever records in-repo paths).
@@ -768,10 +672,10 @@ pub fn bound_files(ctx: &GateContext) -> Vec<BoundFileRef> {
 pub enum FileStatus {
     /// The store holds the blob, intact.
     Stored,
-    /// Local store only: no blob, but the working-tree file still hashes
-    /// to the digest (module doc's back-compat path).
+    /// No blob, but the working-tree file still hashes to the digest
+    /// (module doc's back-compat path).
     WorkingTreeOnly,
-    /// Missing, altered, or the store could not be asked.
+    /// Missing, altered, or an LFS pointer instead of the bytes.
     Failed,
 }
 
@@ -784,38 +688,22 @@ pub struct FileCheck {
     pub status: FileStatus,
 }
 
-/// Judge every [`bound_files`] entry against `store` ([`check_files`]).
-pub fn check_bound_files(ctx: &GateContext, store: &ArtifactStore, full: bool) -> Vec<FileCheck> {
-    check_files(&ctx.ctx.repo, bound_files(ctx), store, full)
+/// Judge every [`bound_files`] entry against the store ([`check_files`]).
+pub fn check_bound_files(ctx: &GateContext) -> Vec<FileCheck> {
+    check_files(&ctx.ctx.repo, bound_files(ctx))
 }
 
-/// Judge `files` against `store`. Each distinct digest is asked of the
-/// store once; `full` re-hashes the stored bytes instead of trusting
-/// size/digest metadata. Once the store fails to answer, the rest are
-/// [`Observed::Unavailable`] without asking again (an unreachable store
-/// is not retried per file).
-fn check_files(repo: &Path, files: Vec<BoundFileRef>, store: &ArtifactStore, full: bool) -> Vec<FileCheck> {
+/// Judge `files` against the store. Each distinct digest is read once.
+fn check_files(repo: &Path, files: Vec<BoundFileRef>) -> Vec<FileCheck> {
     let mut seen: BTreeMap<String, Observed> = BTreeMap::new();
-    let mut outage: Option<String> = None;
     let mut checks = Vec::new();
     for file in files {
-        let blob = match (&outage, seen.get(&file.sha256)) {
-            (Some(reason), _) => Observed::Unavailable(reason.clone()),
-            (None, Some(blob)) => blob.clone(),
-            (None, None) => {
-                let blob = store.observe(repo, &file.sha256, full);
-                if let Observed::Unavailable(reason) = &blob {
-                    outage = Some(reason.clone());
-                }
-                seen.insert(file.sha256.clone(), blob.clone());
-                blob
-            }
-        };
+        let blob = seen.entry(file.sha256.clone()).or_insert_with(|| stored_blob(repo, &file.sha256)).clone();
         let (tree, status) = if blob.matches(&file.sha256) {
             (Observed::Missing, FileStatus::Stored)
         } else {
             let tree = working_tree(repo, &file.path);
-            let status = if blob == Observed::Missing && store.is_local() && tree.matches(&file.sha256) { FileStatus::WorkingTreeOnly } else { FileStatus::Failed };
+            let status = if blob == Observed::Missing && tree.matches(&file.sha256) { FileStatus::WorkingTreeOnly } else { FileStatus::Failed };
             (tree, status)
         };
         checks.push(FileCheck { file, blob, tree, status });
@@ -847,14 +735,9 @@ impl UnstoredAttachment {
 /// The advisories `canon gate check` prints below its violations: every
 /// attachment on a latest record, and every artifact on a current
 /// review, with no stored blob whose working-tree file still matches.
-/// Sorted by subject, then path, evidence before reviews. Only the local
-/// store has this path: an object-store repo has none (the check
-/// refuses instead).
+/// Sorted by subject, then path, evidence before reviews.
 pub fn unstored_attachments(ctx: &GateContext) -> Vec<UnstoredAttachment> {
-    if !matches!(ArtifactStore::open(&ctx.ctx.repo), Ok(ArtifactStore::Local)) {
-        return Vec::new();
-    }
-    let mut out: Vec<UnstoredAttachment> = check_bound_files(ctx, &ArtifactStore::Local, false)
+    let mut out: Vec<UnstoredAttachment> = check_bound_files(ctx)
         .into_iter()
         .filter(|check| check.status == FileStatus::WorkingTreeOnly)
         .map(|check| UnstoredAttachment {
@@ -891,18 +774,12 @@ impl GateCheck for ArtifactStoreCheck {
         if files.is_empty() {
             return Vec::new();
         }
-        // A store that cannot be opened (unusable `artifact_store:` block, no
-        // credentials) proves nothing: refuse, never fall back to local.
-        let store = match ArtifactStore::open(&ctx.ctx.repo) {
-            Ok(store) => store,
-            Err(e) => return vec![Violation::new(FailureClass::StaleEvidence, "artifacts".to_string(), format!("the artifact store cannot be used, so no bound file can be verified: {e} — {}", e.hint()))],
-        };
-        let mut violations: Vec<Violation> = check_files(&ctx.ctx.repo, files, &store, false)
+        let mut violations: Vec<Violation> = check_files(&ctx.ctx.repo, files)
             .into_iter()
             .filter(|check| check.status == FileStatus::Failed)
             .map(|check| {
                 let FileCheck { file, blob, tree, .. } = check;
-                let stored = store.display(&file.sha256);
+                let stored = blob_display(&file.sha256);
                 let detail = match &file.binder {
                     Binder::Evidence => format!(
                         "bound file `{}` recorded sha256 {}; stored blob {stored}: {}; working tree: {} — {}",
@@ -910,7 +787,7 @@ impl GateCheck for ArtifactStoreCheck {
                         file.sha256,
                         blob.as_str(),
                         tree.as_str(),
-                        remedy(&blob, &store, "re-run and re-attest with `canon evidence add`")
+                        remedy(&blob, "re-run and re-attest with `canon evidence add`")
                     ),
                     Binder::Review { reviewer, actor, at } => format!(
                         "review by `{reviewer}` (actor `{actor}`, {at}) bound file `{}` recorded sha256 {}; stored blob {stored}: {}; working tree: {} — {}",
@@ -918,7 +795,7 @@ impl GateCheck for ArtifactStoreCheck {
                         file.sha256,
                         blob.as_str(),
                         tree.as_str(),
-                        remedy(&blob, &store, "look again and re-record the review with `canon review scenario <SCENARIO_ID> --artifact <path>` (or `canon review change <CHANGE_ID> --artifact <path>`)")
+                        remedy(&blob, "look again and re-record the review with `canon review scenario <SCENARIO_ID> --artifact <path>` (or `canon review change <CHANGE_ID> --artifact <path>`)")
                     ),
                 };
                 Violation::new(FailureClass::StaleEvidence, file.subject, detail)
@@ -930,16 +807,14 @@ impl GateCheck for ArtifactStoreCheck {
 }
 
 /// Why a bound file failed and what to do: a blob that exists but no
-/// longer hashes to its own name was altered in place; one that is absent
-/// took the only proof with it (0.14 acceptance rerun G11); an object
-/// store that could not be asked proved nothing either way, and is never
-/// read as "present".
-fn remedy(blob: &Observed, store: &ArtifactStore, reattest: &str) -> String {
+/// longer hashes to its own name was altered in place; a pointer to the
+/// bound digest is a clone that never fetched its LFS bytes; one that is
+/// absent took the only proof with it (0.14 acceptance rerun G11).
+fn remedy(blob: &Observed, reattest: &str) -> String {
     match blob {
-        Observed::Unavailable(_) => "the artifact store could not be reached, so the bound bytes cannot be verified; check that it is reachable and that its credentials (CANON_S3_ENDPOINT, CANON_S3_ACCESS_KEY, CANON_S3_SECRET_KEY) are set, then run the gate again".to_string(),
-        Observed::Missing if !store.is_local() => format!("the bound bytes are not in the artifact store; `canon artifacts store` uploads them again when the working-tree file still matches, otherwise {reattest}"),
+        Observed::LfsPointer => "the blob is a Git LFS pointer, so the bound bytes were never downloaded here; run `git lfs pull`, then run the gate again".to_string(),
         Observed::Missing => format!("the bound bytes are gone, {reattest}"),
-        _ => format!("the stored blob does not match its name, so its bytes were altered, {reattest}"),
+        Observed::Sha256(_) => format!("the stored blob does not match its name, so its bytes were altered, {reattest}"),
     }
 }
 
@@ -992,7 +867,6 @@ mod tests {
             findings: Vec::new(),
             violations: Vec::new(),
             corpus_violations: Vec::new(),
-            unreadable_kinds: Vec::new(),
             tombstoned_scenarios: Default::default(),
             change_states: Vec::new(),
             set_aside: Default::default(),
@@ -1268,5 +1142,66 @@ mod tests {
         let second = StoreLock::acquire_within(dir.path(), std::time::Duration::from_secs(5)).unwrap();
         assert_eq!(second.store(&sha(b"v1"), &b"v1"[..]).unwrap(), StoreOutcome::Stored);
         assert!(dir.path().join(paths::ARTIFACT_STORE_LOCK_FILE).is_file(), "the lock file is never deleted");
+    }
+
+    fn pointer_to(digest: &str) -> String {
+        format!("version https://git-lfs.github.com/spec/v1\noid sha256:{digest}\nsize 7\n")
+    }
+
+    #[test]
+    fn only_a_small_lfs_pointer_naming_the_digest_is_a_pointer() {
+        let digest = sha(b"v1");
+        assert!(is_lfs_pointer(pointer_to(&digest).as_bytes(), &digest));
+        assert!(!is_lfs_pointer(pointer_to(&sha(b"other")).as_bytes(), &digest), "another digest is not this blob's pointer");
+        assert!(!is_lfs_pointer(format!("oid sha256:{digest}\n").as_bytes(), &digest), "no version line first");
+        assert!(!is_lfs_pointer(format!("{}{}", pointer_to(&digest), "x".repeat(1024)).as_bytes(), &digest), "over 1 KiB");
+        assert!(!is_lfs_pointer(&[0xff, 0xfe, 0x00], &digest));
+    }
+
+    /// A blob that is a pointer to its own digest is not the bytes, and not "altered" either: the gate says so even when the working-tree file
+    /// still matches, and it is no advisory.
+    #[test]
+    fn a_pointer_blob_is_a_violation_even_when_the_working_tree_matches() {
+        let dir = TempDir::new().unwrap();
+        let digest = sha(b"v1");
+        std::fs::write(dir.path().join("smoke.json"), b"v1").unwrap();
+        std::fs::create_dir_all(store_dir(dir.path())).unwrap();
+        std::fs::write(blob_path(dir.path(), &digest), pointer_to(&digest)).unwrap();
+        assert_eq!(stored_blob(dir.path(), &digest), Observed::LfsPointer);
+        let ctx = ctx(dir.path(), vec![evidence("a.b.01", "smoke.json", &digest, 0)]);
+        let violations = ArtifactStoreCheck.run(&ctx);
+        assert_eq!(violations.len(), 1, "{violations:?}");
+        assert_eq!(violations[0].class, FailureClass::StaleEvidence);
+        assert!(unstored_attachments(&ctx).is_empty());
+
+        std::fs::write(blob_path(dir.path(), &digest), b"v1").unwrap();
+        assert!(ArtifactStoreCheck.run(&ctx).is_empty(), "the real bytes make it clean again");
+    }
+
+    #[test]
+    fn the_lfs_filter_file_is_created_appended_to_and_left_alone_once_it_holds_the_line() {
+        let dir = TempDir::new().unwrap();
+        assert!(!has_lfs_attributes(dir.path()).unwrap());
+        assert!(ensure_lfs_attributes(dir.path()).unwrap(), "created");
+        assert!(has_lfs_attributes(dir.path()).unwrap());
+        assert!(!ensure_lfs_attributes(dir.path()).unwrap(), "already there");
+        assert_eq!(std::fs::read_to_string(lfs_attributes_path(dir.path())).unwrap(), format!("{LFS_ATTRIBUTES_LINE}\n"));
+
+        let other = TempDir::new().unwrap();
+        std::fs::create_dir_all(other.path().join(".canon/artifacts")).unwrap();
+        std::fs::write(lfs_attributes_path(other.path()), "*.bin -text").unwrap();
+        assert!(ensure_lfs_attributes(other.path()).unwrap());
+        assert_eq!(std::fs::read_to_string(lfs_attributes_path(other.path())).unwrap(), format!("*.bin -text\n{LFS_ATTRIBUTES_LINE}\n"), "what the file said stays");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_lfs_filter_file_is_not_written_through_a_symlinked_artifacts_directory() {
+        let dir = TempDir::new().unwrap();
+        let outside = TempDir::new().unwrap();
+        std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join(".canon/artifacts")).unwrap();
+        assert!(matches!(ensure_lfs_attributes(dir.path()), Err(ArtifactStoreError::UnsafeStoreDir)));
+        assert!(std::fs::read_dir(outside.path()).unwrap().next().is_none(), "nothing written through the link");
     }
 }

@@ -82,7 +82,7 @@ fn adopting_subjects(repo: &Path) -> BTreeMap<String, Vec<String>> {
     use canon_gate::spec_coverage::{latest_subjects, subject_change_ids};
     use canon_gate::{GateContext, GateCtx};
     let registry = canon_policy::SchemaRegistry::load();
-    let Ok(ctx) = GateCtx::from_repo(repo).map_err(|e| e.to_string()).and_then(|ctx| GateContext::load(ctx, &registry, chrono::Utc::now()).map_err(|e| e.to_string())) else {
+    let Ok(ctx) = GateContext::load(GateCtx::from_repo(repo), &registry, chrono::Utc::now()) else {
         return BTreeMap::new();
     };
     let mut by_change: BTreeMap<String, Vec<String>> = BTreeMap::new();

@@ -284,7 +284,6 @@
 //! that does not exist.
 
 use std::path::Path;
-use canon_gate::GateCtx;
 use canon_ingest::task_rows::first_row_line_break;
 use canon_model::{Actor, ChangeId, Envelope, Finding, FindingDisposition, FindingSeverity, RawRecord, RecordKind, ReviewId, RoleId, ScenarioId, SessionId, Sha};
 use canon_store::fold::fold_latest_by_key;
@@ -697,11 +696,9 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
         }
     };
 
-    let ledger_root = match GateCtx::from_repo(&repo) {
+    let ledger_root = match crate::gate::checked_ctx(&repo) {
         Ok(ctx) => ctx.ledger_root,
-        Err(e) => {
-            return crate::read_cause::config_error(e.to_string()).emit("canon finding add", args.json);
-        }
+        Err(e) => return e.emit("canon finding add", args.json),
     };
     if let Some(review_id) = args.review_id {
         match review_exists(&ledger_root, review_id) {
@@ -981,11 +978,9 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
         _ => None,
     };
 
-    let ledger_root = match GateCtx::from_repo(&repo) {
+    let ledger_root = match crate::gate::checked_ctx(&repo) {
         Ok(ctx) => ctx.ledger_root,
-        Err(e) => {
-            return crate::read_cause::config_error(e.to_string()).emit("canon finding close", args.json);
-        }
+        Err(e) => return e.emit("canon finding close", args.json),
     };
     let staging = GitTier::new(evidence_staging_dir(&ledger_root));
     let committed = GitTier::new(&ledger_root);
@@ -1185,11 +1180,9 @@ fn current_findings(tier: &GitTier, change_id: &ChangeId) -> Result<Vec<Finding>
 /// whether or not anything matched; `2` when the ledger cannot be read.
 pub fn run_list(repo: &Path, args: &FindingListArgs) -> u8 {
     let repo = resolve_repo_root(repo);
-    let ledger_root = match GateCtx::from_repo(&repo) {
+    let ledger_root = match crate::gate::checked_ctx(&repo) {
         Ok(ctx) => ctx.ledger_root,
-        Err(e) => {
-            return crate::read_cause::config_error(e.to_string()).emit("canon finding list", args.json);
-        }
+        Err(e) => return e.emit("canon finding list", args.json),
     };
     let read = current_findings(&GitTier::new(&ledger_root), &args.change_id)
         .and_then(|committed| Ok((committed, current_findings(&GitTier::new(evidence_staging_dir(&ledger_root)), &args.change_id)?.len())));
@@ -1391,7 +1384,7 @@ fn check_scenarios_exist(repo: &Path, ids: &[ScenarioId]) -> Result<(), CliError
     let unreadable = |e: String| {
         crate::read_cause::config_error(e)
     };
-    let ctx = GateCtx::from_repo(repo).map_err(|e| unreadable(e.to_string()))?;
+    let ctx = crate::gate::checked_ctx(repo)?;
     let context = canon_gate::GateContext::load(ctx, &canon_policy::SchemaRegistry::load(), Utc::now()).map_err(|e| unreadable(e.to_string()))?;
     let indexed = canon_gate::spec_coverage::all_scenarios(&context);
     let missing: Vec<String> = ids.iter().filter(|id| !indexed.iter().any(|s| &s.scenario_id == *id)).map(|id| format!("`{}`", id.as_str())).collect();
@@ -1453,6 +1446,7 @@ fn severity_slug(severity: FindingSeverity) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use canon_gate::GateCtx;
     use canon_store::git::GitCall;
     use super::*;
 
@@ -1500,12 +1494,12 @@ mod tests {
 
     fn files() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("a temp dir");
-        std::fs::write(dir.path().join("canon.yaml"), "routing:\n  finding: local\n").expect("writing canon.yaml");
+        std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n").expect("writing canon.yaml");
         dir
     }
 
     fn staged_bodies(repo: &Path) -> Vec<serde_json::Value> {
-        let staging = GitTier::new(evidence_staging_dir(&GateCtx::from_repo(repo).unwrap().ledger_root));
+        let staging = GitTier::new(evidence_staging_dir(&GateCtx::from_repo(repo).ledger_root));
         staging.read(&TierQuery::kind(RecordKind::Finding)).expect("reading staging").records.into_iter().map(|raw| raw.0).collect()
     }
 
@@ -1609,7 +1603,7 @@ mod tests {
             assert_eq!(run_add(dir.path(), &authored), 0, "seq {seq}");
         }
 
-        let staging = GitTier::new(evidence_staging_dir(&GateCtx::from_repo(dir.path()).unwrap().ledger_root));
+        let staging = GitTier::new(evidence_staging_dir(&GateCtx::from_repo(dir.path()).ledger_root));
         let read_back = staging.read(&TierQuery::kind(RecordKind::Finding)).expect("reading staging");
         assert!(read_back.violations.is_empty(), "canon wrote records canon cannot read: {:?}", read_back.violations);
         assert_eq!(read_back.records.len(), 4);
@@ -1723,7 +1717,7 @@ mod tests {
     }
 
     fn committed_bodies(repo: &Path) -> Vec<serde_json::Value> {
-        let committed = GitTier::new(GateCtx::from_repo(repo).unwrap().ledger_root);
+        let committed = GitTier::new(GateCtx::from_repo(repo).ledger_root);
         committed.read(&TierQuery::kind(RecordKind::Finding)).expect("reading ledger").records.into_iter().map(|raw| raw.0).collect()
     }
 
@@ -1732,7 +1726,7 @@ mod tests {
     /// through the tier rather than by moving files, so the committed
     /// copy lands at its own content-derived path.
     fn promote_staged(repo: &Path) {
-        let ledger_root = GateCtx::from_repo(repo).unwrap().ledger_root;
+        let ledger_root = GateCtx::from_repo(repo).ledger_root;
         let staging = GitTier::new(evidence_staging_dir(&ledger_root));
         let committed = GitTier::new(&ledger_root);
         for raw in staging.read(&TierQuery::kind(RecordKind::Finding)).expect("reading staging").records {
@@ -1827,7 +1821,7 @@ mod tests {
         assert_eq!(run_close(dir.path(), &close), 0);
         promote_staged(dir.path());
         assert_eq!(committed_bodies(dir.path()).len(), 1, "the ledger holds the key's current version: the fixed one");
-        let ledger_root = GateCtx::from_repo(dir.path()).unwrap().ledger_root;
+        let ledger_root = GateCtx::from_repo(dir.path()).ledger_root;
         assert_eq!(GitTier::new(ledger_root).read_history(RecordKind::Finding).unwrap().records.len(), 2, "the open version it replaced is in the archive");
 
         assert_eq!(run_close(dir.path(), &close_args("s44-spec-derived-worklist", 1, 1, FindingDisposition::Rejected)), 0);

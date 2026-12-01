@@ -145,6 +145,9 @@ fn load_corpus(command: &str, repo: &std::path::Path, json: bool) -> Result<Corp
         Err(InputError::Config(why)) => {
             return Err(ExitCode::from(crate::read_cause::config_error(why).hint("fix canon.yaml so it parses and names usable spec roots (`canon init --check` reports what is wrong), then run the command again").emit(command, json)));
         }
+        Err(InputError::Storage(error)) => {
+            return Err(ExitCode::from(crate::read_cause::store_cli_error(&error).emit(command, json)));
+        }
         Err(InputError::Unreadable(why)) => {
             return Err(ExitCode::from(CliError::failed("SEARCH_INDEX_FAILED", format!("the records the index is built from cannot be read: {why}")).hint("fix or restore what the message names, then run the command again; `canon gate check` shows the state of the ledger").emit(command, json)));
         }
@@ -240,7 +243,7 @@ fn format_search(report: &SearchReport) -> String {
     use std::fmt::Write;
     let mut out = String::new();
     let _ = writeln!(out, "canon search \"{}\": {} hit(s) of {} match(es), {} neighbor(s), {} edge(s)", report.query, report.counts.hits, report.counts.matched, report.counts.neighbors, report.counts.edges);
-    let _ = writeln!(out, "index {}: {} nodes, {} edges, {}{}", report.index.path, report.index.nodes, report.index.edges, if report.index.rebuilt { "rebuilt" } else { "reused" }, if report.index.unread_stores.is_empty() { String::new() } else { format!("; not read: {}", report.index.unread_stores.join(", ")) });
+    let _ = writeln!(out, "index {}: {} nodes, {} edges, {}", report.index.path, report.index.nodes, report.index.edges, if report.index.rebuilt { "rebuilt" } else { "reused" });
     for hit in &report.hits {
         let _ = writeln!(out, "\n{:>3}. {}  [{}]  score {:.3}\n     {}\n     {}", hit.rank, hit.id, hit.kind, hit.score, hit.title, hit.snippet);
     }

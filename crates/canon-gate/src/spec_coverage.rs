@@ -72,7 +72,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use canon_model::fold::{fold_to_current_state, FoldedState};
 use canon_model::{Change, ChangeId, EvidenceRecord, EvidenceVerdict, ProjectId, Scenario, ScenarioId, Subject, SubjectId, SubjectStatus};
 
-use crate::context::{GateCheck, GateContext, SPEC_CORPUS_KINDS};
+use crate::context::{GateCheck, GateContext};
 use crate::review_gate;
 use crate::failure_class::{FailureClass, Violation};
 use crate::derived::{latest_of, stamps_of};
@@ -120,23 +120,6 @@ impl GateCheck for SpecCoverageCheck {
             }
             Some(active @ SpecCoverage::Active { .. }) => active,
         };
-
-        // A kind routed off the rung this context reads yields an empty
-        // vector for a reason that is NOT "the corpus is empty". Passing
-        // on that input would be a gate that reports clean because it
-        // saw nothing — the failure mode that hid `Task` from
-        // `canon report`. Refuse before deriving anything.
-        let unreadable: Vec<&str> = ctx.unreadable_kinds.iter().filter(|k| SPEC_CORPUS_KINDS.contains(k)).map(|k| k.as_str()).collect();
-        if !unreadable.is_empty() {
-            let kinds = unreadable.join(", ");
-            return vec![Violation::new(
-                FailureClass::UncoveredCell,
-                "spec_coverage",
-                format!(
-                    "`spec_coverage` is enabled but these kinds route away from the rung the gate reads ({kinds}), so their corpus would read as empty and this check would pass by seeing nothing; route them to `local` or disable the section"
-                ),
-            )];
-        }
 
         let SpecCoverage::Active { require_evidence, scope, exclude_lanes, require_cases, require_review, require_audit, require_ci_run } = policy else {
             unreachable!("the non-Active arms return above");
@@ -216,12 +199,7 @@ impl GateCheck for SpecCoverageCheck {
         }
         violations.extend(case_gaps(in_scope, require_cases).iter().map(CaseGap::violation));
         if let Some(require_review) = require_review {
-            let unreadable = review_gate::unreadable_review_kinds(ctx, require_review);
-            if unreadable.is_empty() {
-                violations.extend(review_gate::evaluate(ctx, require_review, exclude_lanes).violations);
-            } else {
-                violations.push(review_gate::unreadable_violation(&unreadable));
-            }
+            violations.extend(review_gate::evaluate(ctx, require_review, exclude_lanes).violations);
         }
         if let Some(require_audit) = require_audit {
             violations.extend(crate::audit::evaluate(ctx, require_audit, exclude_lanes));
@@ -565,7 +543,6 @@ mod tests {
         changes: Vec<canon_model::Change>,
         reviews: Vec<canon_model::Review>,
         findings: Vec<canon_model::Finding>,
-        unreadable: Vec<RecordKind>,
     }
 
     impl Corpus {
@@ -579,7 +556,6 @@ mod tests {
                 changes: Vec::new(),
                 reviews: Vec::new(),
                 findings: Vec::new(),
-                unreadable: Vec::new(),
             }
         }
     }
@@ -598,7 +574,6 @@ mod tests {
             findings: corpus.findings,
             violations: Vec::new(),
             corpus_violations: Vec::new(),
-            unreadable_kinds: corpus.unreadable,
             tombstoned_scenarios: Default::default(),
             change_states: Vec::new(),
             set_aside: Default::default(),
@@ -928,25 +903,6 @@ mod tests {
         let out = run(Corpus::new(), Some(SpecCoverage::Invalid { detail: "bad scope".to_string() }));
         assert_eq!(out.len(), 1);
         assert!(out[0].detail.contains("unusable"), "{}", out[0].detail);
-    }
-
-    /// A corpus kind routed off the gate's rung reads as empty. Passing
-    /// on that is a gate that reports clean because it saw nothing —
-    /// the failure that hid `Task` from `canon report`.
-    #[test]
-    fn a_corpus_kind_routed_off_the_read_rung_refuses_rather_than_passing_empty() {
-        let mut corpus = Corpus::new();
-        corpus.unreadable = vec![RecordKind::Scenario];
-
-        let out = run(corpus, active(Vec::new()));
-        assert_eq!(out.len(), 1);
-    }
-
-    #[test]
-    fn unreadable_kinds_are_ignored_when_the_section_is_absent() {
-        let mut corpus = Corpus::new();
-        corpus.unreadable = vec![RecordKind::Scenario];
-        assert!(run(corpus, None).is_empty(), "an opted-out repo must not be told about routing it never engaged");
     }
 
     // ── require_review (issue #2) ──
@@ -1490,19 +1446,9 @@ mod tests {
         corpus.scenarios = vec![scenario("p.a.01", Some("live"))];
         corpus.subjects = vec![verifying_subject("live", &["c-live"])];
         corpus.findings = vec![finding("c-live", 1, FindingSeverity::Blocker, FindingDisposition::Open, 0)];
-        corpus.unreadable = vec![RecordKind::Review, RecordKind::Finding];
         let ctx = context(corpus, requiring(&[], &[]));
         assert!(SpecCoverageCheck.run(&ctx).is_empty());
         assert!(crate::review_gate::review_advisories(&ctx).is_none());
-    }
-
-    #[test]
-    fn a_review_kind_routed_off_the_read_rung_refuses() {
-        let mut corpus = Corpus::new();
-        corpus.unreadable = vec![RecordKind::Review];
-        let out = run(corpus, reviewing(RequireReview::DEFAULT_SCOPE.to_vec(), true));
-        assert_eq!(out.len(), 1);
-        assert_eq!(out[0].subject, "spec_coverage.require_review");
     }
 
     /// 0.46: a plan review of a change is the brief's, never a chore's sign-off: with only a plan review a chore still has no change-level review,

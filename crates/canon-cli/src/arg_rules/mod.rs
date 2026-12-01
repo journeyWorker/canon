@@ -243,16 +243,14 @@ pub const SHA256_HEX: &str = "^[0-9a-f]{64}$";
 
 // -------------------------------------------------------------------- shared
 
-/// The rows every command shares: the safety pair of the six destructive leaves, the id grammars by value name, and
+/// The rows every command shares: the safety pair of the four destructive leaves, the id grammars by value name, and
 /// the time grammar.
 static SHARED: Tables = Tables {
     rules: &[
         ("purge", SAFETY),
-        ("artifacts move", SAFETY),
         ("artifacts prune", SAFETY),
         ("migrate", SAFETY),
         ("ledger compact", SAFETY),
-        ("tier age", SAFETY),
     ],
     validators: &[],
     domains: &[

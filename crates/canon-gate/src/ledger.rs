@@ -215,7 +215,6 @@ mod tests {
             findings: Vec::new(),
             violations,
             corpus_violations: Vec::new(),
-            unreadable_kinds: Vec::new(),
             tombstoned_scenarios: Default::default(),
             change_states: Vec::new(),
             set_aside: Default::default(),

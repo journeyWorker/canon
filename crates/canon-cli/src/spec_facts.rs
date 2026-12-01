@@ -90,7 +90,6 @@ use Idempotency::{Appends, ContentKeyed, Once, ReplaySafe};
 pub const FACTS: &[LeafFacts] = &[
     leaf("adapter authorize").out(&[report("AdapterAuthorizeReport")]),
     leaf("adapter validate").out(&[report("AdapterValidateReport")]),
-    leaf("artifacts move").idem(ReplaySafe).out(&[report("ArtifactsMoveReport")]),
     leaf("artifacts prune").idem(ReplaySafe).out(&[report("ArtifactsPruneReport")]),
     leaf("artifacts verify").out(&[report("ArtifactsVerifyReport")]),
     leaf("brief approve").idem(ReplaySafe).out(&[when(report("BriefApproveReport"), "one change is approved"), when(report("BriefApproveManyReport"), "several changes are approved in one answer")]),
@@ -173,7 +172,6 @@ pub const FACTS: &[LeafFacts] = &[
     leaf("subject show").out(&[report("SubjectShowReport")]),
     leaf("subject move").idem(Once).out(&[report("SubjectMoveReport")]),
     leaf("subject unadopt").idem(ReplaySafe).out(&[report("SubjectUnadoptReport")]),
-    leaf("tier age").idem(ReplaySafe).out(&[report("TierAgeReport")]),
 ];
 
 /// The facts row of the leaf `path`.

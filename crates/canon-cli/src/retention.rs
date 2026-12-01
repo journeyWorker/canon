@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use canon_learn::{LearnConfig, ParquetTrajectoryStore, TrajectoryStore};
 use canon_model::envelope::RecordKind;
-use canon_store::registry::{PurgeOutcome, RetentionService, TierRegistry};
+use canon_store::store::{PurgeOutcome, RetentionService, Store};
 use canon_store::tier::{raw_record_at, PurgeKind, TierQuery};
 use chrono::{DateTime, Utc};
 use serde_json::json;
@@ -17,7 +17,7 @@ use crate::json_out::Report;
 use crate::safety::{path_digest, Effect, Mode, Plan, Preview, Reads};
 use schemars::JsonSchema;
 use serde::Serialize;
-use crate::tiers;
+use crate::stores::StoreCliError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum RetentionError {
@@ -27,7 +27,7 @@ pub enum RetentionError {
     Store(#[from] canon_store::tier::StoreError),
     #[error("learn: {0}")]
     Learn(#[from] canon_learn::LearnError),
-    #[error("partial purge: {matched} record(s) matched; at least {deleted} deleted: {reason}; purge backends are non-transactional")]
+    #[error("partial purge: {matched} record(s) matched; at least {deleted} deleted: {reason}; the stores are non-transactional")]
     PartialPurge { matched: usize, deleted: usize, reason: String },
     #[error("{}", .0.message)]
     Refusal(Box<CliError>),
@@ -37,54 +37,48 @@ pub enum RetentionError {
     Json(#[from] serde_json::Error),
     #[error("yaml: {0}")]
     Yaml(#[from] serde_yaml::Error),
-    #[error("tier: {0}")]
-    Tiers(#[from] tiers::TierCliError),
+    #[error("{0}")]
+    Open(#[from] StoreCliError),
 }
 
-/// What to do about a refusal of [`tiers_code`].
-fn tiers_hint(code: &str) -> &'static str {
+/// What to do about a refusal of [`store_code`].
+fn store_hint(code: &str) -> &'static str {
     match code {
-        "RETENTION_TIERS_REQUIRED" => "set the variables the message names for the tier (or add its `tiers:` entry to canon.yaml)",
-        "RETENTION_TIERS_CORRUPT" => "restore the damaged object the message names from a copy, or remove it",
-        "RETENTION_TIERS_UNAVAILABLE" => "check that the tier backends are reachable (wait a moment if the system failed the read)",
-        "RETENTION_TIERS_DENIED" => "make the file the message names readable by this user",
-        _ => "fix the tier or policy problem the message names in canon.yaml",
+        "RETENTION_STORE_CORRUPT" => "restore the damaged file the message names from a copy, or remove it",
+        "RETENTION_STORE_UNAVAILABLE" => "check that the store the message names can be opened (wait a moment if the system failed the read)",
+        "RETENTION_STORE_DENIED" => "make the file the message names readable by this user",
+        _ => "fix the file or setting the message names",
     }
 }
 
-/// The code of a purge or export that could not open or read the tiers before it began, by what is wrong:
-/// - a tier that is not attached or not configured (its endpoint, DSN or credentials are unset, or canon.yaml has no entry for it) is
-///   `RETENTION_TIERS_REQUIRED`: waiting does not set them;
-/// - a stored object that does not decode (a Parquet file canon wrote) is `RETENTION_TIERS_CORRUPT`;
-/// - a backend that is down or does not answer is `RETENTION_TIERS_UNAVAILABLE`, which can be tried again: a SQL or object-store error, or a
-///   Postgres DSN that is set and cannot be reached (the settings are there, so waiting can help where it cannot for an unset one);
-/// - a policy, routing entry or config the caller wrote that cannot be used is `RETENTION_TIERS_INVALID`.
+/// The code of a purge or export that could not open or read the stores before it began, by what is wrong:
+/// - a stored file that does not decode (a Parquet file canon wrote under `.canon/learn`) is `RETENTION_STORE_CORRUPT`;
+/// - a store that cannot be opened or does not answer is `RETENTION_STORE_UNAVAILABLE`, which can be tried again: a SQL error or a
+///   `.canon/hot.db` that will not open;
+/// - a path or setting the caller wrote that cannot be used is `RETENTION_STORE_INVALID`.
 ///
-/// An operating-system error is told by its cause (`read_cause`): a read the system refuses is `RETENTION_TIERS_DENIED`, a path that is
-/// not there or is no file or directory (the caller's wrong path) is `RETENTION_TIERS_INVALID`, and only an error a repeat can pass
-/// (`EIO`, an interrupted or timed-out call) is `RETENTION_TIERS_UNAVAILABLE`, like a backend that is down.
-fn tiers_code(error: &RetentionError) -> &'static str {
+/// An operating-system error is told by its cause (`read_cause`): a read the system refuses is `RETENTION_STORE_DENIED`, a path that is
+/// not there or is no file or directory (the caller's wrong path) is `RETENTION_STORE_INVALID`, and only an error a repeat can pass
+/// (`EIO`, an interrupted or timed-out call) is `RETENTION_STORE_UNAVAILABLE`.
+fn store_code(error: &RetentionError) -> &'static str {
     use crate::read_cause::{of_io, Cause};
     use canon_store::tier::StoreError;
     let by_cause = |io: &std::io::Error| match of_io(io) {
-        Cause::Denied => "RETENTION_TIERS_DENIED",
-        Cause::Unavailable => "RETENTION_TIERS_UNAVAILABLE",
-        Cause::NotFound | Cause::WrongPath | Cause::Other => "RETENTION_TIERS_INVALID",
+        Cause::Denied => "RETENTION_STORE_DENIED",
+        Cause::Unavailable => "RETENTION_STORE_UNAVAILABLE",
+        Cause::NotFound | Cause::WrongPath | Cause::Other => "RETENTION_STORE_INVALID",
     };
     let by_store = |store: &StoreError| match store {
         StoreError::Io(io) => by_cause(io),
-        StoreError::TierUnavailable { configured: true, .. } => "RETENTION_TIERS_UNAVAILABLE",
-        StoreError::TierUnavailable { configured: false, .. } | StoreError::BackendUnattached { .. } => "RETENTION_TIERS_REQUIRED",
-        StoreError::Parquet(_) => "RETENTION_TIERS_CORRUPT",
-        StoreError::Sql(_) | StoreError::ObjectStore(_) => "RETENTION_TIERS_UNAVAILABLE",
-        _ => "RETENTION_TIERS_INVALID",
+        StoreError::StoreUnavailable { .. } | StoreError::Sql(_) => "RETENTION_STORE_UNAVAILABLE",
+        _ => "RETENTION_STORE_INVALID",
     };
     match error {
-        RetentionError::Io(io) | RetentionError::Tiers(tiers::TierCliError::ReadCanonYaml { source: io, .. }) => by_cause(io),
-        RetentionError::Store(store) | RetentionError::Tiers(tiers::TierCliError::Store(store)) => by_store(store),
-        RetentionError::Learn(canon_learn::LearnError::Parquet(_)) => "RETENTION_TIERS_CORRUPT",
+        RetentionError::Io(io) | RetentionError::Open(StoreCliError::ReadCanonYaml { source: io, .. }) => by_cause(io),
+        RetentionError::Store(store) | RetentionError::Open(StoreCliError::Store(store)) => by_store(store),
+        RetentionError::Learn(canon_learn::LearnError::Parquet(_)) => "RETENTION_STORE_CORRUPT",
         RetentionError::Learn(canon_learn::LearnError::Io(io)) => by_cause(io),
-        _ => "RETENTION_TIERS_INVALID",
+        _ => "RETENTION_STORE_INVALID",
     }
 }
 
@@ -189,18 +183,12 @@ fn ensure_sensitive(repo: &Path, requested: bool) -> Result<(), RetentionError> 
     Ok(())
 }
 
-/// The registry of the tiers `kind` lives in; a retired kind has no routing, so it gets every tier `canon.yaml` configures.
-/// `read_only`: an absent sqlite hot db is read as empty and not created.
-fn loaded_registry(repo: &Path, kind: PurgeKind, read_only: bool) -> Result<(PathBuf, TierRegistry), RetentionError> {
+/// The store of the repository; `read_only`: an absent `.canon/hot.db` is read as empty and not created. A store opens on first use, so
+/// a purge of a ledger kind never opens the hot db.
+fn open_registry(repo: &Path, read_only: bool) -> Result<(PathBuf, Store), RetentionError> {
     let yaml = resolve_canon_yaml(repo);
-    let loaded = match (kind, read_only) {
-        (PurgeKind::Current(kind), true) => tiers::build_lenient_tiers_for_kind_read(&yaml, kind)?,
-        (PurgeKind::Current(kind), false) => tiers::build_lenient_tiers_for_kind(&yaml, kind)?,
-        (PurgeKind::Retired(_), true) => tiers::build_lenient_tiers_all_rungs_read(&yaml)?,
-        (PurgeKind::Retired(_), false) => tiers::build_lenient_tiers_all_rungs(&yaml)?,
-    };
-    let registry = loaded.into_registry();
-    Ok((yaml, registry))
+    let store = if read_only { crate::stores::open_store_for_read(&yaml)? } else { crate::stores::open_store(&yaml)? };
+    Ok((yaml, store))
 }
 
 /// Open the operator-local trajectory store used by `canon-learn`. A
@@ -225,12 +213,12 @@ fn loaded_trajectory_store(repo: &Path, yaml: &Path) -> Result<ParquetTrajectory
     Ok(ParquetTrajectoryStore::open(learn_root.join("trajectories")))
 }
 
-/// One rung's counts in a purge report.
+/// One store's counts in a purge report.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct PurgeRung {
-    pub rung: String,
-    pub backend: String,
+pub struct PurgeStore {
+    /// `ledger` or `hot`.
+    pub store: String,
     pub matched: usize,
     pub deleted: usize,
 }
@@ -245,16 +233,14 @@ pub struct PurgeLearnStore {
 }
 
 /// `canon purge`'s `data`: the plan (`planDigest`, `effects[]`, `committed`)
-/// and what each rung matched and deleted.
+/// and what each store matched and deleted.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PurgeReport {
     pub kind: String,
     pub before: String,
     pub source_scope: &'static str,
-    pub rungs: Vec<PurgeRung>,
-    /// Rungs the plan could not reach.
-    pub unavailable: Vec<String>,
+    pub stores: Vec<PurgeStore>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub learn_store: Option<PurgeLearnStore>,
     #[serde(flatten)]
@@ -266,7 +252,7 @@ impl Report for PurgeReport {
     const SCHEMA_VERSION: &'static str = "1.1";
 }
 
-/// The `data` of a purge that stopped partway: tiers are not transactional, so
+/// The `data` of a purge that stopped partway: the stores are not transactional, so
 /// some records may be gone.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -287,8 +273,7 @@ fn purge_report(outcome: &PurgeOutcome, learn_counts: Option<(usize, usize)>, pl
         kind: outcome.kind.as_str().to_string(),
         before: outcome.before.to_rfc3339(),
         source_scope: "routed_and_aging_destinations",
-        rungs: outcome.rungs.iter().map(|r| PurgeRung { rung: r.rung.as_str().to_string(), backend: r.backend.as_str().to_string(), matched: r.matched, deleted: r.deleted }).collect(),
-        unavailable: outcome.unavailable.clone(),
+        stores: outcome.stores.iter().map(|r| PurgeStore { store: r.store.as_str().to_string(), matched: r.matched, deleted: r.deleted }).collect(),
         learn_store: learn_counts.map(|(matched, deleted)| PurgeLearnStore { backend: "parquet", matched, deleted }),
         plan,
     }
@@ -299,12 +284,10 @@ fn partial_purge_report(kind: PurgeKind, before: DateTime<Utc>, matched: usize, 
 }
 
 /// The plan of a purge: one `delete` per record the removal set holds, in
-/// every rung and in the learn store, and one `skip` per rung that could not
-/// be reached (a plan that differs there is a different plan).
-fn purge_effects(outcome: &PurgeOutcome, keys: &[String], learn_keys: Option<&[String]>) -> Vec<Effect> {
+/// every store and in the learn store.
+fn purge_effects(keys: &[String], learn_keys: Option<&[String]>) -> Vec<Effect> {
     let mut effects: Vec<Effect> = keys.iter().map(|key| Effect::record("delete", key.as_str())).collect();
     effects.extend(learn_keys.unwrap_or_default().iter().map(|key| Effect::record("delete", format!("learn:parquet:{key}"))));
-    effects.extend(outcome.unavailable.iter().map(|rung| Effect::record("skip", rung.as_str()).detail("unreachable")));
     effects
 }
 
@@ -327,32 +310,32 @@ fn after_every_record() -> DateTime<Utc> {
 /// `canon purge --kind K --before T [--commit --plan-digest D]`. A bare run
 /// previews and writes nothing, not even the access-audit line; `--commit`
 /// deletes only when the plan recomputed now has the digest given. The plan lists the audit line a commit
-/// appends (when it deletes anything) as its last effect, and reads the whole kind in every rung it lives in.
+/// appends (when it deletes anything) as its last effect, and reads the whole kind in every store it lives in.
 pub fn run_purge(repo: &Path, kind: PurgeKind, before: DateTime<Utc>, mode: &Mode, json_output: bool) -> u8 {
     let base = crate::safety::preview_command("purge");
     let deleting = std::cell::Cell::new(false);
     let result = (|| -> Result<(), RetentionError> {
-        let (yaml, registry) = loaded_registry(repo, kind, true)?;
+        let (yaml, registry) = open_registry(repo, true)?;
         let learn_store = if kind == PurgeKind::Current(RecordKind::Trajectory) { Some(loaded_trajectory_store(repo, &yaml)?) } else { None };
         let learn_preflight = if let Some(store) = &learn_store { Some(store.purge_before(before, true)?) } else { None };
         let preflight = RetentionService::new(&registry).purge(kind, before, true)?;
         let keys = RetentionService::new(&registry).purge_plan_keys(kind, before)?;
         let learn_keys = if let Some(store) = &learn_store { Some(store.purge_keys_before(before)?) } else { None };
-        // What the plan read to pick its removal set: every record of the kind in every rung, with its content digest.
+        // What the plan read to pick its removal set: every record of the kind in its store, with its content digest.
         let every = after_every_record();
         let scanned = RetentionService::new(&registry).purge_plan_keys(kind, every)?;
         let learn_scanned = if let Some(store) = &learn_store { store.purge_keys_before(every)? } else { Vec::new() };
         let root = yaml.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(repo);
         let reads = Reads::new().digest("canon.yaml", path_digest(root, &yaml)).set("records", &scanned).set("learn-records", &learn_scanned);
-        let will_match: usize = preflight.rungs.iter().map(|rung| rung.matched).sum::<usize>() + learn_preflight.unwrap_or(0);
-        let mut effects = purge_effects(&preflight, &keys, learn_keys.as_deref());
+        let will_match: usize = preflight.stores.iter().map(|store| store.matched).sum::<usize>() + learn_preflight.unwrap_or(0);
+        let mut effects = purge_effects(&keys, learn_keys.as_deref());
         if will_match > 0 {
             effects.extend(audit_effect(repo, kind, will_match));
         }
         let plan = Plan::new("purge", effects, reads).map_err(|e| RetentionError::Refusal(Box::new(e)))?;
         let commit = plan.gate(mode).map_err(|e| RetentionError::Refusal(Box::new(e)))?;
-        // Deleting touches every rung the kind lives in, and a committed run appends an audit line: each must take the change before the first removal. A plan that removes nothing writes nothing and is not refused.
-        if commit && (preflight.rungs.iter().any(|rung| rung.matched > 0) || learn_preflight.unwrap_or(0) > 0) {
+        // Deleting touches every store the kind lives in, and a committed run appends an audit line: each must take the change before the first removal. A plan that removes nothing writes nothing and is not refused.
+        if commit && (preflight.stores.iter().any(|store| store.matched > 0) || learn_preflight.unwrap_or(0) > 0) {
             let mut targets = match kind {
                 PurgeKind::Current(kind) => crate::write_mode::resident_targets(&yaml, kind),
                 PurgeKind::Retired(kind) => crate::write_mode::retired_resident_targets(&yaml, kind.as_str()),
@@ -372,13 +355,13 @@ pub fn run_purge(repo: &Path, kind: PurgeKind, before: DateTime<Utc>, mode: &Mod
             return Err(RetentionError::Store(canon_store::tier::StoreError::Io(stop)));
         }
         // Deleting writes the hot db; the plan above only read it, so a preview or a refused digest leaves no db behind.
-        let outcome = if commit { RetentionService::new(&loaded_registry(repo, kind, false)?.1).purge(kind, before, false)? } else { preflight };
+        let outcome = if commit { RetentionService::new(&open_registry(repo, false)?.1).purge(kind, before, false)? } else { preflight };
         if let Some(stop) = crate::incomplete::injected_stop("purge-after-delete").filter(|_| commit) {
-            // The deletion in the tiers is done, and the step after it stops (the test seam stands for the learn store, which a trajectory purge empties next).
-            return Err(RetentionError::PartialPurge { matched: outcome.rungs.iter().map(|r| r.matched).sum(), deleted: outcome.rungs.iter().map(|r| r.deleted).sum(), reason: stop.to_string() });
+            // The deletion in the stores is done, and the step after it stops (the test seam stands for the learn store, which a trajectory purge empties next).
+            return Err(RetentionError::PartialPurge { matched: outcome.stores.iter().map(|r| r.matched).sum(), deleted: outcome.stores.iter().map(|r| r.deleted).sum(), reason: stop.to_string() });
         }
-        let registry_matched: usize = outcome.rungs.iter().map(|r| r.matched).sum();
-        let registry_deleted: usize = outcome.rungs.iter().map(|r| r.deleted).sum();
+        let registry_matched: usize = outcome.stores.iter().map(|r| r.matched).sum();
+        let registry_deleted: usize = outcome.stores.iter().map(|r| r.deleted).sum();
         let learn_counts = if let Some(store) = learn_store {
             if !commit {
                 Some((learn_preflight.expect("trajectory preflight count"), 0))
@@ -408,27 +391,14 @@ pub fn run_purge(repo: &Path, kind: PurgeKind, before: DateTime<Utc>, mode: &Mod
             }
             crate::next::finish(repo, "purge", &crate::next::Scope::Repo, false, json_output, &report);
         } else {
-            if report.unavailable.is_empty() {
-                plan.finish_preview("purge", "the plan only lists what would be removed; deleting takes its planDigest", json_output, &report);
-            } else {
-                // A commit reads every tier before its first delete and refuses when one does not attach (`RETENTION_TIERS_REQUIRED`): the plan is no step to take until it does.
-                // A tier that is configured and did not answer is retryable (RETENTION_TIERS_UNAVAILABLE); an unset one needs its variables (RETENTION_TIERS_REQUIRED).
-                let fix = if outcome.unreachable && report.unavailable.len() == 1 {
-                    tiers_hint("RETENTION_TIERS_UNAVAILABLE").to_string()
-                } else if outcome.unreachable {
-                    format!("{}; for a tier whose message names a variable, {}", tiers_hint("RETENTION_TIERS_UNAVAILABLE"), tiers_hint("RETENTION_TIERS_REQUIRED"))
-                } else {
-                    tiers_hint("RETENTION_TIERS_REQUIRED").to_string()
-                };
-                let blocked = format!("a commit is refused until every tier the kind lives in is attached ({}); {fix}, then run `{base}` again", report.unavailable.join("; "));
-                plan.finish_blocked_preview("purge", &blocked, json_output, &report);
-            }
+            plan.finish_preview("purge", "the plan only lists what would be removed; deleting takes its planDigest", json_output, &report);
         }
         Ok(())
     })();
     match result {
         Ok(()) => 0,
         Err(RetentionError::Refusal(error)) => error.emit("canon purge", json_output),
+        Err(RetentionError::Open(open @ StoreCliError::Storage { .. })) if storage_names_a_key(&open) => crate::read_cause::store_cli_error(&open).emit("canon purge", json_output),
         Err(err) => {
             let (matched, deleted) = match &err {
                 RetentionError::Store(canon_store::tier::StoreError::PurgePartial { matched, deleted, .. }) => (*matched, *deleted),
@@ -443,14 +413,14 @@ pub fn run_purge(repo: &Path, kind: PurgeKind, before: DateTime<Utc>, mode: &Mod
             // `RETENTION_PURGE_INCOMPLETE` (exit 1, what was deleted stays deleted); one that stopped before the first record was deleted (the error carries the
             // counts) is answered by its cause like the refusals before it.
             let incomplete = deleting.get() && deleted > 0;
-            let code = if incomplete { "RETENTION_PURGE_INCOMPLETE" } else { tiers_code(&err) };
+            let code = if incomplete { "RETENTION_PURGE_INCOMPLETE" } else { store_code(&err) };
             if incomplete {
                 crate::incomplete::read_status("read what the purge deleted before it stopped (`data` names the counts): what was deleted stays deleted");
             }
             let hint = if incomplete {
                 format!("run `{base}` again to see what remains, then commit its plan with `--commit --plan-digest <planDigest>`")
             } else {
-                format!("{}, then run `{base}` again and commit its plan with `--commit --plan-digest <planDigest>`", tiers_hint(code))
+                format!("{}, then run `{base}` again and commit its plan with `--commit --plan-digest <planDigest>`", store_hint(code))
             };
             let error = CliError::refused(code, err.to_string()).hint(hint);
             let error = if incomplete { error.reason("WRITE_FAILED") } else { error };
@@ -593,7 +563,7 @@ pub fn run_export(args: crate::cli::top::ExportArgs) -> u8 {
             RetentionError::Message(message) => ExportFailure::Refused(CliError::refused("RETENTION_EXPORT_DENIED", message).hint("ask the human to set `query.allow_sensitive: true` in .canon/policy.yaml, or export without --include-sensitive")),
             other => ExportFailure::from(other),
         })?;
-        let (_, registry) = loaded_registry(repo, PurgeKind::Current(kind), true)?;
+        let (_, registry) = open_registry(repo, true)?;
         let mut query = TierQuery::kind(kind);
         if let Some(after) = after { query = query.since(after); }
         let rows = registry.query(&query)?.records;
@@ -700,10 +670,11 @@ pub fn run_export(args: crate::cli::top::ExportArgs) -> u8 {
         Err(ExportFailure::Refused(err)) => {
             err.emit("canon export", json_output)
         }
+        Err(ExportFailure::Retention(RetentionError::Open(open @ StoreCliError::Storage { .. }))) if storage_names_a_key(&open) => crate::read_cause::store_cli_error(&open).emit("canon export", json_output),
         Err(ExportFailure::Retention(err)) => {
             // The ledger is read and the destination is checked before anything is written (exit 2); once the manifest is being written the same errors are a failure during the work (exit 1).
-            let code = if writing { "RETENTION_EXPORT_FAILED" } else { tiers_code(&err) };
-            let hint = if writing { "check that the destination is writable and the ledger is readable, then run `canon export` again".to_string() } else { format!("{}, then run `canon export` again", tiers_hint(code)) };
+            let code = if writing { "RETENTION_EXPORT_FAILED" } else { store_code(&err) };
+            let hint = if writing { "check that the destination is writable and the ledger is readable, then run `canon export` again".to_string() } else { format!("{}, then run `canon export` again", store_hint(code)) };
             CliError::refused(code, err.to_string()).hint(hint).emit("canon export", json_output)
         }
     }
@@ -730,35 +701,35 @@ pub fn audit_query(repo: &Path, kind: RecordKind, since: Option<DateTime<Utc>>, 
     append_access_audit(repo, "query", Some(kind.as_str()), if since.is_some() { "since" } else { "all" }, sensitive, matched, 0)
 }
 
+/// Whether a storage refusal names a `canon.yaml` key (a removed placement key, a bad `storage:` value): those are `CONFIG_INVALID`/`STORAGE`. A file that
+/// does not parse names none and keeps the retention code of an unusable store.
+fn storage_names_a_key(error: &StoreCliError) -> bool {
+    matches!(error, StoreCliError::Storage { source, .. } if source.field().is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// atip.codestored.13: the code of a refusal to open the tiers is told by what is wrong, and only a backend that does not answer or an error a
-    /// repeat can pass is retryable (`UNAVAILABLE`).
+    /// atip.codestored.13: the code of a refusal to open or read the stores is told by what is wrong, and only a store that does not answer or an
+    /// error a repeat can pass is retryable (`UNAVAILABLE`).
     #[test]
-    fn atip_codestored_13_the_tiers_code_is_told_by_what_is_wrong() {
-        use canon_store::policy::{Backend, Rung};
+    fn atip_codestored_13_the_store_code_is_told_by_what_is_wrong() {
+        use canon_store::storage::Placement;
         use canon_store::tier::StoreError;
         let store = |error: StoreError| RetentionError::Store(error);
         for (error, code) in [
-            (store(StoreError::BackendUnattached { backend: Backend::Postgres, reason: "no live DSN".into() }), "RETENTION_TIERS_REQUIRED"),
-            (store(StoreError::tier_unavailable(Rung::Hot, Some(Backend::Postgres), "no live DSN")), "RETENTION_TIERS_REQUIRED"),
-            // atip.reasons.14: a DSN that is set and cannot be reached is a tier that is down, and an unset one is a tier that is not configured.
-            (store(StoreError::tier_unreachable(Rung::Hot, Some(Backend::Postgres), "error communicating with database")), "RETENTION_TIERS_UNAVAILABLE"),
-            (store(StoreError::tier_unavailable(Rung::Cold, None, "no tiers.cold entry")), "RETENTION_TIERS_REQUIRED"),
-            (store(StoreError::Parquet("Invalid Parquet file. Corrupt footer".into())), "RETENTION_TIERS_CORRUPT"),
-            (RetentionError::Learn(canon_learn::LearnError::Parquet("Invalid Parquet file. Corrupt footer".into())), "RETENTION_TIERS_CORRUPT"),
-            (store(StoreError::Sql("connection refused".into())), "RETENTION_TIERS_UNAVAILABLE"),
-            (store(StoreError::ObjectStore("timed out".into())), "RETENTION_TIERS_UNAVAILABLE"),
-            (RetentionError::Io(std::io::Error::from_raw_os_error(5)), "RETENTION_TIERS_UNAVAILABLE"),
-            (store(StoreError::Io(std::io::Error::from_raw_os_error(13))), "RETENTION_TIERS_DENIED"),
-            (RetentionError::Learn(canon_learn::LearnError::Io(std::io::Error::from_raw_os_error(13))), "RETENTION_TIERS_DENIED"),
-            (RetentionError::Io(std::io::Error::from_raw_os_error(2)), "RETENTION_TIERS_INVALID"),
-            (RetentionError::Io(std::io::Error::from_raw_os_error(21)), "RETENTION_TIERS_INVALID"),
-            (store(StoreError::Policy("bad tier".into())), "RETENTION_TIERS_INVALID"),
+            (store(StoreError::StoreUnavailable { store: Placement::Hot, reason: "file is not a database".into() }), "RETENTION_STORE_UNAVAILABLE"),
+            (RetentionError::Learn(canon_learn::LearnError::Parquet("Invalid Parquet file. Corrupt footer".into())), "RETENTION_STORE_CORRUPT"),
+            (store(StoreError::Sql("database is locked".into())), "RETENTION_STORE_UNAVAILABLE"),
+            (RetentionError::Io(std::io::Error::from_raw_os_error(5)), "RETENTION_STORE_UNAVAILABLE"),
+            (store(StoreError::Io(std::io::Error::from_raw_os_error(13))), "RETENTION_STORE_DENIED"),
+            (RetentionError::Learn(canon_learn::LearnError::Io(std::io::Error::from_raw_os_error(13))), "RETENTION_STORE_DENIED"),
+            (RetentionError::Io(std::io::Error::from_raw_os_error(2)), "RETENTION_STORE_INVALID"),
+            (RetentionError::Io(std::io::Error::from_raw_os_error(21)), "RETENTION_STORE_INVALID"),
+            (store(StoreError::Policy("bad path".into())), "RETENTION_STORE_INVALID"),
         ] {
-            assert_eq!(tiers_code(&error), code, "{error}");
+            assert_eq!(store_code(&error), code, "{error}");
             assert_eq!(crate::cli_error::code_info(code).map(|info| info.retryable), Some(code.ends_with("_UNAVAILABLE")), "{code}");
         }
     }
@@ -785,14 +756,7 @@ mod tests {
 
     #[test]
     fn trajectory_purge_manifest_reports_parquet_learn_store_counts() {
-        let outcome = PurgeOutcome {
-            kind: PurgeKind::Current(RecordKind::Trajectory),
-            before: Utc::now(),
-            dry_run: false,
-            rungs: vec![],
-            unavailable: vec![],
-            unreachable: false,
-        };
+        let outcome = PurgeOutcome { kind: PurgeKind::Current(RecordKind::Trajectory), before: Utc::now(), dry_run: false, stores: vec![] };
         let value = serde_json::to_value(purge_report(&outcome, Some((3, 2)), Plan::new("purge", Vec::new(), Reads::new()).unwrap().preview())).unwrap();
         assert_eq!(value["learnStore"]["backend"], "parquet");
         assert_eq!(value["learnStore"]["matched"], 3);

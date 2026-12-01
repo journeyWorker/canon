@@ -16,7 +16,10 @@
 
 use std::io::ErrorKind;
 
+use canon_store::storage::StorageError;
+
 use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::stores::StoreCliError;
 
 /// What the system said about a failed read or write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,25 +96,38 @@ pub(crate) fn config_error(message: impl Into<String>) -> CliError {
     }
 }
 
-/// What the text of a `canon_store::tier::StoreError` says when the fault is in the tiers canon.yaml declares, not in the repository on
-/// disk: a record kind with no `routing:` entry (`UnroutedKind`), a tier policy that does not hold (`Policy`), a rung with no `tiers.<rung>`
-/// entry (`TierUnavailable` with no backend). A user edits those sections, so the fault is the config's.
-const TIERS_FAULTS: [&str; 2] = ["no `TierPolicy.routing` entry (canon.yaml)", " tier is not configured ("];
-
 /// The repository state that cannot be read: `REPO_DENIED` when the system refused access, `REPO_UNAVAILABLE` when the system failed the
-/// read in a way a repeat can pass, `CONFIG_INVALID` (reason `TIERS`) when the fault is in the tiers canon.yaml declares
-/// ([`TIERS_FAULTS`]), `REPO_INVALID` for anything else (a path that is no repository, a tier canon.yaml names that cannot be attached).
+/// read in a way a repeat can pass, `REPO_INVALID` for anything else (a path that is no repository, a store that cannot be opened).
 pub(crate) fn repo_error(message: impl Into<String>) -> CliError {
     let message = message.into();
     match of_text(&message) {
-        Cause::Denied => return CliError::refused("REPO_DENIED", message).hint("make the repository readable by this user, or pass --repo <path> for another root"),
-        Cause::Unavailable => return CliError::refused("REPO_UNAVAILABLE", message).hint(REPO_UNAVAILABLE_HINT),
-        _ => {}
+        Cause::Denied => CliError::refused("REPO_DENIED", message).hint("make the repository readable by this user, or pass --repo <path> for another root"),
+        Cause::Unavailable => CliError::refused("REPO_UNAVAILABLE", message).hint(REPO_UNAVAILABLE_HINT),
+        _ => CliError::refused("REPO_INVALID", message).hint("check that --repo names a directory that holds canon.yaml and that `.canon/hot.db` is a file the user can open, then run the command again"),
     }
-    if message.starts_with("policy: ") || TIERS_FAULTS.iter().any(|fault| message.contains(fault)) {
-        return CliError::refused("CONFIG_INVALID", message).reason("TIERS").hint("fix the `tiers:`, `routing:` and `aging:` sections of canon.yaml (every record kind needs a `routing:` entry; `canon init --check` names the problem), then run the command again");
+}
+
+/// A `canon.yaml` whose `storage:` setting cannot be used, or that still holds a key of the removed placement settings: `CONFIG_INVALID` with
+/// the reason `STORAGE` and the key as `field` (the message is one line and names `canon migrate`); a file that does not parse is
+/// [`config_error`]'s `CANON_YAML`. Nothing is written.
+pub(crate) fn storage_error(error: &StorageError, message: impl Into<String>) -> CliError {
+    let message = message.into();
+    let Some(field) = error.field() else { return config_error(message) };
+    let hint = match error {
+        StorageError::OldKey { .. } => "run `canon migrate` to preview the rewrite, then `canon migrate --commit --plan-digest <digest>`".to_string(),
+        _ => format!("fix `{field}` in canon.yaml (`storage: {{ mode: local, attachments: git }}`; `attachments` is `git` or `lfs`), then run the command again"),
+    };
+    CliError::refused("CONFIG_INVALID", message).reason("STORAGE").field(field).hint(hint)
+}
+
+/// The refusal for a failure of [`crate::stores`]: the `storage:` setting ([`storage_error`]), a canon.yaml the system could not read
+/// ([`config_error`]), or a store that cannot be opened ([`repo_error`]).
+pub(crate) fn store_cli_error(error: &StoreCliError) -> CliError {
+    match error {
+        StoreCliError::Storage { source, .. } => storage_error(source, error.to_string()),
+        StoreCliError::ReadCanonYaml { .. } => config_error(error.to_string()),
+        StoreCliError::Store(_) => repo_error(error.to_string()),
     }
-    CliError::refused("REPO_INVALID", message).hint("check that --repo names a directory that holds canon.yaml and that its tiers can be attached, then run the command again")
 }
 
 /// The next step of a repository read the system failed in a way a repeat can pass.
@@ -129,18 +145,12 @@ pub(crate) fn repo_io_error(message: impl Into<String>) -> CliError {
     }
 }
 
-/// Whether the text of an error says a tier whose settings are all there did not answer (`canon_store`'s `TierUnavailable` with `configured`): a
-/// backend that is down, which a repeat can pass.
-pub(crate) fn tier_did_not_answer(text: &str) -> bool {
-    text.contains(") did not answer (")
-}
-
 /// A read that failed before any work was done: the repository's retryable `REPO_UNAVAILABLE` when the system failed it in a way a repeat can
 /// pass, and `None` for any other failure, which the caller answers with its own `_FAILED` or `_INCOMPLETE` code. A command that failed
 /// before it began changes nothing, so it is a refusal (exit 2, retryable) and not a failure (spec 8.3); only a failure after work started is
 /// the command's `_FAILED` or `_INCOMPLETE`.
 pub(crate) fn unavailable_before_work(message: &str) -> Option<CliError> {
-    (of_text(message) == Cause::Unavailable || tier_did_not_answer(message)).then(|| CliError::refused("REPO_UNAVAILABLE", message).hint(REPO_UNAVAILABLE_HINT))
+    (of_text(message) == Cause::Unavailable).then(|| CliError::refused("REPO_UNAVAILABLE", message).hint(REPO_UNAVAILABLE_HINT))
 }
 
 /// The codes a subject has for a file it cannot read: the one for each cause of [`Cause`] it tells apart.
@@ -323,13 +333,8 @@ mod tests {
         assert_eq!(config_error("not valid YAML").code, "CONFIG_INVALID");
         assert_eq!(repo_error(denied).code, "REPO_DENIED");
         assert_eq!(repo_error(format!("cannot read: {}", std::io::Error::from_raw_os_error(20))).code, "REPO_INVALID");
-        // The tiers canon.yaml declares are the config's, whatever the repository on disk looks like.
-        let unrouted = "Change: no `TierPolicy.routing` entry (canon.yaml) — every write/read must resolve through the declarative policy, never a hardcoded default";
-        let unrouted = repo_error(unrouted);
-        assert_eq!((unrouted.code, unrouted.reason_name()), ("CONFIG_INVALID", Some("TIERS")));
-        assert_eq!(repo_error("policy: tiers.hot is missing").code, "CONFIG_INVALID");
-        assert_eq!(repo_error("local tier (postgres) is not attached (`CANON_PG_DSN` is unset)").code, "REPO_INVALID");
         assert_eq!(repo_error("json: expected value at line 1 column 1").code, "REPO_INVALID");
+        assert_eq!(repo_error("the hot store cannot be opened (unable to open database file)").code, "REPO_INVALID");
         assert_eq!(brief_code(&io(ErrorKind::PermissionDenied)), "BRIEF_DENIED");
         assert_eq!(brief_code(&io(ErrorKind::NotFound)), "BRIEF_NOT_FOUND");
         assert_eq!(brief_code(&io(ErrorKind::IsADirectory)), "BRIEF_INVALID");

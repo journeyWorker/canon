@@ -81,6 +81,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use canon_model::{CiReport, EvidenceAttachment, EvidenceVerdict, ReportFormat, ReportOutcome};
+use canon_store::storage::Attachments;
 use quick_xml::events::{BytesStart, Event};
 use sha2::{Digest, Sha256};
 
@@ -381,53 +382,39 @@ fn hash_artifact(repo: &Path, path: &Path, max_bytes: u64) -> Result<(String, Bo
 /// was hashed is refused rather than stored under a digest its bytes no
 /// longer have, and then nothing is published. The error names that
 /// file.
-pub fn store_files<'f>(repo: &Path, files: &'f [BoundFile]) -> Result<usize, (&'f BoundFile, canon_gate::artifact_store::ArtifactStoreError)> {
-    store_files_held(repo, files).map(|held| held.stored())
+///
+/// With `attachments: lfs` nothing is written until git-lfs is known to be
+/// there ([`canon_gate::artifact_store::require_lfs`]), and the filter file
+/// is in place before the first blob ([`canon_gate::artifact_store::ensure_lfs_attributes`]).
+pub fn store_files<'f>(repo: &Path, attached: Attached<'f>) -> Result<usize, (&'f BoundFile, canon_gate::artifact_store::ArtifactStoreError)> {
+    store_files_held(repo, attached).map(|held| held.stored())
+}
+
+/// The bound files a write stores, and how `storage.attachments` sends them into git.
+#[derive(Debug, Clone, Copy)]
+pub struct Attached<'f> {
+    pub files: &'f [BoundFile],
+    pub attachments: Attachments,
 }
 
 /// [`store_files`], keeping the store lock for a caller that writes
 /// several records naming these blobs (0.18): if one of those writes
 /// fails, [`HeldStore::rollback`] removes exactly the blobs this call
 /// published, while no other writer could have published them meanwhile.
-pub fn store_files_held<'f>(repo: &Path, files: &'f [BoundFile]) -> Result<HeldStore, (&'f BoundFile, canon_gate::artifact_store::ArtifactStoreError)> {
-    use canon_gate::artifact_store::{ArtifactStore, ArtifactStoreError, StoreLock};
+pub fn store_files_held<'f>(repo: &Path, attached: Attached<'f>) -> Result<HeldStore, (&'f BoundFile, canon_gate::artifact_store::ArtifactStoreError)> {
+    use canon_gate::artifact_store::{ensure_lfs_attributes, require_lfs, ArtifactStoreError, StoreLock};
 
+    let Attached { files, attachments } = attached;
     let Some(first) = files.first() else {
-        return Ok(HeldStore { lock: None, published: Vec::new(), uploaded: 0 });
+        return Ok(HeldStore { lock: None, published: Vec::new() });
     };
+    // Before the lock file, a blob or the filter file: git-lfs missing refuses a write that would put plain bytes into git.
+    if attachments == Attachments::Lfs {
+        require_lfs(repo).map_err(|e| (first, e))?;
+    }
     let lock = StoreLock::acquire(repo).map_err(|e| (first, e))?;
-    // The backend is read UNDER the lock, so a `canon artifacts move`
-    // that finished while this call waited is seen, and no blob is
-    // written to a local store the repo no longer uses.
-    let store = ArtifactStore::open(repo).map_err(|e| (first, e))?;
-    let object = match store {
-        ArtifactStore::Local => None,
-        ArtifactStore::Object(object) => Some(object),
-    };
-    if let Some(object) = object {
-        // Every file is re-read and re-hashed before anything is
-        // uploaded: one that changed since it was bound refuses the whole
-        // call, so a record never names bytes the store lacks. The local
-        // lock is released first; the lock only guards the local store,
-        // and an upload must not hold other writers off for its duration.
-        drop(lock);
-        for file in files {
-            let actual = file
-                .reader()
-                .and_then(canon_gate::artifact_store::sha256_reader)
-                .map_err(|e| (file, ArtifactStoreError::from(e)))?;
-            if actual != file.sha256 {
-                return Err((file, ArtifactStoreError::Changed { expected: file.sha256.clone(), actual }));
-            }
-        }
-        let mut uploaded = 0;
-        for file in files {
-            let stored = file.reader().map_err(ArtifactStoreError::from).and_then(|reader| object.upload(&file.sha256, reader)).map_err(|e| (file, e))?;
-            if stored == canon_gate::artifact_store::StoreOutcome::Stored {
-                uploaded += 1;
-            }
-        }
-        return Ok(HeldStore { lock: None, published: Vec::new(), uploaded });
+    if attachments == Attachments::Lfs {
+        ensure_lfs_attributes(repo).map_err(|e| (first, e))?;
     }
     let mut staged = Vec::new();
     let mut sources = Vec::new();
@@ -443,29 +430,25 @@ pub fn store_files_held<'f>(repo: &Path, files: &'f [BoundFile]) -> Result<HeldS
         }
     }
     let published = lock.publish_paths(staged).map_err(|(index, e)| (sources[index], e))?;
-    Ok(HeldStore { lock: Some(lock), published, uploaded: 0 })
+    Ok(HeldStore { lock: Some(lock), published })
 }
 
-/// The blobs one [`store_files_held`] call stored, with the local store
-/// lock still held (none for an object store). Dropping it keeps them
-/// and releases the lock.
+/// The blobs one [`store_files_held`] call stored, with the store
+/// lock still held (none when there was nothing to store). Dropping it
+/// keeps them and releases the lock.
 #[derive(Debug)]
 pub struct HeldStore {
     lock: Option<canon_gate::artifact_store::StoreLock>,
     published: Vec<PathBuf>,
-    uploaded: usize,
 }
 
 impl HeldStore {
     /// How many blobs this call newly stored.
     pub fn stored(&self) -> usize {
-        self.published.len() + self.uploaded
+        self.published.len()
     }
 
-    /// Remove the local blobs this call published, then release the lock.
-    /// Uploaded objects stay: a content-addressed object another writer
-    /// may already count as stored is never deleted, and an orphan costs
-    /// only its bytes.
+    /// Remove the blobs this call published, then release the lock.
     pub fn rollback(self) {
         if let Some(lock) = &self.lock {
             lock.unpublish(&self.published);
@@ -474,14 +457,11 @@ impl HeldStore {
 }
 
 /// The line a write command prints after [`store_files`].
-pub fn stored_line(repo: &Path, command: &str, bound: usize, stored: usize) -> String {
-    match canon_gate::artifact_store::ArtifactStore::open(repo) {
-        Ok(store @ canon_gate::artifact_store::ArtifactStore::Object(_)) => format!("{command}: artifact store holds {bound} bound file(s) in {} ({stored} newly uploaded) — nothing to commit", store.location()),
-        _ => format!(
-            "{command}: artifact store holds {bound} bound file(s) under {}/ ({stored} newly stored) — commit them with the ledger",
-            canon_model::paths::ARTIFACTS_SHA256_DIR
-        ),
-    }
+pub fn stored_line(command: &str, bound: usize, stored: usize) -> String {
+    format!(
+        "{command}: artifact store holds {bound} bound file(s) under {}/ ({stored} newly stored) — commit them with the ledger",
+        canon_model::paths::ARTIFACTS_SHA256_DIR
+    )
 }
 
 /// One `--report` read and parsed: where it lives, its digest, and its
@@ -1733,15 +1713,15 @@ mod tests {
         let files: Vec<BoundFile> = bind_artifacts(repo.path(), &paths, 1024).unwrap().into_iter().map(|(_, f)| f).collect();
         std::fs::write(repo.path().join("b.png"), b"rewritten").unwrap();
 
-        let (failed, error) = store_files(repo.path(), &files).unwrap_err();
+        let (failed, error) = store_files(repo.path(), Attached { files: &files, attachments: Attachments::Git }).unwrap_err();
         assert_eq!(failed.sha256, files[1].sha256, "the error names the file that changed");
         assert!(matches!(error, canon_gate::artifact_store::ArtifactStoreError::Changed { .. }), "{error}");
         let store = canon_gate::artifact_store::store_dir(repo.path());
         assert_eq!(std::fs::read_dir(&store).unwrap().count(), 0, "nothing published and no temp file left");
 
         std::fs::write(repo.path().join("b.png"), b"second").unwrap();
-        assert_eq!(store_files(repo.path(), &files).unwrap(), 2);
-        assert_eq!(store_files(repo.path(), &files).unwrap(), 0, "already stored intact");
+        assert_eq!(store_files(repo.path(), Attached { files: &files, attachments: Attachments::Git }).unwrap(), 2);
+        assert_eq!(store_files(repo.path(), Attached { files: &files, attachments: Attachments::Git }).unwrap(), 0, "already stored intact");
         assert_eq!(std::fs::read_dir(&store).unwrap().count(), 2);
     }
 

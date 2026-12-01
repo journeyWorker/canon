@@ -457,6 +457,12 @@ pub fn run(repo: &Path, json: bool, fields: Option<&str>) -> u8 {
     }
     let repo = resolve_repo_root(repo);
     crate::legacy::announce(&repo);
+    // Only a `canon.yaml` key the store refuses stops the report; a file that does not parse is reported as unverifiable below.
+    if let Err(error @ crate::stores::StoreCliError::Storage { .. }) = crate::stores::read_storage(&repo.join("canon.yaml")) {
+        if matches!(&error, crate::stores::StoreCliError::Storage { source, .. } if source.field().is_some()) {
+            return crate::read_cause::store_cli_error(&error).emit("canon status", json);
+        }
+    }
     let mut report = resolve_for_status(&repo);
     report.apply_role(Role::current(None));
     // A ledger that could not be read gave the report nothing to count (D3): `unverifiable`, never a silent pass.
@@ -490,6 +496,7 @@ pub fn run(repo: &Path, json: bool, fields: Option<&str>) -> u8 {
 /// spec roots `canon.yaml` configures.
 pub fn status_coverage(repo: &Path, report: &StatusReport) -> crate::coverage::Coverage {
     let mut coverage = crate::coverage::Coverage::new();
+    let mut readable = true;
     match crate::inventory::load_spec_roots(&repo.join("canon.yaml")) {
         Ok(roots) => {
             for root in roots {
@@ -497,12 +504,14 @@ pub fn status_coverage(repo: &Path, report: &StatusReport) -> crate::coverage::C
             }
         }
         Err(err) => {
+            readable = false;
             coverage.skip("specs.roots", err.to_string());
         }
     }
     coverage.count("subjects", report.subjects.len()).count("scenarios", report.scenario_owner.len() + report.unowned.len());
-    coverage.count("ledgers", usize::from(report.examined));
-    if !report.examined {
+    // A canon.yaml that does not parse leaves nothing the report can call examined: unverifiable, never a silent pass.
+    coverage.count("ledgers", usize::from(report.examined && readable));
+    if !report.examined || !readable {
         coverage.skip("ledger", "canon.yaml or the ledger could not be read");
     }
     coverage
@@ -574,7 +583,7 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
         next.push(NextStep { command: "canon init".into(), why: "set canon up here".into(), actor: StepActor::Agent, role: Some(Role::Orchestrator) });
     }
 
-    let loaded = GateCtx::from_repo(repo).map_err(|e| e.to_string()).and_then(|ctx| GateContext::load(ctx, &registry, Utc::now()).map_err(|e| e.to_string()));
+    let loaded = GateContext::load(GateCtx::from_repo(repo), &registry, Utc::now()).map_err(|e| e.to_string());
     let mut ctx = match loaded {
         Ok(ctx) => ctx,
         Err(e) => {
@@ -603,15 +612,6 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
     }
     warnings.extend(policy_diagnosis(&ctx.policy));
     warnings.extend(crate::policy_approval::advisory(repo));
-    let routed_away: Vec<&str> = ctx
-        .unreadable_kinds
-        .iter()
-        .filter(|kind| matches!(kind, RecordKind::Scenario | RecordKind::Subject | RecordKind::Review | RecordKind::Finding | RecordKind::ChangeState))
-        .map(|kind| kind.as_str())
-        .collect();
-    for kind in &routed_away {
-        warnings.push(Warning::new("LEDGER_KIND_ROUTED_AWAY", format!("`{kind}` routes away from the `local` rung status reads, so its records are not counted")));
-    }
     let old_layout = ctx.violations.iter().chain(ctx.corpus_violations.iter().map(|(_, v)| v)).filter(|v| v.class == canon_model::FailureClass::OldLayout).count();
     if old_layout > 0 {
         warnings.push(Warning::new("OLD_LAYOUT_FOUND", format!("{old_layout} ledger record file(s) are named by the 0.29 rule and are not counted; run `canon migrate --json` to preview the rename, then `canon migrate --commit --plan-digest <digest>`")));
@@ -673,22 +673,6 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
         }
     }
     let audits = audit_summary(&ctx);
-
-    // ── fail closed: a corpus read as empty for a routing reason ──
-    if !routed_away.is_empty() {
-        let settings = routed_away.iter().map(|kind| format!("routing.{kind}: local")).collect::<Vec<_>>().join(", ");
-        next.push(NextStep {
-            actor: StepActor::Agent,
-            role: Some(Role::Orchestrator),
-            command: "canon init --check".into(),
-            why: format!(
-                "set `{settings}` in canon.yaml, then check it: status and the gate read only the local rung, so every count and step would rest on an empty corpus"
-            ),
-        });
-        let summaries = summaries.into_iter().map(|(_, summary)| summary).collect();
-        let unowned = unowned.iter().map(|s| s.scenario_id.as_str().to_string()).collect();
-        return finish(repo, &ctx.policy, warnings, summaries, unowned, audits, next);
-    }
 
     // ── fail closed: .feature edits the index refresh could not take ──
     // The same decision `canon gate check` and the ship guard fail on:

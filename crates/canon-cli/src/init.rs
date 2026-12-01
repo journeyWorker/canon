@@ -12,15 +12,14 @@
 //! It never overwrites an existing `canon.yaml` or `policy.yaml`; a
 //! second `init` on a repo that already has `canon.yaml` only refreshes
 //! the `AGENTS.md` block. With `--check` it READ-ONLY validates an
-//! EXISTING `canon.yaml` by chaining the SAME three independently
-//! strict loaders `canon inventory sync`/`canon ingest plans`/`canon
-//! tier age` already use: [`TierPolicy::from_yaml`],
-//! [`crate::inventory::load_spec_roots`],
+//! EXISTING `canon.yaml` by chaining the loaders the other commands
+//! use: [`StorageConfig::from_yaml`] (the one a command that opens a
+//! record store reads `storage:` with), [`crate::inventory::load_spec_roots`] and
 //! [`crate::plans::load_plan_sources_from_config`] (design D7). This
 //! module reimplements NONE of their validation logic -- it only
 //! chains them and formats one PASS/FAIL/"not configured" line per
-//! section, never stopping at the first failure (mirroring `canon fmt
-//! --check`'s own "report everything" convention).
+//! section, never stopping at the first failure (mirroring `canon
+//! fmt --check`'s own "report everything" convention).
 //!
 //! # Harness choice (0.17 D5)
 //! A fresh `init` also picks the harnesses the canon skill is installed
@@ -52,25 +51,17 @@ use std::path::Path;
 
 use canon_model::envelope::RecordKind;
 use canon_model::paths;
-use canon_store::policy::{BackendConfig, TierPolicy};
+use canon_store::sqlite_tier::SqliteTier;
+use canon_store::storage::{Attachments, StorageConfig, StorageError, HOT_DB};
+use canon_store::tier::{Tier, TierQuery};
 
 use crate::cli_error::{CliError, CliErrorExt as _};
 use crate::policy_level::{starter_policy, PolicyLevel};
 use crate::skills::{self, Provider};
 
-/// Kinds routed to `hot` by [`skeleton_yaml`] (s32 `sqlite-hot-backend`):
-/// the same hot-class set the tiered-storage docs/this repo's own
-/// `canon.yaml` already use (task/handoff/run) --
-/// `canon init` can now afford to route them there by default because
-/// `hot`'s sqlite backend needs no operator-supplied credential
-/// (unlike postgres's `dsn_env` or s3's `bucket_env`, which `init`
-/// still can't guess -- `cold`-class kinds stay on `local`). Every
-/// OTHER kind (`RecordKind::ALL` minus this set) routes to `local`.
-const HOT_KINDS: [RecordKind; 3] = [RecordKind::Task, RecordKind::Handoff, RecordKind::Run];
-
 /// The lines [`scaffold_gitignore`] ensures are present in
 /// `<repo>/.gitignore`, each under its own comment: one glob covering
-/// the sqlite hot tier's db file AND its WAL/SHM sidecars
+/// the work tree's sqlite file AND its WAL/SHM sidecars
 /// (`.canon/hot.db-wal`/`.canon/hot.db-shm` -- sqlite's own
 /// WAL-journal-mode naming convention), since all three share the
 /// `.canon/hot.db` prefix; the read-access audit directory `canon
@@ -80,13 +71,13 @@ const HOT_KINDS: [RecordKind; 3] = [RecordKind::Task, RecordKind::Handoff, Recor
 /// from the `.feature` files when stale (0.16 D2), so committing it
 /// would only commit churn; and the lock files that serialize those
 /// rebuilds and artifact-store writes, which are local process state;
-/// and the three derived directories `canon dashboard`/`canon report`
-/// write (the regenerated snapshot, the learn scratch area, the local
-/// object-store stand-in), which would otherwise be untracked after the
+/// and the derived directories `canon dashboard`/`canon report`
+/// write (the regenerated snapshot, the learn scratch area), which
+/// would otherwise be untracked after the
 /// first run (#105, #107); and the archive of superseded scenario index
 /// versions, which every rewrite of the derived index fills.
-const GITIGNORE_LINES: [(&str, &str); 12] = [
-    ("# canon's sqlite hot tier (s32 sqlite-hot-backend) -- db file + WAL/SHM sidecars.", paths::HOT_DB_GITIGNORE),
+const GITIGNORE_LINES: [(&str, &str); 11] = [
+    ("# canon's sqlite file for task/handoff/run -- db file + WAL/SHM sidecars.", paths::HOT_DB_GITIGNORE),
     ("# canon's read-access audit log (canon query/export/purge) -- local, never committed.", paths::AUDIT_GITIGNORE),
     ("# canon's scenario index -- derived from the .feature files, rebuilt by every reader.", paths::SCENARIO_INDEX_GITIGNORE),
     ("# the archive of superseded scenario index versions -- derived like the index, never committed.", paths::SCENARIO_ARCHIVE_GITIGNORE),
@@ -95,18 +86,15 @@ const GITIGNORE_LINES: [(&str, &str); 12] = [
     ("# the lock a committed destructive command and every writer of what its plan reads hold -- local process state.", paths::REPO_WRITE_LOCK_FILE),
     ("# the snapshot `canon dashboard` and `canon report snapshot` regenerate -- derived, never committed.", paths::DASHBOARD_SNAPSHOT_GITIGNORE),
     ("# canon's learn scratch area -- rebuildable, never committed.", paths::LEARN_GITIGNORE),
-    ("# canon's local object-store stand-in -- local state, never committed.", paths::R2_LOCAL_GITIGNORE),
     ("# the copies `canon migrate` keeps so `--revert` can restore them -- local, never committed.", paths::MIGRATE_BACKUP_GITIGNORE),
     ("# the index `canon search` and `canon trace` build from the records -- derived, rebuilt when stale, never committed.", paths::INDEX_GITIGNORE),
 ];
 
-/// D8/D9's skeleton `canon.yaml` body: every one of `RecordKind::ALL`'s
-/// thirteen wire strings
-/// routed to either `local` (git-backed) or `hot`
-/// (sqlite-backed, [`HOT_KINDS`]) -- the two zero-env-var rungs (s32
-/// `sqlite-hot-backend`: sqlite needs no operator-supplied credential,
-/// unlike postgres/s3) -- commented `tiers.hot` (postgres swap) /
-/// `tiers.cold` stanzas documenting the scale-up path, one working
+/// The `storage:` block `canon init` writes and `canon migrate` writes where the removed placement keys were: the one setting of where
+/// records live (their places are fixed), at its defaults.
+pub(crate) const STORAGE_BLOCK: &str = "storage:\n  mode: local\n  attachments: git\n";
+
+/// D8/D9's skeleton `canon.yaml` body: the [`STORAGE_BLOCK`], one working
 /// `specs.roots[]` entry at [`paths::SPECS_DIR`] (D9: a present `specs:` section
 /// requires at least one root, so this ships real rather than empty;
 /// 0.17 D1 keeps it inside `.canon/`), and one
@@ -116,43 +104,13 @@ const GITIGNORE_LINES: [(&str, &str); 12] = [
 /// with no entry, so `plans.sources` lists only external plans canon
 /// reads, shown as commented openspec and superpowers examples.
 fn skeleton_yaml() -> String {
-    let mut routing = String::new();
-    for kind in RecordKind::ALL {
-        let rung = if HOT_KINDS.contains(&kind) { "hot" } else { "local" };
-        routing.push_str(&format!("  {}: {rung}\n", kind.as_str()));
-    }
-
     let mut out = String::new();
     out.push_str("# canon.yaml -- scaffolded by `canon init` (s19 canon-init-scaffold).\n");
-    out.push_str("# `local` (git-backed) and `hot` (sqlite-backed, s32 sqlite-hot-\n");
-    out.push_str("# backend) both need zero operator-supplied credentials, so every\n");
-    out.push_str("# kind below is already routed -- task/handoff/run to\n");
-    out.push_str("# `hot`, everything else to `local`. Flip a `routing:` line to `cold`\n");
-    out.push_str("# once you have a real `bucket_env` credential `init` cannot guess\n");
-    out.push_str("# (see the commented `tiers.cold` stanza below; s27\n");
-    out.push_str("# tier-role-backend-split: routing/aging name a capability RUNG, the\n");
-    out.push_str("# backend is tagged separately via `tiers.<rung>.backend`).\n");
-    out.push_str("tiers:\n");
-    out.push_str("  local:\n");
-    out.push_str("    backend: git\n");
-    out.push_str(&format!("    root: {}\n", paths::LEDGER_DIR));
-    out.push_str("  hot:\n");
-    out.push_str("    backend: sqlite\n");
-    out.push_str(&format!("    path: {}\n", paths::HOT_DB_FILE));
-    out.push_str("  # hot (same-class swap for team-scale multi-agent concurrency --\n");
-    out.push_str("  # sqlite's WAL journal mode already covers concurrent batch\n");
-    out.push_str("  # ingest from a single operator; swap to postgres once you need a\n");
-    out.push_str("  # real server -- comment out the live `hot:` block above and\n");
-    out.push_str("  # uncomment this one):\n");
-    out.push_str("  #   backend: postgres\n");
-    out.push_str("  #   dsn_env: CANON_PG_DSN\n");
-    out.push_str("  #   schema: canon_v1\n");
-    out.push_str("  # cold:\n");
-    out.push_str("  #   backend: s3\n");
-    out.push_str("  #   bucket_env: CANON_R2_BUCKET\n");
-    out.push_str("  #   prefix: \"canon/\"\n");
-    out.push_str("routing:\n");
-    out.push_str(&routing);
+    out.push_str("# Where records live is fixed: task, handoff and run in this work tree's\n");
+    out.push_str(&format!("# `{}` (never committed), every other kind in `{}/`.\n", paths::HOT_DB_FILE, paths::LEDGER_DIR));
+    out.push_str("# `attachments` is how the evidence bytes under `.canon/artifacts` go\n");
+    out.push_str("# into git: `git` (plain files) or `lfs` (git's LFS filter).\n");
+    out.push_str(STORAGE_BLOCK);
     out.push_str("specs:\n");
     out.push_str("  # The .feature corpus: <root>/kind=feature/area=<area>/<surface>.feature.\n");
     out.push_str("  roots:\n");
@@ -840,9 +798,19 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
     log.finish(repo)
 }
 
+/// Opens `.canon/hot.db` the way a reader does, without creating it: an absent file reads as empty, a file or directory that does not
+/// open as a database is `Err` naming the file and why.
+fn check_hot_db(repo: &Path) -> Result<(), String> {
+    let tier = SqliteTier::connect_read_only(&repo.join(HOT_DB)).map_err(|e| format!("cannot open {HOT_DB}: {e}"))?;
+    // The open alone does not read the file: a query that matches nothing (`since` in the future) does.
+    let query = TierQuery::kind(RecordKind::Task).since(chrono::Utc::now() + chrono::Duration::days(1));
+    tier.read(&query).map(drop).map_err(|e| format!("cannot open {HOT_DB}: {e}"))
+}
+
 /// `canon init --check [--repo <dir>]` (task 4.2). Returns the
 /// process exit code: `2` when `<repo>/canon.yaml` is missing (fails
-/// loud, distinct from any content report), `0` when every PRESENT
+/// loud, distinct from any content report) or holds a removed placement key or an
+/// unusable `storage:` value, `0` when every PRESENT
 /// section parses clean under its own existing loader, `1` when at
 /// least one present section fails -- printing one PASS/FAIL/"not
 /// configured" line per section regardless (never stopping at the
@@ -856,42 +824,29 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
     let mut all_ok = true;
     let mut report = String::new();
 
-    // 0.39: keys for the retired `session`/`event` kinds load and route nothing; `canon migrate` deletes them.
-    crate::retired_kind_keys::announce(repo, true);
-
-    // s29 design D9: `TierPolicy::from_yaml_at` has no `canon-store`
-    // dependency to call `validate_schema_ident` itself, so a
-    // `tiers.<rung>.schema` `PgTier::connect` would reject at attach
-    // time could otherwise parse clean here -- checked explicitly, so
-    // `[PASS] tiers/routing/aging` can never be printed over a
-    // malformed schema.
-    match TierPolicy::from_yaml_at(&text, repo) {
-        Ok(policy) => {
-            let bad_schema = policy.tiers.values().find_map(|cfg| match cfg {
-                BackendConfig::Postgres(pg) => canon_store::pg_tier::validate_schema_ident(&pg.schema).err(),
-                _ => None,
-            });
-            match bad_schema {
-                None => report.push_str("[PASS] tiers/routing/aging\n"),
-                Some(e) => {
-                    all_ok = false;
-                    report.push_str(&format!("[FAIL] tiers/routing/aging: {e}\n"));
-                }
+    // `storage:` and the store it names. A removed placement key or a value outside the closed set is the refusal every command that
+    // opens a record store gives (exit 2, nothing written); a file that does not parse is a failed section.
+    match StorageConfig::from_yaml(&text) {
+        Ok(config) => match config.attachments {
+            Attachments::Lfs if !canon_gate::artifact_store::has_lfs_attributes(repo).unwrap_or(false) => {
+                all_ok = false;
+                report.push_str("[FAIL] storage: attachments is lfs but .canon/artifacts/.gitattributes lacks the filter line; fix: `canon migrate`\n");
             }
-            match crate::hot_store::HotStore::from_policy(&policy, repo) {
-                Some(hot) => match hot.check(repo) {
-                    Ok(()) => report.push_str(&format!("[PASS] hot-store: {} ({})\n", hot.location(), hot.note())),
-                    Err(e) => {
-                        all_ok = false;
-                        report.push_str(&format!("[FAIL] hot-store: {e}\n"));
-                    }
-                },
-                None => report.push_str("[not configured] hot-store\n"),
-            }
+            attachments => report.push_str(&format!("[PASS] storage (mode: local, attachments: {})\n", attachments.as_str())),
+        },
+        Err(error @ (StorageError::OldKey { .. } | StorageError::Invalid { .. })) => {
+            return crate::read_cause::storage_error(&error, format!("`{}`: {error}", canon_yaml_path.display())).emit("canon init --check", json);
         }
+        Err(error) => {
+            all_ok = false;
+            report.push_str(&format!("[FAIL] storage: {error}\n"));
+        }
+    }
+    match check_hot_db(repo) {
+        Ok(()) => report.push_str(&format!("[PASS] hot-store: {HOT_DB} (sqlite file of this worktree; another worktree of the repository has its own)\n")),
         Err(e) => {
             all_ok = false;
-            report.push_str(&format!("[FAIL] tiers/routing/aging: {e}\n"));
+            report.push_str(&format!("[FAIL] hot-store: {e}\n"));
         }
     }
 
@@ -972,22 +927,6 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
         }
     }
 
-    // `artifact_store:` (0.23 D3): absent is the local default and prints
-    // nothing, like `language:`. A backend that names no s3 tier fails
-    // here, not at the first evidence write.
-    let artifacts_present = serde_yaml::from_str::<serde_yaml::Value>(&text).ok().and_then(|doc| doc.get("artifact_store").cloned()).is_some();
-    match canon_store::artifact_blobs::ArtifactsConfig::from_yaml_at(&text, repo) {
-        Ok(config) if artifacts_present => match config.backend {
-            canon_store::artifact_blobs::ArtifactsBackend::Local => report.push_str("[PASS] artifact_store (backend: local)\n"),
-            canon_store::artifact_blobs::ArtifactsBackend::Tier { name, .. } => report.push_str(&format!("[PASS] artifact_store (backend: {name}, prefix: {})\n", config.prefix)),
-        },
-        Ok(_) => {}
-        Err(e) => {
-            all_ok = false;
-            report.push_str(&format!("[FAIL] artifact_store: {e}\n"));
-        }
-    }
-
     crate::say_raw!(json, "{report}");
     let sections: Vec<InitCheckSection> = report
         .lines()
@@ -1022,37 +961,9 @@ mod tests {
         let chosen = InitSkills { providers: vec![Provider::Codex, Provider::Pi], recorded: true };
         std::fs::write(&canon_yaml, skeleton_yaml() + &skills_section(Some(&chosen))).unwrap();
         assert_eq!(skills::configured_providers(&canon_yaml).unwrap(), Some(vec![Provider::Codex, Provider::Pi]));
-        TierPolicy::from_yaml_at(&std::fs::read_to_string(&canon_yaml).unwrap(), dir.path()).unwrap();
+        StorageConfig::from_yaml(&std::fs::read_to_string(&canon_yaml).unwrap()).unwrap();
         std::fs::write(&canon_yaml, skeleton_yaml() + &skills_section(None)).unwrap();
         assert_eq!(skills::configured_providers(&canon_yaml).unwrap(), None);
-    }
-
-    #[test]
-    fn skeleton_yaml_routes_hot_class_kinds_to_hot_and_the_rest_to_local() {
-        let yaml = skeleton_yaml();
-        for kind in RecordKind::ALL {
-            let expected = if HOT_KINDS.contains(&kind) { "hot" } else { "local" };
-            assert!(
-                yaml.contains(&format!("{}: {expected}", kind.as_str())),
-                "missing `{expected}`-routing line for `{}`: {yaml}",
-                kind.as_str()
-            );
-        }
-    }
-
-    #[test]
-    fn skeleton_yaml_configures_hot_as_sqlite_with_a_resolved_path() {
-        let dir = tempfile::tempdir().unwrap();
-        let canon_yaml_path = dir.path().join("canon.yaml");
-        std::fs::write(&canon_yaml_path, skeleton_yaml()).unwrap();
-        let text = std::fs::read_to_string(&canon_yaml_path).unwrap();
-
-        let policy = TierPolicy::from_yaml_at(&text, dir.path()).unwrap();
-        let hot = policy.tiers.get(&canon_store::policy::Rung::Hot).expect("scaffolded config must configure a `hot` rung");
-        match hot {
-            BackendConfig::Sqlite(cfg) => assert_eq!(cfg.path, dir.path().join(".canon/hot.db")),
-            other => panic!("expected the scaffolded `hot` rung to be sqlite-backed, got {other:?}"),
-        }
     }
 
     #[test]
@@ -1062,7 +973,7 @@ mod tests {
         std::fs::write(&canon_yaml_path, skeleton_yaml()).unwrap();
         let text = std::fs::read_to_string(&canon_yaml_path).unwrap();
 
-        TierPolicy::from_yaml_at(&text, dir.path()).unwrap();
+        assert_eq!(StorageConfig::from_yaml(&text).unwrap().attachments, Attachments::Git, "a new repo is in local mode with git attachments, and carries none of the removed placement keys");
         crate::inventory::load_spec_roots(&canon_yaml_path).unwrap();
         crate::plans::load_plan_sources_from_config(&canon_yaml_path, dir.path()).unwrap();
         assert_eq!(crate::write_mode::configured_promote_mode(&canon_yaml_path).unwrap(), crate::write_mode::PromoteMode::Auto, "a new repo promotes on write");
