@@ -244,3 +244,5 @@ canon은 LFS 프로토콜을 쓰지 않는다. 바이트는 같은 경로 `.cano
 - 주제 `tier-storage`의 이름 바꾸기, `area=tier` 디렉터리 이름 바꾸기, 남아 있는 `.canon/r2` 폴더 지우기.
 - 0.30 이전 저장소의 Postgres·S3 재키잉(canon 0.46으로 먼저 올린다).
 - 승인 위임의 규칙(`delegation:`의 항목, `DELEGATION_REQUIRED`의 사유, 리뷰 기록 형식)을 바꾸는 일. F9는 블록에 한 문장을 더할 뿐이다. 저장소 쓰기 잠금과 시나리오 색인 잠금은 이미 `FileLock`이고 건드리지 않는다.
+
+Approved: journey 2026-12-01T13:15:31Z — "응 승인. 진행해" (relayed by orchestrator canon-BEA via chat) (code tree 76d8ab6ca004b47d864be9479975a0596ac580d0) (brief sha256:ac51d3ea92521c0cfc3509ad34f14a1129518d9eaeca2c3227d3ebcc6573d16b)

@@ -1,8 +1,8 @@
 {
   "policy_digest": "sha256:cb86210466b05fdec9a37d3f717703b15af87ac5b9c2f833999ac5c5e8ba2d17",
   "approved_by": "journey",
-  "approved_at": "2026-11-30T18:12:58Z",
-  "note": "Owner delegated plan approval (2026-12-01: 위임 시 P0/P1을 고쳐 없어지면 위임 통과); independent plan review r2 approve with no P0/P1; the owner did not read the brief.",
+  "approved_at": "2026-12-01T13:15:31Z",
+  "note": "응 승인. 진행해",
   "relay": {
     "role": "orchestrator",
     "actor": "canon-BEA",
