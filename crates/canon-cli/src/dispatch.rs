@@ -2825,6 +2825,42 @@ mod begin_tests {
         repo.join(DISPATCH_DIR).join(format!("{run_id}.json.lock"))
     }
 
+    /// The environment variable that turns [`hold_the_close_lock_helper`] into the holder of a lock.
+    const HOLD_ENV: &str = "CANON_TEST_HOLD_CLOSE_LOCK";
+
+    /// The process that holds the OS lock of `lock` until it is killed: this test binary again, which runs only [`hold_the_close_lock_helper`].
+    /// The holder is another process, never a [`FileLock`] of this one: a test thread of this process that forks while the lock is held shares
+    /// its descriptor until the child has exec'd, so the lock would outlive the holder's drop for a moment and the next close would find it held.
+    fn spawn_close_lock_holder(lock: &Path) -> std::process::Child {
+        use std::io::{BufRead as _, BufReader};
+        use std::process::{Command, Stdio};
+        let mut child = Command::new(std::env::current_exe().expect("this test binary"))
+            .args(["--exact", "dispatch::begin_tests::hold_the_close_lock_helper", "--nocapture", "--test-threads", "1"])
+            .env(HOLD_ENV, lock)
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("spawn the holder");
+        let mut lines = BufReader::new(child.stdout.take().expect("the holder's stdout")).lines();
+        loop {
+            let line = lines.next().expect("the holder says it holds the lock").expect("read the holder's stdout");
+            if line.ends_with("HELD") {
+                break;
+            }
+        }
+        child
+    }
+
+    /// Not a test: when `CANON_TEST_HOLD_CLOSE_LOCK` names a file this takes its OS lock, says so and waits to be killed.
+    #[test]
+    fn hold_the_close_lock_helper() {
+        let Some(path) = std::env::var_os(HOLD_ENV) else { return };
+        let _lock = FileLock::acquire(Path::new(&path), Duration::ZERO).expect("take the lock");
+        println!("HELD");
+        loop {
+            std::thread::sleep(Duration::from_secs(60));
+        }
+    }
+
     /// BLOCKER regression (`ReviewDispatch`): the close was a
     /// read/check/write TOCTOU, so two concurrent `dispatch end` runs
     /// could both observe `ended_at: None` and both write, the later
@@ -2841,16 +2877,17 @@ mod begin_tests {
         // Stand in for the other process: it holds the OS lock across
         // its own read -> validate -> replace.
         let lock = lock_path_for(tmp.path(), begun.run_id);
-        let holder = FileLock::acquire(&lock, Duration::ZERO).expect("hold the close lock");
+        let mut holder = spawn_close_lock_holder(&lock);
 
         let err = end(tmp.path(), begun.run_id, RunStatus::Failed).expect_err("a close already in flight must not be raced");
         assert!(matches!(err, DispatchError::EndInProgress { .. }), "expected EndInProgress, got {err:?}");
         assert!(!err.is_usage(), "a concurrent close is retryable machinery, exit 1 — never a flag to fix");
         assert_eq!(std::fs::read(&begun.manifest_path).expect("the manifest survives"), before, "a blocked close must not touch a byte");
 
-        // Once the holder is gone the close proceeds normally, and
+        // Once the holder is gone (killed: the OS lets go however the holder died) the close proceeds normally, and
         // leaves no lock file of its own behind.
-        drop(holder);
+        holder.kill().expect("stop the holder");
+        holder.wait().expect("reap the holder");
         let ended = end(tmp.path(), begun.run_id, RunStatus::Failed).expect("the close succeeds once the lock is free");
         assert_eq!(ended.run.status, RunStatus::Failed);
         assert!(!lock.exists(), "the lock file is removed on the success path");

@@ -476,6 +476,41 @@ fn atip_codeexit_01_the_dashboard_refusals_are_exit_2_and_write_nothing() {
     refused(live.path(), None, &["dashboard", "--port", &port], "DASHBOARD_PORT_UNAVAILABLE");
 }
 
+const HOLD_ENV: &str = "CANON_TEST_HOLD_CLOSE_LOCK";
+
+/// The process that holds the OS lock of `lock` until it is killed: this test binary again, which runs only [`hold_helper`]. It is another process,
+/// never a `FileLock` of this one: a test thread of this process that forks while the lock is held shares its descriptor until the child has exec'd,
+/// so the lock would outlive the holder's drop for a moment and the close after it would find it held.
+fn spawn_holder(lock: &Path) -> std::process::Child {
+    use std::io::{BufRead as _, BufReader};
+    use std::process::Stdio;
+    let mut child = Command::new(std::env::current_exe().expect("this test binary"))
+        .args(["--exact", "hold_helper", "--nocapture", "--test-threads", "1"])
+        .env(HOLD_ENV, lock)
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("spawn the holder");
+    let mut lines = BufReader::new(child.stdout.take().expect("the holder's stdout")).lines();
+    loop {
+        let line = lines.next().expect("the holder says it holds the lock").expect("read the holder's stdout");
+        if line.ends_with("HELD") {
+            break;
+        }
+    }
+    child
+}
+
+/// Not a test: when `CANON_TEST_HOLD_CLOSE_LOCK` names a file this takes its OS lock, says so and waits to be killed.
+#[test]
+fn hold_helper() {
+    let Some(path) = std::env::var_os(HOLD_ENV) else { return };
+    let _lock = canon_store::file_lock::FileLock::acquire(Path::new(&path), std::time::Duration::ZERO).expect("take the lock");
+    println!("HELD");
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(60));
+    }
+}
+
 /// `DISPATCH_RUN_UNAVAILABLE`: a `dispatch end` while another process holds the OS lock of the run's close lock file (`<run>.json.lock`); retryable,
 /// so the same call closes the run once the lock is let go.
 #[test]
@@ -483,10 +518,11 @@ fn atip_codeexit_01_dispatch_run_unavailable_is_exit_2_retryable_and_writes_noth
     let (dir, run_id) = repo_with_run();
     let repo = dir.path();
     let lock = repo.join(".canon/dispatch").join(format!("{run_id}.json.lock"));
-    let holder = canon_store::file_lock::FileLock::acquire(&lock, std::time::Duration::ZERO).expect("hold the close lock");
+    let mut holder = spawn_holder(&lock);
     assert!(registered("DISPATCH_RUN_UNAVAILABLE").retryable);
     refused(repo, None, &["dispatch", "end", &run_id, "--run-outcome", "succeeded"], "DISPATCH_RUN_UNAVAILABLE");
-    drop(holder);
+    holder.kill().expect("stop the holder");
+    holder.wait().expect("reap the holder");
     ok(repo, &["dispatch", "end", &run_id, "--run-outcome", "succeeded"], None);
 }
 
