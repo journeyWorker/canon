@@ -4,6 +4,8 @@ The full release notes before 0.32 are readable with `git show e304d13b:README.m
 
 ## Unreleased
 
+## 0.47.0 — 2026-12-02
+
 canon 0.47 keeps every record in one place on the local disk and drops everything that chose another place. `tiers:`, `routing:`, `aging:` and `artifact_store:` leave `canon.yaml` for an optional `storage:` block, `canon tier age` and `canon artifacts move` are removed, and the Postgres and S3 clients go with their environment variables, error and warning codes, dependencies and CI jobs. It is BREAKING for callers: a `canon.yaml` that holds one of the four old keys is refused by every command that opens the record store until `canon migrate` has rewritten it. A repository that keeps evidence bytes only in an object store cannot be migrated until the bytes are on disk (see "Evidence bytes in an object store").
 
 ### Breaking
