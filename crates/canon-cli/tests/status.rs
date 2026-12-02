@@ -993,7 +993,7 @@ fn context_status_66_a_proposed_subject_with_an_unapproved_brief_asks_only_the_h
     let report = status_json(dir.path());
     assert_eq!(
         subject(&report, "demo-subject")["briefs"],
-        serde_json::json!([{"status": "unapproved", "enforced": true, "change": "c-demo-subject", "brief": ".canon/changes/c-demo-subject/brief.md", "briefExists": true, "heldScenarios": 2}])
+        serde_json::json!([{"status": "unapproved", "enforced": true, "change": "c-demo-subject", "brief": ".canon/changes/c-demo-subject/brief.md", "briefExists": true}])
     );
     assert_eq!(human_steps(&report), ["demo-subject"], "{report}");
     assert_eq!(report["next"].as_array().unwrap().len(), 1, "the human step is the only step: {report}");
