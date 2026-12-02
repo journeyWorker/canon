@@ -275,6 +275,7 @@ fn evidence_add_129_the_reason_follows_the_brief_and_a_rerun_after_approval_reco
 
     // Reopened: the approval is void.
     std::fs::write(&path, &approved).unwrap();
+    ok(repo, &["change", "defer", "old", "--reason", "later", "--ref", "r1", "--approver", "Ana"]);
     ok(repo, &["change", "reopen", "old", "--reason", "scope grew", "--approver", "Ana"]);
     assert_eq!(codes(&batch(repo, &[])), only("BRIEF_APPROVAL_REQUIRED", &every));
 
