@@ -117,7 +117,7 @@ oshiz-qa(subject `oqa`, 시나리오 약 1,240개)에서 chore `oqa-nas-direct`(
 ### F1 배치가 건너뛰는 시나리오와 보고
 
 - ==**건너뛰는 단위는 시나리오이고, 판정은 단건 호출이 지금 하는 판정과 같은 함수다.**== 배치는 시나리오마다 `brief_refusals`(`evidence.rs:297`)를 돌리고 결과가 비어 있는 시나리오를 기록한다. 거절이 하나라도 있는 시나리오(거절하는 brief가 여럿이어도)를 건너뛴다. 새 판정 규칙은 없다. 판정은 `attested_briefs`(`brief.rs:772`)를 거치므로, 시나리오가 태그한 `@flow:<change>.*`의 brief와 태그 없는 시나리오가 답하는 brief(`untagged_scope`)를 같은 방식으로 본다.
-- 사유 `code`는 세 가지다. brief에 `Approved:` 줄이 없거나 변경 재개로 무효가 되었으면 `BRIEF_APPROVAL_REQUIRED`, 승인 뒤 brief가 바뀌었으면 `BRIEF_APPROVAL_STALE`, 0.30 형식의 brief이면 `BRIEF_MIGRATION_REQUIRED`다(Q2). 단건이 내는 코드와 철자가 같으므로 소비자는 같은 처리표를 쓴다.
+- 사유 `code`는 세 가지다. brief에 `Approved:` 줄이 없거나 변경 재개로 무효가 되었으면 `BRIEF_APPROVAL_REQUIRED`, 승인 뒤 brief가 바뀌었으면 `BRIEF_APPROVAL_STALE`, 0.30 형식의 brief이면 `BRIEF_MIGRATION_REQUIRED`다(결정: 질문 절). 단건이 내는 코드와 철자가 같으므로 소비자는 같은 처리표를 쓴다.
 - 배치 전체를 거절하는 점검은 그대로이고 시나리오를 나누기 전에 돈다. 플래그 충돌, `EVIDENCE_REPORT_CONFLICT`(`--verdict faithful`인데 실패한 케이스), 날조 표지(`EVIDENCE_NOTE_INVALID`), `--from-ci`의 환경과 작업 트리 점검, 읽을 수 없는 `plans:`는 지금처럼 배치 전체를 거절한다. 건너뛸 시나리오가 있어도 이 거절은 아무것도 쓰지 않는다.
 - 기록할 시나리오 안에는 같은 내용의 기록이 이미 있어 쓰지 않는 시나리오(`unchanged`)가 들어간다. "기록할 시나리오가 하나도 없다"는 판정은 건너뛰기 대상이 아닌 시나리오가 하나도 없다는 뜻이다. 모두 `unchanged`인 배치는 지금처럼 종료 코드 0이다.
 - 건너뛴 시나리오는 쓰기, 보고서 첨부 저장, 리뷰 stale 판정(`stale_review_notices`), `meta.next` 계산에서 빠진다. 단 `meta.next`의 범위(`Scope::Scenarios`)에는 건너뛴 시나리오를 넣어, 그 brief의 소속 subject 단계(사람의 승인 단계)가 건너뛴 쪽에 남는다. 공유하는 보고서 블롭은 기록되는 시나리오가 있을 때만 저장된다.
@@ -142,7 +142,7 @@ oshiz-qa(subject `oqa`, 시나리오 약 1,240개)에서 chore `oqa-nas-direct`(
 
 - `canon evidence add --scenario`와 `--task`, `canon evidence audit`는 바뀌지 않는다(`evidence.rs:1093-1099`). evidence.add.68이 이미 이 거절을 지킨다.
 - `--input`에 객체 하나를 주면 ATIP의 한 번 실행이고 `allScenarios: true`를 가진 객체는 `--all-scenarios` 플래그와 같은 호출로 펼쳐진다(`input.rs:23`). 배치 동작이 그대로 적용된다.
-- `--input`에 배열이나 NDJSON을 주는 배치는 ATIP 명세의 배치다. 첫 실패가 멈추고(`BATCH_INCOMPLETE`, 이후 항목 `skipped`) 항목 상태는 `written`, `unchanged`, `failed`, `skipped` 넷뿐이다(`spec/binding-cli.md:409`, `input.rs:1161-1184`). 이 변경은 그것을 바꾸지 않는다(Q1). 시나리오별 항목 가운데 brief가 거절되는 시나리오는 지금처럼 그 항목이 `failed`로 멈춘다.
+- `--input`에 배열이나 NDJSON을 주는 배치는 ATIP 명세의 배치다. 첫 실패가 멈추고(`BATCH_INCOMPLETE`, 이후 항목 `skipped`) 항목 상태는 `written`, `unchanged`, `failed`, `skipped` 넷뿐이다(`spec/binding-cli.md:409`, `input.rs:1161-1184`). 이 변경은 그것을 바꾸지 않는다(결정: 질문 절). 시나리오별 항목 가운데 brief가 거절되는 시나리오는 지금처럼 그 항목이 `failed`로 멈춘다.
 
 ### F4 `--override-reason`
 
@@ -167,7 +167,7 @@ oshiz-qa(subject `oqa`, 시나리오 약 1,240개)에서 chore `oqa-nas-direct`(
 - 건너뛴 시나리오는 증거 기록이 생기지 않으므로 `canon gate check`의 위반 목록, `canon status`의 `evidenced` 수, 리뷰 상태가 배치 전후로 건너뛴 시나리오에 대해 같다.
 - brief 승인 뒤 같은 배치를 다시 실행하면 이미 기록된 시나리오는 `unchanged`(`crate::retry`)이고 건너뛰었던 시나리오만 새로 기록된다. 이때 `briefSkipped`는 비어 있다.
 - `--from-ci` 배치도 같은 경로이므로 CI의 증거 단계는 건너뛴 시나리오가 있어도 0으로 끝나고 경고가 남는다. 게이트가 그 시나리오를 증거 없음으로 계속 세므로 CI가 초록이 되는 것은 아니다.
-- chore의 재검증 공백(`reverify::gaps`)은 brief 승인을 보지 않는다. 이미 증거가 있던 시나리오의 brief가 승인 뒤 바뀌었다면 chore의 증거 요구는 그 시나리오 때문에 열린 채로 남고, 배치는 그 시나리오를 건너뛴 이유를 보고한다(Q3).
+- chore의 재검증 공백(`reverify::gaps`)은 brief 승인을 보지 않는다. 이미 증거가 있던 시나리오의 brief가 승인 뒤 바뀌었다면 chore의 증거 요구는 그 시나리오 때문에 열린 채로 남고, 배치는 그 시나리오를 건너뛴 이유를 보고한다(결정: 질문 절).
 
 ## Acceptance
 
@@ -186,9 +186,9 @@ oshiz-qa(subject `oqa`, 시나리오 약 1,240개)에서 chore `oqa-nas-direct`(
 
 ## Questions and assumptions
 
-- 질문 1(리드의 결정이 필요): `--input` 배열 배치는 건너뛰기를 하지 않는다고 가정했다. 첫 실패에서 멈추고 항목 상태가 넷뿐인 것은 공개된 ATIP 명세(`spec/binding-cli.md:409`)가 정한 규칙이다. canon이 혼자 항목 상태를 더하면 독자 규격이 된다. 객체 하나를 주는 `--input`(`allScenarios: true`)은 같은 경로여서 이 변경에 든다. 오너의 방향에 "`--input` 배치"가 있었으므로 이 가정이 의도와 다르면 알려 주어야 한다. 추천은 가정대로 두는 것이다. 이슈의 에이전트가 배열 `--input`을 쓴 것은 `--all-scenarios`가 막혀서였고, 건너뛰기가 생기면 그 우회가 필요 없다. 배열 배치에 건너뛰기를 넣으려면 항목 상태를 더하는 ATIP 명세 변경이 먼저다.
-- 질문 2(리드의 결정이 필요): 0.30 형식의 옛 brief(`BRIEF_MIGRATION_REQUIRED`)도 배치가 건너뛴다고 가정했다. 같은 시기의 옛 brief가 막는 같은 증상이고, 이것만 전체 거절로 남기면 벽이 한 칸 옮겨질 뿐이기 때문이다. 이 코드는 면제도 되지 않아 에이전트에게 출구가 더 없다. 이슈의 `qa-telemetry-otel`은 `BRIEF_APPROVAL_REQUIRED`로 거절되었으므로 이 코드는 이슈가 직접 낸 사례가 아니다. 빼도 나머지는 달라지지 않는다.
-- 질문 3(리드의 결정이 필요): 이미 증거가 있던 시나리오의 brief가 승인 뒤 바뀌면(`BRIEF_APPROVAL_STALE`) chore의 재검증 공백(#130이 다루는 영역)은 그 시나리오 때문에 열린 채로 남는다고 가정했다. 그 chore는 brief가 다시 승인될 때까지 출하할 수 없다. 이슈의 사례(증거가 한 번도 없던 시나리오)는 해당하지 않는다. 이 경우까지 chore가 막히지 않게 하려면 `reverify::gaps`가 brief를 읽어야 하고, 그것은 #130과 함께 결정할 일이다. 추천은 이 변경에서 건드리지 않고 #130으로 넘기는 것이다.
+- 결정(리드, 2026-12-03): 배열·NDJSON `--input` 배치는 지금 그대로다. 첫 실패에서 멈추고 항목 상태가 넷뿐인 것은 ATIP 명세(`spec/binding-cli.md:409`)가 정한 의미이고, canon이 혼자 바꾸면 독자 규격이 된다. 객체 하나를 주는 `--input`(`allScenarios: true`)은 `--all-scenarios`와 같은 호출이어서 이 변경에 든다.
+- 결정(리드, 2026-12-03): 0.30 형식 brief(`BRIEF_MIGRATION_REQUIRED`)의 시나리오도 배치가 건너뛰고, 같은 방식으로 `data.briefSkipped`와 `BRIEF_SCENARIO_SKIPPED`에 그 코드로 보고한다.
+- 결정(리드, 2026-12-03): 이미 증거가 있던 시나리오의 brief가 승인 뒤 바뀐 경우 chore의 재검증 공백(`reverify::gaps`)은 이 변경에서 건드리지 않고 #130에 맡긴다.
 - 가정: 경고는 건너뛴 시나리오마다 하나다(오너의 분류 댓글이 "각 시나리오"를 말했다). brief 하나가 시나리오 수백 개를 붙잡으면 stderr 줄이 그만큼 나온다. 이 명령의 stdout도 이미 기록마다 한 줄이므로 같은 크기이고, `data.briefSkipped`가 기계가 읽는 본체다.
 - 가정: 부분 기록의 종료 코드는 0이다. 구별은 `data.briefSkipped`와 경고로 한다. 별도 종료 코드는 ATIP의 종료 코드 표를 건드린다.
 - 가정: `heldScenarios`는 배치가 건너뛸 시나리오와 같은 함수로 센다. 그래서 태그를 단 시나리오뿐 아니라 "첫 변경 채택 전에 증거가 없던 태그 없는 시나리오"도 센다(`untagged_scope`의 규칙). 시나리오 수가 큰 subject에서도 승인되지 않은 brief가 있는 subject에만 계산한다. 구현자가 시나리오 1,200개 규모의 저장소에서 `canon status` 시간을 변경 전과 비교한다.
@@ -198,8 +198,8 @@ oshiz-qa(subject `oqa`, 시나리오 약 1,240개)에서 chore `oqa-nas-direct`(
 ## Out of scope
 
 - 시나리오별 `--input` 기록이 느린 것(약 100건에 30분). 원인은 프로파일링이 필요하고 다른 변경이다. 이 변경은 속도를 바꾸지 않는다.
-- #130: chore가 건드리지 않은 시나리오에도 새 증거를 요구하는 것, 시나리오별 코드 범위. 질문 3은 둘이 만나는 한 곳이다.
-- 배열 `--input`의 항목 상태와 멈춤 규칙(ATIP 명세).
+- #130: chore가 건드리지 않은 시나리오에도 새 증거를 요구하는 것, 시나리오별 코드 범위. 둘이 만나는 한 곳(이미 증거가 있던 시나리오의 brief가 승인 뒤 바뀐 경우의 재검증 공백)도 #130의 몫이다.
+- 배열·NDJSON `--input` 배치의 항목 상태와 멈춤 규칙. ATIP 명세(`spec/binding-cli.md:409`)가 정한 의미이고 canon이 혼자 바꾸면 독자 규격이 되므로 이 변경은 건드리지 않는다.
 - 옛 brief를 사람이 승인할 수 있게 하는 일. `brief check`의 blocker를 지울 수 없는 옛 brief의 처리(`canon brief approve`는 blocker가 있으면 거절한다)와 `canon migrate`의 brief 변환.
 - `canon status`의 단계 순서(`NEXT_ORDER`), `NEXT_LIMIT`, 역할 필터가 사람 단계를 개수로만 남기는 방식.
 - 단건 `evidence add`, `evidence audit`, `review scenario`, `canon gate check`, 승인 위임의 규칙.
