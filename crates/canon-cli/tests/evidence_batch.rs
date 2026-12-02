@@ -203,11 +203,13 @@ fn evidence_add_83_a_batch_with_nothing_to_record_or_a_marker_is_refused() {
     write(repo, ".canon/changes/c-demo/brief.md", "## Why\n\nSeeded brief.\n\nStatus: draft, awaiting the human.\n");
     write(repo, "reports/junit.xml", r#"<testsuite><testcase name="shop.cart.01 adds"/><testcase name="shop.cart.02 counts"/></testsuite>"#);
 
-    let out = attest_all(repo, "junit:reports/junit.xml", &[]);
+    // Only the scenario that answers to the brief is in the report: nothing is left to record.
+    write(repo, "reports/only.xml", r#"<testsuite><testcase name="shop.cart.01 adds"/></testsuite>"#);
+    let out = attest_all(repo, "junit:reports/only.xml", &[]);
     assert_eq!(out.status.code(), Some(2), "{}{}", stdout(&out), stderr(&out));
     let err = stderr(&out);
     assert!(err.contains("BRIEF_APPROVAL_REQUIRED") && err.contains("unreviewed-promotion demo"), "{err}");
-    assert!(evidence_files(repo).is_empty(), "every scenario answers to the unapproved brief, so none is attested");
+    assert!(evidence_files(repo).is_empty(), "nothing is recorded when every scenario is skipped");
 
     write(repo, ".canon/changes/c-demo/brief.md", "## Why\n\nSeeded brief.\n\nApproved: Journey 2026-10-12 — \"go\"\n");
     let out = attest_all(repo, "junit:reports/junit.xml", &["--summary", "would pass"]);

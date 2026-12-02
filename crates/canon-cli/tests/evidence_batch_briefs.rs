@@ -117,6 +117,7 @@ fn repo() -> TempDir {
         let id = format!("shop.cart.0{n}");
         ok(repo, &["scenario", "new", &id, "--title", &id, "--subject", "s", "--case", "happy"]);
     }
+    ok(repo, &["scenario", "new", "shop.cart.07", "--title", "unowned", "--case", "happy"]);
     let path = repo.join(".canon/specs/kind=feature/area=shop/cart.feature");
     let mut text = std::fs::read_to_string(&path).unwrap();
     for id in TAGGED {
@@ -249,61 +250,59 @@ fn evidence_add_128_an_override_skips_nothing_and_whole_batch_refusals_still_hol
 }
 
 /// evidence.add.129: the reason a scenario is skipped is the code a single add would refuse it with, and once the brief is
-/// answered the same batch records what it skipped.
+/// answered the same batch records what it skipped. (`shop.cart.07` has no subject, so a brief never stops it and the
+/// batch always has something to record.)
 #[test]
 fn evidence_add_129_the_reason_follows_the_brief_and_a_rerun_after_approval_records_the_rest() {
     let dir = repo();
     let repo = dir.path();
-    all_six(repo);
-    let code_of = |out: &Output| -> Vec<String> { skipped(&json(out)).iter().flat_map(|e| e["briefs"].as_array().unwrap().iter().map(|b| b["code"].as_str().unwrap().to_string())).collect() };
+    let all_seven = |repo: &Path| report(repo, &[TAGGED[0], TAGGED[1], UNTAGGED[0], UNTAGGED[1], UNTAGGED[2], UNTAGGED[3], "shop.cart.07"]);
+    let codes = |out: &Output| -> Vec<(String, String)> {
+        assert_eq!(out.status.code(), Some(0), "{}{}", stdout(out), stderr(out));
+        skipped(&json(out)).iter().flat_map(|e| e["briefs"].as_array().unwrap().iter().map(|b| (e["scenarioId"].as_str().unwrap().to_string(), b["code"].as_str().unwrap().to_string()))).collect()
+    };
+    let only = |code: &str, ids: &[&str]| -> Vec<(String, String)> { ids.iter().map(|id| ((*id).to_string(), code.to_string())).collect() };
+    let every = [TAGGED[0], TAGGED[1], UNTAGGED[0], UNTAGGED[1], UNTAGGED[2], UNTAGGED[3]];
+    all_seven(repo);
 
-    // Changed after its approval.
+    // Edited after its approval: `old` has an `Approved:` line, so the untagged scenarios answer to it as well.
     approve_old(repo);
     let path = brief_path(repo, "old");
     let approved = std::fs::read_to_string(&path).unwrap();
     std::fs::write(&path, approved.replace("Social sign-in.", "Social sign-in and SSO.")).unwrap();
-    let out = batch(repo, &[]);
-    assert_eq!(out.status.code(), Some(0), "{}{}", stdout(&out), stderr(&out));
-    assert_eq!(code_of(&out), ["BRIEF_APPROVAL_STALE", "BRIEF_APPROVAL_STALE"]);
-    std::fs::remove_dir_all(repo.join(".canon/ledger/kind=evidence")).unwrap();
+    assert_eq!(codes(&batch(repo, &[])), only("BRIEF_APPROVAL_STALE", &every));
+    assert_eq!(recorded_ids(repo), ["shop.cart.07"]);
 
     // Reopened: the approval is void.
     std::fs::write(&path, &approved).unwrap();
     ok(repo, &["change", "reopen", "old", "--reason", "scope grew", "--approver", "Ana"]);
-    let out = batch(repo, &[]);
-    assert_eq!(code_of(&out), ["BRIEF_APPROVAL_REQUIRED", "BRIEF_APPROVAL_REQUIRED"], "{}{}", stdout(&out), stderr(&out));
+    assert_eq!(codes(&batch(repo, &[])), only("BRIEF_APPROVAL_REQUIRED", &every));
 
-    // In the 0.30 format, an override does not waive it, and the untagged scenarios still record.
-    std::fs::remove_dir_all(repo.join(".canon/ledger/kind=evidence")).unwrap();
-    let old = brief().replace("## Intent", "<!-- canon:section intent role=context -->\n## Intent");
-    std::fs::write(&path, format!("{old}Approved: Ana 2026-10-12 — \"go\"\n")).unwrap();
+    // In the 0.30 format and with no approval line, only the tagged scenarios answer to it: an override does not waive it,
+    // and the scenarios that answer to `current` alone are recorded.
+    let old_format = brief().replace("## Intent", "<!-- canon:section intent role=context -->\n## Intent");
+    std::fs::write(&path, &old_format).unwrap();
     for extra in [&[][..], &["--override-reason", "away"]] {
-        let out = batch(repo, extra);
-        assert_eq!(out.status.code(), Some(0), "{extra:?}: {}{}", stdout(&out), stderr(&out));
-        assert_eq!(code_of(&out), ["BRIEF_MIGRATION_REQUIRED", "BRIEF_MIGRATION_REQUIRED"], "{extra:?}");
-        assert_eq!(recorded_ids(repo), UNTAGGED);
-        std::fs::remove_dir_all(repo.join(".canon/ledger/kind=evidence")).unwrap();
+        assert_eq!(codes(&batch(repo, extra)), only("BRIEF_MIGRATION_REQUIRED", &TAGGED), "{extra:?}");
+        assert_eq!(recorded_ids(repo), ["shop.cart.03", "shop.cart.04", "shop.cart.05", "shop.cart.06", "shop.cart.07"], "{extra:?}");
     }
-    // Only the old-format scenarios in the report: refused with the migration code.
+    // Only those in the report: refused with the migration code, an override or not.
     report(repo, &TAGGED);
     let refused = batch(repo, &["--override-reason", "away"]);
     assert_eq!(refused.status.code(), Some(2));
     assert_eq!(json(&refused)["error"]["code"], "BRIEF_MIGRATION_REQUIRED");
 
-    // Answered: the batch records the two it skipped; the four already recorded are unchanged.
+    // Answered: the batch records the two it skipped; the five already recorded are unchanged.
     std::fs::write(&path, &approved).unwrap();
-    all_six(repo);
-    ok(repo, &["change", "reopen", "old", "--reason", "again", "--approver", "Ana"]);
-    let first = batch(repo, &[]);
-    assert_eq!(skipped(&json(&first)).len(), 2);
     approve_old(repo);
+    all_seven(repo);
     let out = batch(repo, &[]);
     assert_eq!(out.status.code(), Some(0), "{}{}", stdout(&out), stderr(&out));
     let doc = json(&out);
     assert_eq!(skipped(&doc), Vec::<Value>::new());
     let records = doc["data"]["records"].as_array().unwrap();
-    assert_eq!(records.len(), 6);
-    assert_eq!(records.iter().filter(|r| r["unchanged"] == true).count(), 4);
+    assert_eq!(records.len(), 7);
+    assert_eq!(records.iter().filter(|r| r["unchanged"] == true).count(), 5);
     assert_eq!(warnings(&doc, "BRIEF_SCENARIO_SKIPPED"), 0);
 }
 
@@ -324,12 +323,12 @@ fn context_status_88_status_counts_the_scenarios_a_brief_holds() {
     let human = stdout(&ok(repo, &["status"]));
     assert!(human.contains("canon brief approve old") && human.contains('2'), "{human}");
 
-    // An approved brief in the 0.30 format that still holds scenarios has the count as well; an approved one does not.
+    // An approved brief in the 0.30 format holds scenarios too (every scenario answers to an approved change); a plain approved one holds none.
     approve_old(repo);
     assert!(briefs(repo).iter().all(|b| b.get("heldScenarios").is_none()));
     let path = brief_path(repo, "old");
     let old_format = brief().replace("## Intent", "<!-- canon:section intent role=context -->\n## Intent");
     std::fs::write(&path, format!("{old_format}Approved: Ana 2026-10-12 — \"go\"\n")).unwrap();
     let found = briefs(repo);
-    assert_eq!(found.iter().find(|b| b["change"] == "old").unwrap()["heldScenarios"], 2);
+    assert_eq!(found.iter().find(|b| b["change"] == "old").unwrap()["heldScenarios"], 6, "an approved brief in the 0.30 format holds every scenario that answers to it");
 }
