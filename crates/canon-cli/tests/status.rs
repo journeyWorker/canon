@@ -672,7 +672,7 @@ fn context_status_61_an_unapproved_brief_is_the_only_human_step_and_blocks_the_m
     let demo = subject(&report, "demo-subject");
     assert_eq!(
         demo["briefs"],
-        serde_json::json!([{"status": "unapproved", "enforced": true, "change": "c-demo-subject", "brief": ".canon/changes/c-demo-subject/brief.md", "briefExists": true}]),
+        serde_json::json!([{"status": "unapproved", "enforced": true, "change": "c-demo-subject", "brief": ".canon/changes/c-demo-subject/brief.md", "briefExists": true, "heldScenarios": 2}]),
         "the one change with no approved scope yet awaits its first approval, with no reason"
     );
     assert_eq!(subject(&report, "bare-subject")["briefs"], serde_json::json!([{"status": "unapproved", "enforced": false, "briefExists": false}]));
@@ -993,7 +993,7 @@ fn context_status_66_a_proposed_subject_with_an_unapproved_brief_asks_only_the_h
     let report = status_json(dir.path());
     assert_eq!(
         subject(&report, "demo-subject")["briefs"],
-        serde_json::json!([{"status": "unapproved", "enforced": true, "change": "c-demo-subject", "brief": ".canon/changes/c-demo-subject/brief.md", "briefExists": true}])
+        serde_json::json!([{"status": "unapproved", "enforced": true, "change": "c-demo-subject", "brief": ".canon/changes/c-demo-subject/brief.md", "briefExists": true, "heldScenarios": 2}])
     );
     assert_eq!(human_steps(&report), ["demo-subject"], "{report}");
     assert_eq!(report["next"].as_array().unwrap().len(), 1, "the human step is the only step: {report}");
