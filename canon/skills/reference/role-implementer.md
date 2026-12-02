@@ -351,6 +351,13 @@ canon evidence add --input '[{"scenario":"auth.login.01","class":"test-run","ref
    time. Reviews stay current while the verdicts and checks are unchanged; a
    scenario whose gap was accepted needs the human to accept again once new
    evidence says something different.
+   A scenario whose own brief the human has not answered (not approved,
+   changed after its approval, or in the 0.30 format) is skipped by that
+   batch, not refused: the batch exits 0, records the rest, and names each
+   skipped scenario with its brief in `data.briefSkipped` and a
+   `BRIEF_SCENARIO_SKIPPED` warning. Report those briefs to whoever
+   coordinates the work; they are not a reason to stop the chore's evidence
+   step, and `--override-reason` stays the human's decision.
 
 **Done when:** `canon gate check` lists no `uncovered-cell` or
 `stale-evidence` violation for the change's scenarios (read `data.violations[]`

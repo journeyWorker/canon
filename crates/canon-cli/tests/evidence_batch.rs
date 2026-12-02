@@ -188,11 +188,12 @@ fn evidence_add_82_unindexed_ids_are_named_and_skipped() {
     assert_eq!(evidence_files(repo), before, "nothing written");
 }
 
-/// evidence.add.83: any refusal one record of a batch meets refuses all
-/// of them — a brief, a fabrication marker — and the
-/// flags that name one subject do not combine with `--all-scenarios`.
+/// evidence.add.83: a batch whose every scenario a brief stops is refused,
+/// and so is one with a fabrication marker; the flags that name one subject
+/// do not combine with `--all-scenarios`. (A batch with only some scenarios
+/// stopped by a brief records the others: evidence.add.126.)
 #[test]
-fn evidence_add_83_any_refusal_refuses_the_whole_batch() {
+fn evidence_add_83_a_batch_with_nothing_to_record_or_a_marker_is_refused() {
     let dir = shop_repo("  @subject:demo\n");
     let repo = dir.path();
     let envelope = Envelope::new(1, RecordKind::Subject, Utc::now(), Actor::new("canon", RoleId::parse("implementer").unwrap()));
@@ -202,11 +203,13 @@ fn evidence_add_83_any_refusal_refuses_the_whole_batch() {
     write(repo, ".canon/changes/c-demo/brief.md", "## Why\n\nSeeded brief.\n\nStatus: draft, awaiting the human.\n");
     write(repo, "reports/junit.xml", r#"<testsuite><testcase name="shop.cart.01 adds"/><testcase name="shop.cart.02 counts"/></testsuite>"#);
 
-    let out = attest_all(repo, "junit:reports/junit.xml", &[]);
+    // Only the scenario that answers to the brief is in the report: nothing is left to record.
+    write(repo, "reports/only.xml", r#"<testsuite><testcase name="shop.cart.01 adds"/></testsuite>"#);
+    let out = attest_all(repo, "junit:reports/only.xml", &[]);
     assert_eq!(out.status.code(), Some(2), "{}{}", stdout(&out), stderr(&out));
     let err = stderr(&out);
     assert!(err.contains("BRIEF_APPROVAL_REQUIRED") && err.contains("unreviewed-promotion demo"), "{err}");
-    assert!(evidence_files(repo).is_empty(), "shop.cart.02 is not attested either");
+    assert!(evidence_files(repo).is_empty(), "nothing is recorded when every scenario is skipped");
 
     write(repo, ".canon/changes/c-demo/brief.md", "## Why\n\nSeeded brief.\n\nApproved: Journey 2026-10-12 — \"go\"\n");
     let out = attest_all(repo, "junit:reports/junit.xml", &["--summary", "would pass"]);

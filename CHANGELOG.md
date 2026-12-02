@@ -4,6 +4,18 @@ The full release notes before 0.32 are readable with `git show e304d13b:README.m
 
 ## Unreleased
 
+## 0.48.0 — 2026-12-03
+
+### Changed
+
+**A batch records the scenarios its own briefs let through** (`canon-0-48-batch-evidence-stale-brief`, #162): `canon evidence add --all-scenarios` judges each scenario against the briefs it answers to, as a single `evidence add` does, except that a single add also refuses on the 0.30-format brief of any change governing the subject, which the batch does not look at. A scenario whose own brief is not approved (`BRIEF_APPROVAL_REQUIRED`), changed after its approval (`BRIEF_APPROVAL_STALE`) or in the 0.30 format (`BRIEF_MIGRATION_REQUIRED`, which `--override-reason` never waived) is skipped and the others are recorded, with exit 0. Before, one such scenario refused the whole batch, so an unrelated brief blocked every chore of its subject.
+
+- **New warning `BRIEF_SCENARIO_SKIPPED`**, one per skipped scenario in `meta.warnings` (a stderr line in the human form). It names the scenario, the brief, the reason and the approving call. It is in `canon schema --warnings`.
+- **New field `data.briefSkipped[]`** in the `--all-scenarios` report (always present there, empty when nothing was skipped): `{scenarioId, briefs: [{change, subject, code}]}` per skipped scenario. The report's schema version is `1.2`, so `meta.schemaVersion` of `evidence add` is `1.3`. The skipped scenarios keep no evidence, so `canon gate check` still counts them and nothing turns green.
+- **A batch in which every scenario is skipped is refused as before**, with the code of the most urgent reason (`BRIEF_MIGRATION_REQUIRED`, then `BRIEF_APPROVAL_STALE`, then `BRIEF_APPROVAL_REQUIRED`), and writes nothing. The refusals of the whole batch (a claimed `faithful` verdict over a failed case, a fabrication marker, `--from-ci`'s checks) are unchanged.
+- **`canon status` says what a brief holds**: an entry of `data.subjects[].briefs[]` has `heldScenarios`, the number of the subject's scenarios `evidence add` stops for that brief (omitted when none), and the human form of the brief step says so. `statusVersion` stays `4`.
+- **Unchanged**: a single `evidence add` (`--scenario`, `--task`), `evidence audit`, `--override-reason` on approval refusals, the gate, and an array or NDJSON `--input` batch, which still stops at its first failure. Not a breaking change: nothing is removed or renamed.
+
 ## 0.47.0 — 2026-12-02
 
 canon 0.47 keeps every record in one place on the local disk and drops everything that chose another place. `tiers:`, `routing:`, `aging:` and `artifact_store:` leave `canon.yaml` for an optional `storage:` block, `canon tier age` and `canon artifacts move` are removed, and the Postgres and S3 clients go with their environment variables, error and warning codes, dependencies and CI jobs. It is BREAKING for callers: a `canon.yaml` that holds one of the four old keys is refused by every command that opens the record store until `canon migrate` has rewritten it. A repository that keeps evidence bytes only in an object store cannot be migrated until the bytes are on disk (see "Evidence bytes in an object store").

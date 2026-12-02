@@ -672,7 +672,7 @@ fn context_status_61_an_unapproved_brief_is_the_only_human_step_and_blocks_the_m
     let demo = subject(&report, "demo-subject");
     assert_eq!(
         demo["briefs"],
-        serde_json::json!([{"status": "unapproved", "enforced": true, "change": "c-demo-subject", "brief": ".canon/changes/c-demo-subject/brief.md", "briefExists": true}]),
+        serde_json::json!([{"status": "unapproved", "enforced": true, "change": "c-demo-subject", "brief": ".canon/changes/c-demo-subject/brief.md", "briefExists": true, "heldScenarios": 2}]),
         "the one change with no approved scope yet awaits its first approval, with no reason"
     );
     assert_eq!(subject(&report, "bare-subject")["briefs"], serde_json::json!([{"status": "unapproved", "enforced": false, "briefExists": false}]));

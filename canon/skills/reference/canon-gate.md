@@ -568,10 +568,20 @@ refused (`EVIDENCE_ARGUMENT_CONFLICT`). A report attachment that is missing,
 outside the repo or oversized is refused (`EVIDENCE_BINDING_NOT_FOUND`,
 `EVIDENCE_BINDING_DENIED`, `EVIDENCE_BINDING_INVALID`).
 
-It is all or nothing: a claimed `faithful` verdict over a failed case,
-a fabrication marker in `--summary`, an unapproved brief for any
-scenario's subject refuses the whole batch, and nothing is written. Each
-record binds only what the batch names (nothing is carried forward).
+A claimed `faithful` verdict over a failed case or a fabrication marker in
+`--summary` refuses the whole batch, and nothing is written. A brief is
+judged per scenario, as a single add judges it: a scenario whose own brief
+is not approved (`BRIEF_APPROVAL_REQUIRED`), changed after its approval
+(`BRIEF_APPROVAL_STALE`) or in the 0.30 format (`BRIEF_MIGRATION_REQUIRED`,
+which `--override-reason` does not waive) is skipped, and the others are
+recorded. The batch exits 0, `data.briefSkipped[]` lists each skipped
+scenario with its briefs (`change`, `subject`, `code`) and each one has a
+`BRIEF_SCENARIO_SKIPPED` warning; `canon gate check` still counts it as
+without evidence. When every scenario is skipped the batch is refused with
+the code of the most urgent reason and writes nothing; run the same batch
+again once the human has answered the brief. `canon status` shows how many
+scenarios a brief holds (`heldScenarios`). Each record binds only what the
+batch names (nothing is carried forward).
 `--scenario`, `--task`,
 `--report-case`, `canon evidence audit` and the approval flags name one subject
 and are refused with `--all-scenarios`.

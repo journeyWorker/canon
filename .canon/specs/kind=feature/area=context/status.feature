@@ -360,3 +360,14 @@ Feature: context status
     Given a repo with a 0.30 brief
     When canon status, canon gate check, canon context and canon brief show run
     Then each warns without a config error and puts canon migrate first among the next steps, and still reports as before
+
+  # canon: {"schema":1,"at":"2026-12-02T17:16:12Z","actor":{"agent_id":"impl-048"}}
+  @subject:context-capability
+  @case:happy
+  @flow:canon-0-48-batch-evidence-stale-brief.F5
+  @context.status.88
+  Scenario: Status says how many scenarios a brief holds
+    Given a building subject whose unapproved brief two of its scenarios answer to
+    When canon status --json runs
+    Then the brief's entry in briefs[] has heldScenarios equal to the length of the batch's briefSkipped, and the human form names canon brief approve and the count
+    And an approved brief has no heldScenarios, an approved brief in the 0.30 format that holds scenarios has it, and statusVersion is 4

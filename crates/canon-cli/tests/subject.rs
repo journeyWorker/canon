@@ -1133,7 +1133,7 @@ fn subject_lifecycle_24_shipping_is_refused_while_the_brief_has_no_approved_line
     assert_eq!(current_subject(dir.path())["status"], "verifying", "a refusal leaves the record unchanged");
     assert_eq!(
         status_brief(dir.path()),
-        serde_json::json!({"status": "unapproved", "enforced": true, "change": "c-demo", "brief": ".canon/changes/c-demo/brief.md", "briefExists": true})
+        serde_json::json!({"status": "unapproved", "enforced": true, "change": "c-demo", "brief": ".canon/changes/c-demo/brief.md", "briefExists": true, "heldScenarios": 1})
     );
 
     write_brief(dir.path(), "c-demo", &format!("Status: approved.\n\n{APPROVED}\n"));
@@ -1455,7 +1455,7 @@ fn subject_lifecycle_28_shipping_an_external_change_needs_its_canon_brief() {
     assert_eq!(current_subject(dir.path())["status"], "verifying");
     assert_eq!(
         status_brief(dir.path()),
-        serde_json::json!({"status": "unapproved", "enforced": true, "change": "c-ext", "brief": ".canon/changes/c-ext/brief.md", "briefExists": false, "source": "openspec/changes/c-ext/proposal.md"})
+        serde_json::json!({"status": "unapproved", "enforced": true, "change": "c-ext", "brief": ".canon/changes/c-ext/brief.md", "briefExists": false, "source": "openspec/changes/c-ext/proposal.md", "heldScenarios": 1})
     );
 
     write_pointer_brief(dir.path(), "c-ext");
