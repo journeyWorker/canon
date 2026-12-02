@@ -456,8 +456,8 @@ Feature: evidence add
   @subject:evidence-attestation
   @case:failure
   @evidence.add.83
-  Scenario: Any refusal one record of a batch would meet refuses all of them
-    Given a batch of scenarios where one belongs to a subject whose brief is not approved
+  Scenario: A batch with nothing to record, or a fabrication marker, is refused and writes nothing
+    Given a batch whose every scenario belongs to a subject whose brief is not approved
     When evidence is added with --all-scenarios
     Then the add exits 2 with the brief refusal and nothing is staged for any scenario
     And a summary carrying a fabrication marker refuses the batch the same way
@@ -854,3 +854,50 @@ Feature: evidence add
     Given a subject whose adopted change has a brief in the 0.30 format, approved with a matching digest and not
     When canon evidence add runs for a scenario the subject answers for
     Then it exits 2 with BRIEF_MIGRATION_REQUIRED, writes nothing, and --override-reason does not waive it
+
+  # canon: {"schema":1,"at":"2026-12-02T17:15:13Z","actor":{"agent_id":"impl-048"}}
+  @subject:evidence-attestation
+  @case:happy
+  @flow:canon-0-48-batch-evidence-stale-brief.F1
+  @evidence.add.126
+  Scenario: A batch records the scenarios its briefs let through and names the skipped
+    Given a building subject adopting an approved change and a change whose brief has no Approved: line, owning six scenarios of which two are tagged for the unapproved change
+    When evidence is added with --all-scenarios over a report holding all six
+    Then it exits 0, records the four that answer to the approved change and writes nothing for the two tagged ones
+    And data.briefSkipped holds exactly the two with the change, the subject and BRIEF_APPROVAL_REQUIRED, and meta.warnings holds one BRIEF_SCENARIO_SKIPPED for each
+    And the report is stored once and canon gate check still counts the two as without evidence
+
+  # canon: {"schema":1,"at":"2026-12-02T17:15:32Z","actor":{"agent_id":"impl-048"}}
+  @subject:evidence-attestation
+  @case:failure
+  @flow:canon-0-48-batch-evidence-stale-brief.F2
+  @evidence.add.127
+  Scenario: A batch with every scenario skipped is refused and writes nothing
+    Given the same subject and a report holding only the two scenarios tagged for the unapproved change
+    When evidence is added with --all-scenarios
+    Then it exits 2 with BRIEF_APPROVAL_REQUIRED, the ledger, the staging area and the blob store are as they were, and there is no data.briefSkipped
+    And with mixed reasons the code is BRIEF_MIGRATION_REQUIRED, then BRIEF_APPROVAL_STALE, then BRIEF_APPROVAL_REQUIRED
+    And a repeat of a batch whose records already exist still reports briefSkipped and the warnings
+
+  # canon: {"schema":1,"at":"2026-12-02T17:15:46Z","actor":{"agent_id":"impl-048"}}
+  @subject:evidence-attestation
+  @case:edge
+  @flow:canon-0-48-batch-evidence-stale-brief.F4
+  @evidence.add.128
+  Scenario: An override and the checks of the whole batch hold when scenarios are skipped
+    Given the same subject and report
+    When evidence is added with --all-scenarios and --override-reason
+    Then all six are recorded, each tagged one carries brief_override, data.overrides is not empty and data.briefSkipped is empty
+    And a --verdict faithful claim over a failed case exits 2 with EVIDENCE_REPORT_CONFLICT and a fabrication marker in --summary is EVIDENCE_NOTE_INVALID, both writing nothing
+    And a single evidence add for a tagged scenario is still refused, and with --override-reason is recorded with data.overrides[0].code
+
+  # canon: {"schema":1,"at":"2026-12-02T17:15:59Z","actor":{"agent_id":"impl-048"}}
+  @subject:evidence-attestation
+  @case:edge
+  @flow:canon-0-48-batch-evidence-stale-brief.F6
+  @evidence.add.129
+  Scenario: The skip reason follows the brief and a rerun after approval records the rest
+    Given the same subject whose unapproved brief is approved and then edited, reopened, or rewritten in the 0.30 format
+    When evidence is added with --all-scenarios
+    Then the skip code is BRIEF_APPROVAL_STALE, BRIEF_APPROVAL_REQUIRED and BRIEF_MIGRATION_REQUIRED, and --override-reason does not waive the last
+    And once the brief is approved the same batch records the skipped scenarios, the others are unchanged and briefSkipped is empty
