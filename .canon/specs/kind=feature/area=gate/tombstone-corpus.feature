@@ -8,7 +8,7 @@ Feature: gate tombstone-corpus
   @flow:canon-0-40-retire-followups.F1
   @gate.tombstone-corpus.02
   Scenario: A corpus that was never read still judges the evidence, and an empty corpus with no tombstone is not read as a deleted scenario
-    Given the same evidence with the scenario kind routed outside the git tier, so no scenario is read and no tombstone with it
+    Given the same evidence with the scenario index absent, as in a fresh clone, so no scenario is read and no tombstone with it
     When canon gate check runs
     Then it reports the evidence as stale-evidence as before
     And a context whose corpus is empty and whose tombstone set is empty does not take a scenario for a deleted one

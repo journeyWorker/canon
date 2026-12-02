@@ -90,7 +90,7 @@ Feature: ingest artifacts
   @ingest.artifacts.09
   Scenario: A source with nowhere to write degrades to unavailable and the rest of the pass still runs
   # canon: {"schema":1,"at":"2026-08-06T07:00:00.000000Z","actor":{"agent_id":"canon"}}
-    Given a repository whose handoff kind is unrouted while its other artifact sources are routed
+    Given a repository whose `.canon/hot.db` cannot be opened, the store of the handoff kind, while its other artifact sources are ledger kinds
     When canon ingest records is run
     Then that source is reported unavailable rather than silently read as empty
     And the remaining sources are still driven to completion in the same pass

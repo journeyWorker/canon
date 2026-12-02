@@ -42,10 +42,10 @@ Feature: ingest removal
   @case:happy
   @flow:canon-0-39-session-ingest-removal.F3
   @ingest.removal.04
-  Scenario: canon dispatch begin and end write the Run to the routed tier
+  Scenario: canon dispatch begin and end write the Run to the hot database
     Given a repo made by canon init and a role, a regime and an actor
     When canon dispatch begin and then canon dispatch end run
-    Then begin writes the Run to the hot rung and query --kind run finds one record
+    Then begin writes the Run to .canon/hot.db and query --kind run finds one record
     And end exits 0 on the same Run
 
   # canon: {"schema":1,"at":"2026-11-08T06:20:00Z","actor":{"agent_id":"spec-ingest","role":"planner"}}
@@ -54,8 +54,8 @@ Feature: ingest removal
   @case:failure
   @flow:canon-0-39-session-ingest-removal.F3
   @ingest.removal.05
-  Scenario: A Run the tier already holds is rewritten without an error and other content under the same run id is a new version
-    Given a git-routed repo whose Run was begun
+  Scenario: A Run the store already holds is rewritten without an error and other content under the same run id is a new version
+    Given a repo whose Run was begun
     When the same Run is persisted again, and then the same run id is persisted with another actor model
     Then the byte-identical write is not an error and no second row appears
     And the other content is a new version the fold ranks, so one run id still resolves to one row and nothing is overwritten silently
@@ -139,7 +139,7 @@ Feature: ingest removal
   @flow:canon-0-39-session-ingest-removal.F2
   @ingest.removal.14
   Scenario: A fresh canon init store takes a Run-writing command with no environment variable and no service
-    Given a repo made by canon init whose hot rung is the sqlite file `.canon/hot.db`
+    Given a repo made by canon init whose hot database is the sqlite file `.canon/hot.db`
     When canon dispatch begin runs there
     Then it exits 0 and the sqlite file exists
     And no service and no environment variable was needed

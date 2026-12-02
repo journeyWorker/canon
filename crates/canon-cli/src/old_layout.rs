@@ -1,8 +1,7 @@
 //! A 0.29 repo, seen by canon 0.30 (0.30 `ledger-naming`, F2).
 //!
 //! Record files named by the 0.29 rule (an `area=` level, a 12-hex digest
-//! suffix, the `kind=evidence_record/` directory), the `evidence_record`
-//! routing/aging key of `canon.yaml` and the `.gitignore` negation that names
+//! suffix, the `kind=evidence_record/` directory) and the `.gitignore` negation that names
 //! that directory are what a 0.29 repo leaves. Canon 0.30 uses none of them for
 //! a verdict; `canon migrate` moves them. Until it runs:
 //!
@@ -43,7 +42,6 @@ const WRITES_NO_RECORDS: &[&str] = &[
     "prompt add",
     "export",
     "task done",
-    "artifacts move",
 ];
 
 /// What a 0.29 repo holds.
@@ -53,8 +51,6 @@ pub struct Found {
     pub files: usize,
     /// The first few of them, relative to the tier root they sit in.
     pub examples: Vec<String>,
-    /// `canon.yaml` keys spelled the 0.29 way (`routing.evidence_record`).
-    pub config_keys: Vec<String>,
     /// `.gitignore` lines naming `kind=evidence_record`.
     pub gitignore_lines: usize,
 }
@@ -65,9 +61,6 @@ impl Found {
         if self.files > 0 {
             let examples = self.examples.iter().map(|e| format!("`{e}`")).collect::<Vec<_>>().join(", ");
             parts.push(format!("{} record file(s) named by the 0.29 rule, e.g. {examples}", self.files));
-        }
-        if !self.config_keys.is_empty() {
-            parts.push(format!("canon.yaml key(s) {} spelled the 0.29 way", self.config_keys.iter().map(|k| format!("`{k}`")).collect::<Vec<_>>().join(", ")));
         }
         if self.gitignore_lines > 0 {
             parts.push("a .gitignore line naming `kind=evidence_record`".to_string());
@@ -86,7 +79,7 @@ impl Found {
 
 /// The tier roots a 0.29 ledger can sit in: the ledger, its archive and the staging directories.
 fn roots(repo: &Path) -> Vec<PathBuf> {
-    let ledger = canon_gate::GateCtx::from_repo(repo).map_or_else(|_| repo.join(canon_model::paths::LEDGER_DIR), |ctx| ctx.ledger_root);
+    let ledger = canon_gate::GateCtx::from_repo(repo).ledger_root;
     let mut roots = vec![ledger.join("_staging"), ledger.join("_staging_divergence")];
     if let Some(archive) = canon_store::archive::archive_root_of(&ledger) {
         roots.push(archive);
@@ -118,7 +111,7 @@ fn old_files(root: &Path) -> Vec<String> {
             continue;
         }
         // A retired kind's files (`kind=session/`, `kind=event/`) are never counted: nothing reads or renames them.
-        if canon_store::policy::RETIRED_KIND_NAMES.contains(&name.trim_start_matches("kind=")) {
+        if canon_store::tier::RetiredKind::parse(name.trim_start_matches("kind=")).is_some() {
             continue;
         }
         let legacy_dir = name == LEGACY_KIND_DIR;
@@ -137,20 +130,6 @@ fn old_files(root: &Path) -> Vec<String> {
     found
 }
 
-/// The `canon.yaml` keys spelled the 0.29 way.
-fn config_keys(repo: &Path) -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(repo.join("canon.yaml")) else { return Vec::new() };
-    match canon_store::policy::TierPolicy::from_yaml_at(&text, repo) {
-        Ok(policy) => policy.legacy_kind_keys,
-        // A config that does not parse is reported by the command that needs it; the textual scan finds the key anyway.
-        Err(_) => text
-            .lines()
-            .filter(|line| line.trim_start().starts_with(&format!("{}:", canon_store::policy::LEGACY_EVIDENCE_KEY)))
-            .map(|_| canon_store::policy::LEGACY_EVIDENCE_KEY.to_string())
-            .collect(),
-    }
-}
-
 /// What `repo` holds from canon 0.29, or `None` for a repo already on the 0.30 layout.
 pub fn detect(repo: &Path) -> Option<Found> {
     let mut found = Found::default();
@@ -160,9 +139,8 @@ pub fn detect(repo: &Path) -> Option<Found> {
         let room = 3 - found.examples.len().min(3);
         found.examples.extend(files.into_iter().take(room));
     }
-    found.config_keys = config_keys(repo);
     found.gitignore_lines = std::fs::read_to_string(repo.join(".gitignore")).map_or(0, |text| text.lines().filter(|line| line.contains(LEGACY_KIND_DIR)).count());
-    (found.files > 0 || !found.config_keys.is_empty() || found.gitignore_lines > 0).then_some(found)
+    (found.files > 0 || found.gitignore_lines > 0).then_some(found)
 }
 
 /// The `canon migrate --json` step that comes first in `meta.next`.
@@ -230,7 +208,7 @@ mod tests {
     #[test]
     fn only_the_files_named_by_the_old_rule_are_found() {
         let dir = tempfile::tempdir().unwrap();
-        write(dir.path(), "canon.yaml", "routing:\n  evidence: local\n");
+        write(dir.path(), "canon.yaml", "write:\n  promote: auto\n");
         write(dir.path(), ".canon/ledger/kind=change/add-login_0123abcd.json", "{}");
         assert_eq!(detect(dir.path()), None, "a 0.30 file is not old");
         write(dir.path(), ".canon/ledger/kind=review/area=gate/canon__gate.check.01__aaaa__0123456789ab.json", "{}");
@@ -242,11 +220,10 @@ mod tests {
     }
 
     #[test]
-    fn the_config_key_and_the_gitignore_line_alone_make_an_old_repo() {
+    fn the_gitignore_line_alone_makes_an_old_repo() {
         let dir = tempfile::tempdir().unwrap();
-        write(dir.path(), "canon.yaml", "routing:\n  evidence_record: local\n");
         write(dir.path(), ".gitignore", "!.canon/ledger/kind=evidence_record/\n");
         let found = detect(dir.path()).unwrap();
-        assert_eq!((found.files, found.config_keys, found.gitignore_lines), (0, vec!["routing.evidence_record".to_string()], 1));
+        assert_eq!((found.files, found.gitignore_lines), (0, 1));
     }
 }

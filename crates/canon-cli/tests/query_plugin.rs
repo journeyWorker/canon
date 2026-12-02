@@ -26,13 +26,10 @@ use canon_plugin::manifest::snapshot::OverlayDecl;
 use canon_plugin::manifest::schema::FieldDecl;
 use canon_plugin::manifest::types::Type;
 use canon_store::git_tier::GitTier;
-use canon_store::tier::Tier;
 use chrono::Utc;
 use uuid::Uuid;
 use serde_json::{Value, json};
 
-const ROUTING: &str = "  scenario: local\n  handoff: local\n";
-const AGING: &str = "  scenario: { after: 1d, to: cold }\n";
 
 const PORTING_YAML: &str = "id: porting\nnamespace: porting\noverlays:\n  - kind: coverage\n    attaches_to:\n      core_kind: scenario\n      join_key: [project_id, scenario_id]\n    fields:\n      - name: covered\n        type: bool\n      - name: surface_ref\n        type: { list: string }\n";
 
@@ -95,15 +92,15 @@ fn plant_malformed_overlay(fixture: &support::Fixture, project_id: &str, scenari
     git.write_namespaced("porting.coverage", &natural_key, body).expect("plant a malformed overlay record straight onto disk");
 }
 
-/// A `Handoff` record, planted straight into the git tier
-/// (`routing.handoff: git` in `ROUTING`) -- a NON-`scenario` core kind,
+/// A `Handoff` record, written into `.canon/hot.db`
+/// -- a NON-`scenario` core kind,
 /// used to exercise the `--kind`/`--plugin` `core_kind` mismatch pin.
 fn plant_handoff(fixture: &support::Fixture) -> HandoffId {
     let id = HandoffId::parse("20260712-0900-s16-p3-fixture-a1b2").unwrap();
     let envelope = Envelope::new(1, RecordKind::Handoff, Utc::now(), actor());
     let body = HandoffBody { domain: DomainId::parse("development").unwrap(), template_version: 1, fields: serde_json::json!({}) };
     let handoff = Handoff::new(HandoffFields { envelope, id: id.clone(), chain_id: Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: "s16 P3 fixture handoff".into(), openspec_change_slug: None, body });
-    GitTier::new(fixture.git_root()).write(&handoff).expect("write handoff fixture into the git tier");
+    canon_store::store::Store::new(fixture.root.path(), false).persist(&handoff).expect("write handoff fixture into .canon/hot.db");
     id
 }
 
@@ -129,7 +126,7 @@ fn scenario_record<'a>(records: &'a [Value], scenario_id: &str) -> &'a Value {
 
 #[test]
 fn a_scenario_with_a_matching_overlay_record_projects_the_declared_fields() {
-    let fixture = support::Fixture::new(ROUTING, AGING);
+    let fixture = support::Fixture::new();
     fixture.plant_scenario_in_git("root", "world.hotdeal.01", "a scenario", Utc::now());
     fixture.write_plugin_manifest("porting", PORTING_YAML);
     plant_overlay(&fixture, "root", "world.hotdeal.01", true, &["world.hotdeal.01"]);
@@ -148,7 +145,7 @@ fn a_scenario_with_a_matching_overlay_record_projects_the_declared_fields() {
 
 #[test]
 fn a_scenario_with_no_overlay_record_projects_unmodified() {
-    let fixture = support::Fixture::new(ROUTING, AGING);
+    let fixture = support::Fixture::new();
     fixture.plant_scenario_in_git("root", "world.hotdeal.02", "uncovered scenario", Utc::now());
     fixture.write_plugin_manifest("porting", PORTING_YAML);
     // No overlay record planted for this scenario at all.
@@ -165,7 +162,7 @@ fn a_scenario_with_no_overlay_record_projects_unmodified() {
 
 #[test]
 fn a_malformed_overlay_record_is_skipped_while_sibling_records_still_project() {
-    let fixture = support::Fixture::new(ROUTING, AGING);
+    let fixture = support::Fixture::new();
     fixture.plant_scenario_in_git("root", "world.hotdeal.03", "malformed-overlay scenario", Utc::now());
     fixture.plant_scenario_in_git("root", "world.hotdeal.04", "well-formed-overlay scenario", Utc::now());
     fixture.write_plugin_manifest("porting", PORTING_YAML);
@@ -190,7 +187,7 @@ fn a_malformed_overlay_record_is_skipped_while_sibling_records_still_project() {
 
 #[test]
 fn projection_never_rewrites_the_core_record_on_disk() {
-    let fixture = support::Fixture::new(ROUTING, AGING);
+    let fixture = support::Fixture::new();
     let receipt = fixture.plant_scenario_in_git("root", "world.hotdeal.05", "a scenario", Utc::now());
     fixture.write_plugin_manifest("porting", PORTING_YAML);
     plant_overlay(&fixture, "root", "world.hotdeal.05", true, &["world.hotdeal.05"]);
@@ -213,7 +210,7 @@ fn projection_never_rewrites_the_core_record_on_disk() {
 
 #[test]
 fn no_plugin_flag_is_byte_identical_to_the_pre_s16_output_even_with_overlay_data_on_disk() {
-    let fixture = support::Fixture::new(ROUTING, AGING);
+    let fixture = support::Fixture::new();
     fixture.plant_scenario_in_git("root", "world.hotdeal.06", "a scenario", Utc::now());
 
     let output_before_overlay_data = fixture.run_canon(&["query", "--kind", "scenario", "--json"]);
@@ -249,7 +246,7 @@ fn a_kind_plugin_core_kind_mismatch_never_projects_and_leaves_core_output_unchan
     // manifest, PORTING_YAML) -- querying a DIFFERENT `--kind` with
     // `--plugin porting` must never attempt a projection at all, per
     // spec's `core_kind` scope boundary.
-    let fixture = support::Fixture::new(ROUTING, AGING);
+    let fixture = support::Fixture::new();
     let handoff_id = plant_handoff(&fixture);
     fixture.write_plugin_manifest("porting", PORTING_YAML);
 
@@ -286,7 +283,7 @@ fn plugin_flag_with_no_projectable_overlay_falls_back_byte_identical_to_no_plugi
     // records on disk) must degrade to the unmodified core view --
     // byte-identical to the no-`--plugin` output, never a plugin-framed
     // payload carrying empty `plugin`/`overlays`/`overlay` surfaces.
-    let fixture = support::Fixture::new(ROUTING, AGING);
+    let fixture = support::Fixture::new();
     fixture.plant_scenario_in_git("root", "world.hotdeal.07", "a scenario", Utc::now());
     fixture.write_plugin_manifest("porting", PORTING_YAML);
     // No overlay record planted at all -> project_overlay yields an empty map.
@@ -342,7 +339,7 @@ fn plugin_projects_only_its_own_overlays_never_a_namespace_sibling_plugins() {
     const COV_A: &str = "id: cov-a\nnamespace: shared\noverlays:\n  - kind: alpha\n    attaches_to:\n      core_kind: scenario\n      join_key: [project_id, scenario_id]\n    fields:\n      - name: covered\n        type: bool\n";
     const COV_B: &str = "id: cov-b\nnamespace: shared\noverlays:\n  - kind: beta\n    attaches_to:\n      core_kind: scenario\n      join_key: [project_id, scenario_id]\n    fields:\n      - name: flagged\n        type: bool\n";
 
-    let fixture = support::Fixture::new(ROUTING, AGING);
+    let fixture = support::Fixture::new();
     fixture.plant_scenario_in_git("root", "world.hotdeal.08", "a scenario", Utc::now());
     fixture.write_plugin_manifest("cov-a", COV_A);
     fixture.write_plugin_manifest("cov-b", COV_B);

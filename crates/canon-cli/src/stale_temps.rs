@@ -1,8 +1,8 @@
 //! The staging temp files a dead blob write leaves in the artifact store (0.39): found by `canon artifacts verify` and `canon artifacts prune`,
 //! deleted only by `prune --commit`.
 //!
-//! A blob upload writes `.canon/artifacts/sha256/.tmp-<sha256>-<pid>-<nanos>` and renames it when it is complete
-//! ([`canon_gate::artifact_store::ArtifactStore`]); a writer killed in between leaves the file. A **stale temp file** is a regular file of that
+//! A blob write stages `.canon/artifacts/sha256/.tmp-<sha256>-<pid>-<nanos>` and renames it when it is complete
+//! ([`canon_gate::artifact_store::StoreLock`]); a writer killed in between leaves the file. A **stale temp file** is a regular file of that
 //! exact name shape whose modification time is more than [`STALE_AFTER`] before now. Everything else under `.tmp-` (a name of another shape, a
 //! symlink, a directory, a file written less than five minutes ago, a file stamped in the future) is not one: it is neither listed nor touched.
 //!

@@ -71,11 +71,12 @@ use canon_model::{
 use canon_policy::SchemaRegistry;
 use canon_store::git::GitCall;
 use canon_store::git_tier::GitTier;
+use canon_store::storage::LEDGER_ROOT;
 use canon_store::tier::{RawWrite, Tier};
 use chrono::{DateTime, Utc};
 
 use crate::checkbox::gate_task;
-use crate::context::{GateContext, GateCtx, DEFAULT_LEDGER_RELATIVE_PATH};
+use crate::context::{GateContext, GateCtx};
 use crate::dispatch::check_set;
 use crate::failure_class::FailureClass;
 use crate::markers::EvidenceNote;
@@ -106,7 +107,7 @@ impl Drop for ScratchDir {
 }
 
 fn ledger_root(dir: &Path) -> PathBuf {
-    dir.join(DEFAULT_LEDGER_RELATIVE_PATH)
+    dir.join(LEDGER_ROOT)
 }
 
 fn envelope(role: &str) -> Envelope {

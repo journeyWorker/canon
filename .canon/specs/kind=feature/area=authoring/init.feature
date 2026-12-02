@@ -321,7 +321,7 @@ Feature: authoring init
   Scenario: The derived directories dashboard and report write stay out of git in a freshly initialized repo
     Given a git repository freshly initialized with canon init and committed
     When canon dashboard writes its snapshot, and report and learn write their default directories
-    Then the init gitignore covers .canon/dashboard-snapshot/, .canon/learn/ and .canon/r2/
+    Then the init gitignore covers .canon/dashboard-snapshot/ and .canon/learn/
     And git status reports nothing untracked
 
   # canon: {"schema":1,"at":"2026-10-21T16:36:00Z","actor":{"agent_id":"canon-impl-026"}}
@@ -350,19 +350,39 @@ Feature: authoring init
   @case:happy
   @flow:canon-0-30-record-links.F5
   @authoring.init.101
-  Scenario: init --check shows where the hot store is
-    Given a canon.yaml whose hot rung is the sqlite file `.canon/hot.db`
+  Scenario: init --check shows the storage mode and where the hot database is
+    Given a canon.yaml with the storage block of canon init and the hot database `.canon/hot.db`
     When canon init --check is run
-    Then a `hot-store` line names `.canon/hot.db`
-    And --json carries the same line in `sections`
+    Then a `storage` line names the mode and the attachments, and a `hot-store` line names `.canon/hot.db`
+    And --json carries the same lines in `sections`
 
   # canon: {"schema":1,"at":"2026-10-26T18:13:26Z","actor":{"agent_id":"impl-030-rl","role":"implementer","session_id":"rl-2026-10-26"}}
   @subject:authoring-scaffold
   @case:failure
   @flow:canon-0-30-record-links.F5
   @authoring.init.102
-  Scenario: init --check says so when no hot store is configured and fails a hot store it cannot open
-    Given a canon.yaml with no hot rung, and another whose hot file exists but is not a database
+  Scenario: init --check fails a hot database it cannot open
+    Given a repo whose `.canon/hot.db` exists but is not a database, and another where a directory stands at that path
     When canon init --check is run on each
-    Then the first reports `hot-store` as not configured
-    And the second fails `hot-store` and exits 1
+    Then each fails `hot-store` and exits 1
+
+  # canon: {"schema":1,"at":"2026-12-01T14:30:00Z","actor":{"agent_id":"Impl47Storage","role":"implementer"}}
+  @subject:authoring-scaffold
+  @case:happy
+  @flow:canon-0-47-storage-local-mode.F9
+  @authoring.init.103
+  Scenario: The canon block of AGENTS.md names the delegated approval, from init and from migrate
+    Given an empty repo, and an AGENTS.md whose canon block is an older one
+    When canon init is run, and canon migrate --commit is run on the older file
+    Then the block between the markers holds canon brief approve, --delegated, canon review brief, delegation: and blocker in both
+
+  # canon: {"schema":1,"at":"2026-12-01T14:30:00Z","actor":{"agent_id":"Impl47Storage","role":"implementer"}}
+  @subject:authoring-scaffold
+  @case:failure
+  @flow:canon-0-47-storage-local-mode.F9
+  @authoring.init.104
+  Scenario: Only the marked block is rewritten and a file without markers gets no block from migrate
+    Given an AGENTS.md without canon markers, and one with the markers between the owner text
+    When canon migrate is previewed on the first and canon init is run on the second
+    Then the first file stays as it was
+    And the lines outside the markers stay byte for byte in the second

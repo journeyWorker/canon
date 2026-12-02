@@ -118,6 +118,7 @@ impl DashboardError {
     /// The refusal `canon dashboard` prints for this failure.
     pub fn to_cli_error(&self) -> CliError {
         match self {
+            DashboardError::Config(error @ crate::report::ReportConfigError::Storage(_)) => error.to_cli_error(),
             DashboardError::Config(_) => CliError::refused("CONFIG_INVALID", self.to_string()).reason("DASHBOARD").hint("fix the dashboard settings in canon.yaml (`canon init --check` reports what is wrong)"),
             DashboardError::NotBuilt(_) => CliError::failed("DASHBOARD_UNSUPPORTED", self.to_string())
                 .hint("install the release build (`bun add -g @journeykit/canon`), which carries the app; or, in a canon checkout, build it (`bun install --frozen-lockfile && bun run --cwd packages/dashboard build`) and run `canon dashboard` from that checkout"),

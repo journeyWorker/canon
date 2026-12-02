@@ -25,7 +25,7 @@ use std::process::Output;
 
 use serde_json::Value;
 
-const CANON_YAML: &str = "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  scenario: local\n";
+const CANON_YAML: &str = "storage:\n  mode: local\n  attachments: git\n";
 
 fn run_canon(args: &[&str], cwd: &Path) -> Output {
     hermetic::canon().args(args).current_dir(cwd).output().expect("spawn canon binary")
@@ -373,7 +373,7 @@ fn feature_new_against_an_already_existing_file_is_rejected_loud_with_the_file_u
 // ── s19 `derived-validated-scenario-feature`: --feature is optional, tag-derived, validated ──
 
 const CANON_YAML_TWO_ROOTS: &str =
-    "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  scenario: local\nspecs:\n  roots:\n    - id: root\n      root: specs\n    - id: extra\n      root: specs2\n";
+    "storage:\n  mode: local\n  attachments: git\nspecs:\n  roots:\n    - id: root\n      root: specs\n    - id: extra\n      root: specs2\n";
 
 #[test]
 fn omitting_feature_derives_the_identical_path_feature_new_would_scaffold() {

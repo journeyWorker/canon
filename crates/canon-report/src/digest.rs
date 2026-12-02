@@ -20,11 +20,11 @@
 //! see its doc for the two kinds that went missing when the lists were
 //! hand-kept. Both
 //! read through `canon_store::git_tier::GitTier` only — the git-
-//! tracked, PR-reviewed tier (never the r2 cold tier or the
+//! tracked, PR-reviewed tier (never the hot db or the
 //! `canon-learn` operator-local store) — because a digest is only
 //! meaningful over content a `git diff` could actually show a
 //! reviewer, exactly parity.py's own model (its corpus/ledger are both
-//! plain git-tracked files, never a cache/cold-tier export).
+//! plain git-tracked files, never a cache export).
 //!
 //! # The open half: namespaced overlay kinds
 //! `RecordKind` is closed; the git tier's `kind=<x>/` namespace is
@@ -352,9 +352,9 @@ fn kind_texts(git_root: &Path, kinds: &[RecordKind]) -> Result<Vec<String>, Repo
 
 impl DigestHeader {
     /// Computes every input digest from `repo_root` (for `policy.yaml`)
-    /// and `git_root` (`canon.yaml`'s `tiers.git.root` for the
+    /// and `git_root` (the ledger directory for the
     /// corpus/ledger record scan, module doc: git tier only, never
-    /// r2/learn).
+    /// the hot db or learn).
     pub fn compute(repo_root: &Path, git_root: &Path) -> Result<Self, ReportError> {
         let mut corpus = kind_texts(git_root, &corpus_kinds())?;
         // The open half (module doc): every namespaced overlay the

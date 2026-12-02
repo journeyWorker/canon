@@ -18,6 +18,7 @@ use canon_model::{
     Actor, Change, ChangeId, ChangeStatus, DomainId, Envelope, Handoff, HandoffBody, HandoffId, HandoffState, RecordKind, RoleId, Subject, SubjectId, SubjectStatus,
 };
 use canon_store::git_tier::GitTier;
+use canon_store::store::Store;
 use canon_store::tier::Tier;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -118,7 +119,7 @@ fn bad_preview(args: &[&str], cwd: &Path, roots: &[&Path]) -> String {
     code
 }
 
-const LOCAL_TIER: &str = "tiers:\n  local: { backend: git, root: .canon/ledger }\n";
+const LOCAL_TIER: &str = "storage:\n  mode: local\n  attachments: git\n";
 
 fn repo_with(canon_yaml: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
@@ -208,7 +209,7 @@ fn gate_install_hooks_dry_run_refuses_like_the_real_run() {
 
 #[test]
 fn inventory_sync_dry_run_counts_the_records_it_would_write() {
-    let dir = repo_with(&format!("{LOCAL_TIER}routing:\n  scenario: local\n"));
+    let dir = repo_with(LOCAL_TIER);
     support::declare_scenario(dir.path(), "demo", "area.surface.01", None);
     let data = valid_preview(&["inventory", "sync"], dir.path(), &[dir.path()]);
     assert_eq!(data["totalWritten"], 1, "{data}");
@@ -231,7 +232,7 @@ fn write(dir: &Path, rel: &str, content: &str) {
 }
 
 fn porting_repo() -> tempfile::TempDir {
-    let dir = repo_with(&format!("{LOCAL_TIER}routing:\n  scenario: local\n"));
+    let dir = repo_with(LOCAL_TIER);
     write(dir.path(), ".canon/plugins/porting/plugin.yaml", PORTING_YAML);
     let prov = "  # canon: {\"schema\":1,\"at\":\"2026-07-10T00:00:00Z\",\"actor\":{\"agent_id\":\"canon-fmt\"}}";
     write(
@@ -264,7 +265,7 @@ fn plugin_sync_dry_run_refuses_like_the_real_run() {
 // ── ingest records ──
 
 fn records_repo() -> tempfile::TempDir {
-    let dir = repo_with(&format!("{LOCAL_TIER}routing:\n  handoff: local\n\nartifacts:\n  ledger_root: fixtures/ledger\n"));
+    let dir = repo_with(&format!("{LOCAL_TIER}\nartifacts:\n  ledger_root: fixtures/ledger\n"));
     let finding_dir = dir.path().join("fixtures/ledger/kind=code-review/area=world");
     std::fs::create_dir_all(&finding_dir).unwrap();
     let finding = serde_json::json!({ "kind": "code-review", "scenario_id": "world.firstbuy-hotdeal.26", "at": "2026-07-01T00:00:00Z" });
@@ -275,7 +276,7 @@ fn records_repo() -> tempfile::TempDir {
     let mut handoff = Handoff::new(HandoffFields { envelope, id: HandoffId::parse("20260701-0910-fixture-a1b2").unwrap(), chain_id: uuid::Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: "Fixture handoff".into(), openspec_change_slug: None, body });
     handoff.transition_to(HandoffState::InProgress, "2026-07-01T09:11:00Z".parse().unwrap(), Some("agent")).unwrap();
     handoff.transition_to(HandoffState::Done, "2026-07-01T09:20:00Z".parse().unwrap(), None).unwrap();
-    GitTier::new(dir.path().join(".canon/ledger")).write(&handoff).unwrap();
+    Store::new(dir.path(), false).persist(&handoff).unwrap();
     dir
 }
 
@@ -296,7 +297,7 @@ fn ingest_records_dry_run_refuses_like_the_real_run() {
 // ── ingest plans ──
 
 fn plans_repo() -> tempfile::TempDir {
-    let dir = repo_with(&format!("{LOCAL_TIER}routing:\n  change: local\n  task: local\n"));
+    let dir = repo_with(LOCAL_TIER);
     write(
         dir.path(),
         "plans/2026-07-14-demo-feature.md",
@@ -321,7 +322,7 @@ fn ingest_plans_dry_run_refuses_like_the_real_run() {
 // ── export ──
 
 fn export_repo() -> tempfile::TempDir {
-    let dir = repo_with(&format!("{LOCAL_TIER}routing:\n  change: local\n"));
+    let dir = repo_with(LOCAL_TIER);
     let envelope = Envelope::new(1, RecordKind::Change, chrono::Utc::now(), Actor::new("importer", RoleId::parse("planner").unwrap()));
     let change = Change::new(envelope, ChangeId::parse("2026-10-01-demo").unwrap(), "Imported", "why", ChangeStatus::InProgress);
     GitTier::new(dir.path().join(".canon/ledger")).write(&change).unwrap();
@@ -354,7 +355,7 @@ fn export_dry_run_refuses_like_the_real_run() {
 // ── subject adopt / unadopt ──
 
 fn subject_repo(listing: &[&str]) -> tempfile::TempDir {
-    let dir = repo_with(&format!("{LOCAL_TIER}routing:\n  subject: local\n  change: local\n  scenario: local\n  evidence: local\n"));
+    let dir = repo_with(LOCAL_TIER);
     let ledger = GitTier::new(dir.path().join(".canon/ledger"));
     let change = Change::new(
         Envelope::new(1, RecordKind::Change, chrono::Utc::now(), Actor::new("importer", RoleId::parse("planner").unwrap())),

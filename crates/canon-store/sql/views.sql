@@ -1,10 +1,10 @@
 -- canon-store DuckDB views (S2 design D5, unified-query spec) — a
--- read-only QUERY CONVENIENCE over the git and r2 tiers' own physical
+-- read-only QUERY CONVENIENCE over the git ledger's own physical
 -- files, layered stg_/int_/mart_ exactly like the donor consumer repo's
 -- spec DB views:
 --   stg_*  thin, source-shaped, content-trusted extraction over one
 --          physical source (never `hive_partitioning=true` — the git
---          and r2 tiers' Hive directory/`kind=`/`area=` layout is
+--          ledger's Hive directory/`kind=`/`area=` layout is
 --          layout-ENFORCED separately by canon-store's Rust
 --          `partition`/`git_tier` modules; these views trust the
 --          record's OWN JSON/parquet `kind`/`at`/`scenario_id`
@@ -21,9 +21,8 @@
 --   mart_* persona-facing, read by `canon-report`/the dashboard (S9).
 --
 -- Rebindable roots (parity-harness D17 `GateCtx`-equivalent pattern,
--- design doc §8 testing strategy): `CANON_GIT_ROOT`/`CANON_R2_ROOT` env
--- vars point at the git tier's `tiers.git.root` and the r2 tier's local
--- (or synced) parquet root respectively — set them before
+-- design doc §8 testing strategy): `CANON_GIT_ROOT` points at the git
+-- ledger root — set it before
 -- `duckdb -init sql/views.sql` so the same file opens against a fixture
 -- corpus or a real consumer-repo checkout without editing this file.
 --
@@ -31,9 +30,8 @@
 -- rebindable root, `CANON_LEARN_ROOT`, points at S6/S7/S8's
 -- `canon-learn`-owned operator-local parquet store root
 -- (`crates/canon-learn/src/config.rs::DEFAULT_LEARN_ROOT`, i.e.
--- `<repo>/.canon/learn`) — a physical source distinct from the git/r2
--- tiers above; see `stg_strategy_items`/`stg_trajectories` below for
--- why it needs its own root instead of reusing `CANON_R2_ROOT`.
+-- `<repo>/.canon/learn`) — a physical source distinct from the git
+-- ledger above; see `stg_strategy_items`/`stg_trajectories` below.
 --
 -- 0.18 (#29) addition: a FOURTH rebindable root, `CANON_HOT_ROOT`,
 -- holds the sqlite hot tier's rows materialized as git-shaped JSON
@@ -48,7 +46,7 @@
 --    version stream ─────────────────────────────────────────────────
 --
 -- Every tier is APPEND-ONLY at a natural key
--- (`crates/canon-store/src/partition.rs::resolve_partition`): a git/s3
+-- (`crates/canon-store/src/partition.rs::resolve_partition`): a git
 -- rung writes a second digest-suffixed object and a hot rung appends a
 -- second `records_history` row, so ONE logical record whose state
 -- changed is TWO physical rows in `stg_records` below. This is not an
@@ -158,40 +156,12 @@
 --     file (its name disagrees with its body, a `layout` violation) while
 --     these views run no layout gate and fold it at the digest its text has.
 --
---   r2 — `stg_r2_records.digest` is the parquet `digest` COLUMN,
---     materialized by `R2Tier::write` from the same `content_digest`
---     call that names the object, and re-checked against the body on
---     every read by `R2Tier::read`'s `validate_row` ("a stale/tampered
---     `digest` column is exactly as much a violation as a stale/
---     tampered `body`"), which soft-skips that ROW. RESIDUAL: a
---     parquet row whose `digest` COLUMN disagrees with its own `body`.
---     `canon query` never returns it; these views run no row validator
---     and fold it at whatever the column claims.
---
 -- The SHAPE is therefore the same on both roots — SQL reads the very
--- value that root's Rust reader enforces against the content, so the
--- two agree by enforcement for every record the reader HANDS YOU, and
--- the residual is exactly the corpus that reader REFUSES — but the
--- enforcing function, the granularity (a whole FILE vs one ROW) and
--- the artifact a tamperer edits (a filename vs a parquet column) are
--- all different. Do not carry the git sentence over to r2. Both
--- residuals are pinned executably, not just asserted here, by
--- `crates/canon-report/tests/multi_version_fold.rs::
--- both_roots_fold_a_digest_the_rust_reader_refuses_to_return`.
---
--- Considered and REJECTED for r2: cross-checking the `digest` column
--- against the `_<digest8>` suffix the OBJECT KEY also carries
--- (`partition::hive_object_key` names r2 objects exactly as it names
--- git files, from the same digest). It looks like the git-side gate,
--- and it is not one. A check here only shrinks divergence when the
--- Rust reader performs the SAME check, and `R2Tier::read` does not:
--- it lists by the `kind=` prefix and hands the object path to
--- `decode_rows` for VIOLATION MESSAGES ONLY, never validating the key
--- against the row. Enforcing key == column in SQL would newly demote
--- rows `canon query` reads happily (object renamed, column intact) in
--- order to buy back rows it already refuses — one divergence class
--- traded for another, in a note whose whole value is that its claim
--- is exact.
+-- value the Rust reader enforces against the content, so the two agree
+-- by enforcement for every record the reader HANDS YOU, and the residual
+-- is exactly the corpus that reader REFUSES. The residual is pinned
+-- executably, not just asserted here, by
+-- `crates/canon-report/tests/multi_version_fold.rs`.
 --
 -- `at` — EXACT, by construction, and deliberately NOT the `"at"`
 -- COLUMN sitting beside it. `canon_store::tier::raw_record_at` is
@@ -199,10 +169,7 @@
 -- .map(|dt| dt.with_timezone(&Utc))`: it reads the record's own JSON
 -- `at` STRING, APPLIES the RFC3339 offset, and compares INSTANTS at
 -- nanosecond precision. `version_rank`'s member is that function
--- rewritten in SQL over the same `body ->> '$.at'` string — on BOTH
--- roots, because that string is what `raw_record_at` reads on both
--- (an r2 `RawRecord` is the parquet `body` column parsed as JSON, not
--- the `at` column beside it) — materialized as a nested
+-- rewritten in SQL over the same `body ->> '$.at'` string — materialized as a nested
 -- `{parsed, sec, nano}` struct whose lexicographic order IS
 -- `DateTime<Utc>`'s.
 --
@@ -496,31 +463,6 @@ SELECT
     j                                                         AS body
 FROM raw;
 
--- Thin extraction over the r2 tier's parquet exports. Unlike the git
--- tier, `kind`/`natural_key`/`at`/`digest` are already real typed
--- parquet columns (materialized at write time by `canon-store`'s
--- `R2Tier`, not re-derived here) — and its `digest` is the SAME
--- `partition::content_digest` value the git filename carries,
--- re-validated against the body on every read
--- (`r2_tier.rs::validate_row`: "a stale/tampered `digest` column is
--- exactly as much a violation as a stale/tampered `body`"), so the two
--- tiers' `digest` columns are directly comparable in one fold — see
--- this file's header for what that enforcement does and does NOT
--- cover on THIS root, which is not what it covers on the git one.
--- `schema` is the one fold rung r2 does NOT materialize, so it is
--- pulled from `body` here, raw and unnarrowed exactly as the git view
--- pulls it — `body` remains the JSON source of truth for anything
--- this view doesn't already surface as a column.
-CREATE OR REPLACE VIEW stg_r2_records AS
-SELECT
-    kind,
-    natural_key,
-    CAST("at" AS TIMESTAMP)                              AS "at",
-    try_cast(CAST(body AS JSON) ->> '$.schema' AS BIGINT) AS schema,
-    digest,
-    CAST(body AS JSON)                                   AS body
-FROM read_parquet(getenv('CANON_R2_ROOT') || '/kind=*/**/*.parquet');
-
 -- Thin extraction over the sqlite hot tier, read the git way: the
 -- caller materializes every `records_history` row as one JSON file
 -- under `CANON_HOT_ROOT` (`canon_report::roots`, 0.18 #29), named
@@ -546,37 +488,14 @@ SELECT
 FROM raw;
 
 -- One normalized, source-tagged view over EVERY physical local root —
--- the shape `canon query`'s own Rust fan-out/merge (D4) also
--- produces, so a dashboard reading this view and a CLI caller reading
--- `canon query` never disagree about what a merged read looks like.
+-- the shape `canon query`'s own Rust read also produces, so a dashboard
+-- reading this view and a CLI caller reading `canon query` never
+-- disagree about what a read looks like.
 --
--- This view is exhaustively `stg_git_records UNION ALL
--- stg_r2_records UNION ALL stg_hot_records`: Postgres has ZERO SQL
--- view here (canon-report never opens a live DB connection, s25/s27/
--- s28 design); the sqlite hot tier is a local file, read through the
--- rows `canon-report` materializes under `CANON_HOT_ROOT` (0.18 #29).
--- `stg_r2_records` scans whatever parquet sits at
--- `CANON_R2_ROOT` (a LOCAL directory) — for an S3-backed rung this is
--- only a local MIRROR, never the live bucket itself, and canon has no
--- automatic sync keeping it current (s28 `rung-backend-capability`
--- design D2/D3, correcting s27's `offline_file_readable()`, which
--- wrongly treated S3 as always report-visible). Data routed to a
--- rung whose backend `crates/canon-store/src/policy.rs::Backend::
--- read_directly_by_report()` reports `false` for (Postgres always;
--- S3 unless a local `.canon/r2` mirror happens to be current) is NOT
--- lost: it stays live-readable via `canon query --kind <kind>`
--- (`canon-cli`'s own tier fan-out, s22 `query-tier-degradation`) —
--- this view deliberately never grows a live-backend-reading
--- counterpart (s25 `report-pg-tier-boundary` design D4, generalized
--- by s27 D2, corrected by s28 D2: no live, non-directly-read-backend
--- read in `canon-report`'s offline/deterministic rendering path).
--- `crates/canon-report/src/tier_boundary.rs`'s backend-capability-
--- keyed derivation reads `canon.yaml`'s `routing`/`tiers` tables
--- directly (never this view) to surface that gap LOUD in `canon
--- report`'s own `## Kinds not read directly` section + stderr `WARN`,
--- matching this file's own established "name every stub/proxy/gap it
--- contains" convention (`int_evidence_verdicts`'s STUB note below is
--- the direct precedent).
+-- This view is exactly `stg_git_records UNION ALL stg_hot_records`; the
+-- sqlite hot file is read through the rows `canon-report` materializes
+-- under `CANON_HOT_ROOT` (0.18 #29). Every record kind is read directly,
+-- from the ledger or from the hot file.
 --
 -- `version_rank` is defined here and NOWHERE else: the `(at, schema,
 -- digest)` triple `canon_store::fold::fold_latest_by_key` compares,
@@ -609,27 +528,24 @@ FROM raw;
 -- exactly, `u32::MAX` fitting `BIGINT` losslessly.
 --
 -- The bare `schema` COLUMN stays the raw stored value on purpose:
--- `stg_git_records`/`stg_r2_records` are thin extractions and this
+-- `stg_git_records` is a thin extraction and this
 -- view is where the fold semantics are added. Nothing may order by
 -- the column — `version_rank` is the only fold rung, and the thirteen
 -- fold sites all inherit it from here.
 --
 -- A hot row whose identical record (same `kind`, same content digest,
--- hence the same natural key and body) is already in the git or r2
--- root is dropped here (0.18 #29 review): one record in two tiers is
--- one record, and every `count(*)` downstream would otherwise count
--- it twice. The file-tier copy stays, with its own `source_tier`.
+-- hence the same natural key and body) is already in the git root is
+-- dropped here (0.18 #29 review): one record in two stores is one
+-- record, and every `count(*)` downstream would otherwise count it
+-- twice. The git copy stays, with its own `source_tier`.
 CREATE OR REPLACE VIEW stg_records AS
 WITH unioned AS (
     SELECT kind, "at", scenario_id, 'git' AS source_tier, schema, digest, body FROM stg_git_records
     UNION ALL
-    SELECT kind, "at", body ->> '$.scenario_id' AS scenario_id, 'r2' AS source_tier, schema, digest, body FROM stg_r2_records
-    UNION ALL
     SELECT h.kind, h."at", h.scenario_id, 'hot' AS source_tier, h.schema, h.digest, h.body
     FROM stg_hot_records h
     WHERE h.digest = ''
-       OR (NOT EXISTS (SELECT 1 FROM stg_git_records g WHERE g.kind = h.kind AND g.digest = h.digest)
-           AND NOT EXISTS (SELECT 1 FROM stg_r2_records r WHERE r.kind = h.kind AND r.digest = h.digest))
+       OR NOT EXISTS (SELECT 1 FROM stg_git_records g WHERE g.kind = h.kind AND g.digest = h.digest)
 ),
 -- `raw_record_at`'s RFC3339 grammar, read off chrono 0.4.45's
 -- `format::parse::parse_rfc3339` field by field (header's `at` rung
@@ -707,19 +623,18 @@ FROM at_utc;
 -- stores — `ParquetStrategyStore`/`ParquetTrajectoryStore`
 -- (`crates/canon-learn/src/store/{parquet_strategy,parquet_trajectory}.rs`).
 -- Verified against that crate's source, 2026-07-11: this store never
--- goes through `canon-store::TierRegistry` (S6 design's OQ2
+-- goes through `canon-store::Store` (S6 design's OQ2
 -- parquet-first pivot; `crates/canon-learn/src/store/mod.rs` module
--- doc), so it does NOT appear under `CANON_GIT_ROOT`/`CANON_R2_ROOT`'s
+-- doc), so it does NOT appear under `CANON_GIT_ROOT`'s
 -- `kind=*/**` layout above — it is Hive-nested
 -- `<learn_root>/{strategies,trajectories}/<role>/<repo>/<area>/<hash>/
 -- <id>.parquet` instead (`crates/canon-learn/src/store/path.rs::
 -- namespace_dir`), hence `CANON_LEARN_ROOT` (module header). Both
 -- stores share the identical 5-column encoding — `id`, `regime_key`,
 -- `role`, `recorded_at` (RFC3339 text), `body` (one JSON blob column,
--- same "typed key columns + JSON body" shape `stg_r2_records` already
--- uses above) — so `body` carries every OTHER field (title/content/
+-- same "typed key columns + JSON body" shape), so `body` carries every OTHER field (title/content/
 -- demotion/verdicts/outcome/reward/…), read exactly like
--- `stg_r2_records.body`.
+-- `stg_git_records.body`.
 CREATE OR REPLACE VIEW stg_strategy_items AS
 SELECT
     id,

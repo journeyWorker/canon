@@ -181,7 +181,7 @@ impl HandoffTemplate for GihoekTemplate {
 
 /// `canon.yaml`'s `handoff_templates:` section — a flat list of domains
 /// this repo activates. S1 owns only this narrow slice of `canon.yaml`;
-/// the file's other sections (S2's `TierPolicy`, …) are out of scope
+/// the file's other sections are out of scope
 /// here.
 #[derive(Debug, Clone, Default, Deserialize)]
 struct HandoffTemplatesManifest {

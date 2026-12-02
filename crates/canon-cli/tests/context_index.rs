@@ -71,7 +71,7 @@ fn context_capability_39_every_kind_option_value_is_a_context_kind_and_purge_add
                     continue;
                 }
                 // `purge --kind` still takes the two kinds 0.39 retired, for one release, so stored rows can be deleted: they are no context kind.
-                if doc.command == "purge" && canon_store::policy::RETIRED_KIND_NAMES.contains(&value.as_str()) {
+                if doc.command == "purge" && canon_store::tier::RetiredKind::parse(value).is_some() {
                     continue;
                 }
                 assert!(kinds.contains(value), "`{} --kind {value}` is not in context.kinds", doc.command);

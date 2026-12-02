@@ -36,7 +36,7 @@ Commands without a group word.
 | `canon init` | none | none | write: Set up canon in a repo (canon.yaml, a starter policy, the AGENTS.md block, a plans home) | `canon init --json` |
 | `canon migrate` | none | none | destructive (preview, then `--commit --plan-digest`): Bring a repo from an earlier canon up to date | `canon migrate --json` |
 | `canon purge` | none | `--kind <KIND>`, `--before <TIMESTAMP>` | destructive (preview, then `--commit --plan-digest`): Remove allowlisted records older than a cutoff | `canon purge --kind run --before 2020-01-01T00:00:00Z --json` |
-| `canon query` | none | `--kind <KIND>` | read: Read stored records across every storage tier | `canon query --kind evidence --json` |
+| `canon query` | none | `--kind <KIND>` | read: Read stored records | `canon query --kind evidence --json` |
 | `canon retrieve` | none | `--for-role <ROLE>`, one of `--regime` or `--domain` | read: Fetch role-scoped strategy guidance | `canon retrieve --for-role reviewer --domain dev --limit 20 --json` |
 | `canon schema` | `<path>` (optional) (repeatable) | none | read: Describe canon's own commands | `canon schema evidence add --json` |
 | `canon search` | `<text>` | none | read: Search records, brief sections and scenario text, with each hit's neighbors in the record graph | `canon search timeout --kind finding --json` |
@@ -59,14 +59,13 @@ Validate a provider-neutral adapter response without executing a provider.
 ### `canon artifacts`
 
 {/* canon:generated cli-artifacts begin */}
-Check or move the evidence artifact store (local, or an object-store tier).
+Check the evidence artifact store.
 
 | Command | Operands | Required options | Effect | Example |
 |---|---|---|---|---|
-| `canon artifacts move` | none | `--tier <TIER>` | destructive (preview, then `--commit --plan-digest`): Move the local artifact blobs to an object-store tier, verify them, and remove the local copies | `canon artifacts move --tier cold --json` |
 | `canon artifacts prune` | none | none | destructive (preview, then `--commit --plan-digest`): Delete the artifact blobs no record binds any more (the bare run previews; --commit --plan-digest deletes) | `canon artifacts prune --keep-days 30 --json` |
 | `canon artifacts store` | none | none | write: Store the bound files of existing evidence records and current reviews in the artifact store (.canon/artifacts/sha256/) | `canon artifacts store --json` |
-| `canon artifacts verify` | none | none | read: Check that the artifact store holds every file the latest evidence and current reviews bind (--full re-hashes the stored bytes) | `canon artifacts verify --json` |
+| `canon artifacts verify` | none | none | read: Check that the artifact store holds every file the latest evidence and current reviews bind | `canon artifacts verify --json` |
 {/* canon:generated cli-artifacts end */}
 
 ### `canon brief`
@@ -345,16 +344,6 @@ Flip a plan task's checkbox once committed evidence supports it.
 | `canon task done` | `<task-id>` | none | write: Flip one task checkbox, gated on real evidence (fails closed) | `canon task done add-login#1 --json` |
 {/* canon:generated cli-task end */}
 
-### `canon tier`
-
-{/* canon:generated cli-tier begin */}
-Age records between storage tiers.
-
-| Command | Operands | Required options | Effect | Example |
-|---|---|---|---|---|
-| `canon tier age` | none | none | destructive (preview, then `--commit --plan-digest`): Apply canon.yaml aging rules, moving old records to their destination tier | `canon tier age --json` |
-{/* canon:generated cli-tier end */}
-
 ## Driving canon from an agent
 
 Every command shares one machine contract, so an agent never has to scrape
@@ -399,7 +388,7 @@ What every command accepts is not listed: `--json`; `--input` when the command h
 `INPUT_CONFLICT`, `INPUT_TOO_LARGE`, `BATCH_INCOMPLETE`, `PLAN_STALE` (with `--commit`)
 and `CURSOR_INVALID` (with `--cursor`) are implied and not in `errors`. `--commit` and
 `--plan-digest` are listed, by name, on exactly the commands that offer them (`purge`,
-`artifacts move`, `artifacts prune`, `migrate`, `ledger compact`, `tier age`), so the document says
+`artifacts prune`, `migrate`, `ledger compact`), so the document says
 whether a bare run previews. Each output names its JSON Schema (`schemaRef`,
 `#/schemas/<Name>`) and says `batch: true` for the report of an array or NDJSON
 `--input`; `input` has `argumentsRef`, the schema of the arguments after the merge,
@@ -543,8 +532,7 @@ and first rebuild it in full when an input changed (records of the ledger and
 this worktree's sqlite hot store, briefs, `.feature` files). It is gitignored
 (`canon init` adds the line; until then the commands warn), never a source of
 records, and deleting it changes nothing but `data.index.rebuilt`. Staged
-records and those in postgres or an object store are not read; `data.index.unreadStores`
-names the stores.
+records are not read.
 
 **`meta.next` after a write.** A write that succeeds names the next step
 itself, so an agent does not call `canon status` just to find it: `--json`
@@ -597,11 +585,11 @@ status`.
 
 ### Destructive commands preview first
 
-`purge`, `tier age`, `ledger compact`, `artifacts move`, `artifacts prune` and
+`purge`, `ledger compact`, `artifacts prune` and
 `migrate` change or delete data. Run bare, each prints a report with `planDigest` and `effects[]`
 and changes nothing. `--commit --plan-digest <planDigest>` acts only if the
 plan recomputed now has the same digest (`PLAN_STALE`, exit `2`, otherwise).
-`--dry-run` is gone from these six, and a document given to `--input` can
+`--dry-run` is gone from these four, and a document given to `--input` can
 never carry `--commit` or `--plan-digest`.
 
 ```bash

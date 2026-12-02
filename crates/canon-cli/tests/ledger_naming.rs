@@ -219,8 +219,6 @@ fn ledger_naming_02_project_leads_tags_say_which_key_and_a_review_name_has_no_pi
 
 // ── ledger.naming.03 ─────────────────────────────────────────────────────
 
-const ROUTING_ALL_LOCAL: &str = "  finding: local\n  divergence: local\n  evidence: local\n  run: local\n  task: local\n";
-
 /// The records of `canon query --kind <kind> --json --all`, in the order returned.
 fn queried(fixture: &support::Fixture, kind: &str) -> Vec<Value> {
     queried_with(fixture, kind, &[])
@@ -238,7 +236,7 @@ fn queried_with(fixture: &support::Fixture, kind: &str, extra: &[&str]) -> Vec<V
 /// `at`, then typed components (numbers as numbers), then the body digest.
 #[test]
 fn ledger_naming_03_integers_are_plain_and_order_comes_from_the_body() {
-    let fixture = support::Fixture::new(ROUTING_ALL_LOCAL, "");
+    let fixture = support::Fixture::new();
     let git = GitTier::new(fixture.git_root());
     let at = "2026-07-30T09:15:00Z";
 
@@ -300,10 +298,10 @@ fn ledger_naming_03_integers_are_plain_and_order_comes_from_the_body() {
 // ── ledger.naming.04 ─────────────────────────────────────────────────────
 
 /// ledger.naming.04: an id that needs escaping is escaped only in the name (every byte outside
-/// `[a-z0-9.-]` is `+hh`), a run id is its 26 lowercase characters, the git path and the R2 object
-/// key are one string that unescapes to the original, and query and its cursor show the raw value.
+/// `[a-z0-9.-]` is `+hh`), a run id is its 26 lowercase characters, the git path is
+/// one string that unescapes to the original, and query and its cursor show the raw value.
 #[test]
-fn ledger_naming_04_escaping_is_only_in_the_name_and_git_and_r2_agree() {
+fn ledger_naming_04_escaping_is_only_in_the_name() {
     let value = "Role_One/Repo_A/area/abcdef0";
     assert_eq!(esc(value), "+52ole+5f+4fne+2f+52epo+5f+41+2farea+2fabcdef0");
     let mut item = well_formed("strategy_item");
@@ -311,9 +309,8 @@ fn ledger_naming_04_escaping_is_only_in_the_name_and_git_and_r2_agree() {
     let mut run = well_formed("run");
     run["run_id"] = json!(RUN_ULID);
 
-    let fixture = support::Fixture::new("  strategy_item: local\n  run: local\n", "");
+    let fixture = support::Fixture::new();
     let git = GitTier::new(fixture.git_root());
-    let r2 = canon_store::r2_tier::R2Tier::local(fixture.r2_root(), "canon/").unwrap();
 
     let git_item = git.write(&raw(&item)).unwrap();
     assert_eq!(git_item.location, format!("kind=strategy_item/+52ole+5f+4fne+2f+52epo+5f+41+2farea+2fabcdef0_{}.json", d8(&item)));
@@ -321,13 +318,7 @@ fn ledger_naming_04_escaping_is_only_in_the_name_and_git_and_r2_agree() {
     assert_eq!(git_run.location, format!("kind=run/{RUN_LOWER}_{}.json", d8(&run)), "26 lowercase characters");
     assert_eq!(stem_of(&git_run.location).rsplit_once('_').unwrap().0.len(), 26);
 
-    let r2_item = r2.write(&raw(&item)).unwrap();
-    let r2_run = r2.write(&raw(&run)).unwrap();
-    let object_key = |location: &str| location.strip_prefix("canon/").unwrap().rsplit_once('.').unwrap().0.to_string();
-    assert_eq!(object_key(&r2_item.location), git_item.location.strip_suffix(".json").unwrap(), "the same string in git and R2");
-    assert_eq!(object_key(&r2_run.location), git_run.location.strip_suffix(".json").unwrap());
     assert_eq!(value_of_stem(&stem_of(&git_item.location)), value, "it unescapes to the original value");
-    assert!(fixture.r2_root().join(&r2_item.location).is_file());
 
     // A query, a cursor and a message show the value before escaping.
     let o = fixture.run_canon(&["query", "--kind", "strategy_item", "--limit", "1"]);
@@ -398,34 +389,7 @@ fn ledger_naming_06_a_git_key_conflict_refuses_the_batch_and_leaves_nothing() {
     assert_eq!(files(dir.path()), before, "the first record of the batch is not in the ledger either");
 }
 
-/// ledger.naming.07: an R2 object under the same key with other content is refused, not reported
-/// deduped; the same record twice reports deduped; a batch with a conflict puts no object.
-#[test]
-fn ledger_naming_07_an_r2_object_with_other_content_is_a_key_conflict() {
-    let dir = tempfile::tempdir().unwrap();
-    let r2 = canon_store::r2_tier::R2Tier::local(dir.path(), "canon/").unwrap();
-    let (a, b) = (finding_n(1), finding_n(2));
-    let first = r2.write(&raw(&a)).unwrap();
-    assert!(!first.deduped);
-    assert!(r2.write(&raw(&a)).unwrap().deduped, "the same record twice reports deduped");
-
-    // The object under b's key, holding another record's row: copy a's object there.
-    let b_key = canon_store::partition::hive_object_key(RecordKind::Finding, &b, "parquet").unwrap();
-    let object = dir.path().join("canon").join(&b_key);
-    std::fs::copy(dir.path().join(&first.location), &object).unwrap();
-    let err = r2.write(&raw(&b)).expect_err("other content under the same key");
-    assert!(matches!(err, StoreError::KeyConflict { .. }), "a key conflict, not `deduped`: {err:?}");
-
-    // A batch with that conflict puts no object (the new record `c` would be the batch's first).
-    let c = finding_n(3);
-    let before = files(dir.path());
-    let err = r2.write_batch(&[&raw(&c), &raw(&b)]).expect_err("the batch has a conflict");
-    assert!(matches!(err, StoreError::KeyConflict { .. }), "{err:?}");
-    assert_eq!(files(dir.path()), before, "no object was put");
-}
-
-/// ledger.naming.08 (sqlite; the Postgres tier needs a server and is covered by `ledger_naming_08_...` in
-/// `crates/canon-store/tests/pg_tier_live.rs`, which CI's live-tier job runs):
+/// ledger.naming.08 (sqlite):
 /// a later record landing on a held key with other canonical JSON refuses the batch, one transaction.
 #[test]
 fn ledger_naming_08_sqlite_key_conflict_rolls_the_batch_back() {
@@ -557,7 +521,7 @@ fn cursor_position(cursor: &str) -> String {
 /// never the escaped form, and the digest is 8 hex digits.
 #[test]
 fn ledger_naming_10_query_shows_the_id_before_escaping() {
-    let fixture = support::Fixture::new("  strategy_item: local\n  review: local\n  evidence: local\n", "");
+    let fixture = support::Fixture::new();
     let git = GitTier::new(fixture.git_root());
     let mut s1 = well_formed("strategy_item");
     s1["regime_key"] = json!("Role_One/Repo_A/area/abcdef0");
@@ -597,11 +561,11 @@ fn ledger_naming_10_query_shows_the_id_before_escaping() {
 
 // ── ledger.naming.11 ─────────────────────────────────────────────────────
 
-/// ledger.naming.11: tier-age effect ids, export manifest ids and purge ids are
+/// ledger.naming.11: export manifest ids and purge ids are
 /// `<kind>:<components>:<digest8>` with the components unescaped.
 #[test]
 fn ledger_naming_11_effect_and_manifest_ids_follow_the_new_rule() {
-    let fixture = support::Fixture::new("  strategy_item: local\n  run: local\n", "  strategy_item: { after: 1d, to: cold }\n");
+    let fixture = support::Fixture::new();
     let git = GitTier::new(fixture.git_root());
     let mut item = well_formed("strategy_item");
     item["regime_key"] = json!("Role_One/Repo_A/area/abcdef0");
@@ -609,21 +573,17 @@ fn ledger_naming_11_effect_and_manifest_ids_follow_the_new_rule() {
     git.write(&raw(&item)).unwrap();
     let want = format!("strategy_item:Role_One/Repo_A/area/abcdef0:{}", d8(&item));
 
-    let age = json_of(&fixture.run_canon(&["tier", "age", "--json"]));
-    assert_eq!(age["data"]["effects"][0]["record"], want.as_str(), "tier age: {age}");
-
     let export = json_of(&fixture.run_canon(&["export", "--kind", "strategy_item", "--json"]));
     let entry = &export["data"]["records"][0];
     assert_eq!(format!("{}:{}:{}", entry["kind"].as_str().unwrap(), entry["id"].as_str().unwrap(), entry["digest"].as_str().unwrap()), want, "export: {export}");
     assert_eq!(export["data"]["contentDigests"][0], d8(&item).as_str());
-
-    // `purge` takes only `run` and `trajectory` (and the retired `session` and `event`): a run.
+    // `purge` takes only `run` and `trajectory` (and the retired `session` and `event`): a run, which is a row of the work tree's sqlite file.
     let mut run = well_formed("run");
     run["at"] = json!("2026-01-01T00:00:00Z");
-    git.write(&raw(&run)).unwrap();
+    canon_store::sqlite_tier::SqliteTier::connect(&fixture.root.path().join(".canon/hot.db")).unwrap().write(&raw(&run)).unwrap();
     let want = format!("run:{RUN_LOWER}:{}", d8(&run));
     let purge = json_of(&fixture.run_canon(&["purge", "--kind", "run", "--before", "2026-06-01", "--json"]));
-    let record = purge["data"]["effects"][0]["record"].as_str().unwrap();
+    let record = purge["data"]["effects"][0]["record"].as_str().unwrap_or_else(|| panic!("{purge}"));
     assert!(record.contains(&want), "purge names `{want}`: {record}");
     assert!(!record.contains("+2f") && !record.contains(".json"), "the components unescaped, not the path: {record}");
 }
@@ -846,7 +806,7 @@ fn ledger_naming_20_overlay_files_that_do_not_match_are_reported_and_skipped() {
 // ── ledger.naming.16 ─────────────────────────────────────────────────────
 
 /// ledger.naming.16: the kind is `evidence` in the ledger directory, the record's `kind` field,
-/// `canon.yaml` routing and aging keys, the schemas, `canon context`, the report views and `--kind`.
+/// the schemas, `canon context`, the report views and `--kind`.
 #[test]
 fn ledger_naming_16_the_kind_is_called_evidence_in_every_place() {
     let dir = repo30(1);
@@ -860,14 +820,9 @@ fn ledger_naming_16_the_kind_is_called_evidence_in_every_place() {
     let body: Value = serde_json::from_slice(&std::fs::read(repo.join(".canon/ledger/kind=evidence").join(file)).unwrap()).unwrap();
     assert_eq!(body["kind"], "evidence");
 
-    // `canon.yaml` routing (written by `init`) and an aging key (read by `tier age`).
+    // `canon.yaml` (written by `init`) holds no record-suffixed kind.
     let config = std::fs::read_to_string(repo.join("canon.yaml")).unwrap();
-    assert!(config.lines().any(|l| l.trim() == "evidence: local"), "routing.evidence: {config}");
     assert!(!config.contains("evidence_record"));
-    let aged = format!("{config}aging:\n  evidence: {{ after: 1d, to: hot }}\n");
-    std::fs::write(repo.join("canon.yaml"), aged).unwrap();
-    let age = json_of(&canon_in(repo, &["tier", "age", "--json"], &[]));
-    assert_eq!(age["data"]["rules"][0]["kind"], "evidence", "{age}");
 
     // The schemas, `canon context`, the report views, and `--kind`.
     let schemas = Path::new(env!("CARGO_MANIFEST_DIR")).join("../canon-model/schemas");
@@ -998,13 +953,6 @@ fn ledger_naming_18_keyless_evidence_is_refused_by_the_model_for_every_writer() 
     assert!(matches!(err, StoreError::Layout(_)), "{err:?}");
     assert!(sqlite.all_rows().unwrap().is_empty());
 
-    // r2 tier
-    let r2_dir = tempfile::tempdir().unwrap();
-    let r2 = canon_store::r2_tier::R2Tier::local(r2_dir.path(), "canon/").unwrap();
-    let err = r2.write(&raw(&body)).expect_err("r2");
-    assert!(matches!(err, StoreError::Layout(_)), "{err:?}");
-    assert!(files(r2_dir.path()).is_empty(), "no object was put");
-
     // the typed record: the same refusal
     let typed = canon_model::EvidenceRecord::new(
         canon_model::Envelope::new(1, RecordKind::Evidence, "2026-07-10T12:00:00Z".parse().unwrap(), canon_model::Actor::new("a", canon_model::RoleId::parse("implementer").unwrap())),
@@ -1120,37 +1068,6 @@ fn ledger_naming_21_promotion_breaks_ties_by_components_then_digest() {
     let committed_ev = committed("evidence", &|b| b["evidence_note"]["summary"].as_str().unwrap().to_string());
     assert_eq!(committed_ev.iter().map(|c| c.1.clone()).collect::<Vec<_>>(), evidence.iter().map(|d| d.1.clone()).collect::<Vec<_>>(), "evidence commits in the same order");
     assert!(committed_ev.iter().all(|(seq, _, name)| name.starts_with("root_scenario_auth.login.01_") && *seq >= 1));
-}
-
-/// ledger.naming.22: a `canon.yaml` key still spelled `evidence_record` is
-/// read only to send the user to `canon migrate`.
-#[test]
-fn ledger_naming_22_a_canon_yaml_key_spelled_evidence_record_sends_the_user_to_migrate() {
-    let dir = tempfile::tempdir().unwrap();
-    let repo = dir.path();
-    let canon = |args: &[&str]| hermetic::canon().args(args).current_dir(repo).env_remove("CANON_ROLE").output().unwrap();
-    let git = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(repo).output().unwrap().status.success());
-    git(&["init", "-q"]);
-    assert!(canon(&["init", "--repo", ".", "--no-policy"]).status.success());
-    let yaml = std::fs::read_to_string(repo.join("canon.yaml")).unwrap();
-    std::fs::write(repo.join("canon.yaml"), format!("{yaml}routing:\n  evidence_record: local\n")).unwrap();
-    git(&["add", "-A"]);
-    git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "0.30 repo with a 0.29 key"]);
-
-    let o = canon(&["context", "--json"]);
-    assert!(o.status.success(), "{}", text(&o));
-    let doc = json_of(&o);
-    let warnings = doc["meta"]["warnings"].as_array().expect("a warning");
-    assert!(warnings.iter().any(|w| w["message"].as_str().is_some_and(|w| w.contains("`evidence_record`"))), "{doc}");
-    assert_eq!(doc["meta"]["next"][0]["command"], "canon migrate --json", "{doc}");
-
-    let before = files(&repo.join(".canon"));
-    let o = canon(&["evidence", "add", "--scenario", "cart.add.01", "--class", "test-run", "--ref", "x", "--verdict", "faithful", "--role", "implementer", "--actor", "a", "--session", "s", "--json"]);
-    assert_eq!(o.status.code(), Some(2), "{}", text(&o));
-    let doc = json_of(&o);
-    assert_eq!(doc["error"]["code"], "LAYOUT_MIGRATION_REQUIRED", "{doc}");
-    assert!(doc["error"]["hint"].as_str().is_some_and(|h| h.contains("canon migrate")), "{doc}");
-    assert_eq!(files(&repo.join(".canon")), before, "nothing is written");
 }
 
 // ── ledger.naming.23 ─────────────────────────────────────────────────────

@@ -64,8 +64,6 @@ fn report_generation_10_task_columns_fill_from_the_sqlite_hot_tier() {
     }
     let dir = fresh_repo_with_tasks();
     let repo = dir.path();
-    let canon_yaml = fs::read_to_string(repo.join("canon.yaml")).unwrap();
-    assert!(canon_yaml.contains("backend: sqlite") && canon_yaml.contains("task: hot"), "init's default routing: {canon_yaml}");
 
     ok(
         run_canon(&["evidence", "add", "--task", "add-login#1", "--class", "test-run", "--ref", "cargo test login", "--role", "implementer", "--summary", "login scenarios written"], repo),
@@ -99,7 +97,7 @@ fn report_generation_11_a_missing_hot_db_is_no_rows_and_an_unreadable_one_fails_
     let repo = dir.path();
     fs::write(
         repo.join("canon.yaml"),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  task: hot\n  change: local\n",
+        "storage:\n  mode: local\n  attachments: git\n",
     )
     .unwrap();
 
@@ -144,12 +142,12 @@ fn report_generation_12_a_record_in_both_tiers_counts_once() {
     assert!(content.contains("| add-login | add-login#1 | Write the login scenarios | done | ✓ | ✓ | canon | 1 |"), "{content}");
 }
 
-/// A repo whose canon.yaml backs the `task` rung with the sqlite file `.canon/hot.db`.
+/// A repo with the default `storage:` block and no `.canon/hot.db` yet.
 fn repo_with_hot_path() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     fs::write(
         dir.path().join("canon.yaml"),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  task: hot\n  change: local\n",
+        "storage:\n  mode: local\n  attachments: git\n",
     )
     .unwrap();
     dir

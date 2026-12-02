@@ -23,7 +23,7 @@
 use std::path::{Path, PathBuf};
 
 use canon_model::envelope::RecordKind;
-use canon_store::policy::{BackendConfig, Rung, TierPolicy};
+use canon_store::storage::{placement, Placement, HOT_DB, LEDGER_ROOT};
 
 use crate::cli_error::{CliError, CliErrorExt as _};
 
@@ -194,85 +194,51 @@ pub fn refuse_unwritable(targets: &[&Path], command: &str, json: bool) -> Option
     targets.iter().find_map(|target| check_writable(target).err().map(|cause| unwritable(target, &cause).emit(command, json)))
 }
 
-/// The local paths a write of records of `kinds` lands in, by `canon.yaml`'s
-/// routing: a git-backed rung's `kind=<kind>/` directory under its root, a
-/// sqlite-backed rung's database file and the directory holding it (SQLite
-/// creates its journal beside the file). A rung on a network store (postgres,
-/// s3) has no local path and adds none. Empty when `canon.yaml` cannot be read
-/// or parsed: the command's own tier build names that failure.
+/// The local paths a write of records of `kinds` lands in: a ledger kind's
+/// `kind=<kind>/` directory under `.canon/ledger`, and for a kind kept in
+/// `.canon/hot.db` that file and the directory holding it (SQLite creates its
+/// journal beside the file).
 pub fn routed_targets(canon_yaml: &Path, kinds: &[RecordKind]) -> Vec<PathBuf> {
-    let Some((policy, base)) = read_policy(canon_yaml) else { return Vec::new() };
+    let base = crate::stores::project_dir(canon_yaml);
     let mut targets = Vec::new();
     for kind in kinds {
-        if let Ok(rung) = policy.tier_for(*kind) {
-            add_rung_targets(&mut targets, &policy, &base, rung, kind.as_str());
-        }
+        add_store_targets(&mut targets, base, placement(*kind), kind.as_str());
     }
     targets
 }
 
-/// The local paths records of `kind` can occupy: those of its routed rung and,
-/// when `canon.yaml` ages the kind out, of the rung it ages into (`canon purge`
-/// removes from both).
+/// The local paths records of `kind` can occupy (`canon purge` removes from them).
 pub fn resident_targets(canon_yaml: &Path, kind: RecordKind) -> Vec<PathBuf> {
-    let Some((policy, base)) = read_policy(canon_yaml) else { return Vec::new() };
-    let mut targets = Vec::new();
-    let routed = policy.tier_for(kind).ok();
-    let aged = policy.aging.get(&kind).map(|rule| rule.to);
-    for rung in routed.into_iter().chain(aged) {
-        add_rung_targets(&mut targets, &policy, &base, rung, kind.as_str());
-    }
-    targets
+    routed_targets(canon_yaml, &[kind])
 }
 
-/// The local paths rows of a retired kind (named `name`, `kind=<name>/`) can occupy: those of every rung `canon.yaml`
-/// configures, since a retired kind has no routing (`canon purge --kind session|event` removes from all of them).
+/// The local paths rows of a retired kind (named `name`, `kind=<name>/`) can occupy: those of both stores, since a retired kind
+/// has no placement (`canon purge --kind session|event` removes from both).
 pub fn retired_resident_targets(canon_yaml: &Path, name: &str) -> Vec<PathBuf> {
-    let Some((policy, base)) = read_policy(canon_yaml) else { return Vec::new() };
+    let base = crate::stores::project_dir(canon_yaml);
     let mut targets = Vec::new();
-    let mut rungs: Vec<Rung> = policy.tiers.keys().copied().collect();
-    rungs.sort();
-    for rung in rungs {
-        add_rung_targets(&mut targets, &policy, &base, rung, name);
+    for store in [Placement::Ledger, Placement::Hot] {
+        add_store_targets(&mut targets, base, store, name);
     }
     targets
 }
 
-/// The local paths moving `kind` records from rung `from` to rung `to` writes
-/// (`canon tier age`): the records leave one and land in the other.
-pub fn move_targets(canon_yaml: &Path, kind: RecordKind, from: Rung, to: Rung) -> Vec<PathBuf> {
-    let Some((policy, base)) = read_policy(canon_yaml) else { return Vec::new() };
-    let mut targets = Vec::new();
-    for rung in [from, to] {
-        add_rung_targets(&mut targets, &policy, &base, rung, kind.as_str());
-    }
-    targets
-}
-
-/// `canon_yaml`'s tier policy and the directory its paths resolve against.
-fn read_policy(canon_yaml: &Path) -> Option<(TierPolicy, PathBuf)> {
-    let text = std::fs::read_to_string(canon_yaml).ok()?;
-    let base = crate::tiers::project_dir(canon_yaml).to_path_buf();
-    let policy = TierPolicy::from_yaml_at(&text, &base).ok()?;
-    Some((policy, base))
-}
-
-/// Adds the local path `kind` records occupy in `rung`, when the rung has one.
-fn add_rung_targets(targets: &mut Vec<PathBuf>, policy: &TierPolicy, base: &Path, rung: Rung, kind: &str) {
+/// Adds the local paths `kind` records occupy in `store`.
+fn add_store_targets(targets: &mut Vec<PathBuf>, base: &Path, store: Placement, kind: &str) {
     let mut add = |path: PathBuf| {
         if !targets.contains(&path) {
             targets.push(path);
         }
     };
-    match policy.tiers.get(&rung) {
-        Some(BackendConfig::Git(config)) => add(base.join(&config.root).join(format!("kind={kind}"))),
-        Some(BackendConfig::Sqlite(config)) => {
-            add(config.path.clone());
-            if let Some(directory) = config.path.parent().filter(|p| !p.as_os_str().is_empty()) {
+    match store {
+        Placement::Ledger => add(base.join(LEDGER_ROOT).join(format!("kind={kind}"))),
+        Placement::Hot => {
+            let file = base.join(HOT_DB);
+            add(file.clone());
+            if let Some(directory) = file.parent().filter(|p| !p.as_os_str().is_empty()) {
                 add(directory.to_path_buf());
             }
         }
-        Some(BackendConfig::Postgres(_) | BackendConfig::S3(_)) | None => {}
     }
 }
 

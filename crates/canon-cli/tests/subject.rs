@@ -28,15 +28,7 @@ use tempfile::TempDir;
 /// resolves from `tiers.local.root`.
 mod support;
 
-const CANON_YAML: &str = "\
-tiers:
-  local: { backend: git, root: .canon/ledger }
-routing:
-  subject: local
-  change: local
-  scenario: local
-  evidence: local
-";
+const CANON_YAML: &str = "storage:\n  mode: local\n  attachments: git\n";
 
 /// Makes `repo` a git work tree with one commit, which every revision-bound
 /// write needs.
@@ -229,28 +221,20 @@ fn adopt_is_a_no_op_on_an_already_linked_pair() {
 /// fails, the run is exit 1 (`CHANGE_ADOPTION_INCOMPLETE`, a failure after
 /// the work began) naming the half-written state and the command that
 /// completes it, and that command — rerunning adopt — does. The change
-/// record is routed to an object-store tier: a network store has no local
-/// directory for the up-front writability check to read, so its failure
-/// comes after the subject record was written. The tier here is the offline
-/// local stand-in, whose directory is made read-only.
+/// record's directory refuses its owner but not the group or others, so
+/// the up-front check of the mode bits passes and the write itself fails.
 #[cfg(unix)]
 #[test]
 fn adopt_failing_between_its_two_writes_prints_a_repair_that_completes_the_link() {
     use std::os::unix::fs::PermissionsExt;
 
     let dir = repo();
-    let r2 = dir.path().join("r2-local");
-    std::fs::write(
-        dir.path().join("canon.yaml"),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\n  cold: { backend: s3, bucket_env: CANON_R2_BUCKET_TEST_UNUSED, prefix: \"canon/\" }\nrouting:\n  subject: local\n  change: cold\n  scenario: local\n  evidence: local\n",
-    )
-    .unwrap();
-    let run_cold = |args: &[&str]| hermetic::canon().args(args).current_dir(dir.path()).env_remove("CANON_ROLE").env("CANON_R2_LOCAL_ROOT", &r2).output().expect("spawn canon binary");
+    let run_cold = |args: &[&str]| hermetic::canon().args(args).current_dir(dir.path()).env_remove("CANON_ROLE").output().expect("spawn canon binary");
     assert!(run_cold(&["subject", "new", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
     assert!(run_cold(&["subject", "new", "other", "--domain", "dev", "--title", "Other"]).status.success());
     assert!(run_cold(&["change", "new", "s36-demo", "--subject", "other", "--title", "Demo"]).status.success());
-    let stored_changes = r2.join("canon/kind=change");
-    std::fs::set_permissions(&stored_changes, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let stored_changes = dir.path().join(".canon/ledger/kind=change");
+    std::fs::set_permissions(&stored_changes, std::fs::Permissions::from_mode(0o557)).unwrap();
     if std::fs::write(stored_changes.join("probe"), "").is_ok() {
         // Root ignores directory permissions; there is no failure to force.
         std::fs::remove_file(stored_changes.join("probe")).unwrap();
@@ -602,7 +586,7 @@ fn review_via_cli(repo: &Path, actor: &str, session: Option<&str>) -> Output {
 /// A review as `canon review add` writes it: pinned to the scenario and
 /// what its evidence says in `repo`'s ledger right now.
 fn pinned(repo: &Path, mut review: Review) -> Review {
-    let ctx = canon_gate::GateContext::load(canon_gate::GateCtx::from_repo(repo).unwrap(), &canon_policy::SchemaRegistry::load(), Utc::now()).unwrap();
+    let ctx = canon_gate::GateContext::load(canon_gate::GateCtx::from_repo(repo), &canon_policy::SchemaRegistry::load(), Utc::now()).unwrap();
     let scenario = canon_gate::spec_coverage::latest_scenarios(&ctx)
         .into_iter()
         .find(|s| Some(&s.scenario_id) == review.scenario_id.as_ref() && s.project_id == review.project_id)

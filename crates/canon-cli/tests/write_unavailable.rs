@@ -22,14 +22,12 @@
 //! | `plugin sync` | `.canon/ledger` |
 //! | `gate promote`, `divergence resolve`, `divergence defer` | `.canon/ledger` |
 //! | `ledger compact` | `.canon/ledger/kind=subject` |
-//! | `tier age`, `purge` | `.canon/ledger/kind=trajectory` |
+//! | `purge` | `.canon/ledger/kind=trajectory` |
 //! | `strategy promote`, `strategy rollback` | `.canon/learn/strategies` |
 //! | `artifacts store` | `.canon/artifacts/sha256` |
 //! | `skills install` | the repo directory |
 //!
-//! Not covered through a read-only directory: `artifacts move` (it needs an
-//! object-store tier; its commit refuses a read-only lock, blob directory,
-//! `canon.yaml` or `.gitignore` up front), `dashboard` (a server: an
+//! Not covered through a read-only directory: `dashboard` (a server: an
 //! unwritable snapshot directory is reported as `data.snapshot.available =
 //! false`, and the process stays up), `demo init`/`demo review`, `init`,
 //! `migrate`, `brief approve`, `policy approve`, `feature new`, `scenario new`,
@@ -54,7 +52,7 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 fn canon(dir: &Path, args: &[&str]) -> Output {
-    hermetic::canon().args(args).current_dir(dir).env_remove("CANON_ROLE").env("CANON_ACTOR", "write-unavailable").env("CANON_R2_LOCAL_ROOT", dir.join("r2-local")).output().expect("spawn canon binary")
+    hermetic::canon().args(args).current_dir(dir).env_remove("CANON_ROLE").env("CANON_ACTOR", "write-unavailable").output().expect("spawn canon binary")
 }
 
 fn json(output: &Output) -> Value {
@@ -215,7 +213,7 @@ fn atip_l0_24_ingest_plans_into_a_read_only_change_store_is_refused() {
 fn atip_l0_24_ingest_records_into_a_read_only_trajectory_store_is_refused() {
     let dir = TempDir::new().unwrap();
     let repo = dir.path();
-    fs::write(repo.join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n\nartifacts:\n  ledger_root: fixtures/ledger\n").unwrap();
+    fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n\nartifacts:\n  ledger_root: fixtures/ledger\n").unwrap();
     let review = repo.join("fixtures/ledger/kind=code-review/area=world");
     fs::create_dir_all(&review).unwrap();
     fs::write(review.join("world.firstbuy-hotdeal.26.json"), r#"{"kind":"code-review","scenario_id":"world.firstbuy-hotdeal.26","at":"2026-07-01T00:00:00Z"}"#).unwrap();
@@ -291,7 +289,7 @@ fn atip_l0_24_plugin_sync_into_a_read_only_ledger_is_refused() {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, content).unwrap();
     };
-    write("canon.yaml", "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  scenario: local\n");
+    write("canon.yaml", "storage:\n  mode: local\n  attachments: git\n");
     write(".canon/plugins/porting/plugin.yaml", "id: porting\nnamespace: porting\noverlays:\n  - kind: coverage\n    attaches_to:\n      core_kind: scenario\n      join_key: [project_id, scenario_id]\n    fields:\n      - name: covered\n        type: bool\n      - name: surface_ref\n        type: { list: string }\n");
     let provenance = "  # canon: {\"schema\":1,\"at\":\"2026-07-10T00:00:00Z\",\"actor\":{\"agent_id\":\"canon-fmt\"}}";
     write(".canon/specs/kind=feature/area=idolive/hub.feature", &format!("Feature: idolive hub\n{provenance}\n\n  @idolive.hub.01\n  Scenario: Opening the hub\n{provenance}\n    Given a step\n"));
@@ -393,19 +391,15 @@ fn atip_l0_24_artifacts_store_into_a_read_only_blob_directory_is_refused() {
 }
 
 #[test]
-fn atip_l0_24_tier_age_and_purge_refuse_a_read_only_store_before_moving_or_removing_a_record() {
+fn atip_l0_24_purge_refuses_a_read_only_store_before_removing_a_record() {
     use chrono::{Duration, Utc};
 
-    let fixture = support::Fixture::new("  trajectory: local\n", "  trajectory: { after: 1d, to: cold }\n");
+    let fixture = support::Fixture::new();
     fixture.plant_trajectory_in_git(Utc::now() - Duration::days(30), 0.3);
     fs::create_dir_all(fixture.root.path().join(".canon/learn")).unwrap();
     let repo = fixture.root.path();
     let repo_arg = repo.display().to_string();
-
-    let age = json(&ok(repo, &["tier", "age", "--json", "--repo", &repo_arg]));
-    let age_digest = age["data"]["planDigest"].as_str().expect("a planDigest").to_string();
     let kind = repo.join(".canon/ledger/kind=trajectory");
-    assert_refused(repo, &[&kind], &["tier", "age", "--commit", "--plan-digest", &age_digest, "--repo", &repo_arg], WRITE_DENIED, "kind=trajectory");
 
     let purge = json(&ok(repo, &["purge", "--kind", "trajectory", "--before", "2099-01-01T00:00:00Z", "--json", "--repo", &repo_arg]));
     let purge_digest = purge["data"]["planDigest"].as_str().expect("a planDigest").to_string();

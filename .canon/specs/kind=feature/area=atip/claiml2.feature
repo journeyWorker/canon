@@ -23,28 +23,6 @@ Feature: atip canon claim l2: canon declares atip/1 (1.4 in 0.36, 1.5 in 0.37, 1
     When the same close is given again as a batch of one element and as a batch of two
     Then both exit 0, data has the member items and no other, every element has the status unchanged and carries its ordinary report
 
-  # canon: {"schema":1,"at":"2026-11-02T21:54:09Z","actor":{"agent_id":"impl-claim-l2","role":"implementer","session_id":"s-0-35-claim-l2"}}
-  @subject:atip-contract
-  @lane:behavior
-  @case:happy
-  @flow:canon-0-35-claim-l2.F2
-  @atip.claiml2.16
-  Scenario: The preview of artifacts move on a store that is already local leads with the commit call, and the commit says committed true
-    Given a repo with canon init, whose artifact store is local
-    When artifacts move --tier local runs without --commit, then the call in meta.next[0] runs
-    Then the preview has data.committed false and meta.next[0] holds --commit, --plan-digest=<its planDigest> and --json, and the commit exits 0 with committed true
-
-  # canon: {"schema":1,"at":"2026-11-03T07:27:50Z","actor":{"agent_id":"impl-claim-l2","role":"implementer","session_id":"s-0-35-claim-l2-fix"}}
-  @subject:atip-contract
-  @lane:behavior
-  @case:failure
-  @flow:canon-0-35-claim-l2.F5
-  @atip.claiml2.17
-  Scenario: A known secret of the environment (a Postgres DSN password and the s3 keys) reaches no stdout, no stderr and no file of the repository, for the commands that reach the tiers
-    Given a repo whose canon.yaml routes kinds to a Postgres and an s3 tier, and an environment with a marker as the DSN password and as the s3 keys
-    When fourteen commands that reach the tiers run with and without --json
-    Then the marker is in no stdout and no stderr, nor in any file of the repository, and the answers name the remote tiers, so the secret was in play
-
   # canon: {"schema":1,"at":"2026-11-03T07:28:38Z","actor":{"agent_id":"impl-claim-l2","role":"implementer","session_id":"s-0-35-claim-l2-fix"}}
   @subject:atip-contract
   @lane:behavior

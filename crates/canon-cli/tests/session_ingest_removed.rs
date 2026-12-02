@@ -153,21 +153,21 @@ fn ingest_removal_06_an_old_ingest_section_in_canon_yaml_is_not_read() {
 fn ingest_removal_07_a_broken_canon_yaml_is_still_a_config_error() {
     let old = init_repo();
     let yaml_path = old.path().join("canon.yaml");
-    fs::write(&yaml_path, "ingest:\n  sources: {}\ntiers: [unclosed\n").unwrap();
+    fs::write(&yaml_path, "ingest:\n  sources: {}\nstorage: [unclosed\n").unwrap();
     let broken = canon_in(old.path(), &["gate", "check", "--json"]);
     assert_ne!(broken.status.code(), Some(0));
     assert!(json_of(&broken)["error"]["code"].as_str().unwrap().starts_with("CONFIG_"), "{}", json_of(&broken));
 }
 
-/// ingest.removal.04 (F3): `dispatch begin` then `end` write the Run to the routed tier (the repeat and other-content cases are the unit test `ingest_removal_05_…`).
+/// ingest.removal.04 (F3): `dispatch begin` then `end` write the Run to the hot store (the repeat and other-content cases are the unit test `ingest_removal_05_…`).
 #[test]
-fn ingest_removal_04_dispatch_begin_and_end_write_the_run_to_the_routed_tier() {
+fn ingest_removal_04_dispatch_begin_and_end_write_the_run_to_the_hot_store() {
     let dir = init_repo();
     let begin = canon_in(dir.path(), &["dispatch", "begin", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a", "--json"]);
     assert_eq!(begin.status.code(), Some(0), "{}{}", String::from_utf8_lossy(&begin.stdout), String::from_utf8_lossy(&begin.stderr));
     let run_id = json_of(&begin)["data"]["runId"].as_str().expect("begin names the run").to_string();
     let query = |dir: &Path| json_of(&canon_in(dir, &["query", "--kind", "run", "--json"]))["data"]["records"].as_array().unwrap().len();
-    assert_eq!(query(dir.path()), 1, "begin persists the Run to the hot rung");
+    assert_eq!(query(dir.path()), 1, "begin persists the Run to the hot store");
     let end = canon_in(dir.path(), &["dispatch", "end", &run_id, "--run-outcome", "succeeded", "--json"]);
     assert_eq!(end.status.code(), Some(0), "{}{}", String::from_utf8_lossy(&end.stdout), String::from_utf8_lossy(&end.stderr));
 }
@@ -198,7 +198,7 @@ fn ingest_removal_10_the_session_scenarios_left_with_their_feature_file_and_the_
 #[test]
 fn ingest_removal_11_a_scenario_whose_feature_file_is_deleted_is_tombstoned_and_leaves_query() {
     let dir = tempfile::tempdir().unwrap();
-    fs::write(dir.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  scenario: local\n").unwrap();
+    fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
     support::declare_scenario(dir.path(), "demo", "gone.leaf.01", None);
     support::declare_scenario(dir.path(), "demo", "kept.leaf.01", None);
     let scenarios = |dir: &Path| -> Vec<String> {
@@ -340,15 +340,10 @@ fn gate_tombstone_corpus_02_a_corpus_that_is_not_read_still_judges_the_evidence(
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path();
     one_scenario_past_the_ceiling(repo);
-    let yaml = fs::read_to_string(repo.join("canon.yaml")).unwrap();
-    assert!(yaml.contains("  scenario:") || yaml.contains("routing:"), "{yaml}");
-    // The scenario kind goes to another tier than the git one the gate reads.
-    let routed = if yaml.contains("  scenario:") { yaml.replacen("  scenario: local", "  scenario: hot", 1) } else { yaml.replacen("routing:\n", "routing:\n  scenario: hot\n", 1) };
-    fs::write(repo.join("canon.yaml"), routed).unwrap();
     fs::remove_file(repo.join(".canon/specs/kind=feature/area=gone/leaf.feature")).unwrap();
     // The Given: no scenario record is read (the index a sync wrote is not there, as in a fresh clone), so no tombstone is either.
     fs::remove_dir_all(scenario_index_dir(repo)).unwrap();
-    commit_all(repo, "the scenario kind is routed off the git tier and the feature file is gone");
+    commit_all(repo, "the scenario index is gone and so is the feature file");
     let scenarios = json_of(&canon_in(repo, &["query", "--kind", "scenario", "--all", "--json"]));
     assert!(scenarios["data"]["records"].as_array().is_none_or(Vec::is_empty), "the Given: no scenario record is read: {scenarios}");
     assert_eq!(stale_subjects(repo).0, ["gone.leaf.01"], "no corpus was read, so nothing is known to be absent");

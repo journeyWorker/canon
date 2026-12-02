@@ -92,7 +92,6 @@ use canon_report::roots::Roots;
 use canon_store::fold_latest_by_key;
 use canon_store::git_tier::GitTier;
 use canon_store::partition::{content_digest, resolve_partition};
-use canon_store::r2_tier::R2Tier;
 use canon_store::tier::{raw_record_at, raw_record_schema, Tier, TierQuery};
 use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use serde_json::json;
@@ -164,7 +163,7 @@ fn run_observability_reports_a_run_stored_as_two_versions_once_with_its_latest_s
     let git_root = dir.path().join("ledger");
     dispatched_run_corpus(&git_root);
 
-    let roots = Roots::new(git_root, dir.path().join("r2"), dir.path().join("learn"));
+    let roots = Roots::new(git_root, dir.path().join("learn"));
     let result = marts::fetch_run_observability(&roots).unwrap();
 
     // Unfolded this emitted TWO rows for one run, one claiming
@@ -245,7 +244,7 @@ fn subjects_counts_scenarios_once_across_a_status_lifecycle() {
     ))
     .unwrap();
 
-    let roots = Roots::new(git_root, dir.path().join("r2"), dir.path().join("learn"));
+    let roots = Roots::new(git_root, dir.path().join("learn"));
     let result = marts::fetch_subjects(&roots).unwrap();
 
     assert_eq!(result.rows.len(), 1, "one subject must yield exactly one row however many statuses it walked, got {:?}", result.rows);
@@ -301,7 +300,7 @@ fn a_tombstoned_scenario_leaves_scope_status_and_subjects() {
         tier.write(&record).unwrap();
     }
 
-    let roots = Roots::new(git_root, dir.path().join("r2"), dir.path().join("learn"));
+    let roots = Roots::new(git_root, dir.path().join("learn"));
     let scope = marts::fetch_scope_status(&roots).unwrap();
     let ids: Vec<&serde_json::Value> = scope.rows.iter().map(|row| &row["scenario_id"]).collect();
     assert_eq!(ids, vec![&json!("fold.kept.01")], "the removed scenario has no worklist row: {:?}", scope.rows);
@@ -348,7 +347,7 @@ fn trust_matrix_and_scope_status_yield_one_row_per_task_after_a_checkbox_flip() 
     ))
     .unwrap();
 
-    let roots = Roots::new(git_root, dir.path().join("r2"), dir.path().join("learn"));
+    let roots = Roots::new(git_root, dir.path().join("learn"));
 
     let trust = marts::fetch_trust_matrix(&roots).unwrap();
     assert_eq!(trust.rows.len(), 1, "one task must yield exactly one trust-matrix row, got {:?}", trust.rows);
@@ -380,7 +379,7 @@ fn review_burndown_still_reads_every_divergence_version_as_its_own_event() {
         .unwrap();
     }
 
-    let roots = Roots::new(git_root, dir.path().join("r2"), dir.path().join("learn"));
+    let roots = Roots::new(git_root, dir.path().join("learn"));
     let result = marts::fetch_review_burndown(&roots).unwrap();
 
     // This is the case a single global `stg_records` fold would break:
@@ -476,7 +475,7 @@ fn scope_status_reports_each_projects_own_coverage_for_a_shared_scenario_id() {
         tier.write_namespaced("porting.coverage", &natural_key, coverage_overlay(project_id, SHARED_SCENARIO, covered)).unwrap();
     }
 
-    let roots = Roots::new(git_root, dir.path().join("r2"), dir.path().join("learn"));
+    let roots = Roots::new(git_root, dir.path().join("learn"));
     let scope = marts::fetch_scope_status(&roots).unwrap();
 
     // Folded at `scenario_id` alone this was ONE row — the two overlay
@@ -600,7 +599,7 @@ fn trust_matrix_breaks_an_equal_at_task_tie_the_same_way_canon_query_does() {
         .status;
     assert_eq!(expected_status, "done", "`fold_latest_by_key` breaks the `at` tie by the greater `schema`, i.e. generation 2");
 
-    let roots = Roots::new(git_root, dir.path().join("r2"), dir.path().join("learn"));
+    let roots = Roots::new(git_root, dir.path().join("learn"));
 
     let trust = marts::fetch_trust_matrix(&roots).unwrap();
     assert_eq!(trust.rows.len(), 1, "one task must yield exactly one trust-matrix row, got {:?}", trust.rows);
@@ -711,7 +710,7 @@ fn scope_status_picks_the_schema_version_canon_query_picks_when_a_rung_overflows
         .covered;
     assert!(expected_covered, "`fold_latest_by_key` keeps the `schema: 1` version — its overflowed sibling ranks 0");
 
-    let roots = Roots::new(git_root, dir.path().join("r2"), dir.path().join("learn"));
+    let roots = Roots::new(git_root, dir.path().join("learn"));
     let scope = marts::fetch_scope_status(&roots).unwrap();
     assert_eq!(scope.rows.len(), 1, "one declared pair, one covering project, got {:?}", scope.rows);
     assert_eq!(
@@ -817,7 +816,7 @@ impl AtRungCorpus {
 
     /// The winner `mart_scope_status` reports for that same key.
     fn sql_winner_covered(&self) -> serde_json::Value {
-        let roots = Roots::new(self.git_root.clone(), self.dir.path().join("r2"), self.dir.path().join("learn"));
+        let roots = Roots::new(self.git_root.clone(), self.dir.path().join("learn"));
         let scope = marts::fetch_scope_status(&roots).unwrap();
         assert_eq!(scope.rows.len(), 1, "one declared pair, one covering project, got {:?}", scope.rows);
         scope.rows[0]["spec_covered"].clone()
@@ -968,96 +967,44 @@ fn scope_status_ranks_a_lowercase_rfc3339_stamp_at_its_real_instant() {
 /// rung outright.
 const TAMPERED_DIGEST: &str = "ffffffff";
 
-/// Rewrites one r2 object's materialized `digest` COLUMN in place,
-/// leaving `body` byte-identical — precisely the row shape
-/// `R2Tier::read`'s `validate_row` exists to refuse. Uses the `duckdb`
-/// CLI these tests already require rather than standing up a second
-/// arrow encoder in the test binary. The scratch file deliberately does
-/// NOT end in `.parquet`, so it can never be picked up by
-/// `stg_r2_records`' glob even transiently.
-fn tamper_r2_digest_column(object: &std::path::Path, digest: &str) {
-    let scratch = object.with_file_name("_tampering.tmp");
-    let sql = format!(
-        "COPY (SELECT kind, natural_key, \"at\", '{digest}' AS digest, body FROM read_parquet('{src}')) TO '{dst}' (FORMAT PARQUET);",
-        src = object.display(),
-        dst = scratch.display()
-    );
-    let out = std::process::Command::new("duckdb").arg("-c").arg(&sql).output().expect("the `duckdb` CLI runs");
-    assert!(out.status.success(), "duckdb rewrite failed: {}", String::from_utf8_lossy(&out.stderr));
-    std::fs::rename(&scratch, object).unwrap();
-}
-
-/// Locates the r2 object carrying `digest` by walking the local root,
-/// rather than joining `WriteReceipt.location` onto it: that location
-/// is an `object_store` key, which percent-encodes characters a
-/// `task_id` legally contains, so it is not always the on-disk name.
-fn r2_object_with_digest(r2_root: &std::path::Path, digest: &str) -> std::path::PathBuf {
-    fn walk(dir: &std::path::Path, needle: &str, found: &mut Vec<std::path::PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                walk(&path, needle, found);
-            } else if path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with(".parquet") && n.contains(needle)) {
-                found.push(path);
-            }
-        }
-    }
-    let mut found = Vec::new();
-    walk(r2_root, digest, &mut found);
-    assert_eq!(found.len(), 1, "exactly one r2 object must carry digest `{digest}`, found {found:?}");
-    found.pop().expect("length asserted above")
-}
-
 fn digest_residual_task(task_id: &TaskId, at: DateTime<Utc>, status: TaskStatus) -> Task {
     Task::new(Envelope::new(RecordKind::Task.schema_version(), RecordKind::Task, at, actor("planner")), task_id.clone(), "digest residual task", status, None)
 }
 
 /// Rung 3, `digest`: an EXECUTABLE PIN of the residual
 /// `crates/canon-store/sql/views.sql`'s header documents — the one
-/// place these views knowingly disagree with the Rust readers, on BOTH
-/// roots, for the same structural reason and through two different
-/// enforcement points.
+/// place these views knowingly disagree with the Rust readers.
 ///
 /// `content_digest` hashes a canonical serialization DuckDB cannot
-/// reproduce, so each staging view reads a STORED copy of that number
-/// instead: the git FILENAME's `_{digest8}` suffix, and the r2
-/// parquet `digest` COLUMN. Each copy is enforced against the content
-/// by that root's own reader — `GitTier::scan_kind_where`'s
-/// `expected != relative` layout gate refuses the whole FILE,
-/// `R2Tier::read`'s `validate_row` refuses the single ROW — and
-/// NEITHER gate runs inside DuckDB. So the corpus each reader refuses
-/// is exactly the corpus these views still fold, at whatever digest it
-/// claims.
+/// reproduce, so the staging view reads a STORED copy of that number
+/// instead: the git FILENAME's `_{digest8}` suffix. It is enforced
+/// against the content by the Rust reader —
+/// `GitTier::scan_kind_where`'s `expected != relative` layout gate
+/// refuses the whole FILE — and that gate does not run inside DuckDB.
+/// So the corpus the reader refuses is exactly the corpus these views
+/// still fold, at whatever digest it claims.
 ///
 /// This test asserts that divergence rather than wishing it away: it
-/// plants one refused version per root, at a digest that out-ranks its
+/// plants one refused version at a digest that out-ranks its
 /// well-formed sibling, and pins BOTH the Rust exclusion and the SQL
 /// inclusion. It is a pin, NOT a statement that the behaviour is
-/// desirable. Narrowing either residual is legitimate — but it must
-/// land together with the header note, and this test failing is how
-/// that gets noticed. In particular, r2's object key carries the same
-/// `_{digest8}` suffix the git filename does
-/// (`partition::hive_object_key`), and cross-checking it against the
-/// column here is deliberately NOT done: `R2Tier::read` never
-/// validates the key, so enforcing key == column in SQL would newly
-/// demote rows `canon query` reads happily. The header states that
-/// trade in full.
+/// desirable. Narrowing the residual is legitimate — but it must land
+/// together with the header note, and this test failing is how that
+/// gets noticed.
 #[test]
-fn both_roots_fold_a_digest_the_rust_reader_refuses_to_return() {
+fn the_ledger_folds_a_digest_the_rust_reader_refuses_to_return() {
     if !support::duckdb_available() {
         eprintln!("skipping: `duckdb` CLI not found on PATH");
         return;
     }
     let dir = tempfile::tempdir().unwrap();
     let git_root = dir.path().join("ledger");
-    let r2_root = dir.path().join("r2");
-    // Equal `at` AND equal `schema` on every pair below, so the third
+    // Equal `at` AND equal `schema` on the pair below, so the third
     // rung is the one that decides — the whole point of the fixture.
     let tied = at(2026, 5, 8, 9);
 
-    // ── git root: the refused version is a file RENAMED so its
-    //    `_{digest8}` suffix no longer matches its own body.
+    // The refused version is a file RENAMED so its `_{digest8}` suffix
+    // no longer matches its own body.
     let git_task = TaskId::parse("fold-dig-git#1").unwrap();
     let git_tier = GitTier::new(&git_root);
     let git_done = git_tier.write(&digest_residual_task(&git_task, tied, TaskStatus::Done)).unwrap();
@@ -1081,50 +1028,18 @@ fn both_roots_fold_a_digest_the_rust_reader_refuses_to_return() {
     assert_eq!(git_read.violations.len(), 1, "…and refused LOUDLY: {:?}", git_read.violations);
     assert!(git_read.violations[0].detail.starts_with("layout:"), "git refuses it through the layout gate, got {:?}", git_read.violations[0]);
 
-    // ── r2 root: the refused version is a row whose materialized
-    //    `digest` column no longer matches its own body.
-    let r2_task = TaskId::parse("fold-dig-r2#1").unwrap();
-    let r2_tier = R2Tier::local(&r2_root, "").unwrap();
-    let r2_kept = r2_tier.write(&digest_residual_task(&r2_task, tied, TaskStatus::Done)).unwrap();
-    let r2_refused = r2_tier.write(&digest_residual_task(&r2_task, tied, TaskStatus::Open)).unwrap();
-    assert!(
-        r2_kept.digest.as_str() < TAMPERED_DIGEST && r2_refused.digest.as_str() < TAMPERED_DIGEST,
-        "the planted digest must out-rank both real ones ({} / {})",
-        r2_kept.digest,
-        r2_refused.digest
-    );
-    tamper_r2_digest_column(&r2_object_with_digest(&r2_root, &r2_refused.digest), TAMPERED_DIGEST);
-
-    let r2_read = r2_tier.read(&TierQuery::kind(RecordKind::Task)).unwrap();
-    assert_eq!(r2_read.records.len(), 1, "the tampered row must be refused, leaving one readable version, got {:?}", r2_read.records);
-    assert_eq!(r2_read.records[0].0["status"], "done", "the readable version is the one whose column still matches its body");
-    assert_eq!(r2_read.violations.len(), 1, "…and refused LOUDLY: {:?}", r2_read.violations);
-    assert!(
-        r2_read.violations[0].detail.contains("digest"),
-        "r2 refuses it through `validate_row`'s digest check, got {:?}",
-        r2_read.violations[0]
-    );
-
-    // Both roots: the mart reports the version its Rust reader REFUSED.
-    let roots = Roots::new(git_root, r2_root, dir.path().join("learn"));
+    // The mart reports the version the Rust reader REFUSED.
+    let roots = Roots::new(git_root, dir.path().join("learn"));
     let trust = marts::fetch_trust_matrix(&roots).unwrap();
-    let status_of = |task_id: &str| {
-        trust
-            .rows
-            .iter()
-            .find(|r| r.get("task_id").and_then(|v| v.as_str()) == Some(task_id))
-            .unwrap_or_else(|| panic!("no trust-matrix row for {task_id}: {:?}", trust.rows))["task_status"]
-            .clone()
-    };
+    let row = trust
+        .rows
+        .iter()
+        .find(|r| r.get("task_id").and_then(|v| v.as_str()) == Some("fold-dig-git#1"))
+        .unwrap_or_else(|| panic!("no trust-matrix row for fold-dig-git#1: {:?}", trust.rows));
     assert_eq!(
-        status_of("fold-dig-git#1"),
+        row["task_status"],
         json!(git_refused_status),
         "documented git residual: `canon query` drops the renamed file as a layout violation, these views fold it at its filename digest"
-    );
-    assert_eq!(
-        status_of("fold-dig-r2#1"),
-        json!("open"),
-        "documented r2 residual: `canon query` drops the tampered row via `validate_row`, these views fold it at its column digest"
     );
 }
 
@@ -1200,7 +1115,7 @@ fn review_rounds_counts_a_refixed_finding_once_at_its_latest_disposition() {
     )
     .unwrap();
 
-    let roots = Roots::new(git_root, dir.path().join("r2"), dir.path().join("learn"));
+    let roots = Roots::new(git_root, dir.path().join("learn"));
     let result = marts::fetch_review_rounds(&roots).unwrap();
     let row = |round: i64| {
         result

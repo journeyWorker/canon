@@ -44,12 +44,8 @@ canon report build
 canon report build --repo /path/to/repo
 ```
 
-Between the digest header and the first panel, the report may also
-render a `## Kinds not read directly` section. It is config-derived
-(`canon.yaml`'s static `routing`/`tiers` tables), not a live backend
-probe, and an empty set renders NO section at all — so a repo routing
-nothing to a not-directly-readable backend renders exactly as before
-the section existed.
+The report reads every record directly: the ledger, `.canon/hot.db` and the
+learn parquet under `.canon/learn/`. No section lists kinds it did not read.
 
 **Done when:** `canon report build` exits `0` and `canon report check`
 then exits `0` (no `DRIFT`).

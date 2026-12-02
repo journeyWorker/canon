@@ -18,26 +18,17 @@
 //!    pins against, through the frozen 0.29 functions of [`v029`], which restore
 //!    `kind: "evidence_record"` before hashing.
 //! 3. The renaming runs **before every other migrate step**.
-//! 4. `canon.yaml`'s routing/aging keys are rewritten textually ([`rewrite_config`]).
-//! 5. Ledger, archive, staging and overlay files move (an evidence body's kind
+//! 4. Ledger, archive, staging and overlay files move (an evidence body's kind
 //!    value changes and its digest is recomputed).
-//! 6. sqlite rows, and Postgres rows and R2 objects of a repo that routes kinds
-//!    there, are re-keyed through the same plan.
-//! 7. `.gitignore` negations naming `kind=evidence_record` are rewritten.
-//! 8. Every rewritten file and `hot.db` are backed up under
+//! 5. The sqlite rows of `.canon/hot.db` are re-keyed through the same plan.
+//! 6. `.gitignore` negations naming `kind=evidence_record` are rewritten.
+//! 7. Every rewritten file and `hot.db` are backed up under
 //!    `.canon/migrate-backup/`, with a journal ([`JOURNAL`]) of the moves and of
-//!    the old keys; [`revert`] restores the backup and reverts the moves, and
-//!    the old Postgres/R2 keys come from that journal.
-//! 9. A second run finds nothing to move: [`plan`] is empty.
+//!    the old keys; [`revert`] restores the backup and reverts the moves.
+//! 8. A second run finds nothing to move: [`plan`] is empty.
 //!
-//! 0.39 adds one step to 4: the `routing`/`aging` keys naming the retired record kinds (`session`, `event`) are
-//! deleted line by line ([`rewrite_config`]); stored rows and files of those kinds are left alone (`canon purge`
-//! deletes them) and every step that walks the ledger or the databases skips the two kinds.
-//!
-//! 0.42 adds another: a `canon.yaml` whose `routing:` section lacks a `change_state` key gets `  change_state: local` as the
-//! section's last entry, in the indentation of the entry before it ([`add_change_state_route`]; the preview says the line
-//! number). A repo without a `routing:` section, or whose `routing:` has the key (any value), is left byte-identical; a
-//! `routing:` written as a flow mapping or with an anchor, an alias or a tag is refused, naming the line to add by hand.
+//! The stored rows and files of the record kinds canon 0.39 retired (`session`, `event`) are left alone (`canon purge`
+//! deletes them) and every step that walks the ledger or the database skips the two kinds.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -45,8 +36,6 @@ use std::path::{Path, PathBuf};
 use canon_model::layout;
 use canon_model::{EvidenceRecord, RecordKind};
 use canon_store::git::GitCall;
-use canon_store::policy::{BackendConfig, TierPolicy, LEGACY_EVIDENCE_KEY};
-use canon_store::r2_tier::{ObjectRekey, R2Tier};
 use canon_store::sqlite_tier::SqliteTier;
 use canon_store::tier::{RowRekey, StoredRow};
 use serde::{Deserialize, Serialize};
@@ -143,76 +132,25 @@ pub struct RowPlan {
     pub old_bodies: Vec<Value>,
 }
 
-/// What a backend of the repo could not be read for, said once.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Skipped {
-    pub backend: &'static str,
-    pub why: String,
-}
-
-/// The lines of one `canon.yaml` key naming a retired record kind (1-based, inclusive): the key's own line and the
-/// more indented lines of its value.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RetiredKeyLines {
-    /// `routing.session`, `aging.event`.
-    pub key: String,
-    pub first: usize,
-    pub last: usize,
-}
-
-impl RetiredKeyLines {
-    /// `line 58` or `lines 67-69`.
-    pub fn lines(&self) -> String {
-        if self.first == self.last { format!("line {}", self.first) } else { format!("lines {}-{}", self.first, self.last) }
-    }
-}
-
-/// The line the 0.42 step adds at the end of `routing:` (module doc).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AddedRoute {
-    /// The 1-based line the new line has in the rewritten `canon.yaml`.
-    pub line: usize,
-    /// The new line as written, without its line ending: `  change_state: local`.
-    pub text: String,
-}
-
 /// Everything the renaming would do.
 #[derive(Debug, Default)]
 pub struct Plan {
     pub moves: Vec<FileMove>,
     /// `.gitignore` lines (1-based) naming `kind=evidence_record`.
     pub gitignore_lines: Vec<usize>,
-    /// The `canon.yaml` keys spelled the 0.29 way.
-    pub config_keys: Vec<String>,
-    /// The `canon.yaml` lines that name a retired record kind, which the migrate deletes.
-    pub retired_keys: Vec<RetiredKeyLines>,
-    /// The `routing:` line the 0.42 step adds (a `routing:` section without a `change_state` key).
-    pub added_route: Option<AddedRoute>,
     /// The sqlite file and its re-keyed rows.
     pub sqlite: Option<(PathBuf, RowPlan)>,
-    pub postgres: Option<(String, String, RowPlan)>,
-    pub s3: Option<Vec<ObjectRekey>>,
-    /// The old objects' keys and bodies, for the journal.
-    pub s3_old: Vec<canon_store::r2_tier::StoredObject>,
-    pub skipped: Vec<Skipped>,
 }
 
 impl Plan {
-    /// Nothing to move, rewrite or re-key (step 9).
+    /// Nothing to move, rewrite or re-key (step 8).
     pub fn is_empty(&self) -> bool {
-        self.moves.is_empty()
-            && self.gitignore_lines.is_empty()
-            && self.config_keys.is_empty()
-            && self.retired_keys.is_empty()
-            && self.added_route.is_none()
-            && self.sqlite.is_none()
-            && self.postgres.is_none()
-            && self.s3.is_none()
+        self.moves.is_empty() && self.gitignore_lines.is_empty() && self.sqlite.is_none()
     }
 
     /// Whether any record file or row moves (the part that must run before every other step).
     pub fn renames(&self) -> bool {
-        !self.moves.is_empty() || self.sqlite.is_some() || self.postgres.is_some() || self.s3.is_some()
+        !self.moves.is_empty() || self.sqlite.is_some()
     }
 
     /// The directories the moves leave or fill, repo-relative: checked for uncommitted changes.
@@ -268,20 +206,7 @@ impl Plan {
         if let Some((db, rows)) = &self.sqlite {
             out.extend(row_effects("sqlite", &db.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()), rows));
         }
-        if let Some((_, schema, rows)) = &self.postgres {
-            out.extend(row_effects("postgres", schema, rows));
-        }
-        if let Some(objects) = &self.s3 {
-            for object in objects {
-                out.push(Effect::record("rekey", format!("s3:{}", object.from)).detail(format!("to {}", object.to)));
-            }
-        }
         out
-    }
-
-    /// What the preview says about what it did not read.
-    pub fn notes(&self) -> Vec<String> {
-        self.skipped.iter().map(|s| format!("{} was not read ({}): its keys are not part of this plan; run `canon migrate` again where it is reachable", s.backend, s.why)).collect()
     }
 }
 
@@ -349,15 +274,14 @@ fn core_kind(dir: &str) -> Option<RecordKind> {
     RecordKind::ALL.into_iter().find(|k| k.as_str() == dir)
 }
 
-/// The plan for `repo` (module doc). `text` is its `canon.yaml`.
-pub fn plan(repo: &Path, text: &str) -> Result<Plan, String> {
-    let policy = TierPolicy::from_yaml_at(text, repo).map_err(|e| format!("canon.yaml cannot be read: {e}"))?;
-    let ledger = canon_gate::GateCtx::from_repo(repo).map_err(|e| e.to_string())?.ledger_root;
-    let mut plan = Plan { config_keys: policy.legacy_kind_keys.clone(), retired_keys: retired_key_lines(text), added_route: change_state_route(text), ..Plan::default() };
+/// The plan for `repo` (module doc).
+pub fn plan(repo: &Path) -> Result<Plan, String> {
+    let ledger = canon_gate::GateCtx::from_repo(repo).ledger_root;
+    let mut plan = Plan::default();
     plan_files(repo, &ledger, &mut plan)?;
     plan.gitignore_lines = std::fs::read_to_string(repo.join(".gitignore"))
         .map_or_default(|t| t.lines().enumerate().filter(|(_, l)| !l.trim_start().starts_with('#') && l.contains(canon_store::partition::LEGACY_KIND_DIR)).map(|(i, _)| i + 1).collect());
-    plan_databases(repo, &policy, &mut plan)?;
+    plan_database(repo, &mut plan)?;
     Ok(plan)
 }
 
@@ -414,7 +338,7 @@ fn plan_files(repo: &Path, ledger: &Path, plan: &mut Plan) -> Result<(), String>
             let mut files = Vec::new();
             files_under(&dir.path(), &mut files);
             // A retired kind's files are never renamed or refused: nothing reads them and `canon purge` deletes them.
-            if canon_store::policy::RETIRED_KIND_NAMES.contains(&kind_dir.as_str()) {
+            if canon_store::tier::RetiredKind::parse(&kind_dir).is_some() {
                 continue;
             }
             for file in files {
@@ -517,328 +441,21 @@ fn plan_rows(rows: Vec<StoredRow>) -> Result<Option<RowPlan>, String> {
     Ok((!plan.rekeys.is_empty()).then_some(plan))
 }
 
-/// Steps 6: the rows and objects of the repo's databases and bucket.
-fn plan_databases(repo: &Path, policy: &TierPolicy, plan: &mut Plan) -> Result<(), String> {
-    for cfg in policy.tiers.values() {
-        match cfg {
-            BackendConfig::Git(_) => {}
-            BackendConfig::Sqlite(cfg) => {
-                if !cfg.path.is_file() {
-                    continue;
-                }
-                let tier = SqliteTier::connect_read_only(&cfg.path).map_err(|e| format!("cannot open {}: {e}", rel(repo, &cfg.path)))?;
-                let rows = tier.all_rows().map_err(|e| e.to_string())?;
-                if let Some(rows) = plan_rows(rows)? {
-                    plan.sqlite = Some((cfg.path.clone(), rows));
-                }
-            }
-            BackendConfig::Postgres(cfg) => match crate::tiers::attach_postgres(cfg) {
-                Ok((Some(tier), _)) => {
-                    if let Some(rows) = plan_rows(tier.all_rows().map_err(|e| e.to_string())?)? {
-                        plan.postgres = Some((cfg.dsn_env.clone(), cfg.schema.clone(), rows));
-                    }
-                }
-                Ok((None, why)) => plan.skipped.push(Skipped { backend: "postgres", why: why.unwrap_or_default() }),
-                Err(e) => return Err(e.to_string()),
-            },
-            BackendConfig::S3(cfg) => match crate::tiers::attach_s3(cfg) {
-                Ok((Some(tier), _)) => {
-                    let mut moves = Vec::new();
-                    for object in tier.all_objects().map_err(|e| e.to_string())? {
-                        let kind_dir = object.kind.clone();
-                        let new_kind = if kind_dir == v029::EVIDENCE_KIND { RecordKind::Evidence.as_str() } else { kind_dir.as_str() };
-                        let mut body = object.body.clone();
-                        if kind_dir == v029::EVIDENCE_KIND {
-                            body["kind"] = Value::String(new_kind.to_string());
-                        }
-                        let Some(record_kind) = core_kind(&kind_dir) else { continue };
-                        let name = canon_store::partition::resolve_name(record_kind, &body).map_err(|e| format!("object {} has no name under the 0.30 rule: {}", object.key, e.detail))?;
-                        let to = name.relative_path(new_kind, "parquet").to_string_lossy().replace('\\', "/");
-                        if to != object.key || body != object.body {
-                            plan.s3_old.push(object.clone());
-                            moves.push(ObjectRekey { from: object.key.clone(), to, kind: new_kind.to_string(), natural_key: name.key, digest: name.digest, at: object.at.clone(), body });
-                        }
-                    }
-                    if !moves.is_empty() {
-                        plan.s3 = Some(moves);
-                    }
-                }
-                Ok((None, why)) => plan.skipped.push(Skipped { backend: "s3", why: why.unwrap_or_default() }),
-                Err(e) => return Err(e.to_string()),
-            },
-        }
+/// Step 5: the rows of `.canon/hot.db`.
+fn plan_database(repo: &Path, plan: &mut Plan) -> Result<(), String> {
+    let path = repo.join(canon_store::storage::HOT_DB);
+    if !path.is_file() {
+        return Ok(());
+    }
+    let tier = SqliteTier::connect_read_only(&path).map_err(|e| format!("cannot open {}: {e}", rel(repo, &path)))?;
+    let rows = tier.all_rows().map_err(|e| e.to_string())?;
+    if let Some(rows) = plan_rows(rows)? {
+        plan.sqlite = Some((path, rows));
     }
     Ok(())
 }
 
-// -------------------------------------------------------- canon.yaml / .gitignore
-
-/// `canon.yaml` text with its `routing`/`aging` keys spelled the 0.30 way and the keys of the retired record kinds
-/// deleted. Only those lines change: comments and layout stay, and the result is refused unless it parses to
-/// the old document with exactly those keys renamed or removed and nothing else different.
-pub fn rewrite_config(text: &str) -> Result<String, String> {
-    Ok(add_change_state_route(&rewrite_before_routes(text)?)?.0)
-}
-
-/// [`rewrite_config`] without the 0.42 step: the 0.30 spelling and the 0.39 deletions.
-fn rewrite_before_routes(text: &str) -> Result<String, String> {
-    remove_retired_keys(&rename_evidence_key(text)?)
-}
-
-/// The line [`rewrite_config`] adds to `text`'s `routing:` section, with the number it has in the rewritten file; `None` when it
-/// adds none, or cannot (the refusal is [`rewrite_config`]'s).
-pub fn change_state_route(text: &str) -> Option<AddedRoute> {
-    add_change_state_route(&rewrite_before_routes(text).ok()?).ok()?.1
-}
-
-/// `text` with `  change_state: local` as the last entry of its `routing:` section, in the indentation of the entry before it,
-/// and the line it added. Only that line is new: the result is refused unless it parses to the old document plus that one key.
-/// No `routing:` section (or one that is empty), or one that has the key whatever its value: `text` as it is.
-fn add_change_state_route(text: &str) -> Result<(String, Option<AddedRoute>), String> {
-    const KEY: &str = "change_state";
-    const RUNG: &str = "local";
-    let before: serde_yaml::Value = serde_yaml::from_str(text).map_err(|e| format!("canon.yaml is not valid YAML: {e}"))?;
-    let Some(routing) = before.get("routing").and_then(serde_yaml::Value::as_mapping) else { return Ok((text.to_string(), None)) };
-    if routing.is_empty() || routing.contains_key(KEY) {
-        return Ok((text.to_string(), None));
-    }
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let header = lines.iter().position(|line| line.starts_with("routing:"));
-    let hand = |why: &str| {
-        let at = header.map_or_else(String::new, |at| format!(" (line {})", at + 1));
-        format!("canon.yaml `routing:`{at} is written as {why}, so canon cannot add a line to it safely; add the line `{KEY}: {RUNG}` as the last entry of `routing:` by hand, then run `canon migrate` again")
-    };
-    let Some(header) = header else { return Err(hand("a form canon cannot read by line")) };
-    let after_colon = lines[header]["routing:".len()..].trim_end_matches(['\r', '\n']);
-    let inline = after_colon.split(" #").next().unwrap_or_default().trim();
-    if !inline.is_empty() {
-        return Err(hand("a flow mapping, an anchor, an alias or a tag"));
-    }
-    let mut first_child: Option<&str> = None;
-    let mut last = None;
-    for (at, line) in lines.iter().enumerate().skip(header + 1) {
-        let trimmed = line.trim_start();
-        if !line.starts_with([' ', '\t', '#', '\n', '\r']) && !trimmed.is_empty() {
-            break;
-        }
-        if trimmed.trim().is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        let own = &line[..line.len() - trimmed.len()];
-        let first = *first_child.get_or_insert(own);
-        if own == first {
-            let (key, value) = trimmed.split_once(':').unwrap_or((trimmed, ""));
-            if key.trim() == "<<" || key.starts_with(['&', '*', '!']) || value.trim_start().starts_with(['&', '*', '!']) {
-                return Err(hand("a form with an anchor, an alias or a tag"));
-            }
-        }
-        last = Some(at);
-    }
-    let (Some(last), Some(child)) = (last, first_child) else { return Err(hand("a form canon cannot add a line to")) };
-    let newline = if lines[last].ends_with("\r\n") { "\r\n" } else { "\n" };
-    let added = format!("{child}{KEY}: {RUNG}");
-    let mut out = String::with_capacity(text.len() + added.len() + 2);
-    for line in &lines[..=last] {
-        out.push_str(line);
-    }
-    if lines[last].ends_with('\n') {
-        out.push_str(&added);
-        out.push_str(newline);
-        for line in &lines[last + 1..] {
-            out.push_str(line);
-        }
-    } else {
-        out.push_str(newline);
-        out.push_str(&added);
-    }
-    let parsed: serde_yaml::Value = serde_yaml::from_str(&out).map_err(|e| format!("canon.yaml with the `{KEY}` line would not parse: {e}"))?;
-    let mut expected = before;
-    if let Some(map) = expected.get_mut("routing").and_then(serde_yaml::Value::as_mapping_mut) {
-        map.insert(KEY.into(), RUNG.into());
-    }
-    if parsed != expected {
-        return Err(hand("a form canon cannot add a line to (a flow mapping, a shared anchor or a merge key)"));
-    }
-    Ok((out, Some(AddedRoute { line: last + 2, text: added })))
-}
-
-fn rename_evidence_key(text: &str) -> Result<String, String> {
-    if !text.contains(LEGACY_EVIDENCE_KEY) {
-        return Ok(text.to_string());
-    }
-    let mut section = String::new();
-    let mut out = String::with_capacity(text.len());
-    for line in text.split_inclusive('\n') {
-        let trimmed = line.trim_start();
-        if !line.starts_with([' ', '\t', '#', '\n', '\r']) && !trimmed.is_empty() {
-            section = trimmed.split(':').next().unwrap_or_default().trim().to_string();
-        }
-        if matches!(section.as_str(), "routing" | "aging") && !trimmed.starts_with('#') {
-            out.push_str(&replace_key(line));
-        } else {
-            out.push_str(line);
-        }
-    }
-    let before: serde_yaml::Value = serde_yaml::from_str(text).map_err(|e| format!("canon.yaml is not valid YAML: {e}"))?;
-    let after: serde_yaml::Value = serde_yaml::from_str(&out).map_err(|e| format!("the renamed canon.yaml would not parse: {e}"))?;
-    let mut expected = before;
-    for name in ["routing", "aging"] {
-        let Some(map) = expected.get_mut(name).and_then(serde_yaml::Value::as_mapping_mut) else { continue };
-        if let Some(value) = map.remove(LEGACY_EVIDENCE_KEY) {
-            if map.contains_key("evidence") {
-                return Err(format!("canon.yaml `{name}:` names both `evidence` and `{LEGACY_EVIDENCE_KEY}`; keep `evidence` and delete the other line, then run `canon migrate` again"));
-            }
-            map.insert("evidence".into(), value);
-        }
-    }
-    if after != expected {
-        return Err("canon.yaml spells the `evidence_record` key in a form canon cannot rewrite safely (a flow mapping or an anchor); rename `routing.evidence_record` and `aging.evidence_record` to `evidence` by hand, then run `canon migrate` again".to_string());
-    }
-    Ok(out)
-}
-
-
-/// The 1-based lines of every `routing`/`aging` key that names a retired record kind in `text`.
-pub fn retired_key_lines(text: &str) -> Vec<RetiredKeyLines> {
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let indent = |line: &str| line.len() - line.trim_start_matches([' ', '\t']).len();
-    let blank_or_comment = |line: &str| line.trim().is_empty() || line.trim_start().starts_with('#');
-    let mut found = Vec::new();
-    let mut section = String::new();
-    let mut child_indent: Option<usize> = None;
-    let mut at = 0;
-    while at < lines.len() {
-        let line = lines[at];
-        let trimmed = line.trim_start();
-        if !line.starts_with([' ', '\t', '#', '\n', '\r']) && !trimmed.is_empty() {
-            section = trimmed.split(':').next().unwrap_or_default().trim().to_string();
-            child_indent = None;
-        } else if matches!(section.as_str(), "routing" | "aging") && !blank_or_comment(line) {
-            let here = indent(line);
-            let direct = *child_indent.get_or_insert(here) == here;
-            let key = trimmed.split(':').next().unwrap_or_default().trim().trim_matches(['"', '\'']);
-            if direct && trimmed.contains(':') && canon_store::policy::RETIRED_KIND_NAMES.contains(&key) {
-                let mut last = at;
-                while let Some(next) = lines.get(last + 1) {
-                    if !next.trim().is_empty() && indent(next) > here {
-                        last += 1;
-                    } else {
-                        break;
-                    }
-                }
-                found.push(RetiredKeyLines { key: format!("{section}.{key}"), first: at + 1, last: last + 1 });
-                at = last;
-            }
-        }
-        at += 1;
-    }
-    found
-}
-
-/// `text` without the lines [`retired_key_lines`] finds; a section left with no key is `{}`.
-fn remove_retired_keys(text: &str) -> Result<String, String> {
-    let before: serde_yaml::Value = serde_yaml::from_str(text).map_err(|e| format!("canon.yaml is not valid YAML: {e}"))?;
-    let has = |name: &str| before.get(name).and_then(serde_yaml::Value::as_mapping).is_some_and(|map| canon_store::policy::RETIRED_KIND_NAMES.iter().any(|retired| map.contains_key(*retired)));
-    if !has("routing") && !has("aging") {
-        return Ok(text.to_string());
-    }
-    // The keys of `before` that name a retired kind, as `routing.session`, sorted; the line is told when the line scan found it.
-    let found = retired_key_lines(text);
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let mut present: Vec<String> = ["routing", "aging"]
-        .into_iter()
-        .filter_map(|section| before.get(section).and_then(serde_yaml::Value::as_mapping).map(|map| (section, map)))
-        .flat_map(|(section, map)| canon_store::policy::RETIRED_KIND_NAMES.iter().filter(|retired| map.contains_key(**retired)).map(move |retired| format!("{section}.{retired}")))
-        .collect();
-    present.sort();
-    let line_of = |name: &str| found.iter().find(|key| key.key == name).map(|key| key.first);
-    let name_of = |name: &str| match line_of(name) {
-        Some(line) => format!("`{name}` (line {line})"),
-        None => format!("`{name}`"),
-    };
-    let hand = |why: &str, names: &[String]| {
-        let named: Vec<String> = names.iter().map(|name| name_of(name)).collect();
-        format!(
-            "canon.yaml names a retired record kind (`session`, `event`) in {why}: {}; delete the `session` and `event` keys under `routing:` and `aging:` by hand, then run `canon migrate` again",
-            named.join(", ")
-        )
-    };
-    let mut unsafe_forms: Vec<String> = Vec::new();
-    for key in &found {
-        let first = lines[key.first - 1];
-        let value = first.split_once(':').map_or("", |(_, rest)| rest).trim_start();
-        if value.starts_with(['&', '*', '!']) {
-            unsafe_forms.push(key.key.clone());
-        }
-    }
-    if !unsafe_forms.is_empty() {
-        unsafe_forms.sort();
-        return Err(hand("a form canon cannot delete safely (an anchor, an alias or a tag)", &unsafe_forms));
-    }
-    let mut out = String::with_capacity(text.len());
-    let mut header: Option<usize> = None;
-    let mut kept_children: std::collections::BTreeMap<usize, usize> = std::collections::BTreeMap::new();
-    let mut header_of: std::collections::BTreeMap<usize, usize> = std::collections::BTreeMap::new();
-    for (at, line) in lines.iter().enumerate() {
-        let trimmed = line.trim_start();
-        if !line.starts_with([' ', '\t', '#', '\n', '\r']) && !trimmed.is_empty() {
-            let section = trimmed.split(':').next().unwrap_or_default().trim();
-            header = matches!(section, "routing" | "aging").then_some(at);
-        } else if let Some(h) = header {
-            let removed = found.iter().any(|key| key.first <= at + 1 && at < key.last);
-            if !removed && !trimmed.is_empty() && !trimmed.starts_with('#') {
-                *kept_children.entry(h).or_default() += 1;
-            }
-            header_of.insert(at, h);
-        }
-    }
-    let emptied: Vec<usize> = found.iter().filter_map(|key| header_of.get(&(key.first - 1)).copied()).filter(|h| !kept_children.contains_key(h)).collect();
-    for (at, line) in lines.iter().enumerate() {
-        if found.iter().any(|key| key.first <= at + 1 && at < key.last) {
-            continue;
-        }
-        if emptied.contains(&at) {
-            let (head, rest) = line.split_once(':').unwrap_or((line, ""));
-            let newline = if line.ends_with("\r\n") { "\r\n" } else if line.ends_with('\n') { "\n" } else { "" };
-            let tail = rest.trim_end_matches(['\r', '\n']);
-            out.push_str(&format!("{head}: {{}}{}{newline}", if tail.trim().is_empty() { String::new() } else { tail.to_string() }));
-        } else {
-            out.push_str(line);
-        }
-    }
-    let after: serde_yaml::Value = serde_yaml::from_str(&out).map_err(|e| format!("canon.yaml without the retired keys would not parse: {e}"))?;
-    let mut expected = before;
-    for name in ["routing", "aging"] {
-        let Some(map) = expected.get_mut(name).and_then(serde_yaml::Value::as_mapping_mut) else { continue };
-        for retired in canon_store::policy::RETIRED_KIND_NAMES {
-            map.remove(retired);
-        }
-    }
-    if after != expected {
-        // The keys the line scan did not find (a flow mapping) are the ones that cannot be deleted by line; when it found them all, the form is another one and every key is named.
-        let unlocated: Vec<String> = present.iter().filter(|name| line_of(name).is_none()).cloned().collect();
-        return Err(hand("a form canon cannot delete line by line (a flow mapping, a key that continues on later lines, or a shared anchor)", if unlocated.is_empty() { &present } else { &unlocated }));
-    }
-    Ok(out)
-}
-
-/// `line` with a mapping key `evidence_record` renamed.
-fn replace_key(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut rest = line;
-    while let Some(at) = rest.find(LEGACY_EVIDENCE_KEY) {
-        let (head, tail) = rest.split_at(at);
-        let after = &tail[LEGACY_EVIDENCE_KEY.len()..];
-        let before_ok = head.chars().next_back().is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '-'));
-        let key = before_ok && after.trim_start().starts_with(':');
-        out.push_str(head);
-        out.push_str(if key { "evidence" } else { LEGACY_EVIDENCE_KEY });
-        rest = after;
-    }
-    out.push_str(rest);
-    out
-}
-
+// ------------------------------------------------------------------ .gitignore
 /// `.gitignore` text with the negations that name the renamed kind directory rewritten.
 pub fn rewrite_gitignore(text: &str) -> String {
     text.split_inclusive('\n')
@@ -853,9 +470,6 @@ pub fn rewrite_gitignore(text: &str) -> String {
 struct Journal {
     moves: Vec<FileMove>,
     sqlite: Option<JournalRows>,
-    postgres: Option<(String, String, JournalRows)>,
-    /// `(old key, old body)` of every re-keyed R2 object, with the new key and its columns.
-    s3: Vec<JournalObject>,
     /// The old `.gitignore` line numbers rewritten.
     gitignore: bool,
 }
@@ -872,17 +486,6 @@ struct JournalRow {
     to: (String, String, String),
     old_body: Value,
     new_body: Value,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-struct JournalObject {
-    from: String,
-    to: String,
-    old_body: Value,
-    at: String,
-    old_kind: String,
-    old_natural_key: String,
-    old_digest: String,
 }
 
 fn journal_rows(path: String, rows: &RowPlan) -> JournalRows {
@@ -943,14 +546,6 @@ pub fn apply(repo: &Path, plan: &Plan, backup: &Path, git_tree: bool) -> Result<
     let journal = Journal {
         moves: plan.moves.clone(),
         sqlite: plan.sqlite.as_ref().map(|(db, rows)| journal_rows(rel(repo, db), rows)),
-        postgres: plan.postgres.as_ref().map(|(dsn, schema, rows)| (dsn.clone(), schema.clone(), journal_rows(schema.clone(), rows))),
-        s3: plan
-            .s3
-            .iter()
-            .flatten()
-            .zip(&plan.s3_old)
-            .map(|(m, old)| JournalObject { from: old.key.clone(), to: m.to.clone(), old_body: old.body.clone(), at: m.at.clone(), old_kind: old.kind.clone(), old_natural_key: old.natural_key.clone(), old_digest: old.digest.clone() })
-            .collect(),
         gitignore: !plan.gitignore_lines.is_empty(),
     };
     let text = serde_json::to_string_pretty(&journal).map_err(|e| e.to_string())?;
@@ -992,22 +587,7 @@ fn apply_steps(repo: &Path, plan: &Plan, git_tree: bool) -> Result<(), String> {
         tier.rekey(&rows.rekeys).map_err(|e| format!("could not re-key {}: {e}", rel(repo, db)))?;
         tier.checkpoint().map_err(|e| e.to_string())?;
     }
-    if let Some((dsn_env, schema, rows)) = &plan.postgres {
-        let dsn = std::env::var(dsn_env).ok().ok_or_else(|| format!("`{dsn_env}` is unset"))?;
-        canon_store::pg_tier::PgTier::connect(&dsn, schema).and_then(|tier| tier.rekey(&rows.rekeys)).map_err(|e| format!("could not re-key postgres rows: {e}"))?;
-    }
-    if let Some(objects) = &plan.s3 {
-        attached_s3(repo)?.rekey_objects(objects).map_err(|e| format!("could not re-key s3 objects: {e}"))?;
-    }
     Ok(())
-}
-
-/// The repo's R2 tier, attached the way the plan read it.
-fn attached_s3(repo: &Path) -> Result<R2Tier, String> {
-    let text = std::fs::read_to_string(repo.join("canon.yaml")).map_err(|e| e.to_string())?;
-    let policy = TierPolicy::from_yaml_at(&text, repo).map_err(|e| e.to_string())?;
-    let cfg = policy.tiers.values().find_map(|c| if let BackendConfig::S3(cfg) = c { Some(cfg) } else { None }).ok_or("canon.yaml has no s3 tier")?;
-    R2Tier::attach(cfg).map_err(|e| e.to_string())
 }
 
 /// Removes the directories `paths` leave empty, innermost first, up to (not including) a `kind=` directory's parent.
@@ -1030,32 +610,11 @@ fn remove_empty_dirs<'a>(repo: &Path, paths: impl Iterator<Item = &'a str>) {
     }
 }
 
-/// Postgres rows and R2 objects get their old keys back (their old keys and bodies are in the journal).
-fn revert_remote(repo: &Path, journal: &Journal) -> Result<(), String> {
-    if let Some((dsn_env, schema, rows)) = &journal.postgres {
-        let undo: Vec<RowRekey> = rows.rows.iter().map(|r| RowRekey { from: r.to.clone(), to: r.from.clone(), body: r.old_body.clone() }).collect();
-        if let Ok(dsn) = std::env::var(dsn_env) {
-            canon_store::pg_tier::PgTier::connect(&dsn, schema).and_then(|tier| tier.rekey(&undo)).map_err(|e| format!("could not restore postgres keys: {e}"))?;
-        }
-    }
-    if !journal.s3.is_empty() {
-        let undo: Vec<ObjectRekey> = journal
-            .s3
-            .iter()
-            .map(|o| ObjectRekey { from: o.to.clone(), to: o.from.clone(), kind: o.old_kind.clone(), natural_key: o.old_natural_key.clone(), digest: o.old_digest.clone(), at: o.at.clone(), body: o.old_body.clone() })
-            .collect();
-        attached_s3(repo)?.rekey_objects(&undo).map_err(|e| format!("could not restore s3 keys: {e}"))?;
-    }
-    Ok(())
-}
-
 /// Undo [`apply`] from the journal in `backup`: the sqlite file, `canon.yaml`, `.gitignore` and every rewritten
-/// file are restored from their copies, the moves are reverted, and Postgres rows and R2 objects get their old
-/// keys back (their old keys and bodies are in the journal).
+/// file are restored from their copies and the moves are reverted.
 pub fn revert(repo: &Path, backup: &Path) -> Result<(), String> {
     let text = std::fs::read_to_string(backup.join(JOURNAL)).map_err(|e| format!("no renaming journal in {}: {e}", backup.display()))?;
     let journal: Journal = serde_json::from_str(&text).map_err(|e| format!("the journal in {} is unreadable: {e}", backup.display()))?;
-    revert_remote(repo, &journal)?;
     // Files: reverse each move; a rewritten file comes back from its copy.
     for file in journal.moves.iter().rev() {
         let (from, to) = (repo.join(&file.from), repo.join(&file.to));
@@ -1137,7 +696,7 @@ pub fn scratch(repo: &Path, config: &str, plan: &Plan) -> Result<Scratch, String
     std::fs::create_dir_all(&dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
     let made = (|| -> Result<PathBuf, String> {
         std::fs::write(dir.join("canon.yaml"), config).map_err(|e| e.to_string())?;
-        let real_ledger = canon_gate::GateCtx::from_repo(repo).map_err(|e| e.to_string())?.ledger_root;
+        let real_ledger = canon_gate::GateCtx::from_repo(repo).ledger_root;
         let moved: BTreeMap<String, &FileMove> = plan.moves.iter().map(|m| (m.from.clone(), m)).collect();
         let mut copied = BTreeSet::new();
         for root in roots(&real_ledger).into_iter().take(2) {
@@ -1384,14 +943,12 @@ fn diff(repo: &Path, manifest: &Manifest) -> Result<Diff, String> {
     Ok(out)
 }
 
-/// What `canon migrate --revert` would do: restore the tree and the git index to the snapshot and give Postgres rows
-/// and R2 objects their old keys back from the journal.
+/// What `canon migrate --revert` would do: restore the tree and the git index to the snapshot.
 #[derive(Debug)]
 pub struct RevertPlan {
     backup: PathBuf,
     manifest: Manifest,
     diff: Diff,
-    journal: Option<Journal>,
     /// Restoring puts back an `Approved:` digest or a review pin: the human's (0.31 `brief-format`).
     briefs: crate::migrate_briefs::RevertNote,
 }
@@ -1415,16 +972,6 @@ impl RevertPlan {
     /// The plan as effects, in the order [`revert_apply`] acts.
     pub fn effects(&self) -> Vec<Effect> {
         let mut out = Vec::new();
-        if let Some(journal) = &self.journal {
-            if let Some((_, schema, rows)) = &journal.postgres {
-                for row in &rows.rows {
-                    out.push(Effect::record("rekey", format!("postgres:{schema}:{}:{}:{}", row.to.0, row.to.1, row.to.2)).detail(format!("back to {}:{}:{}", row.from.0, row.from.1, row.from.2)));
-                }
-            }
-            for object in &journal.s3 {
-                out.push(Effect::record("rekey", format!("s3:{}", object.to)).detail(format!("back to {}", object.from)));
-            }
-        }
         out.extend(self.diff.remove.iter().map(|p| Effect::path("remove", p.clone()).detail("not there before the migrate")));
         out.extend(self.diff.restore.iter().map(|p| Effect::path("restore", p.clone()).detail("from the backup")));
         if self.diff.index {
@@ -1497,16 +1044,7 @@ pub fn revert_plan(repo: &Path, backup: &Path) -> Result<RevertPlan, RevertRefus
     if !later.is_empty() {
         return Err(RevertRefusal::conflict(format!("{} changed after `canon migrate` ran, and a revert would discard {}: {}; nothing was written. Revert by hand, or keep the change and leave the migrate in place", if later.len() == 1 { "a file" } else { "files" }, if later.len() == 1 { "that change" } else { "those changes" }, later.join(", "))));
     }
-    let journal = match std::fs::read_to_string(backup.join(JOURNAL)) {
-        Ok(text) if !diff.is_empty() => Some(serde_json::from_str::<Journal>(&text).map_err(|e| format!("the journal in {} is unreadable: {e}", backup.display()))?),
-        _ => None,
-    };
-    if let Some((dsn_env, _, rows)) = journal.as_ref().and_then(|j| j.postgres.as_ref()) {
-        if !rows.rows.is_empty() && std::env::var(dsn_env).is_err() {
-            return Err(RevertRefusal::conflict(format!("the migrate re-keyed Postgres rows and ${dsn_env} is not set, so their old keys cannot be restored; set it and run the revert again")));
-        }
-    }
-    Ok(RevertPlan { backup: backup.to_path_buf(), manifest, diff, journal, briefs })
+    Ok(RevertPlan { backup: backup.to_path_buf(), manifest, diff, briefs })
 }
 
 #[cfg(unix)]
@@ -1525,14 +1063,11 @@ fn restore_file(target: &Path, copy: &Path, _: &Entry) -> Result<(), String> {
     std::fs::copy(copy, target).map(|_| ()).map_err(|e| format!("could not restore {}: {e}", target.display()))
 }
 
-/// Undo every step of `canon migrate`: R2 objects and Postgres rows get their old keys back, files the migrate wrote
+/// Undo every step of `canon migrate`: files the migrate wrote
 /// or moved are removed, every file it rewrote, moved or removed comes back from the backup (`hot.db` included, its
 /// sidecars dropped), and the git index returns to its entries (the `git mv`s undone). It then re-reads the tree and
 /// refuses to say done unless it equals the snapshot.
 pub fn revert_apply(repo: &Path, plan: &RevertPlan) -> Result<(), String> {
-    if let Some(journal) = &plan.journal {
-        revert_remote(repo, journal)?;
-    }
     let (manifest, copies) = (&plan.manifest, plan.backup.join(SNAPSHOT_DIR));
     for path in plan.diff.remove.iter().filter(|p| !p.ends_with('/')) {
         let target = repo.join(path);
@@ -1647,95 +1182,4 @@ pub fn run_revert(repo_args: &crate::cli::RepoArgs, backup: Option<&Path>, mode:
         crate::json_out::data("migrate", &MigrateReport { steps: log.into_lines(), backup_dir: Some(relative), index_records_written: None, index: None, plan: committed });
     }
     0
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The repo's own `canon.yaml` shape before 0.39: three retired keys among live ones.
-    const OLD: &str = "routing:\n  # hot\n  task: hot\n  session: hot\n  run: hot\n  event: hot\n  trajectory: cold\n\naging:\n  handoff: { after: 30d, to: cold }\n  event: { after: 7d, to: cold }\n\nplans:\n  sources: []\n";
-
-    #[test]
-    fn tier_retired_04_the_retired_keys_are_found_by_line_and_deleted_alone() {
-        let found = retired_key_lines(OLD);
-        assert_eq!(found.iter().map(|k| (k.key.as_str(), k.first, k.last)).collect::<Vec<_>>(), [("routing.session", 4, 4), ("routing.event", 6, 6), ("aging.event", 11, 11)]);
-        let rewritten = rewrite_config(OLD).unwrap();
-        assert_eq!(rewritten, "routing:\n  # hot\n  task: hot\n  run: hot\n  trajectory: cold\n  change_state: local\n\naging:\n  handoff: { after: 30d, to: cold }\n\nplans:\n  sources: []\n");
-        assert!(retired_key_lines(&rewritten).is_empty(), "a second run finds nothing");
-        assert_eq!(rewrite_config(&rewritten).unwrap(), rewritten);
-    }
-
-    #[test]
-    fn tier_retired_04_a_section_left_without_keys_becomes_an_empty_mapping() {
-        let text = "routing:\n  session: hot\naging: # why\n  event:\n    after: 7d\n    to: cold\nplans:\n  sources: []\n";
-        assert_eq!(retired_key_lines(text).iter().map(|k| (k.first, k.last)).collect::<Vec<_>>(), [(2, 2), (4, 6)], "the key and the lines of its value");
-        assert_eq!(rewrite_config(text).unwrap(), "routing: {}\naging: {} # why\nplans:\n  sources: []\n");
-    }
-
-    #[test]
-    fn tier_retired_04_the_legacy_evidence_key_is_renamed_in_the_same_pass() {
-        let text = "routing:\n  evidence_record: local\n  session: hot\n";
-        assert_eq!(rewrite_config(text).unwrap(), "routing:\n  evidence: local\n  change_state: local\n");
-    }
-
-    #[test]
-    fn tier_retired_04_a_config_without_the_keys_is_returned_byte_for_byte() {
-        let text = "# comment\nrouting:\n    task:   hot # kept\n    change_state: cold\n";
-        assert_eq!(rewrite_config(text).unwrap(), text);
-    }
-
-    #[test]
-    fn tier_retired_05_forms_that_cannot_be_deleted_by_line_are_refused_with_a_hand_edit_hint() {
-        for text in [
-            "routing: { session: hot, task: hot }\n",
-            "routing:\n  session: &shared hot\n  task: *shared\n",
-            "routing:\n  session: !!str hot\n",
-        ] {
-            let err = rewrite_config(text).unwrap_err();
-            assert!(err.contains("`session`"), "{text:?}: {err}");
-        }
-    }
-
-    #[test]
-    fn tier_retired_04_only_the_direct_keys_of_routing_and_aging_count() {
-        let text = "tiers:\n  hot: { backend: sqlite, path: .canon/hot.db }\nspecs:\n  session: kept\nrouting:\n  task: hot\n  change_state: local\n";
-        assert!(retired_key_lines(text).is_empty());
-        assert_eq!(rewrite_config(text).unwrap(), text);
-    }
-
-    #[test]
-    fn change_drop_26_the_route_line_is_added_last_in_the_indentation_of_the_entry_before_it() {
-        let text = "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n    task: hot # kept\n    finding: local\n\n# next\naging: {}\n";
-        let (out, added) = add_change_state_route(text).unwrap();
-        assert_eq!(out, "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n    task: hot # kept\n    finding: local\n    change_state: local\n\n# next\naging: {}\n");
-        assert_eq!(added, Some(AddedRoute { line: 6, text: "    change_state: local".to_string() }));
-        assert_eq!(add_change_state_route(&out).unwrap(), (out.clone(), None), "a second run adds nothing");
-        assert_eq!(change_state_route(text), added);
-        // the last section, no final newline, CRLF
-        assert_eq!(add_change_state_route("routing:\n  task: hot").unwrap().0, "routing:\n  task: hot\n  change_state: local");
-        assert_eq!(add_change_state_route("routing:\r\n  task: hot\r\nplans: {}\r\n").unwrap().0, "routing:\r\n  task: hot\r\n  change_state: local\r\nplans: {}\r\n");
-    }
-
-    #[test]
-    fn change_drop_26_a_key_with_any_value_or_no_routing_section_is_left_byte_identical() {
-        for text in ["routing:\n  task: hot\n  change_state: cold\n", "tiers: {}\nplans:\n  sources: []\n", "routing: {}\n", "routing:\n", ""] {
-            assert_eq!(add_change_state_route(text).unwrap(), (text.to_string(), None), "{text:?}");
-        }
-    }
-
-    #[test]
-    fn change_drop_27_forms_that_cannot_take_a_line_are_refused_naming_the_line_to_add() {
-        for text in [
-            "routing: { task: hot }\n",
-            "routing: &r\n  task: hot\n",
-            "routing:\n  task: &shared hot\n  run: *shared\n",
-            "routing:\n  <<: &base\n    run: hot\n  task: hot\n",
-            "routing:\n  task: !!str hot\n",
-        ] {
-            let err = add_change_state_route(text).unwrap_err();
-            assert!(err.contains("`change_state: local`") && err.contains("canon migrate"), "{text:?}: {err}");
-            assert!(change_state_route(text).is_none());
-        }
-    }
 }

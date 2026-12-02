@@ -1,2 +1,2 @@
-canon: CONFIG_INVALID: parsing `<repo>/canon.yaml`: canon.yaml TierPolicy: did not find expected ',' or ']' at line 3 column 6, while parsing a flow sequence at line 2 column 10
-  hint: fix the problems the message names, then run `canon inventory sync` again
+canon: CONFIG_INVALID: `<repo>/canon.yaml`: canon.yaml does not parse: did not find expected ',' or ']' at line 3 column 6, while parsing a flow sequence at line 2 column 9
+  hint: fix canon.yaml so it parses (`canon init --check` reports what is wrong), then run the command again

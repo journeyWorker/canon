@@ -21,15 +21,7 @@ use tempfile::TempDir;
 
 mod support;
 
-const CANON_YAML: &str = "\
-tiers:
-  local: { backend: git, root: .canon/ledger }
-routing:
-  subject: local
-  change: local
-  scenario: local
-  evidence: local
-";
+const CANON_YAML: &str = "storage:\n  mode: local\n  attachments: git\n";
 
 /// Evidence, failure cases and an independent review, all required.
 const FULL_POLICY: &str = "spec_coverage:\n  require_evidence: true\n  require_cases: [failure]\n  require_review: {}\n";
@@ -100,7 +92,7 @@ fn seed_evidence(repo: &Path, scenario: &str, verdict: EvidenceVerdict) {
 /// A review as `canon review add` writes it: pinned to the scenario and
 /// what its evidence says in `repo`'s ledger right now.
 fn pinned(repo: &Path, mut review: Review) -> Review {
-    let ctx = canon_gate::GateContext::load(canon_gate::GateCtx::from_repo(repo).unwrap(), &canon_policy::SchemaRegistry::load(), Utc::now()).unwrap();
+    let ctx = canon_gate::GateContext::load(canon_gate::GateCtx::from_repo(repo), &canon_policy::SchemaRegistry::load(), Utc::now()).unwrap();
     let scenario = canon_gate::spec_coverage::latest_scenarios(&ctx)
         .into_iter()
         .find(|s| Some(&s.scenario_id) == review.scenario_id.as_ref() && s.project_id == review.project_id)
@@ -477,27 +469,6 @@ fn status_next_names_the_command_for_each_gap() {
         assert_eq!(pair[0], format!("  # {}", step["why"].as_str().unwrap()), "{block}");
         assert_eq!(pair[1], format!("  {}", step["command"].as_str().unwrap()), "{block}");
     }
-}
-
-/// Finding 1: a corpus kind routed away from the rung status reads would
-/// read as empty. Status fails closed: only the routing repair is listed,
-/// never a step derived from the empty corpus.
-#[test]
-fn status_fails_closed_when_scenarios_route_away() {
-    let dir = repo();
-    std::fs::write(
-        dir.path().join("canon.yaml"),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  subject: local\n  scenario: hot\n  evidence: local\n",
-    )
-    .unwrap();
-    write_policy(dir.path(), FULL_POLICY);
-    seed_subject(dir.path(), "demo-subject", SubjectStatus::Verifying, &[]);
-
-    let report = status_json(dir.path());
-    assert_eq!(commands(&report), ["canon init --check"], "{report}");
-    assert!(report["next"][0]["why"].as_str().unwrap().contains("`routing.scenario: local`"), "{report}");
-    assert!(!report["warnings"].as_array().unwrap().is_empty(), "{report}");
-    assert_eq!(report["nextOmitted"], 0);
 }
 
 /// Finding 2: an unusable `spec_coverage` makes the gate refuse, so status
@@ -919,7 +890,7 @@ fn status_warns_when_no_policy_enforces_coverage() {
 #[test]
 fn status_reports_an_unreadable_canon_yaml_and_is_unverifiable() {
     let dir = TempDir::new().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), "tiers: [not, a, map]\n").unwrap();
+    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: [local\n").unwrap();
 
     // Nothing could be counted: the report is still printed, and the exit is 1 (D3), never a silent 0.
     let out = run(dir.path(), &["status", "--json"]);

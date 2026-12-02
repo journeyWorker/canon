@@ -398,7 +398,7 @@ jobs:
           retention-days: 30
 
   # Smokes (design I9, I13, I15): they run here, in the release workflow, and nowhere else.
-  # A release without them does not publish: `publish` needs all three.
+  # A release without them does not publish: `publish` needs both.
   # Every image is pinned by digest (the tag in front of it is only a label);
   # debian:12 is glibc 2.36, the image 0.41's glibc 2.39 floor killed.
   smoke-binary:
@@ -499,56 +499,9 @@ jobs:
           PLATFORM_TARBALL: ${{ matrix.settings.platform_tarball }}
         run: scripts/release-smoke.sh install --launcher "tarballs/journeykit-canon-$VERSION.tgz" --platform "tarballs/$PLATFORM_TARBALL-$VERSION.tgz" --image "$IMAGE" --version "$VERSION"
 
-  # The network path of the static binary: a hot tier (postgres) attached by
-  # host name on a docker network, and a cold tier (S3) over HTTPS rejecting a
-  # fake key. No real secret: the postgres password is made up for the run.
-  smoke-network:
-    name: Smoke the network path - ${{ matrix.settings.target }} in ${{ matrix.settings.image_name }}
-    needs: [read-version, fetch-build]
-    runs-on: ${{ matrix.settings.runner }}
-    timeout-minutes: 15
-    env:
-      # The service container of the smoke; the same digest docker-compose.yml pins for the live tier.
-      POSTGRES_IMAGE: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
-    strategy:
-      fail-fast: false
-      matrix:
-        settings:
-          - runner: ubuntu-26.04
-            target: x86_64-unknown-linux-musl
-            image_name: debian-12
-            image: debian:12@sha256:268fb24c39bca92d326dd83ea3abebe4a3f7751c804ffef23bb6d857dd343ff8
-          - runner: ubuntu-26.04
-            target: x86_64-unknown-linux-musl
-            image_name: alpine-3.24
-            image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
-          - runner: ubuntu-26.04-arm
-            target: aarch64-unknown-linux-musl
-            image_name: debian-12
-            image: debian:12@sha256:268fb24c39bca92d326dd83ea3abebe4a3f7751c804ffef23bb6d857dd343ff8
-          - runner: ubuntu-26.04-arm
-            target: aarch64-unknown-linux-musl
-            image_name: alpine-3.24
-            image: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Download the binary
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: canon-binary-${{ matrix.settings.target }}
-          path: smoke-bin
-
-      - name: Reach postgres by host name and S3 over TLS
-        env:
-          IMAGE: ${{ matrix.settings.image }}
-        run: scripts/release-smoke.sh network --binary smoke-bin/canon --image "$IMAGE" --postgres-image "$POSTGRES_IMAGE" --repo "$GITHUB_WORKSPACE"
-
   publish:
     name: Publish npm packages
-    needs: [read-version, package, smoke-binary, smoke-install, smoke-network]
+    needs: [read-version, package, smoke-binary, smoke-install]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:

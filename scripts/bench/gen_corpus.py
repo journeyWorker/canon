@@ -57,28 +57,9 @@ CHORE_APPROVED_AT = 600
 GIT_DATES = ("2026-10-01T00:00:00+00:00", "2026-10-02T00:00:00+00:00", "2026-10-03T00:00:00+00:00")
 
 CANON_YAML = """\
-tiers:
-  local:
-    backend: git
-    root: .canon/ledger
-  hot:
-    backend: sqlite
-    path: .canon/hot.db
-routing:
-  change: local
-  task: hot
-  scenario: local
-  session: hot
-  run: hot
-  event: hot
-  handoff: hot
-  review: local
-  divergence: local
-  trajectory: local
-  strategy_item: local
-  evidence: local
-  subject: local
-  finding: local
+storage:
+  mode: local
+  attachments: git
 specs:
   roots:
     - id: root

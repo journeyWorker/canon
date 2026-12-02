@@ -152,7 +152,7 @@ Feature: Durable record writes
   @tier.durability.13
   Scenario: A new hot.db and the -wal and -shm files SQLite makes beside it are readable and writable by their owner only
     Given a repo with no hot.db, on Unix
-    When the sqlite tier is opened and a record is written
+    When the hot database is opened and a record is written
     Then hot.db is created with mode 0600
     And the -wal and -shm files SQLite makes beside it are 0600 as well
 

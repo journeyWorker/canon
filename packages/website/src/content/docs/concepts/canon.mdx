@@ -99,8 +99,8 @@ canon's core design decisions:
   divergence logs, trajectories, strategies — has a versioned
   schema. Existing corpora migrate onto canon-validated formats, not the
   other way around.
-- **Storage is tiered**: git (versioned, repo-local), Postgres (hot,
-  team-shared), R2 (cold, append-only, analytical) — see
+- **Storage is local and fixed per kind**: git (versioned, repo-local) for
+  most records, a sqlite file for task / handoff / run — see
   [Tiered storage](/concepts/tiered-storage/).
 - **Strategy memory is role-namespaced**: planning / design / dev / test /
   review / … evolve independently on the same backbone.
@@ -111,5 +111,5 @@ canon's core design decisions:
 ## Next
 
 - [Trust spine](/concepts/trust-spine/) — evidence-or-nothing completion
-- [Tiered storage](/concepts/tiered-storage/) — git / Postgres / R2
+- [Tiered storage](/concepts/tiered-storage/) — where each record lives
 - [Strategy memory](/concepts/strategy-memory/) — the distillation flywheel

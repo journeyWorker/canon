@@ -183,7 +183,7 @@ fn atip_codestored_02_a_config_is_told_by_its_cause() {
     // canon.yaml that does not parse: INVALID. The word `CONFIG_UNREADABLE` is gone from every error.
     let canon_yaml = repo.join("canon.yaml");
     let good = fs::read(&canon_yaml).unwrap();
-    fs::write(&canon_yaml, "tiers: [not, a, mapping\n").unwrap();
+    fs::write(&canon_yaml, "storage: [not, a, mapping\n").unwrap();
     let before = listing(repo);
     let invalid = assert_refusal(&canon(repo, &["inventory", "sync", "--json"]), "CONFIG_INVALID", false);
     assert!(!invalid.to_string().contains("CONFIG_UNREADABLE"), "{invalid}");
@@ -249,7 +249,7 @@ fn atip_codestored_02_a_plan_document_that_cannot_be_read_is_denied_and_one_with
     let dir = TempDir::new().unwrap();
     let repo = dir.path();
     git(repo, &["init", "-q"]);
-    fs::write(repo.join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n").unwrap();
+    fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n").unwrap();
     fs::create_dir_all(repo.join("openspec/changes/widget")).unwrap();
     fs::write(repo.join("openspec/changes/widget/proposal.md"), "## Why\n\nWidgets.\n").unwrap();
     let tasks = repo.join("openspec/changes/widget/tasks.md");
@@ -446,9 +446,9 @@ fn atip_codestored_06_a_write_that_waits_in_vain_for_the_lock_is_unavailable_and
 
 // ------------------------------------------------------------------ the refusals the codes-refusals review folded in
 
-/// atip.codestored.02 (the refusals of `inventory sync`, `plugin sync` and the retention tiers): an unreadable canon.yaml is `CONFIG_DENIED` and one
-/// that does not parse `CONFIG_INVALID` for `inventory sync` and `plugin sync`; a purge or export says `RETENTION_TIERS_DENIED` for a canon.yaml the
-/// system refuses and `RETENTION_TIERS_INVALID` for one that does not parse (never the retryable `RETENTION_TIERS_UNAVAILABLE`); `policy approve` on
+/// atip.codestored.02 (the refusals of `inventory sync`, `plugin sync` and the retention stores): an unreadable canon.yaml is `CONFIG_DENIED` and one
+/// that does not parse `CONFIG_INVALID` for `inventory sync` and `plugin sync`; a purge or export says `RETENTION_STORE_DENIED` for a canon.yaml the
+/// system refuses and `RETENTION_STORE_INVALID` for one that does not parse (never the retryable `RETENTION_STORE_UNAVAILABLE`); `policy approve` on
 /// a policy this user may not read is `POLICY_DENIED`. Each exits 2 and writes nothing.
 #[test]
 fn atip_codestored_02_sync_retention_and_policy_approve_tell_a_refused_read_from_a_broken_file() {
@@ -461,13 +461,13 @@ fn atip_codestored_02_sync_retention_and_policy_approve_tell_a_refused_read_from
     let sync = ["plugin", "sync", "porting", "--json"];
     let inventory = ["inventory", "sync", "--json"];
 
-    fs::write(&canon_yaml, "tiers: [\n").unwrap();
+    fs::write(&canon_yaml, "storage: [\n").unwrap();
     let before = listing(repo);
     for args in [&inventory[..], &sync[..]] {
         assert_refusal(&canon(repo, args), "CONFIG_INVALID", false);
     }
     for args in [&export[..], &purge[..]] {
-        assert_refusal(&canon(repo, args), "RETENTION_TIERS_INVALID", false);
+        assert_refusal(&canon(repo, args), "RETENTION_STORE_INVALID", false);
     }
     assert_eq!(listing(repo), before, "a refused read writes nothing");
     fs::write(&canon_yaml, &good).unwrap();
@@ -479,7 +479,7 @@ fn atip_codestored_02_sync_retention_and_policy_approve_tell_a_refused_read_from
             assert_refusal(&canon(repo, args), "CONFIG_DENIED", false);
         }
         for args in [&export[..], &purge[..]] {
-            assert_refusal(&canon(repo, args), "RETENTION_TIERS_DENIED", false);
+            assert_refusal(&canon(repo, args), "RETENTION_STORE_DENIED", false);
         }
         drop(guard);
 
@@ -494,10 +494,9 @@ fn atip_codestored_02_sync_retention_and_policy_approve_tell_a_refused_read_from
 // ------------------------------------------------------------------ F4: a target that cannot be written
 
 /// atip.codestored.08: a target that cannot be written is `WRITE_DENIED` when it is read-only and `WRITE_INVALID` when its directory is missing or no
-/// directory, both exit 2, not retryable, known before anything changes; `ledger compact` on a ledger root that is not named `ledger` is
-/// `LEDGER_ARCHIVE_INVALID`.
+/// directory, both exit 2, not retryable, known before anything changes.
 #[test]
-fn atip_codestored_08_an_unwritable_target_is_denied_or_invalid_and_a_wrong_ledger_root_has_no_archive() {
+fn atip_codestored_08_an_unwritable_target_is_denied_or_invalid() {
     let dir = scratch_repo();
     let repo = dir.path();
 
@@ -519,17 +518,12 @@ fn atip_codestored_08_an_unwritable_target_is_denied_or_invalid_and_a_wrong_ledg
         drop(guard);
         assert_eq!(listing(repo), before, "a refused write changes nothing");
     }
-
-    // A ledger root with another name has no archive beside it.
-    let yaml = fs::read_to_string(repo.join("canon.yaml")).unwrap();
-    fs::write(repo.join("canon.yaml"), yaml.replace(".canon/ledger", "records")).unwrap();
-    assert_refusal(&canon(repo, &["ledger", "compact", "--json"]), "LEDGER_ARCHIVE_INVALID", false);
 }
 
 // ------------------------------------------------------------------ a fault in canon.yaml, and a path in the wrong state
 
-/// atip.codestored.12: a fault in a section of the user-edited canon.yaml is the config's, never the repository's: a record kind with no
-/// `routing:` entry is `CONFIG_INVALID` with the reason `TIERS`; a canon.yaml that is a directory is `CONFIG_INVALID` (a wrong path is the file's to
+/// atip.codestored.12: a fault in a section of the user-edited canon.yaml is the config's, never the repository's: a canon.yaml that is a directory is
+/// `CONFIG_INVALID` (a wrong path is the file's to
 /// fix, not a missing file); a change directory this user may not enter is `BRIEF_DENIED`, not `BRIEF_NOT_FOUND`. Each exits 2, is not retryable
 /// and writes nothing.
 #[test]
@@ -538,15 +532,6 @@ fn atip_codestored_12_a_fault_in_canon_yaml_is_the_configs_and_a_path_in_the_wro
     let repo = dir.path();
     let canon_yaml = repo.join("canon.yaml");
     let good = fs::read_to_string(&canon_yaml).unwrap();
-
-    // A record kind with no routing entry: the user's to add.
-    assert!(good.contains("\n  change: local\n"), "{good}");
-    fs::write(&canon_yaml, good.replace("\n  change: local\n", "\n")).unwrap();
-    let before = listing(repo);
-    let refusal = assert_refusal(&canon(repo, &["change", "new", "other", "--subject", "demo", "--title", "Other", "--json"]), "CONFIG_INVALID", false);
-    assert_eq!(refusal["error"]["reason"], "TIERS", "{refusal}");
-    assert_eq!(listing(repo), before, "a refused call writes nothing");
-    fs::write(&canon_yaml, &good).unwrap();
 
     // canon.yaml that is a directory.
     fs::remove_file(&canon_yaml).unwrap();
@@ -571,39 +556,18 @@ fn atip_codestored_12_a_fault_in_canon_yaml_is_the_configs_and_a_path_in_the_wro
     ok(repo, &["brief", "show", "add-login", "--json"]);
 }
 
-// ------------------------------------------------------------------ the tiers of a purge or an export
+// ------------------------------------------------------------------ the stores of a purge or an export
 
-/// atip.codestored.13: a tier a purge or export needs that is not attached (its backend's credentials are unset) is `RETENTION_TIERS_REQUIRED`, not
-/// retryable: waiting does not set them; a stored Parquet object that does not decode is `RETENTION_TIERS_CORRUPT`; each exits 2 with a hint
+/// atip.codestored.13: a stored Parquet file of `.canon/learn` that does not decode is `RETENTION_STORE_CORRUPT`, not retryable; it exits 2 with a hint
 /// that says what to do and writes nothing.
 #[test]
-fn atip_codestored_13_an_unattached_tier_is_required_and_a_stored_object_that_does_not_decode_is_corrupt() {
+fn atip_codestored_13_a_stored_object_that_does_not_decode_is_corrupt() {
     let dir = scratch_repo();
     let repo = dir.path();
-    let canon_yaml = repo.join("canon.yaml");
-    let good = fs::read_to_string(&canon_yaml).unwrap();
-
-    // The hot tier names a Postgres server whose DSN variable is unset.
-    let hot = "  hot:\n    backend: sqlite\n    path: .canon/hot.db\n";
-    assert!(good.contains(hot), "{good}");
-    fs::write(&canon_yaml, good.replace(hot, "  hot:\n    backend: postgres\n    dsn_env: CANON_PG_DSN\n    schema: canon_v1\n")).unwrap();
-    let before = listing(repo);
-    let export = hermetic::canon()
-        .args(["export", "--kind", "run", "--output", "out.json", "--json"])
-        .current_dir(repo)
-        .env_remove("CANON_ROLE")
-        .env_remove("CANON_PG_DSN")
-        .env("CANON_ACTOR", "code-stored")
-        .output()
-        .unwrap();
-    assert_refusal(&export, "RETENTION_TIERS_REQUIRED", false);
-    assert_eq!(listing(repo), before, "a refused export writes nothing");
-    fs::write(&canon_yaml, &good).unwrap();
-
     // A trajectory file canon wrote that is not a Parquet file.
     fs::create_dir_all(repo.join(".canon/learn/trajectories")).unwrap();
     fs::write(repo.join(".canon/learn/trajectories/broken.parquet"), "not parquet").unwrap();
     let before = listing(repo);
-    assert_refusal(&canon(repo, &["purge", "--kind", "trajectory", "--before", "2099-01-01T00:00:00Z", "--json"]), "RETENTION_TIERS_CORRUPT", false);
+    assert_refusal(&canon(repo, &["purge", "--kind", "trajectory", "--before", "2099-01-01T00:00:00Z", "--json"]), "RETENTION_STORE_CORRUPT", false);
     assert_eq!(listing(repo), before, "a refused purge writes nothing");
 }

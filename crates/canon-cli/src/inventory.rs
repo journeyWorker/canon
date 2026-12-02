@@ -82,10 +82,10 @@ pub enum InventoryError {
     Config(String),
     #[error(transparent)]
     Store(#[from] StoreError),
-    /// A present `canon.yaml` the tier parser rejects: the ledger this
-    /// sync would write to cannot be resolved ([`GateCtx::from_repo`]).
+    /// A present `canon.yaml` whose `storage:` setting cannot be used, or that
+    /// still holds a removed placement key.
     #[error(transparent)]
-    CanonYaml(#[from] canon_gate::CanonYamlError),
+    Storage(#[from] crate::stores::StoreCliError),
     /// Another canon process held the repo's scenario-index lock for
     /// longer than a writer waits ([`lock_index`]).
     #[error("{0}")]
@@ -277,18 +277,21 @@ pub struct SyncCtx {
     /// The repo root `canon.yaml`'s `specs:` section resolves against.
     pub repo: PathBuf,
     /// The `GitTier` root `Scenario` index records are read/written
-    /// through — identical resolution [`GateCtx`] uses (S2's own
-    /// `TierPolicy`, never a second gate-only config path).
+    /// through — identical resolution [`GateCtx`] uses.
     pub ledger_root: PathBuf,
 }
 
 impl SyncCtx {
-    /// Production binding: `ledger_root` resolved off `<repo>/canon.yaml`
-    /// exactly as [`GateCtx::from_repo`] does (reused directly, never a
-    /// second copy of that resolution), including its refusal of a
-    /// present but unusable `canon.yaml`.
+    /// Production binding: `ledger_root` is `.canon/ledger`
+    /// exactly as [`GateCtx::from_repo`] says (reused directly, never a
+    /// second copy of that resolution), after the check that a present
+    /// `canon.yaml` has a usable `storage:` setting and none of the removed keys.
     pub fn from_repo(repo: impl Into<PathBuf>) -> Result<Self, InventoryError> {
-        let gate_ctx = GateCtx::from_repo(repo)?;
+        let gate_ctx = GateCtx::from_repo(repo);
+        let canon_yaml = gate_ctx.repo.join("canon.yaml");
+        if canon_yaml.exists() {
+            crate::stores::read_storage(&canon_yaml)?;
+        }
         Ok(Self { repo: gate_ctx.repo, ledger_root: gate_ctx.ledger_root })
     }
 
@@ -1464,7 +1467,7 @@ mod tests {
     }
 
     fn only_scenario(repo: &Path) -> Scenario {
-        let gate_ctx = GateCtx::from_repo(repo).unwrap();
+        let gate_ctx = GateCtx::from_repo(repo);
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
         assert_eq!(result.records.len(), 1, "expected exactly one Scenario record");
@@ -1472,7 +1475,7 @@ mod tests {
     }
 
     fn record_json(repo: &Path) -> serde_json::Value {
-        let gate_ctx = GateCtx::from_repo(repo).unwrap();
+        let gate_ctx = GateCtx::from_repo(repo);
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
         assert_eq!(result.records.len(), 1, "expected exactly one Scenario record");
@@ -1484,7 +1487,7 @@ mod tests {
     #[test]
     fn missing_specs_key_resolves_the_default_single_root() {
         let dir = TempDir::new().unwrap();
-        write(dir.path(), "canon.yaml", "tiers:\n  local:\n    backend: git\n    root: .canon/ledger\n");
+        write(dir.path(), "canon.yaml", "storage:\n  mode: local\n  attachments: git\n");
         let roots = load_spec_roots(&dir.path().join("canon.yaml")).unwrap();
         assert_eq!(roots, vec![SpecRoot { id: ProjectId::parse("root").unwrap(), root: dir.path().join(paths::SPECS_DIR) }]);
     }
@@ -1573,7 +1576,7 @@ mod tests {
         assert!(outcome.is_clean());
         assert_eq!(outcome.total_written(), 1);
 
-        let gate_ctx = GateCtx::from_repo(repo.path()).unwrap();
+        let gate_ctx = GateCtx::from_repo(repo.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
         assert_eq!(result.records.len(), 1);
@@ -1597,7 +1600,7 @@ mod tests {
         assert_eq!(outcome.total_written(), 0);
         assert!(!outcome.roots[0].violations.is_empty());
 
-        let gate_ctx = GateCtx::from_repo(repo.path()).unwrap();
+        let gate_ctx = GateCtx::from_repo(repo.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
         assert!(result.records.is_empty(), "an aborted root must write zero Scenario records");
@@ -1646,7 +1649,7 @@ mod tests {
         std::fs::rename(repo.path().join("specs/kind=feature"), repo.path().join("specs/features/kind=feature")).unwrap();
 
         refresh_stale_index(repo.path(), "canon test");
-        let tier = GitTier::new(&GateCtx::from_repo(repo.path()).unwrap().ledger_root);
+        let tier = GitTier::new(&GateCtx::from_repo(repo.path()).ledger_root);
         let latest = latest_index(&tier).unwrap();
         assert_eq!(latest.len(), 1);
         assert!(latest.values().all(|scenario| !scenario.removed), "a refused root writes no tombstone");
@@ -1662,7 +1665,7 @@ mod tests {
         let second = run_sync(repo.path(), None).unwrap();
         assert_eq!(second.total_written(), 0, "an unchanged corpus must re-sync as a no-op");
 
-        let gate_ctx = GateCtx::from_repo(repo.path()).unwrap();
+        let gate_ctx = GateCtx::from_repo(repo.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
         assert_eq!(result.records.len(), 1, "still exactly one record after two syncs");
@@ -1678,7 +1681,7 @@ mod tests {
         let second = run_sync(repo.path(), None).unwrap();
         assert_eq!(second.total_written(), 1, "a changed .feature file must append exactly one new record");
 
-        let gate_ctx = GateCtx::from_repo(repo.path()).unwrap();
+        let gate_ctx = GateCtx::from_repo(repo.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
         assert_eq!(result.records.len(), 1, "the ledger holds one record per scenario: the new generation");
@@ -1702,7 +1705,7 @@ mod tests {
         assert!(outcome.is_clean());
         assert_eq!(outcome.total_written(), 1, "the inventory/ file must not itself produce a Scenario record");
 
-        let gate_ctx = GateCtx::from_repo(repo.path()).unwrap();
+        let gate_ctx = GateCtx::from_repo(repo.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
         assert_eq!(result.records.len(), 1);
@@ -1726,7 +1729,7 @@ mod tests {
         assert!(outcome.is_clean());
         assert_eq!(outcome.total_written(), 2);
 
-        let gate_ctx = GateCtx::from_repo(repo.path()).unwrap();
+        let gate_ctx = GateCtx::from_repo(repo.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
         assert_eq!(result.records.len(), 2);
@@ -1782,7 +1785,7 @@ mod tests {
         assert_eq!(ok.written, 1);
 
         // Only the clean sibling's single record persists in the tier.
-        let gate_ctx = GateCtx::from_repo(repo.path()).unwrap();
+        let gate_ctx = GateCtx::from_repo(repo.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
         assert_eq!(result.records.len(), 1, "only the clean sibling root's record is written");
@@ -1911,7 +1914,7 @@ mod tests {
         let outcome = run_sync(repo.path(), None).unwrap();
         assert_eq!(outcome.roots[0].tag_diagnostics.len(), 1);
         assert!(outcome.roots[0].tag_diagnostics[0].contains("@case:sad"), "{}", outcome.roots[0].tag_diagnostics[0]);
-        let gate_ctx = GateCtx::from_repo(repo.path()).unwrap();
+        let gate_ctx = GateCtx::from_repo(repo.path());
         let result = GitTier::new(&gate_ctx.ledger_root).read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
         let latest = fold_latest_by_key(
             result.records.iter().filter_map(|r| serde_json::from_value::<Scenario>(r.0.clone()).ok()).collect::<Vec<_>>(),
@@ -1944,7 +1947,7 @@ mod tests {
         let second = run_sync(repo.path(), None).unwrap();
         assert_eq!(second.total_written(), 1, "adding a subject tag changes the file bytes, so a new record is appended");
 
-        let gate_ctx = GateCtx::from_repo(repo.path()).unwrap();
+        let gate_ctx = GateCtx::from_repo(repo.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let result = tier.read(&TierQuery::kind(RecordKind::Scenario)).unwrap();
         let latest = fold_latest_by_key(

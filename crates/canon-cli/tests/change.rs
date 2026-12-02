@@ -190,7 +190,7 @@ fn change_new_leaves_nothing_behind_when_publishing_the_change_dir_fails() {
     let dir = TempDir::new().unwrap();
     std::fs::write(
         dir.path().join("canon.yaml"),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  subject: local\n  change: local\n",
+        "storage:\n  mode: local\n  attachments: git\n",
     )
     .unwrap();
     assert!(run(dir.path(), &["subject", "new", "auth", "--domain", "dev", "--title", "Auth"]).status.success());
@@ -307,7 +307,7 @@ fn change_new_writes_canon_changes_beside_an_external_openspec_source_it_never_t
     let dir = TempDir::new().unwrap();
     std::fs::write(
         dir.path().join("canon.yaml"),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  subject: local\n  change: local\n  task: local\nplans:\n  sources:\n    - { dialect: openspec, root: . }\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - { dialect: openspec, root: . }\n",
     )
     .unwrap();
     let external = dir.path().join("openspec/changes/ext-plan");

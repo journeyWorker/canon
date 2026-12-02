@@ -25,13 +25,12 @@
 //! into `injected_guidance`.
 //!
 //! s42 tasks 1.1/1.2 close it: [`begin`] and [`end`] persist the SAME
-//! `Run` through `canon_store::registry::TierRegistry` — the one write
+//! `Run` through `canon_store::store::Store` — the one write
 //! path every other record uses — reached through
-//! [`crate::tiers::build_lenient_tiers_for_kinds`] and
-//! [`crate::tiers::persist_idempotent`], the one write convention for
+//! [`crate::stores::open_store`] and
+//! [`crate::stores::persist_idempotent`], the one write convention for
 //! the `Run` kind. [`persist_run`] holds that whole contract:
-//! which rung, what a re-write at one `run_id` does there, and why an
-//! unreachable rung degrades instead of failing the dispatch.
+//! where the record goes, and what a re-write at one `run_id` does there.
 //!
 //! The manifest STAYS, and stays load-bearing: it is the live,
 //! human-readable artifact and the replay input, its `<run_id>.json`
@@ -56,12 +55,9 @@
 //! `--role`/`--regime` usage mismatch (exit `2`) or a filesystem write
 //! failure on the MANIFEST (exit `1`) is surfaced.
 //!
-//! s42's tier write joins the FAIL-SOFT half, on the retrieval half's
-//! own reasoning rather than a new one: it is a SECOND home for bytes
-//! the manifest already holds in full, so losing it costs a
-//! reconciliation convenience, while failing the command over it would
-//! lose the entire provenance of a run that is happening right now.
-//! [`persist_run`] names every degrade instead of swallowing it.
+//! s42's store write is part of the same dispatch: a failed write of the
+//! `Run` record is an error ([`DispatchError::Store`], exit `1`), and the
+//! manifest written before it stays.
 //!
 //! # s40 (`plan-vs-actual-diff`): the two edges, and closing a run
 //! Until s40 this seam wrote `None, None` for `session_id, task_id` and
@@ -101,6 +97,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use canon_ingest::PlanSourceConfig;
 use canon_learn::guidance::retrieve_guidance;
@@ -109,7 +106,8 @@ use canon_model::envelope::{Actor, Envelope, RecordKind};
 use canon_model::ids::{ChangeId, RunId, TaskId};
 use canon_model::records::{ContextSnapshot, PolicySnapshot, Run, RunLineage, RunStatus, SkillSnapshot};
 use canon_model::{RegimeKey, RoleId};
-use canon_store::registry::TierRegistry;
+use canon_store::file_lock::{FileLock, FileLockError};
+use canon_store::store::Store;
 use canon_store::write_atomic;
 use chrono::{DateTime, TimeDelta, Utc};
 use schemars::JsonSchema;
@@ -123,8 +121,8 @@ use crate::context_pack::{create_dispatch_pack, load_manifest_spec, ContextPackE
 
 /// The private side-channel directory a dispatch record lands under,
 /// relative to the repo root. NOT the record's only home since s42
-/// (`close-the-open-loops`) — [`persist_run`] also writes it to the
-/// rung `canon.yaml` routes `run` to — but still the live artifact,
+/// (`close-the-open-loops`) — [`persist_run`] also writes it to
+/// `.canon/hot.db` — but still the live artifact,
 /// the replay input, and the index [`end`] resolves a close through
 /// (module doc).
 pub const DISPATCH_DIR: &str = ".canon/dispatch";
@@ -244,17 +242,13 @@ pub enum DispatchError {
     )]
     RunIdMismatch { path: String, expected: String, found: String },
 
-    /// Another `canon dispatch end` holds this run's exclusive lock
-    /// sidecar. NOT a usage error (exit `1`): the invocation is
-    /// perfectly well-formed and the correct response is to retry once
-    /// the other close finishes. A sidecar left behind by a KILLED
-    /// process is reported by path here, so an operator can remove it
-    /// deliberately — the same posture [`DispatchError::AlreadyEnded`]
-    /// takes toward a manifest the CLI will not guess about.
-    #[error(
-        "run `{run_id}` is being closed by another process (lock held at {lock_path}) — retry once it finishes, or remove that sidecar if the holder was killed"
-    )]
-    EndInProgress { run_id: String, lock_path: String },
+    /// Another `canon dispatch end` holds this run's close lock. NOT a
+    /// usage error (exit `1`): the invocation is perfectly well-formed and
+    /// the correct response is to retry once the other close finishes. The
+    /// lock is the OS's ([`EndLock`]), so a holder that died has already
+    /// let go of it and never produces this.
+    #[error("run `{run_id}` is being closed by another process — retry once it finishes")]
+    EndInProgress { run_id: String },
 
     /// The manifest exists but does not deserialize as a `Run`: state canon wrote that is broken (`DISPATCH_MANIFEST_CORRUPT`).
     #[error("the dispatch manifest at {path} is not a readable Run record: {detail}")]
@@ -267,6 +261,14 @@ pub enum DispatchError {
     /// The manifest exists but the system failed the read in a way a repeat can pass (`EIO`; `DISPATCH_MANIFEST_UNAVAILABLE`).
     #[error("the dispatch manifest at {path} cannot be read right now: {detail}")]
     ManifestUnavailable { path: String, detail: String },
+
+    /// `canon.yaml`'s `storage:` setting cannot be used, or it still holds a removed placement key; nothing was written.
+    #[error("{0}")]
+    Open(crate::stores::StoreCliError),
+
+    /// The run record could not be written to `.canon/hot.db`; the manifest written before it stays.
+    #[error("the run record could not be written: {0}")]
+    Store(canon_store::tier::StoreError),
 }
 
 impl DispatchError {
@@ -299,6 +301,7 @@ impl DispatchError {
             | Self::Unreadable { .. }
             | Self::Denied { .. }
             | Self::ManifestUnavailable { .. }
+            | Self::Open(_)
             | Self::ContextPack(ContextPackError::UnsafePath(_)
                 | ContextPackError::MissingInput(_)
                 | ContextPackError::SecretDetected { .. }
@@ -307,7 +310,7 @@ impl DispatchError {
             // A concurrent close and a filesystem failure are both
             // "the invocation was fine, the machine was busy or
             // broken" — exit `1`, retryable, never a flag to fix.
-            Self::EndInProgress { .. } | Self::Io(_) | Self::Serialize(_) => false,
+            Self::EndInProgress { .. } | Self::Io(_) | Self::Serialize(_) | Self::Store(_) => false,
         }
     }
 
@@ -315,7 +318,12 @@ impl DispatchError {
     /// per variant, exit `2` for a usage error and `1` for an operational
     /// one, and `retryable` where another process holds the close.
     pub(crate) fn to_cli_error(&self) -> CliError {
+        if let Self::Open(error) = self {
+            return crate::read_cause::store_cli_error(error);
+        }
         let code = match self {
+            Self::Open(_) => unreachable!("answered above"),
+            Self::Store(_) => "WRITE_FAILED",
             Self::RoleRegimeMismatch { .. } => "DISPATCH_ROLE_CONFLICT",
             Self::SkillDigestWithoutId => "DISPATCH_ARGUMENT_INVALID",
             Self::Io(_) => "WRITE_FAILED",
@@ -354,6 +362,8 @@ impl DispatchError {
             Self::Unreadable { .. } => "restore the manifest from version control, or start a new run with `canon dispatch begin`".to_string(),
             Self::Denied { .. } => "make the manifest readable by this user, then run the command again".to_string(),
             Self::ManifestUnavailable { .. } => "the system failed the read in a way a repeat can pass: wait a moment, then run the command again".to_string(),
+            Self::Open(_) => String::new(),
+            Self::Store(_) => "check that `.canon/hot.db` can be opened and written, then run the command again".to_string(),
         };
         let mut error = if self.is_usage() { CliError::refused(code, self.to_string()).hint(hint) } else { CliError::failed(code, self.to_string()).hint(hint) };
         if let Self::RoleRegimeMismatch { regime_role, .. } = self {
@@ -376,131 +386,39 @@ impl DispatchError {
     }
 }
 
-/// Whether a dispatch record reached the rung `canon.yaml` routes
-/// `run` to (s42 (`close-the-open-loops`), task 1.1) — a named
-/// two-state result rather than a bare `Option<String>`, so a caller
-/// reading `Persisted` cannot mistake it for "no reason was
-/// available" and every degrade is forced to carry one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TierPersist {
-    /// The `Run` landed in (or was already byte-identically present
-    /// in) its routed rung.
-    Persisted,
-    /// The tier write did not happen and the manifest is this run's
-    /// only home for now. `reason` is the failure's own text — an
-    /// unset `dsn_env`, an unrouted `run` kind, an unreadable or
-    /// malformed `canon.yaml` — never a generic "tier unavailable"
-    /// guess, because a reader has to be able to tell a hot rung that
-    /// is down (retry later) from a `canon.yaml` that never routed
-    /// `run` at all (fix the config).
-    Degraded { reason: String },
-}
-
-impl TierPersist {
-    /// The degrade reason, or `None` when the record landed. The one
-    /// accessor both CLI wrappers render from, so the human line and
-    /// the `--json` key can never disagree about whether a dispatch
-    /// degraded.
-    pub fn degrade_reason(&self) -> Option<&str> {
-        match self {
-            Self::Persisted => None,
-            Self::Degraded { reason } => Some(reason.as_str()),
-        }
-    }
-}
-
-/// Persist `run` through the SAME `TierRegistry` write path every
-/// other canon record uses (s42 task 1.1): `crate::tiers::
-/// build_lenient_tiers_for_kinds` for the rung `run` routes to, then
-/// [`crate::tiers::persist_idempotent`].
+/// Persist `run` through the SAME `Store` write path every other canon
+/// record uses (s42 task 1.1): `crate::stores::persist_idempotent`.
 ///
-/// # What a re-write at one `run_id` does, per backend
+/// # What a re-write at one `run_id` does
 /// `Run`'s partition natural key IS its `run_id`
 /// (`canon_store::partition::resolve_partition`), so [`end`]'s
-/// re-write targets the row [`begin`] wrote — but "targets" means
-/// different physical things per backend, and NONE of them is an
-/// in-place `UPDATE`:
+/// re-write targets the row [`begin`] wrote — but that is not an
+/// in-place `UPDATE`: the closed version lands in `.canon/hot.db` as a
+/// second `records_history` row at the same `(kind, id)` (`INSERT … ON
+/// CONFLICT (kind, id, digest) DO NOTHING`), and the read side folds
+/// the two to ONE current row (`crate::query::fold_hot_kind`). This is
+/// canon's supersession, not a duplicate. `DuplicatePath` is tolerated
+/// by the shared helper, so a byte-identical re-write is a no-op.
 ///
-/// - **hot (postgres/sqlite)** — `INSERT … ON CONFLICT (kind, id,
-///   digest) DO NOTHING`: the closed version lands as a second
-///   `records_history` row at the same `(kind, id)`, and the read
-///   side folds the two to ONE current row
-///   (`crate::query::fold_pg_routed_kind`). This is canon's
-///   supersession, not a duplicate.
-/// - **local/cold (git/s3)** — the Hive key is
-///   `{natural_key}__{digest12}`, so the closed version's changed
-///   body resolves to a DIFFERENT object than the running one; both
-///   files exist and the same read-side fold picks the later. A
-///   git-routed `run` therefore does NOT hit
-///   `StoreError::DuplicatePath`: that error needs a byte-identical
-///   body, which a close never produces (the status changes, and
-///   [`end`] advances `envelope.at` — see [`end`] for why that
-///   advance is what makes the fold pick the close deterministically
-///   rather than by digest coin-flip).
-///
-/// `run` routes to `hot` by CONVENTION (`canon init`'s template, this
-/// repo's own `canon.yaml`), never by law, which is exactly why the
-/// git-routed case above is spelled out rather than assumed away.
-/// `DuplicatePath` is tolerated regardless, via the shared helper —
-/// unreachable here today, but a local decision to re-raise it would
-/// be a silent divergence from ingest's idempotence contract.
-///
-/// # Every failure degrades, and every degrade is NAMED
-/// Returns [`TierPersist::Degraded`] — never an `Err` — for an
-/// unroutable kind, an unreachable rung, and an unreadable or
-/// malformed `canon.yaml` alike. The last one is a deliberate
-/// departure from the `canon ingest` commands, where a malformed `canon.yaml`
-/// fails the command loud: there, the tier write IS the output, so
-/// writing nothing must be loud. Here the manifest — already written,
-/// carrying every field this record has — is the primary artifact and
-/// [`reconcile_runs`] reads it back, so the whole cost of a degrade
-/// is that one run is reconciled from the side-channel instead of the
-/// tier. Failing a LIVE dispatch over a config typo would instead
-/// lose the run's provenance outright, which is the failure mode this
-/// module exists to prevent.
-///
-/// A degrade reason names the CONFIGURED cause where one exists: the
-/// registry's own error is backend-generic ("hot tier (postgres) is
-/// not attached (no live DSN)"), while
-/// [`crate::tiers::LoadedTiers::unavailable_reasons`] carries the
-/// build-time detail (s29 design D6 — "`CANON_PG_DSN` is unset").
-/// Both are appended, in that order, because the first says WHICH
-/// rung refused and the second says WHY, and an operator needs both
-/// to act. The routed rung is resolved before `policy` moves into the
-/// registry, which is the only reason the lookup happens where it
-/// does.
-pub fn persist_run(repo: &Path, run: &Run) -> TierPersist {
-    let canon_yaml = resolve_canon_yaml(repo);
-    let loaded = match crate::tiers::build_lenient_tiers_for_kinds(&canon_yaml, &[RecordKind::Run]) {
-        Ok(loaded) => loaded,
-        Err(err) => return TierPersist::Degraded { reason: err.to_string() },
-    };
-    let configured_reason = loaded.policy.tier_for(RecordKind::Run).ok().and_then(|rung| loaded.unavailable_reasons.get(&rung).cloned());
-    let registry = TierRegistry::new(loaded.policy, loaded.git, loaded.pg, loaded.r2, loaded.sqlite);
-    match crate::tiers::persist_idempotent(&registry, run) {
-        Ok(()) => TierPersist::Persisted,
-        Err(err) => TierPersist::Degraded {
-            reason: match configured_reason {
-                Some(configured) => format!("{err} — {configured}"),
-                None => err.to_string(),
-            },
-        },
-    }
+/// A failed write is an error: the run record is the dispatch's
+/// queryable home, and the manifest already written stays.
+pub fn persist_run(store: &Store, run: &Run) -> Result<(), DispatchError> {
+    crate::stores::persist_idempotent(store, run).map_err(DispatchError::Store)
+}
+
+/// The store `run` records go to, opened (not yet written) before anything is: a `canon.yaml` whose `storage:` setting cannot be used
+/// refuses the command with nothing written.
+fn open_run_store(repo: &Path) -> Result<Store, DispatchError> {
+    crate::stores::open_store(&resolve_canon_yaml(repo)).map_err(DispatchError::Open)
 }
 
 /// What [`begin`] produced: the minted run id, the side-channel path the
-/// manifest was written to, the guidance snapshot recorded into it, and
-/// whether the record also reached its routed tier.
+/// manifest was written to, and the guidance snapshot recorded into it.
 #[derive(Debug, Clone)]
 pub struct Begun {
     pub run_id: RunId,
     pub manifest_path: PathBuf,
     pub run: Run,
-    /// s42 task 1.1: [`TierPersist::Persisted`] when the `Run` also
-    /// landed in its routed rung, [`TierPersist::Degraded`] when the
-    /// manifest is (for now) its only home. Never an error — the
-    /// dispatch succeeded either way.
-    pub tier: TierPersist,
 }
 
 /// Resolve `<repo>`'s configured learn root and open the `strategies`
@@ -759,15 +677,13 @@ pub(crate) fn validate_task_binding(repo: &Path, task_id: &TaskId) -> Result<(),
 /// Mint a `Run` (status `Running`), retrieve the role+regime guidance,
 /// record it into the run's `injected_guidance`, persist the manifest
 /// to `<repo>/.canon/dispatch/<run_id>.json`, and persist the same
-/// `Run` through its routed tier ([`persist_run`], s42 task 1.1).
-/// Returns the [`Begun`] record (run id + path + the in-memory `Run` +
-/// the tier outcome).
+/// `Run` into `.canon/hot.db` ([`persist_run`], s42 task 1.1).
+/// Returns the [`Begun`] record (run id + path + the in-memory `Run`).
 ///
-/// The MANIFEST is written first and the tier write is best-effort, in
-/// that order for a reason: the manifest is the artifact a replay and
-/// [`end`] both need, so it must exist before anything that can fail
-/// silently is attempted, and a degraded tier leaves a dispatch that
-/// is complete on disk rather than half-recorded.
+/// The MANIFEST is written first, then the run record: the manifest is
+/// the artifact a replay and [`end`] both need, so it exists before the
+/// store write is attempted. A store that takes no record is an
+/// error ([`DispatchError::Store`]), and the manifest stays.
 ///
 /// `binding` carries s40's two optional edges. `binding.task_id` is
 /// validated before guidance retrieval, mint, and write, so a rejected
@@ -799,6 +715,7 @@ pub fn begin(
     // The manifest directory must take the run before the context pack or the manifest is written.
     let dispatch_dir = repo.join(DISPATCH_DIR);
     crate::write_mode::check_writable(&dispatch_dir).map_err(|cause| DispatchError::Unavailable(crate::write_mode::unwritable(&dispatch_dir, &cause)))?;
+    let run_store = open_run_store(&repo)?;
     let store = open_strategy_store(&repo);
     let guidance = retrieve_guidance(&store, role, regime_key, None);
     // Capture guidance inside the immutable pack before minting the run. A
@@ -836,12 +753,12 @@ pub fn begin(
     // kill must never leave a torn `.canon/dispatch/<run_id>.json`.
     write_atomic(&manifest_path, json.as_bytes())?;
 
-    Ok(Begun { tier: persist_run(&repo, &run), run_id, manifest_path, run })
+    persist_run(&run_store, &run)?;
+    Ok(Begun { run_id, manifest_path, run })
 }
 
 /// `canon dispatch begin`: the run opened. Binding keys are absent when unset;
-/// `lineage` only when the manifest records it; `tierDegraded` only when the
-/// tier write degraded.
+/// `lineage` only when the manifest records it.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DispatchBeginReport<'a> {
@@ -856,33 +773,28 @@ pub struct DispatchBeginReport<'a> {
     pub task_id: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_run_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tier_degraded: Option<&'a str>,
-    /// Where the run record goes (0.30): the hot store's location; absent with no hot rung.
+    /// Where the run record is kept: `.canon/hot.db`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hot_store: Option<String>,
 }
 
 impl crate::reports::Report for DispatchBeginReport<'_> {}
 
-/// `canon dispatch end`: the run closed. `tierDegraded` is present only when the
-/// tier write degraded.
+/// `canon dispatch end`: the run closed.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct DispatchEndReport<'a> {
+pub struct DispatchEndReport {
     pub run_id: String,
     pub manifest: String,
     /// The outcome the run was closed with (`succeeded`, `failed`, …).
     pub status: &'static str,
     pub ended_at: Option<DateTime<Utc>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tier_degraded: Option<&'a str>,
-    /// Where the run record goes (0.30): the hot store's location; absent with no hot rung.
+    /// Where the run record is kept: `.canon/hot.db`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hot_store: Option<String>,
 }
 
-impl crate::reports::Report for DispatchEndReport<'_> {}
+impl crate::reports::Report for DispatchEndReport {}
 
 /// How many edges of the plan-vs-actual diff fell into each class.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -922,14 +834,9 @@ impl crate::reports::Report for DispatchDiffReport<'_> {}
 
 /// `canon dispatch begin`'s CLI wrapper: `0` on a written manifest, `2`
 /// on a usage failure (role/regime mismatch, a task naming no task /
-/// plan corpus, or a skill digest without an id), `1` on a
-/// read/write/serialize failure.
-///
-/// A degraded tier write (s42 task 1.1) is NOT one of those: it prints
-/// a note on stderr and still exits `0`, because the dispatch itself
-/// succeeded — [`persist_run`] explains why. Existing JSON keys are
-/// unchanged; `lineage` summarizes the recorded inputs and
-/// `tier_degraded` is included only when the tier write degraded.
+/// plan corpus, a skill digest without an id, a `canon.yaml` whose
+/// `storage:` setting cannot be used), `1` on a
+/// read/write/serialize failure (the run record included).
 pub fn run_begin(
     repo: &Path,
     role: &RoleId,
@@ -941,7 +848,7 @@ pub fn run_begin(
 ) -> ExitCode {
     match begin(repo, role, regime_key, agent_id, binding, metadata) {
         Ok(begun) => {
-            let hot = crate::hot_store::HotStore::of(&repo.join("canon.yaml"));
+            let hot = crate::hot_store::HotStore;
             if !json {
                 println!(
                     "dispatch {} begun for {} — recorded {} guidance item(s) -> {}",
@@ -956,9 +863,7 @@ pub fn run_begin(
                 if let Some(parent) = begun.run.parent_run_id {
                     println!("  dispatched by run {parent}");
                 }
-                if let Some(hot) = &hot {
-                    println!("{}", hot.line());
-                }
+                println!("{}", hot.line());
             }
             let report = DispatchBeginReport {
                 run_id: begun.run_id.to_string(),
@@ -967,21 +872,9 @@ pub fn run_begin(
                 lineage: begun.run.lineage.as_ref(),
                 task_id: begun.run.task_id.as_ref().map(TaskId::as_str),
                 parent_run_id: begun.run.parent_run_id.map(|parent| parent.to_string()),
-                tier_degraded: begun.tier.degrade_reason(),
-                hot_store: hot.as_ref().map(crate::hot_store::HotStore::location),
+                hot_store: Some(hot.location()),
             };
             crate::next::finish(repo, "dispatch begin", &crate::next::Scope::Repo, false, json, &report);
-            // stderr in BOTH render modes, so stdout stays a clean
-            // report — `run_diff`'s own note discipline, applied to
-            // the one degrade a dispatch can carry.
-            if let Some(reason) = begun.tier.degrade_reason() {
-                crate::warn_err!(
-                    "DISPATCH_TIER_NOT_PERSISTED",
-                    "canon dispatch begin: run {} was NOT persisted to its routed tier ({reason}) — the manifest at {} is its only home; `canon dispatch diff` still reads it from there",
-                    begun.run_id,
-                    begun.manifest_path.display()
-                );
-            }
             ExitCode::SUCCESS
         }
         Err(err) => {
@@ -1042,24 +935,17 @@ fn status_slug(status: RunStatus) -> &'static str {
 }
 
 /// What [`end`] produced: the closed run id, the manifest rewritten in
-/// place, the updated `Run`, and whether the close also reached the
-/// routed tier.
+/// place, and the updated `Run` (also written to `.canon/hot.db`).
 #[derive(Debug, Clone)]
 pub struct Ended {
     pub run_id: RunId,
     pub manifest_path: PathBuf,
     pub run: Run,
-    /// s42 task 1.2, the same contract [`Begun::tier`] carries. A
-    /// degraded close leaves the manifest holding the closed run and
-    /// the tier holding whatever [`begin`] left there — the RUNNING
-    /// version, or nothing at all if that write degraded too. The
-    /// first of those two is exactly the divergence
-    /// [`reconcile_runs`] reports rather than hides.
-    pub tier: TierPersist,
 }
 
-/// The exclusive per-run sidecar [`end`] holds across its whole
-/// read -> validate -> replace sequence: `<run_id>.json.lock`, beside
+/// The exclusive per-run lock [`end`] holds across its whole
+/// read -> validate -> replace sequence: an OS advisory lock
+/// ([`canon_store::file_lock::FileLock`]) on `<run_id>.json.lock`, beside
 /// the manifest it guards.
 ///
 /// # Why a lock at all, and why THIS one
@@ -1070,29 +956,29 @@ pub struct Ended {
 /// timestamp. [`write_atomic`] cannot help: it makes ONE write
 /// all-or-nothing, it does not make read-then-write exclusive.
 ///
-/// `create_new` is the mechanism because it is the one exclusion
-/// primitive `std::fs` already exposes — an `O_CREAT|O_EXCL` create,
-/// atomic on every filesystem canon targets — so no new dependency
-/// (`fs2`, `fd-lock`) joins the tree for a single call site. It is a
-/// separate FILE rather than a lock on the manifest itself because
+/// The lock is the OS's, not the file's existence: the OS releases it when
+/// the holder's descriptor closes, however the holder died, so a hosting
+/// unit that is stopped or killed mid-close leaves at most an empty file
+/// that blocks nothing, and the next close locks that file and removes it.
+/// It is a separate FILE rather than a lock on the manifest itself because
 /// `write_atomic` replaces the manifest by rename: any handle-based
-/// lock would be attached to the inode that rename discards.
+/// lock would be attached to the inode that rename discards. Nobody
+/// waits: a held lock is [`DispatchError::EndInProgress`] at once.
 ///
-/// The `.lock` suffix keeps the sidecar out of
+/// The `.lock` suffix keeps the file out of
 /// [`read_dispatch_manifests`]' `*.json` scan by construction.
 ///
-/// Released on Drop, so BOTH the success path and every rejection
-/// return unlock. A sidecar surviving that only means the holder was
-/// killed outright; [`DispatchError::EndInProgress`] names its path so
-/// an operator removes it deliberately — never auto-reaped on a
-/// guessed age, which would reintroduce exactly the race it exists to
-/// close.
+/// Dropping removes the file while the lock is still held (a
+/// [`FileLock`] waiter that locked the removed file notices and opens
+/// the file that is there instead), then lets go, so BOTH the success
+/// path and every rejection leave `.canon/dispatch/` as they found it.
 struct EndLock {
     path: PathBuf,
+    _lock: FileLock,
 }
 
 impl EndLock {
-    /// Take the lock for `manifest_path`, or report who holds it.
+    /// Take the lock for `manifest_path`, or report that another close holds it.
     /// Callers MUST already have established the manifest's directory
     /// exists (a `dispatch end` that mints `.canon/dispatch/` for a run
     /// that was never begun would be its own defect).
@@ -1102,22 +988,19 @@ impl EndLock {
         // characters, never a dot), so the manifest's extension is
         // always exactly `json`.
         let path = manifest_path.with_extension("json.lock");
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(_) => Ok(Self { path }),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                Err(DispatchError::EndInProgress { run_id: run_id.to_string(), lock_path: path.display().to_string() })
-            }
-            Err(e) => Err(DispatchError::Io(e)),
+        match FileLock::acquire(&path, Duration::ZERO) {
+            Ok(lock) => Ok(Self { path, _lock: lock }),
+            Err(FileLockError::Busy(_)) => Err(DispatchError::EndInProgress { run_id: run_id.to_string() }),
+            Err(FileLockError::Io(e)) => Err(DispatchError::Io(e)),
         }
     }
 }
 
 impl Drop for EndLock {
     fn drop(&mut self) {
-        // Best-effort by necessity: a destructor cannot report, and
-        // panicking here would replace a recoverable stale sidecar
-        // with an abort. A removal that fails leaves a lock the NEXT
-        // `end` names by path, which is strictly the better failure.
+        // Best-effort by necessity: a destructor cannot report. A removal
+        // that fails leaves an empty file that blocks nothing: the next
+        // close locks it and removes it.
         let _ = std::fs::remove_file(&self.path);
     }
 }
@@ -1305,11 +1188,9 @@ fn close_version_at(recorded: DateTime<Utc>, observed: DateTime<Utc>) -> DateTim
 ///
 /// Nothing else reads a dispatched run's `envelope.at` as wall clock,
 /// which is what makes the derived stamp safe to write: its only
-/// consumers are the supersession fold above, `TierRegistry::query`'s
-/// native `at`-merge order, and `canon tier age`'s cutoff (both via
-/// `canon_store::tier::raw_record_at`) — the first two want precisely
-/// the version stamp, and the third is a days-to-months threshold no
-/// nanosecond can move. Every reader that reports run TIME reads a
+/// consumers are the supersession fold above and `Store::query`'s
+/// native `at`-merge order — both want precisely
+/// the version stamp. Every reader that reports run TIME reads a
 /// different field: `mart_run_observability` reads the run's own
 /// `started_at` and `ended_at`, `mart_flywheel_funnel` reads no
 /// timestamp at all, and `canon dispatch diff` compares the two homes
@@ -1358,6 +1239,7 @@ pub fn end(repo: &Path, run_id: RunId, status: RunStatus) -> Result<Ended, Dispa
     // (`DISPATCH_MANIFEST_CORRUPT`), and none is reported as a run the
     // operator never began. The read that counts is the one under the lock.
     read_dispatched_manifest(&manifest_path, run_id)?;
+    let store = open_run_store(&repo)?;
     // The close rewrites the manifest (a temp file beside it, then a rename) and takes a lock beside it: the directory and the manifest must take them.
     for target in [repo.join(DISPATCH_DIR), manifest_path.clone()] {
         crate::write_mode::check_writable(&target).map_err(|cause| DispatchError::Unavailable(crate::write_mode::unwritable(&target, &cause)))?;
@@ -1408,48 +1290,33 @@ pub fn end(repo: &Path, run_id: RunId, status: RunStatus) -> Result<Ended, Dispa
     // destroy the only record of a run that DID happen.
     write_atomic(&manifest_path, json.as_bytes())?;
 
-    Ok(Ended { tier: persist_run(&repo, &run), run_id, manifest_path, run })
+    persist_run(&store, &run)?;
+    Ok(Ended { run_id, manifest_path, run })
 }
 
 /// `canon dispatch end`'s CLI wrapper: `0` on a rewritten manifest, `2`
 /// on a usage failure (unknown run id, an already-ended run, a
 /// manifest that is not in the one closeable state or is filed under
-/// the wrong run id, an unreadable manifest), `1` on a write/serialize
-/// failure or a close another process is already holding — the same
-/// three-way contract [`run_begin`] and `canon gate` use.
-///
-/// A degraded tier write is none of those and still exits `0`, on
-/// [`run_begin`]'s identical terms: stderr note in both render modes,
-/// a `tier_degraded` key present in `--json` only when it degraded.
-/// The note is worth reading here in particular — a close that misses
-/// the tier leaves the routed rung holding the `running` version.
+/// the wrong run id, an unreadable manifest, a `canon.yaml` whose
+/// `storage:` setting cannot be used), `1` on a write/serialize
+/// failure (the run record included) or a close another process is already
+/// holding — the same three-way contract [`run_begin`] and `canon gate` use.
 pub fn run_end(repo: &Path, run_id: RunId, status: RunStatus, json: bool) -> ExitCode {
     match end(repo, run_id, status) {
         Ok(ended) => {
-            let hot = crate::hot_store::HotStore::of(&repo.join("canon.yaml"));
+            let hot = crate::hot_store::HotStore;
             if !json {
                 println!("dispatch {} ended `{}` -> {}", ended.run_id, status_slug(ended.run.status), ended.manifest_path.display());
-                if let Some(hot) = &hot {
-                    println!("{}", hot.line());
-                }
+                println!("{}", hot.line());
             }
             let report = DispatchEndReport {
                 run_id: ended.run_id.to_string(),
                 manifest: ended.manifest_path.display().to_string(),
                 status: status_slug(ended.run.status),
                 ended_at: ended.run.ended_at,
-                tier_degraded: ended.tier.degrade_reason(),
-                hot_store: hot.as_ref().map(crate::hot_store::HotStore::location),
+                hot_store: Some(hot.location()),
             };
             crate::next::finish(repo, "dispatch end", &crate::next::Scope::Repo, false, json, &report);
-            if let Some(reason) = ended.tier.degrade_reason() {
-                crate::warn_err!(
-                    "DISPATCH_TIER_NOT_PERSISTED",
-                    "canon dispatch end: the close of run {} was NOT persisted to its routed tier ({reason}) — the tier still holds whatever `dispatch begin` left there (the `running` version, or nothing if that write degraded too); the closed manifest at {} is the current record",
-                    ended.run_id,
-                    ended.manifest_path.display()
-                );
-            }
             ExitCode::SUCCESS
         }
         Err(err) => {
@@ -1569,7 +1436,7 @@ impl PlanActualDiff {
 
 /// One task id's ordering key — named solely to keep
 /// [`edge_sort_key`]'s signature under clippy's `type_complexity`
-/// threshold, the same reason `crate::tiers::LenientTiers` exists.
+/// threshold.
 type TaskSortKey = (String, Vec<u64>, String);
 
 /// A task id's ordering key: `(owning change, task-number segments,
@@ -1698,13 +1565,11 @@ fn observed_edges(runs: &[Value]) -> BTreeSet<TaskEdge> {
 }
 
 /// Read `kind`'s records through the SAME path `canon query --kind <k>`
-/// uses ([`crate::query::run`]: the tier-registry fan-out, its lenient
-/// per-rung build and its hot-rung supersession fold), never a second
-/// read convention for one kind.
+/// uses ([`crate::query::run`]: the store read and its hot-db
+/// supersession fold), never a second read convention for one kind.
 ///
-/// An unroutable or unreachable tier degrades THIS SIDE ONLY to empty,
-/// with a note — the same per-tier degrade `canon query`'s own lenient
-/// build already performs, not a new error path. A diff over half the
+/// A store that cannot be opened degrades THIS SIDE ONLY to empty,
+/// with a note — not a new error path. A diff over half the
 /// corpus is still a useful report, and aborting would turn a
 /// read-only surface into a failure mode over a condition it does not
 /// own.
@@ -1723,11 +1588,11 @@ fn read_kind(repo: &Path, kind: RecordKind, notes: &mut Vec<crate::json_out::War
 ///
 /// A FALLBACK since s42 (`close-the-open-loops`, task 1.3), not the
 /// primary source it used to be: [`begin`]/[`end`] now persist the
-/// `Run` through its routed tier, so [`read_kind`] sees a dispatched
+/// `Run` into `.canon/hot.db`, so [`read_kind`] sees a dispatched
 /// run like any other record. The directory is still read, because
-/// two populations of run exist that the tier does not hold — a run
-/// dispatched BEFORE s42, and a run whose tier write degraded
-/// ([`TierPersist::Degraded`]) — and a dispatched run is still the
+/// two populations of run exist that the store does not hold — a run
+/// dispatched BEFORE s42, and a run whose manifest outlived its
+/// store row — and a dispatched run is still the
 /// only run that carries a `task_id` at all, so dropping this side
 /// would silently empty the observed half of the diff for exactly
 /// those repos. [`reconcile_runs`] decides what happens where both
@@ -2252,14 +2117,14 @@ mod tests {
 
     #[test]
     fn an_empty_corpus_reports_zero_edges_and_still_succeeds() {
-        // No `canon.yaml` at all: BOTH tier reads fail, which is the
-        // harshest read this command can meet, and it still reports.
+        // No `canon.yaml` and no `.canon` at all: both stores read as empty, which is the
+        // barest corpus this command can meet, and it still reports.
         let dir = TempDir::new().expect("tempdir");
 
         let report = diff(dir.path());
         assert!(report.edges.is_empty());
         assert_eq!((report.declared, report.observed), (0, 0));
-        assert_eq!(report.notes.len(), 2, "one degrade note per side, never an abort: {:?}", report.notes);
+        assert!(report.notes.is_empty(), "nothing is unreadable, so nothing degrades: {:?}", report.notes);
         assert_eq!(
             format_human(&report),
             "canon dispatch diff: declared=0 observed=0 satisfied=0 declared-not-observed=0 observed-not-declared=0\
@@ -2954,10 +2819,46 @@ mod begin_tests {
         assert_eq!(round_tripped.ended_at, first.run.ended_at, "the rejected close must not have rewritten ended_at");
     }
 
-    /// The exclusive sidecar [`end`] holds, by the same construction
+    /// The close lock file [`end`] locks, by the same construction
     /// [`EndLock::acquire`] uses.
     fn lock_path_for(repo: &Path, run_id: RunId) -> PathBuf {
         repo.join(DISPATCH_DIR).join(format!("{run_id}.json.lock"))
+    }
+
+    /// The environment variable that turns [`hold_the_close_lock_helper`] into the holder of a lock.
+    const HOLD_ENV: &str = "CANON_TEST_HOLD_CLOSE_LOCK";
+
+    /// The process that holds the OS lock of `lock` until it is killed: this test binary again, which runs only [`hold_the_close_lock_helper`].
+    /// The holder is another process, never a [`FileLock`] of this one: a test thread of this process that forks while the lock is held shares
+    /// its descriptor until the child has exec'd, so the lock would outlive the holder's drop for a moment and the next close would find it held.
+    fn spawn_close_lock_holder(lock: &Path) -> std::process::Child {
+        use std::io::{BufRead as _, BufReader};
+        use std::process::{Command, Stdio};
+        let mut child = Command::new(std::env::current_exe().expect("this test binary"))
+            .args(["--exact", "dispatch::begin_tests::hold_the_close_lock_helper", "--nocapture", "--test-threads", "1"])
+            .env(HOLD_ENV, lock)
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("spawn the holder");
+        let mut lines = BufReader::new(child.stdout.take().expect("the holder's stdout")).lines();
+        loop {
+            let line = lines.next().expect("the holder says it holds the lock").expect("read the holder's stdout");
+            if line.ends_with("HELD") {
+                break;
+            }
+        }
+        child
+    }
+
+    /// Not a test: when `CANON_TEST_HOLD_CLOSE_LOCK` names a file this takes its OS lock, says so and waits to be killed.
+    #[test]
+    fn hold_the_close_lock_helper() {
+        let Some(path) = std::env::var_os(HOLD_ENV) else { return };
+        let _lock = FileLock::acquire(Path::new(&path), Duration::ZERO).expect("take the lock");
+        println!("HELD");
+        loop {
+            std::thread::sleep(Duration::from_secs(60));
+        }
     }
 
     /// BLOCKER regression (`ReviewDispatch`): the close was a
@@ -2973,23 +2874,37 @@ mod begin_tests {
         let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
         let before = std::fs::read(&begun.manifest_path).expect("the begun manifest");
 
-        // Stand in for the other process: it holds the sidecar across
+        // Stand in for the other process: it holds the OS lock across
         // its own read -> validate -> replace.
         let lock = lock_path_for(tmp.path(), begun.run_id);
-        std::fs::write(&lock, b"").expect("simulate a held lock");
+        let mut holder = spawn_close_lock_holder(&lock);
 
         let err = end(tmp.path(), begun.run_id, RunStatus::Failed).expect_err("a close already in flight must not be raced");
         assert!(matches!(err, DispatchError::EndInProgress { .. }), "expected EndInProgress, got {err:?}");
-        assert!(err.to_string().contains(&lock.display().to_string()), "the message must name the sidecar to remove: {err}");
         assert!(!err.is_usage(), "a concurrent close is retryable machinery, exit 1 — never a flag to fix");
         assert_eq!(std::fs::read(&begun.manifest_path).expect("the manifest survives"), before, "a blocked close must not touch a byte");
 
-        // Once the holder is gone the close proceeds normally, and
-        // leaves no sidecar of its own behind.
-        std::fs::remove_file(&lock).expect("release the simulated lock");
+        // Once the holder is gone (killed: the OS lets go however the holder died) the close proceeds normally, and
+        // leaves no lock file of its own behind.
+        holder.kill().expect("stop the holder");
+        holder.wait().expect("reap the holder");
         let ended = end(tmp.path(), begun.run_id, RunStatus::Failed).expect("the close succeeds once the lock is free");
         assert_eq!(ended.run.status, RunStatus::Failed);
-        assert!(!lock.exists(), "the lock is released on the success path");
+        assert!(!lock.exists(), "the lock file is removed on the success path");
+    }
+
+    /// A lock file nobody holds (what a killed close leaves behind) blocks nothing: the close
+    /// locks it, closes the run and removes it.
+    #[test]
+    fn an_unheld_lock_file_does_not_block_the_close() {
+        let tmp = repo_without_plan_sources();
+        let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
+        let lock = lock_path_for(tmp.path(), begun.run_id);
+        std::fs::write(&lock, b"").expect("leave the file a dead holder leaves");
+
+        let ended = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("an unheld lock file blocks nothing");
+        assert_eq!(ended.run.status, RunStatus::Succeeded);
+        assert!(!lock.exists(), "the close removes the file it locked");
     }
 
     /// A rejected close must release the lock too — otherwise one bad
@@ -3001,7 +2916,8 @@ mod begin_tests {
         end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("the first close succeeds");
 
         end(tmp.path(), begun.run_id, RunStatus::Failed).expect_err("the second close is rejected");
-        assert!(!lock_path_for(tmp.path(), begun.run_id).exists(), "a rejected close must not leave its sidecar behind");
+        let lock = lock_path_for(tmp.path(), begun.run_id);
+        assert!(!lock.exists(), "a rejected close must not leave its lock file behind");
     }
 
     /// BLOCKER regression (`ReviewDispatch`): checking `ended_at`
@@ -3087,33 +3003,19 @@ mod begin_tests {
 /// s42 (`close-the-open-loops`) task group 1: a dispatched run is a
 /// real record. A third module rather than more cases in
 /// `begin_tests` (s40's binding + close half) or `tests` (s40's diff
-/// half), because the subject here is the TIER seam both of those
-/// predate — and because every case below needs a repo whose
-/// `canon.yaml` actually ROUTES `run`, which neither of those
-/// fixtures does.
+/// half), because the subject here is the STORE seam both of those
+/// predate.
 #[cfg(test)]
-mod tier_tests {
+mod store_tests {
     use super::begin_tests::{regime, role, write_openspec_change};
     use super::*;
     use tempfile::TempDir;
 
-    /// A repo routing `run` and `task` to a GIT-backed `local` rung,
-    /// plus the openspec plan corpus `--task` binds against.
-    ///
-    /// Git rather than postgres/sqlite is deliberate on two counts.
-    /// It needs no server, so these are ordinary offline unit tests.
-    /// And it is the HARDER case for task 1.2: a git tier rejects a
-    /// duplicate path outright where a hot rung dedups, and `run`
-    /// routes to `hot` only by convention ([`persist_run`]) — a close
-    /// that resolves to one row here resolves to one row on a hot
-    /// rung too.
-    fn repo_with_git_routed_runs() -> TempDir {
+    /// A repo with the openspec plan corpus `--task` binds against;
+    /// `canon.yaml` holds no `storage:` key, so `run` records go to `.canon/hot.db`.
+    fn repo_with_plans() -> TempDir {
         let tmp = tempfile::tempdir().expect("a temp dir");
-        std::fs::write(
-            tmp.path().join("canon.yaml"),
-            "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  run: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: plans\n",
-        )
-        .expect("writing canon.yaml");
+        std::fs::write(tmp.path().join("canon.yaml"), "plans:\n  sources:\n    - dialect: openspec\n      root: plans\n").expect("writing canon.yaml");
         write_openspec_change(
             &tmp.path().join("plans"),
             "demo-change",
@@ -3122,62 +3024,26 @@ mod tier_tests {
         tmp
     }
 
-    /// The env var `repo_with_a_dead_hot_rung` points its `dsn_env`
-    /// at. Unique to this file and set by nothing, so the "hot rung is
-    /// down" case needs no `remove_var` — which would be a
-    /// process-global mutation racing every other test in the binary.
-    const DEAD_DSN_ENV: &str = "CANON_PG_DSN_S42_DISPATCH_NEVER_SET";
-
-    /// A repo whose `run` routes to a postgres `hot` rung whose
-    /// `dsn_env` is never set — the hot-rung-is-down case, with no
-    /// live database anywhere near the test.
-    fn repo_with_a_dead_hot_rung() -> TempDir {
-        let tmp = tempfile::tempdir().expect("a temp dir");
-        std::fs::write(
-            tmp.path().join("canon.yaml"),
-            format!(
-                "tiers:\n  local: {{ backend: git, root: .canon/ledger }}\n  hot: {{ backend: postgres, dsn_env: {DEAD_DSN_ENV}, schema: canon_v1 }}\nrouting:\n  run: hot\n"
-            ),
-        )
-        .expect("writing canon.yaml");
-        tmp
+    fn store_of(repo: &Path) -> Store {
+        crate::stores::open_store(&repo.join("canon.yaml")).expect("a usable canon.yaml")
     }
 
-    /// A repo with a perfectly healthy git rung that simply never
-    /// routed `run` — a DIFFERENT operator problem from a rung that
-    /// is down, which is the whole reason [`TierPersist::Degraded`]
-    /// carries a reason string rather than a bool.
-    fn repo_with_run_unrouted() -> TempDir {
-        let tmp = tempfile::tempdir().expect("a temp dir");
-        std::fs::write(tmp.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n")
-            .expect("writing canon.yaml");
-        tmp
+    /// Every version of every `Run` the hot db holds in `repo`.
+    fn run_versions(repo: &Path) -> usize {
+        store_of(repo).query(&canon_store::tier::TierQuery::kind(RecordKind::Run)).expect("the hot db answers").records.len()
     }
 
     /// Every `Run` `canon query --kind run` resolves in `repo` —
     /// literally `crate::query::run`, the subcommand's own backing
     /// call, so these tests assert the surface an operator reads
-    /// rather than a tier-internal detail (task 1.4).
+    /// rather than a store-internal detail (task 1.4).
     fn queried_runs(repo: &Path) -> Vec<Value> {
         crate::query::run(repo, RecordKind::Run, None, None, None, None, false)
-            .expect("a routed, reachable tier answers a run query")
+            .expect("a reachable store answers a run query")
             .records
             .into_iter()
             .map(|record| record.0)
             .collect()
-    }
-
-    /// The git tier's PHYSICAL `kind=run/` objects. Read only to show
-    /// that the read-side fold is what collapses a close to one row,
-    /// rather than a write that happened to overwrite.
-    fn run_objects(repo: &Path) -> Vec<PathBuf> {
-        let dir = repo.join(".canon/ledger/kind=run");
-        let mut paths: Vec<PathBuf> = match std::fs::read_dir(&dir) {
-            Ok(entries) => entries.filter_map(Result::ok).map(|entry| entry.path()).collect(),
-            Err(_) => Vec::new(),
-        };
-        paths.sort();
-        paths
     }
 
     fn binding_to(task_id: &str, parent: Option<RunId>) -> DispatchBinding {
@@ -3185,88 +3051,55 @@ mod tier_tests {
     }
 
     /// Task 1.1 + 1.4: the acceptance criterion in one test — a
-    /// dispatch against a healthy tier writes BOTH homes, and the
+    /// dispatch writes BOTH homes, and the
     /// record is readable through the same query path `canon query
     /// --kind run` uses.
     #[test]
-    fn a_dispatch_lands_in_both_the_manifest_and_the_routed_tier() {
-        let tmp = repo_with_git_routed_runs();
+    fn a_dispatch_lands_in_both_the_manifest_and_the_hot_db() {
+        let tmp = repo_with_plans();
         let begun = begin(tmp.path(), &role(), &regime(), "canon", &binding_to("demo-change#1.1", None), &DispatchMetadata::default()).expect("the dispatch begins");
 
-        assert_eq!(begun.tier, TierPersist::Persisted, "a routed, reachable rung must actually take the record");
-        assert!(begun.manifest_path.is_file(), "the manifest is still written, tier or no tier");
+        assert!(begun.manifest_path.is_file(), "the manifest is written");
 
         let rows = queried_runs(tmp.path());
         assert_eq!(rows.len(), 1, "exactly the dispatched run is queryable: {rows:?}");
         assert_eq!(rows[0]["run_id"], serde_json::json!(begun.run_id.to_string()));
-        assert_eq!(rows[0]["task_id"], serde_json::json!("demo-change#1.1"), "the binding travels into the tier, not just the manifest");
+        assert_eq!(rows[0]["task_id"], serde_json::json!("demo-change#1.1"), "the binding travels into the store, not just the manifest");
         assert_eq!(rows[0]["status"], serde_json::json!("running"));
     }
 
-    /// Task 1.1's degrade half: a dispatch must NOT fail because the
-    /// hot rung is down. The manifest is complete, the command
-    /// succeeded, and the reason names the configured env var so an
-    /// operator can fix the right thing.
+    /// A store that cannot take the run record is an error: the run
+    /// record is the dispatch's queryable home. The manifest written
+    /// before the store write stays, complete.
     #[test]
-    fn a_dead_hot_rung_leaves_a_manifest_only_dispatch_that_still_succeeds() {
-        let tmp = repo_with_a_dead_hot_rung();
-        let begun =
-            begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("a dead hot rung must never fail a dispatch");
+    fn a_hot_db_that_cannot_open_fails_the_dispatch_and_keeps_the_manifest() {
+        let tmp = repo_with_plans();
+        std::fs::create_dir_all(tmp.path().join(".canon/hot.db")).expect("a directory where the db file belongs");
+        let error = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect_err("a store that cannot open takes no run record");
+        assert!(matches!(error, DispatchError::Store(_)), "{error:?}");
+        assert!(!error.is_usage(), "the invocation was fine; the machine failed under it (exit 1)");
 
-        let reason = match &begun.tier {
-            TierPersist::Degraded { reason } => reason.clone(),
-            TierPersist::Persisted => panic!("an unset dsn_env cannot have persisted anything"),
-        };
-        assert!(reason.contains(DEAD_DSN_ENV), "the reason must name the configured env var, not just `no live DSN`: {reason}");
-        assert!(reason.contains("hot"), "the reason must name the rung that refused: {reason}");
-
-        // The whole record survives in the manifest — nothing about
-        // the run is lost by the degrade.
-        let manifest = std::fs::read_to_string(&begun.manifest_path).expect("the manifest was written");
+        let manifests: Vec<_> = std::fs::read_dir(tmp.path().join(DISPATCH_DIR)).expect("the manifest directory exists").filter_map(Result::ok).collect();
+        assert_eq!(manifests.len(), 1, "the manifest was written before the store write");
+        let manifest = std::fs::read_to_string(manifests[0].path()).expect("the manifest was written");
         let round_tripped: Run = serde_json::from_str(&manifest).expect("the manifest deserializes as a Run");
-        assert_eq!(round_tripped.run_id, begun.run_id);
         assert_eq!(round_tripped.status, RunStatus::Running);
-    }
-
-    /// "Your rung is down" and "you never routed `run`" are different
-    /// operator problems with different fixes, so they must not
-    /// collapse into one indistinguishable degrade.
-    #[test]
-    fn an_unrouted_run_kind_degrades_with_its_own_distinct_reason() {
-        let unrouted = repo_with_run_unrouted();
-        let begun =
-            begin(unrouted.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("an unrouted kind must not fail a dispatch");
-        let unrouted_reason = begun.tier.degrade_reason().expect("an unrouted kind cannot have persisted").to_string();
-        assert!(unrouted_reason.contains("routing"), "the reason must point at the missing routing entry: {unrouted_reason}");
-
-        let dead = repo_with_a_dead_hot_rung();
-        let dead_reason = begin(dead.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default())
-            .expect("a dead rung must not fail a dispatch")
-            .tier
-            .degrade_reason()
-            .expect("an unset dsn_env cannot have persisted")
-            .to_string();
-
-        assert_ne!(unrouted_reason, dead_reason, "two different fixes must read differently");
-        assert!(!unrouted_reason.contains(DEAD_DSN_ENV), "an unrouted kind is not an unreachable rung: {unrouted_reason}");
     }
 
     /// Task 1.2's acceptance criterion: the close lands on the row
     /// `begin` wrote. Both physical versions are asserted precisely
     /// so this cannot pass by accident — if a future change made the
-    /// tier overwrite in place, the object count would drop and this
+    /// store overwrite in place, the version count would drop and this
     /// test would say so rather than silently keep passing.
     #[test]
     fn closing_a_run_leaves_exactly_one_row_at_that_run_id() {
-        let tmp = repo_with_git_routed_runs();
+        let tmp = repo_with_plans();
         let begun = begin(tmp.path(), &role(), &regime(), "canon", &binding_to("demo-change#1.1", None), &DispatchMetadata::default()).expect("the dispatch begins");
-        assert_eq!(begun.tier, TierPersist::Persisted);
 
-        let ended = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("a running run closes");
-        assert_eq!(ended.tier, TierPersist::Persisted, "the close must reach the tier too, or the row stays `running`");
+        let ended = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("a running run closes, and the close reaches the store too, or the row stays `running`");
 
-        let objects = run_objects(tmp.path());
-        assert_eq!(objects.len(), 2, "the git tier keeps both VERSIONS (its Hive key carries a content digest): {objects:?}");
+        let versions = run_versions(tmp.path());
+        assert_eq!(versions, 2, "the hot db keeps both VERSIONS of the run");
 
         let rows = queried_runs(tmp.path());
         assert_eq!(rows.len(), 1, "but the reader resolves ONE row per run_id, never two: {rows:?}");
@@ -3284,7 +3117,7 @@ mod tier_tests {
     /// `running` about half the time, with no diagnostic.
     #[test]
     fn a_close_advances_the_record_version_timestamp_but_never_started_at() {
-        let tmp = repo_with_git_routed_runs();
+        let tmp = repo_with_plans();
         let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
         let ended = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("a running run closes");
 
@@ -3322,7 +3155,7 @@ mod tier_tests {
     /// stored one instead of merely observing a new one.
     #[test]
     fn a_close_out_ranks_a_future_dated_running_version() {
-        let tmp = repo_with_git_routed_runs();
+        let tmp = repo_with_plans();
         let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
 
         // The running version as a clock 30 days fast would have left
@@ -3335,7 +3168,7 @@ mod tier_tests {
         ahead.envelope.at = future;
         std::fs::write(&begun.manifest_path, serde_json::to_string_pretty(&ahead).expect("a Run is always serializable"))
             .expect("re-dating the running manifest");
-        assert_eq!(persist_run(tmp.path(), &ahead), TierPersist::Persisted, "the future-dated running version must reach the tier");
+        persist_run(&store_of(tmp.path()), &ahead).expect("the future-dated running version must reach the store");
 
         let ended = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("a running run closes");
         assert_eq!(
@@ -3366,23 +3199,23 @@ mod tier_tests {
         assert_eq!(round_tripped.ended_at, Some(ended_at));
     }
 
-    /// ingest.removal.05 (F3, failure path): `persist_idempotent` (moved to `crate::tiers` with the removal of
-    /// `canon ingest sessions`): writing a Run the tier already holds,
+    /// ingest.removal.05 (F3, failure path): `persist_idempotent` (in `crate::stores`): writing a Run the store already holds,
     /// byte for byte, is not an error; the same run id with other content
     /// is a new version the fold ranks, never a silent overwrite.
     #[test]
     fn ingest_removal_05_rewriting_the_same_run_is_not_an_error_and_other_content_is_a_new_version() {
-        let tmp = repo_with_git_routed_runs();
+        let tmp = repo_with_plans();
         let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
-        let stored = run_objects(tmp.path()).len();
-        assert_eq!(persist_run(tmp.path(), &begun.run), TierPersist::Persisted, "a byte-identical re-write is a no-op, not an error");
+        let store = store_of(tmp.path());
+        let stored = run_versions(tmp.path());
+        persist_run(&store, &begun.run).expect("a byte-identical re-write is a no-op, not an error");
         assert_eq!(queried_runs(tmp.path()).len(), 1, "no second row");
-        assert_eq!(run_objects(tmp.path()).len(), stored, "a byte-identical re-write stores no second object");
+        assert_eq!(run_versions(tmp.path()), stored, "a byte-identical re-write stores no second version");
         let mut other = begun.run.clone();
         other.envelope.actor.model = Some("another-model".into());
         other.envelope.at += TimeDelta::seconds(1);
-        assert_eq!(persist_run(tmp.path(), &other), TierPersist::Persisted);
-        assert_eq!(run_objects(tmp.path()).len(), stored + 1, "the other content is stored as a new version, neither dropped nor written over the first");
+        persist_run(&store, &other).expect("other content is a new version");
+        assert_eq!(run_versions(tmp.path()), stored + 1, "the other content is stored as a new version, neither dropped nor written over the first");
         let rows = queried_runs(tmp.path());
         assert_eq!(rows.len(), 1, "one run_id resolves to one row: {rows:?}");
         assert!(rows[0].to_string().contains("another-model"), "the fold ranks the newer version first: {rows:?}");
@@ -3482,12 +3315,10 @@ mod tier_tests {
     /// twice now that it lives in two places.
     #[test]
     fn a_dispatched_run_is_counted_once_across_tier_and_side_channel() {
-        let tmp = repo_with_git_routed_runs();
+        let tmp = repo_with_plans();
         let parent = begin(tmp.path(), &role(), &regime(), "canon", &binding_to("demo-change#1.1", None), &DispatchMetadata::default()).expect("the parent dispatch begins");
-        let child = begin(tmp.path(), &role(), &regime(), "canon", &binding_to("demo-change#1.2", Some(parent.run_id)), &DispatchMetadata::default())
+        let _child = begin(tmp.path(), &role(), &regime(), "canon", &binding_to("demo-change#1.2", Some(parent.run_id)), &DispatchMetadata::default())
             .expect("the child dispatch begins");
-        assert_eq!(parent.tier, TierPersist::Persisted);
-        assert_eq!(child.tier, TierPersist::Persisted);
 
         let report = diff(tmp.path());
         assert!(report.notes.is_empty(), "two agreeing homes produce no diagnostic at all: {:?}", report.notes);
@@ -3511,9 +3342,8 @@ mod tier_tests {
     /// writes.
     #[test]
     fn a_stale_tier_copy_of_a_closed_run_surfaces_as_a_divergence_note() {
-        let tmp = repo_with_git_routed_runs();
+        let tmp = repo_with_plans();
         let begun = begin(tmp.path(), &role(), &regime(), "canon", &binding_to("demo-change#1.1", None), &DispatchMetadata::default()).expect("the dispatch begins");
-        assert_eq!(begun.tier, TierPersist::Persisted);
 
         let closed_at = Utc::now();
         let mut closed = begun.run.clone();

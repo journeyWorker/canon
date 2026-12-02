@@ -33,7 +33,6 @@ pub mod skills;
 pub mod strategy;
 pub mod subject;
 pub mod task;
-pub mod tier;
 pub mod top;
 
 pub use top::*;
@@ -62,7 +61,6 @@ pub use change::ChangeCommand;
 pub use subject::SubjectCommand;
 pub use skills::SkillsCommand;
 pub use ledger::LedgerCommand;
-pub use tier::TierCommand;
 pub use artifacts::ArtifactsCommand;
 
 use clap::{CommandFactory, Parser, Subcommand};
@@ -226,7 +224,7 @@ pub enum Command {
         #[command(subcommand)]
         action: Box<EvidenceCommand>,
     },
-    /// Check or move the evidence artifact store (local, or an object-store tier)
+    /// Check the evidence artifact store
     Artifacts {
         #[command(subcommand)]
         action: ArtifactsCommand,
@@ -272,7 +270,7 @@ pub enum Command {
         action: RegimeCommand,
     },
     // ── Reading & reporting ──
-    /// Read stored records across every storage tier
+    /// Read stored records
     Query(QueryArgs),
     /// Search records, brief sections and scenario text, with each hit's neighbors in the record graph
     #[command(after_help = "Examples:\n  canon search timeout\n  canon search \"token is logged\" --kind finding --json\n  canon search 한글 --expand 2 --limit 5\n\nFinds the nodes whose text holds the text typed (a record, a brief section or flow step, a\nscenario's title, steps and tables) and lists each hit with its neighbors: the records it\nnames or that name it, the review loop around a finding, the brief step a scenario covers. A\nreference no committed source holds is a neighbor marked `placeholder`. Hits are ranked by\nfull-text score (ties by id) and only current versions are hits.\n\nA read that first brings a derived index up to date: .canon/index/search.db, gitignored and\nrebuilt in full when any input changed; deleting it changes nothing but data.index.rebuilt.\nExit 0 with empty hits when nothing matches; exit 2 for an empty text.")]
@@ -301,11 +299,6 @@ pub enum Command {
     Skills {
         #[command(subcommand)]
         action: SkillsCommand,
-    },
-    /// Age records between storage tiers
-    Tier {
-        #[command(subcommand)]
-        action: TierCommand,
     },
     /// Keep the ledger to the current version of each record
     #[command(after_help = "Examples:\n  canon ledger compact\n  canon ledger compact --commit --plan-digest <PLAN_DIGEST>\n\nThe bare run previews the move and prints its planDigest.\n\nMoves every superseded version of a record (an evidence record a newer one replaced, a\nscenario or finding rewritten since) from .canon/ledger to .canon/archive, once. The\nledger then holds the current decision per key, and every default read (status, gate\ncheck, guards, query) reads only that; `canon query --kind <kind> --history` reads the\narchive too. Appending a new version moves the versions it supersedes on its own, so\nthis is for a ledger written before 0.23, or after an interrupted move. Idempotent;\n`canon migrate` runs it. A record that carries a standing claim (a flagged overlay, a\nbrief override, an approval at the current evidence) stays in the ledger.")]
@@ -407,9 +400,9 @@ pub struct InputArgs {
     pub input: Option<String>,
 }
 
-/// `--commit --plan-digest <PLAN_DIGEST>`, flattened into exactly the six
-/// destructive leaves (`purge`, `artifacts move`, `artifacts prune`, `migrate`,
-/// `ledger compact`, `tier age`; 0.28 D6). The bare run is the preview: it prints the plan with
+/// `--commit --plan-digest <PLAN_DIGEST>`, flattened into exactly the four
+/// destructive leaves (`purge`, `artifacts prune`, `migrate`,
+/// `ledger compact`; 0.28 D6). The bare run is the preview: it prints the plan with
 /// its `planDigest`, exits 0 and writes nothing. `--commit` acts only when the
 /// plan recomputed now still has `--plan-digest` (`PLAN_STALE`, exit 2).
 /// [`SafetyArgs::mode`] is what a handler reads.

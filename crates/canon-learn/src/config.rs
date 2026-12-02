@@ -1,16 +1,13 @@
 //! `canon.yaml`'s `learn:` section (this crate's own narrow slice of
 //! the shared config file, mirroring `canon-model::handoff`'s
-//! `TemplateRegistry::from_manifest` and `canon-store::policy`'s
-//! `TierPolicy::parse` — every crate parses only the top-level key(s)
-//! it owns and ignores every other section via `#[serde(default)]`,
-//! never `deny_unknown_fields`).
+//! `TemplateRegistry::from_manifest` — every crate parses only the
+//! top-level key(s) it owns and ignores every other section via
+//! `#[serde(default)]`, never `deny_unknown_fields`).
 //!
 //! Wiring this to a REAL repo's `canon.yaml` (resolving the repo root,
 //! reading the file, handing its text to [`LearnConfig::from_manifest`])
-//! is `canon-cli`'s job (mirrors `canon-cli::tiers`'s "builds the live
-//! tier handles a repo's `canon.yaml` configures" role for
-//! `canon-store`) — out of this change's scope; this module owns only
-//! the parse + the typed, validated result.
+//! is `canon-cli`'s job — out of this change's scope; this module owns
+//! only the parse + the typed, validated result.
 //!
 //! **S7 task 3.2 reconciliation**: the design doc's own text
 //! (`openspec/changes/s7-reward-statistical-promotion/design.md`
@@ -38,11 +35,9 @@ use crate::error::LearnError;
 
 /// Operator-local files land under `<repo_root>/.canon/learn` by
 /// default when `canon.yaml` carries no `learn:` section at all
-/// (local-first: `canon-learn` works with zero config, matching
-/// `canon-store`'s "an unconfigured tier is never attempted" ethos
-/// applied here to "a default IS attempted, just at a sane default
-/// path" — trajectory/strategy storage is this crate's core function,
-/// not an opt-in tier).
+/// (local-first: `canon-learn` works with zero config — a default IS
+/// attempted, at a sane default path; trajectory/strategy storage is
+/// this crate's core function, not opt-in).
 pub const DEFAULT_LEARN_ROOT: &str = canon_model::paths::LEARN_DIR;
 
 /// The git tier a promoted [`crate::strategy::StrategyItem`] lands

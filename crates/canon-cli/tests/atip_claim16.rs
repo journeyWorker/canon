@@ -279,8 +279,8 @@ fn atip_claim16_07_the_longest_path_is_two_words_and_the_tree_has_no_path_shape(
 #[test]
 fn atip_claim16_08_a_tree_with_a_three_word_entry_or_a_path_shape_fails_the_depth_check() {
     let mut deep = SURFACE.tree.clone();
-    deep["data"]["commands"].as_array_mut().unwrap().push(json!({ "command": "tier age now", "kind": "command", "summary": "s" }));
-    assert_found("a three-word entry", &depth_problems(&deep), "`tier age now` has 3 words");
+    deep["data"]["commands"].as_array_mut().unwrap().push(json!({ "command": "ledger compact now", "kind": "command", "summary": "s" }));
+    assert_found("a three-word entry", &depth_problems(&deep), "`ledger compact now` has 3 words");
     let mut shaped = SURFACE.tree.clone();
     shaped["data"].as_object_mut().unwrap().insert("pathShape".into(), json!(["noun", "verb"]));
     assert_found("a pathShape", &depth_problems(&shaped), "pathShape");

@@ -169,7 +169,7 @@ fn context_capability_15_a_kind_value_never_carries_the_record_suffix() {
         assert!(values.iter().all(|v| !v.ends_with("_record")), "{command}: {values:?}");
     }
 
-    // One name everywhere (0.30): the record's own `kind`, the ledger directory and the routing key all say `evidence`.
+    // One name everywhere (0.30): the record's own `kind` and the ledger directory both say `evidence`.
     let dir = repo_with_change();
     let repo = dir.path();
     let out = canon_in(repo, &["evidence", "add", "--project", "root", "--scenario", "demo.login.01", "--class", "test-run", "--ref", "npm test", "--role", "implementer"]);
@@ -179,7 +179,7 @@ fn context_capability_15_a_kind_value_never_carries_the_record_suffix() {
     assert_eq!(files.len(), 1, "{files:?}");
     let record: Value = serde_json::from_str(&std::fs::read_to_string(files[0].path()).unwrap()).unwrap();
     assert_eq!(record["kind"], "evidence", "{record}");
-    assert!(std::fs::read_to_string(repo.join("canon.yaml")).unwrap().lines().any(|l| l.trim() == "evidence: local"), "the canon.yaml routing key is evidence");
+    assert!(!std::fs::read_to_string(repo.join("canon.yaml")).unwrap().contains("evidence_record"), "canon.yaml carries no record-suffixed kind");
 }
 
 // ── the removed spellings ───────────────────────────────────────────────

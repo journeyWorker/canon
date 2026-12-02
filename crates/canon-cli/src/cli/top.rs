@@ -47,7 +47,7 @@ pub struct MigrateArgs {
     pub repo: crate::cli::RepoArgs,
     #[command(flatten)]
     pub safety: crate::cli::SafetyArgs,
-    /// Undo the last committed migrate (restores what it backed up, undoes its moves and its Postgres and R2 re-keying); previews first, `--commit --plan-digest` acts
+    /// Undo the last committed migrate (restores what it backed up, undoes its moves); previews first, `--commit --plan-digest` acts
     #[arg(long)]
     pub revert: bool,
     /// With --revert, the backup directory to restore (default: the newest under .canon/migrate-backup/)

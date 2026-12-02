@@ -1,16 +1,13 @@
-//! The one storage trait every adapter conforms to (S2 design D1, task
-//! 1.1) — `GitTier`, `PgTier`, `R2Tier` each implement [`Tier`]; a
-//! caller (`canon-ingest`/S3, `canon-gate`/S5, `canon-learn`/S6) writes
-//! and reads through this trait and [`TierRegistry`](crate::registry::TierRegistry),
-//! never a tier-specific method reached from outside `canon-store`
-//! (tier-adapter-trait spec, "One storage trait, three conforming
-//! adapters").
+//! The one storage trait every adapter conforms to: `GitTier` and
+//! `SqliteTier` each implement [`Tier`]; a caller (`canon-ingest`,
+//! `canon-gate`, `canon-learn`) writes and reads through this trait and
+//! [`Store`](crate::store::Store), never a tier-specific method reached from
+//! outside `canon-store`.
 
-use std::fmt;
 
 use canon_model::envelope::{CanonRecord, RecordKind};
 use canon_model::evidence::{EvidenceViolation, RawRecord};
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 
 /// Object-safe view over anything a [`Tier`] can write (design D1's
 /// `&dyn StoredRecord`) — deliberately NOT `canon_model::CanonRecord`
@@ -178,22 +175,7 @@ pub struct TierReadResult {
     pub violations: Vec<EvidenceViolation>,
 }
 
-/// One `TierPolicy.aging` entry, resolved to a live destination handle
-/// (design D3): move `kind` records older than `after` from the tier
-/// `Tier::age` is called on to `destination`.
-pub struct AgingRule {
-    pub kind: RecordKind,
-    pub after: Duration,
-    pub destination: std::sync::Arc<dyn Tier>,
-}
-
-impl fmt::Debug for AgingRule {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AgingRule").field("kind", &self.kind).field("after", &self.after).finish_non_exhaustive()
-    }
-}
-
-/// One `records_history` row as a hot tier stores it (sqlite, Postgres): the
+/// One `records_history` row as the sqlite file stores it: the
 /// key `(kind, id, digest)`, the body's `at` and the body itself.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StoredRow {
@@ -234,8 +216,7 @@ pub fn is_purgeable_kind(kind: RecordKind) -> bool {
 /// store, and for one release `canon purge --kind session|event` is the only
 /// way to delete them. This is a closed list that only purge knows: it is not
 /// a [`RecordKind`] and never returns to the schema, query, export or search.
-/// The release after 0.39 removes it, with the `canon.yaml` key tolerance
-/// ([`crate::policy::RETIRED_KIND_NAMES`]).
+/// The release after 0.39 removes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RetiredKind {
     Session,
@@ -295,26 +276,8 @@ pub fn retired_record_at(body: &serde_json::Value) -> Option<DateTime<Utc>> {
     body.get("at").and_then(|v| v.as_str()).and_then(|s| DateTime::parse_from_rfc3339(s).ok()).map(|dt| dt.with_timezone(&Utc))
 }
 
-/// The outcome of one [`Tier::age`] call (tier-policy spec: "a record past
-/// its aging threshold moves tiers"; tier-adapter-trait spec: "aging is
-/// idempotent under a duplicate run").
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AgeReport {
-    pub kind: RecordKind,
-    /// Records newly written to the destination tier this run.
-    pub moved: usize,
-    /// Records whose destination write was a digest-dedup no-op (an
-    /// already-aged record re-selected by a prior interrupted run) —
-    /// still removed from the source tier this run, but NOT counted in
-    /// `moved` ("reports zero newly-aged records for that entry").
-    pub already_aged: usize,
-}
-
-
-/// Every failure mode a `Tier` adapter can report — one shared enum so
-/// `canon query`/`canon tier age`/`canon gate` (S5) match on a single
-/// error type across all three adapters, rather than three
-/// tier-specific error enums a caller would need to know about.
+/// Every failure mode a store adapter can report: one shared enum so
+/// `canon query`, `canon purge` and `canon gate` match on a single error type.
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
     #[error("layout violation: {0}")]
@@ -323,22 +286,12 @@ pub enum StoreError {
     DuplicatePath { kind: RecordKind, location: String },
     #[error("`{location}` already holds different content under the same key (an 8-hex digest collision, or an edited file); a key is never overwritten and nothing of this write was kept")]
     KeyConflict { location: String },
-    #[error("{kind:?}: no `TierPolicy.routing` entry (canon.yaml) — every write/read must resolve through the declarative policy, never a hardcoded default")]
-    UnroutedKind { kind: RecordKind },
     #[error("purge kind `{kind}` is not allowed; allowed kinds: run, trajectory, session (retired), event (retired)")]
     PurgeKindUnsupported { kind: String },
-    #[error("{}", partial_purge_message(*rung, *backend, *matched, *deleted, reason))]
-    PurgePartial {
-        rung: crate::policy::Rung,
-        backend: crate::policy::Backend,
-        matched: usize,
-        deleted: usize,
-        reason: String,
-    },
-    #[error("{}", tier_unavailable_message(*rung, *backend, reason, *configured))]
-    TierUnavailable { rung: crate::policy::Rung, backend: Option<crate::policy::Backend>, reason: String, configured: bool },
-    #[error("{} backend is not attached ({reason})", backend.as_str())]
-    BackendUnattached { backend: crate::policy::Backend, reason: String },
+    #[error("partial purge: {matched} record(s) matched; at least {deleted} deleted before the {} store failed: {reason}; purge is non-transactional", store.as_str())]
+    PurgePartial { store: crate::storage::Placement, matched: usize, deleted: usize, reason: String },
+    #[error("the {} store cannot be opened ({reason})", store.as_str())]
+    StoreUnavailable { store: crate::storage::Placement, reason: String },
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
     #[error("json: {0}")]
@@ -349,87 +302,24 @@ pub enum StoreError {
     Policy(String),
     #[error("sql: {0}")]
     Sql(String),
-    #[error("object store: {0}")]
-    ObjectStore(String),
-    #[error("parquet/arrow: {0}")]
-    Parquet(String),
 }
 
-/// The exact prose [`StoreError::TierUnavailable`]'s `Display` renders
-/// (s27 design D5): `"{rung} tier ({backend}) is not attached
-/// ({reason})"` when the rung's backend is known, `"{rung} tier is
-/// not configured ({reason})"` when the rung has no `tiers.<rung>`
-/// entry at all (`backend: None`) — the ONE place both shapes are
-/// assembled, so `canon query`'s failure text and this crate's own
-/// unit tests never drift apart.
-fn partial_purge_message(rung: crate::policy::Rung, backend: crate::policy::Backend, matched: usize, deleted: usize, reason: &str) -> String {
-    format!(
-        "partial purge: {matched} record(s) matched; at least {deleted} deleted before {} ({}) failed: {reason}; purge backends are non-transactional",
-        rung.as_str(),
-        backend.as_str()
-    )
-}
-
-/// The text of a tier that cannot be used: `is not attached` when its settings are not there, and `did not answer` when they are and the backend
-/// did not (`canon-cli` reads the second as a read a repeat can pass).
-fn tier_unavailable_message(rung: crate::policy::Rung, backend: Option<crate::policy::Backend>, reason: &str, configured: bool) -> String {
-    match backend {
-        Some(b) if configured => format!("{} tier ({}) did not answer ({reason})", rung.as_str(), b.as_str()),
-        Some(b) => format!("{} tier ({}) is not attached ({reason})", rung.as_str(), b.as_str()),
-        None => format!("{} tier is not configured ({reason})", rung.as_str()),
-    }
-}
-
-impl StoreError {
-    /// Construct a [`StoreError::TierUnavailable`] — the one
-    /// constructor every rung-aware caller (`TierRegistry::handle`,
-    /// `canon-cli`'s tier builders) uses, so the field shape never
-    /// drifts between call sites. The tier's settings are not there
-    /// (`configured` is false): an unset DSN or credential, a rung with
-    /// no `tiers.<rung>` entry. Waiting does not set them.
-    pub fn tier_unavailable(rung: crate::policy::Rung, backend: Option<crate::policy::Backend>, reason: impl Into<String>) -> Self {
-        StoreError::TierUnavailable { rung, backend, reason: reason.into(), configured: false }
-    }
-
-    /// [`Self::tier_unavailable`] for a tier whose settings are all there and whose backend did not answer (a host that is down, a refused
-    /// connection, a file that cannot be opened): `configured` is true, and a repeat can pass.
-    pub fn tier_unreachable(rung: crate::policy::Rung, backend: Option<crate::policy::Backend>, reason: impl Into<String>) -> Self {
-        StoreError::TierUnavailable { rung, backend, reason: reason.into(), configured: true }
-    }
-}
-
-/// One storage trait, three conforming adapters (tier-adapter-trait
-/// spec's title requirement, design D1). `Send + Sync` so a resolved
-/// tier can be shared behind an `Arc` as an [`AgingRule::destination`]
-/// or across a multi-threaded caller.
+/// One storage trait, two conforming adapters (`GitTier`, `SqliteTier`).
 pub trait Tier: Send + Sync {
-    /// Which vendor backend this adapter implements (s27 design D4;
-    /// for error messages / the unified-query fan-out's dedup-by-tier
-    /// bookkeeping) — adapters are BACKEND implementations a rung's
-    /// `tiers.<rung>.backend` config selects, never a rung's own
-    /// identity.
-    fn backend(&self) -> crate::policy::Backend;
+    /// Which store this adapter is.
+    fn placement(&self) -> crate::storage::Placement;
 
-    /// Persist `record`. Every adapter round-trips a written record
-    /// (tier-adapter-trait spec): `read`ing it back by identity right
-    /// after a successful `write` returns an equal record.
+    /// Persist `record`. Every adapter round-trips a written record:
+    /// `read`ing it back by identity right after a successful `write`
+    /// returns an equal record.
     fn write(&self, record: &dyn StoredRecord) -> Result<WriteReceipt, StoreError>;
 
-    /// Persist every record in `records`, in `records`' order (s31
-    /// design D2) — the provided default loops [`Self::write`], so
-    /// `GitTier`/`R2Tier` need no override. `PgTier` overrides this
-    /// with an actual chunked multi-row statement (see
-    /// `crate::pg_tier::PgTier`'s `Tier` impl); every override's
-    /// receipts MUST stay semantically identical to what this default
-    /// loop would have produced (same `deduped`/`location`/`digest`
-    /// per record, same order) — the s31 "batch == loop" equivalence
-    /// tests hold every override to that bar. This is NOT itself a
-    /// transaction: the first failing write short-circuits with its
-    /// error, and every receipt already returned for `records`'
-    /// prefix is already durably persisted (a `GitTier` override
-    /// would inherit that non-transactional shape too, since none is
-    /// defined here — only `PgTier` currently overrides, and its own
-    /// per-CHUNK transaction is documented on that impl).
+    /// Persist every record in `records`, in `records`' order. The provided
+    /// default loops [`Self::write`]; an override's receipts MUST stay
+    /// identical to what that loop would have produced (same
+    /// `deduped`/`location`/`digest` per record, same order). The default
+    /// loop is not a transaction: the first failing write short-circuits and
+    /// the receipts already returned are durably persisted.
     fn write_batch(&self, records: &[&dyn StoredRecord]) -> Result<Vec<WriteReceipt>, StoreError> {
         records.iter().map(|r| self.write(*r)).collect()
     }
@@ -456,9 +346,4 @@ pub trait Tier: Send + Sync {
 
     /// [`Self::purge_keys`] for a [`RetiredKind`].
     fn purge_retired_keys(&self, kind: RetiredKind, before: DateTime<Utc>) -> Result<Vec<String>, StoreError>;
-
-    /// Move every `rule.kind` record older than `rule.after` (by `at`)
-    /// from this tier to `rule.destination`, deleting the source copy
-    /// only after the destination write confirms (tier-policy spec).
-    fn age(&self, rule: &AgingRule) -> Result<AgeReport, StoreError>;
 }

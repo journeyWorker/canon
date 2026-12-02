@@ -1,7 +1,7 @@
 # canon-policy
 
 Canon uses ONE expression language — CEL — for every conditional knob a
-spec needs: policy-routing predicates, tier-aging thresholds, verdict-
+spec needs: policy-routing predicates, verdict-
 mapping guards, retrieval filters, and a template's `applies_when:`
 section. Wherever a `policy.yaml` predicate or an `applies_when:` string
 appears, it is a CEL expression evaluated against the target record.

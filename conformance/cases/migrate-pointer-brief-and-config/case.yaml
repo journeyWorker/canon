@@ -3,7 +3,7 @@ env: { CANON_ACTOR: canon }
 steps:
   - args: [migrate]
     exit: 0
-  - args: [migrate, --commit, --plan-digest, "sha256:75efee46742a343a9592bbc19393bc7eb5bf6454141572302a6f5cf95ee54cec"]
+  - args: [migrate, --commit, --plan-digest, "sha256:7573044346d698af2cc199819aa1c3c2b81ed6835d59fb82e9df6170f11243df"]
     exit: 0
   - args: [subject, new, checkout, --domain, shop, --title, Checkout]
     exit: 0

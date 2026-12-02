@@ -204,7 +204,7 @@ fn the_revert_names_a_backup_and_undoes_the_other_steps_too() {
     write(
         &repo,
         "canon.yaml",
-        "tiers:\n  local:\n    backend: git\n    root: .canon/ledger\nrouting:\n  change: local\n  subject: local\n  scenario: local\n  review: local\n  evidence: local\n  finding: local\nspecs:\n  roots:\n    - id: root\n      root: specs\nplans:\n  sources:\n    - dialect: openspec\n      root: .\nwrite:\n  promote: auto\n",
+        "storage:\n  mode: local\n  attachments: git\nspecs:\n  roots:\n    - id: root\n      root: specs\nplans:\n  sources:\n    - dialect: openspec\n      root: .\nwrite:\n  promote: auto\n",
     );
     write(
         &repo,

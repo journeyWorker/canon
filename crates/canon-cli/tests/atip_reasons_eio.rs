@@ -6,7 +6,6 @@
 //! - a failure of a read before any work began is that code, and `_FAILED` / `_INCOMPLETE` only a failure after work started (`canon query`,
 //!   the compaction a `migrate` previews);
 //! - every code a command can emit is in `canon schema <command>`;
-//! - a Postgres DSN that is set and cannot be reached is `RETENTION_TIERS_UNAVAILABLE`, not `RETENTION_TIERS_REQUIRED`.
 //!
 //! The seam exists in a debug build only: a test that needs it is skipped by `cargo test --release`.
 
@@ -26,7 +25,7 @@ use tempfile::TempDir;
 
 fn run(dir: &Path, glob: Option<&str>, envs: &[(&str, &str)], args: &[&str]) -> Output {
     let mut command = hermetic::canon();
-    command.args(args).arg("--json").current_dir(dir).env_remove("CANON_ROLE").env_remove("CANON_ACTOR").env_remove("CANON_TEST_EIO").env_remove("CANON_PG_DSN");
+    command.args(args).arg("--json").current_dir(dir).env_remove("CANON_ROLE").env_remove("CANON_ACTOR").env_remove("CANON_TEST_EIO");
     if let Some(glob) = glob {
         command.env("CANON_TEST_EIO", glob);
     }
@@ -218,9 +217,9 @@ fn atip_reasons_12_every_call_site_that_reads_answers_its_subjects_unavailable_c
     // POLICY: the policy file `policy approve` hashes.
     unavailable(&run(d, Some("*/.canon/policy.yaml"), &[], &["policy", "approve", "--approver", "alice"]), "POLICY_UNAVAILABLE", &["policy", "approve"]);
 
-    // RETENTION_TIERS: the canon.yaml a purge or an export reads its tiers from.
-    unavailable(&run(d, Some("*/canon.yaml"), &[], &["export", "--kind", "run", "--output", "out.json"]), "RETENTION_TIERS_UNAVAILABLE", &["export"]);
-    unavailable(&run(d, Some("*/canon.yaml"), &[], &["purge", "--kind", "session", "--before", "2020-01-01T00:00:00Z"]), "RETENTION_TIERS_UNAVAILABLE", &["purge"]);
+    // RETENTION_STORE: the canon.yaml a purge or an export reads.
+    unavailable(&run(d, Some("*/canon.yaml"), &[], &["export", "--kind", "run", "--output", "out.json"]), "RETENTION_STORE_UNAVAILABLE", &["export"]);
+    unavailable(&run(d, Some("*/canon.yaml"), &[], &["purge", "--kind", "session", "--before", "2020-01-01T00:00:00Z"]), "RETENTION_STORE_UNAVAILABLE", &["purge"]);
 }
 
 /// atip.reasons.12: `POLICY_APPROVAL_UNAVAILABLE`: the approval of the policy, read by the transition that ships (the gate fails closed on it).
@@ -237,21 +236,14 @@ fn atip_reasons_12_a_policy_approval_the_system_fails_to_read_refuses_the_ship_a
     assert_eq!(moved["data"]["status"], "verifying", "the refused ship moved nothing: {moved}");
 }
 
-/// atip.reasons.12: the artifact store: the directory is read before a blob moves (`ARTIFACTS_STORE_UNAVAILABLE`), and so is each blob.
+/// atip.reasons.12: the artifact store: the directory is read before a blob is deleted (`ARTIFACTS_STORE_UNAVAILABLE`).
 #[test]
 fn atip_reasons_12_the_local_artifact_store_the_system_fails_to_read_is_artifacts_store_unavailable() {
     let dir = repo();
     let d = dir.path();
-    let yaml = fs::read_to_string(d.join("canon.yaml")).unwrap();
-    let with_cold = yaml.replace("  # cold:\n  #   backend: s3\n  #   bucket_env: CANON_R2_BUCKET\n  #   prefix: \"canon/\"\n", "  cold:\n    backend: s3\n    bucket_env: CANON_R2_BUCKET\n    prefix: \"canon/\"\n");
-    assert_ne!(yaml, with_cold, "init's canon.yaml carries the commented cold tier");
-    fs::write(d.join("canon.yaml"), with_cold).unwrap();
-    let store = [("CANON_R2_BUCKET", "b"), ("CANON_S3_ENDPOINT", "http://127.0.0.1:9"), ("CANON_S3_ACCESS_KEY", "a"), ("CANON_S3_SECRET_KEY", "b")];
-    for glob in ["*/.canon/artifacts/sha256", "*/.canon/artifacts/sha256/*"] {
-        let out = run(d, Some(glob), &store, &["artifacts", "move", "--tier", "cold"]);
-        let document = unavailable(&out, "ARTIFACTS_STORE_UNAVAILABLE", &["artifacts", "move"]);
-        assert!(document["error"].get("reason").is_none(), "ARTIFACTS_STORE_UNAVAILABLE has one situation and no reason: {document}");
-    }
+    let out = run(d, Some("*/.canon/artifacts/sha256"), &[], &["artifacts", "prune"]);
+    let document = unavailable(&out, "ARTIFACTS_STORE_UNAVAILABLE", &["artifacts", "prune"]);
+    assert!(document["error"].get("reason").is_none(), "ARTIFACTS_STORE_UNAVAILABLE has one situation and no reason: {document}");
 }
 
 /// atip.reasons.12: the dispatch manifest of a run (`DISPATCH_MANIFEST_UNAVAILABLE`), the plan corpus `--task` is resolved against
@@ -278,9 +270,9 @@ fn atip_reasons_12_the_dispatch_manifest_the_plan_corpus_and_the_run_lock_are_un
         unavailable(&run(d, Some("*/canon.yaml"), &[], command), "PLAN_CORPUS_UNAVAILABLE", &leaf);
     }
 
-    // A run another process is closing: the lock sidecar exists; nothing is read, and the answer is retryable all the same.
+    // A run another process is closing: it holds the OS lock of the close lock file; nothing is read, and the answer is retryable all the same.
     let manifest = d.join(".canon/dispatch").join(format!("{run_id}.json"));
-    fs::write(manifest.with_extension("json.lock"), "").unwrap();
+    let _holder = canon_store::file_lock::FileLock::acquire(&manifest.with_extension("json.lock"), std::time::Duration::ZERO).expect("hold the close lock");
     let out = run(d, None, &[], &["dispatch", "end", &run_id, "--run-outcome", "succeeded"]);
     let document = body(&out);
     assert_eq!((out.status.code(), document["error"]["code"].as_str(), document["error"]["retryable"].as_bool()), (Some(2), Some("DISPATCH_RUN_UNAVAILABLE"), Some(true)), "{document}");
@@ -339,23 +331,6 @@ fn atip_reasons_12_every_reader_of_the_plan_corpus_answers_by_the_cause_of_an_un
     // `task done` for a task the corpus does not hold is still `TASK_NOT_FOUND`, and `ingest plans` with canon.yaml readable is still the import.
     let absent = body(&run(d, None, &[], &["task", "done", "add-login#9"]));
     assert_eq!(absent["error"]["code"], "TASK_NOT_FOUND", "{absent}");
-}
-
-/// atip.reasons.12: `dispatch diff` reads the records of the plan tasks and the runs and degrades: a read the system fails for a repeat to pass is the
-/// warning `DISPATCH_DIFF_RECORDS_UNAVAILABLE`, naming the kind, and the diff still answers (exit 0).
-#[test]
-fn atip_reasons_12_dispatch_diff_names_a_records_read_the_system_failed_as_its_unavailable_warning() {
-    let dir = repo();
-    let d = dir.path();
-    let yaml = fs::read_to_string(d.join("canon.yaml")).unwrap().replace("  task: hot", "  task: local").replace("  run: hot", "  run: local");
-    fs::write(d.join("canon.yaml"), yaml).unwrap();
-    fs::create_dir_all(d.join(".canon/ledger/kind=task")).unwrap();
-    fs::write(d.join(".canon/ledger/kind=task/x.json"), "{}").unwrap();
-    let out = run(d, Some("*/.canon/ledger/kind=task/*"), &[], &["dispatch", "diff"]);
-    let document = body(&out);
-    assert_eq!(out.status.code(), Some(0), "{document}");
-    let warnings = document["meta"]["warnings"].as_array().unwrap_or_else(|| panic!("{document}"));
-    assert!(warnings.iter().any(|w| w["code"] == "DISPATCH_DIFF_RECORDS_UNAVAILABLE"), "{document}");
 }
 
 /// atip.reasons.12: `MIGRATION_UNAVAILABLE`: the files the plan reads (a record in the old layout) and the files the preview copies into its scratch
@@ -445,13 +420,14 @@ fn atip_reasons_12_a_detached_signature_the_system_fails_to_read_is_strategy_sig
 #[test]
 fn atip_reasons_12_every_unavailable_code_is_driven_by_a_test_here_or_is_no_read() {
     const DRIVEN: &[&str] = &[
-        "ADAPTER_FILE_UNAVAILABLE", "ARTIFACTS_STORE_UNAVAILABLE", "BRIEF_UNAVAILABLE", "CONFIG_UNAVAILABLE", "DISPATCH_DIFF_RECORDS_UNAVAILABLE", "DISPATCH_MANIFEST_UNAVAILABLE", "DISPATCH_RUN_UNAVAILABLE",
+        "ADAPTER_FILE_UNAVAILABLE", "ARTIFACTS_STORE_UNAVAILABLE", "BRIEF_UNAVAILABLE", "CONFIG_UNAVAILABLE", "DISPATCH_MANIFEST_UNAVAILABLE", "DISPATCH_RUN_UNAVAILABLE",
         "EVIDENCE_BINDING_UNAVAILABLE", "HOOKS_FILE_UNAVAILABLE", "MIGRATION_UNAVAILABLE", "PLAN_CORPUS_UNAVAILABLE", "POLICY_APPROVAL_UNAVAILABLE", "POLICY_UNAVAILABLE", "REPO_UNAVAILABLE",
-        "RETENTION_TIERS_UNAVAILABLE", "REVIEW_ARTIFACT_UNAVAILABLE", "SPEC_ROOT_UNAVAILABLE", "STRATEGY_SIGNATURE_UNAVAILABLE", "TIER_UNAVAILABLE",
+        "RETENTION_STORE_UNAVAILABLE", "REVIEW_ARTIFACT_UNAVAILABLE", "SPEC_ROOT_UNAVAILABLE", "STRATEGY_SIGNATURE_UNAVAILABLE",
     ];
     // Not an operating-system read: another process holds a lock (`REPO_LOCK_UNAVAILABLE`, `INVENTORY_INDEX_UNAVAILABLE`), the port is taken
-    // (`DASHBOARD_PORT_UNAVAILABLE`), or the dashboard's snapshot warning (`DASHBOARD_SNAPSHOT_UNAVAILABLE`), each proved by the tests of its command.
-    const NOT_A_READ: &[&str] = &["DASHBOARD_PORT_UNAVAILABLE", "DASHBOARD_SNAPSHOT_UNAVAILABLE", "INVENTORY_INDEX_UNAVAILABLE", "REPO_LOCK_UNAVAILABLE"];
+    // (`DASHBOARD_PORT_UNAVAILABLE`), the dashboard's snapshot warning (`DASHBOARD_SNAPSHOT_UNAVAILABLE`), or the sqlite file `dispatch diff` reads
+    // does not answer (`DISPATCH_DIFF_RECORDS_UNAVAILABLE`), each proved by the tests of its command.
+    const NOT_A_READ: &[&str] = &["DASHBOARD_PORT_UNAVAILABLE", "DASHBOARD_SNAPSHOT_UNAVAILABLE", "DISPATCH_DIFF_RECORDS_UNAVAILABLE", "INVENTORY_INDEX_UNAVAILABLE", "REPO_LOCK_UNAVAILABLE"];
     let registry: Vec<&str> = all_codes().iter().map(|info| info.code).chain(canon_cli::cli_error::all_warnings().iter().map(|info| info.code)).filter(|code| code.ends_with("_UNAVAILABLE")).collect();
     let unproved: Vec<&&str> = registry.iter().filter(|code| !DRIVEN.contains(code) && !NOT_A_READ.contains(code)).collect();
     assert!(unproved.is_empty(), "`_UNAVAILABLE` codes with no test that drives them: {unproved:?}");
@@ -485,71 +461,4 @@ fn atip_reasons_13_every_code_the_plan_corpus_admission_of_task_answers_is_liste
         let document = body(&out);
         assert_eq!((out.status.code(), document["error"]["code"].as_str()), (Some(2), Some("PLAN_SOURCES_REQUIRED")), "{leaf:?}: {document}");
     }
-}
-
-// ── atip.reasons.14: a Postgres DSN that is set and cannot be reached ──
-
-/// atip.reasons.14: a tier whose DSN is set and cannot be reached is `RETENTION_TIERS_UNAVAILABLE` (retryable); one whose DSN is unset is
-/// `RETENTION_TIERS_REQUIRED` (not): the settings are not there, and waiting does not set them.
-#[test]
-fn atip_reasons_14_a_postgres_dsn_that_is_set_and_unreachable_is_unavailable_and_an_unset_one_is_required() {
-    let dir = repo();
-    let d = dir.path();
-    let yaml = fs::read_to_string(d.join("canon.yaml")).unwrap();
-    let postgres = yaml.replace("  hot:\n    backend: sqlite\n    path: .canon/hot.db\n", "  hot:\n    backend: postgres\n    dsn_env: CANON_PG_DSN\n    schema: canon_v1\n");
-    assert_ne!(yaml, postgres, "init's canon.yaml has the sqlite hot tier");
-    fs::write(d.join("canon.yaml"), postgres).unwrap();
-    git(d, &["add", "-A"]);
-    git(d, &["commit", "-q", "-m", "postgres"]);
-
-    let unset = run(d, None, &[], &["export", "--kind", "run", "--output", "out.json"]);
-    let document = body(&unset);
-    assert_eq!((unset.status.code(), document["error"]["code"].as_str(), document["error"]["retryable"].as_bool()), (Some(2), Some("RETENTION_TIERS_REQUIRED"), Some(false)), "{document}");
-
-    // A host name that cannot resolve (`.invalid` is reserved for it): refused at once, with no wait for a pool to time out.
-    let dsn = [("CANON_PG_DSN", "postgres://canon:canon@no-such-host.invalid:5432/canon")];
-    let unreachable = run(d, None, &dsn, &["export", "--kind", "run", "--output", "out.json"]);
-    let document = body(&unreachable);
-    assert_eq!((unreachable.status.code(), document["error"]["code"].as_str(), document["error"]["retryable"].as_bool()), (Some(2), Some("RETENTION_TIERS_UNAVAILABLE"), Some(true)), "{document}");
-    assert!(document.get("data").is_none(), "a refusal carries no data: {document}");
-    assert!(!d.join("out.json").exists(), "nothing was written");
-    assert!(schema_lists(&["export"], "RETENTION_TIERS_UNAVAILABLE") && schema_lists(&["export"], "RETENTION_TIERS_REQUIRED"));
-
-    // `query` and `tier age` read through the same tiers: a tier that did not answer is `*_UNAVAILABLE` for them too (the DSN is set).
-    let query = run(d, None, &dsn, &["query", "--kind", "run"]);
-    unavailable_tier(&query, "REPO_UNAVAILABLE", &["query"]);
-    let age = run(d, None, &dsn, &["tier", "age"]);
-    unavailable_tier(&age, "TIER_UNAVAILABLE", &["tier", "age"]);
-    // With the DSN unset the tier is not attached: no refusal a repeat can pass.
-    let unset_query = body(&run(d, None, &[], &["query", "--kind", "run"]));
-    assert_eq!(unset_query["error"]["code"], "QUERY_FAILED", "{unset_query}");
-
-    // A DSN that is set and empty or malformed is a value the caller wrote, which no wait fixes: `RETENTION_TIERS_INVALID` for purge and export (not
-    // retryable), `CONFIG_INVALID` (reason `TIERS`) for `query` and `tier age`. Only a well-formed DSN is tried at all.
-    for bad in ["", "not a dsn", "postgres://no-port-and-a-space here/x"] {
-        let dsn = [("CANON_PG_DSN", bad)];
-        for command in [&["export", "--kind", "run", "--output", "out.json"][..], &["purge", "--kind", "session", "--before", "2020-01-01T00:00:00Z"]] {
-            let out = run(d, None, &dsn, command);
-            let document = body(&out);
-            assert_eq!((out.status.code(), document["error"]["code"].as_str(), document["error"]["retryable"].as_bool()), (Some(2), Some("RETENTION_TIERS_INVALID"), Some(false)), "{bad:?} {command:?}: {document}");
-            assert!(document.get("data").is_none() && !d.join("out.json").exists(), "a refusal changes nothing: {document}");
-        }
-        for command in [&["query", "--kind", "run"][..], &["tier", "age"]] {
-            let out = run(d, None, &dsn, command);
-            let document = body(&out);
-            assert_eq!((out.status.code(), document["error"]["code"].as_str(), document["error"]["reason"].as_str(), document["error"]["retryable"].as_bool()), (Some(2), Some("CONFIG_INVALID"), Some("TIERS"), Some(false)), "{bad:?} {command:?}: {document}");
-        }
-    }
-    assert!(schema_lists(&["export"], "RETENTION_TIERS_INVALID") && schema_lists(&["purge"], "RETENTION_TIERS_INVALID"));
-}
-
-/// [`unavailable`] for a tier that did not answer, whose answer carries no system error.
-fn unavailable_tier(out: &Output, code: &str, command: &[&str]) -> Value {
-    let document = body(out);
-    let row = code_info(code).unwrap_or_else(|| panic!("{code} is not registered"));
-    assert!(row.retryable && row.exit == 2, "{code}");
-    assert_eq!((out.status.code(), document["error"]["code"].as_str(), document["error"]["retryable"].as_bool()), (Some(2), Some(code), Some(true)), "{document}");
-    assert!(document.get("data").is_none(), "a refusal carries no data: {document}");
-    assert!(schema_lists(command, code), "canon schema {command:?} does not list {code}");
-    document
 }

@@ -143,7 +143,7 @@ fn report_rows() -> &'static [ReportRow] {
 }
 
 fn build_rows() -> Vec<ReportRow> {
-    use crate::{adapter, artifact_ingest, artifacts, artifacts_prune, brief_approve, brief_check, change, completion, context, context_pack, demo, dispatch, divergence, evidence, finding, gate, learn, ledger, migrate, plans, policy_approval, retention, retrieve, review, scaffold, selftest, status, subject, tier};
+    use crate::{adapter, artifact_ingest, artifacts, artifacts_prune, brief_approve, brief_check, change, completion, context, context_pack, demo, dispatch, divergence, evidence, finding, gate, learn, ledger, migrate, plans, policy_approval, retention, retrieve, review, scaffold, selftest, status, subject};
     let mut schemas: Vec<ReportRow> = vec![
         entry::<change::ChangeNewReport<'static>>("change new", "ChangeNewReport"),
         entry::<crate::change_state::ChangeStateReport>("change defer", "ChangeDeferReport"),
@@ -153,7 +153,7 @@ fn build_rows() -> Vec<ReportRow> {
         entry::<demo::DemoInitReport>("demo init", "DemoInitReport"),
         entry::<dispatch::DispatchBeginReport<'static>>("dispatch begin", "DispatchBeginReport"),
         entry::<dispatch::DispatchDiffReport<'static>>("dispatch diff", "DispatchDiffReport"),
-        entry::<dispatch::DispatchEndReport<'static>>("dispatch end", "DispatchEndReport"),
+        entry::<dispatch::DispatchEndReport>("dispatch end", "DispatchEndReport"),
         entry::<divergence::DivergenceAcceptReport<'static>>("divergence accept", "DivergenceAcceptReport"),
         entry::<divergence::DivergenceAddReport>("divergence add", "DivergenceAddReport"),
         entry::<divergence::DivergenceCommitReport>("divergence defer", "DivergenceDeferReport"),
@@ -193,12 +193,10 @@ fn build_rows() -> Vec<ReportRow> {
         entry::<context_pack::VerifyReport>("context-pack verify", "ContextPackVerifyReport"),
         entry::<artifact_ingest::ArtifactIngestOutcome>("ingest records", "IngestRecordsReport"),
         entry::<plans::PlansOutcome>("ingest plans", "IngestPlansReport"),
-        entry::<artifacts::ArtifactsMoveReport>("artifacts move", "ArtifactsMoveReport"),
         entry::<artifacts_prune::ArtifactsPruneReport>("artifacts prune", "ArtifactsPruneReport"),
         entry::<ledger::LedgerCompactReport>("ledger compact", "LedgerCompactReport"),
         entry::<migrate::MigrateReport>("migrate", "MigrateReport"),
         entry::<retention::PurgeReport>("purge", "PurgeReport"),
-        entry::<tier::TierAgeReport>("tier age", "TierAgeReport"),
         entry::<context_pack::PromptBundleVersion>("prompt add", "PromptAddReport"),
         entry::<context_pack::PromptBundleVersion>("prompt show", "PromptShowReport"),
         entry::<learn::StrategyApprovalPayloadReport>("strategy approval-payload", "StrategyApprovalPayloadReport"),
@@ -240,7 +238,7 @@ fn build_rows() -> Vec<ReportRow> {
         batch_entry::<demo::DemoReviewReport>("demo review", "BatchDemoReviewReport"),
         batch_entry::<demo::DemoInitReport>("demo init", "BatchDemoInitReport"),
         batch_entry::<dispatch::DispatchBeginReport<'static>>("dispatch begin", "BatchDispatchBeginReport"),
-        batch_entry::<dispatch::DispatchEndReport<'static>>("dispatch end", "BatchDispatchEndReport"),
+        batch_entry::<dispatch::DispatchEndReport>("dispatch end", "BatchDispatchEndReport"),
         batch_entry::<divergence::DivergenceAcceptReport<'static>>("divergence accept", "BatchDivergenceAcceptReport"),
         batch_entry::<divergence::DivergenceAddReport>("divergence add", "BatchDivergenceAddReport"),
         batch_entry::<divergence::DivergenceCommitReport>("divergence defer", "BatchDivergenceDeferReport"),

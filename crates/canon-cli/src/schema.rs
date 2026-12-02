@@ -100,7 +100,6 @@ const HUMAN: &[Role] = &[];
 pub const META: &[CommandMeta] = &[
     row("adapter authorize", Read, &[O]),
     row("adapter validate", Read, &[O]),
-    row("artifacts move", Destructive, &[O]),
     row("artifacts prune", Destructive, &[O]),
     row("artifacts verify", Read, &[O]),
     row("brief approve", Write, &[P, O]).note("--delegated approves under the policy's delegation: it writes only the brief, never the policy approval; a refused call writes nothing"),
@@ -179,7 +178,6 @@ pub const META: &[CommandMeta] = &[
     row("subject show", Read, &[O]).note("refreshes the stale scenario-index cache once the subject is found; a refused call writes nothing"),
     row("subject move", Write, &[O]).note("refreshes stale scenario-index records once the transition is allowed; a refused call writes nothing"),
     row("subject unadopt", Write, &[P, O]),
-    row("tier age", Destructive, &[O]),
 ];
 
 /// Canonical paths of every leaf command under `cmd`, sorted.

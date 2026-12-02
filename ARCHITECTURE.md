@@ -63,10 +63,11 @@ are code contracts, not merely labels:
 - [`canon-ingest`](crates/canon-ingest/src/lib.rs) parses external artifact
   and plan dialects into canonical rows and records. It has no
   storage dependency. `canon-cli` composes ingest with writes.
-- [`canon-store`](crates/canon-store/src/lib.rs) owns the `Tier` abstraction,
-  `TierPolicy`, registry, atomic writes, cursors, and the single embedded
-  DuckDB view layer. `canon.yaml` chooses local/hot/cold routing; a capability
-  rung is distinct from its Git/Postgres/S3/SQLite backend.
+- [`canon-store`](crates/canon-store/src/lib.rs) owns the `Store`, which sends
+  each record kind to its fixed place (the git-backed ledger or the sqlite
+  `.canon/hot.db`) through the `Tier` trait, plus atomic writes, cursors, and the
+  single embedded DuckDB view layer. The place is code (`storage::placement`),
+  not configuration.
 - [`canon-gate`](crates/canon-gate/src/lib.rs) composes coverage, evidence
   ledger, staleness, trust, task-completion, marker, hook, and risk checks.
   It is the verification boundary, not an agent executor.
@@ -218,11 +219,13 @@ described as improving agent outcomes.
 
 ## Storage and lifecycle
 
-`canon.yaml` is the repository configuration source. Durable authored specs,
-reviews, divergences, evidence, findings, and strategies route to the local
-Git tier; live task/handoff/run state routes to the hot tier; raw
-trajectories route to the cold tier. The exact routing is resolved by
-`canon-store`'s `TierPolicy`, not by callers branching on backend names.
+`canon.yaml` is the repository configuration source; its optional `storage:`
+block (`mode: local`, `attachments: git | lfs`) is the whole storage
+configuration. Durable authored specs, reviews, divergences, evidence, findings,
+and strategies are written to the git-backed ledger; live task/handoff/run state
+to `.canon/hot.db`; raw trajectories live in the learn store under
+`.canon/learn/`. `canon-store`'s `placement` resolves the place of a kind, not
+callers branching on a backend.
 
 Ingest normalizes external dialects before storage. Gates judge canonical
 evidence. Learn consumes retained trajectory/verdict data and returns

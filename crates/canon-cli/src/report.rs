@@ -15,72 +15,69 @@
 //! [`crate::context::resolve_repo_root`] nearest-`canon.yaml`-ancestor
 //! walk `canon retrieve`/`canon context`/`canon fmt`/`canon gate`
 //! already use (design D7) — never a second root-resolution
-//! convention. The three DuckDB view-layer roots
+//! convention. The DuckDB view-layer roots
 //! ([`canon_report::Roots`]) resolve off that repo root exactly like
 //! `crates/canon-report/src/bin/canon-report.rs`'s own defaults:
-//! - git root — `canon.yaml`'s `local` rung's `root`, resolved by
-//!   [`canon_gate::GateCtx::from_repo`] (the SAME resolution `canon
-//!   gate check` uses, over `canon_store::policy::TierPolicy`), falling
-//!   back to `.canon/ledger` only when `canon.yaml` is absent or
-//!   declares no git-backed `local` rung. A PRESENT `canon.yaml` that
-//!   cannot be read or parsed is a [`ReportConfigError`] (exit 2):
-//!   rendering the default ledger instead would publish a report of a
-//!   ledger the repo never named.
-//! - r2 root — `.canon/r2`. `canon.yaml`'s `cold` rung only names a LIVE
-//!   bucket (`bucket_env`/`prefix`) — there is no local-sync-root
-//!   config key today, so this mirrors the standalone `canon-report`
-//!   binary's own `--r2-root` default exactly (module doc of
-//!   `canon_report::roots`: "the r2 tier's local (or synced) parquet
-//!   root").
+//! - git root — `.canon/ledger` ([`canon_gate::GateCtx::from_repo`]'s
+//!   `ledger_root`, the SAME resolution `canon gate check` uses). A
+//!   PRESENT `canon.yaml` whose `storage:` setting is unusable, or that
+//!   still holds a removed placement key, or whose `learn:` section does
+//!   not parse is a [`ReportConfigError`] (exit 2): rendering the default
+//!   ledger instead would publish a report of a ledger the repo never
+//!   named.
 //! - learn root — `canon.yaml`'s `learn:` section
 //!   (`canon_learn::LearnConfig`), `.canon/learn` when the file or the
-//!   section is absent; a present file whose `learn:` section does not
-//!   parse is a [`ReportConfigError`] too, for the same reason.
-//! - hot db — the sqlite file `canon.yaml` backs a rung with
-//!   ([`canon_report::roots::hot_db_from_canon_yaml`], 0.18 #29), so
-//!   kinds `canon init` routes to `hot` reach the report; none when no
-//!   rung is sqlite-backed.
+//!   section is absent.
+//! - hot db — `.canon/hot.db`, so the `task`, `handoff` and `run` records
+//!   reach the report; an absent file is no rows.
 
 use std::path::{Path, PathBuf};
 
-use canon_gate::{CanonYamlError, GateCtx};
+use canon_gate::GateCtx;
 use canon_learn::{LearnConfig, LearnError};
-use canon_model::paths;
 use canon_report::{ReportInputs, Roots};
 
 use crate::context::resolve_repo_root;
-
-/// The default r2-tier local sync root relative to a resolved repo
-/// root (module doc: no `canon.yaml` config key exists for this yet).
-const DEFAULT_R2_LOCAL_ROOT: &str = paths::R2_LOCAL_DIR;
+use crate::stores::StoreCliError;
 
 /// `<repo>/canon.yaml` is present but cannot resolve the report's
-/// roots. Worded like [`CanonYamlError`] (`parsing `<path>`: …`) so
-/// every verb that refuses the file names it the same way.
+/// roots: its `storage:` setting is unusable (or it still holds a removed
+/// placement key), or its `learn:` section does not parse.
 #[derive(Debug, thiserror::Error)]
 pub enum ReportConfigError {
     #[error(transparent)]
-    CanonYaml(#[from] CanonYamlError),
+    Storage(#[from] StoreCliError),
     #[error("parsing `{}`: {source}", path.display())]
     Learn { path: PathBuf, source: LearnError },
 }
 
-fn resolve_roots(repo: &Path) -> Result<Roots, ReportConfigError> {
-    // Tier policy first: an unreadable or syntactically broken file
-    // surfaces through the same `CanonYamlError` `canon gate check`
-    // prints, and once it has parsed, the file is known to be readable.
-    let git_root = GateCtx::from_repo(repo)?.ledger_root;
+impl ReportConfigError {
+    /// The refusal `canon report` and `canon dashboard` print for this failure.
+    pub fn to_cli_error(&self) -> crate::cli_error::CliError {
+        match self {
+            ReportConfigError::Storage(error) => crate::read_cause::store_cli_error(error),
+            ReportConfigError::Learn { .. } => crate::read_cause::config_error(self.to_string()),
+        }
+    }
+}
 
+fn resolve_roots(repo: &Path) -> Result<Roots, ReportConfigError> {
     let canon_yaml = repo.join("canon.yaml");
+    // The `storage:` setting first: a removed placement key or an unreadable
+    // file is refused here, and once it has passed, the file is known to be
+    // readable.
+    if canon_yaml.exists() {
+        crate::stores::read_storage(&canon_yaml)?;
+    }
+    let git_root = GateCtx::from_repo(repo).ledger_root;
+
     let learn_config = match std::fs::read_to_string(&canon_yaml) {
         Ok(text) => LearnConfig::from_manifest(&text).map_err(|source| ReportConfigError::Learn { path: canon_yaml, source })?,
         Err(_) => LearnConfig::default(),
     };
     let learn_root = repo.join(learn_config.root);
 
-    let r2_root = repo.join(DEFAULT_R2_LOCAL_ROOT);
-
-    Ok(Roots::new(git_root, r2_root, learn_root).with_hot_db(canon_report::roots::hot_db_from_canon_yaml(repo)))
+    Ok(Roots::new(git_root, learn_root).with_hot_db(Some(repo.join(canon_store::storage::HOT_DB))))
 }
 
 /// Resolves `--repo` (design D7 ancestor walk) and builds the
@@ -204,20 +201,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn resolve_roots_defaults_to_the_canon_ledger_r2_learn_convention_with_no_canon_yaml() {
+    fn resolve_roots_defaults_to_the_canon_ledger_learn_hot_convention_with_no_canon_yaml() {
         let dir = tempfile::tempdir().unwrap();
         let roots = resolve_roots(dir.path()).unwrap();
         assert_eq!(roots.git_root, dir.path().join(".canon/ledger"));
-        assert_eq!(roots.r2_root, dir.path().join(".canon/r2"));
         assert_eq!(roots.learn_root, dir.path().join(".canon/learn"));
-    }
-
-    #[test]
-    fn resolve_roots_honors_canon_yaml_tiers_local_root_override() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: custom/ledger }\n").unwrap();
-        let roots = resolve_roots(dir.path()).unwrap();
-        assert_eq!(roots.git_root, dir.path().join("custom/ledger"));
+        assert_eq!(roots.hot_db, Some(dir.path().join(".canon/hot.db")));
     }
 
     #[test]
@@ -228,19 +217,17 @@ mod tests {
         assert_eq!(roots.learn_root, dir.path().join("custom/learn"));
     }
 
-    /// A present but unparseable `canon.yaml` refuses, naming the file,
+    /// A present canon.yaml that still carries a removed placement key refuses,
     /// instead of reporting on the default ledger.
     #[test]
-    fn resolve_roots_refuses_a_malformed_canon_yaml() {
+    fn resolve_roots_refuses_a_removed_placement_key() {
         let dir = tempfile::tempdir().unwrap();
-        let canon_yaml = dir.path().join("canon.yaml");
-        std::fs::write(&canon_yaml, "not: [valid: yaml").unwrap();
+        std::fs::write(dir.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n").unwrap();
         let err = resolve_roots(dir.path()).unwrap_err();
-        assert!(matches!(err, ReportConfigError::CanonYaml(_)), "{err:?}");
-        assert!(err.to_string().starts_with(&format!("parsing `{}`: ", canon_yaml.display())), "{err}");
+        assert!(matches!(err, ReportConfigError::Storage(_)), "{err:?}");
     }
 
-    /// A tier policy that parses but a `learn:` section that does not is
+    /// A `storage:` setting that parses but a `learn:` section that does not is
     /// refused too, never resolved to `.canon/learn`.
     #[test]
     fn resolve_roots_refuses_a_malformed_learn_section() {
@@ -249,8 +236,6 @@ mod tests {
         std::fs::write(&canon_yaml, "learn:\n  roles: [\"Not A Role\"]\n").unwrap();
         let err = resolve_roots(dir.path()).unwrap_err();
         assert!(matches!(err, ReportConfigError::Learn { .. }), "{err:?}");
-        let message = err.to_string();
-        assert!(message.contains("Not A Role"), "{message}");
     }
 
     #[test]

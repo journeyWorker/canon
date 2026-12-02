@@ -1,5 +1,5 @@
 //! Acceptance: "report generation on a completely fresh repo (no
-//! strategies/trajectories, no r2 export, no git-tier records at all)
+//! strategies/trajectories, no ledger records at all)
 //! succeeds and renders empty panels" — the P1 regression guard for
 //! `Roots::seeded_in` seeding `strategies/`/`trajectories/` at the
 //! WRONG glob depth (`crates/canon-store/sql/views.sql`'s
@@ -24,9 +24,9 @@ fn report_generation_on_a_completely_fresh_repo_succeeds_with_empty_panels() {
     let dir = tempfile::tempdir().unwrap();
     // No fixture corpus at all — every root is a bare, never-written-to
     // directory (some don't even exist yet on disk), exactly a brand
-    // new `canon init`-ed repo before anything has ever routed a
-    // record to git/r2, or distilled a strategy/trajectory.
-    let roots = Roots::new(dir.path().join("ledger"), dir.path().join("r2"), dir.path().join("learn"));
+    // new `canon init`-ed repo before anything has ever recorded a
+    // record, or distilled a strategy/trajectory.
+    let roots = Roots::new(dir.path().join("ledger"), dir.path().join("learn"));
     let inputs = ReportInputs::new(dir.path(), roots);
 
     let content = report(&inputs).expect(

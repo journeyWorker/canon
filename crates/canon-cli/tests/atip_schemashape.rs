@@ -155,7 +155,7 @@ fn atip_schemashape_01_the_trace_operand_is_named_for_what_it_takes() {
 fn trace_repo() -> TempDir {
     let dir = TempDir::new().expect("a repository");
     let repo = dir.path();
-    let yaml = "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  subject: local\n  scenario: local\n  review: local\n  divergence: local\n  evidence: local\n  finding: local\nspecs:\n  roots:\n    - id: root\n      root: .canon/specs\nwrite:\n  promote: auto\n";
+    let yaml = "storage:\n  mode: local\nspecs:\n  roots:\n    - id: root\n      root: .canon/specs\nwrite:\n  promote: auto\n";
     std::fs::write(repo.join("canon.yaml"), yaml).expect("canon.yaml");
     std::fs::write(repo.join(".gitignore"), ".canon/index/\n.canon/hot.db*\n").expect("gitignore");
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["commit", "-q", "-m", "base"]] {
@@ -326,8 +326,8 @@ fn atip_schemashape_06_a_value_the_three_options_refuse_is_refused_with_the_code
 // ===========================================================================
 // atip.schemashape.07 - 10 (F4): the roles.
 
-/// The commands of the 0.37.0 tree that later releases removed (0.39: `canon ingest sessions`).
-const REMOVED_SINCE_0_37: [&str; 1] = ["ingest sessions"];
+/// The commands of the 0.37.0 tree that later releases removed (0.39: `canon ingest sessions`; 0.47: `canon artifacts move` and `canon tier age`).
+const REMOVED_SINCE_0_37: [&str; 3] = ["artifacts move", "ingest sessions", "tier age"];
 /// The one command of 0.37 whose roles grew: `brief approve` was a human-only act and is also the planner's and the orchestrator's under a delegation (0.46).
 const ROLES_GREW_IN_0_46: [(&str, [&str; 2]); 1] = [("brief approve", ["planner", "orchestrator"])];
 

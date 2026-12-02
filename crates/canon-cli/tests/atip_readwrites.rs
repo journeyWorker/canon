@@ -332,7 +332,7 @@ fn atip_readwrites_05_report_check_and_selftest_leave_no_file_in_the_temp_dir() 
         assert_eq!(tmp_listing(&world), Vec::<String>::new(), "{argv:?} left a file in the temporary directory");
     }
     // a failing check does not leave one either: a policy that cannot be read
-    std::fs::write(world.repo().join("canon.yaml"), "tiers: [not, a, map\n").unwrap();
+    std::fs::write(world.repo().join("canon.yaml"), "storage: [not, a, map\n").unwrap();
     for argv in [vec!["report", "check", "--json"], vec!["selftest", "--json"]] {
         world.canon(&argv);
         assert_eq!(tmp_listing(&world), Vec::<String>::new(), "{argv:?} left a file in the temporary directory (broken canon.yaml)");

@@ -28,22 +28,14 @@ fn query_data(stdout: &str) -> Value {
     body["data"].clone()
 }
 
-/// A `--json` failure document: `error` plus `meta.warnings`, rendered (`--json` writes nothing to stderr).
 /// `meta.warnings` of a `--json` document.
 fn warnings_of(output: &Output) -> Vec<Value> {
     let body: Value = serde_json::from_slice(&output.stdout).unwrap_or_else(|e| panic!("invalid JSON: {e}\nstdout: {}", stdout(output)));
     body["meta"]["warnings"].as_array().cloned().unwrap_or_default()
 }
 
-fn failure_text(output: &Output) -> String {
-    let body: Value = serde_json::from_slice(&output.stdout).unwrap_or_else(|e| panic!("invalid JSON: {e}\nstdout: {}", stdout(output)));
-    assert_eq!(body["ok"], false, "{body}");
-    assert_eq!(stderr(output), "", "--json writes nothing to stderr");
-    format!("{} {}", body["error"], body["meta"]["warnings"])
-}
-
 fn run_canon(args: &[&str], cwd: &Path) -> Output {
-    hermetic::canon().args(args).env_remove("CANON_PG_DSN_S17_TEST_UNSET").current_dir(cwd).output().expect("spawn canon binary")
+    hermetic::canon().args(args).current_dir(cwd).output().expect("spawn canon binary")
 }
 
 fn stdout(output: &Output) -> String {
@@ -109,7 +101,7 @@ fn ingest_json(dir: &Path, args: &[&str]) -> Value {
 #[test]
 fn absent_plans_section_is_a_clean_noop() {
     let dir = tempfile::tempdir().unwrap();
-    write_canon_yaml(dir.path(), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\n");
+    write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\n");
 
     let output = run_canon(&["ingest", "plans"], dir.path());
     assert!(output.status.success(), "stderr: {}", stderr(&output));
@@ -121,7 +113,7 @@ fn absent_plans_section_is_a_clean_noop() {
 #[test]
 fn a_typod_plans_key_fails_loud() {
     let dir = tempfile::tempdir().unwrap();
-    write_canon_yaml(dir.path(), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  source: []\n");
+    write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\nplans:\n  source: []\n");
 
     let output = run_canon(&["ingest", "plans"], dir.path());
     assert!(!output.status.success(), "a typo'd `plans:` key must fail loud, never silently scan zero sources");
@@ -134,7 +126,7 @@ fn an_unregistered_dialect_in_config_fails_loud_naming_registered_ids() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(
         dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: no-such-dialect\n      root: .\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: no-such-dialect\n      root: .\n",
     );
 
     let output = run_canon(&["ingest", "plans"], dir.path());
@@ -149,7 +141,7 @@ fn a_nonexistent_configured_source_root_fails_loud_naming_the_source() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(
         dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: does-not-exist\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: does-not-exist\n",
     );
 
     let output = run_canon(&["ingest", "plans"], dir.path());
@@ -163,7 +155,7 @@ fn a_nonexistent_configured_source_root_fails_loud_naming_the_source() {
 #[test]
 fn one_shot_override_requires_both_flags_dialect_alone_fails() {
     let dir = tempfile::tempdir().unwrap();
-    write_canon_yaml(dir.path(), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\n");
+    write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\n");
 
     let before = std::fs::read_dir(dir.path()).unwrap().count();
     let output = run_canon(&["ingest", "plans", "--dialect", "openspec"], dir.path());
@@ -176,7 +168,7 @@ fn one_shot_override_requires_both_flags_dialect_alone_fails() {
 #[test]
 fn one_shot_override_requires_both_flags_source_alone_fails() {
     let dir = tempfile::tempdir().unwrap();
-    write_canon_yaml(dir.path(), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\n");
+    write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\n");
 
     let output = run_canon(&["ingest", "plans", "--plan-source", "."], dir.path());
     assert_eq!(output.status.code(), Some(2), "`--plan-source` without `--dialect` is a usage error");
@@ -186,7 +178,7 @@ fn one_shot_override_requires_both_flags_source_alone_fails() {
 #[test]
 fn one_shot_override_with_an_unknown_dialect_fails_loud() {
     let dir = tempfile::tempdir().unwrap();
-    write_canon_yaml(dir.path(), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\n");
+    write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\n");
 
     let output = run_canon(&["ingest", "plans", "--dialect", "no-such-dialect", "--plan-source", "."], dir.path());
     assert!(!output.status.success());
@@ -197,7 +189,7 @@ fn one_shot_override_with_an_unknown_dialect_fails_loud() {
 #[test]
 fn one_shot_override_bypasses_config_and_imports_the_given_source() {
     let dir = tempfile::tempdir().unwrap();
-    write_canon_yaml(dir.path(), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\n");
+    write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\n");
     write_change_dir(dir.path(), "add-widget", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"]);
 
     let json = ingest_json(dir.path(), &["--dialect", "openspec", "--plan-source", "."]);
@@ -212,7 +204,7 @@ fn an_unchanged_source_rerun_writes_zero_records() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(
         dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec-src\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec-src\n",
     );
     let src = dir.path().join("openspec-src");
     std::fs::create_dir_all(&src).unwrap();
@@ -243,7 +235,7 @@ fn a_checkbox_flip_appends_refreshed_records() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(
         dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec-src\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec-src\n",
     );
     let src = dir.path().join("openspec-src");
     std::fs::create_dir_all(&src).unwrap();
@@ -269,7 +261,7 @@ fn one_shot_source_dot_at_repo_root_excludes_its_own_ledger_and_cursor_output_fr
     // this self-churns forever -- pass 1's own writes shift pass 2's
     // digest before `source_unchanged` ever sees a match.
     let dir = tempfile::tempdir().unwrap();
-    write_canon_yaml(dir.path(), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\n");
+    write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\n");
     write_change_dir(dir.path(), "add-widget", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"]);
 
     let first = ingest_json(dir.path(), &["--dialect", "openspec", "--plan-source", "."]);
@@ -299,7 +291,7 @@ fn a_repository_root_source_ignores_trees_outside_openspec_changes() {
     let repo = dir.path();
     write_canon_yaml(
         repo,
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n",
     );
     write_change_dir(repo, "add-widget", "Adds a widget.", &["- [ ] 1.1 wire it", "- [ ] 1.2 ship it"]);
     for pkg in 0..50 {
@@ -338,108 +330,6 @@ fn a_repository_root_source_ignores_trees_outside_openspec_changes() {
     assert_eq!(third["sources"][0]["cursorAdvanced"], true, "{third}");
 }
 
-// ── task 3.5: persistence + the `unwritten` seam ──
-
-#[test]
-fn pg_unreachable_task_persists_git_change_but_degrades_task_to_unwritten_and_does_not_advance_cursor() {
-    let dir = tempfile::tempdir().unwrap();
-    write_canon_yaml(
-        dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: postgres, dsn_env: CANON_PG_DSN_S17_TEST_UNSET, schema: canon_v1 }\nrouting:\n  change: local\n  task: hot\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec-src\n",
-    );
-    let src = dir.path().join("openspec-src");
-    std::fs::create_dir_all(&src).unwrap();
-    write_change_dir(&src, "add-widget", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"]);
-
-    let output = run_canon(&["ingest", "plans", "--json"], dir.path());
-    assert!(output.status.success(), "an unreachable pg tier must be non-fatal: stderr={}", stderr(&output));
-    let json = data_of(&stdout(&output));
-
-    assert_eq!(json["changesPersisted"], 1, "git-routed Change must still persist: {json}");
-    assert_eq!(json["tasksPersisted"], 0, "{json}");
-    assert_eq!(json["unwrittenTasks"].as_array().unwrap().len(), 2, "every Task candidate must degrade to the unwritten seam: {json}");
-    assert_eq!(json["sources"][0]["tasksUnwritten"], 2, "{json}");
-    assert_eq!(json["sources"][0]["cursorAdvanced"], false, "the pass was not fully durable -- cursor must NOT advance: {json}");
-
-    // The default (non-`--json`) human run must ALSO print the
-    // unwritten bodies -- never the one copy of output silently
-    // discarded (mirrors `crate::ingest`'s ReviewS3Full finding-4 fix).
-    let human = run_canon(&["ingest", "plans"], dir.path());
-    assert!(human.status.success());
-    let human_text = stdout(&human);
-    let json_start = human_text.find('{').unwrap_or_else(|| panic!("no JSON body in default output: {human_text}"));
-    let unwritten_body: Value = serde_json::from_str(&human_text[json_start..]).expect("valid JSON printed by default, no --json flag needed");
-    assert_eq!(unwritten_body["tasks"].as_array().unwrap().len(), 2, "{unwritten_body}");
-}
-
-#[test]
-fn a_present_dsn_with_a_malformed_pg_schema_fails_loud_not_a_silent_unwritten_degrade() {
-    // Unlike the unset-DSN case above (a documented, non-fatal
-    // degrade), a PRESENT `dsn_env` paired with a `tiers.pg.schema`
-    // that fails `[a-z0-9_]+` validation must fail the whole command
-    // loud -- `PgTier::connect`'s schema check runs BEFORE any socket
-    // opens, so this stays a genuinely offline assertion (no live pg
-    // needed).
-    let dir = tempfile::tempdir().unwrap();
-    write_canon_yaml(
-        dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: postgres, dsn_env: CANON_PG_DSN_S17_TEST_MALFORMED_SCHEMA, schema: bad-schema }\nrouting:\n  change: local\n  task: hot\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec-src\n",
-    );
-    let src = dir.path().join("openspec-src");
-    std::fs::create_dir_all(&src).unwrap();
-    write_change_dir(&src, "add-widget", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"]);
-
-    let output = hermetic::canon()
-        .args(["ingest", "plans", "--json"])
-        .env("CANON_PG_DSN_S17_TEST_MALFORMED_SCHEMA", "postgres://unused-because-schema-validation-fails-first/db")
-        .current_dir(dir.path())
-        .output()
-        .expect("spawn canon binary");
-
-    assert!(
-        !output.status.success(),
-        "a malformed pg schema with a PRESENT dsn_env must fail loud, never exit 0 with the Task silently degraded to unwritten: stdout={} stderr={}",
-        stdout(&output),
-        stderr(&output)
-    );
-    let err = failure_text(&output);
-    assert!(err.contains("bad-schema"), "the fatal error must name the offending schema: {err}");
-}
-
-#[test]
-fn an_unset_dsn_with_a_malformed_pg_schema_also_fails_loud_never_masked_by_the_degrade() {
-    // The F1-residual case operators actually hit: no live pg (`dsn_env`
-    // UNSET, the documented degrade path) BUT a `tiers.pg.schema` that
-    // fails `[a-z0-9_]+`. A malformed CONFIG must fail loud regardless of
-    // DSN presence -- the schema is validated BEFORE the env lookup, so
-    // the unset-DSN degrade can never mask a bad schema.
-    let dir = tempfile::tempdir().unwrap();
-    write_canon_yaml(
-        dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: postgres, dsn_env: CANON_PG_DSN_S17_TEST_UNSET_MALFORMED, schema: bad-schema }\nrouting:\n  change: local\n  task: hot\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec-src\n",
-    );
-    let src = dir.path().join("openspec-src");
-    std::fs::create_dir_all(&src).unwrap();
-    write_change_dir(&src, "add-widget", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done", "- [ ] 1.2 ship it"]);
-
-    // Deliberately leave CANON_PG_DSN_S17_TEST_UNSET_MALFORMED unset.
-    let output = hermetic::canon()
-        .args(["ingest", "plans", "--json"])
-        .env_remove("CANON_PG_DSN_S17_TEST_UNSET_MALFORMED")
-        .current_dir(dir.path())
-        .output()
-        .expect("spawn canon binary");
-
-    assert!(
-        !output.status.success(),
-        "a malformed pg schema must fail loud even with an UNSET dsn_env -- never masked by the degrade: stdout={} stderr={}",
-        stdout(&output),
-        stderr(&output)
-    );
-    let err = failure_text(&output);
-    assert!(err.contains("bad-schema"), "the fatal error must name the offending schema: {err}");
-}
-
 // ── task 3.7 / design D8: cross-source `change_id` collision ──
 
 #[test]
@@ -447,7 +337,7 @@ fn cross_source_change_id_collision_first_configured_source_wins() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(
         dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: source-a\n    - dialect: openspec\n      root: source-b\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: source-a\n    - dialect: openspec\n      root: source-b\n",
     );
     let src_a = dir.path().join("source-a");
     let src_b = dir.path().join("source-b");
@@ -477,7 +367,7 @@ fn cross_source_change_id_collision_is_visible_in_the_default_human_summary() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(
         dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: source-a\n    - dialect: openspec\n      root: source-b\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: source-a\n    - dialect: openspec\n      root: source-b\n",
     );
     let src_a = dir.path().join("source-a");
     let src_b = dir.path().join("source-b");
@@ -503,7 +393,7 @@ fn canon_gate_check_verdicts_are_byte_identical_with_and_without_a_prior_plan_im
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(
         dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec-src\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec-src\n",
     );
     write_evidence(&dir.path().join(".canon/ledger"), "unrelated-change#1");
 
@@ -546,7 +436,7 @@ fn root_pointed_one_level_above_openspec_changes_exits_non_zero_with_named_diagn
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(
         dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec\n",
     );
     // The real change dir lives at `openspec/changes/widget-feature/` --
     // but `root: openspec` (one level too high) makes the adapter scan
@@ -584,7 +474,7 @@ fn a_malformed_only_source_becomes_quiet_once_the_config_is_fixed() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(
         dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec\n",
     );
     write_change_dir(dir.path(), "widget-feature", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done"]);
 
@@ -628,7 +518,7 @@ fn a_legitimately_empty_source_stays_a_clean_silent_no_op() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(
         dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n",
     );
     // A well-formed, genuinely empty source: `openspec/changes/` exists
     // but has zero change dirs yet -- `malformed == 0`.
@@ -658,7 +548,7 @@ fn a_source_with_some_malformed_dirs_but_at_least_one_persisted_record_stays_cle
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(
         dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n",
     );
     write_change_dir(dir.path(), "add-widget", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done"]);
     // A sibling malformed dir (basename fails ChangeId's grammar) sits
@@ -694,7 +584,7 @@ fn one_flagged_source_among_several_makes_the_whole_pass_non_zero() {
     // source) and `bad/openspec` (the near-miss, one level too high).
     write_canon_yaml(
         dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: good\n    - dialect: openspec\n      root: bad/openspec\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: good\n    - dialect: openspec\n      root: bad/openspec\n",
     );
     write_change_dir(&dir.path().join("good"), "add-widget", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done"]);
     write_change_dir(&dir.path().join("bad"), "widget-feature", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done"]);
@@ -721,7 +611,7 @@ fn superpowers_dialect_end_to_end_import_via_one_shot_override() {
     // one open task exits 0, and `canon query --kind change`/`--kind
     // task` return the imported records with the derived statuses.
     let dir = tempfile::tempdir().unwrap();
-    write_canon_yaml(dir.path(), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\n");
+    write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\n");
     write_plan_doc(
         &dir.path().join("plans"),
         "2026-07-14-demo-feature.md",
@@ -766,7 +656,7 @@ fn superpowers_dialect_resolves_through_the_canon_yaml_plans_config_path() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(
         dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: superpowers\n      root: plans\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: superpowers\n      root: plans\n",
     );
     write_plan_doc(&dir.path().join("plans"), "2026-07-14-config-path.md", "Config-path goal.", &[("Task 1: Only", &["- [x] step one"])]);
 
@@ -798,7 +688,7 @@ fn superpowers_dialect_resolves_through_the_canon_yaml_plans_config_path() {
 #[test]
 fn ingest_plans_11_canon_changes_are_read_first_with_no_plans_entry() {
     let dir = tempfile::tempdir().unwrap();
-    write_canon_yaml(dir.path(), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - { dialect: openspec, root: . }\n");
+    write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - { dialect: openspec, root: . }\n");
     let own = dir.path().join(".canon/changes/shared");
     std::fs::create_dir_all(&own).unwrap();
     std::fs::write(own.join("brief.md"), "## Why\n\nCanon's own.\n").unwrap();
@@ -845,7 +735,7 @@ fn ingest_removal_15_a_source_with_no_readable_change_is_refused_and_writes_no_r
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(
         dir.path(),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  task: local\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec\n",
     );
     write_change_dir(dir.path(), "widget-feature", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done"]);
     let out = run_canon(&["ingest", "plans", "--json"], dir.path());

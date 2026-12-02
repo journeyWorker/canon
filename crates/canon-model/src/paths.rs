@@ -8,7 +8,7 @@
 //! the nearest-ancestor repo-root walk discovers.
 //!
 //! These are DEFAULTS: where a `canon.yaml` key can override a location
-//! (`tiers.local.root`, `learn.root`, …), the explicit value wins. But
+//! (`learn.root`, …), the explicit value wins. But
 //! every default is defined HERE, once — a crate hardcoding its own
 //! `".canon/…"` literal instead of naming a constant from this module
 //! is a bug (the pre-`.canon` layout drifted exactly that way, with
@@ -17,8 +17,8 @@
 /// The single directory holding everything canon produces.
 pub const CANON_DIR: &str = ".canon";
 
-/// Git-tier record root (Hive `kind=…/` partitions + the divergence
-/// staging dir). Overridable via `canon.yaml` `tiers.local.root`.
+/// Ledger record root (Hive `kind=…/` partitions + the divergence
+/// staging dir).
 pub const LEDGER_DIR: &str = ".canon/ledger";
 
 /// The default spec root (`specs.roots[]` entry `id: root`, 0.17 D1):
@@ -28,13 +28,13 @@ pub const LEDGER_DIR: &str = ".canon/ledger";
 /// Authored and git-tracked: no canon `.gitignore` line may cover it.
 pub const SPECS_DIR: &str = ".canon/specs";
 
-/// Hot-tier sqlite database file. Overridable via `tiers.hot.path`.
+/// The sqlite database file holding `task`, `handoff` and `run` records.
 pub const HOT_DB_FILE: &str = ".canon/hot.db";
 
 /// The `.gitignore` line covering the sqlite db + its WAL/SHM siblings.
 pub const HOT_DB_GITIGNORE: &str = ".canon/hot.db*";
 
-/// Warm trajectory tier (rebuildable parquet, gitignored). Overridable
+/// Warm trajectory store (rebuildable parquet, gitignored). Overridable
 /// via `learn.root`.
 pub const LEARN_DIR: &str = ".canon/learn";
 
@@ -76,13 +76,6 @@ pub const DASHBOARD_SNAPSHOT_DIR: &str = ".canon/dashboard-snapshot";
 /// The `.gitignore` line covering [`DASHBOARD_SNAPSHOT_DIR`]: regenerated
 /// by every `canon dashboard` and `canon report --snapshot`.
 pub const DASHBOARD_SNAPSHOT_GITIGNORE: &str = ".canon/dashboard-snapshot/";
-
-/// Local cold-tier mirror root (CLI convention; the live cold rung is a
-/// remote bucket).
-pub const R2_LOCAL_DIR: &str = ".canon/r2";
-
-/// The `.gitignore` line covering [`R2_LOCAL_DIR`].
-pub const R2_LOCAL_GITIGNORE: &str = ".canon/r2/";
 
 /// Ingest bookkeeping root (per-source watermark cursors live below).
 pub const INGEST_DIR: &str = ".canon/ingest";
@@ -145,7 +138,7 @@ pub const SCENARIO_INDEX_LOCK_FILE: &str = ".canon/scenario-index.lock";
 /// state, so `canon init` ignores it.
 pub const ARTIFACT_STORE_LOCK_FILE: &str = ".canon/artifact-store.lock";
 
-/// The advisory lock every committed destructive command (`purge`, `artifacts move`, `artifacts prune`, `migrate`, `ledger compact`, `tier age`)
+/// The advisory lock every committed destructive command (`purge`, `artifacts prune`, `migrate`, `ledger compact`)
 /// holds from the moment it recomputes its plan to its last effect, and every other command that writes what such a plan reads
 /// holds while it writes, so the plan cannot change between the check of its digest and the effects it makes (atip/1 12.7). An
 /// OS file lock (`flock`/`LockFileEx`), released when the holder exits — even when it is killed — so the file never goes stale
@@ -185,7 +178,6 @@ mod tests {
             POLICY_APPROVAL_FILE,
             REPORT_FILE,
             DASHBOARD_SNAPSHOT_DIR,
-            R2_LOCAL_DIR,
             INGEST_DIR,
             INGEST_CURSORS_DIR,
             PRE_COMMIT_SCRIPT,
@@ -195,7 +187,6 @@ mod tests {
             AUDIT_GITIGNORE,
             LEARN_GITIGNORE,
             DASHBOARD_SNAPSHOT_GITIGNORE,
-            R2_LOCAL_GITIGNORE,
             MIGRATE_BACKUP_GITIGNORE,
             SCENARIO_INDEX_GITIGNORE,
             SCENARIO_ARCHIVE_GITIGNORE,

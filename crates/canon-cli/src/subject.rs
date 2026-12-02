@@ -3,12 +3,10 @@
 //! [`canon_model::Subject`] — the durable product/management unit a
 //! team plans, designs, builds, verifies, and ships across many
 //! changes. Every write goes through
-//! [`canon_store::registry::TierRegistry`] (the SAME routed
-//! tier-resolution path every other authored kind uses via
-//! [`crate::tiers`]), never a hand-rolled `GitTier`, so `subject`'s
-//! `routing:` destination (`local` by default) governs where records
-//! land and `canon query --kind subject` reads them back from the
-//! identical rung.
+//! [`canon_store::store::Store`] (the SAME path every other authored
+//! kind uses via [`crate::stores`]), never a hand-rolled `GitTier`, so
+//! records land in the ledger and `canon query --kind subject` reads
+//! them back from the identical store.
 //!
 //! # Re-writes append; the query fold reads latest
 //! `adopt`/`status` do NOT mutate a subject in place: the git tier is
@@ -108,9 +106,7 @@
 
 use std::path::Path;
 
-use canon_gate::review_gate::{
-    active_require_review, malformed_findings, subject_guard, unreadable_review_kinds, unreadable_violation,
-};
+use canon_gate::review_gate::{active_require_review, malformed_findings, subject_guard};
 use canon_gate::spec_coverage::{case_gaps, subject_change_ids, subject_scenarios};
 use canon_gate::{latest_verdicts, FailureClass, GateContext, GateCtx, LedgerEntry, PolicyResolution, RequireReview, SpecCoverage, Violation};
 use canon_model::{
@@ -118,14 +114,13 @@ use canon_model::{
     SubjectStatus, WaivedViolation,
 };
 use canon_policy::SchemaRegistry;
-use canon_store::registry::TierRegistry;
+use canon_store::store::Store;
 use canon_store::tier::{StoreError, TierQuery};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use crate::cli_error::{CliError, CliErrorExt as _};
 use crate::context::{resolve_canon_yaml, resolve_repo_root};
-use crate::tiers::{self, TierCliError};
 
 /// `<id>` / `--subject`'s `clap` value parser — grammar-level
 /// [`SubjectId::parse`] (kebab-case slug).
@@ -198,16 +193,6 @@ pub fn is_valid_transition(from: SubjectStatus, to: SubjectStatus) -> bool {
 (Verifying, Shipped))
 }
 
-/// Build a [`TierRegistry`] over exactly `kinds`' routed rungs, via the
-/// SAME lenient, per-rung tier construction `canon query`/`canon
-/// ingest` share ([`tiers::build_lenient_tiers_for_kinds`]) — so a
-/// subject write honors `canon.yaml`'s `routing.subject` and lands
-/// where `canon query --kind subject` reads.
-pub(crate) fn registry_for(canon_yaml_path: &Path, kinds: &[RecordKind]) -> Result<TierRegistry, TierCliError> {
-    let loaded = tiers::build_lenient_tiers_for_kinds(canon_yaml_path, kinds)?;
-    Ok(TierRegistry::new(loaded.policy, loaded.git, loaded.pg, loaded.r2, loaded.sqlite))
-}
-
 /// Fold every retained version of `kind` to one latest row per natural
 /// key — winner = greatest `(at, envelope.schema, content_digest)`,
 /// via the shared [`canon_store::fold_latest_by_key`] every
@@ -240,13 +225,13 @@ fn fold_latest(kind: RecordKind, records: Vec<RawRecord>) -> Vec<RawRecord> {
 
 /// The current, folded-to-latest set of `kind` records read through
 /// `registry` (also `crate::plans`' adoption read).
-pub(crate) fn latest_records(registry: &TierRegistry, kind: RecordKind) -> Result<Vec<RawRecord>, StoreError> {
+pub(crate) fn latest_records(registry: &Store, kind: RecordKind) -> Result<Vec<RawRecord>, StoreError> {
     let result = registry.query(&TierQuery::kind(kind))?;
     Ok(fold_latest(kind, result.records))
 }
 
 /// The latest [`Subject`] whose `subject_id` equals `id`, or `None`.
-fn find_subject(registry: &TierRegistry, id: &SubjectId) -> Result<Option<Subject>, String> {
+fn find_subject(registry: &Store, id: &SubjectId) -> Result<Option<Subject>, String> {
     let target = id.as_str();
     for raw in latest_records(registry, RecordKind::Subject).map_err(|e| e.to_string())? {
         if raw.0.get("subject_id").and_then(Value::as_str) == Some(target) {
@@ -260,7 +245,7 @@ fn find_subject(registry: &TierRegistry, id: &SubjectId) -> Result<Option<Subjec
 /// The latest [`Change`] whose `change_id` equals `id`, or `None`
 /// (fold-latest semantics — a re-emitted change reads as its one
 /// current lifecycle state).
-fn find_change(registry: &TierRegistry, id: &ChangeId) -> Result<Option<Change>, String> {
+fn find_change(registry: &Store, id: &ChangeId) -> Result<Option<Change>, String> {
     let target = id.as_str();
     for raw in latest_records(registry, RecordKind::Change).map_err(|e| e.to_string())? {
         if raw.0.get("change_id").and_then(Value::as_str) == Some(target) {
@@ -289,26 +274,12 @@ fn report_subject_warning(
     human: &str,
     warnings: &[crate::json_out::Warning],
 ) {
-    // `written`: `None` for a dry run, else whether a record was written. Where the record went, when that is the hot store:
-    // `new` and `move` write the subject only; `adopt` and `unadopt` also rewrite the change's subject list.
-    let kinds: &[RecordKind] = if matches!(verb, "adopt" | "unadopt") { &[RecordKind::Subject, RecordKind::Change] } else { &[RecordKind::Subject] };
-    let hot = written.filter(|wrote| *wrote).and_then(|_| crate::hot_store::HotStore::written_by(&resolve_canon_yaml(repo), kinds));
+    // `written`: `None` for a dry run, else whether a record was written.
     let dry_run = written.is_none();
     if !json {
         println!("{human}");
-        if let Some(hot) = &hot {
-            println!("{}", hot.line());
-        }
     }
-    let mut meta = crate::json_out::warnings_meta(warnings);
-    if let Some(hot) = &hot {
-        let mut object = match meta {
-            serde_json::Value::Object(object) => object,
-            _ => serde_json::Map::new(),
-        };
-        object.insert("x-canon".to_string(), serde_json::json!({ "hotStore": hot.location() }));
-        meta = serde_json::Value::Object(object);
-    }
+    let meta = crate::json_out::warnings_meta(warnings);
     for warning in warnings {
         crate::human_err!("canon subject {verb}: warning: {}", warning.message);
     }
@@ -504,10 +475,10 @@ pub fn run_new(repo: &Path, new: &NewSubject, actor: Actor, json: bool) -> u8 {
         return CliError::refused("SUBJECT_ARGUMENT_INVALID", violation.clone()).hint("`canon schema subject new` lists the accepted arguments and their forms").emit("canon subject new", json);
     }
     let canon_yaml_path = resolve_canon_yaml(&repo);
-    let registry = match registry_for(&canon_yaml_path, &[RecordKind::Subject]) {
+    let registry = match crate::stores::open_store(&canon_yaml_path) {
         Ok(r) => r,
         Err(e) => {
-            return crate::read_cause::repo_error(e.to_string()).emit("canon subject new", json);
+            return crate::read_cause::store_cli_error(&e).emit("canon subject new", json);
         }
     };
 
@@ -616,7 +587,7 @@ enum UnadoptOutcome {
 /// The unadopt write: the mirror of [`adopt_change`] and [`persist_adoption`].
 /// Removes the change from the subject's `change_ids` and the subject from
 /// the change's `subject_ids`, each re-stamped and persisted through the
-/// routed tiers, only for the side that still carries the link, so a
+/// store, only for the side that still carries the link, so a
 /// half-written unadopt is finished by running it again.
 fn unadopt_change(
     repo: &Path,
@@ -673,7 +644,7 @@ fn unadopt_change(
         ));
     }
     let canon_yaml_path = resolve_canon_yaml(&resolved);
-    let registry = registry_for(&canon_yaml_path, &[RecordKind::Change, RecordKind::Subject])
+    let registry = crate::stores::open_store(&canon_yaml_path)
         .map_err(|e| unreadable(e.to_string()))?;
     // Both sides must be writable before either is: a refusal here changes nothing.
     let sides: Vec<RecordKind> = [(on_subject, RecordKind::Subject), (on_change, RecordKind::Change)].into_iter().filter_map(|(carries, kind)| carries.then_some(kind)).collect();
@@ -714,9 +685,7 @@ fn unadopt_change(
 /// `@flow:<change_id>.*` tag.
 fn tagged_scenarios(resolved: &Path, subject_id: &SubjectId, change_id: &ChangeId) -> Result<Vec<String>, String> {
     let schemas = SchemaRegistry::load();
-    let ctx = GateCtx::from_repo(resolved)
-        .map_err(|e| e.to_string())
-        .and_then(|ctx| GateContext::load(ctx, &schemas, Utc::now()).map_err(|e| e.to_string()))?;
+    let ctx = GateContext::load(GateCtx::from_repo(resolved), &schemas, Utc::now()).map_err(|e| e.to_string())?;
     let flow_changes = crate::brief_check::FlowChangesIndex::lazy();
     Ok(subject_scenarios(&ctx, subject_id)
         .into_iter()
@@ -778,7 +747,7 @@ pub(crate) fn adopt_change(repo: &Path, change_id: &ChangeId, subject_id: &Subje
 /// subject side.
 pub(crate) fn change_owners(repo: &Path, change: &Change) -> Result<Vec<SubjectId>, String> {
     let repo = resolve_repo_root(repo);
-    let registry = registry_for(&resolve_canon_yaml(&repo), &[RecordKind::Subject]).map_err(|e| e.to_string())?;
+    let registry = crate::stores::open_store(&resolve_canon_yaml(&repo)).map_err(|e| e.to_string())?;
     let mut owners = change.subject_ids.clone();
     let mut listing: Vec<SubjectId> = latest_records(&registry, RecordKind::Subject)
         .map_err(|e| e.to_string())?
@@ -793,12 +762,12 @@ pub(crate) fn change_owners(repo: &Path, change: &Change) -> Result<Vec<SubjectI
 }
 
 /// The latest `subject_id` Subject and `change_id` Change (fold-latest),
-/// each `None` when absent — read through the routed tiers the adopt
+/// each `None` when absent — read through the stores the adopt
 /// write uses.
 pub(crate) fn lookup_adoption(repo: &Path, subject_id: &SubjectId, change_id: &ChangeId) -> Result<(Option<Subject>, Option<Change>), String> {
     let repo = resolve_repo_root(repo);
     let canon_yaml_path = resolve_canon_yaml(&repo);
-    let registry = registry_for(&canon_yaml_path, &[RecordKind::Change, RecordKind::Subject]).map_err(|e| e.to_string())?;
+    let registry = crate::stores::open_store(&canon_yaml_path).map_err(|e| e.to_string())?;
     Ok((find_subject(&registry, subject_id)?, find_change(&registry, change_id)?))
 }
 
@@ -816,7 +785,7 @@ pub(crate) fn adopt_command(change_id: &ChangeId, subject_id: &SubjectId) -> Str
 #[error("{source}")]
 pub(crate) struct AdoptionWriteError {
     pub(crate) subject_written: bool,
-    /// The tier registry or store error that stopped the write.
+    /// The store error that stopped the write.
     #[source]
     source: Box<dyn std::error::Error + Send + Sync>,
     /// Set when a store the write lands in cannot be written: the refusal
@@ -867,20 +836,19 @@ fn adoption_writable(canon_yaml_path: &Path, needs_subject: bool, needs_change: 
 /// appended, never re-pointed, so a change adopted by a second subject
 /// belongs to both), each re-stamped with a fresh envelope `at` so it
 /// deterministically supersedes the prior version in the query fold,
-/// persisted through the routed tiers. The change is written at its
+/// persisted through the store. The change is written at its
 /// kind's current schema generation, since it is written in the current
 /// format. Returns the subject, the change, and whether anything was
 /// written.
 ///
 /// # Two records, no transaction
-/// The ledger is append-only and the two kinds may route to different
-/// tiers, so the pair cannot be written atomically. Two rules make a
+/// The ledger is append-only and each record is its own file, so the
+/// pair cannot be written atomically. Two rules make a
 /// failure between the writes recoverable:
 ///
 /// - **Subject first.** Readers join a subject's changes from both
 ///   sides ([`canon_gate::spec_coverage::subject_change_ids`]), and the
-///   subject side is the one every tier layout keeps readable to the
-///   gate. A subject that lists the change while the change record lacks
+///   subject side is the one the gate reads. A subject that lists the change while the change record lacks
 ///   the link still has that change's open blockers counted, so a
 ///   half-done adoption errs toward enforcing.
 /// - **Only what is missing.** A side that already carries the link is
@@ -896,7 +864,7 @@ pub(crate) fn persist_adoption(repo: &Path, mut change: Change, mut subject: Sub
 
     let repo = resolve_repo_root(repo);
     let canon_yaml_path = resolve_canon_yaml(&repo);
-    let registry = registry_for(&canon_yaml_path, &[RecordKind::Change, RecordKind::Subject])
+    let registry = crate::stores::open_store(&canon_yaml_path)
         .map_err(|e| AdoptionWriteError::new(false, e))?;
     adoption_writable(&canon_yaml_path, needs_subject, needs_change)?;
 
@@ -924,7 +892,7 @@ fn preview_adoption(repo: &Path, mut change: Change, mut subject: Subject) -> Re
         return Ok((subject, change, false));
     }
     let repo = resolve_repo_root(repo);
-    let registry = registry_for(&resolve_canon_yaml(&repo), &[RecordKind::Change, RecordKind::Subject])
+    let registry = crate::stores::open_store(&resolve_canon_yaml(&repo))
         .map_err(|e| AdoptionWriteError::new(false, e))?;
     adoption_writable(&resolve_canon_yaml(&repo), needs_subject, needs_change)?;
     if needs_subject {
@@ -974,10 +942,10 @@ pub fn run_move(
 
     let repo = resolve_repo_root(repo);
     let canon_yaml_path = resolve_canon_yaml(&repo);
-    let registry = match registry_for(&canon_yaml_path, &[RecordKind::Subject]) {
+    let registry = match crate::stores::open_store(&canon_yaml_path) {
         Ok(r) => r,
         Err(e) => {
-            return crate::read_cause::repo_error(e.to_string()).emit("canon subject move", json);
+            return crate::read_cause::store_cli_error(&e).emit("canon subject move", json);
         }
     };
 
@@ -1039,7 +1007,7 @@ pub fn run_move(
             _ => false,
         };
     let gate_context = if ships || reviews || reopens {
-        match GateCtx::from_repo(&repo).map_err(|e| e.to_string()).and_then(|ctx| GateContext::load(ctx, &schemas, Utc::now()).map_err(|e| e.to_string())) {
+        match GateContext::load(GateCtx::from_repo(&repo), &schemas, Utc::now()).map_err(|e| e.to_string()) {
             Ok(mut ctx) => {
                 // The index a refresh would write, in memory: a refusal below must leave the files as they were (spec 8.2).
                 crate::inventory::overlay_stale_index(&mut ctx);
@@ -1098,16 +1066,14 @@ pub fn run_move(
     report_review_guard(&policy, current, target, adopted);
     if let (true, Some(ctx)) = (reviews, &gate_context) {
         let (rr, exclude_lanes) = active_require_review(ctx).expect("`reviews` implies an active require_review");
-        let (unwaivable, gaps, readable) = review_checks(ctx, rr, exclude_lanes, &subject);
+        let (unwaivable, gaps) = review_checks(ctx, rr, exclude_lanes, &subject);
         blocking.extend(unwaivable);
         waivable.extend(gaps);
         for violation in &mut waivable {
             violation.detail = format!("{} → {}: {}", status_str(current), status_str(target), violation.detail);
         }
-        if readable {
-            if let Some(note) = canon_gate::review_gate::unmigrated_review_note(ctx) {
-                crate::warn_err!("REVIEW_RECORDS_UNMIGRATED", "canon subject move: advisory: {note}");
-            }
+        if let Some(note) = canon_gate::review_gate::unmigrated_review_note(ctx) {
+            crate::warn_err!("REVIEW_RECORDS_UNMIGRATED", "canon subject move: advisory: {note}");
         }
     }
     let brief_gap = if ships { brief_violation(&repo, &subject, &judged) } else { None };
@@ -1227,9 +1193,9 @@ pub fn run_move(
 pub fn run_show(repo: &Path, subject_id: &SubjectId, json: bool) -> u8 {
     let repo = resolve_repo_root(repo);
     let canon_yaml_path = resolve_canon_yaml(&repo);
-    let registry = match registry_for(&canon_yaml_path, &[RecordKind::Subject]) {
+    let registry = match crate::stores::open_store(&canon_yaml_path) {
         Ok(r) => r,
-        Err(e) => return crate::read_cause::repo_error(e.to_string()).emit("canon subject show", json),
+        Err(e) => return crate::read_cause::store_cli_error(&e).emit("canon subject show", json),
     };
     let subject = match find_subject(&registry, subject_id) {
         Ok(Some(s)) => s,
@@ -1297,17 +1263,11 @@ fn report_review_guard(policy: &PolicyResolution, from: SubjectStatus, to: Subje
 }
 
 /// The `require_review` checks a transition into its scope runs for
-/// `subject`: `(unwaivable, waivable, readable)`. When a review corpus
-/// kind is unreadable, the one unwaivable [`unreadable_violation`] and
-/// `readable == false`; otherwise every malformed finding (unwaivable:
-/// it might be an open blocker) and [`subject_guard`]'s review and
-/// open-blocker gaps (waivable).
-fn review_checks(ctx: &GateContext, rr: &RequireReview, exclude_lanes: &[String], subject: &Subject) -> (Vec<Violation>, Vec<Violation>, bool) {
-    let unreadable = unreadable_review_kinds(ctx, rr);
-    if !unreadable.is_empty() {
-        return (vec![unreadable_violation(&unreadable)], Vec::new(), false);
-    }
-    (malformed_findings(ctx, rr), subject_guard(ctx, rr, exclude_lanes, subject), true)
+/// `subject`: `(unwaivable, waivable)` — every malformed finding
+/// (unwaivable: it might be an open blocker) and [`subject_guard`]'s
+/// review and open-blocker gaps (waivable).
+fn review_checks(ctx: &GateContext, rr: &RequireReview, exclude_lanes: &[String], subject: &Subject) -> (Vec<Violation>, Vec<Violation>) {
+    (malformed_findings(ctx, rr), subject_guard(ctx, rr, exclude_lanes, subject))
 }
 
 /// What the `verifying → shipped` guard would refuse `subject` on, from
@@ -1324,7 +1284,7 @@ pub(crate) fn shipped_gate_gaps(repo: &Path, ctx: &GateContext, code_tree: &crat
     gaps.extend(crate::reverify::chore_violations(repo, ctx, code_tree, subject));
     gaps.extend(ci_run_violations(repo, ctx, code_tree, &subject.subject_id, ""));
     if let Some((rr, exclude_lanes)) = active_require_review(ctx).filter(|(rr, _)| rr.covers(SubjectStatus::Shipped)) {
-        let (unwaivable, waivable, _) = review_checks(ctx, rr, exclude_lanes, subject);
+        let (unwaivable, waivable) = review_checks(ctx, rr, exclude_lanes, subject);
         let waiver = subject.status_override.as_ref().filter(|waiver| waiver.to == subject.status);
         gaps.extend(unwaivable);
         gaps.extend(waivable.into_iter().filter(|v| !waiver.is_some_and(|waiver| waiver.covers(v.class.as_str(), &v.subject))));
@@ -1354,8 +1314,6 @@ fn ci_run_violations(repo: &Path, ctx: &GateContext, code_tree: &crate::reverify
 /// CLOSED [`FailureClass`] set has no "divergent" or "unlinked" member —
 /// by canon-gate design those are reported facts, never their own gate
 /// class):
-/// - the `scenario` kind routes away from the rung the gate reads, so the
-///   owned set would read as empty for a reason other than "none";
 /// - the subject owns NO scenario: shipping with zero evidence is the
 ///   exact pass-by-seeing-nothing this gate exists to stop;
 /// - an owned scenario has no ledger verdict;
@@ -1373,14 +1331,6 @@ fn ci_run_violations(repo: &Path, ctx: &GateContext, code_tree: &crate::reverify
 ///   check` applies.
 fn ship_gate_violations(gate_context: &GateContext, subject_id: &SubjectId) -> Vec<Violation> {
     let subject = subject_id.as_str();
-
-    if gate_context.unreadable_kinds.contains(&RecordKind::Scenario) {
-        return vec![Violation::new(
-            FailureClass::UncoveredCell,
-            subject,
-            "verifying → shipped: the `scenario` kind routes away from the rung the gate reads, so this subject's scenarios cannot be counted; route `scenario` to `local`",
-        )];
-    }
 
     let owned = subject_scenarios(gate_context, subject_id);
     if owned.is_empty() {

@@ -98,17 +98,17 @@ Feature: ledger migrate
     Given a migrated fixture and the backup the migration made
     When the backup is restored and the moves are reverted
     Then the tree and the sqlite file are byte-identical to before the migration
-    And Postgres and R2 keys are restored from the old keys the plan recorded
+    And the sqlite rows are restored from the old keys the plan recorded
 
   # canon: {"schema":1,"at":"2026-10-26T16:24:36Z","actor":{"agent_id":"impl-030-ln","role":"implementer","session_id":"ln-2026-10-26"}}
   @subject:tier-storage
   @case:happy
   @flow:canon-0-30-ledger-naming.F4
   @ledger.migrate.10
-  Scenario: sqlite rows and the configured object-store keys are re-keyed through the same plan
-    Given a sqlite file with rows under 0.29 keys, and an object store with objects under 0.29 keys
+  Scenario: sqlite rows are re-keyed through the same plan
+    Given a sqlite file with rows under 0.29 keys
     When the plan is committed
-    Then each row and object has its 0.30 key and its kind spelled `evidence`, in one transaction for the rows, and a plan's key that another row holds with other JSON refuses the whole run
+    Then each row has its 0.30 key and its kind spelled `evidence`, in one transaction, and a plan's key that another row holds with other JSON refuses the whole run
 
   # canon: {"schema":1,"at":"2026-10-26T16:24:37Z","actor":{"agent_id":"impl-030-ln","role":"implementer","session_id":"ln-2026-10-26"}}
   @subject:evidence-attestation
@@ -119,17 +119,6 @@ Feature: ledger migrate
     Given a migrated repo whose gitignore re-includes the ledger's evidence directory
     When `canon evidence add` records evidence
     Then the new file under `kind=evidence/` is not ignored and `git status` lists it
-
-  # canon: {"schema":1,"at":"2026-10-26T16:24:43Z","actor":{"agent_id":"impl-030-ln","role":"implementer","session_id":"ln-2026-10-26"}}
-  @subject:context-capability
-  @case:failure
-  @flow:canon-0-30-ledger-naming.F2
-  @ledger.migrate.12
-  Scenario: A canon.yaml with the old evidence_record key is read only far enough to point at canon migrate
-    Given a canon.yaml whose routing and aging keys say `evidence_record`
-    When `canon status` and `canon context` run
-    Then neither fails on configuration: the key routes the kind and a warning names `canon migrate`
-    And canon itself never writes the 0.29 key
 
   # canon: {"schema":1,"at":"2026-10-26T16:24:45Z","actor":{"agent_id":"impl-030-ln","role":"implementer","session_id":"ln-2026-10-26"}}
   @subject:review-attestation

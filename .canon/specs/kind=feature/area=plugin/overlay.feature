@@ -27,7 +27,7 @@ Feature: plugin overlay
   Scenario: An invalid overlay body never reaches disk
   # canon: {"schema":1,"at":"2026-08-06T07:00:00.000000Z","actor":{"agent_id":"canon"}}
     Given a body missing two of its manifest's declared fields
-    When a write of that overlay is attempted against a tier
+    When a write of that overlay is attempted against the ledger
     Then the write fails as a validation error
     And no directory for that overlay identity exists afterwards, because validation gates the write
 

@@ -601,9 +601,7 @@ pub fn plan(repo: &Path, ledger_root: &Path, ledger_prefix: &Path) -> Result<Pla
 /// The reviews the gate reads that are not files of the committed ledger (hot and cold stores).
 fn reviews_elsewhere(repo: &Path, ledger_root: &Path, committed: &[(Review, String)]) -> Vec<Review> {
     use canon_gate::{GateContext, GateCtx};
-    let Ok(mut ctx) = GateCtx::from_repo(repo) else {
-        return Vec::new();
-    };
+    let mut ctx = GateCtx::from_repo(repo);
     ctx.ledger_root = ledger_root.to_path_buf();
     let Ok(ctx) = GateContext::load(ctx, &canon_policy::SchemaRegistry::load(), chrono::Utc::now()) else {
         return Vec::new();
@@ -708,7 +706,7 @@ pub fn apply(repo: &Path, plan: &Plan, backup: &Path, relay: Option<&canon_model
     }
     write_file(&backup.join(JOURNAL), &serde_json::to_vec_pretty(&journal).map_err(|e| e.to_string())?)?;
 
-    let ledger_root = canon_gate::GateCtx::from_repo(repo).map_err(|e| e.to_string())?.ledger_root;
+    let ledger_root = canon_gate::GateCtx::from_repo(repo).ledger_root;
     let tier = GitTier::new(&ledger_root);
     let archive = canon_store::archive::archive_root_of(&ledger_root);
     for (review, bytes) in plan.reviews.iter().zip(&new_review_bytes) {

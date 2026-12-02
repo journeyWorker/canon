@@ -68,15 +68,14 @@ pub enum Holds {
 }
 
 const CANON_DIR_WRITER: &str = "writes under .canon/, which `migrate` rewrites and `migrate --revert` restores whole";
-const RECORD_WRITER: &str = "appends records to the ledger, which `purge`, `tier age` and `ledger compact` read and `migrate` renames";
+const RECORD_WRITER: &str = "appends records to the ledger, which `purge` and `ledger compact` read and `migrate` renames";
 
 /// Every leaf whose [`META`] effect is not `read`, and whether it holds the lock: the audit of the writers of what a plan reads
 /// (spec 12.7). A leaf that writes and is not here fails the audit test, so a new writer must be judged when it is added.
 /// The reasons are what the CHANGELOG of 0.35 lists.
 pub const POLICY: &[(&str, Holds, &str)] = &[
-    ("artifacts move", Holds::OnCommit, "a destructive commit: uploads, rewrites canon.yaml and .gitignore, removes the local blobs"),
-    ("artifacts prune", Holds::OnCommit, "a destructive commit: deletes the local blobs and the objects of the tier that no record binds"),
-    ("artifacts store", Holds::Always, "writes blobs into the artifact store that `artifacts move` hashes and removes, and refreshes the scenario index"),
+    ("artifacts prune", Holds::OnCommit, "a destructive commit: deletes the local blobs that no record binds"),
+    ("artifacts store", Holds::Always, "writes blobs into the artifact store that `artifacts prune` hashes and removes, and refreshes the scenario index"),
     ("brief approve", Holds::Always, "rewrites the `Approved:` line of a brief, a file `migrate` rewrites and re-binds"),
     ("change new", Holds::Always, "writes a Change record and its brief: a record `migrate` renames and a file it moves"),
     ("change defer", Holds::Always, RECORD_WRITER),
@@ -92,7 +91,7 @@ pub const POLICY: &[(&str, Holds, &str)] = &[
     ("divergence add", Holds::Always, RECORD_WRITER),
     ("divergence defer", Holds::Always, RECORD_WRITER),
     ("divergence resolve", Holds::Always, RECORD_WRITER),
-    ("evidence add", Holds::Always, "appends evidence records and stores their bound files in the artifact store, which `artifacts move` reads"),
+    ("evidence add", Holds::Always, "appends evidence records and stores their bound files in the artifact store, which `artifacts prune` reads"),
     ("evidence audit", Holds::Always, "appends an audit record and stores its bound files in the artifact store"),
     ("export", Holds::Never, "writes the --output file and one line to the append-only access audit, which no plan reads"),
     ("feature new", Holds::Always, "writes a .feature file under a spec root, which `migrate` moves"),
@@ -103,7 +102,7 @@ pub const POLICY: &[(&str, Holds, &str)] = &[
     ("task done", Holds::Always, "flips a task checkbox in a plan file and records its evidence"),
     ("ingest records", Holds::Unless("watch"), "appends records to the ledger; `--watch` polls until stopped, so it holds the lock for each pass, not for the polling"),
     ("ingest plans", Holds::Always, RECORD_WRITER),
-    ("init", Holds::Always, "writes canon.yaml, .gitignore and the skill files, which `artifacts move` and `migrate` read; `init --check` and `--dry-run` write nothing"),
+    ("init", Holds::Always, "writes canon.yaml, .gitignore and the skill files, which `migrate` reads; `init --check` and `--dry-run` write nothing"),
     ("inventory sync", Holds::Always, "rewrites the scenario index records in the ledger; `--dry-run` writes nothing"),
     ("strategy promote", Holds::Always, RECORD_WRITER),
     ("strategy rollback", Holds::Always, RECORD_WRITER),
@@ -124,7 +123,6 @@ pub const POLICY: &[(&str, Holds, &str)] = &[
     ("subject new", Holds::Always, RECORD_WRITER),
     ("subject move", Holds::With("to"), "`--to` rewrites the subject's records; without it the leaf reads"),
     ("subject unadopt", Holds::Always, RECORD_WRITER),
-    ("tier age", Holds::OnCommit, "a destructive commit: moves records from one rung to another"),
 ];
 
 /// The leaves of [`META`] whose effect is not `read` and that [`POLICY`] does not judge.

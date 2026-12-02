@@ -45,14 +45,13 @@ fn stderr(output: &Output) -> String {
 fn repo(roots: &[&str]) -> TempDir {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path();
-    let mut yaml = String::from("tiers:\n  local:\n    backend: git\n    root: .canon/ledger\nspecs:\n  roots:\n");
+    let mut yaml = String::from("storage:\n  mode: local\n  attachments: git\nspecs:\n  roots:\n");
     for id in roots {
         yaml.push_str(&format!("    - id: {id}\n      root: specs-{id}\n"));
         let feature = repo.join(format!("specs-{id}")).join(FEATURE_REL);
         std::fs::create_dir_all(feature.parent().unwrap()).unwrap();
         std::fs::write(feature, FEATURE).unwrap();
     }
-    yaml.push_str("routing:\n  scenario: local\n  evidence: local\n  review: local\n  divergence: local\n");
     std::fs::write(repo.join("canon.yaml"), yaml).unwrap();
     std::fs::create_dir_all(repo.join("reports")).unwrap();
     std::fs::write(repo.join("reports/junit.xml"), JUNIT).unwrap();

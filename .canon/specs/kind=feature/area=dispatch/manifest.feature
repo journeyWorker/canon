@@ -345,3 +345,25 @@ Feature: dispatch manifest
     When canon schema --error is read for ADAPTER_FILE_INVALID, ADAPTER_AUTHORIZATION_FAILED and ADAPTER_VALIDATION_FAILED, and canon schema adapter authorize and canon schema adapter validate list their error codes
     Then the error table gives ADAPTER_FILE_INVALID exit 2, and ADAPTER_AUTHORIZATION_FAILED and ADAPTER_VALIDATION_FAILED exit 1
     And authorize lists ADAPTER_FILE_INVALID and ADAPTER_AUTHORIZATION_FAILED, and validate lists ADAPTER_FILE_NOT_FOUND and ADAPTER_VALIDATION_FAILED
+
+  # canon: {"schema":1,"at":"2026-12-01T14:30:00Z","actor":{"agent_id":"Impl47Storage","role":"implementer"}}
+  @subject:dispatch-manifest
+  @case:happy
+  @flow:canon-0-47-storage-local-mode.F8
+  @dispatch.manifest.33
+  Scenario: A lock file nobody holds, or one whose holder was killed, does not block the close of a run
+    Given a repo with a begun run and an empty run_id.json.lock that no process holds, and another where a process holds that lock and is then killed with SIGKILL
+    When canon dispatch end is run on each
+    Then each exits 0 and the manifest records the status and ended_at
+    And no lock file is left in .canon/dispatch
+
+  # canon: {"schema":1,"at":"2026-12-01T14:30:00Z","actor":{"agent_id":"Impl47Storage","role":"implementer"}}
+  @subject:dispatch-manifest
+  @case:failure
+  @flow:canon-0-47-storage-local-mode.F8
+  @dispatch.manifest.34
+  Scenario: A held close lock refuses the close with DISPATCH_RUN_UNAVAILABLE, and two closes together close once
+    Given a repo with a begun run whose lock another process holds, and a free run closed by two canon dispatch end processes at once
+    When canon dispatch end is run while the lock is held, and two ends are started together on the other run
+    Then the first exits 2 with DISPATCH_RUN_UNAVAILABLE, retryable, and the manifest keeps its bytes
+    And exactly one of the two ends exits 0 and the manifest keeps that first close status and ended_at

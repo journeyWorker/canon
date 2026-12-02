@@ -80,12 +80,6 @@ fn schema_reasons(code: &str) -> Vec<Value> {
 type Row = (&'static str, &'static str, &'static str);
 
 const AUDIT: &[Row] = &[
-    ("ARTIFACTS_MOVE_INCOMPLETE", "ARTIFACTS_BLOB_CORRUPT", "find what rewrote the blob, then preview and commit a new plan"),
-    ("ARTIFACTS_MOVE_INCOMPLETE", "ARTIFACTS_STORE_DENIED", "make the blob readable, then preview and commit a new plan"),
-    ("ARTIFACTS_MOVE_INCOMPLETE", "ARTIFACTS_STORE_INVALID", "replace the thing that is no blob, then preview and commit a new plan"),
-    ("ARTIFACTS_MOVE_INCOMPLETE", "ARTIFACTS_STORE_REQUIRED", "set the tier's endpoint, credentials and bucket, then preview and commit a new plan"),
-    ("ARTIFACTS_MOVE_INCOMPLETE", "ARTIFACTS_STORE_UNAVAILABLE", "wait for the object store, then preview and commit a new plan"),
-    ("ARTIFACTS_PRUNE_INCOMPLETE", "ARTIFACTS_STORE_FAILED", "make the object store accept the delete, then preview and commit a new plan"),
     ("ARTIFACTS_PRUNE_INCOMPLETE", "WRITE_FAILED", "make the blob directory writable, then preview and commit a new plan"),
     ("ARTIFACTS_STORE_INCOMPLETE", "ARTIFACTS_STORE_FAILED", "find why the write stopped, then write again"),
     ("ARTIFACTS_STORE_INCOMPLETE", "ARTIFACTS_STORE_UNAVAILABLE", "wait for the store, then write again"),
@@ -94,13 +88,12 @@ const AUDIT: &[Row] = &[
     ("BRIEF_INVALID", "UNAPPROVABLE", "close the construct that cannot take an Approved: line"),
     ("BRIEF_INVALID", "UNREADABLE", "put the brief.md, a UTF-8 file, where the message says"),
     ("CHANGE_ADOPTION_INCOMPLETE", "WRITE_FAILED", "finish the write the message names, then adopt again"),
-    ("CONFIG_INVALID", "ARTIFACT_STORE", "fix the artifact_store: section"),
     ("CONFIG_INVALID", "CANON_YAML", "fix canon.yaml so it parses"),
     ("CONFIG_INVALID", "DASHBOARD", "fix the dashboard section"),
     ("CONFIG_INVALID", "POLICY", "fix the policy file"),
     ("CONFIG_INVALID", "SKILLS", "fix the skills: section"),
     ("CONFIG_INVALID", "SPECS", "fix the specs: section"),
-    ("CONFIG_INVALID", "TIERS", "fix the tiers, routing and aging sections"),
+    ("CONFIG_INVALID", "STORAGE", "fix or remove the key the field names; a removed key is rewritten by canon migrate"),
     ("CONTEXT_INPUT_INVALID", "SECRET", "remove the plaintext secret or deselect the input"),
     ("CURSOR_INVALID", "ARGUMENTS_CHANGED", "start again without the cursor"),
     ("CURSOR_INVALID", "EXPIRED", "start again without the cursor, sooner"),
@@ -151,7 +144,6 @@ const AUDIT: &[Row] = &[
     ("RETENTION_PURGE_INCOMPLETE", "WRITE_FAILED", "find why the purge stopped, then purge again"),
     ("SKILLS_CHECK_FAILED", "DRIFT", "install the skills again"),
     ("STRATEGY_INCOMPLETE", "STRATEGY_PROMOTION_INVALID", "record the evidence the gate asks for"),
-    ("TIER_INCOMPLETE", "WRITE_FAILED", "find why the move stopped, then run the tier move again"),
     ("CHANGE_CONFLICT", "CLOSED", "leave the closed change alone, or have a human reopen the deferred one"),
     ("CHANGE_CONFLICT", "DROPPED", "write a new change that names the dropped one in its Source"),
     ("CHANGE_CONFLICT", "NOT_DEFERRED", "reopen only a change that is deferred"),
@@ -172,8 +164,8 @@ const SINGLE_SITUATION: &[(&str, &str)] = &[
     ("SUBJECT_APPROVAL_REQUIRED", "get what error.details names: an approval, a review or evidence"),
     ("EVIDENCE_STALE", "record the evidence again"),
     ("LAYOUT_MIGRATION_REQUIRED", "run canon migrate"),
-    ("ARTIFACTS_STORE_UNAVAILABLE", "wait for the other process or the object store"),
-    ("ARTIFACTS_STORE_REQUIRED", "set the endpoint and the credentials"),
+    ("ARTIFACTS_STORE_UNAVAILABLE", "wait for the other process"),
+    ("ARTIFACTS_STORE_REQUIRED", "install git-lfs or set attachments to git"),
     ("PROMOTION_FAILED", "fix the cause the message names, then run gate promote"),
 ];
 
@@ -396,9 +388,9 @@ fn atip_reasons_05_a_wrong_specs_section_a_wrong_policy_and_a_wrong_canon_yaml_a
     let skills = canon(d, &["skills", "check"]);
     assert_refusal(&skills, "CONFIG_INVALID", Some("SKILLS"));
 
-    // The `artifact_store:` section.
-    fs::write(d.join("canon.yaml"), format!("{original}artifact_store: {{ backend: bogus }}\n")).unwrap();
-    assert_refusal(&canon(d, &["artifacts", "verify"]), "CONFIG_INVALID", Some("ARTIFACT_STORE"));
+    // The `storage:` section: a key it does not have.
+    fs::write(d.join("canon.yaml"), replace_section(&original, "storage", "storage: { mode: remote }")).unwrap();
+    assert_refusal(&canon(d, &["status"]), "CONFIG_INVALID", Some("STORAGE"));
 
     // The policy: `adapter_capabilities` is not a mapping.
     fs::write(d.join("canon.yaml"), &original).unwrap();
@@ -409,7 +401,7 @@ fn atip_reasons_05_a_wrong_specs_section_a_wrong_policy_and_a_wrong_canon_yaml_a
     fs::write(&policy, good).unwrap();
 
     // Each file's fault has its own name, and a dry run of `init` keeps the `skills:` reason it would have given as `INIT_INCOMPLETE`.
-    let names: BTreeSet<&str> = ["CANON_YAML", "SPECS", "SKILLS", "ARTIFACT_STORE", "POLICY"].into_iter().collect();
+    let names: BTreeSet<&str> = ["CANON_YAML", "SPECS", "SKILLS", "STORAGE", "POLICY"].into_iter().collect();
     assert_eq!(names.len(), 5);
     let registered: BTreeSet<&str> = code_info("CONFIG_INVALID").unwrap().reasons.iter().map(|r| r.reason).collect();
     assert!(names.is_subset(&registered), "{registered:?}");

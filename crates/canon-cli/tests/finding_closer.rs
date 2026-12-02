@@ -18,14 +18,8 @@ mod hermetic;
 const CHANGE: &str = "c-demo";
 
 const CANON_YAML: &str = "\
-tiers:
-  local: { backend: git, root: .canon/ledger }
-routing:
-  subject: local
-  change: local
-  scenario: local
-  evidence: local
-  finding: local
+storage:
+  mode: local
 ";
 
 fn git(repo: &Path, args: &[&str]) {

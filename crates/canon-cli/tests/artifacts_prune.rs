@@ -1,8 +1,5 @@
 //! artifacts.prune.01–13 (0.38) through the real binary: `canon artifacts prune` deletes the blobs no record binds any more. The bare run
-//! previews (what goes, what stays and why, one page of the list) and writes nothing; `--commit --plan-digest` deletes exactly that plan,
-//! in the local store and, by the same rule, in an object-store tier.
-//!
-//! The object store is the debug-build local-filesystem substitute (`CANON_R2_LOCAL_ROOT`, the seam the tier tests use), so these run offline.
+//! previews (what goes, what stays and why, one page of the list) and writes nothing; `--commit --plan-digest` deletes exactly that plan.
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
@@ -16,8 +13,6 @@ use sha2::{Digest, Sha256};
 
 struct Repo {
     dir: tempfile::TempDir,
-    /// The object store's root: what a bucket holds.
-    store: tempfile::TempDir,
 }
 
 impl Repo {
@@ -27,7 +22,7 @@ impl Repo {
 
     fn command(&self, args: &[&str]) -> Command {
         let mut command = hermetic::canon();
-        command.args(args).env("CANON_ACTOR", "canon").env("CANON_R2_LOCAL_ROOT", self.store.path()).current_dir(self.path());
+        command.args(args).env("CANON_ACTOR", "canon").current_dir(self.path());
         command
     }
 
@@ -37,16 +32,6 @@ impl Repo {
 
     fn canon_env(&self, args: &[&str], env: &[(&str, &str)]) -> Output {
         let mut command = self.command(args);
-        for (key, value) in env {
-            command.env(key, value);
-        }
-        command.output().expect("spawn canon")
-    }
-
-    /// `canon` with the substitute store removed and a real-looking S3 configuration instead (what a release binary always uses).
-    fn canon_s3(&self, args: &[&str], env: &[(&str, &str)]) -> Output {
-        let mut command = hermetic::canon();
-        command.args(args).env("CANON_ACTOR", "canon").env_remove("CANON_R2_LOCAL_ROOT").env_remove("CANON_R2_BUCKET").env_remove("S3_BUCKET").current_dir(self.path());
         for (key, value) in env {
             command.env(key, value);
         }
@@ -82,30 +67,10 @@ impl Repo {
         self.path().join(".canon/artifacts/sha256").join(sha(bytes))
     }
 
-    /// The object a bucket holds for `bytes`: the `.zst` canon writes, or (when only that exists) the uncompressed name of an older canon.
-    fn object(&self, bytes: &[u8]) -> PathBuf {
-        let plain = self.store.path().join("artifacts/sha256").join(sha(bytes));
-        let zst = plain.with_extension("zst");
-        if zst.exists() || !plain.exists() { zst } else { plain }
-    }
-
-    /// The bytes behind the object of `bytes`: a `.zst` is decompressed, an uncompressed object is read as it is.
-    fn read_object(&self, bytes: &[u8]) -> Vec<u8> {
-        let path = self.object(bytes);
-        let stored = std::fs::read(&path).unwrap();
-        if path.extension().is_some_and(|e| e == "zst") { zstd::decode_all(stored.as_slice()).unwrap() } else { stored }
-    }
-
     /// A blob in the local store that no record binds.
     fn orphan(&self, bytes: &[u8]) {
         std::fs::create_dir_all(self.path().join(".canon/artifacts/sha256")).unwrap();
         std::fs::write(self.blob(bytes), bytes).unwrap();
-    }
-
-    /// An object in the bucket that no record binds.
-    fn orphan_object(&self, bytes: &[u8]) {
-        std::fs::create_dir_all(self.store.path().join("artifacts/sha256")).unwrap();
-        std::fs::write(self.object(bytes), bytes).unwrap();
     }
 
     fn report(&self, bytes: &[u8]) {
@@ -175,24 +140,12 @@ fn commit_all(repo: &Path) {
     }
 }
 
-const COLD_STANZA: &str = "  cold:\n    backend: s3\n    bucket_env: CANON_R2_BUCKET\n    prefix: \"canon/\"\n";
-const ARTIFACTS_COLD: &str = "artifact_store:\n  backend: cold\n  prefix: artifacts/\n";
-
-/// `git init` + `canon init --no-policy` + the scenario `game.run.01`, synced, with the `cold` tier declared. `artifacts` is appended to
-/// canon.yaml when given (the object-store backend).
-fn new_repo(artifacts: Option<&str>) -> Repo {
-    let repo = Repo { dir: tempfile::tempdir().unwrap(), store: tempfile::tempdir().unwrap() };
+/// `git init` + `canon init --no-policy` + the scenario `game.run.01`, synced.
+fn new_repo() -> Repo {
+    let repo = Repo { dir: tempfile::tempdir().unwrap() };
     assert!(Command::new("git").args(["init", "-q"]).current_dir(repo.path()).status().unwrap().success());
     repo.ok(&["init", "--repo", ".", "--no-policy"]);
     commit_all(repo.path());
-    let yaml = std::fs::read_to_string(repo.path().join("canon.yaml")).unwrap();
-    let marker = "  # cold:\n  #   backend: s3\n  #   bucket_env: CANON_R2_BUCKET\n  #   prefix: \"canon/\"\n";
-    assert!(yaml.contains(marker), "the skeleton's commented cold tier moved:\n{yaml}");
-    let mut yaml = yaml.replace(marker, COLD_STANZA);
-    if let Some(block) = artifacts {
-        yaml.push_str(block);
-    }
-    std::fs::write(repo.path().join("canon.yaml"), yaml).unwrap();
     repo.ok(&["scenario", "new", "game.run.01", "--title", "A run ends at zero health", "--case", "failure"]);
     repo.ok(&["inventory", "sync"]);
     repo
@@ -218,7 +171,7 @@ fn commit_steps(body: &Value) -> usize {
 /// why; it exits 0, says `committed: false`, offers the commit as the first next step and changes no file.
 #[test]
 fn artifacts_prune_01_the_preview_names_what_goes_and_what_stays_and_writes_nothing() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     repo.attest(V1, true);
     repo.orphan(O1);
     repo.orphan(O2);
@@ -226,7 +179,6 @@ fn artifacts_prune_01_the_preview_names_what_goes_and_what_stays_and_writes_noth
 
     let body = repo.preview(&[]);
     let data = &body["data"];
-    assert_eq!(data["backend"], "local");
     assert_eq!((data["delete"]["blobs"].as_u64(), data["delete"]["bytes"].as_u64()), (Some(2), Some((O1.len() + O2.len()) as u64)), "{body}");
     assert_eq!((data["keep"]["blobs"].as_u64(), data["keep"]["bytes"].as_u64()), (Some(1), Some(V1.len() as u64)), "{body}");
     assert_eq!(data["keep"]["reasons"]["latest-evidence"], 1, "{body}");
@@ -255,7 +207,7 @@ fn artifacts_prune_01_the_preview_names_what_goes_and_what_stays_and_writes_noth
 /// digest anyway deletes nothing.
 #[test]
 fn artifacts_prune_02_nothing_to_delete_offers_no_commit() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     repo.attest(V1, true);
     let before = repo.files();
 
@@ -273,7 +225,7 @@ fn artifacts_prune_02_nothing_to_delete_offers_no_commit() {
     assert_eq!(repo.local_blobs(), vec![sha(V1)]);
     assert_eq!(repo.files(), before);
 
-    let empty = new_repo(None);
+    let empty = new_repo();
     let body = empty.preview(&[]);
     assert_eq!((body["data"]["delete"]["blobs"].as_u64(), body["data"]["keep"]["blobs"].as_u64()), (Some(0), Some(0)), "{body}");
     assert_eq!(commit_steps(&body), 0);
@@ -283,7 +235,7 @@ fn artifacts_prune_02_nothing_to_delete_offers_no_commit() {
 /// first next step is still the commit of the whole plan (no paging option in it) and the plan digest is the same on every page.
 #[test]
 fn artifacts_prune_03_the_list_is_cut_at_the_limit_and_continues_by_cursor() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     repo.attest(V1, true);
     for orphan in [O1, O2, O3] {
         repo.orphan(orphan);
@@ -323,7 +275,7 @@ fn state(repo: &Repo) -> (Output, Output) {
 /// `gate check` answer as they did, and what was deleted is told in counts and bytes with the git-history note.
 #[test]
 fn artifacts_prune_04_committing_the_plan_deletes_the_unbound_blobs_and_verify_and_the_gate_answer_as_before() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     repo.attest(V1, true);
     repo.attest(V2, true);
     repo.orphan(O1);
@@ -339,7 +291,6 @@ fn artifacts_prune_04_committing_the_plan_deletes_the_unbound_blobs_and_verify_a
     let body = json(&done);
     assert_eq!(body["data"]["committed"], true);
     assert_eq!((body["data"]["deleted"]["blobs"].as_u64(), body["data"]["deleted"]["bytes"].as_u64()), (Some(3), Some((V1.len() + O1.len() + O2.len()) as u64)), "{body}");
-    assert_eq!(body["data"]["deleted"]["localCopies"], 3);
     assert_eq!(repo.local_blobs(), vec![sha(V2)]);
     assert_eq!(std::fs::read(repo.blob(V2)).unwrap(), V2);
 
@@ -362,7 +313,7 @@ fn artifacts_prune_04_committing_the_plan_deletes_the_unbound_blobs_and_verify_a
 /// and nothing is deleted.
 #[test]
 fn artifacts_prune_05_records_that_cannot_be_read_delete_nothing_and_are_refused() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     repo.attest(V1, true);
     repo.orphan(O1);
     let preview = repo.preview(&[]);
@@ -394,7 +345,7 @@ fn artifacts_prune_05_records_that_cannot_be_read_delete_nothing_and_are_refused
 /// a current review both bind names both reasons.
 #[test]
 fn artifacts_prune_06_each_kept_blob_names_every_reason_that_holds() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     repo.attest(V1, true);
     repo.attest(V2, true);
     // A review of the scenario that looked at the same report the latest evidence binds.
@@ -428,7 +379,7 @@ fn artifacts_prune_06_each_kept_blob_names_every_reason_that_holds() {
 /// first); a new preview lists what remains and its commit finishes, and no blob a record binds was touched.
 #[test]
 fn artifacts_prune_07_a_delete_that_stops_part_way_says_what_was_deleted_and_the_rest_finishes() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     repo.attest(V1, true);
     for orphan in [O1, O2, O3] {
         repo.orphan(orphan);
@@ -473,7 +424,7 @@ fn aged_copy(repo: &Repo, days: i64, digest: &str) {
 /// older ones; without it only the gate's set stays; the commit command of the preview carries the option.
 #[test]
 fn artifacts_prune_08_keep_days_keeps_the_blobs_of_recent_records() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     repo.attest(V1, true);
     repo.attest(V2, true);
     repo.orphan(O1);
@@ -513,7 +464,7 @@ fn artifacts_prune_08_keep_days_keeps_the_blobs_of_recent_records() {
 /// nothing is deleted.
 #[test]
 fn artifacts_prune_09_keep_days_below_one_is_refused() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     repo.attest(V1, true);
     repo.orphan(O1);
     let before = repo.files();
@@ -530,95 +481,11 @@ fn artifacts_prune_09_keep_days_below_one_is_refused() {
     assert_eq!(repo.files(), before);
 }
 
-/// artifacts.prune.10: with an object-store tier the unneeded objects are deleted by the same rule (a stray local copy by it too); the preview says
-/// the delete cannot be undone and counts the objects; the objects the records bind pass `artifacts verify --full`.
-#[test]
-fn artifacts_prune_10_an_object_store_tier_is_pruned_by_the_same_rule() {
-    let repo = new_repo(Some(ARTIFACTS_COLD));
-    repo.attest(V1, true);
-    repo.attest(V2, true);
-    repo.orphan_object(O1);
-    repo.orphan_object(O2);
-    repo.orphan(O3); // a copy left in the local directory, bound by nothing
-    assert!(repo.object(V1).exists() && repo.object(V2).exists());
-
-    let body = repo.preview(&[]);
-    let data = &body["data"];
-    assert_eq!(data["backend"], "cold");
-    assert_eq!((data["delete"]["blobs"].as_u64(), data["delete"]["tierObjects"].as_u64(), data["delete"]["localCopies"].as_u64()), (Some(4), Some(3), Some(1)), "V1 (superseded), O1 and O2 are objects, O3 is local: {body}");
-    assert_eq!(data["keep"]["items"][0]["sha256"], sha(V2));
-    assert!(repo.object(O1).exists() && repo.blob(O3).exists(), "a preview deletes nothing");
-
-    let done = repo.commit(&body);
-    assert_eq!(done.status.code(), Some(0), "{}", text(&done));
-    let result = json(&done);
-    assert_eq!((result["data"]["deleted"]["blobs"].as_u64(), result["data"]["deleted"]["tierObjects"].as_u64(), result["data"]["deleted"]["localCopies"].as_u64()), (Some(4), Some(3), Some(1)), "{result}");
-    for gone in [V1, O1, O2] {
-        assert!(!repo.object(gone).exists());
-    }
-    assert!(!repo.blob(O3).exists());
-    assert_eq!(repo.read_object(V2), V2);
-    let full = repo.canon(&["artifacts", "verify", "--full", "--json"]);
-    assert_eq!(full.status.code(), Some(0), "{}", text(&full));
-    assert_eq!(repo.canon(&["gate", "check", "--json"]).status.code(), Some(0));
-    assert_eq!(repo.preview(&[])["data"]["delete"]["blobs"], 0);
-}
-
-/// artifacts.prune.11: a tier that refuses the delete stops the run before it deletes anything (`ARTIFACTS_STORE_FAILED`, exit 1) and no kept object
-/// is touched; a tier that cannot be listed is refused with exit 2 before a plan exists.
-#[test]
-fn artifacts_prune_11_a_tier_that_refuses_the_delete_or_cannot_be_listed_stops_the_run() {
-    use std::os::unix::fs::PermissionsExt as _;
-    let repo = new_repo(Some(ARTIFACTS_COLD));
-    repo.attest(V1, true);
-    repo.orphan_object(O1);
-    repo.orphan_object(O2);
-    let preview = repo.preview(&[]);
-
-    let bucket = repo.store.path().join("artifacts/sha256");
-    std::fs::set_permissions(&bucket, std::fs::Permissions::from_mode(0o555)).unwrap();
-    let refused = repo.commit(&preview);
-    std::fs::set_permissions(&bucket, std::fs::Permissions::from_mode(0o755)).unwrap();
-    assert_eq!(refused.status.code(), Some(1), "{}", text(&refused));
-    let body = json(&refused);
-    assert_eq!(body["error"]["code"], "ARTIFACTS_STORE_FAILED", "{body}");
-    for kept in [V1, O1, O2] {
-        assert!(repo.object(kept).exists(), "a refused delete removes nothing");
-    }
-    assert_eq!(repo.canon(&["artifacts", "verify", "--full"]).status.code(), Some(0));
-
-    // A tier that gives out after its first delete: what was deleted is said, and the rest finishes with a new plan.
-    let argv: Vec<String> = preview["meta"]["next"][0]["argv"].as_array().unwrap().iter().map(|word| word.as_str().unwrap().to_string()).collect();
-    let args: Vec<&str> = argv.iter().map(String::as_str).collect();
-    let stopped = repo.canon_env(&args, &[("CANON_TEST_STOP_AT", "artifacts-prune-object-after-delete")]);
-    assert_eq!(stopped.status.code(), Some(1), "{}", text(&stopped));
-    let body = json(&stopped);
-    assert_eq!((body["error"]["code"].as_str(), body["error"]["reason"].as_str()), (Some("ARTIFACTS_PRUNE_INCOMPLETE"), Some("ARTIFACTS_STORE_FAILED")), "{body}");
-    assert_eq!((body["data"]["deleted"]["blobs"].as_u64(), body["data"]["deleted"]["tierObjects"].as_u64()), (Some(1), Some(1)), "{body}");
-    assert!(repo.object(V1).exists(), "the kept object is untouched");
-    assert_eq!([O1, O2].iter().filter(|orphan| repo.object(orphan).exists()).count(), 1, "one orphan object is gone, one remains");
-    let rest = repo.preview(&[]);
-    assert_eq!(rest["data"]["delete"]["tierObjects"], 1, "{rest}");
-    assert_eq!(repo.commit(&rest).status.code(), Some(0));
-    assert!(!repo.object(O1).exists() && !repo.object(O2).exists() && repo.object(V1).exists());
-    assert_eq!(repo.canon(&["artifacts", "verify", "--full"]).status.code(), Some(0));
-    repo.orphan_object(O1);
-
-    // The store does not answer: no plan, exit 2, nothing deleted.
-    let env = [("CANON_S3_ENDPOINT", "http://127.0.0.1:9"), ("CANON_R2_BUCKET", "evidence")];
-    let out = repo.canon_s3(&["artifacts", "prune", "--json"], &env);
-    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
-    assert_eq!(json(&out)["error"]["code"], "ARTIFACTS_STORE_UNAVAILABLE");
-    for kept in [V1, O1] {
-        assert!(repo.object(kept).exists());
-    }
-}
-
 /// artifacts.prune.12: evidence bound after the preview changes the plan: the old digest is `PLAN_STALE` (exit 2) and no blob is deleted; the
 /// new preview has a digest that commits.
 #[test]
 fn artifacts_prune_12_a_plan_whose_records_changed_since_its_preview_is_refused() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     repo.attest(V1, true);
     repo.orphan(O1);
     repo.orphan(O2);
@@ -649,7 +516,7 @@ fn artifacts_prune_12_a_plan_whose_records_changed_since_its_preview_is_refused(
     assert_eq!(repo.local_blobs(), vec![sha(O1)]);
 
     // A record that is only staged changes the plan too.
-    let again = new_repo(None);
+    let again = new_repo();
     again.attest(V1, true);
     again.orphan(O1);
     let preview = again.preview(&[]);
@@ -663,7 +530,7 @@ fn artifacts_prune_12_a_plan_whose_records_changed_since_its_preview_is_refused(
 /// artifacts.prune.13: `--commit` takes its plan digest, and the digest its `--commit`: either alone is refused with exit 2 and nothing is deleted.
 #[test]
 fn artifacts_prune_13_commit_without_a_plan_digest_is_refused() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     repo.attest(V1, true);
     repo.orphan(O1);
     let before = repo.files();
@@ -715,7 +582,7 @@ fn temp_name(path: &Path) -> String {
 /// name that is not the staging shape (`.tmp-x`) and a directory of the shape are not listed.
 #[test]
 fn artifacts_prune_16_the_preview_lists_a_stale_temp_file_and_leaves_it() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     let old = repo.temp(1, b"half a report", Some(6 * MINUTE));
     std::fs::write(repo.path().join(".canon/artifacts/sha256/.tmp-x"), b"mine").unwrap();
     std::fs::create_dir(repo.path().join(format!(".canon/artifacts/sha256/.tmp-{}-2-2", sha(b"dir")))).unwrap();
@@ -739,7 +606,7 @@ fn artifacts_prune_16_the_preview_lists_a_stale_temp_file_and_leaves_it() {
 /// a store with neither a blob nor a stale temp file offers no commit.
 #[test]
 fn artifacts_prune_28_what_is_no_stale_temp_file_is_not_listed_and_offers_no_commit() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     std::fs::create_dir_all(repo.path().join(".canon/artifacts/sha256")).unwrap();
     let mine = repo.path().join(".canon/artifacts/sha256/.tmp-x");
     std::fs::write(&mine, b"mine").unwrap();
@@ -759,7 +626,7 @@ fn artifacts_prune_28_what_is_no_stale_temp_file_is_not_listed_and_offers_no_com
 /// `artifacts verify` and `gate check` answer as before. A repo with only a temp file is cleaned too, and what is not a staging name stays.
 #[test]
 fn artifacts_prune_17_the_commit_deletes_the_listed_temp_files_with_the_blobs() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     repo.attest(V1, true);
     repo.orphan(O1);
     let old = repo.temp(1, b"half a report", Some(6 * MINUTE));
@@ -784,7 +651,7 @@ fn artifacts_prune_17_the_commit_deletes_the_listed_temp_files_with_the_blobs() 
     assert_eq!(commit_steps(&again), 0, "a second run finds nothing: {again}");
 
     // Only a temp file: still a plan, and the commit deletes it.
-    let only = new_repo(None);
+    let only = new_repo();
     let old = only.temp(7, b"a killed upload", Some(6 * MINUTE));
     let preview = only.preview(&[]);
     assert_eq!(preview["data"]["staleTemps"]["files"], 1, "{preview}");
@@ -798,7 +665,7 @@ fn artifacts_prune_17_the_commit_deletes_the_listed_temp_files_with_the_blobs() 
 #[test]
 fn artifacts_prune_18_an_unwritable_store_directory_refuses_the_commit_and_keeps_the_temp_files() {
     use std::os::unix::fs::PermissionsExt as _;
-    let repo = new_repo(None);
+    let repo = new_repo();
     let old = repo.temp(1, b"half a report", Some(6 * MINUTE));
     let preview = repo.preview(&[]);
     let dir = repo.path().join(".canon/artifacts/sha256");
@@ -818,7 +685,7 @@ fn artifacts_prune_18_an_unwritable_store_directory_refuses_the_commit_and_keeps
 /// older one; a temp file stamped in the future stays too.
 #[test]
 fn artifacts_prune_19_a_young_or_future_temp_file_is_never_listed_or_deleted() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     let young = repo.temp(1, b"young", Some(MINUTE));
     let edge = repo.temp(2, b"just under the floor", Some(4 * MINUTE + Duration::from_secs(30)));
     let future = repo.temp(3, b"future", None);
@@ -839,7 +706,7 @@ fn artifacts_prune_19_a_young_or_future_temp_file_is_never_listed_or_deleted() {
 /// lists none and offers no commit, and nothing changes.
 #[test]
 fn artifacts_prune_29_a_future_or_just_young_temp_file_is_no_stale_file() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     let future = repo.temp(1, b"future", None);
     let edge = repo.temp(2, b"just under the floor", Some(4 * MINUTE + Duration::from_secs(30)));
     let before = repo.files();
@@ -854,7 +721,7 @@ fn artifacts_prune_29_a_future_or_just_young_temp_file_is_no_stale_file() {
 /// files `staleTemps` is 0 and the human output has no such line.
 #[test]
 fn artifacts_prune_20_verify_counts_the_stale_temp_files_and_deletes_nothing() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     repo.attest(V1, true);
     let (clean, body) = repo.verify(&["--full"]);
     assert_eq!(clean.status.code(), Some(0));
@@ -880,7 +747,7 @@ fn artifacts_prune_20_verify_counts_the_stale_temp_files_and_deletes_nothing() {
 #[test]
 fn artifacts_prune_21_an_unreadable_store_directory_is_not_a_zero_count() {
     use std::os::unix::fs::PermissionsExt as _;
-    let repo = new_repo(None);
+    let repo = new_repo();
     repo.temp(1, b"half a report", Some(6 * MINUTE));
     let dir = repo.path().join(".canon/artifacts/sha256");
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o000)).unwrap();
@@ -901,7 +768,7 @@ fn artifacts_prune_21_an_unreadable_store_directory_is_not_a_zero_count() {
 /// stays. A commit without the digest is refused and deletes nothing.
 #[test]
 fn artifacts_prune_22_a_temp_file_that_changed_since_the_preview_makes_the_plan_stale() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     let first = repo.temp(1, b"one", Some(6 * MINUTE));
     let second = repo.temp(2, b"two", Some(6 * MINUTE));
     let preview = repo.preview(&[]);
@@ -938,7 +805,7 @@ fn artifacts_prune_22_a_temp_file_that_changed_since_the_preview_makes_the_plan_
 /// and its commit finishes.
 #[test]
 fn artifacts_prune_23_a_temp_file_delete_that_stops_part_way_says_what_was_deleted() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     repo.temp(1, b"one", Some(6 * MINUTE));
     repo.temp(2, b"two", Some(6 * MINUTE));
     let preview = repo.preview(&[]);
@@ -956,27 +823,10 @@ fn artifacts_prune_23_a_temp_file_delete_that_stops_part_way_says_what_was_delet
     assert_eq!(repo.local_blobs(), Vec::<String>::new());
 }
 
-/// artifacts.prune.24 (F1, edge): an object-store tier repo counts and deletes the stale temp files of its local directory by the same rule, apart from
-/// the tier's objects: the objects stay, and `irreversible` does not name them.
-#[test]
-fn artifacts_prune_24_a_tier_repo_sweeps_its_local_temp_files_and_leaves_the_objects() {
-    let repo = new_repo(Some(ARTIFACTS_COLD));
-    repo.attest(V1, true);
-    let old = repo.temp(1, b"half a report", Some(6 * MINUTE));
-    let preview = repo.preview(&[]);
-    assert_eq!(preview["data"]["staleTemps"]["files"], 1, "{preview}");
-    assert_eq!(preview["data"]["delete"]["tierObjects"], 0, "{preview}");
-    assert!(preview["data"].get("irreversible").is_none(), "{preview}");
-    let done = repo.commit(&preview);
-    assert_eq!(done.status.code(), Some(0), "{}", text(&done));
-    assert!(!old.exists() && repo.object(V1).exists());
-    assert_eq!(repo.canon(&["artifacts", "verify", "--full"]).status.code(), Some(0));
-}
-
 /// artifacts.prune.25 (F1, edge): the preview names at most 50 temp files; `files` and `bytes` count them all.
 #[test]
 fn artifacts_prune_25_the_listed_names_are_cut_but_the_totals_count_every_temp_file() {
-    let repo = new_repo(None);
+    let repo = new_repo();
     for tag in 0..52u32 {
         repo.temp(tag, format!("temp {tag}").as_bytes(), Some(6 * MINUTE));
     }
@@ -985,4 +835,44 @@ fn artifacts_prune_25_the_listed_names_are_cut_but_the_totals_count_every_temp_f
     let done = repo.commit(&preview);
     assert_eq!(json(&done)["data"]["deleted"]["staleTemps"]["files"], 52);
     assert_eq!(repo.local_blobs(), Vec::<String>::new());
+}
+
+/// artifacts.prune.30: with the local store `evidence add`, `artifacts store` and `prune` write and keep the plain blob and never a `.zst`; prune
+/// deletes only the blob no record binds.
+#[test]
+fn artifacts_prune_30_the_local_store_writes_and_keeps_plain_blobs_and_never_a_zst() {
+    let repo = new_repo();
+    repo.attest(V1, true);
+    repo.orphan(O1);
+    repo.ok(&["artifacts", "store"]);
+    assert_eq!(std::fs::read(repo.blob(V1)).unwrap(), V1, "the blob is the plain bytes");
+    assert!(repo.local_blobs().iter().all(|name| !name.ends_with(".zst")), "{:?}", repo.local_blobs());
+    let preview = repo.preview(&[]);
+    assert_eq!(preview["data"]["delete"]["blobs"], 1, "{preview}");
+    assert_eq!(repo.commit(&preview).status.code(), Some(0));
+    assert_eq!(repo.local_blobs(), vec![sha(V1)]);
+}
+
+/// artifacts.prune.31: a `<digest>.zst` in the blob directory is no blob: the store reads the digest as missing, `verify` does not count it and
+/// `prune` does not delete it.
+#[test]
+fn artifacts_prune_31_a_zst_file_in_the_blob_directory_is_not_a_blob() {
+    let repo = new_repo();
+    repo.attest(V1, true);
+    let stray = repo.path().join(".canon/artifacts/sha256").join(format!("{}.zst", sha(O1)));
+    std::fs::write(&stray, O1).unwrap();
+    let verify = repo.canon(&["artifacts", "verify", "--json"]);
+    assert!(verify.status.success() && json(&verify)["data"]["problems"].as_array().map_or(0, Vec::len) == 0, "{}", text(&verify));
+    let prune = repo.preview(&[]);
+    assert_eq!(prune["data"]["delete"]["blobs"], 0, "{prune}");
+    assert_eq!(commit_steps(&prune), 0, "nothing to delete: {prune}");
+    assert!(stray.exists());
+    // A record bound to V1 whose only local trace is `<digest>.zst` reads as missing.
+    std::fs::remove_file(repo.blob(V1)).unwrap();
+    std::fs::remove_file(repo.path().join("reports/smoke.json")).unwrap();
+    std::fs::write(repo.path().join(".canon/artifacts/sha256").join(format!("{}.zst", sha(V1))), V1).unwrap();
+    let gate = repo.canon(&["gate", "check", "--json"]);
+    assert_eq!(gate.status.code(), Some(1), "{}", text(&gate));
+    let classes: Vec<String> = json(&gate)["data"]["violations"].as_array().unwrap().iter().map(|v| v["class"].as_str().unwrap().to_string()).collect();
+    assert_eq!(classes, vec!["stale-evidence"], "{}", text(&gate));
 }

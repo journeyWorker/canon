@@ -50,7 +50,7 @@ Feature: query read
     Given records of one kind five days old, stamped exactly two days ago, and written now
     When the corpus is queried with a cutoff two days ago
     Then the record stamped exactly at the cutoff and the newer record are returned
-    And the older record is filtered out even though it lives in a different tier than the newer ones
+    And the older record is filtered out even though it lives in a different store than the newer ones
 
   @subject:query-reads
   @case:happy
@@ -71,17 +71,6 @@ Feature: query read
     When the task corpus is scoped to the first change
     Then the rollup counts two done out of six
     And the task belonging to the other change contributes to neither number
-
-  @subject:query-reads
-  @case:failure
-  @query.read.08
-  Scenario: A kind routed to a tier this repo cannot attach fails loud instead of reading empty
-  # canon: {"schema":1,"at":"2026-08-06T07:00:00.000000Z","actor":{"agent_id":"canon"}}
-    Given a kind routed to a rung whose backend has no live connection configured
-    When that kind is queried
-    Then the command exits nonzero
-    And the message names the unreachable rung and the reason it could not be attached
-    And no empty result is reported, because an empty read and an unreachable tier are different facts
 
   # canon: {"schema":1,"at":"2026-10-10T19:28:02Z","actor":{"agent_id":"canon"}}
   @subject:query-reads
@@ -107,10 +96,10 @@ Feature: query read
   @subject:query-reads
   @case:edge
   @query.read.82
-  Scenario: A read that finds no hot tier answers from an empty one and creates no file
-    Given a repository whose hot tier file has never been written
-    When canon dispatch diff or canon query reads a kind routed to the hot tier
-    Then it answers as if the tier held no records and creates neither the database file nor its write-ahead sidecar
+  Scenario: A read that finds no hot database answers from an empty one and creates no file
+    Given a repository whose `.canon/hot.db` has never been written
+    When canon dispatch diff or canon query reads a kind stored in the hot database
+    Then it answers as if the database held no records and creates neither the database file nor its write-ahead sidecar
     And the one file a canon query run does write is the read-access audit line, which its effectNote names
 
   # canon: {"schema":1,"at":"2026-10-26T18:13:17Z","actor":{"agent_id":"impl-030-rl","role":"implementer","session_id":"rl-2026-10-26"}}

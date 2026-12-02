@@ -57,8 +57,6 @@ pub struct IndexInfo {
     pub edges: usize,
     /// Whether this run built the index (it was missing, stale or corrupt, or lives in memory).
     pub rebuilt: bool,
-    /// The backends of the stores no record was read from (`postgres`, `s3`).
-    pub unread_stores: Vec<String>,
     /// Whether the index lives in memory for this run because the index directory cannot be written.
     pub in_memory: bool,
 }
@@ -93,8 +91,7 @@ enum Existing {
 pub fn open(repo: &Path, corpus: &Corpus, warnings: &mut Vec<(&'static str, String)>) -> Result<Index, IndexError> {
     let dir = repo.join(paths::INDEX_DIR);
     let file = repo.join(paths::INDEX_FILE);
-    let unread_stores = corpus.unread.clone();
-    let info = |nodes, edges, rebuilt, in_memory| IndexInfo { path: paths::INDEX_FILE.to_string(), nodes, edges, rebuilt, unread_stores: unread_stores.clone(), in_memory };
+    let info = |nodes, edges, rebuilt, in_memory| IndexInfo { path: paths::INDEX_FILE.to_string(), nodes, edges, rebuilt, in_memory };
 
     // The directory and its ignore file come first, so the file is never untracked-and-visible. A failure
     // matters only when the file has to be built.
@@ -130,8 +127,7 @@ pub fn open(repo: &Path, corpus: &Corpus, warnings: &mut Vec<(&'static str, Stri
 /// refuse reads through this; [`open`] persists the file for a run that answers (spec 8.2: a refusal changes
 /// nothing).
 pub fn probe(repo: &Path, corpus: &Corpus) -> Result<Index, IndexError> {
-    let unread_stores = corpus.unread.clone();
-    let info = |nodes, edges, rebuilt| IndexInfo { path: paths::INDEX_FILE.to_string(), nodes, edges, rebuilt, unread_stores: unread_stores.clone(), in_memory: false };
+    let info = |nodes, edges, rebuilt| IndexInfo { path: paths::INDEX_FILE.to_string(), nodes, edges, rebuilt, in_memory: false };
     if let Existing::Fresh(conn, nodes, edges) = existing(&repo.join(paths::INDEX_FILE), &corpus.fingerprint) {
         return Ok(Index { conn, info: info(nodes, edges, false) });
     }

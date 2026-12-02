@@ -1,8 +1,8 @@
 //! `canon query --kind <k> [--since <t>] [--plugin <id>] [--json]` (S2
 //! task 4.1; s16 P3, tasks.md 3.3, adds `--plugin`): the CLI surface
-//! over `canon_store::registry::TierRegistry::query`'s
-//! fan-out-across-tiers-and-merge-by-`at` (unified-query spec, design
-//! D4) — no cross-tier JOIN happens here or in the library it calls.
+//! over `canon_store::store::Store::query`, which reads the one store
+//! the kind lives in (unified-query spec, design D4) — no cross-store
+//! JOIN happens here or in the library it calls.
 //!
 //! `--plugin <id>` (s16, `plugin-overlay-projection` spec) is a
 //! SEPARATE, ADDITIVE layer: [`run`] and the default formatter wrappers
@@ -29,6 +29,7 @@ use canon_plugin::manifest::snapshot::OverlayDecl;
 use canon_plugin::{project_overlay, resolve_plugin_snapshot, Diagnostic as PluginDiagnostic};
 use canon_store::fold_latest_by_key;
 use canon_store::git_tier::GitTier;
+use canon_store::storage::{placement, Placement};
 use canon_store::tier::{StoreError, TierQuery};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -38,12 +39,12 @@ use crate::json_out::Report;
 use crate::context::resolve_canon_yaml;
 use crate::paging::{self, Page, PageMeta};
 use crate::cli_error::{CliError, CliErrorExt as _};
-use crate::tiers::{self, TierCliError};
+use crate::stores::{self, StoreCliError};
 
 #[derive(Debug, thiserror::Error)]
 pub enum QueryError {
     #[error(transparent)]
-    Tiers(#[from] TierCliError),
+    Open(#[from] StoreCliError),
     #[error(transparent)]
     Store(#[from] StoreError),
 }
@@ -275,35 +276,20 @@ fn scope_sort_key(kind: RecordKind, raw: &RawRecord) -> (String, Vec<u64>) {
     }
 }
 
-/// s21 P4 (design.md D5, spec `cross-tier-supersession` "Every reader of
-/// a PgTier-routed kind resolves current state through the shared
-/// fold, with no reader exempted"): `task`/`handoff`/`session`/`run`/
-/// `event` are routed to the hot rung (backed by `PgTier`, per
-/// `canon.yaml`'s `routing`), whose `read` now returns every retained
-/// historical version (s21 P3) rather than one row per key — a raw
-/// `TierRegistry::query` result for one of these kinds is no longer
-/// safe to hand straight to [`apply_scope`]/[`rollup_for`]. Folds via
-/// the SAME shared `fold_latest_by_key` every other multi-version
-/// reader already applies (`canon-gate::ledger::latest_verdicts`,
-/// `canon-report::divergence`), keyed by the SAME natural key
-/// [`scope_sort_key`]/[`format_human`] already derive
-/// (`canon_store::partition::resolve_partition`), winner = greatest
-/// `(at, envelope.schema, content_digest)`. A no-op for every kind routed to a
-/// local/cold (GitTier/R2Tier-backed) rung (returned untouched)
-/// and for a corpus with no supersession (row-count parity, design.md
-/// R3's own mitigation).
-///
-/// MAINTAINER NOTE (s21 review, ReviewS21 important-finding): this list is
-/// KIND-gated, not routing-derived, on purpose — the R3 acceptance tests
-/// prove supersession on a git-routed fixture (no live Postgres), and the
-/// fold is correct by KIND identity regardless of the routed rung. The
-/// trade-off: it must stay in sync with `canon.yaml`'s hot-rung routing —
-/// a kind NEWLY routed to `hot` (whose `PgTier::read` no longer pre-folds)
-/// MUST be added here or its `canon query` result regresses to
-/// N-independent-versions. The hot-routed set is asserted to equal this
-/// list by `fold_list_matches_pg_routing` (tests/query.rs).
-fn fold_pg_routed_kind<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>) -> Vec<R> {
-    if !matches!(kind, RecordKind::Task | RecordKind::Handoff | RecordKind::Run) {
+/// The kinds kept in `.canon/hot.db` (`task`, `handoff`, `run`) hold every
+/// retained historical version of a record, not one row per key — a raw
+/// `Store::query` result for one of them is not safe to hand straight to
+/// [`apply_scope`]/[`rollup_for`]. Folds via the SAME shared
+/// `fold_latest_by_key` every other multi-version reader already applies
+/// (`canon-gate::ledger::latest_verdicts`, `canon-report::divergence`),
+/// keyed by the SAME natural key [`scope_sort_key`]/[`format_human`]
+/// already derive (`canon_store::partition::resolve_partition`), winner =
+/// greatest `(at, envelope.schema, content_digest)`. A no-op for every
+/// ledger kind (returned untouched) and for a corpus with no supersession
+/// (row-count parity). Derived from [`canon_store::storage::placement`], so a
+/// kind placed in the hot db is folded here with no list to keep in step.
+fn fold_hot_kind<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>) -> Vec<R> {
+    if placement(kind) != Placement::Hot {
         return records;
     }
     fold_latest_by_natural_key(kind, records)
@@ -312,13 +298,13 @@ fn fold_pg_routed_kind<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>) 
 /// The current records of `kind` among `records`, every version a store holds: what `canon query` shows
 /// without `--history`, in the same fold (`canon search` indexes exactly these).
 pub(crate) fn current_of<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>) -> Vec<R> {
-    fold_rewritten_kind(kind, fold_pg_routed_kind(kind, records))
+    fold_rewritten_kind(kind, fold_hot_kind(kind, records))
 }
 
-/// The git-routed kinds that are nonetheless RE-WRITTEN — each append
-/// is a genuine new git-tier record at a new path
+/// The ledger kinds that are nonetheless RE-WRITTEN — each append
+/// is a genuine new ledger record at a new path
 /// (`canon_store::partition` module doc), so a bare
-/// `TierRegistry::query` returns EVERY historical version and this
+/// `Store::query` returns EVERY historical version and this
 /// folds them to one current row per natural key. A no-op for every
 /// other kind.
 ///
@@ -353,7 +339,7 @@ pub(crate) fn current_of<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>
 ///   version for the change (natural key: the change id); the latest is the
 ///   change's current state and the earlier ones are `--history`.
 ///
-/// KIND-gated for [`fold_pg_routed_kind`]'s stated reason, and by the
+/// KIND-gated for [`fold_hot_kind`]'s stated reason, and by the
 /// same trade-off: a kind that gains a re-writing verb must be added
 /// here or its `canon query` result regresses to N-independent-versions.
 ///
@@ -378,8 +364,8 @@ fn fold_rewritten_kind<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>) 
 /// ([`canon_store::partition::resolve_partition`]) is the greatest
 /// `(at, envelope.schema, content_digest)` triple, via the SAME
 /// [`fold_latest_by_key`] `canon-gate::ledger` and `canon-report`
-/// already use. Called by both [`fold_pg_routed_kind`] (hot-routed
-/// multi-version kinds) and [`fold_rewritten_kind`] (git-routed but
+/// already use. Called by both [`fold_hot_kind`] (the kinds kept in
+/// `.canon/hot.db`) and [`fold_rewritten_kind`] (ledger kinds that are
 /// re-written), so the two can never drift in fold rule.
 ///
 /// This is the reader where the `schema` rung EARNS its place: a plan
@@ -468,13 +454,13 @@ fn latest_order(
     (key, at, components, digest)
 }
 
-/// Post-tier-merge scope application (design D5/D6, tasks 3.4/3.6;
+/// Post-merge scope application (design D5/D6, tasks 3.4/3.6;
 /// `--domain` added by s36): filters `records` by
 /// `change_id`/`status`/`domain` when given, then — for `--kind
 /// change`/`--kind task` UNCONDITIONALLY, filtered or not — sorts
 /// ascending by [`scope_sort_key`]. Every other kind's records pass
 /// through completely untouched (order and all), preserving
-/// `TierRegistry::query`'s native `at`-merge order (design D6).
+/// `Store::query`'s native `at`-merge order (design D6).
 fn apply_scope(kind: RecordKind, records: Vec<RawRecord>, change_id: Option<&ChangeId>, status: Option<&str>, domain: Option<&str>) -> Vec<RawRecord> {
     let mut records: Vec<RawRecord> = records
         .into_iter()
@@ -513,9 +499,8 @@ pub fn run(
     history: bool,
 ) -> Result<QueryOutcome, QueryError> {
     let canon_yaml_path = resolve_canon_yaml(repo);
-    let loaded = tiers::build_lenient_tiers_for_kind_read(&canon_yaml_path, kind)?;
-    let archive = if history && canon_store::archive::is_archived_kind(kind) { loaded.git.as_ref().and_then(GitTier::archive_tier) } else { None };
-    let registry = loaded.into_registry();
+    let registry = stores::open_store_for_read(&canon_yaml_path)?;
+    let archive = if history && canon_store::archive::is_archived_kind(kind) { registry.ledger().archive_tier() } else { None };
 
     let mut query = TierQuery::kind(kind);
     if let Some(since) = since {
@@ -533,7 +518,7 @@ pub fn run(
     let records = if history {
         result.records
     } else {
-        let mut latest = fold_rewritten_kind(kind, fold_pg_routed_kind(kind, result.records));
+        let mut latest = fold_rewritten_kind(kind, fold_hot_kind(kind, result.records));
         latest.sort_by_cached_key(|raw| latest_order(kind, raw));
         latest
     };
@@ -598,7 +583,7 @@ pub fn page_outcome(mut outcome: QueryOutcome, page: &Page, fields: Option<&str>
 /// Default human-table report: a header line (`--kind`, `--since`,
 /// record count) plus one row per merged record — natural key (via
 /// [`canon_store::partition::resolve_partition`]) and content digest,
-/// ordered by `at` exactly as [`TierRegistry::query`] returns them.
+/// ordered by `at` exactly as [`Store::query`] returns them.
 pub fn format_human(outcome: &QueryOutcome) -> String {
     format_human_with_sensitive(outcome, false)
 }
@@ -852,7 +837,7 @@ fn format_plugin_diag(d: &PluginDiagnostic) -> String {
 /// actually equals `kind.as_str()` — so a mismatched `--kind` never
 /// even reaches [`project_overlay`], and the core view is guaranteed
 /// untouched.
-fn resolve_and_project(project_dir: &Path, git: Option<&GitTier>, kind: RecordKind, plugin_id: &str, core: &[RawRecord]) -> PluginQueryOutcome {
+fn resolve_and_project(project_dir: &Path, git: &GitTier, kind: RecordKind, plugin_id: &str, core: &[RawRecord]) -> PluginQueryOutcome {
     let mut diagnostics = Vec::new();
     let (snapshot, resolve_diags) = resolve_plugin_snapshot(project_dir);
     diagnostics.extend(resolve_diags.iter().map(format_plugin_diag));
@@ -894,16 +879,10 @@ fn resolve_and_project(project_dir: &Path, git: Option<&GitTier>, kind: RecordKi
 
     let mut projections = Vec::new();
     for decl in matching {
-        let (overlay_raw, scan_violations) = match git {
-            Some(git) => match git.scan_namespaced_kind(&decl.identity) {
-                Ok((records, violations)) => (records.into_iter().map(|(_, r)| r).collect::<Vec<_>>(), violations),
-                Err(e) => {
-                    diagnostics.push(format!("scanning overlay records for `{}`: {e}", decl.identity));
-                    (Vec::new(), Vec::new())
-                }
-            },
-            None => {
-                diagnostics.push("no git tier configured -- unmodified core view".to_string());
+        let (overlay_raw, scan_violations) = match git.scan_namespaced_kind(&decl.identity) {
+            Ok((records, violations)) => (records.into_iter().map(|(_, r)| r).collect::<Vec<_>>(), violations),
+            Err(e) => {
+                diagnostics.push(format!("scanning overlay records for `{}`: {e}", decl.identity));
                 (Vec::new(), Vec::new())
             }
         };
@@ -912,7 +891,7 @@ fn resolve_and_project(project_dir: &Path, git: Option<&GitTier>, kind: RecordKi
         let (projected, project_diags) = project_overlay(&scenarios, &overlay_raw, decl);
         diagnostics.extend(project_diags.iter().map(format_plugin_diag));
         // Only a projection that actually produced rows carries the plugin
-        // framing forward; an empty projected map (no git tier, scan error,
+        // framing forward; an empty projected map (scan error,
         // zero overlay records, or all malformed) degrades to the unmodified
         // core view the diagnostics above promise (ReviewS16P3 F1) -- the
         // per-record no-overlay case is unaffected (its projected map is
@@ -936,8 +915,8 @@ fn scenario_key(raw: &RawRecord) -> Option<(ProjectId, ScenarioId)> {
 }
 
 /// `--plugin <id>` variant of [`run`] (task 3.3): the identical
-/// `tiers::build_lenient_tiers_for_kind`/`TierRegistry::query` steps
-/// [`run`] itself performs (s22 `query-tier-degradation`), PLUS
+/// `stores::open_store_for_read`/`Store::query` steps
+/// [`run`] itself performs, PLUS
 /// `--plugin <id>`'s resolved projection layered on
 /// top. [`run`] is left completely untouched (never calls this
 /// function, never shares a body with it) — task 3.4's byte-identical
@@ -954,11 +933,8 @@ pub fn run_with_plugin(
     domain: Option<&str>,
 ) -> Result<(QueryOutcome, PluginQueryOutcome), QueryError> {
     let canon_yaml_path = resolve_canon_yaml(repo);
-    let loaded = tiers::build_lenient_tiers_for_kind_read(&canon_yaml_path, kind)?;
-    let project_dir = tiers::project_dir(&canon_yaml_path).to_path_buf();
-    let git_root = loaded.git.as_ref().map(|g| g.root().to_path_buf());
-
-    let registry = loaded.into_registry();
+    let registry = stores::open_store_for_read(&canon_yaml_path)?;
+    let project_dir = stores::project_dir(&canon_yaml_path).to_path_buf();
 
     let mut query = TierQuery::kind(kind);
     if let Some(since) = since {
@@ -967,15 +943,14 @@ pub fn run_with_plugin(
 
     let result = registry.query(&query)?;
     let violation_count = result.violations.len();
-    let records = fold_pg_routed_kind(kind, result.records);
+    let records = fold_hot_kind(kind, result.records);
     let records = fold_rewritten_kind(kind, records);
     let records = apply_scope(kind, records, change_id, status, domain);
     let rollup = rollup_for(kind, &records);
     let references = check_references(repo, kind, &records);
     let outcome = QueryOutcome { kind, since, records, violation_count, rollup, page: None, references };
 
-    let git = git_root.map(GitTier::new);
-    let plugin_outcome = resolve_and_project(&project_dir, git.as_ref(), kind, plugin_id, &outcome.records);
+    let plugin_outcome = resolve_and_project(&project_dir, registry.ledger(), kind, plugin_id, &outcome.records);
 
     Ok((outcome, plugin_outcome))
 }

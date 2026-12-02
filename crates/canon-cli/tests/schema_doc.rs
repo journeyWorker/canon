@@ -903,7 +903,7 @@ fn atip_schemadoc_07_errors_outputs_and_schemas_hold_together_in_every_command_d
     assert!(command_doc("completion")["outputs"][0]["mediaType"].is_string());
     let list = command_doc("finding list");
     assert!(names(list, "errors").contains(&"CURSOR_INVALID".to_string()));
-    for command in ["purge", "migrate", "ledger compact", "tier age", "artifacts move", "artifacts prune"] {
+    for command in ["purge", "migrate", "ledger compact", "artifacts prune"] {
         assert!(names(command_doc(command), "errors").contains(&"PLAN_STALE".to_string()), "{command}");
     }
 }

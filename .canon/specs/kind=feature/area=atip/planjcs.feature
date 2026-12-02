@@ -8,8 +8,8 @@ Feature: atip canon plan jcs: the digest of a destructive plan is sha256: and th
   @flow:canon-0-35-plan-jcs.F1
   @flow:canon-0-35-crate-plan.F2
   @atip.planjcs.01
-  Scenario: The preview of each of the six destructive commands gives a planDigest of sha256: and 64 lower-case hex digits, the same plan the same digest, and the call in meta.next[0] commits it with committed true
-    Given a repo set up for each of purge, artifacts move, migrate, migrate --revert, ledger compact and tier age, each with something to do
+  Scenario: The preview of each of the four destructive commands gives a planDigest of sha256: and 64 lower-case hex digits, the same plan the same digest, and the call in meta.next[0] commits it with committed true
+    Given a repo set up for each of purge, migrate, migrate --revert and ledger compact, each with something to do
     When each is run bare, twice, and then the call in the first entry of meta.next is run
     Then both previews give one planDigest of sha256: and 64 lower-case hex digits and committed false, the call carries --commit, --plan-digest=<that digest> and --json, and its run exits 0 with committed true and the effects made
 
@@ -55,8 +55,8 @@ Feature: atip canon plan jcs: the digest of a destructive plan is sha256: and th
   @case:failure
   @flow:canon-0-35-plan-jcs.F2
   @atip.planjcs.05
-  Scenario: A file or record the plan read, changed after the preview, makes the same commit PLAN_STALE on the five commands and nothing is written
-    Given the preview of each of purge, artifacts move, migrate, ledger compact and tier age
+  Scenario: A file or record the plan read, changed after the preview, makes the same commit PLAN_STALE on the three commands and nothing is written
+    Given the preview of each of purge, migrate and ledger compact
     When after the preview a file or record the plan read is changed without changing its effects (a record that stays, canon.yaml, a ledger file, a spec file to be moved) and the same commit is run
     Then each is exit 2 PLAN_STALE, nothing is written, and meta.next[0] is the preview
 
@@ -133,8 +133,8 @@ Feature: atip canon plan jcs: the digest of a destructive plan is sha256: and th
   @flow:canon-0-35-plan-jcs.F1
   @flow:canon-0-35-crate-plan.F2
   @atip.planjcs.13
-  Scenario: The report schemas of the five commands take the preview's members from the contract's Effect and raise the minor of schemaVersion
-    Given canon schema of purge, artifacts move, migrate, ledger compact and tier age
+  Scenario: The report schemas of the three commands take the preview's members from the contract's Effect and raise the minor of schemaVersion
+    Given canon schema of purge, migrate and ledger compact
     When their report schemas are read
     Then each holds planDigest, effects and committed as the contract's Effect and preview give them, and the minor of schemaVersion is above that of 0.34
 

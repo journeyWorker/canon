@@ -209,18 +209,13 @@ A present section, even `require_evidence: false` or a malformed one
   The ship guard and `canon status` read the same decision, and
   `--override-reason` does not waive it. Keys: `canon-policy`.
 
-Two refusals rather than a silent pass, both surfacing as
-`uncovered-cell` on the subject `spec_coverage`:
-
-- A **malformed section** (unknown key, unknown `scope` status, or a
-  malformed `require_cases`/`require_review`/`require_audit`/`require_ci_run` — unknown
-  key, bad status, `null`, non-mapping, a missing or out-of-range
-  `rate`, a `min_cases` that is not an integer of 1 or more) refuses at check time (`uncovered-cell spec_coverage — ...
-  unusable`). It is never treated as
-  absent — a typo must not be silently equivalent to not opting in.
-- A **corpus kind routed off the gate's rung** (`scenario`,
-  `divergence`, or `subject` sent anywhere but `local`) refuses, because
-  the gate reads one tier and would otherwise pass by seeing nothing.
+A **malformed section** refuses rather than silently passes, and surfaces as
+`uncovered-cell` on the subject `spec_coverage`: an unknown key, an unknown `scope` status, or a
+malformed `require_cases`/`require_review`/`require_audit`/`require_ci_run` — unknown
+key, bad status, `null`, non-mapping, a missing or out-of-range
+`rate`, a `min_cases` that is not an integer of 1 or more — refuses at check time (`uncovered-cell spec_coverage — ...
+unusable`). It is never treated as
+absent — a typo must not be silently equivalent to not opting in.
 
 Unparseable rows in those three kinds do NOT surface as
 `malformed-evidence`; they are kept off the evidence violation set on
@@ -730,21 +725,19 @@ again. The directory is tracked in git (`canon init` never ignores it):
 commit it with the ledger. A file larger than 25 MiB is refused (exit 2);
 raise the limit with `--max-artifact-mib <N>`.
 
-Where those bytes live is `canon.yaml`'s `artifact_store: { backend: local |
-<s3 tier>, prefix: artifacts/ }` (default `local`: the directory above,
-git-tracked, no credentials). With an object-store tier, `evidence add`,
-`review scenario` and `artifacts store` upload each blob under
-`<prefix>sha256/<digest>.zst` (one zstd frame of the bound bytes; the digest is
-that of the bytes before compression; a plain `<prefix>sha256/<digest>` object
-of an older canon is still read) and keep nothing locally. `canon gate check` and
-`canon artifacts verify [--full]` ask the store (a HEAD per digest; `--full`
-downloads and re-hashes) and refuse, never pass, when it cannot be reached.
-`canon artifacts move --tier <tier>` (a preview; `--commit --plan-digest` acts) moves an existing local
-store; it is the repo owner's decision. `canon artifacts prune` (a preview;
+Where those bytes live is `canon.yaml`'s `storage.attachments`: `git` (the
+default) keeps the directory above git-tracked, `lfs` has git LFS store the
+blobs. With `lfs`, `evidence add`, `review scenario --artifact` and `artifacts
+store` write bytes only when git-lfs is installed and exit 2 with
+`ARTIFACTS_STORE_REQUIRED` otherwise. `canon gate check` and `canon artifacts
+verify [--full]` read the directory (`--full` re-hashes every blob). A blob file
+that is an LFS pointer is bytes not received: `artifacts verify` reports it as
+`lfs_pointer` and the gate counts the attachment as a violation; run `git lfs
+pull`. `canon artifacts prune` (a preview;
 `--commit --plan-digest` acts) deletes the blobs no record binds any more and
 leaves what `gate check` and `artifacts verify` read, so their answers do not
 change (it also deletes the stale `.tmp-` files a killed blob write left, which
-`artifacts verify` counts without deleting); it is the repo owner's decision too. See `canon-storage`.
+`artifacts verify` counts without deleting); it is the repo owner's decision. See `canon-storage`.
 
 `canon gate check` re-checks every file bound to a LATEST evidence record
 (the latest per task and per `(project_id, scenario_id)`):

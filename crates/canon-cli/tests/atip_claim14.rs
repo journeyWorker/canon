@@ -637,7 +637,7 @@ fn atip_claim14_02_schema_answers_the_same_bytes_without_a_repository_and_the_fo
 // ===========================================================================
 // atip.claim14.03 - 06 (F2)
 
-const DESTRUCTIVE: [&str; 6] = ["artifacts move", "artifacts prune", "ledger compact", "migrate", "purge", "tier age"];
+const DESTRUCTIVE: [&str; 4] = ["artifacts prune", "ledger compact", "migrate", "purge"];
 
 fn option_names(doc: &Value) -> Vec<String> {
     doc["options"].as_array().map_or_default(Vec::as_slice).iter().map(|option| option_name(option).to_string()).collect()

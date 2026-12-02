@@ -4,10 +4,10 @@ status: Accepted
 
 # Ledger file naming
 
-- **Scope:** the name every stored record gets, in every store: the git tier
+- **Scope:** the name every stored record gets, in every store: the ledger
   (`.canon/ledger`, `.canon/archive`, `.canon/ledger/_staging`), plugin
-  overlay kinds (`kind=<ns.kind>/`), the sqlite and Postgres tiers'
-  `(kind, id, digest)` keys, the R2 object key, and the places that read a
+  overlay kinds (`kind=<ns.kind>/`), the sqlite `(kind, id, digest)` keys of
+  `.canon/hot.db`, and the places that read a
   name back (report views, archive scoping, the conformance normalizer).
 - **Change:** `canon-0-30-ledger-naming` (`.canon/changes/`), release 0.30.
 - **Measured at:** `main` 0977bce1 (canon 0.29.0). Canon's own ledger and
@@ -94,7 +94,7 @@ plain number 1. Example: today's review path is 48 tokens, the new one 18.
 - **R5. Integers:** plain decimal, no padding. Nothing orders by name:
   every place that orders records sorts by body fields, then by the typed
   components in table order, then by the body digest (today
-  `TierRegistry::query` sorts by `at` only, keeping scan order for ties, and
+  the store's query sorts by `at` only, keeping scan order for ties, and
   promote breaks ties by staging scan order; both get explicit tie-breaks).
   Records that share every body sort field may come out in a different order
   than in 0.29; canon's ledger has 16 evidence records sharing one `at`.
@@ -104,9 +104,9 @@ plain number 1. Example: today's review path is 48 tokens, the new one 18.
   free-text component (regime key segment, handoff id) has every
   byte outside `[a-z0-9.-]` (uppercase and `_` included) replaced by `+` and
   two lowercase hex digits; a typed id with such a character (a task id's
-  `#`) is escaped the same way. `+` is chosen because R2's object-store client
-  leaves it as is (it percent-encodes `%` and `~`); the key is the same string
-  in every store, and names are safe on case-insensitive file systems.
+  `#`) is escaped the same way. `+` is chosen because a path and a URL leave
+  it as is (they percent-encode `%` and `~`); the key is the same string in
+  the ledger and in sqlite, and names are safe on case-insensitive file systems.
   Reversible. A name over 200 bytes replaces its free-text component with
   `h` and the first 16 hex digits of that value's SHA-256; the value stays in
   the body.
@@ -114,20 +114,20 @@ plain number 1. Example: today's review path is 48 tokens, the new one 18.
   the canonical JSON (sorted keys, compact, UTF-8). No seed: every body
   carries its own `at`. 8 hex = 2^32 values; the measured maximum is 9 files
   under one key (ledger + archive), collision chance about 1e-8
-  (n²/2^33). A collision is never silent in any store: the git tier refuses
+  (n²/2^33). A collision is never silent in any store: the ledger refuses
   an existing path and a ledger path that the archive holds with different
-  bytes; R2 compares the stored bytes instead of reporting `deduped`; sqlite
-  and Postgres compare canonical JSON on a key conflict instead of
-  `DO NOTHING` (Postgres keeps `body` as JSONB, not bytes). A batch write
+  bytes; sqlite compares canonical JSON on a key conflict instead of
+  `DO NOTHING`. A batch write
   runs in one transaction, so a collision leaves no row of that batch.
 - **R8. Kind names are bare nouns:** `evidence_record` → `evidence` in the
   directory, the record's `kind` field, the schema, the Rust variant,
-  `canon.yaml` routing/aging keys and report views. The kind value is in the
+  report views. The kind value is in the
   body, so evidence digests change.
 - **R9. Read side:** a file whose path is not the one R1–R7 compute is a
   layout violation. Old-rule files get their own violation code whose hint
-  is `canon migrate`; `canon.yaml` with an `evidence_record` key parses
-  only far enough to send the user to `canon migrate`. Before migration,
+  is `canon migrate`; a `canon.yaml` with an old `routing:` or `aging:` key
+  is refused whole (`CONFIG_INVALID`, reason `STORAGE`), and its line points
+  to `canon migrate`. Before migration,
   read commands warn and write commands refuse with the same hint, so no
   new-rule file is written next to old ones.
 - **R10. Name parsers take the digest from the body**, never from the name:
@@ -184,8 +184,7 @@ Specified as scenarios in the change, since they are output:
 - `canon query`'s ID column and its cursor tokens (a 0.29 cursor is refused
   with a hint to start over).
 - `FINDING_EXISTS` and promote refusal messages that quote a key.
-- `canon tier age` effect ids and `canon export` / `canon purge` manifest
-  ids.
+- `canon export` / `canon purge` manifest ids.
 - Every write's "wrote/staged <path>" line.
 - `--kind` values are unchanged (`evidence` already).
 
@@ -204,14 +203,14 @@ Specified as scenarios in the change, since they are output:
    frozen copy of the 0.29 key and digest functions, which restores
    `kind: "evidence_record"` before hashing.
 3. **Renames** before every other existing migrate step (the re-pinning and
-   the final `inventory sync` read through the tier, which no longer returns
+   the final `inventory sync` read through the store, which no longer returns
    old-rule files).
-4. **Rewrites `canon.yaml`** routing/aging keys (`evidence_record` →
-   `evidence`) textually, as it already edits `specs:`.
+4. **Rewrites `canon.yaml`**: since 0.47 it replaces the old `tiers:`,
+   `routing:`, `aging:` and `artifact_store:` blocks with `storage:` (see
+   `canon-storage`).
 5. **Moves** ledger, archive, staging and overlay files with `git mv`; rewrites
    evidence bodies (kind value) and recomputes their digests.
-6. **Rekeys** sqlite rows (`hot.db`) and, for repos that route kinds there,
-   Postgres rows and R2 objects, through the same plan.
+6. **Rekeys** sqlite rows (`hot.db`) through the same plan.
 7. **Rewrites `.gitignore`** negations that name a renamed kind directory
    (`!.canon/ledger/kind=evidence_record/`), or reports them when it cannot.
 8. **Backs up** by whole-tree snapshot before a committed migrate:
@@ -220,8 +219,7 @@ Specified as scenarios in the change, since they are output:
    roots, openspec changes, hook and skill paths, and the git index entries.
    `canon migrate --revert [--backup DIR]` previews the undo; `--revert
    --commit --plan-digest D` restores the snapshot, undoes the moves and
-   `git mv`s, and re-keys Postgres rows and R2 objects back from
-   `names-journal.json`. The backup is local: `.canon/migrate-backup/` is
+   `git mv`s. The backup is local: `.canon/migrate-backup/` is
    git-ignored (the migrate adds the line, `canon init` writes it, and the
    directory carries its own `.gitignore`), and `--revert` needs it.
 9. Running it again reports nothing to move.

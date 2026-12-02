@@ -18,26 +18,18 @@
 //! gate check`'s dispatcher (task 1.9) are S5 wave-2.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use canon_model::{validate_evidence_batch, Change, Divergence, EvidenceRecord, EvidenceViolation, Finding, RecordKind, Review, Scenario, Subject};
 use canon_policy::SchemaRegistry;
 use canon_store::git_tier::GitTier;
+use canon_store::storage::LEDGER_ROOT;
 use canon_store::tier::{StoreError, Tier, TierQuery};
 use chrono::{DateTime, Utc};
 
 use crate::derived::Derived;
 use crate::policy::PolicyResolution;
 use crate::Violation;
-
-/// The infra-layout doc's fixed ledger location relative to a repo
-/// root (`docs/superpowers/specs/2026-07-10-canon-design.md`:
-/// `<repo>/.canon/ledger/ # Hive: kind=<kind>/area=<area>/*.json —
-/// append-only`) — the [`canon_store::git_tier::GitTier`] root
-/// [`GateCtx::from_repo`] defaults to when the canonical
-/// `<repo>/canon.yaml` (S2's [`canon_store::policy::TierPolicy`]
-/// source of truth) declares no `tiers.git.root` override.
-pub const DEFAULT_LEDGER_RELATIVE_PATH: &str = canon_model::paths::LEDGER_DIR;
 
 /// Rebindable roots every S5 wave-2 check reads through — the direct
 /// Rust port of `tools/parity.py`'s `GateCtx` (module doc). Two
@@ -56,67 +48,21 @@ pub struct GateCtx {
 }
 
 impl GateCtx {
-    /// Production binding: `repo` itself, with `ledger_root` resolved
-    /// from the canonical `<repo>/canon.yaml` (the SAME file S2's
-    /// `TierPolicy`/`canon tier age`/`canon query` resolve `tiers.git.root`
-    /// from — never a second, gate-only config path) when that file
-    /// exists and declares one (a relative `root` is joined against
-    /// `repo`; an absolute one is used as-is), else the fixed
-    /// [`DEFAULT_LEDGER_RELATIVE_PATH`]. An ABSENT `canon.yaml` is the
-    /// default layout; a present one that cannot be read or parsed is an
-    /// `Err` — falling back would read (or write) a ledger the repo's
-    /// own config never named and report it as the truth.
-    pub fn from_repo(repo: impl Into<PathBuf>) -> Result<Self, CanonYamlError> {
+    /// Production binding: `repo` itself, with the ledger at the fixed
+    /// [`LEDGER_ROOT`] under it. Nothing in `canon.yaml` moves it.
+    pub fn from_repo(repo: impl Into<PathBuf>) -> Self {
         let repo = repo.into();
-        let configured_root = load_tier_policy(&repo)?.and_then(|policy| policy.local_git().map(|cfg| cfg.root.clone()));
-        let ledger_root = match configured_root {
-            Some(root) if root.is_absolute() => root,
-            Some(root) => repo.join(root),
-            None => repo.join(DEFAULT_LEDGER_RELATIVE_PATH),
-        };
-        Ok(Self { repo, ledger_root })
+        let ledger_root = repo.join(LEDGER_ROOT);
+        Self { repo, ledger_root }
     }
 
     /// Fixture binding: every root under one fixture directory
     /// (fixtures-selftest.md §3.1's `fixture_ctx(fx)` — "binds EVERY
-    /// `GateCtx` field into one fixture directory"). A fixture never
-    /// reads `<repo>/canon.yaml`; `ledger_root` is always
-    /// `fixture_dir/.canon/ledger`, the identical layout
-    /// [`GateCtx::from_repo`]'s default uses.
+    /// `GateCtx` field into one fixture directory"), the identical
+    /// layout [`GateCtx::from_repo`] uses.
     pub fn from_fixture(fixture_dir: impl Into<PathBuf>) -> Self {
-        let repo = fixture_dir.into();
-        let ledger_root = repo.join(DEFAULT_LEDGER_RELATIVE_PATH);
-        Self { repo, ledger_root }
+        Self::from_repo(fixture_dir)
     }
-}
-
-/// `<repo>/canon.yaml` is present but unusable. Mirrors
-/// `canon-cli`'s `TierCliError` wording so every verb that refuses the
-/// file names it the same way.
-#[derive(Debug, thiserror::Error)]
-pub enum CanonYamlError {
-    #[error("reading `{}`: {source}", path.display())]
-    Read { path: PathBuf, source: std::io::Error },
-    #[error("parsing `{}`: {source}", path.display())]
-    Policy { path: PathBuf, source: canon_store::policy::TierPolicyError },
-}
-
-/// The canonical `<repo>/canon.yaml`'s [`TierPolicy`], parsed with S2's
-/// own parser ([`TierPolicy::from_yaml_at`], resolved against `repo`
-/// exactly as `crates/canon-cli/src/tiers.rs::build_tiers` does).
-/// `Ok(None)` only when the file does not exist; any other read error,
-/// or a file the parser rejects, is an `Err` naming the file.
-///
-/// [`TierPolicy`]: canon_store::policy::TierPolicy
-/// [`TierPolicy::from_yaml_at`]: canon_store::policy::TierPolicy::from_yaml_at
-fn load_tier_policy(repo: &Path) -> Result<Option<canon_store::policy::TierPolicy>, CanonYamlError> {
-    let path = repo.join("canon.yaml");
-    let content = match canon_store::eio::read_to_string(&path) {
-        Ok(content) => content,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(source) => return Err(CanonYamlError::Read { path, source }),
-    };
-    canon_store::policy::TierPolicy::from_yaml_at(&content, repo).map(Some).map_err(|source| CanonYamlError::Policy { path, source })
 }
 
 /// Every piece an S5 wave-2 [`GateCheck`] needs, loaded once per gate
@@ -184,10 +130,7 @@ pub struct GateContext {
     /// join (0.18 D4, [`crate::spec_coverage::subject_change_ids`]): a
     /// change lists every subject it belongs to in `subject_ids`, and
     /// each subject lists it in `change_ids`; readers take both. Read
-    /// problems land in `corpus_violations`. A repo that routes `change`
-    /// off the local rung reads none here, and the subject side alone
-    /// still carries every link `canon subject adopt` wrote (it writes
-    /// the subject first).
+    /// problems land in `corpus_violations`.
     pub changes: Vec<Change>,
     /// Review attestations and code-review findings, read for
     /// `spec_coverage.require_review` (issue #2) the same way and for the
@@ -209,13 +152,6 @@ pub struct GateContext {
     /// [`crate::spec_coverage::SpecCoverageCheck`] names the layout violations
     /// (a file not named by what its body computes) once the section judges the corpus.
     pub corpus_violations: Vec<(RecordKind, EvidenceViolation)>,
-    /// Kinds whose configured routing sends them somewhere this
-    /// context's [`GitTier`] does not read, so their vector above is
-    /// empty for a reason that is NOT "the corpus is empty".
-    /// [`crate::spec_coverage`] refuses to run rather than reporting a
-    /// silently inert pass — the failure mode that already made `Task`
-    /// invisible to `canon report`.
-    pub unreadable_kinds: Vec<RecordKind>,
     /// The git tree id of the code as it stands now (0.28 D7b, computed by
     /// the caller: `canon_cli::git_rev::code_tree`), when the caller knows
     /// it. A check that compares a record to "current code" compares this
@@ -273,7 +209,6 @@ impl GateContext {
         let findings = read_corpus_kind(&tier, RecordKind::Finding, &mut corpus_violations)?;
         let change_states: Vec<canon_model::ChangeState> = read_corpus_kind(&tier, RecordKind::ChangeState, &mut corpus_violations)?;
         let set_aside = crate::set_aside::SetAside::from_states(&change_states);
-        let unreadable_kinds = unreadable_corpus_kinds(&ctx.repo)?;
 
         // A file named by the 0.29 rule is reported whatever kind it is (F2): it is never used for a
         // verdict, so the one gate code `old-layout` says what to do, instead of a silent empty corpus.
@@ -298,7 +233,6 @@ impl GateContext {
             findings,
             violations,
             corpus_violations,
-            unreadable_kinds,
             code_tree: None,
             derived: Derived::default(),
             now,
@@ -353,49 +287,10 @@ fn without_removed(scenarios: Vec<Scenario>) -> (Vec<Scenario>, BTreeSet<(canon_
     (kept, removed)
 }
 
-/// The kinds `spec_coverage`'s evidence, case, and mismatch rules read.
-pub const SPEC_CORPUS_KINDS: [RecordKind; 3] = [RecordKind::Scenario, RecordKind::Divergence, RecordKind::Subject];
-
-/// The kinds only `spec_coverage.require_review` reads. Kept apart from
-/// [`SPEC_CORPUS_KINDS`] so a repo that routes `review` elsewhere and
-/// never opted into review checking sees no change.
-pub const REVIEW_CORPUS_KINDS: [RecordKind; 2] = [RecordKind::Review, RecordKind::Finding];
-
-/// Which corpus kinds ([`SPEC_CORPUS_KINDS`] and
-/// [`REVIEW_CORPUS_KINDS`]) this repo routes somewhere the gate's
-/// [`GitTier`] does not read.
-///
-/// `GateContext` reads ONE tier — the `local` rung's git root — which is
-/// safe for `EvidenceRecord` only by convention. `routing` is per-repo
-/// configurable, so a consumer sending `scenario` to `hot` would hand
-/// [`crate::spec_coverage`] an empty corpus and get a check that passes
-/// because it saw nothing. That is precisely the failure that hid
-/// `Task` from `canon report` (`task: hot` routed to a rung with no SQL
-/// view), and an inert gate that reports clean is worse than one that
-/// refuses.
-///
-/// A repo with no `canon.yaml`, or one whose routing is absent for a
-/// kind, yields nothing here: [`GateCtx::from_repo`] uses the default
-/// ledger path in that case, so the git tier IS where those records
-/// live. A present but unusable `canon.yaml` is an `Err`, as in
-/// [`GateCtx::from_repo`].
-fn unreadable_corpus_kinds(repo: &Path) -> Result<Vec<RecordKind>, CanonYamlError> {
-    let Some(tier_policy) = load_tier_policy(repo)? else {
-        return Ok(Vec::new());
-    };
-    Ok(SPEC_CORPUS_KINDS
-        .into_iter()
-        .chain(REVIEW_CORPUS_KINDS)
-        .filter(|kind| matches!(tier_policy.routing.get(kind), Some(rung) if *rung != canon_store::policy::Rung::Local))
-        .collect())
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum GateContextError {
     #[error("canon-store: {0}")]
     Store(#[from] StoreError),
-    #[error(transparent)]
-    CanonYaml(#[from] CanonYamlError),
 }
 
 /// One S5 wave-2 check (static coverage/D3a, dynamic verdict-ledger/
@@ -426,6 +321,8 @@ pub trait GateCheck: Send + Sync {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use tempfile::TempDir;
 
     use super::*;
@@ -440,70 +337,13 @@ mod tests {
     }
 
     #[test]
-    fn from_repo_defaults_ledger_root_when_no_canon_yaml() {
+    fn from_repo_and_from_fixture_root_the_ledger_at_the_fixed_location() {
         let dir = TempDir::new().unwrap();
-        let ctx = GateCtx::from_repo(dir.path()).unwrap();
-        assert_eq!(ctx.repo, dir.path());
-        assert_eq!(ctx.ledger_root, dir.path().join(".canon").join("ledger"));
-    }
-
-    #[test]
-    fn from_fixture_uses_identical_default_layout() {
-        let dir = TempDir::new().unwrap();
-        let ctx = GateCtx::from_fixture(dir.path());
-        assert_eq!(ctx.ledger_root, dir.path().join(".canon").join("ledger"));
-    }
-
-    #[test]
-    fn from_repo_honors_local_git_root_override_from_repo_canon_yaml() {
-        // The canonical config location is `<repo>/canon.yaml` — the
-        // SAME file S2's `TierPolicy`/`canon tier age`/`canon query`
-        // resolve the local rung's `root` from (never a
-        // `.canon/canon.yaml` gate-only path, review finding).
-        let dir = TempDir::new().unwrap();
-        std::fs::write(dir.path().join("canon.yaml"), "tiers:\n  local:\n    backend: git\n    root: custom/ledger-root\n").unwrap();
-
-        let ctx = GateCtx::from_repo(dir.path()).unwrap();
-        assert_eq!(ctx.ledger_root, dir.path().join("custom").join("ledger-root"));
-    }
-
-    #[test]
-    fn from_repo_ignores_a_dot_canon_canon_yaml_the_wrong_legacy_path() {
-        // The config anchor is ALWAYS `<repo>/canon.yaml` at the repo
-        // root — `.canon/` holds canon's PRODUCTS, never its config.
-        // A stray `.canon/canon.yaml` must never be read; only the root
-        // `<repo>/canon.yaml` (S2's canonical `TierPolicy` source) may
-        // set `ledger_root`.
-        let dir = TempDir::new().unwrap();
-        std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
-        std::fs::write(dir.path().join(".canon").join("canon.yaml"), "tiers:\n  local:\n    backend: git\n    root: custom/ledger-root\n").unwrap();
-
-        let ctx = GateCtx::from_repo(dir.path()).unwrap();
-        assert_eq!(ctx.ledger_root, dir.path().join(DEFAULT_LEDGER_RELATIVE_PATH), "a `.canon/canon.yaml` override must NOT be honored");
-    }
-
-    /// A present `canon.yaml` the tier parser rejects is refused, naming
-    /// the file — never silently resolved to the default ledger.
-    #[test]
-    fn from_repo_refuses_an_unparseable_canon_yaml() {
-        let dir = TempDir::new().unwrap();
-        let canon_yaml = dir.path().join("canon.yaml");
-        for broken in ["tiers: [unclosed\n", "tiers:\n  git: { root: .canon/ledger }\n"] {
-            std::fs::write(&canon_yaml, broken).unwrap();
-            let err = GateCtx::from_repo(dir.path()).expect_err(broken);
-            assert!(matches!(err, CanonYamlError::Policy { ref path, .. } if *path == canon_yaml), "{err:?}");
-            assert!(err.to_string().contains(&canon_yaml.display().to_string()), "{err}");
-        }
-    }
-
-    /// Even a context not built by `from_repo` refuses the load when the
-    /// repo's `canon.yaml` is unusable: the corpus routing check reads it.
-    #[test]
-    fn load_refuses_an_unparseable_canon_yaml() {
-        let dir = TempDir::new().unwrap();
-        std::fs::write(dir.path().join("canon.yaml"), "tiers: [unclosed\n").unwrap();
-        let result = GateContext::load(GateCtx::from_fixture(dir.path()), &SchemaRegistry::load(), fixed_now());
-        assert!(matches!(result, Err(GateContextError::CanonYaml(_))), "an unusable canon.yaml must not load");
+        let expected = dir.path().join(".canon").join("ledger");
+        let from_repo = GateCtx::from_repo(dir.path());
+        assert_eq!(from_repo.repo, dir.path());
+        assert_eq!(from_repo.ledger_root, expected);
+        assert_eq!(GateCtx::from_fixture(dir.path()).ledger_root, expected);
     }
 
     #[test]

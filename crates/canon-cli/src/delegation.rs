@@ -151,10 +151,7 @@ fn entry_of(entry: &serde_yaml::Value) -> Result<(String, Role), String> {
 
 /// The ledger the conditions of [`check`] are read from, loaded as `canon gate check` loads it.
 pub fn load_context(repo: &Path) -> Result<GateContext, CliError> {
-    let loaded = canon_gate::GateCtx::from_repo(repo)
-        .map_err(|e| e.to_string())
-        .and_then(|ctx| GateContext::load(ctx, &canon_policy::SchemaRegistry::load(), chrono::Utc::now()).map_err(|e| e.to_string()));
-    loaded.map_err(crate::read_cause::config_error)
+    GateContext::load(crate::gate::checked_ctx(repo)?, &canon_policy::SchemaRegistry::load(), chrono::Utc::now()).map_err(|e| crate::read_cause::config_error(e.to_string()))
 }
 
 /// The arguments of `canon brief approve --delegated` that need no state: an agent role is declared (`--as` or `CANON_ROLE`) and the actor

@@ -56,7 +56,6 @@ fn every_removed_spelling_is_a_usage_error_that_names_the_replacement() {
         (&["skills", "doctor", "--target", "."], "--repo"),
         (&["ingest", "records", "--canon-yaml", "canon.yaml"], "--repo"),
         (&["query", "--kind", "change", "--canon-yaml", "canon.yaml"], "--repo"),
-        (&["tier", "age", "--canon-yaml", "canon.yaml"], "--repo"),
         (&["format", "--check", "spec"], "format"),
         (&["fmt", "spec"], "format"),
     ];

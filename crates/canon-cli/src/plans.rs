@@ -6,9 +6,9 @@
 //! reference dialect). `canon-ingest` itself has no `canon-store`
 //! dependency (pure scan/parse/normalize domain logic, P1/P2); this
 //! module is the one place a `PlanAdapter`'s `Change`/`Task`
-//! candidates meet canon-store's validated tiered write
-//! (`canon_store::registry::TierRegistry::persist`, the SAME entry
-//! point `canon query`/session/artifact ingest already share).
+//! candidates meet canon-store's validated write
+//! (`canon_store::store::Store::persist`, the SAME entry
+//! point `canon query`/artifact ingest already share).
 //!
 //! # Config: `canon.yaml` `plans:` (design D2, task 3.2)
 //! `plans: { sources: [{dialect, root}] }`, roots resolved relative to
@@ -45,7 +45,7 @@
 //! source rooted at a JS repository must not read `node_modules` on
 //! every pass (0.14 acceptance rerun G1, where it cost ~10 s per
 //! `canon task done`). The importer's OWN repo-local write surface (the
-//! git ledger root under `tiers.git.root`, and the `<repo>/.canon/
+//! ledger root `.canon/ledger`, and the `<repo>/.canon/
 //! ingest` cursor tree) is still excluded by a canonicalized
 //! `starts_with` check computed once per run, so a dialect whose input
 //! set could reach them never self-churns. The
@@ -75,43 +75,26 @@
 //!
 //! # Persistence + the `unwritten` seam (spec, task 3.5)
 //! Every accepted candidate persists ONLY through
-//! [`TierRegistry::persist`] — this driver never writes a record file
+//! [`Store::persist`] — this driver never writes a record file
 //! directly, bypasses validation, or introduces a second write path
 //! (connector-never-authority). A `StoreError::DuplicatePath` (an
-//! already-identical git-tier resubmission) is treated as a successful
-//! no-op, mirroring `crate::tiers::persist_idempotent`'s
-//! discipline. Unlike a whole-batch unwritten
-//! fallback (which would trigger on ANY `canon.yaml`/tier-build failure),
-//! this driver degrades PER RECORD: a `StoreError::TierUnavailable`
-//! (e.g. `task: pg` routed but `CANON_PG_DSN` unset) or
-//! `StoreError::UnroutedKind` (a kind with no `routing` entry at all)
-//! is non-fatal — that ONE candidate degrades into
+//! already-identical ledger resubmission) is treated as a successful
+//! no-op, mirroring `crate::stores::persist_idempotent`'s
+//! discipline. This driver degrades PER RECORD: a
+//! `StoreError::StoreUnavailable` (a `.canon/hot.db` that cannot be
+//! opened, for the `task` kind) is non-fatal — that ONE candidate
+//! degrades into
 //! [`PlansOutcome::unwritten_changes`]/[`PlansOutcome::unwritten_tasks`]
-//! while every sibling candidate (including a DIFFERENT kind routed to
-//! a reachable tier) still persists normally.
-//! [`crate::tiers::build_lenient_tiers`] is what makes this possible:
-//! unlike `crate::tiers::build_tiers`'s all-or-nothing "a
-//! declared-but-unreachable tier is a startup hard error" contract
-//! (appropriate for `canon tier age`'s destructive move+delete, which
-//! has no partial-success story), it attaches whichever tiers it CAN
-//! reach and leaves the rest `None` — but ONLY for genuine
-//! unreachability (an unset `dsn_env`, an absent/unreachable r2
-//! bucket credential); a MALFORMED `tiers.*` configuration (e.g. a
-//! `tiers.pg.schema` that fails validation) still fails this whole
-//! command loud, exactly like `build_tiers` — "lenient" describes
-//! per-tier reachability, never config correctness. `canon query`
-//! (`crate::query`) shares this SAME degrade-or-propagate core via
-//! `crate::tiers::build_lenient_tiers_for_kind`, a kind-scoped sibling
-//! (s22 `query-tier-degradation`) — never a second, independently
-//! drifting copy. This is what lets
-//! a git-routed `Change` and a pg-routed-but-unreachable `Task` be
-//! decided independently at persist time. A source with ANY unwritten
+//! while every sibling candidate (including a DIFFERENT kind kept in
+//! a store that opens) still persists normally. A `canon.yaml` whose
+//! `storage:` setting cannot be used, or that still holds a removed
+//! placement key, fails this whole command loud
+//! ([`PlansError::Open`]). A source with ANY unwritten
 //! candidate this pass does NOT advance its cursor (the pass was not
-//! fully durable, spec "An unreachable pg tier degrades to the
-//! unwritten seam"); a collision-skip alone does NOT block the cursor
+//! fully durable); a collision-skip alone does NOT block the cursor
 //! (a deliberate, successful business outcome, not a failure). A
 //! source whose pass is malformed-nonzero and zero-persisted --
-//! wholly-unproductive, no `Change`/`Task` reached any tier --
+//! wholly-unproductive, no `Change`/`Task` reached any store --
 //! likewise withholds its cursor (s23 `durable-import-diagnostics`),
 //! reusing the SAME `malformed_zero_persisted` local that also drives
 //! `PlansOutcome::non_clean_sources`/s18's unconditional stderr WARN:
@@ -128,7 +111,7 @@
 //! their fixed per-dialect actor provenance
 //! (`canon-plan-import-<dialect>`, set by the adapter, never here).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use canon_ingest::plan_adapter::{MalformedEntry, PlanParseOutcome, PlanSourceConfig};
@@ -137,15 +120,14 @@ use canon_model::envelope::{CanonRecord, RecordKind};
 use canon_model::ids::{ChangeId, SubjectId};
 use canon_model::records::{Change, Task};
 use canon_store::cursor::{file_digest, CursorStore, SourceCursor};
-use canon_store::policy::{TierPolicy, TierPolicyError};
-use canon_store::registry::TierRegistry;
+use canon_store::store::Store;
 use canon_store::tier::StoreError;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::json_out::Report;
 use crate::context::resolve_repo_root;
-use crate::tiers::TierCliError;
+use crate::stores::StoreCliError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlansError {
@@ -162,7 +144,7 @@ pub enum PlansError {
     #[error("cannot read `{path}`: {source}")]
     CanonYamlRead { path: String, source: std::io::Error },
     #[error(transparent)]
-    Policy(#[from] TierPolicyError),
+    Open(#[from] StoreCliError),
     #[error(transparent)]
     Store(#[from] StoreError),
     /// A store the import writes cannot be written, known before anything was
@@ -182,29 +164,12 @@ impl PlansError {
     pub(crate) fn cli_error(&self) -> Option<crate::cli_error::CliError> {
         match self {
             Self::CanonYamlRead { source, .. } => Some(crate::read_cause::plan_canon_yaml_error(source, self.to_string())),
+            Self::Open(error) => Some(crate::read_cause::store_cli_error(error)),
             _ => None,
         }
     }
 }
 
-/// [`crate::tiers::build_lenient_tiers`]'s relocated error type
-/// (design.md D1) converts into `PlansError` here: the ONLY variant it
-/// can actually produce for this call site is `TierCliError::Store`
-/// (this driver already parses `canon.yaml` itself, so
-/// `ReadCanonYaml`/`Policy` never occur from a `build_lenient_tiers`
-/// call) -- mapped straight onto `PlansError::Store`, so `ingest
-/// plans`'s own propagated-error text is byte-identical to before the
-/// relocation (spec "canon ingest plans's own observable behavior is
-/// unchanged"). The other variants are handled too, via `Display`,
-/// purely for exhaustiveness -- they are structurally unreachable here.
-impl From<TierCliError> for PlansError {
-    fn from(err: TierCliError) -> Self {
-        match err {
-            TierCliError::Store(store_err) => PlansError::Store(store_err),
-            other => PlansError::Config(other.to_string()),
-        }
-    }
-}
 
 /// One resolved `(dialect, root)` source, from EITHER `canon.yaml`
 /// `plans.sources[]` or the `--dialect`/`--source` one-shot override —
@@ -354,10 +319,10 @@ fn run_pass(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_run: 
 }
 
 /// [`run_pass`], with `will_write` saying whether the import this pass previews goes on to persist: a preview that will be followed by a write takes the
-/// stores' writability check first, so a refusal does not even open the hot store.
+/// stores' writability check first, so a refusal does not even open the hot db.
 ///
-/// `judge_only` reads and parses the sources without opening any store: the sources are judged before a store (a sqlite hot rung creates its
-/// file as it opens) is touched, so a refusal leaves the tree as it was. Every admitted candidate then counts as persisted, which is what a
+/// `judge_only` reads and parses the sources without opening any store: the sources are judged before a store (the hot db is created
+/// as it opens) is touched, so a refusal leaves the tree as it was. Every admitted candidate then counts as persisted, which is what a
 /// preview of a writable store answers.
 fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_run: bool, will_write: bool, judge_only: bool) -> Result<PlansOutcome, PlansError> {
     let repo = resolve_repo_root(repo);
@@ -377,7 +342,7 @@ fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_r
         crate::write_mode::check_kinds_writable(&canon_yaml_path, &[RecordKind::Change, RecordKind::Task]).map_err(PlansError::Unavailable)?;
     }
     let (store, git_root) = if judge_only {
-        (None, configured_git_root(&repo, &canon_yaml_path)?)
+        (None, checked_ledger_root(&repo, &canon_yaml_path)?)
     } else {
         let (store, git_root) = open_store(&repo, &canon_yaml_path)?;
         (Some(store), git_root)
@@ -391,11 +356,7 @@ fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_r
     // never a text-level "any path segment named canon" match. A
     // no-op whenever a dialect's input set (the common case) never
     // nests either dir.
-    let mut excluded_dirs: Vec<PathBuf> = Vec::new();
-    if let Some(root) = &git_root {
-        excluded_dirs.push(canonicalize_or(root));
-    }
-    excluded_dirs.push(canonicalize_or(&repo.join(".canon/ingest")));
+    let excluded_dirs: Vec<PathBuf> = vec![canonicalize_or(&git_root), canonicalize_or(&repo.join(".canon/ingest"))];
 
     let cursors = CursorStore::open(repo.join(".canon/ingest/cursors"));
 
@@ -576,35 +537,24 @@ fn refuse_unusable_sources(outcome: &PlansOutcome) -> Result<(), PlansError> {
     Err(PlansError::SourcesInvalid(causes))
 }
 
-/// The routed store an import persists through, plus the git tier's
-/// root (the importer's own write surface [`run`] excludes from its
-/// digest). A missing/unreadable canon.yaml degrades to an empty policy
-/// (every candidate lands in the `unwritten` seam) rather than a hard
-/// failure — a genuinely malformed (present but unparseable) canon.yaml
-/// still fails loud via `TierPolicy::from_yaml`.
-/// The root of the git tier canon.yaml configures, read from the policy alone (no tier is built, so nothing is created).
-fn configured_git_root(repo: &Path, canon_yaml_path: &Path) -> Result<Option<PathBuf>, PlansError> {
-    let text = std::fs::read_to_string(canon_yaml_path).unwrap_or_default();
-    if text.trim().is_empty() {
-        return Ok(None);
+/// The ledger root: the importer's own write surface [`run`] excludes from its digest. `canon.yaml`'s `storage:` setting is checked, so a
+/// removed placement key refuses the import before anything is touched; no store is built, so nothing is created.
+fn checked_ledger_root(repo: &Path, canon_yaml_path: &Path) -> Result<PathBuf, PlansError> {
+    if canon_yaml_has_text(canon_yaml_path) {
+        crate::stores::read_storage(canon_yaml_path)?;
     }
-    let policy = TierPolicy::from_yaml_at(&text, repo)?;
-    Ok(policy.tiers.values().find_map(|cfg| match cfg {
-        canon_store::policy::BackendConfig::Git(cfg) => Some(repo.join(&cfg.root)),
-        _ => None,
-    }))
+    Ok(repo.join(canon_store::storage::LEDGER_ROOT))
 }
 
-fn open_store(repo: &Path, canon_yaml_path: &Path) -> Result<(TierRegistry, Option<PathBuf>), PlansError> {
-    let canon_yaml_text = std::fs::read_to_string(canon_yaml_path).unwrap_or_default();
-    let policy = if canon_yaml_text.trim().is_empty() {
-        TierPolicy { tiers: HashMap::new(), routing: HashMap::new(), aging: HashMap::new(), legacy_kind_keys: Vec::new(), retired_kind_keys: Vec::new() }
-    } else {
-        TierPolicy::from_yaml_at(&canon_yaml_text, repo)?
-    };
-    let (git, pg, r2, sqlite) = crate::tiers::build_lenient_tiers(&policy, repo)?;
-    let git_root = git.as_ref().map(|tier| tier.root().to_path_buf());
-    Ok((TierRegistry::new(policy, git, pg, r2, sqlite), git_root))
+/// Whether `canon.yaml` is there and holds more than blanks: a missing or empty file is the first-run state, which stores to the defaults.
+fn canon_yaml_has_text(canon_yaml_path: &Path) -> bool {
+    !std::fs::read_to_string(canon_yaml_path).unwrap_or_default().trim().is_empty()
+}
+
+/// The store an import persists through, plus the ledger root.
+fn open_store(repo: &Path, canon_yaml_path: &Path) -> Result<(Store, PathBuf), PlansError> {
+    let store = if canon_yaml_has_text(canon_yaml_path) { crate::stores::open_store(canon_yaml_path)? } else { Store::new(repo, false) };
+    Ok((store, repo.join(canon_store::storage::LEDGER_ROOT)))
 }
 
 /// One source's persisted/unwritten tallies.
@@ -618,7 +568,7 @@ struct Persisted {
 /// Persist admitted candidates (module doc "Persistence + the
 /// `unwritten` seam"), each `Change` first carrying its adoption
 /// ([`Adoptions::carry`]). Unwritten bodies land in `outcome`.
-fn persist_candidates(store: &TierRegistry, adoptions: &mut Adoptions, changes: Vec<Change>, tasks: Vec<Task>, outcome: &mut PlansOutcome, dry_run: bool) -> Result<Persisted, PlansError> {
+fn persist_candidates(store: &Store, adoptions: &mut Adoptions, changes: Vec<Change>, tasks: Vec<Task>, outcome: &mut PlansOutcome, dry_run: bool) -> Result<Persisted, PlansError> {
     let mut persisted = Persisted { changes_persisted: 0, changes_unwritten: 0, tasks_persisted: 0, tasks_unwritten: 0 };
     for mut change in changes {
         adoptions.carry(store, &mut change)?;
@@ -656,17 +606,17 @@ impl Adoptions {
     /// Give `change` the subjects its latest stored version carries, when
     /// the plan source named none. A latest version written before 0.18
     /// carries one `subject_id`, read as a one-element list by the model.
-    /// A change tier this run cannot reach reads as no adoptions: the
-    /// change itself then degrades to the `unwritten` seam at persist
+    /// A change store this run cannot reach reads as no adoptions: the change
+    /// itself then degrades to the `unwritten` seam at persist
     /// time, so nothing is lost.
-    fn carry(&mut self, store: &TierRegistry, change: &mut Change) -> Result<(), PlansError> {
+    fn carry(&mut self, store: &Store, change: &mut Change) -> Result<(), PlansError> {
         if !change.subject_ids.is_empty() {
             return Ok(());
         }
         if self.0.is_none() {
             let latest = match crate::subject::latest_records(store, RecordKind::Change) {
                 Ok(records) => records,
-                Err(StoreError::TierUnavailable { .. } | StoreError::UnroutedKind { .. }) => Vec::new(),
+                Err(StoreError::StoreUnavailable { .. }) => Vec::new(),
                 Err(err) => return Err(PlansError::Store(err)),
             };
             let adopted = latest
@@ -1007,23 +957,22 @@ fn canonicalize_or(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-/// Persist one candidate through [`TierRegistry::persist`] --
+/// Persist one candidate through [`Store::persist`] --
 /// connector-never-authority's ONE write path, never bypassed. `Ok(None)`
 /// = durably persisted, OR an idempotent `StoreError::DuplicatePath`
-/// no-op (an already-identical git-tier resubmission -- mirrors
-/// `crate::tiers::persist_idempotent`'s established discipline).
-/// `Ok(Some(record))` = the routed tier is unreachable
-/// (`TierUnavailable`) or the kind has no routing entry at all
-/// (`UnroutedKind`) -- task 3.5's documented `unwritten` seam,
+/// no-op (an already-identical ledger resubmission -- mirrors
+/// `crate::stores::persist_idempotent`'s established discipline).
+/// `Ok(Some(record))` = the store cannot be opened
+/// (`StoreUnavailable`) -- task 3.5's documented `unwritten` seam,
 /// non-fatal; the caller reports the record and does not advance this
 /// source's cursor. Any OTHER `StoreError` (Io/Json/Layout/…) is a
 /// genuine failure and propagates.
-fn persist_or_unwritten<T: CanonRecord>(store: &TierRegistry, record: T, dry_run: bool) -> Result<Option<T>, PlansError> {
+fn persist_or_unwritten<T: CanonRecord>(store: &Store, record: T, dry_run: bool) -> Result<Option<T>, PlansError> {
     let written = if dry_run { store.check_persist::<T>() } else { store.persist(&record).map(drop) };
     match written {
         Ok(()) => Ok(None),
         Err(StoreError::DuplicatePath { .. }) => Ok(None),
-        Err(StoreError::TierUnavailable { .. } | StoreError::UnroutedKind { .. }) => Ok(Some(record)),
+        Err(StoreError::StoreUnavailable { .. }) => Ok(Some(record)),
         Err(err) => Err(PlansError::Store(err)),
     }
 }
@@ -1072,7 +1021,7 @@ pub fn format_human(outcome: &PlansOutcome) -> String {
     ));
     if !outcome.unwritten_changes.is_empty() || !outcome.unwritten_tasks.is_empty() {
         out.push_str(&format!(
-            "unwritten (routed tier unreachable/unrouted, non-fatal, cursor not advanced for the affected source): {} change(s), {} task(s); printing JSON below\n",
+            "unwritten (store cannot be opened, non-fatal, cursor not advanced for the affected source): {} change(s), {} task(s); printing JSON below\n",
             outcome.unwritten_changes.len(),
             outcome.unwritten_tasks.len()
         ));

@@ -30,8 +30,11 @@
 //!   The external file is not edited; the leftover line is named.
 //! - **Skills.** `skills.providers` is written from the install lock when
 //!   `canon.yaml` has no `skills:` key.
+//! - **Storage.** The removed placement keys of `canon.yaml` (`tiers`, `routing`, `aging`, `artifact_store`) are deleted
+//!   and `storage:` is written where `tiers:` was ([`crate::migrate_storage`]); what that drops from a Postgres or S3 setting
+//!   is warned about (`STORAGE_ROWS_NOT_CARRIED`), and a setting whose records would be left where nothing reads them is refused.
 //! - **Gitignore.** The canon `.gitignore` lines the repo lacks are added
-//!   ([`crate::init::scaffold_gitignore`]).
+//!   ([`crate::init::scaffold_gitignore`]), and with `attachments: lfs` the LFS filter line of `.canon/artifacts/.gitattributes`.
 //! - **Index.** The scenario index is rebuilt last with a full
 //!   `canon inventory sync`, which rewrites any generation a reader would
 //!   not (a pre-0.15 one without `scenario_digest`).
@@ -76,6 +79,7 @@ use crate::json_out::Report;
 use crate::migrate_briefs;
 use crate::migrate_names;
 use crate::migrate_pins;
+use crate::migrate_storage;
 use crate::safety::{self, Effect, Mode};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -165,6 +169,8 @@ struct Plan {
     gitkeep: Option<PathBuf>,
     providers: Option<Vec<Provider>>,
     gitignore: Vec<&'static str>,
+    /// `attachments: lfs` and `.canon/artifacts/.gitattributes` lacks the filter line.
+    lfs_attributes: bool,
     /// What stays, said once each: changes left in place and why.
     left: Vec<String>,
     /// Paths it moves, checked for uncommitted changes.
@@ -183,6 +189,7 @@ impl Plan {
             || self.drop_source.is_some()
             || self.providers.is_some()
             || !self.gitignore.is_empty()
+            || self.lfs_attributes
             || !self.legacy.is_empty()
     }
 }
@@ -214,7 +221,8 @@ impl Report for MigrateReport {
 
 /// What `plan` and the ledger and review steps would do, as plan effects
 /// (`canon.yaml` is one `rewrite`; the files it moves are listed one by one).
-fn effects(repo: &Path, plan: &Plan, names: &migrate_names::Plan, config_changes: bool, ledger: Vec<Effect>, pins: Option<&migrate_pins::Report>, index_changes: bool) -> Vec<Effect> {
+#[expect(clippy::too_many_arguments, reason = "each argument is one part of the migration plan that the step prints or lists")]
+fn effects(repo: &Path, plan: &Plan, names: &migrate_names::Plan, storage: &migrate_storage::Step, config_changes: bool, ledger: Vec<Effect>, pins: Option<&migrate_pins::Report>, index_changes: bool) -> Vec<Effect> {
     // The renaming comes first, as it does when it runs (0.30 `ledger-naming`).
     let mut out = names.effects();
     for root in &plan.roots {
@@ -236,17 +244,16 @@ fn effects(repo: &Path, plan: &Plan, names: &migrate_names::Plan, config_changes
     }
     if config_changes {
         let rewrite = Effect::path("rewrite", "canon.yaml");
-        let mut details = Vec::new();
-        if !names.retired_keys.is_empty() {
-            details.push(format!("delete {}", names.retired_keys.iter().map(|key| format!("{} (`{}`)", key.lines(), key.key)).collect::<Vec<_>>().join(", ")));
-        }
-        if let Some(added) = &names.added_route {
-            details.push(format!("add line {} `{}` to `routing:`", added.line, added.text));
-        }
-        out.push(if details.is_empty() { rewrite } else { rewrite.detail(details.join("; ")) });
+        out.push(match storage_detail(storage) {
+            Some(detail) => rewrite.detail(detail),
+            None => rewrite,
+        });
     }
     if !plan.gitignore.is_empty() {
         out.push(Effect::path("rewrite", ".gitignore").detail(format!("add {}", plan.gitignore.join(", "))));
+    }
+    if plan.lfs_attributes {
+        out.push(Effect::path("write", ".canon/artifacts/.gitattributes").detail("the git LFS filter line for the evidence blobs"));
     }
     out.extend(plan.legacy.effects());
     out.extend(plan.changes.iter().chain(&plan.renames).map(|c| &c.change).chain(plan.reimport.iter().map(|(change, _)| change)).map(|change| Effect::record("reimport", change.as_str())));
@@ -276,6 +283,15 @@ fn effects(repo: &Path, plan: &Plan, names: &migrate_names::Plan, config_changes
         out.push(Effect::record("rebuild", "scenario index"));
     }
     out
+}
+
+/// What the storage step does to `canon.yaml`, as an effect's detail; `None` when it does nothing.
+fn storage_detail(step: &migrate_storage::Step) -> Option<String> {
+    if step.is_empty() {
+        return None;
+    }
+    let removed = step.removed.iter().map(|block| format!("{} ({})", block.key, block.lines())).collect::<Vec<_>>().join(", ");
+    Some(if step.writes_storage { format!("delete {removed}; write `storage:` (mode: local, attachments: git)") } else { format!("delete {removed}") })
 }
 
 /// Whether the index rebuild has anything to do: the plan moves a spec root or
@@ -320,19 +336,20 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
         }
     };
     let git = in_git_work_tree(&repo);
+    // 0.46 `storage-local-mode`: the removed placement keys go and `storage:` is written; every later step reads that text.
+    let step = match migrate_storage::plan(&text) {
+        Ok(step) => step,
+        Err(refusal) => return refusal.into_error().emit("canon migrate", json),
+    };
+    step.warn();
     // 0.30 `ledger-naming`: the old world is recorded and the renaming planned first; every other step reads the renamed ledger.
-    let names = match migrate_names::plan(&repo, &text) {
+    let names = match migrate_names::plan(&repo) {
         Ok(names) => names,
         Err(e) => {
             return preview_refusal(e.clone(), "fix what the message names, then run `canon migrate` again").emit("canon migrate", json);
         }
     };
-    let renamed_config = match migrate_names::rewrite_config(&text) {
-        Ok(config) => config,
-        Err(e) => {
-            return CliError::refused("CONFIG_INVALID", e.clone()).reason("CANON_YAML").hint("fix what the message names, then run `canon migrate` again").emit("canon migrate", json);
-        }
-    };
+    let renamed_config = step.text.clone();
     let plan = match plan(&repo, &renamed_config) {
         Ok(plan) => plan,
         Err(e) => {
@@ -354,14 +371,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     };
     let view = world.as_ref().map_or(repo.as_path(), |w| w.path());
     // 0.31 `brief-format`: the briefs in the 0.30 format, and the approvals and review pins their rewrite re-binds.
-    let real_ledger = match canon_gate::GateCtx::from_repo(&repo) {
-        Ok(ctx) => ctx.ledger_root,
-        Err(e) => {
-            return crate::read_cause::config_error(e.to_string())
-                .hint("fix canon.yaml so it parses (`canon init --check` reports what is wrong), then run `canon migrate` again")
-                .emit("canon migrate", json)
-        }
-    };
+    let real_ledger = canon_gate::GateCtx::from_repo(&repo).ledger_root;
     let ledger_prefix = real_ledger.strip_prefix(&repo).map_or_else(|_| PathBuf::from(canon_model::paths::LEDGER_DIR), Path::to_path_buf);
     let view_ledger = world.as_ref().map_or_else(|| real_ledger.clone(), |w| w.ledger_root().to_path_buf());
     let briefs = match migrate_briefs::plan(&repo, &view_ledger, &ledger_prefix) {
@@ -378,7 +388,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     }
 
     let index_changes = index_changes(&repo, &plan, &names);
-    print_plan(&repo, &plan, &names, &briefs, config != text, index_changes, &mut log);
+    print_plan(&repo, &plan, &names, &step, &briefs, config != text, index_changes, &mut log);
     // The read-only steps after the file moves: the compaction and the review pins. A repo that is renamed
     // first is judged in its renamed state: a scratch copy of the ledger holds the files under their new names.
     let ledger_lines = match crate::ledger::migrate_lines(view, true) {
@@ -391,7 +401,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     };
     let old_world = names.old_evidence();
     let pins = migrate_pins::run_in(&repo, world.as_ref().map(migrate_names::Scratch::ledger_root), &old_world, false);
-    let mut listed = effects(&repo, &plan, &names, config != text, ledger_effects, pins.as_ref().ok(), index_changes);
+    let mut listed = effects(&repo, &plan, &names, &step, config != text, ledger_effects, pins.as_ref().ok(), index_changes);
     listed.extend(briefs.effects());
     // What the plan read: canon.yaml and every path it moves, rewrites, renames or removes, by content (the files and the
     // trees under the directories it moves).
@@ -565,6 +575,13 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
             return CliError::refused("WRITE_FAILED", format!("failed to update .gitignore: {e}")).hint("check that the path is writable and the disk has room, then run the command again").emit("canon migrate", json);
         }
     }
+    if plan.lfs_attributes {
+        match canon_gate::artifact_store::ensure_lfs_attributes(&repo) {
+            Ok(true) => log.line("canon migrate: wrote .canon/artifacts/.gitattributes (the git LFS filter line)"),
+            Ok(false) => {}
+            Err(e) => return stopped("STOPPED", format!("failed to write .canon/artifacts/.gitattributes: {e}"), "check that .canon/artifacts is writable, then run `canon migrate` again").emit("canon migrate", json),
+        }
+    }
     if git {
         let tracked = tracked_index_files(&repo);
         if tracked > 0 {
@@ -603,6 +620,7 @@ fn plan(repo: &Path, text: &str) -> Result<Plan, String> {
     }
     plan.gitignore = crate::init::missing_gitignore_lines(repo).into_iter().map(|(_, line)| line).collect();
     plan.legacy = crate::legacy::plan(repo).map_err(|e| e.to_string())?;
+    plan.lfs_attributes = canon_store::storage::StorageConfig::from_yaml(text).is_ok_and(|storage| storage.attachments == canon_store::storage::Attachments::Lfs) && !canon_gate::artifact_store::has_lfs_attributes(repo).unwrap_or(false);
     Ok(plan)
 }
 
@@ -891,10 +909,10 @@ struct ChangeVersions {
 /// [`ChangeVersions`] of every stored change, by change id. A change tier
 /// this run cannot read gives none, so no change counts as canon-written.
 fn change_versions(repo: &Path) -> BTreeMap<String, ChangeVersions> {
-    let Ok(registry) = crate::subject::registry_for(&repo.join("canon.yaml"), &[RecordKind::Change]) else { return BTreeMap::new() };
-    let Ok(mut result) = registry.query(&TierQuery::kind(RecordKind::Change)) else { return BTreeMap::new() };
+    let ledger = canon_store::git_tier::GitTier::new(canon_gate::GateCtx::from_repo(repo).ledger_root);
+    let Ok(mut result) = canon_store::tier::Tier::read(&ledger, &TierQuery::kind(RecordKind::Change)) else { return BTreeMap::new() };
     // "First stored version" is a history read: archived versions count (0.23 D2).
-    if let Some(archive) = canon_gate::GateCtx::from_repo(repo).ok().and_then(|ctx| canon_store::git_tier::GitTier::new(ctx.ledger_root).archive_tier()) {
+    if let Some(archive) = ledger.archive_tier() {
         if let Ok(archived) = canon_store::tier::Tier::read(&archive, &TierQuery::kind(RecordKind::Change)) {
             result.records.extend(archived.records);
         }
@@ -1184,43 +1202,33 @@ fn print_names(names: &migrate_names::Plan, log: &mut crate::json_out::Log) {
         if let Some((_, rows)) = &names.sqlite {
             log.line(format!("canon migrate: plan: re-key {} sqlite row(s)", rows.rekeys.len()));
         }
-        if let Some((_, schema, rows)) = &names.postgres {
-            log.line(format!("canon migrate: plan: re-key {} row(s) of postgres schema `{schema}`", rows.rekeys.len()));
-        }
-        if let Some(objects) = &names.s3 {
-            log.line(format!("canon migrate: plan: re-key {} s3 object(s)", objects.len()));
-        }
-    }
-    if !names.config_keys.is_empty() {
-        log.line(format!("canon migrate: plan: canon.yaml: {} becomes `evidence`", names.config_keys.join(", ")));
-    }
-    if !names.retired_keys.is_empty() {
-        let each = names.retired_keys.iter().map(|key| format!("{} (`{}`)", key.lines(), key.key)).collect::<Vec<_>>().join(", ");
-        log.line(format!("canon migrate: plan: canon.yaml: delete {each}; canon 0.39 has no `session` or `event` record kind (stored rows stay; `canon purge --kind session|event` deletes them)"));
-    }
-    if let Some(added) = &names.added_route {
-        log.line(format!(
-            "canon migrate: plan: canon.yaml: add line {} `{}` as the last entry of `routing:`; canon 0.42 routes the `change_state` record kind (`local` keeps the decisions in git; change the value by hand afterwards if you want another rung)",
-            added.line, added.text
-        ));
     }
     if !names.gitignore_lines.is_empty() {
         log.line("canon migrate: plan: .gitignore: `kind=evidence_record` becomes `kind=evidence`".to_string());
     }
-    for note in names.notes() {
-        log.line(format!("canon migrate: {note}"));
+}
+
+/// The storage step's lines of the plan.
+fn print_storage(step: &migrate_storage::Step, log: &mut crate::json_out::Log) {
+    if let Some(detail) = storage_detail(step) {
+        log.line(format!("canon migrate: plan: canon.yaml: {detail}"));
+    }
+    for item in &step.not_carried {
+        log.line(format!("canon migrate: note: {}", item.message));
     }
 }
 
-fn print_plan(repo: &Path, plan: &Plan, names: &migrate_names::Plan, briefs: &migrate_briefs::Plan, config_changes: bool, index_changes: bool, log: &mut crate::json_out::Log) {
+#[expect(clippy::too_many_arguments, reason = "each argument is one part of the migration plan that the step prints or lists")]
+fn print_plan(repo: &Path, plan: &Plan, names: &migrate_names::Plan, storage: &migrate_storage::Step, briefs: &migrate_briefs::Plan, config_changes: bool, index_changes: bool, log: &mut crate::json_out::Log) {
     for line in briefs.lines() {
         log.line(line);
     }
     print_names(names, log);
-    let names_work = names.renames() || !names.config_keys.is_empty() || !names.retired_keys.is_empty() || names.added_route.is_some() || !names.gitignore_lines.is_empty();
+    print_storage(storage, log);
+    let names_work = names.renames() || !names.gitignore_lines.is_empty() || !storage.is_empty();
     if !plan.changes_files() && plan.left.is_empty() {
         if !names_work && briefs.is_empty() {
-            log.line("canon migrate: nothing to migrate; the repo is on the 0.17 layout and the 0.30 names");
+            log.line("canon migrate: nothing to migrate; the repo is on the 0.17 layout, the 0.30 names and the `storage:` setting");
         }
         if index_changes {
             log.line("canon migrate: plan: rebuild the scenario index (full sync)");

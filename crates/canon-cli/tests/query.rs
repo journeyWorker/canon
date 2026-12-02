@@ -1,11 +1,9 @@
 //! Integration test for `canon query --kind <k> [--since <t>] [--json]`
 //! (S2 task 4.1), invoking the actually-built `canon` binary against an
-//! offline git+r2(local) fixture (`support::Fixture`) — zero network,
-//! no credentials.
+//! offline fixture (`support::Fixture`) — zero network, no credentials.
 //!
-//! Covers the unified-query spec's own scenarios: a kind split across
-//! its routed (git) tier and its aging destination (r2) merges into one
-//! output, ordered by `at`, with no duplicate and no gap; and a
+//! Covers the unified-query spec's own scenarios: records of one kind
+//! read in `at` order with no duplicate and no gap; and a
 //! `--since` filter returns only records at or after the given
 //! timestamp.
 
@@ -23,16 +21,10 @@ fn data_of(stdout: &str) -> Value {
     body["data"].clone()
 }
 
-const ROUTING: &str = "  trajectory: local\n";
-const AGING: &str = "  trajectory: { after: 1d, to: cold }\n";
-
 #[test]
-fn merges_records_split_across_the_routed_tier_and_its_aging_destination() {
-    let fixture = support::Fixture::new(ROUTING, AGING);
-    // `older` simulates an already-aged record living in r2 (planted
-    // directly, no `tier age` run needed for this test); `newer` is
-    // still in git, its routed tier.
-    fixture.plant_trajectory_in_r2(Utc::now() - Duration::days(5), 0.1);
+fn a_kind_in_the_ledger_reads_in_at_order_with_no_gap() {
+    let fixture = support::Fixture::new();
+    fixture.plant_trajectory_in_git(Utc::now() - Duration::days(5), 0.1);
     fixture.plant_trajectory_in_git(Utc::now(), 0.2);
 
     let output = fixture.run_canon(&["query", "--kind", "trajectory", "--json"]);
@@ -42,19 +34,18 @@ fn merges_records_split_across_the_routed_tier_and_its_aging_destination() {
     assert_eq!(payload["kind"], "trajectory");
     assert_eq!(payload["count"], 2);
     let records = payload["records"].as_array().expect("records array");
-    assert_eq!(records.len(), 2, "must see records from BOTH the routed tier and the aging destination");
-    // Merged and ordered by `at`: the older (r2) record first.
+    assert_eq!(records.len(), 2);
+    // Ordered by `at`: the older record first.
     assert_eq!(records[0]["reward"], 0.1);
     assert_eq!(records[1]["reward"], 0.2);
 }
 
 #[test]
 fn since_filters_to_records_at_or_after_the_given_timestamp() {
-    let fixture = support::Fixture::new(ROUTING, AGING);
+    let fixture = support::Fixture::new();
     // Whole seconds, so the boundary record's stored `at` and the
     // `--since` argument name the identical instant.
     let cutoff = chrono::DateTime::from_timestamp((Utc::now() - Duration::days(2)).timestamp(), 0).unwrap();
-    fixture.plant_trajectory_in_r2(Utc::now() - Duration::days(5), 0.1); // before cutoff
     fixture.plant_trajectory_in_git(cutoff, 0.15); // exactly at cutoff
     fixture.plant_trajectory_in_git(Utc::now(), 0.2); // after cutoff
 
@@ -73,7 +64,7 @@ fn since_filters_to_records_at_or_after_the_given_timestamp() {
 /// by key, so neither attestation is dropped as a stale version.
 #[test]
 fn two_reviews_of_one_scenario_at_two_pins_are_two_records_and_both_read_back() {
-    let fixture = support::Fixture::new("  review: local\n", "");
+    let fixture = support::Fixture::new();
     let at = Utc::now() - Duration::hours(1);
     let first = fixture.plant_review_in_git("app-a", "world.place-lock.01", "abc123", at);
     let second = fixture.plant_review_in_git("app-a", "world.place-lock.01", "def456", at);
@@ -108,7 +99,7 @@ fn two_reviews_of_one_scenario_at_two_pins_are_two_records_and_both_read_back() 
 
 #[test]
 fn human_output_reports_kind_since_and_count() {
-    let fixture = support::Fixture::new(ROUTING, AGING);
+    let fixture = support::Fixture::new();
     fixture.plant_trajectory_in_git(Utc::now(), 0.5);
 
     let output = fixture.run_canon(&["query", "--kind", "trajectory"]);
@@ -121,7 +112,7 @@ fn human_output_reports_kind_since_and_count() {
 
 #[test]
 fn unknown_kind_is_a_clean_cli_error() {
-    let fixture = support::Fixture::new(ROUTING, AGING);
+    let fixture = support::Fixture::new();
     let output = fixture.run_canon(&["query", "--kind", "not-a-real-kind"]);
     assert!(!output.status.success());
     let stderr = support::stderr(&output);
@@ -137,7 +128,7 @@ fn unknown_kind_is_a_clean_cli_error() {
 #[test]
 fn query_with_no_flags_resolves_from_a_subdirectory_of_the_repo_root() {
     let repo = tempfile::tempdir().unwrap();
-    std::fs::write(repo.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n").unwrap();
+    std::fs::write(repo.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
     let subdir = repo.path().join("nested").join("deep");
     std::fs::create_dir_all(&subdir).unwrap();
 
@@ -156,7 +147,7 @@ fn query_with_no_flags_resolves_from_a_subdirectory_of_the_repo_root() {
 #[test]
 fn query_with_no_flags_at_the_repo_root_resolves_and_succeeds() {
     let repo = tempfile::tempdir().unwrap();
-    std::fs::write(repo.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n").unwrap();
+    std::fs::write(repo.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
 
     let output =
         hermetic::canon().args(["query", "--kind", "change"]).current_dir(repo.path()).output().expect("spawn canon binary");
@@ -174,7 +165,7 @@ fn query_with_no_flags_at_the_repo_root_resolves_and_succeeds() {
 #[test]
 fn query_explicit_non_default_repo_is_used_as_is_no_walk() {
     let repo = tempfile::tempdir().unwrap();
-    std::fs::write(repo.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n").unwrap();
+    std::fs::write(repo.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
     let cwd = tempfile::tempdir().unwrap();
 
     let output = hermetic::canon()
@@ -246,7 +237,7 @@ fn read_commands_leave_a_directory_without_canon_yaml_unchanged() {
 #[test]
 fn query_audits_into_the_repo_it_read_never_into_the_cwd() {
     let repo = tempfile::tempdir().unwrap();
-    std::fs::write(repo.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n").unwrap();
+    std::fs::write(repo.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
     let cwd = tempfile::tempdir().unwrap();
 
     let output = hermetic::canon()
@@ -265,12 +256,10 @@ fn query_audits_into_the_repo_it_read_never_into_the_cwd() {
 
 use canon_model::records::{ChangeStatus, TaskStatus};
 
-const CHANGE_TASK_ROUTING: &str = "  change: local\n  task: local\n";
-const CHANGE_TASK_AGING: &str = "";
 
 #[test]
 fn change_id_flag_with_an_unsupported_kind_fails_loud() {
-    let fixture = support::Fixture::new(ROUTING, AGING);
+    let fixture = support::Fixture::new();
     let output = fixture.run_canon(&["query", "--kind", "trajectory", "--change", "wall-render"]);
     assert!(!output.status.success());
     assert_eq!(output.status.code(), Some(2));
@@ -281,7 +270,7 @@ fn change_id_flag_with_an_unsupported_kind_fails_loud() {
 
 #[test]
 fn status_flag_with_an_unsupported_kind_fails_loud() {
-    let fixture = support::Fixture::new(ROUTING, AGING);
+    let fixture = support::Fixture::new();
     let output = fixture.run_canon(&["query", "--kind", "trajectory", "--status", "done"]);
     assert!(!output.status.success());
     assert_eq!(output.status.code(), Some(2));
@@ -292,11 +281,11 @@ fn status_flag_with_an_unsupported_kind_fails_loud() {
 
 #[test]
 fn change_id_scopes_a_task_query_to_one_changes_rows() {
-    let fixture = support::Fixture::new(CHANGE_TASK_ROUTING, CHANGE_TASK_AGING);
+    let fixture = support::Fixture::new();
     let now = Utc::now();
-    fixture.plant_task_in_git("add-audio-reactive#1.1", "t1", TaskStatus::Open, now);
-    fixture.plant_task_in_git("add-audio-reactive#2.2", "t2", TaskStatus::Done, now + Duration::seconds(1));
-    fixture.plant_task_in_git("add-widget#1.1", "t3", TaskStatus::Open, now + Duration::seconds(2));
+    fixture.plant_task("add-audio-reactive#1.1", "t1", TaskStatus::Open, now);
+    fixture.plant_task("add-audio-reactive#2.2", "t2", TaskStatus::Done, now + Duration::seconds(1));
+    fixture.plant_task("add-widget#1.1", "t3", TaskStatus::Open, now + Duration::seconds(2));
 
     let output = fixture.run_canon(&["query", "--kind", "task", "--change", "add-audio-reactive", "--json"]);
     assert!(output.status.success(), "stderr: {}", support::stderr(&output));
@@ -307,7 +296,7 @@ fn change_id_scopes_a_task_query_to_one_changes_rows() {
 
 #[test]
 fn change_id_scopes_a_change_query_to_at_most_one_record() {
-    let fixture = support::Fixture::new(CHANGE_TASK_ROUTING, CHANGE_TASK_AGING);
+    let fixture = support::Fixture::new();
     let now = Utc::now();
     fixture.plant_change_in_git("add-widget", "Add widget", ChangeStatus::Proposed, now);
     fixture.plant_change_in_git("add-widget", "Add widget, refined", ChangeStatus::InProgress, now + Duration::seconds(1));
@@ -323,10 +312,10 @@ fn change_id_scopes_a_change_query_to_at_most_one_record() {
 
 #[test]
 fn status_filters_task_records_by_open_done() {
-    let fixture = support::Fixture::new(CHANGE_TASK_ROUTING, CHANGE_TASK_AGING);
+    let fixture = support::Fixture::new();
     let now = Utc::now();
-    fixture.plant_task_in_git("add-widget#1.1", "open one", TaskStatus::Open, now);
-    fixture.plant_task_in_git("add-widget#1.2", "done one", TaskStatus::Done, now + Duration::seconds(1));
+    fixture.plant_task("add-widget#1.1", "open one", TaskStatus::Open, now);
+    fixture.plant_task("add-widget#1.2", "done one", TaskStatus::Done, now + Duration::seconds(1));
 
     let output = fixture.run_canon(&["query", "--kind", "task", "--status", "open", "--json"]);
     assert!(output.status.success(), "stderr: {}", support::stderr(&output));
@@ -338,7 +327,7 @@ fn status_filters_task_records_by_open_done() {
 
 #[test]
 fn status_filters_change_records_by_their_four_value_domain() {
-    let fixture = support::Fixture::new(CHANGE_TASK_ROUTING, CHANGE_TASK_AGING);
+    let fixture = support::Fixture::new();
     let now = Utc::now();
     fixture.plant_change_in_git("add-widget", "Add widget", ChangeStatus::InProgress, now);
     fixture.plant_change_in_git("add-other", "Add other", ChangeStatus::Proposed, now + Duration::seconds(1));
@@ -353,7 +342,7 @@ fn status_filters_change_records_by_their_four_value_domain() {
 
 #[test]
 fn a_status_value_outside_the_queried_kinds_domain_fails_loud() {
-    let fixture = support::Fixture::new(CHANGE_TASK_ROUTING, CHANGE_TASK_AGING);
+    let fixture = support::Fixture::new();
     let output = fixture.run_canon(&["query", "--kind", "task", "--status", "archived"]);
     assert!(!output.status.success());
     assert_eq!(output.status.code(), Some(2));
@@ -364,12 +353,12 @@ fn a_status_value_outside_the_queried_kinds_domain_fails_loud() {
 
 #[test]
 fn rollup_reflects_the_filtered_result_set_not_the_whole_ledger() {
-    let fixture = support::Fixture::new(CHANGE_TASK_ROUTING, CHANGE_TASK_AGING);
+    let fixture = support::Fixture::new();
     let now = Utc::now();
     for (n, status) in [(1, TaskStatus::Done), (2, TaskStatus::Done), (3, TaskStatus::Open), (4, TaskStatus::Open), (5, TaskStatus::Open), (6, TaskStatus::Open)] {
-        fixture.plant_task_in_git(&format!("add-audio-reactive#1.{n}"), "t", status, now + Duration::seconds(n));
+        fixture.plant_task(&format!("add-audio-reactive#1.{n}"), "t", status, now + Duration::seconds(n));
     }
-    fixture.plant_task_in_git("add-widget#1.1", "elsewhere", TaskStatus::Done, now + Duration::seconds(100));
+    fixture.plant_task("add-widget#1.1", "elsewhere", TaskStatus::Done, now + Duration::seconds(100));
 
     let output = fixture.run_canon(&["query", "--kind", "task", "--change", "add-audio-reactive", "--json"]);
     assert!(output.status.success(), "stderr: {}", support::stderr(&output));
@@ -379,11 +368,11 @@ fn rollup_reflects_the_filtered_result_set_not_the_whole_ledger() {
 
 #[test]
 fn an_unfiltered_task_query_rolls_up_the_whole_result_set() {
-    let fixture = support::Fixture::new(CHANGE_TASK_ROUTING, CHANGE_TASK_AGING);
+    let fixture = support::Fixture::new();
     let now = Utc::now();
     for n in 1..=10 {
         let status = if n <= 4 { TaskStatus::Done } else { TaskStatus::Open };
-        fixture.plant_task_in_git(&format!("add-widget#1.{n}"), "t", status, now + Duration::seconds(n));
+        fixture.plant_task(&format!("add-widget#1.{n}"), "t", status, now + Duration::seconds(n));
     }
 
     let output = fixture.run_canon(&["query", "--kind", "task", "--json"]);
@@ -394,15 +383,15 @@ fn an_unfiltered_task_query_rolls_up_the_whole_result_set() {
 
 #[test]
 fn task_output_sorts_by_change_id_then_task_number_not_merge_order() {
-    let fixture = support::Fixture::new(CHANGE_TASK_ROUTING, CHANGE_TASK_AGING);
+    let fixture = support::Fixture::new();
     let now = Utc::now();
     // Planted in raw `at`-merge order (earliest first): add-widget#2.1,
     // add-audio-reactive#1.2, add-widget#1.1, add-audio-reactive#1.1 —
     // the exact interleaved shape spec.md's own scenario names.
-    fixture.plant_task_in_git("add-widget#2.1", "t", TaskStatus::Open, now);
-    fixture.plant_task_in_git("add-audio-reactive#1.2", "t", TaskStatus::Open, now + Duration::seconds(1));
-    fixture.plant_task_in_git("add-widget#1.1", "t", TaskStatus::Open, now + Duration::seconds(2));
-    fixture.plant_task_in_git("add-audio-reactive#1.1", "t", TaskStatus::Open, now + Duration::seconds(3));
+    fixture.plant_task("add-widget#2.1", "t", TaskStatus::Open, now);
+    fixture.plant_task("add-audio-reactive#1.2", "t", TaskStatus::Open, now + Duration::seconds(1));
+    fixture.plant_task("add-widget#1.1", "t", TaskStatus::Open, now + Duration::seconds(2));
+    fixture.plant_task("add-audio-reactive#1.1", "t", TaskStatus::Open, now + Duration::seconds(3));
 
     let output = fixture.run_canon(&["query", "--kind", "task", "--json"]);
     assert!(output.status.success(), "stderr: {}", support::stderr(&output));
@@ -411,25 +400,20 @@ fn task_output_sorts_by_change_id_then_task_number_not_merge_order() {
     assert_eq!(ids, vec!["add-audio-reactive#1.1", "add-audio-reactive#1.2", "add-widget#1.1", "add-widget#2.1"]);
 }
 
-// ── s21 `cross-tier-supersession` P4: PgTier-routed-kind reader fold ──
-// The fold gates on KIND identity (design.md D5), not on which tier
-// actually served the read, so a GIT-routed `task`/`handoff` fixture
-// exercises the identical code path production's PG-routed `task`/
-// `handoff` traffic hits — no live Postgres needed (assignment note).
-
-const TASK_HANDOFF_ROUTING: &str = "  task: local\n  handoff: local\n";
-const TASK_HANDOFF_AGING: &str = "";
+// ── s21: the hot-db-kind reader fold ──
+// `task`/`handoff`/`run` records live in `.canon/hot.db`, which keeps every
+// version of a record; the reader folds them to the latest.
 
 /// design.md R3's row-count-parity mitigation: an unsuperseded `task`
 /// corpus (one write per `task_id`) folds to the SAME row set — the
 /// s21 P4 fold is a no-op when there is nothing to supersede.
 #[test]
 fn fold_is_a_noop_for_an_unsuperseded_task_corpus() {
-    let fixture = support::Fixture::new(TASK_HANDOFF_ROUTING, TASK_HANDOFF_AGING);
+    let fixture = support::Fixture::new();
     let now = Utc::now();
-    fixture.plant_task_in_git("add-widget#1.1", "t1", TaskStatus::Open, now);
-    fixture.plant_task_in_git("add-widget#1.2", "t2", TaskStatus::Done, now + Duration::seconds(1));
-    fixture.plant_task_in_git("add-other#1.1", "t3", TaskStatus::Open, now + Duration::seconds(2));
+    fixture.plant_task("add-widget#1.1", "t1", TaskStatus::Open, now);
+    fixture.plant_task("add-widget#1.2", "t2", TaskStatus::Done, now + Duration::seconds(1));
+    fixture.plant_task("add-other#1.1", "t3", TaskStatus::Open, now + Duration::seconds(2));
 
     let output = fixture.run_canon(&["query", "--kind", "task", "--json"]);
     assert!(output.status.success(), "stderr: {}", support::stderr(&output));
@@ -442,10 +426,10 @@ fn fold_is_a_noop_for_an_unsuperseded_task_corpus() {
 /// design.md R3's row-count-parity mitigation, `handoff` kind.
 #[test]
 fn fold_is_a_noop_for_an_unsuperseded_handoff_corpus() {
-    let fixture = support::Fixture::new(TASK_HANDOFF_ROUTING, TASK_HANDOFF_AGING);
+    let fixture = support::Fixture::new();
     let now = Utc::now();
-    fixture.plant_handoff_in_git("20260713-0900-first-topic-a1a1", "v1", now);
-    fixture.plant_handoff_in_git("20260713-0901-second-topic-b2b2", "v1", now + Duration::seconds(1));
+    fixture.plant_handoff("20260713-0900-first-topic-a1a1", "v1", now);
+    fixture.plant_handoff("20260713-0901-second-topic-b2b2", "v1", now + Duration::seconds(1));
 
     let output = fixture.run_canon(&["query", "--kind", "handoff", "--json"]);
     assert!(output.status.success(), "stderr: {}", support::stderr(&output));
@@ -459,15 +443,15 @@ fn fold_is_a_noop_for_an_unsuperseded_handoff_corpus() {
 /// newer version — regardless of which write physically landed last.
 #[test]
 fn fold_resolves_to_the_newer_version_for_a_superseded_task() {
-    let fixture = support::Fixture::new(TASK_HANDOFF_ROUTING, TASK_HANDOFF_AGING);
+    let fixture = support::Fixture::new();
     let now = Utc::now();
     let newer_at = now + Duration::seconds(10);
     let older_at = now;
     // Out-of-order arrival: the chronologically NEWER version is
     // written FIRST, the OLDER one SECOND — proving the fold resolves
     // by content (`at`), never by physical write/arrival order.
-    fixture.plant_task_in_git("add-widget#1.1", "t", TaskStatus::Done, newer_at);
-    fixture.plant_task_in_git("add-widget#1.1", "t", TaskStatus::Open, older_at);
+    fixture.plant_task("add-widget#1.1", "t", TaskStatus::Done, newer_at);
+    fixture.plant_task("add-widget#1.1", "t", TaskStatus::Open, older_at);
 
     let output = fixture.run_canon(&["query", "--kind", "task", "--json"]);
     assert!(output.status.success(), "stderr: {}", support::stderr(&output));
@@ -480,12 +464,12 @@ fn fold_resolves_to_the_newer_version_for_a_superseded_task() {
 /// design.md R3's second mitigation, `handoff` kind.
 #[test]
 fn fold_resolves_to_the_newer_version_for_a_superseded_handoff() {
-    let fixture = support::Fixture::new(TASK_HANDOFF_ROUTING, TASK_HANDOFF_AGING);
+    let fixture = support::Fixture::new();
     let now = Utc::now();
     let newer_at = now + Duration::seconds(10);
     let older_at = now;
-    fixture.plant_handoff_in_git("20260713-0900-supersede-test-a1b2", "v2", newer_at);
-    fixture.plant_handoff_in_git("20260713-0900-supersede-test-a1b2", "v1", older_at);
+    fixture.plant_handoff("20260713-0900-supersede-test-a1b2", "v2", newer_at);
+    fixture.plant_handoff("20260713-0900-supersede-test-a1b2", "v1", older_at);
 
     let output = fixture.run_canon(&["query", "--kind", "handoff", "--json"]);
     assert!(output.status.success(), "stderr: {}", support::stderr(&output));
@@ -493,38 +477,6 @@ fn fold_resolves_to_the_newer_version_for_a_superseded_handoff() {
     let records = payload["records"].as_array().unwrap();
     assert_eq!(records.len(), 1, "two versions of the same handoff id must fold to exactly one row: {records:?}");
     assert_eq!(records[0]["body"]["fields"]["tag"], "v2", "the chronologically newer version must win, not the physically-last-arrived one");
-}
-
-/// s21 ReviewS21 important-finding guard: `fold_pg_routed_kind` (query.rs)
-/// is KIND-gated (not routing-derived) so the R3 fold tests above can run
-/// on git-routed fixtures with no live Postgres — the trade-off is that the
-/// allowlist MUST stay in sync with the repo's real hot-rung/postgres
-/// routing. If `canon.yaml` routes a new kind to a postgres-backed rung
-/// (whose `PgTier::read` no longer pre-folds) without adding it to the
-/// fold list, `canon query` for that kind silently regresses to
-/// N-independent-versions. This fails loud first.
-#[test]
-fn fold_list_matches_pg_routing() {
-    use canon_model::RecordKind;
-    use canon_store::policy::{Backend, TierPolicy};
-    use std::collections::BTreeSet;
-    let repo_canon_yaml = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../canon.yaml");
-    let yaml = std::fs::read_to_string(&repo_canon_yaml)
-        .unwrap_or_else(|e| panic!("read {}: {e}", repo_canon_yaml.display()));
-    let policy = TierPolicy::from_yaml(&yaml).expect("parse repo canon.yaml routing");
-    let pg_routed: BTreeSet<&str> = RecordKind::ALL
-        .iter()
-        .filter(|k| {
-            policy.tier_for(**k).ok().and_then(|rung| policy.tiers.get(&rung)).map(canon_store::policy::BackendConfig::backend) == Some(Backend::Postgres)
-        })
-        .map(|k| k.as_str())
-        .collect();
-    let fold_list: BTreeSet<&str> = ["task", "handoff", "run"].into_iter().collect();
-    assert_eq!(
-        pg_routed, fold_list,
-        "fold_pg_routed_kind's KIND allowlist (query.rs) must equal canon.yaml's postgres-routed set; \
-         a kind routed to a postgres-backed rung but missing from the fold list regresses `canon query` for it"
-    );
 }
 
 /// s47: `canon inventory sync` re-materializes a `Scenario` index
@@ -541,7 +493,7 @@ fn fold_list_matches_pg_routing() {
 #[test]
 fn a_resynced_scenario_reads_as_one_current_record() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  scenario: local\n").unwrap();
+    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n").unwrap();
     let ledger = dir.path().join(".canon/ledger");
     let tier = canon_store::git_tier::GitTier::new(&ledger);
 

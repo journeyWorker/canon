@@ -1,16 +1,13 @@
-//! `canon-store`: `TierAdapter`-conforming git/pg/r2/sqlite storage
-//! (S2, sqlite added s32 `sqlite-hot-backend`) —
-//! `GitTier`/`PgTier`/`R2Tier`/`SqliteTier` behind the one
-//! [`tier::Tier`] trait, [`policy::TierPolicy`] resolving
-//! `canon.yaml`'s routing/aging rules, and [`registry::TierRegistry`] as
-//! the ergonomic entry point `canon-ingest` (S3), `canon-gate` (S5), and
-//! `canon-learn` (S6) write/read/age through.
-//! Its retention facade (`registry::RetentionService`) is the only
-//! cross-rung purge boundary; it removes allowlisted operational records
-//! without rewriting Git history.
+//! `canon-store`: where canon keeps its records. The git ledger (`GitTier`)
+//! and the work tree's sqlite file (`SqliteTier`) sit behind the one
+//! [`tier::Tier`] trait; [`storage::placement`] says which record kind lives
+//! in which, [`storage::StorageConfig`] reads the one `storage:` key of
+//! `canon.yaml`, and [`store::Store`] is the entry point `canon-ingest`,
+//! `canon-gate` and `canon-learn` write and read through. Its retention
+//! facade (`store::RetentionService`) is the only purge boundary; it removes
+//! allowlisted operational records without rewriting Git history.
 
 pub mod archive;
-pub mod artifact_blobs;
 pub mod atomic;
 pub mod cursor;
 pub mod eio;
@@ -19,11 +16,9 @@ pub mod fold;
 pub mod git;
 pub mod git_tier;
 pub mod partition;
-pub mod pg_tier;
-pub mod policy;
-pub mod r2_tier;
-pub mod registry;
 pub mod sqlite_tier;
+pub mod storage;
+pub mod store;
 pub mod tier;
 
 /// The atomic file-replacement primitive (the donor's atomic-write pattern C6, [`atomic::write_atomic`])
@@ -53,7 +48,7 @@ pub use fold::fold_latest_by_key;
 pub const VIEWS_SQL: &str = include_str!("../sql/views.sql");
 
 /// The rebindable-root env var [`VIEWS_SQL`] reads (module header):
-/// the git tier's `tiers.git.root`.
+/// the git ledger root.
 pub const CANON_GIT_ROOT_ENV: &str = "CANON_GIT_ROOT";
 
 /// The rebindable-root env var [`VIEWS_SQL`] reads (0.23 D2): the
@@ -61,10 +56,6 @@ pub const CANON_GIT_ROOT_ENV: &str = "CANON_GIT_ROOT";
 /// [`archive::archive_root_of`]), laid out like the git root. Unset or
 /// empty reads no archive.
 pub const CANON_ARCHIVE_ROOT_ENV: &str = "CANON_ARCHIVE_ROOT";
-
-/// The rebindable-root env var [`VIEWS_SQL`] reads: the r2 tier's
-/// local (or synced) parquet root.
-pub const CANON_R2_ROOT_ENV: &str = "CANON_R2_ROOT";
 
 /// The rebindable-root env var [`VIEWS_SQL`] reads (S9 addition): S6/
 /// S7/S8's `canon-learn`-owned operator-local parquet store root

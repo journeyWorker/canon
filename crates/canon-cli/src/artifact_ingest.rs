@@ -23,13 +23,11 @@
 //!   for them, by design (the P1 silent-drop `ReviewS4Full` fixed).
 //!   THIS driver is what `artifact_registry`'s own doc comment names as
 //!   the missing piece: it reads canon's own `Handoff`/`Review`/
-//!   `Divergence` records straight off `canon-store`'s `Tier` (via a
-//!   [`crate::tiers::build_lenient_tiers_for_kinds`] built ONCE, up
-//!   front, over the union of every `Records`-source adapter's own
-//!   `RecordKind` this pass will actually run — s29 design D6, before
-//!   which this module called the strict [`crate::tiers::build_tiers`]
-//!   PER adapter — + [`canon_store::registry::TierRegistry::query`],
-//!   the same read path `canon query` uses) and hands the resulting
+//!   `Divergence` records straight off `canon-store`'s `Store` (opened
+//!   ONCE, up front, by [`crate::stores::open_store_for_read`]; a store
+//!   opens only for a kind this pass reads) through
+//!   [`canon_store::store::Store::query`], the same read path `canon query`
+//!   uses, and hands the resulting
 //!   `Vec<RawRecord>` to [`canon_ingest::ArtifactAdapter::parse`]
 //!   directly as [`canon_ingest::ArtifactSourceHandle::Records`] —
 //!   `canon-ingest` itself never touches `canon-store`.
@@ -354,9 +352,8 @@ use canon_model::evidence::RawRecord;
 use canon_model::ids::{ProjectId, RegimeKey, RunId};
 use canon_model::records::{DivergenceStatus, RunStatus};
 use canon_store::fold_latest_by_key;
-use canon_store::policy::{BackendConfig, Rung, TierPolicy};
-use canon_store::registry::TierRegistry;
-use canon_store::tier::{StoreError, TierQuery};
+use canon_store::store::Store;
+use canon_store::tier::TierQuery;
 use chrono::{DateTime, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -364,7 +361,7 @@ use serde::{Deserialize, Serialize};
 use crate::json_out::Report;
 use crate::context::resolve_repo_root;
 use crate::dispatch::DispatchError;
-use crate::tiers::{self, TierCliError};
+use crate::stores::StoreCliError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ArtifactIngestError {
@@ -372,15 +369,10 @@ pub enum ArtifactIngestError {
     Learn(#[from] LearnError),
     #[error(transparent)]
     RegimeKey(#[from] canon_model::ids::JoinKeyError),
-    /// s29 design D6: the up-front kind-scoped lenient tier build
-    /// failed with something OTHER than "canon.yaml missing/
-    /// unreadable" (handled as a graceful per-adapter degrade, see the
-    /// module doc's "documented seam") — a genuinely malformed config
-    /// (bad YAML/policy syntax, an invalid pg schema, a non-forward
-    /// aging rule, …), surfaced by `main.rs` as a nonzero exit exactly
-    /// like `Learn`/`RegimeKey`.
+    /// `canon.yaml`'s `storage:` setting cannot be used, or it still holds a
+    /// removed placement key — surfaced by `main.rs` as a refusal.
     #[error(transparent)]
-    Tiers(#[from] TierCliError),
+    Open(#[from] StoreCliError),
     /// `artifacts.native_records: true` configured together with ANY
     /// raw-artifact path field (`ledger_root`/`divergences_root`/
     /// `openspec_root`) — design D7's XOR, rejected by
@@ -634,17 +626,14 @@ struct ArtifactsSectionManifest {
 /// [`ArtifactSourceConfig`] — the CLI-local wiring
 /// `crate::artifact_adapter`'s own doc comment names as the future step
 /// ("a future `serde_yaml::from_str::<ArtifactSourceConfig>` ... needs
-/// no bespoke parser"); this IS that wiring, mirroring
-/// `crate::tiers::build_tiers`'s "wire canon.yaml to a live type" role
-/// for `canon-store`'s `TierPolicy`. A missing `artifacts:` section, or
+/// no bespoke parser"); this IS that wiring. A missing `artifacts:` section, or
 /// an unreadable/unparseable `canon.yaml`, degrades to
 /// `ArtifactSourceConfig::default()` (every field `None`, no source
 /// scanned) rather than an error — matches every field's own "an
 /// unconfigured source is never scanned" contract, and
 /// `crate::retrieve::open_strategy_store`'s identical degrade-to-
 /// default posture for this same file. Every configured path is
-/// resolved relative to `repo` (never the process CWD), mirroring
-/// `build_tiers`'s `tiers.git.root` resolution.
+/// resolved relative to `repo` (never the process CWD).
 fn load_artifact_source_config(repo: &Path, canon_yaml_text: &str) -> ArtifactSourceConfig {
     let parsed = serde_yaml::from_str::<ArtifactsSectionManifest>(canon_yaml_text).map_or_default(|m| m.artifacts);
     ArtifactSourceConfig {
@@ -689,31 +678,17 @@ fn record_kind_for_records_adapter(adapter_id: &str) -> Result<RecordKind, Strin
 }
 
 /// Reads every `RawRecord` of `adapter_id`'s mapped `RecordKind` off
-/// `store`/`policy` -- a [`canon_store::registry::TierRegistry`] +
-/// its own [`canon_store::policy::TierPolicy`] built ONCE, up front,
-/// by [`run`]'s own kind-scoped [`crate::tiers::build_lenient_tiers_for_kinds`]
-/// call (s29 design D6) -- the module doc's "records-source adapters
+/// `store` -- the [`canon_store::store::Store`] [`run`] opens ONCE, up front
+/// -- the module doc's "records-source adapters
 /// ... fed by THIS canon-cli driver" step. `Err` (a `String` reason,
 /// never a panic) when `store` is `None` (`canon.yaml` missing/
 /// unreadable -- `missing_config_reason` names why), this adapter has
-/// no `RecordKind` mapping, or the mapped kind's routed rung is
-/// unrouted/unattached -- the caller reports this as `status:
+/// no `RecordKind` mapping, or the mapped kind's store cannot be
+/// opened -- the caller reports this as `status:
 /// "unavailable"` rather than a fatal whole-pass error.
 ///
-/// `unavailable_reasons` (from the SAME up-front build) is checked
-/// BEFORE `TierRegistry::query` runs: a routed rung that was
-/// ATTEMPTED and degraded carries its build-time reason (the
-/// configured `dsn_env`/`bucket_env` name) there, which is a more
-/// SPECIFIC message than `TierRegistry::query`'s own generic
-/// `Backend::default_unattached_reason()` fallback (s29 design D6) --
-/// reusing `StoreError::tier_unavailable`'s canonical Display so the
-/// wording matches the rest of the codebase. An UNROUTED kind (no
-/// entry in `unavailable_reasons` at all, since the build step never
-/// attempted a rung for it) falls through to `TierRegistry::query`'s
-/// own `StoreError::UnroutedKind`, unchanged.
-///
-/// s21 P4 (design.md D5): `handoff` is routed to `PgTier`, whose `read`
-/// now returns every retained historical version (s21 P3), not one row
+/// s21 P4 (design.md D5): `handoff` lives in `.canon/hot.db`, whose `read`
+/// returns every retained historical version, not one row
 /// per `handoff_id` — folded here, BEFORE `HandoffAdapter::parse` ever
 /// sees the records, via the SAME shared `fold_latest_by_key` every
 /// other multi-version reader applies, so `HandoffAdapter`'s own
@@ -721,17 +696,11 @@ fn record_kind_for_records_adapter(adapter_id: &str) -> Result<RecordKind, Strin
 /// module doc) keeps holding: it still receives exactly one CURRENT row
 /// per `handoff_id`, never N historical rows misread as N independent
 /// current ones. `review`/`divergence-native` are intentionally NOT
-/// folded — both are git-routed, multi-row-per-key BY DESIGN (S15 P4's
+/// folded — both are ledger kinds, multi-row-per-key BY DESIGN (S15 P4's
 /// native-verdict contract), the opposite of `handoff`'s contract.
-fn read_records_for(
-    adapter_id: &str,
-    store: Option<&TierRegistry>,
-    policy: Option<&TierPolicy>,
-    unavailable_reasons: &BTreeMap<Rung, String>,
-    missing_config_reason: Option<&str>,
-) -> Result<Vec<RawRecord>, String> {
+fn read_records_for(adapter_id: &str, store: Option<&Store>, missing_config_reason: Option<&str>) -> Result<Vec<RawRecord>, String> {
     let kind = record_kind_for_records_adapter(adapter_id)?;
-    let records = read_kind_records(kind, store, policy, unavailable_reasons, missing_config_reason)?;
+    let records = read_kind_records(kind, store, missing_config_reason)?;
     Ok(if adapter_id == "handoff" { fold_handoff_records(kind, records) } else { records })
 }
 
@@ -739,29 +708,15 @@ fn read_records_for(
 /// adapter-keyed wrapper around — extracted by s39
 /// (`joined-evidence-grounding`) so its second reader, the
 /// [`ScenarioTitleIndex`] join, reuses the EXACT same read path
-/// (up-front `unavailable_reasons` precheck, then
-/// [`TierRegistry::query`]) instead of growing a second one beside it
+/// ([`Store::query`]) instead of growing a second one beside it
 /// with its own subtly different degrade rules. Every mechanic and
 /// every failure mode is documented on [`read_records_for`] above; the
 /// only thing that moved down here is the part that never depended on
 /// an `adapter_id` at all.
-fn read_kind_records(
-    kind: RecordKind,
-    store: Option<&TierRegistry>,
-    policy: Option<&TierPolicy>,
-    unavailable_reasons: &BTreeMap<Rung, String>,
-    missing_config_reason: Option<&str>,
-) -> Result<Vec<RawRecord>, String> {
+fn read_kind_records(kind: RecordKind, store: Option<&Store>, missing_config_reason: Option<&str>) -> Result<Vec<RawRecord>, String> {
     let Some(store) = store else {
-        return Err(missing_config_reason.map_or_else(|| "canon.yaml is missing or unreadable — no live tiers configured".to_string(), str::to_string));
+        return Err(missing_config_reason.map_or_else(|| "canon.yaml is missing or unreadable".to_string(), str::to_string));
     };
-    let policy = policy.expect("policy is always Some whenever store is Some -- built together in run()");
-    if let Ok(rung) = policy.tier_for(kind) {
-        if let Some(reason) = unavailable_reasons.get(&rung) {
-            let backend = policy.tiers.get(&rung).map(BackendConfig::backend);
-            return Err(StoreError::tier_unavailable(rung, backend, reason.clone()).to_string());
-        }
-    }
     store.query(&TierQuery::kind(kind)).map(|result| result.records).map_err(|e| e.to_string())
 }
 
@@ -2334,47 +2289,17 @@ fn run_pass(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<Artifa
     // store whenever the repo configured a different `learn.root`.
     let learn_config = LearnConfig::from_manifest(&canon_yaml_text)?;
 
-    // s29 design D6: build ONE kind-scoped lenient tier set up front,
-    // covering the union of every `Records`-source adapter's mapped
-    // `RecordKind` that will actually run this pass (a `native_verdict:
-    // true` entry with the switch off needs no live tier at all) --
-    // malformed config (bad YAML/policy syntax, an invalid pg schema,
-    // a non-forward aging rule, …) fails the WHOLE command loud here,
-    // matching the contract of the other ingest drivers; `canon.yaml` missing/
-    // unreadable degrades every `Records`-source adapter to
-    // "unavailable" (the pre-existing "documented seam" posture); an
-    // individually unrouted kind (e.g. `handoff` with no
-    // `routing.handoff`) is untouched by this step and surfaces via
-    // `TierRegistry::query`'s own `UnroutedKind`, exactly as before.
-    let records_kinds: Vec<RecordKind> = canon_ingest::artifact_registry::registry()
-        .iter()
-        .filter(|entry| entry.source_kind == ArtifactSourceKind::Records)
-        .filter(|entry| !(entry.native_verdict && !artifact_config.native_records))
-        .filter_map(|entry| record_kind_for_records_adapter(entry.adapter_id()).ok())
-        .collect();
-
-    // s39 (`joined-evidence-grounding`): the scenario-title join reads
-    // `RecordKind::Scenario` too, so its own rung must be attached by
-    // the SAME up-front build -- no adapter maps to that kind, so
-    // without this the read would ask a `TierRegistry` that never
-    // attempted the rung. Widening the kind set cannot change any
-    // adapter's reported status: `unavailable_reasons` is keyed by RUNG,
-    // and a rung some adapter's kind also routes to was already being
-    // attempted for that adapter's sake. An UNROUTED `scenario` kind
-    // contributes no rungs and is not an error here
-    // (`build_lenient_tiers_for_kinds`' own contract).
-    let tier_kinds: Vec<RecordKind> = records_kinds.iter().copied().chain([RecordKind::Scenario]).collect();
-
-    let (store, policy_for_reason, unavailable_reasons, missing_config_reason): (Option<TierRegistry>, Option<TierPolicy>, BTreeMap<Rung, String>, Option<String>) =
-        match tiers::build_lenient_tiers_for_kinds(&canon_yaml_path, &tier_kinds) {
-            Ok(loaded) => {
-                let policy = loaded.policy.clone();
-                let reasons = loaded.unavailable_reasons.clone();
-                (Some(TierRegistry::new(loaded.policy, loaded.git, loaded.pg, loaded.r2, loaded.sqlite)), Some(policy), reasons, None)
-            }
-            Err(TierCliError::ReadCanonYaml { path, source }) => (None, None, BTreeMap::new(), Some(format!("reading `{path}`: {source}"))),
-            Err(other) => return Err(other.into()),
-        };
+    // ONE store opened up front: a malformed `storage:` setting (or a
+    // removed placement key) fails the WHOLE command loud here,
+    // matching the contract of the other ingest drivers; `canon.yaml`
+    // missing/unreadable degrades every `Records`-source adapter to
+    // "unavailable" (the pre-existing "documented seam" posture). A
+    // store opens on first use, so only the kinds a pass reads open one.
+    let (store, missing_config_reason): (Option<Store>, Option<String>) = match crate::stores::open_store_for_read(&canon_yaml_path) {
+        Ok(store) => (Some(store), None),
+        Err(StoreCliError::ReadCanonYaml { path, source }) => (None, Some(format!("reading `{path}`: {source}"))),
+        Err(other) => return Err(other.into()),
+    };
 
     // s39: ONE read of the `Scenario` ledger index for the whole pass —
     // never one per event — through the exact read path every
@@ -2392,7 +2317,7 @@ fn run_pass(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<Artifa
     // would misreport a read no registry entry owns. A genuinely
     // MALFORMED `canon.yaml` still fails the whole command loud, above,
     // before this line is ever reached.
-    let scenario_titles = read_kind_records(RecordKind::Scenario, store.as_ref(), policy_for_reason.as_ref(), &unavailable_reasons, missing_config_reason.as_deref())
+    let scenario_titles = read_kind_records(RecordKind::Scenario, store.as_ref(), missing_config_reason.as_deref())
         .map_or_default(|records| ScenarioTitleIndex::from_records(&records));
 
     let mut adapters = Vec::new();
@@ -2445,7 +2370,7 @@ fn run_pass(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<Artifa
                     });
                     continue;
                 }
-                match read_records_for(entry.adapter_id(), store.as_ref(), policy_for_reason.as_ref(), &unavailable_reasons, missing_config_reason.as_deref()) {
+                match read_records_for(entry.adapter_id(), store.as_ref(), missing_config_reason.as_deref()) {
                     Ok(raws) => {
                         let parsed = entry.adapter.parse(&ArtifactSourceHandle::Records(raws));
                         adapters.push(ArtifactAdapterSummary {

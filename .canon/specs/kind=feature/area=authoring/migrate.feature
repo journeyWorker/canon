@@ -135,7 +135,7 @@ Feature: canon migrate
   @case:edge
   @authoring.migrate.13
   Scenario: migrate adds the missing managed gitignore lines to an existing block and a second run adds none
-    Given a repo whose gitignore already holds canon's block without the scenario archive, dashboard-snapshot, learn and r2 lines
+    Given a repo whose gitignore already holds canon's block without the scenario archive, dashboard-snapshot and learn lines
     When canon migrate is committed, and again
     Then the first run adds the missing lines once each and keeps every other byte of the gitignore
     And the second run adds none

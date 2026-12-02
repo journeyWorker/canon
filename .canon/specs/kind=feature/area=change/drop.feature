@@ -7,7 +7,7 @@ Feature: change drop
   @flow:canon-0-42-change-drop.F1
   @change.drop.01
   Scenario: A human defers an approved chore and the decision is recorded with reason, references, approver and time
-    Given an approved chore on a repo whose canon.yaml routes change_state
+    Given an approved chore on a repo
     When a human runs canon change defer with --reason, one --ref and --approver
     Then one change_state record is written with state deferred, the reason as given, the references and the approver
     And the report names the change, the state, the reason, the references, the approver, the time and the subjects that stop requiring it, and points to canon status and canon gate check
@@ -182,10 +182,10 @@ Feature: change drop
   @case:failure
   @flow:canon-0-42-change-drop.F4
   @change.drop.17
-  Scenario: An unknown state is a usage refusal, a change never closed is an empty answer, and a canon.yaml without the line is refused
-    Given an unknown --status value, a change that was never closed and a canon.yaml without the change_state line
+  Scenario: An unknown state is a usage refusal and a change never closed is an empty answer
+    Given an unknown --status value and a change that was never closed
     When canon query --kind change_state is run
-    Then the unknown value is USAGE with the three states as expected, the never closed change is an empty list, and the missing line is QUERY_FAILED while the routed kinds still read
+    Then the unknown value is USAGE with the three states as expected, and the never closed change is an empty list
 
   # canon: {"schema":1,"at":"2026-11-16T05:58:24Z","actor":{"agent_id":"canon-scaffold"}}
   @subject:subject-lifecycle
@@ -252,49 +252,6 @@ Feature: change drop
     When canon change defer is run, and a clone is made
     Then the first is CHANGE_NOT_FOUND, the second ACTOR_DENIED
     And the clone from the bad .gitignore requires the change again, while this repo's .gitignore and canon init's do not ignore the records
-
-  # canon: {"schema":1,"at":"2026-11-16T05:58:46Z","actor":{"agent_id":"canon-scaffold"}}
-  @subject:subject-lifecycle
-  @case:happy
-  @flow:canon-0-42-change-drop.F8
-  @change.drop.24
-  Scenario: canon init routes every record kind and change_state to local
-    Given a new repository
-    When canon init runs
-    Then the canon.yaml routing has a line for every record kind and for change_state, set to local
-
-  # canon: {"schema":1,"at":"2026-11-16T05:58:54Z","actor":{"agent_id":"canon-scaffold"}}
-  @subject:subject-lifecycle
-  @case:happy
-  @flow:canon-0-42-change-drop.F9
-  @change.drop.26
-  Scenario: Migrate adds the change_state line where the routing section lacks it, previews the rewrite, and reverts it
-    Given a canon.yaml whose routing section has no change_state line
-    When canon migrate previews and then commits with the plan digest
-    Then the preview plans a rewrite of canon.yaml and no .gitignore edit and writes nothing, the commit adds only that line after the last routing entry, the result equals the old document plus that key
-    And before the migrate, change defer is refused with CONFIG_INVALID TIERS and a hint naming canon migrate; after it, change defer runs, the next migrate plan is empty and --revert restores the file
-
-  # canon: {"schema":1,"at":"2026-11-16T05:58:57Z","actor":{"agent_id":"canon-scaffold"}}
-  @subject:subject-lifecycle
-  @case:failure
-  @flow:canon-0-42-change-drop.F9
-  @change.drop.27
-  Scenario: Migrate leaves a routing section it cannot add a line to, a file without routing and a stale preview unchanged
-    Given a routing section written with an anchor or a flow mapping, a canon.yaml without routing, and a stale digest
-    When canon migrate is run on each
-    Then the first is CONFIG_INVALID with reason CANON_YAML naming the line to add, the second is left byte for byte, the third is PLAN_STALE
-    And no file is changed in any case
-
-  # canon: {"schema":1,"at":"2026-11-16T05:59:01Z","actor":{"agent_id":"canon-scaffold"}}
-  @subject:subject-lifecycle
-  @case:failure
-  @flow:canon-0-42-change-drop.F9
-  @change.drop.28
-  Scenario: A closing command on a canon.yaml without the line is refused with a hint to migrate, and the migrate commit needs no human answer
-    Given a canon.yaml without the change_state line and an agent with a declared role
-    When canon change defer is run, then the migrate commit
-    Then the closing command is CONFIG_INVALID TIERS with a hint to canon migrate
-    And the agent runs the migrate commit without a human's answer
 
   # canon: {"schema":1,"at":"2026-11-16T05:59:05Z","actor":{"agent_id":"canon-scaffold"}}
   @subject:subject-lifecycle

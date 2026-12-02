@@ -1,5 +1,5 @@
 //! `canon-report [--check] [--out <path>] [--repo <dir>] [--git-root
-//! <dir>] [--r2-root <dir>] [--learn-root <dir>]` — a thin `[[bin]]`
+//! <dir>] [--learn-root <dir>]` — a thin `[[bin]]`
 //! entry over the library API (`lib fn + a thin [[bin]]`, S9
 //! assignment #2). The FUTURE `canon-cli` `canon report` arm (part2,
 //! deferred — canon-cli is mid-edit by a sibling change now) wires
@@ -24,7 +24,6 @@ struct Args {
     out: PathBuf,
     repo_root: PathBuf,
     git_root: PathBuf,
-    r2_root: PathBuf,
     learn_root: PathBuf,
 }
 
@@ -33,7 +32,6 @@ fn parse_args() -> Args {
     let mut repo_root = PathBuf::from(".");
     let mut out: Option<PathBuf> = None;
     let mut git_root: Option<PathBuf> = None;
-    let mut r2_root: Option<PathBuf> = None;
     let mut learn_root: Option<PathBuf> = None;
 
     let mut args = std::env::args().skip(1);
@@ -43,7 +41,6 @@ fn parse_args() -> Args {
             "--out" => out = args.next().map(PathBuf::from),
             "--repo" => repo_root = args.next().map(PathBuf::from).unwrap_or(repo_root),
             "--git-root" => git_root = args.next().map(PathBuf::from),
-            "--r2-root" => r2_root = args.next().map(PathBuf::from),
             "--learn-root" => learn_root = args.next().map(PathBuf::from),
             other => {
                 eprintln!("canon-report: unrecognized argument {other:?}");
@@ -53,17 +50,16 @@ fn parse_args() -> Args {
     }
 
     let git_root = git_root.unwrap_or_else(|| repo_root.join(canon_model::paths::LEDGER_DIR));
-    let r2_root = r2_root.unwrap_or_else(|| repo_root.join(canon_model::paths::R2_LOCAL_DIR));
     let learn_root = learn_root.unwrap_or_else(|| repo_root.join(canon_model::paths::LEARN_DIR));
     let out = out.unwrap_or_else(|| repo_root.join(canon_report::render::DEFAULT_REPORT_PATH));
 
-    Args { check, out, repo_root, git_root, r2_root, learn_root }
+    Args { check, out, repo_root, git_root, learn_root }
 }
 
 fn main() -> ExitCode {
     let args = parse_args();
-    let hot_db = canon_report::roots::hot_db_from_canon_yaml(&args.repo_root);
-    let inputs = ReportInputs::new(args.repo_root, Roots::new(args.git_root, args.r2_root, args.learn_root).with_hot_db(hot_db));
+    let hot_db = args.repo_root.join(canon_store::storage::HOT_DB);
+    let inputs = ReportInputs::new(args.repo_root, Roots::new(args.git_root, args.learn_root).with_hot_db(Some(hot_db)));
 
     if args.check {
         match check_report(&inputs, &args.out) {

@@ -67,7 +67,7 @@
 //! A scenario cell whose scenario the corpus does not hold (the `.feature` file was deleted and `canon inventory sync`
 //! tombstoned it, so it is no longer among the declared scenarios every other check starts from) is absent for the
 //! gate: its old evidence is neither `stale-evidence` however many commits have passed, nor counted in [`Unresolvable`].
-//! A corpus with no scenario at all is not read (a kind routed off the git tier, an index not built), so no scenario is
+//! A corpus with no scenario at all is not read (an index not built), so no scenario is
 //! judged absent from it, with one exception (0.40): a scenario whose tombstone was read
 //! ([`GateContext::tombstoned_scenarios`]) is absent even when the corpus is empty, which is what deleting the last
 //! `.feature` file leaves. A re-declared scenario is judged again.
@@ -129,7 +129,7 @@ impl Candidate<'_> {
     /// them is this `(project_id, scenario_id)` (its `.feature` file was deleted and `canon inventory sync` dropped it,
     /// or it never was one). Every other check starts from the declared scenarios, so the gate treats it as absent and
     /// its old evidence is not judged: neither stale, nor counted among the cells whose base commit git could not read.
-    /// A corpus with no scenario at all is not read (a scenario kind routed off the git tier, an index not built yet):
+    /// A corpus with no scenario at all is not read (an index not built yet):
     /// nothing is known to be absent then, unless a tombstone for this very scenario was read (the last `.feature`
     /// file was deleted and synced: the tombstone is the fact, an empty list is not), and a record with no `project_id` names no scenario, so both are judged as before.
     fn of_an_undeclared_scenario(&self, ctx: &GateContext) -> bool {
@@ -703,7 +703,6 @@ mod tests {
             findings: Vec::new(),
             violations: read.violations,
             corpus_violations: Vec::new(),
-            unreadable_kinds: Vec::new(),
             tombstoned_scenarios: Default::default(),
             change_states: Vec::new(),
             set_aside: Default::default(),
@@ -961,7 +960,7 @@ mod tests {
         init_repo(&repo);
         let sha = write_and_commit(&repo, "crates/foo/src/bar.rs", "fn bar() {}", "initial");
 
-        let ledger_root = repo.join(crate::context::DEFAULT_LEDGER_RELATIVE_PATH);
+        let ledger_root = repo.join(canon_store::storage::LEDGER_ROOT);
         write_record_at(&ledger_root, "s5#1.7", "implementer", EvidenceVerdict::Faithful, evidence_at(), &sha, &["crates/foo/src/bar.rs"]);
 
         write_and_commit(&repo, "crates/foo/src/bar.rs", "fn bar() { /* changed */ }", "surface changed");
@@ -978,12 +977,12 @@ mod tests {
         let registry = SchemaRegistry::load();
         let now = now_after_threshold();
 
-        let ctx1 = GateContext::load(GateCtx::from_repo(&repo).unwrap(), &registry, now).unwrap();
+        let ctx1 = GateContext::load(GateCtx::from_repo(&repo), &registry, now).unwrap();
         assert!(ctx1.policy.is_clean(), "diagnostics: {:?}", ctx1.policy.diagnostics);
         let report1 = StalenessCheck.run(&ctx1);
         assert!(!report1.is_empty(), "sanity: this fixture at now_after_threshold must actually fire a violation, or this test proves nothing");
 
-        let ctx2 = GateContext::load(GateCtx::from_repo(&repo).unwrap(), &registry, now).unwrap();
+        let ctx2 = GateContext::load(GateCtx::from_repo(&repo), &registry, now).unwrap();
         let report2 = StalenessCheck.run(&ctx2);
 
         assert_eq!(report1, report2, "two independent GateContext::load calls at the SAME injected `now` must produce byte-identical reports");
@@ -995,7 +994,7 @@ mod tests {
         let registry = SchemaRegistry::load();
         let now = now_after_threshold();
 
-        let reports: Vec<_> = (0..3).map(|_| StalenessCheck.run(&GateContext::load(GateCtx::from_repo(&repo).unwrap(), &registry, now).unwrap())).collect();
+        let reports: Vec<_> = (0..3).map(|_| StalenessCheck.run(&GateContext::load(GateCtx::from_repo(&repo), &registry, now).unwrap())).collect();
         assert_eq!(reports[0], reports[1], "run 1 vs run 2 must agree");
         assert_eq!(reports[1], reports[2], "run 2 vs run 3 must agree — no run-to-run drift at a fixed now");
     }
@@ -1005,14 +1004,14 @@ mod tests {
         let (_dir, repo) = time_bearing_fixture();
         let registry = SchemaRegistry::load();
 
-        let ctx_before = GateContext::load(GateCtx::from_repo(&repo).unwrap(), &registry, now_before_threshold()).unwrap();
+        let ctx_before = GateContext::load(GateCtx::from_repo(&repo), &registry, now_before_threshold()).unwrap();
         assert!(ctx_before.policy.is_clean(), "diagnostics: {:?}", ctx_before.policy.diagnostics);
         assert!(
             StalenessCheck.run(&ctx_before).is_empty(),
             "age below the age_days threshold: surface_scoped resolves false, the surface-changed reason is never checked"
         );
 
-        let ctx_after = GateContext::load(GateCtx::from_repo(&repo).unwrap(), &registry, now_after_threshold()).unwrap();
+        let ctx_after = GateContext::load(GateCtx::from_repo(&repo), &registry, now_after_threshold()).unwrap();
         let violations = StalenessCheck.run(&ctx_after);
         assert_eq!(violations.len(), 1, "age above the age_days threshold: surface_scoped resolves true and the declared surface changed since the evidence sha");
         assert_eq!(violations[0].class, FailureClass::StaleEvidence);

@@ -18,18 +18,7 @@ use tempfile::TempDir;
 
 mod support;
 
-const CANON_YAML: &str = "\
-tiers:
-  local: { backend: git, root: .canon/ledger }
-routing:
-  subject: local
-  change: local
-  scenario: local
-  evidence: local
-  divergence: local
-  finding: local
-  change_state: local
-";
+const CANON_YAML: &str = "storage:\n  mode: local\n  attachments: git\n";
 
 const SCENARIO: &str = "world.demo.01";
 
@@ -316,19 +305,10 @@ fn a_finding_closed_after_a_re_verification_keeps_its_close_time_in_the_ledger()
     ledger(repo).write(&closed).unwrap();
 
     assert_eq!((ledger_count(repo, "finding"), archive_count(repo, "finding")), (1, 1), "the open version is history; the close is the record");
-    let ctx = canon_gate::GateCtx::from_repo(repo).unwrap();
+    let ctx = canon_gate::GateCtx::from_repo(repo);
     let context = canon_gate::GateContext::load(ctx, &canon_policy::SchemaRegistry::load(), Utc::now()).unwrap();
     let fixed = canon_gate::review_gate::fixed_blockers(&context);
     assert_eq!(fixed.len(), 1);
     assert_eq!(fixed[0].closed, closed_at, "the close time is the latest record's `at`: no archive read needed");
     assert!(canon_gate::review_gate::open_blockers(&context).is_empty());
-}
-
-#[test]
-fn a_custom_ledger_root_has_no_archive_and_compact_says_so() {
-    let dir = TempDir::new().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), CANON_YAML.replace(".canon/ledger", "records")).unwrap();
-    let refused = canon(dir.path(), &["ledger", "compact"]);
-    assert_eq!(refused.status.code(), Some(2), "{}", out(&refused));
-    assert!(out(&refused).contains("LEDGER_ARCHIVE_INVALID"), "{}", out(&refused));
 }

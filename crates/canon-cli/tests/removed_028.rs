@@ -118,8 +118,8 @@ fn every_replacement_the_table_names_exists() {
         } else {
             let path: Vec<&str> = new.split(' ').take_while(|w| !w.starts_with('-')).collect();
             let found = resolve(&root, &path.join(" ")).is_some();
-            // Rows for leaves another slice lands (`artifacts move`, `artifacts store`, `ingest records`) resolve after the merge.
-            let landing_elsewhere = ["artifacts move", "artifacts store", "ingest records"].iter().any(|p| path.join(" ") == *p);
+            // Rows for leaves another slice lands (`artifacts store`, `ingest records`) resolve after the merge.
+            let landing_elsewhere = ["artifacts store", "ingest records"].iter().any(|p| path.join(" ") == *p);
             assert!(found || landing_elsewhere, "`canon {}` does not exist: {row:?}", path.join(" "));
         }
     }

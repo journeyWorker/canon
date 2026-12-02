@@ -120,7 +120,7 @@ fn a_write_landing_between_two_panel_reads_reaches_neither_of_them() {
     let interloper = record_json_literal(&scratch, &finding(&change, 2, 1, 11, "written mid-read"));
     let interloper_path = git_root.join("kind=finding").join("zz-interleaved.json");
 
-    let roots = Roots::new(&git_root, dir.path().join("r2"), dir.path().join("learn"));
+    let roots = Roots::new(&git_root, dir.path().join("learn"));
     let statements = [
         marts::REVIEW_ROUNDS.sql(),
         // `COPY … (FORMAT csv, QUOTE '')` writes the document verbatim
@@ -178,7 +178,7 @@ fn fetch_all_returns_every_panel_from_one_corpus() {
     tier.write(&finding(&change, 2, 1, 10, "round 2, seq 1")).unwrap();
     tier.write(&finding(&change, 2, 2, 11, "round 2, seq 2")).unwrap();
 
-    let roots = Roots::new(&git_root, dir.path().join("r2"), dir.path().join("learn"));
+    let roots = Roots::new(&git_root, dir.path().join("learn"));
     let all = marts::fetch_all(&roots).unwrap();
 
     // Every field must carry ITS OWN mart. The batch is consumed
@@ -218,7 +218,7 @@ fn a_lone_round_7_finding_makes_the_same_gap_six_silent_rounds_would() {
 
     GitTier::new(&git_root).write(&finding(&change, 7, 1, 9, "the only finding this change ever drew")).unwrap();
 
-    let roots = Roots::new(&git_root, dir.path().join("r2"), dir.path().join("learn"));
+    let roots = Roots::new(&git_root, dir.path().join("learn"));
     let totals = marts::fetch_review_totals(&roots).unwrap();
     assert_eq!(totals.rows.len(), 1, "one change, one totals row: {:?}", totals.rows);
     let total = &totals.rows[0];

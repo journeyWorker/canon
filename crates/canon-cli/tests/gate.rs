@@ -49,7 +49,7 @@ fn git_seed(repo: &Path) {
 }
 
 fn write_canon_yaml(dir: &Path) {
-    std::fs::write(dir.join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n").unwrap();
+    std::fs::write(dir.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
 }
 
 // ── canon gate check ──
@@ -75,7 +75,7 @@ fn gate_check_on_an_empty_repo_is_unverifiable_not_clean() {
 #[test]
 fn gate_check_refuses_an_unparseable_canon_yaml() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), "tiers:\n  local: [backend: git\n").unwrap();
+    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: [local\n").unwrap();
     // Evidence at the default ledger path: the old fallback would read
     // it and gate green.
     write_evidence(&dir.path().join(".canon/ledger"), "seed-change#1", "implementer", EvidenceVerdict::Faithful);
@@ -192,7 +192,7 @@ fn gate_check_release_flag_engages_release_trust_check_but_ordinary_run_stays_si
 #[test]
 fn gate_check_from_a_subdirectory_resolves_the_ancestor_repo_root() {
     let repo = tempfile::tempdir().unwrap();
-    std::fs::write(repo.path().join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n").unwrap();
+    std::fs::write(repo.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
     std::fs::create_dir_all(repo.path().join(".canon")).unwrap();
     std::fs::write(repo.path().join(".canon/policy.yaml"), "risk_routing:\n  reviewer: true\n").unwrap();
     write_evidence(&repo.path().join(".canon/ledger"), "seed-change#1", "implementer", EvidenceVerdict::Faithful);
@@ -601,7 +601,7 @@ fn write_tasks_under(root: &Path, change_id: &str, body: &str) -> PathBuf {
 #[test]
 fn gate_task_compat_default_resolves_openspec_at_repo_when_plans_is_absent() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), "tiers:\n  local:\n    backend: git\n    root: .canon/ledger\n").unwrap();
+    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
     let tasks_path = write_tasks_md(dir.path(), "it-compat-default", "- [ ] 1 Do the thing\n");
     write_evidence(&dir.path().join(".canon/ledger"), "it-compat-default#1", "implementer", EvidenceVerdict::Faithful);
 
@@ -618,7 +618,7 @@ fn gate_task_resolves_the_task_in_a_later_configured_source() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("canon.yaml"),
-        "tiers:\n  local:\n    backend: git\n    root: .canon/ledger\nplans:\n  sources:\n    - dialect: openspec\n      root: plansA\n    - dialect: openspec\n      root: plansB\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: plansA\n    - dialect: openspec\n      root: plansB\n",
     )
     .unwrap();
     let tasks_b = write_tasks_under(&dir.path().join("plansB"), "it-multi", "- [ ] 1 Do the thing\n");
@@ -636,7 +636,7 @@ fn gate_task_first_configured_source_wins_when_both_locate_the_task() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("canon.yaml"),
-        "tiers:\n  local:\n    backend: git\n    root: .canon/ledger\nplans:\n  sources:\n    - dialect: openspec\n      root: plansA\n    - dialect: openspec\n      root: plansB\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: plansA\n    - dialect: openspec\n      root: plansB\n",
     )
     .unwrap();
     let tasks_a = write_tasks_under(&dir.path().join("plansA"), "it-both", "- [ ] 1 Do the thing\n");
@@ -657,7 +657,7 @@ fn gate_task_reports_when_no_plan_source_locates_the_task() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("canon.yaml"),
-        "tiers:\n  local:\n    backend: git\n    root: .canon/ledger\nplans:\n  sources:\n    - dialect: openspec\n      root: plansA\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: plansA\n",
     )
     .unwrap();
 
@@ -676,7 +676,7 @@ fn gate_task_reports_when_no_plan_source_locates_the_task() {
 #[test]
 fn gate_task_refuses_without_naming_openspec_when_plan_sources_is_explicitly_empty() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), "tiers:\n  local:\n    backend: git\n    root: .canon/ledger\nplans:\n  sources: []\n").unwrap();
+    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\nplans:\n  sources: []\n").unwrap();
     // A tasks.md sitting at the compat default's exact location: the
     // pre-fix code synthesized `openspec @ <repo>` and would locate it.
     let tasks_path = write_tasks_md(dir.path(), "it-empty-sources", "- [ ] 1 Do the thing\n");
@@ -979,7 +979,7 @@ fn repo_with_spec_corpus() -> tempfile::TempDir {
     git_seed(dir.path());
     std::fs::write(
         dir.path().join("canon.yaml"),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  scenario: local\n  subject: local\n  divergence: local\n  evidence: local\nspecs:\n  roots:\n    - id: core\n      root: specs\n",
+        "storage:\n  mode: local\n  attachments: git\nspecs:\n  roots:\n    - id: core\n      root: specs\n",
     )
     .unwrap();
     let features = dir.path().join("specs/kind=feature/area=core");
@@ -1244,7 +1244,7 @@ fn evidence_add_still_accepts_a_task_keyed_record() {
     // task`'s own resolution.
     std::fs::write(
         dir.path().join("canon.yaml"),
-        "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  evidence: local\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec/changes\n",
+        "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec/changes\n",
     )
     .unwrap();
     let change = dir.path().join("openspec/changes/it-task-keyed");

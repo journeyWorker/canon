@@ -249,9 +249,9 @@ screenshot, a recording, a trace — exactly as `canon evidence add
 --artifact` binds one: the path must resolve to a file inside the
 repository, a file over 25 MiB is refused unless `--max-artifact-mib <N>`
 raises the limit, and the bytes are stored by digest (in
-`.canon/artifacts/sha256/<hex>` unless `canon.yaml`'s `artifact_store:` names an
-object store, where they are uploaded and nothing is kept locally; commit
-the local store with the ledger) before the
+`.canon/artifacts/sha256/<hex>`; commit the store with the ledger; with
+`storage.attachments: lfs` the review is refused with `ARTIFACTS_STORE_REQUIRED`
+when git-lfs is missing) before the
 review is written. Any refusal exits 2 and writes and stores nothing. The
 review records each distinct file once, in the order given:
 

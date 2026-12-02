@@ -19,16 +19,7 @@ use tempfile::TempDir;
 
 mod support;
 
-const CANON_YAML: &str = "\
-tiers:
-  local: { backend: git, root: .canon/ledger }
-routing:
-  subject: local
-  change: local
-  scenario: local
-  evidence: local
-  divergence: local
-";
+const CANON_YAML: &str = "storage:\n  mode: local\n  attachments: git\n";
 
 const SCENARIO: &str = "world.demo.01";
 const TRACKING: &str = "https://example.com/engine/issues/118";

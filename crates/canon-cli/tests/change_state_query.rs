@@ -1,8 +1,7 @@
 //! `canon-0-42-change-drop` F4: a closing decision is read back with `canon query --kind change_state` and `canon search`.
 //!
 //! change.drop.16 the decision is found by change, by state and with its history, and by a word of its reason or its refs with the change
-//! and its subject as neighbours; change.drop.17 the refusals and the empty answers: an unknown `--status` is a `USAGE` listing the three
-//! states, a change never closed is an empty list, and a `canon.yaml` without the routing line fails the query naming the kind.
+//! states, and a change never closed is an empty list.
 //!
 //! The records are written straight into a temporary repo's ledger, not by `canon change defer|drop|reopen`.
 
@@ -15,7 +14,7 @@ use std::process::{Command, Output};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
-const YAML: &str = "tiers:\n  local: { backend: git, root: .canon/ledger }\nrouting:\n  change: local\n  subject: local\n  scenario: local\n  review: local\n  divergence: local\n  evidence: local\n  finding: local\n  change_state: local\nspecs:\n  roots:\n    - id: root\n      root: .canon/specs\nwrite:\n  promote: auto\n";
+const YAML: &str = "storage:\n  mode: local\n  attachments: git\nspecs:\n  roots:\n    - id: root\n      root: .canon/specs\nwrite:\n  promote: auto\n";
 const IGNORE: &str = ".canon/index/\n.canon/hot.db*\n";
 
 fn canon(args: &[&str], cwd: &Path) -> Output {
@@ -194,19 +193,4 @@ fn change_drop_17_a_change_never_closed_reads_as_an_empty_list() {
     std::fs::write(empty.path().join("canon.yaml"), YAML).unwrap();
     let none = data(&query(empty.path(), &[]));
     assert_eq!(none["count"], 0, "{none}");
-}
-
-/// change.drop.17: with no `change_state` line in `routing:` the query fails (`QUERY_FAILED`, exit 1) and the message names the kind.
-#[test]
-fn change_drop_17_without_the_routing_line_the_query_fails() {
-    let yaml = YAML.replace("  change_state: local\n", "");
-    let dir = repo_with(&yaml);
-    let out = query(dir.path(), &[]);
-    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
-    let doc = json_of(&out);
-    assert_eq!(doc["ok"], false, "{doc}");
-    assert_eq!(doc["error"]["code"], "QUERY_FAILED", "{doc}");
-    // The kinds that are routed still read.
-    let change = canon(&["query", "--kind", "change", "--json"], dir.path());
-    assert_eq!(json_of(&change)["ok"], true, "{}", text(&change));
 }

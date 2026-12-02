@@ -237,7 +237,7 @@ fn atip_codesplit_04_a_broken_section_and_a_bad_provider_answer_with_their_condi
     let before = tree(d);
     refused(d, &["skills", "install"], "CONFIG_INVALID", Some("SKILLS"));
     assert_eq!(tree(d), before);
-    std::fs::write(d.join("canon.yaml"), format!("{yaml}\nspecs:\n  bogus: 1\n")).unwrap();
+    std::fs::write(d.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\nspecs:\n  bogus: 1\n").unwrap();
     let before = tree(d);
     refused(d, &["inventory", "sync"], "CONFIG_INVALID", Some("SPECS"));
     refused(d, &["plugin", "sync", "some-plugin"], "CONFIG_INVALID", Some("SPECS"));
@@ -315,10 +315,9 @@ fn old_repo() -> TempDir {
 
 /// atip.codesplit.07: a file or lock the system refuses is told by the code of its own subject, each exit 2 and nothing written: an adapter response
 /// this user may not read is `ADAPTER_FILE_DENIED`; a hook file under `.claude` that it may not read is `HOOKS_FILE_DENIED`; a policy that is a directory is
-/// `POLICY_INVALID`; a preview of `migrate` that cannot use the temp directory is `MIGRATION_DENIED`; an artifact tier that is not an object store is
-/// `ARTIFACTS_TIER_INVALID`; a canon.yaml the system refuses or that does not parse is `RETENTION_TIERS_DENIED` or `RETENTION_TIERS_INVALID` for a purge or an
-/// export (a backend that is down is `RETENTION_TIERS_UNAVAILABLE`, which only a unit test can show: `retention.rs`,
-/// `atip_codestored_13_the_tiers_code_is_told_by_what_is_wrong`); a scenario index another process holds is `INVENTORY_INDEX_UNAVAILABLE`, retryable.
+/// `POLICY_INVALID`; a preview of `migrate` that cannot use the temp directory is `MIGRATION_DENIED`; a canon.yaml the system refuses or that does not parse is `RETENTION_STORE_DENIED` or `RETENTION_STORE_INVALID` for a purge or an
+/// export (a store that does not answer is `RETENTION_STORE_UNAVAILABLE`, which only a unit test can show: `retention.rs`,
+/// `atip_codestored_13_the_retention_code_is_told_by_what_is_wrong`); a scenario index another process holds is `INVENTORY_INDEX_UNAVAILABLE`, retryable.
 /// The refused-read legs are skipped when the test runs as root, which ignores file modes, and say so.
 #[test]
 fn atip_codesplit_07_a_file_or_lock_the_system_refuses_is_told_by_the_code_of_its_own_subject() {
@@ -362,24 +361,19 @@ fn atip_codesplit_07_a_file_or_lock_the_system_refuses_is_told_by_the_code_of_it
         std::fs::write(&policy, bytes).unwrap();
     }
 
-    // An artifact tier that is not an object store.
-    let before = tree(d);
-    refused(d, &["artifacts", "move", "--tier", "hot"], "ARTIFACTS_TIER_INVALID", None);
-    assert_eq!(tree(d), before, "a refused move writes nothing");
-
-    // The tiers of a purge and an export: a canon.yaml that does not parse, and one the system refuses.
+    // The stores of a purge and an export: a canon.yaml that does not parse, and one the system refuses.
     let canon_yaml = d.join("canon.yaml");
     let good = std::fs::read_to_string(&canon_yaml).unwrap();
     let export = ["export", "--kind", "subject", "--output", "out.json"];
     let purge = ["purge", "--kind", "session", "--before", "2099-01-01T00:00:00Z"];
-    std::fs::write(&canon_yaml, "tiers: [\n").unwrap();
+    std::fs::write(&canon_yaml, "storage: [\n").unwrap();
     for args in [&export[..], &purge[..]] {
-        refused(d, args, "RETENTION_TIERS_INVALID", None);
+        refused(d, args, "RETENTION_STORE_INVALID", None);
     }
     std::fs::write(&canon_yaml, &good).unwrap();
     if let Some(guard) = Mode::set(&canon_yaml, 0o000) {
         for args in [&export[..], &purge[..]] {
-            refused(d, args, "RETENTION_TIERS_DENIED", None);
+            refused(d, args, "RETENTION_STORE_DENIED", None);
         }
         drop(guard);
     }

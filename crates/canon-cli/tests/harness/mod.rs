@@ -562,7 +562,7 @@ pub fn story_argv(name: &str) -> Vec<String> {
 /// fixture, after the state the example needs is built (and the example's ids swapped for the ones built).
 pub fn case(name: &str, base: &Path, home: &Path) -> Case {
     let mut argv = story_argv(name);
-    let mut envs: Vec<(String, String)> = Vec::new();
+    let envs: Vec<(String, String)> = Vec::new();
     let mut guards = Vec::new();
     let (guard, repo) = copy_of(base);
     guards.push(guard);
@@ -600,17 +600,6 @@ pub fn case(name: &str, base: &Path, home: &Path) -> Case {
             ok(&repo, home, &["inventory", "sync"]);
         }
         "strategy promote" => seed_strategy(&repo, STORY_STRATEGY_ID),
-        // The example's `cold` tier: declared in canon.yaml, backed by a local directory through the debug seam the tier tests use.
-        "artifacts move" => {
-            let yaml = std::fs::read_to_string(repo.join("canon.yaml")).unwrap();
-            let marker = "  # cold:\n  #   backend: s3\n  #   bucket_env: CANON_R2_BUCKET\n  #   prefix: \"canon/\"\n";
-            assert!(yaml.contains(marker), "the skeleton's commented cold tier moved");
-            std::fs::write(repo.join("canon.yaml"), yaml.replace(marker, "  cold:\n    backend: s3\n    bucket_env: CANON_R2_BUCKET\n    prefix: \"canon/\"\n")).unwrap();
-            ok(&repo, home, &["inventory", "sync"]);
-            let store = TempDir::new().unwrap();
-            envs.push(("CANON_R2_LOCAL_ROOT".to_string(), store.path().display().to_string()));
-            guards.push(store);
-        }
         _ => {}
     }
     Case { dir, argv, envs, _guards: guards }

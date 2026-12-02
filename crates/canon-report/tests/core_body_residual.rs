@@ -173,7 +173,7 @@ fn a_core_kind_body_the_rust_reader_refuses_moves_a_mart_under_an_unchanged_sour
     tier.write(&valid_task()).unwrap();
     write_scenarios(&tier);
 
-    let roots = Roots::new(git_root.clone(), dir.path().join("r2"), dir.path().join("learn"));
+    let roots = Roots::new(git_root.clone(), dir.path().join("learn"));
     let digest = || DigestHeader::compute(dir.path(), &git_root).unwrap().combined_digest();
 
     let baseline_digest = digest();
@@ -227,7 +227,7 @@ fn a_whitespace_only_reformat_of_a_valid_core_record_moves_neither() {
     let receipt = tier.write(&valid_task()).unwrap();
     let path = git_root.join(&receipt.location);
 
-    let roots = Roots::new(git_root.clone(), dir.path().join("r2"), dir.path().join("learn"));
+    let roots = Roots::new(git_root.clone(), dir.path().join("learn"));
     let digest = || DigestHeader::compute(dir.path(), &git_root).unwrap().combined_digest();
 
     let baseline_digest = digest();

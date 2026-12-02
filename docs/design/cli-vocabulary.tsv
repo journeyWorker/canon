@@ -128,7 +128,6 @@ suite	NAME	selftest suite
 summary	TEXT	one-line summary of a record
 surface-ref	PATH_OR_EFFECT	risk surface a scenario binds
 task	TASK_ID	task
-tier	TIER	storage tier
 timeout	N	hook timeout in seconds
 title	TEXT	title of an authored unit
 to	STATE	state a subject moves to

@@ -123,7 +123,7 @@ fn migrate_16_a_digest_of_a_plan_the_repo_has_since_changed_is_refused() {
         git(repo, &["add", "-A"]);
         git(repo, &["commit", "-q", "-m", "drop a managed gitignore line"]);
     };
-    strip(".canon/r2/\n");
+    strip(".canon/dashboard-snapshot/\n");
     let first = ok(repo, &["migrate", "--json"]);
     let old = digest_of(&first);
 
@@ -139,7 +139,7 @@ fn migrate_16_a_digest_of_a_plan_the_repo_has_since_changed_is_refused() {
     let done = ok(repo, &["migrate", "--commit", "--plan-digest", &fresh, "--json"]);
     assert_eq!(json(&done)["data"]["committed"], true);
     let gitignore = std::fs::read_to_string(repo.join(".gitignore")).unwrap();
-    assert!(gitignore.contains(".canon/r2/") && gitignore.contains(".canon/learn/"), "{gitignore}");
+    assert!(gitignore.contains(".canon/dashboard-snapshot/") && gitignore.contains(".canon/learn/"), "{gitignore}");
 }
 
 /// authoring.scaffold.15 (D7): a batch is validated whole before the first write; the refusal

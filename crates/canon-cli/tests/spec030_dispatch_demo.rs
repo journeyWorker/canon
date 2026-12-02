@@ -394,7 +394,7 @@ fn authoring_demo_02_demo_init_in_a_directory_that_already_has_a_canon_yaml_is_r
 fn authoring_demo_02_demo_init_refuses_a_config_whose_gitignore_has_no_canon_lines_and_keeps_the_policy() {
     let dir = TempDir::new().unwrap();
     let d = dir.path();
-    std::fs::write(d.join("canon.yaml"), "tiers: {}\n").unwrap();
+    std::fs::write(d.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
     std::fs::create_dir_all(d.join(".canon")).unwrap();
     std::fs::write(d.join(".canon/policy.yaml"), "version: mine\n").unwrap();
     let before = snapshot(d);

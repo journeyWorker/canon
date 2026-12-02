@@ -192,10 +192,9 @@ pub const SCOPE_STATUS: MartSpec = MartSpec { view: "mart_scope_status", order_b
 ///
 /// The driver is `Scenario`, not `Task.scenario_refs`. Under the s20
 /// grain a scenario no plan task declared could not appear at all, and
-/// the whole panel emptied whenever `Task` was routed off a rung this
-/// corpus reads — `canon.yaml`'s `task: hot` did exactly that to
-/// canon's own report. A worklist whose row set depends on where an
-/// unrelated kind is routed is not a worklist.
+/// the whole panel emptied whenever `Task` lived somewhere this
+/// corpus did not read. A worklist whose row set depends on where an
+/// unrelated kind lives is not a worklist.
 ///
 /// `spec_project_id` is GONE: the driving side now carries
 /// `project_id`, so the coverage join matches on the full

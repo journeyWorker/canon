@@ -1,59 +1,24 @@
-//! `SqliteTier`: the hot, embedded-file tier (s32 `sqlite-hot-backend`)
-//! — the SAME `records_history(kind, id, at, digest, body)` append-only
-//! contract [`crate::pg_tier::PgTier`] implements, over sqlx's SQLite
-//! driver instead of Postgres. s28 `rung-backend-capability` design D1
-//! explicitly reserved "a second live-database vendor for `hot`" —
-//! this is it: `Backend::Sqlite.class() == BackendClass::LiveDb`, so
-//! the s28 class check accepts it anywhere a `postgres`-backed `hot`
-//! rung was accepted, no new class-check logic (`crate::policy`
-//! module doc, s32 proposal.md "What Changes"). No env-var
-//! indirection: a local db file carries no secret, so `canon.yaml`
-//! names a `path:` directly (`crate::policy::SqliteTierConfig`,
-//! already resolved to an absolute path at parse time by
-//! `TierPolicy::from_yaml_at`).
+//! `SqliteTier`: the embedded sqlite file `.canon/hot.db` that holds `task`,
+//! `handoff` and `run` (one file per work tree, never committed).
 //!
-//! **Append-only, digest-deduped, byte-for-byte the same semantics as
-//! `PgTier`** (see that module's own doc comment for the full s21
-//! rationale this mirrors verbatim): `records_history`'s
-//! `(kind, id, digest)` primary key makes a byte-identical
-//! resubmission a no-op (`WriteReceipt.deduped = true`, `INSERT …
-//! ON CONFLICT (kind, id, digest) DO NOTHING`), while a write carrying
-//! a NEW digest at the same `(kind, id)` is a genuine APPEND, never an
-//! in-place overwrite. [`SqliteTier::read`] never pre-folds (s21 D5)
-//! — it returns EVERY historical row for a kind (optionally
-//! `since`-filtered), the SAME raw, unfolded contract
-//! `GitTier`/`PgTier`/`R2Tier::read` honor.
+//! **Append-only and digest-deduped.** `records_history`'s
+//! `(kind, id, digest)` primary key makes a byte-identical resubmission a
+//! no-op (`WriteReceipt.deduped = true`, `INSERT … ON CONFLICT (kind, id,
+//! digest) DO NOTHING`), while a write carrying a NEW digest at the same
+//! `(kind, id)` is a genuine APPEND, never an in-place overwrite.
+//! [`SqliteTier::read`] never pre-folds: it returns EVERY historical row for
+//! a kind (optionally `since`-filtered), the same raw, unfolded contract
+//! `GitTier::read` honors.
 //!
-//! **WAL + a 5s busy timeout, applied at connect** (s32 tasks.md 1.2,
-//! spec.md "SqliteTier honors the store contract"): WAL journal mode
-//! lets concurrent readers proceed alongside one writer (canon's own
-//! documented "single-writer caveat" — heavy multi-agent concurrent
-//! WRITE load is what the Postgres swap is for, proposal.md), and the
-//! busy timeout makes a transient writer-lock contention RETRY
-//! instead of failing immediately with `SQLITE_BUSY`.
+//! **WAL + a 5s busy timeout, applied at connect.** WAL journal mode lets
+//! concurrent readers proceed alongside one writer, and the busy timeout
+//! makes a transient writer-lock contention RETRY instead of failing
+//! immediately with `SQLITE_BUSY`.
 //!
-//! **No schema namespace** (tasks.md 1.2: "`records_history` DDL
-//! mirroring pg minus the schema namespace") — a sqlite db FILE is
-//! already its own namespace; `PgTier`'s `{schema}.records_history`
-//! table-qualification has no sqlite analog, so every SQL string here
-//! is unqualified `records_history`. Column NAMES, the PRIMARY KEY,
-//! and the dedup uniqueness are byte-for-byte the same as
-//! [`crate::pg_tier`]'s DDL; column TYPE affinities differ
-//! (`TEXT` instead of `TIMESTAMPTZ`/`JSONB`) only because sqlite has
-//! no such native types — sqlx's chrono/json codecs already encode
-//! `DateTime<Utc>`/`serde_json::Value` as RFC3339/JSON text for
-//! sqlite, so `TEXT` is the exact wire representation either way.
-//! Bind placeholders are sqlite's own positional `?` (not Postgres'
-//! numbered `$1`/`$2`) — `sqlx`'s runtime `query()` API binds
-//! `.bind()` calls to `?` occurrences in source order regardless of
-//! backend, so this is a pure syntax difference, never a semantic one.
-//!
-//! SQL generation (this module's pure `*_sql` functions) is
-//! unit-tested offline, unconditionally, exactly like `pg_tier.rs`.
-//! Unlike `PgTier`/`R2Tier`, `SqliteTier` needs no live external
-//! service and no `live-*` Cargo feature gate to test end to end:
-//! sqlite is in-process, so [`SqliteTier::connect`] against a
-//! `tempfile::tempdir()`-scoped path IS the offline integration test.
+//! Bind placeholders are sqlite's own positional `?`. The SQL generation
+//! (this module's pure `*_sql` functions) and the file behaviour are tested
+//! offline: sqlite is in-process, so [`SqliteTier::connect`] against a
+//! `tempfile::tempdir()`-scoped path is the integration test.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -64,8 +29,8 @@ use chrono::{DateTime, Utc};
 use sqlx::Row;
 
 use crate::partition::resolve_name;
-use crate::policy::{Backend, Rung};
-use crate::tier::{retired_purge_id, AgeReport, AgingRule, PurgeCount, RawWrite, RetiredKind, RowRekey, StoreError, StoredRecord, StoredRow, Tier, TierQuery, TierReadResult, WriteReceipt};
+use crate::storage::Placement;
+use crate::tier::{retired_purge_id, PurgeCount, RetiredKind, RowRekey, StoreError, StoredRecord, StoredRow, Tier, TierQuery, TierReadResult, WriteReceipt};
 
 fn create_table_sql() -> &'static str {
     "CREATE TABLE IF NOT EXISTS records_history (\
@@ -205,18 +170,12 @@ impl SqliteTier {
     /// [`BUSY_TIMEOUT`] busy timeout, then ensure `records_history`
     /// exists.
     ///
-    /// Mirrors [`crate::pg_tier::PgTier::connect`]'s error-
-    /// classification split exactly (s29 design D7): parent-dir
-    /// creation, the initial pool connect, and applying the WAL/busy-
-    /// timeout pragmas (which sqlx runs against every new physical
-    /// connection as it's established — the FIRST of which happens
-    /// eagerly, inside `connect_with`, never lazily on first query)
-    /// are ALL folded into one "can this backend even be reached"
-    /// availability fact — any failure among them classifies as
-    /// [`StoreError::TierUnavailable`] (backend `sqlite`, reason
-    /// naming `path` — sqlite has no DSN/env var to name instead), so
-    /// `canon-cli`'s lenient tier builders can degrade an unopenable
-    /// path exactly like they degrade an unreachable Postgres DSN.
+    /// Parent-dir creation, the initial pool connect, and applying the
+    /// WAL/busy-timeout pragmas (which sqlx runs against every new physical
+    /// connection as it's established, the first of which happens eagerly
+    /// inside `connect_with`) are all one "can this file be opened" fact: any
+    /// failure among them is [`StoreError::StoreUnavailable`], with a reason
+    /// naming `path`.
     /// Only the post-connect `CREATE TABLE`/`CREATE INDEX` DDL keeps
     /// mapping to [`StoreError::Sql`] — a REACHABLE-but-broken db file
     /// (e.g. a `records_history` name collision with an incompatible
@@ -249,7 +208,7 @@ impl SqliteTier {
             return Self::open(path, false);
         }
         let rt = tokio::runtime::Runtime::new().map_err(StoreError::Io)?;
-        let unavailable = |e: String| StoreError::tier_unavailable(Rung::Hot, Some(Backend::Sqlite), format!("{}: {e}", path.display()));
+        let unavailable = |e: String| StoreError::StoreUnavailable { store: Placement::Hot, reason: format!("{}: {e}", path.display()) };
         let sidecar = |suffix: &str| {
             let mut name = path.as_os_str().to_os_string();
             name.push(suffix);
@@ -264,7 +223,7 @@ impl SqliteTier {
     fn open(path: &Path, on_disk: bool) -> Result<Self, StoreError> {
         let rt = tokio::runtime::Runtime::new().map_err(StoreError::Io)?;
         let path_owned = path.to_path_buf();
-        let unavailable = |e: String| StoreError::tier_unavailable(Rung::Hot, Some(Backend::Sqlite), format!("{}: {e}", path.display()));
+        let unavailable = |e: String| StoreError::StoreUnavailable { store: Placement::Hot, reason: format!("{}: {e}", path.display()) };
         let pool = rt.block_on(async {
             let pool = if on_disk {
                 if let Some(parent) = path.parent() {
@@ -486,8 +445,8 @@ impl SqliteTier {
 }
 
 impl Tier for SqliteTier {
-    fn backend(&self) -> Backend {
-        Backend::Sqlite
+    fn placement(&self) -> Placement {
+        Placement::Hot
     }
 
     fn write(&self, record: &dyn StoredRecord) -> Result<WriteReceipt, StoreError> {
@@ -585,34 +544,6 @@ impl Tier for SqliteTier {
             };
             Ok(PurgeCount { matched, deleted })
         })
-    }
-
-
-    fn age(&self, rule: &AgingRule) -> Result<AgeReport, StoreError> {
-        let cutoff = Utc::now() - rule.after;
-        let candidates = self.read_rows(&TierQuery::kind(rule.kind), Some(cutoff))?;
-
-        let mut moved = 0;
-        let mut already_aged = 0;
-        for raw in candidates {
-            let name = resolve_name(rule.kind, &raw.0)?;
-            let receipt = rule.destination.write(&RawWrite(raw))?;
-            if receipt.deduped {
-                already_aged += 1;
-            } else {
-                moved += 1;
-            }
-            self.rt.block_on(async {
-                sqlx::query(delete_sql())
-                    .bind(rule.kind.as_str())
-                    .bind(&name.key)
-                    .bind(&name.digest)
-                    .execute(&self.pool)
-                    .await
-                    .map_err(|e| StoreError::Sql(e.to_string()))
-            })?;
-        }
-        Ok(AgeReport { kind: rule.kind, moved, already_aged })
     }
 }
 
@@ -1023,14 +954,13 @@ mod tests {
         assert_eq!(result.records[0].0["change_id"], "s32-reconnect-test");
     }
 
-    /// s32 tasks.md 1.2: "error mapping into the existing StoreError
-    /// taxonomy: unreachable/corrupt file → TierUnavailable-class
-    /// reason naming the path". A parent path component that already
+    /// An unreachable or corrupt file is a `StoreUnavailable` with a
+    /// reason naming the path. A parent path component that already
     /// exists as a plain FILE (not a directory) makes `create_dir_all`
     /// fail deterministically, offline, without depending on sqlite's
     /// own lazy-vs-eager file-format validation timing.
     #[test]
-    fn an_unopenable_path_classifies_as_tier_unavailable_naming_the_path() {
+    fn an_unopenable_path_is_store_unavailable_naming_the_path() {
         let dir = tempfile::tempdir().unwrap();
         let blocking_file = dir.path().join("not-a-directory");
         std::fs::write(&blocking_file, b"i am a file, not a directory").unwrap();
@@ -1039,35 +969,7 @@ mod tests {
         let Err(err) = SqliteTier::connect(&db_path) else {
             panic!("a parent path component that is a plain file must fail to open")
         };
-        assert!(
-            matches!(err, StoreError::TierUnavailable { backend: Some(Backend::Sqlite), .. }),
-            "an unopenable path must classify as TierUnavailable(sqlite), got {err:?}"
-        );
+        assert!(matches!(err, StoreError::StoreUnavailable { store: Placement::Hot, .. }), "an unopenable path must classify as StoreUnavailable(hot), got {err:?}");
         assert!(err.to_string().contains(&db_path.display().to_string()), "the reason must name the path: {err}");
-    }
-
-    /// [`Tier::age`] parity: a record past its aging threshold moves
-    /// to the destination tier and is removed from the source —
-    /// mirrors `PgTier`'s own `age` behavior, exercised here with two
-    /// `SqliteTier`s standing in for source/destination.
-    #[test]
-    fn age_moves_records_past_threshold_and_is_idempotent_on_rerun() {
-        let source_dir = tempfile::tempdir().unwrap();
-        let dest_dir = tempfile::tempdir().unwrap();
-        let source = SqliteTier::connect(&source_dir.path().join("hot.db")).unwrap();
-        let dest = std::sync::Arc::new(SqliteTier::connect(&dest_dir.path().join("cold.db")).unwrap());
-
-        let old = trajectory(Utc::now() - chrono::Duration::days(30), 0.3);
-        source.write(&old).unwrap();
-
-        let report = source.age(&AgingRule { kind: RecordKind::Trajectory, after: chrono::Duration::days(1), destination: std::sync::Arc::<SqliteTier>::clone(&dest) }).unwrap();
-        assert_eq!(report.moved, 1);
-        assert_eq!(report.already_aged, 0);
-        assert_eq!(source.read(&TierQuery::kind(RecordKind::Trajectory)).unwrap().records.len(), 0, "the source row must be gone after aging");
-        assert_eq!(dest.read(&TierQuery::kind(RecordKind::Trajectory)).unwrap().records.len(), 1, "the destination must hold the moved row");
-
-        let second = source.age(&AgingRule { kind: RecordKind::Trajectory, after: chrono::Duration::days(1), destination: dest }).unwrap();
-        assert_eq!(second.moved, 0, "nothing left in the source to re-select");
-        assert_eq!(second.already_aged, 0);
     }
 }

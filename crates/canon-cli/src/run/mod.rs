@@ -29,7 +29,6 @@ pub mod skills;
 pub mod strategy;
 pub mod subject;
 pub mod task;
-pub mod tier;
 mod top;
 
 use crate::cli::top::{
@@ -77,7 +76,6 @@ pub fn run(cli: Cli) -> ExitCode {
         Command::Dispatch { action } => dispatch::run(action),
         Command::Plugin { action } => plugin::run(action),
         Command::Skills { action } => skills::run(action),
-        Command::Tier { action } => tier::run(action),
         Command::Ledger { action } => ledger::run(action),
         Command::Query(args) => run_query(args),
         Command::Search(args) => crate::search::run_search(args),

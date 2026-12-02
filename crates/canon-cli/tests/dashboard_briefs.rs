@@ -718,7 +718,7 @@ fn report_generation_17_a_hot_path_that_is_a_directory_is_named_as_why_there_is_
     }
     let dir = repo_with_briefs();
     let repo = dir.path();
-    std::fs::write(repo.join("canon.yaml"), "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\nrouting:\n  task: hot\n  change: local\n").unwrap();
+    std::fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
     std::fs::create_dir_all(repo.join(".canon/hot.db/nested")).unwrap();
     let stderr = repo.join("dashboard.stderr");
     let mut child = hermetic::canon()

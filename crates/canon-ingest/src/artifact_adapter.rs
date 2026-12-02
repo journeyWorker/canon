@@ -65,7 +65,7 @@ pub struct ArtifactSourceConfig {
     pub openspec_root: Option<PathBuf>,
     /// Enables the S15 P4 NATIVE verdict records-source adapters
     /// (`review`/`divergence-native`, design D7) against canon's OWN
-    /// tiers. XOR-exclusive with `ledger_root`/`divergences_root`/
+    /// records. XOR-exclusive with `ledger_root`/`divergences_root`/
     /// `openspec_root`: the two source families' verdict rows differ
     /// slightly, so `trajectory_content_digest` (canon-cli) would not
     /// dedupe them, silently double-counting the same underlying
@@ -86,8 +86,8 @@ pub enum ArtifactSourceHandle {
     /// A filesystem root (a directory to walk, or — for the openspec
     /// adapter — a single `tasks.md` file) this adapter scans directly.
     Path(PathBuf),
-    /// Already-fetched raw candidate records (e.g. rows a `Tier::read`
-    /// call against canon's own Postgres-tier `Handoff` table already
+    /// Already-fetched raw candidate records (e.g. rows a `Store::query`
+    /// call against canon's own `Handoff` records already
     /// resolved). `canon-ingest` never opens the connection itself —
     /// see this module's doc comment.
     Records(Vec<RawRecord>),
@@ -543,8 +543,8 @@ impl ArtifactParseOutcome {
 /// A handle-based adapter (the handoff adapter) has no meaningful
 /// `resolve_source` output from `ArtifactSourceConfig` alone — its
 /// wave-2 driver constructs an `ArtifactSourceHandle::Records(..)`
-/// directly (after resolving canon's own Postgres-tier `Handoff` table
-/// through `canon-store::Tier::read`, entirely outside this crate) and
+/// directly (after resolving canon's own `Handoff` records
+/// through `canon-store::Store::query`, entirely outside this crate) and
 /// calls `parse` with it, skipping `resolve_source`.
 pub trait ArtifactAdapter: Send + Sync {
     /// The adapter's stable identity (`"ledger"` | `"divergence"` |

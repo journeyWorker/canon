@@ -22,45 +22,17 @@ import { Steps } from "@astrojs/starlight/components";
    ```
 
    바로 동작하는 `canon.yaml`을 씁니다. `canon init`은 내구성 있고
-   리뷰 가능한 레코드에는 Git을, 대량으로 발생하는 운영 레코드에는
-   로컬 SQLite를 사용합니다. PostgreSQL과 S3 호환 스토리지는 선택적
-   스케일업 백엔드입니다. canon-model의 12개 레코드 종류 중 9개는
-   환경 변수가 필요 없는 `local`(git 백엔드) rung으로 라우팅되고,
-   `task`, `handoff`, `run`은 `hot`(기본값
-   SQLite, `.canon/hot.db`, gitignore 처리됨)으로 라우팅됩니다.
-   주석 처리된 `postgres`/`s3` 스탠자는 스케일업 전환 방법을
-   보여주며, 실제로 동작하는 `specs.roots[]` 항목 하나와 비어 있는
-   `plans: { sources: [] }`도 포함됩니다:
+   리뷰 가능한 레코드는 Git에, 대량으로 발생하는 운영 레코드는
+   로컬 SQLite 파일에 둡니다. canon-model의 13개 레코드 종류 중 10개는
+   git으로 추적되는 ledger(`.canon/ledger`)에 쓰이고, `task`, `handoff`,
+   `run`은 `.canon/hot.db`(gitignore 처리됨)에 쓰입니다. 위치는 고정이라
+   `canon.yaml`에는 `storage:` 블록과 실제로 동작하는 `specs.roots[]` 항목 하나,
+   비어 있는 `plans: { sources: [] }`만 들어 있습니다:
 
    ```yaml
-   tiers:
-     local:
-       backend: git
-       root: .canon/ledger
-     hot:
-       backend: sqlite
-       path: .canon/hot.db
-     # swap hot to postgres once you need a real server:
-     #   backend: postgres
-     #   dsn_env: CANON_PG_DSN
-     #   schema: canon_v1
-     # cold:
-     #   backend: s3
-     #   bucket_env: CANON_R2_BUCKET
-     #   prefix: "canon/"
-   routing:
-     change: local
-     task: hot
-     scenario: local
-     run: hot
-     handoff: hot
-     review: local
-     divergence: local
-     trajectory: local
-     strategy_item: local
-     evidence: local
-     subject: local
-     change_state: local
+   storage:
+     mode: local        # 유일한 값
+     attachments: git   # 또는 lfs
    specs:
      # The .feature corpus: <root>/kind=feature/area=<area>/<surface>.feature.
      roots:
@@ -71,9 +43,9 @@ import { Steps } from "@astrojs/starlight/components";
    ```
 
    `canon init`은 기존 `canon.yaml`을 덮어쓰지 않고 거부합니다.
-   기존 설정은 언제든 다시 검증할 수 있습니다 (`inventory sync` /
-   `ingest plans` / `tier age`가 쓰는 것과 동일한 세 개의 엄격한
-   로더를 연쇄 실행):
+   기존 설정은 언제든 다시 검증할 수 있습니다 (`inventory sync`와
+   `ingest plans`가 쓰는 엄격한 로더를 연쇄 실행하고, `storage:`가 올바른지와
+   `.canon/hot.db`가 열리는지도 확인합니다):
 
    ```bash
    bunx @journeykit/canon init --check
@@ -357,7 +329,7 @@ superpowers `writing-plans` 플랜 문서를 `Change`/`Task` 코어
 
 - [CLI 레퍼런스](/ko/cli/) — 모든 서브커맨드와 플래그
 - [트러스트 스파인](/ko/concepts/trust-spine/) — 열 개 실패 클래스 전체
-- [티어드 스토리지](/ko/concepts/tiered-storage/) — `local`/`hot`/`cold` 라우팅 동작 방식
+- [티어드 스토리지](/ko/concepts/tiered-storage/) — 레코드 종류별 저장 위치와 `storage:` 블록
 
 ## 사례 연구: Red Panda Ridge
 

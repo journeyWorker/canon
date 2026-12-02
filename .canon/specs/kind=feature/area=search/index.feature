@@ -83,11 +83,11 @@ Feature: Search index
   @case:edge
   @flow:canon-0-31-search.F1
   @search.index.08
-  Scenario: Records in postgres or an object store and staged records are not read and the unread stores are named
-    Given a repo whose canon.yaml routes tasks to a postgres hot rung and trajectories to an s3 cold rung, and a finding that is staged and not promoted
+  Scenario: A staged record is not read by the index
+    Given a repo with a finding that is staged and not promoted
     When canon search runs
-    Then `data.index.unreadStores` names postgres and s3, and the staged finding is not a hit
-    And the run exits 0 without connecting to either store
+    Then the staged finding is not a hit
+    And the run exits 0
 
   # canon: {"schema":1,"at":"2026-10-27T14:15:35Z","actor":{"agent_id":"impl-031-search","role":"implementer","session_id":"search-2026-10-27"}}
   @subject:search-index

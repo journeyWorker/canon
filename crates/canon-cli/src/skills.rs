@@ -948,7 +948,6 @@ pub fn owned_path_globs(providers: &[Provider]) -> Vec<String> {
     let dirs = [
         paths::LEDGER_DIR,
         artifacts_dir,
-        paths::R2_LOCAL_DIR,
         paths::LEARN_DIR,
         paths::STRATEGIES_DIR,
         paths::VOCAB_DIR,

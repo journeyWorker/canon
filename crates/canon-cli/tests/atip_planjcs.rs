@@ -24,8 +24,6 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use support::Fixture;
 
-const ROUTING: &str = "  trajectory: local\n  handoff: local\n  subject: local\n";
-const AGING: &str = "  trajectory: { after: 1d, to: cold }\n";
 const LOCK: &str = ".canon/repo-write.lock";
 
 fn text(out: &Output) -> String {
@@ -136,12 +134,12 @@ fn old_trajectories(fixture: &Fixture) {
 }
 
 fn purge_case() -> Case {
-    let fixture = Fixture::new(ROUTING, AGING);
+    let fixture = Fixture::new();
     std::fs::create_dir_all(fixture.root.path().join(".canon/learn")).unwrap();
     old_trajectories(&fixture);
     let root = fixture.root.path().to_path_buf();
     let cutoff = (Utc::now() - chrono::Duration::days(1)).to_rfc3339();
-    let env = vec![("CANON_R2_LOCAL_ROOT".to_string(), fixture.r2_root().display().to_string())];
+    let env: Vec<(String, String)> = Vec::new();
     let change_root = root.clone();
     // A record newer than the cutoff: not in the removal set, so no effect appears, but the plan read it.
     let change: Box<dyn Fn()> = Box::new(move || {
@@ -153,33 +151,19 @@ fn purge_case() -> Case {
 
 /// The same purge over Run records: two before the cutoff, one after, so the preview deletes two and the newer run stays.
 fn purge_runs_case() -> Case {
-    let fixture = Fixture::new("  run: local\n", "");
-    let git = GitTier::new(fixture.git_root());
+    let fixture = Fixture::new();
+    let store = canon_store::store::Store::new(fixture.root.path(), false);
     let run_at = |at: chrono::DateTime<Utc>| Run::new(Envelope::new(1, RecordKind::Run, at, actor()), RunId::new(), None, None, RunStatus::Succeeded, at, Some(at));
-    git.write(&run_at(Utc::now() - chrono::Duration::days(5))).unwrap();
-    git.write(&run_at(Utc::now() - chrono::Duration::days(4))).unwrap();
-    git.write(&run_at(Utc::now())).unwrap();
+    store.persist(&run_at(Utc::now() - chrono::Duration::days(5))).unwrap();
+    store.persist(&run_at(Utc::now() - chrono::Duration::days(4))).unwrap();
+    store.persist(&run_at(Utc::now())).unwrap();
     let root = fixture.root.path().to_path_buf();
     let cutoff = (Utc::now() - chrono::Duration::days(1)).to_rfc3339();
     Case { leaf: "purge", root, args: words(&["purge", "--kind", "run", "--before", &cutoff]), env: vec![], change: None, _keep: vec![Box::new(fixture)] }
 }
 
-fn tier_case() -> Case {
-    let fixture = Fixture::new(ROUTING, AGING);
-    old_trajectories(&fixture);
-    fixture.plant_trajectory_in_git(Utc::now(), 0.9);
-    let root = fixture.root.path().to_path_buf();
-    let env = vec![("CANON_R2_LOCAL_ROOT".to_string(), fixture.r2_root().display().to_string())];
-    let change_root = root.clone();
-    let change: Box<dyn Fn()> = Box::new(move || {
-        let git = GitTier::new(change_root.join(".canon/ledger"));
-        git.write(&Trajectory::new(Envelope::new(1, RecordKind::Trajectory, Utc::now(), actor()), RunId::new(), None, None, None, None, Some(0.8))).unwrap();
-    });
-    Case { leaf: "tier age", root, args: words(&["tier", "age"]), env, change: Some(change), _keep: vec![Box::new(fixture)] }
-}
-
 fn compact_case() -> Case {
-    let fixture = Fixture::new(ROUTING, AGING);
+    let fixture = Fixture::new();
     let git = GitTier::new(fixture.git_root());
     let role = RoleId::parse("implementer").unwrap();
     // Three versions of one subject: a record is superseded by the next one of its key, and an append moves it to the archive.
@@ -212,48 +196,26 @@ fn compact_case() -> Case {
     Case { leaf: "ledger compact", root, args: words(&["ledger", "compact"]), env: Vec::new(), change: Some(change), _keep: vec![Box::new(fixture)] }
 }
 
-const COLD_STANZA: &str = "  cold:\n    backend: s3\n    bucket_env: CANON_R2_BUCKET\n    prefix: \"canon/\"\n";
-
-fn artifacts_case() -> Case {
-    let dir = tempfile::tempdir().unwrap();
-    let store = tempfile::tempdir().unwrap();
-    let root = dir.path().to_path_buf();
-    init_repo(&root, false);
-    let yaml = std::fs::read_to_string(root.join("canon.yaml")).unwrap();
-    let marker = "  # cold:\n  #   backend: s3\n  #   bucket_env: CANON_R2_BUCKET\n  #   prefix: \"canon/\"\n";
-    assert!(yaml.contains(marker), "the skeleton's commented cold tier moved:\n{yaml}");
-    std::fs::write(root.join("canon.yaml"), yaml.replace(marker, COLD_STANZA)).unwrap();
-    let bytes: &[u8] = br#"{"checks":14}"#;
-    let blobs = root.join(".canon/artifacts/sha256");
-    std::fs::create_dir_all(&blobs).unwrap();
-    std::fs::write(blobs.join(sha256_hex(bytes)), bytes).unwrap();
-    let env = vec![("CANON_R2_LOCAL_ROOT".to_string(), store.path().display().to_string())];
-    let change_root = root.clone();
-    // Text after the block the move adds: the plan read canon.yaml and .gitignore, and lists the same two rewrites.
-    let change: Box<dyn Fn()> = Box::new(move || {
-        for file in ["canon.yaml", ".gitignore"] {
-            let mut text = std::fs::read_to_string(change_root.join(file)).unwrap();
-            text.push_str("# a line the plan did not list\n");
-            std::fs::write(change_root.join(file), text).unwrap();
-        }
-    });
-    Case { leaf: "artifacts move", root, args: words(&["artifacts", "move", "--tier", "cold"]), env, change: Some(change), _keep: vec![Box::new(dir), Box::new(store)] }
-}
-
-/// `artifacts prune` with one blob no record binds: a line added to canon.yaml, which the plan read, leaves its effects alone.
+/// `artifacts prune` with one blob no record binds: an evidence record added after the preview (it binds no blob) is something the plan read, and leaves its
+/// effects alone.
 fn prune_case() -> Case {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().to_path_buf();
-    init_repo(&root, false);
+    init_repo(&root, true);
+    let setup = |args: &[&str]| {
+        let out = canon_in(&root, &words(args), &[]);
+        assert!(out.status.success(), "{args:?}: {}", text(&out));
+    };
+    setup(&["scenario", "new", "auth.login.01", "--title", "A user signs in", "--case", "happy"]);
+    setup(&["inventory", "sync"]);
     let bytes: &[u8] = br#"{"checks":15}"#;
     let blobs = root.join(".canon/artifacts/sha256");
     std::fs::create_dir_all(&blobs).unwrap();
     std::fs::write(blobs.join(sha256_hex(bytes)), bytes).unwrap();
     let change_root = root.clone();
     let change: Box<dyn Fn()> = Box::new(move || {
-        let mut text = std::fs::read_to_string(change_root.join("canon.yaml")).unwrap();
-        text.push_str("# a line the plan did not list\n");
-        std::fs::write(change_root.join("canon.yaml"), text).unwrap();
+        let out = canon_in(&change_root, &words(&["evidence", "add", "--scenario", "auth.login.01", "--project", "root", "--class", "test-run", "--ref", "r", "--role", "implementer"]), &[]);
+        assert!(out.status.success(), "{}", text(&out));
     });
     Case { leaf: "artifacts prune", root, args: words(&["artifacts", "prune"]), env: Vec::new(), change: Some(change), _keep: vec![Box::new(dir)] }
 }
@@ -263,8 +225,8 @@ fn gitignore_repo() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     init_repo(dir.path(), true);
     let gitignore = std::fs::read_to_string(dir.path().join(".gitignore")).unwrap();
-    assert!(gitignore.contains(".canon/r2/\n"), "{gitignore}");
-    std::fs::write(dir.path().join(".gitignore"), gitignore.replace(".canon/r2/\n", "")).unwrap();
+    assert!(gitignore.contains(".canon/index/\n"), "{gitignore}");
+    std::fs::write(dir.path().join(".gitignore"), gitignore.replace(".canon/index/\n", "")).unwrap();
     git(dir.path(), &["add", "-A"]);
     git(dir.path(), &["commit", "-q", "-m", "drop a managed gitignore line"]);
     dir
@@ -297,7 +259,7 @@ fn revert_case() -> Case {
 }
 
 fn cases() -> Vec<Case> {
-    vec![purge_case(), artifacts_case(), prune_case(), migrate_case(), revert_case(), compact_case(), tier_case()]
+    vec![purge_case(), prune_case(), migrate_case(), revert_case(), compact_case()]
 }
 
 fn is_digest(text: &str) -> bool {
@@ -357,16 +319,16 @@ fn atip_planjcs_02_an_unprefixed_digest_and_a_changed_character_are_plan_stale_a
 /// atip.planjcs.03: the digest is the SHA-256 of the JCS of `{effects, inputs: {arguments, reads}}`.
 #[test]
 fn atip_planjcs_03_the_digest_is_the_sha256_of_the_jcs_of_the_effects_and_the_inputs() {
-    let fixture = Fixture::new(ROUTING, AGING);
+    let fixture = Fixture::new();
     std::fs::create_dir_all(fixture.root.path().join(".canon/learn")).unwrap();
     let root = fixture.root.path();
     let yaml = std::fs::read(root.join("canon.yaml")).unwrap();
     let out = canon_in(root, &words(&["purge", "--kind", "trajectory", "--before", "2020-01-01", "--json"]), &[]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     let body = json_of(&out);
-    // The fixture's cold tier is not attached: the plan skips it (an effect), and has nothing to delete.
+    // Nothing is old enough to delete: the plan lists no effect.
     let effects = body["data"]["effects"].clone();
-    assert_eq!(effects.as_array().unwrap().iter().map(|effect| effect["action"].as_str().unwrap()).collect::<Vec<_>>(), ["skip"], "{body}");
+    assert!(effects.as_array().unwrap().is_empty(), "{body}");
     let nothing = format!("sha256:{}", sha256_hex(b""));
     let plan = json!({
         "effects": effects,
@@ -779,7 +741,7 @@ fn atip_planjcs_11_a_digest_of_0_34_is_plan_stale_on_the_six_commands() {
 /// atip.planjcs.13: the report schemas take their preview members from the contract's Effect and raise the minor.
 #[test]
 fn atip_planjcs_13_the_report_schemas_hold_the_preview_and_their_minor_is_raised() {
-    for command in ["purge", "artifacts move", "artifacts prune", "migrate", "ledger compact", "tier age"] {
+    for command in ["purge", "artifacts prune", "migrate", "ledger compact"] {
         let mut args = words(&["schema"]);
         args.extend(command.split(' ').map(ToString::to_string));
         args.push("--json".to_string());
