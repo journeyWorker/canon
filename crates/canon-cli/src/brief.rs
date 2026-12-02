@@ -113,6 +113,9 @@ use sha2::{Digest, Sha256};
 /// The error code readers print when a brief changed after its approval.
 pub const CHANGED_CODE: &str = "BRIEF_APPROVAL_STALE";
 
+/// The error code of an attestation refused because the brief has no `Approved:` line (or the change was reopened).
+pub const REQUIRED_CODE: &str = "BRIEF_APPROVAL_REQUIRED";
+
 /// `sha256:<hex>` over `text` with every `Approved:` line removed: what
 /// an approval binds to.
 pub fn brief_digest(text: &str) -> String {
@@ -329,6 +332,10 @@ pub struct BriefStatus {
     /// command that writes and judges it is refused ([`crate::old_briefs`]).
     #[serde(skip)]
     pub old_format: Option<crate::old_briefs::OldBrief>,
+    /// How many of the subject's scenarios `canon evidence add` stops for this brief (0.48): a batch skips them, a single add
+    /// refuses them. Set by `canon status`; omitted when no scenario is held.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held_scenarios: Option<usize>,
 }
 
 impl BriefStatus {
@@ -441,6 +448,7 @@ pub fn brief_of(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes:
             findings: None,
             advisory_rules: Vec::new(),
             old_format: None,
+            held_scenarios: None,
         });
     };
     let brief = canon_brief(repo, change);
@@ -476,6 +484,7 @@ pub fn brief_of(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes:
                 findings: None,
                 advisory_rules: Vec::new(),
                 old_format,
+                held_scenarios: None,
             }
         }
         None => match external() {
@@ -499,6 +508,7 @@ pub fn brief_of(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes:
                 findings: None,
                 advisory_rules: Vec::new(),
                 old_format: None,
+                held_scenarios: None,
             },
             None if proposed => return None,
             None => BriefStatus {
@@ -521,6 +531,7 @@ pub fn brief_of(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes:
                 findings: None,
                 advisory_rules: Vec::new(),
                 old_format: None,
+                held_scenarios: None,
             },
         },
     };
@@ -832,6 +843,43 @@ pub fn attested_briefs<'a>(
         }
     }
     out
+}
+
+/// Why `canon evidence add` stops an attestation that answers to `brief` (0.48), or `None` when the brief lets it through: its
+/// code. A brief in the 0.30 format is [`crate::old_briefs::CODE`], approved or not; otherwise an enforced one is [`CHANGED_CODE`]
+/// after an edit that followed its approval and [`REQUIRED_CODE`] before any. The batch skips a scenario for it, a single add
+/// refuses, and `canon status` counts the scenarios it holds ([`held_scenarios`]).
+pub fn hold_code(brief: &BriefStatus) -> Option<&'static str> {
+    if brief.old_format.is_some() {
+        Some(crate::old_briefs::CODE)
+    } else if !brief.enforced {
+        None
+    } else if brief.changed {
+        Some(CHANGED_CODE)
+    } else {
+        Some(REQUIRED_CODE)
+    }
+}
+
+/// How many of `subject`'s scenarios `canon evidence add` stops for each of `briefs` (0.48): one count per entry, by the
+/// same [`attested_briefs`] and [`hold_code`] the batch skips by. Computed only when some entry is not approved or is in the
+/// 0.30 format; otherwise every count is `0` and nothing is read.
+pub fn held_scenarios(repo: &Path, plan_roots: &[PathBuf], ctx: &GateContext, flow_changes: &crate::brief_check::FlowChangesIndex, subject: &Subject, briefs: &[BriefStatus]) -> Vec<usize> {
+    let mut held = vec![0; briefs.len()];
+    if briefs.iter().all(|brief| brief.approved && brief.old_format.is_none()) {
+        return held;
+    }
+    for scenario in canon_gate::spec_coverage::subject_scenarios(ctx, &subject.subject_id) {
+        for (owner, brief) in attested_briefs(repo, plan_roots, ctx, flow_changes, None, Some((&scenario.project_id, &scenario.scenario_id))) {
+            if owner.subject_id != subject.subject_id || hold_code(&brief).is_none() {
+                continue;
+            }
+            if let Some(at) = briefs.iter().position(|entry| entry.change == brief.change) {
+                held[at] += 1;
+            }
+        }
+    }
+    held
 }
 
 /// The warning an adoption owes (0.25 D1): `subject` is building,

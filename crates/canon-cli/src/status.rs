@@ -1043,6 +1043,10 @@ fn summarize(ctx: &GateContext, joins: &Joins, repo: &Path, plan_roots: &[PathBu
     }
     // No governing change: the newest adopted change awaits its first approval.
     briefs.extend(if changes.is_empty() { crate::brief::brief_of(repo, plan_roots, subject, &[]) } else { governing.awaiting.as_ref().and_then(one) });
+    let held = crate::brief::held_scenarios(repo, plan_roots, ctx, &derived.flow_changes, subject, &briefs);
+    for (brief, held) in briefs.iter_mut().zip(held) {
+        brief.held_scenarios = (held > 0).then_some(held);
+    }
     let draft_briefs: Vec<BriefStatus> = governing.drafts.iter().filter_map(one).collect();
     let flow = governing.governed.iter().filter(|(_, reason)| *reason == crate::brief::Reason::Tagged).flat_map(|(change, _)| flow_steps(ctx, joins, repo, change, distinct_actor)).collect();
     SubjectSummary {
@@ -1362,6 +1366,8 @@ fn subject_steps(
         let named = waiting.iter().map(|brief| brief.unanswered()).collect::<Vec<_>>().join("; ");
         let tagged = waiting.iter().filter_map(|brief| brief.change.as_deref()).map(|change| format!("`@flow:{change}.*`")).collect::<Vec<_>>().join(", ");
         let changes = waiting.iter().filter_map(|brief| brief.change.as_deref()).map(|change| format!("`{change}`")).collect::<Vec<_>>().join(", ");
+        let held: usize = waiting.iter().filter_map(|brief| brief.held_scenarios).sum();
+        let held = if held > 0 { format!("; {held} scenario(s) are held by it, and `canon evidence add --all-scenarios` skips them") } else { String::new() };
         next.push(NextStep {
             actor: StepActor::Human,
             role: None,
@@ -1369,7 +1375,7 @@ fn subject_steps(
                 "show the brief in {places} to the human (`canon brief show <change> --body`) and ask; build and attest nothing that answers to it until the human answers (one answer approves brief and policy)"
             ),
             why: format!(
-                "{id}: {named} (an older change's approval does not cover a new scope), and the approval is never assumed: `canon evidence add` refuses the scenarios tagged {tagged} and {changes}'s tasks (and {id}'s untagged scenarios not evidenced before {id} adopted its first change, while no adopted change is approved) until it is recorded; {} (one call records the brief and the policy approval)",
+                "{id}: {named} (an older change's approval does not cover a new scope), and the approval is never assumed: `canon evidence add` refuses the scenarios tagged {tagged} and {changes}'s tasks (and {id}'s untagged scenarios not evidenced before {id} adopted its first change, while no adopted change is approved) until it is recorded; {} (one call records the brief and the policy approval){held}",
                 crate::brief::record_all(&waiting)
             ),
         });
@@ -1689,6 +1695,9 @@ pub fn render(report: &StatusReport) -> String {
                     (_, None, Some(change)) => writeln!(out, "      brief{of}: not approved (change `{change}` has no brief; advisory, nothing to approve yet)"),
                     _ => writeln!(out, "      brief{of}: not approved (no adopted change; advisory, nothing to approve yet)"),
                 };
+                if let (Some(held), Some(change)) = (brief.held_scenarios, brief.change.as_deref()) {
+                    let _ = writeln!(out, "      brief{of}: {held} scenario(s) held; `canon evidence add --all-scenarios` skips them until `canon brief approve {change}` (or `canon migrate` for a 0.30 brief) answers it");
+                }
                 if brief.tree_unchanged {
                     // The review is named only when the gate asks for it: no current review of this code is on record.
                     let asked = s.chore_reviews.iter().any(|(change, _)| Some(change.as_str()) == brief.change.as_deref());

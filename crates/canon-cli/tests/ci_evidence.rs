@@ -455,7 +455,7 @@ fn evidence_ci_run_10_a_batch_says_how_many_cases_each_report_held() {
             {"path": "reports/b.xml", "sha256": sha256_of(repo, "reports/b.xml"), "format": "junit", "passed": 2, "failed": 0, "skipped": 0},
         ])
     );
-    assert_eq!(json_of(&out)["meta"]["schemaVersion"], "1.2", "the answer of a batch that carries `reports`");
+    assert_eq!(json_of(&out)["meta"]["schemaVersion"], "1.3", "the answer of a batch that carries `reports` and `briefSkipped`");
 
     // Nothing about the counts is recorded without --from-ci.
     assert!(records(repo, None).iter().all(|r| r.get("ci").is_none()));

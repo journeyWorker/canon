@@ -323,14 +323,7 @@ fn brief_refusals(
     Ok(attested
         .into_iter()
         .filter(|(_, brief)| brief.enforced)
-        .map(|(subject, brief)| BriefRefusal {
-            violation: Violation::new(
-                FailureClass::UnreviewedPromotion,
-                subject.subject_id.as_str(),
-                format!("evidence for {what}: brief not approved — {}, so the human has not answered it; {}", brief.unanswered(), brief.record()),
-            ),
-            changed: brief.changed,
-        })
+        .map(|(subject, brief)| BriefRefusal { violation: unapproved(&what, subject.subject_id.as_str(), &brief), changed: brief.changed })
         .collect())
 }
 
@@ -811,6 +804,23 @@ pub struct SkippedCase {
     pub reason: &'static str,
 }
 
+/// A scenario of `--all-scenarios` that was not recorded because a brief it answers to refuses it (0.48).
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BriefSkipped {
+    pub scenario_id: String,
+    pub briefs: Vec<HeldBrief>,
+}
+
+/// A brief that stops a scenario: its change, its subject, and the code a single `evidence add` refuses with.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HeldBrief {
+    pub change: String,
+    pub subject: String,
+    pub code: &'static str,
+}
+
 /// A review the new evidence makes stale, with the command that re-pins it.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -828,6 +838,9 @@ pub struct EvidenceAddReport {
     /// `--all-scenarios` only: cases skipped because their scenario is not indexed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skipped: Option<Vec<SkippedCase>>,
+    /// `--all-scenarios` only: the scenarios the batch skipped because a brief of theirs refuses them, empty when none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub brief_skipped: Option<Vec<BriefSkipped>>,
     /// `--all-scenarios` only: cases that carry no scenario id.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cases_without_scenario_id: Option<usize>,
@@ -840,8 +853,9 @@ pub struct EvidenceAddReport {
 }
 
 impl crate::reports::Report for EvidenceAddReport {
-    /// 1.1: `reports` (a batch says how many cases each `--report` held). `evidence audit` shares the type and never writes it.
-    const SCHEMA_VERSION: &'static str = "1.1";
+    /// 1.1: `reports` (a batch says how many cases each `--report` held). 1.2: `briefSkipped` (a batch says which scenarios a brief stopped).
+    /// `evidence audit` shares the type and never writes either.
+    const SCHEMA_VERSION: &'static str = "1.2";
 }
 
 /// Emit only the exact signable bytes to stdout; never stage or sign.
@@ -1230,7 +1244,7 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
         if args.json {
             let entry = EvidenceRecordEntry { landing: existing.landing(), subject: subject.clone(), outcome: outcome.clone(), next: Some(next.clone()), unchanged: None };
             crate::json_out::mark_unchanged();
-            crate::json_out::data(args.command(), &EvidenceAddReport { records: vec![entry], skipped: None, cases_without_scenario_id: None, reports: None, stale_reviews: Vec::new(), overrides: overrides_of(args, &refusals) });
+            crate::json_out::data(args.command(), &EvidenceAddReport { records: vec![entry], skipped: None, brief_skipped: None, cases_without_scenario_id: None, reports: None, stale_reviews: Vec::new(), overrides: overrides_of(args, &refusals) });
         }
         return 0;
     }
@@ -1277,7 +1291,7 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
                     None => crate::next::Scope::Scenarios(vec![subject.clone()]),
                 };
                 let staged = matches!(settled, crate::gate::StagedOutcome::Staged);
-                crate::next::finish(&repo, args.command(), &scope, staged, args.json, &EvidenceAddReport { records: vec![record], skipped: None, cases_without_scenario_id: None, reports: None, stale_reviews: stale, overrides: overrides_of(args, &refusals) });
+                crate::next::finish(&repo, args.command(), &scope, staged, args.json, &EvidenceAddReport { records: vec![record], skipped: None, brief_skipped: None, cases_without_scenario_id: None, reports: None, stale_reviews: stale, overrides: overrides_of(args, &refusals) });
             }
             settled.exit_code()
         }
@@ -1347,21 +1361,30 @@ fn record_body(record: &EvidenceRecord, args: &EvidenceArgs) -> serde_json::Valu
 /// the attestation; with `--override-reason` they are printed as waived.
 fn report_brief_refusals(args: &EvidenceArgs, refusals: &[BriefRefusal]) -> Result<(), CliError> {
     if refusals.is_empty() {
-        if args.override_reason.is_some() {
-            crate::warn_err!("OVERRIDE_REASON_UNUSED", "canon evidence add: --override-reason not recorded — no unapproved brief refused this attestation");
-        }
+        say_override(args, refusals);
         return Ok(());
     }
-    let Some(reason) = &args.override_reason else {
+    if args.override_reason.is_none() {
         let lines = refusals.iter().map(|r| r.violation.line()).collect::<Vec<_>>().join("\n");
-        let code = if refusals.iter().any(|r| r.changed) { crate::brief::CHANGED_CODE } else { "BRIEF_APPROVAL_REQUIRED" };
+        let code = if refusals.iter().any(|r| r.changed) { crate::brief::CHANGED_CODE } else { crate::brief::REQUIRED_CODE };
         return Err(CliError::failed(code, lines).hint(BRIEF_STOP));
-    };
+    }
+    say_override(args, refusals);
+    Ok(())
+}
+
+/// What `--override-reason` did for an attestation: it says each refusal it waived, or that it waived none. Says nothing
+/// without `--override-reason`.
+fn say_override(args: &EvidenceArgs, refusals: &[BriefRefusal]) {
+    let Some(reason) = &args.override_reason else { return };
+    if refusals.is_empty() {
+        crate::warn_err!("OVERRIDE_REASON_UNUSED", "canon evidence add: --override-reason not recorded — no unapproved brief refused this attestation");
+        return;
+    }
     for refusal in refusals {
         crate::warn_err!("OVERRIDE_REFUSAL_WAIVED", "canon evidence add: waived {}", refusal.violation.line());
     }
     crate::warn_err!("OVERRIDE_RECORDED", "canon evidence add: override recorded by `{}` for the {} brief refusal(s) above: {reason}", args.actor_id, refusals.len());
-    Ok(())
 }
 
 /// The refusals `--override-reason` waived, as the report echoes them
@@ -1370,12 +1393,82 @@ fn overrides_of(args: &EvidenceArgs, refusals: &[BriefRefusal]) -> Vec<crate::re
     let Some(reason) = args.override_reason.as_ref() else { return Vec::new() };
     let mut out: Vec<crate::reports::Override> = Vec::new();
     for refusal in refusals {
-        let code = if refusal.changed { crate::brief::CHANGED_CODE } else { "BRIEF_APPROVAL_REQUIRED" };
+        let code = if refusal.changed { crate::brief::CHANGED_CODE } else { crate::brief::REQUIRED_CODE };
         if !out.iter().any(|o| o.code == code) {
             out.push(crate::reports::Override { code: code.to_string(), reason: reason.clone() });
         }
     }
     out
+}
+
+/// One brief that stops one scenario of a batch (0.48): the subject whose brief it is, the code a single add would refuse
+/// with ([`crate::brief::hold_code`]) and the brief itself.
+struct BriefHold {
+    change: String,
+    subject: String,
+    code: &'static str,
+    brief: crate::brief::BriefStatus,
+}
+
+/// The holds among the briefs a scenario answers to ([`crate::brief::attested_briefs`]).
+fn holds_of(attested: Vec<(&canon_model::Subject, crate::brief::BriefStatus)>) -> Vec<BriefHold> {
+    attested
+        .into_iter()
+        .filter_map(|(subject, brief)| {
+            let code = crate::brief::hold_code(&brief)?;
+            let change = brief.change.clone().expect("a brief a scenario answers to names its change");
+            Some(BriefHold { change, subject: subject.subject_id.as_str().to_string(), code, brief })
+        })
+        .collect()
+}
+
+/// The `unreviewed-promotion` an unapproved `brief` of `subject` makes of evidence for `what`.
+fn unapproved(what: &str, subject: &str, brief: &crate::brief::BriefStatus) -> Violation {
+    Violation::new(FailureClass::UnreviewedPromotion, subject, format!("evidence for {what}: brief not approved — {}, so the human has not answered it; {}", brief.unanswered(), brief.record()))
+}
+
+/// The refusal of a batch every scenario of which is skipped (0.48): today's refusal, for the most urgent reason among
+/// them (`BRIEF_MIGRATION_REQUIRED`, then `BRIEF_APPROVAL_STALE`, then `BRIEF_APPROVAL_REQUIRED`), made from the holds of
+/// that code only.
+fn all_held(scenarios: &[(&ScenarioId, &[BriefHold])]) -> CliError {
+    let holds = || scenarios.iter().flat_map(|(id, holds)| holds.iter().map(move |hold| (*id, hold)));
+    let error = if holds().any(|(_, hold)| hold.code == crate::old_briefs::CODE) {
+        let mut old: Vec<crate::old_briefs::OldBrief> = Vec::new();
+        for found in holds().filter(|(_, hold)| hold.code == crate::old_briefs::CODE).filter_map(|(_, hold)| hold.brief.old_format.as_ref()) {
+            if !old.contains(found) {
+                old.push(found.clone());
+            }
+        }
+        crate::old_briefs::refusal(&old).expect("a migration hold carries an old-format brief")
+    } else {
+        let code = if holds().any(|(_, hold)| hold.code == crate::brief::CHANGED_CODE) { crate::brief::CHANGED_CODE } else { crate::brief::REQUIRED_CODE };
+        let lines = holds().filter(|(_, hold)| hold.code == code).map(|(id, hold)| unapproved(id.as_str(), &hold.subject, &hold.brief).line()).collect::<Vec<_>>().join("\n");
+        CliError::failed(code, lines).hint(BRIEF_STOP)
+    };
+    let hint = format!("no record of the batch is written; {}", error.hint_text().unwrap_or_default());
+    error.hint(hint)
+}
+
+/// Says `BRIEF_SCENARIO_SKIPPED` for each scenario of the batch a brief stopped (0.48) and returns them as `data.briefSkipped`,
+/// in the order of the batch.
+fn say_held_back(scenario_ids: &[ScenarioId], held: &[Vec<BriefHold>], held_back: &[usize]) -> Vec<BriefSkipped> {
+    held_back
+        .iter()
+        .map(|&i| {
+            let id = scenario_ids[i].as_str();
+            let why = held[i]
+                .iter()
+                .map(|hold| match hold.code {
+                    code if code == crate::old_briefs::CODE => format!("brief `{}` of `{}` is in the format canon 0.30 and earlier wrote ({code}): `canon migrate --json` previews the rewrite", hold.change, hold.subject),
+                    code if code == crate::brief::CHANGED_CODE => format!("brief `{}` of `{}` changed after its approval ({code}): the human approves it again with `canon brief approve {}`", hold.change, hold.subject, hold.change),
+                    code => format!("brief `{}` of `{}` is not approved ({code}): the human approves it with `canon brief approve {}`", hold.change, hold.subject, hold.change),
+                })
+                .collect::<Vec<_>>()
+                .join("; ");
+            crate::json_out::warn("BRIEF_SCENARIO_SKIPPED", format!("canon evidence add: skipped {id} — {why}; the batch records no evidence for it and `canon gate check` counts it as without evidence; run the same batch again once the brief is answered"));
+            BriefSkipped { scenario_id: id.to_string(), briefs: held[i].iter().map(|hold| HeldBrief { change: hold.change.clone(), subject: hold.subject.clone(), code: hold.code }).collect() }
+        })
+        .collect()
 }
 
 /// The [`BriefOverride`] a record carries for the brief `refusals` it
@@ -1503,12 +1596,15 @@ fn check_artifact_scopes(artifacts: &[std::path::PathBuf], all_scenarios: bool, 
 /// scenario of `--project` that owns a case in the reports
 /// ([`crate::evidence_attach::bind_all_scenarios`]), each with its own
 /// cases and its own verdict (`--verdict` when given, else derived from
-/// its cases). All or nothing: the fabrication scan, every record's brief
-/// refusals, and a claimed `faithful` verdict over any
-/// failed case run first, and any refusal writes nothing. The records
-/// share the stored report blob and `--artifact` files. Prints one line
-/// per record, then each unindexed scenario id it skipped, then any
-/// review the batch makes stale.
+/// its cases). The checks of the whole batch run first and refuse all of
+/// it: the fabrication scan and a claimed `faithful` verdict over any
+/// failed case. A scenario whose own briefs refuse it (0.48: unapproved,
+/// changed after approval, or in the 0.30 format) is skipped, named in
+/// `data.briefSkipped` and `BRIEF_SCENARIO_SKIPPED`, and the rest are
+/// recorded; when every scenario is skipped the batch is refused and
+/// writes nothing. The records share the stored report blob and
+/// `--artifact` files. Prints one line per record, then each unindexed
+/// scenario id it skipped, then any review the batch makes stale.
 fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Attachments) -> u8 {
     let project_id = args.project_id.as_ref().expect("--all-scenarios requires --project, checked by check_all_scenarios_flags");
     // `--from-ci` (0.40): the environment and the work tree are judged before anything is read or written. The
@@ -1573,16 +1669,26 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     // One flow-change index for the whole batch: each lookup is then a map
     // read, not a walk of every spec root per scenario (0.29 D3).
     let flow_changes = crate::brief_check::FlowChangesIndex::lazy();
-    let refusals: Vec<Vec<BriefRefusal>> = match scenario_ids.iter().map(|id| brief_refusals(repo, &gate_context, &flow_changes, None, Some((project_id, id)))).collect() {
-        Ok(refusals) => refusals,
-        Err(error) => {
-            let hint = format!("no record of the batch is written; {}", error.hint_text().unwrap_or_default());
-            return error.hint(hint).emit("canon evidence add", args.json);
-        }
-    };
-    if let Err(error) = report_brief_refusals(args, &refusals.concat()) {
-        let hint = format!("no record of the batch is written; {}", error.hint_text().unwrap_or_default());
-        return error.hint(hint).emit("canon evidence add", args.json);
+    // 0.48: every scenario answers to its own briefs, judged as a single add judges them ([`crate::brief::attested_briefs`], [`crate::brief::hold_code`]).
+    // A scenario a brief stops is skipped and reported; the rest are recorded. `--override-reason` waives the approval refusals, never a brief in the 0.30 format.
+    let plan_roots = crate::brief::plan_roots(repo).unwrap_or_default();
+    let held: Vec<Vec<BriefHold>> = scenario_ids.iter().map(|id| holds_of(crate::brief::attested_briefs(repo, &plan_roots, &gate_context, &flow_changes, None, Some((project_id, id))))).collect();
+    let (kept, held_back): (Vec<usize>, Vec<usize>) = (0..scenario_ids.len()).partition(|&i| !held[i].iter().any(|hold| args.override_reason.is_none() || hold.code == crate::old_briefs::CODE));
+    if kept.is_empty() {
+        let all: Vec<(&ScenarioId, &[BriefHold])> = scenario_ids.iter().zip(&held).map(|(id, holds)| (id, holds.as_slice())).collect();
+        return all_held(&all).emit("canon evidence add", args.json);
+    }
+    let refusals: Vec<Vec<BriefRefusal>> = kept
+        .iter()
+        .map(|&i| held[i].iter().map(|hold| BriefRefusal { violation: unapproved(scenario_ids[i].as_str(), &hold.subject, &hold.brief), changed: hold.code == crate::brief::CHANGED_CODE }).collect())
+        .collect();
+    say_override(args, &refusals.concat());
+    // A file only a skipped scenario binds is not stored.
+    let mut batch = batch;
+    if !held_back.is_empty() {
+        let kept_digests: std::collections::HashSet<_> = kept.iter().flat_map(|&i| &batch.scenarios[i].attachments).map(|attachment| attachment.sha256.clone()).collect();
+        let dropped: std::collections::HashSet<_> = held_back.iter().flat_map(|&i| &batch.scenarios[i].attachments).map(|attachment| attachment.sha256.clone()).filter(|digest| !kept_digests.contains(digest)).collect();
+        batch.files.retain(|file| !dropped.contains(&file.sha256));
     }
 
     let ledger_root = gate_context.ctx.ledger_root.clone();
@@ -1593,13 +1699,13 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     if let Some(session_id) = &args.session_id {
         actor = actor.with_session(session_id.clone());
     }
-    let records: Vec<EvidenceRecord> = batch
-        .scenarios
+    let recorded: Vec<ScenarioId> = kept.iter().map(|&i| scenario_ids[i].clone()).collect();
+    let records: Vec<EvidenceRecord> = kept
         .iter()
-        .zip(&scenario_ids)
         .zip(&refusals)
-        .map(|((binding, id), refusals)| {
-            let mut record = EvidenceRecord::new(Envelope::current(RecordKind::Evidence, at, actor.clone()), None, Some(id.clone()), args.run_id, binding.verdict)
+        .map(|(&i, refusals)| {
+            let binding = &batch.scenarios[i];
+            let mut record = EvidenceRecord::new(Envelope::current(RecordKind::Evidence, at, actor.clone()), None, Some(scenario_ids[i].clone()), args.run_id, binding.verdict)
                 .with_attachments(binding.attachments.clone())
                 .with_project_id(project_id.clone())
                 .with_evidence_sha(args.commit.sha.clone())
@@ -1622,18 +1728,30 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     let all_bodies: Vec<serde_json::Value> = records.iter().map(|record| record_body(record, args)).collect();
     let repeats: Vec<Option<crate::retry::Existing>> = repeats_of_latest(&ledger_root, &all_bodies);
     let mut unchanged = Vec::new();
-    for ((record, id), repeat) in records.iter().zip(&scenario_ids).zip(&repeats) {
+    for ((record, id), repeat) in records.iter().zip(&recorded).zip(&repeats) {
         if let Some(existing) = repeat {
             crate::say!(args.json, "canon evidence add: unchanged — an identical record for {} (verdict {}) is already {}; nothing written", id.as_str(), verdict_slug(record.verdict), existing.describe());
             unchanged.push(EvidenceRecordEntry { landing: existing.landing(), subject: id.as_str().to_string(), outcome: format!("verdict {}", verdict_slug(record.verdict)), next: None, unchanged: Some(true) });
         }
     }
-    let (records, bodies, scenario_ids): (Vec<EvidenceRecord>, Vec<serde_json::Value>, Vec<ScenarioId>) =
-        unzip3(records.into_iter().zip(all_bodies).zip(scenario_ids).zip(&repeats).filter(|(_, repeat)| repeat.is_none()).map(|(((record, body), id), _)| (record, body, id)));
+    let (records, bodies, recorded): (Vec<EvidenceRecord>, Vec<serde_json::Value>, Vec<ScenarioId>) =
+        unzip3(records.into_iter().zip(all_bodies).zip(recorded).zip(&repeats).filter(|(_, repeat)| repeat.is_none()).map(|(((record, body), id), _)| (record, body, id)));
     if records.is_empty() {
+        let brief_skipped = say_held_back(&scenario_ids, &held, &held_back);
         if args.json {
             crate::json_out::mark_unchanged();
-            crate::json_out::data("evidence add", &EvidenceAddReport { records: unchanged, skipped: Some(Vec::new()), cases_without_scenario_id: Some(batch.without_id), reports: Some(batch.reports), stale_reviews: Vec::new(), overrides: overrides_of(args, &refusals.concat()) });
+            crate::json_out::data(
+                "evidence add",
+                &EvidenceAddReport {
+                    records: unchanged,
+                    skipped: Some(Vec::new()),
+                    brief_skipped: Some(brief_skipped),
+                    cases_without_scenario_id: Some(batch.without_id),
+                    reports: Some(batch.reports),
+                    stale_reviews: Vec::new(),
+                    overrides: overrides_of(args, &refusals.concat()),
+                },
+            );
         }
         return 0;
     }
@@ -1659,7 +1777,7 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     let json = args.json;
     crate::say!(json, "{}", crate::evidence_attach::stored_line("canon evidence add", batch.files.len(), landed.stored));
     let mut written = Vec::new();
-    for ((record, location), id) in records.iter().zip(&landed.locations).zip(&scenario_ids) {
+    for ((record, location), id) in records.iter().zip(&landed.locations).zip(&recorded) {
         let settled = match &location.promoted {
             Some(target) => crate::gate::StagedOutcome::Promoted { target: target.clone() },
             None => crate::gate::StagedOutcome::Staged,
@@ -1683,9 +1801,26 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     if batch.without_id > 0 {
         crate::say!(json, "canon evidence add: skipped {} case(s) that carry no scenario id", batch.without_id);
     }
+    let brief_skipped = say_held_back(&scenario_ids, &held, &held_back);
     let stale = print_stale_reviews(&stale_reviews, promote, json);
+    // The skipped scenarios are in the scope too: their subject's brief step is what the human `next:` should lead with.
     let scope = crate::next::Scope::Scenarios(scenario_ids.iter().map(|id| id.as_str().to_string()).collect());
-    crate::next::finish(repo, "evidence add", &scope, !promote, json, &EvidenceAddReport { records: written, skipped: Some(skipped), cases_without_scenario_id: Some(batch.without_id), reports: Some(batch.reports), stale_reviews: stale, overrides: overrides_of(args, &refusals.concat()) });
+    crate::next::finish(
+        repo,
+        "evidence add",
+        &scope,
+        !promote,
+        json,
+        &EvidenceAddReport {
+            records: written,
+            skipped: Some(skipped),
+            brief_skipped: Some(brief_skipped),
+            cases_without_scenario_id: Some(batch.without_id),
+            reports: Some(batch.reports),
+            stale_reviews: stale,
+            overrides: overrides_of(args, &refusals.concat()),
+        },
+    );
     0
 }
 
