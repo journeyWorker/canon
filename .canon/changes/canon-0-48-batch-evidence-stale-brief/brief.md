@@ -203,3 +203,5 @@ oshiz-qa(subject `oqa`, 시나리오 약 1,240개)에서 chore `oqa-nas-direct`(
 - 옛 brief를 사람이 승인할 수 있게 하는 일. `brief check`의 blocker를 지울 수 없는 옛 brief의 처리(`canon brief approve`는 blocker가 있으면 거절한다)와 `canon migrate`의 brief 변환.
 - `canon status`의 단계 순서(`NEXT_ORDER`), `NEXT_LIMIT`, 역할 필터가 사람 단계를 개수로만 남기는 방식.
 - 단건 `evidence add`, `evidence audit`, `review scenario`, `canon gate check`, 승인 위임의 규칙.
+
+Approved: journey 2026-12-02T17:01:06Z — "Owner's sleep delegation (2026-12-03: 데이터 삭제·핵심 아키텍처·stable 계약 파기만 아침 보고, 나머지는 자율) and standing rule (2026-12-01: P0/P1은 고쳐서 없어지면 위임 통과). Not breaking. Independent plan review r2 approve, no P0/P1. The owner did not read the brief." (relayed by orchestrator canon-BEA via chat) (code tree 65090dbdab91e40aa6ee9cce113f5ac99b0e68c9) (brief sha256:aaebfcdbe7a43702d27f8f3fd22861b31023bf1462ef361c6e2aa4ecdaeb0592)
