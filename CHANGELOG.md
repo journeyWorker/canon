@@ -4,6 +4,8 @@ The full release notes before 0.32 are readable with `git show e304d13b:README.m
 
 ## Unreleased
 
+## 0.48.0 — 2026-12-03
+
 ### Changed
 
 **A batch records the scenarios its own briefs let through** (`canon-0-48-batch-evidence-stale-brief`, #162): `canon evidence add --all-scenarios` judges each scenario against the briefs it answers to, as a single `evidence add` does, except that a single add also refuses on the 0.30-format brief of any change governing the subject, which the batch does not look at. A scenario whose own brief is not approved (`BRIEF_APPROVAL_REQUIRED`), changed after its approval (`BRIEF_APPROVAL_STALE`) or in the 0.30 format (`BRIEF_MIGRATION_REQUIRED`, which `--override-reason` never waived) is skipped and the others are recorded, with exit 0. Before, one such scenario refused the whole batch, so an unrelated brief blocked every chore of its subject.
