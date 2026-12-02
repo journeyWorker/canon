@@ -866,7 +866,7 @@ pub fn hold_code(brief: &BriefStatus) -> Option<&'static str> {
 /// 0.30 format; otherwise every count is `0` and nothing is read.
 pub fn held_scenarios(repo: &Path, plan_roots: &[PathBuf], ctx: &GateContext, flow_changes: &crate::brief_check::FlowChangesIndex, subject: &Subject, briefs: &[BriefStatus]) -> Vec<usize> {
     let mut held = vec![0; briefs.len()];
-    if briefs.iter().all(|brief| brief.approved && brief.old_format.is_none()) {
+    if briefs.iter().all(|brief| hold_code(brief).is_none()) {
         return held;
     }
     for scenario in canon_gate::spec_coverage::subject_scenarios(ctx, &subject.subject_id) {

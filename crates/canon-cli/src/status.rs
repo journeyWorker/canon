@@ -1366,8 +1366,8 @@ fn subject_steps(
         let named = waiting.iter().map(|brief| brief.unanswered()).collect::<Vec<_>>().join("; ");
         let tagged = waiting.iter().filter_map(|brief| brief.change.as_deref()).map(|change| format!("`@flow:{change}.*`")).collect::<Vec<_>>().join(", ");
         let changes = waiting.iter().filter_map(|brief| brief.change.as_deref()).map(|change| format!("`{change}`")).collect::<Vec<_>>().join(", ");
-        let held: usize = waiting.iter().filter_map(|brief| brief.held_scenarios).sum();
-        let held = if held > 0 { format!("; {held} scenario(s) are held by it, and `canon evidence add --all-scenarios` skips them") } else { String::new() };
+        let held: Vec<String> = waiting.iter().filter_map(|brief| Some(format!("`{}`: {}", brief.change.as_deref()?, brief.held_scenarios?))).collect();
+        let held = if held.is_empty() { String::new() } else { format!("; scenarios held, by brief ({}), are skipped by `canon evidence add --all-scenarios`", held.join(", ")) };
         next.push(NextStep {
             actor: StepActor::Human,
             role: None,

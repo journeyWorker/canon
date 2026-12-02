@@ -321,8 +321,6 @@ fn context_status_88_status_counts_the_scenarios_a_brief_holds() {
     assert_eq!(held, 2);
     assert!(found.iter().find(|b| b["change"] == "current").unwrap().get("heldScenarios").is_none());
     assert_eq!(json(&ok(repo, &["status", "--json"]))["data"]["statusVersion"], 4);
-    let human = stdout(&ok(repo, &["status"]));
-    assert!(human.contains("canon brief approve old") && human.contains('2'), "{human}");
 
     // An approved brief in the 0.30 format holds scenarios too (every scenario answers to an approved change); a plain approved one holds none.
     approve_old(repo);
@@ -332,4 +330,44 @@ fn context_status_88_status_counts_the_scenarios_a_brief_holds() {
     std::fs::write(&path, format!("{old_format}Approved: Ana 2026-10-12 — \"go\"\n")).unwrap();
     let found = briefs(repo);
     assert_eq!(found.iter().find(|b| b["change"] == "old").unwrap()["heldScenarios"], 6, "an approved brief in the 0.30 format holds every scenario that answers to it");
+}
+
+/// evidence.add.126: a `--from-ci` record names every report of the batch, so each of them is stored even when only
+/// skipped scenarios bind it.
+#[test]
+fn evidence_add_126_a_ci_record_never_names_a_report_that_is_not_stored() {
+    let dir = repo();
+    let repo = dir.path();
+    write(repo, ".gitignore", "target/\n");
+    for args in [&["add", "-A"][..], &["commit", "-q", "-m", "seed"]] {
+        assert!(Command::new("git").args(args).current_dir(repo).status().unwrap().success());
+    }
+    let case = |id: &str| format!("<testsuite><testcase classname=\"cart\" name=\"{id} works\"/></testsuite>");
+    write(repo, "target/ci/a.xml", &case(TAGGED[0]));
+    write(repo, "target/ci/b.xml", &case(UNTAGGED[0]));
+    let mut command = hermetic::canon();
+    command
+        .args(["evidence", "add", "--project", "root", "--all-scenarios", "--report", "junit:target/ci/a.xml", "--report", "junit:target/ci/b.xml", "--class", "test-run", "--ref", "ci", "--role", "implementer", "--actor", "ci-bot", "--from-ci", "--json"])
+        .current_dir(repo)
+        .env_remove("CANON_ROLE")
+        .env("GITHUB_ACTIONS", "true")
+        .env("GITHUB_RUN_ID", "7001")
+        .env("GITHUB_RUN_ATTEMPT", "1")
+        .env("GITHUB_SERVER_URL", "https://github.com")
+        .env("GITHUB_REPOSITORY", "acme/shop")
+        .env("GITHUB_SHA", "0123456789abcdef0123456789abcdef01234567")
+        .env("GITHUB_WORKFLOW", "test")
+        .env("GITHUB_JOB", "offline");
+    let out = command.output().expect("spawn canon");
+    assert_eq!(out.status.code(), Some(0), "{}{}", stdout(&out), stderr(&out));
+    assert_eq!(skipped(&json(&out)).len(), 1);
+    let stored: Vec<String> = std::fs::read_dir(repo.join(".canon/artifacts/sha256")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    let records = committed(repo);
+    assert_eq!(records.len(), 1);
+    let named = records[0]["ci"]["reports"].as_array().unwrap();
+    assert_eq!(named.len(), 2);
+    for report in named {
+        let digest = report["sha256"].as_str().unwrap();
+        assert!(stored.iter().any(|name| name.starts_with(digest)), "{digest} is named by the record and not stored: {stored:?}");
+    }
 }

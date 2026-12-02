@@ -1669,7 +1669,7 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     // One flow-change index for the whole batch: each lookup is then a map
     // read, not a walk of every spec root per scenario (0.29 D3).
     let flow_changes = crate::brief_check::FlowChangesIndex::lazy();
-    // 0.48: every scenario answers to its own briefs, judged as a single add judges them ([`crate::brief::attested_briefs`], [`crate::brief::hold_code`]).
+    // 0.48: every scenario answers to its own briefs ([`crate::brief::attested_briefs`], [`crate::brief::hold_code`]). Unlike a single add, which also refuses on the 0.30-format briefs of every change governing the subject, the batch looks only at the briefs the scenario answers to.
     // A scenario a brief stops is skipped and reported; the rest are recorded. `--override-reason` waives the approval refusals, never a brief in the 0.30 format.
     let plan_roots = crate::brief::plan_roots(repo).unwrap_or_default();
     let held: Vec<Vec<BriefHold>> = scenario_ids.iter().map(|id| holds_of(crate::brief::attested_briefs(repo, &plan_roots, &gate_context, &flow_changes, None, Some((project_id, id))))).collect();
@@ -1686,7 +1686,11 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     // A file only a skipped scenario binds is not stored.
     let mut batch = batch;
     if !held_back.is_empty() {
-        let kept_digests: std::collections::HashSet<_> = kept.iter().flat_map(|&i| &batch.scenarios[i].attachments).map(|attachment| attachment.sha256.clone()).collect();
+        let mut kept_digests: std::collections::HashSet<_> = kept.iter().flat_map(|&i| &batch.scenarios[i].attachments).map(|attachment| attachment.sha256.clone()).collect();
+        // A `--from-ci` record names every report of the batch in its `ci` block, so none of them may go unstored.
+        if ci.is_some() {
+            kept_digests.extend(batch.reports.iter().map(|report| report.sha256.clone()));
+        }
         let dropped: std::collections::HashSet<_> = held_back.iter().flat_map(|&i| &batch.scenarios[i].attachments).map(|attachment| attachment.sha256.clone()).filter(|digest| !kept_digests.contains(digest)).collect();
         batch.files.retain(|file| !dropped.contains(&file.sha256));
     }
