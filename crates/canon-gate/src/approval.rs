@@ -17,6 +17,8 @@ pub enum ApprovalError {
     AllowedSignersMissing(PathBuf),
     #[error("clock unavailable: {0}")]
     Clock(#[from] SystemTimeError),
+    #[error("write approval payload: {0}")]
+    WritePayload(#[source] std::io::Error),
     #[error("write detached signature: {0}")]
     WriteSignature(#[source] std::io::Error),
     #[error("run ssh-keygen -Y verify: {0}")]
@@ -43,6 +45,9 @@ pub fn verify_ssh_signature(
     if !allowed_signers.is_file() {
         return Err(ApprovalError::AllowedSignersMissing(allowed_signers.to_path_buf()));
     }
+    // The payload reaches the verifier as an unnamed file, not a pipe: a verifier that ends before it reads its stdin
+    // (a malformed signature) cannot hand canon a SIGPIPE, and its exit status alone decides.
+    let payload = canon_store::anon_file::from_bytes(payload).map_err(ApprovalError::WritePayload)?;
     let nonce = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     let signature_path = std::env::temp_dir().join(format!("canon-ssh-signature-{}-{nonce}", std::process::id()));
     std::fs::write(&signature_path, signature).map_err(ApprovalError::WriteSignature)?;
@@ -51,17 +56,8 @@ pub fn verify_ssh_signature(
         .arg(allowed_signers)
         .args(["-I", signer, "-n", namespace, "-s"])
         .arg(&signature_path)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .and_then(|mut child| {
-            if let Some(mut stdin) = child.stdin.take() {
-                use std::io::Write;
-                stdin.write_all(payload)?;
-            }
-            child.wait_with_output()
-        });
+        .stdin(Stdio::from(payload))
+        .output();
     let _ = std::fs::remove_file(&signature_path);
     let output = result.map_err(ApprovalError::RunVerifier)?;
     if output.status.success() {

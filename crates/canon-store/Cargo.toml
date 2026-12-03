@@ -18,12 +18,10 @@ serde_json.workspace = true
 serde_yaml = "0.9"
 sha2.workspace = true
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "chrono", "json"] }
+tempfile = "3"
 thiserror.workspace = true
 tokio = { version = "1.52.3", features = ["rt", "rt-multi-thread", "macros"] }
 walkdir = "2"
-
-[dev-dependencies]
-tempfile = "3"
 
 [lints]
 workspace = true
