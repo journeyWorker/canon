@@ -115,7 +115,7 @@ canon 0.48은 `atip/1` 1.6 L2를 선언한다. atip은 `atip/2`를 냈고 크레
 - 여러 값을 받는 operand는 입력 문서에서 복수 이름을 쓴다: `briefs.approve`의 `changes`, `divergences.accept`와 `reviews.scenario`의 `scenarios`. 반복 옵션 `briefs approve --digest`와 `findings create --scenario`는 값 하나인 같은 이름과 `cli.valueName`을 달리 적는다. 명령 줄은 바뀌지 않는다.
 - `limit`, `cursor`, `all`, `dry-run`은 예약 인자가 되고 공유 인자 33개가 남는다. constraint와 validator의 코드는 그 operation의 `errors`에 싣는다. 0.48은 9개 명령에서 23건이 빠져 있다.
 - 모든 operation이 `--input <JSON|FILE|->`을 받는다(ATIP-0034 1.1). 0.48에서 받지 않던 read 31개와 새 operation 4개가 받게 된다. 문서의 키는 인자의 camelCase 이름이다. operand도 이름으로 적고 `operands` 배열은 없다(ATIP-0034 2.1). 0.48의 입력 예시 49개 가운데 27개가 `operands`를 쓴다.
-- 숫자는 JSON 숫자다. `{"round": "1"}`은 `INPUT_INVALID`, 사유 `INVALID_VALUE`, 필드 `/round`다(ATIP-0019 1.1). 0.48은 인자 schema 17곳에서 숫자 문자열을 받는다. argv의 숫자 단어는 지금처럼 읽는다.
+- 숫자는 JSON 숫자다. `{"round": "1"}`은 `INPUT_INVALID`, 사유 `INVALID_VALUE`, 필드 `/round`다(ATIP-0019 1.1). 0.48은 인자 schema 17곳에서 숫자 문자열을 받는다. argv와 `cli.env`의 정수 단어는 `-?(0|[1-9][0-9]*)`이고 ±(2^53−1) 안이다(ATIP-0033 2.3). 0.48이 1로 읽던 `--round +1`과 `--round 01`은 `INPUT_INVALID`, 사유 `INVALID_VALUE`, 필드 `/round`로 거절된다. `-0`은 0이다. 문서에서는 정수 값의 JSON 숫자 `1.0`과 `1e3`을 받는다. 0.48은 이것을 거절했다. 이 동작을 고정하던 시나리오 `atip.inputorder.08`, `atip.inputorder.09`, `atip.input13.01`은 같은 id로 다시 쓴다.
 - 문서에 올 수 없는 키는 control 인자 여섯(`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`)과 전송 플래그 넷뿐이다(ATIP-0034 3.1). 사유는 `CONTROL_IN_DOCUMENT`다. 0.48이 문서에서 거절하던 `repo`와 `as`는 문서와 batch 항목에 올 수 있다. `top`도 문서에 올 수 있다.
 - batch는 0.48이 받던 write operation 44개가 그대로 받는다. batch 답의 `data`는 `items`만 가진다. `schema/batch-report.schema.json`이 다른 멤버를 막는다(`additionalProperties: false`). item마다의 결과는 지금처럼 `items[].status`의 `written`, `unchanged`, `failed`, `skipped`다(ATIP-0047 2.2).
 - 0.48은 44개 batch 답 모두의 `data`에 `unchanged`, `waitingOn`, `nextOmitted`를 싣는다. 0.49에서 이 셋은 `meta.x-canon`으로 간다. `meta`는 `x-`로 시작하는 도구의 멤버를 받는다(ATIP-0001 1.5, ATIP-0004 3.1). 한 건짜리 답의 `data`에 있는 같은 세 멤버는 그대로다.
@@ -185,7 +185,7 @@ canon 0.48은 `atip/1` 1.6 L2를 선언한다. atip은 `atip/2`를 냈고 크레
 - canon의 것이 아닌 파일(워크플로, justfile, 셸 스크립트, 다른 도구의 스킬, 마커 밖의 글)은 찾지 않는다. 릴리스 노트에 옛 철자와 새 철자의 표를 싣는다. 답을 읽는 프로그램과 `operands`, 숫자 문자열, `<change>#<n>`을 보내는 호출자에게도 릴리스 노트로만 알린다.
 - 0.49를 설치한 뒤 migrate하기 전까지 retrieve hook이 guidance를 넣지 않는다. 설치된 스크립트는 `canon regime show`를 부르는데, 그 호출이 거절되면 실패를 무시하고 아무 알림 없이 종료 코드 0으로 끝난다. 0.49는 옛 철자를 부르는 이 스크립트를 찾아 `status`, `gate check`, `context`의 경고에 적고 `meta.next`의 첫 step으로 `migrate`를 둔다. hook이 dispatch를 막지 않는다는 규칙은 바꾸지 않는다. 이 문제는 migrate를 해야 없어진다.
 - 이 세 명령과 `canon gate check`를 부르는 hook은 철자가 같아서 migrate 전에도 실행된다. 다만 그 답의 봉투는 0.49를 설치한 때부터 F3과 F4의 모양이다. migrate 전의 `AGENTS.md` 블록이 적은 `canon skills show`, `canon subject new`, `canon change new`, `canon scenario new`, `canon review scenario`, `canon finding add`, `canon subject move`는 F1대로 거절된다.
-- 릴리스 노트는 `### Breaking`으로 시작하고 0.47처럼 "`canon migrate`로 올린다"를 첫 줄에 둔다. 선언, 별칭이 없다는 사실, 옛 철자와 새 철자의 표, F3과 F4의 멤버 표를 싣는다. batch 답의 세 멤버가 옮겨 간 자리와 `--input`의 변화를 싣는다. migrate가 고치는 것과 나열만 하는 것, migrate 전의 retrieve hook 동작도 싣는다.
+- 릴리스 노트는 `### Breaking`으로 시작하고 0.47처럼 "`canon migrate`로 올린다"를 첫 줄에 둔다. 선언, 별칭이 없다는 사실, 옛 철자와 새 철자의 표, F3과 F4의 멤버 표를 싣는다. batch 답의 세 멤버가 옮겨 간 자리와 `--input`의 변화를 싣는다. argv의 정수 단어가 `-?(0|[1-9][0-9]*)`이어서 `+1`과 `01`이 거절된다는 줄을 싣는다. migrate가 고치는 것과 나열만 하는 것, migrate 전의 retrieve hook 동작도 싣는다.
 - 실패 경로: 미리보기 뒤에 대상 파일이 바뀌면 `PLAN_STALE`이고 쓰이는 것이 없다. `AGENTS.md`의 마커가 한 쌍이 아니면 블록을 고치지 않고 이유를 낸다.
 
 ### F7 선언, CI, 커밋 계획
