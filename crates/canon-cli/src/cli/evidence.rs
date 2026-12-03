@@ -179,7 +179,7 @@ pub struct EvidenceAddAllArgs {
     #[arg(long = "artifact", value_name = "PATH")]
     pub artifacts: Vec<PathBuf>,
     /// The test report to split by scenario, `junit:<path>`, `cucumber:<path>` or `swift-testing:<path>`; repeatable
-    #[arg(long = "report", required = true, value_name = "FORMAT:PATH", value_parser = crate::evidence_attach::parse_report_spec)]
+    #[arg(long = "report", value_name = "FORMAT:PATH", value_parser = crate::evidence_attach::parse_report_spec)]
     pub reports: Vec<(canon_model::ReportFormat, PathBuf)>,
     /// Record the batch as a CI run (the `ci` block of every record, from the GitHub Actions environment; needs --ref). Refused outside CI (CI_ENV_REQUIRED) and on a work tree that differs from HEAD (CI_WORKTREE_CONFLICT)
     #[arg(long)]

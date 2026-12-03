@@ -97,7 +97,7 @@ pub struct ChangeCloseArgs {
     #[arg(long, value_name = "TEXT", value_parser = crate::cli::trimmed)]
     pub reason: String,
     /// What a reader can open to see why: a link, a commit, a file, the date of a conversation (one line; once per reference, at least one)
-    #[arg(long = "ref", value_name = "TEXT", required = true, value_parser = crate::cli::trimmed)]
+    #[arg(long = "ref", value_name = "TEXT", value_parser = crate::cli::trimmed)]
     pub refs: Vec<String>,
     /// Who decided (the human, not the agent)
     #[arg(long, value_name = "NAME", value_parser = crate::cli::trimmed)]
@@ -106,7 +106,7 @@ pub struct ChangeCloseArgs {
     #[arg(long, value_name = "NAME", value_parser = crate::cli::trimmed)]
     pub relayed_via: Option<String>,
     /// With --relayed-via, the agent's actor id (default: the CANON_ACTOR environment variable)
-    #[arg(long, value_name = "ACTOR_ID", value_parser = crate::cli::trimmed)]
+    #[arg(long, env = "CANON_ACTOR", value_name = "ACTOR_ID", value_parser = crate::cli::trimmed)]
     pub actor: Option<String>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
@@ -135,7 +135,7 @@ pub struct ChangeReopenArgs {
     #[arg(long, value_name = "NAME", value_parser = crate::cli::trimmed)]
     pub relayed_via: Option<String>,
     /// With --relayed-via, the agent's actor id (default: the CANON_ACTOR environment variable)
-    #[arg(long, value_name = "ACTOR_ID", value_parser = crate::cli::trimmed)]
+    #[arg(long, env = "CANON_ACTOR", value_name = "ACTOR_ID", value_parser = crate::cli::trimmed)]
     pub actor: Option<String>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,

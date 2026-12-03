@@ -37,30 +37,30 @@ Feature: atip input order: the --input document is processed in the order of spe
   @case:edge
   @flow:canon-0-35-input-order.F2
   @atip.inputorder.04
-  Scenario: One problem has no details, a document with every key right is not refused, and null, an unknown key and a flag-only key are each a problem
-    Given a document with one wrong key, a document with every key right, and a document with a null, an unknown key and a flag-only key
+  Scenario: One problem has no details, a document with every key right is not refused, a null and an unknown key are each a problem, and a control key is answered alone
+    Given a document with one wrong key, a document with every key right, a document with a null and an unknown key, and the same document with a control key added
     When each runs as --input
-    Then the one-problem error has no details, the right document is not refused as a document, and the three problems are three details items with reasons INVALID_VALUE, UNKNOWN_KEY and FLAG_ONLY_KEY in key order
+    Then the one-problem error has no details, the right document is not refused as a document, the null and the unknown key are two details items with reasons UNKNOWN_ARGUMENT and INVALID_VALUE (unknown keys before values), and the document with a control key is INPUT_INVALID with reason CONTROL_IN_DOCUMENT at its pointer and no details
 
   # canon: {"schema":1,"at":"2026-11-02T07:07:41Z","actor":{"agent_id":"impl-canon-input","role":"implementer","session_id":"s-0-35-canon-input"}}
   @subject:atip-input
   @case:failure
   @flow:canon-0-35-input-order.F3
   @atip.inputorder.05
-  Scenario: A value outside an enumeration in a document is INPUT_INVALID INVALID_VALUE at the key, the same value on argv stays USAGE
-    Given a finding close document {"disposition":3}, a batch whose second element is {"disposition":"nope"}, and the argv --disposition nope
+  Scenario: A value outside an enumeration is INPUT_INVALID INVALID_VALUE at its pointer, in a document and on argv alike
+    Given a findings close document {"disposition":3}, a batch whose second element is {"disposition":"nope"}, and the argv --disposition nope
     When each is run
-    Then the document is INPUT_INVALID reason INVALID_VALUE with field /disposition, the batch is exit 2 INPUT_INVALID INVALID_VALUE with field /1/disposition, and the argv is exit 2 USAGE with field --disposition
+    Then the document is INPUT_INVALID reason INVALID_VALUE with field /disposition, the batch is exit 2 INPUT_INVALID INVALID_VALUE with field /1/disposition, and the argv is exit 2 INPUT_INVALID INVALID_VALUE with field /disposition
 
   # canon: {"schema":1,"at":"2026-11-02T07:07:45Z","actor":{"agent_id":"impl-canon-input","role":"implementer","session_id":"s-0-35-canon-input"}}
   @subject:atip-input
   @case:failure
   @flow:canon-0-35-input-order.F4
   @atip.inputorder.06
-  Scenario: A command line that does not parse answers before the conflict check, with its argv code
-    Given --round abc together with the batch document [{"round":1}], and --disposition bogus with the document {"disposition":"fixed"}
-    When canon finding close runs with each
-    Then each is exit 2 USAGE with the argv field (--round, --disposition) and never INPUT_CONFLICT
+  Scenario: A command line that does not parse answers before the conflict check, at its pointer
+    Given findings create --round abc together with the batch document [{"round":1}], and findings close --disposition bogus with the document {"disposition":"fixed"}
+    When each runs
+    Then each is exit 2 INPUT_INVALID with reason INVALID_VALUE at /round or /disposition and never INPUT_CONFLICT
 
   # canon: {"schema":1,"at":"2026-11-02T07:07:49Z","actor":{"agent_id":"impl-canon-input","role":"implementer","session_id":"s-0-35-canon-input"}}
   @subject:atip-input
@@ -68,8 +68,8 @@ Feature: atip input order: the --input document is processed in the order of spe
   @flow:canon-0-35-input-order.F4
   @atip.inputorder.07
   Scenario: The same argument given differently on argv and in the document is INPUT_CONFLICT at the document pointer, and argv alone or a document alone is not checked
-    Given --disposition rejected on argv and the document {"disposition":"fixed"}, --round 1 on argv and the batch [{"round":2}], the same value on both sides, an argv alone and a document alone
-    When canon finding close runs with each
+    Given findings close --disposition rejected on argv and the document {"disposition":"fixed"}, findings create --round 1 on argv and the batch [{"round":2}], the same value on both sides, an argv alone and a document alone
+    When each runs
     Then the differing pairs are INPUT_CONFLICT with fields /disposition and /0/round, and the equal pair, the argv alone and the document alone are not a conflict
 
   # canon: {"schema":1,"at":"2026-11-02T07:07:53Z","actor":{"agent_id":"impl-canon-input","role":"implementer","session_id":"s-0-35-canon-input"}}
@@ -77,20 +77,20 @@ Feature: atip input order: the --input document is processed in the order of spe
   @case:happy
   @flow:canon-0-35-input-order.F5
   @atip.inputorder.08
-  Scenario: One integer written as 1, "1", -0, "-0" and 0, or +1 on argv, is the same value and never a conflict
-    Given argv --round 1 with the documents {"round":"1"}, {"round":1} and the argv --round +1 with {"round":1}, argv 0 with the documents -0, "-0" and 0
-    When each pair runs
-    Then no pair is INPUT_CONFLICT
+  Scenario: One integer written 1 on argv and 1 or 1.0 in a document is the same value and never a conflict, and +1 or 01 on argv is no integer
+    Given argv --round 1 with the documents {"round":1} and {"round":1.0}, argv --round -0 with the documents {"round":0} and {"round":-0}, and argv --round +1 and --round 01
+    When each runs
+    Then no pair is INPUT_CONFLICT, and +1 and 01 are INPUT_INVALID with reason INVALID_VALUE at /round: an argv integer is `-?(0|[1-9][0-9]*)` (ATIP-0033 2.3)
 
   # canon: {"schema":1,"at":"2026-11-02T07:07:57Z","actor":{"agent_id":"impl-canon-input","role":"implementer","session_id":"s-0-35-canon-input"}}
   @subject:atip-input
   @case:failure
   @flow:canon-0-35-input-order.F5
   @atip.inputorder.09
-  Scenario: A document integer written +1, 0x1, 1e3, with a space, as 1.0 or beyond 2^53-1 is INPUT_INVALID INVALID_VALUE, and so is a number for a string option
-    Given documents with round written "+1", "0x1", "1e3", " 1", 1.0, 9007199254740992 and a number for a string option
+  Scenario: A document integer written as a string, or beyond 2^53-1, is INPUT_INVALID INVALID_VALUE, and so is a number for a string option, while 1.0 and 1e3 are integers
+    Given documents with round written "1", "+1", "0x1", " 1", 9007199254740992, 1.0 and 1e3, and a number for a string option
     When each runs as --input
-    Then each is exit 2 INPUT_INVALID reason INVALID_VALUE at the key's pointer, and 9007199254740992 on argv is refused too
+    Then the strings, 9007199254740992 and the number for a string option are exit 2 INPUT_INVALID reason INVALID_VALUE at the key's pointer, 1.0 and 1e3 are read as the integers 1 and 1000, and 9007199254740992 on argv is refused too
 
   # canon: {"schema":1,"at":"2026-11-02T07:08:00Z","actor":{"agent_id":"impl-canon-input","role":"implementer","session_id":"s-0-35-canon-input"}}
   @subject:atip-input

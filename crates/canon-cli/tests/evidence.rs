@@ -302,7 +302,7 @@ fn evidence_add_refuses_a_newline_that_would_forge_a_second_checked_row() {
         repo,
     );
     assert_eq!(output.status.code(), Some(2), "a line separator is a usage refusal; stdout: {}", stdout(&output));
-    assert!(stderr(&output).contains("--summary"), "the refusal must name the option it rejected: {}", stderr(&output));
+    assert!(stderr(&output).contains("field: /summary"), "the refusal must name the argument it rejected: {}", stderr(&output));
     assert!(staging_is_empty(repo), "a refused add must stage nothing");
     assert_eq!(tasks_md(repo, "it-evidence-inject"), rows, "a refused add must leave the plan document byte-identical");
 }
@@ -336,7 +336,7 @@ fn evidence_add_refuses_a_newline_in_the_actor_id() {
         repo,
     );
     assert_eq!(output.status.code(), Some(2), "stdout: {}", stdout(&output));
-    assert!(stderr(&output).contains("--actor"), "the refusal must name the flag: {}", stderr(&output));
+    assert!(stderr(&output).contains("field: /actor"), "the refusal must name the argument: {}", stderr(&output));
     assert!(staging_is_empty(repo), "a refused add must stage nothing");
     assert_eq!(tasks_md(repo, "it-evidence-actor"), rows);
 }

@@ -76,14 +76,6 @@ fn repo() -> TempDir {
     dir
 }
 
-/// A repository with a subject `demo`.
-fn subject_repo() -> TempDir {
-    let dir = repo();
-    let out = canon_in(dir.path(), &["subject", "new", "demo", "--domain", "dev", "--title", "Demo", "--json"]);
-    assert!(out.status.success(), "{}", text(&out));
-    dir
-}
-
 /// Every file under `dir` with its content, but the git directory and the derived index (a trace that answers may write that).
 fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
@@ -198,7 +190,7 @@ fn atip_schemashape_02_a_trace_operand_that_is_refused_names_trace_id_and_is_ref
 }
 
 // ===========================================================================
-// atip.schemashape.03 - 04 (F2): the operand names.
+// atip.schemashape.03 (F2): the operand names.
 
 #[test]
 fn atip_schemashape_03_the_six_operands_are_named_subject_pack_and_trace_and_no_operand_is_named_id() {
@@ -219,59 +211,6 @@ fn atip_schemashape_03_the_six_operands_are_named_subject_pack_and_trace_and_no_
     let tree = answer(&["schema", "--json"]);
     assert!(tree["data"]["options"].as_array().expect("options").iter().all(|option| option["valueName"] != "ID" && option["name"] != "id"));
     assert!(!serde_json::to_string(&tree["data"]).expect("serializes").contains("\"name\":\"id\""), "no member named id is left in the tree");
-}
-
-#[test]
-fn atip_schemashape_04_an_input_document_takes_the_operands_array_as_before_and_never_the_operand_name() {
-    // `subject new` and `subject move` are the two of the six commands that take `--input`.
-    for command in ["subject new", "subject move"] {
-        assert!(command_doc(command).get("input").is_some(), "`{command}` takes --input");
-    }
-    for command in ["subject show", "context-pack show", "context-pack verify", "trace"] {
-        assert!(command_doc(command).get("input").is_none(), "`{command}` takes no --input");
-        let dir = repo();
-        let mut args: Vec<&str> = command.split(' ').collect();
-        args.extend(["--input", r#"{"operands":["demo"]}"#, "--json"]);
-        let out = canon_in(dir.path(), &args);
-        assert_eq!(out.status.code(), Some(2), "{command}: {}", text(&out));
-        let error = document(&out)["error"].clone();
-        assert_eq!((error["code"].as_str(), error["field"].as_str()), (Some("USAGE"), Some("--input")), "{command}: {error}");
-    }
-    // The operands array runs as the flag line does.
-    let by_flags = repo();
-    let by_input = repo();
-    let flags = canon_in(by_flags.path(), &["subject", "new", "alpha", "--domain", "dev", "--title", "Alpha", "--json"]);
-    let input = canon_in(by_input.path(), &["subject", "new", "--input", r#"{"operands":["alpha"],"domain":"dev","title":"Alpha"}"#, "--json"]);
-    assert!(flags.status.success() && input.status.success(), "{}{}", text(&flags), text(&input));
-    let subject = |out: &Output| {
-        let data = document(out)["data"].clone();
-        (data["subject_id"].clone(), data["domain"].clone(), data["title"].clone(), data["status"].clone())
-    };
-    assert_eq!(subject(&flags), subject(&input), "the same subject is recorded");
-    assert_eq!(subject(&input).0, "alpha");
-    let dir = subject_repo();
-    let moved = canon_in(dir.path(), &["subject", "move", "--input", r#"{"operands":["demo"],"to":"specced"}"#, "--json"]);
-    assert!(moved.status.success(), "{}", text(&moved));
-    let shown = document(&canon_in(dir.path(), &["subject", "show", "demo", "--json"]));
-    assert_eq!(shown["data"]["status"], "specced", "{shown}");
-    // A key named after the operand is an unknown key, as `id` was; nothing is written.
-    let before = files(dir.path());
-    for (command, key) in [("new", "subject"), ("new", "id"), ("move", "subject"), ("move", "id")] {
-        let document_text = if command == "new" { format!(r#"{{"{key}":"other","domain":"dev","title":"Other"}}"#) } else { format!(r#"{{"{key}":"demo","to":"building"}}"#) };
-        let out = canon_in(dir.path(), &["subject", command, "--input", &document_text, "--json"]);
-        assert_eq!(out.status.code(), Some(2), "{command} {key}: {}", text(&out));
-        let error = document(&out)["error"].clone();
-        assert_eq!((error["code"].as_str(), error["reason"].as_str(), error["field"].as_str()), (Some("INPUT_INVALID"), Some("UNKNOWN_KEY"), Some(format!("/{key}").as_str())), "{command} {key}: {error}");
-        assert!(error["expected"].as_array().expect("expected").iter().any(|name| name == "operands"), "{error}");
-    }
-    assert_eq!(files(dir.path()), before, "an unknown key writes nothing");
-    // The input documents of the two commands have `operands` and no property named after the operand.
-    for command in ["subject new", "subject move"] {
-        let doc = command_doc(command);
-        let arguments = doc["input"]["argumentsRef"].as_str().and_then(|reference| reference.strip_prefix("#/schemas/")).expect("a schema ref");
-        let properties = SPEC["schemas"][command]["schemas"][arguments]["properties"].as_object().unwrap_or_else(|| panic!("`{command}` has an arguments schema with properties"));
-        assert!(properties.contains_key("operands") && !["subject", "pack", "trace", "id"].iter().any(|name| properties.contains_key(*name)), "`{command}`: {:?}", properties.keys().collect::<Vec<_>>());
-    }
 }
 
 // ===========================================================================

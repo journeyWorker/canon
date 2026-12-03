@@ -18,8 +18,8 @@ Feature: ATIP 1.1 contract
   @atip.contract11.03
   Scenario: Each --input fault carries the contract's reserved reason under INPUT_INVALID or INPUT_TOO_LARGE and no x-canon
     Given a repo
-    When --input names a missing file, is empty, holds text that is not JSON, names a file holding 42, is `-` on a terminal, and is an array given to a command that takes one object; and a document with an unknown key, a flag-only key, a wrong type and a non-object batch item; and a file over 8 MiB and a batch of 10001 items
-    Then each is INPUT_INVALID (INPUT_TOO_LARGE for the last two) with error.reason UNREADABLE, EMPTY, NOT_JSON, NOT_OBJECT, STDIN_TTY, BATCH_UNSUPPORTED, UNKNOWN_KEY, FLAG_ONLY_KEY, INVALID_VALUE, NOT_OBJECT, TOO_MANY_BYTES and TOO_MANY_ITEMS, no error carries x-canon, and the registry lists each reason under its code
+    When --input names a missing file, is empty, holds text that is not JSON, names a file holding 42, is `-` on a terminal, and is an array given to a command that takes one object; and a document with an unknown key, a control key, a wrong type and a non-object batch item; and a file over 8 MiB and a batch of 10001 items
+    Then each is INPUT_INVALID (INPUT_TOO_LARGE for the last two) with error.reason UNREADABLE, EMPTY, NOT_JSON, NOT_OBJECT, STDIN_TTY, BATCH_UNSUPPORTED, UNKNOWN_ARGUMENT, CONTROL_IN_DOCUMENT, INVALID_VALUE, NOT_OBJECT, TOO_MANY_BYTES and TOO_MANY_ITEMS, no error carries x-canon, and the registry lists each reason under its code
 
   # canon: {"schema":1,"at":"2026-11-01T07:34:00Z","actor":{"agent_id":"impl-atip-1-1","role":"implementer","session_id":"s-0-34-atip-1-1"}}
   @subject:atip-contract
@@ -119,7 +119,7 @@ Feature: ATIP 1.1 contract
   Scenario: A trace or search that refuses leaves the repository as it was: no index directory or file is written
     Given a repo with a finding and no index, and a repo whose index is fresh or stale
     When canon trace is given an id no record says, a sha prefix no record has, an operand with no shape, and canon search is given an empty text
-    Then each exits 2 with TRACE_NOT_FOUND, TRACE_OPERAND_INVALID or SEARCH_QUERY_REQUIRED, no file under the repo changes, and no index directory or file appears; a fresh or stale index stays as it was, and a trace that answers still writes the index
+    Then each exits 2 with TRACE_NOT_FOUND, TRACE_CONFLICT or INPUT_INVALID with reason INVALID_VALUE (the operand with no shape and the empty text), no file under the repo changes, and no index directory or file appears; a fresh or stale index stays as it was, and a trace that answers still writes the index
 
   # canon: {"schema":1,"at":"2026-11-01T13:29:54Z","actor":{"agent_id":"impl-atip-1-1","role":"implementer","session_id":"s-0-34-atip-1-1"}}
   @subject:atip-contract

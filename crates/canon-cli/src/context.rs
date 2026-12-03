@@ -502,17 +502,19 @@ pub fn require_config(repo: Option<&Path>) -> Result<PathBuf, CliError> {
         Some(dir) => dir.to_path_buf(),
         None => discover_repo_root(),
     };
+    // The refusal points at `repo` only when the request gave it; a repository found by the search has no argument to blame.
+    let at_repo = |refusal: CliError| if crate::call::gave("repo") { refusal.field("--repo") } else { refusal };
     match std::fs::metadata(root.join("canon.yaml")) {
         Ok(meta) if meta.is_file() => return Ok(root),
         Ok(_) => {
-            return Err(crate::cli_error::refused("CONFIG_INVALID", format!("`{}` is not a file", root.join("canon.yaml").display())).reason("CANON_YAML")
-                .field("--repo").hint(atip::Hint::text("replace it with the repository's canon.yaml file (`canon init` writes one), then run the command again")));
+            return Err(at_repo(crate::cli_error::refused("CONFIG_INVALID", format!("`{}` is not a file", root.join("canon.yaml").display())).reason("CANON_YAML"))
+                .hint(atip::Hint::text("replace it with the repository's canon.yaml file (`canon init` writes one), then run the command again")));
         }
         Err(_) => {}
     }
     let searched = if repo.is_none() { format!("`{}` and its parent directories", root.display()) } else { format!("`{}`", root.display()) };
-    Err(crate::cli_error::refused("CONFIG_REQUIRED", format!("no canon.yaml in {searched}"))
-        .field("--repo").hint(atip::Hint::text(format!("run `canon init` in the repository root to set canon up, or pass --repo <dir> naming a directory that holds canon.yaml (searched {searched})"))))
+    Err(at_repo(crate::cli_error::refused("CONFIG_REQUIRED", format!("no canon.yaml in {searched}")))
+        .hint(atip::Hint::text(format!("run `canon init` in the repository root to set canon up, or pass --repo <dir> naming a directory that holds canon.yaml (searched {searched})"))))
 }
 
 /// The `canon.yaml` of `repo`, resolved through [`resolve_repo_root`].

@@ -1,6 +1,6 @@
 //! Rows of the commands that record: evidence, reviews, divergences, findings, dispatch.
 
-use atip03::constraint::{Rule, Validator};
+use super::{Rule, Validator};
 use atip::domain::Domain;
 
 use super::{DomainRow, Scope, Tables, ANSWER_RELAYED, CALENDAR, CALENDAR_DATE_TIME, ROLE_DESCRIPTION, NOT_BLANK, ONE_LINE, SESSION_ID, SHA256_HEX, TRIMMED_ONE_LINE, VIA_DESCRIPTION};
@@ -65,7 +65,7 @@ pub(crate) static TABLES: Tables = Tables {
         (
             "findings close",
             &[
-                Rule::requires_in("disposition", &["rejected", "deferred"], &["reason"]).code("FINDING_REASON_REQUIRED").help("A rejected or deferred finding records why.").says("a rejected or deferred finding records why: --reason is required with --disposition rejected or deferred").hint("canon findings close <CHANGE_ID>_<N>_<N> --disposition {value} --reason \"<WHY>\""),
+                Rule::requires_in("disposition", &["rejected", "deferred"], &["reason"]).code("FINDING_REASON_REQUIRED").help("A rejected or deferred finding records why."),
                 Rule::forbids_in("disposition", &["rejected", "deferred"], &["resolution-rev"]).code("FINDING_RESOLUTION_REV_CONFLICT").help("Only a `fixed` finding was closed by a commit."),
             ],
         ),
@@ -232,27 +232,27 @@ pub(crate) static TABLES: Tables = Tables {
     ],
     domains: &[
         // evidence add / audit: the checks run_add makes on the strings it records.
-        DomainRow::new(Scope::Arguments(&["evidence add"], "class"), Domain::matching(NOT_BLANK), "EVIDENCE_ARGUMENT_INVALID").inside(&["test-run", " a "]).outside(&["", " ", "\t"]),
-        DomainRow::new(Scope::Arguments(&["evidence add", "evidence audit"], "ref"), Domain::matching(NOT_BLANK), "EVIDENCE_ARGUMENT_INVALID").inside(&["npm test", " a "]).outside(&["", " ", "\t"]),
-        DomainRow::new(Scope::Arguments(&["evidence audit"], "evaluator"), Domain::matching(TRIMMED_ONE_LINE), "EVIDENCE_ARGUMENT_INVALID").inside(&["eval-1", "a b"]).outside(&["", " a", "a ", "a\nb"]),
-        DomainRow::new(Scope::Arguments(&["evidence audit"], "evaluator-version"), Domain::matching(TRIMMED_ONE_LINE), "EVIDENCE_ARGUMENT_INVALID").inside(&["2.1", "a b"]).outside(&["", " 1", "1 ", "1\n2"]),
-        DomainRow::new(Scope::Arguments(&["evidence audit"], "evaluator-digest"), Domain::matching(SHA256_HEX), "EVIDENCE_ARGUMENT_INVALID")
+        DomainRow::new(Scope::Arguments(&["evidence add"], "class"), Domain::matching(NOT_BLANK)).inside(&["test-run", " a "]).outside(&["", " ", "\t"]),
+        DomainRow::new(Scope::Arguments(&["evidence add", "evidence audit"], "ref"), Domain::matching(NOT_BLANK)).inside(&["npm test", " a "]).outside(&["", " ", "\t"]),
+        DomainRow::new(Scope::Arguments(&["evidence audit"], "evaluator"), Domain::matching(TRIMMED_ONE_LINE)).inside(&["eval-1", "a b"]).outside(&["", " a", "a ", "a\nb"]),
+        DomainRow::new(Scope::Arguments(&["evidence audit"], "evaluator-version"), Domain::matching(TRIMMED_ONE_LINE)).inside(&["2.1", "a b"]).outside(&["", " 1", "1 ", "1\n2"]),
+        DomainRow::new(Scope::Arguments(&["evidence audit"], "evaluator-digest"), Domain::matching(SHA256_HEX))
             .inside(&["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"])
             .outside(&["", "0123456789abcdef", "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0"]),
-        DomainRow::new(Scope::Arguments(&["evidence add", "evidence approval-payload"], "surface-ref"), Domain::matching(SURFACE_REF), "INPUT_INVALID").inside(&["src/lib.rs", "effect:payments", "a b"]).outside(&["", " a", "a ", "a\nb", "a\rb"]),
-        DomainRow::new(Scope::Arguments(&["evidence add", "evidence audit"], "report"), Domain::matching(REPORT), "INPUT_INVALID").inside(&["junit:r.xml", "cucumber:r.json", "swift-testing:e.jsonl", "junit:a:b"]).outside(&["r.xml", "junit:", "mocha:r.xml", ":r.xml", "JUnit:r.xml"]),
+        DomainRow::new(Scope::Arguments(&["evidence add", "evidence approval-payload"], "surface-ref"), Domain::matching(SURFACE_REF)).inside(&["src/lib.rs", "effect:payments", "a b"]).outside(&["", " a", "a ", "a\nb", "a\rb"]),
+        DomainRow::new(Scope::Arguments(&["evidence add", "evidence audit"], "report"), Domain::matching(REPORT)).inside(&["junit:r.xml", "cucumber:r.json", "swift-testing:e.jsonl", "junit:a:b"]).outside(&["r.xml", "junit:", "mocha:r.xml", ":r.xml", "JUnit:r.xml"]),
         // review: the runtime labels clap's value parser reads.
-        DomainRow::new(Scope::Arguments(&["reviews scenario", "reviews change", "reviews brief"], "reviewer-provider"), Domain::matching(RUNTIME_LABEL), "INPUT_INVALID").inside(&["anthropic", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
-        DomainRow::new(Scope::Arguments(&["reviews scenario", "reviews change", "reviews brief"], "reviewer-model"), Domain::matching(RUNTIME_LABEL), "INPUT_INVALID").inside(&["claude-sonnet-5", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
-        DomainRow::new(Scope::Arguments(&["reviews scenario", "reviews change", "reviews brief"], "reviewer-harness"), Domain::matching(RUNTIME_LABEL), "INPUT_INVALID").inside(&["omp", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
+        DomainRow::new(Scope::Arguments(&["reviews scenario", "reviews change", "reviews brief"], "reviewer-provider"), Domain::matching(RUNTIME_LABEL)).inside(&["anthropic", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
+        DomainRow::new(Scope::Arguments(&["reviews scenario", "reviews change", "reviews brief"], "reviewer-model"), Domain::matching(RUNTIME_LABEL)).inside(&["claude-sonnet-5", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
+        DomainRow::new(Scope::Arguments(&["reviews scenario", "reviews change", "reviews brief"], "reviewer-harness"), Domain::matching(RUNTIME_LABEL)).inside(&["omp", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
         // divergences accept.
-        DomainRow::new(Scope::Arguments(&["divergences accept"], "tracking"), Domain::matching(NOT_BLANK), "DIVERGENCE_ARGUMENT_INVALID").says("is empty: a blank tracking reference names no issue").inside(&["https://example.com/issues/1", " a "]).outside(&["", " ", "\t"]),
+        DomainRow::new(Scope::Arguments(&["divergences accept"], "tracking"), Domain::matching(NOT_BLANK)).inside(&["https://example.com/issues/1", " a "]).outside(&["", " ", "\t"]),
         // findings create / close.
-        DomainRow::new(Scope::Arguments(&["findings create"], "round"), Domain::at_least(1), "FINDING_ARGUMENT_INVALID"),
-        DomainRow::new(Scope::Arguments(&["findings create"], "seq"), Domain::at_least(1), "FINDING_ARGUMENT_INVALID"),
-        DomainRow::new(Scope::Arguments(&["findings create"], "file-ref"), Domain::matching(ONE_LINE), "FINDING_ARGUMENT_INVALID").inside(&["src/main.rs:120-134", ""]).outside(&["a\nb", "a\u{85}b"]),
-        DomainRow::new(Scope::Arguments(&["findings create"], "introduced-rev"), Domain::matching(NOT_BLANK), "INPUT_INVALID").inside(&["HEAD~1", " a "]).outside(&["", " ", "\t"]),
+        DomainRow::new(Scope::Arguments(&["findings create"], "round"), Domain::at_least(1)),
+        DomainRow::new(Scope::Arguments(&["findings create"], "seq"), Domain::at_least(1)),
+        DomainRow::new(Scope::Arguments(&["findings create"], "file-ref"), Domain::matching(ONE_LINE)).inside(&["src/main.rs:120-134", ""]).outside(&["a\nb", "a\u{85}b"]),
+        DomainRow::new(Scope::Arguments(&["findings create"], "introduced-rev"), Domain::matching(NOT_BLANK)).inside(&["HEAD~1", " a "]).outside(&["", " ", "\t"]),
         // runs create.
-        DomainRow::new(Scope::Arguments(&["runs create"], "prompt-bundle"), Domain::matching(PROMPT_BUNDLE), "INPUT_INVALID").inside(&["bundle@1", "a@b.c"]).outside(&["bundle", "@1", "bundle@", "a@b@c", ""]),
+        DomainRow::new(Scope::Arguments(&["runs create"], "prompt-bundle"), Domain::matching(PROMPT_BUNDLE)).inside(&["bundle@1", "a@b.c"]).outside(&["bundle", "@1", "bundle@", "a@b@c", ""]),
     ],
 };

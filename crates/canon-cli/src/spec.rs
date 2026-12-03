@@ -20,7 +20,7 @@ use std::any::TypeId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-use atip::doc::{Constraint, Effect, Fields, Level, On, Output, Validator, ValueType};
+use atip::doc::{Constraint, Effect, Level, On, Output, Validator, ValueType};
 use atip::{ArgRow, Collection, Op, Projection, Table};
 use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches, Command};
@@ -47,7 +47,7 @@ struct EnvVar {
 /// `crates/` that is neither here nor in [`INTERNAL_ENV`] fails
 /// `tests/cli_spec.rs`.
 const ENV_VARS: &[EnvVar] = &[
-    EnvVar { name: "CANON_ACTOR", about: "Default actor id (`--actor`) of `features create` and `scenarios create`, and the actor of `query` and `export` audit lines; falls back to `USER`" },
+    EnvVar { name: "CANON_ACTOR", about: "Default actor id (`--actor`) of `features create` and `scenarios create`, the relaying agent (`--actor`, `cli.env`) of `briefs approve`, `policy approve`, `migrate`, `changes defer`, `changes drop` and `changes reopen`, and the actor of `query` and `export` audit lines; falls back to `USER`" },
     EnvVar { name: "CANON_ROLE", about: "The role you act as: planner, implementer, reviewer or orchestrator; `--as` overrides it. Never filters or fails `context` or `skills get`; `schema` does not read it" },
     EnvVar { name: "CANON_SKILLS_SOURCE", about: "Developer override: a directory `skills-install`, `skills-check` and `skills-doctor` read `SKILL.src.md` and `scripts/` from, when `--skills-source` is not given (default: the text built into the binary)" },
 ];
@@ -197,9 +197,9 @@ pub const ITEM_ACTIONS: &[&str] = &[
     "tasks done",
 ];
 
-/// The required arguments of each operation, by their catalog names (ATIP-0019 1.1): the table says `required`, and
-/// `input::read` checks it after an input document is merged with the command line. clap still holds the same arguments
-/// required until that read replaces its own check; [`arg_row`] refuses a difference between the two.
+/// The required arguments of each operation, by their catalog names (ATIP-0019 1.1). clap requires no argument (a
+/// complete `--input` comes with an empty command line, ATIP-0034 3.2): the table says `required`, and `input::read` checks
+/// it after the input document is merged with the command line.
 pub const REQUIRED: &[(&str, &[&str])] = &[
     ("adapter-authorize", &["response"]),
     ("adapter-validate", &["response"]),
@@ -321,7 +321,7 @@ fn is_custom_parser(arg: &Arg) -> bool {
 
 /// The name canon's argument tables (`crate::arg_rules`) key an argument by: its long option, or the operand's own name.
 fn table_name(arg: &Arg) -> String {
-    atip03::constraint::name_of(arg)
+    crate::arg_rules::name_of(arg)
 }
 
 /// The catalog name of the argument the tables call `name` in `cmd`.
@@ -349,9 +349,6 @@ fn arg_row(path: &str, arg: &Arg) -> Built<Option<ArgRow>> {
         }
     }
     let required = REQUIRED.iter().any(|(command, names)| *command == path && names.contains(&name.as_str()));
-    if required != arg.is_required_set() {
-        return Err(format!("`{path}`: REQUIRED and clap disagree on whether `{name}` is required"));
-    }
     if required {
         row = row.required(true);
         said = true;
@@ -371,8 +368,8 @@ fn same_relation(a: &Constraint, b: &Constraint) -> bool {
 }
 
 /// A rule of canon's argument tables as the catalog's constraint, its arguments by their catalog names.
-fn constraint_of(cmd: &Command, rule: &atip03::constraint::Rule) -> Built<Constraint> {
-    use atip03::doc::RuleKind;
+fn constraint_of(cmd: &Command, rule: &crate::arg_rules::Rule) -> Built<Constraint> {
+    use atip::doc::Rule as RuleKind;
     let names = |list: &[&str]| list.iter().map(|name| catalog_name(cmd, name)).collect::<Vec<_>>();
     let conditional = || rule.when.ok_or_else(|| format!("a `{:?}` rule names no condition", rule.kind));
     let mut constraint = match rule.kind {
@@ -396,7 +393,7 @@ fn constraint_of(cmd: &Command, rule: &atip03::constraint::Rule) -> Built<Constr
 /// The input document (ATIP-0034) the command line `line` gives: each argument given on it, by its catalog name, typed.
 /// Examples and `rejects` are written as command lines in canon's tables and published as documents.
 fn document_of(root: &Command, line: &str) -> Built<Value> {
-    let words = atip03::split_argv(line);
+    let words = crate::shell::split_argv(line);
     let matches = root.clone().try_get_matches_from(&words).map_err(|error| format!("`{line}` does not parse: {}", error.kind()))?;
     let (mut cmd, mut leaf): (&Command, &ArgMatches) = (root, &matches);
     while let Some((name, sub)) = leaf.subcommand() {
@@ -441,13 +438,14 @@ fn output_of(path: &str, output: &OutputMeta, schema_version: &str) -> Built<Out
     let schema_ref = atip::doc::schema_ref(output.report);
     let when = output.when.map(str::to_string);
     Ok(match output.kind {
-        OutputKind::Report => Output::Report { schema_ref, schema_version: schema_version.to_string(), batch: false, when, fields: crate::fields::doc_for(path, output.report).map(|doc| Fields { records: doc.records, paths: doc.paths, keep: doc.keep, default: doc.default.unwrap_or_default() }) },
+        OutputKind::Report => Output::Report { schema_ref, schema_version: schema_version.to_string(), batch: false, when, fields: crate::fields::doc_for(path, output.report) },
         OutputKind::Artifact => Output::Artifact { schema_ref, media_type: output.media_type.ok_or_else(|| format!("`{path}`: the artifact `{}` names no media type", output.report))?.to_string(), schema_version: schema_version.to_string(), when },
     })
 }
 
-/// The row of the operation `path` (whose command is `cmd`) in canon's table.
-fn op_of(root: &Command, path: &str, cmd: &Command) -> Built<Op> {
+/// The row of the operation `path` (whose command is `cmd`) in canon's table. `relaxed` is the tree of the first parse
+/// ([`crate::arg_rules::relaxed::tree`]): a validator's `rejects` are values its own parser would refuse, so they are read there.
+fn op_of(root: &Command, relaxed: &Command, path: &str, cmd: &Command) -> Built<Op> {
     let meta = meta_for(path).ok_or_else(|| format!("`{path}` has no row in the metadata table"))?;
     let facts = facts_for(path).ok_or_else(|| format!("`{path}` has no row in the facts table"))?;
     let idempotency = || facts.idempotency.ok_or_else(|| format!("`{path}` writes and declares no idempotency"));
@@ -487,9 +485,8 @@ fn op_of(root: &Command, path: &str, cmd: &Command) -> Built<Op> {
         op = op.output(Output::Report { schema_ref: atip::doc::schema_ref(&name), schema_version: version, batch: true, when: Some(BATCH_WHEN.to_string()), fields: None }).batch(crate::input::MAX_ELEMENTS as u64);
     }
     op = op.schemas(schemas).max_bytes(crate::input::MAX_BYTES);
-    let named: Vec<(String, Option<String>)> = args.iter().map(|arg| (table_name(arg), arg.get_value_names().and_then(<[clap::builder::Str]>::first).map(ToString::to_string))).collect();
     let mut codes: BTreeSet<&str> = error_codes(path).into_iter().collect();
-    codes.extend(crate::arg_rules::codes_for(path, &named));
+    codes.extend(crate::arg_rules::codes_for(path));
     op = op.errors(codes);
     let reported = atip::constraint::clap_constraints(cmd, &|arg| (!is_transport(arg)).then(|| atip::id::clap_argument_name(arg))).map_err(|shape| format!("`{path}`: {shape}"))?;
     for rule in crate::arg_rules::rules_of(cmd, path) {
@@ -499,7 +496,7 @@ fn op_of(root: &Command, path: &str, cmd: &Command) -> Built<Op> {
         }
     }
     for validator in crate::arg_rules::validators_for(path) {
-        let rejects = validator.rejects.iter().map(|line| document_of(root, line)).collect::<Built<Vec<_>>>()?;
+        let rejects = validator.rejects.iter().map(|line| document_of(relaxed, line)).collect::<Built<Vec<_>>>()?;
         let arguments = validator.arguments.iter().map(|name| catalog_name(cmd, name)).collect();
         op = op.validator(Validator { arguments, code: validator.code.to_string(), description: validator.description.to_string(), extensions: BTreeMap::new() }, rejects);
     }
@@ -529,8 +526,9 @@ pub fn table(root: &Command) -> Built<Table> {
         }
         table = table.collection(*name, collection);
     }
+    let relaxed = crate::arg_rules::relaxed::tree(root.clone());
     for (path, cmd) in leaves(root) {
-        table = table.op(op_id(&path), op_of(root, &path, cmd)?);
+        table = table.op(op_id(&path), op_of(root, &relaxed, &path, cmd)?);
     }
     Ok(table)
 }
@@ -551,6 +549,34 @@ pub fn try_projection() -> Built<Projection> {
 pub fn projection() -> &'static Projection {
     static PROJECTION: OnceLock<Projection> = OnceLock::new();
     PROJECTION.get_or_init(|| try_projection().unwrap_or_else(|problem| panic!("the catalog is built from tables the tests keep whole: {problem}")))
+}
+
+/// What `atip::input::read` needs of one operation: its full argument set (ATIP-0019 5.1: its own, the shared ones it
+/// names, the reserved ones, `fields` when an output declares it), its constraints and its input bound.
+struct OperationSpec {
+    arguments: Vec<atip::doc::Argument>,
+    constraints: Vec<Constraint>,
+    input: atip::doc::InputDoc,
+}
+
+static OPERATION_SPECS: std::sync::LazyLock<BTreeMap<String, OperationSpec>> = std::sync::LazyLock::new(|| {
+    let projection = projection();
+    let catalog = &projection.catalog;
+    projection
+        .operations
+        .iter()
+        .map(|doc| {
+            let item = catalog.operation(&doc.operation).is_some_and(|operation| catalog.is_item_operation(operation));
+            let arguments = atip::input::full_arguments(&doc.arguments, &doc.outputs, &projection.tree.arguments, item, true);
+            (doc.operation.clone(), OperationSpec { arguments, constraints: doc.constraints.clone(), input: doc.input })
+        })
+        .collect()
+});
+
+/// The request processing of the operation `id` (ATIP-0034 3.2), or none for an id the catalog lacks.
+pub fn input_spec(id: &str) -> Option<atip::input::Spec<'static>> {
+    let (operation, spec) = OPERATION_SPECS.get_key_value(id)?;
+    Some(atip::input::Spec { operation, arguments: &spec.arguments, constraints: &spec.constraints, input: spec.input, errors: crate::cli_error::all_codes(), catalog: &projection().catalog })
 }
 
 /// A `schema` answer as the role `role` (`--as`) reads it: a tree or a collection lists only the operations whose

@@ -1,19 +1,17 @@
 //! Rows of the commands that author and approve: briefs, subjects, scenarios, policy, strategies, prompts, context packs.
 
-use atip03::constraint::{Rule, Validator};
+use super::{Rule, Validator};
 use atip::domain::Domain;
 
-use super::{DomainRow, Scope, Tables, ACTOR_DESCRIPTION, ANSWER_RELAYED, KEBAB, ROLE_DESCRIPTION, TASK_ID, VIA_DESCRIPTION};
+use super::{DomainRow, Scope, Tables, ACTOR_DESCRIPTION, ANSWER_RELAYED, KEBAB, ROLE_DESCRIPTION, VIA_DESCRIPTION};
 
-/// A scenario tag as `scenarios create` reads it: `<area>.<surface>.<nn>` with at most one leading `@` (the form a scenario
-/// body writes it in).
-const SCENARIO_TAG: &str = "^@?[a-z0-9-]+\\.[a-z0-9-]+\\.[0-9]{2,}$";
-/// `<area>.<surface>`: exactly one `.`, two `[a-z0-9-]+` words.
-const SURFACE: &str = "^[a-z0-9-]+\\.[a-z0-9-]+$";
-/// `NAME@VERSION`: both parts non-empty, no second `@`.
-const NAME_AT_VERSION: &str = "^[^@]+@[^@]+$";
-/// A context pack id: `sha256:` and 64 lower-case hex digits.
-const PACK_ID: &str = "^sha256:[0-9a-f]{64}$";
+/// The item ids below have the reserved shape of `id` (ATIP-0019 8), which no operation narrows: the form an operation reads
+/// beyond it is a validator over `id`, refused as `INPUT_INVALID` with the reason `INVALID_VALUE` (ATIP-0020 1.2).
+const SCENARIO_TAG: &str = "the id is a scenario tag `<area>.<surface>.<nn>` (two `[a-z0-9-]+` words and two or more digits), with at most one leading `@`.";
+const SURFACE: &str = "the id is `<area>.<surface>`: two `[a-z0-9-]+` words and exactly one `.`.";
+const NAME_AT_VERSION: &str = "the id is `NAME@VERSION`: both parts non-empty, and no second `@`.";
+const PACK_ID: &str = "the id is a context pack id: `sha256:` and 64 lower-case hex digits.";
+const TASK_NUMBER: &str = "the id is the task's number in its change's plan: digits, with `.` between levels (`3`, `3.1`).";
 /// One `--digest` entry: `<change>=sha256:<digest>`, the change not empty.
 const DIGEST: &str = "^[^=]+=sha256:[^\u{0}]*$";
 
@@ -220,6 +218,13 @@ pub(crate) static TABLES: Tables = Tables {
                 rejects: &["canon strategies approval-payload 01ARZ3NDEKTSV4RRFFQ69G5FAV --evaluation evaluation.json --approver alice --approval-at 2026-02-30T10:00:00Z --json"],
             }],
         ),
+        ("tasks done", &[Validator { arguments: &["id"], code: "INPUT_INVALID", description: TASK_NUMBER, rejects: &["canon tasks done 1.x --parent add-login", "canon tasks done 3..1 --parent add-login"] }]),
+        ("scenarios create", &[Validator { arguments: &["id"], code: "INPUT_INVALID", description: SCENARIO_TAG, rejects: &["canon scenarios create --id auth.login.1 --title Login", "canon scenarios create --id Auth.login.01 --title Login"] }]),
+        ("features create", &[Validator { arguments: &["id"], code: "INPUT_INVALID", description: SURFACE, rejects: &["canon features create --id auth --title Login", "canon features create --id auth.login.01 --title Login"] }]),
+        ("prompts create", &[Validator { arguments: &["id"], code: "INPUT_INVALID", description: NAME_AT_VERSION, rejects: &["canon prompts create --id reviewer --manifest prompts.json", "canon prompts create --id a@b@c --manifest prompts.json"] }]),
+        ("prompts get", &[Validator { arguments: &["id"], code: "INPUT_INVALID", description: NAME_AT_VERSION, rejects: &["canon prompts get reviewer", "canon prompts get reviewer@"] }]),
+        ("context-packs get", &[Validator { arguments: &["id"], code: "INPUT_INVALID", description: PACK_ID, rejects: &["canon context-packs get sha256:abc", "canon context-packs get sha256:ABCDEF0000000000000000000000000000000000000000000000000000000000"] }]),
+        ("context-packs verify", &[Validator { arguments: &["id"], code: "INPUT_INVALID", description: PACK_ID, rejects: &["canon context-packs verify sha256:abc"] }]),
         (
             "strategies rollback",
             &[Validator {
@@ -231,20 +236,9 @@ pub(crate) static TABLES: Tables = Tables {
         ),
     ],
     domains: &[
-        // The id of a task, read by the handler (the operand has no clap parser).
-        DomainRow::new(Scope::Arguments(&["tasks done"], "task"), Domain::matching(TASK_ID), "TASK_ID_INVALID").inside(&["add-login#1", "add-login#1.2.3", "a#007"]).outside(&["Add#1", "add-login", "add-login#", "add-login#1.", "add-login#a", "#1"]),
-        // The tag of a scenario may carry the `@` the scenario bodies write it with; it is the parser's, not the shared grammar's.
-        DomainRow::new(Scope::Arguments(&["scenarios create"], "tag"), Domain::matching(SCENARIO_TAG), "INPUT_INVALID").inside(&["auth.login.01", "@auth.login.01", "a-.-b.123"]).outside(&["auth.login.1", "@@auth.login.01", "Auth.login.01", "auth.login", "a.b.c.01", "@"]),
-        DomainRow::new(Scope::Arguments(&["scenarios create"], "lane"), Domain::matching(KEBAB), "INPUT_INVALID").inside(&["a", "a-1"]).outside(&["A", "a_b", "-a", "a-", "a--b", ""]),
-        DomainRow::new(Scope::Arguments(&["scenarios create"], "case"), Domain::matching(KEBAB), "INPUT_INVALID").inside(&["a", "a-1"]).outside(&["A", "a_b", "-a", "a-", "a--b", ""]),
-        DomainRow::new(Scope::Arguments(&["features create"], "surface"), Domain::matching(SURFACE), "INPUT_INVALID").inside(&["auth.login", "a-.-b", "1.2"]).outside(&["auth", "auth.login.01", "Auth.login", ".login", "auth.", "a_b.c", ""]),
+        DomainRow::new(Scope::Arguments(&["scenarios create"], "lane"), Domain::matching(KEBAB)).inside(&["a", "a-1"]).outside(&["A", "a_b", "-a", "a-", "a--b", ""]),
+        DomainRow::new(Scope::Arguments(&["scenarios create"], "case"), Domain::matching(KEBAB)).inside(&["a", "a-1"]).outside(&["A", "a_b", "-a", "a-", "a--b", ""]),
         // A shown digest: `<change>=sha256:<digest>`.
-        DomainRow::new(Scope::Arguments(&["briefs approve", "reviews brief"], "digest"), Domain::matching(DIGEST), "INPUT_INVALID").inside(&["add-login=sha256:0123456789abcdef", "add-login=sha256:"]).outside(&["add-login", "=sha256:aa", "add-login=aa", "add-login=SHA256:aa", "add-login=sha256", ""]),
-        // `NAME@VERSION`, by clap's parser.
-        DomainRow::new(Scope::Arguments(&["prompts create", "prompts get"], "bundle"), Domain::matching(NAME_AT_VERSION), "INPUT_INVALID").inside(&["reviewer@v1", "a@b", "a b@c d"]).outside(&["reviewer", "@v1", "reviewer@", "a@b@c", "@", ""]),
-        // The id of a context pack, read by the handler.
-        DomainRow::new(Scope::Arguments(&["context-packs get", "context-packs verify"], "pack"), Domain::matching(PACK_ID), "INPUT_INVALID")
-            .inside(&["sha256:0000000000000000000000000000000000000000000000000000000000000000", "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"])
-            .outside(&["", "sha256:", "sha256:abc", "sha256:000000000000000000000000000000000000000000000000000000000000000", "sha256:00000000000000000000000000000000000000000000000000000000000000000", "sha256:ABCDEF0000000000000000000000000000000000000000000000000000000000", "0000000000000000000000000000000000000000000000000000000000000000", "sha256:g000000000000000000000000000000000000000000000000000000000000000"]),
+        DomainRow::new(Scope::Arguments(&["briefs approve", "reviews brief"], "digest"), Domain::matching(DIGEST)).inside(&["add-login=sha256:0123456789abcdef", "add-login=sha256:"]).outside(&["add-login", "=sha256:aa", "add-login=aa", "add-login=SHA256:aa", "add-login=sha256", ""]),
     ],
 };

@@ -17,7 +17,7 @@ fn run_prompt_add(args: PromptAddArgs) -> ExitCode {
     match crate::context_pack::register_prompt_bundle_from_manifest(&repo, &bundle.name, &bundle.version, &manifest) {
         Ok(bundle) => {
             if json {
-                crate::json_out::data("prompts create", &bundle);
+                crate::json_out::data("prompts create", &crate::context_pack::PromptReport::of(&bundle));
             } else {
                 println!("prompt bundle {}@{} registered ({})", bundle.name, bundle.version, bundle.digest);
             }
@@ -34,7 +34,7 @@ fn run_prompt_show(repo: &std::path::Path, name: &str, version: &str, json: bool
     match crate::context_pack::select_prompt_bundle(&repo, name, version) {
         Ok(bundle) => {
             if json {
-                crate::json_out::data("prompts get", &bundle);
+                crate::json_out::data("prompts get", &crate::context_pack::PromptReport::of(&bundle));
             } else {
                 println!("prompt bundle {}@{} ({})", bundle.name, bundle.version, bundle.digest);
             }

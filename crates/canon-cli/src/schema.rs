@@ -220,7 +220,10 @@ impl schemars::JsonSchema for SchemaReport {
     }
 }
 
-impl crate::json_out::Report for SchemaReport {}
+impl crate::json_out::Report for SchemaReport {
+    /// A schema answer's `meta.schemaVersion` is the contract's version: the catalog is the contract's document, not a report of canon's.
+    const SCHEMA_VERSION: &'static str = atip::CONTRACT_VERSION;
+}
 
 /// The stable error codes `path` can emit, sorted. The table is derived from
 /// the sources and kept in step by `tests/schema_codes.rs`; a path the table

@@ -106,10 +106,10 @@ Feature: ATIP L0 output contract
   @case:happy
   @flow:canon-0-33-atip-l0.F4
   @atip.l0.12
-  Scenario: Next entries carry reason and a runnable argv with --json in JSON mode
+  Scenario: Next entries are steps that carry reason and run as a command line in JSON mode
     Given a write whose next steps need no placeholder
     When it runs with --json
-    Then each meta.next entry has reason instead of why, an argv with no word holding <, --json in argv, x-canon with actor and role, and its command split like a shell equals canon followed by argv
+    Then each meta.next entry is a step with operation, arguments and reason instead of why, no argument value holding <, and x-canon with actor and role, and the step turned into a command line by ATIP-0034 4 runs
 
   # canon: {"schema":1,"at":"2026-10-31T11:35:48Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -276,10 +276,10 @@ Feature: ATIP L0 output contract
   @case:edge
   @flow:canon-0-33-atip-l0.F6
   @atip.l0.30
-  Scenario: The faults of the value of --input are INPUT_INVALID with field --input and the contract's reserved reason, and a fault in the document has a pointer field and its own reason
+  Scenario: The faults of the value of --input are INPUT_INVALID with field "" and the contract's reserved reason, and a fault in the document has a pointer field and its own reason
     Given a repo
     When --input names a file that cannot be read, `-` on a terminal, an empty value, text that is not JSON, and an array given to a command that takes one object
-    Then each is INPUT_INVALID with exit 2 and field --input, and error.reason is UNREADABLE, STDIN_TTY, EMPTY, NOT_JSON and BATCH_UNSUPPORTED in that order; a document that breaks its fragment schema is INPUT_INVALID with a pointer field and the reason UNKNOWN_KEY, FLAG_ONLY_KEY or INVALID_VALUE
+    Then each is INPUT_INVALID with exit 2 and field "" (the document as a whole), and error.reason is UNREADABLE, STDIN_TTY, EMPTY, NOT_JSON and BATCH_UNSUPPORTED in that order; a document that breaks its Input schema is INPUT_INVALID with a pointer field and the reason UNKNOWN_ARGUMENT, CONTROL_IN_DOCUMENT or INVALID_VALUE
 
   # canon: {"schema":1,"at":"2026-10-31T15:01:17Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -298,5 +298,5 @@ Feature: ATIP L0 output contract
   @atip.l0.32
   Scenario: An envelope or error with a null or empty optional member fails the contract schema
     Given a status answer and a failure answer that pass the contract's envelope schema
-    When a member with no value is planted in each: an empty warnings, fields, expected, suggestions or details list, a null or empty hint or field, a null command, output, page, coverage, reason or context value, and a null meta
+    When a member with no value is planted in each: an empty warnings, fields, expected, suggestions or details list, a null or empty hint or field, a null operation, output, page, coverage, reason or context value, and a null meta
     Then the envelope schema and the error schema refuse each one, and the unchanged answers pass

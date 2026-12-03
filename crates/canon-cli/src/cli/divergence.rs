@@ -127,7 +127,7 @@ pub struct DivergenceDeferArgs {
 #[derive(Debug, Args)]
 pub struct DivergenceAcceptArgs {
     /// The accepted scenarios (`<area>.<surface>.<nn>`), one acceptance each, all or nothing
-    #[arg(id = "scenarios", value_name = "SCENARIO_ID", required = true, value_parser = crate::review::parse_scenario_id)]
+    #[arg(id = "scenarios", value_name = "SCENARIO_ID", value_parser = crate::review::parse_scenario_id)]
     pub scenario_ids: Vec<ScenarioId>,
     /// Spec corpus id of the scenarios. Required only when canon.yaml configures more than one spec root
     #[arg(long = "project", value_parser = crate::review::parse_project_id, value_name = "PROJECT_ID")]

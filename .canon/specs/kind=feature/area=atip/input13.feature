@@ -6,10 +6,10 @@ Feature: atip input 1.3: step 3, batch order, integers, next page, empty arrays 
   @case:happy
   @flow:canon-0-36-input-1-3.F1
   @atip.input13.01
-  Scenario: A document supplies the required options and argv gives only the operand: the call passes and a spelling of argv's own value that equals the document's merges
+  Scenario: A document supplies the required arguments and argv gives only the id: the call passes, an argv value equal to the document's merges, and an argv integer is digits with an optional minus sign
     Given a repository with change add-login and three open findings
-    When canon finding close add-login runs with the document {"round":1,"seq":1,"disposition":"deferred","reason":"..."} as --input, and again with --round 01 beside a document that says round 1
-    Then both calls pass, the finding is deferred, and an argument equal to the document's after normalisation merges
+    When canon findings close add-login_1_1 runs with the document {"disposition":"deferred","reason":"..."} as --input, findings create runs with --round 1 beside a document that says round 1 and the other required arguments, and again with --round 01 and with --round +1 beside that document
+    Then the first two calls pass, the finding is deferred and the equal round merges; --round 01 and --round +1 are INPUT_INVALID with reason INVALID_VALUE at /round (an argv integer is `-?(0|[1-9][0-9]*)`, ATIP-0033 2.3), and nothing is written by them
 
   # canon: {"schema":1,"at":"2026-11-04T01:06:41Z","actor":{"agent_id":"impl-help-json","role":"implementer","session_id":"s-0-36-help-json"}}
   @subject:atip-input
@@ -17,19 +17,19 @@ Feature: atip input 1.3: step 3, batch order, integers, next page, empty arrays 
   @flow:canon-0-36-input-1-3.F1
   @atip.input13.02
   Scenario: An argument of argv that differs from the document after normalisation is INPUT_CONFLICT at the key's pointer, and nothing is written
-    Given the same repository and a document with round 1
-    When canon finding close runs with --round 2 and that document, and with another operand than the document's operands
-    Then each is exit 2 INPUT_CONFLICT with field /round or /operands (the document pointer, spec 10.8), and the repository is byte-identical afterwards
+    Given the same repository and a findings create document with round 1
+    When canon findings create runs with --round 2 and that document, and canon findings close runs with another id than its document's id
+    Then each is exit 2 INPUT_CONFLICT with field /round or /id (the document pointer), and the repository is byte-identical afterwards
 
   # canon: {"schema":1,"at":"2026-11-04T01:06:48Z","actor":{"agent_id":"impl-help-json","role":"implementer","session_id":"s-0-36-help-json"}}
   @subject:atip-input
   @case:failure
   @flow:canon-0-36-input-1-3.F1
   @atip.input13.03
-  Scenario: Argv is read alone at step 3: an unknown option or a malformed value is its usual USAGE though the document is fine, what neither gives is missing after the merge, and the merged call is checked as one call
-    Given a document that is valid, a document missing --seq, and a document with round 0
-    When canon finding close runs with an unknown option, with --disposition nope, and with those documents
-    Then the unknown option and the bad value are USAGE at their option though the document is fine, the missing --seq is USAGE at /seq after the merge, round 0 has the code of --round 0 on argv, and nothing is written
+  Scenario: Argv is read alone at step 3: an unknown option or a malformed value is refused at its pointer though the document is fine, what neither gives is missing after the merge, and the merged call is checked as one call
+    Given a document that is valid, a document missing seq, and a document with round 0
+    When canon findings create runs with an unknown option, with --severity nope, and with those documents
+    Then the unknown option is INPUT_INVALID UNKNOWN_ARGUMENT at its pointer and the bad value INPUT_INVALID INVALID_VALUE at /severity though the document is fine, the missing seq is INPUT_INVALID MISSING_ARGUMENT at /seq after the merge, round 0 has the answer of --round 0 on argv (INVALID_VALUE at /round), and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-04T01:06:57Z","actor":{"agent_id":"impl-help-json","role":"implementer","session_id":"s-0-36-help-json"}}
   @subject:atip-input
@@ -37,9 +37,9 @@ Feature: atip input 1.3: step 3, batch order, integers, next page, empty arrays 
   @flow:canon-0-36-input-1-3.F2
   @atip.input13.04
   Scenario: A batch whose last item is wrongly typed runs none of the items and answers exit 2 at /<last>/..., and a conflict in the last item is the same
-    Given a batch of three finding close items whose last has round "x"
-    When the batch runs, and again with a conflict in the last item against argv
-    Then it is exit 2 at /2/round (INPUT_CONFLICT at /1/round for the second), with no data, and the earlier items did not run
+    Given a batch of three findings create items whose last has round "x"
+    When the batch runs, and again with --round on argv that differs from the second item's round
+    Then it is exit 2 INPUT_INVALID INVALID_VALUE at /2/round (INPUT_CONFLICT at /1/round for the second), with no data, and the earlier items did not run
 
   # canon: {"schema":1,"at":"2026-11-04T01:07:08Z","actor":{"agent_id":"impl-help-json","role":"implementer","session_id":"s-0-36-help-json"}}
   @subject:atip-input
@@ -116,10 +116,10 @@ Feature: atip input 1.3: step 3, batch order, integers, next page, empty arrays 
   @case:failure
   @flow:canon-0-36-input-1-3.F5
   @atip.input13.12
-  Scenario: [] for an option that is not repeatable is refused the same way, and so is [] as the operands
-    Given every leaf that takes --input and one option of it that is not repeatable, and operands []
-    When canon runs the leaf with a document whose only key is that option with the value []
-    Then each is exit 2 INPUT_INVALID reason INVALID_VALUE with field the key's pointer and nothing is written
+  Scenario: [] for an argument that is not repeatable is refused the same way, operands included
+    Given every operation that takes --input and one argument of it that is not repeatable, an operand among them
+    When canon runs the operation with a document that gives its required arguments and that argument with the value []
+    Then each is exit 2 INPUT_INVALID reason INVALID_VALUE with field the argument's pointer and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-04T01:08:22Z","actor":{"agent_id":"impl-help-json","role":"implementer","session_id":"s-0-36-help-json"}}
   @subject:atip-input

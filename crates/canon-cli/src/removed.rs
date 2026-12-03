@@ -475,7 +475,8 @@ pub fn step_hint(root: &Command, removed: &Removed, args: &[String]) -> Option<a
             }
         }
     }
-    let missing: Vec<String> = leaf.get_arguments().filter(|arg| arg.is_required_set() && !arg.is_global_set()).map(atip::id::clap_argument_name).filter(|name| !arguments.contains_key(name)).collect();
+    let required: &[&str] = crate::spec::REQUIRED.iter().find(|(command, _)| *command == target).map_or(&[], |(_, names)| names);
+    let missing: Vec<String> = required.iter().filter(|name| !arguments.contains_key(**name)).map(|name| (*name).to_string()).collect();
     Some(atip::Hint::operation(crate::spec::op_id(&target), arguments).missing(missing).with_text(removed.hint()))
 }
 

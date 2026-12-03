@@ -2094,6 +2094,8 @@ fn next_steps(ev: &Evaluation, delegated: Vec<Step>) -> Vec<Step> {
 #[serde(rename_all = "camelCase")]
 /// The `briefs get` report: the brief's state and the next steps.
 pub struct BriefShowReport<'a> {
+    /// The item's id: the change's slug.
+    id: &'a str,
     change: &'a str,
     brief: &'a str,
     state: &'static str,
@@ -2155,6 +2157,8 @@ fn delegation_view(repo: &Path, checked: &Checked) -> (Vec<Step>, Vec<crate::del
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BriefBodyReport<'a> {
+    /// The item's id: the change's slug.
+    id: &'a str,
     change: &'a str,
     brief: &'a str,
     /// The brief file's text, byte for byte.
@@ -2163,7 +2167,9 @@ pub struct BriefBodyReport<'a> {
     digest: &'a str,
 }
 
-impl Report for BriefBodyReport<'_> {}
+impl Report for BriefBodyReport<'_> {
+    const SCHEMA_VERSION: &'static str = "1.1";
+}
 
 /// A section not yet written and what goes in it.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -2174,7 +2180,9 @@ pub struct EmptySection {
     guidance: &'static str,
 }
 
-impl Report for BriefShowReport<'_> {}
+impl Report for BriefShowReport<'_> {
+    const SCHEMA_VERSION: &'static str = "1.1";
+}
 
 /// `canon briefs get --body [<change>] [--json]` (0.32): the brief file's
 /// bytes as they are, then a last line `digest: sha256:<hex>` (a newline is
@@ -2197,7 +2205,7 @@ pub fn run_body(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
     let digest = crate::brief_approve::approval_digest(&text);
     if json {
         let brief = rel(&repo, &path);
-        crate::json_out::data("briefs get", &BriefBodyReport { change: change.as_str(), brief: &brief, body: &text, digest: &digest });
+        crate::json_out::data("briefs get", &BriefBodyReport { id: change.as_str(), change: change.as_str(), brief: &brief, body: &text, digest: &digest });
         return 0;
     }
     let mut out = std::io::stdout().lock();
@@ -2236,7 +2244,7 @@ pub fn run_next(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
         };
         let relay = approval_line.and_then(crate::relay::parse_marker);
         let approval = approval_line.and_then(crate::delegation::parse_marker).map(|delegation| ApprovalView { delegation });
-        let body = BriefShowReport { change: checked.change.as_str(), brief: &checked.brief, state, counts, empty_sections, next, relay, approval, delegation };
+        let body = BriefShowReport { id: checked.change.as_str(), change: checked.change.as_str(), brief: &checked.brief, state, counts, empty_sections, next, relay, approval, delegation };
         crate::json_out::data("briefs get", &body);
     } else {
         println!("canon briefs get: {} — {state} ({} blocker(s), {} advisory(ies))", checked.brief, counts.blockers, counts.advisories);

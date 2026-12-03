@@ -99,7 +99,7 @@ Feature: atip schema: the L1 self-description documents
   Scenario: An example that does not parse, one with a placeholder, a fragment with required and an example the fragment refuses are each found
     Given examples that do not parse, that hold a placeholder, a fragment with required, an open fragment and an example the fragment refuses
     When the checks are applied to each
-    Then each is reported, and an integer written as a number or a numeric string is accepted
+    Then each is reported, an integer written as a JSON number is accepted, and an integer written as a numeric string is reported
 
   # canon: {"schema":1,"at":"2026-11-01T09:33:41Z","actor":{"agent_id":"impl-schema-doc","role":"implementer","session_id":"s-0-34-schema-doc"}}
   @subject:atip-schema

@@ -73,10 +73,10 @@ Feature: atip claim 1.4: canon writes its schema answers in the 1.4 form (declar
   @case:failure
   @flow:canon-0-36-claim-1-4.F3
   @atip.claim14.08
-  Scenario: --schemas without a path, with a group, or with --errors, --error, --warnings or --warning is exit 2 USAGE with field --schemas, and an unknown path is UNKNOWN_COMMAND
-    Given --schemas with no path, with the group finding, with --errors, --error CODE, --warnings and --warning CODE, and an unknown path
+  Scenario: --schemas without an operation, or with --errors, --error, --warnings or --warning, is INPUT_INVALID CONSTRAINT at /operation, with a collection it is INPUT_INVALID INVALID_VALUE at /schemas, and an unknown operation is OPERATION_NOT_FOUND
+    Given --schemas with no operation, with the collection findings, with --errors, --error CODE, --warnings and --warning CODE, and an unknown operation id
     When each runs with --json
-    Then the first six are exit 2 USAGE with field --schemas and the unknown path is UNKNOWN_COMMAND
+    Then each exits 2: the five without an operation are INPUT_INVALID with reason CONSTRAINT and field /operation, the collection is INPUT_INVALID with reason INVALID_VALUE and field /schemas, and the unknown operation is OPERATION_NOT_FOUND with field /operation
 
   # canon: {"schema":1,"at":"2026-11-04T15:59:06Z","actor":{"agent_id":"impl-claim-1-4","role":"implementer","session_id":"s-0-36-claim-1-4"}}
   @subject:atip-contract

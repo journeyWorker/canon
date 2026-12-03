@@ -117,10 +117,10 @@ Feature: atip claim 2.0: canon declares atip/2 2.0 CLI L2: the command spellings
   @case:happy
   @flow:canon-0-49-atip-2.F4
   @atip.claim20.11
-  Scenario: The registry has no USAGE, UNKNOWN_COMMAND, COMMAND_REQUIRED and no exit member, verdict true on the eleven verdict codes only, the 229 remaining codes keep 0.48's exit, canon briefs --json names meta.operation briefs and canon nosuch --json has none
+  Scenario: The registry has no USAGE, UNKNOWN_COMMAND, COMMAND_REQUIRED and no exit member, verdict true on the eleven verdict codes only, the 224 remaining codes keep 0.48's exit, canon briefs --json names meta.operation briefs and canon nosuch --json has none
     Given canon schema --errors --json of 0.49 and of 0.48
     When the two registries are compared and canon briefs --json and canon nosuch --json are called
-    Then 0.49 has no USAGE, UNKNOWN_COMMAND, COMMAND_REQUIRED and no exit member, verdict true stands on the eleven verdict codes of the brief only, the 229 codes both hold keep 0.48's exit, the briefs refusal has meta.operation briefs and the nosuch refusal has no meta.operation
+    Then 0.49 has no USAGE, UNKNOWN_COMMAND, COMMAND_REQUIRED and no exit member, verdict true stands on the eleven verdict codes of the brief only, the 224 codes both hold keep 0.48's exit, the briefs refusal has meta.operation briefs and the nosuch refusal has no meta.operation
 
   # canon: {"schema":1,"at":"2026-12-03T12:05:59Z","actor":{"agent_id":"impl-0-49","role":"implementer","session_id":"s-0-49-impl"}}
   @subject:atip-contract
@@ -220,3 +220,14 @@ Feature: atip claim 2.0: canon declares atip/2 2.0 CLI L2: the command spellings
     Given the declaration test with a constant, a fixture and a CI line seeded one at a time to say atip/1, and the fixture rewritten in the 0.4 form
     When the declaration test runs on each seeded copy and the checker runs with the 0.4-form fixture
     Then the test fails naming the part that says atip/1, and the checker exits with FIXTURE_INVALID
+
+  # canon: {"schema":1,"at":"2026-12-03T15:58:06Z","actor":{"agent_id":"impl-0-49","role":"implementer","session_id":"s-0-49-impl"}}
+  @subject:atip-contract
+  @lane:behavior
+  @case:failure
+  @flow:canon-0-49-atip-2.F3
+  @atip.claim20.21
+  Scenario: A paged artifacts prune preview puts the commit step at meta.next[0] and the next page at meta.next[1], and an answer whose meta.next[0] is not the commit step fails the order test
+    Given a repository with three blobs no record binds, and the order test with a preview answer whose two steps are swapped
+    When canon artifacts prune --limit 1 --json runs and the order test reads its answer and the swapped one
+    Then meta.next[0] is artifacts.prune with commit true and the planDigest of the preview and meta.next[1] is artifacts.prune with the cursor of meta.page.nextCursor and limit 1; the test passes the preview and fails the swapped answer, naming meta.next[0]

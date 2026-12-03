@@ -183,15 +183,15 @@ fn atip_batchpointers_04_the_first_item_failing_is_exit_one_at_index_zero_and_th
     // an item error that points deeper is deeper in the item's own `error` only
     let feature = ".canon/specs/kind=feature/area=auth/login.feature";
     let items = [
-        json!({"operands": ["auth.login.02"], "title": "Two", "feature": feature}),
-        json!({"operands": ["auth.login.01"], "title": "Again", "feature": feature}),
-        json!({"operands": ["auth.login.03"], "title": "Three", "feature": feature}),
+        json!({"id": "auth.login.02", "title": "Two", "feature": feature}),
+        json!({"id": "auth.login.01", "title": "Again", "feature": feature}),
+        json!({"id": "auth.login.03", "title": "Three", "feature": feature}),
     ];
-    let (exit, body) = run_batch(repo, &["scenario", "new"], &items);
+    let (exit, body) = run_batch(repo, &["scenarios", "create"], &items);
     assert_eq!(exit, Some(1), "{body}");
     assert_eq!(body["error"]["field"], "/1", "{body}");
     assert_eq!(body["data"]["items"][1]["error"]["code"], "SCENARIO_TAG_EXISTS", "{body}");
-    assert_eq!(body["data"]["items"][1]["error"]["field"], "/1/operands", "{body}");
+    assert_eq!(body["data"]["items"][1]["error"]["field"], "/1/id", "{body}");
     assert_eq!(statuses(&body), ["written", "failed", "skipped"], "{body}");
 }
 

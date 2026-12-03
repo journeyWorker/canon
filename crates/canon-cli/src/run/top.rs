@@ -277,7 +277,7 @@ pub(crate) fn run_regime_show(role: &str, repo: &str, area: &str, hash: &str, js
             } else {
                 "--hash"
             };
-            ExitCode::from(crate::cli_error::refused("REGIME_KEY_INVALID", err.to_string()).field(field).hint(atip::Hint::text("a regime key is <role>/<repo>/<area>/<hash>; `canon regime-show --help` lists the inputs")).emit("canon regime-show", json))
+            ExitCode::from(crate::cli_error::refused("INPUT_INVALID", err.to_string()).reason("INVALID_VALUE").field(field).hint(atip::Hint::text("a regime key is <role>/<repo>/<area>/<hash>; `canon schema regime-show` lists the inputs")).emit("canon regime-show", json))
         }
     }
 }

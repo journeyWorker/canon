@@ -66,6 +66,12 @@ impl Role {
     }
 }
 
+/// The role this run declared ([`declare`] or [`init_flag_only`]), for `meta.context.as`; none before either ran or when no
+/// role was declared.
+pub fn declared() -> Option<Role> {
+    DECLARED.get().copied().flatten()
+}
+
 /// The attribution of a record a leaf writes without a `--role` option: the
 /// declared role when there is one (D12), else `fallback` (what the leaf
 /// recorded before roles were declared; `None` records no role), in `session` when `--session` named one.
@@ -171,7 +177,6 @@ pub fn unknown_env_role() -> Option<CliError> {
     }
     Some(
         crate::cli_error::refused("ROLE_INVALID", format!("{ENV}=`{value}` is not a role"))
-            .field(ENV)
             .expected(["planner", "implementer", "reviewer", "orchestrator"]).hint(atip::Hint::text(format!("use one of: {}; or pass --as <role>", ALL.iter().map(|r| r.as_str()).collect::<Vec<_>>().join(", ")))),
     )
 }

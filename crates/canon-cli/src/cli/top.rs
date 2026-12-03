@@ -54,7 +54,7 @@ pub struct MigrateArgs {
     #[arg(long, value_name = "NAME", value_parser = crate::cli::trimmed)]
     pub relayed_via: Option<String>,
     /// With --relayed-via, the agent's actor id (default: the CANON_ACTOR environment variable)
-    #[arg(long, value_name = "ACTOR_ID", value_parser = crate::cli::trimmed)]
+    #[arg(long, env = "CANON_ACTOR", value_name = "ACTOR_ID", value_parser = crate::cli::trimmed)]
     pub actor: Option<String>,
     /// With --relayed-via, who the human is
     #[arg(long, value_name = "NAME", value_parser = crate::cli::trimmed)]

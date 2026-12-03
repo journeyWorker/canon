@@ -67,12 +67,23 @@ use clap::{CommandFactory, Parser, Subcommand};
 
 /// The clap tree of the whole CLI: canon's commands, the crate's `schema` command and `skills` collection (ATIP-0022 1,
 /// ATIP-0046 1), and `--json`, `--input` and `--as` global on the root, so every operation and every collection word takes them.
+///
+/// No argument is required by clap: a complete `--input` comes with an empty command line, so `required` is the catalog's
+/// ([`crate::spec::REQUIRED`]) and `atip::input::read` checks it after the merge (ATIP-0034 3.2).
 pub fn command() -> clap::Command {
     // A negative number after an integer option is that option's value, so a refusal names the option, not the `-1`.
-    fn negative_integers(node: clap::Command) -> clap::Command {
-        node.mut_args(|arg| if crate::input::is_integer(&arg) { arg.allow_negative_numbers(true) } else { arg }).mut_subcommands(negative_integers)
+    fn walk(node: clap::Command) -> clap::Command {
+        node.mut_args(|arg| {
+            let arg = arg.required(false);
+            if crate::input::is_integer(&arg) {
+                arg.allow_negative_numbers(true)
+            } else {
+                arg
+            }
+        })
+        .mut_subcommands(walk)
     }
-    negative_integers(command_without_negatives())
+    walk(command_without_negatives())
 }
 
 fn command_without_negatives() -> clap::Command {

@@ -4,6 +4,37 @@ The full release notes before 0.32 are readable with `git show e304d13b:README.m
 
 ## Unreleased
 
+### Breaking
+
+These lines are the input and answers part of `canon-0-49-atip-2`; the release notes of 0.49 are written with the release.
+
+- `artifacts prune` preview: the commit step is now `meta.next[0]`, the next page `[1]`.
+- An argv integer is `-?(0|[1-9][0-9]*)` (ATIP-0033 2.3): `--round +1` and `--round 01` are refused as `INPUT_INVALID`/`INVALID_VALUE`. In an input document an integer is a JSON number without a fraction, so `1.0` and `1e3` are read as 1 and 1000 and `"1"` is refused.
+- `findings list` and `divergences list` answer their rows in `data.items` (was `findings` and `scenarios`); each row, each `create` answer and each `get` answer of an item carries a string `id` (`findings.list` and `findings.create` `<change>_<round>_<seq>`, `divergences.list` `<project>:<scenario>`, `prompts.create`/`prompts.get` `NAME@VERSION`). The two list reports are schema version 2.0.
+- A batch answer's `data` holds `items` only; `unchanged`, `waitingOn` and `nextOmitted` are in `meta.x-canon`. Every `Batch<Name>Report` is schema version 2.0.
+- `meta.next[]` holds steps `{operation, arguments, reason}` with no shell command line (was `{command, argv, reason}`), and `meta.operation` (`evidence.add`) replaces `meta.command`. A `migrate` step carries `actor`, `approver` and `note` only with `relayedVia`.
+- `meta.warnings[].field` is a JSON Pointer into the input document; a warning about a setting (`STORAGE_ROWS_NOT_CARRIED`, `DELEGATION_INVALID`) has no `field` and names the setting in its message.
+- A value outside an argument's own domain is refused as `INPUT_INVALID`/`INVALID_VALUE` at the argument's pointer instead of `<code>`:
+  - `TASK_ID_INVALID`: `id` of `tasks done` (the form of a task number, now a validator of `id`)
+  - `EVIDENCE_ARGUMENT_INVALID`: `--class` of `evidence add`; `--ref` of `evidence add`, `evidence audit`; `--evaluator`, `--evaluator-version`, `--evaluator-digest` of `evidence audit`; `--actor` of `evidence add`, `evidence audit`; `--approver` of `evidence approval-payload`; `--summary` and `--override-reason` of `evidence add`, `evidence audit`
+  - `DIVERGENCE_ARGUMENT_INVALID`: `--tracking` of `divergences accept`; `--round` of `divergences add`, `divergences defer`, `divergences resolve`; `--actor` of those three and `divergences accept`; `--approver` of `divergences accept`; `--reason` of `divergences add`, `divergences defer`, `divergences accept`
+  - `FINDING_ARGUMENT_INVALID`: `--round`, `--seq`, `--file-ref`, `--summary` of `findings create`; `--actor` of `findings create`, `findings close`
+  - `TRACE_OPERAND_INVALID`: `trace` of `trace`
+  - `SEARCH_QUERY_REQUIRED`: `text` of `search`
+  - `INIT_ARGUMENT_INVALID`: `--language` of `init`
+  - `REGIME_KEY_INVALID`: `--role-segment`, `--repo-name`, `--area`, `--hash` of `regime-show`
+  - `CHANGE_ARGUMENT_INVALID`: `--ref` and `--reason` of `changes defer`, `changes drop`, `changes reopen`
+  - `SUBJECT_ARGUMENT_INVALID`: `--domain` and `--summary` of `subjects create`; `--actor` of `subjects move`, `subjects create`; `--reason` and `--override-reason` of `subjects move`
+  - `QUERY_ARGUMENT_INVALID`: `--domain` of `query`
+  - `DISPATCH_ARGUMENT_INVALID`: `--actor` of `runs create`
+  - `SCAFFOLD_ARGUMENT_INVALID`: `--actor` of `features create`, `scenarios create`
+  - `REVIEW_ARGUMENT_INVALID`: `--actor` of `reviews brief`, `reviews change`, `reviews scenario`
+  - `STRATEGY_ARGUMENT_INVALID`: `--actor` and `--reason` of `strategies rollback`; `--approver` of `strategies approval-payload`
+  - `APPROVAL_INVALID`: `--approver` of `briefs approve`, `policy approve`, `changes defer`, `changes drop`, `changes reopen`
+  - `EVIDENCE_APPROVAL_INVALID`: `--approver` of `evidence add`
+  - `FINDING_REASON_REQUIRED`: `--reason` of `findings close`
+- `TASK_ID_INVALID`, `TRACE_OPERAND_INVALID`, `SEARCH_QUERY_REQUIRED`, `INIT_ARGUMENT_INVALID` and `REGIME_KEY_INVALID` leave the registry: nothing raises them any more. The other thirteen codes above stay for the constraints, validators and conditions that still raise them.
+
 ## 0.48.1 — 2026-12-03
 
 ### Fixed

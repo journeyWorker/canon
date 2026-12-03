@@ -16,7 +16,7 @@ pub fn run(cmd: BriefCommand) -> ExitCode {
             if delegated {
                 // The role and the actor were checked by `validators::check` before this ran.
                 let role = crate::role::Role::current(None).expect("`validators::check` refuses --delegated with no declared role");
-                let actor = actor.or_else(|| std::env::var(crate::relay::ACTOR_ENV).ok()).unwrap_or_default();
+                let actor = actor.unwrap_or_default();
                 let call = match crate::brief_approve::DelegatedCall::load(&root, role, actor.trim()) {
                     Ok(call) => call,
                     Err(e) => return ExitCode::from(e.emit("canon briefs approve", json)),

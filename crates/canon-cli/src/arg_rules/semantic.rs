@@ -21,7 +21,7 @@ pub fn check(root: &Command, matches: &ArgMatches) -> Option<(String, CliError)>
         return None;
     }
     let label = format!("canon {}", words.join(" "));
-    let args = command.get_positionals().chain(command.get_arguments().filter(|arg| !arg.is_positional())).filter(|arg| !atip03::project::is_builtin_arg(arg));
+    let args = command.get_positionals().chain(command.get_arguments().filter(|arg| !arg.is_positional())).filter(|arg| !matches!(arg.get_action(), clap::ArgAction::Help | clap::ArgAction::HelpShort | clap::ArgAction::HelpLong | clap::ArgAction::Version));
     for arg in args {
         let id = arg.get_id().as_str();
         if leaf.try_contains_id(id).ok() != Some(true) {
@@ -30,7 +30,7 @@ pub fn check(root: &Command, matches: &ArgMatches) -> Option<(String, CliError)>
         let Some(long) = arg.get_long() else { continue };
         let judge: fn(&str) -> Result<(), String> = if long == "approval-at" {
             |text| crate::timestamp::parse_date_time(text).map(|_| ()).map_err(|error| error.to_string())
-        } else if atip03::project::value_name(arg) == "TIMESTAMP" {
+        } else if super::value_name(arg) == "TIMESTAMP" {
             |text| crate::timestamp::parse(text).map(|_| ()).map_err(|error| error.to_string())
         } else if long == "surface-ref" {
             |text| crate::evidence::parse_surface_ref(text).map(|_| ()).map_err(|error| error.to_string())
@@ -44,7 +44,7 @@ pub fn check(root: &Command, matches: &ArgMatches) -> Option<(String, CliError)>
             if let Err(problem) = judge(&text) {
                 let field = format!("--{long}");
                 let error = crate::cli_error::refused("INPUT_INVALID", format!("invalid value '{text}' for '{field}': {problem}")).hint(atip::Hint::text(format!("`canon schema {} --json` lists the validators of the command", words.join("."))))
-                    .field(field)
+                    .field(atip::pointer([atip::id::clap_argument_name(arg).as_str()]))
                     .received(text.to_string())
                     .reason("INVALID_VALUE");
                 return Some((label, error));

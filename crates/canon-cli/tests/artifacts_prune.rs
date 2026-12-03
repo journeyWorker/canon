@@ -876,3 +876,36 @@ fn artifacts_prune_31_a_zst_file_in_the_blob_directory_is_not_a_blob() {
     let classes: Vec<String> = json(&gate)["data"]["violations"].as_array().unwrap().iter().map(|v| v["class"].as_str().unwrap().to_string()).collect();
     assert_eq!(classes, vec!["stale-evidence"], "{}", text(&gate));
 }
+
+/// The order of a paged destructive preview's steps (ATIP-0041 1.1): `meta.next[0]` commits the whole plan the preview
+/// printed, `meta.next[1]` reads the next page.
+fn commit_step_leads(answer: &Value) -> Result<(), String> {
+    let next = answer["meta"]["next"].as_array().ok_or("the answer has no meta.next")?;
+    let [lead, page, ..] = next.as_slice() else {
+        return Err(format!("meta.next holds {} steps, not the commit and the next page", next.len()));
+    };
+    let commits = lead["operation"] == "artifacts.prune" && lead["arguments"]["commit"] == true && lead["arguments"]["planDigest"] == answer["data"]["planDigest"];
+    if !commits {
+        return Err(format!("meta.next[0] is not the commit step of the plan: {lead}"));
+    }
+    let pages = page["operation"] == "artifacts.prune" && page["arguments"]["cursor"] == answer["meta"]["page"]["nextCursor"] && page["arguments"]["limit"] == 1;
+    if !pages {
+        return Err(format!("meta.next[1] is not the next page: {page}"));
+    }
+    Ok(())
+}
+
+#[test]
+fn atip_claim20_21_a_paged_preview_puts_the_commit_step_first_and_the_next_page_second() {
+    let repo = new_repo();
+    for orphan in [O1, O2, O3] {
+        repo.orphan(orphan);
+    }
+    let preview = repo.preview(&["--limit", "1"]);
+    assert_eq!(commit_step_leads(&preview), Ok(()), "{preview}");
+
+    let mut swapped = preview.clone();
+    swapped["meta"]["next"].as_array_mut().expect("steps").swap(0, 1);
+    let failure = commit_step_leads(&swapped).expect_err("the order test fails an answer whose first step is the next page");
+    assert!(failure.starts_with("meta.next[0]"), "{failure}");
+}

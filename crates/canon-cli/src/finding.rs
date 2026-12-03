@@ -517,10 +517,17 @@ fn closing_actor(actor_id: &str, role: Option<&RoleId>, session_id: Option<&Sess
     }
 }
 
+/// The id of a finding as an item (ATIP-0018 1.2): its natural key `<change>_<round>_<seq>`, the operand `findings close` and `trace` take.
+fn finding_id(change_id: &str, round: u32, seq: u32) -> String {
+    format!("{change_id}_{round}_{seq}")
+}
+
 /// `canon findings create`: the finding staged or committed.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FindingAddReport<'a> {
+    /// The created item's id: `<change>_<round>_<seq>`.
+    pub id: String,
     #[serde(flatten)]
     pub landing: crate::retry::Landing,
     pub change_id: &'a str,
@@ -538,7 +545,9 @@ pub struct FindingAddReport<'a> {
     pub review_id: Option<String>,
 }
 
-impl crate::reports::Report for FindingAddReport<'_> {}
+impl crate::reports::Report for FindingAddReport<'_> {
+    const SCHEMA_VERSION: &'static str = "1.1";
+}
 
 /// `canon findings close`: the transition staged or committed, or a no-op.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -562,6 +571,8 @@ impl crate::reports::Report for FindingCloseReport<'_> {}
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FindingRow<'a> {
+    /// The item's id: `<change>_<round>_<seq>`.
+    pub id: String,
     pub round: u32,
     pub seq: u32,
     pub severity: &'static str,
@@ -577,15 +588,17 @@ pub struct FindingRow<'a> {
     pub closed_role: Option<&'a str>,
 }
 
-/// `canon findings list`: a change's findings; paging is in `meta`.
+/// `canon findings list`: a change's findings, one page of `items` (ATIP-0028 1.1); paging is in `meta.page`.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FindingListReport<'a> {
     pub change_id: &'a str,
-    pub findings: Vec<FindingRow<'a>>,
+    pub items: Vec<FindingRow<'a>>,
 }
 
-impl crate::reports::Report for FindingListReport<'_> {}
+impl crate::reports::Report for FindingListReport<'_> {
+    const SCHEMA_VERSION: &'static str = "2.0";
+}
 
 /// `canon findings create`: the checks of the arguments alone, in the order the handler ran them.
 pub(crate) fn check_add(args: &crate::cli::finding::FindingAddArgs) -> Result<(), CliError> {
@@ -739,6 +752,7 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
         crate::say!(args.json, "canon findings create: unchanged — an identical finding (`{}`, round {}, seq {}) is already {}; nothing written", args.change_id, args.round, args.seq, existing.describe());
         crate::json_out::mark_unchanged();
         let record = FindingAddReport {
+            id: finding_id(args.change_id.as_str(), args.round, args.seq),
             landing: existing.landing(),
             change_id: args.change_id.as_str(),
             round: args.round,
@@ -801,6 +815,7 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
             }
             if settled.exit_code() == 0 {
                 let record = FindingAddReport {
+                    id: finding_id(args.change_id.as_str(), args.round, args.seq),
                     landing: settled.landing(&receipt.location),
                     change_id: args.change_id.as_str(),
                     round: args.round,
@@ -1219,6 +1234,7 @@ pub fn run_list(repo: &Path, args: &FindingListArgs) -> u8 {
 
     if args.json {
         let rows = findings.iter().map(|f| FindingRow {
+            id: finding_id(args.change_id.as_str(), f.round, f.seq),
             round: f.round,
             seq: f.seq,
             severity: severity_slug(f.severity),
@@ -1231,7 +1247,7 @@ pub fn run_list(repo: &Path, args: &FindingListArgs) -> u8 {
             closed_by: closer_of(f).map(|actor| actor.agent_id.as_str()),
             closed_role: closer_of(f).and_then(|actor| actor.role.as_ref()).map(RoleId::as_str),
         });
-        crate::json_out::data_with_meta("findings list", &FindingListReport { change_id: args.change_id.as_str(), findings: rows.collect() }, meta.to_json());
+        crate::json_out::data_with_meta("findings list", &FindingListReport { change_id: args.change_id.as_str(), items: rows.collect() }, meta.to_json());
     } else if findings.is_empty() {
         let which = if args.open { "open findings" } else { "findings" };
         println!("canon findings list: no committed {which} on change `{}`", args.change_id);

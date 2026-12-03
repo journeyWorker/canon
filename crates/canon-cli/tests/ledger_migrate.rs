@@ -374,7 +374,8 @@ fn ledger_migrate_01_read_commands_warn_and_point_at_migrate() {
         }
         let layout_warning = warnings(&doc).into_iter().any(|w| w.contains("0.29") && w.contains("canon migrate"));
         assert!(layout_warning, "`canon {args:?}` does not warn that the layout is 0.29 and name `canon migrate`: {:?}", warnings(&doc));
-        assert_eq!(doc["meta"]["next"][0]["command"], "canon migrate --json", "`canon {args:?}`: first next step is {}", doc["meta"]["next"][0]);
+        let first = &doc["meta"]["next"][0];
+        assert_eq!((&first["operation"], &first["arguments"]), (&serde_json::json!("migrate"), &serde_json::json!({})), "`canon {args:?}`: first next step is {first}");
     }
     // The human forms warn too, and none of them fails on configuration.
     for args in [["status"].as_slice(), ["gate", "check"].as_slice(), ["context"].as_slice()] {

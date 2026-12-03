@@ -17,10 +17,10 @@ Feature: atip: the shell words of canon's next steps
   @flow:canon-0-35-crate-shell.F2
   @flow:canon-0-35-crate-shell.F3
   @atip.shellquote.02
-  Scenario: The command of a next step is the call again: it splits into canon and the argv, and a shell that runs it reads the same page, whatever the value holds
+  Scenario: A next step turned into a command line is the call again: it splits into canon and the step's words, and a shell that runs it reads the same page, whatever the value holds
     Given the same repositories, the first page of the listing and the steps of canon status
-    When the command of meta.next[0] is split into words and run by sh -c, and the command of every step of canon status is split into words
-    Then the words are canon followed by the argv, sh reads the page the argv reads when canon is run on it directly, no step of canon status compares unequal to its argv, and the word 'it'\''s' splits to it's and not to it\s
+    When the step in meta.next[0] is turned into a command line by ATIP-0034 4, with each word quoted as a POSIX shell reads it back, split into words and run by sh -c, and every step of canon status is turned into a command line and split
+    Then the words are canon followed by the step's words, sh reads the page those words read when canon is run on them directly, no step of canon status compares unequal to its words, and the word 'it'\''s' splits to it's and not to it\s
 
   # canon: {"schema":1,"at":"2026-11-04T19:15:41Z","actor":{"agent_id":"impl-flowfix-036","role":"implementer","session_id":"s-0-36-flowfix-3"}}
   @subject:atip-contract
@@ -30,6 +30,6 @@ Feature: atip: the shell words of canon's next steps
   @flow:canon-0-35-crate-shell.F3
   @atip.shellquote.03
   Scenario: A command with its apostrophe left bare, a word left unquoted or a closing quote dropped no longer splits into the argv and is told apart from canon's own, and a quote that never closes does not panic the split
-    Given the commands of the first page of each of those repositories and the argv of each
-    When the word that holds a character the shell reads is written bare, an apostrophe is written without its escape, or the closing quote of the word is dropped, and each command is split
-    Then canon's own command splits into canon and the argv for every repository, every damaged command splits into words that are not canon and the argv, and splitting a command whose quote never closes returns words and does not panic
+    Given the command lines of the first page of each of those repositories and the words of each
+    When the word that holds a character the shell reads is written bare, an apostrophe is written without its escape, or the closing quote of the word is dropped, and each command line is split
+    Then canon's own command line splits into canon and the step's words for every repository, every damaged command line splits into words that are not canon and those words, and splitting a command line whose quote never closes returns words and does not panic

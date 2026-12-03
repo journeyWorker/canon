@@ -88,8 +88,23 @@ fn error_of(doc: &Value) -> (Option<&str>, Option<&str>, Option<&str>) {
     (doc["error"]["code"].as_str(), doc["error"]["reason"].as_str(), doc["error"]["field"].as_str())
 }
 
-fn warning_fields(doc: &Value) -> Vec<String> {
-    doc["meta"]["warnings"].as_array().into_iter().flatten().filter(|w| w["code"] == "STORAGE_ROWS_NOT_CARRIED").map(|w| w["field"].as_str().unwrap_or_default().to_string()).collect()
+/// The `STORAGE_ROWS_NOT_CARRIED` warnings, each as the names its message quotes (`` `canon_v1` ``, `` `routing.evidence` ``):
+/// a setting is no argument of the request, so the warning has no `field` and names the setting in its message.
+fn warning_fields(doc: &Value) -> Vec<Vec<String>> {
+    doc["meta"]["warnings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|w| w["code"] == "STORAGE_ROWS_NOT_CARRIED")
+        .map(|w| {
+            assert!(w.get("field").is_none(), "a setting is no field of the input: {w}");
+            w["message"].as_str().unwrap_or_default().split('`').skip(1).step_by(2).map(str::to_string).collect()
+        })
+        .collect()
+}
+
+fn names(doc: &Value, name: &str) -> bool {
+    warning_fields(doc).iter().flatten().any(|quoted| quoted == name)
 }
 
 const OLD_BLOCKS: [(&str, &str); 4] = [
@@ -236,10 +251,10 @@ fn tier_local_03_remote_settings_are_applied_with_a_warning_for_the_rows_that_ar
         write(repo, "canon.yaml", &format!("{init_yaml}{block}"));
         let (out, doc) = preview(repo);
         assert_eq!(out.status.code(), Some(0), "{row}: {}", text(&out));
-        assert!(warning_fields(&doc).contains(&field.to_string()), "{row}: {doc}");
+        assert!(names(&doc, field), "{row}: {doc}");
         let (out, doc) = commit(repo, &digest_of(&doc));
         assert_eq!(out.status.code(), Some(0), "{row}: {}", text(&out));
-        assert!(warning_fields(&doc).contains(&field.to_string()), "{row}: the commit says it too: {doc}");
+        assert!(names(&doc, field), "{row}: the commit says it too: {doc}");
         assert_eq!(read(repo, "canon.yaml"), init_yaml, "{row}");
     }
 
@@ -252,7 +267,8 @@ fn tier_local_03_remote_settings_are_applied_with_a_warning_for_the_rows_that_ar
         write(repo, "canon.yaml", &format!("{init_yaml}{block}"));
         let (out, doc) = preview(repo);
         assert_eq!(out.status.code(), Some(0), "{rung}: {}", text(&out));
-        assert_eq!(warning_fields(&doc), ["CANON_R2_BUCKET"], "{rung}: trajectory entries are dropped without a warning: {doc}");
+        let warnings = warning_fields(&doc);
+        assert!(warnings.len() == 1 && names(&doc, "CANON_R2_BUCKET"), "{rung}: trajectory entries are dropped without a warning: {doc}");
         let (out, _) = commit(repo, &digest_of(&doc));
         assert_eq!(out.status.code(), Some(0), "{rung}: {}", text(&out));
         assert_eq!(read(repo, "canon.yaml"), init_yaml, "{rung}");

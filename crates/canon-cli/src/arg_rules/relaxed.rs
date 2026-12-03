@@ -1,18 +1,17 @@
-//! The command tree the first parse of an invocation runs on (atip/1 spec 11.7 step 6).
+//! The command tree the first parse of an invocation runs on (ATIP-0034 3.2).
 //!
-//! The contract answers a failure to parse (an unknown option or command word, a missing option value, a value that is not of its
-//! `valueType` or not one of its `possibleValues`) first, then `required`, then the domains, the constraints and the validators.
 //! clap's value parsers refuse a value the moment they read it, so a value outside a declared domain (`--change Bad`, `--limit 0`)
-//! would answer ahead of a missing required argument and of a parse failure later on the line. This tree takes such a value as
-//! text: an argument that has a domain, and every integer argument (its Rust type's bounds are its domain), is read here by a
-//! parser that refuses only what is no integer, or no text at all, and the domain stage (`enforce`) judges the value from the
-//! declarations. The real tree parses the call afterwards, for the typed arguments the handlers read, and only a call the domain
-//! stage let through.
+//! would be refused by canon's parser with its own words, ahead of the merge with `--input` and of the other faults of the
+//! document. This tree takes such a value as text: an argument that has a domain, an argument a validator judges alone (an item
+//! `id` whose form the reserved shape does not say), and every integer argument (its Rust type's bounds are its domain), is read
+//! here by a parser that refuses only what is no integer, or no text at all, and `atip::input::read` judges the value against the
+//! catalog. The real tree parses the request afterwards, from the input document `input::read` returned, for the typed arguments
+//! the handlers read: there the validator's parser answers, after the required arguments, the domains and the constraints.
 
 use atip::catalog::SAFE_INTEGER;
 use clap::{Arg, Command};
 
-use super::domain_for;
+use super::{domain_for, name_of, value_name};
 
 /// `command` with the arguments that have a domain read as text (integers as `i64`): the tree to parse an invocation on before
 /// its arguments are judged. Closed sets (`possibleValues`) stay as they are: a value outside one is a failure to parse.
@@ -73,8 +72,10 @@ fn relax(path: &str, arg: Arg) -> Arg {
     if crate::input::is_integer(&arg) {
         return arg.value_parser(signed_safe_integer);
     }
-    let has_domain = domain_for(path, &atip03::constraint::name_of(&arg), Some(&atip03::project::value_name(&arg))).is_some();
-    if has_domain {
+    let name = name_of(&arg);
+    let has_domain = domain_for(path, &name, Some(&value_name(&arg))).is_some();
+    let judged_alone = super::validators_for(path).iter().any(|validator| validator.arguments == [name.as_str()]);
+    if has_domain || judged_alone {
         arg.value_parser(clap::value_parser!(String))
     } else {
         arg

@@ -268,7 +268,7 @@ Feature: review scenario
   @review.add.80
   Scenario: One review scenario call signs off several scenarios with one reviewer, commit and set of artifacts
     Given three indexed scenarios
-    When canon review scenario names all three as operands, with one --artifact
+    When canon reviews scenario names all three on the command line, and again as the scenarios argument of an --input document, with one --artifact
     Then one review is written per scenario, each pinning its own scenario and evidence, with the same reviewer, commit and artifacts
     And the artifacts are stored once
 

@@ -40,7 +40,7 @@ pub fn usage_error(error: &clap::Error) -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // Two 0.48 forms on a 0.49 command: the path of a command after `schema`, and a `<change>#<n>` task id.
     if let Some((message, hint)) = crate::removed::schema_words(&args) {
-        return ExitCode::from(crate::cli_error::refused("INPUT_INVALID", message).reason("UNKNOWN_ARGUMENT").field("/operands").hint(hint).emit("canon schema", json));
+        return ExitCode::from(crate::cli_error::refused("INPUT_INVALID", message).reason("UNKNOWN_ARGUMENT").field("/operation").hint(hint).emit("canon schema", json));
     }
     if let Some((message, hint)) = crate::removed::task_operand(&args) {
         return ExitCode::from(crate::cli_error::refused("INPUT_INVALID", message).reason("INVALID_VALUE").field("/id").hint(hint).emit("canon tasks done", json));
@@ -48,16 +48,19 @@ pub fn usage_error(error: &clap::Error) -> ExitCode {
     let root = crate::cli::command();
     let removed = crate::removed::find(&root, &args);
     if let Some(removed) = removed.as_ref().filter(|removed| !removed.is_bare()) {
-        let command = format!("canon {}", removed.command);
-        // A removed command word is no operation of the tree; a removed option is an argument the command does not take, and a retired
-        // value of `--kind` one outside its set.
-        let refusal = match removed.field.strip_prefix("--") {
-            Some(_) if removed.retired_kind || removed.field == "--kind" => crate::cli_error::refused("INPUT_INVALID", removed.message()).reason("INVALID_VALUE").field(removed.field.clone()),
-            Some(_) => crate::cli_error::refused("INPUT_INVALID", removed.message()).reason("UNKNOWN_ARGUMENT").field(removed.field.clone()),
-            None => crate::cli_error::refused("OPERATION_NOT_FOUND", removed.message()),
+        // A removed command word is no operation of the tree: the answer names none (ATIP-0001 1.5). A removed option is an
+        // argument the operation does not take, and a retired value of `--kind` one outside its set.
+        let (refusal, label) = match removed.field.strip_prefix("--") {
+            Some(_) if removed.retired_kind || removed.field == "--kind" => (crate::cli_error::refused("INPUT_INVALID", removed.message()).reason("INVALID_VALUE").field(removed.field.clone()).expected(removed.expected_values()), format!("canon {}", removed.command)),
+            Some(_) => {
+                // `expected` is every argument of the operation (ATIP-0002 1.1); the hint names the replacement.
+                let arguments: Vec<String> = crate::spec::input_spec(&crate::spec::op_id(&removed.command)).map_or_else(Vec::new, |spec| spec.arguments.iter().map(|argument| argument.name.clone()).collect());
+                (crate::cli_error::refused("INPUT_INVALID", removed.message()).reason("UNKNOWN_ARGUMENT").field(removed.field.clone()).expected(arguments), format!("canon {}", removed.command))
+            }
+            None => (crate::cli_error::refused("OPERATION_NOT_FOUND", removed.message()).expected(removed.expected_values()), "canon".to_string()),
         };
         let hint = crate::removed::step_hint(&root, removed, &args).unwrap_or_else(|| atip::Hint::text(removed.hint()));
-        return ExitCode::from(refusal.hint(hint).expected(removed.expected_values()).emit(command.trim(), json));
+        return ExitCode::from(refusal.hint(hint).emit(label.trim(), json));
     }
     let (path, mut usage) = usage_parts(error, &root);
     // A group that once ran bare (`canon brief`): still the contract's OPERATION_REQUIRED, and the hint names what replaced it.
@@ -66,7 +69,9 @@ pub fn usage_error(error: &clap::Error) -> ExitCode {
             usage = usage.hint(atip::Hint::text(removed.hint()));
         }
     }
-    ExitCode::from(usage.emit(&format!("canon {path}"), json))
+    // An unknown command word resolved no operation: the answer names none (ATIP-0001 1.5).
+    let label = if usage.code() == "OPERATION_NOT_FOUND" { "canon".to_string() } else { format!("canon {path}") };
+    ExitCode::from(usage.emit(label.trim(), json))
 }
 
 /// `--help` or `--version` with `--json` (spec 4.4.1, a 1.4 rule canon applies at every minor): the answer is the failure
@@ -148,7 +153,7 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
     let path = command_path(error, root);
     let node = crate::suggest::node_at(root, &path).unwrap_or(root);
     let first_word = |arg: String| arg.split_whitespace().next().unwrap_or_default().to_string();
-    let children: Vec<String> = node.get_subcommands().filter(|c| !c.is_hide_set() && c.get_name() != "help").map(|c| c.get_name().to_string()).collect();
+    let children: Vec<String> = crate::spec::projection().catalog.expected_at((!path.is_empty()).then(|| path.join(".")).as_deref()).into_iter().map(str::to_string).collect();
     let joined = path.join(" ");
     let at = if joined.is_empty() { "canon".to_string() } else { format!("canon {joined}") };
     let mut usage = crate::cli_error::refused("INPUT_INVALID", message.clone()).reason(reason_of(error.kind()));
@@ -168,35 +173,36 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
             let arg = first_word(string(ContextKind::InvalidArg).unwrap_or_default());
             if arg.starts_with("--") {
                 suggested = crate::suggest::options(root, &path, &arg);
-                usage = usage.expected(crate::suggest::long_options(node));
+                // `expected` is every argument of the operation (ATIP-0002 1.1).
+                if let Some(spec) = crate::spec::input_spec(&crate::spec::op_id(&joined)) {
+                    usage = usage.expected(spec.arguments.iter().map(|argument| argument.name.clone()));
+                }
                 unknown_option = Some(arg.clone());
+                usage = usage.field(crate::input::field_for_body(&arg).into_owned()).received(arg);
+            } else {
+                // A word the operation has no operand for: the command line does not parse.
+                usage = crate::cli_error::refused("INPUT_INVALID", message.clone()).reason("SYNTAX").field("").received(arg);
             }
-            // An option names its own key; a word the leaf has no operand for is one operand too many (`/operands`).
-            let field = if arg.starts_with('-') { arg.clone() } else { "/operands".to_string() };
-            usage = usage.field(field).received(arg);
+        }
+        // `--input` twice is a framing failure of the request (`SYNTAX` at the document), not two arguments held exclusive.
+        ErrorKind::ArgumentConflict if string(ContextKind::InvalidArg).is_some_and(|arg| first_word(arg).starts_with("--input")) => {
+            usage = crate::cli_error::refused("INPUT_INVALID", message.clone()).reason("SYNTAX").field("");
         }
         _ => {
-            if let Some(arg) = string(ContextKind::InvalidArg).map(first_word) {
-                usage = usage.field(crate::arg_rules::argument_name(&arg));
-            }
-            if error.kind() == ErrorKind::MissingRequiredArgument {
-                if let Some(ContextValue::Strings(names)) = error.get(ContextKind::InvalidArg) {
-                    let names: Vec<String> = names.iter().flat_map(|name| crate::arg_rules::missing_names(name)).collect();
-                    // The first of the missing arguments the contract names (spec 11.7 step 6): operands in order, then options in declaration order.
-                    let field = crate::arg_rules::first_required(node, &names).or_else(|| names.first().cloned()).unwrap_or_default();
-                    usage = crate::cli_error::refused("INPUT_INVALID", format!("the following required arguments were not provided: {}", names.join(", "))).reason("MISSING_ARGUMENT").field(field);
-                }
+            let raw = string(ContextKind::InvalidArg).map(first_word);
+            if let Some(arg) = &raw {
+                usage = usage.field(crate::arg_rules::pointer_of(node, arg).unwrap_or_default());
             }
             if let Some(value) = string(ContextKind::InvalidValue) {
                 // clap reports an option with no value (`--change --json`) as an empty value too: only a value the
-                // caller sent, empty or not, is `received` (spec 7.1.1); a value never sent leaves it out.
-                if !value.is_empty() || usage.field_pointer().is_none_or(|field| sent_empty_value(field, &std::env::args().collect::<Vec<_>>())) {
+                // caller sent, empty or not, is `received` (ATIP-0002 1.1); a value never sent leaves it out.
+                if !value.is_empty() || raw.as_deref().is_none_or(|arg| sent_empty_value(arg, &std::env::args().collect::<Vec<_>>())) {
                     usage = usage.received(value);
                 }
             }
             let valid: Vec<String> = match error.get(ContextKind::ValidValue) {
                 Some(ContextValue::Strings(values)) => values.clone(),
-                _ => usage.field_pointer().map_or_default(|field| possible_values(node, field)),
+                _ => raw.as_deref().map_or_default(|arg| possible_values(node, arg)),
             };
             if !valid.is_empty() {
                 usage = usage.expected(valid);
@@ -222,7 +228,7 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
         }
     }
     // `purge --kind` is closed over `run` and `trajectory` and, for this one release, the retired `session` and `event`: the refusal says which are which.
-    if joined == "purge" && error.kind() == ErrorKind::InvalidValue && usage.field_pointer() == Some("--kind") {
+    if joined == "purge" && error.kind() == ErrorKind::InvalidValue && usage.field_pointer() == Some("/kind") {
         hint = "`--kind` takes `run` or `trajectory`; `session` and `event` are retired in 0.39 and leave the next release (they only delete rows an older canon stored): `canon purge --kind run --before <date>`".to_string();
     }
     (joined, usage.hint(atip::Hint::text(hint)))

@@ -6,8 +6,8 @@ use std::process::ExitCode;
 
 use canon_cli::cli::{self, Cli};
 use canon_cli::cli_error::CliErrorExt as _;
-use canon_cli::input::Expanded;
-use canon_cli::run::entry::{record_context, refuse_without_config, set_sigpipe, usage_error};
+use canon_cli::input::Read;
+use canon_cli::run::entry::{refuse_without_config, set_sigpipe, usage_error};
 use clap::FromArgMatches;
 
 /// Where to report a bug: the message of an `INTERNAL` error names it.
@@ -80,21 +80,26 @@ fn run() -> ExitCode {
     }
     let mut command = cli::command();
     command.build();
-    // `--input` becomes ordinary arguments (or runs a batch) before clap parses.
-    let args = match canon_cli::input::expand(&command, canon_cli::run::entry::hoist_tool_wide_options(&command, relocate_json(std::env::args_os().collect()))) {
-        Expanded::Argv(args) => args,
-        Expanded::Exit(code) => return code,
-    };
-    // The order of ATIP 11.7 step 6: a failure to parse, `required`, the domains, the constraints, (below) the validators.
-    let mut matches = match canon_cli::validators::parse(&command, args) {
-        Ok(matches) => matches,
+    let args = canon_cli::run::entry::hoist_tool_wide_options(&command, relocate_json(std::env::args_os().collect()));
+    // ATIP-0034 3.2: the command line parses, then `atip::input::read` merges it with `--input`, fills the environment and the
+    // defaults, and validates the document (required, types, domains, constraints).
+    let (relaxed, first) = match canon_cli::validators::parse(&command, args.clone()) {
+        Ok(parsed) => parsed,
         Err(code) => return code,
     };
+    let argv = match canon_cli::input::read(&command, &relaxed, &first, args[0].clone()) {
+        Read::One(argv) => argv,
+        Read::Exit(code) => return code,
+    };
+    // The request, written back as a command line, parses on the real tree for the typed arguments the handlers read.
+    let mut matches = match command.clone().try_get_matches_from(argv) {
+        Ok(matches) => matches,
+        Err(error) => return usage_error(&error),
+    };
     let parsed = matches.clone();
-    record_context(&command, &parsed);
-    canon_cli::paging::bind_arguments(&command, &parsed);
+    let given = canon_cli::call::get().map_or_default(|call| call.given.clone());
     // The crate's commands (`schema`, `skills list`, `skills get`) are no variant of canon's derived tree: they answer from the matches.
-    // `canon schema` does not read `CANON_ROLE` at all (spec 10.2.2, 16.3): only its `--as` declares a role there. `skills` never fails on
+    // `canon schema` does not read `CANON_ROLE` at all (ATIP-0035 2): only its `--as` declares a role there. `skills` never fails on
     // the role: a bad `CANON_ROLE` is a warning there.
     let declared = parsed.get_one::<canon_cli::role::Role>("declared_role").copied();
     match parsed.subcommand() {
@@ -123,8 +128,8 @@ fn run() -> ExitCode {
         }
         Some(error)
     });
-    // The validators (ATIP 10.8.3) answer before any precondition or state read.
-    if let Some(code) = canon_cli::validators::check(&cli, &command, &parsed) {
+    // The validators (ATIP-0023 1.1) answer before any precondition or state read.
+    if let Some(code) = canon_cli::validators::check(&cli, &command, &parsed, &given) {
         return code;
     }
     if let Some(error) = unknown_role {

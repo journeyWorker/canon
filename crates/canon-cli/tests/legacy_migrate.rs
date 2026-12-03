@@ -158,7 +158,7 @@ fn migrate_previews_the_027_effects_and_writes_nothing() {
     assert!(warnings.iter().any(|w| w["code"] == "LEGACY_GUIDE_STALE"), "{warnings:?}");
     let digest = preview["data"]["planDigest"].as_str().unwrap();
     let step = &preview["meta"]["next"][0];
-    assert_eq!(step["argv"], serde_json::json!(["migrate", "--commit", format!("--plan-digest={digest}"), "--json"]));
+    assert_eq!((&step["operation"], &step["arguments"]), (&serde_json::json!("migrate"), &serde_json::json!({"commit": true, "planDigest": digest})), "{step}");
 }
 
 /// D9: the commit rewrites each file, backs up the originals, and a second run has nothing left.
@@ -243,7 +243,7 @@ fn migrate_detection_status_gate_check_and_context_put_migrate_first() {
         let out = canon(repo, args);
         let document = json(&out);
         let step = &document["meta"]["next"][0];
-        assert_eq!(step["argv"], serde_json::json!(["migrate", "--json"]), "{args:?}: {}", document["meta"]);
+        assert_eq!((&step["operation"], &step["arguments"]), (&serde_json::json!("migrate"), &serde_json::json!({})), "{args:?}: {}", document["meta"]);
         let warnings = document["meta"]["warnings"].as_array().unwrap_or_else(|| panic!("{args:?} has warnings: {}", document["meta"]));
         assert!(warnings.iter().any(|warning| warning["code"] == "LEGACY_STATE_FOUND"), "{args:?}: {warnings:?}");
         assert!(warnings.iter().any(|warning| warning["message"].as_str().unwrap().contains("canon skills show canon")), "the stale guide is named: {args:?}: {warnings:?}");
@@ -251,7 +251,7 @@ fn migrate_detection_status_gate_check_and_context_put_migrate_first() {
     commit(repo);
     for args in [&["status", "--json"][..], &["context", "--json"][..]] {
         let document = json(&canon(repo, args));
-        assert!(!document["meta"]["next"].as_array().is_some_and(|next| next.iter().any(|step| step["command"].as_str().unwrap().starts_with("canon migrate"))), "{args:?} after the migration: {}", document["meta"]);
+        assert!(!document["meta"]["next"].as_array().is_some_and(|next| next.iter().any(|step| step["operation"] == "migrate")), "{args:?} after the migration: {}", document["meta"]);
     }
 }
 
@@ -263,10 +263,10 @@ fn migrate_detection_a_gate_task_hook_entry_alone_is_detected_and_rewritten() {
     git(repo, &["init", "-q"]);
     ok(repo, &["init", "--no-harness", "--no-agents-md", "--no-policy"]);
     let clean = json(&ok(repo, &["status", "--json"]));
-    assert!(clean["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| !step["command"].as_str().unwrap().starts_with("canon migrate"))));
+    assert!(clean["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| step["operation"] != "migrate")));
     put(repo, ".codex/hooks.json", &fixture("repo/.codex/hooks.json"));
     let document = json(&ok(repo, &["status", "--json"]));
-    assert_eq!(document["meta"]["next"][0]["argv"], serde_json::json!(["migrate", "--json"]));
+    assert_eq!((&document["meta"]["next"][0]["operation"], &document["meta"]["next"][0]["arguments"]), (&serde_json::json!("migrate"), &serde_json::json!({})));
     let committed = json(&commit(repo));
     assert_eq!(committed["data"]["committed"], true);
     let settings: Value = serde_json::from_slice(&read(repo, ".codex/hooks.json")).unwrap();
@@ -318,10 +318,10 @@ fn an_old_agents_block_alone_is_detected_and_migrated() {
     ok(repo, &["init", "--no-harness", "--no-agents-md", "--no-policy"]);
     put(repo, "AGENTS.md", &fixture("repo/AGENTS.md"));
     let status = json(&canon(repo, &["status", "--json"]));
-    assert_eq!(status["meta"]["next"][0]["argv"], serde_json::json!(["migrate", "--json"]), "{}", status["meta"]);
+    assert_eq!((&status["meta"]["next"][0]["operation"], &status["meta"]["next"][0]["arguments"]), (&serde_json::json!("migrate"), &serde_json::json!({})), "{}", status["meta"]);
     let preview = json(&ok(repo, &["migrate", "--json"]));
     assert_eq!(effect_paths(&preview), ["AGENTS.md", ".canon/migrate-backup/"], "the rewrite and the backup copy of the file it rewrites");
     commit(repo);
     let status = json(&canon(repo, &["status", "--json"]));
-    assert!(!status["meta"]["next"].as_array().is_some_and(|next| next.iter().any(|s| s["command"].as_str().unwrap().starts_with("canon migrate"))), "{}", status["meta"]);
+    assert!(!status["meta"]["next"].as_array().is_some_and(|next| next.iter().any(|s| s["operation"] == "migrate")), "{}", status["meta"]);
 }

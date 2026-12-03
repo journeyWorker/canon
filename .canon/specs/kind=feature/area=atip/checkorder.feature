@@ -26,20 +26,20 @@ Feature: ATIP: the order of the stateless checks
   @case:happy
   @flow:canon-0-35-canon-check-order.F2
   @atip.checkorder.03
-  Scenario: A missing required argument is answered after a failure to parse and before a broken domain or a broken constraint, operands first and then options in declaration order
+  Scenario: A missing required argument is answered after a failure to parse and before a broken domain or a broken constraint, in the order the operation declares its arguments
     Given a built canon and the example of every command with a required argument
     When the first required argument, the last, and both are left out, alone, beside an unknown option, beside a broken domain written first and last, and beside each broken constraint
-    Then the missing required argument answers, the first in operands-then-options order, except that the unknown option answers before it
+    Then the missing required argument answers with INPUT_INVALID, reason MISSING_ARGUMENT, at its pointer, the first in the order of the operation's arguments, except that the unknown option answers before it
 
   # canon: {"schema":1,"at":"2026-11-02T07:41:31Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
   @case:failure
   @flow:canon-0-35-canon-check-order.F2
   @atip.checkorder.04
-  Scenario: A missing required argument alone is INPUT_INVALID naming it, a broken domain alone is the domain's code, and the two together are the required argument's
+  Scenario: A missing required argument alone is INPUT_INVALID naming it, a broken domain alone is INPUT_INVALID with reason INVALID_VALUE at its argument, and the two together are the required argument's
     Given a built canon
-    When canon findings create runs without --change, with --round 0, and with both, and canon findings close runs without its change
-    Then they answer INPUT_INVALID --change, FINDING_ARGUMENT_INVALID --round, INPUT_INVALID --change, and INPUT_INVALID CHANGE_ID
+    When canon findings create runs without --change, with --round 0, and with both, and canon findings close runs without its id
+    Then they answer INPUT_INVALID MISSING_ARGUMENT /change, INPUT_INVALID INVALID_VALUE /round, INPUT_INVALID MISSING_ARGUMENT /change, and INPUT_INVALID MISSING_ARGUMENT /id
 
   # canon: {"schema":1,"at":"2026-11-02T07:41:40Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
@@ -49,17 +49,17 @@ Feature: ATIP: the order of the stateless checks
   Scenario: A broken domain is answered before a broken constraint, and of two broken domains the first in the document's order answers whichever the command line writes first
     Given a built canon and the example of every command
     When two domains are broken, written in either order, and a domain and each constraint are broken together
-    Then the domain first in the document's order answers with its own code and field, and a domain beats every constraint
+    Then the domain first in the document's order answers, INPUT_INVALID with reason INVALID_VALUE at its field, and a domain beats every constraint
 
   # canon: {"schema":1,"at":"2026-11-02T07:41:48Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
   @case:failure
   @flow:canon-0-35-canon-check-order.F3
   @atip.checkorder.06
-  Scenario: finding add with --round 0 --promote --no-promote is FINDING_ARGUMENT_INVALID naming --round, and the conflict alone is INPUT_INVALID naming --promote
+  Scenario: findings create with --round 0 --promote --no-promote is INPUT_INVALID INVALID_VALUE at /round, and the conflict alone is INPUT_INVALID naming --promote
     Given a built canon
     When canon findings create runs with --round 0 --promote --no-promote, with the two promote flags first, with --round 1 and the conflict, and with --seq 0 written before --round 0
-    Then they answer FINDING_ARGUMENT_INVALID --round, FINDING_ARGUMENT_INVALID --round, INPUT_INVALID --promote, and FINDING_ARGUMENT_INVALID --round
+    Then they answer INVALID_VALUE /round, INVALID_VALUE /round, INPUT_INVALID /promote, and INVALID_VALUE /round
 
   # canon: {"schema":1,"at":"2026-11-02T07:41:56Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
@@ -179,7 +179,7 @@ Feature: ATIP: the order of the stateless checks
   Scenario: A constraint broken beside a validator's fault is the constraint's, each alone keeps its own code
     Given a built canon and no role in the environment
     When canon briefs approve and canon policy approve run with a blank approver alone and beside --actor with no --relayed-via, and canon briefs approve with a blank note alone, with --actor and no --relayed-via alone, and with both written in either order
-    Then the domain of --approver answers APPROVAL_INVALID on --approver alone and beside the constraint, the validator of --note alone answers APPROVAL_INVALID on --note, the constraint alone and beside the validator's fault answers INPUT_INVALID on --relayed-via
+    Then the domain of --approver answers INPUT_INVALID with reason INVALID_VALUE at /approver alone and beside the constraint, the validator of --note alone answers APPROVAL_INVALID on /note, the constraint alone and beside the validator's fault answers INPUT_INVALID on /relayedVia
 
   # canon: {"schema":1,"at":"2026-11-03T04:58:31Z","actor":{"agent_id":"impl-flow-failures","role":"implementer","session_id":"s-0-35-flow-failures"}}
   @subject:atip-schema

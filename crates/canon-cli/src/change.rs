@@ -119,13 +119,17 @@ fn stage_change(staging: &Path, slug: &ChangeId, kind: ChangeKind, title: &str) 
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeNewReport<'a> {
+    /// The created item's id (ATIP-0018 1.5): the change's slug.
+    pub id: &'a str,
     pub change_id: &'a str,
     pub subject_id: &'a str,
     /// The staged `brief.md`, relative to the repo.
     pub brief: &'a str,
 }
 
-impl crate::reports::Report for ChangeNewReport<'_> {}
+impl crate::reports::Report for ChangeNewReport<'_> {
+    const SCHEMA_VERSION: &'static str = "1.1";
+}
 
 /// `canon changes create` (module doc). Exit `0` written + adopted, `2`
 /// refused with nothing changed (a store that cannot be written is
@@ -242,7 +246,7 @@ pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: Chang
         &crate::next::Scope::Change(slug.as_str().to_string()),
         false,
         json,
-        &ChangeNewReport { change_id: slug.as_str(), subject_id: subject_id.as_str(), brief: &brief },
+        &ChangeNewReport { id: slug.as_str(), change_id: slug.as_str(), subject_id: subject_id.as_str(), brief: &brief },
         crate::next::Extras { meta: crate::json_out::warnings_meta(&warnings), steps: extra });
     0
 }

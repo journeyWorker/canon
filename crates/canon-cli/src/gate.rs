@@ -561,7 +561,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     let task_id = match TaskId::parse(task_id_str) {
         Ok(t) => t,
         Err(e) => {
-            return crate::cli_error::refused("TASK_ID_INVALID", e.to_string()).hint(atip::Hint::text("`canon schema tasks.done` lists the accepted arguments and their forms")).field("TASK_ID").emit("canon tasks done", json);
+            return crate::cli_error::refused("INPUT_INVALID", e.to_string()).reason("INVALID_VALUE").hint(atip::Hint::text("`canon schema tasks.done` lists the accepted arguments and their forms")).field("/id").emit("canon tasks done", json);
         }
     };
 

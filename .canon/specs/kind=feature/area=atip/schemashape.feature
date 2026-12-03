@@ -18,10 +18,10 @@ Feature: atip schema shape: id operands name their target, the id options name t
   @case:failure
   @flow:canon-0-38-schema-shape.F1
   @atip.schemashape.02
-  Scenario: A trace operand that is none of the three shapes is refused as before and its field is TRACE_ID
+  Scenario: A trace operand that is none of the three shapes is outside its domain and its field is /trace
     Given a repository holding two commits whose shas start alike, and the operands abc, a_1 and not a shape! (none of the three shapes), deadbeefdead, a review id and a finding key that no record says, and the shared sha prefix
     When canon trace runs with each, with --json
-    Then each exits 2 with TRACE_OPERAND_INVALID, error.field is TRACE_ID and error.received is the value as given; a sha, a review id and a finding key that no record says are TRACE_NOT_FOUND with the field TRACE_ID and a sha prefix of two commits is TRACE_CONFLICT with it, and nothing is written
+    Then each exits 2 with INPUT_INVALID, reason INVALID_VALUE, error.field /trace and error.received the value as given; a sha, a review id and a finding key that no record says are TRACE_NOT_FOUND with the field /trace and a sha prefix of two commits is TRACE_CONFLICT with it, and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-06T15:55:21Z","actor":{"agent_id":"impl-schema-shape","role":"implementer","session_id":"s-0-38-schema-shape"}}
   @subject:atip-schema
@@ -33,17 +33,6 @@ Feature: atip schema shape: id operands name their target, the id options name t
     Given a built canon
     When canon schema --json and canon schema <command> --json run for subject new, subject show, subject move, context-pack show, context-pack verify and trace
     Then the operand names are subject, subject, subject, pack, pack and trace, their value names SUBJECT_ID, SUBJECT_ID, SUBJECT_ID, PACK_ID, PACK_ID and TRACE_ID, and no operand of any command document is named id
-
-  # canon: {"schema":1,"at":"2026-11-06T15:55:34Z","actor":{"agent_id":"impl-schema-shape","role":"implementer","session_id":"s-0-38-schema-shape"}}
-  @subject:atip-schema
-  @lane:behavior
-  @case:failure
-  @flow:canon-0-38-schema-shape.F2
-  @atip.schemashape.04
-  Scenario: An --input document that gives the operand in the operands array runs as before and the operand name appears in no input document
-    Given a repository and the two of the six commands that take --input (subject new and subject move)
-    When each runs with --input holding {"operands": ["demo"]} and its options, and with a key subject or id in place of operands
-    Then the operands array is read as it was in 0.37 and each run records what the flag-line run records; a key named subject or id is an unknown key (INPUT_INVALID, reason UNKNOWN_KEY, field /subject or /id, expected holding operands) and nothing is written; the four commands that take no --input still refuse it with USAGE
 
   # canon: {"schema":1,"at":"2026-11-06T15:55:47Z","actor":{"agent_id":"impl-schema-shape","role":"implementer","session_id":"s-0-38-schema-shape"}}
   @subject:atip-schema
@@ -62,10 +51,10 @@ Feature: atip schema shape: id operands name their target, the id options name t
   @case:failure
   @flow:canon-0-38-schema-shape.F3
   @atip.schemashape.06
-  Scenario: A value the three options refuse is refused with the code and the domain of 0.37
+  Scenario: A value the three options refuse is refused at the option's pointer, a blank evaluator by its domain
     Given a repository, a blank --evaluator, --skill-digest without --skill and --contradicting-trajectory beside a strategy no record says
-    When evidence audit, dispatch begin and strategy rollback run with each
-    Then each is refused with the code 0.37 gave (EVIDENCE_ARGUMENT_INVALID and DISPATCH_ARGUMENT_INVALID with the option as the field, STRATEGY_NOT_FOUND), the domain of --evaluator in the document is the one it is checked against and unchanged, and nothing is written
+    When evidence audit, runs create and strategies rollback run with each
+    Then the blank evaluator is INPUT_INVALID with reason INVALID_VALUE at /evaluator, --skill-digest without --skill is DISPATCH_ARGUMENT_INVALID at /skillDigest and the unknown trajectory STRATEGY_NOT_FOUND; the domain of evaluator in the document is the one it is checked against and unchanged, and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-06T15:56:13Z","actor":{"agent_id":"impl-schema-shape","role":"implementer","session_id":"s-0-38-schema-shape"}}
   @subject:atip-schema

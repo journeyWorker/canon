@@ -183,10 +183,6 @@ pub(crate) fn run_search(args: SearchArgs) -> ExitCode {
     let SearchArgs { text, kind, expand, limit, repo, json } = args;
     let command = "canon search";
     let query = text.trim();
-    if query.is_empty() {
-        let error = crate::cli_error::refused("SEARCH_QUERY_REQUIRED", "the search text is empty or only spaces").field("TEXT").hint(atip::Hint::text("pass the text to find, e.g. `canon search \"timeout\"`"));
-        return ExitCode::from(error.emit("canon search", json));
-    }
     let index = match open_index(command, &repo, json) {
         Ok(index) => index,
         Err(code) => return code,
@@ -266,7 +262,7 @@ pub(crate) fn run_trace(args: TraceArgs) -> ExitCode {
     let refusal = |refusal: &trace::TraceError| {
         let shapes = trace::SHAPES;
         let error = match refusal {
-            trace::TraceError::Unrecognized => crate::cli_error::refused("TRACE_OPERAND_INVALID", format!("`{id}` is none of the three things canon trace takes; it takes {shapes}")).hint(atip::Hint::text("pass a review id, a commit sha or a finding key")),
+            trace::TraceError::Unrecognized => crate::cli_error::refused("INPUT_INVALID", format!("`{id}` is none of the three things canon trace takes; it takes {shapes}")).reason("INVALID_VALUE").hint(atip::Hint::text("pass a review id, a commit sha or a finding key")),
             trace::TraceError::NotFound => crate::cli_error::refused("TRACE_NOT_FOUND", format!("no record says `{id}`; it takes {shapes}")).hint(atip::Hint::text("pass an id a record carries: `canon query --kind finding` shows finding keys, `canon query --kind review --json` review ids")),
             trace::TraceError::Ambiguous(shas) => crate::cli_error::refused("TRACE_CONFLICT", format!("`{id}` is the start of more than one commit ({}); it takes {shapes}", shas.join(", "))).expected(shas.clone()).hint(atip::Hint::text("pass more characters of the sha")),
         };

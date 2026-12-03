@@ -627,7 +627,8 @@ fn search_query_04_an_empty_or_whitespace_query_exits_2_and_builds_nothing() {
     for query in ["", "   "] {
         let out = canon(&["search", query, "--json"], r);
         assert_eq!(out.status.code(), Some(2), "{}", text(&out));
-        assert_eq!(json_of(&out)["error"]["code"], "SEARCH_QUERY_REQUIRED");
+        let error = &json_of(&out)["error"];
+        assert_eq!((&error["code"], &error["reason"], &error["field"]), (&json!("INPUT_INVALID"), &json!("INVALID_VALUE"), &json!("/text")), "{error}");
     }
     assert!(!r.join(".canon/index").exists());
 }
@@ -846,11 +847,15 @@ fn search_trace_04_an_unknown_id_an_ambiguous_sha_prefix_and_an_unrecognized_sha
     assert!(search_in(r, &["loop"]).status.success());
     let outside_index = |r: &Path| tree(r).into_iter().filter(|(path, _)| !path.starts_with(".canon/index")).collect::<Vec<_>>();
     let before = outside_index(r);
-    for (operand, code) in [("deadbeefdead", "TRACE_NOT_FOUND"), ("abcdef0", "TRACE_CONFLICT"), ("01ARZ3NDEKTSV4RRFFQ69G5FAV", "TRACE_NOT_FOUND"), ("loop-change_9_9", "TRACE_NOT_FOUND"), ("not a shape!", "TRACE_OPERAND_INVALID"), ("abc", "TRACE_OPERAND_INVALID"), ("", "TRACE_OPERAND_INVALID")] {
+    let shapeless = ("INPUT_INVALID", Some("INVALID_VALUE"));
+    for (operand, (code, reason)) in [("deadbeefdead", ("TRACE_NOT_FOUND", None)), ("abcdef0", ("TRACE_CONFLICT", None)), ("01ARZ3NDEKTSV4RRFFQ69G5FAV", ("TRACE_NOT_FOUND", None)), ("loop-change_9_9", ("TRACE_NOT_FOUND", None)), ("not a shape!", shapeless), ("abc", shapeless), ("", shapeless)] {
         let out = trace_in(r, operand);
         assert_eq!(out.status.code(), Some(2), "{operand}: {}", text(&out));
         let doc = json_of(&out);
-        assert_eq!(doc["error"]["code"], code, "{operand}: {doc}");
+        assert_eq!((doc["error"]["code"].as_str(), doc["error"]["reason"].as_str()), (Some(code), reason), "{operand}: {doc}");
+        if reason.is_some() {
+            assert_eq!(doc["error"]["field"], "/trace", "{operand}: {doc}");
+        }
     }
     assert!(trace_in(r, "abcdef01").status.success(), "a prefix that fits one commit needs no more characters");
     assert_eq!(outside_index(r), before, "a trace writes nothing but the index");
@@ -943,8 +948,8 @@ fn search_graph_02_tracing_a_placeholder_id_exits_2() {
     for operand in ["ghost-change", "change:ghost-change"] {
         let out = trace_in(r, operand);
         assert_eq!(out.status.code(), Some(2), "{operand}: {}", text(&out));
-        let code = json_of(&out)["error"]["code"].as_str().unwrap().to_string();
-        assert!(code.starts_with("TRACE_"), "{operand}: {code}");
+        let error = &json_of(&out)["error"];
+        assert_eq!((&error["code"], &error["reason"], &error["field"]), (&json!("INPUT_INVALID"), &json!("INVALID_VALUE"), &json!("/trace")), "{operand}: {error}");
     }
 }
 

@@ -148,10 +148,10 @@ Feature: finding close
   @subject:finding-lifecycle
   @case:failure
   @finding.close.85
-  Scenario: A blank or multi-line reason is refused like a missing one
+  Scenario: A blank or multi-line reason is outside the domain of a reason and refused
     Given a committed open finding
     When it is closed with a blank --reason, or one holding a line break
-    Then the command refuses with FINDING_REASON_REQUIRED, whatever the disposition
+    Then the command refuses with INPUT_INVALID, reason INVALID_VALUE, at /reason, whatever the disposition
     And nothing is staged or committed
 
   # canon: {"schema":1,"at":"2026-10-21T11:47:25Z","actor":{"agent_id":"canon-impl-025"}}

@@ -46,10 +46,10 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @case:happy
   @flow:canon-0-34-atip-constraints.F3
   @atip.constraints.05
-  Scenario: Every domain agrees with the real parser just inside and just outside its bounds, with the code its row names
+  Scenario: Every domain agrees with the real parser just inside and just outside its bounds, and a value outside it is INPUT_INVALID with reason INVALID_VALUE
     Given a built canon and the story repo
     When every domain of every command is asked of the parser with a value just inside and a value just outside it
-    Then the parser agrees at every bound with the code the row names: finding close --round 0 is FINDING_ARGUMENT_INVALID, query --limit 0 and --max-artifact-mib 0 are INPUT_INVALID, an id outside its pattern is refused
+    Then the parser agrees at every bound, and every value outside is INPUT_INVALID with reason INVALID_VALUE at its argument's pointer: findings create --round 0, query --limit 0 and --max-artifact-mib 0 among them, and an id outside its pattern is refused
 
   # canon: {"schema":1,"at":"2026-11-01T11:00:03Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints"}}
   @subject:atip-schema
@@ -136,10 +136,10 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @case:happy
   @flow:canon-0-34-atip-constraints.F2
   @atip.constraints.14
-  Scenario: A relayed approval is a relation: its role, its actor and its answer are validators over --relayed-via, the environment is declared on --as and --actor, and the human's blank answer has its own code
+  Scenario: A relayed approval is a relation: its role, its actor and its answer are validators over --relayed-via, the environment is declared on --as and --actor, and the human's blank answer is outside the domain of a name
     Given a built canon
-    When canon schema brief approve, policy approve, divergence accept and migrate run
-    Then each lists a validator over --relayed-via and --as and one over --relayed-via, --approver and --note, all INPUT_INVALID; brief approve, policy approve and migrate list one over --relayed-via and --actor, and --as and --actor carry env CANON_ROLE and CANON_ACTOR; --approver of brief approve and policy approve declares the one domain of a name with APPROVAL_INVALID, and --note has no domain and a validator with APPROVAL_INVALID
+    When canon schema briefs.approve, policy.approve, divergences.accept and migrate run
+    Then each lists a validator over relayedVia and as and one over relayedVia, approver and note, all INPUT_INVALID; briefs.approve, policy.approve and migrate list one over relayedVia and actor, and as and actor carry env CANON_ROLE and CANON_ACTOR; approver of briefs.approve and policy.approve declares the one domain of a name, which carries no code, and note has no domain and a validator with APPROVAL_INVALID
 
   # canon: {"schema":1,"at":"2026-11-01T14:23:12Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r2"}}
   @subject:atip-schema
@@ -169,7 +169,7 @@ Feature: atip constraints: the relations, domains and validators of the command 
   Scenario: EVIDENCE_APPROVAL_INVALID is one code with the reasons MALFORMED, from the arguments alone, and SIGNATURE_MISMATCH, from the signature
     Given a built canon and the story repo
     When canon schema --error EVIDENCE_APPROVAL_INVALID runs, evidence add runs with one to three of the four approval options or a blank approver in an empty directory, and with all four and a signature file that does not exist in the repo
-    Then the registry lists the reasons MALFORMED and SIGNATURE_MISMATCH under the code, a refusal (exit 2); the incomplete sets are MALFORMED naming the missing option; the missing file is SIGNATURE_MISMATCH at /signatureFile
+    Then the registry lists the reasons MALFORMED and SIGNATURE_MISMATCH under the code, a refusal (exit 2); the incomplete sets are MALFORMED naming the missing option; the blank approver is INPUT_INVALID with reason INVALID_VALUE at /approver; the missing file is SIGNATURE_MISMATCH at /signatureFile
 
   # canon: {"schema":1,"at":"2026-11-01T16:13:30Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r3"}}
   @subject:atip-schema
@@ -178,8 +178,8 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @atip.constraints.18
   Scenario: The domains and the constraints a document declares answer before any state is read, in the contract's order: domains, constraints in the document's order, then validators
     Given an empty directory with an empty HOME, and the story repo
-    When finding close without --reason, with --round 0, divergence add --state deferred without --expiry, evidence add --command-result without --summary, --task with --report-case, evidence approval-payload without --task or --scenario, and a call that breaks a domain, a constraint and a validator together
-    Then each is refused with the code the document declares and the argument at fault, in the empty directory and in the repository alike, and writes nothing; of a domain, a constraint and a validator broken together the domain answers, then the constraint in the document's order, then the validator; field is the first argument of the rule in its own order, not in argv order
+    When findings close with --disposition rejected and no --reason, findings create with --round 0, divergences add --state deferred without --expiry, evidence add --command-result without --summary, --task with --report-case, evidence approval-payload without --task or --scenario, and a call that breaks a domain, a constraint and a validator together
+    Then each is refused with the code the document declares (INPUT_INVALID with reason INVALID_VALUE for a domain) and the pointer of the argument at fault, in the empty directory and in the repository alike, and writes nothing; of a domain, a constraint and a validator broken together the domain answers, then the constraint in the document's order, then the validator; field is the first argument of the rule in its own order, not in argv order
 
   # canon: {"schema":1,"at":"2026-11-01T16:13:35Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r3"}}
   @subject:atip-schema
@@ -228,8 +228,8 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @atip.constraints.23
   Scenario: The stateless stage is part of batch preflight: a domain, constraint or validator fault in any element refuses the batch with exit 2 before it writes
     Given the story repo
-    When finding add runs with --input an array of two elements, one good and one with a blocker and no origin, a round of 0, both origins, or a line separator, in either order
-    Then each is exit 2 with the code of the fault (FINDING_INTRODUCED_REQUIRED, FINDING_ARGUMENT_INVALID) and a field pointed at the faulty element, and nothing is written, not even the good element; the same elements one at a time are refused the same way, and an array of good elements writes
+    When findings create runs with --input an array of two elements, one good and one with a blocker and no origin, a round of 0, both origins, or a line separator, in either order
+    Then each is exit 2 with the code of the fault (FINDING_INTRODUCED_REQUIRED, FINDING_ARGUMENT_INVALID, INPUT_INVALID with reason INVALID_VALUE for the round of 0 and the line separator) and a field pointed at the faulty element, and nothing is written, not even the good element; the same elements one at a time are refused the same way, and an array of good elements writes
 
   # canon: {"schema":1,"at":"2026-11-01T17:50:38Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r4"}}
   @subject:atip-schema
@@ -248,8 +248,8 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @atip.constraints.25
   Scenario: An integer refusal names the declared upper bound and clap's range sentence never contradicts a declared minimum
     Given an empty directory
-    When finding close runs with --round 0, --round -1 and --seq 4294967296, and query --limit 0
-    Then --round 0 is refused with FINDING_ARGUMENT_INVALID at /round; --round -1 and --seq 4294967296 are refused with INPUT_INVALID naming their option and writing nothing; the --round -1 and --seq refusals carry the declared upper bound 4294967295, the --limit refusal 9007199254740991, and clap's `0..=` never appears in the --round -1 refusal
+    When findings create runs with --round 0, --round -1 and --seq 4294967296, and query --limit 0
+    Then each is refused with INPUT_INVALID, reason INVALID_VALUE, at /round, /seq or /limit, and writes nothing; the --round -1 and --seq refusals carry the declared upper bound 4294967295, the --limit refusal 9007199254740991, and clap's `0..=` never appears in the --round -1 refusal
 
   # canon: {"schema":1,"at":"2026-11-01T19:04:04Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r5"}}
   @subject:atip-schema

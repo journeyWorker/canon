@@ -669,7 +669,7 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
     let language = match options.language.as_deref().map(crate::language::Language::parse).transpose() {
         Ok(language) => language,
         Err(e) => {
-            return crate::cli_error::refused("INIT_ARGUMENT_INVALID", format!("--language: {e}")).field("--language").hint(atip::Hint::text("`canon schema init` lists the accepted arguments and their forms")).emit(log.command(), json);
+            return crate::cli_error::refused("INPUT_INVALID", format!("--language: {e}")).reason("INVALID_VALUE").field("--language").hint(atip::Hint::text("`canon schema init` lists the accepted arguments and their forms")).emit(log.command(), json);
         }
     };
     let agents = if options.agents_md {

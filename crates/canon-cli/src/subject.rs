@@ -286,7 +286,7 @@ fn report_subject_warning(
     let scope = crate::next::Scope::Subject(subject.subject_id.as_str().to_string());
     if dry_run {
         // A preview marks itself: the subject as it would stand, plus `dryRun`.
-        crate::next::finish_with_meta(repo, &format!("subject {verb}"), &scope, false, json, &SubjectPreviewReport { subject, dry_run: true }, meta);
+        crate::next::finish_with_meta(repo, &format!("subjects {verb}"), &scope, false, json, &SubjectPreviewReport { subject, dry_run: true }, meta);
     } else if verb == "move" {
         let overrides = subject.status_override.iter().flat_map(|waiver| {
             // One entry per distinct code of the refusals the waiver waived: the code each of them answers with.
@@ -295,16 +295,27 @@ fn report_subject_warning(
         }).collect();
         crate::next::finish_with_meta(repo, "subjects move", &scope, false, json, &SubjectMoveReport { subject, overrides }, meta);
     } else {
-        crate::next::finish_with_meta(repo, &format!("subject {verb}"), &scope, false, json, &SubjectReport(subject), meta);
+        crate::next::finish_with_meta(repo, &format!("subjects {verb}"), &scope, false, json, &SubjectReport::of(subject), meta);
     }
 }
 
-/// `data` of the subject leaves: the Subject record, embedded verbatim (it keeps the ledger record's own schema and snake_case keys).
+/// `data` of the subject leaves: the item's `id` (the subject id, ATIP-0018 1.2) and the Subject record, embedded verbatim (it keeps the
+/// ledger record's own schema and snake_case keys).
 #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
-#[serde(transparent)]
-pub struct SubjectReport<'a>(pub &'a Subject);
+pub struct SubjectReport<'a> {
+    pub id: &'a str,
+    #[serde(flatten)]
+    pub subject: &'a Subject,
+}
+
+impl<'a> SubjectReport<'a> {
+    pub fn of(subject: &'a Subject) -> Self {
+        Self { id: subject.subject_id.as_str(), subject }
+    }
+}
 
 impl crate::json_out::Report for SubjectReport<'_> {
+    const SCHEMA_VERSION: &'static str = "1.1";
     const STATE_IN_DATA: bool = false;
 }
 
@@ -484,7 +495,7 @@ pub fn run_new(repo: &Path, new: &NewSubject, actor: Actor, json: bool) -> u8 {
 
     match find_subject(&registry, subject_id) {
         Ok(Some(_)) => {
-            return crate::cli_error::refused("SUBJECT_EXISTS", format!("subject `{}` already exists", subject_id.as_str())).hint(atip::Hint::text("pick another id for a new subject, or look at this one with `canon subjects move <id>`")).emit("canon subjects create", json);
+            return crate::cli_error::refused("SUBJECT_EXISTS", format!("subject `{}` already exists", subject_id.as_str())).field("/id").hint(atip::Hint::text("pick another id for a new subject, or look at this one with `canon subjects move <id>`")).emit("canon subjects create", json);
         }
         Ok(None) => {}
         Err(e) => {
@@ -503,7 +514,7 @@ pub fn run_new(repo: &Path, new: &NewSubject, actor: Actor, json: bool) -> u8 {
     match registry.persist(&subject) {
         Ok(_) => {
             let human = format!("canon subjects create: {} ({}, {}) — {}", subject.subject_id.as_str(), subject.domain, status_str(subject.status), crate::write_mode::DIRECT);
-            report_subject(&repo, &subject, "new", Some(true), json, &human);
+            report_subject(&repo, &subject, "create", Some(true), json, &human);
             0
         }
         Err(e) => {
@@ -1204,7 +1215,7 @@ pub fn run_show(repo: &Path, subject_id: &SubjectId, json: bool) -> u8 {
     // The cache effect `effectNote` declares, after every refusal: a subject that does not exist leaves the index as it was (spec 12.2).
     crate::inventory::refresh_stale_index(&repo, "canon subjects get");
     if json {
-        crate::json_out::data("subjects get", &SubjectReport(&subject));
+        crate::json_out::data("subjects get", &SubjectReport::of(&subject));
     } else {
         println!("canon subjects get: {} ({}, {}) — {}", subject.subject_id.as_str(), subject.domain, status_str(subject.status), subject.title);
         if !subject.summary.is_empty() {

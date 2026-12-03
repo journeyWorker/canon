@@ -1,6 +1,6 @@
 //! Rows of the commands that read, retain and maintain: query, export, purge, retrieve, ingest, migrate, init, skills.
 
-use atip03::constraint::{Rule, Validator};
+use super::{Rule, Validator};
 use atip::domain::Domain;
 
 use super::{DomainRow, Scope, Tables, ACTOR_DESCRIPTION, ANSWER_RELAYED, CALENDAR, NOT_BLANK, ROLE_DESCRIPTION, VIA_DESCRIPTION};
@@ -40,7 +40,7 @@ pub(crate) static TABLES: Tables = Tables {
         ("skills-install", &[Rule::at_most_one(&["harness", "no-harness"])]),
         ("skills-check", &[Rule::at_most_one(&["harness", "no-harness"])]),
         ("skills-doctor", &[Rule::at_most_one(&["harness", "no-harness"])]),
-        ("retrieve", &[Rule::exactly_one(&["regime", "domain"]).hint("canon retrieve --for-role <ROLE> --domain <DOMAIN>"), Rule::requires("subject", &["domain"])]),
+        ("retrieve", &[Rule::exactly_one(&["regime", "domain"]), Rule::requires("subject", &["domain"])]),
     ],
     validators: &[
         (
@@ -114,13 +114,13 @@ pub(crate) static TABLES: Tables = Tables {
         ),
     ],
     domains: &[
-        DomainRow::new(Scope::Arguments(&["trace"], "trace"), Domain::matching(TRACE_OPERAND), "TRACE_OPERAND_INVALID").inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV", "abcdef0", "loop-change_9_9", " a_1_2 "]).says("is none of the three shapes a trace operand takes: a review id (26 base32 characters), a commit sha (7 to 40 hex digits) or a finding key (<change>_<round>_<seq>)").outside(&["abc", "not a shape!", "abcdef", "a_1", "a__2", "a_1_x", "a_1_2_"]),
+        DomainRow::new(Scope::Arguments(&["trace"], "trace"), Domain::matching(TRACE_OPERAND)).inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV", "abcdef0", "loop-change_9_9", " a_1_2 "]).outside(&["abc", "not a shape!", "abcdef", "a_1", "a__2", "a_1_x", "a_1_2_"]),
         // The text is not blank once trimmed; the handler refuses it before it opens the index.
-        DomainRow::new(Scope::Arguments(&["search"], "text"), Domain::matching(NOT_BLANK), "SEARCH_QUERY_REQUIRED").inside(&["timeout", " a "]).outside(&["", "   "]),
-        DomainRow::new(Scope::Arguments(&["init"], "language"), Domain::matching(LANGUAGE), "INIT_ARGUMENT_INVALID").inside(&["ko", "en-US", " zh-Hant ", "KO"]).outside(&["", "e", "eng1", "en-", "en--us", "한국어", "en-abcdefghi"]),
-        DomainRow::new(Scope::Arguments(&["regime-show"], "role-segment"), Domain::matching(REGIME_SEGMENT), "REGIME_KEY_INVALID").inside(&["reviewer", " a b ", "/x/"]).outside(&["", "  ", "/", " / "]),
-        DomainRow::new(Scope::Arguments(&["regime-show"], "repo-name"), Domain::matching(REGIME_SEGMENT), "REGIME_KEY_INVALID").inside(&["my-repo", "A B"]).outside(&["", "  ", "//"]),
-        DomainRow::new(Scope::Arguments(&["regime-show"], "area"), Domain::matching(REGIME_SEGMENT), "REGIME_KEY_INVALID").inside(&["api", "a/b"]).outside(&["", "\t", "/ /"]),
-        DomainRow::new(Scope::Arguments(&["regime-show"], "hash"), Domain::matching(REGIME_HASH), "REGIME_KEY_INVALID").inside(&["abcdef", " ABCDEF0123 ", "0123456789abcdef"]).outside(&["", "abcde", "abcdeg", "ab cdef", "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789a"]),
+        DomainRow::new(Scope::Arguments(&["search"], "text"), Domain::matching(NOT_BLANK)).inside(&["timeout", " a "]).outside(&["", "   "]),
+        DomainRow::new(Scope::Arguments(&["init"], "language"), Domain::matching(LANGUAGE)).inside(&["ko", "en-US", " zh-Hant ", "KO"]).outside(&["", "e", "eng1", "en-", "en--us", "한국어", "en-abcdefghi"]),
+        DomainRow::new(Scope::Arguments(&["regime-show"], "role-segment"), Domain::matching(REGIME_SEGMENT)).inside(&["reviewer", " a b ", "/x/"]).outside(&["", "  ", "/", " / "]),
+        DomainRow::new(Scope::Arguments(&["regime-show"], "repo-name"), Domain::matching(REGIME_SEGMENT)).inside(&["my-repo", "A B"]).outside(&["", "  ", "//"]),
+        DomainRow::new(Scope::Arguments(&["regime-show"], "area"), Domain::matching(REGIME_SEGMENT)).inside(&["api", "a/b"]).outside(&["", "\t", "/ /"]),
+        DomainRow::new(Scope::Arguments(&["regime-show"], "hash"), Domain::matching(REGIME_HASH)).inside(&["abcdef", " ABCDEF0123 ", "0123456789abcdef"]).outside(&["", "abcde", "abcdeg", "ab cdef", "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789a"]),
     ],
 };

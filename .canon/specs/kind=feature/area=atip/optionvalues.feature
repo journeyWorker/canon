@@ -40,10 +40,10 @@ Feature: atip option values: an option of the same name takes the same value in 
   @case:failure
   @flow:canon-0-37-option-values.F2
   @atip.optionvalues.04
-  Scenario: A blank name, or one with a control character or a line break inside, is refused with the command's own code and nothing is recorded
+  Scenario: A blank name, or one with a control character or a line break inside, is refused as INPUT_INVALID with reason INVALID_VALUE and nothing is recorded
     Given a name that is empty, only white space, or has a line feed, a tab or an escape inside, for --actor and --approver in every command that takes them
     When the declared domain of each command judges the values and seven commands answer the same values with --json
-    Then each domain refuses what the table says and takes the spaces, the no-break space and the scripts of the table, and each call exits 2 with the code of its command, the field and no written file
+    Then each domain refuses what the table says and takes the spaces, the no-break space and the scripts of the table, and each call exits 2 with INPUT_INVALID, reason INVALID_VALUE, the field of the option and no written file
 
   # canon: {"schema":1,"at":"2026-11-05T14:12:55Z","actor":{"agent_id":"impl-option-values","role":"implementer","session_id":"s-0-37-option-values"}}
   @subject:atip-schema
@@ -73,10 +73,10 @@ Feature: atip option values: an option of the same name takes the same value in 
   @case:failure
   @flow:canon-0-37-option-values.F3
   @atip.optionvalues.07
-  Scenario: A blank sentence, or one with a control character, a line break or an escape inside, is refused with the command's own code
-    Given --reason, --summary and --override-reason with a line feed, a tab, an escape, white space only and nothing, in the thirteen command and option cases the test runs (change defer, change drop and change reopen among them), a rollback reason with a line break, and a blank --ref (white space only or nothing) on change defer, change drop and change reopen
+  Scenario: A blank sentence, or one with a control character, a line break or an escape inside, is outside its domain: INPUT_INVALID with reason INVALID_VALUE
+    Given --reason, --summary and --override-reason with a line feed, a tab, an escape, white space only and nothing, in the thirteen command and option cases the test runs (changes defer, changes drop and changes reopen among them), a rollback reason with a line break, and a blank --ref (white space only or nothing) on changes defer, changes drop and changes reopen
     When each call runs with --json
-    Then each exits 2 with the code its command used for that option (FINDING_REASON_REQUIRED for the reason of finding close, CHANGE_ARGUMENT_INVALID for the --ref of the three change leaves), names the option and writes nothing
+    Then each exits 2 with INPUT_INVALID, reason INVALID_VALUE, field the pointer of the option (/reason of findings close and /ref of the three change operations among them), and writes nothing
 
   # canon: {"schema":1,"at":"2026-11-05T14:13:28Z","actor":{"agent_id":"impl-option-values","role":"implementer","session_id":"s-0-37-option-values"}}
   @subject:atip-schema

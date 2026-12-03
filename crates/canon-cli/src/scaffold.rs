@@ -423,7 +423,7 @@ impl Planner {
                     tag.as_str(),
                     root.id.as_str(),
                     root.root.display()
-                )).hint(atip::Hint::text("choose an unused scenario id; `canon inventory sync` refreshes the index of the existing ones")).field("SCENARIO_ID"));
+                )).hint(atip::Hint::text("choose an unused scenario id; `canon inventory sync` refreshes the index of the existing ones")).field("/id"));
             }
         }
 
@@ -438,7 +438,7 @@ impl Planner {
         // `.feature` file that already carries" the tag, the SAME target
         // file, regardless of corpus-root config.
         if canon_fmt::gherkin::scan(&existing).scenario_ids.iter().any(|t| t == tag.as_str()) {
-            return Err(crate::cli_error::refused("SCENARIO_TAG_EXISTS", format!("`@{}` already exists in `{}`; never a silent duplicate", tag.as_str(), feature_path.display())).hint(atip::Hint::text("choose an unused scenario id; `canon inventory sync` refreshes the index of the existing ones")).field("SCENARIO_ID"));
+            return Err(crate::cli_error::refused("SCENARIO_TAG_EXISTS", format!("`@{}` already exists in `{}`; never a silent duplicate", tag.as_str(), feature_path.display())).hint(atip::Hint::text("choose an unused scenario id; `canon inventory sync` refreshes the index of the existing ones")).field("/id"));
         }
         Ok(Planned { feature_path, flow_tag, existing })
     }
@@ -486,6 +486,8 @@ const PROVENANCE_NOTE: &str = "keep the `# canon: {...}` provenance lines when y
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ScenarioNewReport<'a> {
+    /// The created item's id: the scenario id.
+    pub id: &'a str,
     pub scenario_id: &'a str,
     /// The feature file it was written to.
     pub feature: String,
@@ -493,18 +495,24 @@ pub struct ScenarioNewReport<'a> {
     pub note: &'static str,
 }
 
-impl Report for ScenarioNewReport<'_> {}
+impl Report for ScenarioNewReport<'_> {
+    const SCHEMA_VERSION: &'static str = "1.1";
+}
 
 /// `canon features create`: the feature file created.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FeatureNewReport<'a> {
+    /// The created item's id: `<area>.<surface>`.
+    pub id: String,
     pub feature: String,
     /// The command that adds its first scenario.
     pub next: &'a str,
 }
 
-impl Report for FeatureNewReport<'_> {}
+impl Report for FeatureNewReport<'_> {
+    const SCHEMA_VERSION: &'static str = "1.1";
+}
 
 /// `canon scenarios create --id <tag> --title <label> [--feature <path>]
 /// [--project <id>]` (task 5.1; s19 `derived-validated-scenario-feature`
@@ -539,7 +547,7 @@ pub fn run_scenario_new(repo: &Path, spec: &ScenarioSpec, actor: &Actor, at: Dat
     crate::say!(json, "canon scenarios create: wrote `@{}` to {} — {}", tag.as_str(), feature_path.display(), crate::write_mode::DIRECT);
     crate::say!(json, "canon scenarios create: {PROVENANCE_NOTE}");
     let scope = crate::next::Scope::Scenarios(vec![tag.as_str().to_string()]);
-    crate::next::finish(&repo_root, "scenarios create", &scope, false, json, &ScenarioNewReport { scenario_id: tag.as_str(), feature: feature_path.display().to_string(), note: PROVENANCE_NOTE });
+    crate::next::finish(&repo_root, "scenarios create", &scope, false, json, &ScenarioNewReport { id: tag.as_str(), scenario_id: tag.as_str(), feature: feature_path.display().to_string(), note: PROVENANCE_NOTE });
     0
 }
 
@@ -639,7 +647,7 @@ pub fn run_feature_new(
                         actor: crate::status::StepActor::Agent,
                         role: Some(crate::role::Role::Planner),
                     };
-                    crate::json_out::data_with_next("features create", &FeatureNewReport { feature: feature_path.display().to_string(), next: &next }, &crate::next::After::fixed(vec![step]));
+                    crate::json_out::data_with_next("features create", &FeatureNewReport { id: format!("{}.{}", area_surface.area, area_surface.surface), feature: feature_path.display().to_string(), next: &next }, &crate::next::After::fixed(vec![step]));
                 }
                 0
             }

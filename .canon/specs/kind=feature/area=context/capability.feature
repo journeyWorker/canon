@@ -314,8 +314,8 @@ Feature: context capability
   @subject:context-capability
   @case:failure
   @context.capability.32
-  Scenario: In JSON mode a failure leaves stderr empty, even one clap or the removed-spelling table refused
-    Given a usage error clap raises, a removed spelling, an unknown command, a refused read, a missing repo flag target and a directory with no canon.yaml
+  Scenario: In JSON mode a failure leaves stderr empty, even one the parse or the removed-spelling table refused
+    Given an argument the parse refuses, a removed spelling, an unknown command, a refused read, a missing repo flag target and a directory with no canon.yaml
     When each runs with --json, wherever the flag sits in the argv
     Then each exits 2 with stderr empty and one document on stdout that is ok false with an error code
     And the same refusal without --json goes to stderr and leaves stdout empty
@@ -575,7 +575,7 @@ Feature: context capability
   @flow:canon-0-31-cli-ids.F4
   @context.capability.56
   Scenario: Every command line canon generates uses the bare spelling and parses against the spec
-    Given the next steps and their argv, the error hints, the status suggestions, the gate violations' remedies, and the examples of the schema and the help
+    Given the next steps turned into command lines by ATIP-0034 4, the error hints, the status suggestions, the gate violations' remedies, and the examples of the schema and the help
     When each command line is parsed against the spec
     Then it parses, and it contains no option that ends in -id
     And a placeholder or an ellipsis stays where it was

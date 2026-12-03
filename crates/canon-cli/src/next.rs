@@ -8,15 +8,13 @@
 //! the next step. canon never runs a step; `actor: human` marks the ones
 //! only a human takes.
 //!
-//! JSON mode puts them in `meta.next` (`[{command, argv, reason, x-canon}]`,
-//! at most [`NEXT_LIMIT`]; `data.nextOmitted` counts the rest). `argv` is the
-//! command without the executable, every word literal, with `--json` when the
-//! run is in JSON mode and the next command takes it; `x-canon` carries who
-//! takes the step (`actor`, `role`). A step that still holds a `<placeholder>`
-//! for a value only the agent knows is not an entry (the guidance is the
-//! error's `hint` or the report's text), and neither is a step that is not a
-//! canon command line. Human mode ends with one `next: <command> — <why>`
-//! line and `(+N more)`.
+//! JSON mode puts them in `meta.next` as steps `{operation, arguments, reason, x-canon}` (ATIP-0021 1.1), at most
+//! [`NEXT_LIMIT`] (`data.nextOmitted` counts the rest): the engine says a step as the canon command line a person types,
+//! and [`step_of`] reads it back through the command tree into the operation and the input document it gives, so a
+//! step is the request that command line makes and runs as it stands. `x-canon` carries who takes the step (`actor`,
+//! `role`). A step that still holds a `<placeholder>` for a value only the agent knows is not in `meta.next` (the guidance
+//! is the error's `hint` or the report's text), and neither is a step that is not a canon command line. Human mode ends
+//! with one `next: <command> — <why>` line and `(+N more)`.
 //! With a declared role ([`Role::current`]) only that role's steps are
 //! kept and the rest are counted per role (`data.waitingOn`,
 //! `waiting on reviewer: 2`), as in `canon status`.
@@ -35,25 +33,13 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use atip::Step;
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::json_out::Report;
 use crate::role::Role;
 use crate::status::{self, NextStep, StatusReport, StepActor, NEXT_LIMIT};
-
-/// One `meta.next` entry: a runnable step (spec 6.8).
-#[derive(Debug, Clone, Serialize)]
-pub struct NextEntry {
-    /// The whole invocation as one display string: `canon` and the words of `argv`, quoted as a shell would.
-    pub command: String,
-    /// The invocation without the executable; every word is literal.
-    pub argv: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-    #[serde(rename = "x-canon", skip_serializing_if = "Option::is_none")]
-    pub x_canon: Option<NextExt>,
-}
 
 /// What canon adds to a next step: who takes it.
 #[derive(Debug, Clone, Serialize)]
@@ -65,49 +51,64 @@ pub struct NextExt {
     pub role: Option<Role>,
 }
 
-/// The clap tree, built once: which commands take `--json`.
+/// The clap tree, built once: what the command line of a step parses on.
 static TREE: std::sync::LazyLock<clap::Command> = std::sync::LazyLock::new(|| {
     let mut tree = crate::cli::command();
     tree.build();
     tree
 });
 
-/// Whether the command `words` names takes `--json`.
-fn takes_json(words: &[String]) -> bool {
-    let mut node: &clap::Command = &TREE;
-    for word in words.iter().take_while(|word| *word != "--").filter(|word| !word.starts_with('-')) {
-        match node.find_subcommand(word) {
-            Some(child) => node = child,
-            None => break,
-        }
+/// The step the canon command line `command` makes: its operation and the input document its arguments give (ATIP-0034
+/// 3.2 step 2), with `reason` and who takes it; none for a line that is no canon command or still holds a placeholder.
+///
+/// # Panics
+/// In a debug build, when canon wrote a command line that does not parse or misses a required argument: a step runs as it
+/// stands (ATIP-0021 1.1).
+pub fn step_from(command: &str, reason: &str, x_canon: Option<NextExt>) -> Option<Step> {
+    if !command.starts_with("canon ") || crate::shell::has_placeholder(command) {
+        return None;
     }
-    node.get_subcommands().next().is_none() && node.get_arguments().any(|arg| arg.get_id() == "json")
+    let read = || -> Result<Step, String> {
+        let matches = TREE.clone().try_get_matches_from(crate::shell::split_argv(command)).map_err(|error| error.kind().to_string())?;
+        let leaf = atip::help::leaf(&TREE, &matches);
+        let operation = atip::help::require_operation(&crate::spec::projection().catalog, &leaf.words).map_err(|(_, error)| error.message().to_string())?;
+        let spec = crate::spec::input_spec(&operation).ok_or("no catalog entry")?;
+        let arguments = atip::input::argv_document(&spec, leaf.command, leaf.matches).map_err(|error| error.message().to_string())?;
+        atip::input::document(&spec, &arguments).map_err(|error| error.message().to_string())?;
+        Ok(Step::new(operation, arguments))
+    };
+    let step = match read() {
+        Ok(step) => step,
+        Err(problem) => {
+            debug_assert!(false, "canon wrote the step `{command}`, which is no request: {problem}");
+            return None;
+        }
+    };
+    let step = if reason.is_empty() { step } else { step.reason(reason) };
+    Some(match x_canon {
+        Some(x_canon) => {
+            let mut step = step;
+            step.extensions.insert("x-canon".to_string(), serde_json::to_value(x_canon).expect("the extension serializes"));
+            step
+        }
+        None => step,
+    })
 }
 
-impl NextEntry {
-    /// The entry for the invocation `argv` (without the executable), or none when `argv` is empty.
-    /// In JSON mode `--json` is added where the command takes it, before a `--`.
-    pub fn runnable(mut argv: Vec<String>, reason: &str, x_canon: Option<NextExt>) -> Option<Self> {
-        if argv.is_empty() {
-            return None;
-        }
-        if atip::json_mode() && takes_json(&argv) && !argv.iter().take_while(|word| *word != "--").any(|word| word == "--json") {
-            let at = argv.iter().position(|word| word == "--").unwrap_or(argv.len());
-            argv.insert(at, "--json".to_string());
-        }
-        let command = std::iter::once("canon").chain(argv.iter().map(String::as_str)).map(atip03::quote).collect::<Vec<_>>().join(" ");
-        Some(Self { command, argv, reason: (!reason.is_empty()).then(|| reason.to_string()), x_canon })
-    }
+/// The step of a status step, or none when it is not a runnable canon command line.
+pub fn step_of(step: &NextStep) -> Option<Step> {
+    step_from(&step.command, &step.why, Some(NextExt { actor: step.actor, role: step.role }))
+}
 
-    /// The entry for a status step, or none when the step is not a runnable canon command line.
-    pub fn from_step(step: &NextStep) -> Option<Self> {
-        if !step.command.starts_with("canon ") || atip03::has_placeholder(&step.command) {
-            return None;
-        }
-        let mut words = atip03::split_argv(&step.command);
-        words.remove(0);
-        Self::runnable(words, &step.why, Some(NextExt { actor: step.actor, role: step.role }))
-    }
+/// `step` as the command line a person types: `canon`, the words of its operation, each argument as its flag
+/// (`--name=value`), the operands after `--`, every word quoted as a shell reads it.
+pub fn command_line(step: &Step) -> String {
+    let words: Vec<String> = atip::id::words(&step.operation).map(str::to_string).collect();
+    let line = match words.iter().try_fold(&*TREE, |node, word| node.find_subcommand(word)) {
+        Some(leaf) => crate::input::render(leaf, &words, &step.arguments, false),
+        None => step.to_argv(),
+    };
+    std::iter::once("canon".to_string()).chain(line.iter().map(|word| crate::shell::quote(word))).collect::<Vec<_>>().join(" ")
 }
 
 /// What a write touched, to narrow the status steps to it.
@@ -172,7 +173,7 @@ fn present(steps: Vec<NextStep>, role: Option<Role>) -> After {
         None => (steps, None),
     };
     // JSON mode lists only steps a caller can run as they are, so the limit counts those.
-    let steps: Vec<NextStep> = if atip::json_mode() { steps.into_iter().filter(|step| NextEntry::from_step(step).is_some()).collect() } else { steps };
+    let steps: Vec<NextStep> = if atip::json_mode() { steps.into_iter().filter(|step| step_of(step).is_some()).collect() } else { steps };
     let omitted = steps.len().saturating_sub(NEXT_LIMIT);
     After { steps: steps.into_iter().take(NEXT_LIMIT).collect(), omitted, waiting_on }
 }
@@ -211,8 +212,8 @@ impl After {
     }
 
     /// The steps as `meta.next` entries: the runnable ones.
-    pub fn entries(&self) -> Vec<NextEntry> {
-        self.steps.iter().filter_map(NextEntry::from_step).collect()
+    pub fn entries(&self) -> Vec<Step> {
+        self.steps.iter().filter_map(step_of).collect()
     }
 
     /// The steps `canon status` reports, as a write's `After` would list

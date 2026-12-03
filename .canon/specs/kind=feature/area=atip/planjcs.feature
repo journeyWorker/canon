@@ -165,10 +165,10 @@ Feature: atip canon plan jcs: the digest of a destructive plan is sha256: and th
   @case:failure
   @flow:canon-0-35-crate-plan.F2
   @atip.planjcs.17
-  Scenario: The commit call of a preview carries a call that came by --input as argv options with no --input, a value that starts with a dash stays with its option, and its command is the tool and the argv
+  Scenario: The commit step of a preview carries a call that came by --input as its arguments with no input, a value that starts with a dash stays one word, and the step runs as a command line
     Given a purge with records to delete whose arguments are given as a document inline and on standard input, and the same repository reached as --repo=-dash
-    When the preview runs and the call in meta.next[0] is read, split into words and run as it is
-    Then the call holds --kind=trajectory --before=<cutoff> --commit --plan-digest=<digest> --json and no --input and no document, is the same call whichever way the document came and the call on the line plus --commit and --plan-digest, the command splits into canon and the argv, the call commits that plan with its effects, the call on the line plus --commit --plan-digest commits too, and for -dash the call holds --repo=-dash as one word and both commit
+    When the preview runs and the step in meta.next[0] is read, turned into a command line by ATIP-0034 4 and run
+    Then the step is operation purge with the arguments kind trajectory, before <cutoff>, commit true and planDigest <digest> and no input and no document, it is the same step whichever way the document came, the command line commits that plan with its effects, the call on the line plus --commit --plan-digest commits too, and for -dash the command line holds --repo=-dash as one word and both commit
 
   # canon: {"schema":1,"at":"2026-11-04T19:21:00Z","actor":{"agent_id":"impl-flowfix-036","role":"implementer","session_id":"s-0-36-flowfix-3"}}
   @subject:atip-contract

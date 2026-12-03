@@ -362,7 +362,7 @@ fn tier_storage_13_ledger_compact_refuses_a_plan_that_changed_a_commit_without_a
 
     let no_digest = canon_in(repo, &["ledger", "compact", "--commit"]);
     assert_eq!(no_digest.status.code(), Some(2), "{}", text(&no_digest));
-    assert!(text(&no_digest).contains("--plan-digest"), "{}", text(&no_digest));
+    assert!(text(&no_digest).contains("field: /planDigest"), "{}", text(&no_digest));
     assert_eq!(snapshot(repo), before, "--commit without a digest moves nothing");
 
 }
@@ -478,11 +478,11 @@ fn tier_storage_17_purge_refuses_a_stale_digest_a_kind_outside_its_four_and_a_mi
 
     let no_cutoff = fixture.run_canon(&["purge", "--kind", "run"]);
     assert_eq!(no_cutoff.status.code(), Some(2), "{}", out_text(&no_cutoff));
-    assert!(out_text(&no_cutoff).contains("--before"), "{}", out_text(&no_cutoff));
+    assert!(out_text(&no_cutoff).contains("field: /before"), "{}", out_text(&no_cutoff));
 
     let no_digest = fixture.run_canon(&["purge", "--kind", "run", "--before", "2026-06-01", "--commit"]);
     assert_eq!(no_digest.status.code(), Some(2), "{}", out_text(&no_digest));
-    assert!(out_text(&no_digest).contains("--plan-digest"), "{}", out_text(&no_digest));
+    assert!(out_text(&no_digest).contains("field: /planDigest"), "{}", out_text(&no_digest));
     assert_eq!(snapshot(fixture.root.path()), before);
     assert_eq!(hot_runs(&fixture), 2);
 }

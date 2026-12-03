@@ -156,10 +156,10 @@ Feature: atip paging: a cursor bound to its call, and field selection as the con
   @case:failure
   @flow:canon-0-34-atip-paging-fields.F5
   @atip.paging.16
-  Scenario: A batch takes no --fields: a fields key of a document is FLAG_ONLY_KEY, --fields on the command line of a batch is USAGE, both at plan time with nothing written
+  Scenario: A batch takes no --fields: a fields key of a document is CONTROL_IN_DOCUMENT, --fields on the command line of a batch is UNKNOWN_ARGUMENT, both at plan time with nothing written
     Given a repo with three subjects
     When canon export --json --input runs a batch whose second element has a fields key, a single document with a fields key, and a batch with --fields on the command line; then the same batch without --fields
-    Then each of the first three is exit 2 before anything is written (INPUT_INVALID FLAG_ONLY_KEY at /items/1/fields and /fields, USAGE with field --fields), never BATCH_INCOMPLETE; the plain batch runs; the export command document marks --fields flagOnly, the batch output declares no fields and the fragment schema has no fields key
+    Then each of the first three is exit 2 before anything is written (INPUT_INVALID CONTROL_IN_DOCUMENT at /1/fields and /fields, INPUT_INVALID UNKNOWN_ARGUMENT at /fields), never BATCH_INCOMPLETE; the plain batch runs; the export operation document has no flagOnly member, the batch output declares no fields and its Input schema has no fields key
 
   # canon: {"schema":1,"at":"2026-11-01T12:59:14Z","actor":{"agent_id":"impl-paging-fields","role":"implementer","session_id":"s-0-34-paging-fields"}}
   @subject:atip-contract

@@ -762,6 +762,8 @@ pub fn begin(
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DispatchBeginReport<'a> {
+    /// The created item's id: the run id.
+    pub id: String,
     pub run_id: String,
     /// The run manifest written.
     pub manifest: String,
@@ -778,7 +780,9 @@ pub struct DispatchBeginReport<'a> {
     pub hot_store: Option<String>,
 }
 
-impl crate::reports::Report for DispatchBeginReport<'_> {}
+impl crate::reports::Report for DispatchBeginReport<'_> {
+    const SCHEMA_VERSION: &'static str = "1.1";
+}
 
 /// `canon runs end`: the run closed.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -866,6 +870,7 @@ pub fn run_begin(
                 println!("{}", hot.line());
             }
             let report = DispatchBeginReport {
+                id: begun.run_id.to_string(),
                 run_id: begun.run_id.to_string(),
                 manifest: begun.manifest_path.display().to_string(),
                 injected_guidance: &begun.run.injected_guidance,

@@ -132,6 +132,8 @@ pub struct BurndownSummary {
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ScenarioRow<'a> {
+    /// The item's id: `<project>:<scenario>`, one line even when several spec roots are configured.
+    pub id: String,
     pub project_id: &'a str,
     pub scenario_id: &'a str,
     /// `open`, `resolved`, `still-divergent`, `deferred`, `resolved-invalid` or `accepted`.
@@ -147,17 +149,19 @@ pub struct ScenarioRow<'a> {
     pub tracking: Option<&'a str>,
 }
 
-/// `canon divergences list`: the current state of every divergence; paging is in `meta`.
+/// `canon divergences list`: the current state of every divergence, one page of `items` (ATIP-0028 1.1); paging is in `meta.page`.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DivergenceListReport<'a> {
     /// The instant deferred expiry was judged at (RFC 3339).
     pub as_of: String,
     pub summary: BurndownSummary,
-    pub scenarios: Vec<ScenarioRow<'a>>,
+    pub items: Vec<ScenarioRow<'a>>,
 }
 
-impl crate::reports::Report for DivergenceListReport<'_> {}
+impl crate::reports::Report for DivergenceListReport<'_> {
+    const SCHEMA_VERSION: &'static str = "2.0";
+}
 
 /// `canon divergences add` (module doc): writes ONE unordered staging
 /// candidate — `run_seq` is assigned later, at `promote` time. With
@@ -560,7 +564,7 @@ pub fn run_list(repo: &Path, as_of: Option<DateTime<Utc>>, json: bool, page: &cr
 
     if json {
         let scenarios = rows.iter().map(|((project_id, scenario_id), state)| {
-            let mut row = ScenarioRow { project_id: project_id.as_str(), scenario_id: scenario_id.as_str(), state: state_slug(state), reason: None, expiry: None, tracking: None };
+            let mut row = ScenarioRow { id: format!("{}:{}", project_id.as_str(), scenario_id.as_str()), project_id: project_id.as_str(), scenario_id: scenario_id.as_str(), state: state_slug(state), reason: None, expiry: None, tracking: None };
             match state {
                 canon_model::FoldedState::Deferred { reason, expiry } => {
                     row.reason = Some(reason);
@@ -587,7 +591,7 @@ pub fn run_list(repo: &Path, as_of: Option<DateTime<Utc>>, json: bool, page: &cr
         let mut page = serde_json::Map::new();
         meta.insert_into(&mut page);
         let page = serde_json::Value::Object(page);
-        crate::json_out::data_with_meta("divergences list", &DivergenceListReport { as_of, summary, scenarios: scenarios.collect() }, page);
+        crate::json_out::data_with_meta("divergences list", &DivergenceListReport { as_of, summary, items: scenarios.collect() }, page);
         return 0;
     }
 

@@ -183,6 +183,6 @@ fn retrieve_rejects_regime_and_domain_together_with_exit_two() {
     let regime = dev_regime();
     let output = run_canon(&["retrieve", "--for-role", "dev", "--regime", regime.as_str(), "--domain", "planning", "--repo", "."], dir.path());
     assert_eq!(output.status.code(), Some(2), "a scope conflict must exit 2; stderr: {}", stderr(&output));
-    assert!(stderr(&output).contains("--regime") && stderr(&output).contains("--domain"), "stderr names the conflict: {}", stderr(&output));
+    assert!(stderr(&output).contains("INPUT_INVALID") && stderr(&output).contains("field: /domain"), "stderr names the conflict: {}", stderr(&output));
 }
 

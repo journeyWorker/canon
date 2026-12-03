@@ -18,7 +18,7 @@ pub enum ReviewCommand {
 #[derive(Debug, Args)]
 pub struct ReviewScenarioArgs {
     /// The reviewed scenarios (`<area>.<surface>.<nn>`), one review each, all or nothing. Each must have a record (`canon inventory sync`), or nothing is written (exit 2)
-    #[arg(id = "scenarios", value_name = "SCENARIO_ID", required = true, value_parser = crate::review::parse_scenario_id)]
+    #[arg(id = "scenarios", value_name = "SCENARIO_ID", value_parser = crate::review::parse_scenario_id)]
     pub scenario_ids: Vec<ScenarioId>,
     #[command(flatten)]
     pub review: ReviewOptions,

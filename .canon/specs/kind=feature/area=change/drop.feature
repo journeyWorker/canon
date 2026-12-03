@@ -42,7 +42,7 @@ Feature: change drop
   Scenario: A defer an agent makes without the human's answer, or with a bad relay or bad argument, is refused and writes nothing
     Given an agent role without a relayed answer, a repo with approval relay denied, and calls with no actor, no role, an empty approver, an empty reason or no reference
     When canon changes defer is run in each case
-    Then each is refused (ACTOR_DENIED, INPUT_INVALID, APPROVAL_INVALID or CHANGE_ARGUMENT_INVALID) with exit 2
+    Then each is refused (ACTOR_DENIED, or INPUT_INVALID: MISSING_ARGUMENT for a missing argument, INVALID_VALUE at /approver or /reason for an empty one) with exit 2
     And nothing is written
 
   # canon: {"schema":1,"at":"2026-11-16T05:57:32Z","actor":{"agent_id":"canon-scaffold"}}

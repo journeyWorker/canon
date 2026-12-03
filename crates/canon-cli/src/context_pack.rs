@@ -246,7 +246,24 @@ pub struct PromptBundleVersion {
     pub prompts: PromptSnapshot,
 }
 
-impl Report for PromptBundleVersion {}
+/// `canon prompts create` and `canon prompts get`: the bundle version as stored, and its item `id` `NAME@VERSION`. The id is not
+/// stored: the stored bundle, which its digest covers, keeps its own members.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct PromptReport<'a> {
+    pub id: String,
+    #[serde(flatten)]
+    pub bundle: &'a PromptBundleVersion,
+}
+
+impl<'a> PromptReport<'a> {
+    pub fn of(bundle: &'a PromptBundleVersion) -> Self {
+        Self { id: format!("{}@{}", bundle.name, bundle.version), bundle }
+    }
+}
+
+impl Report for PromptReport<'_> {
+    const SCHEMA_VERSION: &'static str = "1.1";
+}
 
 /// Register a prompt bundle version by copying only its explicitly selected
 /// files into the same immutable content registry used by ContextPack.
@@ -610,7 +627,7 @@ pub fn pack_id_usage_error(id: &str) -> Option<CliError> {
     if well_formed {
         return None;
     }
-    Some(crate::cli_error::refused("INPUT_INVALID", format!("invalid value `{id}` for <PACK_ID>: expected `sha256:` followed by 64 lower-case hex digits")).reason("INVALID_VALUE").hint(atip::Hint::text("pass the pack id `canon context-packs create` printed (sha256:<64 lower-case hex digits>)")).field("PACK_ID"))
+    Some(crate::cli_error::refused("INPUT_INVALID", format!("invalid value `{id}` for <ID>: expected `sha256:` followed by 64 lower-case hex digits")).reason("INVALID_VALUE").hint(atip::Hint::text("pass the pack id `canon context-packs create` printed (sha256:<64 lower-case hex digits>)")).field("/id"))
 }
 
 fn pack_path(repo: &Path, id: &str) -> PathBuf { repo.join(CONTEXT_PACK_DIR).join("manifests").join(format!("{id}.json")) }

@@ -1109,7 +1109,7 @@ fn evidence_add_refuses_a_record_with_no_coverage_subject() {
     let out = run_canon(&["evidence", "add", "--class", "test-run", "--ref", "x", "--role", "implementer", "--repo", "."], dir.path());
     assert_eq!(out.status.code(), Some(2), "stdout: {}", stdout(&out));
     let message = format!("{}{}", stdout(&out), stderr(&out));
-    assert!(message.contains("--task") && message.contains("--scenario"), "the refusal names the keys it will accept: {message}");
+    assert!(message.contains("EVIDENCE_REQUIRED") && message.contains("field: /task"), "the refusal names the keys it will accept: {message}");
     assert_eq!(evidence_files(&dir.path().join(".canon/ledger")), Vec::<PathBuf>::new(), "nothing is staged");
 }
 

@@ -510,10 +510,10 @@ fn ledger_files(repo: &Path, kind: &str) -> Vec<String> {
 
 // ── ledger.naming.10 ─────────────────────────────────────────────────────
 
-/// The position (the key of the last record of the page) a cursor of the `atip` crate holds: `atip.<scope>.<binding>.<position>.<check>`, the position in base64url.
+/// The position (the key of the last record of the page) a cursor of the `atip` crate holds: `atip.<operation>.<caller>.<binding>.<position>.<check>`, the position in base64url.
 fn cursor_position(cursor: &str) -> String {
     use base64::Engine as _;
-    let position = cursor.split('.').nth(3).unwrap_or_else(|| panic!("a cursor of four parts and a check: {cursor}"));
+    let position = cursor.split('.').nth(4).unwrap_or_else(|| panic!("a cursor of five parts and a check: {cursor}"));
     String::from_utf8(base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(position).expect("base64url")).expect("UTF-8")
 }
 

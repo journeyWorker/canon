@@ -156,8 +156,7 @@ fn check_role(command: &str) -> Result<(), crate::cli_error::CliError> {
 
 /// The actor that records the relayed approval: `--actor`, else the environment's.
 fn check_actor_of(call: &Call<'_>) -> Result<(), crate::cli_error::CliError> {
-    let actor = call.actor.map(str::to_string).or_else(|| std::env::var(ACTOR_ENV).ok()).unwrap_or_default();
-    check_actor(actor.trim())
+    check_actor(call.actor.unwrap_or_default().trim())
 }
 
 /// A relayed approval carries the human's own name and answer: with `--relayed-via`, neither
@@ -208,8 +207,7 @@ pub fn authorize(command: &str, human_call: &str, relay_call: &str, repo: &Path,
     }
     check_actor_of(&call)?;
     check_answer(&call)?;
-    let actor = call.actor.map(str::to_string).or_else(|| std::env::var(ACTOR_ENV).ok()).unwrap_or_default();
-    let actor = actor.trim();
+    let actor = call.actor.unwrap_or_default().trim();
     Ok(Some(ApprovalRelay { role: role.as_str().to_string(), actor: actor.to_string(), tool: tool.to_string(), approver: None, answer: None }))
 }
 

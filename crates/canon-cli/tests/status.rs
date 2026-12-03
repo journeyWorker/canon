@@ -200,17 +200,14 @@ fn status_json(repo: &Path) -> Value {
         assert!(entries.len() >= visible.len(), "meta.next starts with the runnable steps the human form shows\nmeta.next: {entries:?}\ntext: {steps:?}");
     }
     for (entry, step) in entries.iter().zip(visible) {
-        let words = shell_words(step["command"].as_str().unwrap());
-        let mut argv: Vec<String> = words[1..].to_vec();
-        argv.push("--json".to_string());
-        assert_eq!(entry["argv"], serde_json::json!(argv), "{entry}");
-        assert_eq!(entry["command"], serde_json::json!(format!("{} --json", step["command"].as_str().unwrap())), "{entry}");
+        let human = canon_cli::next::step_from(step["command"].as_str().unwrap(), "", None).unwrap_or_else(|| panic!("the human step parses: {step}"));
+        assert_eq!(entry["operation"], human.operation, "{entry}");
+        assert_eq!(entry["arguments"], Value::Object(human.arguments), "{entry}");
         assert_eq!(entry["reason"], step["why"], "{entry}");
     }
     for entry in &entries {
         assert_eq!(entry["x-canon"]["actor"], "agent", "{entry}");
         assert!(entry.get("why").is_none() && entry.get("actor").is_none() && entry.get("role").is_none(), "{entry}");
-        assert!(entry["argv"].as_array().unwrap().iter().all(|w| !w.as_str().unwrap().contains("<")), "no placeholder in an entry: {entry}");
     }
     if entries.is_empty() {
         assert!(doc["meta"].get("next").is_none(), "no steps, no `meta.next` member: {doc}");
@@ -936,7 +933,7 @@ fn status_caps_next_at_five() {
     let doc: Value = serde_json::from_str(&stdout(&run(dir.path(), &["status", "--json"]))).unwrap();
     let next = doc["meta"]["next"].as_array().unwrap();
     assert_eq!(next.len(), 1, "{doc}");
-    assert_eq!(next[0]["command"], "canon status --json", "{doc}");
+    assert_eq!((&next[0]["operation"], &next[0]["arguments"]), (&serde_json::json!("status"), &serde_json::json!({})), "{doc}");
     assert!(doc["data"].get("nextOmitted").is_none(), "nothing runnable is past the cap, so no `nextOmitted`: {doc}");
 }
 

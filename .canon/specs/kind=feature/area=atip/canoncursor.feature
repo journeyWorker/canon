@@ -104,21 +104,10 @@ Feature: atip canon cursor: the 1.2 binding of atip::cursor, flag-only paging op
   @case:failure
   @flow:canon-0-35-canon-cursor-1-2.F5
   @atip.canoncursor.10
-  Scenario: A document key limit, cursor, all or fields is INPUT_INVALID with reason FLAG_ONLY_KEY at the key's pointer, and nothing is written
+  Scenario: A document key limit, cursor, all or fields is INPUT_INVALID with reason CONTROL_IN_DOCUMENT at the key's pointer, and nothing is written
     Given export documents {"limit":5}, {"cursor":"x"}, {"all":true}, {"fields":"id"} and a batch whose second element has a limit
     When each is given as --input
-    Then each is exit 2 INPUT_INVALID with reason FLAG_ONLY_KEY and field the pointer of the key (/limit, /cursor, /all, /fields, /1/limit), and nothing is written, no audit line included
-
-  # canon: {"schema":1,"at":"2026-11-02T13:42:44Z","actor":{"agent_id":"impl-canon-cursor","role":"implementer","session_id":"s-0-35-canon-cursor"}}
-  @subject:atip-contract
-  @case:failure
-  @flow:canon-0-35-canon-cursor-1-2.F5
-  @flow:canon-0-35-crate-1-2.F3
-  @atip.canoncursor.11
-  Scenario: canon's flag-only set is the crate's 1.2 set plus repo and as
-    Given canon's flag-only set and the atip crate's set at 1.2
-    When they are compared and the schema documents of the commands that have these options are read
-    Then the set is the crate's options and repo and as, and the schema documents mark each of them
+    Then each is exit 2 INPUT_INVALID with reason CONTROL_IN_DOCUMENT and field the pointer of the key (/limit, /cursor, /all, /fields, /1/limit), and nothing is written, no audit line included
 
   # canon: {"schema":1,"at":"2026-11-02T13:44:33Z","actor":{"agent_id":"impl-canon-cursor","role":"implementer","session_id":"s-0-35-canon-cursor"}}
   @subject:atip-contract
@@ -138,10 +127,10 @@ Feature: atip canon cursor: the 1.2 binding of atip::cursor, flag-only paging op
   @flow:canon-0-35-crate-cursor.F1
   @flow:canon-0-35-crate-cursor.F4
   @atip.canoncursor.14
-  Scenario: A call given by --input is carried as argv options: the next page holds no --input
+  Scenario: A call given by --input is carried as its arguments: the next page step holds no input
     Given export documents given as --input inline and on stdin
-    When export runs with --limit 1 --json and the entry of meta.next is run
-    Then the entry holds the document's keys as --name=value options and no --input, and the next page is read
+    When export runs with --limit 1 --json and the step in meta.next is turned into a command line and run
+    Then the step's arguments hold the document's keys, limit and cursor and no input, and the next page is read
 
   # canon: {"schema":1,"at":"2026-11-03T04:43:46Z","actor":{"agent_id":"impl-canon-cursor","role":"implementer","session_id":"s-0-35-canon-cursor"}}
   @subject:atip-contract

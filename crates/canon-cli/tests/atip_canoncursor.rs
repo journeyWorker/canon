@@ -441,27 +441,6 @@ fn atip_canoncursor_10_a_flag_only_key_of_a_document_is_flag_only_key_at_its_poi
     assert!(canon(repo.path(), &["export", "--input", r#"{"kind":"subject"}"#, "--limit", "1", "--json"]).status.success());
 }
 
-#[test]
-fn atip_canoncursor_11_the_flag_only_set_is_the_crates_and_repo_and_as() {
-    let mut want: Vec<&str> = atip::flag_only_options(atip::Minor::V1_2).to_vec();
-    want.extend(["repo", "as"]);
-    want.sort_unstable();
-    let mut got: Vec<&str> = canon_cli::input::flags_only().to_vec();
-    got.sort_unstable();
-    assert_eq!(got, want);
-    assert!(!want.is_empty());
-    assert_eq!(canon_cli::input::OWN_FLAGS_ONLY, ["repo", "as"]);
-    // Every document marks each of them where the command has the option.
-    let repo = fixture();
-    for command in ["query", "finding list", "divergence list", "export", "finding add", "evidence add", "gate promote"] {
-        let doc = command_doc(repo.path(), command);
-        for option in doc["options"].as_array().unwrap() {
-            let name = option["name"].as_str().unwrap();
-            assert_eq!(option["flagOnly"] == true, want.contains(&name), "{command}: --{name}");
-        }
-    }
-}
-
 /// A cursor the 0.34 binary issued for `canon query --kind subject --limit 1 --json` (hex of `query`, a unit separator, an 8-byte binding in hex, a unit separator and the key).
 const CURSOR_0_34: &str = "71756572791f333761646335626464396164313835301f323032362d31312d30325431333a33343a34392e3235333639332b30303a30307c617c34396130343064362331";
 
