@@ -4,6 +4,10 @@ The full release notes before 0.32 are readable with `git show e304d13b:README.m
 
 ## Unreleased
 
+### Fixed
+
+**A signature the verifier refuses before it reads the payload is refused, not fatal** (`canon-0-48-1-sigpipe-verify`, #164): when `ssh-keygen -Y verify` ended before it read its stdin, canon, writing the payload into the pipe, was ended by SIGPIPE with no exit code and no JSON error, depending on timing. It now ends as a normal refusal (`STRATEGY_SIGNATURE_INVALID` and the other signature errors, exit code 2). The payload reaches `ssh-keygen`, and the stdin of a `git` call, as an unnamed temporary file instead of a pipe. No code, field or declaration changes.
+
 ## 0.48.0 — 2026-12-03
 
 ### Changed

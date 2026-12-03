@@ -23,7 +23,7 @@
 //! owns the pipes and the lifetime.
 
 use std::ffi::{OsStr, OsString};
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
@@ -133,6 +133,9 @@ pub enum GitError {
     /// Waiting for the child failed.
     #[error("`git {subcommand}`: {source}")]
     Wait { subcommand: String, #[source] source: io::Error },
+    /// The file that carries the call's stdin could not be made.
+    #[error("could not prepare the stdin of `git {subcommand}`: {source}")]
+    Stdin { subcommand: String, #[source] source: io::Error },
     /// The scratch index could not be prepared.
     #[error("could not prepare a scratch index: {0}")]
     Scratch(#[source] io::Error),
@@ -250,7 +253,8 @@ impl<'a> GitCall<'a> {
         self
     }
 
-    /// Bytes fed to git's stdin. Without them stdin is closed.
+    /// Bytes fed to git's stdin, through an unnamed file ([`crate::anon_file`]): a git that stops reading early cannot
+    /// signal canon. Without them stdin is closed.
     #[must_use]
     pub fn stdin(mut self, bytes: &'a [u8]) -> Self {
         self.stdin = Some(bytes);
@@ -301,19 +305,15 @@ impl<'a> GitCall<'a> {
     pub fn run(self) -> Result<GitOutput, GitError> {
         let subcommand = subcommand(&self.args);
         let mut command = self.command();
-        command.stdin(if self.stdin.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let stdin = match self.stdin {
+            Some(bytes) => Stdio::from(crate::anon_file::from_bytes(bytes).map_err(|source| GitError::Stdin { subcommand: subcommand.clone(), source })?),
+            None => Stdio::null(),
+        };
+        command.stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = command.spawn().map_err(|source| GitError::Spawn { subcommand: subcommand.clone(), source })?;
         let started = Instant::now();
 
         let (events, inbox) = mpsc::channel();
-        if let (Some(bytes), Some(mut pipe)) = (self.stdin, child.stdin.take()) {
-            let bytes = bytes.to_vec();
-            // Detached: a grandchild may hold the pipe's read end, and the call does not wait for it. A write that
-            // fails is git having stopped reading; its exit status says why.
-            std::thread::spawn(move || {
-                let _ = pipe.write_all(&bytes);
-            });
-        }
         if let Some(pipe) = child.stdout.take() {
             read_limited(Stream::Stdout, pipe, self.output_limit, events.clone());
         }

@@ -7,6 +7,7 @@
 //! facade (`store::RetentionService`) is the only purge boundary; it removes
 //! allowlisted operational records without rewriting Git history.
 
+pub mod anon_file;
 pub mod archive;
 pub mod atomic;
 pub mod cursor;

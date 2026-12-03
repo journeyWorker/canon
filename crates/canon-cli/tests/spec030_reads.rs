@@ -259,6 +259,39 @@ fn learn_promotion_13_a_rollback_with_an_unreadable_or_invalid_signature_or_a_ma
     assert_eq!(tree(repo), before, "a refused rollback writes nothing");
 }
 
+/// A verifier that ends before it reads its stdin must not end canon with SIGPIPE (a missing exit status). The approval payload of an
+/// actor this long is larger than any pipe buffer, so a payload written into a pipe is still being written when the verifier is gone.
+#[cfg(unix)]
+#[test]
+fn learn_promotion_13_a_verifier_that_ends_before_it_reads_the_payload_still_refuses_with_exit_2() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let signing = Signing::new();
+    let repo = signing.repo.path();
+    let (candidate, _) = candidate_and_evaluation(repo);
+    let id = candidate.id.to_string();
+    let actor = "a".repeat(100_000);
+    let public_key = fs::read_to_string(signing.private_key.with_extension("pub")).unwrap();
+    fs::write(repo.join(".canon/allowed_signers"), format!("{actor} {public_key}")).unwrap();
+    fs::write(repo.join("bad.sig"), "not a signature\n").unwrap();
+    let verifier_dir = tempfile::tempdir().unwrap();
+    let verifier = verifier_dir.path().join("ssh-keygen");
+    fs::write(&verifier, "#!/bin/sh\nexit 255\n").unwrap();
+    fs::set_permissions(&verifier, fs::Permissions::from_mode(0o755)).unwrap();
+    let path = std::env::join_paths(std::iter::once(verifier_dir.path().to_path_buf()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()))).unwrap();
+    let before = tree(repo);
+    let out = hermetic::canon()
+        .args(["strategy", "rollback", &id, "--reason", "regressed", "--actor", &actor, "--signature-file", "bad.sig", "--approval-at", "2030-01-01T00:00:00Z", "--json"])
+        .current_dir(repo)
+        .env("CANON_ACTOR", "spec030-reads")
+        .env("PATH", path)
+        .output()
+        .expect("spawn canon binary");
+    assert_eq!(out.status.code(), Some(2), "a signal has no exit code");
+    assert_eq!(error_code(&out), "STRATEGY_SIGNATURE_INVALID");
+    assert_eq!(tree(repo), before, "a refused rollback writes nothing");
+}
+
 #[test]
 fn retrieve_guidance_07_regime_show_refuses_a_missing_segment_or_a_hash_that_is_not_hex_with_exit_2() {
     let dir = tempfile::tempdir().unwrap();
