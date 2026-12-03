@@ -58,6 +58,7 @@ pub mod migrate_storage;
 pub mod migrate_briefs;
 pub mod migrate_legacy_pins;
 pub mod migrate_names;
+pub mod migrate_retired;
 pub mod migrate_pins;
 pub mod next;
 pub mod paging;

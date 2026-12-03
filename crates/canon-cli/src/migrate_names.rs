@@ -238,7 +238,7 @@ impl OldWorld {
 // ---------------------------------------------------------------- planning
 
 /// The tier roots a 0.29 ledger can sit in, with the ledger first.
-fn roots(ledger: &Path) -> Vec<PathBuf> {
+pub(crate) fn roots(ledger: &Path) -> Vec<PathBuf> {
     let mut roots = vec![ledger.to_path_buf()];
     roots.extend(canon_store::archive::archive_root_of(ledger));
     roots.push(ledger.join("_staging"));

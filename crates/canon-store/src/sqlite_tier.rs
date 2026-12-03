@@ -423,6 +423,37 @@ impl SqliteTier {
         format!("sqlite.records_history[{}={}]_{}", key.0, key.1, key.2)
     }
 
+    /// The `(kind, id, digest)` of every row of one of `kinds`, in key order: what `canon migrate` lists before it deletes
+    /// the rows of the retired kinds.
+    pub fn row_keys_of_kinds(&self, kinds: &[&str]) -> Result<Vec<(String, String, String)>, StoreError> {
+        self.rt.block_on(async {
+            let mut keys = Vec::new();
+            for kind in kinds {
+                let rows = sqlx::query("SELECT id, digest FROM records_history WHERE kind = ? ORDER BY id, digest")
+                    .bind(*kind)
+                    .fetch_all(&self.pool)
+                    .await
+                    .map_err(|e| StoreError::Sql(e.to_string()))?;
+                keys.extend(rows.iter().map(|r| ((*kind).to_string(), r.get::<String, _>("id"), r.get::<String, _>("digest"))));
+            }
+            Ok(keys)
+        })
+    }
+
+    /// Delete every row of one of `kinds` in ONE transaction, and return how many went (`canon migrate`, the retired kinds).
+    pub fn delete_rows_of_kinds(&self, kinds: &[&str]) -> Result<usize, StoreError> {
+        self.rt.block_on(async {
+            let mut tx = self.pool.begin().await.map_err(|e| StoreError::Sql(e.to_string()))?;
+            let mut deleted = 0;
+            for kind in kinds {
+                let done = sqlx::query("DELETE FROM records_history WHERE kind = ?").bind(*kind).execute(&mut *tx).await.map_err(|e| StoreError::Sql(e.to_string()))?;
+                deleted += usize::try_from(done.rows_affected()).expect("deleted row count fits usize");
+            }
+            tx.commit().await.map_err(|e| StoreError::Sql(e.to_string()))?;
+            Ok(deleted)
+        })
+    }
+
     /// Fold the write-ahead log into the db file, so copying the file alone
     /// (the `canon migrate` backup) copies every row.
     pub fn checkpoint(&self) -> Result<(), StoreError> {

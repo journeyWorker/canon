@@ -33,6 +33,9 @@
 //! - **Storage.** The removed placement keys of `canon.yaml` (`tiers`, `routing`, `aging`, `artifact_store`) are deleted
 //!   and `storage:` is written where `tiers:` was ([`crate::migrate_storage`]); what that drops from a Postgres or S3 setting
 //!   is warned about (`STORAGE_ROWS_NOT_CARRIED`), and a setting whose records would be left where nothing reads them is refused.
+//! - **Retired kinds.** The files under `kind=session/` and `kind=event/` (ledger, archive, `_staging`) and the rows of those
+//!   two kinds in `.canon/hot.db` are deleted ([`crate::migrate_retired`], 0.49): the preview lists each file and counts the
+//!   rows per kind, the plan digest covers both, and a repo without them has nothing to do for this step.
 //! - **Gitignore.** The canon `.gitignore` lines the repo lacks are added
 //!   ([`crate::init::scaffold_gitignore`]), and with `attachments: lfs` the LFS filter line of `.canon/artifacts/.gitattributes`.
 //! - **Index.** The scenario index is rebuilt last with a full
@@ -79,6 +82,7 @@ use crate::json_out::Report;
 use crate::migrate_briefs;
 use crate::migrate_names;
 use crate::migrate_pins;
+use crate::migrate_retired;
 use crate::migrate_storage;
 use crate::safety::{self, Effect, Mode};
 use schemars::JsonSchema;
@@ -387,8 +391,13 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
         }
     }
 
+    // 0.49 (단두대 #159): the records of the retired `session` and `event` kinds are deleted by a step of this run.
+    let retired = match migrate_retired::plan(&repo, &real_ledger) {
+        Ok(retired) => retired,
+        Err(e) => return preview_refusal(e, "fix what the message names, then run `canon migrate` again").emit("canon migrate", json),
+    };
     let index_changes = index_changes(&repo, &plan, &names);
-    print_plan(&repo, &plan, &names, &step, &briefs, config != text, index_changes, &mut log);
+    print_plan(&repo, &plan, &names, &step, &briefs, &retired, config != text, index_changes, &mut log);
     // The read-only steps after the file moves: the compaction and the review pins. A repo that is renamed
     // first is judged in its renamed state: a scratch copy of the ledger holds the files under their new names.
     let ledger_lines = match crate::ledger::migrate_lines(view, true) {
@@ -403,9 +412,13 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     let pins = migrate_pins::run_in(&repo, world.as_ref().map(migrate_names::Scratch::ledger_root), &old_world, false);
     let mut listed = effects(&repo, &plan, &names, &step, config != text, ledger_effects, pins.as_ref().ok(), index_changes);
     listed.extend(briefs.effects());
+    listed.extend(retired.effects());
     // What the plan read: canon.yaml and every path it moves, rewrites, renames or removes, by content (the files and the
     // trees under the directories it moves).
-    let reads = safety::Reads::new().path(&repo, "canon.yaml").effect_paths(&repo, &listed);
+    let mut reads = safety::Reads::new().path(&repo, "canon.yaml").effect_paths(&repo, &listed);
+    if !retired.row_keys().is_empty() {
+        reads = reads.set("retired-rows", retired.row_keys());
+    }
     let safe_plan = match safety::Plan::new("migrate", listed, reads) {
         Ok(plan) => plan,
         Err(e) => return e.emit("canon migrate", json),
@@ -458,7 +471,9 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     }
     // The backup directory, canon.yaml and .gitignore are what the run writes first: refused before any copy is made.
     let (backup_root, yaml_path, gitignore_path) = (repo.join(canon_model::paths::MIGRATE_BACKUP_DIR), repo.join("canon.yaml"), repo.join(".gitignore"));
+    let retired_targets = retired.targets(&repo);
     let mut writes: Vec<&Path> = vec![&backup_root];
+    writes.extend(retired_targets.iter().map(PathBuf::as_path));
     if config != text {
         writes.push(&yaml_path);
     }
@@ -533,6 +548,12 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
         log.line(format!("canon migrate: {note}"));
     }
 
+    if !retired.is_empty() {
+        if let Err(e) = retired.apply(&repo) {
+            return stopped("STOPPED", format!("{e}; running `canon migrate` again finishes the rest, and `canon migrate-revert` restores what this run deleted"), "fix what the message names, then run `canon migrate` again; the originals are in .canon/migrate-backup/").emit("canon migrate", json);
+        }
+        log.line(retired.done_line());
+    }
     let applied = apply(&repo, &plan, git, &mut log);
     // The openspec source goes only once every change moved and every
     // pointer brief is written: a rerun reads the approvals still there.
@@ -1219,13 +1240,16 @@ fn print_storage(step: &migrate_storage::Step, log: &mut crate::json_out::Log) {
 }
 
 #[expect(clippy::too_many_arguments, reason = "each argument is one part of the migration plan that the step prints or lists")]
-fn print_plan(repo: &Path, plan: &Plan, names: &migrate_names::Plan, storage: &migrate_storage::Step, briefs: &migrate_briefs::Plan, config_changes: bool, index_changes: bool, log: &mut crate::json_out::Log) {
+fn print_plan(repo: &Path, plan: &Plan, names: &migrate_names::Plan, storage: &migrate_storage::Step, briefs: &migrate_briefs::Plan, retired: &migrate_retired::Plan, config_changes: bool, index_changes: bool, log: &mut crate::json_out::Log) {
     for line in briefs.lines() {
         log.line(line);
     }
     print_names(names, log);
     print_storage(storage, log);
-    let names_work = names.renames() || !names.gitignore_lines.is_empty() || !storage.is_empty();
+    for line in retired.lines() {
+        log.line(line);
+    }
+    let names_work = names.renames() || !names.gitignore_lines.is_empty() || !storage.is_empty() || !retired.is_empty();
     if !plan.changes_files() && plan.left.is_empty() {
         if !names_work && briefs.is_empty() {
             log.line("canon migrate: nothing to migrate; the repo is on the 0.17 layout, the 0.30 names and the `storage:` setting");

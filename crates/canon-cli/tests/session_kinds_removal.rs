@@ -145,28 +145,24 @@ fn assert_reads(args: &[&str], doc: &Value, out: &Output, what: &str) {
 
 /// tier.retired.06 (F2, failure path):
 /// F2: a file under `kind=session/` named the 0.29 way (a `__<digest12>` stem) is not a file `canon migrate` renames or refuses, even when it
-/// is no JSON at all.
+/// is no JSON at all; the step for the retired kinds deletes it with the rest (0.49).
 #[test]
 fn tier_retired_06_a_0_29_named_file_under_kind_session_does_not_make_migrate_refuse() {
     let repo = Repo::init();
     repo.write(".canon/ledger/kind=session/legacy-session__0123456789ab.json", "this is not json");
     repo.write(".canon/ledger/kind=session/area=x/another__abcdef012345.json", "{\"kind\":\"session\"}");
     repo.commit_all("0.29-named rows of a retired kind");
-    let before = repo.snapshot();
 
     let (preview, out) = repo.json(&["migrate"]);
     assert!(out.status.success() && preview["ok"] == true, "migrate refused a retired kind's file: {preview}");
     let digest = preview["data"]["planDigest"].as_str().unwrap().to_string();
-    assert!(!preview["data"]["effects"].to_string().contains("kind=session"), "the plan moves a retired kind's file: {preview}");
+    let effects = preview["data"]["effects"].as_array().unwrap();
+    assert!(effects.iter().all(|e| e["action"] != "move" && e["action"] != "rename" || !e["path"].as_str().unwrap_or_default().contains("kind=session")), "the plan renames a retired kind's file: {preview}");
+    assert!(effects.iter().any(|e| e["action"] == "delete" && e["path"] == ".canon/ledger/kind=session/legacy-session__0123456789ab.json"), "{preview}");
     let (done, out) = repo.json(&["migrate", "--commit", "--plan-digest", &digest]);
     assert!(out.status.success() && done["ok"] == true, "{done}");
-    let after = repo.snapshot();
-    for (path, bytes) in &before {
-        if path.starts_with(".canon/ledger/kind=session") {
-            assert_eq!(after.get(path), Some(bytes), "{} changed", path.display());
-        }
-    }
-    assert!(repo.exists(".canon/ledger/kind=session/legacy-session__0123456789ab.json"));
+    assert!(!repo.exists(".canon/ledger/kind=session/legacy-session__0123456789ab.json"), "the file stays");
+    assert!(!repo.snapshot().keys().any(|path| path.to_string_lossy().contains("another__") && !path.starts_with(".canon/migrate-backup")), "a renamed copy is left");
 }
 
 // ---------------------------------------------------------------------------

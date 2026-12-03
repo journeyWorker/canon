@@ -34,7 +34,7 @@ These lines are the input and answers part of `canon-0-49-atip-2`; the release n
   - `EVIDENCE_APPROVAL_INVALID`: `--approver` of `evidence add`
   - `FINDING_REASON_REQUIRED`: `--reason` of `findings close`
 - `TASK_ID_INVALID`, `TRACE_OPERAND_INVALID`, `SEARCH_QUERY_REQUIRED`, `INIT_ARGUMENT_INVALID` and `REGIME_KEY_INVALID` leave the registry: nothing raises them any more. The other thirteen codes above stay for the constraints, validators and conditions that still raise them.
-- `purge --kind`: the values `session` and `event` are removed; `canon migrate` deletes their records (단두대 #159).
+- `purge --kind`: the values `session` and `event` are removed; `canon migrate` deletes their records (단두대 #159). The step deletes the files under `kind=session/` and `kind=event/` of the ledger, the archive and the staging area, and the rows of those kinds in `.canon/hot.db`; the preview lists each file and counts the rows per kind, and only `--commit --plan-digest` deletes. `canon migrate-revert` restores them from the backup the run takes first; a row deleted by a run that has no backup cannot come back.
 
 ## 0.48.1 — 2026-12-03
 
