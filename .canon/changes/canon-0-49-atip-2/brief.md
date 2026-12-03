@@ -146,7 +146,7 @@ canon 0.48은 `atip/1` 1.6 L2를 선언한다. atip은 `atip/2`를 냈고 크레
 | 항목 | 0.48 | 0.49 |
 | --- | --- | --- |
 | `error.refused` | 없다 | 필수다. 일을 시작하기 전의 거절이면 `true`다(ATIP-0002 1.2) |
-| `error.field` | 옵션 이름(`--round`)이나 포인터 | 언제나 입력 문서의 JSON Pointer다(`/round`, 문서 전체는 `""`). 값이 argv에서 왔어도 같다(ATIP-0034 3.2). `PLAN_STALE`은 `/planDigest`, `CURSOR_INVALID`는 `/cursor`다 |
+| `error.field` | 옵션 이름(`--round`)이나 포인터 | 언제나 입력 문서의 JSON Pointer다(`/round`, 문서 전체는 `""`). 값이 argv에서 왔어도 같다(ATIP-0034 3.2). `PLAN_STALE`은 `/planDigest`, `CURSOR_INVALID`는 `/cursor`다. `CONFIG_INVALID`의 사유 `STORAGE`는 `field`가 없고 canon.yaml의 키를 `message`에 적는다. 0.48은 그 키(`tiers.hot.root`)를 `field`에 실었는데, 입력 문서에서 가리키는 것이 없다(ATIP-0002 1.1) |
 | `error.hint` | 문자열 | 객체 `{text}` 또는 `{operation, arguments?, missing?, text?}`(ATIP-0021 2.1) |
 | `error.expected` | 닫힌 집합의 값 | 그 밖에 `UNKNOWN_ARGUMENT`와 `MISSING_ARGUMENT`에서는 그 operation의 인자 이름 전부다(ATIP-0002 1.1). `OPERATION_NOT_FOUND`와 `OPERATION_REQUIRED`에서는 operation id와 컬렉션 이름이다 |
 | `error.received` | 문자열 | 받은 JSON 값 그대로다. 숫자, boolean, 배열, 객체일 수 있다(ATIP-0002 1.1) |
@@ -182,10 +182,10 @@ canon 0.48은 `atip/1` 1.6 L2를 선언한다. atip은 `atip/2`를 냈고 크레
 | pre-commit 스크립트, hook이 가리키는 retrieve hook 스크립트 | 배포본과 다르고 옛 철자를 부르면 배포본으로 바꾼다 |
 
 - 두 hook 파일에서 명령 단어만 바꿔서는 안 되는 줄은 미리보기에 나열하고 고치지 않는다. 0.28 단계에는 없던 일이다. 해당하는 줄은 `--id`가 되는 `create` 다섯, `task done`, `finding close`, operand 없이 부른 `brief show`, `brief check`, `skills show`, 그리고 `init --check`, `migrate --revert`, `evidence add --all-scenarios`와 F2의 옛 옵션을 쓴 줄이다.
-- canon의 것이 아닌 파일(워크플로, justfile, 셸 스크립트, 다른 도구의 스킬, 마커 밖의 글)은 찾지 않는다. 릴리스 노트에 옛 철자와 새 철자의 표를 싣는다. 답을 읽는 프로그램과 `operands`, 숫자 문자열, `<change>#<n>`을 보내는 호출자에게도 릴리스 노트로만 알린다.
+- canon의 것이 아닌 파일(워크플로, justfile, 셸 스크립트, 다른 도구의 스킬, 마커 밖의 글)은 찾지 않는다. 릴리스 노트에 옛 철자와 새 철자의 표를 싣는다. 답을 읽는 프로그램과 `operands`, 숫자 문자열, `<change>#<n>`, argv의 정수 `+1`이나 `01`을 보내는 호출자에게도 릴리스 노트로만 알린다.
 - 0.49를 설치한 뒤 migrate하기 전까지 retrieve hook이 guidance를 넣지 않는다. 설치된 스크립트는 `canon regime show`를 부르는데, 그 호출이 거절되면 실패를 무시하고 아무 알림 없이 종료 코드 0으로 끝난다. 0.49는 옛 철자를 부르는 이 스크립트를 찾아 `status`, `gate check`, `context`의 경고에 적고 `meta.next`의 첫 step으로 `migrate`를 둔다. hook이 dispatch를 막지 않는다는 규칙은 바꾸지 않는다. 이 문제는 migrate를 해야 없어진다.
 - 이 세 명령과 `canon gate check`를 부르는 hook은 철자가 같아서 migrate 전에도 실행된다. 다만 그 답의 봉투는 0.49를 설치한 때부터 F3과 F4의 모양이다. migrate 전의 `AGENTS.md` 블록이 적은 `canon skills show`, `canon subject new`, `canon change new`, `canon scenario new`, `canon review scenario`, `canon finding add`, `canon subject move`는 F1대로 거절된다.
-- 릴리스 노트는 `### Breaking`으로 시작하고 0.47처럼 "`canon migrate`로 올린다"를 첫 줄에 둔다. 선언, 별칭이 없다는 사실, 옛 철자와 새 철자의 표, F3과 F4의 멤버 표를 싣는다. batch 답의 세 멤버가 옮겨 간 자리와 `--input`의 변화를 싣는다. argv의 정수 단어가 `-?(0|[1-9][0-9]*)`이어서 `+1`과 `01`이 거절된다는 줄을 싣는다. migrate가 고치는 것과 나열만 하는 것, migrate 전의 retrieve hook 동작도 싣는다.
+- 릴리스 노트는 `### Breaking`으로 시작하고 0.47처럼 "`canon migrate`로 올린다"를 첫 줄에 둔다. 선언, 별칭이 없다는 사실, 옛 철자와 새 철자의 표, F3과 F4의 멤버 표를 싣는다. batch 답의 세 멤버가 옮겨 간 자리와 `--input`의 변화를 싣는다. argv의 정수 단어가 `-?(0|[1-9][0-9]*)`이어서 `+1`과 `01`이 거절된다는 줄과, 문서에서 정수 값의 JSON 숫자 `1.0`과 `1e3`을 받게 된다는 줄을 싣는다. `CONFIG_INVALID`의 사유 `STORAGE`에서 `error.field`가 없어지고 키가 `message`로 간다는 줄도 싣는다. migrate가 고치는 것과 나열만 하는 것, migrate 전의 retrieve hook 동작도 싣는다.
 - 실패 경로: 미리보기 뒤에 대상 파일이 바뀌면 `PLAN_STALE`이고 쓰이는 것이 없다. `AGENTS.md`의 마커가 한 쌍이 아니면 블록을 고치지 않고 이유를 낸다.
 
 ### F7 선언, CI, 커밋 계획
@@ -208,7 +208,7 @@ canon 0.48은 `atip/1` 1.6 L2를 선언한다. atip은 `atip/2`를 냈고 크레
 ## Acceptance
 
 - F1 ==**옛 철자 표의 바뀐 명령 50개와 옛 옵션을 하나씩 부르는 시험이 있다.**== 각 호출은 종료 코드 2이고 `error.hint.operation`이 표의 새 operation이며 작업 트리가 그대로다. `canon schema --json`의 operation id 84개, 컬렉션 17개, singleton 5개가 `command-table.md`와 같다. 84개 operation은 각각 canon의 시험이 만든 임시 저장소에서 한 번 이상 실행된다. destructive 5개는 그 저장소에서 미리보기와 적용을 차례로 한다. `canon briefs`는 `OPERATION_REQUIRED`다. 실패 경로: `canon briefs get approve`와 `canon changes create --id approve`는 종료 코드 2, 필드 `/id`이고 쓰이는 것이 없다.
-- F2 operation 84개가 모두 `--input`을 받고, argv로 준 호출과 문서로 준 호출의 `data`가 같다. `{"repo": "…", "as": "planner"}`가 든 문서가 통과한다. `canon search x --top 3`은 hit를 3개까지 내고 `meta.page`가 없다. 모든 batch 답의 `data`에 `items`만 있고 `unchanged`, `waitingOn`, `nextOmitted`는 `meta.x-canon`에 있다. 실패 경로: `{"operands": ["a"]}`는 `UNKNOWN_ARGUMENT`(`/operands`), `{"round": "1"}`은 `INVALID_VALUE`(`/round`), `{"limit": 5}`는 `CONTROL_IN_DOCUMENT`(`/limit`)다. `canon search x --limit 3`, `canon gate install-hooks --timeout 30`, `canon artifacts verify --full`은 `UNKNOWN_ARGUMENT`다.
+- F2 operation 84개가 모두 `--input`을 받고, argv로 준 호출과 문서로 준 호출의 `data`가 같다. `{"repo": "…", "as": "planner"}`가 든 문서가 통과한다. `canon search x --top 3`은 hit를 3개까지 내고 `meta.page`가 없다. 모든 batch 답의 `data`에 `items`만 있고 `unchanged`, `waitingOn`, `nextOmitted`는 `meta.x-canon`에 있다. 문서의 `{"round": 1.0}`은 `{"round": 1}`과 같은 `data`를 낸다. 실패 경로: `{"operands": ["a"]}`는 `UNKNOWN_ARGUMENT`(`/operands`), `{"round": "1"}`은 `INVALID_VALUE`(`/round`), argv의 `--round +1`과 `--round 01`은 `INVALID_VALUE`(`/round`), `{"limit": 5}`는 `CONTROL_IN_DOCUMENT`(`/limit`)다. `canon search x --limit 3`, `canon gate install-hooks --timeout 30`, `canon artifacts verify --full`은 `UNKNOWN_ARGUMENT`다.
 - F3 모든 성공 봉투에 `meta.operation`이 있고 `meta.command`가 없다. `--as planner`를 준 답의 `meta.context.as`가 `planner`다. `meta.next`의 모든 항목이 step schema에 맞고 명령 줄로 바꿔 실행된다. `findings.list`와 `divergences.list`의 item마다 `id`가 있고 `--limit 1`의 답에 `meta.page.nextCursor`가 있다. `create` 8개의 답에 `id`가 있다. `canon prompts get reviewer@v1`의 `data`는 0.48의 `show`의 `data`에 `id`가 더해진 것이다. 실패 경로: 다른 인자로 받은 cursor는 `CURSOR_INVALID`다.
 - F4 모든 실패 봉투의 `error.refused`가 registry의 값과 같고 종료 코드가 그에 맞는다. `error.field`는 `/`로 시작하거나 빈 문자열이다. 모르는 옵션과 빠진 필수 인자의 `expected`가 그 operation의 인자 이름 전부다. `canon briefs --json`의 `meta.operation`은 `briefs`이고 `canon nosuch --json`에는 `meta.operation`이 없다. registry에 `USAGE`, `UNKNOWN_COMMAND`, `COMMAND_REQUIRED`와 `exit` 멤버가 없고 `verdict: true`가 11개에만 있다. 남는 코드 229개의 종료 코드가 0.48과 같다. 실패 경로: 거절 봉투에 `data`가 있으면 봉투 시험이 실패한다.
 - F5 `canon schema`의 모든 답이 catalog schema에 맞는다. `canon skills list --json`의 item은 26개이고 `--limit 1`의 답에 `meta.page.nextCursor`가 있으며 각 `id`로 `canon skills get`이 성공한다. `canon schema --as reviewer --json`은 reviewer의 operation만 낸다. 다시 만든 생성 명세의 `tree`, `operations`, `errors`가 바이너리의 답과 같은지 대조하는 시험이 있다. 실패 경로: `canon briefs get --help --json`과 `canon --version --json`은 `INPUT_INVALID`이고 필드가 `""`다. `canon skills get nosuch`는 `SKILL_NOT_FOUND`(`/id`)다. `canon schema evidence add`는 종료 코드 2다.
@@ -219,8 +219,8 @@ canon 0.48은 `atip/1` 1.6 L2를 선언한다. atip은 `atip/2`를 냈고 크레
 ## Questions and assumptions
 
 - 질문 1: canon 명령 80개 가운데 50개의 철자를 F1의 표대로, 별칭 없이 바꿀지? 기본은 바꾼다. 복수 컬렉션과 `get`, `create`는 계약이 요구하고 표는 그 밖의 단어를 바꾸지 않는다. 옛 철자를 부른 호출자는 거절과 새 철자를 받는다.
-- 질문 2: `--input` 문서의 `operands`와 숫자 문자열, 오류 코드 `USAGE`를 같은 릴리스에서 한 번에 없앨지? 기본은 없앤다. 계약이 다른 답을 남기지 않는다. 그런 문서를 보내는 스크립트는 고칠 때까지 거절되고 `USAGE`로 분기하던 스크립트는 그 가지에 들어가지 않는다.
-- 질문 3: canon을 쓰는 다른 저장소는 0.49를 설치하는 날 각자 `canon migrate`를 하고 `--json` 출력을 읽는 CI와 hook을 고칠지? 기본은 그렇게 한다. `gate check`, `status`, `context`는 철자가 같지만 답의 봉투가 설치한 때부터 바뀐다. `meta.command`, `meta.next[].argv`, 문자열 `error.hint`, `USAGE`를 읽는 프로그램은 migrate와 상관없이 그날부터 동작하지 않는다. migrate 전에는 retrieve hook이 오류를 내지 않고 guidance 없이 끝난다(F6).
+- 질문 2: `--input` 문서의 `operands`와 숫자 문자열, 오류 코드 `USAGE`를 같은 릴리스에서 한 번에 없앨지? 기본은 없앤다. 계약이 다른 답을 남기지 않는다. 그런 문서를 보내는 스크립트는 고칠 때까지 거절되고 `USAGE`로 분기하던 스크립트는 그 가지에 들어가지 않는다. argv의 정수 `+1`과 `01`도 같은 날부터 거절된다(ATIP-0033 2.3).
+- 질문 3: canon을 쓰는 다른 저장소는 0.49를 설치하는 날 각자 `canon migrate`를 하고 `--json` 출력을 읽는 CI와 hook을 고칠지? 기본은 그렇게 한다. `gate check`, `status`, `context`는 철자가 같지만 답의 봉투가 설치한 때부터 바뀐다. `meta.command`, `meta.next[].argv`, 문자열 `error.hint`, `USAGE`, `CONFIG_INVALID`(`STORAGE`)의 `error.field`를 읽는 프로그램은 migrate와 상관없이 그날부터 동작하지 않는다. migrate 전에는 retrieve hook이 오류를 내지 않고 guidance 없이 끝난다(F6).
 - 위험: `atip/2`의 minor `2.0`은 아직 열려 있고 계약의 명세 55개가 모두 `draft`다(atip 결정 D61, ATIP-0004 5.3). `candidate`가 되기 전에 명세가 호환되지 않게 개정되면 canon도 breaking 변경을 다시 내야 한다. D64가 그런 개정이었다. atip 결정 D63(티켓 99)이 적용되면 다음 검사기 릴리스에서 규칙 id가 바뀔 수 있다. canon은 규칙 id를 참조하지 않고 `atip check`의 통과 여부만 확인한다.
 - 결정: 하나의 breaking 변경으로 `next/0.49`에서 하고 단계 전환과 별칭은 없다. CLI만 L2로 선언한다. `gate`는 singleton이고 `dispatch`는 `runs`다(buzz `74cbda67`, `7f253057`). 표면의 선택 열 가지도 canon 오너가 정했고(buzz `26855d41`) 본문은 각각을 "결정 N"으로 가리킨다. 오너(journey)에게 남은 것은 위의 질문 셋이다.
 
