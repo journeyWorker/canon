@@ -460,7 +460,7 @@ fn tier_storage_16_purge_previews_the_removal_set_then_deletes_exactly_that_set_
 }
 
 #[test]
-fn tier_storage_17_purge_refuses_a_stale_digest_a_kind_outside_its_four_and_a_missing_cutoff_and_deletes_nothing() {
+fn tier_storage_17_purge_refuses_a_stale_digest_a_kind_outside_its_two_and_a_missing_cutoff_and_deletes_nothing() {
     let fixture = purge_fixture();
     let preview = fixture.run_canon(&["purge", "--kind", "run", "--before", "2026-06-01"]);
     let digest = support::preview_digest(&support::stdout(&preview)).unwrap();
@@ -474,7 +474,7 @@ fn tier_storage_17_purge_refuses_a_stale_digest_a_kind_outside_its_four_and_a_mi
 
     let kind = fixture.run_canon(&["purge", "--kind", "change", "--before", "2026-06-01"]);
     assert_eq!(kind.status.code(), Some(2), "{}", out_text(&kind));
-    assert!(out_text(&kind).contains("expected: run, trajectory, session, event"), "{}", out_text(&kind));
+    assert!(out_text(&kind).contains("expected: run, trajectory"), "{}", out_text(&kind));
 
     let no_cutoff = fixture.run_canon(&["purge", "--kind", "run"]);
     assert_eq!(no_cutoff.status.code(), Some(2), "{}", out_text(&no_cutoff));
