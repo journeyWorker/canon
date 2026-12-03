@@ -778,7 +778,7 @@ fn the_destructive_leaves_take_one_object_and_never_a_commit() {
     assert_eq!(tree(repo), before);
 
     // one object is a run like the flags: the bare destructive run previews
-    let doc = json!({"kind": "session", "before": "2020-01-01T00:00:00Z"}).to_string();
+    let doc = json!({"kind": "run", "before": "2020-01-01T00:00:00Z"}).to_string();
     let out = canon(repo, home.path(), &["purge", "--input", &doc, "--json"], None);
     let body = json_of(&out);
     assert_eq!(out.status.code(), Some(0), "{body}");

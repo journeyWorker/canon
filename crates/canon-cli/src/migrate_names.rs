@@ -27,8 +27,8 @@
 //!    the old keys; [`revert`] restores the backup and reverts the moves.
 //! 8. A second run finds nothing to move: [`plan`] is empty.
 //!
-//! The stored rows and files of the record kinds canon 0.39 retired (`session`, `event`) are left alone (`canon purge`
-//! deletes them) and every step that walks the ledger or the database skips the two kinds.
+//! The stored rows and files of the record kinds canon 0.39 retired (`session`, `event`) are left alone here (`canon migrate` deletes
+//! them in a step of its own) and every step that walks the ledger or the database skips the two kinds.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -337,7 +337,7 @@ fn plan_files(repo: &Path, ledger: &Path, plan: &mut Plan) -> Result<(), String>
             let kind_dir = dir.file_name().to_string_lossy().trim_start_matches("kind=").to_string();
             let mut files = Vec::new();
             files_under(&dir.path(), &mut files);
-            // A retired kind's files are never renamed or refused: nothing reads them and `canon purge` deletes them.
+            // A retired kind's files are never renamed or refused: nothing reads them and `canon migrate` deletes them in a step of its own.
             if canon_store::tier::RetiredKind::parse(&kind_dir).is_some() {
                 continue;
             }

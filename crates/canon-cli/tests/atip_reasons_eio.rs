@@ -219,7 +219,7 @@ fn atip_reasons_12_every_call_site_that_reads_answers_its_subjects_unavailable_c
 
     // RETENTION_STORE: the canon.yaml a purge or an export reads.
     unavailable(&run(d, Some("*/canon.yaml"), &[], &["export", "--kind", "run", "--output", "out.json"]), "RETENTION_STORE_UNAVAILABLE", &["export"]);
-    unavailable(&run(d, Some("*/canon.yaml"), &[], &["purge", "--kind", "session", "--before", "2020-01-01T00:00:00Z"]), "RETENTION_STORE_UNAVAILABLE", &["purge"]);
+    unavailable(&run(d, Some("*/canon.yaml"), &[], &["purge", "--kind", "run", "--before", "2020-01-01T00:00:00Z"]), "RETENTION_STORE_UNAVAILABLE", &["purge"]);
 }
 
 /// atip.reasons.12: `POLICY_APPROVAL_UNAVAILABLE`: the approval of the policy, read by the transition that ships (the gate fails closed on it).

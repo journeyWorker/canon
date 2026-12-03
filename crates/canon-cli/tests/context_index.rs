@@ -51,9 +51,9 @@ fn context_capability_39_families_are_every_family_kind_in_order() {
     assert_eq!(got, expected);
 }
 
-/// context.capability.39: every closed `--kind` value of query and export is a context kind, and purge's closed values are the same kinds plus the retired session and event.
+/// context.capability.39: every closed `--kind` value of query and export is a context kind, and purge's closed values are two of the same kinds.
 #[test]
-fn context_capability_39_every_kind_option_value_is_a_context_kind_and_purge_adds_the_retired_pair() {
+fn context_capability_39_every_kind_option_value_is_a_context_kind_and_purge_takes_two_of_them() {
     let kinds = names(&data(&context(&[], &[]))["kinds"]);
     let mut root = canon_cli::cli::command();
     root.build();
@@ -70,10 +70,6 @@ fn context_capability_39_every_kind_option_value_is_a_context_kind_and_purge_add
                 if doc.command == "search" && value == "brief" {
                     continue;
                 }
-                // `purge --kind` still takes the two kinds 0.39 retired, for one release, so stored rows can be deleted: they are no context kind.
-                if doc.command == "purge" && canon_store::tier::RetiredKind::parse(value).is_some() {
-                    continue;
-                }
                 assert!(kinds.contains(value), "`{} --kind {value}` is not in context.kinds", doc.command);
             }
         }
@@ -81,8 +77,8 @@ fn context_capability_39_every_kind_option_value_is_a_context_kind_and_purge_add
     for command in ["query", "export", "purge"] {
         assert!(checked.contains(command), "{command} has a closed --kind set");
     }
-    // purge's closed set is exactly two context kinds plus the retired pair, in this order: a lost or added value fails here.
-    assert_eq!(purge_values, ["run", "trajectory", "session", "event"]);
+    // purge's closed set is exactly two context kinds, in this order: a lost or added value fails here.
+    assert_eq!(purge_values, ["run", "trajectory"]);
 }
 
 #[test]

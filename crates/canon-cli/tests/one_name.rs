@@ -162,7 +162,7 @@ fn context_capability_14_one_concept_has_one_flag_spelling_across_every_command(
 fn context_capability_15_a_kind_value_never_carries_the_record_suffix() {
     let tree = command_tree();
     let purge = &tree.iter().find(|c| c.path == "purge").unwrap().kind_values;
-    assert_eq!(purge, &["run", "trajectory", "session", "event"], "purge takes only the kinds it can remove, then the two retired ones");
+    assert_eq!(purge, &["run", "trajectory"], "purge takes only the kinds it can remove");
     for command in ["query", "export"] {
         let values = &tree.iter().find(|c| c.path == command).unwrap().kind_values;
         assert!(values.contains(&"evidence".to_string()) && values.contains(&"strategy_item".to_string()), "{command}: {values:?}");

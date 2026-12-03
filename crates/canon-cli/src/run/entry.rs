@@ -227,9 +227,9 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
             hint.push_str(&format!("; `canon {joined}` is a read leaf: it records nothing, so the attribution flags (--actor, --session, --role) do not apply to it"));
         }
     }
-    // `purge --kind` is closed over `run` and `trajectory` and, for this one release, the retired `session` and `event`: the refusal says which are which.
+    // `purge --kind` is closed over `run` and `trajectory`: the refusal says what the retired `session` and `event` have become.
     if joined == "purge" && error.kind() == ErrorKind::InvalidValue && usage.field_pointer() == Some("/kind") {
-        hint = "`--kind` takes `run` or `trajectory`; `session` and `event` are retired in 0.39 and leave the next release (they only delete rows an older canon stored): `canon purge --kind run --before <date>`".to_string();
+        hint = "`--kind` takes `run` or `trajectory`; `session` and `event` are removed, and `canon migrate` deletes the records of those kinds an older canon stored: `canon purge --kind run --before <date>`".to_string();
     }
     (joined, usage.hint(atip::Hint::text(hint)))
 }

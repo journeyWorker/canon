@@ -51,7 +51,7 @@ fn value_for(command: &str, name: &str, regime: &str) -> String {
                 (("export", "kind"), "evidence"),
         (("review brief", "verdict"), "approve"),
         (("query", "kind"), "evidence"),
-        (("purge", "kind"), "session"),
+        (("purge", "kind"), "run"),
         (("change new", "slug"), "another-change"),
         (("dispatch end", "run-outcome"), "succeeded"),
         (("subject new", "subject"), "demo-two"),

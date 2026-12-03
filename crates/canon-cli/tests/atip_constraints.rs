@@ -110,8 +110,8 @@ fn atip_constraints_01_clap_relations_are_constraints_of_the_document() {
 /// `--plan-digest` is `USAGE` naming `--plan-digest`.
 #[test]
 fn atip_constraints_02_a_relation_stated_twice_is_found_and_a_broken_pair_names_its_argument() {
-    refused(&run(&["purge", "--kind", "session", "--before", "2020-01-01", "--commit"]), "USAGE", "--plan-digest");
-    refused(&run(&["purge", "--kind", "session", "--before", "2020-01-01", "--plan-digest", "abc"]), "USAGE", "--commit");
+    refused(&run(&["purge", "--kind", "run", "--before", "2020-01-01", "--commit"]), "USAGE", "--plan-digest");
+    refused(&run(&["purge", "--kind", "run", "--before", "2020-01-01", "--plan-digest", "abc"]), "USAGE", "--commit");
     let flag = |name: &str| OptionDoc {
         name: name.to_string(),
         short: None,
@@ -586,7 +586,7 @@ fn atip_constraints_16_the_shape_of_input_is_the_parsers_and_no_document_declare
         "canon dashboard --input '[{},{}]'",
         "canon ledger compact --input '[{},{}]'",
         "canon migrate --input '[{},{}]'",
-        "canon purge --kind session --before 2020-01-01T00:00:00Z --input '[{},{}]'",
+        "canon purge --kind run --before 2020-01-01T00:00:00Z --input '[{},{}]'",
     ] {
         let outcome = rule_support::run_empty(&words(line), None);
         assert_eq!((outcome.exit, outcome.code.as_deref(), outcome.reason.as_deref(), outcome.field.as_deref()), (2, Some("INPUT_INVALID"), Some("BATCH_UNSUPPORTED"), Some("--input")), "{line}: {outcome:?}");

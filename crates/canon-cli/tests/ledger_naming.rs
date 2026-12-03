@@ -577,7 +577,7 @@ fn ledger_naming_11_effect_and_manifest_ids_follow_the_new_rule() {
     let entry = &export["data"]["records"][0];
     assert_eq!(format!("{}:{}:{}", entry["kind"].as_str().unwrap(), entry["id"].as_str().unwrap(), entry["digest"].as_str().unwrap()), want, "export: {export}");
     assert_eq!(export["data"]["contentDigests"][0], d8(&item).as_str());
-    // `purge` takes only `run` and `trajectory` (and the retired `session` and `event`): a run, which is a row of the work tree's sqlite file.
+    // `purge` takes only `run` and `trajectory`: a run, which is a row of the work tree's sqlite file.
     let mut run = well_formed("run");
     run["at"] = json!("2026-01-01T00:00:00Z");
     canon_store::sqlite_tier::SqliteTier::connect(&fixture.root.path().join(".canon/hot.db")).unwrap().write(&raw(&run)).unwrap();

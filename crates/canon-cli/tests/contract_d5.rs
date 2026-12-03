@@ -399,7 +399,7 @@ fn an_identical_repeat_of_a_write_leaf_is_unchanged_and_writes_nothing() {
     }
     // Unlinking comes last: it takes the adoption the cases above rely on away.
     repeats_unchanged(d, &["subject", "unadopt", "demo", "--change", "add-login"]);
-    for args in [&["ledger", "compact"][..], &["migrate"], &["purge", "--kind", "session", "--before", "2020-01-01T00:00:00Z"]] {
+    for args in [&["ledger", "compact"][..], &["migrate"], &["purge", "--kind", "run", "--before", "2020-01-01T00:00:00Z"]] {
         commit_repeats_unchanged(d, args);
     }
 }

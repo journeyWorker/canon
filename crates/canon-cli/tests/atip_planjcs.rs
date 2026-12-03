@@ -430,7 +430,7 @@ fn spawn(root: &Path, args: &[String], env: &[(&str, &str)]) -> Child {
 fn lock_repo() -> (tempfile::TempDir, Vec<String>, String) {
     let dir = tempfile::tempdir().unwrap();
     init_repo(dir.path(), true);
-    let args = words(&["purge", "--kind", "session", "--before", "2020-01-01"]);
+    let args = words(&["purge", "--kind", "run", "--before", "2020-01-01"]);
     let mut preview = args.clone();
     preview.push("--json".to_string());
     let body = json_of(&canon_in(dir.path(), &preview, &[]));
@@ -569,7 +569,7 @@ fn atip_planjcs_15_a_repository_without_the_lock_file_is_locked_from_its_first_c
     std::fs::write(root.join(".gitignore"), &ignore).unwrap();
     git(root, &["add", "-A"]);
     git(root, &["commit", "-q", "-m", "a 0.34 repository"]);
-    let args = words(&["purge", "--kind", "session", "--before", "2020-01-01"]);
+    let args = words(&["purge", "--kind", "run", "--before", "2020-01-01"]);
     let mut preview = args.clone();
     preview.push("--json".to_string());
     let digest = json_of(&canon_in(root, &preview, &[]))["data"]["planDigest"].as_str().unwrap().to_string();
@@ -623,7 +623,7 @@ fn repo_of_0_34() -> tempfile::TempDir {
 /// tree, `.git/info/exclude` and the rest of `.git` included, is byte for byte what it was.
 #[test]
 fn atip_planjcs_10_a_refused_commit_without_the_lock_file_leaves_the_tree_byte_identical() {
-    let stale = words(&["purge", "--kind", "session", "--before", "2020-01-01", "--commit", "--plan-digest=sha256:00", "--json"]);
+    let stale = words(&["purge", "--kind", "run", "--before", "2020-01-01", "--commit", "--plan-digest=sha256:00", "--json"]);
     // The exclude file as the checkout has it, with no final line break, and with the directory `.canon` gone.
     for (what, exclude, canon_dir) in [("an exclude file with a final line break", None, true), ("an exclude file without one", Some("# local\n*.swp"), true), ("no exclude file", Some(""), true), ("no .canon directory", None, false)] {
         let dir = repo_of_0_34();

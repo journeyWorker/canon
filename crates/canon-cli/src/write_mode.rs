@@ -212,17 +212,6 @@ pub fn resident_targets(canon_yaml: &Path, kind: RecordKind) -> Vec<PathBuf> {
     routed_targets(canon_yaml, &[kind])
 }
 
-/// The local paths rows of a retired kind (named `name`, `kind=<name>/`) can occupy: those of both stores, since a retired kind
-/// has no placement (`canon purge --kind session|event` removes from both).
-pub fn retired_resident_targets(canon_yaml: &Path, name: &str) -> Vec<PathBuf> {
-    let base = crate::stores::project_dir(canon_yaml);
-    let mut targets = Vec::new();
-    for store in [Placement::Ledger, Placement::Hot] {
-        add_store_targets(&mut targets, base, store, name);
-    }
-    targets
-}
-
 /// Adds the local paths `kind` records occupy in `store`.
 fn add_store_targets(targets: &mut Vec<PathBuf>, base: &Path, store: Placement, kind: &str) {
     let mut add = |path: PathBuf| {

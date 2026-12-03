@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use canon_learn::{LearnConfig, ParquetTrajectoryStore, TrajectoryStore};
 use canon_model::envelope::RecordKind;
 use canon_store::store::{PurgeOutcome, RetentionService, Store};
-use canon_store::tier::{raw_record_at, PurgeKind, TierQuery};
+use canon_store::tier::{raw_record_at, TierQuery};
 use chrono::{DateTime, Utc};
 use serde_json::json;
 
@@ -279,7 +279,7 @@ fn purge_report(outcome: &PurgeOutcome, learn_counts: Option<(usize, usize)>, pl
     }
 }
 
-fn partial_purge_report(kind: PurgeKind, before: DateTime<Utc>, matched: usize, deleted: usize, error: &str) -> PartialPurgeReport {
+fn partial_purge_report(kind: RecordKind, before: DateTime<Utc>, matched: usize, deleted: usize, error: &str) -> PartialPurgeReport {
     PartialPurgeReport { kind: kind.as_str().to_string(), before: before.to_rfc3339(), status: "partial", matched, deleted, error: error.to_string(), atomic: false }
 }
 
@@ -292,7 +292,7 @@ fn purge_effects(keys: &[String], learn_keys: Option<&[String]>) -> Vec<Effect> 
 }
 
 /// The record a purge's audit line is made of, as far as it is known when the plan is made: everything but `actor` and `at`.
-fn audit_effect(repo: &Path, kind: PurgeKind, matched: usize) -> Option<Effect> {
+fn audit_effect(repo: &Path, kind: RecordKind, matched: usize) -> Option<Effect> {
     let path = audit_path(repo)?;
     let label = path.strip_prefix(repo).unwrap_or(&path).display().to_string();
     let line = json!({"operation": "purge", "kind": kind.as_str(), "scope": PURGE_SCOPE, "sensitive": false, "result_counts": {"matched": matched, "deleted": matched}});
@@ -311,12 +311,12 @@ fn after_every_record() -> DateTime<Utc> {
 /// previews and writes nothing, not even the access-audit line; `--commit`
 /// deletes only when the plan recomputed now has the digest given. The plan lists the audit line a commit
 /// appends (when it deletes anything) as its last effect, and reads the whole kind in every store it lives in.
-pub fn run_purge(repo: &Path, kind: PurgeKind, before: DateTime<Utc>, mode: &Mode, json_output: bool) -> u8 {
+pub fn run_purge(repo: &Path, kind: RecordKind, before: DateTime<Utc>, mode: &Mode, json_output: bool) -> u8 {
     let base = crate::safety::preview_command("purge");
     let deleting = std::cell::Cell::new(false);
     let result = (|| -> Result<(), RetentionError> {
         let (yaml, registry) = open_registry(repo, true)?;
-        let learn_store = if kind == PurgeKind::Current(RecordKind::Trajectory) { Some(loaded_trajectory_store(repo, &yaml)?) } else { None };
+        let learn_store = if kind == RecordKind::Trajectory { Some(loaded_trajectory_store(repo, &yaml)?) } else { None };
         let learn_preflight = if let Some(store) = &learn_store { Some(store.purge_before(before, true)?) } else { None };
         let preflight = RetentionService::new(&registry).purge(kind, before, true)?;
         let keys = RetentionService::new(&registry).purge_plan_keys(kind, before)?;
@@ -336,10 +336,7 @@ pub fn run_purge(repo: &Path, kind: PurgeKind, before: DateTime<Utc>, mode: &Mod
         let commit = plan.gate(mode).map_err(|e| RetentionError::Refusal(Box::new(e)))?;
         // Deleting touches every store the kind lives in, and a committed run appends an audit line: each must take the change before the first removal. A plan that removes nothing writes nothing and is not refused.
         if commit && (preflight.stores.iter().any(|store| store.matched > 0) || learn_preflight.unwrap_or(0) > 0) {
-            let mut targets = match kind {
-                PurgeKind::Current(kind) => crate::write_mode::resident_targets(&yaml, kind),
-                PurgeKind::Retired(kind) => crate::write_mode::retired_resident_targets(&yaml, kind.as_str()),
-            };
+            let mut targets = crate::write_mode::resident_targets(&yaml, kind);
             targets.extend(audit_path(repo));
             if learn_store.is_some() {
                 let learn = LearnConfig::from_manifest(&fs::read_to_string(&yaml).unwrap_or_default()).ok();
@@ -756,7 +753,7 @@ mod tests {
 
     #[test]
     fn trajectory_purge_manifest_reports_parquet_learn_store_counts() {
-        let outcome = PurgeOutcome { kind: PurgeKind::Current(RecordKind::Trajectory), before: Utc::now(), dry_run: false, stores: vec![] };
+        let outcome = PurgeOutcome { kind: RecordKind::Trajectory, before: Utc::now(), dry_run: false, stores: vec![] };
         let value = serde_json::to_value(purge_report(&outcome, Some((3, 2)), Plan::new("purge", Vec::new(), Reads::new()).unwrap().preview())).unwrap();
         assert_eq!(value["learnStore"]["backend"], "parquet");
         assert_eq!(value["learnStore"]["matched"], 3);
@@ -766,7 +763,7 @@ mod tests {
 
     #[test]
     fn partial_purge_manifest_preserves_non_atomic_counts() {
-        let value = serde_json::to_value(partial_purge_report(PurgeKind::Retired(canon_store::tier::RetiredKind::Event), Utc::now(), 8, 3, "cold failed")).unwrap();
+        let value = serde_json::to_value(partial_purge_report(RecordKind::Run, Utc::now(), 8, 3, "cold failed")).unwrap();
         assert_eq!(value["status"], "partial");
         assert_eq!(value["matched"], 8);
         assert_eq!(value["deleted"], 3);

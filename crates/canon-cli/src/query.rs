@@ -21,7 +21,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use canon_model::envelope::RecordKind;
-use canon_store::tier::PurgeKind;
 use canon_model::evidence::RawRecord;
 use canon_model::ids::{ChangeId, ProjectId, ScenarioId, TaskId};
 use canon_model::records::Scenario;
@@ -111,25 +110,21 @@ pub fn kind_parser() -> impl clap::builder::TypedValueParser<Value = RecordKind>
     crate::cli_error::closed_set(visible.collect::<Vec<_>>(), parse_kind)
 }
 
-/// `purge --kind`'s clap parser: the record kinds purge accepts
-/// ([`canon_store::tier::PURGEABLE_KINDS`]) and, for one release, the two retired
-/// ones ([`canon_store::tier::RetiredKind`]), which only delete rows an older canon
-/// stored. The retired names are listed last and say so in `--help`.
-pub fn purge_kind_parser() -> impl clap::builder::TypedValueParser<Value = PurgeKind> {
-    let current = canon_store::tier::PURGEABLE_KINDS.iter().map(|k| clap::builder::PossibleValue::new(k.as_str()));
-    let retired = canon_store::tier::RetiredKind::ALL.iter().map(|k| clap::builder::PossibleValue::new(k.as_str()).help("retired in 0.39, leaves next release: deletes rows an older canon stored"));
-    crate::cli_error::closed_set(current.chain(retired).collect::<Vec<_>>(), parse_purge_kind)
+/// `purge --kind`'s clap parser: the record kinds purge accepts ([`canon_store::tier::PURGEABLE_KINDS`]).
+pub fn purge_kind_parser() -> impl clap::builder::TypedValueParser<Value = RecordKind> {
+    let kinds = canon_store::tier::PURGEABLE_KINDS.iter().map(|k| clap::builder::PossibleValue::new(k.as_str()));
+    crate::cli_error::closed_set(kinds.collect::<Vec<_>>(), parse_purge_kind)
 }
 
-/// `purge --kind`'s value: a purgeable record kind or a retired one.
-pub fn parse_purge_kind(s: &str) -> Result<PurgeKind, PurgeKindError> {
-    PurgeKind::parse(s).ok_or_else(|| PurgeKindError::Unknown(s.to_string()))
+/// `purge --kind`'s value: a purgeable record kind.
+pub fn parse_purge_kind(s: &str) -> Result<RecordKind, PurgeKindError> {
+    canon_store::tier::PURGEABLE_KINDS.iter().copied().find(|k| k.as_str() == s).ok_or_else(|| PurgeKindError::Unknown(s.to_string()))
 }
 
 /// `purge --kind` named no kind purge accepts.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum PurgeKindError {
-    #[error("purge kind `{0}` is not allowed; allowed kinds: run, trajectory, session (retired), event (retired)")]
+    #[error("purge kind `{0}` is not allowed; allowed kinds: run, trajectory")]
     Unknown(String),
 }
 

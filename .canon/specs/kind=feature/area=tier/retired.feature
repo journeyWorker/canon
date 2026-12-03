@@ -15,26 +15,13 @@ Feature: retired record kinds
   # canon: {"schema":1,"at":"2026-11-08T06:20:00Z","actor":{"agent_id":"spec-ingest","role":"planner"}}
   @subject:tier-storage
   @lane:behavior
-  @case:happy
-  @flow:canon-0-39-session-kinds-removal.F3
-  @tier.retired.07
-  Scenario: canon purge --kind session deletes the stored rows of the ledger and of .canon/hot.db
-    Given a ledger row and a .canon/hot.db row of kind session before the cutoff and one after, and an event row
-    When canon purge --kind session --before the cutoff runs bare, then with --commit and the plan digest
-    Then the preview matches the two old rows, deletes none and writes nothing
-    And the commit deletes only the rows before the cutoff, never an event row and never a newer session row
-    And both stores are searched, a symlink is refused and a file with no readable body or time is not a candidate
-
-  # canon: {"schema":1,"at":"2026-11-08T06:20:00Z","actor":{"agent_id":"spec-ingest","role":"planner"}}
-  @subject:tier-storage
-  @lane:behavior
   @case:failure
   @flow:canon-0-39-session-kinds-removal.F3
   @tier.retired.08
-  Scenario: purge refuses every kind but the four it takes and a stale plan digest
+  Scenario: purge refuses every kind but the two it takes and a stale plan digest
     Given the stored retired rows
     When canon purge --kind change is run, and a commit carries the digest of a removal set that changed since the preview
-    Then the kind is a closed-value refusal that lists run, trajectory, session and event, and the rows stay
+    Then the kind is a closed-value refusal that lists run and trajectory, and the rows stay
     And the stale digest is PLAN_STALE and nothing is deleted
 
   # canon: {"schema":1,"at":"2026-11-08T06:20:00Z","actor":{"agent_id":"spec-ingest","role":"planner"}}

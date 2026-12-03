@@ -238,7 +238,7 @@ pub struct ExportArgs {
 pub struct PurgeArgs {
     /// The record kind to purge: run or trajectory
     #[arg(long, value_parser = crate::query::purge_kind_parser(), value_name = "KIND")]
-    pub kind: canon_store::tier::PurgeKind,
+    pub kind: canon_model::envelope::RecordKind,
     /// Remove records strictly before this time: an RFC 3339 date (`2030-01-01`, UTC midnight) or date-time (`2030-01-01T10:00:00Z`)
     #[arg(long, value_parser = crate::timestamp::shape_only, value_name = "TIMESTAMP")]
     pub before: DateTime<Utc>,

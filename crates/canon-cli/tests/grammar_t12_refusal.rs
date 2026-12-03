@@ -125,7 +125,7 @@ const REFUSALS: &[Row] = &[
     lit("plugin sync", &["plugin", "sync", "no-such-plugin"], "PLUGIN_REQUIRED"),
     lit("policy approve", &["policy", "approve", "--approver", "alice", "--note", "reviewed"], "POLICY_REQUIRED").setup(NO_POLICY),
     lit("prompt add", &["prompt", "add", "reviewer@v1", "--manifest", "missing.json"], "CONTEXT_INPUT_NOT_FOUND"),
-    lit("purge", &["purge", "--kind", "session", "--before", "2020-01-01T00:00:00Z", "--commit", "--plan-digest", "bogus"], "PLAN_STALE"),
+    lit("purge", &["purge", "--kind", "run", "--before", "2020-01-01T00:00:00Z", "--commit", "--plan-digest", "bogus"], "PLAN_STALE"),
     lit("report build", &["report", "build"], "CONFIG_INVALID").setup(BROKEN_CONFIG),
     lit("report snapshot", &["report", "snapshot", "snapshot-out"], "CONFIG_INVALID").setup(BROKEN_CONFIG),
     // The spec's example: the digest it names is not the brief's now.

@@ -86,10 +86,10 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @flow:canon-0-47-storage-local-mode.F4
   @tier.local.07
   Scenario: Local mode gives the same records, exit values and report values, and a read of one kind opens only the store of that kind
-    Given the conformance repositories rewritten to the storage block and a repository with a session row in the ledger and in .canon/hot.db
-    When gate check, query, search, report snapshot, export and dispatch run, and purge --kind session runs bare and with --commit
+    Given the conformance repositories rewritten to the storage block and a repository with a run row in .canon/hot.db
+    When gate check, query, search, report snapshot, export and dispatch run, and purge --kind run runs bare and with --commit
     Then the exit values and data match those of 0.45, apart from the removed fields, and source_tier holds only git and hot
-    And purge reports stores with store ledger or hot, matched and deleted, and deletes the rows before the cutoff from both
+    And purge reports stores with store hot, matched and deleted, and deletes the rows before the cutoff
     And query --kind evidence opens no hot database
 
   # canon: {"schema":1,"at":"2026-11-23T07:11:10Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}

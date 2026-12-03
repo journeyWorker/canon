@@ -462,7 +462,7 @@ fn date_call(option: &str, command: &str, value: &str) -> Vec<String> {
         "divergence accept" => vec!["divergence", "accept", "auth.login.01", "--actor", "alice", "--reason", "r", "--tracking", "T-1", "--role", "reviewer"],
         "divergence list" => vec!["divergence", "list"],
         "export" => vec!["export", "--kind", "change"],
-        "purge" => vec!["purge", "--kind", "session"],
+        "purge" => vec!["purge", "--kind", "run"],
         "query" => vec!["query", "--kind", "evidence"],
         other => panic!("`{other}` takes no date option"),
     };

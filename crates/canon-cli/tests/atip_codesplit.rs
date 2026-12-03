@@ -365,7 +365,7 @@ fn atip_codesplit_07_a_file_or_lock_the_system_refuses_is_told_by_the_code_of_it
     let canon_yaml = d.join("canon.yaml");
     let good = std::fs::read_to_string(&canon_yaml).unwrap();
     let export = ["export", "--kind", "subject", "--output", "out.json"];
-    let purge = ["purge", "--kind", "session", "--before", "2099-01-01T00:00:00Z"];
+    let purge = ["purge", "--kind", "run", "--before", "2099-01-01T00:00:00Z"];
     std::fs::write(&canon_yaml, "storage: [\n").unwrap();
     for args in [&export[..], &purge[..]] {
         refused(d, args, "RETENTION_STORE_INVALID", None);
