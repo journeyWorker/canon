@@ -8,11 +8,8 @@ use std::path::PathBuf;
 pub struct DemoReviewArgs {
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Subcommand)]
@@ -28,9 +25,6 @@ pub struct DemoInitArgs {
     /// Directory to set up (used as-is)
     #[arg(long, default_value = ".", value_name = "DIR")]
     pub repo: PathBuf,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }

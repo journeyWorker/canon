@@ -25,7 +25,7 @@ fn run_plugin_sync(repo: &std::path::Path, plugin_id: &str, spec_root: Option<&s
             let data = crate::plugin_sync::format_json(&outcome);
             if outcome.is_clean() {
                 if json {
-                    crate::json_out::data("plugin sync", &data);
+                    crate::json_out::data("plugins sync", &data);
                 }
                 ExitCode::SUCCESS
             } else {
@@ -34,7 +34,7 @@ fn run_plugin_sync(repo: &std::path::Path, plugin_id: &str, spec_root: Option<&s
                 if dry_run {
                     // A preview writes nothing: what it could not check is a repository read that failed, a refusal, which carries no `data` (the errors are in its message).
                     let error = crate::read_cause::repo_error(format!("{} (preview: {} error(s) in all)", first_error, errors.len())).hint(atip::Hint::text("fix what the message names, then run `canon plugin sync --dry-run` again; nothing was written"));
-                    return ExitCode::from(error.emit("canon plugin sync", json));
+                    return ExitCode::from(error.emit("canon plugins sync", json));
                 }
                 let error = if outcome.total_written() == 0 {
                     // The writes were tried and none landed: one failure of the work that kept nothing.
@@ -44,7 +44,7 @@ fn run_plugin_sync(repo: &std::path::Path, plugin_id: &str, spec_root: Option<&s
                     crate::incomplete::read_status("read what `plugin sync` wrote before it stopped: the candidates it wrote stay, `data.roots` names each one it could not write");
                     crate::cli_error::failed("PLUGIN_SYNC_INCOMPLETE", "some candidates could not be written").reason("WRITE_FAILED").hint(atip::Hint::text("data.roots names each error; the candidates that were written stay"))
                 };
-                ExitCode::from(error.emit_with_data("canon plugin sync", json, &data))
+                ExitCode::from(error.emit_with_data("canon plugins sync", json, &data))
             }
         }
         Err(err) => {
@@ -59,7 +59,7 @@ fn run_plugin_sync(repo: &std::path::Path, plugin_id: &str, spec_root: Option<&s
                 crate::plugin_sync::PluginSyncError::Inventory(crate::inventory::InventoryError::Storage(open)) => crate::read_cause::store_cli_error(open),
                 crate::plugin_sync::PluginSyncError::UnknownSource(_) | crate::plugin_sync::PluginSyncError::UnresolvedPlugin(_) | crate::plugin_sync::PluginSyncError::NoOverlay(_) => crate::cli_error::refused("PLUGIN_REQUIRED", err.to_string()).hint(atip::Hint::text("check that the plugin is installed under `.canon/plugins/` and declares an overlay, then run `canon plugin sync` again")),
             };
-            ExitCode::from(error.emit("canon plugin sync", json))
+            ExitCode::from(error.emit("canon plugins sync", json))
         }
     }
 }

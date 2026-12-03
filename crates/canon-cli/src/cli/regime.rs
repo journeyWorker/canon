@@ -22,7 +22,6 @@ pub struct RegimeShowArgs {
     /// The <hash> segment (6-64-char lowercase hex; passed through, never re-hashed)
     #[arg(long, value_name = "HASH")]
     pub hash: String,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }

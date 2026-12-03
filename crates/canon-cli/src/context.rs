@@ -458,27 +458,27 @@ pub fn discover_repo_root() -> PathBuf {
 pub const CONFIG_EXEMPT: &[(&str, &str)] = &[
     ("init", "creates canon.yaml"),
     ("migrate", "carries its own CONFIG_REQUIRED refusal, worded for the layout it moves"),
-    ("demo init", "scaffolds a new repo, canon.yaml included"),
-    ("demo review", "refuses with DEMO_REQUIRED when `demo init` has not run"),
+    ("demo-init", "scaffolds a new repo, canon.yaml included"),
+    ("demo-review", "refuses with DEMO_REQUIRED when `demo init` has not run"),
     ("context", "a capability query that never fails: without a canon.yaml it describes the built-in surface"),
-    ("regime show", "reads no repo: it only builds a key from its arguments"),
-    ("adapter validate", "reads one response file; the context-pack join runs only when a canon.yaml is found"),
-    ("adapter authorize", "reads .canon/policy.yaml only; an absent policy is default denial"),
-    ("context-pack add", "a context pack is made from the git tree and never reads canon.yaml"),
-    ("context-pack show", "a context pack is made from the git tree and never reads canon.yaml"),
-    ("context-pack verify", "a context pack is made from the git tree and never reads canon.yaml"),
-    ("prompt add", "a prompt bundle is stored beside the git tree and never reads canon.yaml"),
-    ("prompt show", "a prompt bundle is stored beside the git tree and never reads canon.yaml"),
+    ("regime-show", "reads no repo: it only builds a key from its arguments"),
+    ("adapter-validate", "reads one response file; the context-pack join runs only when a canon.yaml is found"),
+    ("adapter-authorize", "reads .canon/policy.yaml only; an absent policy is default denial"),
+    ("context-packs create", "a context pack is made from the git tree and never reads canon.yaml"),
+    ("context-packs get", "a context pack is made from the git tree and never reads canon.yaml"),
+    ("context-packs verify", "a context pack is made from the git tree and never reads canon.yaml"),
+    ("prompts create", "a prompt bundle is stored beside the git tree and never reads canon.yaml"),
+    ("prompts get", "a prompt bundle is stored beside the git tree and never reads canon.yaml"),
     ("retrieve", "run by agent hooks in any directory: with no repo state it finds no guidance and prints none"),
-    ("dispatch begin", "run by agent hooks in any directory: the run manifest and the learn store default to `.canon/`"),
-    ("dispatch end", "closes a run `dispatch begin` opened, found by id under `.canon/`"),
-    ("strategy approval-payload", "the strategy store defaults to `.canon/learn`; canon.yaml only tunes it"),
-    ("strategy promote", "the strategy store defaults to `.canon/learn`; canon.yaml only tunes it"),
-    ("strategy rollback", "the strategy store defaults to `.canon/learn`; canon.yaml only tunes it"),
-    ("skills install", "projects the guides into the directory; canon.yaml only records the harness choice"),
-    ("skills check", "inspects the directory's install; canon.yaml only supplies the harness choice"),
-    ("skills doctor", "inspects the directory's install; canon.yaml only supplies the harness choice"),
-    ("task done", "run by agent hooks and pre-commit scripts: it flips a plan row on evidence it finds and refuses otherwise"),
+    ("runs create", "run by agent hooks in any directory: the run manifest and the learn store default to `.canon/`"),
+    ("runs end", "closes a run `dispatch begin` opened, found by id under `.canon/`"),
+    ("strategies approval-payload", "the strategy store defaults to `.canon/learn`; canon.yaml only tunes it"),
+    ("strategies promote", "the strategy store defaults to `.canon/learn`; canon.yaml only tunes it"),
+    ("strategies rollback", "the strategy store defaults to `.canon/learn`; canon.yaml only tunes it"),
+    ("skills-install", "projects the guides into the directory; canon.yaml only records the harness choice"),
+    ("skills-check", "inspects the directory's install; canon.yaml only supplies the harness choice"),
+    ("skills-doctor", "inspects the directory's install; canon.yaml only supplies the harness choice"),
+    ("tasks done", "run by agent hooks and pre-commit scripts: it flips a plan row on evidence it finds and refuses otherwise"),
     ("gate promote", "run by agent hooks and pre-commit scripts: with nothing staged it reports so"),
     ("gate install-hooks", "installs hook seams into a repo that may not be set up yet"),
     ("completion", "writes a shell script from the command tree: no repo state"),
@@ -707,19 +707,18 @@ fn collect_families() -> Vec<FamilySurface> {
         .collect()
 }
 
-/// `commands`: the commands of the generated spec ([`crate::spec::tree`]), so
-/// the index can never name a command the parser lacks. `role` keeps only the
-/// commands that role's steps use.
+/// `commands`: the operations of the catalog ([`crate::spec::projection`]), by their command words, so the index can never
+/// name a command the parser lacks. `role` keeps only the operations that role's steps use.
 fn collect_commands(role: Option<crate::role::Role>) -> Vec<CommandSurface> {
-    let root = crate::spec::built_root();
-    let tree = crate::spec::tree(&root, role).expect("the command spec is built from the tables the tests keep whole");
-    tree.commands
-        .into_iter()
-        .filter_map(|entry| {
-            let effect = entry.effect?;
-            let roles = crate::schema::meta_for(&entry.command).map_or_else(Vec::new, |meta| meta.roles.to_vec());
-            let example = crate::schema::example_for(&entry.command);
-            Some(CommandSurface { command: entry.command, effect: effect.as_str(), roles, about: Some(entry.summary), example })
+    crate::spec::projection()
+        .tree
+        .operations
+        .iter()
+        .filter(|entry| role.is_none_or(|role| crate::spec::roles_of(&entry.operation).contains(&role)))
+        .map(|entry| {
+            let command = crate::spec::path_of(&entry.operation);
+            let example = crate::schema::example_for(&command);
+            CommandSurface { command, effect: entry.effect.as_str(), roles: crate::spec::roles_of(&entry.operation).to_vec(), about: Some(entry.summary.clone()), example }
         })
         .collect()
 }

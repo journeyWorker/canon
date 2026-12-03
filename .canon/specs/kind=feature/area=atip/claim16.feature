@@ -40,10 +40,10 @@ Feature: atip claim 1.6: canon declares atip/1 1.6 and uses neither optional mem
   @case:happy
   @flow:canon-0-41-atip-1-6.F3
   @atip.claim16.05
-  Scenario: A comma list for --harness or --kind is refused as a whole with USAGE, an --input list entry with a comma is INPUT_INVALID at its pointer, and one option per value passes
+  Scenario: A comma list for --harness or --kind is refused as a whole with INPUT_INVALID, an --input list entry with a comma is INPUT_INVALID at its pointer, and one option per value passes
     Given init --harness claude,omp, search x --kind change,task, an --input document with harness claude,omp, and init with --harness claude --harness omp
     When each is run with --json
-    Then the first two are USAGE with received the comma string and expected the allowed values, the input is INPUT_INVALID with field /harness/0, and the call with one option per value succeeds
+    Then the first two are INPUT_INVALID with received the comma string and expected the allowed values, the input is INPUT_INVALID with field /harness/0, and the call with one option per value succeeds
 
   # canon: {"schema":1,"at":"2026-11-13T18:20:00Z","actor":{"agent_id":"impl-atip-1-6","role":"planner"}}
   @subject:atip-contract

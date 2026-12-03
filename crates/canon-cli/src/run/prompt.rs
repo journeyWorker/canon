@@ -17,14 +17,14 @@ fn run_prompt_add(args: PromptAddArgs) -> ExitCode {
     match crate::context_pack::register_prompt_bundle_from_manifest(&repo, &bundle.name, &bundle.version, &manifest) {
         Ok(bundle) => {
             if json {
-                crate::json_out::data("prompt add", &bundle);
+                crate::json_out::data("prompts create", &bundle);
             } else {
                 println!("prompt bundle {}@{} registered ({})", bundle.name, bundle.version, bundle.digest);
             }
             ExitCode::SUCCESS
         }
         Err(error) => {
-            ExitCode::from(error.to_cli_error().emit("canon prompt add", json))
+            ExitCode::from(error.to_cli_error().emit("canon prompts create", json))
         }
     }
 }
@@ -34,14 +34,14 @@ fn run_prompt_show(repo: &std::path::Path, name: &str, version: &str, json: bool
     match crate::context_pack::select_prompt_bundle(&repo, name, version) {
         Ok(bundle) => {
             if json {
-                crate::json_out::data("prompt show", &bundle);
+                crate::json_out::data("prompts get", &bundle);
             } else {
                 println!("prompt bundle {}@{} ({})", bundle.name, bundle.version, bundle.digest);
             }
             ExitCode::SUCCESS
         }
         Err(error) => {
-            ExitCode::from(error.to_cli_error().emit("canon prompt show", json))
+            ExitCode::from(error.to_cli_error().emit("canon prompts get", json))
         }
     }
 }

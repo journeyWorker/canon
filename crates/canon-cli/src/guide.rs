@@ -80,6 +80,23 @@ fn frontmatter(source: &str) -> Option<&str> {
     Some(&source[..4 + end + 5])
 }
 
+/// The `description` of the guide `name` (`skills list`, `skills get`): its frontmatter's `description:` when it has one, else the first
+/// line of prose after its title, with Markdown emphasis and code marks kept as written. `None` for a name that is not embedded.
+pub fn description(name: &str) -> Option<String> {
+    let text = guide(name)?;
+    if let Some(line) = frontmatter(text).and_then(|block| block.lines().find_map(|line| line.strip_prefix("description:"))) {
+        return Some(line.trim().trim_matches('"').to_string());
+    }
+    let body = frontmatter(text).map_or(text, |block| &text[block.len()..]);
+    let line = body.lines().map(str::trim).find(|line| !line.is_empty() && !line.starts_with('#') && !line.starts_with("<!--") && !line.starts_with("```") && !line.starts_with('|'));
+    let title = body.lines().find_map(|line| line.strip_prefix("# ")).map(str::trim);
+    let mut out = line.or(title).unwrap_or(name).to_string();
+    if out.chars().count() > 1024 {
+        out = out.chars().take(1021).collect::<String>() + "...";
+    }
+    Some(out)
+}
+
 /// What canon is, the loop in five lines and where the rest lives: the body of every stub.
 fn stub_body(version: &str) -> String {
     format!(

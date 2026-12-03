@@ -68,8 +68,8 @@ Feature: ATIP 1.1 contract
   @atip.contract11.08
   Scenario: An empty value the caller sent is received empty, and a value never sent has no received
     Given a repo
-    When canon finding add runs with --change given as an empty string, and again with no --change
-    Then the first is USAGE with received empty string, the second is USAGE with no received member
+    When canon findings create runs with --change given as an empty string, and again with no --change
+    Then the first is INPUT_INVALID with received empty string, the second is INPUT_INVALID with no received member
 
   # canon: {"schema":1,"at":"2026-11-01T07:34:15Z","actor":{"agent_id":"impl-atip-1-1","role":"implementer","session_id":"s-0-34-atip-1-1"}}
   @subject:atip-contract
@@ -96,10 +96,10 @@ Feature: ATIP 1.1 contract
   @case:happy
   @flow:canon-0-34-atip-1-1.F5
   @atip.contract11.11
-  Scenario: A tool-wide option after a group word is COMMAND_REQUIRED, and an unknown option there is still USAGE
+  Scenario: A tool-wide option after a group word is OPERATION_REQUIRED, and an unknown option there is still INPUT_INVALID
     Given a repo
-    When canon finding --repo . --json, canon finding --as planner --json and canon finding --bogus --json run, and canon finding --repo . list runs
-    Then the first two exit 2 with COMMAND_REQUIRED and expected the commands of finding, the third is USAGE, and the fourth runs list with --repo .
+    When canon findings --repo . --json, canon findings --as planner --json and canon findings --bogus --json run, and canon findings --repo . list runs
+    Then the first two exit 2 with OPERATION_REQUIRED and expected the commands of finding, the third is INPUT_INVALID, and the fourth runs list with --repo .
 
   # canon: {"schema":1,"at":"2026-11-01T07:34:24Z","actor":{"agent_id":"impl-atip-1-1","role":"implementer","session_id":"s-0-34-atip-1-1"}}
   @subject:atip-contract
@@ -136,10 +136,10 @@ Feature: ATIP 1.1 contract
   @case:failure
   @flow:canon-0-34-atip-1-1.F5
   @atip.contract11.16
-  Scenario: A group option that is not tool-wide, or a tool-wide option with no value, is still USAGE naming the option
+  Scenario: A group option that is not tool-wide, or a tool-wide option with no value, is still INPUT_INVALID naming the option
     Given a repo
-    When canon finding --bogus --json, canon finding --repo --json, canon finding --as --json and canon skills --repo . show canon --json run
-    Then each exits 2 with USAGE and the field is --bogus, --repo, --as and --repo, and none is COMMAND_REQUIRED
+    When canon findings --bogus --json, canon findings --repo --json, canon findings --as --json and canon skills --repo . get canon --json run
+    Then each exits 2 with INPUT_INVALID and the field is the pointer of each option, /bogus, /repo, /as and /repo, and none is OPERATION_REQUIRED
 
   # canon: {"schema":1,"at":"2026-11-05T09:00:00Z","actor":{"agent_id":"impl-flowfix-036","role":"implementer","session_id":"s-0-36-flowfix-2"}}
   @subject:atip-contract

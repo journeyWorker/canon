@@ -2043,7 +2043,7 @@ fn repin_command(review: &Review) -> String {
 
     let role = review.envelope.actor.role.as_ref().map_or("reviewer", |r| r.as_str());
     let mut words = vec![
-        "canon review scenario".to_string(),
+        "canon reviews scenario".to_string(),
         shell_quote(review.target()),
         format!("--project {}", shell_quote(review.project_id.as_str())),
         format!("--actor {}", shell_quote(&review.envelope.actor.agent_id)),

@@ -9,7 +9,7 @@ use super::PromoteArgs;
 #[derive(Debug, clap::Args)]
 pub struct DivergenceAddArgs {
     /// The scenario (`<area>.<surface>.<nn>`)
-    #[arg(value_name = "SCENARIO_ID", value_parser = crate::review::parse_scenario_id)]
+    #[arg(id = "scenario", value_name = "SCENARIO_ID", value_parser = crate::review::parse_scenario_id)]
     pub scenario_id: ScenarioId,
     /// Spec corpus id of the scenario. Required only when canon.yaml configures more than one spec root
     #[arg(long = "project", value_parser = crate::review::parse_project_id, value_name = "PROJECT_ID")]
@@ -43,11 +43,8 @@ pub struct DivergenceAddArgs {
     pub promote: PromoteArgs,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Subcommand)]
@@ -67,7 +64,7 @@ pub enum DivergenceCliCommand {
 #[derive(Debug, Args)]
 pub struct DivergenceResolveArgs {
     /// The scenario (`<area>.<surface>.<nn>`)
-    #[arg(value_name = "SCENARIO_ID", value_parser = crate::review::parse_scenario_id)]
+    #[arg(id = "scenario", value_name = "SCENARIO_ID", value_parser = crate::review::parse_scenario_id)]
     pub scenario_id: ScenarioId,
     /// Spec corpus id of the scenario. Required only when canon.yaml configures more than one spec root
     #[arg(long = "project", value_parser = crate::review::parse_project_id, value_name = "PROJECT_ID")]
@@ -90,17 +87,14 @@ pub struct DivergenceResolveArgs {
     pub role: Option<RoleId>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
 pub struct DivergenceDeferArgs {
     /// The scenario (`<area>.<surface>.<nn>`)
-    #[arg(value_name = "SCENARIO_ID", value_parser = crate::review::parse_scenario_id)]
+    #[arg(id = "scenario", value_name = "SCENARIO_ID", value_parser = crate::review::parse_scenario_id)]
     pub scenario_id: ScenarioId,
     /// Spec corpus id of the scenario. Required only when canon.yaml configures more than one spec root
     #[arg(long = "project", value_parser = crate::review::parse_project_id, value_name = "PROJECT_ID")]
@@ -126,17 +120,14 @@ pub struct DivergenceDeferArgs {
     pub role: Option<RoleId>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
 pub struct DivergenceAcceptArgs {
     /// The accepted scenarios (`<area>.<surface>.<nn>`), one acceptance each, all or nothing
-    #[arg(value_name = "SCENARIO_ID", required = true, value_parser = crate::review::parse_scenario_id)]
+    #[arg(id = "scenarios", value_name = "SCENARIO_ID", required = true, value_parser = crate::review::parse_scenario_id)]
     pub scenario_ids: Vec<ScenarioId>,
     /// Spec corpus id of the scenarios. Required only when canon.yaml configures more than one spec root
     #[arg(long = "project", value_parser = crate::review::parse_project_id, value_name = "PROJECT_ID")]
@@ -170,11 +161,8 @@ pub struct DivergenceAcceptArgs {
     pub note: Option<String>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
@@ -184,12 +172,11 @@ pub struct DivergenceListArgs {
     /// Governs Deferred expiry; an RFC 3339 date (`2030-01-01`, UTC midnight) or date-time (`2030-01-01T10:00:00Z`); defaults to now
     #[arg(long, value_parser = crate::timestamp::shape_only, value_name = "TIMESTAMP")]
     pub as_of: Option<DateTime<Utc>>,
-    /// Print `{data, meta}` as JSON
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
     #[command(flatten)]
     pub page: crate::paging::PageFlags,
     /// With --json, keep only these members of each scenario (comma-separated field paths: state, reason, expiry, tracking; projectId and scenarioId are always kept)
-    #[arg(long, value_name = "FIELDS")]
-    pub fields: Option<String>,
+    #[arg(long, value_name = "FIELDS", value_delimiter = ',')]
+    pub fields: Vec<String>,
 }

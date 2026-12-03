@@ -94,7 +94,7 @@ pub fn run_promote_with_evidence(
     let learn_config = match LearnConfig::from_manifest(&canon_yaml_text) {
         Ok(config) => config,
         Err(err) => {
-            return ExitCode::from(crate::read_cause::config_error(err.to_string()).emit("canon strategy promote", json));
+            return ExitCode::from(crate::read_cause::config_error(err.to_string()).emit("canon strategies promote", json));
         }
     };
 
@@ -106,13 +106,13 @@ pub fn run_promote_with_evidence(
             let evaluation: PromotionEvaluation = match read_json(eval) {
                 Ok(value) => value,
                 Err(error) => {
-                    return ExitCode::from(crate::cli_error::failed("STRATEGY_FILE_INVALID", format!("invalid evaluation: {error}")).hint(atip::Hint::text("fix the JSON file the message names (`canon schema strategy promote` documents the inputs), then run the command again")).emit("canon strategy promote", json));
+                    return ExitCode::from(crate::cli_error::failed("STRATEGY_FILE_INVALID", format!("invalid evaluation: {error}")).hint(atip::Hint::text("fix the JSON file the message names (`canon schema strategy promote` documents the inputs), then run the command again")).emit("canon strategies promote", json));
                 }
             };
             let mut approval: PromotionApproval = match read_json(approval) {
                 Ok(value) => value,
                 Err(error) => {
-                    return ExitCode::from(crate::cli_error::failed("STRATEGY_FILE_INVALID", format!("invalid approval: {error}")).hint(atip::Hint::text("fix the JSON file the message names (`canon schema strategy promote` documents the inputs), then run the command again")).emit("canon strategy promote", json));
+                    return ExitCode::from(crate::cli_error::failed("STRATEGY_FILE_INVALID", format!("invalid approval: {error}")).hint(atip::Hint::text("fix the JSON file the message names (`canon schema strategy promote` documents the inputs), then run the command again")).emit("canon strategies promote", json));
                 }
             };
             if let Some(signature) = signature_path {
@@ -123,14 +123,14 @@ pub fn run_promote_with_evidence(
                         approval.integrity_digest = approval.recomputed_integrity_digest();
                     }
                     Err(error) => {
-                        return ExitCode::from(crate::cli_error::refused(crate::read_cause::signature_code(&error), format!("cannot read detached signature: {error}")).hint(atip::Hint::text("pass --signature <file> pointing at a readable detached SSH signature")).emit("canon strategy promote", json));
+                        return ExitCode::from(crate::cli_error::refused(crate::read_cause::signature_code(&error), format!("cannot read detached signature: {error}")).hint(atip::Hint::text("pass --signature <file> pointing at a readable detached SSH signature")).emit("canon strategies promote", json));
                     }
                 }
             }
             Some((evaluation, approval))
         }
         _ => {
-            return ExitCode::from(crate::cli_error::failed("STRATEGY_ARGUMENT_INVALID", "--evaluation and --approval must be supplied together").hint(atip::Hint::text("`canon schema strategy promote` lists the accepted arguments and their forms")).emit("canon strategy promote", json));
+            return ExitCode::from(crate::cli_error::failed("STRATEGY_ARGUMENT_INVALID", "--evaluation and --approval must be supplied together").hint(atip::Hint::text("`canon schema strategy promote` lists the accepted arguments and their forms")).emit("canon strategies promote", json));
         }
     };
     let git_tier_root = repo.join(&learn_config.strategies_root);
@@ -142,13 +142,13 @@ pub fn run_promote_with_evidence(
     let decision = match promotion_decision(&repo, &learn_config, &strategy_store, strategy_id) {
         Ok(decision) => decision,
         Err(err) => {
-            return ExitCode::from(crate::cli_error::failed("STRATEGY_PROMOTION_FAILED", err.to_string()).hint(atip::Hint::text("the message names the cause; fix it and run `canon strategy promote` again (`--dry-run` previews)")).emit("canon strategy promote", json));
+            return ExitCode::from(crate::cli_error::failed("STRATEGY_PROMOTION_FAILED", err.to_string()).hint(atip::Hint::text("the message names the cause; fix it and run `canon strategy promote` again (`--dry-run` previews)")).emit("canon strategies promote", json));
         }
     };
     // A promotion writes the strategy store and the strategy files: refused before the first write. A blocked or already-recorded one writes nothing here.
     if !dry_run && decision.as_ref().is_some_and(canon_learn::PromotionDecision::is_promote) && !already_promoted(&strategy_store, strategy_id, &git_tier_root, evidence.as_ref()) {
         let strategy_dir = repo.join(&learn_config.root).join("strategies");
-        if let Some(code) = crate::write_mode::refuse_unwritable(&[strategy_dir.as_path(), git_tier_root.as_path()], "canon strategy promote", json) {
+        if let Some(code) = crate::write_mode::refuse_unwritable(&[strategy_dir.as_path(), git_tier_root.as_path()], "canon strategies promote", json) {
             return ExitCode::from(code);
         }
     }
@@ -211,12 +211,12 @@ pub fn run_promote_with_evidence(
                 crate::say!(json, "promoted {strategy_id} -> {}", path.display());
             }
             if json {
-                crate::json_out::data("strategy promote", &StrategyPromoteReport { strategy_id: strategy_id.to_string(), path: path.display().to_string(), dry_run, advisories: warnings.clone() });
+                crate::json_out::data("strategies promote", &StrategyPromoteReport { strategy_id: strategy_id.to_string(), path: path.display().to_string(), dry_run, advisories: warnings.clone() });
             }
             ExitCode::SUCCESS
         }
         Err(err) => {
-            crate::cli_error::failed("STRATEGY_PROMOTION_FAILED", err.to_string()).hint(atip::Hint::text("the message names the cause; fix it and run `canon strategy promote` again (`--dry-run` previews)")).emit("canon strategy promote", json);
+            crate::cli_error::failed("STRATEGY_PROMOTION_FAILED", err.to_string()).hint(atip::Hint::text("the message names the cause; fix it and run `canon strategy promote` again (`--dry-run` previews)")).emit("canon strategies promote", json);
             ExitCode::from(1)
         }
     }
@@ -320,26 +320,26 @@ pub fn run_approval_payload(repo: &Path, strategy_id: &StrategyId, evaluation_pa
     let config = match LearnConfig::from_manifest(&std::fs::read_to_string(repo.join("canon.yaml")).unwrap_or_default()) {
         Ok(value) => value,
         Err(error) => {
-            return ExitCode::from(crate::read_cause::config_error(error.to_string()).emit("canon strategy approval-payload", json));
+            return ExitCode::from(crate::read_cause::config_error(error.to_string()).emit("canon strategies approval-payload", json));
         }
     };
     let store = ParquetStrategyStore::open(repo.join(&config.root).join("strategies"));
     let Some(candidate) = (match store.find_by_id(strategy_id) {
         Ok(value) => value,
         Err(error) => {
-            return ExitCode::from(crate::read_cause::repo_error(error.to_string()).emit("canon strategy approval-payload", json));
+            return ExitCode::from(crate::read_cause::repo_error(error.to_string()).emit("canon strategies approval-payload", json));
         }
     }) else {
-        return ExitCode::from(crate::cli_error::refused("STRATEGY_NOT_FOUND", format!("unknown strategy {strategy_id}")).hint(atip::Hint::text("check the StrategyId (a ULID) against the strategies this repository holds")).emit("canon strategy approval-payload", json));
+        return ExitCode::from(crate::cli_error::refused("STRATEGY_NOT_FOUND", format!("unknown strategy {strategy_id}")).hint(atip::Hint::text("check the StrategyId (a ULID) against the strategies this repository holds")).emit("canon strategies approval-payload", json));
     };
     let evaluation: PromotionEvaluation = match read_json(evaluation_path) {
         Ok(value) => value,
         Err(error) => {
-            return ExitCode::from(crate::cli_error::failed("STRATEGY_FILE_INVALID", format!("invalid evaluation: {error}")).hint(atip::Hint::text("fix the JSON file the message names (`canon schema strategy promote` documents the inputs), then run the command again")).emit("canon strategy approval-payload", json));
+            return ExitCode::from(crate::cli_error::failed("STRATEGY_FILE_INVALID", format!("invalid evaluation: {error}")).hint(atip::Hint::text("fix the JSON file the message names (`canon schema strategy promote` documents the inputs), then run the command again")).emit("canon strategies approval-payload", json));
         }
     };
     if let Err(error) = evaluation.validate_for(&candidate) {
-        return ExitCode::from(crate::cli_error::failed("STRATEGY_EVALUATION_INVALID", format!("evaluation rejected: {error}")).hint(atip::Hint::text("re-run the paired evaluation so it meets the promotion bar, then run `canon strategy approval-payload` again")).emit("canon strategy approval-payload", json));
+        return ExitCode::from(crate::cli_error::failed("STRATEGY_EVALUATION_INVALID", format!("evaluation rejected: {error}")).hint(atip::Hint::text("re-run the paired evaluation so it meets the promotion bar, then run `canon strategy approval-payload` again")).emit("canon strategies approval-payload", json));
     }
     let subject = format!("strategy:{strategy_id}");
     let payload = canon_model::approval_payload_bytes(&canon_model::ApprovalPayload {
@@ -367,7 +367,7 @@ pub fn run_approval_payload(repo: &Path, strategy_id: &StrategyId, evaluation_pa
             actor: crate::status::StepActor::Human,
             role: None,
         };
-        crate::json_out::data_with_next("strategy approval-payload", &report, &crate::next::After::fixed(vec![step]));
+        crate::json_out::data_with_next("strategies approval-payload", &report, &crate::next::After::fixed(vec![step]));
     } else {
         use std::io::Write;
         let mut out = std::io::stdout().lock();
@@ -397,7 +397,7 @@ pub fn run_rollback(request: &RollbackRequest<'_>) -> ExitCode {
     let config = match LearnConfig::from_manifest(&std::fs::read_to_string(repo.join("canon.yaml")).unwrap_or_default()) {
         Ok(value) => value,
         Err(error) => {
-            return ExitCode::from(crate::read_cause::config_error(error.to_string()).emit("canon strategy rollback", json));
+            return ExitCode::from(crate::read_cause::config_error(error.to_string()).emit("canon strategies rollback", json));
         }
     };
     let store = ParquetStrategyStore::open(repo.join(&config.root).join("strategies"));
@@ -405,16 +405,16 @@ pub fn run_rollback(request: &RollbackRequest<'_>) -> ExitCode {
     match store.find_by_id(strategy_id) {
         Ok(Some(_)) => {}
         Ok(None) => {
-            return ExitCode::from(crate::cli_error::refused("STRATEGY_NOT_FOUND", format!("unknown strategy {strategy_id}")).hint(atip::Hint::text("check the StrategyId (a ULID) against the strategies this repository holds")).emit("canon strategy rollback", json));
+            return ExitCode::from(crate::cli_error::refused("STRATEGY_NOT_FOUND", format!("unknown strategy {strategy_id}")).hint(atip::Hint::text("check the StrategyId (a ULID) against the strategies this repository holds")).emit("canon strategies rollback", json));
         }
         Err(error) => {
-            return ExitCode::from(crate::read_cause::repo_error(error.to_string()).emit("canon strategy rollback", json));
+            return ExitCode::from(crate::read_cause::repo_error(error.to_string()).emit("canon strategies rollback", json));
         }
     }
     let contradicting = match contradicting.map(canon_learn::TrajectoryId::parse).transpose() {
         Ok(value) => value,
         Err(error) => {
-            return ExitCode::from(crate::cli_error::failed("STRATEGY_ARGUMENT_INVALID", format!("invalid contradicting trajectory id: {error}")).hint(atip::Hint::text("`canon schema strategy rollback` lists the accepted arguments and their forms")).emit("canon strategy rollback", json));
+            return ExitCode::from(crate::cli_error::failed("STRATEGY_ARGUMENT_INVALID", format!("invalid contradicting trajectory id: {error}")).hint(atip::Hint::text("`canon schema strategy rollback` lists the accepted arguments and their forms")).emit("canon strategies rollback", json));
         }
     };
     let trajectory_store = ParquetTrajectoryStore::open(repo.join(&config.root).join("trajectories"));
@@ -422,30 +422,30 @@ pub fn run_rollback(request: &RollbackRequest<'_>) -> ExitCode {
         match trajectory_store.find_by_id(id) {
             Ok(Some(_)) => {}
             Ok(None) => {
-                return ExitCode::from(crate::cli_error::refused("TRAJECTORY_NOT_FOUND", "contradicting trajectory does not exist").hint(atip::Hint::text("check --contradicting-trajectory against the recorded trajectories, or omit it")).emit("canon strategy rollback", json));
+                return ExitCode::from(crate::cli_error::refused("TRAJECTORY_NOT_FOUND", "contradicting trajectory does not exist").hint(atip::Hint::text("check --contradicting-trajectory against the recorded trajectories, or omit it")).emit("canon strategies rollback", json));
             }
             Err(error) => {
-                return ExitCode::from(crate::read_cause::repo_error(format!("cannot verify contradicting trajectory: {error}")).emit("canon strategy rollback", json));
+                return ExitCode::from(crate::read_cause::repo_error(format!("cannot verify contradicting trajectory: {error}")).emit("canon strategies rollback", json));
             }
         }
     }
     let signature = match canon_store::eio::read_to_string(signature_path) {
         Ok(value) => value,
         Err(error) => {
-            return ExitCode::from(crate::cli_error::refused(crate::read_cause::signature_code(&error), format!("cannot read detached signature: {error}")).hint(atip::Hint::text("pass --signature <file> pointing at a readable detached SSH signature")).emit("canon strategy rollback", json));
+            return ExitCode::from(crate::cli_error::refused(crate::read_cause::signature_code(&error), format!("cannot read detached signature: {error}")).hint(atip::Hint::text("pass --signature <file> pointing at a readable detached SSH signature")).emit("canon strategies rollback", json));
         }
     };
     let approved_at = match crate::timestamp::parse_date_time(approved_at) {
         Ok(value) => value,
         Err(error) => {
-            return ExitCode::from(crate::cli_error::failed("STRATEGY_ARGUMENT_INVALID", format!("invalid --approval-at timestamp: {error}")).hint(atip::Hint::text("`canon schema strategy rollback` lists the accepted arguments and their forms")).emit("canon strategy rollback", json));
+            return ExitCode::from(crate::cli_error::failed("STRATEGY_ARGUMENT_INVALID", format!("invalid --approval-at timestamp: {error}")).hint(atip::Hint::text("`canon schema strategy rollback` lists the accepted arguments and their forms")).emit("canon strategies rollback", json));
         }
     };
     let was_rolled_back = matches!(store.find_by_id(strategy_id), Ok(Some(item)) if item.lifecycle == Some(StrategyLifecycle::RolledBack));
     // A rollback that is not already recorded writes the strategy store and the strategy files: refused before the first write.
     if !was_rolled_back {
         let (strategy_dir, files_dir) = (repo.join(&config.root).join("strategies"), repo.join(&config.strategies_root));
-        if let Some(code) = crate::write_mode::refuse_unwritable(&[strategy_dir.as_path(), files_dir.as_path()], "canon strategy rollback", json) {
+        if let Some(code) = crate::write_mode::refuse_unwritable(&[strategy_dir.as_path(), files_dir.as_path()], "canon strategies rollback", json) {
             return ExitCode::from(code);
         }
     }
@@ -456,7 +456,7 @@ pub fn run_rollback(request: &RollbackRequest<'_>) -> ExitCode {
             }
             if json {
                 let data = StrategyRollbackReport::from(&record);
-                crate::next::finish(&repo, "strategy rollback", &crate::next::Scope::Repo, false, true, &data);
+                crate::next::finish(&repo, "strategies rollback", &crate::next::Scope::Repo, false, true, &data);
             } else {
                 println!("{}", serde_json::to_string(&record).expect("rollback record serializes"));
             }
@@ -464,8 +464,8 @@ pub fn run_rollback(request: &RollbackRequest<'_>) -> ExitCode {
         }
         // The signature, the signer and the verifier are judged before anything is recorded (exit 2), each by its own condition; a failure of the
         // record is a failure of the work (exit 1).
-        Err(canon_learn::LearnError::InvalidPromotionEvidence(evidence)) => ExitCode::from(rollback_refusal(&evidence, reason, actor).emit("canon strategy rollback", json)),
-        Err(error) => ExitCode::from(crate::cli_error::failed("STRATEGY_ROLLBACK_FAILED", error.to_string()).hint(atip::Hint::text("the message names the cause; fix it and run `canon strategy rollback` again")).emit("canon strategy rollback", json)),
+        Err(canon_learn::LearnError::InvalidPromotionEvidence(evidence)) => ExitCode::from(rollback_refusal(&evidence, reason, actor).emit("canon strategies rollback", json)),
+        Err(error) => ExitCode::from(crate::cli_error::failed("STRATEGY_ROLLBACK_FAILED", error.to_string()).hint(atip::Hint::text("the message names the cause; fix it and run `canon strategy rollback` again")).emit("canon strategies rollback", json)),
     }
 }
 
@@ -519,14 +519,14 @@ fn report_block(decision: &PromotionDecision, demotion_failure: Option<&str>, de
         crate::incomplete::read_first(&format!("canon strategy promote {id} --dry-run --json"), "read what the run already did (the strategy was demoted by a contradicting trajectory) before running anything again");
         let error = crate::cli_error::failed("STRATEGY_INCOMPLETE", format!("the strategy was demoted, then the promotion gate blocked it: {}", decision.reason()))
             .reason("STRATEGY_PROMOTION_INVALID").hint(atip::Hint::text("the strategy stays demoted: read it with `canon strategy promote <id> --dry-run`, then record the evidence the gate asks for (`canon ingest records`)"));
-        return ExitCode::from(error.emit("canon strategy promote", json));
+        return ExitCode::from(error.emit("canon strategies promote", json));
     }
     let error = match demotion_failure {
         Some(failure) => crate::cli_error::failed("STRATEGY_DEMOTION_FAILED", format!("blocked by the promotion gate: {}; demoting the strategy after a contradicting trajectory also failed: {failure}", decision.reason())).hint(atip::Hint::text("the strategy is still active; fix the strategy store named above and run `canon strategy promote` again to retry the demotion")),
         None => crate::cli_error::failed("STRATEGY_PROMOTION_INVALID", format!("blocked by the promotion gate: {}", decision.reason())).hint(atip::Hint::text("the gate reads each trajectory's RESOLVED `verdict_record.outcome`, not its raw verdict rows — \
          run `canon ingest records` to resolve pending trajectories for this regime, then retry.")),
     };
-    ExitCode::from(error.emit("canon strategy promote", json))
+    ExitCode::from(error.emit("canon strategies promote", json))
 }
 
 /// Resolves `strategy_id`'s own regime, reads that regime's

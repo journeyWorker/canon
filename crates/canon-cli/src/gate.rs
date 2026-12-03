@@ -534,6 +534,16 @@ pub struct TaskDoneReport<'a> {
 
 impl crate::reports::Report for TaskDoneReport<'_> {}
 
+/// The clap parser of `tasks done <ID>`: the task's number in its plan, digits with `.` between levels (`3`, `3.1`); the change is
+/// `--parent`, so a `<change>#<n>` id is refused here.
+pub fn parse_task_number(s: &str) -> Result<String, String> {
+    if !s.is_empty() && s.split('.').all(|level| !level.is_empty() && level.bytes().all(|b| b.is_ascii_digit())) {
+        Ok(s.to_string())
+    } else {
+        Err(format!("`{s}` is not a task number (`3`, `3.1`): give the number as the id and the change as --parent"))
+    }
+}
+
 /// `canon task done <task_id> [--repo]` (task 3.2's CLI wiring, extended
 /// by S10 part2 task 4.4, made dialect-agnostic by s35 `gate-plan-
 /// dialect-seam`): resolves the task's plan document via the configured
@@ -551,7 +561,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     let task_id = match TaskId::parse(task_id_str) {
         Ok(t) => t,
         Err(e) => {
-            return crate::cli_error::refused("TASK_ID_INVALID", e.to_string()).hint(atip::Hint::text("`canon schema task done` lists the accepted arguments and their forms")).field("TASK_ID").emit("canon task done", json);
+            return crate::cli_error::refused("TASK_ID_INVALID", e.to_string()).hint(atip::Hint::text("`canon schema task done` lists the accepted arguments and their forms")).field("TASK_ID").emit("canon tasks done", json);
         }
     };
 
@@ -562,9 +572,9 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     // SAME source).
     let LocatedTask { write_back, document_path, source_root } = match locate_task(&repo, &task_id) {
         Ok(located) => located,
-        Err(LocateFailure::Corpus(error)) => return error.emit("canon task done", json),
+        Err(LocateFailure::Corpus(error)) => return error.emit("canon tasks done", json),
         Err(LocateFailure::NotFound(e)) => {
-            return crate::cli_error::refused("TASK_NOT_FOUND", e).hint(atip::Hint::text("task ids look like <change_id>#<n>; open the change's plan document to find the right number")).emit("canon task done", json);
+            return crate::cli_error::refused("TASK_NOT_FOUND", e).hint(atip::Hint::text("task ids look like <change_id>#<n>; open the change's plan document to find the right number")).emit("canon tasks done", json);
         }
     };
 
@@ -572,14 +582,14 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
         Ok(d) => d,
         Err(e) => {
             let code = crate::read_cause::plan_corpus_code(&e);
-            return crate::cli_error::refused(code, format!("cannot read {}: {e}", document_path.display())).hint(atip::Hint::text("make the plan document a readable text file, then run the command again")).emit("canon task done", json);
+            return crate::cli_error::refused(code, format!("cannot read {}: {e}", document_path.display())).hint(atip::Hint::text("make the plan document a readable text file, then run the command again")).emit("canon tasks done", json);
         }
     };
 
     let ctx = match checked_ctx(&repo) {
         Ok(ctx) => ctx,
         Err(e) => {
-            return e.emit("canon task done", json);
+            return e.emit("canon tasks done", json);
         }
     };
     let registry = SchemaRegistry::load();
@@ -590,7 +600,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     let gate_context = match GateContext::load(ctx, &registry, now) {
         Ok(gc) => gc,
         Err(e) => {
-            return crate::read_cause::repo_error(e.to_string()).emit("canon task done", json);
+            return crate::read_cause::repo_error(e.to_string()).emit("canon tasks done", json);
         }
     };
 
@@ -600,7 +610,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     let raw_records = match GitTier::new(gate_context.ctx.ledger_root.clone()).read_history(RecordKind::Evidence) {
         Ok(read) => read.records,
         Err(e) => {
-            return crate::read_cause::repo_error(e.to_string()).emit("canon task done", json);
+            return crate::read_cause::repo_error(e.to_string()).emit("canon tasks done", json);
         }
     };
 
@@ -617,7 +627,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
         Ok(Some(atom)) => match typed_path_evidence(&repo, &atom, &raw_records, &task_id) {
             Ok(pair) => pair,
             Err(e) => {
-                return crate::cli_error::failed("TASK_EVIDENCE_INVALID", e.clone()).hint(atip::Hint::text("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`")).emit("canon task done", json);
+                return crate::cli_error::failed("TASK_EVIDENCE_INVALID", e.clone()).hint(atip::Hint::text("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`")).emit("canon tasks done", json);
             }
         },
         Ok(None) => {
@@ -625,13 +635,13 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
             let notes = match notes_of(same_task_id, &task_id) {
                 Ok(n) => n,
                 Err(e) => {
-                    return crate::cli_error::failed("TASK_EVIDENCE_INVALID", e.clone()).hint(atip::Hint::text("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`")).emit("canon task done", json);
+                    return crate::cli_error::failed("TASK_EVIDENCE_INVALID", e.clone()).hint(atip::Hint::text("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`")).emit("canon tasks done", json);
                 }
             };
             (canon_gate::history::evidence_history(&gate_context).to_vec(), notes)
         }
         Err(e) => {
-            return crate::cli_error::refused("TYPED_ATOMS_INVALID", e.clone()).hint(atip::Hint::text("fix the typed evidence atom in the plan task (the message names it), then run the command again")).emit("canon task done", json);
+            return crate::cli_error::refused("TYPED_ATOMS_INVALID", e.clone()).hint(atip::Hint::text("fix the typed evidence atom in the plan task (the message names it), then run the command again")).emit("canon tasks done", json);
         }
     };
 
@@ -650,7 +660,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     let flip = match write_back.flip_task(&document, &task_id, approved_note.as_deref().unwrap_or("")) {
         Ok(o) => o,
         Err(e @ WriteBackError::RowNotFound(_)) => {
-            return crate::cli_error::failed("PLAN_DOCUMENT_INVALID", e.to_string()).hint(atip::Hint::text("check that the task number exists in the plan document; `canon ingest plans` re-reads the plans")).emit("canon task done", json);
+            return crate::cli_error::failed("PLAN_DOCUMENT_INVALID", e.to_string()).hint(atip::Hint::text("check that the task number exists in the plan document; `canon ingest plans` re-reads the plans")).emit("canon tasks done", json);
         }
         // Gate-red, not usage (the variant's own doc): the offending
         // text came from an already-COMMITTED ledger record's approved
@@ -661,10 +671,10 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
         // authored some other way still cannot forge a second checked
         // row.
         Err(e @ WriteBackError::MultiLineEvidenceNote { .. }) => {
-            return crate::cli_error::failed("TASK_EVIDENCE_INVALID", e.to_string()).hint(atip::Hint::text("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`")).emit("canon task done", json);
+            return crate::cli_error::failed("TASK_EVIDENCE_INVALID", e.to_string()).hint(atip::Hint::text("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`")).emit("canon tasks done", json);
         }
         Err(e @ WriteBackError::Unsupported { .. }) => {
-            return crate::cli_error::refused("TASK_UNSUPPORTED", e.to_string()).hint(atip::Hint::text("use a form the command supports (`canon schema task done` lists the arguments)")).emit("canon task done", json);
+            return crate::cli_error::refused("TASK_UNSUPPORTED", e.to_string()).hint(atip::Hint::text("use a form the command supports (`canon schema task done` lists the arguments)")).emit("canon tasks done", json);
         }
     };
 
@@ -675,18 +685,18 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
         crate::say!(json, "canon task done: {task_id} already done (unchanged; nothing written)");
         crate::json_out::mark_unchanged();
         if json {
-            crate::json_out::data("task done", &TaskDoneReport { task_id: task_id.as_str(), flipped: false, document: None });
+            crate::json_out::data("tasks done", &TaskDoneReport { task_id: task_id.as_str(), flipped: false, document: None });
         }
         return 0;
     }
 
     match decision {
         TaskFlipDecision::Approved { .. } => {
-            if let Some(code) = crate::write_mode::refuse_unwritable(&[&document_path], "canon task done", json) {
+            if let Some(code) = crate::write_mode::refuse_unwritable(&[&document_path], "canon tasks done", json) {
                 return code;
             }
             if let Err(e) = std::fs::write(&document_path, &flip.document) {
-                return crate::cli_error::refused("WRITE_FAILED", format!("failed to write {}: {e}", document_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon task done", json);
+                return crate::cli_error::refused("WRITE_FAILED", format!("failed to write {}: {e}", document_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon tasks done", json);
             }
             crate::say!(json, "canon task done: {task_id} flipped — {}", crate::write_mode::DIRECT);
             if let Some(warning) = canon_command_proof_warning(&task_id, &raw_records) {
@@ -694,11 +704,11 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
             }
             refresh_task_status(&repo, &task_id.change_id());
             let change = crate::next::Scope::Change(task_id.change_id().as_str().to_string());
-            crate::next::finish(&repo, "task done", &change, false, json, &TaskDoneReport { task_id: task_id.as_str(), flipped: true, document: Some(document_path.display().to_string()) });
+            crate::next::finish(&repo, "tasks done", &change, false, json, &TaskDoneReport { task_id: task_id.as_str(), flipped: true, document: Some(document_path.display().to_string()) });
             0
         }
         TaskFlipDecision::Blocked { violations } => {
-            crate::cli_error::failed("TASK_EVIDENCE_REQUIRED", violations.iter().map(canon_gate::Violation::line).collect::<Vec<_>>().join("\n")).hint(atip::Hint::text("record the missing evidence with `canon evidence add --task <id> ...`, then run `canon task done` again")).emit("canon task done", json)
+            crate::cli_error::failed("TASK_EVIDENCE_REQUIRED", violations.iter().map(canon_gate::Violation::line).collect::<Vec<_>>().join("\n")).hint(atip::Hint::text("record the missing evidence with `canon evidence add --task <id> ...`, then run `canon task done` again")).emit("canon tasks done", json)
         }
     }
 }

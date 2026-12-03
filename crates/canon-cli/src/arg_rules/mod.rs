@@ -95,12 +95,10 @@ pub fn rules_for(path: &str) -> Vec<Rule> {
 
 /// The relations that used to be clap's own (`conflicts_with`, `ArgGroup`), in the order the command documents list them.
 const PORTED: &[(&str, &[Rule])] = &[
-    ("init", &[Rule::at_most_one(&["check", "no-agents-md"]), Rule::at_most_one(&["check", "policy", "no-policy"]), Rule::at_most_one(&["check", "harness", "no-harness"]), Rule::at_most_one(&["check", "language"]), Rule::at_most_one(&["check", "dry-run"])]),
-    ("migrate", &[Rule::at_most_one(&["revert", "relayed-via"])]),
+    ("init", &[Rule::at_most_one(&["policy", "no-policy"]), Rule::at_most_one(&["harness", "no-harness"])]),
     ("query", &[Rule::at_most_one(&["plugin", "history"])]),
-    ("review change", &[Rule::exactly_one(&["upstream-ref", "original-spec-ref"])]),
-    ("review scenario", &[Rule::exactly_one(&["upstream-ref", "original-spec-ref"])]),
-    ("schema", &[Rule::at_most_one(&["schemas", "errors", "error", "warnings", "warning"]), Rule::at_most_one(&["path", "errors", "error", "warnings", "warning"])]),
+    ("reviews change", &[Rule::exactly_one(&["upstream-ref", "original-spec-ref"])]),
+    ("reviews scenario", &[Rule::exactly_one(&["upstream-ref", "original-spec-ref"])]),
 ];
 
 /// The pairs of options a flattened group of arguments gives every command that has it: `--promote` and `--no-promote` of
@@ -269,12 +267,13 @@ static SHARED: Tables = Tables {
             .inside(&["2030-01-01", "2030-01-01T00:00:00Z", "2030-01-01t10:00:00z", "2030-01-01T10:00:00.5+09:00", "2030-01-01T10:00:00-02:00"])
             .outside(&["tomorrow", "2030-1-1", "2030-1-01", "2030-01-1", " 2030-01-01", "2030-01-01 ", "+2030-01-01", "20300-01-01", "2030- 01-01", "2030-01-01 10:00:00Z", "2030-01-01T10:00", "2030-01-01T10:00:00", "2030-01-01T10:00:00+0200", "2030-01-01T10:00:00\u{2212}02:00", "01/02/2030"]),
         // `--approval-at` is signed into the payload: a date-time, which a date alone is not.
-        DomainRow::new(Scope::Arguments(&["evidence add", "evidence approval-payload", "strategy approval-payload", "strategy rollback"], "approval-at"), Domain::matching(DATE_TIME), "INPUT_INVALID")
+        DomainRow::new(Scope::Arguments(&["evidence add", "evidence approval-payload", "strategies approval-payload", "strategies rollback"], "approval-at"), Domain::matching(DATE_TIME), "INPUT_INVALID")
             .says("is an invalid timestamp: an RFC 3339 date-time (`2030-01-01T10:00:00Z`) is expected; a date alone is refused")
             .inside(&["2030-01-01T00:00:00Z", "2030-01-01t10:00:00z", "2030-01-01T10:00:00.123456789+09:00", "2030-01-01T10:00:00-02:00"])
             .outside(&["tomorrow", "2030-01-01", "2030-1-1T10:00:00Z", " 2030-01-01T10:00:00Z", "2030-01-01T10:00:00Z ", "+2030-01-01T10:00:00Z", "2030-01-01 10:00:00Z", "2030-01-01T10:00", "2030-01-01T10:00:00", "2030-01-01T10:00:00+0200", "2030-01-01T10:00:00\u{2212}02:00"]),
         // The most records or hits per page, and the size limit of a bound file: at least 1 (clap's `range(1..)`).
-        DomainRow::new(Scope::Arguments(&["query", "export", "finding list", "divergence list", "search", "retrieve", "artifacts prune"], "limit"), Domain::at_least(1), "INPUT_INVALID"),
+        DomainRow::new(Scope::Arguments(&["query", "export", "findings list", "divergences list", "artifacts prune"], "limit"), Domain::at_least(1), "INPUT_INVALID"),
+        DomainRow::new(Scope::Arguments(&["search", "retrieve"], "top"), Domain::at_least(1), "INPUT_INVALID"),
         DomainRow::new(Scope::Everywhere("max-artifact-mib"), Domain::at_least(1), "INPUT_INVALID"),
         DomainRow::new(Scope::Everywhere("keep-days"), Domain::at_least(1), "INPUT_INVALID"),
     ],

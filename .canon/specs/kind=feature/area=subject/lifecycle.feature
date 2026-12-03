@@ -329,7 +329,7 @@ Feature: subject lifecycle
   @case:happy
   @subject.lifecycle.33
   Scenario: A change adopted by a second subject belongs to both and its open blocker gates both
-    Given a change written by canon change new under one subject
+    Given a change written by canon changes create under one subject
     When it is adopted under a second subject
     Then the adoption succeeds
     And both subjects list the change, and the change lists both, never re-pointed
@@ -352,7 +352,7 @@ Feature: subject lifecycle
   Scenario: Adopting an unapproved change into a building, verifying or shipped subject warns and says how to undo it
     Given a proposed, a specced, a building, a verifying and a shipped subject, and a change with a draft brief.md
     When the change is created under, or adopted by, each subject
-    Then the building, verifying and shipped subjects each get one warning in JSON meta.warnings naming canon subject unadopt, and the proposed and specced ones none
+    Then the building, verifying and shipped subjects each get one warning in JSON meta.warnings naming canon subjects unadopt, and the proposed and specced ones none
     And an approved brief adopted into a verifying subject gets none
 
   # canon: {"schema":1,"at":"2026-10-21T11:58:51Z","actor":{"agent_id":"canon-impl-025"}}
@@ -403,7 +403,7 @@ Feature: subject lifecycle
   @subject.lifecycle.40
   Scenario: Show prints one subject's record, status and owner and writes nothing
     Given a repo holding a proposed subject demo with domain dev, title Demo and owner role implementer
-    When canon subject show demo runs, once with --json and once without
+    When canon subjects get demo runs, once with --json and once without
     Then both exit 0, and the --json data carries subject_id, title, domain, status proposed and owner_role
     And the human output names the subject with its domain and status, its title and its owner
     And no file in the repo changed
@@ -415,7 +415,7 @@ Feature: subject lifecycle
   @subject.lifecycle.41
   Scenario: Show of an unknown or missing subject id is refused with exit 2 and writes nothing
     Given a repo holding a subject demo and no subject nope
-    When canon subject show runs with the id nope, and again with no id
+    When canon subjects get runs with the id nope, and again with no id
     Then the first exits 2 with SUBJECT_NOT_FOUND naming nope, and the second exits 2 with USAGE
     And no file in the repo changed
 
@@ -491,7 +491,7 @@ Feature: subject lifecycle
   @subject.lifecycle.48
   Scenario: Brief show --body prints the brief's bytes and the digest an approval records
     Given a change whose brief file ends without an Approved line
-    When canon brief show <change> --body runs, once without and once with --json, and then canon brief approve records the human's answer
+    When canon briefs get <change> --body runs, once without and once with --json, and then canon briefs approve records the human's answer
     Then the plain output is the brief file's bytes followed by one last line digest: sha256:<hex>, and nothing is written
     And the digest is the one the Approved line records after the approval, and --json carries the brief text as body and the same value as digest
 
@@ -502,7 +502,7 @@ Feature: subject lifecycle
   @subject.lifecycle.49
   Scenario: Brief show --body of an unknown change or an unreadable brief is refused with exit 2 and writes nothing
     Given a repo with no change named missing and a change whose brief.md is not UTF-8 text
-    When canon brief show missing --body and canon brief show <broken> --body run
+    When canon briefs get missing --body and canon briefs get <broken> --body run
     Then each exits 2 with the code the same call without --body gives, and prints no brief text
     And no file in the repo changed
 
@@ -514,7 +514,7 @@ Feature: subject lifecycle
   Scenario: The planner guidance shows the brief and asks with the harness question tool, recording the answer with the relay option
     Given the skill source, the planner and orchestrator references, and every other guide that mentions --relayed-via
     When their approval stop is read
-    Then the source, planner and orchestrator guides name canon brief show, --body and omp out://
+    Then the source, planner and orchestrator guides name canon briefs get, --body and omp out://
     And they name ask and AskUserQuestion, --relayed-via and --digest, and any other guide mentioning --relayed-via points at the planner guide, AskUserQuestion or --body
     And the planner guide names divergence accept, migrate and policy approve, and the reviewer guide and the installed skill stub name --relayed-via
 
@@ -523,9 +523,9 @@ Feature: subject lifecycle
   @case:failure
   @flow:canon-0-32-relay-approval.F2
   @subject.lifecycle.51
-  Scenario: canon skills check exits 0 once the guides are installed
+  Scenario: canon skills-check exits 0 once the guides are installed
     Given a repo where canon init installed the guides for the claude harness
-    When canon skills check runs
+    When canon skills-check runs
     Then it exits 0
 
   # canon: {"schema":1,"at":"2026-10-30T11:54:12Z","actor":{"agent_id":"impl-relay","role":"implementer","session_id":"s-0-32-relay-impl"}}
@@ -535,9 +535,9 @@ Feature: subject lifecycle
   @subject.lifecycle.52
   Scenario: A planner's relayed approval of two briefs marks both Approved lines, and status, brief show and the dashboard show it
     Given two changes whose briefs pass the checks and a planner role declared with an actor
-    When canon brief approve <a> <b> runs with --relayed-via ask, the human's name and answer, --actor and each change's shown digest
+    When canon briefs approve <a> <b> runs with --relayed-via ask, the human's name and answer, --actor and each change's shown digest
     Then both briefs carry an Approved line with (relayed by planner <actor> via ask) before the digest, and the call exits 0
-    And canon status lists a relayed approval with its role, actor and tool and no longer lists one a human recorded again, canon brief show names the relay, and the dashboard briefs list carries them in relayed
+    And canon status lists a relayed approval with its role, actor and tool and no longer lists one a human recorded again, canon briefs get names the relay, and the dashboard briefs list carries them in relayed
     And the same name and answer approved by a human without the option differ in the line only by that marker
 
   # canon: {"schema":1,"at":"2026-10-30T11:54:15Z","actor":{"agent_id":"impl-relay","role":"implementer","session_id":"s-0-32-relay-impl"}}
@@ -547,8 +547,8 @@ Feature: subject lifecycle
   @subject.lifecycle.53
   Scenario: A relayed brief approval whose shown digest differs or is missing is refused with exit 2 and nothing is written
     Given two changes with approvable briefs, the first shown with a stale digest and the second shown with none
-    When canon brief approve runs relayed for the first alone, for the second alone, and for both
-    Then each exits 2, the first with RELAY_DIGEST_STALE and the second with USAGE, and neither brief file nor the policy approval changed
+    When canon briefs approve runs relayed for the first alone, for the second alone, and for both
+    Then each exits 2, the first with RELAY_DIGEST_STALE and the second with INPUT_INVALID, and neither brief file nor the policy approval changed
     And an id whose digest is right is refused too when another id of the call is not
 
   # canon: {"schema":1,"at":"2026-10-30T11:54:17Z","actor":{"agent_id":"impl-relay","role":"implementer","session_id":"s-0-32-relay-impl"}}
@@ -558,8 +558,8 @@ Feature: subject lifecycle
   @subject.lifecycle.54
   Scenario: A relayed approval without the human's name, answer or an actor, or with no role declared, is refused with exit 2
     Given a planner role and a brief that passes the checks
-    When canon brief approve is relayed with an empty --approver, an empty --note, no --actor and no CANON_ACTOR, and when --relayed-via is given with no role declared
-    Then each exits 2 with USAGE or APPROVAL_INVALID, the one with no role declared with USAGE, and nothing is written
+    When canon briefs approve is relayed with an empty --approver, an empty --note, no --actor and no CANON_ACTOR, and when --relayed-via is given with no role declared
+    Then each exits 2 with INPUT_INVALID or APPROVAL_INVALID, the one with no role declared with INPUT_INVALID, and nothing is written
 
   # canon: {"schema":1,"at":"2026-10-30T11:54:20Z","actor":{"agent_id":"impl-relay","role":"implementer","session_id":"s-0-32-relay-impl"}}
   @subject:subject-lifecycle
@@ -568,8 +568,8 @@ Feature: subject lifecycle
   @subject.lifecycle.55
   Scenario: An agent role without the relay option is refused ACTOR_DENIED and the hint names the relay option
     Given each agent role in turn declared with --as
-    When canon brief approve, canon policy approve and canon divergence accept run without --relayed-via
-    Then each exits 2 with ACTOR_DENIED, and the hint names --relayed-via and the refused command, and for canon brief approve also canon brief show --body and the --digest to pass
+    When canon briefs approve, canon policy approve and canon divergences accept run without --relayed-via
+    Then each exits 2 with ACTOR_DENIED, and the hint names --relayed-via and the refused command, and for canon briefs approve also canon briefs get --body and the --digest to pass
     And nothing is written
 
   # canon: {"schema":1,"at":"2026-10-30T11:54:23Z","actor":{"agent_id":"impl-relay","role":"implementer","session_id":"s-0-32-relay-impl"}}
@@ -580,8 +580,8 @@ Feature: subject lifecycle
   Scenario: A relayed policy approval records its relay fields in the approval file and refuses the same way
     Given a repo with a policy and a planner role with an actor
     When canon policy approve runs with --relayed-via, --approver, --note and --actor, and without --note, and with a role but no --relayed-via
-    Then the first exits 0 and .canon/policy.approval.json holds relay with role, actor and tool, and canon policy show --json reports it
-    And the second exits 2 with USAGE and the third with ACTOR_DENIED, and the file is unchanged by both
+    Then the first exits 0 and .canon/policy.approval.json holds relay with role, actor and tool, and canon policy get --json reports it
+    And the second exits 2 with INPUT_INVALID and the third with ACTOR_DENIED, and the file is unchanged by both
 
   # canon: {"schema":1,"at":"2026-10-30T11:54:27Z","actor":{"agent_id":"impl-relay","role":"implementer","session_id":"s-0-32-relay-impl"}}
   @subject:subject-lifecycle
@@ -611,7 +611,7 @@ Feature: subject lifecycle
   @subject.lifecycle.59
   Scenario: With approval.relay denied in canon.yaml a relayed approval is refused ACTOR_DENIED naming the key
     Given canon.yaml with approval: { relay: deny } and a planner role
-    When canon brief approve, canon policy approve and canon migrate --commit run with --relayed-via and everything else a relay needs
+    When canon briefs approve, canon policy approve and canon migrate --commit run with --relayed-via and everything else a relay needs
     Then each exits 2 with ACTOR_DENIED naming approval.relay in its message or hint, and the hint gives the call the human runs
     And nothing is written
 
@@ -633,7 +633,7 @@ Feature: subject lifecycle
   @subject.lifecycle.61
   Scenario: brief approve --delegated approves a brief under a standing delegation after a clean plan review
     Given an approved policy that delegates brief approval to the orchestrator, and two briefs each with an approving plan review by another actor and no open blocker
-    When canon brief approve runs with both changes, --as orchestrator, --actor and --delegated, and again
+    When canon briefs approve runs with both changes, --as orchestrator, --actor and --delegated, and again
     Then both Approved lines carry the delegation marker before the digest, brief show reads them as approved with the delegation and the review id, and the policy approval file is unchanged
     And the repeat writes nothing
 
@@ -644,6 +644,6 @@ Feature: subject lifecycle
   @subject.lifecycle.62
   Scenario: brief approve --delegated is refused with DELEGATION_REQUIRED and its reason when a condition is unmet and writes nothing
     Given repos where the entry is for another role, the policy is edited, no review is bound to the brief, the review says revise, the reviewer is the approving actor, and the approving review has two open blockers
-    When canon brief approve runs with --delegated in each
+    When canon briefs approve runs with --delegated in each
     Then each exits 2 with DELEGATION_REQUIRED and the reason NO_GRANT, POLICY_UNAPPROVED, NO_REVIEW, REVIEW_REVISE, SAME_ACTOR or OPEN_BLOCKER, the last naming both findings in details
     And the briefs, the policy approval file and the ledger are unchanged, and a call with two changes of which one is unmet writes neither

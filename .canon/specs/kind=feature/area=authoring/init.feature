@@ -93,7 +93,7 @@ Feature: authoring init
   @authoring.init.09
   Scenario: Plan import is clean on a fresh init
     Given a fresh canon init with other top-level directories present
-    When canon ingest plans runs
+    When canon ingest-plans runs
     Then it exits 0 with no source read and nothing imported
 
   # canon: {"schema":1,"at":"2026-10-10T15:51:40Z","actor":{"agent_id":"canon"}}
@@ -217,7 +217,7 @@ Feature: authoring init
   Scenario: A fresh repo authors, indexes and gates its scenarios under .canon/specs
     Given a repository initialized with canon init
     Then its canon.yaml names the spec root .canon/specs
-    When canon scenario new writes a scenario for an area and surface
+    When canon scenarios create writes a scenario for an area and surface
     Then the file is .canon/specs/kind=feature/area=<area>/<surface>.feature and canon format finds it clean
     And canon gate check grades it from the specs without writing an index record, failing until the scenario is evidenced, the evidence write indexes it, and the next canon gate check is clean
 
@@ -240,7 +240,7 @@ Feature: authoring init
     When canon init runs with no terminal and neither --harness nor --no-harness
     Then it installs the canon skill for omp only and says where
     And canon.yaml ends with `skills: { providers: [omp] }` and the install lock records omp only
-    And canon init --check passes the skills section and canon skills doctor reports providers omp and healthy
+    And canon init-check passes the skills section and canon skills-doctor reports providers omp and healthy
 
   # canon: {"schema":1,"at":"2026-10-12T10:31:30Z","actor":{"agent_id":"canon"}}
   @subject:authoring-scaffold
@@ -261,7 +261,7 @@ Feature: authoring init
     Given an empty repository with no .claude, .codex, .omp or .pi directory
     When canon init runs with no terminal and neither --harness nor --no-harness
     Then it exits 0, installs nothing and writes no install lock
-    And its output names `canon skills install --no-harness`
+    And its output names `canon skills-install --no-harness`
     And canon.yaml carries the skills section only as a commented example, which init --check reports as not configured
 
   # canon: {"schema":1,"at":"2026-10-12T10:31:30Z","actor":{"agent_id":"canon"}}
@@ -272,7 +272,7 @@ Feature: authoring init
     Given an empty repository holding a .claude directory
     When canon init runs with --no-harness, and with an empty --harness
     Then canon.yaml records `providers: []` and nothing is installed for --no-harness, and the empty --harness is refused with exit 2 and writes nothing (`canon-0-38-provider-option`: a name is one of the four)
-    And canon skills check exits 0 reporting no providers
+    And canon skills-check exits 0 reporting no providers
 
   # canon: {"schema":1,"at":"2026-10-12T10:31:30Z","actor":{"agent_id":"canon"}}
   @subject:authoring-scaffold
@@ -292,7 +292,7 @@ Feature: authoring init
     Given an empty repository holding a .pi directory, and CANON_SKILLS_SOURCE naming a directory that does not exist
     When canon init runs with no terminal and neither --harness nor --no-harness
     Then it records `providers: [pi]` in canon.yaml, installs nothing and exits 1 with INIT_INCOMPLETE whose reason is SKILLS_SOURCE_NOT_FOUND
-    And canon skills install, run without the override, projects pi from canon.yaml with the stub the binary carries
+    And canon skills-install, run without the override, projects pi from canon.yaml with the stub the binary carries
 
   # canon: {"schema":1,"at":"2026-10-12T10:31:30Z","actor":{"agent_id":"canon"}}
   @subject:authoring-scaffold
@@ -328,9 +328,9 @@ Feature: authoring init
   @subject:authoring-scaffold
   @case:failure
   @authoring.init.99
-  Scenario: init --check warns about a missing managed gitignore line and names the fix
+  Scenario: init-check warns about a missing managed gitignore line and names the fix
     Given a repo whose gitignore lacks one of the lines canon init manages
-    When init --check runs
+    When init-check runs
     Then it prints a [WARN] gitignore line naming the missing entries and the fix, canon migrate
     And it exits 0, because a missing ignore line is not a config failure
     And a repo that is neither a git checkout nor has a gitignore draws no such line
@@ -352,7 +352,7 @@ Feature: authoring init
   @authoring.init.101
   Scenario: init --check shows the storage mode and where the hot database is
     Given a canon.yaml with the storage block of canon init and the hot database `.canon/hot.db`
-    When canon init --check is run
+    When canon init-check is run
     Then a `storage` line names the mode and the attachments, and a `hot-store` line names `.canon/hot.db`
     And --json carries the same lines in `sections`
 
@@ -363,7 +363,7 @@ Feature: authoring init
   @authoring.init.102
   Scenario: init --check fails a hot database it cannot open
     Given a repo whose `.canon/hot.db` exists but is not a database, and another where a directory stands at that path
-    When canon init --check is run on each
+    When canon init-check is run on each
     Then each fails `hot-store` and exits 1
 
   # canon: {"schema":1,"at":"2026-12-01T14:30:00Z","actor":{"agent_id":"Impl47Storage","role":"implementer"}}
@@ -374,7 +374,7 @@ Feature: authoring init
   Scenario: The canon block of AGENTS.md names the delegated approval, from init and from migrate
     Given an empty repo, and an AGENTS.md whose canon block is an older one
     When canon init is run, and canon migrate --commit is run on the older file
-    Then the block between the markers holds canon brief approve, --delegated, canon review brief, delegation: and blocker in both
+    Then the block between the markers holds canon briefs approve, --delegated, canon reviews brief, delegation: and blocker in both
 
   # canon: {"schema":1,"at":"2026-12-01T14:30:00Z","actor":{"agent_id":"Impl47Storage","role":"implementer"}}
   @subject:authoring-scaffold

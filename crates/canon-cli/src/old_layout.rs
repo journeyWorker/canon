@@ -29,19 +29,19 @@ use crate::status::{NextStep, StepActor};
 const WRITES_NO_RECORDS: &[&str] = &[
     "migrate",
     "init",
-    "skills install",
+    "skills-install",
     "gate install-hooks",
     "policy approve",
-    "brief approve",
-    "demo init",
-    "demo review",
+    "briefs approve",
+    "demo-init",
+    "demo-review",
     "dashboard",
     "report build",
     "report snapshot",
-    "context-pack add",
-    "prompt add",
+    "context-packs create",
+    "prompts create",
     "export",
-    "task done",
+    "tasks done",
 ];
 
 /// What a 0.29 repo holds.

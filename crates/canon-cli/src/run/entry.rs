@@ -38,7 +38,15 @@ pub fn usage_error(error: &clap::Error) -> ExitCode {
     }
     // A removed spelling (the removed-spellings table): the refusal names its replacement.
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let removed = crate::removed::find(&crate::cli::command(), &args);
+    // Two 0.48 forms on a 0.49 command: the path of a command after `schema`, and a `<change>#<n>` task id.
+    if let Some((message, hint)) = crate::removed::schema_words(&args) {
+        return ExitCode::from(crate::cli_error::refused("INPUT_INVALID", message).reason("UNKNOWN_ARGUMENT").field("/operands").hint(hint).emit("canon schema", json));
+    }
+    if let Some((message, hint)) = crate::removed::task_operand(&args) {
+        return ExitCode::from(crate::cli_error::refused("INPUT_INVALID", message).reason("INVALID_VALUE").field("/id").hint(hint).emit("canon tasks done", json));
+    }
+    let root = crate::cli::command();
+    let removed = crate::removed::find(&root, &args);
     if let Some(removed) = removed.as_ref().filter(|removed| !removed.is_bare()) {
         let command = format!("canon {}", removed.command);
         // A removed command word is no operation of the tree; a removed option is an argument the command does not take, and a retired
@@ -48,9 +56,9 @@ pub fn usage_error(error: &clap::Error) -> ExitCode {
             Some(_) => crate::cli_error::refused("INPUT_INVALID", removed.message()).reason("UNKNOWN_ARGUMENT").field(removed.field.clone()),
             None => crate::cli_error::refused("OPERATION_NOT_FOUND", removed.message()),
         };
-        return ExitCode::from(refusal.hint(atip::Hint::text(removed.hint())).expected(removed.expected_values()).emit(command.trim(), json));
+        let hint = crate::removed::step_hint(&root, removed, &args).unwrap_or_else(|| atip::Hint::text(removed.hint()));
+        return ExitCode::from(refusal.hint(hint).expected(removed.expected_values()).emit(command.trim(), json));
     }
-    let root = crate::cli::command();
     let (path, mut usage) = usage_parts(error, &root);
     // A group that once ran bare (`canon brief`): still the contract's OPERATION_REQUIRED, and the hint names what replaced it.
     if let Some(removed) = removed {
@@ -94,10 +102,18 @@ pub(crate) fn help_json_refusal(root: &clap::Command, args: &[std::ffi::OsString
         Err(other) => command_path(&other, root),
     };
     let joined = path.join(" ");
+    let id = path.join(".");
     let at = format!("canon {joined}").trim().to_string();
-    let message = if field == "--help" { format!("`--help` prints text for people and is refused with `--json`; `{}` describes `{at}` for a program", hint_of(&joined)) } else { "`--version` prints text for people and is refused with `--json`; the version is `meta.toolVersion` of every answer".to_string() };
+    let message = if field == "--help" { format!("`--help` prints text for people and is refused with `--json`; `{}` describes `{at}` for a program", hint_of(&id)) } else { "`--version` prints text for people and is refused with `--json`; the version is `meta.toolVersion` of every answer".to_string() };
+    // The `--help` hint is the `schema` call of the operation or collection the call named (ATIP-0035 1.2).
+    let hint = if field == "--help" {
+        let arguments = if id.is_empty() { serde_json::Map::new() } else { serde_json::Map::from_iter([("operation".to_string(), serde_json::Value::String(id.clone()))]) };
+        atip::Hint::operation("schema", arguments).with_text(hint_of(&id))
+    } else {
+        atip::Hint::text(hint_of(&id))
+    };
     // The input document as a whole is at fault (ATIP-0035 1.2): `field` is `""`.
-    Some(ExitCode::from(crate::cli_error::refused("INPUT_INVALID", message).field("").hint(atip::Hint::text(hint_of(&joined))).emit(&at, true)))
+    Some(ExitCode::from(crate::cli_error::refused("INPUT_INVALID", message).field("").hint(hint).emit(&at, true)))
 }
 
 /// The reason of `INPUT_INVALID` a clap parse failure of `kind` is (ATIP-0002 4.3): an option the command does not take, a
@@ -194,7 +210,7 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
     }
     let example = |path: &str| crate::schema::example_for(path);
     let mut hint = match (suggested.first().and_then(|s| s.strip_prefix("canon ")).and_then(example), example(&joined), first_leaf_example(root, &path)) {
-        (Some(example), _, _) | (None, Some(example), _) | (None, None, Some(example)) => format!("a working call: {example}; `{}` lists every argument", format!("canon schema {joined} --json").replace("schema  --json", "schema --json")),
+        (Some(example), _, _) | (None, Some(example), _) | (None, None, Some(example)) => format!("a working call: {example}; `{}` lists every argument", format!("canon schema {} --json", crate::spec::op_id(&joined)).replace("schema  --json", "schema --json")),
         _ => "run `canon schema --json` to list the commands".to_string(),
     };
     if let (Some(arg), true) = (&unknown_option, node.get_subcommands().next().is_none()) {

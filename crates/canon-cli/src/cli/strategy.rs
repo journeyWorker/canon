@@ -17,7 +17,7 @@ pub enum StrategyCommand {
 #[derive(Debug, Args)]
 pub struct StrategyPromoteArgs {
     /// The StrategyId (ULID) to promote
-    #[arg(value_name = "STRATEGY_ID", value_parser = crate::learn::parse_strategy_id)]
+    #[arg(id = "id", value_name = "ID", value_parser = crate::learn::parse_strategy_id)]
     pub strategy_id: StrategyId,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
@@ -32,17 +32,14 @@ pub struct StrategyPromoteArgs {
     pub signature_file: Option<PathBuf>,
     #[command(flatten)]
     pub dry_run: crate::cli::DryRunArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
 pub struct StrategyApprovalPayloadArgs {
     /// The StrategyId (ULID) whose approval payload to print
-    #[arg(value_name = "STRATEGY_ID", value_parser = crate::learn::parse_strategy_id)]
+    #[arg(id = "id", value_name = "ID", value_parser = crate::learn::parse_strategy_id)]
     pub strategy_id: StrategyId,
     /// The paired evaluation bundle the approval is for
     #[arg(long, value_name = "FILE")]
@@ -55,15 +52,14 @@ pub struct StrategyApprovalPayloadArgs {
     pub approval_at: chrono::DateTime<chrono::Utc>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Envelope the payload as JSON instead of printing its bytes
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct StrategyRollbackArgs {
     /// The StrategyId (ULID) to roll back
-    #[arg(value_name = "STRATEGY_ID", value_parser = crate::learn::parse_strategy_id)]
+    #[arg(id = "id", value_name = "ID", value_parser = crate::learn::parse_strategy_id)]
     pub strategy_id: StrategyId,
     /// Why the strategy is rolled back (signed: `strategy:<id>:rollback:<sha256(reason)>`)
     #[arg(long, value_name = "TEXT", value_parser = crate::cli::trimmed)]
@@ -82,9 +78,6 @@ pub struct StrategyRollbackArgs {
     pub contradicting_trajectory_id: Option<String>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }

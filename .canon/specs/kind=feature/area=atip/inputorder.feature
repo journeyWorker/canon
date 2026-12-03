@@ -27,10 +27,10 @@ Feature: atip input order: the --input document is processed in the order of spe
   @flow:canon-0-35-input-order.F2
   @atip.inputorder.03
   Scenario: A document with two wrong keys reports both in details in the document's key order, and the first is the error's field
-    Given finding close documents {"seq":"x","roundd":1}, {"zeta":1,"alpha":2,"round":1} and the batch [{"round":1,"bogus":1,"seq":"x"}], and {"roundd":1,"seq":"x"} in the text form
-    When canon finding close runs with each as --input
-    Then the first is INPUT_INVALID with reason INVALID_VALUE and field /seq, and details holds the wrong keys in the document's order: /seq then /roundd, /zeta then /alpha, and /0/bogus then /0/seq in the batch, whose field is /0/bogus
-    And the text form lists a problem line for /roundd and for /seq
+    Given findings close documents {"disposition":"x","reasonn":1}, {"zeta":1,"alpha":2,"id":"add-login_1_1"} and the batch [{"id":"add-login_1_1","bogus":1,"disposition":"x"}], and {"reasonn":1,"disposition":"x"} in the text form
+    When canon findings close runs with each as --input
+    Then the first is INPUT_INVALID with reason INVALID_VALUE and field /disposition, and details holds the wrong keys in the document's order: /disposition then /reasonn, /zeta then /alpha, and /0/bogus then /0/disposition in the batch, whose field is /0/bogus
+    And the text form lists a problem line for /reasonn and for /disposition
 
   # canon: {"schema":1,"at":"2026-11-02T07:07:38Z","actor":{"agent_id":"impl-canon-input","role":"implementer","session_id":"s-0-35-canon-input"}}
   @subject:atip-input

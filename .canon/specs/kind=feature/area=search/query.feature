@@ -30,7 +30,7 @@ Feature: Search query
   @search.query.03
   Scenario: --kind keeps only seeds of those kinds, --limit caps the hits and --expand sets the hops
     Given a finding, a review and a scenario that all contain the word, and a change one hop from the finding
-    When canon search runs with --kind finding, with --kind finding --kind review, with --limit 1, and with --expand 0 and --expand 2
+    When canon search runs with --node-kind finding, with --kind finding --kind review, with --limit 1, and with --expand 0 and --expand 2
     Then only seeds of the given kinds are hits, at most the limit are listed, and `data.counts` says how many matched
     And with --expand 0 there are no neighbors and with --expand 2 the neighbors include nodes two hops away
 

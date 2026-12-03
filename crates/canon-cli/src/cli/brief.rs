@@ -8,6 +8,7 @@ use canon_model::ChangeId;
 pub enum BriefCommand {
     /// Show where the change stands and the next one to three steps; never edits
     #[command(after_help = "Examples:\n  canon brief show\n  canon brief show add-login --json\n\nThe operand names the change; without it the repo's only live change is read.")]
+    #[command(name = "get")]
     Show(BriefShowArgs),
     /// Read the brief against the rules: blocker and advisory findings (exit 0 clean, 1 blockers, 2 refused)
     Check(BriefCheckArgs),
@@ -20,15 +21,14 @@ pub enum BriefCommand {
 #[derive(Debug, Args)]
 pub struct BriefShowArgs {
     /// The change to read (default: the repo's only live change)
-    #[arg(value_parser = crate::subject::parse_change_id)]
+    #[arg(id = "id", value_name = "ID", required = true, value_parser = crate::subject::parse_change_id)]
     pub change_id: Option<ChangeId>,
     /// Print the brief file's bytes as they are, then a last line with the approval digest `brief approve` would record (with --json: `body` and `digest` fields); what a human is shown before they answer
     #[arg(long)]
     pub body: bool,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }
 
@@ -36,12 +36,11 @@ pub struct BriefShowArgs {
 #[derive(Debug, Args)]
 pub struct BriefCheckArgs {
     /// The change to read (default: the repo's only live change)
-    #[arg(value_name = "CHANGE_ID", value_parser = crate::subject::parse_change_id)]
+    #[arg(id = "id", value_name = "ID", required = true, value_parser = crate::subject::parse_change_id)]
     pub change_id: Option<ChangeId>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }
 
@@ -67,13 +66,10 @@ pub struct BriefApproveArgs {
     #[arg(long)]
     pub delegated: bool,
     /// The changes to approve, one answer for all, none written unless every one is approvable (default: the repo's only live change)
-    #[arg(value_name = "CHANGE_ID", value_parser = crate::subject::parse_change_id)]
+    #[arg(id = "changes", value_name = "CHANGE_ID", value_parser = crate::subject::parse_change_id)]
     pub change_ids: Vec<ChangeId>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }

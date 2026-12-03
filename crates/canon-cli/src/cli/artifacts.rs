@@ -17,13 +17,9 @@ pub enum ArtifactsCommand {
 
 #[derive(Debug, Args)]
 pub struct ArtifactsVerifyArgs {
-    /// Re-hash every stored blob (a blob is always hashed when it is read, so the answer is the same without the flag)
-    #[arg(long)]
-    pub full: bool,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }
 
@@ -36,11 +32,8 @@ pub struct ArtifactsStoreArgs {
     pub dry_run: crate::cli::DryRunArgs,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
@@ -54,9 +47,6 @@ pub struct ArtifactsPruneArgs {
     pub safety: crate::cli::SafetyArgs,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }

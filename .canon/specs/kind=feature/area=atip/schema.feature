@@ -46,10 +46,10 @@ Feature: atip schema: the L1 self-description documents
   @case:happy
   @flow:canon-0-34-atip-schema-doc.F3
   @atip.schemadoc.05
-  Scenario: Every option has a valueType, a typed default, flagOnly and env where they apply, and --help prints the defaults the document holds
-    Given the command documents of every command
-    When each option and operand is read, and every [default: X] of every --help is compared with the document
-    Then every option has a valueType, a typed default (round is integer, --max-artifact-mib defaults to 25, --limit to 100), flagOnly on json and input, env CANON_ACTOR on --actor, and no name ends in -id; the help defaults equal the document defaults and one option name keeps one valueName and valueType
+  Scenario: Every argument has a valueType, a typed default and cli.env where they apply, and --help prints the defaults the document holds
+    Given the operation documents of every operation
+    When each argument is read, and every [default: X] of every --help is compared with the document
+    Then every argument has a valueType, a typed default (round is integer, --max-artifact-mib defaults to 25, --limit to 100) and cli.env CANON_ACTOR on actor, and no name ends in Id; the help defaults equal the document defaults and one argument name keeps one valueType
 
   # canon: {"schema":1,"at":"2026-11-01T09:33:25Z","actor":{"agent_id":"impl-schema-doc","role":"implementer","session_id":"s-0-34-schema-doc"}}
   @subject:atip-schema
@@ -66,10 +66,10 @@ Feature: atip schema: the L1 self-description documents
   @case:happy
   @flow:canon-0-34-atip-schema-doc.F4
   @atip.schemadoc.07
-  Scenario: Every command document lists the codes of its features, names outputs that resolve in its schemas, and brief approve has three distinct outputs
+  Scenario: Every command document lists the codes of its features, names outputs that resolve in its schemas, and briefs.approve has three distinct outputs
     Given the command documents of every command
-    When their errors, outputs and schemas are read and each document is checked against the contract schema and the rules of spec 10.13
-    Then the declaration lists INPUT_INVALID, INPUT_CONFLICT and INPUT_TOO_LARGE for the input commands, CURSOR_INVALID for the paging ones and PLAN_STALE for the committing ones, and the 1.4 document omits those implied codes; every schemaRef resolves in the --schemas answer and compiles; brief approve has three outputs with distinct refs, one of them the batch
+    When their errors, outputs and schemas are read and each document is checked against the contract schema and the rules of ATIP-0022 5 and 7
+    Then the declaration lists INPUT_INVALID, INPUT_CONFLICT and INPUT_TOO_LARGE for the input commands, CURSOR_INVALID for the paging ones and PLAN_STALE for the committing ones, and the operation document omits those implied codes; every schemaRef resolves in the --schemas answer and compiles; briefs.approve has three outputs with distinct refs, one of them the batch
 
   # canon: {"schema":1,"at":"2026-11-01T09:33:31Z","actor":{"agent_id":"impl-schema-doc","role":"implementer","session_id":"s-0-34-schema-doc"}}
   @subject:atip-schema
@@ -86,10 +86,10 @@ Feature: atip schema: the L1 self-description documents
   @case:happy
   @flow:canon-0-34-atip-schema-doc.F5
   @atip.schemadoc.09
-  Scenario: The input declarations hold a fragment schema without required or flag-only keys and an example that passes it, and every example parses with the real parser
-    Given the commands that take --input
-    When the fragment, the arguments schema, the example and every example line are read
-    Then no fragment has a root required or a flag-only property, additionalProperties is false, the example passes both Input of the --schemas answer and the arguments schema, every one that has required publishes it as argumentsRef, and every examples line parses with the real parser, ends with --json after the path and holds no placeholder or --input
+  Scenario: The Input schema of every operation has no transport flag and each example is an input document that passes it
+    Given the operations of the catalog
+    When the Input schema of each --schemas answer and every example are read
+    Then additionalProperties is false, no property is json or input, and every example is an input document that passes Input and the operation's constraints and holds no placeholder
 
   # canon: {"schema":1,"at":"2026-11-01T09:33:38Z","actor":{"agent_id":"impl-schema-doc","role":"implementer","session_id":"s-0-34-schema-doc"}}
   @subject:atip-schema

@@ -14,6 +14,9 @@ pub enum EvidenceCommand {
         after_help = "ATTESTATION, NOT PROOF.\nThe evidence command never runs, resolves, or checks --ref. The attestor can authorize its own checkbox; this is an attestation, not independent approval.\nThe gate skips the staleness, trust-ladder, release-trust, and divergence dimensions.\nDetached approvals require an external signature; canon never signs on the user's behalf.\n\nEXPERIMENTAL BINDING (--artifact, --report).\nCanon reads files your runner or agent already wrote; it never runs a test. --artifact binds any file by sha256; --report junit:<path>, cucumber:<path> or swift-testing:<path> (the JSON-lines event stream of `swift test --experimental-event-stream-output`) also records the matched case and its outcome (a faithful verdict needs every bound case to pass). Every case whose own scenario id (the first id in its classname, then name, a Swift Testing display name, then function name, or a Cucumber tag) is this one is bound; a case that only mentions it is not; --report-case adds more. With --task and no --scenario, every case in the report is bound. Bound files are copied into .canon/artifacts/sha256/<hex> (commit them with the ledger; per-file limit --max-artifact-mib, default 25), and canon gate check re-hashes them: a bound file whose bytes are gone is stale-evidence. Strength requirements are opt-in via policy experimental.evidence_binding (off by default).\n\nONE REPORT, MANY SCENARIOS (--all-scenarios).\nWith --report, writes one record per indexed scenario that owns a case in the report, each with its own cases and its own verdict: --verdict when given, else derived (faithful when every case passed, divergent when one failed, not-applicable when one was skipped). A case whose id is not indexed is named and skipped. A refusal of the whole batch (a claimed faithful verdict over a failed case, a fabrication marker, a dropped binding) writes no record. A scenario whose own brief refuses it (not approved, changed after its approval, or in the 0.30 format) is skipped, named in data.briefSkipped and a BRIEF_SCENARIO_SKIPPED warning, and the others are recorded; when every scenario is skipped the batch is refused as one add is. The records share the stored report file.\n\nFILES BELONG TO TESTS (--artifact).\nA record binds the attachments of the cases it owns: JUnit `[[ATTACHMENT|<path>]]` lines in a test's <system-out> (Playwright's reporter; the path is relative to the report's directory) and Cucumber JSON embeddings, in a batch and with --scenario alike. A missing, out-of-repo or oversized attachment is refused naming the case and the path. With --all-scenarios a bare --artifact <path> is refused (it would bind to every record); bind a file to one scenario with --artifact <scenario-id>=<path> (the part before the first `=` counts only when shaped like a scenario id; write ./<path> for a file named otherwise).\n\nA WRITE THAT BREAKS A REVIEW PIN SAYS SO.\nWhen the new record supersedes evidence a current pinned review saw, one line per review now stale names the reviewer, the scenario and the `canon review scenario` command that re-pins it (`--rev` names the commit).\n\nRE-ATTESTING NEVER DROPS A BINDING SILENTLY (--drop-attachment).\nFor a scenario, a record that leaves out a file the scenario's latest record binds is refused (exit 2) until it re-binds the file (new bytes at the same path are fine) or names it with --drop-attachment <path> (repeatable) --drop-reason <text>. The drop is recorded on the record and listed by canon status. Task-only evidence has no drop guard.\n\nNOTHING IS ATTESTED BEFORE THE BRIEF IS APPROVED (--override-reason).\nWhile a subject this record attests for (the scenario's @subject owner, or any subject adopting the task's change) has an unapproved brief the record answers to, the add is refused. A scenario tagged @flow:<change>.<F-id> answers to the changes its tags name; an untagged one to every adopted change whose brief has an `Approved:` line (an edit since refuses it), or, with none, to its subject's newest tagged change or newest adopted change; a task to its own change; an unapproved chore or a pending draft never blocks evidence (exit 2, nothing staged): stop, report the brief and wait for the human's answer. --override-reason <text> attests anyway; the reason, the waived subjects and --actor are recorded on the record and listed by canon status and canon gate check. A subject with no proposal.md to answer is unaffected; review scenario and finding add are never refused.\n\nAUDITS.\nAn external evaluator's re-audit is `canon evidence audit <SCENARIO_ID>`, not `--kind audit`."
     )]
     Add(EvidenceAddArgs),
+    /// Record one attributed EvidenceRecord per indexed scenario of --project that owns a case in the --report(s), all or nothing (promoted like `evidence add`)
+    #[command(name = "add-all", after_help = "Examples:\n  canon evidence add-all --report junit:target/report.xml --ref 'cargo test' --role implementer\n  canon evidence add-all --report junit:target/report.xml --ref 'cargo test' --role implementer --from-ci")]
+    AddAll(EvidenceAddAllArgs),
     /// Record an external evaluator's re-audit of one scenario (class `audit`; the verdict follows --audit-result; canon never runs the evaluator)
     #[command(after_help = "Records an external evaluator's re-audit of one scenario: --evaluator, --evaluator-version, --evaluator-digest <sha256>, --audit-result confirmed|refuted|indeterminate, and optional --report/--artifact counterexamples, bound and stored like any report. canon never generates or runs the audit. An audit never becomes the scenario's declared verdict; a refuted latest audit is false-success in canon gate check, whatever the declared verdict says.")]
     Audit(EvidenceAuditArgs),
@@ -46,8 +49,7 @@ pub struct EvidenceApprovalPayloadArgs {
     pub approval_at: String,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }
 
@@ -115,10 +117,71 @@ pub struct EvidenceAddArgs {
     /// EXPERIMENTAL: also bind this report case (a Rust test: its function name); repeatable. Cases whose own scenario id is this one are always bound
     #[arg(long = "report-case", value_name = "NAME")]
     pub report_cases: Vec<String>,
-    /// One record per indexed scenario of --project that owns a case in the --report(s), all or nothing (see below)
-    #[arg(long)]
+    /// Set by `evidence add-all`, never on the command line of `evidence add`
+    #[arg(skip)]
     pub all_scenarios: bool,
-    /// With --all-scenarios: record the batch as a CI run (the `ci` block of every record, from the GitHub Actions environment; needs --ref). Refused outside CI (CI_ENV_REQUIRED) and on a work tree that differs from HEAD (CI_WORKTREE_CONFLICT)
+    /// Set by `evidence add-all --from-ci`
+    #[arg(skip)]
+    pub from_ci: bool,
+    /// Per-file size limit for the artifact store (.canon/artifacts/sha256/), in MiB; a larger bound file is refused
+    #[arg(long, value_name = "N", default_value_t = canon_gate::DEFAULT_MAX_ARTIFACT_MIB, value_parser = crate::cli::safe_min1)]
+    pub max_artifact_mib: u64,
+    /// Attest anyway while a subject this record attests for has a brief awaiting the human's answer (one line of text, recorded on the record with --actor)
+    #[arg(long, value_name = "TEXT", value_parser = crate::cli::trimmed)]
+    pub override_reason: Option<String>,
+    #[command(flatten)]
+    pub promote: PromoteArgs,
+    #[command(flatten)]
+    pub repo: crate::cli::RepoArgs,
+    #[arg(from_global)]
+    pub json: bool,
+}
+
+/// The flags of `evidence add-all`: one record per scenario that owns a case of the reports.
+#[derive(Debug, Args)]
+pub struct EvidenceAddAllArgs {
+    /// Spec corpus id whose scenarios the cases belong to. Must name a spec root configured in canon.yaml (SPEC_ROOT_NOT_FOUND)
+    #[arg(long = "project", value_parser = crate::review::parse_project_id, value_name = "PROJECT_ID")]
+    pub project_id: Option<ProjectId>,
+    /// What CLASS of evidence is attested to (test-run, review, ...); default `test-run`
+    #[arg(long, value_name = "CLASS")]
+    pub class: Option<String>,
+    /// The reference a reader can resolve: a command line, commit sha, or report path (default: the --report paths, comma-separated). NEVER run or resolved by canon
+    #[arg(long = "ref", value_name = "TEXT")]
+    pub evidence_ref: Option<String>,
+    /// faithful / not-applicable / divergent for every record; without it each record's verdict is derived from its bound cases (any failed: divergent; a skipped case and none failed: not-applicable; else faithful). An explicit faithful over a failed or skipped case is refused
+    #[arg(long, value_parser = crate::evidence::verdict_parser(), value_name = "VERDICT")]
+    pub verdict: Option<EvidenceVerdict>,
+    /// One line of text recorded on every record. The white space around it is trimmed; a control character or line break inside it is refused
+    #[arg(long, value_name = "TEXT", value_parser = crate::cli::trimmed)]
+    pub summary: Option<String>,
+    /// The real captured output backing --summary (requires --summary; scanned for fabrication markers)
+    #[arg(long, value_name = "TEXT")]
+    pub command_result: Option<String>,
+    /// RunId (ULID) of the run that produced this evidence
+    #[arg(long = "run", value_parser = crate::dispatch::parse_run_id, value_name = "RUN_ID")]
+    pub run_id: Option<RunId>,
+    /// A path pattern from the repository root (src/, src/**) or effect:<kebab-slug>; persisted as surface_ref on every record
+    #[arg(long = "surface-ref", value_parser = crate::evidence::accept_surface_ref, value_name = "PATH_OR_EFFECT")]
+    pub surface_ref: Vec<String>,
+    /// The attesting actor's id (recorded as the attestation's author). One line of text: the white space around it is trimmed; a control character or line break inside it is refused
+    #[arg(long = "actor", default_value = "canon", value_name = "ACTOR_ID", value_parser = crate::cli::trimmed)]
+    pub actor_id: String,
+    /// The attesting role; `canon gate promote` derives its run_seq partition key from it. Default: the declared role (--as / CANON_ROLE); required when none is declared
+    #[arg(long, value_parser = crate::retrieve::parse_role, value_name = "ROLE")]
+    pub role: Option<RoleId>,
+    /// The attesting session (recorded as actor.session_id)
+    #[arg(long = "session", value_parser = crate::review::parse_session_id, value_name = "SESSION_ID")]
+    pub session_id: Option<canon_model::SessionId>,
+    #[command(flatten)]
+    pub rev: crate::cli::RevArgs,
+    /// EXPERIMENTAL: bind a file to one record of the batch, as `<scenario-id>=<path>`; repeatable; must be inside the repo
+    #[arg(long = "artifact", value_name = "PATH")]
+    pub artifacts: Vec<PathBuf>,
+    /// The test report to split by scenario, `junit:<path>`, `cucumber:<path>` or `swift-testing:<path>`; repeatable
+    #[arg(long = "report", required = true, value_name = "FORMAT:PATH", value_parser = crate::evidence_attach::parse_report_spec)]
+    pub reports: Vec<(canon_model::ReportFormat, PathBuf)>,
+    /// Record the batch as a CI run (the `ci` block of every record, from the GitHub Actions environment; needs --ref). Refused outside CI (CI_ENV_REQUIRED) and on a work tree that differs from HEAD (CI_WORKTREE_CONFLICT)
     #[arg(long)]
     pub from_ci: bool,
     /// Per-file size limit for the artifact store (.canon/artifacts/sha256/), in MiB; a larger bound file is refused
@@ -131,11 +194,44 @@ pub struct EvidenceAddArgs {
     pub promote: PromoteArgs,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
+}
+
+impl EvidenceAddAllArgs {
+    /// The `evidence add` run this batch is: every scenario that owns a case of the reports, nothing else named.
+    pub fn into_add(self) -> EvidenceAddArgs {
+        EvidenceAddArgs {
+            task_id: None,
+            project_id: self.project_id,
+            class: self.class,
+            evidence_ref: self.evidence_ref,
+            verdict: self.verdict,
+            summary: self.summary,
+            command_result: self.command_result,
+            scenario_id: None,
+            run_id: self.run_id,
+            surface_ref: self.surface_ref,
+            actor_id: self.actor_id,
+            role: self.role,
+            session_id: self.session_id,
+            approver: None,
+            approval_role: None,
+            signature_file: None,
+            approval_at: None,
+            rev: self.rev,
+            artifacts: self.artifacts,
+            reports: self.reports,
+            report_cases: Vec::new(),
+            all_scenarios: true,
+            from_ci: self.from_ci,
+            max_artifact_mib: self.max_artifact_mib,
+            override_reason: self.override_reason,
+            promote: self.promote,
+            repo: self.repo,
+            json: self.json,
+        }
+    }
 }
 
 
@@ -143,7 +239,7 @@ pub struct EvidenceAddArgs {
 #[derive(Debug, Args)]
 pub struct EvidenceAuditArgs {
     /// The re-audited scenario (`<area>.<surface>.<nn>`)
-    #[arg(value_name = "SCENARIO_ID", value_parser = crate::review::parse_scenario_id)]
+    #[arg(id = "scenario", value_name = "SCENARIO_ID", value_parser = crate::review::parse_scenario_id)]
     pub scenario_id: ScenarioId,
     /// Spec corpus id of the scenario. Required only when canon.yaml configures more than one spec root; refused (SPEC_ROOT_NOT_FOUND) when it names none
     #[arg(long = "project", value_parser = crate::review::parse_project_id, value_name = "PROJECT_ID")]
@@ -202,9 +298,6 @@ pub struct EvidenceAuditArgs {
     pub promote: PromoteArgs,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }

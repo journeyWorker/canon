@@ -6,6 +6,7 @@ use clap::{Args, Subcommand};
 #[derive(Debug, Subcommand)]
 pub enum ChangeCommand {
     /// Write .canon/changes/<slug>/brief.md, import it, and adopt it into a subject
+    #[command(name = "create")]
     New(ChangeNewArgs),
     /// Set an approved change aside for now (a human's decision: needs a reason, a reference and the approver); `canon change reopen` brings it back
     #[command(after_help = "\
@@ -68,7 +69,7 @@ reopen a shipped subject use `canon subject move --to verifying`.")]
 #[derive(Debug, Args)]
 pub struct ChangeNewArgs {
     /// The change's slug (its change_id)
-    #[arg(value_name = "CHANGE_ID", value_parser = crate::subject::parse_change_id)]
+    #[arg(long = "id", id = "id", value_name = "ID", value_parser = crate::subject::parse_change_id)]
     pub slug: ChangeId,
     /// The existing subject to adopt the change under
     #[arg(long = "subject", value_parser = crate::subject::parse_subject_id, value_name = "SUBJECT_ID")]
@@ -82,18 +83,15 @@ pub struct ChangeNewArgs {
     pub title: String,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 /// The flags of `change defer` and `change drop`.
 #[derive(Debug, Args)]
 pub struct ChangeCloseArgs {
     /// The change to close (it must have a record)
-    #[arg(value_name = "CHANGE_ID", value_parser = crate::subject::parse_change_id)]
+    #[arg(id = "id", value_name = "ID", value_parser = crate::subject::parse_change_id)]
     pub change_id: ChangeId,
     /// Why, in the human's words (one line)
     #[arg(long, value_name = "TEXT", value_parser = crate::cli::trimmed)]
@@ -114,18 +112,15 @@ pub struct ChangeCloseArgs {
     pub repo: crate::cli::RepoArgs,
     #[command(flatten)]
     pub dry_run: crate::cli::DryRunArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 /// The flags of `change reopen`: those of [`ChangeCloseArgs`], with `--ref` optional.
 #[derive(Debug, Args)]
 pub struct ChangeReopenArgs {
     /// The deferred change to bring back
-    #[arg(value_name = "CHANGE_ID", value_parser = crate::subject::parse_change_id)]
+    #[arg(id = "id", value_name = "ID", value_parser = crate::subject::parse_change_id)]
     pub change_id: ChangeId,
     /// Why, in the human's words (one line)
     #[arg(long, value_name = "TEXT", value_parser = crate::cli::trimmed)]
@@ -146,9 +141,6 @@ pub struct ChangeReopenArgs {
     pub repo: crate::cli::RepoArgs,
     #[command(flatten)]
     pub dry_run: crate::cli::DryRunArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }

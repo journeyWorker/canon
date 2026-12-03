@@ -98,7 +98,7 @@ Feature: atip: the INCOMPLETE codes of a command that stopped after its earlier 
   @atip.midway.12
   Scenario: A half-written adoption keeps CHANGE_ADOPTION_INCOMPLETE and its repair completes the link
     Given a change store that cannot be written after the subject record was written
-    When canon subject adopt runs, then its repair runs
+    When canon subjects adopt runs, then its repair runs
     Then the first exits 1 with CHANGE_ADOPTION_INCOMPLETE, the reason WRITE_FAILED, naming the repair, and the repair and a third run both exit 0
 
   # canon: {"schema":1,"at":"2026-11-03T04:59:34Z","actor":{"agent_id":"impl-flow-failures","role":"implementer","session_id":"s-0-35-flow-failures"}}

@@ -373,6 +373,25 @@ pub fn parse_change_id(s: &str) -> Result<ChangeId, canon_model::ids::JoinKeyErr
     ChangeId::parse(s)
 }
 
+/// A finding's key as one id, `<change>_<round>_<seq>` (the key `findings list` and `trace` show): `findings close <ID>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FindingKey {
+    pub change_id: ChangeId,
+    pub round: u32,
+    pub seq: u32,
+}
+
+/// The clap parser of a finding key: the change, then the round and the seq, each a whole number from 1, joined by `_`.
+pub fn parse_finding_key(s: &str) -> Result<FindingKey, String> {
+    let shape = || format!("`{s}` is not a finding key `<change>_<round>_<seq>` (e.g. add-login_1_2)");
+    let mut parts = s.rsplitn(3, '_');
+    let (Some(seq), Some(round), Some(change)) = (parts.next(), parts.next(), parts.next()) else { return Err(shape()) };
+    let number = |text: &str| text.parse::<u32>().ok().filter(|n| *n >= 1 && text.bytes().all(|b| b.is_ascii_digit()));
+    let (Some(round), Some(seq)) = (number(round), number(seq)) else { return Err(shape()) };
+    let change_id = ChangeId::parse(change).map_err(|error| format!("{}: {error}", shape()))?;
+    Ok(FindingKey { change_id, round, seq })
+}
+
 /// `--introduced-rev`'s value parser: any revision, except that `self` (the
 /// spelling an author reaches for when recording its own defect) is refused
 /// with a pointer to the option that records who found it.
@@ -627,7 +646,7 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
     let promote = match crate::write_mode::should_promote(&repo, args.promote) {
         Ok(promote) => promote,
         Err(error) => {
-            return crate::read_cause::config_error(error.to_string()).emit("canon finding add", args.json);
+            return crate::read_cause::config_error(error.to_string()).emit("canon findings create", args.json);
         }
     };
 
@@ -640,7 +659,7 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
     let commits = match resolve_commits(&repo, args) {
         Ok(commits) => commits,
         Err(refusal) => {
-            return refusal.emit("canon finding add", args.json);
+            return refusal.emit("canon findings create", args.json);
         }
     };
 
@@ -681,7 +700,7 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
     }
     if !args.scenario_ids.is_empty() {
         if let Err(refusal) = check_scenarios_exist(&repo, &args.scenario_ids) {
-            return refusal.emit("canon finding add", args.json);
+            return refusal.emit("canon findings create", args.json);
         }
         finding = finding.with_scenario_ids(args.scenario_ids.iter().cloned());
     }
@@ -690,13 +709,13 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
     let natural_key = match resolve_partition(RecordKind::Finding, &body) {
         Ok(key) => key.natural_key,
         Err(violation) => {
-            return crate::cli_error::refused("FINDING_ARGUMENT_INVALID", violation.detail.clone()).hint(atip::Hint::text("`canon schema finding add` lists the accepted arguments and their forms")).emit("canon finding add", args.json);
+            return crate::cli_error::refused("FINDING_ARGUMENT_INVALID", violation.detail.clone()).hint(atip::Hint::text("`canon schema finding add` lists the accepted arguments and their forms")).emit("canon findings create", args.json);
         }
     };
 
     let ledger_root = match crate::gate::checked_ctx(&repo) {
         Ok(ctx) => ctx.ledger_root,
-        Err(e) => return e.emit("canon finding add", args.json),
+        Err(e) => return e.emit("canon findings create", args.json),
     };
     if let Some(review_id) = args.review_id {
         match review_exists(&ledger_root, review_id) {
@@ -704,10 +723,10 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
             Ok(false) => {
                 return crate::cli_error::refused("FINDING_REVIEW_NOT_FOUND", format!("no review in the ledger or the archive carries review id `{review_id}`; a finding points only at a review that exists")).hint(atip::Hint::text("pass the review id `canon review scenario` or `canon review change` printed (`canon query --kind review --json` shows the ids), or leave --review out"))
                     .field("--review")
-                    .emit("canon finding add", args.json);
+                    .emit("canon findings create", args.json);
             }
             Err(e) => {
-                return crate::read_cause::repo_error(e.to_string()).emit("canon finding add", args.json);
+                return crate::read_cause::repo_error(e.to_string()).emit("canon findings create", args.json);
             }
         }
     }
@@ -730,29 +749,29 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
             introduced_unknown: args.introduced_unknown,
             review_id: args.review_id.map(|id| id.to_string()),
         };
-        crate::next::finish(&repo, "finding add", &crate::next::Scope::Change(args.change_id.as_str().to_string()), false, args.json, &record);
+        crate::next::finish(&repo, "findings create", &crate::next::Scope::Change(args.change_id.as_str().to_string()), false, args.json, &record);
         return 0;
     }
     match occupied_by(&natural_key, &staging, &committed) {
         Ok(Some(occupant)) => {
             return crate::cli_error::refused("FINDING_EXISTS", format!("{} is already occupied by a {occupant} finding (`{}`, round {}, seq {}); pick the next free --seq rather than authoring a second record under one finding's identity. To move THAT finding's disposition instead, use `canon finding close`.",
                 natural_key, args.change_id, args.round, args.seq
-            )).hint(atip::Hint::text("pick the next free --seq, or move the existing finding with `canon finding close`")).emit("canon finding add", args.json);
+            )).hint(atip::Hint::text("pick the next free --seq, or move the existing finding with `canon finding close`")).emit("canon findings create", args.json);
         }
         Ok(None) => {}
         Err(e) => {
-            return crate::read_cause::repo_error(e.to_string()).emit("canon finding add", args.json);
+            return crate::read_cause::repo_error(e.to_string()).emit("canon findings create", args.json);
         }
     }
 
     let (staging_dir, ledger_dir) = (evidence_staging_dir(&ledger_root), ledger_root.as_path());
     let targets: Vec<&Path> = if promote { vec![staging_dir.as_path(), ledger_dir] } else { vec![staging_dir.as_path()] };
-    if let Some(code) = crate::write_mode::refuse_unwritable(&targets, "canon finding add", args.json) {
+    if let Some(code) = crate::write_mode::refuse_unwritable(&targets, "canon findings create", args.json) {
         return code;
     }
     match staging.write(&RawWrite(RawRecord(body))) {
         Ok(receipt) => {
-            let settled = crate::gate::promote_after_stage("canon finding add", "FINDING_INCOMPLETE", &ledger_root, &receipt.location, promote, args.json);
+            let settled = crate::gate::promote_after_stage("canon findings create", "FINDING_INCOMPLETE", &ledger_root, &receipt.location, promote, args.json);
             crate::say!(
                 args.json,
                 "canon finding add: {} — {} round {} seq {} ({}, {}) — {}",
@@ -792,12 +811,12 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
                     introduced_unknown: args.introduced_unknown,
                     review_id: args.review_id.map(|id| id.to_string()),
                 };
-                crate::next::finish(&repo, "finding add", &crate::next::Scope::Change(args.change_id.as_str().to_string()), matches!(settled, crate::gate::StagedOutcome::Staged), args.json, &record);
+                crate::next::finish(&repo, "findings create", &crate::next::Scope::Change(args.change_id.as_str().to_string()), matches!(settled, crate::gate::StagedOutcome::Staged), args.json, &record);
             }
             settled.exit_code()
         }
         Err(e) => {
-            crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon finding add", args.json)
+            crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon findings create", args.json)
         }
     }
 }
@@ -914,24 +933,24 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
     let promote = match crate::write_mode::should_promote(&repo, args.promote) {
         Ok(promote) => promote,
         Err(error) => {
-            return crate::read_cause::config_error(error.to_string()).emit("canon finding close", args.json);
+            return crate::read_cause::config_error(error.to_string()).emit("canon findings close", args.json);
         }
     };
 
     if args.round == 0 || args.seq == 0 {
         return crate::cli_error::refused("FINDING_ARGUMENT_INVALID", format!("--round and --seq are 1-based (got --round {} --seq {}); no finding was ever authored under a 0",
             args.round, args.seq
-        )).hint(atip::Hint::text("--round and --seq start at 1; pass --round 1 --seq 1 for the first finding")).field(if args.round == 0 { "--round" } else { "--seq" }).emit("canon finding close", args.json);
+        )).hint(atip::Hint::text("--round and --seq start at 1; pass --round 1 --seq 1 for the first finding")).field(if args.round == 0 { "--round" } else { "--seq" }).emit("canon findings close", args.json);
     }
 
     // The role the record will carry, and who may close what (0.38): refused before anything is read or written.
     let closer = match closing_role(declared, args.role.as_ref()) {
         Ok(role) => role,
-        Err(refusal) => return refusal.emit("canon finding close", args.json),
+        Err(refusal) => return refusal.emit("canon findings close", args.json),
     };
     if let Some(role) = &closer {
         if role.as_str() != "reviewer" && matches!(args.disposition, FindingDisposition::Rejected | FindingDisposition::Deferred) {
-            return closer_not_reviewer(args, role).emit("canon finding close", args.json);
+            return closer_not_reviewer(args, role).emit("canon findings close", args.json);
         }
     }
 
@@ -943,7 +962,7 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
         if disposition != FindingDisposition::Fixed {
             return crate::cli_error::refused("FINDING_RESOLUTION_REV_CONFLICT", format!("--resolution-rev {rev} was given with --disposition {}; only a `fixed` finding was closed by a commit, so drop the revision or set --disposition fixed",
                 disposition.as_str()
-            )).hint(atip::Hint::text("drop --resolution-rev, or set --disposition fixed")).field("--resolution-rev").emit("canon finding close", args.json);
+            )).hint(atip::Hint::text("drop --resolution-rev, or set --disposition fixed")).field("--resolution-rev").emit("canon findings close", args.json);
         }
     }
 
@@ -952,14 +971,14 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
     let owed = matches!(args.disposition, FindingDisposition::Rejected | FindingDisposition::Deferred);
     match args.reason.as_deref() {
         None if owed => {
-            return crate::cli_error::refused("FINDING_REASON_REQUIRED", format!("--disposition {0} requires --reason; a {0} finding with no recorded why leaves the next reader nothing to go on", args.disposition.as_str())).hint(atip::Hint::text(format!("run `{}`", reason_shape(args)))).field("--reason").emit("canon finding close", args.json);
+            return crate::cli_error::refused("FINDING_REASON_REQUIRED", format!("--disposition {0} requires --reason; a {0} finding with no recorded why leaves the next reader nothing to go on", args.disposition.as_str())).hint(atip::Hint::text(format!("run `{}`", reason_shape(args)))).field("--reason").emit("canon findings close", args.json);
         }
         Some(reason) if reason.trim().is_empty() => {
-            return crate::cli_error::refused("FINDING_REASON_REQUIRED", "--reason must be non-empty text; a blank reason records no why").hint(atip::Hint::text(format!("run `{}`", reason_shape(args)))).field("--reason").emit("canon finding close", args.json);
+            return crate::cli_error::refused("FINDING_REASON_REQUIRED", "--reason must be non-empty text; a blank reason records no why").hint(atip::Hint::text(format!("run `{}`", reason_shape(args)))).field("--reason").emit("canon findings close", args.json);
         }
         Some(reason) => {
             if let Some((offset, separator)) = first_row_line_break(reason) {
-                return crate::cli_error::refused("FINDING_REASON_REQUIRED", format!("--reason carries the line separator {separator:?} at byte offset {offset}; a reason is ONE line")).hint(atip::Hint::text(format!("run `{}` with the reason on one line", reason_shape(args)))).field("--reason").emit("canon finding close", args.json);
+                return crate::cli_error::refused("FINDING_REASON_REQUIRED", format!("--reason carries the line separator {separator:?} at byte offset {offset}; a reason is ONE line")).hint(atip::Hint::text(format!("run `{}` with the reason on one line", reason_shape(args)))).field("--reason").emit("canon findings close", args.json);
             }
         }
         None => {}
@@ -968,14 +987,14 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
     let resolution = match (args.disposition, args.resolution_rev.as_deref()) {
         (FindingDisposition::Fixed, rev) => match crate::git_rev::bind(&repo, rev.unwrap_or(crate::git_rev::DEFAULT_REV)) {
             Ok(bound) => Some(bound),
-            Err(refusal) => return refusal.emit("canon finding close", args.json),
+            Err(refusal) => return refusal.emit("canon findings close", args.json),
         },
         _ => None,
     };
 
     let ledger_root = match crate::gate::checked_ctx(&repo) {
         Ok(ctx) => ctx.ledger_root,
-        Err(e) => return e.emit("canon finding close", args.json),
+        Err(e) => return e.emit("canon findings close", args.json),
     };
     let staging = GitTier::new(evidence_staging_dir(&ledger_root));
     let committed = GitTier::new(&ledger_root);
@@ -992,11 +1011,11 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
                 args.round,
                 args.seq,
                 args.disposition.as_str()
-            )).hint(atip::Hint::text("run `canon gate promote` first, then close the finding")).emit("canon finding close", args.json);
+            )).hint(atip::Hint::text("run `canon gate promote` first, then close the finding")).emit("canon findings close", args.json);
         }
         Ok(None) => {}
         Err(e) => {
-            return crate::read_cause::repo_error(e.to_string()).emit("canon finding close", args.json);
+            return crate::read_cause::repo_error(e.to_string()).emit("canon findings close", args.json);
         }
     }
 
@@ -1005,10 +1024,10 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
         Ok(None) => {
             return crate::cli_error::refused("FINDING_NOT_FOUND", format!("no committed finding at (`{}`, round {}, seq {}). `close` moves an EXISTING finding's disposition; authoring a new one is `canon finding add`.",
                 args.change_id, args.round, args.seq
-            )).hint(atip::Hint::text("`canon finding list` shows the committed findings; author a new one with `canon finding add`")).emit("canon finding close", args.json);
+            )).hint(atip::Hint::text("`canon finding list` shows the committed findings; author a new one with `canon finding add`")).emit("canon findings close", args.json);
         }
         Err(e) => {
-            return crate::read_cause::repo_error(e.to_string()).emit("canon finding close", args.json);
+            return crate::read_cause::repo_error(e.to_string()).emit("canon findings close", args.json);
         }
     };
 
@@ -1028,7 +1047,7 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
         );
         crate::json_out::mark_unchanged();
         let noop = FindingCloseReport { landing: None, change_id: args.change_id.as_str(), round: args.round, seq: args.seq, from: None, disposition: args.disposition.as_str() };
-        crate::next::finish(&repo, "finding close", &crate::next::Scope::Change(args.change_id.as_str().to_string()), false, args.json, &noop);
+        crate::next::finish(&repo, "findings close", &crate::next::Scope::Change(args.change_id.as_str().to_string()), false, args.json, &noop);
         return 0;
     }
 
@@ -1092,12 +1111,12 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
     let body = serde_json::to_value(&transitioned).expect("a Finding always serializes");
     let (staging_dir, ledger_dir) = (evidence_staging_dir(&ledger_root), ledger_root.as_path());
     let targets: Vec<&Path> = if promote { vec![staging_dir.as_path(), ledger_dir] } else { vec![staging_dir.as_path()] };
-    if let Some(code) = crate::write_mode::refuse_unwritable(&targets, "canon finding close", args.json) {
+    if let Some(code) = crate::write_mode::refuse_unwritable(&targets, "canon findings close", args.json) {
         return code;
     }
     match staging.write(&RawWrite(RawRecord(body))) {
         Ok(receipt) => {
-            let settled = crate::gate::promote_after_stage("canon finding close", "FINDING_INCOMPLETE", &ledger_root, &receipt.location, promote, args.json);
+            let settled = crate::gate::promote_after_stage("canon findings close", "FINDING_INCOMPLETE", &ledger_root, &receipt.location, promote, args.json);
             crate::say!(
                 args.json,
                 "canon finding close: {} — {} round {} seq {} ({} → {}) — {}",
@@ -1118,12 +1137,12 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
                     from: Some(existing.disposition().as_str()),
                     disposition: args.disposition.as_str(),
                 };
-                crate::next::finish(&repo, "finding close", &crate::next::Scope::Change(args.change_id.as_str().to_string()), matches!(settled, crate::gate::StagedOutcome::Staged), args.json, &record);
+                crate::next::finish(&repo, "findings close", &crate::next::Scope::Change(args.change_id.as_str().to_string()), matches!(settled, crate::gate::StagedOutcome::Staged), args.json, &record);
             }
             settled.exit_code()
         }
         Err(e) => {
-            crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon finding close", args.json)
+            crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon findings close", args.json)
         }
     }
 }
@@ -1177,25 +1196,25 @@ pub fn run_list(repo: &Path, args: &FindingListArgs) -> u8 {
     let repo = resolve_repo_root(repo);
     let ledger_root = match crate::gate::checked_ctx(&repo) {
         Ok(ctx) => ctx.ledger_root,
-        Err(e) => return e.emit("canon finding list", args.json),
+        Err(e) => return e.emit("canon findings list", args.json),
     };
     let read = current_findings(&GitTier::new(&ledger_root), &args.change_id)
         .and_then(|committed| Ok((committed, current_findings(&GitTier::new(evidence_staging_dir(&ledger_root)), &args.change_id)?.len())));
     let (mut findings, staged) = match read {
         Ok(read) => read,
         Err(e) => {
-            return crate::read_cause::repo_error(e.to_string()).emit("canon finding list", args.json);
+            return crate::read_cause::repo_error(e.to_string()).emit("canon findings list", args.json);
         }
     };
     if args.open {
         findings.retain(|f| f.disposition() == FindingDisposition::Open);
     }
-    if let Err(e) = crate::fields::select("finding list", args.fields.as_deref(), None) {
-        return e.emit("canon finding list", args.json);
+    if let Err(e) = crate::fields::select("findings list", args.fields.as_deref(), None) {
+        return e.emit("canon findings list", args.json);
     }
-    let (findings, meta) = match crate::paging::paginate("finding list", findings, |f| format!("{}-{}", f.round, f.seq), &args.page) {
+    let (findings, meta) = match crate::paging::paginate("findings list", findings, |f| format!("{}-{}", f.round, f.seq), &args.page) {
         Ok(paged) => paged,
-        Err(e) => return e.emit("canon finding list", args.json),
+        Err(e) => return e.emit("canon findings list", args.json),
     };
 
     if args.json {
@@ -1212,7 +1231,7 @@ pub fn run_list(repo: &Path, args: &FindingListArgs) -> u8 {
             closed_by: closer_of(f).map(|actor| actor.agent_id.as_str()),
             closed_role: closer_of(f).and_then(|actor| actor.role.as_ref()).map(RoleId::as_str),
         });
-        crate::json_out::data_with_meta("finding list", &FindingListReport { change_id: args.change_id.as_str(), findings: rows.collect() }, meta.to_json());
+        crate::json_out::data_with_meta("findings list", &FindingListReport { change_id: args.change_id.as_str(), findings: rows.collect() }, meta.to_json());
     } else if findings.is_empty() {
         let which = if args.open { "open findings" } else { "findings" };
         println!("canon finding list: no committed {which} on change `{}`", args.change_id);

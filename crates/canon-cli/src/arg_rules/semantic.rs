@@ -43,7 +43,7 @@ pub fn check(root: &Command, matches: &ArgMatches) -> Option<(String, CliError)>
             let text = raw.to_string_lossy();
             if let Err(problem) = judge(&text) {
                 let field = format!("--{long}");
-                let error = crate::cli_error::refused("INPUT_INVALID", format!("invalid value '{text}' for '{field}': {problem}")).hint(atip::Hint::text(format!("`canon schema {} --json` lists the validators of the command", words.join(" "))))
+                let error = crate::cli_error::refused("INPUT_INVALID", format!("invalid value '{text}' for '{field}': {problem}")).hint(atip::Hint::text(format!("`canon schema {} --json` lists the validators of the command", words.join("."))))
                     .field(field)
                     .received(text.to_string())
                     .reason("INVALID_VALUE");

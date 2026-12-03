@@ -40,10 +40,10 @@ Feature: atip claim 1.5: canon declares atip/1 1.5 and writes the white space of
   @case:happy
   @flow:canon-0-37-claim-1-5.F3
   @atip.claim15.06
-  Scenario: The rules of 1.4 hold at 1.5: compact documents, USAGE for --help --json, no member at its default, commit and plan-digest on the destructive commands
-    Given every document of canon schema for the tree and each command, canon --help --json, canon finding close --help --json, canon --version --json and the six destructive command documents
-    When each document is read for whitespace outside a string, for a member at its default and for a member of the 1.3 form, and each call is made
-    Then no document has whitespace outside a string or a member at its default, path or schemas, each call is refused with USAGE at exit 2 naming the declared contractVersion, and each destructive document lists commit and plan-digest
+  Scenario: The catalog is compact and --help --json is refused: no member at its default, INPUT_INVALID for --help --json, commit and planDigest on the destructive operations
+    Given every answer of canon schema for the tree and each operation, canon --help --json, canon findings close --help --json, canon --version --json and the five destructive operation documents
+    When each document is read for whitespace outside a string and for a member at its default, and each call is made
+    Then no document has whitespace outside a string or a member at its default, each call is refused with INPUT_INVALID at exit 2 with field "" naming the declared contractVersion, and each destructive operation has commit and planDigest
 
   # canon: {"schema":1,"at":"2026-11-05T12:09:06Z","actor":{"agent_id":"impl-claim-1-5","role":"implementer","session_id":"s-0-37-claim-1-5"}}
   @subject:atip-schema

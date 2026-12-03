@@ -16,6 +16,7 @@ fn project_for(repo: &Path, given: Option<ProjectId>, command: &str, json: bool)
 
 pub fn run(cmd: EvidenceCommand) -> ExitCode {
     match cmd {
+        EvidenceCommand::AddAll(args) => run(EvidenceCommand::Add(args.into_add())),
         EvidenceCommand::ApprovalPayload(EvidenceApprovalPayloadArgs {
             task_id, project_id, scenario_id, run_id, rev, surface_ref,
             approver, approval_at, repo, json,

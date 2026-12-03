@@ -6,6 +6,7 @@ use clap::{Args, Subcommand};
 #[derive(Debug, Subcommand)]
 pub enum SubjectCommand {
     /// Author a new subject at status `proposed`
+    #[command(name = "create")]
     New(SubjectNewArgs),
     /// Link an imported plan change to a subject (adopting it under another subject adds that subject; a change may belong to several)
     Adopt(SubjectAdoptArgs),
@@ -15,6 +16,7 @@ pub enum SubjectCommand {
     )]
     Unadopt(SubjectUnadoptArgs),
     /// Show a subject (read-only)
+    #[command(name = "get")]
     Show(SubjectShowArgs),
     /// Move a subject to another lifecycle state (shipping is evidence-gated; with spec_coverage.require_review, entering its scope is review-gated; shipped → verifying reopens with --reason)
     Move(SubjectMoveArgs),
@@ -23,7 +25,7 @@ pub enum SubjectCommand {
 #[derive(Debug, Args)]
 pub struct SubjectNewArgs {
     /// The subject's kebab-slug id
-    #[arg(value_name = "SUBJECT_ID", value_parser = crate::subject::parse_subject_id)]
+    #[arg(long = "id", id = "id", value_name = "ID", value_parser = crate::subject::parse_subject_id)]
     pub subject: SubjectId,
     /// The subject's domain (kebab slug)
     #[arg(long, value_name = "NAME")]
@@ -44,17 +46,14 @@ pub struct SubjectNewArgs {
     pub session: crate::cli::SessionArgs,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
 pub struct SubjectAdoptArgs {
     /// The subject to adopt the change under
-    #[arg(value_name = "SUBJECT_ID", value_parser = crate::subject::parse_subject_id)]
+    #[arg(id = "id", value_name = "ID", value_parser = crate::subject::parse_subject_id)]
     pub subject_id: SubjectId,
     /// The imported Change's id
     #[arg(long = "change", value_parser = crate::subject::parse_change_id, value_name = "CHANGE_ID")]
@@ -63,17 +62,14 @@ pub struct SubjectAdoptArgs {
     pub repo: crate::cli::RepoArgs,
     #[command(flatten)]
     pub dry_run: crate::cli::DryRunArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
 pub struct SubjectUnadoptArgs {
     /// The subject to take the change out of
-    #[arg(value_name = "SUBJECT_ID", value_parser = crate::subject::parse_subject_id)]
+    #[arg(id = "id", value_name = "ID", value_parser = crate::subject::parse_subject_id)]
     pub subject_id: SubjectId,
     /// The change to take out of the subject
     #[arg(long = "change", value_parser = crate::subject::parse_change_id, value_name = "CHANGE_ID")]
@@ -82,29 +78,25 @@ pub struct SubjectUnadoptArgs {
     pub repo: crate::cli::RepoArgs,
     #[command(flatten)]
     pub dry_run: crate::cli::DryRunArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
 pub struct SubjectShowArgs {
     /// The subject to show
-    #[arg(value_name = "SUBJECT_ID", value_parser = crate::subject::parse_subject_id)]
+    #[arg(id = "id", value_name = "ID", value_parser = crate::subject::parse_subject_id)]
     pub subject: SubjectId,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct SubjectMoveArgs {
     /// The subject to move
-    #[arg(value_name = "SUBJECT_ID", value_parser = crate::subject::parse_subject_id)]
+    #[arg(id = "id", value_name = "ID", value_parser = crate::subject::parse_subject_id)]
     pub subject: SubjectId,
     /// The state to move the subject to (proposed/specced/building/verifying/shipped/retired)
     #[arg(long, value_name = "STATE", value_parser = crate::subject::status_parser())]
@@ -122,9 +114,6 @@ pub struct SubjectMoveArgs {
     pub session: crate::cli::SessionArgs,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }

@@ -93,23 +93,31 @@ fn run() -> ExitCode {
     let parsed = matches.clone();
     record_context(&command, &parsed);
     canon_cli::paging::bind_arguments(&command, &parsed);
+    // The crate's commands (`schema`, `skills list`, `skills get`) are no variant of canon's derived tree: they answer from the matches.
+    // `canon schema` does not read `CANON_ROLE` at all (spec 10.2.2, 16.3): only its `--as` declares a role there. `skills` never fails on
+    // the role: a bad `CANON_ROLE` is a warning there.
+    let declared = parsed.get_one::<canon_cli::role::Role>("declared_role").copied();
+    match parsed.subcommand() {
+        Some(("schema", sub)) => {
+            canon_cli::role::init_flag_only(declared);
+            return ExitCode::from(canon_cli::schema::run(sub, declared));
+        }
+        Some(("skills", sub)) => {
+            if let Some(error) = canon_cli::role::declare(declared) {
+                canon_cli::json_out::warn("UNKNOWN_ROLE_IGNORED", error.message().to_string());
+            }
+            return canon_cli::run::skills::run_builtin(sub);
+        }
+        _ => {}
+    }
     let cli = match Cli::from_arg_matches_mut(&mut matches) {
         Ok(cli) => cli,
         Err(error) => return usage_error(&error.format(&mut command.clone())),
     };
     // The role is resolved before any command runs. An unknown `CANON_ROLE` is a check that depends on an environment value, so it is a
-    // validator and answers after the others (spec 10.8.1).
-    // `canon context` and `canon skills show` never fail on the role: a bad `CANON_ROLE` is a warning there.
-    // `canon schema` does not read `CANON_ROLE` at all (spec 10.2.2, 16.3): only its own `--as` declares a role there.
-    let unknown_role = if matches!(&cli.command, canon_cli::cli::Command::Schema(_)) {
-        canon_cli::role::init_flag_only(cli.declared_role);
-        None
-    } else {
-        canon_cli::role::declare(cli.declared_role)
-    };
-    let unknown_role = unknown_role.and_then(|error| {
-        let role_free = matches!(&cli.command, canon_cli::cli::Command::Context(_) | canon_cli::cli::Command::Skills { action: canon_cli::cli::SkillsCommand::Show(_) });
-        if role_free {
+    // validator and answers after the others (spec 10.8.1). `canon context` never fails on the role: a bad `CANON_ROLE` is a warning there.
+    let unknown_role = canon_cli::role::declare(cli.declared_role).and_then(|error| {
+        if matches!(&cli.command, canon_cli::cli::Command::Context(_)) {
             canon_cli::json_out::warn("UNKNOWN_ROLE_IGNORED", error.message().to_string());
             return None;
         }

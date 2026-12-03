@@ -18,31 +18,27 @@ pub enum ReviewCommand {
 #[derive(Debug, Args)]
 pub struct ReviewScenarioArgs {
     /// The reviewed scenarios (`<area>.<surface>.<nn>`), one review each, all or nothing. Each must have a record (`canon inventory sync`), or nothing is written (exit 2)
-    #[arg(value_name = "SCENARIO_ID", required = true, value_parser = crate::review::parse_scenario_id)]
+    #[arg(id = "scenarios", value_name = "SCENARIO_ID", required = true, value_parser = crate::review::parse_scenario_id)]
     pub scenario_ids: Vec<ScenarioId>,
     #[command(flatten)]
     pub review: ReviewOptions,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 /// The flags of `review change`.
 #[derive(Debug, Args)]
 pub struct ReviewChangeArgs {
     /// The chore change to review
-    #[arg(value_name = "CHANGE_ID", value_parser = crate::query::parse_change_id)]
+    #[arg(id = "change", value_name = "CHANGE_ID", value_parser = crate::query::parse_change_id)]
     pub change_id: ChangeId,
     #[command(flatten)]
     pub review: ReviewOptions,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 /// The flags of `review brief`.
 #[derive(Debug, Args)]
 pub struct ReviewBriefArgs {
     /// The change whose brief was reviewed
-    #[arg(value_name = "CHANGE_ID", value_parser = crate::query::parse_change_id)]
+    #[arg(id = "change", value_name = "CHANGE_ID", value_parser = crate::query::parse_change_id)]
     pub change_id: ChangeId,
     /// Spec corpus id of the change. Required only when canon.yaml configures more than one spec root
     #[arg(long = "project", value_parser = crate::review::parse_project_id, value_name = "PROJECT_ID")]
@@ -73,11 +69,8 @@ pub struct ReviewBriefArgs {
     pub reviewer_harness: Option<String>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 /// The options both review leaves share.
@@ -123,7 +116,6 @@ pub struct ReviewOptions {
     pub max_artifact_mib: u64,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }

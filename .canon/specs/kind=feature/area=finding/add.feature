@@ -128,7 +128,7 @@ Feature: finding add
   @finding.add.30
   Scenario: A short revision is resolved to the full commit it names
     Given a git repository holding a commit
-    When canon finding add names it by a short sha on --rev or --introduced-rev, or canon finding close does on --resolution-rev
+    When canon findings create names it by a short sha on --rev or --introduced-rev, or canon findings close does on --resolution-rev
     Then git resolves the short sha in that repository
     And the staged finding stores the full 40-character sha, never the abbreviation
 
@@ -138,7 +138,7 @@ Feature: finding add
   @finding.add.31
   Scenario: A short revision that names no commit is refused
     Given a git repository
-    When canon finding add names a short revision that matches no commit on --rev, --introduced-rev or --resolution-rev
+    When canon findings create names a short revision that matches no commit on --rev, --introduced-rev or --resolution-rev
     Then the add is refused with exit 2 and COMMIT_REQUIRED
     And nothing is staged
 
@@ -148,7 +148,7 @@ Feature: finding add
   @finding.add.32
   Scenario: A finding names the scenarios it is about with a repeatable --scenario
     Given a repository whose index knows two scenarios
-    When canon finding add names one of them twice and the other once through --scenario, and a second finding names none
+    When canon findings create names one of them twice and the other once through --scenario, and a second finding names none
     Then the first finding's record carries each scenario id once, in the order given
     And the second finding's record carries no scenario_ids field at all
 
@@ -158,8 +158,8 @@ Feature: finding add
   @finding.add.33
   Scenario: A --scenario the index does not know is refused with its code
     Given a repository whose index does not know the scenario id world.demo.99
-    When canon finding add names world.demo.99 through --scenario
-    Then the command exits 2 with SCENARIO_NOT_FOUND, the field --scenario and a hint, naming the unknown id
+    When canon findings create names world.demo.99 through --scenario
+    Then the command exits 2 with SCENARIO_NOT_FOUND, the field /scenario and a hint, naming the unknown id
     And nothing is staged
 
   # canon: {"schema":1,"at":"2026-10-23T12:05:39Z","actor":{"agent_id":"canon-impl-028","role":"implementer"}}
@@ -208,8 +208,8 @@ Feature: finding add
   @flow:canon-0-30-record-links.F1
   @finding.add.38
   Scenario: A finding added with a review id points at that review and a query shows the id
-    Given a review written by canon review scenario and the review id it printed
-    When canon finding add is run with that id as --review and the finding is promoted
+    Given a review written by canon reviews scenario and the review id it printed
+    When canon findings create is run with that id as --review and the finding is promoted
     Then the committed finding carries `review_id` with that value
     And canon query --kind finding --json shows the review id on the record
     And a finding added without --review has no `review_id` field
@@ -221,7 +221,7 @@ Feature: finding add
   @finding.add.39
   Scenario: A review id that no review has is refused and the ledger is unchanged
     Given a ledger and an archive in which no review carries the id given
-    When canon finding add is run with that id as --review
+    When canon findings create is run with that id as --review
     Then it is refused with FINDING_REVIEW_NOT_FOUND, exit 2, naming the id
     And nothing is staged and the ledger, the staging area and the archive are as they were
     And a value that is not a ULID is refused as an invalid argument before the ledger is read
@@ -233,7 +233,7 @@ Feature: finding add
   @finding.add.40
   Scenario: The id of a review that moved to the archive is still accepted
     Given a review that a later review of the same scenario by the same reviewer moved to the archive
-    When canon finding add is run with the earlier review's id
+    When canon findings create is run with the earlier review's id
     Then the finding is recorded and carries that review id
 
   # canon: {"schema":1,"at":"2026-10-26T18:13:02Z","actor":{"agent_id":"impl-030-rl","role":"implementer","session_id":"rl-2026-10-26"}}
@@ -243,7 +243,7 @@ Feature: finding add
   @finding.add.41
   Scenario: A new blocker or should-fix with no introducing commit and no unknown mark is refused
     Given a change under review
-    When canon finding add records a blocker and then a should-fix with neither --introduced-rev nor --introduced-unknown
+    When canon findings create records a blocker and then a should-fix with neither --introduced-rev nor --introduced-unknown
     Then each is refused with FINDING_INTRODUCED_REQUIRED, exit 2, and the message names both options
     And nothing is staged
 
@@ -254,7 +254,7 @@ Feature: finding add
   @finding.add.42
   Scenario: A new defect finding is recorded with an introducing commit or with the unknown mark, and a note needs neither
     Given a change under review
-    When canon finding add records a blocker with --introduced-rev, a should-fix with --introduced-unknown and a note with neither
+    When canon findings create records a blocker with --introduced-rev, a should-fix with --introduced-unknown and a note with neither
     Then the blocker carries `introduced_by` and no `introduced_unknown`
     And the should-fix carries `introduced_unknown: true` and no `introduced_by`
     And the note carries neither and is recorded
@@ -266,6 +266,6 @@ Feature: finding add
   @finding.add.43
   Scenario: An introducing commit together with the unknown mark is refused
     Given a change under review
-    When canon finding add is given --introduced-rev together with --introduced-unknown
+    When canon findings create is given --introduced-rev together with --introduced-unknown
     Then it is refused with FINDING_ARGUMENT_INVALID, exit 2
     And nothing is staged

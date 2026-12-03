@@ -549,6 +549,7 @@ pub fn run_export(args: crate::cli::top::ExportArgs) -> u8 {
     let repo = repo.as_path();
     let out = output.as_deref();
     let page = &page.page();
+    let fields = crate::cli::fields_text(&fields);
     let fields = fields.as_deref();
     let dry_run = dry_run.dry_run;
     let mut next_cursor_line = None;

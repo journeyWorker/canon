@@ -69,6 +69,6 @@ Feature: retrieve guidance
   @retrieve.guidance.07
   Scenario: Regime show refuses a missing segment or a hash that is not hex with exit 2
     Given any canon repo
-    When canon regime show runs with a well-formed hash, with the hash zz, and with no --hash
+    When canon regime-show runs with a well-formed hash, with the hash zz, and with no --hash
     Then the well-formed call exits 0 and prints the regime key reviewer/my-repo/api/abcdef012345
-    And the hash zz exits 2 with REGIME_KEY_INVALID, and the missing --hash exits 2 with USAGE naming --hash
+    And the hash zz exits 2 with REGIME_KEY_INVALID, and the missing --hash exits 2 with INPUT_INVALID naming --hash

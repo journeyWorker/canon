@@ -101,7 +101,7 @@ Feature: plugin overlay
   @plugin.overlay.10
   Scenario: Plugin sync refuses a plugin id with no installed manifest and writes nothing
     Given a repo with a canon.yaml and no plugin manifest under .canon/plugins
-    When canon plugin sync is run with a plugin id that has no installed manifest, with and without --json
+    When canon plugins sync is run with a plugin id that has no installed manifest, with and without --json
     Then it exits 2 with PLUGIN_REQUIRED
     And running it with no plugin id exits 2
     And the tree is unchanged after each refusal

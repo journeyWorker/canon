@@ -134,19 +134,19 @@ pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: Chang
     let repo = resolve_repo_root(repo);
     // The brief no longer carries the language, but a `canon.yaml` canon cannot read is still refused here.
     if let Err(e) = crate::language::configured(&repo) {
-        return crate::read_cause::config_error(e.to_string()).emit("canon change new", json);
+        return crate::read_cause::config_error(e.to_string()).emit("canon changes create", json);
     }
 
     let subject = match crate::subject::lookup_adoption(&repo, subject_id, slug) {
         Ok((None, _)) => {
-            return crate::cli_error::refused("SUBJECT_NOT_FOUND", format!("subject `{}` does not exist (author it with `canon subject new` first)", subject_id.as_str())).hint(atip::Hint::text("author it with `canon subject new <id> --domain <domain> --title <title>`, or check the id against the subjects `canon status` lists")).emit("canon change new", json);
+            return crate::cli_error::refused("SUBJECT_NOT_FOUND", format!("subject `{}` does not exist (author it with `canon subject new` first)", subject_id.as_str())).hint(atip::Hint::text("author it with `canon subject new <id> --domain <domain> --title <title>`, or check the id against the subjects `canon status` lists")).emit("canon changes create", json);
         }
         Ok((Some(_), Some(_))) => {
-            return crate::cli_error::refused("CHANGE_EXISTS", format!("change `{}` already exists; pick another slug", slug.as_str())).hint(atip::Hint::text("pick another slug for `canon change new`, or keep working in the existing change")).emit("canon change new", json);
+            return crate::cli_error::refused("CHANGE_EXISTS", format!("change `{}` already exists; pick another slug", slug.as_str())).hint(atip::Hint::text("pick another slug for `canon change new`, or keep working in the existing change")).emit("canon changes create", json);
         }
         Ok((Some(subject), None)) => subject,
         Err(e) => {
-            return crate::read_cause::repo_error(e.clone()).emit("canon change new", json);
+            return crate::read_cause::repo_error(e.clone()).emit("canon changes create", json);
         }
     };
 
@@ -155,30 +155,30 @@ pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: Chang
     let archived = changes.join("archive").join(slug.as_str());
     if dir.exists() || archived.exists() {
         let existing = if dir.exists() { &dir } else { &archived };
-        return crate::cli_error::refused("CHANGE_EXISTS", format!("`{}` already exists; pick another slug", display_rel(existing, &repo))).hint(atip::Hint::text("pick another slug for `canon change new`, or keep working in the existing change")).emit("canon change new", json);
+        return crate::cli_error::refused("CHANGE_EXISTS", format!("`{}` already exists; pick another slug", display_rel(existing, &repo))).hint(atip::Hint::text("pick another slug for `canon change new`, or keep working in the existing change")).emit("canon changes create", json);
     }
 
     let staging_path = repo.join(paths::CANON_DIR).join(format!("change-new-{}-{}", slug.as_str(), std::process::id()));
     // Where the change and its staging copy will be written: refused before either is created.
-    if let Some(code) = crate::write_mode::refuse_unwritable(&[&dir, &staging_path], "canon change new", json) {
+    if let Some(code) = crate::write_mode::refuse_unwritable(&[&dir, &staging_path], "canon changes create", json) {
         return code;
     }
     // The adoption writes the subject and the change record: their stores must take them before the change dir exists.
-    if let Some(code) = crate::write_mode::refuse_unwritable_kinds(&crate::context::resolve_canon_yaml(&repo), &[canon_model::envelope::RecordKind::Subject, canon_model::envelope::RecordKind::Change], "canon change new", json) {
+    if let Some(code) = crate::write_mode::refuse_unwritable_kinds(&crate::context::resolve_canon_yaml(&repo), &[canon_model::envelope::RecordKind::Subject, canon_model::envelope::RecordKind::Change], "canon changes create", json) {
         return code;
     }
     let staging = Created(Some(first_missing_ancestor(&staging_path)));
     let change = match stage_change(&staging_path, slug, kind, title) {
         Ok(change) => change,
         Err(e) => {
-            return crate::cli_error::refused("CHANGE_ARGUMENT_INVALID", e.clone()).hint(atip::Hint::text("`canon schema change new` lists the accepted arguments and their forms")).emit("canon change new", json);
+            return crate::cli_error::refused("CHANGE_ARGUMENT_INVALID", e.clone()).hint(atip::Hint::text("`canon schema change new` lists the accepted arguments and their forms")).emit("canon changes create", json);
         }
     };
 
     let published = Created(Some(first_missing_ancestor(&dir)));
     let publish = fs::create_dir_all(&changes).and_then(|()| fs::rename(staging_path.join(slug.as_str()), &dir));
     if let Err(e) = publish {
-        return crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", display_rel(&dir, &repo))).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon change new", json);
+        return crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", display_rel(&dir, &repo))).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon changes create", json);
     }
     drop(staging);
 
@@ -201,7 +201,7 @@ pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: Chang
         } else {
             crate::cli_error::refused("WRITE_FAILED", message).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again"))
         };
-        return error.emit("canon change new", json);
+        return error.emit("canon changes create", json);
     }
     published.keep();
 
@@ -238,7 +238,7 @@ pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: Chang
         .collect();
     crate::next::finish_with_steps(
         &repo,
-        "change new",
+        "changes create",
         &crate::next::Scope::Change(slug.as_str().to_string()),
         false,
         json,

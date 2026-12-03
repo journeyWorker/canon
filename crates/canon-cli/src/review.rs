@@ -168,7 +168,7 @@ pub struct ReviewAddArgs {
 impl ReviewAddArgs {
     /// The leaf this invocation is, for `meta.command` and next steps.
     fn command(&self) -> &'static str {
-        if self.change.is_some() { "review change" } else { "review scenario" }
+        if self.change.is_some() { "reviews change" } else { "reviews scenario" }
     }
 
     /// [`Self::command`] as the human lines name it.
@@ -511,7 +511,7 @@ pub(crate) fn plan_digest_of(change: &ChangeId, given: &str) -> Result<String, C
 /// provenance is the brief's own path (the thing reviewed), its `pin` the commit at `HEAD`, and it records no pins, code tree or dirty flag.
 /// A repeat of the latest plan review by this reviewer is `unchanged`. Returns the process exit code.
 pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
-    const COMMAND: &str = "canon review brief";
+    const COMMAND: &str = "canon reviews brief";
     let digest = match plan_digest_of(&args.change, &args.digest) {
         Ok(digest) => digest,
         Err(error) => return error.emit(COMMAND, args.json),
@@ -583,7 +583,7 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
         crate::say!(args.json, "{COMMAND}: unchanged — an identical plan review of {} is already {}; nothing written", checked.change.as_str(), existing.describe());
         let entry = ReviewEntry { location: existing.committed.clone(), deduped: None, scenario_id: Some(checked.change.as_str().to_string()), review_id: stored_id.clone(), unchanged: Some(true) };
         crate::json_out::mark_unchanged();
-        crate::next::finish(&repo, "review brief", &scope, false, args.json, &report(entry, stored_id));
+        crate::next::finish(&repo, "reviews brief", &scope, false, args.json, &report(entry, stored_id));
         return 0;
     }
     if let Err(error) = ensure_review_dir(ledger_root) {
@@ -596,7 +596,7 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
     let review_id = review.review_id.map(|id| id.to_string());
     crate::say!(args.json, "{COMMAND}: wrote {} ({}) — {}; plan review round {} {} of {} at {digest}; review id {}", receipt.location, if receipt.deduped { "deduped" } else { "new" }, crate::write_mode::DIRECT, args.round, args.verdict.as_str(), checked.change.as_str(), review_id.as_deref().unwrap_or_default());
     let entry = ReviewEntry { location: Some(receipt.location), deduped: Some(receipt.deduped), scenario_id: Some(checked.change.as_str().to_string()), review_id: review_id.clone(), unchanged: None };
-    crate::next::finish(&repo, "review brief", &scope, false, args.json, &report(entry, review_id));
+    crate::next::finish(&repo, "reviews brief", &scope, false, args.json, &report(entry, review_id));
     0
 }
 
@@ -894,7 +894,7 @@ mod tests {
             }
             tier.write(review)
         };
-        let error = write_reviews(dir.path(), "canon review scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch, &mut failing_second).unwrap_err();
+        let error = write_reviews(dir.path(), "canon reviews scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch, &mut failing_second).unwrap_err();
         assert_eq!((error.code(), error.exit()), ("WRITE_FAILED", 1), "{}", error.message());
         assert!(reviews(&dir).is_empty(), "the first review is removed");
         assert_eq!(blobs(), 0, "the blob this call stored is removed");
@@ -902,7 +902,7 @@ mod tests {
         // One scenario: the error is the write's own, as before 0.18,
         // so `run_add` prints `canon review add: <error>` unchanged.
         let disk_full = || canon_store::tier::StoreError::Io(std::io::Error::other("disk full"));
-        let single = write_reviews(dir.path(), "canon review scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch[..1], &mut |_, _| Err(disk_full())).unwrap_err();
+        let single = write_reviews(dir.path(), "canon reviews scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch[..1], &mut |_, _| Err(disk_full())).unwrap_err();
         assert_eq!((single.code(), single.exit()), ("WRITE_FAILED", 1));
         assert_eq!((reviews(&dir).len(), blobs()), (0, 0));
 
@@ -911,13 +911,13 @@ mod tests {
         let mut readonly = original.clone();
         readonly.set_readonly(true);
         std::fs::set_permissions(&review_dir, readonly).unwrap();
-        let refused = write_reviews(dir.path(), "canon review scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch, &mut |tier, review| tier.write(review));
+        let refused = write_reviews(dir.path(), "canon reviews scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch, &mut |tier, review| tier.write(review));
         std::fs::set_permissions(&review_dir, original).unwrap();
         let refused = refused.unwrap_err();
         assert_eq!((refused.code(), refused.exit()), ("WRITE_DENIED", 2));
         assert_eq!(blobs(), 0);
 
-        let (stored, written) = write_reviews(dir.path(), "canon review scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch, &mut |tier, review| tier.write(review)).unwrap();
+        let (stored, written) = write_reviews(dir.path(), "canon reviews scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch, &mut |tier, review| tier.write(review)).unwrap();
         assert_eq!((stored, written.len(), reviews(&dir).len(), blobs()), (1, 2, 2, 1));
     }
 }

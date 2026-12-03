@@ -2068,45 +2068,58 @@ pub struct SkillsDoctorReport<'a> {
 
 impl crate::json_out::Report for SkillsDoctorReport<'_> {}
 
-/// `--json` of `canon skills show`: the guide `name` names, as this canon embeds it, in the shape of the contract's
-/// `guide.schema.json` (spec 14.3), which is this report's schema (`atip::GUIDE_SCHEMA`, referenced by its `$id`).
+/// `--json` of `canon skills get` (ATIP-0046 1.1): the guide `id` names, as this canon embeds it, in the shape of the contract's
+/// `guide.schema.json`, which is this report's schema (referenced by its `$id`).
 #[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SkillsShowReport {
-    /// The guide's name: the one asked for, `canon` (the default guide) when none was.
-    pub name: String,
-    /// The guide's Markdown, as `canon skills show` prints it.
+pub struct GuideReport {
+    /// The guide's id: `canon` or the stem of a reference file.
+    pub id: String,
+    /// What the guide covers and when to read it.
+    pub description: String,
+    /// The guide's Markdown, as `canon skills get` prints it.
     pub text: std::borrow::Cow<'static, str>,
-    /// The name of every guide this build embeds, this one included, in the order `crate::guide::names` gives.
-    pub guides: &'static [&'static str],
     /// Whether `--full` material (every reference after the core guide) is in `text`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub full: bool,
     /// The canon version the guide is embedded in (the contract's schema leaves `x-` members to the tool).
     #[serde(rename = "x-canon")]
     pub x_canon: GuideCanon,
 }
 
-/// `x-canon` of [`SkillsShowReport`].
+/// `x-canon` of [`GuideReport`].
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GuideCanon {
     pub version: &'static str,
 }
 
-impl schemars::JsonSchema for SkillsShowReport {
+impl schemars::JsonSchema for GuideReport {
     fn schema_name() -> std::borrow::Cow<'static, str> {
-        "SkillsShowReport".into()
+        "Guide".into()
     }
 
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        schemars::json_schema!({ "$ref": "https://atip.dev/1/guide.schema.json" })
+        schemars::json_schema!({ "$ref": "https://atip.chorok.dev/2/guide.schema.json" })
     }
 }
 
-impl crate::json_out::Report for SkillsShowReport {
-    /// 2.0: `markdown` became `text` and the top-level `version` became `x-canon.version` (0.35, atip/1 1.2 spec 14.3).
-    const SCHEMA_VERSION: &'static str = "2.0";
+/// At the version the crate's row of `skills.get` declares (ATIP-0046 1.1): the report is the contract's, not canon's.
+impl crate::json_out::Report for GuideReport {}
+
+/// `--json` of `canon skills list` (ATIP-0046 1.1): one item per guide this build embeds, with `meta.page`.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub struct GuideListReport {
+    pub items: Vec<GuideItem>,
 }
+
+/// One guide of [`GuideListReport`].
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub struct GuideItem {
+    pub id: String,
+    pub description: String,
+}
+
+impl crate::json_out::Report for GuideListReport {}
 
 #[cfg(test)]
 mod tests {

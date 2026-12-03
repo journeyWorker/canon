@@ -235,7 +235,7 @@ pub fn run_show(repo: &Path, json: bool) -> u8 {
             relay: approval.and_then(|a| a.relay.as_ref()),
             detail,
         };
-        crate::json_out::data("policy show", &data);
+        crate::json_out::data("policy get", &data);
         return 0;
     }
     println!("policy: {}", paths::POLICY_FILE);

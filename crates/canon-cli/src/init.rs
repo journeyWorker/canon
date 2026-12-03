@@ -360,7 +360,7 @@ impl InitLog {
         if self.emit_data {
             "canon init"
         } else {
-            "canon demo init"
+            "canon demo-init"
         }
     }
 

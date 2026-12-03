@@ -8,7 +8,7 @@ Feature: change drop
   @change.drop.01
   Scenario: A human defers an approved chore and the decision is recorded with reason, references, approver and time
     Given an approved chore on a repo
-    When a human runs canon change defer with --reason, one --ref and --approver
+    When a human runs canon changes defer with --reason, one --ref and --approver
     Then one change_state record is written with state deferred, the reason as given, the references and the approver
     And the report names the change, the state, the reason, the references, the approver, the time and the subjects that stop requiring it, and points to canon status and canon gate check
 
@@ -19,7 +19,7 @@ Feature: change drop
   @change.drop.02
   Scenario: An agent relaying the human's answer leaves the relay role, actor and tool on the record, and a repeat writes nothing
     Given an agent that declared a role and has the human's answer
-    When it runs canon change defer with --relayed-via, --actor and --approver
+    When it runs canon changes defer with --relayed-via, --actor and --approver
     Then the record carries the relaying role, actor and tool
     And the same call again writes nothing and answers unchanged with exit 0
 
@@ -41,8 +41,8 @@ Feature: change drop
   @change.drop.04
   Scenario: A defer an agent makes without the human's answer, or with a bad relay or bad argument, is refused and writes nothing
     Given an agent role without a relayed answer, a repo with approval relay denied, and calls with no actor, no role, an empty approver, an empty reason or no reference
-    When canon change defer is run in each case
-    Then each is refused (ACTOR_DENIED, USAGE, APPROVAL_INVALID or CHANGE_ARGUMENT_INVALID) with exit 2
+    When canon changes defer is run in each case
+    Then each is refused (ACTOR_DENIED, INPUT_INVALID, APPROVAL_INVALID or CHANGE_ARGUMENT_INVALID) with exit 2
     And nothing is written
 
   # canon: {"schema":1,"at":"2026-11-16T05:57:32Z","actor":{"agent_id":"canon-scaffold"}}
@@ -52,7 +52,7 @@ Feature: change drop
   @change.drop.05
   Scenario: A defer of an unknown change, or a different repeat on a closed change, is refused and writes nothing
     Given a change that has no record and a change already deferred
-    When canon change defer names the unknown change, and names the deferred one with another reason
+    When canon changes defer names the unknown change, and names the deferred one with another reason
     Then the first is CHANGE_NOT_FOUND and the second CHANGE_CONFLICT with reason CLOSED
     And nothing is written for either
 
@@ -63,7 +63,7 @@ Feature: change drop
   @change.drop.06
   Scenario: A change that already shipped cannot be closed, and one that never shipped can, whatever its later approvals
     Given a subject that moved to shipped with the change, then was reopened and the change approved again; another change adopted into the already shipped subject; one that was an unapproved draft when the subject shipped; and one that was deferred when its subject shipped without it
-    When canon change defer or drop is run on each
+    When canon changes defer or drop is run on each
     Then the first is CHANGE_CONFLICT with reason SHIPPED and writes nothing, the other three are closed
     And a change reopened and shipped with again after that deferral is refused as SHIPPED, and a move history or a decision history that cannot be read is refused the same way with a hint to write a new change
 
@@ -74,9 +74,9 @@ Feature: change drop
   @change.drop.07
   Scenario: A human drops an approved change, a deferred change and an unapproved draft, each recorded as dropped
     Given an approved change, a deferred change and an unapproved draft
-    When a human runs canon change drop on each
+    When a human runs canon changes drop on each
     Then each is recorded as dropped
-    And the report of the first drop names the dropped change and canon change new
+    And the report of the first drop names the dropped change and canon changes create
 
   # canon: {"schema":1,"at":"2026-11-16T05:57:45Z","actor":{"agent_id":"canon-scaffold"}}
   @subject:subject-lifecycle
@@ -85,7 +85,7 @@ Feature: change drop
   @change.drop.08
   Scenario: A dropped change takes no other state, and a dry run refuses with the same codes and writes nothing
     Given a dropped change
-    When canon change defer or drop is run on it with other values, or with --dry-run
+    When canon changes defer or drop is run on it with other values, or with --dry-run
     Then other values are CHANGE_CONFLICT with reason CLOSED, the same values are unchanged
     And a dry run refuses with the same codes and writes nothing
 
@@ -194,9 +194,9 @@ Feature: change drop
   @change.drop.18
   Scenario: A human reopens a deferred change, it returns to its subject and needs a new approval
     Given a deferred change
-    When a human runs canon change reopen with --reason and --approver
+    When a human runs canon changes reopen with --reason and --approver
     Then a reopened record is written for the subject the change returns to
-    And the earlier approval no longer counts, canon brief approve writes a new line even with the same name and answer
+    And the earlier approval no longer counts, canon briefs approve writes a new line even with the same name and answer
 
   # canon: {"schema":1,"at":"2026-11-16T05:58:27Z","actor":{"agent_id":"canon-scaffold"}}
   @subject:subject-lifecycle
@@ -205,7 +205,7 @@ Feature: change drop
   @change.drop.19
   Scenario: A dropped or never closed change is not reopened, an agent needs the human's answer, and shipping before the new approval is refused
     Given a dropped change, a change never closed, an agent without the human's answer and a repo that denies relay
-    When canon change reopen is run in each case
+    When canon changes reopen is run in each case
     Then they are CHANGE_CONFLICT with reason DROPPED, NOT_DEFERRED, ACTOR_DENIED and a relay refusal
     And a reopened change shipped without a new approval is refused for its approval
 
@@ -214,11 +214,11 @@ Feature: change drop
   @case:happy
   @flow:canon-0-42-change-drop.F6
   @change.drop.20
-  Scenario: Unadopt keeps refusing an approved or flow-tagged change and its hint names change defer and change drop
+  Scenario: Unadopt keeps refusing an approved or flow-tagged change and its hint names changes defer and changes drop
     Given an approved change and a change with a flow-tagged scenario
-    When canon subject unadopt is run on each
+    When canon subjects unadopt is run on each
     Then both refusals are as before
-    And the hint says a human decides with canon change defer or canon change drop
+    And the hint says a human decides with canon changes defer or canon changes drop
 
   # canon: {"schema":1,"at":"2026-11-16T05:58:35Z","actor":{"agent_id":"canon-scaffold"}}
   @subject:subject-lifecycle
@@ -227,7 +227,7 @@ Feature: change drop
   @change.drop.21
   Scenario: A brief approval, a dashboard approval and a flow-tagged scenario for a closed change are refused and write nothing
     Given a closed change
-    When canon brief approve (alone and among several ids), the dashboard's approval and canon scenario new --flow --change are run
+    When canon briefs approve (alone and among several ids), the dashboard's approval and canon scenarios create --flow --change are run
     Then each is CHANGE_CONFLICT with reason CLOSED
     And nothing is written, the other ids of a multi-id call stay unapproved
 
@@ -238,7 +238,7 @@ Feature: change drop
   @change.drop.22
   Scenario: A shipped subject's approved chore turns gate check red, a deferral makes it green and a reopen makes it red again, in a fresh clone too
     Given a shipped subject with an approved chore and no change review in a temporary repository
-    When gate check, canon change defer, gate check in a new clone and canon change reopen are run
+    When gate check, canon changes defer, gate check in a new clone and canon changes reopen are run
     Then gate check is red, then green, green in the new clone with the history in canon query, then red again
     And with no such change in the tree the call is CHANGE_NOT_FOUND
 
@@ -249,7 +249,7 @@ Feature: change drop
   @change.drop.23
   Scenario: A tree without the change, an agent without the human's answer and a gitignore that drops the records each leave the first use refused or visible
     Given a tree without the change, an agent without the human's answer and a .gitignore that ignores the ledger without re-including change_state
-    When canon change defer is run, and a clone is made
+    When canon changes defer is run, and a clone is made
     Then the first is CHANGE_NOT_FOUND, the second ACTOR_DENIED
     And the clone from the bad .gitignore requires the change again, while this repo's .gitignore and canon init's do not ignore the records
 

@@ -8,7 +8,7 @@ Feature: ATIP: skills show, the guides and their command lines
   @atip.skillsshow.01
   Scenario: skills show without a name answers the default guide, canon, with every guide name in guides, in an empty directory
     Given a built canon and an empty directory
-    When canon skills show --json runs without a name
+    When canon skills get --json runs without a name
     Then exit is 0, data.name is canon, data.guides lists every guide name in order, and data.text names each of them
 
   # canon: {"schema":1,"at":"2026-11-02T10:15:48Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}

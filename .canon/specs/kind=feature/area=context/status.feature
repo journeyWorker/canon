@@ -133,7 +133,7 @@ Feature: context status
   Scenario: With no feature scenarios at all, status says to write them rather than sync
     Given a subject and no .feature file holding any scenario
     When status is run
-    Then the next list names canon feature new, then a scenario new step with --subject for the subject
+    Then the next list names canon features create, then a scenario new step with --subject for the subject
     And it never suggests canon inventory sync, which would index nothing
 
   # canon: {"schema":1,"at":"2026-10-10T19:28:02Z","actor":{"agent_id":"canon"}}
@@ -168,7 +168,7 @@ Feature: context status
     And a building subject that adopts no change
     When canon status runs
     Then the verifying subject gets one step whose actor is human and no other step: nothing is built or attested for the subject until the human answers
-    And its reason names the brief.md that has no "Approved:" line and the canon brief approve command with --approver
+    And its reason names the brief.md that has no "Approved:" line and the canon briefs approve command with --approver
     And the human step is the verifying subject's only step, so it is not suggested to move on
     And the subject with no change has no brief to answer, so it gets no human step and its next step is the agent's
     And the briefs field reads unapproved for both, enforced for the verifying subject's and not enforced, with no brief file, for the subject with no change
@@ -180,7 +180,7 @@ Feature: context status
   Scenario: With the brief approved and the guard passing, shipping is the agent's own step
     Given a verifying subject whose scenarios are all evidenced and reviewed, and whose change's brief.md carries an "Approved:" line
     When canon status runs
-    Then the only step is the agent's canon subject move <id> --to shipped command
+    Then the only step is the agent's canon subjects move <id> --to shipped command
     And following it succeeds, after which status lists nothing next
 
   # canon: {"schema":1,"at":"2026-10-11T14:44:50Z","actor":{"agent_id":"canon-scaffold"}}
@@ -242,7 +242,7 @@ Feature: context status
     When canon status runs
     Then the subject shows its brief as not approved, naming that brief.md, in --json
     And its only next step is the human's
-    And no step starts the work: neither canon feature new nor canon scenario new is suggested
+    And no step starts the work: neither canon features create nor canon scenarios create is suggested
     And once the brief.md carries an "Approved:" line the brief reads as approved and the feature and scenario steps come back
 
   # canon: {"schema":1,"at":"2026-10-12T03:41:10Z","actor":{"agent_id":"canon"}}
@@ -253,7 +253,7 @@ Feature: context status
     Given a proposed subject that adopts no change, and a proposed subject whose newest adopted change has no brief
     When canon status runs
     Then neither carries a brief field or a brief line, and neither gets a human step
-    And each still gets its canon scenario new step, after one canon feature new step
+    And each still gets its canon scenarios create step, after one canon features create step
     And a proposed subject whose brief is unapproved still moves to specced, with no brief line in its output: status reads that brief, the move to specced does not
 
   # canon: {"schema":1,"at":"2026-10-12T03:41:10Z","actor":{"agent_id":"canon"}}
@@ -265,7 +265,7 @@ Feature: context status
     When canon status runs
     Then the empty subject gets a step for it
     And the untagged scenario's step is canon status
-    And no step names canon inventory sync, canon format or canon ingest plans
+    And no step names canon inventory sync, canon format or canon ingest-plans
 
   # canon: {"schema":1,"at":"2026-10-12T03:41:11Z","actor":{"agent_id":"canon"}}
   @subject:context-capability
@@ -285,7 +285,7 @@ Feature: context status
     Given a shipped subject that gained an unattested, unreviewed scenario and an open blocker on its change after it shipped
     When canon status runs
     Then the subject is flagged red, naming the uncovered scenario, the unreviewed scenario and the open blocker
-    And its only step is canon subject move with --to verifying and a reason
+    And its only step is canon subjects move with --to verifying and a reason
     And once the reopen is followed the flag and the reopen step are gone
 
   # canon: {"schema":1,"at":"2026-10-21T16:24:33Z","actor":{"agent_id":"canon-impl-026"}}
@@ -295,8 +295,8 @@ Feature: context status
   Scenario: A clean brief with advisories left gets the planner's polish step before the human stop
     Given a subject whose unapproved brief has no blockers and advisories left
     When canon status runs or a write returns meta.next
-    Then the planner's polish step comes first, naming canon skills show brief-polish, the rule id of the advisory and canon brief check for the change
-    And the human stop stays after it in the list, and while blockers remain only the canon brief check step is given
+    Then the planner's polish step comes first, naming canon skills get brief-polish, the rule id of the advisory and canon briefs check for the change
+    And the human stop stays after it in the list, and while blockers remain only the canon briefs check step is given
 
   # canon: {"schema":1,"at":"2026-10-21T16:24:53Z","actor":{"agent_id":"canon-impl-026"}}
   @subject:context-capability
@@ -305,7 +305,7 @@ Feature: context status
   Scenario: A pending draft with advisories left gets the polish step before its report step
     Given a subject with an approved change and a pending draft whose brief has no blockers and advisories left
     When canon status runs
-    Then the first step for the draft is the planner's polish step naming canon skills show brief-polish and the rule id, then canon brief check for it
+    Then the first step for the draft is the planner's polish step naming canon skills get brief-polish and the rule id, then canon briefs check for it
     And the human report step follows it, and the subject's own steps are not held back
 
   # canon: {"schema":1,"at":"2026-10-21T16:25:01Z","actor":{"agent_id":"canon-impl-026"}}
@@ -314,7 +314,7 @@ Feature: context status
   @context.status.83
   Scenario: A brief with no advisories keeps the human stop alone, and approval ignores advisories
     Given a brief with no blockers and no advisories, and another with advisories whose subject has a brief approval
-    When canon status runs and canon brief approve runs on the brief that has advisories
+    When canon status runs and canon briefs approve runs on the brief that has advisories
     Then the clean brief's only step is the human stop, with no polish step
     And the approval is recorded: advisories never refuse it
 
@@ -358,7 +358,7 @@ Feature: context status
   @context.status.87
   Scenario: status, gate check, context and brief show warn about an old-format brief and lead with canon migrate
     Given a repo with a 0.30 brief
-    When canon status, canon gate check, canon context and canon brief show run
+    When canon status, canon gate check, canon context and canon briefs get run
     Then each warns without a config error and puts canon migrate first among the next steps, and still reports as before
 
   # canon: {"schema":1,"at":"2026-12-02T17:16:12Z","actor":{"agent_id":"impl-048"}}
@@ -369,5 +369,5 @@ Feature: context status
   Scenario: Status says how many scenarios a brief holds
     Given a building subject whose unapproved brief two of its scenarios answer to
     When canon status --json runs
-    Then the brief's entry in briefs[] has heldScenarios equal to the length of the batch's briefSkipped, and the human form names canon brief approve and the count
+    Then the brief's entry in briefs[] has heldScenarios equal to the length of the batch's briefSkipped, and the human form names canon briefs approve and the count
     And an approved brief has no heldScenarios, an approved brief in the 0.30 format that holds scenarios has it, and statusVersion is 4

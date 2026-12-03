@@ -79,7 +79,7 @@ Feature: report generation
   @report.generation.10
   Scenario: A fresh canon init repo's report fills its task columns from the sqlite hot database
     Given a fresh canon init repo with a change carrying two tasks and its brief approved
-    When one task is attested and flipped with canon task done, and the report is generated with canon report build
+    When one task is attested and flipped with canon tasks done, and the report is generated with canon report build
     Then the trust matrix carries each task's title and status, the flipped one done
     And no task record reached the ledger, so those rows were read from sqlite
     And no warning is printed

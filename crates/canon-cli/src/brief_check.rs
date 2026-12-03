@@ -1970,7 +1970,7 @@ pub fn run_check(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
     let repo = resolve_repo_root(repo);
     let checked = match check(&repo, change) {
         Ok(checked) => checked,
-        Err(e) => return fail("canon brief check", json, &e),
+        Err(e) => return fail("canon briefs check", json, &e),
     };
     let ev = &checked.evaluation;
     let counts = ev.counts();
@@ -1992,9 +1992,9 @@ pub fn run_check(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
         if counts.blockers > 0 {
             // The failure keeps the report in `data`.
             let error = crate::cli_error::refused("BRIEF_CHECK_FAILED", format!("{} blocker(s) in {}", counts.blockers, checked.brief)).reason("BLOCKERS").hint(atip::Hint::text("fix each blocker in `findings`, then run `canon brief check` again"));
-            return error.emit_with_data("canon brief check", true, &body);
+            return error.emit_with_data("canon briefs check", true, &body);
         }
-        crate::json_out::data("brief check", &body);
+        crate::json_out::data("briefs check", &body);
     } else {
         println!("canon brief check: {} — {} blocker(s), {} advisory(ies)", checked.brief, counts.blockers, counts.advisories);
         println!("  language: {}", checked.resolved().describe());
@@ -2136,7 +2136,7 @@ fn delegation_view(repo: &Path, checked: &Checked) -> (Vec<Step>, Vec<crate::del
             .into_iter()
             .map(|step| {
                 // By the step's role: the reviewer's step is the plan review (even when the entry delegates to the reviewer role, the approval itself is `brief approve`).
-                let approves = step.command.starts_with("canon brief approve");
+                let approves = step.command.starts_with("canon briefs approve");
                 let kind = match step.role {
                     Some(crate::role::Role::Reviewer) if !approves => "review",
                     Some(crate::role::Role::Planner) if !approves => "revise",
@@ -2185,19 +2185,19 @@ pub fn run_body(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
     let repo = resolve_repo_root(repo);
     let (change, path) = match resolve_change(&repo, change) {
         Ok(found) => found,
-        Err(e) => return fail("canon brief show", json, &e),
+        Err(e) => return fail("canon briefs get", json, &e),
     };
     let bytes = match canon_store::eio::read(&path) {
         Ok(bytes) => bytes,
-        Err(e) => return fail("canon brief show", json, &crate::read_cause::brief_read_error(&e, format!("cannot read `{}`: {e}", rel(&repo, &path))).hint(atip::Hint::text("check that brief.md is a readable UTF-8 file, then run the command again"))),
+        Err(e) => return fail("canon briefs get", json, &crate::read_cause::brief_read_error(&e, format!("cannot read `{}`: {e}", rel(&repo, &path))).hint(atip::Hint::text("check that brief.md is a readable UTF-8 file, then run the command again"))),
     };
     let Ok(text) = String::from_utf8(bytes) else {
-        return fail("canon brief show", json, &crate::cli_error::failed("BRIEF_INVALID", format!("cannot read `{}`: it is not UTF-8", rel(&repo, &path))).reason("UNREADABLE").hint(atip::Hint::text("check that brief.md is a readable UTF-8 file, then run the command again")));
+        return fail("canon briefs get", json, &crate::cli_error::failed("BRIEF_INVALID", format!("cannot read `{}`: it is not UTF-8", rel(&repo, &path))).reason("UNREADABLE").hint(atip::Hint::text("check that brief.md is a readable UTF-8 file, then run the command again")));
     };
     let digest = crate::brief_approve::approval_digest(&text);
     if json {
         let brief = rel(&repo, &path);
-        crate::json_out::data("brief show", &BriefBodyReport { change: change.as_str(), brief: &brief, body: &text, digest: &digest });
+        crate::json_out::data("briefs get", &BriefBodyReport { change: change.as_str(), brief: &brief, body: &text, digest: &digest });
         return 0;
     }
     let mut out = std::io::stdout().lock();
@@ -2212,7 +2212,7 @@ pub fn run_next(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
     crate::old_briefs::announce(&repo);
     let checked = match check(&repo, change) {
         Ok(checked) => checked,
-        Err(e) => return fail("canon brief show", json, &e),
+        Err(e) => return fail("canon briefs get", json, &e),
     };
     let ev = &checked.evaluation;
     let counts = ev.counts();
@@ -2237,7 +2237,7 @@ pub fn run_next(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
         let relay = approval_line.and_then(crate::relay::parse_marker);
         let approval = approval_line.and_then(crate::delegation::parse_marker).map(|delegation| ApprovalView { delegation });
         let body = BriefShowReport { change: checked.change.as_str(), brief: &checked.brief, state, counts, empty_sections, next, relay, approval, delegation };
-        crate::json_out::data("brief show", &body);
+        crate::json_out::data("briefs get", &body);
     } else {
         println!("canon brief show: {} — {state} ({} blocker(s), {} advisory(ies))", checked.brief, counts.blockers, counts.advisories);
         if let crate::brief::Approval::Bound { line } | crate::brief::Approval::Unbound { line } | crate::brief::Approval::Changed { line, .. } = &ev.approval {

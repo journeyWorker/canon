@@ -199,7 +199,7 @@ Feature: atip constraints: the relations, domains and validators of the command 
   Scenario: A requires that clap skips because the argument it names conflicts with one present is enforced: migrate with --backup and --relayed-via, or --revert with --actor
     Given an empty directory
     When migrate runs with --backup and --relayed-via, with --revert and --actor, --approver or --note, and with --backup alone
-    Then each is USAGE naming the first missing argument of the rule (--revert or --relayed-via), although clap's own check skips it; the same calls with their requirements met are not refused for the rule
+    Then each is INPUT_INVALID naming the first missing argument of the rule (--revert or --relayed-via), although clap's own check skips it; the same calls with their requirements met are not refused for the rule
 
   # canon: {"schema":1,"at":"2026-11-01T16:13:42Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r3"}}
   @subject:atip-schema
@@ -209,7 +209,7 @@ Feature: atip constraints: the relations, domains and validators of the command 
   Scenario: A negative integer after an integer option names the option in field, and -0 is the integer 0
     Given an empty directory
     When query --limit, artifacts store --max-artifact-mib, ingest records --interval-secs, retrieve --limit and finding close --round run with a negative number after a space, and with -0 and +0
-    Then the negative number is USAGE with field the option, never the number; -0 and +0 are the integer 0 where 0 is in the domain and refused for the minimum where it is not; 9007199254740991 is accepted and 9007199254740992 refused
+    Then the negative number is INPUT_INVALID with field the option, never the number; -0 and +0 are the integer 0 where 0 is in the domain and refused for the minimum where it is not; 9007199254740991 is accepted and 9007199254740992 refused
 
   # canon: {"schema":1,"at":"2026-11-01T16:13:45Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r3"}}
   @subject:atip-schema

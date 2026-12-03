@@ -7,10 +7,10 @@ Feature: atip claim 1.4: canon writes its schema answers in the 1.4 form (declar
   @case:failure
   @flow:canon-0-36-claim-1-4.F1
   @atip.claim14.02
-  Scenario: canon schema --json answers the same bytes outside a repository with an empty environment, and the form check finds a 1.3-form tree
-    Given canon schema --json run outside a repository with an empty environment from two different working directories, and seeded 1.3-form trees
+  Scenario: canon schema --json answers the same bytes outside a repository with an empty environment, and the form check finds a tree that is not the atip/2 form
+    Given canon schema --json run outside a repository with an empty environment from two different working directories, and seeded trees of the atip/1 form
     When the two answers are compared and the form check reads the seeded trees
-    Then the answers are the same bytes, and the form check finds a tree with kind command, with path and with a member at its default
+    Then the answers are the same bytes, and the form check finds a tree with commands, with an entry of kind group and with a member at its default
 
   # canon: {"schema":1,"at":"2026-11-04T15:58:21Z","actor":{"agent_id":"impl-claim-1-4","role":"implementer","session_id":"s-0-36-claim-1-4"}}
   @subject:atip-schema
@@ -62,10 +62,10 @@ Feature: atip claim 1.4: canon writes its schema answers in the 1.4 form (declar
   @case:happy
   @flow:canon-0-36-claim-1-4.F3
   @atip.claim14.07
-  Scenario: schema finding close --schemas --json answers exactly the referenced schemas, the derived Input and one rejects list per validator, and every schema compiles and every ref resolves
-    Given canon schema finding close --schemas --json and the document of finding close
-    When the schemas, Input and rejects are compared with the refs of the document and the options
-    Then kind is schemas with exactly the schemas the refs name and those reach, Input equals the schema derived from the options (object, additionalProperties false, no required, operands and one property per non-flag-only option), every schema compiles in draft 2020-12 and every ref resolves, and rejects has one list per validator in order
+  Scenario: schema findings.close --schemas --json answers exactly the referenced schemas, the derived Input and one rejects list per validator, and every schema compiles and every ref resolves
+    Given canon schema findings.close --schemas --json and the document of findings.close
+    When the schemas, Input and rejects are compared with the refs of the document and its arguments
+    Then kind is schemas with exactly the schemas the refs name and those reach, Input equals the schema the catalog derives from the arguments (ATIP-0022 6.1), every schema compiles in draft 2020-12 and every ref resolves, and rejects has one list per validator in order
 
   # canon: {"schema":1,"at":"2026-11-04T15:58:53Z","actor":{"agent_id":"impl-claim-1-4","role":"implementer","session_id":"s-0-36-claim-1-4"}}
   @subject:atip-schema

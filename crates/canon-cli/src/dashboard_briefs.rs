@@ -329,7 +329,7 @@ fn approve_one(repo: &Path, id: &str, sha256: &str, request: &ApproveRequest) ->
         Ok(approved) => {
             crate::human_err!("canon dashboard: {} approved by `{}` ({})", approved.brief, approved.approved_by, approved.digest);
             let after = crate::next::after_with(repo, &crate::next::Scope::Change(approved.change.clone()), false, Vec::new());
-            let body = crate::json_out::envelope_with_next("brief approve", &approved, &after, Value::Null);
+            let body = crate::json_out::envelope_with_next("briefs approve", &approved, &after, Value::Null);
             Reply::ok(body)
         }
         Err(e) => refused_reply(e),
@@ -357,7 +357,7 @@ fn approve_many(repo: &Path, briefs: &[ApproveBrief], request: &ApproveRequest) 
                 return Reply { status: 500, body: crate::json_out::failure_value("dashboard briefs", &e, Some(&report)) };
             }
             let after = crate::next::after_with(repo, &crate::next::Scope::Repo, false, Vec::new());
-            Reply::ok(crate::json_out::envelope_with_next("brief approve", &report, &after, Value::Null))
+            Reply::ok(crate::json_out::envelope_with_next("briefs approve", &report, &after, Value::Null))
         }
         Err(e) => refused_reply(e),
     }

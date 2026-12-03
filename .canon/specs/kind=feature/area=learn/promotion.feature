@@ -8,7 +8,7 @@ Feature: learn promotion
   # canon: {"schema":1,"at":"2026-08-06T07:00:00.000000Z","actor":{"agent_id":"canon"}}
     Given a quarantined distilled strategy and a regime carrying enough corroborating successes to clear its gate
     And a valid paired evaluation of it and a human approval signed by a policy-pinned signer
-    When canon strategy promote runs with the evaluation and the approval
+    When canon strategies promote runs with the evaluation and the approval
     Then the command succeeds and a file appears in the git-tracked strategies tier
     And the strategy has moved from derived memory into something a person can review in a diff
     And the same promotion without the evaluation and the approval is refused and writes nothing
@@ -30,7 +30,7 @@ Feature: learn promotion
   Scenario: A dry run previews the promotion and writes nothing
   # canon: {"schema":1,"at":"2026-08-06T07:00:00.000000Z","actor":{"agent_id":"canon"}}
     Given a strategy that would otherwise pass its gate
-    When canon strategy promote is run with --dry-run
+    When canon strategies promote is run with --dry-run
     Then the command succeeds and shows what it would write
     And no file is created in the git-tracked tier
 
@@ -40,7 +40,7 @@ Feature: learn promotion
   Scenario: A strategy with no corroborating trajectories is blocked by the gate
   # canon: {"schema":1,"at":"2026-08-06T07:00:00.000000Z","actor":{"agent_id":"canon"}}
     Given a distilled strategy whose regime holds no resolved trajectories at all
-    When canon strategy promote is run
+    When canon strategies promote is run
     Then the command refuses
     And the strategy stays out of the git-tracked tier, because nothing corroborates it
 
@@ -50,7 +50,7 @@ Feature: learn promotion
   Scenario: Unresolved trajectories never count toward a promotion
   # canon: {"schema":1,"at":"2026-08-06T07:00:00.000000Z","actor":{"agent_id":"canon"}}
     Given a regime carrying more pending trajectories than the gate's minimum
-    When canon strategy promote is run on the strategy distilled from them
+    When canon strategies promote is run on the strategy distilled from them
     Then the command still refuses
     And volume of unresolved evidence is not evidence
 
@@ -60,7 +60,7 @@ Feature: learn promotion
   Scenario: A later contradiction resets the streak and blocks the promotion
   # canon: {"schema":1,"at":"2026-08-06T07:00:00.000000Z","actor":{"agent_id":"canon"}}
     Given a regime with enough successes to clear the gate, followed by one failure
-    When canon strategy promote is run
+    When canon strategies promote is run
     Then the command refuses
     And the gate counts the streak up to the contradiction, not the total number of successes
 
@@ -103,7 +103,7 @@ Feature: learn promotion
   @learn.promotion.10
   Scenario: The approval payload of a seeded strategy is the same bytes on every call, carrying the approver, time and subject
     Given a quarantined strategy candidate and a passing paired evaluation file
-    When canon strategy approval-payload runs twice with the same approver and approval time, and once more with --json
+    When canon strategies approval-payload runs twice with the same approver and approval time, and once more with --json
     Then every run exits 0 and the two plain runs print identical bytes
     And the --json data carries the payload as hex equal to those bytes, the approver, the approval time and the subject strategy:<id>
     And no file in the repo changed
@@ -115,7 +115,7 @@ Feature: learn promotion
   @learn.promotion.11
   Scenario: The approval payload of an unknown strategy or a malformed id is refused and writes nothing
     Given a repo with no strategies and an evaluation file
-    When canon strategy approval-payload runs for a well-formed id no strategy has, for the malformed id nope, and for a well-formed id without --evaluation
+    When canon strategies approval-payload runs for a well-formed id no strategy has, for the malformed id nope, and for a well-formed id without --evaluation
     Then the unknown strategy exits 2 with STRATEGY_NOT_FOUND, and the malformed id and the missing --evaluation each exit 2 with USAGE
     And no file in the repo changed
 
@@ -126,7 +126,7 @@ Feature: learn promotion
   @learn.promotion.12
   Scenario: A rollback of a promoted strategy signed by the pinned approver disables it and prints the rollback record
     Given a strategy promoted with a paired evaluation and an approval signed by the pinned approver alice, and a rollback signature over the strategy, the reason and the time
-    When canon strategy rollback runs with that reason, --actor alice, the signature file and the approval time
+    When canon strategies rollback runs with that reason, --actor alice, the signature file and the approval time
     Then it exits 0 and prints the record: the strategy id, the actor alice, the reason, an approval digest and the rollback time
     And the promoted file's status changes from active to rolled_back and gains the rollback reason and actor
     And the rest of its front matter and its body survive unchanged
@@ -138,7 +138,7 @@ Feature: learn promotion
   @learn.promotion.13
   Scenario: A rollback with an unreadable or invalid signature or a malformed timestamp is refused and writes nothing
     Given a repo with a strategy candidate, an approver pinned in the policy, and a signature file whose content is not a signature
-    When canon strategy rollback runs for the candidate with a signature file that does not exist, with the file that is not a signature, with --approval-at yesterday, and with no --reason
+    When canon strategies rollback runs for the candidate with a signature file that does not exist, with the file that is not a signature, with --approval-at yesterday, and with no --reason
     Then the missing signature file exits 2 with STRATEGY_SIGNATURE_NOT_FOUND
     And the file that is not a signature exits 2 with STRATEGY_SIGNATURE_INVALID
     And the malformed timestamp and the missing reason each exit 2 with USAGE
@@ -151,7 +151,7 @@ Feature: learn promotion
   @learn.promotion.14
   Scenario: A rollback of an unknown strategy is refused before any signature is read and writes nothing
     Given a repo with no strategy of a well-formed id, and a signature file that is missing or wrong
-    When canon strategy rollback runs for that id with that signature file
+    When canon strategies rollback runs for that id with that signature file
     Then it exits 2 with STRATEGY_NOT_FOUND, with the file missing and with it wrong alike
     And a rollback of an existing strategy with a wrong signature still exits 2 with STRATEGY_SIGNATURE_INVALID
     And no file in the repo changed

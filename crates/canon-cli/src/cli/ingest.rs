@@ -24,14 +24,11 @@ pub struct IngestRecordsArgs {
     pub repo: crate::cli::RepoArgs,
     #[command(flatten)]
     pub dry_run: crate::cli::DryRunArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
     /// Attribute this pass's trajectories to a dispatched run (a RunId minted by `canon dispatch begin`)
     #[arg(long = "run", value_name = "RUN_ID", value_parser = crate::dispatch::parse_run_id)]
     pub run_id: Option<RunId>,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
@@ -46,9 +43,6 @@ pub struct IngestPlansArgs {
     pub repo: crate::cli::RepoArgs,
     #[command(flatten)]
     pub dry_run: crate::cli::DryRunArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }

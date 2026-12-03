@@ -3006,7 +3006,7 @@ mod tests {
         assert_eq!(task, "world.firstbuy-hotdeal.14: code-review finding, remediation resolved");
         assert_eq!(context, "code-review finding: reveal reads the client cart\nremediation resolved: re-read the grant from the result");
         assert!(
-            !context.contains("canon ingest records") && !context.contains("VerdictRow"),
+            !context.contains("canon ingest-records") && !context.contains("VerdictRow"),
             "a strategy's content never describes the ingest driver: {context}"
         );
     }

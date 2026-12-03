@@ -7,36 +7,34 @@ use std::path::PathBuf;
 #[derive(Debug, clap::Args)]
 pub struct PromptAddArgs {
     /// The bundle to register, `NAME@VERSION`
-    #[arg(value_name = "NAME@VERSION", value_parser = crate::dispatch::parse_prompt_bundle)]
+    #[arg(long = "id", id = "id", value_name = "ID", value_parser = crate::dispatch::parse_prompt_bundle)]
     pub bundle: crate::context_pack::PromptBundleSelection,
     /// Repository-relative input manifest
     #[arg(long, value_name = "FILE")]
     pub manifest: PathBuf,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output the complete bundle manifest as JSON
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Subcommand)]
 pub enum PromptCommand {
     /// Add a prompt bundle from a repository-local JSON manifest
+    #[command(name = "create")]
     Add(PromptAddArgs),
     /// Select a registered prompt bundle version
+    #[command(name = "get")]
     Show(PromptShowArgs),
 }
 
 #[derive(Debug, Args)]
 pub struct PromptShowArgs {
     /// The bundle to show, `NAME@VERSION`
-    #[arg(value_name = "NAME@VERSION", value_parser = crate::dispatch::parse_prompt_bundle)]
+    #[arg(id = "id", value_name = "ID", value_parser = crate::dispatch::parse_prompt_bundle)]
     pub bundle: crate::context_pack::PromptBundleSelection,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output the complete bundle manifest as JSON
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }

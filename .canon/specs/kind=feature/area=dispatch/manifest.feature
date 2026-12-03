@@ -80,7 +80,7 @@ Feature: dispatch manifest
   @dispatch.manifest.08
   Scenario: adapter authorize reports execution authorized when the policy budget covers the declared capabilities
     Given a repo whose .canon/policy.yaml declares adapter_capabilities with runtime_enforced true and a read-only filesystem budget, and a well-formed response declaring read-only filesystem, no network and no secrets
-    When canon adapter authorize --response names that file
+    When canon adapter-authorize --response names that file
     Then it exits 0 with executionAuthorized true, executionPerformed false, sandboxEnforced false and an empty reasons list
     And the declared capabilities are echoed in the report
 
@@ -91,7 +91,7 @@ Feature: dispatch manifest
   @dispatch.manifest.09
   Scenario: adapter authorize denies by default when the policy declares no capability budget
     Given a repo with no adapter_capabilities in its policy and a well-formed response declaring a read-only filesystem
-    When canon adapter authorize --response names that file
+    When canon adapter-authorize --response names that file
     Then it exits 1 with ADAPTER_AUTHORIZATION_FAILED, and data keeps the report with executionAuthorized false and executionPerformed false
     And data.reasons names runtime_enforced=false
 
@@ -102,7 +102,7 @@ Feature: dispatch manifest
   @dispatch.manifest.10
   Scenario: adapter authorize on a missing response file is refused as a fixable invocation
     Given a repo and a --response path that names no file
-    When canon adapter authorize --response names that path
+    When canon adapter-authorize --response names that path
     Then it exits 2 with ADAPTER_FILE_NOT_FOUND naming the unreadable path
     And no file is created or changed in the repo
 
@@ -113,7 +113,7 @@ Feature: dispatch manifest
   @dispatch.manifest.11
   Scenario: adapter validate prints the normalized summary of a well-formed response
     Given a well-formed adapter response file
-    When canon adapter validate --response names that file
+    When canon adapter-validate --response names that file
     Then it exits 0 with the normalized summary: runId, provider, model, contextPackId, status, capabilities, evidenceCount, telemetry and extensionKeys
     And contextJoinVerified is false because the response names a context pack the repo does not hold
 
@@ -124,7 +124,7 @@ Feature: dispatch manifest
   @dispatch.manifest.12
   Scenario: adapter validate rejects a response whose envelope breaks a rule
     Given an adapter response whose telemetry cost is negative
-    When canon adapter validate --response names that file
+    When canon adapter-validate --response names that file
     Then it exits 1 with ADAPTER_VALIDATION_FAILED and a message naming telemetry.cost_usd
     And no file is created or changed in the repo
 
@@ -135,7 +135,7 @@ Feature: dispatch manifest
   @dispatch.manifest.13
   Scenario: adapter validate on a missing response file is refused as a fixable invocation
     Given a --response path that names no file
-    When canon adapter validate --response names that path
+    When canon adapter-validate --response names that path
     Then it exits 2 with ADAPTER_FILE_NOT_FOUND naming the unreadable path
     And no file is created or changed in the repo
 
@@ -146,7 +146,7 @@ Feature: dispatch manifest
   @dispatch.manifest.14
   Scenario: context-pack add stores an immutable pack and prints its id
     Given a canon repo under git and a context manifest of manifestVersion 1 selecting one existing document
-    When canon context-pack add --manifest names that manifest
+    When canon context-packs create --manifest names that manifest
     Then it exits 0 and the data carries an id of the form sha256:<64 hex> and the selected document with its digest
     And repeating the same add yields the same id
 
@@ -157,7 +157,7 @@ Feature: dispatch manifest
   @dispatch.manifest.15
   Scenario: context-pack add refuses a manifest that names a missing input and stores nothing
     Given a context manifest that selects a document which does not exist
-    When canon context-pack add --manifest names that manifest
+    When canon context-packs create --manifest names that manifest
     Then it exits 2 with CONTEXT_INPUT_NOT_FOUND naming the missing file
     And the repo tree is identical to before the call
 
@@ -167,8 +167,8 @@ Feature: dispatch manifest
   @flow:canon-0-30-spec-backfill.F1
   @dispatch.manifest.16
   Scenario: context-pack show prints the manifest of a stored pack
-    Given a context pack made by canon context-pack add
-    When canon context-pack show runs with that pack id
+    Given a context pack made by canon context-packs create
+    When canon context-packs get runs with that pack id
     Then it exits 0 and prints the pack manifest with the same id and the selected document
 
   # canon: {"schema":1,"at":"2026-10-26T11:43:03Z","actor":{"agent_id":"impl-030-sb-f1","role":"implementer","session_id":"sb-f1-2026-10-26"}}
@@ -178,7 +178,7 @@ Feature: dispatch manifest
   @dispatch.manifest.17
   Scenario: context-pack show on an unknown pack id is refused
     Given a repo and a well-formed pack id that no pack carries
-    When canon context-pack show runs with that id
+    When canon context-packs get runs with that id
     Then it exits 2 with CONTEXT_PACK_NOT_FOUND naming the id
     And the repo tree is identical to before the call
 
@@ -188,8 +188,8 @@ Feature: dispatch manifest
   @flow:canon-0-30-spec-backfill.F1
   @dispatch.manifest.18
   Scenario: context-pack verify confirms a stored pack is intact
-    Given a context pack made by canon context-pack add
-    When canon context-pack verify runs with that pack id
+    Given a context pack made by canon context-packs create
+    When canon context-packs verify runs with that pack id
     Then it exits 0 with data.id the pack id and data.verified true
 
   # canon: {"schema":1,"at":"2026-10-26T11:43:03Z","actor":{"agent_id":"impl-030-sb-f1","role":"implementer","session_id":"sb-f1-2026-10-26"}}
@@ -199,7 +199,7 @@ Feature: dispatch manifest
   @dispatch.manifest.19
   Scenario: context-pack verify on an unknown pack id is refused
     Given a repo and a well-formed pack id that no pack carries
-    When canon context-pack verify runs with that id
+    When canon context-packs verify runs with that id
     Then it exits 2 with CONTEXT_PACK_NOT_FOUND naming the id
     And the repo tree is identical to before the call
 
@@ -210,7 +210,7 @@ Feature: dispatch manifest
   @dispatch.manifest.20
   Scenario: prompt add registers a prompt bundle under name and version
     Given a canon repo under git and a prompt manifest whose prompt is an existing file
-    When canon prompt add reviewer@v1 --manifest names that manifest
+    When canon prompts create --id reviewer@v1 --manifest names that manifest
     Then it exits 0 with name reviewer, version v1, a sha256 digest and the prompt file snapshot under prompts
     And repeating the same add succeeds with the same digest
 
@@ -221,8 +221,8 @@ Feature: dispatch manifest
   @dispatch.manifest.21
   Scenario: prompt add refuses an operand that is not NAME@VERSION and writes nothing
     Given a prompt manifest and an operand that has no @VERSION part
-    When canon prompt add runs with that operand
-    Then it exits 2 with USAGE on field <NAME@VERSION>
+    When canon prompts create runs with that operand
+    Then it exits 2 with INPUT_INVALID on field <NAME@VERSION>
     And the repo tree is identical to before the call
 
   # canon: {"schema":1,"at":"2026-10-26T11:43:04Z","actor":{"agent_id":"impl-030-sb-f1","role":"implementer","session_id":"sb-f1-2026-10-26"}}
@@ -232,9 +232,9 @@ Feature: dispatch manifest
   @dispatch.manifest.22
   Scenario: prompt add refuses different content under an already registered name and version
     Given reviewer@v1 is registered from one prompt manifest, and a second manifest whose prompt file has different content
-    When canon prompt add reviewer@v1 --manifest names the second manifest
+    When canon prompts create --id reviewer@v1 --manifest names the second manifest
     Then it exits 1 with CONTEXT_OBJECT_CONFLICT
-    And canon prompt show reviewer@v1 still prints the digest of the first registration
+    And canon prompts get reviewer@v1 still prints the digest of the first registration
 
   # canon: {"schema":1,"at":"2026-10-26T11:43:04Z","actor":{"agent_id":"impl-030-sb-f1","role":"implementer","session_id":"sb-f1-2026-10-26"}}
   @subject:dispatch-manifest
@@ -242,8 +242,8 @@ Feature: dispatch manifest
   @flow:canon-0-30-spec-backfill.F1
   @dispatch.manifest.23
   Scenario: prompt show prints a registered prompt bundle
-    Given reviewer@v1 registered by canon prompt add
-    When canon prompt show reviewer@v1 runs
+    Given reviewer@v1 registered by canon prompts create
+    When canon prompts get reviewer@v1 runs
     Then it exits 0 and prints the bundle with name reviewer, version v1, the digest and the prompt file snapshot
 
   # canon: {"schema":1,"at":"2026-10-26T11:43:04Z","actor":{"agent_id":"impl-030-sb-f1","role":"implementer","session_id":"sb-f1-2026-10-26"}}
@@ -253,7 +253,7 @@ Feature: dispatch manifest
   @dispatch.manifest.24
   Scenario: prompt show on an unregistered bundle is refused
     Given a repo where no bundle is registered under the name and version
-    When canon prompt show runs with that NAME@VERSION
+    When canon prompts get runs with that NAME@VERSION
     Then it exits 2 with PROMPT_BUNDLE_INVALID
     And the repo tree is identical to before the call
 
@@ -263,8 +263,8 @@ Feature: dispatch manifest
   @flow:canon-0-30-spec-backfill.F1
   @dispatch.manifest.25
   Scenario: dispatch end closes a begun run with its outcome
-    Given a run begun by canon dispatch begin
-    When canon dispatch end <run-id> --run-outcome succeeded runs
+    Given a run begun by canon runs create
+    When canon runs end <run-id> --run-outcome succeeded runs
     Then it exits 0 with data.runId the run id, data.status succeeded and an endedAt timestamp
     And the run's manifest records the status and the end time
 
@@ -274,8 +274,8 @@ Feature: dispatch manifest
   @flow:canon-0-30-spec-backfill.F1
   @dispatch.manifest.26
   Scenario: dispatch end on an already ended run is refused and the manifest is unchanged
-    Given a run that canon dispatch end already closed as succeeded
-    When canon dispatch end runs again for that run with --run-outcome failed
+    Given a run that canon runs end already closed as succeeded
+    When canon runs end runs again for that run with --run-outcome failed
     Then it exits 2 with DISPATCH_CONFLICT
     And the run's manifest is byte-identical to before the second call
 
@@ -286,7 +286,7 @@ Feature: dispatch manifest
   @dispatch.manifest.27
   Scenario: dispatch end on a run that was never begun is refused and writes nothing
     Given a repo and a well-formed run id that dispatch begin never minted
-    When canon dispatch end runs for that id
+    When canon runs end runs for that id
     Then it exits 2 with DISPATCH_RUN_NOT_FOUND
     And the repo tree is identical to before the call
 
@@ -297,8 +297,8 @@ Feature: dispatch manifest
   @dispatch.manifest.28
   Scenario: dispatch diff outside a canon repository is refused and writes nothing
     Given a directory with no canon.yaml in it or any parent
-    When canon dispatch diff runs there
-    Then it exits 2 with CONFIG_REQUIRED on field --repo
+    When canon runs diff runs there
+    Then it exits 2 with CONFIG_REQUIRED on field /repo
     And no file is created in the directory
 
   # canon: {"schema":1,"at":"2026-10-27T10:48:52Z","actor":{"agent_id":"impl-031-fixes","role":"implementer","session_id":"fixes-2026-10-27"}}
@@ -308,8 +308,8 @@ Feature: dispatch manifest
   @dispatch.manifest.29
   Scenario: context-pack show on a malformed pack id is a usage error
     Given a repo and the ids sha256:abc, an upper-case sha256 id and an empty id
-    When canon context-pack show runs with each
-    Then each exits 2 with USAGE
+    When canon context-packs get runs with each
+    Then each exits 2 with INPUT_INVALID
     And the repo tree is identical to before each call
 
   # canon: {"schema":1,"at":"2026-10-27T10:48:56Z","actor":{"agent_id":"impl-031-fixes","role":"implementer","session_id":"fixes-2026-10-27"}}
@@ -319,8 +319,8 @@ Feature: dispatch manifest
   @dispatch.manifest.30
   Scenario: context-pack verify on a malformed pack id is a usage error
     Given a repo and the ids sha256:abc, an upper-case sha256 id and an empty id
-    When canon context-pack verify runs with each
-    Then each exits 2 with USAGE
+    When canon context-packs verify runs with each
+    Then each exits 2 with INPUT_INVALID
     And the repo tree is identical to before each call
 
   # canon: {"schema":1,"at":"2026-10-27T10:48:57Z","actor":{"agent_id":"impl-031-fixes","role":"implementer","session_id":"fixes-2026-10-27"}}
@@ -330,7 +330,7 @@ Feature: dispatch manifest
   @dispatch.manifest.31
   Scenario: adapter authorize on a response whose envelope breaks a rule is refused as a fixable invocation
     Given an adapter response whose telemetry cost is negative, and a policy file that is not valid YAML
-    When canon adapter authorize --response names that file, then runs with the broken policy
+    When canon adapter-authorize --response names that file, then runs with the broken policy
     Then the first exits 2 with ADAPTER_FILE_INVALID naming telemetry.cost_usd and the second with CONFIG_INVALID
     And authorize still exits 1 with ADAPTER_AUTHORIZATION_FAILED for a policy that sets no budget
     And no file is created or changed in the repo
@@ -353,7 +353,7 @@ Feature: dispatch manifest
   @dispatch.manifest.33
   Scenario: A lock file nobody holds, or one whose holder was killed, does not block the close of a run
     Given a repo with a begun run and an empty run_id.json.lock that no process holds, and another where a process holds that lock and is then killed with SIGKILL
-    When canon dispatch end is run on each
+    When canon runs end is run on each
     Then each exits 0 and the manifest records the status and ended_at
     And no lock file is left in .canon/dispatch
 
@@ -363,7 +363,7 @@ Feature: dispatch manifest
   @flow:canon-0-47-storage-local-mode.F8
   @dispatch.manifest.34
   Scenario: A held close lock refuses the close with DISPATCH_RUN_UNAVAILABLE, and two closes together close once
-    Given a repo with a begun run whose lock another process holds, and a free run closed by two canon dispatch end processes at once
-    When canon dispatch end is run while the lock is held, and two ends are started together on the other run
+    Given a repo with a begun run whose lock another process holds, and a free run closed by two canon runs end processes at once
+    When canon runs end is run while the lock is held, and two ends are started together on the other run
     Then the first exits 2 with DISPATCH_RUN_UNAVAILABLE, retryable, and the manifest keeps its bytes
     And exactly one of the two ends exits 0 and the manifest keeps that first close status and ended_at

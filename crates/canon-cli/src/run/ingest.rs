@@ -24,14 +24,14 @@ fn run_ingest_records(repo: &std::path::Path, watch: bool, interval_secs: u64, d
         // The repository write lock for this pass alone: a polling run must not hold it while it sleeps.
         let pass = match crate::write_lock::hold_pass(repo, dry_run) {
             Ok(pass) => pass,
-            Err(error) => return ExitCode::from(error.emit("canon ingest records", json)),
+            Err(error) => return ExitCode::from(error.emit("canon ingest-records", json)),
         };
         match crate::artifact_ingest::run(repo, run_id, dry_run) {
             Ok(mut outcome) => {
                 let hot = (!outcome.dry_run).then_some(crate::hot_store::HotStore);
                 outcome.hot_store = hot.as_ref().map(crate::hot_store::HotStore::location);
                 if json {
-                    crate::next::finish(repo, "ingest records", &crate::next::Scope::Repo, false, true, &outcome);
+                    crate::next::finish(repo, "ingest-records", &crate::next::Scope::Repo, false, true, &outcome);
                 } else {
                     print!("{}", crate::artifact_ingest::format_human(&outcome));
                     if let Some(hot) = &hot {
@@ -45,7 +45,7 @@ fn run_ingest_records(repo: &std::path::Path, watch: bool, interval_secs: u64, d
                     crate::artifact_ingest::ArtifactIngestError::Open(open) => crate::read_cause::store_cli_error(open),
                     _ => crate::cli_error::failed("INGEST_FAILED", err.to_string()).hint(atip::Hint::text("check that the source is readable and run the command again")),
                 };
-                return ExitCode::from(error.emit("canon ingest records", json));
+                return ExitCode::from(error.emit("canon ingest-records", json));
             }
         }
         if !watch {
@@ -78,7 +78,7 @@ fn run_ingest_plans(repo: &std::path::Path, dialect: Option<&str>, source: Optio
             let hot = (!outcome.dry_run).then_some(crate::hot_store::HotStore);
             outcome.hot_store = hot.as_ref().map(crate::hot_store::HotStore::location);
             if json {
-                crate::next::finish(repo, "ingest plans", &crate::next::Scope::Repo, false, true, &outcome);
+                crate::next::finish(repo, "ingest-plans", &crate::next::Scope::Repo, false, true, &outcome);
             } else {
                 print!("{}", crate::plans::format_human(&outcome));
                 if let Some(hot) = &hot {
@@ -103,7 +103,7 @@ fn run_ingest_plans(repo: &std::path::Path, dialect: Option<&str>, source: Optio
                 ),
                 _ => crate::cli_error::failed("INGEST_FAILED", err.to_string()).hint(atip::Hint::text("check that the source is readable and run the command again")),
             };
-            ExitCode::from(error.emit("canon ingest plans", json))
+            ExitCode::from(error.emit("canon ingest-plans", json))
         }
     }
 }

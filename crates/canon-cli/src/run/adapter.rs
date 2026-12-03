@@ -25,11 +25,11 @@ fn run_adapter_validate(response: &std::path::Path, repo: &std::path::Path, json
             if refused {
                 let (code, _) = error.refusal_code();
                 let error = crate::cli_error::refused(code, message).hint(atip::Hint::text("check that the --response path names a readable file; `canon adapter validate --response <file>` re-checks it"));
-                return ExitCode::from(error.emit("canon adapter validate", json));
+                return ExitCode::from(error.emit("canon adapter-validate", json));
             }
             // The failure keeps the result in `data`.
             let failed = crate::cli_error::failed("ADAPTER_VALIDATION_FAILED", message.clone()).hint(atip::Hint::text("fix the response envelope the message names; `canon adapter validate --response <file>` re-checks it"));
-            return ExitCode::from(failed.emit_with_data("canon adapter validate", json, &crate::adapter::ValidationFailure { valid: false, problem: message }));
+            return ExitCode::from(failed.emit_with_data("canon adapter-validate", json, &crate::adapter::ValidationFailure { valid: false, problem: message }));
         }
     };
 
@@ -39,7 +39,7 @@ fn run_adapter_validate(response: &std::path::Path, repo: &std::path::Path, json
     }
 
     if json {
-        crate::json_out::data("adapter validate", &summary);
+        crate::json_out::data("adapter-validate", &summary);
     } else {
         println!("adapter response: valid");
         println!("  protocol_version: {}", summary.protocol_version);
@@ -77,15 +77,15 @@ fn run_adapter_authorize(response: &std::path::Path, repo: &std::path::Path, jso
                 Some(reason) => refusal.reason(reason),
                 None => refusal,
             };
-            return ExitCode::from(error.emit("canon adapter authorize", json));
+            return ExitCode::from(error.emit("canon adapter-authorize", json));
         }
     };
     if json && result.execution_authorized {
-        crate::json_out::data("adapter authorize", &result);
+        crate::json_out::data("adapter-authorize", &result);
     } else if json {
         // The failure keeps the result in `data`.
         let error = crate::cli_error::failed("ADAPTER_AUTHORIZATION_FAILED", "execution_not_authorized").hint(atip::Hint::text("declare the capability in .canon/policy.yaml and approve it with `canon policy approve --approver <name>`, or drop it from the response"));
-        return ExitCode::from(error.emit_with_data("canon adapter authorize", true, &result));
+        return ExitCode::from(error.emit_with_data("canon adapter-authorize", true, &result));
     } else {
         println!("execution_authorized: {}", result.execution_authorized);
         println!("execution_performed: false");
@@ -95,7 +95,7 @@ fn run_adapter_authorize(response: &std::path::Path, repo: &std::path::Path, jso
     if result.execution_authorized {
         ExitCode::SUCCESS
     } else {
-        ExitCode::from(crate::cli_error::failed("ADAPTER_AUTHORIZATION_FAILED", "execution_not_authorized").hint(atip::Hint::text("declare the capability in .canon/policy.yaml and approve it with `canon policy approve --approver <name>`, or drop it from the response")).emit("canon adapter authorize", false))
+        ExitCode::from(crate::cli_error::failed("ADAPTER_AUTHORIZATION_FAILED", "execution_not_authorized").hint(atip::Hint::text("declare the capability in .canon/policy.yaml and approve it with `canon policy approve --approver <name>`, or drop it from the response")).emit("canon adapter-authorize", false))
     }
 }
 

@@ -7,6 +7,7 @@ pub enum PolicyCommand {
     /// Approve the current .canon/policy.yaml (written directly; nothing to promote)
     Approve(PolicyApproveArgs),
     /// Show the policy's digest and its approval (who, when, which bytes)
+    #[command(name = "get")]
     Show(PolicyShowArgs),
 }
 
@@ -26,18 +27,14 @@ pub struct PolicyApproveArgs {
     pub actor: Option<String>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
 pub struct PolicyShowArgs {
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }

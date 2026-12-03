@@ -523,7 +523,7 @@ pub(crate) fn check_approve(args: &crate::cli::brief::BriefApproveArgs) -> Resul
         return Err(crate::cli_error::refused("INPUT_INVALID", "--actor names the agent that records a relayed or a delegated approval: pass it with --relayed-via or --delegated").reason("VALIDATOR").field("--relayed-via").hint(atip::Hint::text("drop --actor in the human's own shell, or add --relayed-via <the question tool> (a human's answer) or --delegated (the policy's delegation)")));
     }
     let (approver, note) = (args.approver.as_deref().unwrap_or_default(), args.note.as_deref().unwrap_or_default());
-    crate::relay::check_arguments("canon brief approve", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(approver), note: Some(note) })?;
+    crate::relay::check_arguments("canon briefs approve", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(approver), note: Some(note) })?;
     // The human's answer: one line each, not blank (a relayed blank answer was refused above, with its own code).
     answer(approver, note)?;
     let shown = shown_digests(&args.digests)?;
@@ -566,7 +566,7 @@ pub fn run_approve(repo: &Path, changes: &[ChangeId], by: &str, note: &str, opts
     let items: Vec<Item<'_>> = if changes.is_empty() { vec![Item { change: None, expected_sha256: None }] } else { changes.iter().map(|change| Item { change: Some(change), expected_sha256: None }).collect() };
     let many = match approve_all_with(&repo, &items, by, note, opts) {
         Ok(many) => many,
-        Err(e) => return e.emit("canon brief approve", json),
+        Err(e) => return e.emit("canon briefs approve", json),
     };
     if let [(_, Some(approved))] = many.entries.as_slice() {
         let unchanged = many.entries[0].0.outcome == Outcome::Unchanged;
@@ -584,11 +584,11 @@ pub fn run_approve(repo: &Path, changes: &[ChangeId], by: &str, note: &str, opts
             let via = mark_note(approved.relay.as_ref(), approved.delegation.as_ref());
             println!("canon brief approve: {} {verb} by `{}`{via} ({}){policy}", approved.brief, approved.approved_by, approved.digest);
         }
-        crate::next::finish(&repo, "brief approve", &crate::next::Scope::Change(approved.change.clone()), false, json, approved);
+        crate::next::finish(&repo, "briefs approve", &crate::next::Scope::Change(approved.change.clone()), false, json, approved);
         return 0;
     }
     if let (Some(e), 1) = (&many.failure, many.entries.len()) {
-        return e.emit("canon brief approve", json);
+        return e.emit("canon briefs approve", json);
     }
     let all_unchanged = many.failure.is_none() && many.entries.iter().all(|(entry, _)| entry.outcome == Outcome::Unchanged);
     if all_unchanged {
@@ -625,9 +625,9 @@ pub fn run_approve(repo: &Path, changes: &[ChangeId], by: &str, note: &str, opts
         } else {
             refuse(e.code(), &message)
         };
-        return if json { error.emit_with_data("canon brief approve", true, &report) } else { error.emit("canon brief approve", false) };
+        return if json { error.emit_with_data("canon briefs approve", true, &report) } else { error.emit("canon briefs approve", false) };
     }
-    crate::next::finish(&repo, "brief approve", &crate::next::Scope::Repo, false, json, &report);
+    crate::next::finish(&repo, "briefs approve", &crate::next::Scope::Repo, false, json, &report);
     0
 }
 

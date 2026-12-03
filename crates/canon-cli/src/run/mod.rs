@@ -32,8 +32,8 @@ pub mod task;
 mod top;
 
 use crate::cli::top::{
-    CompletionArgs, ContextArgs, DashboardArgs, FormatArgs, InitArgs, MigrateArgs, PurgeArgs,
-    RetrieveArgs, SchemaArgs, SelftestArgs, StatusArgs,
+    CompletionArgs, ContextArgs, DashboardArgs, FormatArgs, InitArgs, InitCheckArgs, MigrateArgs, MigrateRevertArgs, PurgeArgs,
+    RetrieveArgs, SelftestArgs, StatusArgs,
 };
 use crate::cli::{Cli, Command};
 use crate::cli_error::CliErrorExt as _;
@@ -45,16 +45,17 @@ use top::{
 };
 
 pub fn run(cli: Cli) -> ExitCode {
-    let declared = cli.declared_role;
+    let declared_role = cli.declared_role;
     if matches!(cli.command, Command::Dashboard(_)) {
         entry::set_sigpipe(false);
     }
-    let declared_role = cli.declared_role;
     match cli.command {
         Command::Policy { action } => policy::run(action),
-        Command::Demo { action } => demo::run(action),
+        Command::DemoInit(args) => demo::run(crate::cli::DemoCommand::Init(args)),
+        Command::DemoReview(args) => demo::run(crate::cli::DemoCommand::Review(args)),
         Command::ContextPack { action } => context_pack::run(action),
-        Command::Adapter { action } => adapter::run(action),
+        Command::AdapterValidate(args) => adapter::run(crate::cli::AdapterCommand::Validate(args)),
+        Command::AdapterAuthorize(args) => adapter::run(crate::cli::AdapterCommand::Authorize(args)),
         Command::Prompt { action } => prompt::run(action),
         Command::Feature { action } => feature::run(action),
         Command::Scenario { action } => scenario::run(action),
@@ -68,14 +69,17 @@ pub fn run(cli: Cli) -> ExitCode {
         Command::Finding { action } => finding::run(action),
         Command::Review { action } => review::run(action),
         Command::Divergence { action } => divergence::run(action),
-        Command::Ingest { action } => ingest::run(action),
+        Command::IngestRecords(args) => ingest::run(crate::cli::IngestCommand::Records(args)),
+        Command::IngestPlans(args) => ingest::run(crate::cli::IngestCommand::Plans(args)),
         Command::Strategy { action } => strategy::run(action),
         Command::Task { action } => task::run(action),
-        Command::Regime { action } => regime::run(action),
+        Command::RegimeShow(args) => regime::run(crate::cli::RegimeCommand::Show(args)),
         Command::Report { action } => report::run(action),
         Command::Dispatch { action } => dispatch::run(action),
         Command::Plugin { action } => plugin::run(action),
-        Command::Skills { action } => skills::run(action),
+        Command::SkillsInstall(args) => skills::run(crate::cli::SkillsCommand::Install(args)),
+        Command::SkillsCheck(args) => skills::run(crate::cli::SkillsCommand::Check(args)),
+        Command::SkillsDoctor(args) => skills::run(crate::cli::SkillsCommand::Doctor(args)),
         Command::Ledger { action } => ledger::run(action),
         Command::Query(args) => run_query(args),
         Command::Search(args) => crate::search::run_search(args),
@@ -83,26 +87,30 @@ pub fn run(cli: Cli) -> ExitCode {
         Command::Export(args) => ExitCode::from(crate::retention::run_export(args)),
         Command::Purge(PurgeArgs { kind, before, safety, repo, json, .. }) => ExitCode::from(crate::retention::run_purge(&repo, kind, before, &safety.mode(), json)),
         Command::Format(FormatArgs { dir, repo, json }) => run_fmt(dir.as_deref(), &repo, json),
-        Command::Context(ContextArgs { repo, json, fields }) => run_context(&repo, json, fields, declared_role),
-        Command::Status(StatusArgs { repo, json, fields }) => ExitCode::from(crate::status::run(&repo, json, fields.as_deref())),
-        Command::Init(InitArgs { repo, check, no_agents_md, policy, no_policy, harness, no_harness, language, dry_run, json, .. }) => {
+        Command::Context(ContextArgs { repo, json, fields }) => run_context(&repo, json, crate::cli::fields_text(&fields), declared_role),
+        Command::Status(StatusArgs { repo, json, fields }) => ExitCode::from(crate::status::run(&repo, json, crate::cli::fields_text(&fields).as_deref())),
+        Command::Init(InitArgs { repo, no_agents_md, policy, no_policy, harness, no_harness, language, dry_run, json, .. }) => {
             let policy = (!no_policy).then(|| policy.unwrap_or(crate::policy_level::PolicyLevel::Strict));
             let skills = match crate::skills::harness_flags(&harness, no_harness) {
                 Ok(Some(providers)) => crate::init::SkillsChoice::Providers(providers),
                 Ok(None) => crate::init::SkillsChoice::Detected,
                 Err(err) => return ExitCode::from(skills::skills_error(&err).emit("canon init", json)),
             };
-            run_init(&repo, check, crate::init::InitOptions { agents_md: !no_agents_md, policy, skills, language, dry_run: dry_run.dry_run }, json)
+            run_init(&repo, false, crate::init::InitOptions { agents_md: !no_agents_md, policy, skills, language, dry_run: dry_run.dry_run }, json)
         }
-        Command::Migrate(MigrateArgs { repo, safety, json, revert, backup, relayed_via, actor, approver, note, .. }) => ExitCode::from(if revert {
-            crate::migrate_names::run_revert(&repo, backup.as_deref(), &safety.mode(), json)
-        } else {
-            crate::migrate::run(&repo, &safety.mode(), crate::migrate::RelayArgs { via: relayed_via, actor, approver, note }, json)
-        }),
+        Command::InitCheck(InitCheckArgs { repo, json }) => run_init(
+            &repo,
+            true,
+            crate::init::InitOptions { agents_md: true, policy: Some(crate::policy_level::PolicyLevel::Strict), skills: crate::init::SkillsChoice::Detected, language: None, dry_run: false },
+            json,
+        ),
+        Command::Migrate(MigrateArgs { repo, safety, json, relayed_via, actor, approver, note, .. }) => {
+            ExitCode::from(crate::migrate::run(&repo, &safety.mode(), crate::migrate::RelayArgs { via: relayed_via, actor, approver, note }, json))
+        }
+        Command::MigrateRevert(MigrateRevertArgs { repo, safety, backup, json }) => ExitCode::from(crate::migrate_names::run_revert(&repo, backup.as_deref(), &safety.mode(), json)),
         Command::Retrieve(RetrieveArgs { for_role, regime, domain, subject_id, limit, repo, json }) => run_retrieve(&repo, &for_role, regime.as_ref(), domain.as_deref(), subject_id.as_ref(), limit, json),
         Command::Dashboard(DashboardArgs { repo, snapshot, port, json, .. }) => run_dashboard(&repo, snapshot.as_deref(), port, json),
         Command::Selftest(SelftestArgs { suite, json }) => crate::selftest::run_selftest(suite.as_deref(), json),
-        Command::Schema(SchemaArgs { path, json, schemas, errors, error, warnings, warning }) => ExitCode::from(crate::schema::run(&crate::cli::command(), &path, json, crate::schema::Registry { errors, error: error.as_deref(), warnings, warning: warning.as_deref() }, schemas, declared)),
         Command::Completion(CompletionArgs { shell, json }) => run_completion(shell, json),
     }
 }

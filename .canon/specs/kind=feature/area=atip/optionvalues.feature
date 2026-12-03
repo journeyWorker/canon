@@ -120,7 +120,7 @@ Feature: atip option values: an option of the same name takes the same value in 
   Scenario: --round 0, --limit 0 and finding close --disposition open are refused with exit 2 and nothing is recorded
     Given divergence add, defer and resolve with --round 0, finding close with --round 0, retrieve with --limit 0, and finding close with --disposition open on the command line and in an --input document
     When each call runs with --json
-    Then each exits 2 and writes nothing, the open disposition is USAGE naming --disposition and the three it takes, and the document one is INPUT_INVALID at /disposition
+    Then each exits 2 and writes nothing, the open disposition is INPUT_INVALID naming --disposition and the three it takes, and the document one is INPUT_INVALID at /disposition
 
   # canon: {"schema":1,"at":"2026-11-05T14:14:12Z","actor":{"agent_id":"impl-option-values","role":"implementer","session_id":"s-0-37-option-values"}}
   @subject:atip-schema

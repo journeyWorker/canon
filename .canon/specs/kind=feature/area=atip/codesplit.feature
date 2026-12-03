@@ -8,7 +8,7 @@ Feature: atip codesplit
   @atip.codesplit.01
   Scenario: A call that gives no task or scenario, two arguments that contradict each other and an empty value each answer with their own condition
     Given an empty directory
-    When evidence add runs with neither --task nor --scenario, with --all-scenarios beside --scenario, and with an empty --ref, and evidence add and evidence approval-payload run with a --task that names no task
+    When evidence add runs with neither --task nor --scenario, evidence add-all with --from-ci beside --rev, and with an empty --ref, and evidence add and evidence approval-payload run with a --task that names no task
     Then the three exit 2 with EVIDENCE_REQUIRED, EVIDENCE_ARGUMENT_CONFLICT and EVIDENCE_ARGUMENT_INVALID, none carries data, and nothing is written; the missing task is TASK_NOT_FOUND from both commands, a --surface-ref that gets past the argument validator is EVIDENCE_ARGUMENT_INVALID naming it, and EVIDENCE_INVALID is no code
 
   # canon: {"schema":1,"at":"2026-11-04T04:06:32Z","actor":{"agent_id":"impl-codes-refusals","role":"implementer","session_id":"s-0-36-codes-refusals"}}
@@ -48,7 +48,7 @@ Feature: atip codesplit
   @atip.codesplit.05
   Scenario: A repository with no brief, a change with no brief and a scenario the index does not hold each answer with their own code, and the fix lets the same call through
     Given a repository with no change that has a brief, a change with no brief, and a scenario the index does not hold
-    When brief show, brief show with the change name and evidence approval-payload for the scenario run, then canon change new, canon scenario new and canon inventory sync run
+    When brief show, brief show with the change name and evidence approval-payload for the scenario run, then canon changes create, canon scenarios create and canon inventory sync run
     Then they exit 2 with BRIEF_REQUIRED, BRIEF_NOT_FOUND and SCENARIO_INDEX_REQUIRED, and after the fix the same calls no longer refuse
 
   # canon: {"schema":1,"at":"2026-11-04T09:36:05Z","actor":{"agent_id":"impl-refusals-fix","role":"implementer","session_id":"s-0-36-refusals-fix"}}

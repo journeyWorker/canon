@@ -47,7 +47,7 @@ Feature: canon artifacts prune deletes the blobs no record binds
     Given a store of a latest evidence blob, a blob a superseded record bound, and two blobs no record binds
     When the digest the preview printed is committed
     Then the three blobs no latest record binds are deleted and the report counts the blobs, the bytes and the local copies
-    And artifacts verify, artifacts verify --full and gate check answer as before, a stale digest is refused, and the next preview has nothing to delete
+    And artifacts verify and gate check answer as before, a stale digest is refused, and the next preview has nothing to delete
 
   # canon: {"schema":1,"at":"2026-11-06T05:14:09Z","actor":{"agent_id":"impl-artifacts-prune","role":"implementer","session_id":"s-0-38-artifacts-prune"}}
   @subject:evidence-attestation
@@ -71,7 +71,7 @@ Feature: canon artifacts prune deletes the blobs no record binds
     Given a superseded evidence record, the latest evidence, a current review that looked at the same report, and a record that is staged and not promoted yet, each binding its own blob
     When canon artifacts prune is run
     Then the blob of the latest evidence and the review names latest-evidence and current-review, the staged record's blob names staged, and the superseded record's blob is the only one to delete
-    And after the commit the staged record promotes and artifacts verify --full and gate check are clean
+    And after the commit the staged record promotes and artifacts verify and gate check are clean
 
   # canon: {"schema":1,"at":"2026-11-06T05:16:45Z","actor":{"agent_id":"impl-artifacts-prune","role":"implementer","session_id":"s-0-38-artifacts-prune"}}
   @subject:evidence-attestation
@@ -235,7 +235,7 @@ Feature: canon artifacts prune deletes the blobs no record binds
   @artifacts.prune.20
   Scenario: artifacts verify counts the stale temp files, names prune, exits as the bound files say and deletes nothing
     Given a store with a latest evidence blob, a stale temp file and a temp file written a minute ago, and a store with no temp file
-    When canon artifacts verify --full is run, with and without --json
+    When canon artifacts verify is run, with and without --json
     Then it exits 0 with problems 0, the stale temp file is counted with its bytes and the line names canon artifacts prune, and the young file is not counted
     And no file changed, and without a temp file staleTemps is 0
 

@@ -62,17 +62,17 @@ pub fn refusal(cli: &Cli, root: &clap::Command, matches: &clap::ArgMatches) -> O
         return Some(found);
     }
     let (label, result): (&str, Result<(), CliError>) = match &cli.command {
-        Command::Brief { action: BriefCommand::Approve(args) } => ("canon brief approve", crate::brief_approve::check_approve(args)),
+        Command::Brief { action: BriefCommand::Approve(args) } => ("canon briefs approve", crate::brief_approve::check_approve(args)),
         Command::Policy { action: PolicyCommand::Approve(args) } => ("canon policy approve", crate::relay::check_arguments("canon policy approve", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(&args.approver), note: args.note.as_deref() })),
         Command::Divergence { action: DivergenceCliCommand::Accept(args) } => (
-            "canon divergence accept",
-            crate::divergence::check_role(args.role.as_ref()).and_then(|()| crate::relay::check_arguments("canon divergence accept", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: Some(&args.actor_id), approver: args.approver.as_deref(), note: args.note.as_deref() })),
+            "canon divergences accept",
+            crate::divergence::check_role(args.role.as_ref()).and_then(|()| crate::relay::check_arguments("canon divergences accept", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: Some(&args.actor_id), approver: args.approver.as_deref(), note: args.note.as_deref() })),
         ),
         Command::Migrate(args) => ("canon migrate", crate::relay::check_arguments("canon migrate", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: args.approver.as_deref(), note: args.note.as_deref() })),
         Command::Change { action } => match action {
-            ChangeCommand::Defer(args) => ("canon change defer", crate::relay::check_arguments("canon change defer", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(&args.approver), note: Some(&args.reason) })),
-            ChangeCommand::Drop(args) => ("canon change drop", crate::relay::check_arguments("canon change drop", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(&args.approver), note: Some(&args.reason) })),
-            ChangeCommand::Reopen(args) => ("canon change reopen", crate::relay::check_arguments("canon change reopen", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(&args.approver), note: Some(&args.reason) })),
+            ChangeCommand::Defer(args) => ("canon changes defer", crate::relay::check_arguments("canon changes defer", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(&args.approver), note: Some(&args.reason) })),
+            ChangeCommand::Drop(args) => ("canon changes drop", crate::relay::check_arguments("canon changes drop", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(&args.approver), note: Some(&args.reason) })),
+            ChangeCommand::Reopen(args) => ("canon changes reopen", crate::relay::check_arguments("canon changes reopen", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(&args.approver), note: Some(&args.reason) })),
             ChangeCommand::New(_) => return None,
         },
         Command::Evidence { action } => match &**action {
@@ -80,8 +80,8 @@ pub fn refusal(cli: &Cli, root: &clap::Command, matches: &clap::ArgMatches) -> O
             EvidenceCommand::Audit(args) => ("canon evidence audit", crate::evidence::check_audit(args)),
             _ => return None,
         },
-        Command::Finding { action: FindingCommand::Add(args) } => ("canon finding add", crate::finding::check_add(args)),
-        Command::Review { action: ReviewCommand::Brief(args) } => ("canon review brief", crate::review::plan_digest_of(&args.change_id, &args.digest).map(|_| ())),
+        Command::Finding { action: FindingCommand::Add(args) } => ("canon findings create", crate::finding::check_add(args)),
+        Command::Review { action: ReviewCommand::Brief(args) } => ("canon reviews brief", crate::review::plan_digest_of(&args.change_id, &args.digest).map(|_| ())),
         Command::Query(args) => ("canon query", crate::query::validate_scope(args.kind, args.change_id.as_ref(), args.status.as_deref(), args.domain.as_deref()).map_err(|error| error.to_cli_error())),
         Command::Export(args) => ("canon export", crate::retention::check_window(args)),
         _ => return None,

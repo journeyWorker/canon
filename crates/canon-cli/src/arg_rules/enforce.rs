@@ -90,8 +90,8 @@ pub fn check(root: &Command, matches: &ArgMatches) -> Option<(String, CliError)>
 /// What a refusal of `path` points to: a working call, when the command has an example, and the command's document.
 fn points_to(path: &str, lists: &str) -> String {
     match crate::schema::example_for(path) {
-        Some(example) => format!("a working call: {example}; `canon schema {path} --json` {lists}"),
-        None => format!("`canon schema {path} --json` {lists}"),
+        Some(example) => format!("a working call: {example}; `canon schema {} --json` {lists}", crate::spec::op_id(path)),
+        None => format!("`canon schema {} --json` {lists}", crate::spec::op_id(path)),
     }
 }
 
@@ -253,7 +253,8 @@ mod tests {
     #[test]
     fn atip_claim15_04_each_pattern_that_listed_white_space_is_written_with_the_property() {
         let golden: serde_json::Value = serde_json::from_str(include_str!("../../tests/atip/white_space_0_36.json")).expect("the golden patterns are JSON");
-        let model = crate::spec::model();
+        let catalog = &crate::spec::projection().catalog;
+        let shared: Vec<&serde_json::Value> = catalog.tree["arguments"].as_array().into_iter().flatten().collect();
         let mut compared = 0;
         for entry in golden["patterns"].as_array().expect("patterns") {
             for place in entry["at"].as_array().expect("places") {
@@ -265,13 +266,14 @@ mod tests {
                     continue;
                 }
                 let name = name.trim_start_matches("--");
-                let argument = model["commands"]
-                    .as_array()
-                    .expect("commands")
-                    .iter()
-                    .filter(|doc| owner == "tree" || doc["command"] == owner)
-                    .flat_map(|doc| doc["options"].as_array().into_iter().flatten().chain(doc["operands"].as_array().into_iter().flatten()))
-                    .find(|argument| (argument["name"] == name || argument["valueName"] == name) && argument["domain"]["pattern"].is_string())
+                let catalog_name = atip::id::argument_of_flag(&format!("--{name}")).unwrap_or_else(|| name.to_string());
+                // A 0.36 place names the command as 0.48 spelled it; 0.49 renamed some (`removed_028`'s 0.49 rows).
+                let renamed = crate::removed_028::ROWS.iter().find(|row| row.since == crate::removed_028::V49 && row.old == owner).map_or(owner, |row| row.new);
+                let own: Vec<&serde_json::Value> = catalog.operations.get(&crate::spec::op_id(renamed)).into_iter().flat_map(|doc| doc["arguments"].as_array().into_iter().flatten()).filter(|argument| argument.is_object()).collect();
+                let argument = own
+                    .into_iter()
+                    .chain(shared.iter().copied())
+                    .find(|argument| (argument["name"] == catalog_name.as_str() || argument["cli"]["valueName"] == name) && argument["domain"]["pattern"].is_string())
                     .unwrap_or_else(|| panic!("`{place}` declares a pattern"));
                 let new = argument["domain"]["pattern"].as_str().expect("a pattern").to_string();
                 assert!(new.contains("White_Space"), "`{place}` says white space as the property: {new}");

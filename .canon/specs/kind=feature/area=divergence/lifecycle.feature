@@ -38,7 +38,7 @@ Feature: divergence lifecycle
   Scenario: A resolution is what the divergence list reports
   # canon: {"schema":1,"at":"2026-08-06T07:00:00.000000Z","actor":{"agent_id":"canon"}}
     Given a scenario resolved
-    When canon divergence list is read
+    When canon divergences list is read
     Then the read exits zero, because it is a capability query and never a gate
     And the current state of that scenario is resolved
 
@@ -108,8 +108,8 @@ Feature: divergence lifecycle
   @divergence.lifecycle.11
   Scenario: An acceptance is a human act and every agent role is refused
     Given an acceptance naming a reason and a tracking reference
-    When canon divergence accept runs as planner, implementer, reviewer or orchestrator, declared by --as or by the environment
-    Then each run exits 2 with ACTOR_DENIED, retryable false, and a hint addressed to the human naming canon divergence accept
+    When canon divergences accept runs as planner, implementer, reviewer or orchestrator, declared by --as or by the environment
+    Then each run exits 2 with ACTOR_DENIED, retryable false, and a hint addressed to the human naming canon divergences accept
     And the refusal is the same whether the role is declared by --as or by the environment
 
   # canon: {"schema":1,"at":"2026-10-23T12:06:21Z","actor":{"agent_id":"canon-impl-028","role":"implementer"}}
@@ -118,7 +118,7 @@ Feature: divergence lifecycle
   @divergence.lifecycle.12
   Scenario: With no agent role declared the acceptance reaches its own checks
     Given the same acceptance and no agent role declared
-    When canon divergence accept runs
+    When canon divergences accept runs
     Then it is not refused as ACTOR_DENIED and reaches its own checks instead
 
   # canon: {"schema":1,"at":"2026-10-26T11:42:45Z","actor":{"agent_id":"impl-030-sb-f4","role":"implementer","session_id":"sb-f4-2026-10-26"}}
@@ -128,7 +128,7 @@ Feature: divergence lifecycle
   @divergence.lifecycle.13
   Scenario: Divergence list refuses an invalid timestamp, a zero limit or a cursor canon did not issue with exit 2
     Given a repo with no divergences
-    When canon divergence list runs with --as-of bogus, with --limit 0, with --cursor zzz, and with both --limit and --all
+    When canon divergences list runs with --as-of bogus, with --limit 0, with --cursor zzz, and with both --limit and --all
     Then --as-of bogus, --limit 0 and the combined flags each exit 2 with USAGE naming the option, and --cursor zzz exits 2 with CURSOR_INVALID
     And no file in the repo changed
 
@@ -139,7 +139,7 @@ Feature: divergence lifecycle
   @divergence.lifecycle.14
   Scenario: A relayed acceptance records the relay, the approver and the answer on the divergence
     Given a scenario whose latest evidence is divergent, and a reviewer-session-independent agent role with an actor
-    When canon divergence accept runs with --relayed-via, --approver, --note and --actor
+    When canon divergences accept runs with --relayed-via, --approver, --note and --actor
     Then it exits 0 and the acceptance record holds relay with role, actor, tool, approver and answer, and the same call by a human has no relay
 
   # canon: {"schema":1,"at":"2026-10-30T11:54:44Z","actor":{"agent_id":"impl-relay","role":"implementer","session_id":"s-0-32-relay-impl"}}
@@ -149,5 +149,5 @@ Feature: divergence lifecycle
   @divergence.lifecycle.15
   Scenario: A relayed acceptance without the human's name or answer, or with relay denied, is refused and writes nothing
     Given the same scenario and an agent role
-    When canon divergence accept runs relayed without --approver, without --note, and with approval.relay denied in canon.yaml
+    When canon divergences accept runs relayed without --approver, without --note, and with approval.relay denied in canon.yaml
     Then each exits 2 (USAGE for the missing option, ACTOR_DENIED naming approval.relay for the denial) and no divergence record is written

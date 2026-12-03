@@ -80,18 +80,18 @@ impl Leaf {
     /// The command as an error or a human line names it.
     pub fn command(self) -> &'static str {
         match self {
-            Leaf::Defer => "canon change defer",
-            Leaf::Drop => "canon change drop",
-            Leaf::Reopen => "canon change reopen",
+            Leaf::Defer => "canon changes defer",
+            Leaf::Drop => "canon changes drop",
+            Leaf::Reopen => "canon changes reopen",
         }
     }
 
     /// The command id of the envelope (`meta.command`).
     fn id(self) -> &'static str {
         match self {
-            Leaf::Defer => "change defer",
-            Leaf::Drop => "change drop",
-            Leaf::Reopen => "change reopen",
+            Leaf::Defer => "changes defer",
+            Leaf::Drop => "changes drop",
+            Leaf::Reopen => "changes reopen",
         }
     }
 }

@@ -40,13 +40,13 @@ const STATE: &[&str] = &["unchanged", "waitingOn", "nextOmitted"];
 /// The outputs with `fields`: one per command, three for `export`.
 pub const OUTPUTS: &[Output] = &[
     Output { command: "context", report: "ContextReport", records: "", keep: &[] },
-    Output { command: "divergence list", report: "DivergenceListReport", records: "/scenarios", keep: &["projectId", "scenarioId"] },
+    Output { command: "divergences list", report: "DivergenceListReport", records: "/scenarios", keep: &["projectId", "scenarioId"] },
     // `export` answers one of three shapes, each its own output with its own `fields` (spec 6.10): the manifest has records to cut,
     // the other two are their own record, like `status`.
     Output { command: "export", report: "ExportReport", records: "/records", keep: &[] },
     Output { command: "export", report: "ExportWrittenReport", records: "", keep: STATE },
     Output { command: "export", report: "ExportPreviewReport", records: "", keep: STATE },
-    Output { command: "finding list", report: "FindingListReport", records: "/findings", keep: &["round", "seq"] },
+    Output { command: "findings list", report: "FindingListReport", records: "/findings", keep: &["round", "seq"] },
     Output { command: "query", report: "QueryReport", records: "/records", keep: &[] },
     // `status` is its own record, so the members every write adds to its report stay whatever is selected.
     Output { command: "status", report: "StatusReport", records: "", keep: STATE },
@@ -165,7 +165,7 @@ pub fn select(command: &str, raw: Option<&str>, hint: Option<&str>) -> Result<()
 
 fn refusal(command: &str, error: &atip03::fields::SelectError, hint: Option<&str>) -> CliError {
     let suggestions = crate::suggest::nearest(&error.received, error.expected.iter().map(String::as_str));
-    let mut text = format!("--fields takes a comma list of the paths `canon schema {command} --json` declares under outputs[].fields.paths; a path is the record's own key, written as it is");
+    let mut text = format!("--fields takes a comma list of the paths `canon schema {} --json` declares under outputs[].fields.paths; a path is the record's own key, written as it is", crate::spec::op_id(command));
     if let Some(hint) = hint {
         text.push_str("; ");
         text.push_str(hint);
@@ -190,10 +190,10 @@ mod tests {
 
     #[test]
     fn a_path_in_the_old_case_style_is_refused_and_the_refusal_lists_the_declared_paths() {
-        let refused = choose("finding list", Some("resolution_sha"), None).expect_err("snake_case is not a path of a report");
+        let refused = choose("findings list", Some("resolution_sha"), None).expect_err("snake_case is not a path of a report");
         assert_eq!(refused.code(), "INPUT_INVALID");
         assert_eq!(refused.field_pointer(), Some("--fields"));
         assert!(refused.expected_values().iter().any(|path| path == "resolutionSha"));
-        assert!(choose("finding list", Some("resolutionSha,summary"), None).expect("declared").is_some());
+        assert!(choose("findings list", Some("resolutionSha,summary"), None).expect("declared").is_some());
     }
 }

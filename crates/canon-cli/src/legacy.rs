@@ -550,7 +550,7 @@ mod tests {
 
     #[test]
     fn a_removed_command_prefix_is_rewritten_and_its_arguments_kept() {
-        assert_eq!(rewrite_command("canon gate task").as_deref(), Some("canon task done"));
+        assert_eq!(rewrite_command("canon gate task").as_deref(), Some("canon tasks done"));
         assert_eq!(rewrite_command("canon gate task my-change#3 --repo .").as_deref(), Some("canon task done my-change#3 --repo ."));
         assert_eq!(rewrite_command("canon gate check"), None);
         assert_eq!(rewrite_command("canon gate taskfoo"), None);

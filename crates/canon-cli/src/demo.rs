@@ -79,15 +79,15 @@ pub fn run_demo_init(repo: &Path, json: bool) -> u8 {
     let policy_path = repo.join(".canon").join("policy.yaml");
     if let Some(parent) = policy_path.parent() {
         if let Err(e) = std::fs::create_dir_all(parent) {
-            return crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", parent.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon demo init", json);
+            return crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", parent.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon demo-init", json);
         }
     }
     if let Err(e) = std::fs::write(&policy_path, DEMO_POLICY_YAML) {
-        return crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", policy_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon demo init", json);
+        return crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", policy_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon demo-init", json);
     }
 
     if let Err(e) = write_evidence(repo, "dev-agent", "dev") {
-        return crate::cli_error::refused("WRITE_FAILED", format!("failed to seed dev evidence: {e}")).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon demo init", json);
+        return crate::cli_error::refused("WRITE_FAILED", format!("failed to seed dev evidence: {e}")).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon demo-init", json);
     }
 
     crate::say!(json, "canon demo: scaffolded a throwaway evidence loop in `{}`.", repo.display());
@@ -102,8 +102,8 @@ pub fn run_demo_init(repo: &Path, json: bool) -> u8 {
     crate::say!(json, "      canon gate check      # GREEN: clean");
     if json {
         crate::json_out::data(
-            "demo init",
-            &DemoInitReport { repo: repo.display().to_string(), scenario: DEMO_SCENARIO, next: &["canon gate check", "canon demo review", "canon gate check"] });
+            "demo-init",
+            &DemoInitReport { repo: repo.display().to_string(), scenario: DEMO_SCENARIO, next: &["canon gate check", "canon demo-review", "canon gate check"] });
     }
     0
 }
@@ -137,14 +137,14 @@ impl crate::reports::Report for DemoReviewReport {}
 pub fn run_demo_review(repo: &Path, json: bool) -> u8 {
     let root = resolve_repo_root(repo);
     if !root.join("canon.yaml").exists() {
-        return crate::cli_error::refused("DEMO_REQUIRED", format!("no `canon.yaml` found under `{}` — run `canon demo init` first", root.display())).hint(atip::Hint::text("run `canon demo init` first, or pass --repo <the demo directory>")).emit("canon demo review", json);
+        return crate::cli_error::refused("DEMO_REQUIRED", format!("no `canon.yaml` found under `{}` — run `canon demo init` first", root.display())).hint(atip::Hint::text("run `canon demo init` first, or pass --repo <the demo directory>")).emit("canon demo-review", json);
     }
-    if let Some(code) = crate::write_mode::refuse_unwritable(&[&ledger_root(&root)], "canon demo review", json) {
+    if let Some(code) = crate::write_mode::refuse_unwritable(&[&ledger_root(&root)], "canon demo-review", json) {
         return code;
     }
 
     if let Err(e) = write_evidence(&root, "reviewer-agent", "reviewer") {
-        return crate::cli_error::refused("WRITE_FAILED", format!("failed to record reviewer evidence: {e}")).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon demo review", json);
+        return crate::cli_error::refused("WRITE_FAILED", format!("failed to record reviewer evidence: {e}")).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon demo-review", json);
     }
 
     crate::say!(json, "canon demo: recorded the reviewer's evidence for scenario `{DEMO_SCENARIO}`.");
@@ -153,7 +153,7 @@ pub fn run_demo_review(repo: &Path, json: bool) -> u8 {
     crate::say!(json, "");
     crate::say!(json, "      canon gate check      # GREEN: clean");
     if json {
-        crate::json_out::data("demo review", &DemoReviewReport { scenario: DEMO_SCENARIO, next: &["canon gate check"] });
+        crate::json_out::data("demo-review", &DemoReviewReport { scenario: DEMO_SCENARIO, next: &["canon gate check"] });
     }
     0
 }

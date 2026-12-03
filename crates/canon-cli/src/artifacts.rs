@@ -1,7 +1,7 @@
 //! `canon artifacts verify` (0.23 D3; 0.28 D1, D6): the bytes behind evidence digests, in
 //! `.canon/artifacts/sha256`.
 //!
-//! # `verify [--full]`
+//! # `verify`
 //! Reads the gate's own set of bound files (the latest evidence's and the current
 //! reviews', [`canon_gate::artifact_store::bound_files`]) and checks each against
 //! the blob named by its digest. Exit `0` when every file is stored (or still proven
@@ -104,7 +104,7 @@ pub(crate) fn store_targets(repo: &Path) -> Vec<PathBuf> {
 }
 
 /// `canon artifacts verify`.
-pub fn run_verify(repo: &Path, full: bool, json: bool) -> u8 {
+pub fn run_verify(repo: &Path, json: bool) -> u8 {
     const CMD: &str = "canon artifacts verify";
     let repo = resolve_repo_root(repo);
     if let Err(e) = storage_of(&repo) {
@@ -148,7 +148,6 @@ pub fn run_verify(repo: &Path, full: bool, json: bool) -> u8 {
     }
     let data = ArtifactsVerifyReport {
         stale_temps: temps,
-        full,
         bound: checks.len(),
         stored,
         working_tree_only: tree_only,
@@ -182,8 +181,6 @@ pub fn run_verify(repo: &Path, full: bool, json: bool) -> u8 {
 #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactsVerifyReport<'a> {
-    /// Whether `--full` was given.
-    pub full: bool,
     /// Files the ledger's evidence binds.
     pub bound: usize,
     /// Files whose blob is in the store.
@@ -196,8 +193,8 @@ pub struct ArtifactsVerifyReport<'a> {
 }
 
 impl crate::json_out::Report for ArtifactsVerifyReport<'_> {
-    /// 1.1: `staleTemps`.
-    const SCHEMA_VERSION: &'static str = "1.1";
+    /// 1.1: `staleTemps`. 2.0: no `full` (0.49 drops `--full`: every blob is always hashed).
+    const SCHEMA_VERSION: &'static str = "2.0";
 }
 
 /// What `artifacts verify` found of the stale temp files (`.tmp-<sha256>-<pid>-<nanos>` older than five minutes) of the store.

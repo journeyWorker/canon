@@ -26,10 +26,10 @@ Feature: ATIP L0 output contract
   @case:edge
   @flow:canon-0-33-atip-l0.F1
   @atip.l0.03
-  Scenario: An unresolved command leaves meta.command out and a half-resolved one names the path so far
+  Scenario: An unresolved command leaves meta.operation out and a half-resolved one names the path so far
     Given no repo
-    When canon nosuch runs with --json, and canon finding nosuch runs with --json
-    Then the first envelope has no meta.command and schemaVersion 1.0, and the second has meta.command finding
+    When canon nosuch runs with --json, and canon findings nosuch runs with --json
+    Then the first envelope has no meta.operation and schemaVersion 1.0, and the second has meta.operation finding
 
   # canon: {"schema":1,"at":"2026-10-31T11:35:21Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -136,30 +136,30 @@ Feature: ATIP L0 output contract
   @case:happy
   @flow:canon-0-33-atip-l0.F5
   @atip.l0.15
-  Scenario: An unknown command answers UNKNOWN_COMMAND with the valid words
+  Scenario: An unknown command answers OPERATION_NOT_FOUND with the valid words
     Given no repo
-    When canon nosuch runs with --json, and canon finding nosuch runs with --json
-    Then both exit 2 with UNKNOWN_COMMAND, expected holds the valid words of that level, received holds the word and suggestions the nearest ones
+    When canon nosuch runs with --json, and canon findings nosuch runs with --json
+    Then both exit 2 with OPERATION_NOT_FOUND, expected holds the operation ids of that place, received holds the word and suggestions the nearest ones
 
   # canon: {"schema":1,"at":"2026-10-31T11:35:57Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
   @case:happy
   @flow:canon-0-33-atip-l0.F5
   @atip.l0.16
-  Scenario: A bare tool or group answers COMMAND_REQUIRED with the commands of that level
+  Scenario: A bare tool or group answers OPERATION_REQUIRED with the commands of that level
     Given no repo
-    When canon runs with --json and no command, and canon finding runs with --json
-    Then both exit 2 with COMMAND_REQUIRED and expected holds the commands of that level
+    When canon runs with --json and no command, and canon findings runs with --json
+    Then both exit 2 with OPERATION_REQUIRED and expected holds the operation ids of that place
 
   # canon: {"schema":1,"at":"2026-10-31T11:36:00Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
   @case:failure
   @flow:canon-0-33-atip-l0.F5
   @atip.l0.17
-  Scenario: An unknown option, a missing value or an unknown --fields name answers USAGE naming the argument
+  Scenario: An unknown option, a missing value or an unknown --fields name answers INPUT_INVALID naming the argument
     Given a repo
     When canon status runs with --bogus, with an option missing its value, and with --fields naming an unknown field, each with --json
-    Then each exits 2 with USAGE, field names the argument, meta.command is status, and the --fields refusal's expected lists the selectable fields
+    Then each exits 2 with INPUT_INVALID, field is the pointer of the argument, the unknown option's expected lists every argument name of status, meta.operation is status, and the --fields refusal's expected lists the selectable fields
 
   # canon: {"schema":1,"at":"2026-10-31T11:36:03Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -266,10 +266,10 @@ Feature: ATIP L0 output contract
   @case:failure
   @flow:canon-0-33-atip-l0.F6
   @atip.l0.29
-  Scenario: --input given twice or with no value is USAGE with field --input and changes nothing
+  Scenario: --input given twice or with no value is INPUT_INVALID with field /input and changes nothing
     Given a repo
-    When canon scenario new runs with --input given twice, and with --input and no value, each with --json
-    Then both exit 2 with USAGE and field --input, and nothing is written
+    When canon scenarios create runs with --input given twice, and with --input and no value, each with --json
+    Then both exit 2 with INPUT_INVALID and field /input, and nothing is written
 
   # canon: {"schema":1,"at":"2026-10-31T15:01:13Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract

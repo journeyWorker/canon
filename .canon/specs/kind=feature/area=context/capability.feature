@@ -161,8 +161,8 @@ Feature: context capability
   @context.capability.16
   Scenario: A removed flag spelling is a usage error whose hint names the flag that replaced it
     Given a repo with a change and a brief
-    When `canon scenario new demo.login.01 --title A --json` runs with the id-suffixed spelling of the change option, the spelling 0.30 took and 0.31 removed
-    Then it exits 2 with the USAGE error, the field the spelling typed, `expected` listing `--change`, and a hint
+    When `canon scenarios create --id demo.login.01 --title A --json` runs with the id-suffixed spelling of the change option, the spelling 0.30 took and 0.31 removed
+    Then it exits 2 with the INPUT_INVALID error, the field the spelling typed, `expected` listing `--change`, and a hint
     And nothing runs, and the spelling joined to its value by an equals sign and the spelling missing its value are refused the same way
     And `--change <slug>` runs, and the JSON envelope carries no meta.deprecated
 
@@ -212,7 +212,7 @@ Feature: context capability
   @case:failure
   @context.capability.21
   Scenario: A scenario batch element with a removed key name refuses the batch and names the key to use
-    Given a JSON array for `canon scenario new --input` whose second element uses the key subjectId, changeId or projectId that the id-suffixed options made
+    Given a JSON array for `canon scenarios create --input` whose second element uses the key subjectId, changeId or projectId that the id-suffixed options made
     When the batch runs
     Then it exits 2 with INPUT_INVALID and writes nothing, the first element included
     And the error's field points at the element and the key, as `/1/subjectId`, `expected` lists the valid keys, the key without Id among them, and `suggestions` names it first
@@ -272,11 +272,11 @@ Feature: context capability
   @subject:context-capability
   @case:happy
   @context.capability.27
-  Scenario: The schema of a command is the node of the checked-in command spec
-    Given the command spec checked in at docs/cli/canon.cli.json
-    When canon schema is run for every leaf command of that spec
-    Then each answer's data is the spec's node for that command, field for field
-    And the bare listing names exactly the spec's leaf commands and no other
+  Scenario: The schema of an operation is the node of the checked-in command spec
+    Given the command spec checked in at docs/cli/canon.cli.json, whose specVersion is 4
+    When canon schema is run for every operation of that spec
+    Then each answer's data is the spec's operation document, field for field
+    And the bare listing names exactly the spec's operations and no other
 
   # canon: {"schema":1,"at":"2026-10-23T11:48:50Z","actor":{"agent_id":"canon-impl-028","role":"implementer"}}
   @subject:context-capability
@@ -326,10 +326,9 @@ Feature: context capability
   @context.capability.33
   Scenario: Exit 0 is ok, exit 1 is the command's finding and exit 2 is a refusal
     Given a repository holding a change whose brief has blockers, and a corpus with a format violation
-    When status, format, brief check, gate check and a refused call are run
-    Then status exits 0, and format, brief check and a gate check that examined nothing exit 1 with their finding in data
+    When status, format, briefs check, gate check and a refused call are run
+    Then status exits 0, and format, briefs check and a gate check that examined nothing exit 1 with their finding in data
     And a usage error or an unknown change exits 2
-    And the exit table of the spec lists exactly 0, 1 and 2
 
   # canon: {"schema":1,"at":"2026-10-23T11:49:58Z","actor":{"agent_id":"canon-impl-028","role":"implementer"}}
   @subject:context-capability
@@ -359,7 +358,7 @@ Feature: context capability
   Scenario: A removed option is a usage error whose hint names the option that replaced it
     Given the 0.27 options format --check, query --canon-yaml, retrieve -k, init --check-config and evidence add --kind audit
     When each is run with --json
-    Then each exits 2 with the USAGE error and the removed option in field
+    Then each exits 2 with the INPUT_INVALID error and the removed option in field
     And the hint names the option that replaced it, which the command takes
     And nothing was run, so the repository is unchanged
 
@@ -370,8 +369,8 @@ Feature: context capability
   Scenario: A bare group is a usage error whose hint names the leaf to run
     Given canon brief and canon report, which ran bare in 0.27, and a group that never did
     When each is run bare with --json
-    Then each exits 2 with the USAGE error and stderr empty
-    And the hint of brief and report names the leaf to run, canon brief show and canon report build, and that leaf parses as written
+    Then each exits 2 with the INPUT_INVALID error and stderr empty
+    And the hint of brief and report names the leaf to run, canon briefs get and canon report build, and that leaf parses as written
     And the other group is still the ordinary usage error with a hint
 
   # canon: {"schema":1,"at":"2026-10-23T11:51:05Z","actor":{"agent_id":"canon-impl-028","role":"implementer"}}
@@ -454,7 +453,7 @@ Feature: context capability
   @context.capability.45
   Scenario: Brief show of a change with no brief, or in a repo with no briefs, is refused with exit 2
     Given a repo with a subject and no change, and then two changes that each have a brief
-    When canon brief show runs with no change in the first repo state, with the change nope, and with no change once two changes exist
+    When canon briefs get runs with no change in the first repo state, with the change nope, and with no change once two changes exist
     Then the first exits 2 with BRIEF_REQUIRED, the second exits 2 with BRIEF_NOT_FOUND naming .canon/changes/nope/brief.md, and the third exits 2 with CHANGE_REQUIRED
     And no file in the repo changed
 
@@ -512,7 +511,7 @@ Feature: context capability
     When the lines run
     Then the first runs without a usage error about a removed spelling
     And the command that never had the spelling gets the ordinary unknown-argument error, naming the spelling as the field
-    And `canon dispatch begin --task add-login#1` runs to the command's own check (TASK_NOT_FOUND), the spelling 0.28 removed being valid again
+    And `canon runs create --task add-login#1` runs to the command's own check (TASK_NOT_FOUND), the spelling 0.28 removed being valid again
 
   # canon: {"schema":1,"at":"2026-10-27T13:10:37Z","actor":{"agent_id":"impl-031-ids","role":"implementer","session_id":"ids-2026-10-27"}}
   @subject:context-capability
@@ -543,7 +542,7 @@ Feature: context capability
   @flow:canon-0-31-cli-ids.F3
   @context.capability.53
   Scenario: A batch whose second element keeps an old Id key is refused naming that element's key, and writes nothing
-    Given a JSON array for `canon scenario new --input` whose second element names the scenario's subject with the key the id-suffixed option made
+    Given a JSON array for `canon scenarios create --input` whose second element names the scenario's subject with the key the id-suffixed option made
     When the batch runs
     Then it exits 2 with INPUT_INVALID and the field points at that element's key, as `/1/` and the key
     And expected lists the valid keys, `suggestions` names the key without Id, and the first element is not written either
@@ -555,9 +554,9 @@ Feature: context capability
   @context.capability.54
   Scenario: With two spec roots a missing --project is refused in the new spelling
     Given a repo that configures two spec roots
-    When `canon feature new` runs without --project
+    When `canon features create` runs without --project
     Then it exits 2 with SPEC_ROOT_REQUIRED and nothing is written
-    And the message and the hint name --project
+    And the message and the hint name the argument project
 
   # canon: {"schema":1,"at":"2026-10-27T13:11:30Z","actor":{"agent_id":"impl-031-ids","role":"implementer","session_id":"ids-2026-10-27"}}
   @subject:context-capability
@@ -566,9 +565,9 @@ Feature: context capability
   @context.capability.55
   Scenario: An unknown --project root and an unknown finding --review are refused naming the new options
     Given a repo with one spec root, and a committed change
-    When `canon evidence add` names a root that is not configured with --project, and `canon finding add` names a review the ledger does not hold with --review
-    Then the first exits 2 with SPEC_ROOT_NOT_FOUND, the field --project and a hint naming `--project` with the one configured root, as before the rename
-    And the second is refused with the field --review, and neither writes anything
+    When `canon evidence add` names a root that is not configured with --project, and `canon findings create` names a review the ledger does not hold with --review
+    Then the first exits 2 with SPEC_ROOT_NOT_FOUND, the field /project and a hint naming the argument project with the one configured root, as before the rename
+    And the second is refused with the field /review, and neither writes anything
 
   # canon: {"schema":1,"at":"2026-10-27T13:12:22Z","actor":{"agent_id":"impl-031-ids","role":"implementer","session_id":"ids-2026-10-27"}}
   @subject:context-capability

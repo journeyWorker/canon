@@ -7,13 +7,14 @@ use std::path::PathBuf;
 #[derive(Debug, Subcommand)]
 pub enum ScenarioCommand {
     /// Append a tagged scenario stub to its .feature file (created if missing); many at once with `--input`
+    #[command(name = "create")]
     New(ScenarioNewArgs),
 }
 
 #[derive(Debug, Args)]
 pub struct ScenarioNewArgs {
     /// <area>.<surface>.<nn> scenario tag
-    #[arg(value_name = "SCENARIO_ID", value_parser = crate::scaffold::parse_scenario_tag)]
+    #[arg(long = "id", id = "id", value_name = "ID", value_parser = crate::scaffold::parse_scenario_tag)]
     pub tag: ScenarioId,
     /// The Scenario: header label
     #[arg(long, value_name = "TEXT")]
@@ -48,9 +49,6 @@ pub struct ScenarioNewArgs {
     pub project_id: Option<ProjectId>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }

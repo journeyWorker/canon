@@ -9,7 +9,7 @@ Feature: atip canon plan jcs: the digest of a destructive plan is sha256: and th
   @flow:canon-0-35-crate-plan.F2
   @atip.planjcs.01
   Scenario: The preview of each of the four destructive commands gives a planDigest of sha256: and 64 lower-case hex digits, the same plan the same digest, and the call in meta.next[0] commits it with committed true
-    Given a repo set up for each of purge, migrate, migrate --revert and ledger compact, each with something to do
+    Given a repo set up for each of purge, migrate, migrate-revert and ledger compact, each with something to do
     When each is run bare, twice, and then the call in the first entry of meta.next is run
     Then both previews give one planDigest of sha256: and 64 lower-case hex digits and committed false, the call carries --commit, --plan-digest=<that digest> and --json, and its run exits 0 with committed true and the effects made
 
@@ -91,7 +91,7 @@ Feature: atip canon plan jcs: the digest of a destructive plan is sha256: and th
   Scenario: Every leaf that writes is judged by write_lock::POLICY, the holders hold from the start of the run, a polling run holds it for each pass, and the readers, dry runs and previews do not
     Given the table of the leaves of canon schema and the policy of the repository write lock
     When each leaf whose effect is not read is looked up, with and without --dry-run, --commit and its writing option
-    Then every one has a row with its reason, a leaf not in it fails the test, a run holds the lock only when the row says so for the options given, and `ingest records --watch` does not block a writer between its passes
+    Then every one has a row with its reason, a leaf not in it fails the test, a run holds the lock only when the row says so for the options given, and `ingest-records --watch` does not block a writer between its passes
 
   # canon: {"schema":1,"at":"2026-11-02T15:04:56Z","actor":{"agent_id":"impl-plan-jcs","role":"implementer","session_id":"s-0-35-plan-jcs"}}
   @subject:atip-contract

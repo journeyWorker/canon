@@ -109,7 +109,7 @@ Feature: task done
   @gate.task.80
   Scenario: A task flipped on a canon command with nothing bound draws a warning
     Given a task whose only evidence binds no file and cites a canon command such as `canon gate check` as its --ref
-    When canon task done flips it
+    When canon tasks done flips it
     Then the row still flips and the command exits 0
     And stderr warns that the evidence is a canon command's output and names the artifact or report to bind
 
@@ -119,5 +119,5 @@ Feature: task done
   @gate.task.81
   Scenario: Task evidence that binds its proof flips without a warning
     Given a task whose evidence binds an artifact, and another whose --ref is not a canon command
-    When canon task done flips each
+    When canon tasks done flips each
     Then neither prints the warning

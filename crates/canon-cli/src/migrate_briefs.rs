@@ -75,7 +75,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 /// A shipped approval note comment, in any of its forms.
 fn is_approval_note(body: &str) -> bool {
-    body.contains("canon brief approve") && (body.contains("--approver") || body.contains("--by")) && !body.starts_with("canon:")
+    body.contains("canon briefs approve") && (body.contains("--approver") || body.contains("--by")) && !body.starts_with("canon:")
 }
 
 /// One waiver comment, as the old format read it.

@@ -43,7 +43,7 @@ pub(crate) fn run_query(args: QueryArgs) -> ExitCode {
     let Some(plugin_id) = plugin else {
         return match crate::query::run(repo, kind, since, change_id.as_ref(), status.as_deref(), domain.as_deref(), history) {
             Ok(outcome) => {
-                let outcome = match crate::query::page_outcome(outcome, &page, fields.as_deref(), false) {
+                let outcome = match crate::query::page_outcome(outcome, &page, crate::cli::fields_text(&fields).as_deref(), false) {
                     Ok(outcome) => outcome,
                     Err(err) => return ExitCode::from(err.emit("canon query", json)),
                 };
@@ -63,7 +63,7 @@ pub(crate) fn run_query(args: QueryArgs) -> ExitCode {
 
     match crate::query::run_with_plugin(repo, kind, since, &plugin_id, change_id.as_ref(), status.as_deref(), domain.as_deref()) {
         Ok((outcome, plugin_outcome)) => {
-            let outcome = match crate::query::page_outcome(outcome, &page, fields.as_deref(), true) {
+            let outcome = match crate::query::page_outcome(outcome, &page, crate::cli::fields_text(&fields).as_deref(), true) {
                 Ok(outcome) => outcome,
                 Err(err) => return ExitCode::from(err.emit("canon query", json)),
             };
@@ -259,7 +259,7 @@ pub(crate) fn run_regime_show(role: &str, repo: &str, area: &str, hash: &str, js
     match RegimeKey::parse(regime_key(role, repo, area, hash)) {
         Ok(valid) => {
             if json {
-                crate::json_out::data("regime show", &crate::retrieve::RegimeShowReport { regime_key: valid.as_str() });
+                crate::json_out::data("regime-show", &crate::retrieve::RegimeShowReport { regime_key: valid.as_str() });
             } else {
                 println!("{}", valid.as_str());
             }
@@ -277,7 +277,7 @@ pub(crate) fn run_regime_show(role: &str, repo: &str, area: &str, hash: &str, js
             } else {
                 "--hash"
             };
-            ExitCode::from(crate::cli_error::refused("REGIME_KEY_INVALID", err.to_string()).field(field).hint(atip::Hint::text("a regime key is <role>/<repo>/<area>/<hash>; `canon regime show --help` lists the inputs")).emit("canon regime show", json))
+            ExitCode::from(crate::cli_error::refused("REGIME_KEY_INVALID", err.to_string()).field(field).hint(atip::Hint::text("a regime key is <role>/<repo>/<area>/<hash>; `canon regime show --help` lists the inputs")).emit("canon regime-show", json))
         }
     }
 }

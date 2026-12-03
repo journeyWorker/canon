@@ -78,7 +78,7 @@ Feature: atip paging: a cursor bound to its call, and field selection as the con
   @atip.paging.08
   Scenario: --fields keeps the selected and the always-kept members only, and meta.fields lists them
     Given a repo with three subjects and a change with three findings
-    When canon query --kind subject --fields subject_id,status and canon finding list --fields summary run
+    When canon query --kind subject --fields subject_id,status and canon findings list --fields summary run
     Then each record holds exactly the selected and the kept members, at any depth, each equal to the unprojected one; meta.fields lists the kept paths; without --fields there is no meta.fields
 
   # canon: {"schema":1,"at":"2026-11-01T10:53:13Z","actor":{"agent_id":"impl-paging-fields","role":"implementer","session_id":"s-0-34-paging-fields"}}

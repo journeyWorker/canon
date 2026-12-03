@@ -27,8 +27,8 @@ const NOT_DOMAIN_KINDS: &[&str] = &["change", "task", "scenario", "run", "handof
 
 pub(crate) static TABLES: Tables = Tables {
     rules: &[
-        ("ingest plans", &[Rule::requires("dialect", &["plan-source"]), Rule::requires("plan-source", &["dialect"])]),
-        ("migrate", &[Rule::requires("backup", &["revert"]), Rule::requires("relayed-via", &["commit"]), Rule::requires("actor", &["relayed-via"]), Rule::requires("approver", &["relayed-via"]), Rule::requires("note", &["relayed-via"])]),
+        ("ingest-plans", &[Rule::requires("dialect", &["plan-source"]), Rule::requires("plan-source", &["dialect"])]),
+        ("migrate", &[Rule::requires("relayed-via", &["commit"]), Rule::requires("actor", &["relayed-via"]), Rule::requires("approver", &["relayed-via"]), Rule::requires("note", &["relayed-via"])]),
         (
             "query",
             &[
@@ -37,9 +37,9 @@ pub(crate) static TABLES: Tables = Tables {
                 Rule::forbids_in("kind", NOT_DOMAIN_KINDS, &["domain"]).code("QUERY_ARGUMENT_INVALID").help("`--domain` applies only to `--kind subject`."),
             ],
         ),
-        ("skills install", &[Rule::at_most_one(&["harness", "no-harness"])]),
-        ("skills check", &[Rule::at_most_one(&["harness", "no-harness"])]),
-        ("skills doctor", &[Rule::at_most_one(&["harness", "no-harness"])]),
+        ("skills-install", &[Rule::at_most_one(&["harness", "no-harness"])]),
+        ("skills-check", &[Rule::at_most_one(&["harness", "no-harness"])]),
+        ("skills-doctor", &[Rule::at_most_one(&["harness", "no-harness"])]),
         ("retrieve", &[Rule::exactly_one(&["regime", "domain"]).hint("canon retrieve --for-role <ROLE> --domain <DOMAIN>"), Rule::requires("subject", &["domain"])]),
     ],
     validators: &[
@@ -104,15 +104,6 @@ pub(crate) static TABLES: Tables = Tables {
         ),
         ("purge", &[Validator { arguments: &["before"], code: "INPUT_INVALID", description: CALENDAR, rejects: &["canon purge --kind run --before 2026-02-30 --json"] }]),
         (
-            "schema",
-            &[Validator {
-                arguments: &["schemas", "path"],
-                code: "INPUT_INVALID",
-                description: "`--schemas` answers for one command: `path` names a command, not a group and not nothing (the tree).",
-                rejects: &["canon schema --schemas --json", "canon schema finding --schemas --json"],
-            }],
-        ),
-        (
             "retrieve",
             &[Validator {
                 arguments: &["for-role", "regime"],
@@ -127,9 +118,9 @@ pub(crate) static TABLES: Tables = Tables {
         // The text is not blank once trimmed; the handler refuses it before it opens the index.
         DomainRow::new(Scope::Arguments(&["search"], "text"), Domain::matching(NOT_BLANK), "SEARCH_QUERY_REQUIRED").inside(&["timeout", " a "]).outside(&["", "   "]),
         DomainRow::new(Scope::Arguments(&["init"], "language"), Domain::matching(LANGUAGE), "INIT_ARGUMENT_INVALID").inside(&["ko", "en-US", " zh-Hant ", "KO"]).outside(&["", "e", "eng1", "en-", "en--us", "한국어", "en-abcdefghi"]),
-        DomainRow::new(Scope::Arguments(&["regime show"], "role-segment"), Domain::matching(REGIME_SEGMENT), "REGIME_KEY_INVALID").inside(&["reviewer", " a b ", "/x/"]).outside(&["", "  ", "/", " / "]),
-        DomainRow::new(Scope::Arguments(&["regime show"], "repo-name"), Domain::matching(REGIME_SEGMENT), "REGIME_KEY_INVALID").inside(&["my-repo", "A B"]).outside(&["", "  ", "//"]),
-        DomainRow::new(Scope::Arguments(&["regime show"], "area"), Domain::matching(REGIME_SEGMENT), "REGIME_KEY_INVALID").inside(&["api", "a/b"]).outside(&["", "\t", "/ /"]),
-        DomainRow::new(Scope::Arguments(&["regime show"], "hash"), Domain::matching(REGIME_HASH), "REGIME_KEY_INVALID").inside(&["abcdef", " ABCDEF0123 ", "0123456789abcdef"]).outside(&["", "abcde", "abcdeg", "ab cdef", "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789a"]),
+        DomainRow::new(Scope::Arguments(&["regime-show"], "role-segment"), Domain::matching(REGIME_SEGMENT), "REGIME_KEY_INVALID").inside(&["reviewer", " a b ", "/x/"]).outside(&["", "  ", "/", " / "]),
+        DomainRow::new(Scope::Arguments(&["regime-show"], "repo-name"), Domain::matching(REGIME_SEGMENT), "REGIME_KEY_INVALID").inside(&["my-repo", "A B"]).outside(&["", "  ", "//"]),
+        DomainRow::new(Scope::Arguments(&["regime-show"], "area"), Domain::matching(REGIME_SEGMENT), "REGIME_KEY_INVALID").inside(&["api", "a/b"]).outside(&["", "\t", "/ /"]),
+        DomainRow::new(Scope::Arguments(&["regime-show"], "hash"), Domain::matching(REGIME_HASH), "REGIME_KEY_INVALID").inside(&["abcdef", " ABCDEF0123 ", "0123456789abcdef"]).outside(&["", "abcde", "abcdeg", "ab cdef", "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789a"]),
     ],
 };

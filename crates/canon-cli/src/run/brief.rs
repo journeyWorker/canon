@@ -19,7 +19,7 @@ pub fn run(cmd: BriefCommand) -> ExitCode {
                 let actor = actor.or_else(|| std::env::var(crate::relay::ACTOR_ENV).ok()).unwrap_or_default();
                 let call = match crate::brief_approve::DelegatedCall::load(&root, role, actor.trim()) {
                     Ok(call) => call,
-                    Err(e) => return ExitCode::from(e.emit("canon brief approve", json)),
+                    Err(e) => return ExitCode::from(e.emit("canon briefs approve", json)),
                 };
                 let opts = crate::brief_approve::Opts { delegated: Some(&call), ..Default::default() };
                 return ExitCode::from(crate::brief_approve::run_approve(&repo, &change_ids, "", "", opts, json));
@@ -30,9 +30,9 @@ pub fn run(cmd: BriefCommand) -> ExitCode {
             let shown = change_ids.iter().map(|c| format!(" --digest {c}=<its shown digest>")).collect::<String>();
             let relay_call = format!("canon brief approve{ids} --approver <their name> --note \"<their own words>\" --relayed-via <the question tool> --actor <your actor id>{shown}");
             let call_args = crate::relay::Call { via: relayed_via.as_deref(), actor: actor.as_deref(), approver: Some(&approver), note: Some(&note) };
-            let relay = match crate::relay::authorize("canon brief approve", &call, &relay_call, &root, call_args) {
+            let relay = match crate::relay::authorize("canon briefs approve", &call, &relay_call, &root, call_args) {
                 Ok(relay) => relay,
-                Err(e) => return ExitCode::from(denied_with_delegation(e, &root, &ids).emit("canon brief approve", json)),
+                Err(e) => return ExitCode::from(denied_with_delegation(e, &root, &ids).emit("canon briefs approve", json)),
             };
             // The entries were checked by `validators::check` before this ran.
             let shown_digests: BTreeMap<String, String> = crate::brief_approve::shown_digests(&digests).unwrap_or_default();

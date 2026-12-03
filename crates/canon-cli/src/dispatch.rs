@@ -874,11 +874,11 @@ pub fn run_begin(
                 parent_run_id: begun.run.parent_run_id.map(|parent| parent.to_string()),
                 hot_store: Some(hot.location()),
             };
-            crate::next::finish(repo, "dispatch begin", &crate::next::Scope::Repo, false, json, &report);
+            crate::next::finish(repo, "runs create", &crate::next::Scope::Repo, false, json, &report);
             ExitCode::SUCCESS
         }
         Err(err) => {
-            ExitCode::from(err.to_cli_error().emit("canon dispatch begin", json))
+            ExitCode::from(err.to_cli_error().emit("canon runs create", json))
         }
     }
 }
@@ -1316,11 +1316,11 @@ pub fn run_end(repo: &Path, run_id: RunId, status: RunStatus, json: bool) -> Exi
                 ended_at: ended.run.ended_at,
                 hot_store: Some(hot.location()),
             };
-            crate::next::finish(repo, "dispatch end", &crate::next::Scope::Repo, false, json, &report);
+            crate::next::finish(repo, "runs end", &crate::next::Scope::Repo, false, json, &report);
             ExitCode::SUCCESS
         }
         Err(err) => {
-            ExitCode::from(err.to_cli_error().emit("canon dispatch end", json))
+            ExitCode::from(err.to_cli_error().emit("canon runs end", json))
         }
     }
 }
@@ -1919,7 +1919,7 @@ pub fn run_diff(repo: &Path, json: bool) -> ExitCode {
     let report = diff(repo);
     if json {
         let coded: Vec<crate::json_out::Warning> = report.notes.iter().map(|note| crate::json_out::Warning::new(&note.code, format!("canon dispatch diff: {}", note.message))).collect();
-        crate::json_out::data_with_meta("dispatch diff", &diff_report(&report), crate::json_out::warnings_meta(&coded));
+        crate::json_out::data_with_meta("runs diff", &diff_report(&report), crate::json_out::warnings_meta(&coded));
         return ExitCode::SUCCESS;
     }
     for note in &report.notes {

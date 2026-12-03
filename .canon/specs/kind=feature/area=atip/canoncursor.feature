@@ -94,10 +94,10 @@ Feature: atip canon cursor: the 1.2 binding of atip::cursor, flag-only paging op
   @flow:canon-0-35-canon-cursor-1-2.F5
   @flow:canon-0-35-crate-1-2.F3
   @atip.canoncursor.09
-  Scenario: limit, cursor, all and fields are flagOnly in the command document of the four commands and are not in their fragment schema
-    Given the command documents of query, finding list, divergence list and export, and of retrieve and search
-    When canon schema <command> --json is read
-    Then every option of the contract's 1.2 set that the command has (limit, cursor, all, fields among them) is flagOnly: true, and no schema of the document (the fragment and the arguments schema) has a key of theirs
+  Scenario: limit, cursor, all and fields are the reserved control arguments of the paged operations, which an input document does not carry
+    Given the operation documents of query, findings.list, divergences.list and export
+    When canon schema <OPERATION> --json is read, and each operation is sent an input document that gives limit
+    Then every control argument the operation has (limit, cursor, all, fields among them) has the shape of its reserved argument and no document has a flagOnly member, and each document is refused with CONTROL_IN_DOCUMENT at /limit
 
   # canon: {"schema":1,"at":"2026-11-02T13:41:55Z","actor":{"agent_id":"impl-canon-cursor","role":"implementer","session_id":"s-0-35-canon-cursor"}}
   @subject:atip-contract

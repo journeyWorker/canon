@@ -394,7 +394,7 @@ impl Planner {
                 // own root selection — the SAME [`resolve_spec_root`], so
                 // `--project` means one thing across both commands and an
                 // unresolvable root is never guessed at.
-                let root = resolve_spec_root("canon scenario new", &self.roots, spec.project.as_ref()).map_err(|msg| crate::cli_error::refused("SPEC_ROOT_REQUIRED", msg).hint(atip::Hint::text("pass --project <id> naming a configured spec root (`specs.roots[]` in canon.yaml)")).field("--project"))?;
+                let root = resolve_spec_root("canon scenarios create", &self.roots, spec.project.as_ref()).map_err(|msg| crate::cli_error::refused("SPEC_ROOT_REQUIRED", msg).hint(atip::Hint::text("pass --project <id> naming a configured spec root (`specs.roots[]` in canon.yaml)")).field("--project"))?;
                 resolve_feature_path(root, tag.area(), tag.surface())
             }
             Some(feature) => {
@@ -527,19 +527,19 @@ pub fn run_scenario_new(repo: &Path, spec: &ScenarioSpec, actor: &Actor, at: Dat
     let repo_root = resolve_repo_root(repo);
     let planned = match Planner::new(&repo_root).and_then(|mut planner| planner.plan(spec)) {
         Ok(planned) => planned,
-        Err(e) => return e.emit("canon scenario new", json),
+        Err(e) => return e.emit("canon scenarios create", json),
     };
     let feature_path = planned.feature_path.clone();
     let mut pending = Vec::new();
     stage(&mut pending, planned, spec, &provenance_line(at, actor));
     if let Err(e) = write_pending(&pending) {
-        return e.emit("canon scenario new", json);
+        return e.emit("canon scenarios create", json);
     }
     let tag = &spec.tag;
     crate::say!(json, "canon scenario new: wrote `@{}` to {} — {}", tag.as_str(), feature_path.display(), crate::write_mode::DIRECT);
     crate::say!(json, "canon scenario new: {PROVENANCE_NOTE}");
     let scope = crate::next::Scope::Scenarios(vec![tag.as_str().to_string()]);
-    crate::next::finish(&repo_root, "scenario new", &scope, false, json, &ScenarioNewReport { scenario_id: tag.as_str(), feature: feature_path.display().to_string(), note: PROVENANCE_NOTE });
+    crate::next::finish(&repo_root, "scenarios create", &scope, false, json, &ScenarioNewReport { scenario_id: tag.as_str(), feature: feature_path.display().to_string(), note: PROVENANCE_NOTE });
     0
 }
 
@@ -592,18 +592,18 @@ pub fn run_feature_new(
     let roots = match SyncCtx::from_repo(&repo_root).and_then(|ctx| ctx.spec_roots(None)) {
         Ok(roots) => roots,
         Err(e) => {
-            return crate::read_cause::config_error(e.to_string()).emit("canon feature new", json);
+            return crate::read_cause::config_error(e.to_string()).emit("canon features create", json);
         }
     };
-    let root = match resolve_spec_root("canon feature new", &roots, project) {
+    let root = match resolve_spec_root("canon features create", &roots, project) {
         Ok(root) => root,
         Err(msg) => {
-            return crate::cli_error::refused("SPEC_ROOT_REQUIRED", msg.clone()).hint(atip::Hint::text("pass --project <id> naming a configured spec root (`specs.roots[]` in canon.yaml)")).emit("canon feature new", json);
+            return crate::cli_error::refused("SPEC_ROOT_REQUIRED", msg.clone()).hint(atip::Hint::text("pass --project <id> naming a configured spec root (`specs.roots[]` in canon.yaml)")).emit("canon features create", json);
         }
     };
 
     if let Err(msg) = refuse_pre_0_17(&repo_root, root) {
-        return crate::cli_error::refused("LAYOUT_MIGRATION_REQUIRED", msg.clone()).hint(atip::Hint::text("run `canon migrate` to move the repository to the current layout")).emit("canon feature new", json);
+        return crate::cli_error::refused("LAYOUT_MIGRATION_REQUIRED", msg.clone()).hint(atip::Hint::text("run `canon migrate` to move the repository to the current layout")).emit("canon features create", json);
     }
 
     let feature_path = resolve_feature_path(root, &area_surface.area, &area_surface.surface);
@@ -615,13 +615,13 @@ pub fn run_feature_new(
     let project_hint = if roots.len() > 1 { format!(" --project {}", root.id.as_str()) } else { String::new() };
 
     if !feature_path.exists() {
-        if let Some(code) = crate::write_mode::refuse_unwritable(&[&feature_path], "canon feature new", json) {
+        if let Some(code) = crate::write_mode::refuse_unwritable(&[&feature_path], "canon features create", json) {
             return code;
         }
     }
     if let Some(parent) = feature_path.parent() {
         if let Err(e) = fs::create_dir_all(parent) {
-            return crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", parent.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon feature new", json);
+            return crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", parent.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon features create", json);
         }
     }
 
@@ -639,19 +639,19 @@ pub fn run_feature_new(
                         actor: crate::status::StepActor::Agent,
                         role: Some(crate::role::Role::Planner),
                     };
-                    crate::json_out::data_with_next("feature new", &FeatureNewReport { feature: feature_path.display().to_string(), next: &next }, &crate::next::After::fixed(vec![step]));
+                    crate::json_out::data_with_next("features create", &FeatureNewReport { feature: feature_path.display().to_string(), next: &next }, &crate::next::After::fixed(vec![step]));
                 }
                 0
             }
             Err(e) => {
-                crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", feature_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon feature new", json)
+                crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", feature_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon features create", json)
             }
         },
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            crate::cli_error::refused("FEATURE_EXISTS", format!("`{}` already exists; never overwriting an existing feature file", feature_path.display())).hint(atip::Hint::text("choose another area.surface, or edit the existing feature file")).emit("canon feature new", json)
+            crate::cli_error::refused("FEATURE_EXISTS", format!("`{}` already exists; never overwriting an existing feature file", feature_path.display())).hint(atip::Hint::text("choose another area.surface, or edit the existing feature file")).emit("canon features create", json)
         }
         Err(e) => {
-            crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", feature_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon feature new", json)
+            crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", feature_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon features create", json)
         }
     }
 }
@@ -765,7 +765,7 @@ mod tests {
     fn resolve_spec_root_takes_the_lone_configured_root_when_no_project_is_given() {
         let dir = repo_with_spec_roots(1);
         let roots = spec_roots_of(&dir);
-        let picked = resolve_spec_root("canon feature new", &roots, None).unwrap();
+        let picked = resolve_spec_root("canon features create", &roots, None).unwrap();
         assert_eq!(picked.id.as_str(), "p0");
     }
 
@@ -777,18 +777,18 @@ mod tests {
         // roots the repo it runs against happens to configure.
         let one = repo_with_spec_roots(1);
         let one_roots = spec_roots_of(&one);
-        assert_eq!(resolve_spec_root("canon feature new", &one_roots, Some(&project("p0"))).unwrap().id.as_str(), "p0");
+        assert_eq!(resolve_spec_root("canon features create", &one_roots, Some(&project("p0"))).unwrap().id.as_str(), "p0");
 
         let three = repo_with_spec_roots(3);
         let three_roots = spec_roots_of(&three);
-        assert_eq!(resolve_spec_root("canon feature new", &three_roots, Some(&project("p1"))).unwrap().id.as_str(), "p1");
+        assert_eq!(resolve_spec_root("canon features create", &three_roots, Some(&project("p1"))).unwrap().id.as_str(), "p1");
     }
 
     #[test]
     fn resolve_spec_root_refuses_a_project_id_no_configured_root_carries_and_lists_the_ones_that_exist() {
         let dir = repo_with_spec_roots(2);
         let roots = spec_roots_of(&dir);
-        let err = resolve_spec_root("canon feature new", &roots, Some(&project("nope"))).unwrap_err();
+        let err = resolve_spec_root("canon features create", &roots, Some(&project("nope"))).unwrap_err();
         assert!(err.contains("`--project nope`"), "{err}");
         assert!(err.contains("configured ids: p0, p1"), "{err}");
     }
@@ -797,7 +797,7 @@ mod tests {
     fn resolve_spec_root_refuses_an_ambiguous_multi_root_config_and_names_the_flag_that_fixes_it() {
         let dir = repo_with_spec_roots(2);
         let roots = spec_roots_of(&dir);
-        let err = resolve_spec_root("canon feature new", &roots, None).unwrap_err();
+        let err = resolve_spec_root("canon features create", &roots, None).unwrap_err();
         assert!(err.contains("ids: p0, p1"), "{err}");
         assert!(err.contains("pass `--project <id>`"), "{err}");
         assert!(err.contains("`canon feature new`"), "{err}");

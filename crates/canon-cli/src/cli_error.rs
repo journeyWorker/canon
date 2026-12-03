@@ -203,7 +203,7 @@ pub fn with_usage_hint<'a>(error: &'a CliError, command: &str) -> std::borrow::C
         return std::borrow::Cow::Borrowed(error);
     }
     let id = crate::json_out::command_id(command);
-    let hint = if id.is_empty() { "canon schema --json".to_string() } else { format!("canon schema {id} --json") };
+    let hint = if id.is_empty() { "canon schema --json".to_string() } else { format!("canon schema {} --json", crate::spec::op_id(&id)) };
     std::borrow::Cow::Owned(error.clone().hint(Hint::text(hint)))
 }
 

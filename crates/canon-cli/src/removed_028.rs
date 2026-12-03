@@ -1,7 +1,8 @@
 //! The removed-spellings table: every removed spelling (a command, a bare group
 //! that used to run, an option) with the spelling that replaced it: the 0.27
 //! spellings 0.28 replaced, the 0.30 `--<noun>-id` options 0.31 made bare nouns,
-//! and the 0.37 `--providers` list 0.38 made the repeatable `--harness`.
+//! the 0.37 `--providers` list 0.38 made the repeatable `--harness`, and the 0.48 commands and options 0.49 made atip/2
+//! operations (`canon-0-49-atip-2`, its `command-table.md`).
 //!
 //! One data table, three consumers: [`crate::removed`] reads it to turn an old
 //! spelling into a usage error (exit 2, `error.hint` names the replacement,
@@ -49,6 +50,21 @@ const V28: &str = "0.28.0";
 pub const V31: &str = "0.31.0";
 /// The release that made the harness list a repeatable `--harness` (`--providers` was removed).
 pub const V38: &str = "0.38.0";
+/// The release that made every command an atip/2 operation: collections in the plural, `create` and `get`, root operations
+/// for the modes an option chose (`init-check`, `migrate-revert`, `evidence add-all`).
+pub const V49: &str = "0.49.0";
+/// The decision of the 0.49 rows.
+const ATIP2: &str = "an operation of atip/2 (canon-0-49-atip-2)";
+
+/// A command 0.49 renamed to the operation `new`.
+const fn renamed(old: &'static str, new: &'static str, note: &'static str) -> Row {
+    Row { kind: Kind::Command, old, scope: &[], new, note, rule: ATIP2, since: V49, operand: false }
+}
+
+/// An option 0.49 removed from `scope`: renamed to the option `new`, or become the operation `new`.
+const fn option49(old: &'static str, scope: &'static [&'static str], new: &'static str, note: &'static str) -> Row {
+    Row { kind: Kind::Option, old, scope, new, note, rule: ATIP2, since: V49, operand: false }
+}
 
 const fn command(old: &'static str, new: &'static str, note: &'static str, rule: &'static str) -> Row {
     Row { kind: Kind::Command, old, scope: &[], new, note, rule, since: V28, operand: false }
@@ -72,11 +88,11 @@ const fn bare_noun(old: &'static str, scope: &'static [&'static str], new: &'sta
     Row { kind: Kind::Option, old, scope, new, note: "", rule: "an id option is the bare noun", since: V31, operand: false }
 }
 
-const CHANGE_OPERAND: &[&str] = &["brief show", "brief check", "brief approve"];
-const SCENARIO_OPERAND: &[&str] = &["divergence add", "divergence defer", "divergence resolve", "divergence accept"];
-const REVIEWER: &[&str] = &["divergence add", "divergence defer", "divergence resolve", "divergence accept", "finding add", "review scenario", "review change"];
-const SKILLS: &[&str] = &["skills install", "skills check", "skills doctor"];
-const HARNESS_COMMANDS: &[&str] = &["init", "skills install", "skills check", "skills doctor"];
+const CHANGE_OPERAND: &[&str] = &["briefs get", "briefs check", "briefs approve"];
+const SCENARIO_OPERAND: &[&str] = &["divergences add", "divergences defer", "divergences resolve", "divergences accept"];
+const REVIEWER: &[&str] = &["divergences add", "divergences defer", "divergences resolve", "divergences accept", "findings create", "reviews scenario", "reviews change"];
+const SKILLS: &[&str] = &["skills-install", "skills-check", "skills-doctor"];
+const HARNESS_COMMANDS: &[&str] = &["init", "skills-install", "skills-check", "skills-doctor"];
 const DESTRUCTIVE: &[&str] = &["ledger compact", "migrate", "purge"];
 
 /// Every removed spelling, in the order of the table's 0.27 → 0.28 sections.
@@ -85,76 +101,76 @@ const DESTRUCTIVE: &[&str] = &["ledger compact", "migrate", "purge"];
 /// and `note` says in words what an operand is.
 pub const ROWS: &[Row] = &[
     // ── Commands ──
-    bare("brief", "brief show", "a group is never runnable; the change is an optional operand", "D2"),
-    command("context-pack new", "context-pack add --manifest", "", "D1 Renames"),
-    command("demo add", "demo review", "", "D1 Renames"),
+    bare("brief", "briefs get", "a group is never runnable; the change is the operand", "D2"),
+    command("context-pack new", "context-packs create --manifest", "", "D1 Renames"),
+    command("demo add", "demo-review", "", "D1 Renames"),
     command("divergence promote", "gate promote --kind divergence", "", "D1 Renames"),
-    command("divergence status", "divergence list", "", "D1 Renames"),
+    command("divergence status", "divergences list", "", "D1 Renames"),
     command("evidence vault", "artifacts store", "", "D1 Renames"),
     command("fmt", "format", "the `fmt` alias is gone; the directory is an optional operand", "D8, D12"),
     command("gate selftest", "selftest --suite trust-spine-gate", "", "D1 Renames"),
-    command("gate task", "task done", "the task id is the operand; installed hooks are rewritten by `canon migrate`", "D1 Renames"),
-    command("ingest artifacts", "ingest records", "\"artifact\" now means the blob store only", "D1 Renames"),
-    command("learn promote", "strategy promote", "the strategy id is the operand", "D1 Renames"),
-    command("learn approve", "strategy approval-payload --evaluation --approver --approval-at", "the strategy id is the operand; `approve` is reserved for commands that record a human approval", "D1 Renames"),
-    command("learn rollback", "strategy rollback", "the strategy id is the operand", "D1 Renames"),
-    command("regime-key", "regime show --role-segment --repo-name --area --hash", "", "D1 Renames, D5"),
+    command("gate task", "tasks done", "the task id is the operand; installed hooks are rewritten by `canon migrate`", "D1 Renames"),
+    command("ingest artifacts", "ingest-records", "\"artifact\" now means the blob store only", "D1 Renames"),
+    command("learn promote", "strategies promote", "the strategy id is the operand", "D1 Renames"),
+    command("learn approve", "strategies approval-payload --evaluation --approver --approval-at", "the strategy id is the operand; `approve` is reserved for commands that record a human approval", "D1 Renames"),
+    command("learn rollback", "strategies rollback", "the strategy id is the operand", "D1 Renames"),
+    command("regime-key", "regime-show --role-segment --repo-name --area --hash", "", "D1 Renames, D5"),
     bare("report", "report build", "`report check` and `report snapshot` are the other two modes", "D1 Renames"),
-    command("review add", "review scenario", "split by what it reviews: `review change` reviews a chore change", "D1 Renames"),
-    command("subject status", "subject show", "`subject move --to` changes the state", "D1 Renames"),
+    command("review add", "reviews scenario", "split by what it reviews: `review change` reviews a chore change", "D1 Renames"),
+    command("subject status", "subjects get", "`subject move --to` changes the state", "D1 Renames"),
     // ── Modes that became leaves ──
     option("--check", &["report"], "report check", "", "D1 Renames"),
     operand("--snapshot", &["report"], "report snapshot", "the output directory is the operand", "D1 Renames"),
     option("--check", &["format"], "format", "`format` always validates; drop the flag", "D12"),
-    option("--check-config", &["init"], "--check", "", "D1 Renames"),
+    option("--check-config", &["init"], "init-check", "", "D1 Renames"),
     // ── Primary object moved into the operand ──
-    operand("--change-id", CHANGE_OPERAND, "brief show", "the change is the operand", "D1 r2"),
-    operand("--change", CHANGE_OPERAND, "brief show", "the change is the operand", "D1 r2"),
-    operand("--change-id", &["finding close"], "finding close", "the change is the operand", "D1 r2"),
-    operand("--run-id", &["dispatch end"], "dispatch end", "the run is the operand", "D1 r1"),
-    operand("--subject-id", &["subject adopt", "subject unadopt"], "subject adopt", "the subject is the operand and the change is `--change`", "D1 r1"),
-    operand("--name", &["prompt add", "prompt show"], "prompt add", "name and version are one operand, name@version", "D1 r1, D12"),
-    operand("--version", &["prompt add", "prompt show"], "prompt add", "name and version are one operand, name@version", "D1 r1, D12"),
-    operand("--scenario-id", SCENARIO_OPERAND, "divergence add", "the scenario is the operand", "D1 r2"),
-    operand("--scenario-id", &["review scenario"], "review scenario", "the scenarios are operands", "D1 r2"),
-    option("--scenario-ids-from", &["review scenario"], "--input", "a batch is an `--input` array", "D7"),
-    operand("--change-id", &["review scenario"], "review change", "a chore change is reviewed with `review change`", "D1 Renames"),
-    operand("--scenario-id", &["review change"], "review scenario", "scenarios are reviewed with `review scenario`", "D1 Renames"),
-    option("--scenario-ids-from", &["review change"], "review scenario", "scenarios are reviewed with `review scenario`", "D1 Renames"),
-    operand("--change-id", &["review change"], "review change", "the change is the operand", "D1 r2"),
-    option("--from", &["scenario new"], "--input", "a batch is an `--input` array with `operands` per element", "D7"),
+    operand("--change-id", CHANGE_OPERAND, "briefs get", "the change is the operand", "D1 r2"),
+    operand("--change", CHANGE_OPERAND, "briefs get", "the change is the operand", "D1 r2"),
+    operand("--change-id", &["findings close"], "findings close", "the change is the operand", "D1 r2"),
+    operand("--run-id", &["runs end"], "runs end", "the run is the operand", "D1 r1"),
+    operand("--subject-id", &["subjects adopt", "subjects unadopt"], "subjects adopt", "the subject is the operand and the change is `--change`", "D1 r1"),
+    operand("--name", &["prompts create", "prompts get"], "prompts create", "name and version are one operand, name@version", "D1 r1, D12"),
+    operand("--version", &["prompts create", "prompts get"], "prompts create", "name and version are one operand, name@version", "D1 r1, D12"),
+    operand("--scenario-id", SCENARIO_OPERAND, "divergences add", "the scenario is the operand", "D1 r2"),
+    operand("--scenario-id", &["reviews scenario"], "reviews scenario", "the scenarios are operands", "D1 r2"),
+    option("--scenario-ids-from", &["reviews scenario"], "--input", "a batch is an `--input` array", "D7"),
+    operand("--change-id", &["reviews scenario"], "reviews change", "a chore change is reviewed with `review change`", "D1 Renames"),
+    operand("--scenario-id", &["reviews change"], "reviews scenario", "scenarios are reviewed with `review scenario`", "D1 Renames"),
+    option("--scenario-ids-from", &["reviews change"], "reviews scenario", "scenarios are reviewed with `review scenario`", "D1 Renames"),
+    operand("--change-id", &["reviews change"], "reviews change", "the change is the operand", "D1 r2"),
+    option("--from", &["scenarios create"], "--input", "a batch is an `--input` array with `operands` per element", "D7"),
     option("--all", &["schema"], "schema", "the listing is unfiltered; `--as` filters it by role", "D3"),
     // ── Attribution and approval options ──
-    option("--agent-id", &["dispatch begin"], "--actor", "", "D1 Renames"),
+    option("--agent-id", &["runs create"], "--actor", "", "D1 Renames"),
     option("--reviewer", REVIEWER, "--actor", "it is the reviewer, and required where `--reviewer` was", "D1 Renames, O9"),
-    option("--by", &["brief approve", "policy approve"], "--approver", "", "D1 Renames"),
-    option("--principal", &["strategy approval-payload"], "--approver", "", "D1 Renames"),
+    option("--by", &["briefs approve", "policy approve"], "--approver", "", "D1 Renames"),
+    option("--principal", &["strategies approval-payload"], "--approver", "", "D1 Renames"),
     option("--approval-by", &["evidence add", "evidence approval-payload"], "--approver", "", "D1 Renames"),
-    option("--approved-at", &["strategy rollback"], "--approval-at", "", "D1 Renames"),
-    option("--signature", &["strategy promote"], "--signature-file", "", "D1 Renames"),
+    option("--approved-at", &["strategies rollback"], "--approval-at", "", "D1 Renames"),
+    option("--signature", &["strategies promote"], "--signature-file", "", "D1 Renames"),
     option("--approval-signature-file", &["evidence add"], "--signature-file", "", "D1 Renames"),
-    option("--context-manifest", &["dispatch begin"], "--manifest", "", "D1 Renames"),
+    option("--context-manifest", &["runs create"], "--manifest", "", "D1 Renames"),
     // ── Commit options (0.28 D7b) ──
-    option("--sha", &["divergence add", "divergence defer", "divergence resolve"], "--rev", "the commit the record is about; default HEAD", "D1 Renames, D7b"),
-    option("--pin", &["review scenario", "review change"], "--rev", "default HEAD", "D1 Renames, D7b"),
+    option("--sha", &["divergences add", "divergences defer", "divergences resolve"], "--rev", "the commit the record is about; default HEAD", "D1 Renames, D7b"),
+    option("--pin", &["reviews scenario", "reviews change"], "--rev", "default HEAD", "D1 Renames, D7b"),
     option("--artifact-sha", &["evidence add", "evidence audit", "evidence approval-payload"], "--rev", "default HEAD", "D1 Renames, D7b"),
-    option("--reviewed-sha", &["finding add"], "--rev", "default HEAD", "D7b"),
-    option("--resolution-sha", &["finding add", "finding close"], "--resolution-rev", "default HEAD when fixed", "D7b"),
-    option("--introduced-by", &["finding add"], "--introduced-rev", "no default", "D7b"),
+    option("--reviewed-sha", &["findings create"], "--rev", "default HEAD", "D7b"),
+    option("--resolution-sha", &["findings create", "findings close"], "--resolution-rev", "default HEAD when fixed", "D7b"),
+    option("--introduced-by", &["findings create"], "--introduced-rev", "no default", "D7b"),
     // ── Value-named and shared options ──
     option("--out", &["export"], "--output", "`-o` is the short form", "D1 Renames"),
-    option("-k", &["retrieve"], "--limit", "", "D1 Renames"),
-    option("--k", &["retrieve"], "--limit", "", "D1 Renames"),
+    option("-k", &["retrieve"], "--top", "", "D1 Renames"),
+    option("--k", &["retrieve"], "--top", "", "D1 Renames"),
     option("--role", &["retrieve"], "--for-role", "`--role` means only attribution", "D12"),
     option("--kind", &["evidence add"], "--class", "an external re-audit is `evidence audit`, not `--class audit`", "D1 Renames, Q3"),
-    option("--kind", &["change new"], "--change-kind", "`--kind` is reserved for record kinds", "D12"),
-    option("--status", &["dispatch end"], "--run-outcome", "", "D1 Renames, D12"),
-    option("--status", &["divergence add"], "--state", "", "D1 Renames, D12"),
-    option("--outcome", &["review scenario", "review change"], "--review-outcome", "", "D12"),
+    option("--kind", &["changes create"], "--change-kind", "`--kind` is reserved for record kinds", "D12"),
+    option("--status", &["runs end"], "--run-outcome", "", "D1 Renames, D12"),
+    option("--status", &["divergences add"], "--state", "", "D1 Renames, D12"),
+    option("--outcome", &["reviews scenario", "reviews change"], "--review-outcome", "", "D12"),
     option("--source", SKILLS, "--skills-source", "", "D12"),
-    option("--source", &["ingest plans"], "--plan-source", "", "D1 Renames, D12"),
-    option("--role", &["regime show"], "--role-segment", "", "D1 Renames, D5"),
-    option("--repo", &["regime show"], "--repo-name", "the repo segment of the key; `--repo` names a directory on other commands", "D1 Renames, D5"),
+    option("--source", &["ingest-plans"], "--plan-source", "", "D1 Renames, D12"),
+    option("--role", &["regime-show"], "--role-segment", "", "D1 Renames, D5"),
+    option("--repo", &["regime-show"], "--repo-name", "the repo segment of the key; `--repo` names a directory on other commands", "D1 Renames, D5"),
     option("--target", SKILLS, "--repo", "the repo is `--repo` on every command; omit it to use the nearest directory holding canon.yaml", "D5"),
     option("--canon-yaml", &["query"], "--repo", "the repo's canon.yaml is found from `--repo`, or from the nearest directory holding one when it is omitted", "D5"),
     // ── Destructive leaves preview by default ──
@@ -167,20 +183,81 @@ pub const ROWS: &[Row] = &[
     option("--evaluator-digest", &["evidence add"], "evidence audit", "an external evaluator's re-audit is its own command", "Q3"),
     option("--audit-result", &["evidence add"], "evidence audit", "an external evaluator's re-audit is its own command", "Q3"),
     // ── 0.31: an id option is the bare noun ──
-    bare_noun("--actor-id", &["dispatch begin", "divergence accept", "divergence add", "divergence defer", "divergence resolve", "evidence add", "evidence audit", "feature new", "finding add", "finding close", "review change", "review scenario", "scenario new", "strategy rollback", "subject move", "subject new"], "--actor"),
-    bare_noun("--session-id", &["dispatch begin", "divergence accept", "divergence add", "divergence defer", "divergence resolve", "evidence add", "evidence audit", "feature new", "finding add", "finding close", "review change", "review scenario", "scenario new", "subject move", "subject new"], "--session"),
-    bare_noun("--project-id", &["divergence accept", "divergence add", "divergence defer", "divergence resolve", "evidence add", "evidence approval-payload", "evidence audit", "feature new", "review change", "review scenario", "scenario new"], "--project"),
-    bare_noun("--change-id", &["finding add", "finding list", "query", "scenario new", "subject adopt", "subject unadopt"], "--change"),
-    bare_noun("--run-id", &["evidence add", "evidence approval-payload", "evidence audit", "ingest records"], "--run"),
-    bare_noun("--task-id", &["dispatch begin", "evidence add", "evidence approval-payload"], "--task"),
-    bare_noun("--subject-id", &["change new", "retrieve", "scenario new"], "--subject"),
-    bare_noun("--scenario-id", &["evidence add", "evidence approval-payload", "finding add"], "--scenario"),
-    bare_noun("--skill-id", &["dispatch begin"], "--skill"),
-    bare_noun("--parent-run-id", &["dispatch begin"], "--parent-run"),
+    bare_noun("--actor-id", &["runs create", "divergences accept", "divergences add", "divergences defer", "divergences resolve", "evidence add", "evidence audit", "features create", "findings create", "findings close", "reviews change", "reviews scenario", "scenarios create", "strategies rollback", "subjects move", "subjects create"], "--actor"),
+    bare_noun("--session-id", &["runs create", "divergences accept", "divergences add", "divergences defer", "divergences resolve", "evidence add", "evidence audit", "features create", "findings create", "findings close", "reviews change", "reviews scenario", "scenarios create", "subjects move", "subjects create"], "--session"),
+    bare_noun("--project-id", &["divergences accept", "divergences add", "divergences defer", "divergences resolve", "evidence add", "evidence approval-payload", "evidence audit", "features create", "reviews change", "reviews scenario", "scenarios create"], "--project"),
+    bare_noun("--change-id", &["findings create", "findings list", "query", "scenarios create", "subjects adopt", "subjects unadopt"], "--change"),
+    bare_noun("--run-id", &["evidence add", "evidence approval-payload", "evidence audit", "ingest-records"], "--run"),
+    bare_noun("--task-id", &["runs create", "evidence add", "evidence approval-payload"], "--task"),
+    bare_noun("--subject-id", &["changes create", "retrieve", "scenarios create"], "--subject"),
+    bare_noun("--scenario-id", &["evidence add", "evidence approval-payload", "findings create"], "--scenario"),
+    bare_noun("--skill-id", &["runs create"], "--skill"),
+    bare_noun("--parent-run-id", &["runs create"], "--parent-run"),
     bare_noun("--evaluator-id", &["evidence audit"], "--evaluator"),
-    bare_noun("--review-id", &["finding add"], "--review"),
+    bare_noun("--review-id", &["findings create"], "--review"),
     bare_noun("--plugin-id", &["query"], "--plugin"),
-    bare_noun("--contradicting-trajectory-id", &["strategy rollback"], "--contradicting-trajectory"),
+    bare_noun("--contradicting-trajectory-id", &["strategies rollback"], "--contradicting-trajectory"),
+    // ── 0.49: every command is an operation of atip/2 ──
+    renamed("brief approve", "briefs approve", ""),
+    renamed("brief check", "briefs check", "the change is the operand, which is required"),
+    renamed("brief show", "briefs get", "the change is the operand, which is required"),
+    renamed("change defer", "changes defer", ""),
+    renamed("change drop", "changes drop", ""),
+    renamed("change new", "changes create", "the slug is `--id`"),
+    renamed("change reopen", "changes reopen", ""),
+    renamed("context-pack add", "context-packs create", ""),
+    renamed("context-pack show", "context-packs get", ""),
+    renamed("context-pack verify", "context-packs verify", ""),
+    renamed("dispatch begin", "runs create", "a dispatch is a run"),
+    renamed("dispatch diff", "runs diff", "a dispatch is a run"),
+    renamed("dispatch end", "runs end", "a dispatch is a run"),
+    renamed("divergence accept", "divergences accept", ""),
+    renamed("divergence add", "divergences add", ""),
+    renamed("divergence defer", "divergences defer", ""),
+    renamed("divergence list", "divergences list", ""),
+    renamed("divergence resolve", "divergences resolve", ""),
+    renamed("feature new", "features create", "the surface is `--id`"),
+    renamed("finding add", "findings create", ""),
+    renamed("finding close", "findings close", "the finding is one operand, `<change>_<round>_<seq>`"),
+    renamed("finding list", "findings list", ""),
+    renamed("plugin sync", "plugins sync", ""),
+    renamed("policy show", "policy get", ""),
+    renamed("prompt add", "prompts create", "name@version is `--id`"),
+    renamed("prompt show", "prompts get", ""),
+    renamed("review brief", "reviews brief", ""),
+    renamed("review change", "reviews change", ""),
+    renamed("review scenario", "reviews scenario", ""),
+    renamed("scenario new", "scenarios create", "the scenario is `--id`"),
+    renamed("skills show", "skills get", "the guide is the operand, which is required"),
+    renamed("strategy approval-payload", "strategies approval-payload", ""),
+    renamed("strategy promote", "strategies promote", ""),
+    renamed("strategy rollback", "strategies rollback", ""),
+    renamed("subject adopt", "subjects adopt", ""),
+    renamed("subject move", "subjects move", ""),
+    renamed("subject new", "subjects create", "the subject is `--id`"),
+    renamed("subject show", "subjects get", ""),
+    renamed("subject unadopt", "subjects unadopt", ""),
+    renamed("task done", "tasks done", "`<change>#<n>` is the operand `<n>` and `--parent <change>`"),
+    renamed("adapter authorize", "adapter-authorize", ""),
+    renamed("adapter validate", "adapter-validate", ""),
+    renamed("demo init", "demo-init", ""),
+    renamed("demo review", "demo-review", ""),
+    renamed("ingest plans", "ingest-plans", ""),
+    renamed("ingest records", "ingest-records", ""),
+    renamed("regime show", "regime-show", ""),
+    renamed("skills check", "skills-check", ""),
+    renamed("skills doctor", "skills-doctor", ""),
+    renamed("skills install", "skills-install", ""),
+    option49("--check", &["init"], "init-check", "a mode that changes what the command does is its own operation"),
+    option49("--revert", &["migrate"], "migrate-revert", "a mode that changes what the command does is its own operation"),
+    option49("--all-scenarios", &["evidence add"], "evidence add-all", "a mode that changes what the command does is its own operation"),
+    option49("--from-ci", &["evidence add"], "evidence add-all", "`--from-ci` records the whole suite, which `evidence add-all` does"),
+    option49("--full", &["artifacts verify"], "artifacts verify", "it always hashes every blob again"),
+    option49("--limit", &["search", "retrieve"], "--top", "the most hits of one answer, which is never paged"),
+    option49("--kind", &["search"], "--node-kind", "`--kind` names a record kind"),
+    option49("--timeout", &["gate install-hooks"], "--hook-timeout", ""),
+    option49("--round", &["findings close"], "findings close", "the finding is one operand, `<change>_<round>_<seq>`"),
+    option49("--seq", &["findings close"], "findings close", "the finding is one operand, `<change>_<round>_<seq>`"),
     // ── 0.38: the harness list is a repeatable option ──
     Row {
         kind: Kind::Option,

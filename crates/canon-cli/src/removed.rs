@@ -9,7 +9,9 @@
 
 use clap::Command;
 
-use crate::removed_028::{Kind, Row, ROWS, V31};
+use serde_json::{Map, Value};
+
+use crate::removed_028::{Kind, Row, ROWS, V31, V49};
 
 /// The commands whose `--kind` names a record kind. A `<kind>_record` value
 /// of it was the 0.23 spelling.
@@ -375,6 +377,134 @@ pub fn find(root: &Command, args: &[String]) -> Option<Removed> {
         }
     }
     None
+}
+
+/// The step a 0.49 refusal hints (ATIP-0021 2.1): the operation that replaced what `args` (argv without the program name)
+/// typed, with the arguments the line already gives it by their catalog names, and the required ones it does not give in
+/// `missing`. `None` for a spelling an earlier release removed, whose hint stays a sentence.
+pub fn step_hint(root: &Command, removed: &Removed, args: &[String]) -> Option<atip::Hint> {
+    if removed.since != V49 {
+        return None;
+    }
+    let (typed_command, target) = if removed.used.starts_with('-') {
+        let target = if removed.replacement.starts_with('-') { removed.command.clone() } else { removed.replacement.clone() };
+        (removed.command.clone(), target)
+    } else {
+        (removed.used.clone(), removed.replacement.clone())
+    };
+    let mut root = root.clone();
+    root.build();
+    let leaf = target.split(' ').try_fold(&root, |cmd, word| cmd.find_subcommand(word))?;
+    let mut words = typed_command.split(' ').peekable();
+    let mut operands: Vec<String> = Vec::new();
+    let mut arguments = Map::new();
+    let mut finding: (Option<String>, Option<String>) = (None, None);
+    let mut i = 0;
+    while i < args.len() {
+        let token = args[i].as_str();
+        i += 1;
+        if token == "--" {
+            operands.extend(args[i..].iter().cloned());
+            break;
+        }
+        let Some(rest) = token.strip_prefix("--") else {
+            if words.peek() == Some(&token) {
+                words.next();
+            } else {
+                operands.push(token.to_string());
+            }
+            continue;
+        };
+        let (typed, inline) = match rest.split_once('=') {
+            Some((name, value)) => (name, Some(value.to_string())),
+            None => (rest, None),
+        };
+        let name = ROWS.iter().find(|row| row.since == V49 && row.kind == Kind::Option && row.old == format!("--{typed}") && row.new.starts_with("--") && row.scope.contains(&typed_command.as_str())).map_or(typed, |row| &row.new[2..]);
+        let value = |i: &mut usize| inline.clone().or_else(|| args.get(*i).filter(|value| !value.starts_with("--")).inspect(|_| *i += 1).cloned());
+        if matches!(typed, "round" | "seq") && target == "findings close" {
+            let held = value(&mut i);
+            if typed == "round" { finding.0 = held } else { finding.1 = held }
+            continue;
+        }
+        let Some(arg) = leaf.get_arguments().find(|arg| arg.get_long() == Some(name) && !matches!(name, "json" | "input")) else {
+            continue;
+        };
+        let catalog = atip::id::clap_argument_name(arg);
+        if !arg.get_action().takes_values() {
+            arguments.insert(catalog, Value::Bool(true));
+            continue;
+        }
+        let Some(text) = value(&mut i) else { continue };
+        let typed_value = if crate::input::is_integer(arg) { text.parse::<i64>().map_or_else(|_| Value::String(text.clone()), Value::from) } else { Value::String(text) };
+        let repeatable = matches!(arg.get_action(), clap::ArgAction::Append) || arg.get_num_args().is_some_and(|range| range.max_values() > 1);
+        if repeatable {
+            if let Value::Array(held) = arguments.entry(catalog).or_insert_with(|| Value::Array(Vec::new())) {
+                held.push(typed_value);
+            }
+        } else {
+            arguments.insert(catalog, typed_value);
+        }
+    }
+    let mut operands = operands.into_iter();
+    if target == "tasks done" {
+        if let Some((parent, number)) = operands.next().as_deref().and_then(|operand| operand.split_once('#')) {
+            arguments.insert("id".into(), Value::String(number.to_string()));
+            arguments.insert("parent".into(), Value::String(parent.to_string()));
+        }
+    } else if target == "findings close" {
+        if let (Some(change), (Some(round), Some(seq))) = (operands.next(), &finding) {
+            arguments.insert("id".into(), Value::String(format!("{change}_{round}_{seq}")));
+        }
+    } else {
+        let mut positionals: Vec<&clap::Arg> = leaf.get_positionals().collect();
+        positionals.sort_by_key(|arg| arg.get_index());
+        if positionals.is_empty() && leaf.get_arguments().any(|arg| arg.get_long() == Some("id")) {
+            if let Some(id) = operands.next() {
+                arguments.insert("id".into(), Value::String(id));
+            }
+        }
+        for arg in positionals {
+            let name = atip::id::clap_argument_name(arg);
+            if arg.get_num_args().is_some_and(|range| range.max_values() > 1) {
+                let values: Vec<Value> = operands.by_ref().map(Value::String).collect();
+                if !values.is_empty() {
+                    arguments.insert(name, Value::Array(values));
+                }
+            } else if let Some(value) = operands.next() {
+                arguments.insert(name, Value::String(value));
+            }
+        }
+    }
+    let missing: Vec<String> = leaf.get_arguments().filter(|arg| arg.is_required_set() && !arg.is_global_set()).map(atip::id::clap_argument_name).filter(|name| !arguments.contains_key(name)).collect();
+    Some(atip::Hint::operation(crate::spec::op_id(&target), arguments).missing(missing).with_text(removed.hint()))
+}
+
+/// `canon schema` with more than one word (`canon schema evidence add`): the 0.48 path of a command, which 0.49 names by one
+/// operation id. The refusal's step is `schema` with the id the words spell, through the 0.49 table when they are an old
+/// spelling. `None` when the call is no such line.
+pub fn schema_words(args: &[String]) -> Option<(String, atip::Hint)> {
+    let at = args.iter().position(|arg| arg == "schema")?;
+    if args[..at].iter().any(|arg| !arg.starts_with('-')) {
+        return None;
+    }
+    let words: Vec<&str> = args[at + 1..].iter().map(String::as_str).take_while(|arg| !arg.starts_with('-')).collect();
+    if words.len() < 2 {
+        return None;
+    }
+    let spelled = words.join(" ");
+    let path = ROWS.iter().find(|row| row.since == V49 && row.kind == Kind::Command && row.old == spelled).map_or(spelled.clone(), |row| row.new.to_string());
+    let id = crate::spec::op_id(&path);
+    let hint = atip::Hint::operation("schema", Map::from_iter([("operation".to_string(), Value::String(id.clone()))])).with_text(format!("canon schema {id} --json"));
+    Some((format!("`schema` names one operation or collection by its id, `{id}`, not by the words `{spelled}`"), hint))
+}
+
+/// `canon tasks done <change>#<n>`: the 0.48 task id on the 0.49 command, which takes `<n>` and `--parent <change>`.
+pub fn task_operand(args: &[String]) -> Option<(String, atip::Hint)> {
+    let at = args.windows(2).position(|pair| pair[0] == "tasks" && pair[1] == "done")?;
+    let operand = args[at + 2..].iter().find(|arg| !arg.starts_with('-'))?;
+    let (parent, number) = operand.split_once('#')?;
+    let hint = atip::Hint::operation("tasks.done", Map::from_iter([("id".to_string(), Value::String(number.to_string())), ("parent".to_string(), Value::String(parent.to_string()))])).with_text(format!("canon tasks done {number} --parent {parent}"));
+    Some((format!("`{operand}` is the 0.48 task id: the task is `{number}` of the change `{parent}`"), hint))
 }
 
 /// `new` when it is one long option and nothing else (`--actor`), the only replacement a token can be rewritten to in place.

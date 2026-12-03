@@ -19,8 +19,7 @@ pub struct GateCheckArgs {
     /// Additionally engage the release-scoped trust check
     #[arg(long)]
     pub release: bool,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }
 
@@ -33,11 +32,8 @@ pub struct GatePromoteArgs {
     pub kind: Option<PromoteKind>,
     #[command(flatten)]
     pub dry_run: crate::cli::DryRunArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
@@ -51,18 +47,15 @@ pub struct GateInstallHooksArgs {
     #[arg(long, value_name = "TEXT")]
     pub matcher: Option<String>,
     /// The command the hook runs
-    #[arg(long, default_value = "canon task done", value_name = "TEXT")]
+    #[arg(long, default_value = "canon tasks done", value_name = "TEXT")]
     pub command: String,
     /// Hook timeout in seconds
-    #[arg(long, default_value_t = 30, value_name = "N")]
+    #[arg(long = "hook-timeout", id = "hook-timeout", default_value_t = 30, value_name = "N")]
     pub timeout: u32,
     #[command(flatten)]
     pub dry_run: crate::cli::DryRunArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 /// The staged record kinds `gate promote --kind` drains: the closed subset of
