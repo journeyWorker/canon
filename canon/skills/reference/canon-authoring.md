@@ -74,7 +74,7 @@ spec_coverage:
 
 Every feature surface (`<area>.<surface>`) with in-scope scenarios must
 then carry at least one scenario of each listed case, or `canon gate
-check` reports it as `uncovered-cell`, and `canon subject move <id>
+check` reports it as `uncovered-cell`, and `canon subjects move <id>
 --to shipped` refuses for a subject that owns such a surface. An untagged
 scenario counts toward its surface but satisfies no case, so an
 untagged corpus reports every surface instead of passing silently. The
@@ -93,18 +93,18 @@ a scoped gate.
 
 ```bash
 # once per surface
-canon feature new checkout.cart --title "Cart"
+canon features create --id checkout.cart --title "Cart"
 # once per behavior
-canon scenario new checkout.cart.01 --title "Adding an item raises the count" \
+canon scenarios create --id checkout.cart.01 --title "Adding an item raises the count" \
   --subject checkout-core --lane behavior --case happy
 # and its failure path
-canon scenario new checkout.cart.04 --title "Adding an out-of-stock item is refused" \
+canon scenarios create --id checkout.cart.04 --title "Adding an out-of-stock item is refused" \
   --subject checkout-core --lane behavior --case failure
 ```
 
 There is no format or sync step after these: the scaffold writes a
 format-clean scenario, and `canon status`, `canon gate check`,
-`canon evidence add`, `canon review scenario` and `canon subject move`
+`canon evidence add`, `canon reviews scenario` and `canon subjects move`
 index added, edited and deleted `.feature` files before they read. When
 one of them prints `NOT refreshed`, the corpus has a format violation
 (for example a hand-written header with no `# canon:` line) or a
@@ -113,13 +113,13 @@ Fix it and the next command indexes the files (see `canon-inventory`).
 
 Many scenarios at once: `--input` takes inline JSON, a file or `-`. An
 array (or NDJSON) is a batch, validated whole before anything is written;
-each element holds `operands` (the scenario tag) and the other options as
-camelCase keys. `canon schema scenario new --json` shows `input` (its limits and a complete
-`example`); `canon schema scenario new --schemas --json` gives `Input`, the schema of one
+each element holds `id` (the scenario tag) and the other arguments as
+camelCase keys. `canon schema scenarios.create --json` shows `input` (its limits and a complete
+`example`); `canon schema scenarios.create --schemas --json` gives `Input`, the schema of one
 document. There is no `--from`.
 
 ```text
-canon scenario new --input '[{"operands":["checkout.cart.01"],"title":"Adding an item raises the count","subject":"checkout-core","lane":"behavior","case":"happy"},{"operands":["checkout.cart.04"],"title":"Adding an out-of-stock item is refused","subject":"checkout-core","lane":"behavior","case":"failure"}]'
+canon scenarios create --input '[{"id":"checkout.cart.01","title":"Adding an item raises the count","subject":"checkout-core","lane":"behavior","case":"happy"},{"id":"checkout.cart.04","title":"Adding an out-of-stock item is refused","subject":"checkout-core","lane":"behavior","case":"failure"}]'
 ```
 
 - `--actor <id>` (or `CANON_ACTOR` in the environment) puts YOUR id on the
@@ -164,7 +164,7 @@ wait for evidence, which `canon gate check` reports.
 - **A Feature title that is a theme.** "Fidelity of the original
   experience" names no surface. Name the screen.
 - **Hand-stamped provenance.** Eighty lines with one timestamp and the
-  same `agent_id`. Use `canon scenario new --actor`.
+  same `agent_id`. Use `canon scenarios create --actor`.
 - **Coverage by splitting.** One behavior as two scenarios so two rows go
   green. One behavior, one id.
 - **Runner tags as classification.** `@design`, `@p2`, `@wip` are

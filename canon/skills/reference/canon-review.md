@@ -5,7 +5,7 @@ that anyone other than the author looked at the work. Canon records that
 second look as two ledger kinds — a **Finding** per issue a reviewer
 raises, and a **Review** per scenario a reviewer signs off — and the
 opt-in `spec_coverage.require_review` policy makes `canon gate check` and
-`canon subject move` hold a subject until both are in order.
+`canon subjects move` hold a subject until both are in order.
 
 Both records are attestations: canon never checks a finding's summary
 against the code, or that a reviewer actually read the scenario. What the
@@ -26,11 +26,11 @@ The order an agent follows to claim a subject done:
    each issue the reviewer raises as a Finding, fix it, then close it:
 
    ```bash
-   canon finding add --change c-demo --round 1 --seq 1 \
+   canon findings create --change c-demo --round 1 --seq 1 \
      --severity blocker --introduced-unknown --disposition open --actor reviewer-2 \
      --summary "unbounded subprocess wait" --session review-session-1
    # ... fix, commit ...
-   canon finding close c-demo --round 1 --seq 1 \
+   canon findings close c-demo_1_1 \
      --disposition fixed --resolution-rev HEAD
    ```
 
@@ -42,13 +42,13 @@ The order an agent follows to claim a subject done:
    the evidence is in (the review pins what it saw):
 
    ```bash
-   canon review scenario world.demo.01 --project root \
+   canon reviews scenario world.demo.01 --project root \
      --actor reviewer-2 --role reviewer \
      --session review-session-1 \
      --rev HEAD --upstream-ref "pr#41"
    ```
 
-   `review scenario` writes directly; there is nothing to promote. If the
+   `reviews scenario` writes directly; there is nothing to promote. If the
    reviewer could not reach a verdict, record that instead of signing:
    `--review-outcome indeterminate` (or `unavailable` when it could not run).
    Changing the scenario or re-attesting it afterwards makes the review
@@ -56,35 +56,35 @@ The order an agent follows to claim a subject done:
    the screenshots or recordings it looked at with `--artifact <path>`
    (below).
 
-4. **Move the subject**: `canon subject move <id> --to verifying`, later
+4. **Move the subject**: `canon subjects move <id> --to verifying`, later
    `shipped`. See `canon-subject`.
 
 **Done when:** `canon gate check` exits 0 (no `unreviewed-promotion`, no
 `open-blocker`) and `canon status` shows the subject with every scenario
 reviewed and `openBlockers: 0` (`data.subjects[]`).
 
-## `canon finding add` / `canon finding close`
+## `canon findings create` / `canon findings close`
 
 A Finding's natural key is `(change_id, round, seq)`: the change under
 review, the 1-based review round, and the 1-based index within that
-round. `seq` is never auto-assigned; `finding add` refuses an occupied
+round. `seq` is never auto-assigned; `findings create` refuses an occupied
 key, because two different findings under one key are two reviewers'
 work collapsed into one identity.
 
 ```text
-canon finding add --change <c> --round <n> --seq <n> \
+canon findings create --change <c> --round <n> --seq <n> \
   --severity blocker|should-fix|note --disposition open \
   --actor <who> --summary "<one line>" \
   [--rev <rev>] [--resolution-rev <rev>] [--introduced-rev <rev> | --introduced-unknown] [--file-ref path/to/file.rs:120-134] [--scenario <id>] [--session <id>]
-canon finding close <c> --round <n> --seq <n> \
+canon findings close <c>_<n>_<n> \
   --disposition fixed --resolution-rev <rev> [--actor <id>] [--session <id>]   # or rejected / deferred / open
-canon finding close <c> --round <n> --seq <n> \
+canon findings close <c>_<n>_<n> \
   --disposition rejected|deferred --reason "<why, one line>"
 ```
 
 `--reason` is required for `rejected` and `deferred` (refused with
 `FINDING_REASON_REQUIRED` otherwise) and optional for `fixed`. It is stored
-on the closing version, shown by `finding list` as `[reason: …]` and carried
+on the closing version, shown by `findings list` as `[reason: …]` and carried
 in the JSON. Give the reason when you reject or defer: it is the only record
 of why the finding was not fixed.
 
@@ -94,21 +94,21 @@ the finding, so it is the reviewer's: a call that declares another role
 with `FINDING_ROLE_DENIED`, nothing is written and the finding stays open.
 `fixed` is closed by every role. The closing version records the role the
 call declared (`--role` is accepted only when it names that role, or when
-none is declared) and no role when none was; `finding list` names who
+none is declared) and no role when none was; `findings list` names who
 closed each closed finding and under which role (`closedBy`, `closedRole`).
 
 `--scenario` (repeatable, each a scenario the index knows; refused with
 `SCENARIO_NOT_FOUND` otherwise) names the scenarios the finding is
 about. After a `fixed` close, fresh evidence for those scenarios alone
 re-verifies the fix; a finding naming none asks every evidenced scenario of
-the subject, as before. `finding close` copies the list.
+the subject, as before. `findings close` copies the list.
 
 Both stage a candidate. Under `write: { promote: auto }` (what
 `canon init` writes) the same run promotes it and the success line names
 the committed record (``wrote kind=finding/… — staged and promoted in this
 run; nothing to promote``); under `write.promote: manual`
 `canon gate promote` commits it, and the line says so (``staged … — run
-`canon gate promote` to commit it``). `finding close`
+`canon gate promote` to commit it``). `findings close`
 changes only the disposition (and `resolution_sha` with it); severity,
 reviewer, summary, and refs are copied from the committed record. It
 appends a second version at the same natural key — the first stays. Its
@@ -130,7 +130,7 @@ Outside git, or in a repository with no commit, the write is refused with
 Many findings at once: `--input` takes inline JSON, a file or `-`; an array
 (or NDJSON) is a batch validated before any write. Keys are the option
 names in camelCase (`change`, `actor`, `resolutionRev`); `canon schema
-finding add --json` shows `input` (its limits and a complete `example`) and `canon schema finding add
+findings.create --json` shows `input` (its limits and a complete `example`) and `canon schema findings.create
 --schemas --json` gives `Input`, the schema of one document. An identical
 repeat is `unchanged` (`data.unchanged`) and writes nothing; a different
 finding under an occupied key is `FINDING_EXISTS`.
@@ -164,7 +164,7 @@ text in the summary, not a field.
 
 | Disposition | Meaning |
 |---|---|
-| `open` | Raised and not yet dealt with. The default on `finding add`; `finding close` refuses it (a defect that came back is a new finding). |
+| `open` | Raised and not yet dealt with. The default on `findings create`; `findings close` refuses it (a defect that came back is a new finding). |
 | `fixed` | Fixed by a commit. Carries `--resolution-rev <rev>` (default `HEAD`) naming a commit this repo holds; only `fixed` may carry one. |
 | `rejected` | The reviewer's point was considered and declined. Needs `--reason`. |
 | `deferred` | Accepted, but postponed to later work. Needs `--reason`. |
@@ -174,20 +174,20 @@ text in the summary, not a field.
 Every reader takes the **latest version per natural key**
 `(change_id, round, seq)` — the same fold the report's finding panel
 uses. A blocker raised `open` and later closed `fixed` counts as fixed.
-A finding is not reopened: `finding close` takes `fixed`, `rejected` or
+A finding is not reopened: `findings close` takes `fixed`, `rejected` or
 `deferred` and refuses `--disposition open`; a defect that came back is a new
-`finding add` (the next `--seq`).
+`findings create` (the next `--seq`).
 
-## `canon review scenario`
+## `canon reviews scenario`
 
 ```text
-canon review scenario <scenario-id> [<scenario-id>] --project <root-id> \
+canon reviews scenario <scenario-id> [<scenario-id>] --project <root-id> \
   --actor <who> [--rev <rev>] --role <role> \
   (--upstream-ref <ref> | --original-spec-ref <ref>) [--session <id>] \
   [--review-outcome signed|indeterminate|unavailable] \
   [--reviewer-provider <p>] [--reviewer-model <m>] [--reviewer-harness <h>] \
   [--artifact <path>] [--artifact <path>] [--max-artifact-mib <MiB>]
-canon review change <slug> --project <root> --actor <who> [--rev <rev>] \
+canon reviews change <slug> --project <root> --actor <who> [--rev <rev>] \
   --role reviewer (--upstream-ref <ref> | --original-spec-ref <ref>)   # a chore, below
 ```
 
@@ -197,9 +197,8 @@ may carry the same scenario id. Exactly one provenance ref is required.
 `--actor` is the reviewer and is required; `--session` fills `actor.session_id`.
 A Review carries no verdict about the behavior; the `verifying → shipped`
 ship gate still refuses missing or `Divergent` evidence verdicts on its
-own (a `Divergent` one passes only while a human's `canon divergence
-accept` holds). It is written directly to the ledger, with no staging step, and says
-so: `canon review scenario: wrote <path> (new) — written directly; nothing to
+own (a `Divergent` one passes only while a human's `canon divergences accept` holds). It is written directly to the ledger, with no staging step, and says
+so: `canon reviews scenario: wrote <path> (new) — written directly; nothing to
 promote`.
 
 `--rev` is the commit the review is about: any git revision, default
@@ -220,7 +219,7 @@ its reason.
 ### Several scenarios in one call (0.18)
 
 The scenario operand is repeatable, and an `--input` array (see
-`canon schema review scenario`) batches several calls. One reviewer, pin, provenance ref and set of artifacts cover
+`canon schema reviews.scenario`) batches several calls. One reviewer, pin, provenance ref and set of artifacts cover
 every review; each review pins its own scenario and evidence, and each
 gets its own `pinned` and `wrote` line. The artifacts are stored once.
 It is all or nothing: a scenario with no record, or an operand
@@ -228,18 +227,18 @@ that is not a scenario id, refuses the call (exit 2) and writes no review.
 This is also the batch re-pin after `canon evidence add` reports reviews
 it made stale (see `canon-gate`).
 
-### A chore is reviewed as a change (`review change`, 0.23)
+### A chore is reviewed as a change (`reviews change`, 0.23)
 
 A chore adds no scenarios, and recording the suite again after it leaves
 every scenario review current (a review pins the evidence's verdict and
 checks, so the same verdicts from the same cases change nothing). What the
 chore needs instead is one change-level review: the reviewer signs its
-invariants and checks against the diff with `canon review change
-<slug>`, in place of `review scenario`. The review pins the chore's brief
+invariants and checks against the diff with `canon reviews change
+<slug>`, in place of `reviews scenario`. The review pins the chore's brief
 (its digest, less the `Approved:` line), so an edit to the brief stales it,
 and `--to shipped` refuses a chore with no signed, current change-level
 review (`spec_coverage.require_review.distinct_actor` asks it of a reviewer
-and session that did not attest the subject's evidence). `review change` takes a
+and session that did not attest the subject's evidence). `reviews change` takes a
 chore's slug and refuses a feature change.
 
 ### What the reviewer looked at (artifacts)
@@ -259,8 +258,8 @@ review records each distinct file once, in the order given:
 "artifacts": [{"path": "reports/title.png", "sha256": "<64 hex>"}]
 ```
 
-The field is absent when no `--artifact` is given. `review scenario` prints
-`canon review scenario: artifact store holds <n> bound file(s) under
+The field is absent when no `--artifact` is given. `reviews scenario` prints
+`canon reviews scenario: artifact store holds <n> bound file(s) under
 .canon/artifacts/sha256/ (<k> newly stored) — commit them with the
 ledger`.
 
@@ -274,7 +273,7 @@ an altered blob, is `stale-evidence` on the review's scenario, naming
 the review:
 
 ```
-stale-evidence world.demo.01 — review by `reviewer-2` (actor `reviewer-2`, 2026-10-11T09:00:00Z) bound file `reports/title.png` recorded sha256 <hex>; stored blob .canon/artifacts/sha256/<hex>: missing; working tree: <other hex> — the bound bytes are gone, look again and re-record the review with `canon review scenario <scenario-id> --artifact <path>`
+stale-evidence world.demo.01 — review by `reviewer-2` (actor `reviewer-2`, 2026-10-11T09:00:00Z) bound file `reports/title.png` recorded sha256 <hex>; stored blob .canon/artifacts/sha256/<hex>: missing; working tree: <other hex> — the bound bytes are gone, look again and re-record the review with `canon reviews scenario <scenario-id> --artifact <path>`
 ```
 
 The reviewer's later review replaces the earlier one, so its files are
@@ -286,7 +285,7 @@ screenshot shows.
 
 ### What the review saw (pins)
 
-`review scenario` reads the corpus and records `pins` on the review; the
+`reviews scenario` reads the corpus and records `pins` on the review; the
 reviewer never types them:
 
 - `scenario_digest` — the scenario record's `scenario_digest`: a sha256
@@ -309,7 +308,7 @@ reviewer never types them:
   verdict from the same checks again leaves the review current. A scenario
   with no evidence yet is pinned with an empty list.
 
-It prints `canon review scenario: pinned <id> at scenario digest <12 hex> and the
+It prints `canon reviews scenario: pinned <id> at scenario digest <12 hex> and the
 verdict and checks of its <n> role(s) of evidence; …` (`at source digest` for
 a file pin). A
 scenario with no record (never synced) is refused with exit 2 and nothing
@@ -329,32 +328,32 @@ final.
 an approval), `indeterminate` (it ran and reached no verdict) or
 `unavailable` (it could not run). Only `signed` counts; the other two
 are recorded so a failed review is visible, never mistaken for a
-sign-off or a rejection, and `review scenario` says so. `--reviewer-provider`,
+sign-off or a rejection, and `reviews scenario` says so. `--reviewer-provider`,
 `--reviewer-model` and `--reviewer-harness` record the runtime that
 produced the review, as given. An empty or padded label is a usage error.
 
-`--session` (on `evidence add`, `review scenario`, `finding add` and
-`finding close`) takes one opaque token: non-empty, no surrounding
+`--session` (on `evidence add`, `reviews scenario`, `findings create` and
+`findings close`) takes one opaque token: non-empty, no surrounding
 whitespace, no control characters. Anything else is a usage error
 (exit 2) and nothing is written.
 
-## `canon review brief`
+## `canon reviews brief`
 
 ```bash
-canon review brief add-login --actor reviewer-1 --round 1 --verdict approve --digest add-login=sha256:0123456789abcdef
+canon reviews brief add-login --actor reviewer-1 --round 1 --verdict approve --digest add-login=sha256:0123456789abcdef
 ```
 
-`--verdict` is `approve` or `revise`; `--digest` is `<change>=sha256:<hex>`. `--project`, `--session`, `--reviewer-provider`, `--reviewer-model` and `--reviewer-harness` are as on `review change`.
+`--verdict` is `approve` or `revise`; `--digest` is `<change>=sha256:<hex>`. `--project`, `--session`, `--reviewer-provider`, `--reviewer-model` and `--reviewer-harness` are as on `reviews change`.
 
 A plan review (0.46): an independent reviewer's verdict on a change's brief, written to the ledger as a `Review` with a `plan`
-(`round`, `verdict`, `digest`) and no `pins`. `--digest` is the digest `canon brief show <change> --body` printed for the brief the
-reviewer read; one that is not the brief's now is `RELAY_DIGEST_STALE` (exit 2), a missing or ill-formed one `USAGE`, a change with no brief
+(`round`, `verdict`, `digest`) and no `pins`. `--digest` is the digest `canon briefs get <change> --body` printed for the brief the
+reviewer read; one that is not the brief's now is `RELAY_DIGEST_STALE` (exit 2), a missing or ill-formed one `INPUT_INVALID`, a change with no brief
 `BRIEF_NOT_FOUND`, a closed change `CHANGE_CONFLICT` (reason `CLOSED`), and nothing is written. The data carries `reviewId`, `round`,
 `verdict` and `digest`; a repeat of the same call is `unchanged`. The provenance is the brief's path and the pin is `HEAD` (`COMMIT_REQUIRED`
 in a repo with no commit).
 
-Findings of the review are `canon finding add --change <id> --review <review id>`, with `--severity blocker` for P0 and P1, `should-fix`
-for P2 and `note` for P3. `canon brief approve --delegated` reads the latest plan review of the brief as it is now (by round, then by the
+Findings of the review are `canon findings create --change <id> --review <review id>`, with `--severity blocker` for P0 and P1, `should-fix`
+for P2 and `note` for P3. `canon briefs approve --delegated` reads the latest plan review of the brief as it is now (by round, then by the
 time it was recorded): it must be an `approve` by another actor than the approving one, and none of its findings may be an open `blocker`
 (`deferred` counts as open; the findings of earlier rounds are not read). A plan review never counts as a chore's sign-off, never
 replaces one in the ledger or the archive, and `canon query --kind review --change <id>` lists it with its `plan`.
@@ -423,8 +422,8 @@ A review written before 0.23 pins something the gate no longer compares: a
 count until `canon migrate` rewrites it to what the evidence says (see
 `canon-gate`). A review that was current under the rule it was written under
 becomes a current review; one that was stale stays stale, and its scenario
-needs a new `canon review scenario`, which pins what it saw and replaces the
-reviewer's earlier one. The gate, `canon status` and `canon subject move`
+needs a new `canon reviews scenario`, which pins what it saw and replaces the
+reviewer's earlier one. The gate, `canon status` and `canon subjects move`
 print one advisory naming how many scenarios are waiting for `canon
 migrate`. In CI, check out full history (`fetch-depth: 0`) for the job that
 runs `canon migrate`, or a pre-0.15 review whose commit is missing is pinned
@@ -438,7 +437,7 @@ counting: a current signed review failing only `distinct_actor`, then a
 stale review, then non-signed outcomes.
 
 ```
-unreviewed-promotion world.demo.01 — no review record for this scenario; spec_coverage.require_review wants an independent review (`canon review scenario`) once its subject is claimed done
+unreviewed-promotion world.demo.01 — no review record for this scenario; spec_coverage.require_review wants an independent review (`canon reviews scenario`) once its subject is claimed done
 ```
 
 or, when the only reviews are self-reviews:
@@ -459,7 +458,7 @@ review (`its spec changed`, `its evidence changed`, `its spec and its
 evidence changed`):
 
 ```
-unreviewed-promotion world.demo.01 — stale review by `reviewer-2`: its evidence changed (the latest evidence records are not the pinned ones) since the review; a pinned review counts only while what it saw is current — review it again (`canon review scenario`)
+unreviewed-promotion world.demo.01 — stale review by `reviewer-2`: its evidence changed (the latest evidence records are not the pinned ones) since the review; a pinned review counts only while what it saw is current — review it again (`canon reviews scenario`)
 ```
 
 or, when every latest review recorded no sign-off:
@@ -474,11 +473,11 @@ A non-signed review is a gap even without `distinct_actor`.
 
 With `block_on_findings`, a Finding whose latest version is severity
 `blocker` and disposition `open`, on a change listed in an in-scope
-subject's `change_ids` (`canon subject adopt`). The subject string is
+subject's `change_ids` (`canon subjects adopt`). The subject string is
 `<change_id>#<round>.<seq>`:
 
 ```
-open-blocker c-demo#1.1 — open blocker finding by `reviewer-2` on change `c-demo` (subject `demo-subject`): unbounded subprocess wait; fix it and `canon finding close <change> --round <n> --seq <n> --disposition fixed`, or have a reviewer close it as rejected or deferred
+open-blocker c-demo#1.1 — open blocker finding by `reviewer-2` on change `c-demo` (subject `demo-subject`): unbounded subprocess wait; fix it and `canon findings close <change>_<n>_<n> --disposition fixed`, or have a reviewer close it as rejected or deferred
 ```
 
 Findings on changes no in-scope subject has adopted do not block.
@@ -497,11 +496,11 @@ review waivers: 1 advisory(ies) — not failing the gate:
 
 ## The status guard
 
-With `require_review` present, `canon subject move <id> --to <state>`
+With `require_review` present, `canon subjects move <id> --to <state>`
 prints on stderr which review checks it ran or skipped:
 
 ```stderr
-stderr: canon subject move: review guard for building → verifying (spec_coverage.require_review, scope: verifying, shipped)
+stderr: canon subjects move: review guard for building → verifying (spec_coverage.require_review, scope: verifying, shipped)
   ran unreviewed-promotion — every owned scenario needs a signed review, current with the spec and evidence it pinned, by an actor, and from a session, other than its evidence's
   ran open-blocker — 1 adopted change(s) checked for open blocker findings
 ```

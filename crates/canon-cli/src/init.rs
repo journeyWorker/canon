@@ -248,7 +248,7 @@ Features in this repo are managed with canon. Start with `canon status`,
 and run `canon skills get canon` for the full guide before you change a
 feature.
 
-Your role guide's Commands block lists every option of every leaf the role uses; run `canon schema <command> --json` only for a leaf it does not list, or after a `USAGE` refusal. Pass
+Your role guide's Commands block lists every argument of every operation the role uses; run `canon schema <operation> --json` only for an operation it does not list, or after an `INPUT_INVALID` refusal. Pass
 `--json` and read `error.code` and `error.hint` when a command fails.
 
 Roles: if you were spawned as one (planner, implementer, reviewer, orchestrator), set `CANON_ROLE` (or pass `--as`) and run `canon skills get role-<role>` for what the role does; with no role, follow `canon status`.

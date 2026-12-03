@@ -13,18 +13,18 @@ trajectories into retrievable, promotable insights. Two tiers:
 ## Rebuilding strategy memory
 
 Strategy memory is re-derived from the current trajectory set as part of
-`canon ingest records` (see `canon-artifact-ingest`): after it
+`canon ingest-records` (see `canon-artifact-ingest`): after it
 persists a repo's verdict trajectories, it re-derives the distilled
 strategies. This is NON-DESTRUCTIVE — a rebuild never drops a
 hand-promoted strategy the trajectory rows don't touch. There is no
 standalone rebuild command under `canon strategy`; its subcommands are
 `promote`, `approval-payload` and `rollback`.
 
-# `canon strategy promote <strategy_id> [--repo <dir>] [--evaluation <path> --approval <path>] [--signature-file <path>] [--dry-run]`
+# `canon strategies promote <strategy_id> [--repo <dir>] [--evaluation <path> --approval <path>] [--signature-file <path>] [--dry-run]`
 
 The production activation path is a signed, paired-evaluation workflow:
 
-1. Run `canon ingest records`. Ingest resolves covering verdicts and rebuilds
+1. Run `canon ingest-records`. Ingest resolves covering verdicts and rebuilds
    newly distilled strategies as `lifecycle: quarantined`.
 2. Check eligibility with the configured `occurrence` or `crn` gate. This is
    only a prerequisite; occurrence alone MUST NOT activate a strategy.
@@ -44,7 +44,7 @@ The production activation path is a signed, paired-evaluation workflow:
 5. Produce the unsigned approval payload:
 
    ```bash
-   canon strategy approval-payload 01J8ZQ4W7K2M5N6P8R0S3T9VXY --evaluation evaluation.json \
+   canon strategies approval-payload 01J8ZQ4W7K2M5N6P8R0S3T9VXY --evaluation evaluation.json \
      --approver alice --approval-at 2026-10-02T12:00:00Z --repo .
    ```
 
@@ -101,10 +101,10 @@ The production activation path is a signed, paired-evaluation workflow:
 8. Activate only with both evidence files:
 
    ```bash
-   canon strategy promote 01J8ZQ4W7K2M5N6P8R0S3T9VXY --repo . \
+   canon strategies promote 01J8ZQ4W7K2M5N6P8R0S3T9VXY --repo . \
      --evaluation evaluation.json --approval approval.json
    # Or attach an armored signature file and recompute the approval digest:
-   canon strategy promote 01J8ZQ4W7K2M5N6P8R0S3T9VXY --repo . \
+   canon strategies promote 01J8ZQ4W7K2M5N6P8R0S3T9VXY --repo . \
      --evaluation evaluation.json --approval approval.json \
      --signature-file approval.sig
    ```
@@ -127,7 +127,7 @@ An unknown `strategy_id` fails nonzero. A candidate's lifecycle defaults to
 The old public writer is retained only for already-`active` items; it is not a
 way to activate new or legacy candidates.
 
-**Done when:** `canon strategy promote <strategy_id>` exits `0` and
+**Done when:** `canon strategies promote <strategy_id>` exits `0` and
 `canon retrieve` returns the strategy for its regime (a quarantined
 candidate stays out of retrieval).
 
@@ -167,12 +167,11 @@ A role with no explicit `promotion.<role>` entry defaults to
   signature.
 
 Both gates read resolved `verdict_record.outcome`, not raw verdict rows.
-`Pending` trajectories neither corroborate nor contradict. `canon ingest
-records` is therefore always first:
+`Pending` trajectories neither corroborate nor contradict. `canon ingest-records` is therefore always first:
 
 ```bash
-canon ingest records
-canon strategy promote 01J8ZQ4W7K2M5N6P8R0S3T9VXY --evaluation evaluation.json --approval approval.json
+canon ingest-records
+canon strategies promote 01J8ZQ4W7K2M5N6P8R0S3T9VXY --evaluation evaluation.json --approval approval.json
 ```
 
 ### Demotion versus authenticated rollback
@@ -187,7 +186,7 @@ record.
 An operator-requested rollback is a distinct authenticated action:
 
 ```text
-canon strategy rollback <strategy_id> --reason "<reason>" --actor alice \
+canon strategies rollback <strategy_id> --reason "<reason>" --actor alice \
   --signature-file rollback.sig --approval-at 2026-10-02T12:00:00Z \
   [--contradicting-trajectory <trajectory_id>] --repo .
 ```
@@ -212,7 +211,7 @@ not upgrade legacy rows or establish measured uplift.
 
 ## How verdicts feed scoring
 
-Verdicts arrive from `canon ingest records` (see
+Verdicts arrive from `canon ingest-records` (see
 `canon-artifact-ingest`), persisted regime-keyed
 (`<role>/<repo>/<area>/<hash>`). Each verdict scores its covering
 trajectory into `Success` / `Failure` / `RolledBack` / `Pending`; the

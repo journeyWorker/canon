@@ -1,20 +1,20 @@
 # canon-artifact-ingest
 
-`canon ingest records` turns a repo's canon-native ARTIFACTS — the
+`canon ingest-records` turns a repo's canon-native ARTIFACTS — the
 outputs of review/divergence/task/handoff work — into the regime-keyed
 verdict trajectories that strategy memory and the reward gate consume
 (see `canon-learn`). One pass runs the four adapters, normalizes, derives
 verdicts, and writes idempotently.
 
-## `canon ingest records [--repo <dir>] [--watch]`
+## `canon ingest-records [--repo <dir>] [--watch]`
 
 ```bash
 # one pass over the repo's artifacts
-canon ingest records
+canon ingest-records
 # a specific repo
-canon ingest records --repo ../svc
+canon ingest-records --repo ../svc
 # poll loop
-canon ingest records --watch
+canon ingest-records --watch
 ```
 
 Source roots resolve from `canon.yaml`'s `artifacts.sources` config
@@ -74,4 +74,4 @@ promotion/demotion.
 - Strategy promotion/demotion mechanics — see the `canon-learn` skill;
   this skill only produces the verdict evidence promotion reads.
 - The `regime_key` grammar itself — see `canon-retrieve`, which derives
-  the same key via the `canon regime show` serializer.
+  the same key via the `canon regime-show` serializer.

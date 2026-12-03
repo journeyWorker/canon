@@ -9,24 +9,24 @@ build nothing meanwhile. The only waiver is `--override-reason
 "<why>"`, for the case where you were told to attest while the brief waits for
 the human's answer: canon records it on the evidence, echoes it in
 `data.overrides[]` and lists it in `status` for the human. Never use it to
-skip the wait yourself. `brief approve`, `policy approve`, `divergence accept`,
-`change drop`, `change defer` and `change reopen` are the human's; they refuse you (`ACTOR_DENIED`) unless they record an
+skip the wait yourself. `briefs approve`, `policy approve`, `divergences accept`,
+`changes drop`, `changes defer` and `changes reopen` are the human's; they refuse you (`ACTOR_DENIED`) unless they record an
 answer the human gave in the conversation (`--relayed-via`, the planner's
-procedure: `canon skills show role-planner`). You never run them without that
+procedure: `canon skills get role-planner`). You never run them without that
 answer, and never remove or unset your role (`env -u CANON_ROLE`, dropping
 `--as`) to get past the refusal.
 
 ## Commands
 
-Every leaf of this role is below with its full syntax line (every option the leaf
-has) and an example generated from the CLI's own spec, which runs as written against
+Every operation of this role is below with its full syntax line (every argument the
+operation has) and an example, which runs as written against
 the example story (subject `demo`, change `add-login`, scenario `auth.login.01`): swap
-in your ids. Use only the options on a line; never guess one. Ask `canon schema
-<command> --json` only for a leaf this block does not list, or after a `USAGE` refusal.
+in your ids. Use only the arguments on a line; never guess one. Ask `canon schema
+<operation> --json` only for an operation this block does not list, or after an `INPUT_INVALID` refusal.
 
 <!-- canon:generated commands-implementer begin -->
-Every leaf takes `--as <ROLE>` and `--json`; `--repo <DIR>` too, except `completion`, `schema`, `skills show`. `--input <JSON|FILE|->` runs a leaf from one JSON document (an array is a batch) and is only on the lines ending `[--input]`. Its document keys are the option names in camelCase, singular even when the option repeats (the value is then an array; none is the key left out, `[]` is refused), and `operands` holds the operands. `--fields <FIELDS>` is a comma list of the paths `canon schema <COMMAND> --json` declares under `outputs[].fields.paths`; a path is the record's own key, spelled as the answer spells it.
-A `usage:` line shows the syntax and is not itself a command to run (the runnable example under it is): `<X>` is a value, `[x]` optional, `a | b` a choice, `(a | b)` exactly one is required, `[--x <V>]*` may repeat, `<X>+` is one or more, `[--a --b <V>]` go together. An option that is not on the line does not exist: it is refused (`USAGE`).
+Every operation takes `--as <ROLE>` and `--json`; `--repo <DIR>` too, except `completion`, `schema`, `skills get`, `skills list`. `--input <JSON|FILE|->` runs an operation from one JSON document (an array is a batch) and is on every operation. Its keys are the argument names in camelCase, operands included (`id`), singular even when the argument repeats (the value is then an array; none is the key left out, `[]` is refused), and a number is a JSON number. An argv integer is `-?(0|[1-9][0-9]*)`: `+1` and `01` are refused. `--fields <FIELDS>` is a comma list of the paths `canon schema <OPERATION> --json` declares under `outputs[].fields.paths`; a path is the record's own key, spelled as the answer spells it.
+A `usage:` line shows the syntax and is not itself a command to run (the runnable example under it is): `<X>` is a value, `[x]` optional, `a | b` a choice, `(a | b)` exactly one is required, `[--x <V>]*` may repeat, `<X>+` is one or more, `[--a --b <V>]` go together. An argument that is not on the line does not exist: it is refused (`INPUT_INVALID`, reason `UNKNOWN_ARGUMENT`).
 
 ```text
 # Write the shell completion script for canon (bash, zsh or fish)
@@ -37,94 +37,101 @@ canon completion zsh --json
 ```
 ```text
 # Show what you can author here: record kinds, fields, enums, policies
-usage: canon context [--fields <FIELDS>]
+usage: canon context
 ```
 ```bash
 canon context --json
 ```
 ```text
 # Create an immutable context pack from a repository-local JSON manifest
-usage: canon context-pack add --manifest <FILE> [--input]
+usage: canon context-packs create --manifest <FILE>
 ```
 ```bash
-canon context-pack add --manifest .canon/context-manifest.json --json
+canon context-packs create --manifest .canon/context-manifest.json --json
 ```
 ```text
 # Show a context pack after verifying its manifest and content objects
-usage: canon context-pack show <PACK_ID>
+usage: canon context-packs get <ID>
 ```
 ```bash
-canon context-pack show sha256:0000000000000000000000000000000000000000000000000000000000000000 --json
+canon context-packs get sha256:0000000000000000000000000000000000000000000000000000000000000000 --json
 ```
 ```text
 # Verify a context pack's manifest and immutable content objects
-usage: canon context-pack verify <PACK_ID>
+usage: canon context-packs verify <ID>
 ```
 ```bash
-canon context-pack verify sha256:0000000000000000000000000000000000000000000000000000000000000000 --json
+canon context-packs verify sha256:0000000000000000000000000000000000000000000000000000000000000000 --json
 ```
 ```text
-# Add a divergence candidate, staged with no run_seq yet
-usage: canon divergence add <SCENARIO_ID> --actor <ACTOR_ID> [--project <PROJECT_ID>] [--rev <REV>] [--state <open|still-divergent|resolved|deferred>] [--reason <TEXT>] [--expiry <TIMESTAMP>] [--round <N>] [--session <SESSION_ID>] [--detail <TEXT>] [--role <ROLE>] [--promote | --no-promote] [--input]
+# Add a divergence candidate, staged with no run_seq yet (commit it with `canon gate promote --kind divergence`, or in the same run with --promote / `write: { promote: auto }`)
+usage: canon divergences add <SCENARIO_ID> --actor <ACTOR_ID> [--project <PROJECT_ID>] [--rev <REV>] [--state <open|still-divergent|resolved|deferred>] [--reason <TEXT>] [--expiry <TIMESTAMP>] [--round <N>] [--session <SESSION_ID>] [--detail <TEXT>] [--role <ROLE>] [--promote | --no-promote]
 ```
 ```bash
-canon divergence add auth.login.01 --actor alice --role reviewer --json
+canon divergences add auth.login.01 --actor alice --role reviewer --json
 ```
 ```text
 # Directly record a deferred divergence (requires --reason/--expiry)
-usage: canon divergence defer <SCENARIO_ID> --actor <ACTOR_ID> --reason <TEXT> --expiry <TIMESTAMP> [--project <PROJECT_ID>] [--rev <REV>] [--round <N>] [--session <SESSION_ID>] [--role <ROLE>] [--input]
+usage: canon divergences defer <SCENARIO_ID> --actor <ACTOR_ID> --reason <TEXT> --expiry <TIMESTAMP> [--project <PROJECT_ID>] [--rev <REV>] [--round <N>] [--session <SESSION_ID>] [--role <ROLE>]
 ```
 ```bash
-canon divergence defer auth.login.01 --actor alice --reason "waiting on the vendor" --expiry 2030-01-01T00:00:00Z --role reviewer --json
+canon divergences defer auth.login.01 --actor alice --reason "waiting on the vendor" --expiry 2030-01-01T00:00:00Z --role reviewer --json
 ```
 ```text
 # List the current divergence burn-down state
-usage: canon divergence list [--as-of <TIMESTAMP>] [--limit <N> | --all] [--cursor <CURSOR>] [--fields <FIELDS>]
+usage: canon divergences list [--as-of <TIMESTAMP>] [--limit <N> | --all] [--cursor <CURSOR>]
 ```
 ```bash
-canon divergence list --as-of 2030-01-01 --json
+canon divergences list --as-of 2030-01-01 --json
 ```
 ```text
 # Directly record a resolved divergence
-usage: canon divergence resolve <SCENARIO_ID> --actor <ACTOR_ID> [--project <PROJECT_ID>] [--rev <REV>] [--round <N>] [--session <SESSION_ID>] [--detail <TEXT>] [--role <ROLE>] [--input]
+usage: canon divergences resolve <SCENARIO_ID> --actor <ACTOR_ID> [--project <PROJECT_ID>] [--rev <REV>] [--round <N>] [--session <SESSION_ID>] [--detail <TEXT>] [--role <ROLE>]
 ```
 ```bash
-canon divergence resolve auth.login.01 --actor alice --role reviewer --json
+canon divergences resolve auth.login.01 --actor alice --role reviewer --json
 ```
 ```text
-# Record one attributed EvidenceRecord for a task or scenario
-usage: canon evidence add [--task <TASK_ID> | --all-scenarios] [--project <PROJECT_ID>] [--class <CLASS>] [--ref <TEXT>] [--verdict <faithful|not-applicable|divergent> | --from-ci] [--summary <TEXT>] [--command-result <TEXT> (with --summary)] [--scenario <SCENARIO_ID> | --all-scenarios] [--run <RUN_ID>] [--surface-ref <PATH_OR_EFFECT>]* [--actor <ACTOR_ID>] [--role <ROLE>] [--session <SESSION_ID>] [--approver <NAME> | --all-scenarios] [--approval-role <human> | --all-scenarios] [--signature-file <FILE> | --all-scenarios] [--approval-at <TIMESTAMP> | --all-scenarios] [--rev <REV> | --from-ci] [--artifact <PATH>]* [--report <FORMAT:PATH>]* [--report-case <NAME> | --all-scenarios]* [--max-artifact-mib <N>] [--override-reason <TEXT>] [--promote | --no-promote] [--input]
+# Record one attributed EvidenceRecord for a task or scenario (promoted in the same run under `write: { promote: auto }` or with --promote; under `write.promote: manual`, commit it with `canon gate promote`)
+usage: canon evidence add (--class <CLASS> | --report <FORMAT:PATH>) (--ref <TEXT> | --report <FORMAT:PATH>) (--task <TASK_ID> | --scenario <SCENARIO_ID>) [--project <PROJECT_ID>] [--verdict <faithful|not-applicable|divergent>] [--summary <TEXT>] [--command-result <TEXT> (with --summary)] [--run <RUN_ID>] [--surface-ref <PATH_OR_EFFECT>]* [--actor <ACTOR_ID>] [--role <ROLE>] [--session <SESSION_ID>] [--approver <NAME> (with --approval-role)] [--approval-role <human> (with --approver)] [--signature-file <FILE> (with --approver)] [--approval-at <TIMESTAMP> (with --approver)] [--rev <REV>] [--artifact <PATH>]* [--report-case <NAME> (with --report)]* [--max-artifact-mib <N>] [--override-reason <TEXT>] [--promote | --no-promote]
 ```
 ```bash
 canon evidence add --scenario auth.login.01 --class test-run --ref "npm test" --role implementer --json
 ```
 ```text
+# Record one attributed EvidenceRecord per indexed scenario of --project that owns a case in the --report(s), all or nothing (promoted like `evidence add`)
+usage: canon evidence add-all --report <FORMAT:PATH> [--project <PROJECT_ID>] [--class <CLASS>] [--ref <TEXT>] [--verdict <faithful|not-applicable|divergent>] [--summary <TEXT>] [--command-result <TEXT> (with --summary)] [--run <RUN_ID>] [--surface-ref <PATH_OR_EFFECT>]* [--actor <ACTOR_ID>] [--role <ROLE>] [--session <SESSION_ID>] [--rev <REV>] [--artifact <PATH>]* [--from-ci (with --ref)] [--max-artifact-mib <N>] [--override-reason <TEXT>] [--promote | --no-promote]
+```
+```bash
+canon evidence add-all --report junit:test-results.xml --role implementer --json
+```
+```text
 # Emit exact bytes for external `ssh-keygen -Y sign -n canon-approval-v1`
-usage: canon evidence approval-payload --approver <NAME> --approval-at <TIMESTAMP> [--task <TASK_ID>] [--project <PROJECT_ID>] [--scenario <SCENARIO_ID>] [--run <RUN_ID>] [--rev <REV>] [--surface-ref <PATH_OR_EFFECT>]*
+usage: canon evidence approval-payload --approver <NAME> --approval-at <TIMESTAMP> (--task <TASK_ID> | --scenario <SCENARIO_ID>) [--project <PROJECT_ID>] [--run <RUN_ID>] [--rev <REV>] [--surface-ref <PATH_OR_EFFECT>]*
 ```
 ```bash
 canon evidence approval-payload --scenario auth.login.01 --project root --approver alice --approval-at 2030-01-01T00:00:00Z --json
 ```
 ```text
 # Record an external evaluator's re-audit of one scenario (class `audit`; the verdict follows --audit-result; canon never runs the evaluator)
-usage: canon evidence audit <SCENARIO_ID> --ref <TEXT> --evaluator <EVALUATOR_ID> --evaluator-version <TEXT> --evaluator-digest <DIGEST> --audit-result <confirmed|refuted|indeterminate> [--project <PROJECT_ID>] [--summary <TEXT>] [--command-result <TEXT> (with --summary)] [--run <RUN_ID>] [--actor <ACTOR_ID>] [--role <ROLE>] [--session <SESSION_ID>] [--rev <REV>] [--artifact <PATH>]* [--report <FORMAT:PATH>]* [--report-case <NAME> (with --report)]* [--max-artifact-mib <N>] [--override-reason <TEXT>] [--promote | --no-promote] [--input]
+usage: canon evidence audit <SCENARIO_ID> --ref <TEXT> --evaluator <EVALUATOR_ID> --evaluator-version <TEXT> --evaluator-digest <DIGEST> --audit-result <confirmed|refuted|indeterminate> [--project <PROJECT_ID>] [--summary <TEXT>] [--command-result <TEXT> (with --summary)] [--run <RUN_ID>] [--actor <ACTOR_ID>] [--role <ROLE>] [--session <SESSION_ID>] [--rev <REV>] [--artifact <PATH>]* [--report <FORMAT:PATH>]* [--report-case <NAME> (with --report)]* [--max-artifact-mib <N>] [--override-reason <TEXT>] [--promote | --no-promote]
 ```
 ```bash
 canon evidence audit auth.login.01 --ref audit-report.json --evaluator eval-1 --evaluator-version 2.1 --evaluator-digest 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef --audit-result confirmed --role implementer --json
 ```
 ```text
 # Create a fresh .feature file for a new area.surface
-usage: canon feature new <SURFACE> --title <TEXT> [--actor <ACTOR_ID>] [--session <SESSION_ID>] [--project <PROJECT_ID>] [--input]
+usage: canon features create --id <ID> --title <TEXT> [--actor <ACTOR_ID>] [--session <SESSION_ID>] [--project <PROJECT_ID>]
 ```
 ```bash
-canon feature new billing.invoice --title Invoices --json
+canon features create --id billing.invoice --title Invoices --json
 ```
 ```text
-# List a change's committed findings at their latest version
-usage: canon finding list --change <CHANGE_ID> [--open] [--limit <N> | --all] [--cursor <CURSOR>] [--fields <FIELDS>]
+# List a change's committed findings at their latest version: round, seq, severity, disposition, reviewer and summary
+usage: canon findings list --change <CHANGE_ID> [--open] [--limit <N> | --all] [--cursor <CURSOR>]
 ```
 ```bash
-canon finding list --change add-login --json
+canon findings list --change add-login --json
 ```
 ```text
 # Validate a spec/artifact corpus against canon's format
@@ -142,73 +149,80 @@ canon gate check --json
 ```
 ```text
 # Promote staged records (evidence, findings, divergences) to the committed ledger
-usage: canon gate promote [--kind <evidence|finding|divergence>] [--dry-run] [--input]
+usage: canon gate promote [--kind <evidence|finding|divergence>] [--dry-run]
 ```
 ```bash
 canon gate promote --kind evidence --json
 ```
 ```text
 # Validate each spec root, then materialize scenario index records
-usage: canon inventory sync [--spec-root <DIR>] [--dry-run] [--input]
+usage: canon inventory sync [--spec-root <DIR>] [--dry-run]
 ```
 ```bash
 canon inventory sync --json
 ```
 ```text
 # Read stored records
-usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <N> | --all] [--cursor <CURSOR>] [--fields <FIELDS>]
+usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <N> | --all] [--cursor <CURSOR>]
 ```
 ```bash
 canon query --kind evidence --json
 ```
 ```text
 # Fetch role-scoped strategy guidance
-usage: canon retrieve --for-role <ROLE> (--regime <KEY> | --domain <NAME>) [--subject <SUBJECT_ID> (with --domain)] [--limit <N>]
+usage: canon retrieve --for-role <ROLE> (--regime <KEY> | --domain <NAME>) [--subject <SUBJECT_ID> (with --domain)] [--top <N>]
 ```
 ```bash
-canon retrieve --for-role reviewer --domain dev --limit 20 --json
+canon retrieve --for-role reviewer --domain dev --top 20 --json
 ```
 ```text
 # Append a tagged scenario stub to its .feature file (created if missing); many at once with `--input`
-usage: canon scenario new <SCENARIO_ID> --title <TEXT> [--subject <SUBJECT_ID>] [--lane <NAME>] [--case <NAME>] [--flow <FLOW_ID>] [--change <CHANGE_ID> (with --flow)] [--actor <ACTOR_ID>] [--session <SESSION_ID>] [--feature <FILE>] [--project <PROJECT_ID>] [--input]
+usage: canon scenarios create --id <ID> --title <TEXT> [--subject <SUBJECT_ID>] [--lane <NAME>] [--case <NAME>] [--flow <FLOW_ID>] [--change <CHANGE_ID> (with --flow)] [--actor <ACTOR_ID>] [--session <SESSION_ID>] [--feature <FILE>] [--project <PROJECT_ID>]
 ```
 ```bash
-canon scenario new auth.login.02 --title "Sign out" --feature .canon/specs/kind=feature/area=auth/login.feature --json
+canon scenarios create --id auth.login.02 --title "Sign out" --feature .canon/specs/kind=feature/area=auth/login.feature --json
 ```
 ```text
-# Describe canon's own commands
-usage: canon schema [<PATH>]* [--schemas | --error <CODE> | --errors | --warning <CODE> | --warnings]
+# Describe the tool: its collections, operations, arguments, schemas and errors
+usage: canon schema [<OPERATION>] [--operation <OPERATION> | --collection <COLLECTION> | --errors | --error <CODE> | --warnings | --warning <CODE> | --search <TASK>] [--schemas (with --operation)]
 ```
 ```bash
-canon schema evidence add --json
+canon schema findings.close --json
 ```
 ```text
 # Search records, brief sections and scenario text, with each hit's neighbors in the record graph
-usage: canon search <TEXT> [--kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state|brief>]* [--expand <N>] [--limit <N>]
+usage: canon search <TEXT> [--node-kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state|brief>]* [--expand <N>] [--top <N>]
 ```
 ```bash
-canon search timeout --kind finding --json
+canon search timeout --node-kind finding --json
 ```
 ```text
-# Print a guide built into this binary (markdown on stdout); the installed SKILL.md is a stub that points here
-usage: canon skills show [<NAME>] [--full]
+# Show one guide for agents
+usage: canon skills get [--full]
 ```
 ```bash
-canon skills show canon --full --json
+canon skills get canon --json
+```
+```text
+# List the guides for agents
+usage: canon skills list
+```
+```bash
+canon skills list --limit 5 --json
 ```
 ```text
 # Show where this repo stands: subjects by status, their gaps, and the next commands
-usage: canon status [--fields <FIELDS>]
+usage: canon status
 ```
 ```bash
 canon status --json
 ```
 ```text
 # Flip one task checkbox, gated on real evidence (fails closed)
-usage: canon task done <TASK_ID> [--input]
+usage: canon tasks done <ID> --parent <ID>
 ```
 ```bash
-canon task done add-login#1 --json
+canon tasks done 1 --parent add-login --json
 ```
 ```text
 # Follow a finding's review loop in time order: review, finding, fix, re-review, evidence
@@ -220,7 +234,7 @@ canon trace add-login_1_1 --json
 <!-- canon:generated commands-implementer end -->
 
 After the first `status`, follow `meta.next` of each write; do not call
-`canon status` again to learn the next step. Each `meta.next` entry is runnable: run `canon` + its `argv`; guidance that needs a value you must fill in is in the error `hint` or the report text, not in `meta.next`. Every record you write takes
+`canon status` again to learn the next step. Each `meta.next` entry is runnable: `operation` is the operation id and `arguments` its arguments (camelCase), so the call is `canon <operation as words>` with them; guidance that needs a value you must fill in is in the error `hint` or the report text, not in `meta.next`. Every record you write takes
 the commit it is about from `--rev` (default `HEAD`, any git revision). You
 need not commit first: code that is not committed yet is recorded with its
 `codeTree` and `worktreeDirty: true`, never refused. Outside git, or in a
@@ -229,38 +243,38 @@ repo with no commits, a write that needs a commit refuses `COMMIT_REQUIRED`.
 The forms you reach for most (the story's ids; swap in yours):
 
 ```bash
-canon evidence add --all-scenarios --report junit:a.xml --report junit:b.xml --role implementer
+canon evidence add-all --report junit:a.xml --report junit:b.xml --role implementer
 canon evidence add --scenario auth.login.01 --report junit:red.xml
 canon evidence add --scenario auth.login.01 --verdict divergent --class test-run --ref "upstream limit, tracked in issue 118" --artifact limit.log
-canon finding add --change add-login --round 1 --seq 1 --severity should-fix --introduced-unknown --actor unit-1 --summary "Token is logged"
+canon findings create --change add-login --round 1 --seq 1 --severity should-fix --introduced-unknown --actor unit-1 --summary "Token is logged"
 ```
 
-Batches are one `--input` document (the keys are option names in camelCase,
-`operands` holds the positional arguments):
+Batches are one `--input` document (the keys are argument names in camelCase,
+an operand included):
 
 ```text
-canon scenario new --input '[{"operands":["auth.login.01"],"title":"Logs in","case":"happy","flow":"F1"},{"operands":["auth.login.02"],"title":"Rejects a wrong password","case":"failure","flow":"F1"}]'
+canon scenarios create --input '[{"id":"auth.login.01","title":"Logs in","case":"happy","flow":"F1"},{"id":"auth.login.02","title":"Rejects a wrong password","case":"failure","flow":"F1"}]'
 canon evidence add --input '[{"scenario":"auth.login.01","class":"test-run","ref":"npm test","role":"implementer"},{"scenario":"auth.login.02","class":"test-run","ref":"npm test","role":"implementer"}]'
 ```
 
 ## Steps
 
-1. **Scenarios.** One `feature new` per feature surface, then one
-   `scenario new` per behavior, each pointing at the brief's flow step it
+1. **Scenarios.** One `features create` per feature surface, then one
+   `scenarios create` per behavior, each pointing at the brief's flow step it
    proves, with failure paths (`--case failure`) as well as `happy` and
-   `edge`. Several scenarios at once are one `scenario new --input` with a
+   `edge`. Several scenarios at once are one `scenarios create --input` with a
    JSON array: inline, a file or `-` for stdin, one object per scenario whose
-   keys are the option names in camelCase plus `operands` (the scenario id);
+   keys are the argument names in camelCase (`id` is the scenario id);
    every element is validated before the first write, so a bad element
    writes nothing and `error.field` names it (`/1/case`).
-   `canon schema scenario new --json` shows `input` (its limits and a complete `example`); `canon schema scenario new --schemas --json` gives `Input`, the schema of one document.
-   (`scenario new --from` is gone.) When the gate asks for a missing case
+   `canon schema scenarios.create --json` shows `input` (its limits and a complete `example`); `canon schema scenarios.create --schemas --json` gives `Input`, the schema of one document.
+   (`scenarios create --from` is gone.) When the gate asks for a missing case
    (`require_cases`), add a new scenario; never retag an existing one. Every
    bug fix adds or extends a scenario. Canon indexes added, edited or deleted
    `.feature` files itself; run `inventory sync` only when a command prints
    `NOT refreshed` (a format violation or a duplicate id: it names each
    problem). Specs live at `<root>/kind=feature/area=<area>/<surface>.feature`
-   under a `specs.roots[]` root (default `.canon/specs`); `canon skills show
+   under a `specs.roots[]` root (default `.canon/specs`); `canon skills get
    canon-authoring` has the scaffold. When you fill in a scenario, keep its
    `# canon: {...}` provenance lines: dropping one aborts `inventory sync`
    on `missing-provenance`. `--project` is needed only when the repo
@@ -275,7 +289,7 @@ canon evidence add --input '[{"scenario":"auth.login.01","class":"test-run","ref
    note, not a record.
 3. **Code and tests.** Name tests by scenario id (`game.run.01: …`) so a test
    report binds to its scenario. Record a defect you find in your own work
-   with `finding add` the moment you find it, before review.
+   with `findings create` the moment you find it, before review.
    **A fix fails first.** For a bug fix, write or extend the scenario's test
    and run it red on the unfixed code, then bind that failing run before you
    change the code (`evidence add --scenario <id> --report <fmt>:<path>`).
@@ -309,7 +323,7 @@ canon evidence add --input '[{"scenario":"auth.login.01","class":"test-run","ref
    For a scenario about what users see, let the test report carry its
    screenshots: Playwright's JUnit reporter attaches, per test case, what a
    test attaches (`testInfo.attach(name, {path})`, or `screenshot: 'on'`), and
-   one `evidence add --all-scenarios --report junit:<path>` binds to each
+   one `evidence add-all --report junit:<path>` binds to each
    record only its own tests' files. A file the report does not name goes
    with `--artifact <scenario-id>=<path>`; a bare `--artifact` in a batch is
    refused. An external evaluator's audit is
@@ -318,7 +332,7 @@ canon evidence add --input '[{"scenario":"auth.login.01","class":"test-run","ref
    the task; a canon command is never that proof. When the behavior cannot
    match the scenario because of something outside this change, record the
    evidence `divergent` and say why in `--ref`; never record `faithful` to
-   pass. The human accepts the tracked gap (`canon divergence accept`
+   pass. The human accepts the tracked gap (`canon divergences accept`
    refuses agent roles unless it records their explicit answer); fixing the behavior and recording again is the
    other way out.
 5. **Promote.** Under `write: { promote: auto }` (what `canon init` writes)
@@ -330,7 +344,7 @@ canon evidence add --input '[{"scenario":"auth.login.01","class":"test-run","ref
    digests) of the evidence it saw, not which record it was. Recording the
    same verdict from the same checks keeps every review current; a different
    verdict, different checks or an edited scenario stales it. The add prints
-   the reviewer and the `canon review scenario` call that signs it again; that
+   the reviewer and the `canon reviews scenario` call that signs it again; that
    is the reviewer's call. Do not run it yourself. A review of an uncommitted
    working tree survives the commit you make from it: the review is judged by
    the scenario and the evidence it pins, never by the commit.
@@ -346,7 +360,7 @@ canon evidence add --input '[{"scenario":"auth.login.01","class":"test-run","ref
    says so): it asks for no evidence at all. When code did change, the shipping refusal, `status` and
    `meta.next` lead with one command over every report, with the real paths
    (`--project <id>` is added only with several spec roots):
-   `canon evidence add --all-scenarios --report junit:a.xml --report junit:b.xml --role implementer`.
+   `canon evidence add-all --report junit:a.xml --report junit:b.xml --role implementer`.
    Run the suite and bind it with that one command, not one scenario at a
    time. Reviews stay current while the verdicts and checks are unchanged; a
    scenario whose gap was accepted needs the human to accept again once new
@@ -381,7 +395,7 @@ not another evidence step.
 `evidence add` is content-keyed: repeating it with identical input returns
 the existing record with `data.unchanged: true` instead of a duplicate (a
 batch reports that element `unchanged`). After a timeout or a lost
-response, run the same command again. `scenario new` is not: an existing
+response, run the same command again. `scenarios create` is not: an existing
 scenario id is refused (`SCENARIO_TAG_EXISTS`) and nothing changes, so check
 before you repeat it.
 
@@ -391,6 +405,6 @@ When every scenario has evidence, the review is the reviewer's session, in a
 separate process: do not review your own change. A chore adds no scenarios:
 once it is approved, record evidence where the code changed (the batch
 above names it) and the reviewer records one change-level review of the
-chore (`review change`); shipping needs both. Scenario reviews stay current
-when the verdicts and checks are unchanged. Reference: `canon skills show
+chore (`reviews change`); shipping needs both. Scenario reviews stay current
+when the verdicts and checks are unchanged. Reference: `canon skills get
 canon-gate`.

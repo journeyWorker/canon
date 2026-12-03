@@ -738,10 +738,10 @@ fn ingest_plans_14_the_other_hot_writers_print_the_hot_store_location_too() {
     assert!(text(&begin).contains(".canon/hot.db"), "{}", text(&begin));
 }
 
-/// Every `canon finding add` command written by hand in the skill guides (the generated blocks are checked by `docs_generated`)
-/// that raises a blocker or should-fix names the introducing commit, or says it is unknown: `finding add` refuses it otherwise.
+/// Every `canon findings create` command written by hand in the skill guides (the generated blocks are checked by `docs_generated`)
+/// that raises a blocker or should-fix names the introducing commit, or says it is unknown: `findings create` refuses it otherwise.
 #[test]
-fn hand_written_finding_add_blocker_and_should_fix_examples_name_the_introducing_commit() {
+fn hand_written_findings_create_blocker_and_should_fix_examples_name_the_introducing_commit() {
     fn markdown(dir: &Path, out: &mut Vec<PathBuf>) {
         for entry in std::fs::read_dir(dir).unwrap().flatten() {
             let path = entry.path();
@@ -761,8 +761,8 @@ fn hand_written_finding_add_blocker_and_should_fix_examples_name_the_introducing
         let mut lines = text.lines().enumerate();
         while let Some((number, line)) = lines.next() {
             let Some(start) = line
-                .find("canon finding add ")
-                .filter(|_| line.trim_start().starts_with("canon finding add "))
+                .find("canon findings create ")
+                .filter(|_| line.trim_start().starts_with("canon findings create "))
             else {
                 continue;
             };
@@ -797,7 +797,7 @@ fn hand_written_finding_add_blocker_and_should_fix_examples_name_the_introducing
             }
         }
     }
-    assert!(seen > 0, "found no `canon finding add` examples");
+    assert!(seen > 0, "found no `canon findings create` examples");
     assert!(problems.is_empty(), "these examples raise a blocker or should-fix without --introduced-rev or --introduced-unknown:\n{}", problems.join("\n"));
 }
 

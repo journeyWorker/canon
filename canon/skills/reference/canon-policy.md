@@ -38,12 +38,12 @@ delegation:
 ```
 
 All four keys are required and unknown keys are refused. With the entry and an approved policy the role may run
-`canon brief approve <slug> --as <role> --actor <id> --delegated`, which canon grants when the latest plan review of the brief
-as it is now (`canon review brief`) is an `approve` by another actor with no open `blocker` finding. An entry that is invalid
+`canon briefs approve <slug> --as <role> --actor <id> --delegated`, which canon grants when the latest plan review of the brief
+as it is now (`canon reviews brief`) is an `approve` by another actor with no open `blocker` finding. An entry that is invalid
 (a key missing or unknown, an act this release does not know, a `to` that is no canon role, a blank `approver`, two entries
-for one role, or a key that is not a list) gives no authority and `canon status` and `canon init --check` say
+for one role, or a key that is not a list) gives no authority and `canon status` and `canon init-check` say
 `DELEGATION_INVALID`, with the entry's position in the list (from 0) as the `field`. Editing the policy undoes its approval,
-so the delegation stops until a human runs `canon policy approve`; `canon brief approve` never approves a changed `delegation:`
+so the delegation stops until a human runs `canon policy approve`; `canon briefs approve` never approves a changed `delegation:`
 along with a brief (`policyHeld` names it). `canon init` writes no entry, only a commented example. To withdraw a
 delegation, delete the entry and run `canon policy approve`; an `Approved:` line already written stays.
 
@@ -98,11 +98,11 @@ canon policy approve --approver <who> [--note <text>] [--repo <dir>]
 
 A human approves the policy after reviewing `.canon/policy.yaml`, in the
 same answer that approves a subject's brief (0.16; see the skill's working
-loop). `canon brief approve` records both in one call. `canon policy
+loop). `canon briefs approve` records both in one call. `canon policy
 approve` is a human's decision: with a role declared (`--as` or `CANON_ROLE`)
 it is refused with `ACTOR_DENIED` (exit 2, not retryable) unless it records the
 answer the human gave in the conversation: show them `.canon/policy.yaml`, ask,
-and on an explicit approval run it (the steps are in `canon skills show role-planner`) with `--relayed-via <tool>`, `--actor`,
+and on an explicit approval run it (the steps are in `canon skills get role-planner`) with `--relayed-via <tool>`, `--actor`,
 `--approver` and `--note` (their name and words); the file then carries `relay`
 (role, actor, tool). The human may run it themselves, for a policy-only change
 or after the brief answer, supplying `--approver` and `--note`. It
@@ -123,7 +123,7 @@ command again replaces the one approval file (replay-safe). With no
 `.canon/policy.yaml` it is
 refused (exit `2`), and so is an empty `--approver`.
 
-**Done when:** `canon policy show` reports `approval: approved` and
+**Done when:** `canon policy get` reports `approval: approved` and
 `canon gate check` no longer prints `policy not approved`.
 
 While a policy exists with no approval, `canon gate check` prints after
@@ -140,7 +140,7 @@ approval file cannot be read, the gate fails closed instead:
 unreviewed-promotion policy — policy changed since approval: .canon/policy.yaml is sha256:<now>, but `<who>` approved sha256:<then> at <time>; … (--override-reason does not waive it); the human re-approves the policy in force with `canon policy approve --approver <human> --note "<words>"`, or restore the approved .canon/policy.yaml (and .canon/policy.approval.json) from git
 ```
 
-`canon gate check` exits `1`; `canon subject move` (the ship guard and
+`canon gate check` exits `1`; `canon subjects move` (the ship guard and
 the reopen) refuses with `POLICY_APPROVAL_STALE`, or
 `POLICY_APPROVAL_CORRUPT` (or `POLICY_APPROVAL_DENIED` when the file may not be read) for a broken approval, and
 `--override-reason` does not waive either. A policy never approved stays
@@ -151,7 +151,7 @@ An agent never edits the policy
 to pass the gate: it stops and asks the human, who re-approves or restores
 it.
 
-## `canon policy show [--json]`
+## `canon policy get [--json]`
 
 Prints the policy path and current digest, and the approval state
 (`approved`, `changed`, `unreadable` or `unapproved`) with the approver,
@@ -282,7 +282,7 @@ read as a big-endian u64, are less than `rate · 2^64` — computed exactly,
 as a comparison against `ceil(rate · 2^64)`, so `rate: 0` samples nothing
 and `rate: 1` samples everything. A sampled in-scope scenario whose
 latest audit is missing or `indeterminate` is `uncovered-cell`; with
-`shipped` in `scope`, `canon subject move <id> --to shipped` also refuses
+`shipped` in `scope`, `canon subjects move <id> --to shipped` also refuses
 it. `canon context` and the `canon status` policy line show
 `require_audit=(rate=… seed=`…` scope=…)`.
 
@@ -300,7 +300,7 @@ spec_coverage:
 
 For every in-scope scenario (`spec_coverage.exclude_lanes` applies) that has
 declared evidence, its newest record (the latest `at`; an audit is not one)
-must be a CI record (`canon evidence add --all-scenarios --from-ci`, see
+must be a CI record (`canon evidence add-all --from-ci`, see
 `canon-gate`) of the code as it stands now, from a run that ran enough
 cases. The first thing that is wrong is the scenario's one violation, and
 its reason is in the detail:

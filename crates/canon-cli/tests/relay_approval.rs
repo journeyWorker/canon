@@ -454,7 +454,7 @@ fn subject_lifecycle_50_the_guides_show_ask_and_record_with_the_relay_option() {
     let procedure = ["SKILL.src.md", "role-planner.md", "role-orchestrator.md"];
     for (name, body) in &guides {
         if procedure.contains(&name.as_str()) {
-            for needle in ["brief show", "--body", "out://", "`ask`", "AskUserQuestion", "--relayed-via", "--digest"] {
+            for needle in ["briefs get", "--body", "out://", "`ask`", "AskUserQuestion", "--relayed-via", "--digest"] {
                 assert!(body.contains(needle), "{name} lacks `{needle}`");
             }
         } else if body.contains("--relayed-via") {
@@ -462,7 +462,7 @@ fn subject_lifecycle_50_the_guides_show_ask_and_record_with_the_relay_option() {
         }
     }
     let planner = guide("reference/role-planner.md");
-    for needle in ["divergence accept", "migrate", "policy approve"] {
+    for needle in ["divergences accept", "migrate", "policy approve"] {
         assert!(planner.contains(needle), "role-planner.md lacks the same procedure for `{needle}`");
     }
     assert!(guide("reference/role-reviewer.md").contains("--relayed-via") && guide("reference/role-reviewer.md").contains("AskUserQuestion"));

@@ -1,7 +1,7 @@
 # Brief pass: clarify
 
 Turn what is unresolved into questions a human can answer in one reply, and
-make every assumption explicit. Run it when `canon brief show` names lines under
+make every assumption explicit. Run it when `canon briefs get` names lines under
 the questions section that are still open, or the request left a decision the
 brief quietly made.
 
@@ -27,18 +27,18 @@ brief that decides something the request did not say.
 
 ## Verify
 
-Every open line is a question with a proposed default or a stated assumption. `canon brief check` still has no blockers (the pass changes no structure). `canon brief show` still counts the lines left open, and those go in the report to the human, not away.
+Every open line is a question with a proposed default or a stated assumption. `canon briefs check` still has no blockers (the pass changes no structure). `canon briefs get` still counts the lines left open, and those go in the report to the human, not away.
 
-**Done when:** `canon brief check <slug>` exits 0 and every open line under Questions and assumptions is a question with a proposed default or a stated assumption; read the count of lines left open in the `clarify` step of `canon brief show <slug> --json` (it is absent when none are open) and put it in the report to the human.
+**Done when:** `canon briefs check <slug>` exits 0 and every open line under Questions and assumptions is a question with a proposed default or a stated assumption; read the count of lines left open in the `clarify` step of `canon briefs get <slug> --json` (it is absent when none are open) and put it in the report to the human.
 
 ## Next
 
-`harden` if the flow changed; otherwise put the questions and the brief to the human and ask; record an explicit approval with `brief approve` with `--relayed-via <tool>` (`canon skills show role-planner`).
+`harden` if the flow changed; otherwise put the questions and the brief to the human and ask; record an explicit approval with `briefs approve` with `--relayed-via <tool>` (`canon skills get role-planner`).
 
 ## Invariants (every brief pass)
 
 - Never invent policy. An edit that could change what the gate demands, who approves, or what ships goes to the brief's Questions and assumptions, not into the text as a decision.
 - Explaining writes nothing. Asked what a finding means or what a pass would do, answer in chat and leave the brief untouched.
 - No pass requires another as a prerequisite. Run the one the findings or the human point at, in any order.
-- A pass closes only the findings it rechecked: rerun `canon brief check` after the edit and report a finding as closed only when it is gone from that run. Never claim a rule you did not rerun.
-- Write in the brief's language (detected from the text; `language:` in `canon.yaml` overrides it). Edits touch `.canon/changes/<slug>/brief.md` only. A brief edited after approval is not approved: it needs a new human answer, shown and asked again, and a new `canon brief approve` (recorded with `--relayed-via` from that answer).
+- A pass closes only the findings it rechecked: rerun `canon briefs check` after the edit and report a finding as closed only when it is gone from that run. Never claim a rule you did not rerun.
+- Write in the brief's language (detected from the text; `language:` in `canon.yaml` overrides it). Edits touch `.canon/changes/<slug>/brief.md` only. A brief edited after approval is not approved: it needs a new human answer, shown and asked again, and a new `canon briefs approve` (recorded with `--relayed-via` from that answer).
