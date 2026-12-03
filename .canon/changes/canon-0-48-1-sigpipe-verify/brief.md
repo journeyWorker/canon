@@ -103,3 +103,5 @@ refactor
 - 가정: 이 변경은 주제 `learn-promotion` 하나에 채택한다. 이 주제가 시나리오 `learn.promotion.13`(깨진 서명이 `STRATEGY_SIGNATURE_INVALID`로 끝난다)을 갖고 있고 CI 실패가 그 시험에서 났다. 같은 함수를 지나는 승인(`evidence`), 위험 승인, git 호출자의 주제는 채택하지 않는다. 그 시나리오들이 말하는 동작은 바뀌지 않기 때문이다[INFERENCE: 시나리오 문장을 모두 읽지 않았다]. 오너가 더 넣으라고 하면 `canon subject adopt`로 더한다.
 - 가정: 새 시나리오는 없다. 기대 동작은 `learn.promotion.13`이 이미 말하고 있고, 이 변경은 그 동작이 스케줄링과 무관하게 지켜지게 한다.
 - 이 계획은 cargo를 돌리지 않았다. 줄 번호는 main `9e44e8985` 기준이고 구현자가 이름으로 다시 찾는다.
+
+Approved: journey 2026-12-03T07:49:29Z — "Owner's standing delegation (2026-12-01: P0/P1을 고쳐 없어지면 위임 통과). Non-breaking chore fixing #164. Independent plan review r1 approve, no P0/P1; text findings fixed. The owner did not read the brief." (relayed by orchestrator canon-BEA via chat) (code tree dfa7c28807df8365b4fac13acd9d0414f039d0e6) (brief sha256:243e54a67c0130ee40deae787f988d4b78430a586e69e4fc593edfa5361df92b)
