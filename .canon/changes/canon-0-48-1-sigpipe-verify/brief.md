@@ -57,7 +57,7 @@ Source: journeyWorker/canon#164(0.48 PR #163의 CI에서 `spec030_reads::learn_p
 | --- | --- | --- |
 | `canon-gate/src/approval.rs`의 `verify_ssh_signature` | 있다. 이 이슈 | 범위. 호출자 넷(`strategy rollback`의 `rollback.rs:92`, `strategy promote`의 `evaluation.rs:304`, `evidence add`의 승인 `evidence.rs:1210`, 위험 승인의 `risk.rs:239`)이 이 함수 하나를 지난다 |
 | `canon-store/src/git.rs`의 `GitCall::run` | 있다. 분리한 스레드가 git의 stdin에 `write_all`을 하고, 신호는 스레드가 아니라 프로세스를 죽인다. git이 읽기 전에 끝나는 경우는 index 잠금 충돌이나 잘못된 옵션이다 | 범위. stdin을 받는 호출자는 `git_rev.rs:67`(code tree 계산)과 `migrate_names.rs:501`(`--pathspec-from-file=-`)이다. 둘 다 `GitCall` 하나를 지난다 |
-| `canon-cli/src/migrate_legacy_pins.rs`의 `CatFile` | 있다. 오래 사는 `git cat-file --batch`에 요청 줄을 쓰고, git이 시작하다 끝나면(소유자 불일치 등) 다음 쓰기가 canon을 죽인다. `gate check`가 pin 없는 옛 리뷰를 풀 때 돈다 | 범위 밖. 남는 위험으로 둔다. 이유는 Out of scope에 적는다 |
+| `canon-cli/src/migrate_legacy_pins.rs`의 `CatFile` | 있다. 오래 사는 `git cat-file --batch`에 요청 줄을 쓰고, git이 시작하다 끝나면(소유자 불일치 등) 다음 쓰기가 canon을 죽인다. `canon migrate`가 pin 없는 옛 리뷰를 풀 때 돈다(`gate check`는 이 경로를 부르지 않는다) | 범위 밖. 남는 위험으로 둔다. 이유는 Out of scope에 적는다 |
 | `canon-cli/tests/`의 `atip_canoncursor`, `atip_inputorder`, `atip_l0`, `atip_planjcs`, `init`, `input`, `pre_dispatch_hook` | 없다 | 범위 밖. canon을 자식으로 띄우는 시험 쪽 코드이고, 시험 하네스는 SIGPIPE를 무시하므로 canon이 먼저 끝나면 쓰기 오류만 난다. 배포되는 코드가 아니다 |
 | `canon-cli/src/dispatch.rs:2840` | 없다 | stdout만 piped이고 stdin에 쓰지 않는다 |
 | `canon-gate/src/hooks.rs:295`, `canon-cli/src/input.rs:1084` | 없다 | stdin이 null이다 |
@@ -78,7 +78,7 @@ refactor
 ## Checks
 
 - C1(I1, I2, 이 이슈): `crates/canon-cli/tests/spec030_reads.rs`의 `learn_promotion_13_…` 옆에 시험을 하나 더한다(같은 `learn.promotion.13`의 주장이므로 시나리오를 더하지 않는다). PATH 맨 앞에 가짜 `ssh-keygen`(stdin을 읽지 않고 `exit 255`하는 스크립트)을 둔 임시 폴더를 canon 자식의 환경에만 준다(시험 프로세스의 환경은 바꾸지 않는다). 정책이 고정한 `allowed_signers`에 payload를 파이프 버퍼보다 크게 만드는 긴 actor(약 100 KB)를 올리고 `canon strategy rollback … --actor <긴 actor> --signature-file <아무 서명 파일> --json`을 돌린다. payload에서 호출자가 정할 수 있는 필드는 actor뿐이고, actor가 `-I` 인자로도 가므로 리눅스의 인자 하나 한도(128 KiB)보다 작아야 한다. 단언은 기계 필드만이다: 종료 코드가 `Some(2)`(신호 종료는 `None`), `error.code`가 `STRATEGY_SIGNATURE_INVALID`, 디렉터리 해시가 시험 전과 같다.
-- C2(I1, 결정성): C1의 시험을 고치기 전의 트리(main)에서 먼저 돌려 신호 종료(`None`)로 실패하는 것을 확인하고, 고친 뒤 샌드박스에서 20회 연속 통과한다. payload가 파이프 버퍼보다 커서 쓰기가 가짜 검증기의 종료까지 막혔다가 EPIPE를 만나므로 고치기 전에는 매번 실패한다.
+- C2(I1, 결정성): C1의 시험을 고치기 전의 트리(main)에서 먼저 20회 돌려 매번 신호 종료(`None`)로 실패하는 것을 확인하고, 고친 뒤 샌드박스에서 20회 연속 통과한다. payload가 파이프 버퍼보다 커서 쓰기가 가짜 검증기의 종료까지 막혔다가 EPIPE를 만나므로 고치기 전에는 매번 실패한다.
 - C3(I3, I4): 기존 시험이 고치지 않고 통과한다: `canon-store`의 `GitCall` 시험(`a_call_returns_what_git_wrote`, `a_large_stdin_and_a_large_stdout_do_not_deadlock`), `canon-gate`의 승인·위험 시험, `canon-learn`의 `authenticated_promotion`, `canon-cli`의 `spec030_reads`(`learn_promotion_12`처럼 진짜 ssh-keygen으로 서명하는 사례 포함), `strategy_promote`, `migrate_names`의 이동 시험.
 - C4(I2): `rg -n 'ChildStdin|stdin\.take\(\)|stdin\(Stdio::piped' crates --glob '!**/tests/**' --glob '!**/migrate_legacy_pins.rs'` 결과가 비어 있다.
 - C5(I1): 샌드박스에서 `cargo clippy --workspace --all-targets -- -D warnings`와 `cargo test --workspace`가 통과하고 `canon schema --json`, `docs/cli/canon.cli.json`, 생성 문서의 diff가 없으며 `canon gate check`가 위반 0이다. `Cargo.lock`의 diff는 비어 있다(`tempfile`은 이미 잠겨 있다).
@@ -96,7 +96,7 @@ refactor
 ## Questions and assumptions
 
 - 방향(오케스트레이터): stdin을 임시 파일로 주고 신호 처리는 바꾸지 않는다. 이슈의 해법 제안(EPIPE를 검증기가 읽기를 멈춘 것으로 보고 종료 상태에 맡기거나 SIGPIPE를 차단)과 다르게, 파이프를 없애는 쪽을 골랐다.
-- 결정: payload 파일은 이름 없는 임시 파일로 하고 `tempfile`을 `canon-store`의 실행 의존성으로 두는 것을 받았다. 이름 없는 파일은 지울 일이 없고 canon이 죽어도 남지 않는다. `tempfile`은 세 크레이트의 개발 의존성으로 `Cargo.lock`에 이미 있다.
+- 결정: payload 파일은 이름 없는 임시 파일로 하고 `tempfile`을 `canon-store`의 실행 의존성으로 두는 것을 받았다. 이름 없는 파일은 지울 일이 없고 canon이 죽어도 남지 않는다. `tempfile`은 `Cargo.lock`에 `canon-store`의 의존성으로 이미 잠겨 있고(`canon-report`는 이미 실행 의존성으로, 그 밖의 여러 크레이트는 개발 의존성으로 쓴다), 그래서 `Cargo.lock`은 바뀌지 않는다.
 - 가정: `ssh-keygen -Y verify`는 stdin을 EOF까지 읽으므로 일반 파일을 stdin으로 줘도 같게 동작한다[INFERENCE: 읽은 코드와 OpenSSH의 알려진 동작에서 얻었고 이 계획에서 실행하지 않았다]. 진짜 ssh-keygen으로 서명하는 `learn_promotion_12`가 이 경로를 덮는다.
 - 가정: C1의 결정성은 파이프 버퍼가 64 KiB 이하라는 것에 기댄다(리눅스 기본 64 KiB, macOS는 16 KiB에서 64 KiB까지)[INFERENCE: 실행으로 확인하지 않았다]. 약 100 KB의 payload가 이 한도를 넘고, C2의 "고치기 전 20회 모두 실패"가 이를 확인한다. 한 번이라도 통과하면 actor를 늘리거나 시험 환경의 파이프 크기를 점검한다.
 - 결정: `GitCall::run`은 범위에 남고 같은 임시 파일 stdin을 쓴다. `CatFile`은 범위에서 뺐다(Out of scope).
