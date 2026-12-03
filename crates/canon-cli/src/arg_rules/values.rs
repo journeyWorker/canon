@@ -39,7 +39,7 @@ pub(crate) static TABLES: Tables = Tables {
     domains: &[
         // ---------------------------------------------------------------------------------------------- a name: --actor
         // The relay's actor is also one word: that is the validator of the four relayed commands, not this domain, so its inside values are one word.
-        DomainRow::new(Scope::Arguments(&["brief approve", "policy approve", "migrate", "change defer", "change drop", "change reopen"], "actor"), Domain::matching(LINE_TEXT), "USAGE").inside(&["impl", " impl ", "impl\n", "\timpl"]).outside(TEXT_OUTSIDE),
+        DomainRow::new(Scope::Arguments(&["brief approve", "policy approve", "migrate", "change defer", "change drop", "change reopen"], "actor"), Domain::matching(LINE_TEXT), "INPUT_INVALID").inside(&["impl", " impl ", "impl\n", "\timpl"]).outside(TEXT_OUTSIDE),
         name(&["dispatch begin"], "actor", "DISPATCH_ARGUMENT_INVALID"),
         name(&["divergence add", "divergence defer", "divergence resolve", "divergence accept"], "actor", "DIVERGENCE_ARGUMENT_INVALID"),
         name(&["evidence add", "evidence audit"], "actor", "EVIDENCE_ARGUMENT_INVALID"),
@@ -51,13 +51,13 @@ pub(crate) static TABLES: Tables = Tables {
         // ------------------------------------------------------------------------------------------- a name: --approver
         name(&["brief approve", "policy approve", "change defer", "change drop", "change reopen"], "approver", "APPROVAL_INVALID"),
         name(&["divergence accept"], "approver", "DIVERGENCE_ARGUMENT_INVALID"),
-        name(&["migrate"], "approver", "USAGE"),
+        name(&["migrate"], "approver", "INPUT_INVALID"),
         name(&["evidence approval-payload"], "approver", "EVIDENCE_ARGUMENT_INVALID"),
         name(&["strategy approval-payload"], "approver", "STRATEGY_ARGUMENT_INVALID"),
         name(&["evidence add"], "approver", "EVIDENCE_APPROVAL_INVALID").reason("MALFORMED"),
         // --------------------------------------------------------------------------------------- a name: --relayed-via
         // That it is one word (no white space, parenthesis or quote) is the validator of the four commands.
-        DomainRow::new(Scope::Arguments(&["brief approve", "policy approve", "divergence accept", "migrate", "change defer", "change drop", "change reopen"], "relayed-via"), Domain::matching(LINE_TEXT), "USAGE").inside(&["ask", "AskUserQuestion", " chat "]).outside(TEXT_OUTSIDE),
+        DomainRow::new(Scope::Arguments(&["brief approve", "policy approve", "divergence accept", "migrate", "change defer", "change drop", "change reopen"], "relayed-via"), Domain::matching(LINE_TEXT), "INPUT_INVALID").inside(&["ask", "AskUserQuestion", " chat "]).outside(TEXT_OUTSIDE),
         // ------------------------------------------------------------------------------------------ a sentence: --reason
         sentence(&["divergence add", "divergence defer", "divergence accept"], "reason", "DIVERGENCE_ARGUMENT_INVALID"),
         sentence(&["change defer", "change drop", "change reopen"], "reason", "CHANGE_ARGUMENT_INVALID"),
@@ -76,14 +76,14 @@ pub(crate) static TABLES: Tables = Tables {
         // ---------------------------------------------------------------------------------------------- an id: --domain
         // The subject's domain is a kebab slug wherever it is given; whether it is in the repo's vocabulary is state.
         DomainRow::new(Scope::Arguments(&["subject new"], "domain"), Domain::matching(KEBAB), "SUBJECT_ARGUMENT_INVALID").inside(&["dev", "a-1"]).outside(&["Dev", "a_b", "-a", "a-", "a--b", "d e", ""]),
-        DomainRow::new(Scope::Arguments(&["review brief"], "round"), Domain::at_least(1), "USAGE"),
+        DomainRow::new(Scope::Arguments(&["review brief"], "round"), Domain::at_least(1), "INPUT_INVALID"),
         DomainRow::new(Scope::Arguments(&["query"], "domain"), Domain::matching(KEBAB), "QUERY_ARGUMENT_INVALID").inside(&["dev", "a-1"]).outside(&["Dev", "a_b", "-a", "a-", "a--b", "d e", ""]),
-        DomainRow::new(Scope::Arguments(&["retrieve"], "domain"), Domain::matching(KEBAB), "USAGE").inside(&["join-spine", "a-1"]).outside(&["Join", "a_b", "-a", "a-", "a--b", "d e", ""]),
+        DomainRow::new(Scope::Arguments(&["retrieve"], "domain"), Domain::matching(KEBAB), "INPUT_INVALID").inside(&["join-spine", "a-1"]).outside(&["Join", "a_b", "-a", "a-", "a--b", "d e", ""]),
         // ----------------------------------------------------------------------------------------------- the bounds
         // `--round` is 1-based wherever it is given; `finding add` and `finding close` hold it in `evidence.rs`.
         DomainRow::new(Scope::Arguments(&["divergence add", "divergence defer", "divergence resolve"], "round"), Domain::at_least(1), "DIVERGENCE_ARGUMENT_INVALID"),
         // The regime key is one rule for both commands that take it; `dispatch begin` also holds `--role` to its first segment (its validator).
-        DomainRow::new(Scope::Arguments(&["retrieve", "dispatch begin"], "regime"), Domain::matching(REGIME_KEY), "USAGE")
+        DomainRow::new(Scope::Arguments(&["retrieve", "dispatch begin"], "regime"), Domain::matching(REGIME_KEY), "INPUT_INVALID")
             .inside(&["reviewer/canon/join-spine/9c93d024b1a2", "reviewer/b/c/abcdef"])
             .outside(&["reviewer/b/c", "reviewer/b/c/d/abcdef", "reviewer//c/abcdef", "reviewer/b/c/ABCDEF", "reviewer/b/c/abcde", "reviewer/b c/c/abcdef"]),
     ],

@@ -36,10 +36,10 @@ Feature: atip help json: --help and --version with --json are refused and point 
   @case:failure
   @flow:canon-0-36-help-json.F2
   @atip.helpjson.04
-  Scenario: A word that is no command still answers UNKNOWN_COMMAND, with --help before it
+  Scenario: A word that is no command still answers OPERATION_NOT_FOUND, with --help before it
     Given the words nosuch and finding nosuch and the flag --help or -h placed before the unknown word
     When canon --help nosuch --json, canon --json -h finding nosuch and canon --help finding nosuch --json run
-    Then each is exit 2 UNKNOWN_COMMAND with field command, the word as received and expected holding a command that is valid at that place, and none is the --help refusal
+    Then each is exit 2 OPERATION_NOT_FOUND with field command, the word as received and expected holding a command that is valid at that place, and none is the --help refusal
 
   # canon: {"schema":1,"at":"2026-11-04T00:53:36Z","actor":{"agent_id":"impl-help-json","role":"implementer","session_id":"s-0-36-help-json"}}
   @subject:atip-schema

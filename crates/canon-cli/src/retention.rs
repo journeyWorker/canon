@@ -29,7 +29,7 @@ pub enum RetentionError {
     Learn(#[from] canon_learn::LearnError),
     #[error("partial purge: {matched} record(s) matched; at least {deleted} deleted: {reason}; the stores are non-transactional")]
     PartialPurge { matched: usize, deleted: usize, reason: String },
-    #[error("{}", .0.message)]
+    #[error("{}", .0.message())]
     Refusal(Box<CliError>),
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
@@ -422,7 +422,7 @@ pub fn run_purge(repo: &Path, kind: PurgeKind, before: DateTime<Utc>, mode: &Mod
             } else {
                 format!("{}, then run `{base}` again and commit its plan with `--commit --plan-digest <planDigest>`", store_hint(code))
             };
-            let error = CliError::refused(code, err.to_string()).hint(hint);
+            let error = crate::cli_error::refused(code, err.to_string()).hint(atip::Hint::text(hint));
             let error = if incomplete { error.reason("WRITE_FAILED") } else { error };
             let partial = match &err {
                 RetentionError::Store(canon_store::tier::StoreError::PurgePartial { matched, deleted, .. }) | RetentionError::PartialPurge { matched, deleted, .. } => {
@@ -537,9 +537,8 @@ impl crate::json_out::Report for ExportAnswer {}
 pub(crate) fn check_window(args: &crate::cli::top::ExportArgs) -> Result<(), CliError> {
     if let (Some(after), Some(before)) = (args.after, args.before) {
         if after > before {
-            return Err(CliError::refused("USAGE", format!("`--after {}` is later than `--before {}`; the window would be empty", after.to_rfc3339(), before.to_rfc3339()))
-                .field("--after")
-                .hint("give `--after` an earlier time than `--before` (`--after` is inclusive, `--before` exclusive)"));
+            return Err(crate::cli_error::refused("INPUT_INVALID", format!("`--after {}` is later than `--before {}`; the window would be empty", after.to_rfc3339(), before.to_rfc3339())).reason("VALIDATOR")
+                .field("--after").hint(atip::Hint::text("give `--after` an earlier time than `--before` (`--after` is inclusive, `--before` exclusive)")));
         }
     }
     Ok(())
@@ -560,7 +559,7 @@ pub fn run_export(args: crate::cli::top::ExportArgs) -> u8 {
         let answer = if dry_run { "ExportPreviewReport" } else if json_output && out.is_some() { "ExportWrittenReport" } else { "ExportReport" };
         let chosen = crate::fields::choose_output("export", Some(answer), fields, None).map_err(ExportFailure::Refused)?;
         ensure_sensitive(repo, include_sensitive).map_err(|error| match error {
-            RetentionError::Message(message) => ExportFailure::Refused(CliError::refused("RETENTION_EXPORT_DENIED", message).hint("ask the human to set `query.allow_sensitive: true` in .canon/policy.yaml, or export without --include-sensitive")),
+            RetentionError::Message(message) => ExportFailure::Refused(crate::cli_error::refused("RETENTION_EXPORT_DENIED", message).hint(atip::Hint::text("ask the human to set `query.allow_sensitive: true` in .canon/policy.yaml, or export without --include-sensitive"))),
             other => ExportFailure::from(other),
         })?;
         let (_, registry) = open_registry(repo, true)?;
@@ -675,7 +674,7 @@ pub fn run_export(args: crate::cli::top::ExportArgs) -> u8 {
             // The ledger is read and the destination is checked before anything is written (exit 2); once the manifest is being written the same errors are a failure during the work (exit 1).
             let code = if writing { "RETENTION_EXPORT_FAILED" } else { store_code(&err) };
             let hint = if writing { "check that the destination is writable and the ledger is readable, then run `canon export` again".to_string() } else { format!("{}, then run `canon export` again", store_hint(code)) };
-            CliError::refused(code, err.to_string()).hint(hint).emit("canon export", json_output)
+            crate::cli_error::refused(code, err.to_string()).hint(atip::Hint::text(hint)).emit("canon export", json_output)
         }
     }
 }

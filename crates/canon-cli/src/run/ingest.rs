@@ -2,7 +2,7 @@
 
 use canon_model::{RunId};
 use crate::cli::ingest::{IngestCommand, IngestRecordsArgs, IngestPlansArgs};
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliErrorExt as _;
 use std::process::ExitCode;
 
 pub fn run(cmd: IngestCommand) -> ExitCode {
@@ -43,7 +43,7 @@ fn run_ingest_records(repo: &std::path::Path, watch: bool, interval_secs: u64, d
                 let error = match &err {
                     crate::artifact_ingest::ArtifactIngestError::Unavailable(error) => error.clone(),
                     crate::artifact_ingest::ArtifactIngestError::Open(open) => crate::read_cause::store_cli_error(open),
-                    _ => CliError::failed("INGEST_FAILED", err.to_string()).hint("check that the source is readable and run the command again"),
+                    _ => crate::cli_error::failed("INGEST_FAILED", err.to_string()).hint(atip::Hint::text("check that the source is readable and run the command again")),
                 };
                 return ExitCode::from(error.emit("canon ingest records", json));
             }
@@ -101,7 +101,7 @@ fn run_ingest_plans(repo: &std::path::Path, dialect: Option<&str>, source: Optio
                     causes.iter().map(|cause| crate::gate_refusal::Cause::new("INGEST_SOURCE_INVALID", cause.clone())).collect(),
                     "fix the plan source named (a `root:` that points one level too high is the usual cause), then run `canon ingest plans` again; nothing was persisted",
                 ),
-                _ => CliError::failed("INGEST_FAILED", err.to_string()).hint("check that the source is readable and run the command again"),
+                _ => crate::cli_error::failed("INGEST_FAILED", err.to_string()).hint(atip::Hint::text("check that the source is readable and run the command again")),
             };
             ExitCode::from(error.emit("canon ingest plans", json))
         }

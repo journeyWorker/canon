@@ -9,7 +9,7 @@
 //! declarations. The real tree parses the call afterwards, for the typed arguments the handlers read, and only a call the domain
 //! stage let through.
 
-use atip::domain::SAFE_INTEGER;
+use atip::catalog::SAFE_INTEGER;
 use clap::{Arg, Command};
 
 use super::domain_for;
@@ -70,10 +70,10 @@ fn relax(path: &str, arg: Arg) -> Arg {
     if !arg.get_action().takes_values() || arg.get_value_parser().possible_values().is_some() {
         return arg;
     }
-    if atip::project::is_integer_arg(&arg) {
+    if crate::input::is_integer(&arg) {
         return arg.value_parser(signed_safe_integer);
     }
-    let has_domain = domain_for(path, &atip::constraint::name_of(&arg), Some(&atip::project::value_name(&arg))).is_some();
+    let has_domain = domain_for(path, &atip03::constraint::name_of(&arg), Some(&atip03::project::value_name(&arg))).is_some();
     if has_domain {
         arg.value_parser(clap::value_parser!(String))
     } else {

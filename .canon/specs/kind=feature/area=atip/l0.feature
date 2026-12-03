@@ -9,7 +9,7 @@ Feature: ATIP L0 output contract
   Scenario: status --json names the tool, its version and the contract in meta and has no canonVersion
     Given a repo with canon.yaml
     When canon status runs with --json
-    Then meta holds tool canon, toolVersion equal to `canon --version`, contract atip/1 and schemaVersion, and no canonVersion
+    Then meta holds tool canon, toolVersion equal to `canon --version`, contract atip/2 and schemaVersion, and no canonVersion
 
   # canon: {"schema":1,"at":"2026-10-31T11:35:16Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -99,7 +99,7 @@ Feature: ATIP L0 output contract
   Scenario: A cursor canon did not issue is refused with CURSOR_INVALID and exit 2
     Given a listing
     When --cursor is given a value canon never issued, or one issued for another listing
-    Then it exits 2 with CURSOR_INVALID and field --cursor, and writes nothing
+    Then it exits 2 with CURSOR_INVALID and field /cursor, and writes nothing
 
   # canon: {"schema":1,"at":"2026-10-31T11:35:45Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -179,7 +179,7 @@ Feature: ATIP L0 output contract
   Scenario: The registry holds the reserved codes with the contract's exits and none of the old names
     Given the error registry
     When the registry's rows are read
-    Then PLAN_STALE, BATCH_INCOMPLETE, CURSOR_INVALID, COMMAND_REQUIRED, UNKNOWN_COMMAND, INTERNAL and the three INPUT codes are there with the contract's exits, and no old code name is in the registry
+    Then PLAN_STALE, BATCH_INCOMPLETE, CURSOR_INVALID, OPERATION_REQUIRED, OPERATION_NOT_FOUND, INTERNAL and the three INPUT codes are there with the contract's exits, and no old code name is in the registry
 
   # canon: {"schema":1,"at":"2026-10-31T11:36:09Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -206,20 +206,20 @@ Feature: ATIP L0 output contract
   @case:failure
   @flow:canon-0-33-atip-l0.F6
   @atip.l0.22
-  Scenario: --input - with another stdin reader is USAGE and --input - on a terminal is INPUT_INVALID
+  Scenario: --input - with another stdin reader is INPUT_INVALID with the reason SYNTAX and --input - on a terminal is INPUT_INVALID with the reason STDIN_TTY
     Given --input - together with another option that reads stdin, and --input - on a terminal
     When each runs
-    Then the first exits 2 with USAGE and field --input and the second exits 2 with INPUT_INVALID and field --input
+    Then the first exits 2 with INPUT_INVALID, reason SYNTAX, at the pointer of the stdin reader given later, and the second exits 2 with INPUT_INVALID, reason STDIN_TTY, and field ""
 
   # canon: {"schema":1,"at":"2026-10-31T11:36:18Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
   @case:happy
   @flow:canon-0-33-atip-l0.F7
   @atip.l0.23
-  Scenario: Every error code ends in the exit its registry row holds and no call site sets an exit
+  Scenario: Every error code ends in the exit its registry row's refused gives and no call site sets an exit
     Given every error code and every call site
     When the sources are scanned and the registry is read
-    Then no call site overrides an exit or a retryable value, no literal exit is outside 0, 1 and 2, and every registry exit is 1 or 2
+    Then no call site overrides refused or a retryable value, no literal exit is outside 0, 1 and 2, and every registry row exits 2 when refused and 1 when not
 
   # canon: {"schema":1,"at":"2026-10-31T11:36:21Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -259,7 +259,7 @@ Feature: ATIP L0 output contract
   Scenario: A failure envelope names the tool, its version and the contract in meta, even when no command resolved
     Given a repo, and a call whose command does not resolve
     When canon status --bogus and canon nosuch run with --json
-    Then each failure envelope's meta holds tool canon, toolVersion, contract atip/1 and schemaVersion, and the failures keep error.retryable
+    Then each failure envelope's meta holds tool canon, toolVersion, contract atip/2 and schemaVersion, and the failures keep error.retryable
 
   # canon: {"schema":1,"at":"2026-10-31T15:01:10Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract

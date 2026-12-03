@@ -29,7 +29,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use canon_model::path_glob::{Anchor, Glob};
 use canon_store::git::{GitCall, GitError, GitOutput, ScratchIndex};
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 
 /// The code of a working tree or a commit.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,7 +45,7 @@ const NO_COMMIT_HINT: &str = "run the command inside a git work tree that has at
 
 /// The `COMMIT_REQUIRED` refusal with its hint.
 pub fn no_commit(message: impl Into<String>) -> CliError {
-    CliError::refused("COMMIT_REQUIRED", message).hint(NO_COMMIT_HINT)
+    crate::cli_error::refused("COMMIT_REQUIRED", message).hint(atip::Hint::text(NO_COMMIT_HINT))
 }
 
 /// What git said, as a message: its stderr for a failed exit, the whole error (the subcommand and the deadline or
@@ -131,7 +131,7 @@ pub fn code_tree_if_committed(repo: &Path) -> Result<Option<String>, CliError> {
     }
     match code_tree(repo, None) {
         Ok(code) => Ok(Some(code.tree)),
-        Err(e) if e.code == "COMMIT_REQUIRED" => Ok(None),
+        Err(e) if e.code() == "COMMIT_REQUIRED" => Ok(None),
         Err(e) => Err(e),
     }
 }

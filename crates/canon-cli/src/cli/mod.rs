@@ -72,13 +72,13 @@ use clap::{CommandFactory, Parser, Subcommand};
 pub fn command() -> clap::Command {
     // A negative number after an integer option is that option's value, so a refusal names the option, not the `-1`.
     fn negative_integers(node: clap::Command) -> clap::Command {
-        node.mut_args(|arg| if atip::project::is_integer_arg(&arg) { arg.allow_negative_numbers(true) } else { arg }).mut_subcommands(negative_integers)
+        node.mut_args(|arg| if crate::input::is_integer(&arg) { arg.allow_negative_numbers(true) } else { arg }).mut_subcommands(negative_integers)
     }
     negative_integers(command_without_negatives())
 }
 
 fn command_without_negatives() -> clap::Command {
-    atip::project::point_help_at_schema(accept_json_on_groups(Cli::command()), crate::spec::HELP_POINTER)
+    atip03::project::point_help_at_schema(accept_json_on_groups(Cli::command()), crate::spec::HELP_POINTER)
 }
 
 fn accept_json_on_groups(node: clap::Command) -> clap::Command {
@@ -309,7 +309,7 @@ pub enum Command {
     /// Run canon's built-in fixture self-tests
     Selftest(SelftestArgs),
     /// Describe canon's own commands: list them, or show one command's arguments, options, effect and exit codes
-    #[command(after_help = "Examples:\n  canon schema\n  canon schema --json\n  canon schema evidence add --json\n  canon schema evidence add --schemas --json\n  canon schema --as reviewer --json\n  canon schema --errors --json\n  canon schema --error CONFIG_REQUIRED\n  canon schema --warnings --json\n  canon schema --warning OLD_LAYOUT_FOUND\n\nGenerated from the command tree itself, so it never drifts from what the parser accepts.\nTouches no repo and no network: it works from any directory. An unknown path exits 2 and names the\nnearest matches.\n\nThe bare listing is unfiltered: every command. `--as <ROLE>` lists only that role's commands; the\nCANON_ROLE variable never filters or fails `schema` (an invalid value is a warning in meta.warnings).\nA command whose effect depends on its arguments carries `effectNote`.\n\nThe tree holds the options commands share, defined once; a command names them. A command document is its call surface only: members at their default and the options and codes every command has (`--json`, `--input`, `--fields`, `USAGE`, `INTERNAL`, ...) are left out. `--schemas` with a command path prints the JSON Schemas the command's refs reach, `Input` (the schema of one `--input` document) and the `rejects` of its validators.")]
+    #[command(after_help = "Examples:\n  canon schema\n  canon schema --json\n  canon schema evidence add --json\n  canon schema evidence add --schemas --json\n  canon schema --as reviewer --json\n  canon schema --errors --json\n  canon schema --error CONFIG_REQUIRED\n  canon schema --warnings --json\n  canon schema --warning OLD_LAYOUT_FOUND\n\nGenerated from the command tree itself, so it never drifts from what the parser accepts.\nTouches no repo and no network: it works from any directory. An unknown path exits 2 and names the\nnearest matches.\n\nThe bare listing is unfiltered: every command. `--as <ROLE>` lists only that role's commands; the\nCANON_ROLE variable never filters or fails `schema` (an invalid value is a warning in meta.warnings).\nA command whose effect depends on its arguments carries `effectNote`.\n\nThe tree holds the options commands share, defined once; a command names them. A command document is its call surface only: members at their default and the options and codes every command has (`--json`, `--input`, `--fields`, `INPUT_INVALID`, `INTERNAL`, ...) are left out. `--schemas` with a command path prints the JSON Schemas the command's refs reach, `Input` (the schema of one `--input` document) and the `rejects` of its validators.")]
     Schema(SchemaArgs),
     /// Write the shell completion script for canon (bash, zsh or fish)
     #[command(after_help = "Examples:\n  canon completion zsh > ~/.zfunc/_canon\n  canon completion bash > /etc/bash_completion.d/canon\n  canon completion fish > ~/.config/fish/completions/canon.fish\n\nThe script is generated from the command tree, so it completes exactly what the parser accepts. It needs no repo and no network.")]
@@ -318,7 +318,7 @@ pub enum Command {
 
 /// The largest integer a JSON parser, JavaScript and a Rust `i64` all read the same: ±(2^53-1) (atip/1 spec 10.7.5). An
 /// integer option that parses into a 64-bit type is refused outside it, never rounded into it.
-pub const SAFE_INTEGER: u64 = atip::domain::SAFE_INTEGER as u64;
+pub const SAFE_INTEGER: u64 = atip::catalog::SAFE_INTEGER as u64;
 
 /// Reads a non-negative integer option of 64 bits the way the contract's integer grammar does (spec 11.5): digits, with `-0` and
 /// `+0` the number 0, a negative value refused, and nothing above 2^53-1 rounded into range. The error names the bounds.

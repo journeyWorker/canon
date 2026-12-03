@@ -23,7 +23,7 @@ Feature: atip canon plan jcs: the digest of a destructive plan is sha256: and th
   Scenario: A digest without the sha256: prefix and a digest that differs in one character are PLAN_STALE, exit 2, with nothing changed and the preview as meta.next[0], on the six commands
     Given the preview of each of the six commands and its digest
     When the commit is run with the digest without its sha256: prefix, and with the digest changed in one character
-    Then both are exit 2 PLAN_STALE with field --plan-digest, the tree of the repository is the same, and meta.next[0] is the preview call without --commit and --plan-digest
+    Then both are exit 2 PLAN_STALE with field /planDigest, the tree of the repository is the same, and meta.next[0] is the preview call without --commit and --plan-digest
 
   # canon: {"schema":1,"at":"2026-11-02T14:59:30Z","actor":{"agent_id":"impl-plan-jcs","role":"implementer","session_id":"s-0-35-plan-jcs"}}
   @subject:atip-contract
@@ -178,7 +178,7 @@ Feature: atip canon plan jcs: the digest of a destructive plan is sha256: and th
   Scenario: --commit without --plan-digest and --plan-digest without --commit are refused on each of the six commands, naming the option that is missing, and write nothing
     Given each of the six destructive commands with something to do, and the digest of its preview
     When the command runs with --commit alone and with --plan-digest alone, with neither, and with both
-    Then each lone option is exit 2 USAGE whose field is the other option, with no data and the tree unchanged, neither is a preview that writes nothing, and both with the plan's digest commit
+    Then each lone option is exit 2 INPUT_INVALID whose field is the other option, with no data and the tree unchanged, neither is a preview that writes nothing, and both with the plan's digest commit
 
   # canon: {"schema":1,"at":"2026-11-04T19:58:47Z","actor":{"agent_id":"impl-flowfix-036","role":"implementer","session_id":"s-0-36-flowfix-4"}}
   @subject:atip-contract

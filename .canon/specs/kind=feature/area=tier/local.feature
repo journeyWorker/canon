@@ -138,7 +138,7 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   Scenario: The removed commands are unknown, and the schema and purge output carry the local shape
     Given a repository in local mode
     When canon tier age and canon artifacts move --tier cold run, then canon schema --json, --errors and --warnings, then purge --json
-    Then each removed command exits 2 with UNKNOWN_COMMAND, the unknown-command code, and writes nothing
+    Then each removed command exits 2 with OPERATION_NOT_FOUND, the unknown-operation code, and writes nothing
     And the schema has no tier group and no artifacts move, none of the removed error and warning codes, and the warning STORAGE_ROWS_NOT_CARRIED
     And purge data.stores lists store ledger and hot, and has no rungs
 
@@ -151,7 +151,7 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   Scenario: A removed option is a usage error and a removed environment variable changes nothing
     Given a repository in local mode, and CANON_PG_DSN, CANON_R2_BUCKET, CANON_S3_ENDPOINT and CANON_REQUIRE_LIVE set
     When canon query --kind evidence --tier cold is run, and status, query, gate check and export run with and without the variables
-    Then --tier exits 2 with USAGE
+    Then --tier exits 2 with INPUT_INVALID
     And every other command gives the same exit value and data in both runs
 
   # canon: {"schema":1,"at":"2026-11-23T07:12:00Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}

@@ -92,7 +92,7 @@ pub enum InventoryError {
     Locked(String),
     /// A store the sync writes cannot be written, known before anything was
     /// changed (`WRITE_DENIED` or `WRITE_INVALID`).
-    #[error("{}", .0.message)]
+    #[error("{}", .0.message())]
     Unavailable(crate::cli_error::CliError),
     /// The record store failed after `indexed` records of earlier spec roots were written: the sync stopped part-way and they stay.
     #[error("the store failed after {indexed} record(s) of the spec roots before this one were indexed: {cause}")]
@@ -213,7 +213,7 @@ pub fn require_spec_root(repo: &Path, project_id: &ProjectId) -> Result<(), crat
 
 /// [`require_spec_root`] over roots already loaded.
 pub fn check_spec_root(roots: &[SpecRoot], project_id: &ProjectId) -> Result<(), crate::cli_error::CliError> {
-    use crate::cli_error::{CliError, CliErrorExt as _};
+    
     if roots.iter().any(|root| &root.id == project_id) {
         return Ok(());
     }
@@ -222,11 +222,10 @@ pub fn check_spec_root(roots: &[SpecRoot], project_id: &ProjectId) -> Result<(),
         [one] => format!("the only spec root canon.yaml configures is `{one}`; pass `--project {one}`"),
         many => format!("canon.yaml configures the spec roots {}; pass `--project <one of them>`", many.iter().map(|id| format!("`{id}`")).collect::<Vec<_>>().join(", ")),
     };
-    Err(CliError::refused(
+    Err(crate::cli_error::refused(
         "SPEC_ROOT_NOT_FOUND",
         format!("`--project {}` names no spec root configured in canon.yaml (`specs.roots[]`: {}); nothing was written", project_id.as_str(), ids.join(", ")),
-    )
-    .hint(hint)
+    ).hint(atip::Hint::text(hint))
     .field("--project")
     .expected(ids))
 }
@@ -236,15 +235,14 @@ pub fn check_spec_root(roots: &[SpecRoot], project_id: &ProjectId) -> Result<(),
 /// roots and none given the leaf refuses with `code`, naming the roots. The
 /// id given is not checked here ([`require_spec_root`] does that).
 pub fn resolve_project_id(repo: &Path, given: Option<&ProjectId>, code: &'static str, command: &str, json: bool) -> Result<ProjectId, u8> {
-    use crate::cli_error::{CliError, CliErrorExt as _};
+    use crate::cli_error::CliErrorExt as _;
     if let Some(id) = given {
         return Ok(id.clone());
     }
     let roots = match load_spec_roots(&repo.join("canon.yaml")) {
         Ok(roots) => roots,
         Err(e) => {
-            return Err(crate::read_cause::config_error(e.to_string())
-                .hint("fix canon.yaml so it parses (`canon init --check` reports what is wrong), then run the command again")
+            return Err(crate::read_cause::config_error(e.to_string()).hint(atip::Hint::text("fix canon.yaml so it parses (`canon init --check` reports what is wrong), then run the command again"))
                 .emit(command, json));
         }
     };
@@ -252,8 +250,7 @@ pub fn resolve_project_id(repo: &Path, given: Option<&ProjectId>, code: &'static
         [one] => Ok(one.id.clone()),
         many => {
             let ids: Vec<&str> = many.iter().map(|root| root.id.as_str()).collect();
-            Err(CliError::refused(code, format!("canon.yaml configures {} spec roots ({}); `--project` names the one to use", ids.len(), ids.join(", ")))
-                .hint(format!("pass `--project <one of {}>`", ids.join(", ")))
+            Err(crate::cli_error::refused(code, format!("canon.yaml configures {} spec roots ({}); `--project` names the one to use", ids.len(), ids.join(", "))).hint(atip::Hint::text(format!("pass `--project <one of {}>`", ids.join(", "))))
                 .field("--project")
                 .expected(ids)
                 .emit(command, json))
@@ -1255,7 +1252,7 @@ pub fn refresh_stale_index(repo: &Path, command: &str) {
     let _repo_lock = match crate::write_lock::hold(&ctx.repo) {
         Ok(lock) => lock,
         Err(e) => {
-            crate::warn_err!("SCENARIO_INDEX_NOT_REFRESHED", "{command}: the scenario index is stale but was not refreshed: {}", e.message);
+            crate::warn_err!("SCENARIO_INDEX_NOT_REFRESHED", "{command}: the scenario index is stale but was not refreshed: {}", e.message());
             return;
         }
     };

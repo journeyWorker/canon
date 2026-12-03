@@ -123,7 +123,7 @@ Feature: report generation
   Scenario: Report snapshot without an output directory is refused with exit 2 and writes nothing
     Given a canon repo
     When canon report snapshot runs without the directory operand
-    Then it exits 2 with USAGE naming the missing <DIR>
+    Then it exits 2 with INPUT_INVALID at /operands, the missing <DIR>
     And no file in the repo changed
 
   # canon: {"schema":1,"at":"2026-10-27T10:24:15Z","actor":{"agent_id":"impl-031-loop","role":"implementer","session_id":"loop-2026-10-27"}}

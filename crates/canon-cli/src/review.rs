@@ -234,10 +234,10 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
         (Some(r), None) => ProvenanceRef::UpstreamRef(r.clone()),
         (None, Some(r)) => ProvenanceRef::OriginalSpecRef(r.clone()),
         (None, None) => {
-            return CliError::refused("REVIEW_ARGUMENT_INVALID", "neither --upstream-ref nor --original-spec-ref given; a review must carry a resolvable provenance ref").hint("pass exactly one of --upstream-ref <ref> or --original-spec-ref <ref>").emit(&args.full(), args.json);
+            return crate::cli_error::refused("REVIEW_ARGUMENT_INVALID", "neither --upstream-ref nor --original-spec-ref given; a review must carry a resolvable provenance ref").hint(atip::Hint::text("pass exactly one of --upstream-ref <ref> or --original-spec-ref <ref>")).emit(&args.full(), args.json);
         }
         (Some(_), Some(_)) => {
-            return CliError::refused("REVIEW_ARGUMENT_INVALID", "--upstream-ref and --original-spec-ref are mutually exclusive; exactly one provenance ref is required").hint("pass exactly one of --upstream-ref <ref> or --original-spec-ref <ref>").emit(&args.full(), args.json);
+            return crate::cli_error::refused("REVIEW_ARGUMENT_INVALID", "--upstream-ref and --original-spec-ref are mutually exclusive; exactly one provenance ref is required").hint(atip::Hint::text("pass exactly one of --upstream-ref <ref> or --original-spec-ref <ref>")).emit(&args.full(), args.json);
         }
     };
     let scenario_ids = if args.change.is_some() { Vec::new() } else { requested_scenarios(args) };
@@ -271,7 +271,7 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
         Some(change) => match chore_brief_digest(&repo, change) {
             Ok(digest) => Some(digest),
             Err(message) => {
-                return CliError::refused("REVIEW_ARGUMENT_INVALID", message).field("CHANGE_ID").hint("a change-level review is for a chore change whose brief is in the repository; review feature scenarios with `canon review scenario <SCENARIO_ID>...`").emit(&cmd, args.json);
+                return crate::cli_error::refused("REVIEW_ARGUMENT_INVALID", message).field("CHANGE_ID").hint(atip::Hint::text("a change-level review is for a chore change whose brief is in the repository; review feature scenarios with `canon review scenario <SCENARIO_ID>...`")).emit(&cmd, args.json);
             }
         },
         None => None,
@@ -282,16 +282,16 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
     if !missing.is_empty() {
         let ids = missing.iter().map(|(id, _)| format!("`{}`", id.as_str())).collect::<Vec<_>>().join(", ");
         let nothing = if scenario_ids.len() > 1 { " (nothing is written for any of the scenarios)" } else { "" };
-        return CliError::refused("SCENARIO_INDEX_REQUIRED", format!("no scenario record for {ids} in spec root `{}`; a review pins the scenario it saw, so index it first (`canon inventory sync`){nothing}",
+        return crate::cli_error::refused("SCENARIO_INDEX_REQUIRED", format!("no scenario record for {ids} in spec root `{}`; a review pins the scenario it saw, so index it first (`canon inventory sync`){nothing}",
             args.project_id.as_str()
-        )).hint(format!("run `canon inventory sync`, then run `{cmd}` again")).emit(&cmd, args.json);
+        )).hint(atip::Hint::text(format!("run `canon inventory sync`, then run `{cmd}` again"))).emit(&cmd, args.json);
     }
     let bound = match crate::evidence_attach::bind_artifacts(&repo, &args.artifacts, args.max_artifact_mib.saturating_mul(canon_gate::artifact_store::MIB)) {
         Ok(bound) => bound,
         Err(e) => {
-            let refusal = CliError::refused(artifact_code(e.kind()), e.message().to_string()).hint("`canon schema review` lists the artifact options and their limits");
+            let refusal = crate::cli_error::refused(artifact_code(e.kind()), e.message().to_string()).hint(atip::Hint::text("`canon schema review` lists the artifact options and their limits"));
             let refusal = match e.hint() {
-                Some(hint) => refusal.hint(hint),
+                Some(hint) => refusal.hint(atip::Hint::text(hint)),
                 None => refusal,
             };
             let refusal = match e.field() {
@@ -403,7 +403,7 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
     let (stored, written) = match write_reviews(&repo, &cmd, &gate_context.ctx.ledger_root, crate::evidence_attach::Attached { files: &files, attachments }, &only_reviews, &mut |tier, review| tier.write(review)) {
         Ok(landed) => landed,
         Err(error) => {
-            let error = if reviews.len() > 1 && error.code == "WRITE_FAILED" { error.hint("no review is written: every review and blob this run wrote or stored was removed") } else { error };
+            let error = if reviews.len() > 1 && error.code() == "WRITE_FAILED" { error.hint(atip::Hint::text("no review is written: every review and blob this run wrote or stored was removed")) } else { error };
             return error.emit(&args.full(), args.json);
         }
     };
@@ -453,7 +453,7 @@ fn same_review_kind(stored: &serde_json::Value, body: &serde_json::Value) -> boo
 
 /// The ledger's review directory can be written: made if absent, and not read-only. Refused with nothing written otherwise.
 fn ensure_review_dir(ledger_root: &Path) -> Result<(), CliError> {
-    let unwritable = |code: &'static str, message: String| CliError::refused(code, message).hint("make the review directory writable, then run the command again; nothing was written");
+    let unwritable = |code: &'static str, message: String| crate::cli_error::refused(code, message).hint(atip::Hint::text("make the review directory writable, then run the command again; nothing was written"));
     let dir = ledger_root.join(format!("kind={}", RecordKind::Review.as_str()));
     match std::fs::create_dir_all(&dir).and_then(|()| std::fs::metadata(&dir)) {
         Ok(meta) if meta.permissions().readonly() => Err(unwritable("WRITE_DENIED", format!("{} is read-only", dir.display()))),
@@ -502,7 +502,7 @@ impl crate::reports::Report for ReviewBriefReport {}
 pub(crate) fn plan_digest_of(change: &ChangeId, given: &str) -> Result<String, CliError> {
     let digest = given.split_once('=').filter(|(named, digest)| *named == change.as_str() && digest.starts_with("sha256:")).map(|(_, digest)| digest.to_string());
     digest.ok_or_else(|| {
-        CliError::refused("USAGE", format!("--digest takes `{}=sha256:<digest>`, got `{given}`", change.as_str())).field("--digest").hint(format!("copy the `digest:` line `canon brief show {} --body` printed, after `{}=`", change.as_str(), change.as_str()))
+        crate::cli_error::refused("INPUT_INVALID", format!("--digest takes `{}=sha256:<digest>`, got `{given}`", change.as_str())).reason("INVALID_VALUE").field("--digest").hint(atip::Hint::text(format!("copy the `digest:` line `canon brief show {} --body` printed, after `{}=`", change.as_str(), change.as_str())))
     })
 }
 
@@ -530,13 +530,12 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
     let path = repo.join(&checked.brief);
     let text = match canon_store::eio::read_to_string(&path) {
         Ok(text) => text,
-        Err(e) => return crate::read_cause::brief_unreadable(CliError::failed(crate::read_cause::brief_code(&e), format!("cannot read `{}`: {e}", checked.brief))).emit(COMMAND, args.json),
+        Err(e) => return crate::read_cause::brief_unreadable(crate::cli_error::failed(crate::read_cause::brief_code(&e), format!("cannot read `{}`: {e}", checked.brief))).emit(COMMAND, args.json),
     };
     let now = crate::brief_approve::approval_digest(&text);
     if !digest.eq_ignore_ascii_case(&now) {
-        return CliError::refused("RELAY_DIGEST_STALE", format!("{} is {now} now, but the reviewer read {digest}; a plan review binds to the brief as it was read, so nothing was recorded", checked.brief))
-            .field("--digest")
-            .hint(format!("run `canon brief show {0} --body` again, read the brief as it is, and record the review with the digest it prints", args.change.as_str()))
+        return crate::cli_error::refused("RELAY_DIGEST_STALE", format!("{} is {now} now, but the reviewer read {digest}; a plan review binds to the brief as it was read, so nothing was recorded", checked.brief))
+            .field("--digest").hint(atip::Hint::text(format!("run `canon brief show {0} --body` again, read the brief as it is, and record the review with the digest it prints", args.change.as_str())))
             .emit(COMMAND, args.json);
     }
     // What is stored, reported and compared later is the digest as the brief hashes now, never the caller's spelling of it.
@@ -546,7 +545,7 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
         Ok(id) => id,
         Err(code) => return code,
     };
-    let pin = match crate::git_rev::resolve_rev(&repo, crate::git_rev::DEFAULT_REV).and_then(|sha| canon_model::Sha::parse(&sha).map_err(|e| CliError::refused("COMMIT_REQUIRED", format!("HEAD resolves to `{sha}`, which is not a 40-digit sha: {e}")))) {
+    let pin = match crate::git_rev::resolve_rev(&repo, crate::git_rev::DEFAULT_REV).and_then(|sha| canon_model::Sha::parse(&sha).map_err(|e| crate::cli_error::refused("COMMIT_REQUIRED", format!("HEAD resolves to `{sha}`, which is not a 40-digit sha: {e}")))) {
         Ok(sha) => sha,
         Err(error) => return error.emit(COMMAND, args.json),
     };
@@ -592,7 +591,7 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
     }
     let receipt = match GitTier::new(ledger_root).write(&review) {
         Ok(receipt) => receipt,
-        Err(e) => return CliError::refused("WRITE_FAILED", e.to_string()).hint("check that the path is writable and the disk has room, then run the command again").emit(COMMAND, args.json),
+        Err(e) => return crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(COMMAND, args.json),
     };
     let review_id = review.review_id.map(|id| id.to_string());
     crate::say!(args.json, "{COMMAND}: wrote {} ({}) — {}; plan review round {} {} of {} at {digest}; review id {}", receipt.location, if receipt.deduped { "deduped" } else { "new" }, crate::write_mode::DIRECT, args.round, args.verdict.as_str(), checked.change.as_str(), review_id.as_deref().unwrap_or_default());
@@ -654,9 +653,9 @@ fn write_reviews(
                 }
                 held.rollback();
                 if reviews.len() == 1 {
-                    return Err(CliError::refused("WRITE_FAILED", e.to_string()).hint(WRITE_HINT));
+                    return Err(crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text(WRITE_HINT)));
                 }
-                return Err(CliError::refused("WRITE_FAILED", format!("writing review {} of {} failed: {e}", written.len() + 1, reviews.len())).hint(WRITE_HINT));
+                return Err(crate::cli_error::refused("WRITE_FAILED", format!("writing review {} of {} failed: {e}", written.len() + 1, reviews.len())).hint(atip::Hint::text(WRITE_HINT)));
             }
         }
     }
@@ -667,9 +666,9 @@ fn write_reviews(
 /// the artifact store (exit 2) when the store could not be used before anything was written, `ARTIFACTS_STORE_FAILED` (exit 1) when a write to it failed.
 fn store_refusal(e: &canon_gate::artifact_store::ArtifactStoreError, message: String) -> CliError {
     match e {
-        canon_gate::artifact_store::ArtifactStoreError::Changed { .. } => CliError::refused("REVIEW_ARTIFACT_STALE", message).hint(e.hint()),
+        canon_gate::artifact_store::ArtifactStoreError::Changed { .. } => crate::cli_error::refused("REVIEW_ARTIFACT_STALE", message).hint(atip::Hint::text(e.hint())),
         _ if crate::artifacts::before_first_write(e) => crate::artifacts::store_refusal(e, message),
-        _ => CliError::refused("ARTIFACTS_STORE_FAILED", message).hint(e.hint()),
+        _ => crate::cli_error::refused("ARTIFACTS_STORE_FAILED", message).hint(atip::Hint::text(e.hint())),
     }
 }
 
@@ -690,11 +689,11 @@ mod tests {
         use canon_gate::artifact_store::ArtifactStoreError;
         let changed = ArtifactStoreError::Changed { expected: "sha256:a".to_string(), actual: "sha256:b".to_string() };
         let stale = store_refusal(&changed, "m".to_string());
-        assert_eq!((stale.code, stale.exit, stale.retryable), ("REVIEW_ARTIFACT_STALE", 2, false));
+        assert_eq!((stale.code(), stale.exit(), stale.retryable()), ("REVIEW_ARTIFACT_STALE", 2, false));
         let unsafe_dir = store_refusal(&ArtifactStoreError::UnsafeStoreDir, "m".to_string());
-        assert_eq!((unsafe_dir.code, unsafe_dir.exit), ("ARTIFACTS_STORE_INVALID", 2));
+        assert_eq!((unsafe_dir.code(), unsafe_dir.exit()), ("ARTIFACTS_STORE_INVALID", 2));
         let failed = store_refusal(&ArtifactStoreError::Io(std::io::Error::from_raw_os_error(28)), "m".to_string());
-        assert_eq!((failed.code, failed.exit), ("ARTIFACTS_STORE_FAILED", 1));
+        assert_eq!((failed.code(), failed.exit()), ("ARTIFACTS_STORE_FAILED", 1));
     }
 
     /// atip.codestored.11: a review artifact whose read the system failed for a repeat to pass is `REVIEW_ARTIFACT_UNAVAILABLE` (retryable).
@@ -702,8 +701,8 @@ mod tests {
     fn atip_codestored_11_a_review_artifact_the_system_fails_to_read_is_unavailable() {
         use crate::cli_error::CliErrorExt as _;
         let code = artifact_code(crate::evidence_attach::BindKind::Unavailable);
-        let refused = CliError::refused(code, "x");
-        assert_eq!((code, refused.exit, refused.retryable), ("REVIEW_ARTIFACT_UNAVAILABLE", 2, true));
+        let refused = crate::cli_error::refused(code, "x");
+        assert_eq!((code, refused.exit(), refused.retryable()), ("REVIEW_ARTIFACT_UNAVAILABLE", 2, true));
     }
 
     #[test]
@@ -896,7 +895,7 @@ mod tests {
             tier.write(review)
         };
         let error = write_reviews(dir.path(), "canon review scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch, &mut failing_second).unwrap_err();
-        assert_eq!((error.code, error.exit), ("WRITE_FAILED", 1), "{}", error.message);
+        assert_eq!((error.code(), error.exit()), ("WRITE_FAILED", 1), "{}", error.message());
         assert!(reviews(&dir).is_empty(), "the first review is removed");
         assert_eq!(blobs(), 0, "the blob this call stored is removed");
 
@@ -904,7 +903,7 @@ mod tests {
         // so `run_add` prints `canon review add: <error>` unchanged.
         let disk_full = || canon_store::tier::StoreError::Io(std::io::Error::other("disk full"));
         let single = write_reviews(dir.path(), "canon review scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch[..1], &mut |_, _| Err(disk_full())).unwrap_err();
-        assert_eq!((single.code, single.exit), ("WRITE_FAILED", 1));
+        assert_eq!((single.code(), single.exit()), ("WRITE_FAILED", 1));
         assert_eq!((reviews(&dir).len(), blobs()), (0, 0));
 
         let review_dir = ledger_root.join("kind=review");
@@ -915,7 +914,7 @@ mod tests {
         let refused = write_reviews(dir.path(), "canon review scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch, &mut |tier, review| tier.write(review));
         std::fs::set_permissions(&review_dir, original).unwrap();
         let refused = refused.unwrap_err();
-        assert_eq!((refused.code, refused.exit), ("WRITE_DENIED", 2));
+        assert_eq!((refused.code(), refused.exit()), ("WRITE_DENIED", 2));
         assert_eq!(blobs(), 0);
 
         let (stored, written) = write_reviews(dir.path(), "canon review scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch, &mut |tier, review| tier.write(review)).unwrap();

@@ -27,6 +27,6 @@ Feature: atip: error code names, <SUBJECT>_<CONDITION>
   @flow:canon-0-36-codes-rename.F2
   @atip.codenames.04
   Scenario: A name that breaks the rule fails the registry test, and no list exempts a code
-    Given a name that does not end in a condition, a name with the wrong exit, and the registry with no list of codes that do not follow the rule yet
+    Given a name that does not end in a condition, a name whose refused is not its condition's, and the registry with no list of codes that do not follow the rule yet
     When the registry test and the name rule run
-    Then the name without a condition or with the wrong exit is refused, and every code of the registry follows the rule with nothing exempt
+    Then the name without a condition or with the wrong refused is refused, and every code of the registry follows the rule with nothing exempt

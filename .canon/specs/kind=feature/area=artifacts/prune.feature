@@ -106,7 +106,7 @@ Feature: canon artifacts prune deletes the blobs no record binds
   Scenario: --keep-days 0 and a negative number are refused with exit 2 and delete nothing
     Given a store with a blob no record binds
     When canon artifacts prune is run with --keep-days 0, -1, 1.5, a word and nothing, with and without --commit
-    Then each exits 2, the runs without --commit with USAGE naming --keep-days, and nothing is deleted
+    Then each exits 2, the runs without --commit with INPUT_INVALID at /keepDays, and nothing is deleted
 
   # canon: {"schema":1,"at":"2026-11-06T05:20:58Z","actor":{"agent_id":"impl-artifacts-prune","role":"implementer","session_id":"s-0-38-artifacts-prune"}}
   @subject:evidence-attestation
@@ -130,7 +130,7 @@ Feature: canon artifacts prune deletes the blobs no record binds
   Scenario: --commit without --plan-digest is refused and nothing is deleted
     Given a store with a blob no record binds
     When canon artifacts prune is run with --commit and no --plan-digest, and with --plan-digest and no --commit
-    Then each exits 2, the one without --plan-digest with USAGE naming --plan-digest, and nothing is deleted
+    Then each exits 2, the one without --plan-digest with INPUT_INVALID at /planDigest, and nothing is deleted
 
   # canon: {"schema":1,"at":"2026-11-08T06:17:13Z","actor":{"agent_id":"spec-prune","role":"planner","session_id":"s-0-39-prune-temps"}}
   @subject:evidence-attestation
@@ -260,7 +260,7 @@ Feature: canon artifacts prune deletes the blobs no record binds
   Scenario: A temp file that changed since the preview makes the plan stale, and a commit without the digest is refused
     Given a preview with two stale temp files that printed a plan digest
     When one of them is deleted, or one more is written, and canon artifacts prune is run with --commit and the old digest, and with --commit and no digest
-    Then each commit with the old digest exits 2 with PLAN_STALE, the commit without a digest exits 2 with USAGE, and every file stays
+    Then each commit with the old digest exits 2 with PLAN_STALE, the commit without a digest exits 2 with INPUT_INVALID, and every file stays
     And previewing again prints a new digest whose commit deletes the listed temp files
 
   # canon: {"schema":1,"at":"2026-11-23T07:20:00Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}

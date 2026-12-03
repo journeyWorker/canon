@@ -487,7 +487,7 @@ pub fn run(repo: &Path, json: bool, fields: Option<&str>) -> u8 {
         }
     }
     if let Some(error) = error {
-        return error.exit;
+        return error.exit();
     }
     0
 }

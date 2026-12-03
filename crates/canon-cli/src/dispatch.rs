@@ -143,7 +143,7 @@ pub enum DispatchError {
 
     /// A directory the run is written into cannot be written, known before
     /// anything was changed (`WRITE_DENIED` or `WRITE_INVALID`).
-    #[error("{}", .0.message)]
+    #[error("{}", .0.message())]
     Unavailable(CliError),
 
     /// The dispatch record could not be written to the side-channel.
@@ -193,7 +193,7 @@ pub enum DispatchError {
 
     /// canon.yaml, where the plan corpus is configured, could not be read ([`crate::plans::PlansError::CanonYamlRead`]): the refusal is the
     /// plan corpus's own for every command that reads it (`PLAN_CORPUS_UNAVAILABLE`, `CONFIG_DENIED` or `CONFIG_INVALID` by the cause).
-    #[error("resolving --task `{task_id}` against the plan corpus: {}", .error.message)]
+    #[error("resolving --task `{task_id}` against the plan corpus: {}", .error.message())]
     PlanConfig { task_id: String, error: CliError },
 
     /// `canon dispatch end <id>` found no manifest for `<id>`.
@@ -328,12 +328,12 @@ impl DispatchError {
             Self::SkillDigestWithoutId => "DISPATCH_ARGUMENT_INVALID",
             Self::Io(_) => "WRITE_FAILED",
             Self::Serialize(_) => "SERIALIZE_FAILED",
-            Self::Unavailable(inner) => inner.code,
-            Self::ContextPack(inner) => inner.to_cli_error().code,
+            Self::Unavailable(inner) => inner.code(),
+            Self::ContextPack(inner) => inner.to_cli_error().code(),
             Self::TaskNotFound { .. } => "TASK_NOT_FOUND",
             Self::NoPlanSources { .. } => "PLAN_SOURCES_REQUIRED",
             Self::PlanCorpus { detail, .. } => crate::read_cause::plan_corpus_code_of_text(detail),
-            Self::PlanConfig { error, .. } => error.code,
+            Self::PlanConfig { error, .. } => error.code(),
             Self::NoSuchRun { .. } => "DISPATCH_RUN_NOT_FOUND",
             Self::AlreadyEnded { .. } | Self::NotRunning { .. } => "DISPATCH_CONFLICT",
             Self::RunIdMismatch { .. } => "DISPATCH_MANIFEST_CORRUPT",
@@ -347,13 +347,13 @@ impl DispatchError {
             Self::SkillDigestWithoutId => "pass --skill <id> with --skill-digest, or drop the digest".to_string(),
             Self::Io(_) => "check that the repository's .canon directory is writable, then run the command again".to_string(),
             Self::Serialize(_) => "this is a canon bug: report it together with the command line that produced it".to_string(),
-            Self::Unavailable(error) => error.hint_text().unwrap_or_default().to_string(),
-            Self::ContextPack(inner) => inner.to_cli_error().hint_text().unwrap_or_default().to_string(),
+            Self::Unavailable(error) => crate::cli_error::hint_text(error).unwrap_or_default().to_string(),
+            Self::ContextPack(inner) => crate::cli_error::hint_text(&inner.to_cli_error()).unwrap_or_default().to_string(),
             Self::TaskNotFound { .. } => "task ids look like <change_id>#<n>; open the change's plan document to find the right number".to_string(),
             Self::NoPlanSources { .. } => "write the change's plan document, then run `canon ingest plans` so --task can resolve against it".to_string(),
             Self::PlanCorpus { detail, .. } if crate::read_cause::of_text(detail) == crate::read_cause::Cause::Unavailable => "the system failed the read of the plan document in a way a repeat can pass: wait a moment, then run the command again".to_string(),
             Self::PlanCorpus { .. } => "fix the plan document the message names, then run the command again".to_string(),
-            Self::PlanConfig { error, .. } => error.hint_text().unwrap_or_default().to_string(),
+            Self::PlanConfig { error, .. } => crate::cli_error::hint_text(error).unwrap_or_default().to_string(),
             Self::NoSuchRun { .. } => "pass the run id `canon dispatch begin` printed for this repository".to_string(),
             Self::AlreadyEnded { .. } => "the run is closed; start a new one with `canon dispatch begin`".to_string(),
             Self::NotRunning { .. } => "only a run in the running state can be ended; start a new one with `canon dispatch begin`".to_string(),
@@ -365,7 +365,7 @@ impl DispatchError {
             Self::Open(_) => String::new(),
             Self::Store(_) => "check that `.canon/hot.db` can be opened and written, then run the command again".to_string(),
         };
-        let mut error = if self.is_usage() { CliError::refused(code, self.to_string()).hint(hint) } else { CliError::failed(code, self.to_string()).hint(hint) };
+        let mut error = if self.is_usage() { crate::cli_error::refused(code, self.to_string()).hint(atip::Hint::text(hint)) } else { crate::cli_error::failed(code, self.to_string()).hint(atip::Hint::text(hint)) };
         if let Self::RoleRegimeMismatch { regime_role, .. } = self {
             error = error.field("--role").expected([regime_role.clone()]);
         }
@@ -1942,16 +1942,16 @@ mod tests {
         let eio = std::io::Error::from_raw_os_error(5);
         let path = "run.json".to_string();
         let unavailable = DispatchError::ManifestUnavailable { path: path.clone(), detail: eio.to_string() }.to_cli_error();
-        assert_eq!((unavailable.code, unavailable.exit, unavailable.retryable), ("DISPATCH_MANIFEST_UNAVAILABLE", 2, true));
+        assert_eq!((unavailable.code(), unavailable.exit(), unavailable.retryable()), ("DISPATCH_MANIFEST_UNAVAILABLE", 2, true));
         let denied = DispatchError::Denied { path, detail: std::io::Error::from_raw_os_error(13).to_string() }.to_cli_error();
-        assert_eq!((denied.code, denied.exit, denied.retryable), ("DISPATCH_MANIFEST_DENIED", 2, false));
+        assert_eq!((denied.code(), denied.exit(), denied.retryable()), ("DISPATCH_MANIFEST_DENIED", 2, false));
         for (detail, code, retryable) in [
             (eio.to_string(), "PLAN_CORPUS_UNAVAILABLE", true),
             (std::io::Error::from_raw_os_error(13).to_string(), "PLAN_CORPUS_DENIED", false),
             ("the plan has no table".to_string(), "PLAN_CORPUS_INVALID", false),
         ] {
             let error = DispatchError::PlanCorpus { task_id: "c1#1".to_string(), detail }.to_cli_error();
-            assert_eq!((error.code, error.exit, error.retryable), (code, 2, retryable));
+            assert_eq!((error.code(), error.exit(), error.retryable()), (code, 2, retryable));
         }
     }
 

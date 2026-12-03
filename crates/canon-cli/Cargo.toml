@@ -27,6 +27,10 @@ path = "src/main.rs"
 # canon validates every JSON document a debug build prints against the contract's schemas (`json_out::validate`), and its
 # tests do the same: both need the validators of `atip`. canon links `jsonschema` anyway, through `canon-fmt`.
 atip = { workspace = true, features = ["validate"] }
+# Build-time bridge of canon-0-49-atip-2, commits 3 to 5 only: the atip 0.3 items that keep the 0.48 command tree, its
+# documents and its input handling compiling until commits 4 and 5 replace them with the 0.4 projection, `input::read`
+# and steps. Nothing on the wire comes from it. Commit 5 deletes this line.
+atip03 = { package = "atip", git = "https://github.com/journeyWorker/atip", rev = "31e434c60860a3b5f974a884935442d4a92ea04b", features = ["validate"] }
 canon-fmt.workspace = true
 canon-gate.workspace = true
 canon-ingest.workspace = true

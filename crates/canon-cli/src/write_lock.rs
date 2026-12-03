@@ -233,17 +233,16 @@ impl Refused {
     /// The refusal a command answers with: `REPO_LOCK_UNAVAILABLE` (exit 2, retryable), or `WRITE_DENIED` / `WRITE_INVALID` for a lock file that cannot be made.
     pub fn error(&self) -> CliError {
         match self {
-            Refused::Busy(waited) => CliError::refused(
+            Refused::Busy(waited) => crate::cli_error::refused(
                 "REPO_LOCK_UNAVAILABLE",
                 format!("another canon process has held {PLAN_LOCK} (`{REPO_WRITE_LOCK_FILE}`) for the whole {}s wait; nothing was started", waited.as_secs()),
-            )
-            .hint("a canon command that writes or commits is still running in this repository: run the same command again in a moment"),
+            ).hint(atip::Hint::text("a canon command that writes or commits is still running in this repository: run the same command again in a moment")),
             Refused::Io(file, cause) => {
                 let message = format!("cannot lock `{}`: {cause}", file.display());
                 match crate::read_cause::of_io(cause) {
-                    crate::read_cause::Cause::Denied => CliError::refused("WRITE_DENIED", message).hint("make the lock file writable (its permissions, a read-only mount), then run the command again; nothing was changed"),
-                    crate::read_cause::Cause::Unavailable => CliError::refused("REPO_LOCK_UNAVAILABLE", message).hint("the system failed the lock in a way a repeat can pass: run the same command again in a moment; nothing was changed"),
-                    _ => CliError::refused("WRITE_INVALID", message).hint("create the missing directory of the lock file, then run the command again; nothing was changed"),
+                    crate::read_cause::Cause::Denied => crate::cli_error::refused("WRITE_DENIED", message).hint(atip::Hint::text("make the lock file writable (its permissions, a read-only mount), then run the command again; nothing was changed")),
+                    crate::read_cause::Cause::Unavailable => crate::cli_error::refused("REPO_LOCK_UNAVAILABLE", message).hint(atip::Hint::text("the system failed the lock in a way a repeat can pass: run the same command again in a moment; nothing was changed")),
+                    _ => crate::cli_error::refused("WRITE_INVALID", message).hint(atip::Hint::text("create the missing directory of the lock file, then run the command again; nothing was changed")),
                 }
             }
         }
@@ -492,7 +491,7 @@ mod tests {
         let dir = tempfile::TempDir::new().unwrap();
         let _held = FileLock::acquire(&dir.path().join(REPO_WRITE_LOCK_FILE), Duration::ZERO).unwrap();
         let error = hold_within(dir.path(), Duration::from_millis(80)).unwrap_err().error();
-        assert_eq!((error.code, error.exit, error.retryable), ("REPO_LOCK_UNAVAILABLE", 2, true));
+        assert_eq!((error.code(), error.exit(), error.retryable()), ("REPO_LOCK_UNAVAILABLE", 2, true));
     }
 
     #[test]

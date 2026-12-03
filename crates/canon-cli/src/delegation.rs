@@ -34,7 +34,7 @@ use canon_model::{paths, ChangeId, FindingDisposition, FindingSeverity, Review};
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 use crate::policy_approval::{self, ApprovalState};
 use crate::role::Role;
 
@@ -162,17 +162,16 @@ pub(crate) fn check_arguments(actor: Option<&str>) -> Result<(), CliError> {
         if let Some(unknown) = crate::role::unknown_env_role() {
             return Err(unknown);
         }
-        return Err(CliError::refused("USAGE", format!("{FLAG} approves as the role the policy's delegation names, and no role is declared"))
-            .field("--as")
-            .hint("declare the role you act as (`--as <role>` or CANON_ROLE), the `to` of a `delegation:` entry"));
+        return Err(crate::cli_error::refused("INPUT_INVALID", format!("{FLAG} approves as the role the policy's delegation names, and no role is declared")).reason("VALIDATOR")
+            .field("--as").hint(atip::Hint::text("declare the role you act as (`--as <role>` or CANON_ROLE), the `to` of a `delegation:` entry")));
     }
     let actor = actor.map(str::to_string).or_else(|| std::env::var(crate::relay::ACTOR_ENV).ok()).unwrap_or_default();
     let actor = actor.trim();
     if actor.is_empty() {
-        return Err(CliError::refused("USAGE", format!("{FLAG} names the agent that records the approval: pass --actor <your actor id> (or set {})", crate::relay::ACTOR_ENV)).field("--actor").hint("give the actor id of your unit, as on every record you write"));
+        return Err(crate::cli_error::refused("INPUT_INVALID", format!("{FLAG} names the agent that records the approval: pass --actor <your actor id> (or set {})", crate::relay::ACTOR_ENV)).reason("VALIDATOR").field("--actor").hint(atip::Hint::text("give the actor id of your unit, as on every record you write")));
     }
     if !crate::relay::is_token(actor) {
-        return Err(CliError::refused("USAGE", format!("--actor must be one word under {FLAG}, got `{actor}`")).field("--actor").hint("use your unit's actor id, without spaces, parentheses or quotes"));
+        return Err(crate::cli_error::refused("INPUT_INVALID", format!("--actor must be one word under {FLAG}, got `{actor}`")).reason("VALIDATOR").field("--actor").hint(atip::Hint::text("use your unit's actor id, without spaces, parentheses or quotes")));
     }
     Ok(())
 }
@@ -307,11 +306,11 @@ impl Unmet {
             "SAME_ACTOR" => "the plan review must be by another actor than the one approving: have an independent reviewer record it".to_string(),
             _ => format!("fix the brief for each open blocker finding (`canon finding list {id}`) and close it (`canon finding close {id} --round <n> --seq <k> --disposition fixed`, or rejected with a reason), then run the call again; with the brief changed, an independent reviewer records a new plan review first"),
         };
-        let error = CliError::refused("DELEGATION_REQUIRED", format!("`{id}`: {}", self.message)).reason(self.reason).field(self.field.clone()).hint(hint);
+        let error = crate::cli_error::refused("DELEGATION_REQUIRED", format!("`{id}`: {}", self.message)).reason(self.reason).field(self.field.clone()).hint(atip::Hint::text(hint));
         if self.findings.is_empty() {
             return error;
         }
-        let details = self.findings.iter().map(|(field, summary)| CliError::refused("DELEGATION_REQUIRED", format!("open blocker finding `{field}`: {summary}")).reason("OPEN_BLOCKER").field(field.clone())).collect();
+        let details = self.findings.iter().map(|(field, summary)| crate::cli_error::refused("DELEGATION_REQUIRED", format!("open blocker finding `{field}`: {summary}")).reason("OPEN_BLOCKER").field(field.clone())).collect();
         error.details(details)
     }
 }

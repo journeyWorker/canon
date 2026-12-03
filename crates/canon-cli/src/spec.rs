@@ -27,10 +27,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atip::describe::Described;
-use atip::doc::{CommandDoc, EntryKind, GroupDoc, InputDoc, OperandDoc, OptionDoc, OutputDoc, OutputKind, TreeDoc, TreeEntry, ValidatorDoc, ValueType};
+use atip03::describe::Described;
+use atip03::doc::{CommandDoc, EntryKind, GroupDoc, InputDoc, OperandDoc, OptionDoc, OutputDoc, OutputKind, TreeDoc, TreeEntry, ValidatorDoc, ValueType};
 use atip::domain::Domain;
-use atip::project::{self, Node};
+use atip03::project::{self, Node};
 use clap::Command;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -190,14 +190,13 @@ fn default_note(command: &str, name: &str) -> Option<&'static str> {
 /// What a failed projection says: a defect of a table or a declaration, found when a document is built.
 pub type Built<T> = Result<T, String>;
 
-fn built<T>(result: Result<T, atip::project::Problem>) -> Built<T> {
+fn built<T>(result: Result<T, atip03::project::Problem>) -> Built<T> {
     result.map_err(|problem| problem.to_string())
 }
 
-/// The minor canon declares (`json_out::DECLARED_MINOR`), as the crate's value: what the crate's checks of a document read to decide what that document may say.
-fn declared_minor() -> Built<atip::Minor> {
-    atip::Minor::parse(crate::json_out::DECLARED_MINOR).map_err(|unknown| unknown.to_string())
-}
+/// The atip/1 minor the bridged 0.48 tree and command documents are still built and checked by (`atip03`, deleted in commit 4 of
+/// canon-0-49-atip-2 with the tree). The envelopes declare atip/2 `2.0` (`json_out::DECLARED_MINOR`); this is not read on the wire.
+const BRIDGED_MINOR: atip03::Minor = atip03::Minor::V1_6;
 
 /// `x-canon` of a command: the roles whose steps use it (`all` for the four, an empty array for humans only).
 fn x_canon(path: &str) -> BTreeMap<String, Value> {
@@ -277,7 +276,7 @@ pub fn group(root: &Command, path: &[String], role: Option<Role>) -> Built<Group
 /// The reserved codes of the features a command has (spec 7.2.1, 10.13 rule 4), with the codes it emits.
 fn errors_of(path: &str, options: &[OptionDoc], operands: &[OperandDoc], batch: bool) -> Vec<String> {
     let mut codes: BTreeSet<String> = error_codes(path).into_iter().map(str::to_string).collect();
-    codes.insert("USAGE".to_string());
+    codes.insert("INPUT_INVALID".to_string());
     let has = |name: &str| options.iter().any(|option| option.name == name);
     if has("input") {
         codes.extend(feature_codes::INPUT.map(str::to_string));
@@ -398,11 +397,11 @@ fn command_of(node: &Node<'_>) -> Built<CommandDoc> {
     let input = input_of(path, node.cmd, &operands, &options, &mut schemas);
     let batch = input.as_ref().is_some_and(|input| input.batch);
     let outputs = outputs_of(path, batch, &mut schemas)?;
-    let constraints: Vec<_> = crate::arg_rules::rules_of(node.cmd, path).iter().map(atip::constraint::Rule::doc).collect();
-    let validators: Vec<ValidatorDoc> = crate::arg_rules::validators_for(path).iter().map(atip::constraint::Validator::doc).collect();
+    let constraints: Vec<_> = crate::arg_rules::rules_of(node.cmd, path).iter().map(atip03::constraint::Rule::doc).collect();
+    let validators: Vec<ValidatorDoc> = crate::arg_rules::validators_for(path).iter().map(atip03::constraint::Validator::doc).collect();
     let examples = examples_of(path)?;
     let errors = errors_of(path, &options, &operands, batch);
-    let problems = atip::constraint::document_problems(&options, &operands, &constraints, &validators, &errors, &examples, declared_minor()?);
+    let problems = atip03::constraint::document_problems(&options, &operands, &constraints, &validators, &errors, &examples, BRIDGED_MINOR);
     if !problems.is_empty() {
         return Err(format!("`{path}`: {}", problems.join("; ")));
     }
@@ -441,15 +440,15 @@ pub fn commands(root: &Command) -> Built<Vec<CommandDoc>> {
     project::nodes(root).iter().filter(|node| !node.is_group).map(command_of).collect()
 }
 
-/// The codes canon's argument rules refuse with in place of `USAGE` (a constraint's, a validator's, a domain's) that are registered at
-/// exit 2 with the condition `INVALID` or `REQUIRED`: its finer replacements of `USAGE` (spec 7.3.2), which a 1.4 command document
+/// The codes canon's argument rules refuse with in place of `INPUT_INVALID` (a constraint's, a validator's, a domain's) that are registered at
+/// exit 2 with the condition `INVALID` or `REQUIRED`: its finer replacements of `INPUT_INVALID` (ATIP-0002 4.2), which a 1.4 command document
 /// implies and does not list in `errors`. A command's validators and domains name their own code, so nothing the document says is lost;
 /// a `_CONFLICT` code of a rule is no replacement and stays listed.
 fn usage_replacements(commands: &[CommandDoc]) -> BTreeSet<String> {
     commands
         .iter()
         .flat_map(|doc| argument_codes(&doc.command, &doc.options, &doc.operands))
-        .filter(|code| crate::cli_error::code_info(code).is_some_and(|info| info.exit == 2) && atip::reserved_code(code, atip::Minor::V1_4).is_none())
+        .filter(|code| crate::cli_error::code_info(code).is_some_and(|info| info.refused) && atip::condition::core_code(code).is_none())
         .filter(|code| matches!(atip::Condition::of_code(code), Some((_, atip::Condition::Invalid | atip::Condition::Required))))
         .map(str::to_string)
         .collect()
@@ -463,7 +462,7 @@ pub fn described(root: &Command, role: Option<Role>) -> Built<Described> {
     let tree = tree(root, role)?;
     let commands = commands(root)?;
     let usage = usage_replacements(&commands);
-    let minor = declared_minor()?;
+    let minor = BRIDGED_MINOR;
     let groups: Vec<String> = tree.commands.iter().filter(|entry| entry.kind == EntryKind::Group).map(|entry| entry.command.clone()).collect();
     let mut described = Described::new(minor, tree.level.clone(), tree.commands, commands).map_err(|problem| problem.to_string())?.usage_replacements(usage).tree_extensions(tree.extensions);
     if let Some(role) = role {
@@ -481,7 +480,7 @@ pub fn built_root() -> Command {
     root
 }
 
-/// One reason registered under an error code (spec 7.6).
+/// One reason registered under an error code (ATIP-0002 6).
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 pub struct ReasonRow {
     pub reason: &'static str,
@@ -490,15 +489,19 @@ pub struct ReasonRow {
     pub fix: &'static str,
 }
 
-/// One error code of the registry.
+/// One error code of the registry (ATIP-0002 5.1): `{code, refused, retryable, verdict?, meaning, fix, reasons?}`.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 pub struct ErrorRow {
     pub code: &'static str,
-    pub meaning: &'static str,
-    /// The exit code a command that fails with it returns.
-    pub exit: i32,
+    /// Whether a command that fails with it refused before it started, changing nothing (exit 2), rather than failed after it
+    /// ran (exit 1).
+    pub refused: bool,
     /// Whether running the same command again, unchanged, can succeed.
     pub retryable: bool,
+    /// A failure whose command ran to completion and reports a negative verdict (a check that found problems); absent when not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub verdict: bool,
+    pub meaning: &'static str,
     /// One sentence telling the caller what to do about the code.
     pub fix: &'static str,
     /// The situations under the code that need another next action; absent when the code has none.
@@ -512,9 +515,10 @@ pub fn error_rows() -> Vec<ErrorRow> {
         .iter()
         .map(|info| ErrorRow {
             code: info.code,
-            meaning: info.meaning,
-            exit: i32::from(info.exit),
+            refused: info.refused,
             retryable: info.retryable,
+            verdict: info.verdict,
+            meaning: info.meaning,
             fix: info.fix,
             reasons: info.reasons.iter().map(|reason| ReasonRow { reason: reason.reason, meaning: reason.meaning, fix: reason.fix }).collect(),
         })

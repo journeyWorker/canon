@@ -17,6 +17,6 @@ Feature: atip: the replacement table and the upgrade note of the 0.36 error code
   @flow:canon-0-36-codes-table.F2
   @atip.codestable.06
   Scenario: A code that breaks the name rule is found by the registry check
-    Given a registry row whose name has no condition, one whose exit is not its condition's, and one whose retryable is not its condition's
+    Given a registry row whose name has no condition, one whose refused is not its condition's, and one whose retryable is not its condition's
     When the registry check runs on them
     Then each is named as breaking the rule

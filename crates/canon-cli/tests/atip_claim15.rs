@@ -16,8 +16,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::LazyLock;
 
-use atip::constraint::document_problems;
-use atip::doc::{OptionDoc, ValueType};
 use canon_cli::json_out::DECLARED_MINOR;
 use serde_json::{json, Value};
 use tempfile::TempDir;
@@ -347,62 +345,6 @@ fn declared() -> atip::Minor {
     atip::Minor::parse(canon_cli::json_out::DECLARED_MINOR).expect("the declared minor is one the crate knows")
 }
 
-fn minor(text: &str) -> atip::Minor {
-    atip::Minor::parse(text).expect("a minor the crate knows")
-}
-
-// ===========================================================================
-// atip.claim15.02 (F1)
-
-/// Every problem of what the binary says it declares: the minor of an envelope, the minor of a `schema` answer and the level of the tree.
-fn declaration_problems(envelope: &Value, is_schema_answer: bool) -> Vec<String> {
-    let mut found = Vec::new();
-    if envelope["meta"]["contractVersion"] != DECLARED_MINOR {
-        found.push(format!("meta.contractVersion is {}, not {DECLARED_MINOR}", envelope["meta"]["contractVersion"]));
-    }
-    if is_schema_answer && envelope["meta"]["schemaVersion"] != DECLARED_MINOR {
-        found.push(format!("meta.schemaVersion is {}, not {DECLARED_MINOR}", envelope["meta"]["schemaVersion"]));
-    }
-    found
-}
-
-#[test]
-fn atip_claim15_02_a_declaration_of_1_4_fails_the_check_and_the_crate_judges_a_document_by_the_declared_minor() {
-    // The check fails for a constant, a fixture or an answer that says 1.4.
-    let answer = json!({ "ok": true, "data": {}, "meta": { "contractVersion": "1.4", "schemaVersion": "1.4" } });
-    let problems = declaration_problems(&answer, true);
-    assert_found("a 1.4 envelope", &problems, "meta.contractVersion");
-    assert_found("a 1.4 schema answer", &problems, "meta.schemaVersion");
-    assert_found("a 1.5 envelope", &declaration_problems(&json!({ "meta": { "contractVersion": "1.5" } }), false), "meta.contractVersion");
-    assert_eq!(declaration_problems(&json!({ "meta": { "contractVersion": DECLARED_MINOR } }), false), Vec::<String>::new());
-    assert_found("a missing declaration", &declaration_problems(&json!({ "meta": {} }), false), "meta.contractVersion");
-
-    // The crate's checks take the minor canon declares: a property pattern is a problem of a 1.4 document and none of a 1.5 one.
-    let pattern = "^\\P{White_Space}([\\P{White_Space}\\p{Zs}\\t]*\\P{White_Space})?$";
-    assert_eq!(atip::domain::pattern_problem(pattern, declared()), None, "a 1.5 declaration may use the property");
-    let at_1_4 = atip::domain::pattern_problem(pattern, minor("1.4")).expect("a 1.4 declaration may not");
-    assert!(at_1_4.contains("1.5") && at_1_4.contains("White_Space"), "{at_1_4}");
-    let option = |pattern: &str| OptionDoc {
-        name: "n".to_string(),
-        short: None,
-        value_name: Some("N".to_string()),
-        value_type: ValueType::String,
-        possible_values: None,
-        required: false,
-        repeatable: false,
-        default: Value::Null,
-        default_note: None,
-        env: None,
-        flag_only: false,
-        comma_list: false,
-        domain: Some(json!({ "pattern": pattern })),
-        help: "h".to_string(),
-    };
-    let check = |minor: atip::Minor, pattern: &str| document_problems(&[option(pattern)], &[], &[], &[], &["USAGE".to_string()], &[], minor);
-    assert!(check(declared(), pattern).is_empty(), "a document that declares 1.5 may use the property");
-    assert_found("a document that declares 1.4", &check(minor("1.4"), pattern), "declares contract 1.4");
-}
-
 // ===========================================================================
 // atip.claim15.03 - 05 (F2)
 
@@ -640,78 +582,6 @@ fn atip_claim15_07_a_formatted_document_and_a_member_at_its_default_fail_the_che
         assert_found("a document of the 1.3 form", &problems, needle);
     }
     assert_eq!(form_problems(&json!({ "command": "x", "options": [{ "name": "n", "required": true }, "repo"] })), Vec::<String>::new());
-}
-
-// ===========================================================================
-// atip.claim15.08 - 09 (F4)
-
-/// A caller that checks patterns by the profile of `minor` reads each distinct property pattern of canon as a problem when the minor is 1.4 and as none when it is 1.5.
-#[test]
-fn atip_claim15_08_a_1_4_profile_reads_the_property_as_a_problem_and_a_compile_only_caller_takes_the_same_values() {
-    let declared = &*DECLARED;
-    let distinct: BTreeSet<&String> = declared.values().filter(|pattern| pattern.contains("White_Space")).collect();
-    assert!(!distinct.is_empty());
-    let golden = golden();
-    let sample: Vec<String> = CORPUS.iter().step_by(4).cloned().collect();
-    let mut by_new: BTreeMap<&String, &String> = BTreeMap::new();
-    for (old, at) in &golden {
-        for place in at.iter().filter(|place| !changed_by_037(place)) {
-            by_new.insert(&declared[place], old);
-        }
-    }
-    for pattern in &distinct {
-        // The profile of 1.4 refuses the escape; the profile of 1.5 reads the pattern.
-        let problem = atip::domain::pattern_problem(pattern, minor("1.4")).unwrap_or_else(|| panic!("a 1.4 profile reads {pattern} as a problem"));
-        assert!(problem.contains("White_Space") && problem.contains("1.5"), "{problem}");
-        assert_eq!(atip::domain::pattern_problem(pattern, minor("1.5")), None, "{pattern}");
-        // A caller that only compiles it (as ECMAScript with `u` or Rust `regex` do) gets a pattern that takes the values 0.36.0 took.
-        assert!(atip::domain::compile(&json!({ "pattern": pattern })).is_ok(), "{pattern} compiles");
-        if let Some(old) = by_new.get(pattern) {
-            assert!(differences(old, pattern, &sample).is_empty(), "{pattern}");
-        }
-    }
-    // The profile of 1.4 still accepts what it did: every pattern of 0.36.0.
-    for (old, _) in &golden {
-        assert_eq!(atip::domain::pattern_problem(old, minor("1.4")), None, "{old}");
-    }
-    // The patterns without white space are read the same at both minors.
-    let plain: Vec<&String> = declared.values().filter(|pattern| !pattern.contains("White_Space")).collect();
-    assert!(!plain.is_empty());
-    for pattern in plain {
-        assert_eq!(atip::domain::pattern_problem(pattern, minor("1.4")), atip::domain::pattern_problem(pattern, minor("1.5")), "{pattern}");
-    }
-}
-
-#[test]
-fn atip_claim15_09_a_document_that_declares_1_4_has_its_property_pattern_read_as_a_problem() {
-    let (place, pattern) = DECLARED.iter().find(|(_, pattern)| pattern.contains("White_Space")).expect("a property pattern");
-    let option = OptionDoc {
-        name: "n".to_string(),
-        short: None,
-        value_name: Some("N".to_string()),
-        value_type: ValueType::String,
-        possible_values: None,
-        required: false,
-        repeatable: false,
-        default: Value::Null,
-        default_note: None,
-        env: None,
-        flag_only: false,
-        comma_list: false,
-        domain: Some(json!({ "pattern": pattern })),
-        help: "h".to_string(),
-    };
-    let found = |minor: atip::Minor| document_problems(std::slice::from_ref(&option), &[], &[], &[], &["USAGE".to_string()], &[], minor);
-    assert_found(&format!("`{place}` in a document of 1.4"), &found(minor("1.4")), "White_Space");
-    assert!(found(minor("1.5")).is_empty(), "`{place}` in a document of 1.5: {:?}", found(minor("1.5")));
-    // `\s` is a problem at every minor, and the 1.4 minor does not make the property a part of its profile.
-    let shorthand = OptionDoc { domain: Some(json!({ "pattern": "^\\s+$" })), ..option };
-    assert_found("`\\s` in 1.5", &found_with(&shorthand, "1.5"), "not I-Regexp");
-    assert_found("`\\s` in 1.4", &found_with(&shorthand, "1.4"), "not I-Regexp");
-}
-
-fn found_with(option: &OptionDoc, at: &str) -> Vec<String> {
-    document_problems(std::slice::from_ref(option), &[], &[], &[], &["USAGE".to_string()], &[], minor(at))
 }
 
 // ===========================================================================

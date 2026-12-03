@@ -54,7 +54,7 @@ Feature: atip option values: an option of the same name takes the same value in 
   Scenario: The tool of a relayed approval is one word, the same on the seven commands that take --relayed-via
     Given brief approve, policy approve, divergence accept, migrate, change defer, change drop and change reopen called with --relayed-via, with a tool of one word and with tools that have a space, a parenthesis, a quote, a no-break space, a tab, a line break, an escape or nothing
     When each call runs with --as implementer
-    Then the seven commands declare the same pattern and the same one-word validator in the same words, take ask, AskUserQuestion and chat, and refuse every other value with USAGE naming --relayed-via and writing nothing
+    Then the seven commands declare the same pattern and the same one-word validator in the same words, take ask, AskUserQuestion and chat, and refuse every other value with INPUT_INVALID at /relayedVia and writing nothing
 
   # canon: {"schema":1,"at":"2026-11-05T14:13:06Z","actor":{"agent_id":"impl-option-values","role":"implementer","session_id":"s-0-37-option-values"}}
   @subject:atip-schema
@@ -98,7 +98,7 @@ Feature: atip option values: an option of the same name takes the same value in 
   Scenario: A regime key of three parts or with a space is refused by dispatch begin as retrieve refuses it
     Given keys with three parts, a space, an uppercase hash, a hash of five digits, an empty part and a fifth part, and a key whose first part is not the role
     When each key is passed to dispatch begin and to retrieve with --json
-    Then both exit 2 with USAGE naming --regime and write nothing, and dispatch begin still answers DISPATCH_ROLE_CONFLICT for a key of another role
+    Then both exit 2 with INPUT_INVALID at /regime and write nothing, and dispatch begin still answers DISPATCH_ROLE_CONFLICT for a key of another role
 
   # canon: {"schema":1,"at":"2026-11-05T14:13:50Z","actor":{"agent_id":"impl-option-values","role":"implementer","session_id":"s-0-37-option-values"}}
   @subject:atip-schema

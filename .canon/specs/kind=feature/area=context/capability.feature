@@ -173,7 +173,7 @@ Feature: context capability
   Scenario: A removed --kind value is a usage error whose expected names the value that replaced it
     Given a repo with a change
     When `canon query --kind review_record --json` runs
-    Then it exits 2 with the USAGE error, a hint, field `--kind`, and `expected` naming `--kind review`
+    Then it exits 2 with the INPUT_INVALID error, a hint, field `/kind`, and `expected` naming `--kind review`
     And query, export and purge refuse review_record, evidence_record, finding_record and run_record the same way, `--kind evidence` runs, and an unknown value gets no `--kind` in `expected`
 
   # canon: {"schema":1,"at":"2026-10-18T15:07:37Z","actor":{"agent_id":"canon"}}
@@ -194,7 +194,7 @@ Feature: context capability
   Scenario: A token after -- or the value of an option is never read as a removed spelling
     Given a command line that carries a removed spelling only after `--`, or as the value of another option
     When the command runs
-    Then it runs, and no usage error lists the replacement of a removed spelling in `expected`
+    Then it runs, and no INPUT_INVALID refusal lists the replacement of a removed spelling in `expected`
     And the same spelling as a flag, with a space or an equals sign, is refused
 
   # canon: {"schema":1,"at":"2026-10-18T15:07:37Z","actor":{"agent_id":"canon"}}
@@ -204,7 +204,7 @@ Feature: context capability
   Scenario: A removed spelling is refused only on the commands that renamed it
     Given a command that never had the old spelling as a flag
     When it runs with that spelling
-    Then it is a usage error that lists no replacement in `expected`
+    Then it is an INPUT_INVALID refusal (reason UNKNOWN_ARGUMENT) that lists no replacement in `expected`
     And on a command that renamed it, the refusal lists the replacement in `expected` even when the flag lacks its value
 
   # canon: {"schema":1,"at":"2026-10-18T15:07:37Z","actor":{"agent_id":"canon"}}
@@ -294,9 +294,9 @@ Feature: context capability
   @context.capability.30
   Scenario: A failure is an error object with a code, a message, a hint and a retryable flag
     Given a repository with a change whose brief is still the template
-    When a command is refused, given a usage error, or finds blockers, each with --json
-    Then the document is ok false with an error carrying a registered code, a message, a hint and retryable
-    And a usage error names the argument it refused in field, and its hint holds a call that works
+    When a command is refused, given an argument it cannot take, or finds blockers, each with --json
+    Then the document is ok false with an error carrying a registered code, a message, a hint object and retryable
+    And an INPUT_INVALID names the pointer of the argument it refused in field, and its hint text holds a call that works
     And a refusal carries no data, while a failing check keeps its report in data
     And canon schema --error explains each code that was printed
 
@@ -338,18 +338,18 @@ Feature: context capability
   Scenario: A usage error is exit 2 and its hint is a call that parses
     Given a repository holding a subject and a change
     When commands are run missing a required argument, with an unknown option, or with no operand
-    Then each exits 2 with the USAGE error and a hint containing a working call
+    Then each exits 2 with the INPUT_INVALID error and a hint containing a working call
     And the call in the hint, followed by --help, parses and exits 0
 
   # canon: {"schema":1,"at":"2026-10-23T11:50:10Z","actor":{"agent_id":"canon-impl-028","role":"implementer"}}
   @subject:context-capability
   @case:failure
   @context.capability.35
-  Scenario: A removed leaf is a usage error whose hint names the leaf that replaced it
+  Scenario: A removed leaf is an unknown operation whose hint names the leaf that replaced it
     Given the 0.27 leaves evidence vault, gate task, subject status, learn promote, review add, regime-key and divergence status
     When each is run with --json
-    Then each exits 2 with the USAGE error, the removed spelling in field and the 0.28 spelling in expected
-    And the hint names the leaf that replaced it, and that leaf parses as written
+    Then each exits 2 with OPERATION_NOT_FOUND, no field, and the 0.28 spelling in expected
+    And the hint text names the leaf that replaced it, and that leaf parses as written
     And nothing was run, so the repository is unchanged
 
   # canon: {"schema":1,"at":"2026-10-23T11:50:24Z","actor":{"agent_id":"canon-impl-028","role":"implementer"}}
@@ -402,7 +402,7 @@ Feature: context capability
   Scenario: Context refuses an unknown field with exit 2
     Given a directory with no canon.yaml
     When canon context is run with --fields naming a section that does not exist, with --json and without
-    Then it exits 2 and, with --json, names USAGE with field --fields
+    Then it exits 2 and, with --json, names INPUT_INVALID with field /fields
     And the named sections that do exist are the only keys canon context returns when --fields lists them
 
   # canon: {"schema":1,"at":"2026-10-23T11:51:50Z","actor":{"agent_id":"canon-impl-028","role":"implementer"}}
@@ -463,10 +463,10 @@ Feature: context capability
   @case:failure
   @flow:canon-0-30-spec-backfill.F4
   @context.capability.46
-  Scenario: Schema of an unknown command or a leaf with a sub-path is refused with UNKNOWN_COMMAND and exit 2
+  Scenario: Schema of an unknown command or a leaf with a sub-path is refused with OPERATION_NOT_FOUND and exit 2
     Given a canon repo
     When canon schema runs with the command nope, and with a leaf command followed by extra path words
-    Then each exits 2 with UNKNOWN_COMMAND, the first naming nope
+    Then each exits 2 with OPERATION_NOT_FOUND, the first naming nope
     And no file in the repo changed
 
   # canon: {"schema":1,"at":"2026-10-27T13:10:01Z","actor":{"agent_id":"impl-031-ids","role":"implementer","session_id":"ids-2026-10-27"}}
@@ -488,7 +488,7 @@ Feature: context capability
   Scenario: The id-suffixed spelling of an option on the same line exits 2 and the ledger is unchanged
     Given a repo with a change and a ledger, and a line that ran with the bare spelling
     When the same line runs with the 0.30 id-suffixed spelling of one option, such as the change
-    Then it exits 2 with the USAGE error and writes nothing, so the ledger and the working tree are as they were
+    Then it exits 2 with the INPUT_INVALID error and writes nothing, so the ledger and the working tree are as they were
     And the hint is the line with the bare spelling
 
   # canon: {"schema":1,"at":"2026-10-27T13:10:18Z","actor":{"agent_id":"impl-031-ids","role":"implementer","session_id":"ids-2026-10-27"}}
@@ -496,11 +496,11 @@ Feature: context capability
   @case:failure
   @flow:canon-0-31-cli-ids.F2
   @context.capability.49
-  Scenario: Every removed id spelling is a usage error naming the bare spelling, in the space and equals forms and with its value missing
+  Scenario: Every removed id spelling is an unknown argument naming the bare spelling, in the space and equals forms and with its value missing
     Given every row of the removed-spellings table that is an id option, one command of its scope at a time
     When the command runs with the id-suffixed spelling and a value, with the spelling joined to its value by an equals sign, and with the spelling and no value
-    Then each exits 2 with the USAGE error, the field is the spelling typed and expected lists the option that replaced it
-    And the hint shows the typed line with the bare spelling, and nothing is written
+    Then each exits 2 with INPUT_INVALID, reason UNKNOWN_ARGUMENT, the field the pointer of the spelling typed, and expected lists the option that replaced it
+    And the hint text shows the typed line with the bare spelling, and nothing is written
 
   # canon: {"schema":1,"at":"2026-10-27T13:10:30Z","actor":{"agent_id":"impl-031-ids","role":"implementer","session_id":"ids-2026-10-27"}}
   @subject:context-capability
@@ -522,8 +522,8 @@ Feature: context capability
   Scenario: A line with several old id spellings is refused once and its hint line runs as printed
     Given a line of one command that carries several id-suffixed spellings, one of them as `--name=value` and one that was moved to an operand in 0.28
     When it runs
-    Then it is refused once, the field naming the first spelling in the line
-    And the hint is the whole line with every id-suffixed spelling replaced, the 0.28 operand move included
+    Then it is refused once, the field the pointer of the first spelling in the line
+    And the hint text is the whole line with every id-suffixed spelling replaced, the 0.28 operand move included
     And running the hint line exactly as printed exits 0 and writes the records the first line meant
 
   # canon: {"schema":1,"at":"2026-10-27T13:10:51Z","actor":{"agent_id":"impl-031-ids","role":"implementer","session_id":"ids-2026-10-27"}}

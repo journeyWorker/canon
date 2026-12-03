@@ -1120,11 +1120,11 @@ pub fn revert_apply(repo: &Path, plan: &RevertPlan) -> Result<(), String> {
 
 /// `canon migrate --revert [--backup <DIR>] [--commit --plan-digest D]`: preview, then act.
 pub fn run_revert(repo_args: &crate::cli::RepoArgs, backup: Option<&Path>, mode: &crate::safety::Mode, json: bool) -> u8 {
-    use crate::cli_error::{CliError, CliErrorExt as _};
+    use crate::cli_error::CliErrorExt as _;
     use crate::migrate::MigrateReport;
     use crate::safety;
     let repo = crate::context::resolve_repo_root(repo_args);
-    let refused = |code: &'static str, message: String| CliError::refused(code, message).hint("run `canon migrate --revert` in a repo `canon migrate --commit` ran in, or name its backup with `--backup .canon/migrate-backup/<timestamp>`").emit("canon migrate", json);
+    let refused = |code: &'static str, message: String| crate::cli_error::refused(code, message).hint(atip::Hint::text("run `canon migrate --revert` in a repo `canon migrate --commit` ran in, or name its backup with `--backup .canon/migrate-backup/<timestamp>`")).emit("canon migrate", json);
     let dir = match find_backup(&repo, backup) {
         Ok(dir) => dir,
         Err(e) => return refused("MIGRATION_INVALID", e),

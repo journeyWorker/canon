@@ -463,7 +463,7 @@ pub fn run_new(repo: &Path, new: &NewSubject, actor: Actor, json: bool) -> u8 {
     // BEFORE `Subject::new` so a malformed value is a clean refusal
     // here, never the model's debug-assert panic.
     if SubjectId::parse(domain).is_err() {
-        return CliError::refused("SUBJECT_ARGUMENT_INVALID", format!("domain `{domain}` is not a kebab-case slug (`[a-z0-9]+(-[a-z0-9]+)*`)")).hint("`canon schema subject new` lists the accepted arguments and their forms").field("--domain").emit("canon subject new", json);
+        return crate::cli_error::refused("SUBJECT_ARGUMENT_INVALID", format!("domain `{domain}` is not a kebab-case slug (`[a-z0-9]+(-[a-z0-9]+)*`)")).hint(atip::Hint::text("`canon schema subject new` lists the accepted arguments and their forms")).field("--domain").emit("canon subject new", json);
     }
 
     // Membership is a SEPARATE question from shape, and needs the
@@ -472,7 +472,7 @@ pub fn run_new(repo: &Path, new: &NewSubject, actor: Actor, json: bool) -> u8 {
 
     let repo = resolve_repo_root(repo);
     if let Some(violation) = domain_membership_violation(&repo, domain) {
-        return CliError::refused("SUBJECT_ARGUMENT_INVALID", violation.clone()).hint("`canon schema subject new` lists the accepted arguments and their forms").emit("canon subject new", json);
+        return crate::cli_error::refused("SUBJECT_ARGUMENT_INVALID", violation.clone()).hint(atip::Hint::text("`canon schema subject new` lists the accepted arguments and their forms")).emit("canon subject new", json);
     }
     let canon_yaml_path = resolve_canon_yaml(&repo);
     let registry = match crate::stores::open_store(&canon_yaml_path) {
@@ -484,7 +484,7 @@ pub fn run_new(repo: &Path, new: &NewSubject, actor: Actor, json: bool) -> u8 {
 
     match find_subject(&registry, subject_id) {
         Ok(Some(_)) => {
-            return CliError::refused("SUBJECT_EXISTS", format!("subject `{}` already exists", subject_id.as_str())).hint("pick another id for a new subject, or look at this one with `canon subject move <id>`").emit("canon subject new", json);
+            return crate::cli_error::refused("SUBJECT_EXISTS", format!("subject `{}` already exists", subject_id.as_str())).hint(atip::Hint::text("pick another id for a new subject, or look at this one with `canon subject move <id>`")).emit("canon subject new", json);
         }
         Ok(None) => {}
         Err(e) => {
@@ -507,7 +507,7 @@ pub fn run_new(repo: &Path, new: &NewSubject, actor: Actor, json: bool) -> u8 {
             0
         }
         Err(e) => {
-            CliError::refused("WRITE_FAILED", e.to_string()).hint("check that the path is writable and the disk has room, then run the command again").emit("canon subject new", json)
+            crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon subject new", json)
         }
     }
 }
@@ -557,7 +557,7 @@ pub fn run_adopt(repo: &Path, change_id: &ChangeId, subject_id: &SubjectId, dry_
 /// approved scope. An unlinked pair writes nothing and exits `0`.
 pub fn run_unadopt(repo: &Path, change_id: &ChangeId, subject_id: &SubjectId, dry_run: bool, json: bool) -> u8 {
     match unadopt_change(repo, change_id, subject_id, dry_run) {
-        Ok(UnadoptOutcome::Refused(reason, message, hint)) => CliError::refused("SUBJECT_CONFLICT", message).reason(reason).hint(hint).emit("canon subject unadopt", json),
+        Ok(UnadoptOutcome::Refused(reason, message, hint)) => crate::cli_error::refused("SUBJECT_CONFLICT", message).reason(reason).hint(atip::Hint::text(hint)).emit("canon subject unadopt", json),
         Ok(UnadoptOutcome::Failed(error)) => error.emit("canon subject unadopt", json),
         Ok(UnadoptOutcome::Done(subject, wrote)) => {
             let human = if wrote {
@@ -596,14 +596,14 @@ fn unadopt_change(
     dry_run: bool,
 ) -> Result<UnadoptOutcome, CliError> {
     let hint = "fix what the message names, then run `canon subject unadopt` again";
-    let unreadable = |message: String| crate::read_cause::repo_error(message).hint(hint);
-    let unwritten = |message: String| CliError::refused(crate::read_cause::write_code_of_text(&message), message).hint(hint);
+    let unreadable = |message: String| crate::read_cause::repo_error(message).hint(atip::Hint::text(hint));
+    let unwritten = |message: String| crate::cli_error::refused(crate::read_cause::write_code_of_text(&message), message).hint(atip::Hint::text(hint));
     let (subject, change) = lookup_adoption(repo, subject_id, change_id).map_err(unreadable)?;
     let Some(mut subject) = subject else {
-        return Err(CliError::refused("SUBJECT_NOT_FOUND", format!("subject `{}` does not exist (author it with `canon subject new` first)", subject_id.as_str())).hint("author the subject with `canon subject new <id> --domain <domain> --title <title>`, or check the id against the subjects `canon status` lists, then run `canon subject unadopt` again"));
+        return Err(crate::cli_error::refused("SUBJECT_NOT_FOUND", format!("subject `{}` does not exist (author it with `canon subject new` first)", subject_id.as_str())).hint(atip::Hint::text("author the subject with `canon subject new <id> --domain <domain> --title <title>`, or check the id against the subjects `canon status` lists, then run `canon subject unadopt` again")));
     };
     let Some(mut change) = change else {
-        return Err(CliError::refused("CHANGE_NOT_FOUND", format!("change `{}` does not exist (import it with `canon ingest plans` first)", change_id.as_str())).hint("import the change with `canon ingest plans`, or check the id against the changes `canon status` lists, then run `canon subject unadopt` again"));
+        return Err(crate::cli_error::refused("CHANGE_NOT_FOUND", format!("change `{}` does not exist (import it with `canon ingest plans` first)", change_id.as_str())).hint(atip::Hint::text("import the change with `canon ingest plans`, or check the id against the changes `canon status` lists, then run `canon subject unadopt` again")));
     };
     let on_subject = subject.change_ids.contains(change_id);
     let on_change = change.subject_ids.contains(subject_id);
@@ -673,7 +673,7 @@ fn unadopt_change(
             // Past the subject's write, the unlink is half done: a failure after the work began (exit 1), with the repair that finishes it.
             if on_subject && !dry_run {
                 let message = format!("subject `{}` no longer lists change `{}`, but the change record could not be written: {e}; complete the unlink with `{repair}`", subject_id.as_str(), change_id.as_str());
-                return Ok(UnadoptOutcome::Failed(CliError::failed("CHANGE_ADOPTION_INCOMPLETE", message).reason("WRITE_FAILED").hint(format!("finish the unlink: run `{repair}`"))));
+                return Ok(UnadoptOutcome::Failed(crate::cli_error::failed("CHANGE_ADOPTION_INCOMPLETE", message).reason("WRITE_FAILED").hint(atip::Hint::text(format!("finish the unlink: run `{repair}`")))));
             }
             return Err(unwritten(format!("failed to record the unadoption: {e}; nothing was written")));
         }
@@ -711,13 +711,13 @@ fn quoted_list(ids: &[SubjectId]) -> String {
 /// belongs to ([`change_owners`]), and whether anything was written
 /// (`false`: both sides already carried the link).
 pub(crate) fn adopt_change(repo: &Path, change_id: &ChangeId, subject_id: &SubjectId, dry_run: bool) -> Result<(Subject, Vec<SubjectId>, bool), CliError> {
-    let refused = |code: &'static str, message: String| CliError::refused(code, message).hint("fix what the message names, then run `canon subject adopt` again");
-    let (subject, change) = lookup_adoption(repo, subject_id, change_id).map_err(|message| crate::read_cause::repo_error(message).hint("fix what the message names, then run `canon subject adopt` again"))?;
+    let refused = |code: &'static str, message: String| crate::cli_error::refused(code, message).hint(atip::Hint::text("fix what the message names, then run `canon subject adopt` again"));
+    let (subject, change) = lookup_adoption(repo, subject_id, change_id).map_err(|message| crate::read_cause::repo_error(message).hint(atip::Hint::text("fix what the message names, then run `canon subject adopt` again")))?;
     let Some(subject) = subject else {
-        return Err(CliError::refused("SUBJECT_NOT_FOUND", format!("subject `{}` does not exist (author it with `canon subject new` first)", subject_id.as_str())).hint("author the subject with `canon subject new <id> --domain <domain> --title <title>`, or check the id against the subjects `canon status` lists, then run `canon subject adopt` again"));
+        return Err(crate::cli_error::refused("SUBJECT_NOT_FOUND", format!("subject `{}` does not exist (author it with `canon subject new` first)", subject_id.as_str())).hint(atip::Hint::text("author the subject with `canon subject new <id> --domain <domain> --title <title>`, or check the id against the subjects `canon status` lists, then run `canon subject adopt` again")));
     };
     let Some(change) = change else {
-        return Err(CliError::refused("CHANGE_NOT_FOUND", format!("change `{}` does not exist (import it with `canon ingest plans` first)", change_id.as_str())).hint("import the change with `canon ingest plans`, or check the id against the changes `canon status` lists, then run `canon subject adopt` again"));
+        return Err(crate::cli_error::refused("CHANGE_NOT_FOUND", format!("change `{}` does not exist (import it with `canon ingest plans` first)", change_id.as_str())).hint(atip::Hint::text("import the change with `canon ingest plans`, or check the id against the changes `canon status` lists, then run `canon subject adopt` again")));
     };
     let adopted = if dry_run { preview_adoption(repo, change, subject) } else { persist_adoption(repo, change, subject) };
     let (subject, change, wrote) = adopted.map_err(|e| {
@@ -728,7 +728,7 @@ pub(crate) fn adopt_change(repo: &Path, change_id: &ChangeId, subject_id: &Subje
         let message = e.describe(change_id, subject_id, &repair);
         // One record written and the other not is a failure after the work began (exit 1), with the repair that finishes it.
         if e.subject_written {
-            CliError::failed("CHANGE_ADOPTION_INCOMPLETE", message).reason("WRITE_FAILED").hint(format!("finish the adoption: run `{repair}`"))
+            crate::cli_error::failed("CHANGE_ADOPTION_INCOMPLETE", message).reason("WRITE_FAILED").hint(atip::Hint::text(format!("finish the adoption: run `{repair}`")))
         } else {
             refused(crate::read_cause::write_code_of_text(&message), message)
         }
@@ -800,7 +800,7 @@ impl AdoptionWriteError {
 
     /// A store the write lands in cannot be written, known before either record is.
     fn unavailable(error: CliError) -> Self {
-        Self { subject_written: false, source: Box::new(std::io::Error::other(error.message.clone())), unavailable: Some(error) }
+        Self { subject_written: false, source: Box::new(std::io::Error::other(error.message())), unavailable: Some(error) }
     }
 
     /// The operator-facing message (no command prefix). Before any write:
@@ -936,7 +936,7 @@ pub fn run_move(
         ("--reason", reason, "the transition note, with the actor"),
     ] {
         if text.is_some_and(|text| text.trim().is_empty() || text.contains(['\n', '\r'])) {
-            return CliError::refused("SUBJECT_ARGUMENT_INVALID", format!("{flag} must be one non-empty line; it is recorded on the subject as {recorded}")).hint("`canon schema subject move` lists the accepted arguments and their forms").field(flag).emit("canon subject move", json);
+            return crate::cli_error::refused("SUBJECT_ARGUMENT_INVALID", format!("{flag} must be one non-empty line; it is recorded on the subject as {recorded}")).hint(atip::Hint::text("`canon schema subject move` lists the accepted arguments and their forms")).field(flag).emit("canon subject move", json);
         }
     }
 
@@ -952,7 +952,7 @@ pub fn run_move(
     let mut subject = match find_subject(&registry, subject_id) {
         Ok(Some(s)) => s,
         Ok(None) => {
-            return CliError::refused("SUBJECT_NOT_FOUND", format!("subject `{}` does not exist", subject_id.as_str())).hint("`canon subject new <id> --domain <domain> --title <title>` creates it; check the id against the subjects `canon status` lists").emit("canon subject move", json);
+            return crate::cli_error::refused("SUBJECT_NOT_FOUND", format!("subject `{}` does not exist", subject_id.as_str())).hint(atip::Hint::text("`canon subject new <id> --domain <domain> --title <title>` creates it; check the id against the subjects `canon status` lists")).emit("canon subject move", json);
         }
         Err(e) => {
             return crate::read_cause::repo_error(e.clone()).emit("canon subject move", json);
@@ -961,18 +961,17 @@ pub fn run_move(
 
     let current = subject.status;
     if !is_valid_transition(current, target) {
-        return CliError::refused("SUBJECT_CONFLICT", format!("invalid transition {} → {} (allowed: the chain proposed → specced → building → verifying → shipped, shipped → verifying to reopen with --reason, or any non-retired state → retired)",
+        return crate::cli_error::refused("SUBJECT_CONFLICT", format!("invalid transition {} → {} (allowed: the chain proposed → specced → building → verifying → shipped, shipped → verifying to reopen with --reason, or any non-retired state → retired)",
             status_str(current),
             status_str(target)
-        )).hint("follow the chain proposed → specced → building → verifying → shipped; `canon subject move <id>` shows where the subject stands").field("--to").reason("TRANSITION").expected(["proposed", "specced", "building", "verifying", "shipped", "retired"].into_iter().filter(|s| parse_status(s).is_ok_and(|to| is_valid_transition(current, to)))).emit("canon subject move", json);
+        )).hint(atip::Hint::text("follow the chain proposed → specced → building → verifying → shipped; `canon subject move <id>` shows where the subject stands")).field("--to").reason("TRANSITION").expected(["proposed", "specced", "building", "verifying", "shipped", "retired"].into_iter().filter(|s| parse_status(s).is_ok_and(|to| is_valid_transition(current, to)))).emit("canon subject move", json);
     }
     let reopens = current == SubjectStatus::Shipped && target == SubjectStatus::Verifying;
     if reopens && reason.is_none() {
-        return CliError::refused("SUBJECT_REASON_REQUIRED", format!("reopening {} (shipped → verifying) needs --reason <text>: why it reopens, recorded on the subject with the actor",
+        return crate::cli_error::refused("SUBJECT_REASON_REQUIRED", format!("reopening {} (shipped → verifying) needs --reason <text>: why it reopens, recorded on the subject with the actor",
             subject_id.as_str()
         ))
-        .field("--reason")
-        .hint(format!("canon subject move {} --to verifying --reason <REASON> --as <ROLE>", subject_id.as_str()))
+        .field("--reason").hint(atip::Hint::text(format!("canon subject move {} --to verifying --reason <REASON> --as <ROLE>", subject_id.as_str())))
         .emit("canon subject move", json);
     }
     if let Some(code) = crate::write_mode::refuse_unwritable_kinds(&canon_yaml_path, &[RecordKind::Subject], "canon subject move", json) {
@@ -991,9 +990,9 @@ pub fn run_move(
                 crate::policy_approval::Closed::Unreadable => {
                     let code = crate::read_cause::policy_approval_code_of_text(&detail);
                     let hint = if code == "POLICY_APPROVAL_UNAVAILABLE" { "the system failed the read of the approval in a way a repeat can pass: wait a moment, then run `canon subject move` again" } else { crate::policy_approval::REAPPROVE_HINT };
-                    CliError::failed(code, detail).hint(hint)
+                    crate::cli_error::failed(code, detail).hint(atip::Hint::text(hint))
                 }
-                crate::policy_approval::Closed::Changed => CliError::failed("POLICY_APPROVAL_STALE", detail).hint(crate::policy_approval::REAPPROVE_HINT),
+                crate::policy_approval::Closed::Changed => crate::cli_error::failed("POLICY_APPROVAL_STALE", detail).hint(atip::Hint::text(crate::policy_approval::REAPPROVE_HINT)),
             };
             return error.emit("canon subject move", json);
         }
@@ -1183,7 +1182,7 @@ pub fn run_move(
             0
         }
         Err(e) => {
-            CliError::refused("WRITE_FAILED", e.to_string()).hint("check that the path is writable and the disk has room, then run the command again").emit("canon subject move", json)
+            crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon subject move", json)
         }
     }
 }
@@ -1199,7 +1198,7 @@ pub fn run_show(repo: &Path, subject_id: &SubjectId, json: bool) -> u8 {
     };
     let subject = match find_subject(&registry, subject_id) {
         Ok(Some(s)) => s,
-        Ok(None) => return CliError::refused("SUBJECT_NOT_FOUND", format!("subject `{}` does not exist", subject_id.as_str())).hint("`canon subject new <id> --domain <domain> --title <title>` creates it; check the id against the subjects `canon status` lists").emit("canon subject show", json),
+        Ok(None) => return crate::cli_error::refused("SUBJECT_NOT_FOUND", format!("subject `{}` does not exist", subject_id.as_str())).hint(atip::Hint::text("`canon subject new <id> --domain <domain> --title <title>` creates it; check the id against the subjects `canon status` lists")).emit("canon subject show", json),
         Err(e) => return crate::read_cause::repo_error(e.clone()).emit("canon subject show", json),
     };
     // The cache effect `effectNote` declares, after every refusal: a subject that does not exist leaves the index as it was (spec 12.2).

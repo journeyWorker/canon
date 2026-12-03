@@ -23,7 +23,7 @@ Feature: atip canon cursor: the 1.2 binding of atip::cursor, flag-only paging op
   Scenario: A changed CANON_ROLE, an explicit --as, an explicit default added or dropped refuses the cursor with ARGUMENTS_CHANGED; --limit, --fields and --json do not
     Given a first page of each of the four commands issued with no CANON_ROLE, and one issued with CANON_ROLE=reviewer
     When the next call sets CANON_ROLE, sets it to another role, drops it, gives it as --as, adds --repo equal to its default or drops one the first call gave, and when only --limit, --fields or --json change
-    Then every change of the first kind is exit 2 CURSOR_INVALID with reason ARGUMENTS_CHANGED and field --cursor, the same environment is accepted, and a change of --limit, --fields or --json only continues at the same record
+    Then every change of the first kind is exit 2 CURSOR_INVALID with reason ARGUMENTS_CHANGED and field /cursor, the same environment is accepted, and a change of --limit, --fields or --json only continues at the same record
 
   # canon: {"schema":1,"at":"2026-11-02T13:37:35Z","actor":{"agent_id":"impl-canon-cursor","role":"implementer","session_id":"s-0-35-canon-cursor"}}
   @subject:atip-contract
@@ -52,10 +52,10 @@ Feature: atip canon cursor: the 1.2 binding of atip::cursor, flag-only paging op
   @case:failure
   @flow:canon-0-35-canon-cursor-1-2.F2
   @atip.canoncursor.05
-  Scenario: --limit with --all is USAGE with --limit, the first name of the rule, as field, on the four paged commands
+  Scenario: --limit with --all is INPUT_INVALID with /limit, the first name of the rule, as field, on the four paged commands
     Given a repo with three subjects, a change with three findings and two divergent scenarios
     When each of the four commands is given --limit 1 --all, and --all --limit 1
-    Then each is exit 2 USAGE and field is --limit, the first name of the exclusion, whichever the line wrote first, and nothing is written
+    Then each is exit 2 INPUT_INVALID and field is /limit, the first name of the exclusion, whichever the line wrote first, and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-02T13:39:21Z","actor":{"agent_id":"impl-canon-cursor","role":"implementer","session_id":"s-0-35-canon-cursor"}}
   @subject:atip-contract
@@ -66,7 +66,7 @@ Feature: atip canon cursor: the 1.2 binding of atip::cursor, flag-only paging op
   Scenario: A cursor used with another filter, kind or repo is ARGUMENTS_CHANGED, another command's is FOREIGN and one whose record is gone is EXPIRED
     Given a first page of each of the four commands, a cursor of another command and a cursor whose finding was deleted
     When it is used with another filter, another --kind, another --repo, in another command, and after the deletion
-    Then the filter, kind and repo changes are exit 2 ARGUMENTS_CHANGED, the other command's cursor is FOREIGN, and the one pointing at the deleted finding is EXPIRED, each with field --cursor
+    Then the filter, kind and repo changes are exit 2 ARGUMENTS_CHANGED, the other command's cursor is FOREIGN, and the one pointing at the deleted finding is EXPIRED, each with field /cursor
 
   # canon: {"schema":1,"at":"2026-11-02T13:39:56Z","actor":{"agent_id":"impl-canon-cursor","role":"implementer","session_id":"s-0-35-canon-cursor"}}
   @subject:atip-contract
@@ -83,10 +83,10 @@ Feature: atip canon cursor: the 1.2 binding of atip::cursor, flag-only paging op
   @case:happy
   @flow:canon-0-35-canon-cursor-1-2.F4
   @atip.canoncursor.08
-  Scenario: --fields with a path the command does not declare is the same USAGE in text mode and in JSON mode
+  Scenario: --fields with a path the command does not declare is the same INPUT_INVALID in text mode and in JSON mode
     Given a repo with three subjects, a change with three findings and two divergent scenarios
     When query, finding list, divergence list and export run with --fields nosuch, once with --json and once without
-    Then both are exit 2 USAGE with field --fields and the same expected paths, and nothing is written
+    Then both are exit 2 INPUT_INVALID with field /fields and the same expected paths, and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-02T13:41:02Z","actor":{"agent_id":"impl-canon-cursor","role":"implementer","session_id":"s-0-35-canon-cursor"}}
   @subject:atip-contract
@@ -129,7 +129,7 @@ Feature: atip canon cursor: the 1.2 binding of atip::cursor, flag-only paging op
   Scenario: A cursor the 0.34 binary issued is CURSOR_INVALID with reason FOREIGN
     Given a cursor string issued by the 0.34 binary for query --kind subject --limit 1
     When it is used with --cursor
-    Then it is exit 2 CURSOR_INVALID with reason FOREIGN and field --cursor, and nothing is written
+    Then it is exit 2 CURSOR_INVALID with reason FOREIGN and field /cursor, and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-02T13:46:39Z","actor":{"agent_id":"impl-canon-cursor","role":"implementer","session_id":"s-0-35-canon-cursor"}}
   @subject:atip-contract
@@ -148,10 +148,10 @@ Feature: atip canon cursor: the 1.2 binding of atip::cursor, flag-only paging op
   @case:failure
   @flow:canon-0-35-canon-cursor-1-2.F4
   @atip.canoncursor.15
-  Scenario: A --fields value the command does not declare or cannot read (unknown, empty, trailing comma, array on a scalar, unclosed key, a kept path) is the same USAGE in text mode as in JSON mode, on the four paged commands, and nothing is written
+  Scenario: A --fields value the command does not declare or cannot read (unknown, empty, trailing comma, array on a scalar, unclosed key, a kept path) is the same INPUT_INVALID in text mode as in JSON mode, on the four paged commands, and nothing is written
     Given a repo with three subjects, a change with three findings and two divergent scenarios
     When query, finding list, divergence list and export run with --fields nosuch, with an empty value, with subject_id[], with a trailing comma, with an unclosed bracketed key and with a path the command always keeps, each with --json and without
-    Then every call is exit 2 USAGE with field --fields; the JSON mode lists the declared paths as expected and the text mode prints the same refusal on stderr with nothing on stdout, and the repository is byte-identical afterwards
+    Then every call is exit 2 INPUT_INVALID with field /fields; the JSON mode lists the declared paths as expected and the text mode prints the same refusal on stderr with nothing on stdout, and the repository is byte-identical afterwards
 
   # canon: {"schema":1,"at":"2026-11-04T19:20:46Z","actor":{"agent_id":"impl-flowfix-036","role":"implementer","session_id":"s-0-36-flowfix-3"}}
   @subject:atip-contract

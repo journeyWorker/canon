@@ -18,7 +18,7 @@ use clap::ValueEnum;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 
 /// The environment variable that declares the role.
 pub const ENV: &str = "CANON_ROLE";
@@ -170,10 +170,9 @@ pub fn unknown_env_role() -> Option<CliError> {
         return None;
     }
     Some(
-        CliError::refused("ROLE_INVALID", format!("{ENV}=`{value}` is not a role"))
+        crate::cli_error::refused("ROLE_INVALID", format!("{ENV}=`{value}` is not a role"))
             .field(ENV)
-            .expected(["planner", "implementer", "reviewer", "orchestrator"])
-            .hint(format!("use one of: {}; or pass --as <role>", ALL.iter().map(|r| r.as_str()).collect::<Vec<_>>().join(", "))),
+            .expected(["planner", "implementer", "reviewer", "orchestrator"]).hint(atip::Hint::text(format!("use one of: {}; or pass --as <role>", ALL.iter().map(|r| r.as_str()).collect::<Vec<_>>().join(", ")))),
     )
 }
 

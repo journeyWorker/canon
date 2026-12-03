@@ -185,7 +185,7 @@ fn hint_for(code: &str) -> &'static str {
 }
 
 fn refuse(code: &'static str, message: &str) -> CliError {
-    CliError::failed(code, message).hint(hint_for(code))
+    crate::cli_error::failed(code, message).hint(atip::Hint::text(hint_for(code)))
 }
 
 /// `sha256` of `bytes` as lowercase hex: what a page that rendered a brief
@@ -276,8 +276,7 @@ fn check_one(repo: &Path, item: Item<'_>, by: &str, note: &str, policy_approved:
             "BRIEF_INVALID",
             &format!("{} has {} blocker finding(s): {listed}; `canon brief check` shows them, and the human approves a brief only once they are cleared", checked.brief, blockers.len()),
         )
-        .reason("BLOCKERS")
-        .hint("run `canon brief check`, clear the blockers it lists, then ask the human to approve"));
+        .reason("BLOCKERS").hint(atip::Hint::text("run `canon brief check`, clear the blockers it lists, then ask the human to approve")));
     }
     let text = canon_store::eio::read_to_string(&path).map_err(|e| crate::read_cause::brief_unreadable(refuse(crate::read_cause::brief_code(&e), &format!("cannot read `{}`: {e}", checked.brief))))?;
     if let Some(expected) = item.expected_sha256 {
@@ -316,14 +315,14 @@ fn check_one(repo: &Path, item: Item<'_>, by: &str, note: &str, policy_approved:
 /// digest of the brief file now: a relayed approval is of what they read.
 fn verify_shown(change: &ChangeId, brief: &str, path: &Path, shown: &BTreeMap<String, String>) -> Result<(), CliError> {
     let Some(digest) = shown.get(change.as_str()) else {
-        return Err(CliError::refused("USAGE", format!("a relayed approval of `{0}` needs the digest the human was shown: pass --digest {0}=<the digest `canon brief show {0} --body` printed>", change.as_str())).field("--digest").hint(hint_for("RELAY_DIGEST_STALE")));
+        return Err(crate::cli_error::refused("INPUT_INVALID", format!("a relayed approval of `{0}` needs the digest the human was shown: pass --digest {0}=<the digest `canon brief show {0} --body` printed>", change.as_str())).reason("VALIDATOR").field("--digest").hint(atip::Hint::text(hint_for("RELAY_DIGEST_STALE"))));
     };
     let text = canon_store::eio::read_to_string(path).map_err(|e| crate::read_cause::brief_unreadable(refuse(crate::read_cause::brief_code(&e), &format!("cannot read `{brief}`: {e}"))))?;
     let now = approval_digest(&text);
     if digest.eq_ignore_ascii_case(&now) {
         return Ok(());
     }
-    Err(CliError::refused("RELAY_DIGEST_STALE", format!("{brief} is {now} now, but the human was shown {digest}; the human must answer for the brief as it is, so nothing was recorded")).field("--digest").hint(hint_for("RELAY_DIGEST_STALE")))
+    Err(crate::cli_error::refused("RELAY_DIGEST_STALE", format!("{brief} is {now} now, but the human was shown {digest}; the human must answer for the brief as it is, so nothing was recorded")).field("--digest").hint(atip::Hint::text(hint_for("RELAY_DIGEST_STALE"))))
 }
 
 /// The answer's own two lines, trimmed: refused up front, for every id alike.
@@ -386,7 +385,7 @@ fn approve_checked(repo: &Path, change: Option<&ChangeId>, by: &str, note: &str,
 fn refused_many(refused: Vec<(String, CliError)>) -> CliError {
     let hint = "fix what each refused id names (`canon brief check` lists blocker findings, a missing brief needs `canon change new`, an unclosed fence needs closing, a deferred or dropped change takes no approval), then ask the human to approve again";
     let named = |id: &str, e: &CliError| {
-        let error = CliError::refused(e.code, format!("`{id}`: {}", e.message)).hint(hint);
+        let error = crate::cli_error::refused(e.code(), format!("`{id}`: {}", e.message())).hint(atip::Hint::text(hint));
         match e.reason_name() {
             Some(reason) => error.reason(reason),
             None => error,
@@ -470,7 +469,7 @@ pub fn approve_all_with(repo: &Path, items: &[Item<'_>], by: &str, note: &str, o
                 entries.push((ApprovalEntry { change, outcome: Outcome::Written, brief: Some(done.brief.clone()), digest: Some(done.digest.clone()), error: None, delegation: done.delegation.clone() }, Some(done)));
             }
             Err(e) => {
-                entries.push((ApprovalEntry { change, outcome: Outcome::Failed, brief: Some(brief), digest: None, error: Some(e.message.clone()), delegation: None }, None));
+                entries.push((ApprovalEntry { change, outcome: Outcome::Failed, brief: Some(brief), digest: None, error: Some(e.message().to_string()), delegation: None }, None));
                 failure = Some(e);
             }
         }
@@ -521,7 +520,7 @@ pub(crate) fn check_approve(args: &crate::cli::brief::BriefApproveArgs) -> Resul
         return crate::delegation::check_arguments(args.actor.as_deref());
     }
     if args.actor.is_some() && args.relayed_via.is_none() {
-        return Err(CliError::refused("USAGE", "--actor names the agent that records a relayed or a delegated approval: pass it with --relayed-via or --delegated").field("--relayed-via").hint("drop --actor in the human's own shell, or add --relayed-via <the question tool> (a human's answer) or --delegated (the policy's delegation)"));
+        return Err(crate::cli_error::refused("INPUT_INVALID", "--actor names the agent that records a relayed or a delegated approval: pass it with --relayed-via or --delegated").reason("VALIDATOR").field("--relayed-via").hint(atip::Hint::text("drop --actor in the human's own shell, or add --relayed-via <the question tool> (a human's answer) or --delegated (the policy's delegation)")));
     }
     let (approver, note) = (args.approver.as_deref().unwrap_or_default(), args.note.as_deref().unwrap_or_default());
     crate::relay::check_arguments("canon brief approve", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(approver), note: Some(note) })?;
@@ -538,7 +537,7 @@ pub(crate) fn check_approve(args: &crate::cli::brief::BriefApproveArgs) -> Resul
             _ => None,
         };
         if let Some(message) = refusal {
-            return Err(CliError::refused("USAGE", message).field("--digest").hint(hint_for("RELAY_DIGEST_STALE")));
+            return Err(crate::cli_error::refused("INPUT_INVALID", message).reason("INVALID_VALUE").field("--digest").hint(atip::Hint::text(hint_for("RELAY_DIGEST_STALE"))));
         }
     }
     Ok(())
@@ -550,10 +549,10 @@ pub(crate) fn shown_digests(entries: &[String]) -> Result<BTreeMap<String, Strin
     let mut shown: BTreeMap<String, String> = BTreeMap::new();
     for entry in entries {
         let Some((change, digest)) = entry.split_once('=').filter(|(c, d)| !c.is_empty() && d.starts_with("sha256:")) else {
-            return Err(CliError::refused("USAGE", format!("--digest takes `<change>=<sha256:digest>`, got `{entry}`")).field("--digest").hint("copy the change id and the `digest:` line `canon brief show <change> --body` printed"));
+            return Err(crate::cli_error::refused("INPUT_INVALID", format!("--digest takes `<change>=<sha256:digest>`, got `{entry}`")).reason("INVALID_VALUE").field("--digest").hint(atip::Hint::text("copy the change id and the `digest:` line `canon brief show <change> --body` printed")));
         };
         if let Some(earlier) = shown.insert(change.to_string(), digest.to_string()).filter(|earlier| earlier != digest) {
-            return Err(CliError::refused("USAGE", format!("--digest names `{change}` twice with different digests ({earlier} and {digest})")).field("--digest").hint("pass one digest per change"));
+            return Err(crate::cli_error::refused("INPUT_INVALID", format!("--digest names `{change}` twice with different digests ({earlier} and {digest})")).reason("INVALID_VALUE").field("--digest").hint(atip::Hint::text("pass one digest per change")));
         }
     }
     Ok(shown)
@@ -618,13 +617,13 @@ pub fn run_approve(repo: &Path, changes: &[ChangeId], by: &str, note: &str, opts
     }
     if let Some(e) = many.failure {
         let named = report.approvals.iter().map(|entry| format!("`{}` {}", entry.change, match entry.outcome { Outcome::Written => "written", Outcome::Unchanged => "unchanged", Outcome::Failed => "failed", Outcome::Skipped => "skipped" })).collect::<Vec<_>>().join(", ");
-        let message = format!("{}; {named}; the ids written stay approved and the rest were skipped", e.message);
+        let message = format!("{}; {named}; the ids written stay approved and the rest were skipped", e.message());
         // A stop after some ids were written is a stopped batch (exit 1, the report in `data`), whatever the stopping id's own code: a refusal carries no `data`.
-        let error = if crate::cli_error::code_info(e.code).is_some_and(|info| info.exit == crate::cli_error::EXIT_REFUSED) {
+        let error = if crate::cli_error::code_info(e.code()).is_some_and(|info| info.refused) {
             let at = report.approvals.iter().position(|entry| entry.outcome == Outcome::Failed).unwrap_or(0);
-            CliError::failed("BATCH_INCOMPLETE", format!("the batch stopped at element {at}: {}: {message}", e.code)).hint("`data.approvals` says what each id did: fix the failed one, then run the command again (the written ones report `unchanged`)").field(format!("/{at}"))
+            crate::cli_error::failed("BATCH_INCOMPLETE", format!("the batch stopped at element {at}: {}: {message}", e.code())).hint(atip::Hint::text("`data.approvals` says what each id did: fix the failed one, then run the command again (the written ones report `unchanged`)")).field(format!("/{at}"))
         } else {
-            refuse(e.code, &message)
+            refuse(e.code(), &message)
         };
         return if json { error.emit_with_data("canon brief approve", true, &report) } else { error.emit("canon brief approve", false) };
     }

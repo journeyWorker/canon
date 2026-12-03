@@ -12,7 +12,7 @@
 
 use clap::Command;
 
-pub use atip::doc::{Idempotency, OutputKind};
+pub use atip03::doc::{Idempotency, OutputKind};
 
 /// One output of a leaf.
 #[derive(Debug, Clone, Copy)]

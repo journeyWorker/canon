@@ -54,7 +54,7 @@ pub struct Removed {
 }
 
 impl Removed {
-    /// Whether this is a group run with no command (`canon brief`): the contract's `COMMAND_REQUIRED`,
+    /// Whether this is a group run with no command (`canon brief`): the contract's `OPERATION_REQUIRED`,
     /// with this removal as its hint, not a removed option or command.
     pub fn is_bare(&self) -> bool {
         self.used.ends_with(" without a subcommand")

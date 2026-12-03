@@ -95,16 +95,16 @@ impl NextEntry {
             let at = argv.iter().position(|word| word == "--").unwrap_or(argv.len());
             argv.insert(at, "--json".to_string());
         }
-        let command = std::iter::once("canon").chain(argv.iter().map(String::as_str)).map(atip::quote).collect::<Vec<_>>().join(" ");
+        let command = std::iter::once("canon").chain(argv.iter().map(String::as_str)).map(atip03::quote).collect::<Vec<_>>().join(" ");
         Some(Self { command, argv, reason: (!reason.is_empty()).then(|| reason.to_string()), x_canon })
     }
 
     /// The entry for a status step, or none when the step is not a runnable canon command line.
     pub fn from_step(step: &NextStep) -> Option<Self> {
-        if !step.command.starts_with("canon ") || atip::has_placeholder(&step.command) {
+        if !step.command.starts_with("canon ") || atip03::has_placeholder(&step.command) {
             return None;
         }
-        let mut words = atip::split_argv(&step.command);
+        let mut words = atip03::split_argv(&step.command);
         words.remove(0);
         Self::runnable(words, &step.why, Some(NextExt { actor: step.actor, role: step.role }))
     }

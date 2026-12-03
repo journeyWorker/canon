@@ -138,7 +138,7 @@ fn run_skills_check(source: Option<&std::path::Path>, target: &std::path::Path, 
                 let by_hand: Vec<String> = report.orphans.iter().filter(|o| o.modified).map(|o| o.path.display().to_string()).collect();
                 let hint = if by_hand.is_empty() { format!("run `{fix}`") } else { format!("run `{fix}`, which prunes the orphans whose bytes still match the install lock; it keeps the modified ones ({}), so remove those by hand", by_hand.join(", ")) };
                 let orphaned = if report.orphans.is_empty() { String::new() } else { format!("; orphaned (no longer shipped by the bundle): {}", report.orphans.iter().map(|o| o.path.display().to_string()).collect::<Vec<_>>().join(", ")) };
-                ExitCode::from(CliError::failed("SKILLS_CHECK_FAILED", format!("an installed skill is missing, stale, a legacy remnant, an orphan the bundle no longer ships, or written by another canon version{orphaned}")).reason("DRIFT").hint(hint).emit_with_data_and_meta("canon skills check", json, &data, coverage.meta()))
+                ExitCode::from(crate::cli_error::failed("SKILLS_CHECK_FAILED", format!("an installed skill is missing, stale, a legacy remnant, an orphan the bundle no longer ships, or written by another canon version{orphaned}")).reason("DRIFT").hint(atip::Hint::text(hint)).emit_with_data_and_meta("canon skills check", json, &data, coverage.meta()))
             }
         }
         Err(err) => ExitCode::from(skills_error(&err).emit("canon skills check", json)),
@@ -186,9 +186,9 @@ pub(crate) fn skills_error(err: &crate::skills::SkillsError) -> CliError {
     use crate::skills::SkillsError;
     match err {
         SkillsError::Unavailable(error) => error.clone(),
-        SkillsError::InvalidProvider(value) => CliError::refused("SKILLS_ARGUMENT_INVALID", err.to_string()).received(value.clone()).expected(["claude", "codex", "omp", "pi"]).hint(format!("the install lock names a harness this canon does not ship for; {}", crate::skills::CHOOSE_PROVIDERS)),
-        SkillsError::Config(_) => CliError::refused("CONFIG_INVALID", err.to_string()).reason("SKILLS").hint("fix the `skills:` section of canon.yaml (`skills: { providers: [claude, codex, omp, pi] }`, any subset, `[]` for none), or pass `--harness` once for each provider, or `--no-harness`"),
-        SkillsError::SourceNotFound(_) | SkillsError::CanonicalSourceMissing(_) => CliError::refused("SKILLS_SOURCE_NOT_FOUND", err.to_string()).field("--skills-source").hint("point `--skills-source` at a directory that holds `SKILL.src.md`, or drop it to use the text built into canon"),
-        _ => CliError::failed("SKILLS_FAILED", err.to_string()).hint("check that the target directory is writable; `canon skills doctor` diagnoses the installation"),
+        SkillsError::InvalidProvider(value) => crate::cli_error::refused("SKILLS_ARGUMENT_INVALID", err.to_string()).received(value.clone()).expected(["claude", "codex", "omp", "pi"]).hint(atip::Hint::text(format!("the install lock names a harness this canon does not ship for; {}", crate::skills::CHOOSE_PROVIDERS))),
+        SkillsError::Config(_) => crate::cli_error::refused("CONFIG_INVALID", err.to_string()).reason("SKILLS").hint(atip::Hint::text("fix the `skills:` section of canon.yaml (`skills: { providers: [claude, codex, omp, pi] }`, any subset, `[]` for none), or pass `--harness` once for each provider, or `--no-harness`")),
+        SkillsError::SourceNotFound(_) | SkillsError::CanonicalSourceMissing(_) => crate::cli_error::refused("SKILLS_SOURCE_NOT_FOUND", err.to_string()).field("--skills-source").hint(atip::Hint::text("point `--skills-source` at a directory that holds `SKILL.src.md`, or drop it to use the text built into canon")),
+        _ => crate::cli_error::failed("SKILLS_FAILED", err.to_string()).hint(atip::Hint::text("check that the target directory is writable; `canon skills doctor` diagnoses the installation")),
     }
 }

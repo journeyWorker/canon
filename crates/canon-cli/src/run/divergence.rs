@@ -1,7 +1,7 @@
 //! `canon divergence` — the handlers of the group.
 
 use crate::cli::divergence::{DivergenceCliCommand, DivergenceResolveArgs, DivergenceDeferArgs, DivergenceAcceptArgs, DivergenceListArgs, DivergenceAddArgs};
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliErrorExt as _;
 use canon_model::ProjectId;
 use std::path::Path;
 use std::process::ExitCode;
@@ -92,7 +92,7 @@ fn run_divergence_add(args: DivergenceAddArgs) -> ExitCode {
                 crate::divergence::DivergenceStateError::DeferredNeedsExpiry => "--expiry",
                 crate::divergence::DivergenceStateError::Unknown(_) => "--state",
             };
-            ExitCode::from(CliError::refused("DIVERGENCE_ARGUMENT_INVALID", e.to_string()).field(field).hint("`canon schema divergence add` lists the accepted arguments and their forms").emit("canon divergence add", json))
+            ExitCode::from(crate::cli_error::refused("DIVERGENCE_ARGUMENT_INVALID", e.to_string()).field(field).hint(atip::Hint::text("`canon schema divergence add` lists the accepted arguments and their forms")).emit("canon divergence add", json))
         }
     }
 }

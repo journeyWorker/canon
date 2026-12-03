@@ -368,9 +368,9 @@ impl Planner {
                 let found = self.flows.entry(key).or_insert_with(|| crate::brief_check::flow_tag_value(repo_root, spec.subject.as_ref(), spec.change.as_ref(), flow).map_err(|e| (matches!(e, crate::brief_check::FlowError::OldFormat { .. }), e.to_string()))).clone();
                 Some(found.map_err(|(old, e)| {
                     if old {
-                        CliError::refused(crate::old_briefs::CODE, e).hint("run `canon migrate --json` to preview the rewrite, then the human runs `canon migrate --commit --plan-digest <digest>` when it re-binds an approval; nothing was written").field("--flow")
+                        crate::cli_error::refused(crate::old_briefs::CODE, e).hint(atip::Hint::text("run `canon migrate --json` to preview the rewrite, then the human runs `canon migrate --commit --plan-digest <digest>` when it re-binds an approval; nothing was written")).field("--flow")
                     } else {
-                        CliError::refused("SCAFFOLD_ARGUMENT_INVALID", e).hint("`canon schema scenario new` lists the accepted arguments and their forms").field("--flow")
+                        crate::cli_error::refused("SCAFFOLD_ARGUMENT_INVALID", e).hint(atip::Hint::text("`canon schema scenario new` lists the accepted arguments and their forms")).field("--flow")
                     }
                 })?)
             }
@@ -378,7 +378,7 @@ impl Planner {
         for (axis, value) in [("lane", spec.lane.as_deref()), ("case", spec.case.as_deref())] {
             if let Some(value) = value {
                 if let Some(violation) = crate::subject::enum_membership_violation(&self.repo_root, axis, value) {
-                    return Err(CliError::refused("SCAFFOLD_ARGUMENT_INVALID", violation).hint("`canon schema scenario new` lists the accepted arguments and their forms").field(axis));
+                    return Err(crate::cli_error::refused("SCAFFOLD_ARGUMENT_INVALID", violation).hint(atip::Hint::text("`canon schema scenario new` lists the accepted arguments and their forms")).field(axis));
                 }
             }
         }
@@ -394,7 +394,7 @@ impl Planner {
                 // own root selection — the SAME [`resolve_spec_root`], so
                 // `--project` means one thing across both commands and an
                 // unresolvable root is never guessed at.
-                let root = resolve_spec_root("canon scenario new", &self.roots, spec.project.as_ref()).map_err(|msg| CliError::refused("SPEC_ROOT_REQUIRED", msg).hint("pass --project <id> naming a configured spec root (`specs.roots[]` in canon.yaml)").field("--project"))?;
+                let root = resolve_spec_root("canon scenario new", &self.roots, spec.project.as_ref()).map_err(|msg| crate::cli_error::refused("SPEC_ROOT_REQUIRED", msg).hint(atip::Hint::text("pass --project <id> naming a configured spec root (`specs.roots[]` in canon.yaml)")).field("--project"))?;
                 resolve_feature_path(root, tag.area(), tag.surface())
             }
             Some(feature) => {
@@ -403,32 +403,32 @@ impl Planner {
                 }
                 let resolved: PathBuf = if feature.is_absolute() { feature.to_path_buf() } else { self.repo_root.join(feature) };
                 if !path_under_any_root(&resolved, &self.roots) {
-                    return Err(CliError::refused("FEATURE_PATH_INVALID", format!("`{}` does not resolve under any configured `specs.roots[]` entry ({}); never a silent orphan write outside the validated corpus",
+                    return Err(crate::cli_error::refused("FEATURE_PATH_INVALID", format!("`{}` does not resolve under any configured `specs.roots[]` entry ({}); never a silent orphan write outside the validated corpus",
                         resolved.display(),
                         self.roots.iter().map(|r| r.root.display().to_string()).collect::<Vec<_>>().join(", ")
-                    )).hint("put the file under a configured `specs.roots[]` entry, or add its root to canon.yaml").field("--feature"));
+                    )).hint(atip::Hint::text("put the file under a configured `specs.roots[]` entry, or add its root to canon.yaml")).field("--feature"));
                 }
                 resolved
             }
         };
         for root in self.roots.iter().filter(|root| path_under_root(&feature_path, &root.root)) {
             if let Err(msg) = refuse_pre_0_17(&self.repo_root, root) {
-                return Err(CliError::refused("LAYOUT_MIGRATION_REQUIRED", msg).hint("run `canon migrate` to move the repository to the current layout"));
+                return Err(crate::cli_error::refused("LAYOUT_MIGRATION_REQUIRED", msg).hint(atip::Hint::text("run `canon migrate` to move the repository to the current layout")));
             }
         }
 
         for (root, tags) in self.roots.iter().zip(&self.corpus) {
             if tags.contains(tag.as_str()) {
-                return Err(CliError::refused("SCENARIO_TAG_EXISTS", format!("`@{}` already exists under spec root `{}` ({}); never a silent duplicate",
+                return Err(crate::cli_error::refused("SCENARIO_TAG_EXISTS", format!("`@{}` already exists under spec root `{}` ({}); never a silent duplicate",
                     tag.as_str(),
                     root.id.as_str(),
                     root.root.display()
-                )).hint("choose an unused scenario id; `canon inventory sync` refreshes the index of the existing ones").field("SCENARIO_ID"));
+                )).hint(atip::Hint::text("choose an unused scenario id; `canon inventory sync` refreshes the index of the existing ones")).field("SCENARIO_ID"));
             }
         }
 
         let existing = if feature_path.exists() {
-            fs::read_to_string(&feature_path).map_err(|e| crate::read_cause::repo_io_error(format!("failed to read `{}`: {e}", feature_path.display())).hint("check that the repository is readable from here, or pass --repo <path> for its root"))?
+            fs::read_to_string(&feature_path).map_err(|e| crate::read_cause::repo_io_error(format!("failed to read `{}`: {e}", feature_path.display())).hint(atip::Hint::text("check that the repository is readable from here, or pass --repo <path> for its root")))?
         } else {
             String::new()
         };
@@ -438,7 +438,7 @@ impl Planner {
         // `.feature` file that already carries" the tag, the SAME target
         // file, regardless of corpus-root config.
         if canon_fmt::gherkin::scan(&existing).scenario_ids.iter().any(|t| t == tag.as_str()) {
-            return Err(CliError::refused("SCENARIO_TAG_EXISTS", format!("`@{}` already exists in `{}`; never a silent duplicate", tag.as_str(), feature_path.display())).hint("choose an unused scenario id; `canon inventory sync` refreshes the index of the existing ones").field("SCENARIO_ID"));
+            return Err(crate::cli_error::refused("SCENARIO_TAG_EXISTS", format!("`@{}` already exists in `{}`; never a silent duplicate", tag.as_str(), feature_path.display())).hint(atip::Hint::text("choose an unused scenario id; `canon inventory sync` refreshes the index of the existing ones")).field("SCENARIO_ID"));
         }
         Ok(Planned { feature_path, flow_tag, existing })
     }
@@ -469,9 +469,9 @@ fn write_pending(pending: &[Pending]) -> Result<(), CliError> {
     }
     for file in pending {
         if let Some(parent) = file.path.parent() {
-            fs::create_dir_all(parent).map_err(|e| CliError::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", parent.display())).hint("check that the path is writable and the disk has room, then run the command again"))?;
+            fs::create_dir_all(parent).map_err(|e| crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", parent.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")))?;
         }
-        fs::write(&file.path, &file.content).map_err(|e| CliError::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", file.path.display())).hint("check that the path is writable and the disk has room, then run the command again"))?;
+        fs::write(&file.path, &file.content).map_err(|e| crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", file.path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")))?;
     }
     Ok(())
 }
@@ -598,12 +598,12 @@ pub fn run_feature_new(
     let root = match resolve_spec_root("canon feature new", &roots, project) {
         Ok(root) => root,
         Err(msg) => {
-            return CliError::refused("SPEC_ROOT_REQUIRED", msg.clone()).hint("pass --project <id> naming a configured spec root (`specs.roots[]` in canon.yaml)").emit("canon feature new", json);
+            return crate::cli_error::refused("SPEC_ROOT_REQUIRED", msg.clone()).hint(atip::Hint::text("pass --project <id> naming a configured spec root (`specs.roots[]` in canon.yaml)")).emit("canon feature new", json);
         }
     };
 
     if let Err(msg) = refuse_pre_0_17(&repo_root, root) {
-        return CliError::refused("LAYOUT_MIGRATION_REQUIRED", msg.clone()).hint("run `canon migrate` to move the repository to the current layout").emit("canon feature new", json);
+        return crate::cli_error::refused("LAYOUT_MIGRATION_REQUIRED", msg.clone()).hint(atip::Hint::text("run `canon migrate` to move the repository to the current layout")).emit("canon feature new", json);
     }
 
     let feature_path = resolve_feature_path(root, &area_surface.area, &area_surface.surface);
@@ -621,7 +621,7 @@ pub fn run_feature_new(
     }
     if let Some(parent) = feature_path.parent() {
         if let Err(e) = fs::create_dir_all(parent) {
-            return CliError::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", parent.display())).hint("check that the path is writable and the disk has room, then run the command again").emit("canon feature new", json);
+            return crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", parent.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon feature new", json);
         }
     }
 
@@ -644,14 +644,14 @@ pub fn run_feature_new(
                 0
             }
             Err(e) => {
-                CliError::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", feature_path.display())).hint("check that the path is writable and the disk has room, then run the command again").emit("canon feature new", json)
+                crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", feature_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon feature new", json)
             }
         },
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            CliError::refused("FEATURE_EXISTS", format!("`{}` already exists; never overwriting an existing feature file", feature_path.display())).hint("choose another area.surface, or edit the existing feature file").emit("canon feature new", json)
+            crate::cli_error::refused("FEATURE_EXISTS", format!("`{}` already exists; never overwriting an existing feature file", feature_path.display())).hint(atip::Hint::text("choose another area.surface, or edit the existing feature file")).emit("canon feature new", json)
         }
         Err(e) => {
-            CliError::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", feature_path.display())).hint("check that the path is writable and the disk has room, then run the command again").emit("canon feature new", json)
+            crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", feature_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon feature new", json)
         }
     }
 }

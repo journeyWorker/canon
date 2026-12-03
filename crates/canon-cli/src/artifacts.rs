@@ -43,7 +43,7 @@ pub(crate) fn store_error(e: &ArtifactStoreError) -> CliError {
 /// The refusal for `e` with `message`: the code and reason [`store_code`] gives it and its own hint.
 pub(crate) fn store_refusal(e: &ArtifactStoreError, message: impl Into<String>) -> CliError {
     let (code, reason) = store_code(e);
-    let error = CliError::refused(code, message).hint(e.hint());
+    let error = crate::cli_error::refused(code, message).hint(atip::Hint::text(e.hint()));
     match reason {
         Some(reason) => error.reason(reason),
         None => error,
@@ -174,8 +174,7 @@ pub fn run_verify(repo: &Path, full: bool, json: bool) -> u8 {
     if pointers < problems.len() {
         hint.push("store a file the working tree still holds with `canon artifacts store`, or re-run and re-attest it with `canon evidence add`");
     }
-    CliError::failed("ARTIFACTS_VERIFY_FAILED", format!("{} bound file(s) are missing from the artifact store, altered or not downloaded", problems.len()))
-        .hint(format!("{}; see data.problems", hint.join("; ")))
+    crate::cli_error::failed("ARTIFACTS_VERIFY_FAILED", format!("{} bound file(s) are missing from the artifact store, altered or not downloaded", problems.len())).hint(atip::Hint::text(format!("{}; see data.problems", hint.join("; "))))
         .emit_with_data_and_meta(CMD, json, &data, coverage.meta())
 }
 
@@ -292,8 +291,8 @@ mod tests {
         assert_eq!(evidence_store_code(&changed), ("EVIDENCE_BINDING_STALE", None));
         assert_eq!(super::store_code(&changed), ("EVIDENCE_BINDING_STALE", None));
         use crate::cli_error::CliErrorExt as _;
-        let stale = crate::cli_error::CliError::refused("EVIDENCE_BINDING_STALE", "m");
-        assert_eq!((stale.exit, stale.retryable), (2, false));
+        let stale = crate::cli_error::refused("EVIDENCE_BINDING_STALE", "m");
+        assert_eq!((stale.exit(), stale.retryable()), (2, false));
         assert_eq!(evidence_store_code(&ArtifactStoreError::UnsafeStoreDir), ("ARTIFACTS_STORE_INVALID", None));
         assert_eq!(evidence_store_code(&ArtifactStoreError::Io(std::io::Error::from_raw_os_error(28))), ("ARTIFACTS_STORE_FAILED", None));
     }

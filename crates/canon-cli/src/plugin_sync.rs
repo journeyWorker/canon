@@ -221,7 +221,7 @@ pub enum PluginSyncError {
     NoOverlay(String),
     /// The ledger the overlay records are written into cannot be written,
     /// known before anything was changed (`WRITE_DENIED` or `WRITE_INVALID`).
-    #[error("{}", .0.message)]
+    #[error("{}", .0.message())]
     Unavailable(crate::cli_error::CliError),
 }
 

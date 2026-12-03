@@ -205,7 +205,7 @@ pub fn run_stage(args: CommitArgs<'_>, status: DivergenceStatus, promote: crate:
     let location = match stage(&gate_ctx.ledger_root, &candidate) {
         Ok(location) => location,
         Err(e) => {
-            return CliError::refused("WRITE_FAILED", e.to_string()).hint("check that the path is writable and the disk has room, then run the command again").emit("canon divergence add", json);
+            return crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon divergence add", json);
         }
     };
     let outcome = crate::gate::promote_after_stage("canon divergence add", "DIVERGENCE_INCOMPLETE", &gate_ctx.ledger_root, &location, promote, json);
@@ -268,7 +268,7 @@ fn stage_and_promote(ledger_root: &Path, candidate: &Divergence) -> Result<std::
         Ok(target) => Ok(std::path::PathBuf::from(target)),
         Err(refusal) => {
             let _ = std::fs::remove_file(crate::gate::evidence_staging_dir(ledger_root).join(&location));
-            Err(refusal.data.and_then(|data| data.refused.into_iter().next().map(|refused| refused.message)).unwrap_or_else(|| refusal.error.message.clone()))
+            Err(refusal.data.and_then(|data| data.refused.into_iter().next().map(|refused| refused.message)).unwrap_or_else(|| refusal.error.message().to_string()))
         }
     }
 }
@@ -320,7 +320,7 @@ fn run_commit(verb: &str, status: DivergenceStatus, args: CommitArgs<'_>) -> u8 
             0
         }
         Err(message) => {
-            CliError::failed("DIVERGENCE_INVALID", message).hint("`canon divergence list` lists the scenario's divergences and their state; fix what the message names, then run the command again").emit(&format!("canon divergence {verb}"), json)
+            crate::cli_error::failed("DIVERGENCE_INVALID", message).hint(atip::Hint::text("`canon divergence list` lists the scenario's divergences and their state; fix what the message names, then run the command again")).emit(&format!("canon divergence {verb}"), json)
         }
     }
 }
@@ -367,10 +367,9 @@ pub struct AcceptArgs {
 
 /// The refusal of a role that is not the reviewer step: accepting a divergence is a reviewer's.
 fn not_reviewer(role: &RoleId) -> CliError {
-    CliError::refused("DIVERGENCE_DENIED", format!("accepting a divergence is a reviewer step, not `{}`", role.as_str()))
+    crate::cli_error::refused("DIVERGENCE_DENIED", format!("accepting a divergence is a reviewer step, not `{}`", role.as_str()))
         .reason("NOT_REVIEWER")
-        .field("--role")
-        .hint("pass --role reviewer (or declare --as reviewer)")
+        .field("--role").hint(atip::Hint::text("pass --role reviewer (or declare --as reviewer)"))
 }
 
 /// `canon divergence accept --role`, when it is given, names the reviewer step (the validator of the command, before any state is read). A role that is
@@ -393,9 +392,8 @@ pub(crate) fn check_role(role: Option<&RoleId>) -> Result<(), CliError> {
 pub fn run_accept(repo: &Path, args: &AcceptArgs) -> u8 {
     const CMD: &str = "canon divergence accept";
     let invalid = |message: String, field: &str| {
-        CliError::refused("DIVERGENCE_ARGUMENT_INVALID", message)
-            .field(field)
-            .hint(format!("give {field} a value and run `canon divergence accept` again; `canon schema divergence accept --json` lists every flag"))
+        crate::cli_error::refused("DIVERGENCE_ARGUMENT_INVALID", message)
+            .field(field).hint(atip::Hint::text(format!("give {field} a value and run `canon divergence accept` again; `canon schema divergence accept --json` lists every flag")))
             .emit(CMD, args.json)
     };
     if args.role.as_str() != "reviewer" {
@@ -431,7 +429,7 @@ pub fn run_accept(repo: &Path, args: &AcceptArgs) -> u8 {
         ctx
     }) {
         Ok(context) => context,
-        Err(e) => return crate::read_cause::config_error(e).hint("fix canon.yaml (`canon init --check` names the problem), then run `canon divergence accept` again").emit(CMD, args.json),
+        Err(e) => return crate::read_cause::config_error(e).hint(atip::Hint::text("fix canon.yaml (`canon init --check` names the problem), then run `canon divergence accept` again")).emit(CMD, args.json),
     };
     let indexed = canon_gate::spec_coverage::all_scenarios(&context);
     let mut scenarios = Vec::new();
@@ -443,9 +441,8 @@ pub fn run_accept(repo: &Path, args: &AcceptArgs) -> u8 {
         }
     }
     if !missing.is_empty() {
-        return CliError::refused("DIVERGENCE_ARGUMENT_INVALID", format!("no scenario record for {} in spec root `{}`; an acceptance pins the evidence of a scenario the index knows", missing.join(", "), args.project_id.as_str()))
-            .field("--scenario")
-            .hint("run `canon inventory sync`, then accept again")
+        return crate::cli_error::refused("DIVERGENCE_ARGUMENT_INVALID", format!("no scenario record for {} in spec root `{}`; an acceptance pins the evidence of a scenario the index knows", missing.join(", "), args.project_id.as_str()))
+            .field("--scenario").hint(atip::Hint::text("run `canon inventory sync`, then accept again"))
             .emit(CMD, args.json);
     }
     let refusals: Vec<canon_gate::acceptance::Refusal> = scenarios
@@ -456,8 +453,8 @@ pub fn run_accept(repo: &Path, args: &AcceptArgs) -> u8 {
         let nothing = if scenarios.len() > 1 { " (nothing is written for any of the scenarios)" } else { "" };
         let hint = "an independent reviewer, in a session that did not attest the evidence, accepts a divergent verdict; otherwise fix the behavior and re-attest";
         let error = |refusal: &canon_gate::acceptance::Refusal, message: String| match refusal.kind {
-            canon_gate::acceptance::RefusalKind::NotDivergent => CliError::refused("DIVERGENCE_CONFLICT", message).reason("NOT_DIVERGENT").hint(hint),
-            canon_gate::acceptance::RefusalKind::SelfAttested => CliError::refused("DIVERGENCE_DENIED", message).reason("SELF_ATTESTED").hint(hint),
+            canon_gate::acceptance::RefusalKind::NotDivergent => crate::cli_error::refused("DIVERGENCE_CONFLICT", message).reason("NOT_DIVERGENT").hint(atip::Hint::text(hint)),
+            canon_gate::acceptance::RefusalKind::SelfAttested => crate::cli_error::refused("DIVERGENCE_DENIED", message).reason("SELF_ATTESTED").hint(atip::Hint::text(hint)),
         };
         let first = error(&refusals[0], format!("{}{nothing}", refusals[0].message));
         let all: Vec<CliError> = refusals.iter().map(|r| error(r, r.message.clone())).collect();
@@ -511,11 +508,11 @@ pub fn run_accept(repo: &Path, args: &AcceptArgs) -> u8 {
         if !wrote.is_empty() {
             crate::ledger::restore_after_rollback(&context.ctx.ledger_root, RecordKind::Divergence);
         }
-        let error = CliError::refused("WRITE_FAILED", failure).hint(if scenarios.len() > 1 {
+        let error = crate::cli_error::refused("WRITE_FAILED", failure).hint(atip::Hint::text(if scenarios.len() > 1 {
             "no acceptance is written (every record this run wrote was removed): check that the ledger directory is writable, then run `canon divergence accept` again"
         } else {
             "check that the ledger directory is writable, then run `canon divergence accept` again"
-        });
+        }));
         return error.emit(CMD, args.json);
     }
     for (scenario, target) in &wrote {

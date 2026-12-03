@@ -36,7 +36,7 @@ use crate::cli::top::{
     RetrieveArgs, SchemaArgs, SelftestArgs, StatusArgs,
 };
 use crate::cli::{Cli, Command};
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliErrorExt as _;
 use canon_model::RoleId;
 use std::process::ExitCode;
 use top::{
@@ -118,9 +118,8 @@ fn record_role(flag: Option<RoleId>, repo: &std::path::Path, command: &str, json
     match Role::current(None) {
         Some(role) => Ok(RoleId::parse(role.as_str()).expect("a role name is a valid role id")),
         None => Err(ExitCode::from(
-            CliError::refused("USAGE", "the following required argument was not provided: --role <ROLE>")
-                .field("--role")
-                .hint("pass --role <planner|implementer|reviewer|orchestrator>, or declare the role you act as with --as <role> (or CANON_ROLE)")
+            crate::cli_error::refused("INPUT_INVALID", "the following required argument was not provided: --role <ROLE>").reason("MISSING_ARGUMENT")
+                .field("--role").hint(atip::Hint::text("pass --role <planner|implementer|reviewer|orchestrator>, or declare the role you act as with --as <role> (or CANON_ROLE)"))
                 .emit(command, json),
         )),
     }

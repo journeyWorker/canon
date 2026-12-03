@@ -38,7 +38,7 @@ use crate::json_out::Report;
 
 use crate::context::resolve_canon_yaml;
 use crate::paging::{self, Page, PageMeta};
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 use crate::stores::{self, StoreCliError};
 
 #[derive(Debug, thiserror::Error)]
@@ -180,10 +180,10 @@ impl ScopeError {
     /// `--status` the values the queried kind accepts.
     pub fn to_cli_error(&self) -> CliError {
         match self {
-            ScopeError::UnsupportedKind { flag, .. } => CliError::refused("QUERY_ARGUMENT_INVALID", self.to_string()).hint("`canon schema query` lists the accepted filters and their values").field(*flag),
+            ScopeError::UnsupportedKind { flag, .. } => crate::cli_error::refused("QUERY_ARGUMENT_INVALID", self.to_string()).hint(atip::Hint::text("`canon schema query` lists the accepted filters and their values")).field(*flag),
             // A change_state's states are a closed set of the kind (the brief's F4): a value outside it is a usage fault that lists the three.
-            ScopeError::InvalidStatus { kind: RecordKind::ChangeState, valid, .. } => CliError::refused("USAGE", self.to_string()).hint("`canon schema query` lists the accepted filters and their values").field("--status").expected(valid.iter().cloned()),
-            ScopeError::InvalidStatus { valid, .. } => CliError::refused("QUERY_ARGUMENT_INVALID", self.to_string()).hint("`canon schema query` lists the accepted filters and their values").field("--status").expected(valid.iter().cloned()),
+            ScopeError::InvalidStatus { kind: RecordKind::ChangeState, valid, .. } => crate::cli_error::refused("INPUT_INVALID", self.to_string()).reason("INVALID_VALUE").hint(atip::Hint::text("`canon schema query` lists the accepted filters and their values")).field("--status").expected(valid.iter().cloned()),
+            ScopeError::InvalidStatus { valid, .. } => crate::cli_error::refused("QUERY_ARGUMENT_INVALID", self.to_string()).hint(atip::Hint::text("`canon schema query` lists the accepted filters and their values")).field("--status").expected(valid.iter().cloned()),
         }
     }
 }

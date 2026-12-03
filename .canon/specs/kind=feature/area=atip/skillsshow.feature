@@ -46,10 +46,10 @@ Feature: ATIP: skills show, the guides and their command lines
   @case:failure
   @flow:canon-0-35-skills-show.F3
   @atip.skillsshow.05
-  Scenario: An unknown name, an upper-case name and a name with a space refuse with USAGE, field NAME and the guide names as expected
+  Scenario: An unknown name, an upper-case name and a name with a space refuse with INPUT_INVALID, field /operands and the guide names as expected
     Given a built canon and values nosuch-xyz, Canon, a name with a space, and an underscored name
     When skills show runs with each
-    Then each exits 2 with USAGE, field NAME and expected the guide names, and a known name is not refused
+    Then each exits 2 with INPUT_INVALID, field /operands and expected the guide names, and a known name is not refused
 
   # canon: {"schema":1,"at":"2026-11-02T10:17:32Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema

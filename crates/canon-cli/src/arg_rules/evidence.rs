@@ -1,6 +1,6 @@
 //! Rows of the commands that record: evidence, reviews, divergences, findings, dispatch.
 
-use atip::constraint::{Rule, Validator};
+use atip03::constraint::{Rule, Validator};
 use atip::domain::Domain;
 
 use super::{DomainRow, Scope, Tables, ANSWER_RELAYED, CALENDAR, CALENDAR_DATE_TIME, ROLE_DESCRIPTION, NOT_BLANK, ONE_LINE, SESSION_ID, SHA256_HEX, TRIMMED_ONE_LINE, VIA_DESCRIPTION};
@@ -76,7 +76,7 @@ pub(crate) static TABLES: Tables = Tables {
             "divergence add",
             &[Validator {
                 arguments: &["expiry"],
-                code: "USAGE",
+                code: "INPUT_INVALID",
                 description: CALENDAR,
                 rejects: &["canon divergence add auth.login.01 --actor alice --role reviewer --expiry 2026-02-30"],
             }],
@@ -85,7 +85,7 @@ pub(crate) static TABLES: Tables = Tables {
             "divergence defer",
             &[Validator {
                 arguments: &["expiry"],
-                code: "USAGE",
+                code: "INPUT_INVALID",
                 description: CALENDAR,
                 rejects: &["canon divergence defer auth.login.01 --actor alice --reason \"waiting on the vendor\" --expiry 2026-02-30 --role reviewer"],
             }],
@@ -95,7 +95,7 @@ pub(crate) static TABLES: Tables = Tables {
             &[
                 Validator {
                     arguments: &["expiry"],
-                    code: "USAGE",
+                    code: "INPUT_INVALID",
                     description: CALENDAR,
                     rejects: &["canon divergence accept auth.login.01 --actor alice --reason \"the engine drops the event\" --tracking https://example.com/engine/issues/118 --expiry 2026-02-30 --role reviewer"],
                 },
@@ -107,19 +107,19 @@ pub(crate) static TABLES: Tables = Tables {
                 },
                 Validator {
                     arguments: &["relayed-via", "as"],
-                    code: "USAGE",
+                    code: "INPUT_INVALID",
                     description: ROLE_DESCRIPTION,
                     rejects: &["canon divergence accept auth.login.01 --actor alice --reason \"the engine drops the event\" --tracking https://example.com/engine/issues/118 --role reviewer --relayed-via ask --approver alice --note ok"],
                 },
                 Validator {
                     arguments: &["relayed-via"],
-                    code: "USAGE",
+                    code: "INPUT_INVALID",
                     description: VIA_DESCRIPTION,
                     rejects: &["canon divergence accept auth.login.01 --actor alice --reason \"the engine drops the event\" --tracking https://example.com/engine/issues/118 --role reviewer --relayed-via \"a b\" --as implementer --approver alice --note ok"],
                 },
                 Validator {
                     arguments: &["relayed-via", "approver", "note"],
-                    code: "USAGE",
+                    code: "INPUT_INVALID",
                     description: ANSWER_RELAYED,
                     rejects: &["canon divergence accept auth.login.01 --actor alice --reason \"the engine drops the event\" --tracking https://example.com/engine/issues/118 --role reviewer --relayed-via ask --as implementer --approver alice --note \" \""],
                 },
@@ -127,20 +127,20 @@ pub(crate) static TABLES: Tables = Tables {
         ),
         (
             "divergence list",
-            &[Validator { arguments: &["as-of"], code: "USAGE", description: CALENDAR, rejects: &["canon divergence list --as-of 2026-02-30"] }],
+            &[Validator { arguments: &["as-of"], code: "INPUT_INVALID", description: CALENDAR, rejects: &["canon divergence list --as-of 2026-02-30"] }],
         ),
         (
             "evidence add",
             &[
                 Validator {
                     arguments: &["approval-at"],
-                    code: "USAGE",
+                    code: "INPUT_INVALID",
                     description: CALENDAR_DATE_TIME,
                     rejects: &["canon evidence add --scenario auth.login.01 --class test-run --ref \"npm test\" --role implementer --approver alice --approval-role human --signature-file approval.sig --approval-at 2026-02-30T10:00:00Z"],
                 },
                 Validator {
                     arguments: &["surface-ref"],
-                    code: "USAGE",
+                    code: "INPUT_INVALID",
                     description: "A risk surface is `effect:<kebab-slug>` (lowercase letters and digits in hyphen-separated parts) or a repository-relative path: not absolute and with no `..` component.",
                     rejects: &[
                         "canon evidence add --scenario auth.login.01 --class test-run --ref \"npm test\" --role implementer --surface-ref /etc/passwd",
@@ -179,13 +179,13 @@ pub(crate) static TABLES: Tables = Tables {
             &[
                 Validator {
                     arguments: &["approval-at"],
-                    code: "USAGE",
+                    code: "INPUT_INVALID",
                     description: CALENDAR_DATE_TIME,
                     rejects: &["canon evidence approval-payload --scenario auth.login.01 --project root --approver alice --approval-at 2026-02-30T10:00:00Z"],
                 },
                 Validator {
                     arguments: &["surface-ref"],
-                    code: "USAGE",
+                    code: "INPUT_INVALID",
                     description: "A risk surface is `effect:<kebab-slug>` (lowercase letters and digits in hyphen-separated parts) or a repository-relative path: not absolute and with no `..` component.",
                     rejects: &[
                         "canon evidence approval-payload --scenario auth.login.01 --project root --approver alice --approval-at 2030-01-01T00:00:00Z --surface-ref /etc/passwd",
@@ -206,7 +206,7 @@ pub(crate) static TABLES: Tables = Tables {
                 },
                 Validator {
                     arguments: &["introduced-rev"],
-                    code: "USAGE",
+                    code: "INPUT_INVALID",
                     description: "`--introduced-rev` names the commit that introduced the defect: the value `self` is refused (to record a defect found in one's own work, set `--actor`).",
                     rejects: &["canon finding add --change add-login --round 1 --seq 2 --severity note --actor alice --summary \"Token is logged\" --introduced-rev self"],
                 },
@@ -231,20 +231,20 @@ pub(crate) static TABLES: Tables = Tables {
         DomainRow::new(Scope::Arguments(&["evidence audit"], "evaluator-digest"), Domain::matching(SHA256_HEX), "EVIDENCE_ARGUMENT_INVALID")
             .inside(&["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"])
             .outside(&["", "0123456789abcdef", "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0"]),
-        DomainRow::new(Scope::Arguments(&["evidence add", "evidence approval-payload"], "surface-ref"), Domain::matching(SURFACE_REF), "USAGE").inside(&["src/lib.rs", "effect:payments", "a b"]).outside(&["", " a", "a ", "a\nb", "a\rb"]),
-        DomainRow::new(Scope::Arguments(&["evidence add", "evidence audit"], "report"), Domain::matching(REPORT), "USAGE").inside(&["junit:r.xml", "cucumber:r.json", "swift-testing:e.jsonl", "junit:a:b"]).outside(&["r.xml", "junit:", "mocha:r.xml", ":r.xml", "JUnit:r.xml"]),
+        DomainRow::new(Scope::Arguments(&["evidence add", "evidence approval-payload"], "surface-ref"), Domain::matching(SURFACE_REF), "INPUT_INVALID").inside(&["src/lib.rs", "effect:payments", "a b"]).outside(&["", " a", "a ", "a\nb", "a\rb"]),
+        DomainRow::new(Scope::Arguments(&["evidence add", "evidence audit"], "report"), Domain::matching(REPORT), "INPUT_INVALID").inside(&["junit:r.xml", "cucumber:r.json", "swift-testing:e.jsonl", "junit:a:b"]).outside(&["r.xml", "junit:", "mocha:r.xml", ":r.xml", "JUnit:r.xml"]),
         // review: the runtime labels clap's value parser reads.
-        DomainRow::new(Scope::Arguments(&["review scenario", "review change", "review brief"], "reviewer-provider"), Domain::matching(RUNTIME_LABEL), "USAGE").inside(&["anthropic", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
-        DomainRow::new(Scope::Arguments(&["review scenario", "review change", "review brief"], "reviewer-model"), Domain::matching(RUNTIME_LABEL), "USAGE").inside(&["claude-sonnet-5", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
-        DomainRow::new(Scope::Arguments(&["review scenario", "review change", "review brief"], "reviewer-harness"), Domain::matching(RUNTIME_LABEL), "USAGE").inside(&["omp", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
+        DomainRow::new(Scope::Arguments(&["review scenario", "review change", "review brief"], "reviewer-provider"), Domain::matching(RUNTIME_LABEL), "INPUT_INVALID").inside(&["anthropic", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
+        DomainRow::new(Scope::Arguments(&["review scenario", "review change", "review brief"], "reviewer-model"), Domain::matching(RUNTIME_LABEL), "INPUT_INVALID").inside(&["claude-sonnet-5", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
+        DomainRow::new(Scope::Arguments(&["review scenario", "review change", "review brief"], "reviewer-harness"), Domain::matching(RUNTIME_LABEL), "INPUT_INVALID").inside(&["omp", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
         // divergence accept.
         DomainRow::new(Scope::Arguments(&["divergence accept"], "tracking"), Domain::matching(NOT_BLANK), "DIVERGENCE_ARGUMENT_INVALID").says("is empty: a blank tracking reference names no issue").inside(&["https://example.com/issues/1", " a "]).outside(&["", " ", "\t"]),
         // finding add / close.
         DomainRow::new(Scope::Arguments(&["finding add", "finding close"], "round"), Domain::at_least(1), "FINDING_ARGUMENT_INVALID"),
         DomainRow::new(Scope::Arguments(&["finding add", "finding close"], "seq"), Domain::at_least(1), "FINDING_ARGUMENT_INVALID"),
         DomainRow::new(Scope::Arguments(&["finding add"], "file-ref"), Domain::matching(ONE_LINE), "FINDING_ARGUMENT_INVALID").inside(&["src/main.rs:120-134", ""]).outside(&["a\nb", "a\u{85}b"]),
-        DomainRow::new(Scope::Arguments(&["finding add"], "introduced-rev"), Domain::matching(NOT_BLANK), "USAGE").inside(&["HEAD~1", " a "]).outside(&["", " ", "\t"]),
+        DomainRow::new(Scope::Arguments(&["finding add"], "introduced-rev"), Domain::matching(NOT_BLANK), "INPUT_INVALID").inside(&["HEAD~1", " a "]).outside(&["", " ", "\t"]),
         // dispatch begin.
-        DomainRow::new(Scope::Arguments(&["dispatch begin"], "prompt-bundle"), Domain::matching(PROMPT_BUNDLE), "USAGE").inside(&["bundle@1", "a@b.c"]).outside(&["bundle", "@1", "bundle@", "a@b@c", ""]),
+        DomainRow::new(Scope::Arguments(&["dispatch begin"], "prompt-bundle"), Domain::matching(PROMPT_BUNDLE), "INPUT_INVALID").inside(&["bundle@1", "a@b.c"]).outside(&["bundle", "@1", "bundle@", "a@b@c", ""]),
     ],
 };

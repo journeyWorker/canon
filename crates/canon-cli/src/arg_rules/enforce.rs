@@ -9,14 +9,14 @@
 //! or an environment value does not, spec 10.8.1). The `field` of a violation is the first argument of the rule at fault in the
 //! rule's own order, an operand by its value name.
 
-use atip::constraint::{violations, Given};
-use atip::doc::{ConstraintDoc, RuleKind};
+use atip03::constraint::{violations, Given};
+use atip03::doc::{ConstraintDoc, RuleKind};
 use clap::parser::ValueSource;
 use clap::{Arg, ArgMatches, Command};
 use serde_json::{json, Value};
 
 use super::{domain_for, rules_of, DomainRow};
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 use atip::domain::Domain;
 
 /// The refusal of the first declared domain, then the first declared constraint, that the invocation breaks, with the label of its
@@ -36,22 +36,23 @@ pub fn check(root: &Command, matches: &ArgMatches) -> Option<(String, CliError)>
     }
     let path = words.join(" ");
     let label = format!("canon {path}");
-    let args: Vec<&Arg> = command.get_positionals().chain(command.get_arguments().filter(|arg| !arg.is_positional())).filter(|arg| !atip::project::is_builtin_arg(arg)).collect();
+    let args: Vec<&Arg> = command.get_positionals().chain(command.get_arguments().filter(|arg| !arg.is_positional())).filter(|arg| !atip03::project::is_builtin_arg(arg)).collect();
     let argument_object = values_of(leaf, &args, false);
     // Domains, in the document's order (operands, then options): for one argument, what its Rust type allows, then its row.
     for arg in &args {
-        let name = atip::constraint::name_of(arg);
+        let name = atip03::constraint::name_of(arg);
         let Some(values) = argument_object.get(&name) else { continue };
-        let row = domain_for(&path, &name, Some(&atip::project::value_name(arg)));
+        let row = domain_for(&path, &name, Some(&atip03::project::value_name(arg)));
         for (domain, code, says) in domains_of(arg, row) {
             let compiled = domain.to_value();
             for (value, text) in values {
                 let comparable = matches!((&domain, value), (Domain::Integer { .. }, Value::Number(_)) | (Domain::Text { .. }, Value::String(_)));
                 if comparable && !atip::domain::admits(&compiled, value).unwrap_or(true) {
                     let field = field_of(&args, &name);
-                    let error = CliError::refused(code, format!("{field} {says}")).hint(points_to(&path, "lists the domain of each argument")).field(field).received(text.clone());
+                    let error = crate::cli_error::refused(code, format!("{field} {says}")).hint(atip::Hint::text(points_to(&path, "lists the domain of each argument"))).field(field).received(text.clone());
                     let error = match row {
                         Some(row) if code == row.code && !row.reason.is_empty() => error.reason(row.reason),
+                        _ if code == "INPUT_INVALID" => error.reason("INVALID_VALUE"),
                         _ => error,
                     };
                     return Some((label, error));
@@ -61,23 +62,25 @@ pub fn check(root: &Command, matches: &ArgMatches) -> Option<(String, CliError)>
     }
     // Constraints, in the order the document lists them.
     let rules = rules_of(command, &path);
-    let docs: Vec<ConstraintDoc> = rules.iter().map(atip::constraint::Rule::doc).collect();
+    let docs: Vec<ConstraintDoc> = rules.iter().map(atip03::constraint::Rule::doc).collect();
     let given_values = values_of(leaf, &args, true);
     let given: Given = given_values.iter().map(|(name, values)| (name.clone(), values.iter().map(|(value, _)| value.clone()).collect())).collect();
     if let Some((at, fault)) = violations(&docs, &given).into_iter().next() {
         let (rule, table) = (&docs[at], rules[at]);
-        let code = table.code.unwrap_or("USAGE");
+        let code = table.code.unwrap_or("INPUT_INVALID");
         let message = table.says.map_or_else(|| message_of(&args, rule, &given), str::to_string);
         let value = rule.when.as_ref().and_then(|when| given_values.get(&when.name)).and_then(|values| values.first()).map_or_default(|(_, text)| text.clone());
         let hint = table.hint.map_or_else(|| rule.help.clone().map_or_else(|| points_to(&path, "lists the constraints of the command"), |help| format!("{help} {}", points_to(&path, "lists the constraints of the command"))), |hint| hint.replace("{value}", &value));
-        let mut error = CliError::refused(code, message).hint(hint).field(field_of(&args, &fault));
+        let mut error = crate::cli_error::refused(code, message).hint(atip::Hint::text(hint)).field(field_of(&args, &fault));
         // The closed set of the argument at fault, as clap's own refusal of the pair gave it (`--policy`: light, standard, strict).
-        let closed: Vec<String> = args.iter().find(|arg| atip::constraint::name_of(arg) == fault).map_or_default(|arg| arg.get_possible_values().iter().filter(|value| !value.is_hide_set()).map(|value| value.get_name().to_string()).collect());
+        let closed: Vec<String> = args.iter().find(|arg| atip03::constraint::name_of(arg) == fault).map_or_default(|arg| arg.get_possible_values().iter().filter(|value| !value.is_hide_set()).map(|value| value.get_name().to_string()).collect());
         if !closed.is_empty() {
             error = error.expected(closed);
         }
         if let Some(reason) = table.reason {
             error = error.reason(reason);
+        } else if code == "INPUT_INVALID" {
+            error = error.reason("CONSTRAINT");
         }
         return Some((label, error));
     }
@@ -94,22 +97,22 @@ fn points_to(path: &str, lists: &str) -> String {
 
 /// The domains `arg` is held to, in the order they are judged, each with the code a value outside it is refused with and what the refusal
 /// says. An integer first has what its Rust type allows (an unsigned parser refuses a negative value, a narrow one its overflow;
-/// spec 10.7.4), with `USAGE`. A row whose code is `USAGE` is the parser's own minimum (`--limit`, one the Rust type does not carry): it is
+/// spec 10.7.4), with `INPUT_INVALID`. A row whose code is `INPUT_INVALID` is the parser's own minimum (`--limit`, one the Rust type does not carry): it is
 /// judged with the type's bounds as one domain, the tighter of the two, and says them. A row with a code of its own is judged after, with
 /// that code. An argument that has no domain has none.
 fn domains_of(arg: &Arg, row: Option<&DomainRow>) -> Vec<(Domain, &'static str, String)> {
     let mut domains = Vec::new();
-    let parser_row = row.is_none_or(|row| row.code == "USAGE");
-    if let Some((minimum, maximum)) = atip::project::implicit_bounds(arg).filter(|(minimum, maximum)| minimum.is_some() || maximum.is_some()) {
+    let parser_row = row.is_none_or(|row| row.code == "INPUT_INVALID");
+    if let Some((minimum, maximum)) = atip03::project::implicit_bounds(arg).filter(|(minimum, maximum)| minimum.is_some() || maximum.is_some()) {
         let (merged_minimum, merged_maximum) = merged_bounds(minimum, maximum, row);
         // An integer is within ±(2^53-1) (spec 10.7.5): that is the bound a refusal names when the type has none.
-        let says = integer_says(merged_minimum, merged_maximum.or(Some(atip::domain::SAFE_INTEGER)));
+        let says = integer_says(merged_minimum, merged_maximum.or(Some(atip::catalog::SAFE_INTEGER)));
         if parser_row {
             let says = row.filter(|row| !row.says.is_empty()).map_or(says, |row| row.says.to_string());
-            domains.push((Domain::Integer { minimum: merged_minimum, maximum: merged_maximum }, "USAGE", says));
+            domains.push((Domain::Integer { minimum: merged_minimum, maximum: merged_maximum }, "INPUT_INVALID", says));
             return domains;
         }
-        domains.push((Domain::Integer { minimum, maximum }, "USAGE", says));
+        domains.push((Domain::Integer { minimum, maximum }, "INPUT_INVALID", says));
     }
     if let Some(row) = row {
         let says = if row.says.is_empty() { says_for(&row.domain) } else { row.says.to_string() };
@@ -172,7 +175,7 @@ pub(crate) fn values_of(matches: &ArgMatches, args: &[&Arg], explicit_only: bool
             _ => continue,
         }
         let values: Vec<(Value, String)> = if arg.get_action().takes_values() {
-            let integer = atip::project::is_integer_arg(arg);
+            let integer = crate::input::is_integer(arg);
             matches
                 .try_get_raw(id)
                 .ok()
@@ -188,15 +191,15 @@ pub(crate) fn values_of(matches: &ArgMatches, args: &[&Arg], explicit_only: bool
         } else {
             vec![(json!(true), "true".to_string())]
         };
-        given.insert(atip::constraint::name_of(arg), values);
+        given.insert(atip03::constraint::name_of(arg), values);
     }
     given
 }
 
 /// The `field` of the argument `name` (spec 7.1.1): an option as written, an operand by its value name.
 pub(crate) fn field_of(args: &[&Arg], name: &str) -> String {
-    match args.iter().find(|arg| atip::constraint::name_of(arg) == name) {
-        Some(arg) if arg.is_positional() => atip::project::value_name(arg),
+    match args.iter().find(|arg| atip03::constraint::name_of(arg) == name) {
+        Some(arg) if arg.is_positional() => atip03::project::value_name(arg),
         _ => format!("--{name}"),
     }
 }
@@ -306,7 +309,7 @@ mod tests {
         let parsed = relaxed.clone().try_get_matches_from(["canon", "query", "--kind", "change", "--limit", "0"]).expect("a limit of 0 parses as text");
         let (label, refusal) = check(&real, &parsed).expect("a limit of 0 is outside its domain");
         assert_eq!(label, "canon query");
-        assert_eq!(refusal.field_name(), Some("--limit"));
+        assert_eq!(refusal.field_pointer(), Some("--limit"));
         let negative = relaxed.clone().try_get_matches_from(["canon", "query", "--kind", "change", "--limit", "-3"]).expect("a negative limit parses as an integer");
         assert!(check(&real, &negative).is_some());
         for text in ["abc", "1.5", "", "9007199254740993"] {

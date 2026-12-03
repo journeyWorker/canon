@@ -123,7 +123,7 @@ pub fn build(inputs: &ReportInputs, report_path: &Path) -> Result<String, BuildE
 #[derive(Debug, thiserror::Error)]
 pub enum BuildError {
     /// The report file cannot be written, known before anything was changed (`WRITE_DENIED` or `WRITE_INVALID`).
-    #[error("{}", .0.message)]
+    #[error("{}", .0.message())]
     Unavailable(crate::cli_error::CliError),
     /// The report could not be built or written.
     #[error(transparent)]

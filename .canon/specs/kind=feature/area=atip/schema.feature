@@ -36,10 +36,10 @@ Feature: atip schema: the L1 self-description documents
   @case:failure
   @flow:canon-0-34-atip-schema-doc.F2
   @atip.schemadoc.04
-  Scenario: An unknown path is UNKNOWN_COMMAND with the valid words, overlapping selectors are USAGE and a bare group is COMMAND_REQUIRED
+  Scenario: An unknown path is OPERATION_NOT_FOUND with the valid words, overlapping selectors are INPUT_INVALID and a bare group is OPERATION_REQUIRED
     Given a built canon
     When canon schema finding nosuch, schema finding clos, schema finding --errors, schema --errors --warnings and finding --json run
-    Then the unknown path is exit 2 UNKNOWN_COMMAND with expected the commands of finding and close suggested for the misspelling; the overlapping selectors are USAGE; the bare group is COMMAND_REQUIRED
+    Then the unknown path is exit 2 OPERATION_NOT_FOUND with expected the commands of finding and close suggested for the misspelling; the overlapping selectors are INPUT_INVALID; the bare group is OPERATION_REQUIRED
 
   # canon: {"schema":1,"at":"2026-11-01T09:33:21Z","actor":{"agent_id":"impl-schema-doc","role":"implementer","session_id":"s-0-34-schema-doc"}}
   @subject:atip-schema

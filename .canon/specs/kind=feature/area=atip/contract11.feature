@@ -6,10 +6,10 @@ Feature: ATIP 1.1 contract
   @case:happy
   @flow:canon-0-34-atip-1-1.F1
   @atip.contract11.01
-  Scenario: Every envelope declares contract atip/1 and the contractVersion canon declares (1.4 in 0.36, 1.5 in 0.37, 1.6 since 0.41), and a registry answer names its kind
+  Scenario: Every envelope declares contract atip/2 and the contractVersion canon declares (2.0 since 0.49), and a registry answer names its kind
     Given a repo with canon.yaml
     When canon status --json, canon nosuch --json, canon schema --errors --json and canon schema --json run
-    Then every meta holds contract atip/1 and the declared contractVersion and passes the contract envelope schema; the errors answer has data.kind errors and the declared meta.schemaVersion
+    Then every meta holds contract atip/2 and the declared contractVersion and passes the contract envelope schema; the errors answer has data.kind errors and the declared meta.schemaVersion
 
   # canon: {"schema":1,"at":"2026-11-01T07:33:57Z","actor":{"agent_id":"impl-atip-1-1","role":"implementer","session_id":"s-0-34-atip-1-1"}}
   @subject:atip-contract
@@ -46,10 +46,10 @@ Feature: ATIP 1.1 contract
   @case:failure
   @flow:canon-0-34-atip-1-1.F3
   @atip.contract11.06
-  Scenario: An unknown warning code, a warning-only code given to --error, an unknown error code and two registry options together are USAGE
+  Scenario: An unknown warning code, a warning-only code given to --error, an unknown error code and two registry options together are INPUT_INVALID
     Given a repo
     When --warning NOSUCH, --error with a warning-only code, --error NOSUCH, and two of path, --errors, --error, --warnings and --warning together run with --json
-    Then each exits 2 with USAGE; the field is --warning, --error, --error and the first option given; the warning-only code's hint is canon schema --warning CODE --json
+    Then each exits 2 with INPUT_INVALID; the field is /warning, /error, /error and the pointer of the first option given; the warning-only code's hint text is canon schema --warning CODE --json
 
   # canon: {"schema":1,"at":"2026-11-01T07:34:09Z","actor":{"agent_id":"impl-atip-1-1","role":"implementer","session_id":"s-0-34-atip-1-1"}}
   @subject:atip-contract
@@ -76,20 +76,20 @@ Feature: ATIP 1.1 contract
   @case:edge
   @flow:canon-0-34-atip-1-1.F4
   @atip.contract11.09
-  Scenario: A USAGE that cannot name its argument has no field and the hint canon schema command --json
+  Scenario: An INPUT_INVALID that cannot name its argument has no field and the hint text canon schema command --json
     Given a repo
-    When a USAGE that cannot name its argument is raised under a command and with no command resolved
-    Then its hint is canon schema COMMAND --json, and canon schema --json when no command resolved, and the error has no field
+    When an INPUT_INVALID that cannot name its argument is raised under a command and with no command resolved
+    Then its hint text is canon schema COMMAND --json, and canon schema --json when no command resolved, and the error has no field
 
   # canon: {"schema":1,"at":"2026-11-01T07:34:18Z","actor":{"agent_id":"impl-atip-1-1","role":"implementer","session_id":"s-0-34-atip-1-1"}}
   @subject:atip-contract
   @case:failure
   @flow:canon-0-34-atip-1-1.F4
   @atip.contract11.10
-  Scenario: Every hint the corpus froze and every hint the binary prints is a command line, a template or prose, and a retrieve with no scope is not prose that starts with canon
+  Scenario: Every hint the corpus froze and every hint the binary prints is a hint object whose text is a command line, a template or prose, and a retrieve with no scope is not prose that starts with canon
     Given the conformance corpus and the binary's answers for a bare group and for a bad option
     When every hint is read and canon retrieve runs with no scope argument
-    Then a hint that starts with canon is one command line of canon's tree with UPPER_CASE placeholders, a prose hint never starts with canon, and the retrieve hint is canon retrieve --for-role ROLE --domain DOMAIN
+    Then each hint is an object of the closed hint union, a hint text that starts with canon is one command line of canon's tree with UPPER_CASE placeholders, a prose hint text never starts with canon, and the retrieve hint text is canon retrieve --for-role ROLE --domain DOMAIN
 
   # canon: {"schema":1,"at":"2026-11-01T07:34:21Z","actor":{"agent_id":"impl-atip-1-1","role":"implementer","session_id":"s-0-34-atip-1-1"}}
   @subject:atip-contract
@@ -107,7 +107,7 @@ Feature: ATIP 1.1 contract
   @flow:canon-0-34-atip-1-1.F6
   @atip.contract11.12
   Scenario: The dashboard, the launcher and the dogfood trace check keep reading when a document has members and enum strings they do not know
-    Given an envelope with members and enum strings from a later minor: contractVersion 1.9, an unknown error reason, an unknown finding severity, an unknown approval outcome
+    Given an envelope with members and enum strings from a later minor: contractVersion 2.9, an unknown error reason, an unknown finding severity, an unknown approval outcome
     When the dashboard, the npm launcher and the dogfood trace check read it
     Then each keeps reading what it knows, skips only the item with the enum string it does not know, and the launcher passes the document through with the binary's exit status
 
@@ -149,4 +149,4 @@ Feature: ATIP 1.1 contract
   Scenario: An envelope with contractVersion and no contract, with contractVersion 1.0 or with another contract fails the envelope schema, whether a success, a refusal or a registry answer
     Given the envelopes of canon status, canon nosuch and canon schema --errors
     When meta.contract is removed, meta.contractVersion is set to 1.0 and meta.contract is set to atip/2, each in turn
-    Then the shipped envelopes pass the contract envelope schema and carry contract atip/1 and the contractVersion canon declares, and each broken envelope fails the schema
+    Then the shipped envelopes pass the contract envelope schema and carry contract atip/2 and the contractVersion canon declares, and each broken envelope fails the schema

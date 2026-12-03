@@ -1,6 +1,6 @@
 //! Rows of the commands that read, retain and maintain: query, export, purge, retrieve, ingest, migrate, init, skills.
 
-use atip::constraint::{Rule, Validator};
+use atip03::constraint::{Rule, Validator};
 use atip::domain::Domain;
 
 use super::{DomainRow, Scope, Tables, ACTOR_DESCRIPTION, ANSWER_RELAYED, CALENDAR, NOT_BLANK, ROLE_DESCRIPTION, VIA_DESCRIPTION};
@@ -54,20 +54,20 @@ pub(crate) static TABLES: Tables = Tables {
                 },
                 Validator {
                     arguments: &["kind", "status"],
-                    code: "USAGE",
+                    code: "INPUT_INVALID",
                     description: "`--status` of `--kind change_state` is one of `deferred`, `dropped`, `reopened`.",
                     rejects: &["canon query --kind change_state --status open --json"],
                 },
-                Validator { arguments: &["since"], code: "USAGE", description: CALENDAR, rejects: &["canon query --kind evidence --since 2026-02-30 --json"] },
+                Validator { arguments: &["since"], code: "INPUT_INVALID", description: CALENDAR, rejects: &["canon query --kind evidence --since 2026-02-30 --json"] },
             ],
         ),
         (
             "export",
             &[
-                Validator { arguments: &["before", "after"], code: "USAGE", description: CALENDAR, rejects: &["canon export --kind change --before 2026-02-30 --json", "canon export --kind change --after 2026-02-30 --json"] },
+                Validator { arguments: &["before", "after"], code: "INPUT_INVALID", description: CALENDAR, rejects: &["canon export --kind change --before 2026-02-30 --json", "canon export --kind change --after 2026-02-30 --json"] },
                 Validator {
                     arguments: &["after", "before"],
-                    code: "USAGE",
+                    code: "INPUT_INVALID",
                     description: "`--after` (inclusive) is not later than `--before` (exclusive); an equal pair is an empty window, a reversed pair is refused before anything is read or written, with `--dry-run` and `--output` too.",
                     rejects: &["canon export --kind change --before 2026-01-02 --after 2026-02-01 --json"],
                 },
@@ -78,36 +78,36 @@ pub(crate) static TABLES: Tables = Tables {
             &[
                 Validator {
                     arguments: &["relayed-via", "as"],
-                    code: "USAGE",
+                    code: "INPUT_INVALID",
                     description: ROLE_DESCRIPTION,
                     rejects: &["canon migrate --commit --plan-digest abc --relayed-via ask --actor impl --approver alice --note ok"],
                 },
                 Validator {
                     arguments: &["relayed-via"],
-                    code: "USAGE",
+                    code: "INPUT_INVALID",
                     description: VIA_DESCRIPTION,
                     rejects: &["canon migrate --commit --plan-digest abc --relayed-via \"a b\" --as implementer --actor impl --approver alice --note ok"],
                 },
                 Validator {
                     arguments: &["relayed-via", "actor"],
-                    code: "USAGE",
+                    code: "INPUT_INVALID",
                     description: ACTOR_DESCRIPTION,
                     rejects: &["canon migrate --commit --plan-digest abc --relayed-via ask --as implementer --approver alice --note ok"],
                 },
                 Validator {
                     arguments: &["relayed-via", "approver", "note"],
-                    code: "USAGE",
+                    code: "INPUT_INVALID",
                     description: ANSWER_RELAYED,
                     rejects: &["canon migrate --commit --plan-digest abc --relayed-via ask --as implementer --actor impl --approver alice"],
                 },
             ],
         ),
-        ("purge", &[Validator { arguments: &["before"], code: "USAGE", description: CALENDAR, rejects: &["canon purge --kind run --before 2026-02-30 --json"] }]),
+        ("purge", &[Validator { arguments: &["before"], code: "INPUT_INVALID", description: CALENDAR, rejects: &["canon purge --kind run --before 2026-02-30 --json"] }]),
         (
             "schema",
             &[Validator {
                 arguments: &["schemas", "path"],
-                code: "USAGE",
+                code: "INPUT_INVALID",
                 description: "`--schemas` answers for one command: `path` names a command, not a group and not nothing (the tree).",
                 rejects: &["canon schema --schemas --json", "canon schema finding --schemas --json"],
             }],
@@ -116,7 +116,7 @@ pub(crate) static TABLES: Tables = Tables {
             "retrieve",
             &[Validator {
                 arguments: &["for-role", "regime"],
-                code: "USAGE",
+                code: "INPUT_INVALID",
                 description: "`--for-role` equals the first segment of `--regime` (the role of the regime key).",
                 rejects: &["canon retrieve --for-role reviewer --regime dev/canon/join-spine/9c93d024b1a2 --json"],
             }],

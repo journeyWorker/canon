@@ -21,7 +21,7 @@ Feature: atip claim 1.4: canon writes its schema answers in the 1.4 form (declar
   Scenario: A command document carries the call surface only: no schemas, path, schemaRef, option or rejects, no implied option or code, and the destructive commands list commit and plan-digest
     Given canon schema finding close --json and the documents of purge, artifacts prune, migrate and ledger compact
     When the documents are read
-    Then finding close has no schemas, path, input.schemaRef, input.option or rejects and lists no --json, --input or --fields and no USAGE, INTERNAL or INPUT_* code, and each destructive document lists commit and plan-digest by name
+    Then finding close has no schemas, path, input.schemaRef, input.option or rejects and lists no --json, --input or --fields and no INTERNAL or INPUT_* code, and each destructive document lists commit and plan-digest by name
 
   # canon: {"schema":1,"at":"2026-11-04T15:58:27Z","actor":{"agent_id":"impl-claim-1-4","role":"implementer","session_id":"s-0-36-claim-1-4"}}
   @subject:atip-schema

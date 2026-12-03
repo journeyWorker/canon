@@ -19,7 +19,7 @@ Feature: atip input order: the --input document is processed in the order of spe
   Scenario: A # line of an NDJSON file is NOT_JSON; a value that is neither object nor array, a missing file and an oversize source are refused as before, and nothing is written
     Given NDJSON files whose first, middle or only line is a # comment, a file holding a bare number, a path that does not exist, and a file over the byte limit
     When each is passed as --input
-    Then the # file is exit 2 INPUT_INVALID reason NOT_JSON with field --input, the bare number is NOT_OBJECT, the missing path is UNREADABLE, the large file is INPUT_TOO_LARGE, and the repository is byte-identical afterwards
+    Then the # file is exit 2 INPUT_INVALID reason NOT_JSON with field "", the bare number is NOT_OBJECT, the missing path is UNREADABLE, the large file is INPUT_TOO_LARGE, and the repository is byte-identical afterwards
 
   # canon: {"schema":1,"at":"2026-11-02T07:07:34Z","actor":{"agent_id":"impl-canon-input","role":"implementer","session_id":"s-0-35-canon-input"}}
   @subject:atip-input

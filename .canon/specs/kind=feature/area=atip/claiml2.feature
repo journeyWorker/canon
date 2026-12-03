@@ -7,10 +7,10 @@ Feature: atip canon claim l2: canon declares atip/1 (1.4 in 0.36, 1.5 in 0.37, 1
   @case:failure
   @flow:canon-0-35-claim-l2.F2
   @atip.claiml2.06
-  Scenario: INPUT_TOO_LARGE carries the field --input, for a source over the byte limit and for a batch over the item limit
+  Scenario: INPUT_TOO_LARGE carries the field "" (the document), for a source over the byte limit and for a batch over the item limit
     Given a repository for canon
     When a source over 8 MiB and a batch of 10001 documents are given as --input
-    Then both are exit 2 INPUT_TOO_LARGE with the reason TOO_MANY_BYTES and TOO_MANY_ITEMS and the field --input
+    Then both are exit 2 INPUT_TOO_LARGE with the reason TOO_MANY_BYTES and TOO_MANY_ITEMS and the field ""
 
   # canon: {"schema":1,"at":"2026-11-02T21:53:58Z","actor":{"agent_id":"impl-claim-l2","role":"implementer","session_id":"s-0-35-claim-l2"}}
   @subject:atip-contract

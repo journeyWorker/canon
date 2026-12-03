@@ -38,8 +38,7 @@ pub const CHANGED_SINCE_PAGE_LOAD: &str = "BRIEF_PAGE_STALE";
 /// The refusal [`crate::brief_approve::approve`] raises when the brief's
 /// bytes are not the ones the caller showed the human.
 pub fn changed_since_page_load(brief: &str) -> CliError {
-    CliError::refused(CHANGED_SINCE_PAGE_LOAD, format!("{brief} changed after this page loaded it, so the answer given here is not about the brief as it is now; nothing was recorded"))
-        .hint("reload the page, read the brief as it is now, then approve it again")
+    crate::cli_error::refused(CHANGED_SINCE_PAGE_LOAD, format!("{brief} changed after this page loaded it, so the answer given here is not about the brief as it is now; nothing was recorded")).hint(atip::Hint::text("reload the page, read the brief as it is now, then approve it again"))
         .field("sha256")
 }
 
@@ -62,7 +61,7 @@ impl Reply {
 
 /// A request the server cannot make sense of: a 400.
 pub fn bad_request(message: impl Into<String>) -> Reply {
-    Reply::error(400, &CliError::refused("DASHBOARD_REQUEST_INVALID", message).hint("send a JSON body `{\"changeId\", \"by\", \"note\", \"sha256\"}` (or `briefs` for several) with `Content-Type: application/json`, as the briefs page does"))
+    Reply::error(400, &crate::cli_error::refused("DASHBOARD_REQUEST_INVALID", message).hint(atip::Hint::text("send a JSON body `{\"changeId\", \"by\", \"note\", \"sha256\"}` (or `briefs` for several) with `Content-Type: application/json`, as the briefs page does")))
 }
 
 /// The HTTP status of a refusal from the approval core.
@@ -292,12 +291,12 @@ struct ApproveBrief {
 }
 
 fn bad_change_id(id: &str) -> Reply {
-    Reply::error(400, &CliError::refused("DASHBOARD_REQUEST_INVALID", format!("`{id}` is not a change id")).field("changeId").hint("send the changeId the briefs list gave"))
+    Reply::error(400, &crate::cli_error::refused("DASHBOARD_REQUEST_INVALID", format!("`{id}` is not a change id")).field("changeId").hint(atip::Hint::text("send the changeId the briefs list gave")))
 }
 
 fn no_live_brief(ids: &[&str]) -> Reply {
     let named = ids.iter().map(|id| format!("`{id}`")).collect::<Vec<_>>().join(", ");
-    Reply::error(404, &CliError::failed("BRIEF_NOT_FOUND", format!("no live change {named} has a brief")).hint("reload the page: the change may have been archived or removed"))
+    Reply::error(404, &crate::cli_error::failed("BRIEF_NOT_FOUND", format!("no live change {named} has a brief")).hint(atip::Hint::text("reload the page: the change may have been archived or removed")))
 }
 
 /// `POST /api/briefs/approve` (the guards have passed): the single form's
@@ -366,10 +365,10 @@ fn approve_many(repo: &Path, briefs: &[ApproveBrief], request: &ApproveRequest) 
 
 /// The reply of a refused approval: the code's status. A call that named several ids carries one `error.details` entry each.
 fn refused_reply(e: CliError) -> Reply {
-    let status = status_of(e.code);
-    let e = match (e.code, e.reason_name()) {
-        _ if !e.detail_errors().is_empty() => e.hint("nothing was recorded: reload this page to read the briefs named as they are now, clear any blockers (`canon brief check` lists them), then select and approve again"),
-        ("BRIEF_INVALID", Some("BLOCKERS")) => e.hint("nothing was recorded: reload this page to read the briefs as they are now, clear the blockers (`canon brief check` lists them), then select and approve again"),
+    let status = status_of(e.code());
+    let e = match (e.code(), e.reason_name()) {
+        _ if !e.detail_errors().is_empty() => e.hint(atip::Hint::text("nothing was recorded: reload this page to read the briefs named as they are now, clear any blockers (`canon brief check` lists them), then select and approve again")),
+        ("BRIEF_INVALID", Some("BLOCKERS")) => e.hint(atip::Hint::text("nothing was recorded: reload this page to read the briefs as they are now, clear the blockers (`canon brief check` lists them), then select and approve again")),
         _ => e,
     };
     Reply::error(status, &e)

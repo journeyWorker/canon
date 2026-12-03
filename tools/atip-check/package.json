@@ -3,6 +3,6 @@
   "version": "0.48.1",
   "private": true,
   "dependencies": {
-    "@journeykit/atip-check": "0.4.1"
+    "@journeykit/atip-check": "0.5.1"
   }
 }

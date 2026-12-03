@@ -276,7 +276,7 @@ pub enum FlowError {
     #[error(transparent)]
     SpecRoots(#[from] crate::inventory::InventoryError),
     /// No operand named the change and the repo's only live change could not be picked.
-    #[error("{} — {}; name the change as the operand", .0.code, .0.message)]
+    #[error("{} — {}; name the change as the operand", .0.code(), .0.message())]
     ChangeUnresolved(#[source] CliError),
     /// The change has no `brief.md` to read flow steps from.
     #[error("change `{change}` has no brief at {}/{change}/brief.md; write it with `canon change new`", paths::CHANGES_DIR)]
@@ -1761,9 +1761,9 @@ fn resolve_change(repo: &Path, requested: Option<&ChangeId>) -> Result<(ChangeId
                 let at = format!("{}/{}/brief.md", paths::CHANGES_DIR, change.as_str());
                 // Something stands where the brief belongs but it is no file (a directory), or the system refuses the path (a change directory this user may not enter): the person's to fix, not a missing brief.
                 match std::fs::metadata(repo.join(&at)) {
-                    Ok(_) => CliError::failed("BRIEF_INVALID", format!("`{at}` is not a file")).reason("UNREADABLE").hint("replace it with the change's brief.md, a UTF-8 text file, then run the command again"),
-                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => crate::read_cause::brief_read_error(&e, format!("cannot read `{at}`: {e}")).hint("make the change directory and its brief.md readable by this user, then run the command again"),
-                    Err(_) => CliError::failed("BRIEF_NOT_FOUND", format!("no brief at {at}")).hint("check the slug against the changes directory, or create the change with `canon change new <slug> --subject <id> --title <title>`"),
+                    Ok(_) => crate::cli_error::failed("BRIEF_INVALID", format!("`{at}` is not a file")).reason("UNREADABLE").hint(atip::Hint::text("replace it with the change's brief.md, a UTF-8 text file, then run the command again")),
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => crate::read_cause::brief_read_error(&e, format!("cannot read `{at}`: {e}")).hint(atip::Hint::text("make the change directory and its brief.md readable by this user, then run the command again")),
+                    Err(_) => crate::cli_error::failed("BRIEF_NOT_FOUND", format!("no brief at {at}")).hint(atip::Hint::text("check the slug against the changes directory, or create the change with `canon change new <slug> --subject <id> --title <title>`")),
                 }
             });
     }
@@ -1776,12 +1776,12 @@ fn resolve_change(repo: &Path, requested: Option<&ChangeId>) -> Result<(ChangeId
         .collect();
     live.sort_by(|a, b| a.0.as_str().cmp(b.0.as_str()));
     match live.len() {
-        0 => Err(CliError::failed("BRIEF_REQUIRED", format!("no brief under {}/; write one with `canon change new`", paths::CHANGES_DIR)).hint("create one with `canon change new <slug> --subject <id> --title <title>`; it scaffolds brief.md")),
+        0 => Err(crate::cli_error::failed("BRIEF_REQUIRED", format!("no brief under {}/; write one with `canon change new`", paths::CHANGES_DIR)).hint(atip::Hint::text("create one with `canon change new <slug> --subject <id> --title <title>`; it scaffolds brief.md"))),
         1 => Ok(live.remove(0)),
-        _ => Err(CliError::failed(
+        _ => Err(crate::cli_error::failed(
             "CHANGE_REQUIRED",
             format!("{} live changes have a brief ({}); pass the change id as the operand", live.len(), live.iter().map(|(c, _)| c.as_str()).collect::<Vec<_>>().join(", ")),
-        ).hint("pass the change id of one of the listed changes as the operand")),
+        ).hint(atip::Hint::text("pass the change id of one of the listed changes as the operand"))),
     }
 }
 
@@ -1793,18 +1793,18 @@ fn flow_refusal(error: &FlowError) -> CliError {
     use crate::inventory::InventoryError;
     let (message, hint) = (format!("cannot read the scenarios the flow steps point at: {error}"), "fix canon.yaml (`canon init --check` reports what is wrong), then run the command again");
     match error {
-        FlowError::SpecRoots(InventoryError::Config(_)) => CliError::refused("CONFIG_INVALID", message).reason("SPECS").hint("fix the `specs:` section of canon.yaml (`canon init --check` reports what is wrong), then run the command again"),
+        FlowError::SpecRoots(InventoryError::Config(_)) => crate::cli_error::refused("CONFIG_INVALID", message).reason("SPECS").hint(atip::Hint::text("fix the `specs:` section of canon.yaml (`canon init --check` reports what is wrong), then run the command again")),
         FlowError::SpecRoots(InventoryError::Storage(open)) => crate::read_cause::store_cli_error(open),
-        FlowError::SpecRootDir { source, .. } => CliError::refused(crate::read_cause::spec_root_dir_code(source), message).hint("make the spec root directory a readable directory (`specs.roots` in canon.yaml names it), then run the command again"),
+        FlowError::SpecRootDir { source, .. } => crate::cli_error::refused(crate::read_cause::spec_root_dir_code(source), message).hint(atip::Hint::text("make the spec root directory a readable directory (`specs.roots` in canon.yaml names it), then run the command again")),
         FlowError::SpecRoots(_) | FlowError::Ledger(_) => crate::read_cause::repo_error(message),
-        _ => CliError::refused("REPO_INVALID", message).hint(hint),
+        _ => crate::cli_error::refused("REPO_INVALID", message).hint(atip::Hint::text(hint)),
     }
 }
 
 /// Reads and judges the brief of `requested` (or the only live change).
 pub fn check(repo: &Path, requested: Option<&ChangeId>) -> Result<Checked, CliError> {
     let (change, path) = resolve_change(repo, requested)?;
-    let text = canon_store::eio::read_to_string(&path).map_err(|e| crate::read_cause::brief_read_error(&e, format!("cannot read `{}`: {e}", rel(repo, &path))).hint("check that brief.md is a readable UTF-8 file, then run the command again"))?;
+    let text = canon_store::eio::read_to_string(&path).map_err(|e| crate::read_cause::brief_read_error(&e, format!("cannot read `{}`: {e}", rel(repo, &path))).hint(atip::Hint::text("check that brief.md is a readable UTF-8 file, then run the command again")))?;
     check_text(repo, change, &path, &text)
 }
 
@@ -1991,7 +1991,7 @@ pub fn run_check(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
         };
         if counts.blockers > 0 {
             // The failure keeps the report in `data`.
-            let error = CliError::refused("BRIEF_CHECK_FAILED", format!("{} blocker(s) in {}", counts.blockers, checked.brief)).reason("BLOCKERS").hint("fix each blocker in `findings`, then run `canon brief check` again");
+            let error = crate::cli_error::refused("BRIEF_CHECK_FAILED", format!("{} blocker(s) in {}", counts.blockers, checked.brief)).reason("BLOCKERS").hint(atip::Hint::text("fix each blocker in `findings`, then run `canon brief check` again"));
             return error.emit_with_data("canon brief check", true, &body);
         }
         crate::json_out::data("brief check", &body);
@@ -2189,10 +2189,10 @@ pub fn run_body(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
     };
     let bytes = match canon_store::eio::read(&path) {
         Ok(bytes) => bytes,
-        Err(e) => return fail("canon brief show", json, &crate::read_cause::brief_read_error(&e, format!("cannot read `{}`: {e}", rel(&repo, &path))).hint("check that brief.md is a readable UTF-8 file, then run the command again")),
+        Err(e) => return fail("canon brief show", json, &crate::read_cause::brief_read_error(&e, format!("cannot read `{}`: {e}", rel(&repo, &path))).hint(atip::Hint::text("check that brief.md is a readable UTF-8 file, then run the command again"))),
     };
     let Ok(text) = String::from_utf8(bytes) else {
-        return fail("canon brief show", json, &CliError::failed("BRIEF_INVALID", format!("cannot read `{}`: it is not UTF-8", rel(&repo, &path))).reason("UNREADABLE").hint("check that brief.md is a readable UTF-8 file, then run the command again"));
+        return fail("canon brief show", json, &crate::cli_error::failed("BRIEF_INVALID", format!("cannot read `{}`: it is not UTF-8", rel(&repo, &path))).reason("UNREADABLE").hint(atip::Hint::text("check that brief.md is a readable UTF-8 file, then run the command again")));
     };
     let digest = crate::brief_approve::approval_digest(&text);
     if json {

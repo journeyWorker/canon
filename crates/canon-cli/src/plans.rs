@@ -149,7 +149,7 @@ pub enum PlansError {
     Store(#[from] StoreError),
     /// A store the import writes cannot be written, known before anything was
     /// changed (`WRITE_DENIED` or `WRITE_INVALID`).
-    #[error("{}", .0.message)]
+    #[error("{}", .0.message())]
     Unavailable(crate::cli_error::CliError),
     /// A source yields nothing usable: it holds malformed constructs and not one that parses. Known before anything is persisted
     /// (`INGEST_SOURCE_INVALID`, exit 2): one message per malformed construct, in the order of the sources.

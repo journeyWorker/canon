@@ -16,10 +16,10 @@ Feature: atip paging: a cursor bound to its call, and field selection as the con
   @case:failure
   @flow:canon-0-34-atip-paging-fields.F1
   @atip.paging.02
-  Scenario: A page size below 1 and --limit with --all are USAGE naming the option
+  Scenario: A page size below 1 and --limit with --all are INPUT_INVALID naming the option
     Given a repo with three subjects
     When --limit 0 and --limit 1 --all are given to query, finding list, divergence list and export
-    Then each is exit 2 USAGE with field --limit (or --all for the pair)
+    Then each is exit 2 INPUT_INVALID with field /limit (or /all for the pair)
 
   # canon: {"schema":1,"at":"2026-11-01T10:52:46Z","actor":{"agent_id":"impl-paging-fields","role":"implementer","session_id":"s-0-34-paging-fields"}}
   @subject:atip-contract
@@ -29,7 +29,7 @@ Feature: atip paging: a cursor bound to its call, and field selection as the con
   Scenario: A cursor given other arguments is CURSOR_INVALID with reason ARGUMENTS_CHANGED and nothing is written
     Given a first page issued with --limit 1 for query, finding list, divergence list and export
     When the next call changes --kind, --since, --domain, --change, --open, --as-of, --before or adds --history
-    Then each is exit 2 CURSOR_INVALID with reason ARGUMENTS_CHANGED and field --cursor, the repo is byte-identical afterwards, and the same arguments in another order or spelling are accepted; --json is not one of the arguments the cursor is bound to (scenario 17)
+    Then each is exit 2 CURSOR_INVALID with reason ARGUMENTS_CHANGED and field /cursor, the repo is byte-identical afterwards, and the same arguments in another order or spelling are accepted; --json is not one of the arguments the cursor is bound to (scenario 17)
 
   # canon: {"schema":1,"at":"2026-11-01T10:52:49Z","actor":{"agent_id":"impl-paging-fields","role":"implementer","session_id":"s-0-34-paging-fields"}}
   @subject:atip-contract
@@ -39,7 +39,7 @@ Feature: atip paging: a cursor bound to its call, and field selection as the con
   Scenario: A cursor of another command or not a cursor is FOREIGN, one whose record is gone is EXPIRED, the three reasons are registered, and a refusal writes nothing
     Given cursors of another command, an arbitrary string, hex that is not a cursor, an empty one and one of 0.33, and a cursor whose finding file was deleted
     When each is given with --cursor
-    Then the first five are CURSOR_INVALID reason FOREIGN, the deleted one is EXPIRED, field is --cursor, exit 2, nothing is written, and canon schema --error CURSOR_INVALID lists ARGUMENTS_CHANGED, EXPIRED and FOREIGN with meaning and fix
+    Then the first five are CURSOR_INVALID reason FOREIGN, the deleted one is EXPIRED, field is /cursor, exit 2, nothing is written, and canon schema --error CURSOR_INVALID lists ARGUMENTS_CHANGED, EXPIRED and FOREIGN with meaning and fix
 
   # canon: {"schema":1,"at":"2026-11-01T10:52:52Z","actor":{"agent_id":"impl-paging-fields","role":"implementer","session_id":"s-0-34-paging-fields"}}
   @subject:atip-contract
@@ -116,10 +116,10 @@ Feature: atip paging: a cursor bound to its call, and field selection as the con
   @case:failure
   @flow:canon-0-34-atip-paging-fields.F5
   @atip.paging.12
-  Scenario: A path the declaration does not hold, an empty value, a malformed path or a kept path is USAGE with the selectable paths and writes nothing
+  Scenario: A path the declaration does not hold, an empty value, a malformed path or a kept path is INPUT_INVALID with the selectable paths and writes nothing
     Given a repo with a subject, a change and findings
     When --fields is nosuch, changeIds, empty, subject_id[], a trailing comma, a bracketed identifier, an unclosed bracketed key, a kept path, a path of another output
-    Then each is exit 2 USAGE, field --fields, expected the declared paths of that command, and the repo is byte-identical afterwards
+    Then each is exit 2 INPUT_INVALID, field /fields, expected the declared paths of that command, and the repo is byte-identical afterwards
 
   # canon: {"schema":1,"at":"2026-11-01T10:53:31Z","actor":{"agent_id":"impl-paging-fields","role":"implementer","session_id":"s-0-34-paging-fields"}}
   @subject:atip-contract
@@ -149,7 +149,7 @@ Feature: atip paging: a cursor bound to its call, and field selection as the con
   Scenario: The camelCase alias of a snake_case key and the snake_case alias of a report member are refused
     Given a repo with three subjects, a change with three findings and two divergent scenarios
     When canon query, finding list and divergence list run with --fields in the spellings 0.33 accepted: changeIds, resolution_sha, project_id
-    Then changeIds is exit 2 with field --fields, resolution_sha and project_id are exit 2 USAGE; the spellings the records and reports use select
+    Then changeIds is exit 2 with field /fields, resolution_sha and project_id are exit 2 INPUT_INVALID; the spellings the records and reports use select
 
   # canon: {"schema":1,"at":"2026-11-01T12:58:57Z","actor":{"agent_id":"impl-paging-fields","role":"implementer","session_id":"s-0-34-paging-fields"}}
   @subject:atip-contract
@@ -169,4 +169,4 @@ Feature: atip paging: a cursor bound to its call, and field selection as the con
   Scenario: The output mode does not bind a cursor, an explicit argument equal to its default does, and text mode checks --fields as json mode does
     Given a repo with three subjects
     When a first page is issued in text mode and used with --json, one issued with --json is used in text mode, a call repeats the arguments with an explicit --repo equal to the default, and --fields nosuch is given to query, finding list and status without --json
-    Then the cursor works in both modes and is the same string, the explicit --repo is exit 2 CURSOR_INVALID with reason ARGUMENTS_CHANGED, and each unknown path is exit 2 USAGE on stderr with nothing on stdout and nothing written; declared paths are accepted in text mode
+    Then the cursor works in both modes and is the same string, the explicit --repo is exit 2 CURSOR_INVALID with reason ARGUMENTS_CHANGED, and each unknown path is exit 2 INPUT_INVALID on stderr with nothing on stdout and nothing written; declared paths are accepted in text mode

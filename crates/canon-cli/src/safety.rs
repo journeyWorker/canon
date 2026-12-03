@@ -30,19 +30,19 @@ use std::fs;
 use std::io::Read as _;
 use std::path::Path;
 
-use atip::plan::{self as contract, Next, PlanDigest};
-use atip::Given;
+use atip03::plan::{self as contract, Next, PlanDigest};
+use atip03::Given;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::cli::SafetyArgs;
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 use crate::json_out::Report;
 use crate::next::After;
 use crate::role::Role;
 use crate::status::{NextStep, StepActor};
 
-pub use atip::plan::{Effect, Mode, Preview};
+pub use atip03::plan::{Effect, Mode, Preview};
 
 /// Effects a human preview lists before it says how many more there are.
 const PREVIEW_LINES: usize = 50;
@@ -227,7 +227,7 @@ impl Plan {
         inputs.insert("arguments".to_string(), Value::Object(arguments_of(leaf, &given)));
         inputs.insert("reads".to_string(), Value::Object(reads.into_map()));
         let plan = contract::Plan::new(effects, inputs);
-        let digest = plan.digest().map_err(|error| CliError::failed("INTERNAL", format!("canon could not compute the digest of the plan: {error}")).hint("report it with the command line you ran"))?;
+        let digest = plan.digest().map_err(|error| crate::cli_error::failed("INTERNAL", format!("canon could not compute the digest of the plan: {error}")).hint(atip::Hint::text("report it with the command line you ran")))?;
         Ok(Self { plan, digest, path, given })
     }
 
@@ -290,12 +290,16 @@ impl Plan {
 
     fn check(&self, mode: &Mode) -> Result<bool, CliError> {
         contract::gate(mode, self.digest(), self.preview_call("the plan changed or the digest is not this command's; plan it again, review it, then commit the digest it prints")).map_err(|stale| {
-            // The crate's refusal is canon's registered code: the row of `all_codes` has its meaning, exit and fix.
-            debug_assert!(stale.error.code == "PLAN_STALE" && crate::cli_error::code_info("PLAN_STALE").is_some_and(|row| row.exit == stale.error.exit));
+            // The bridge's refusal becomes canon's registered `PLAN_STALE` (ATIP-0041 1): the row of `all_codes` has its meaning and fix.
+            debug_assert_eq!(stale.error.code, "PLAN_STALE");
             for entry in stale.next {
                 crate::json_out::prepend_next(NextStep { command: entry.command, why: entry.reason.unwrap_or_default(), actor: StepActor::Agent, role: Some(Role::Orchestrator) });
             }
-            stale.error
+            let error = crate::cli_error::refused("PLAN_STALE", stale.error.message.clone()).field("/planDigest");
+            match stale.error.hint_text() {
+                Some(hint) => error.hint(atip::Hint::text(hint)),
+                None => error,
+            }
         })
     }
 
@@ -374,6 +378,7 @@ pub fn effect_line(effect: &Effect) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cli_error::CliErrorExt;
 
     fn plan(effects: Vec<Effect>, reads: Reads) -> Plan {
         Plan::new("purge", effects, reads).unwrap()
@@ -398,9 +403,9 @@ mod tests {
         assert!(!plan.gate(&Mode::Preview).unwrap());
         assert!(plan.gate(&Mode::Commit(plan.digest().to_string())).unwrap());
         let error = plan.gate(&Mode::Commit("0".into())).unwrap_err();
-        assert_eq!((error.code, error.exit), ("PLAN_STALE", 2));
+        assert_eq!((error.code(), error.exit()), ("PLAN_STALE", 2));
         let unprefixed = plan.digest().trim_start_matches("sha256:").to_string();
-        assert_eq!(plan.gate(&Mode::Commit(unprefixed)).unwrap_err().code, "PLAN_STALE", "the 0.34 form is another digest");
+        assert_eq!(plan.gate(&Mode::Commit(unprefixed)).unwrap_err().code(), "PLAN_STALE", "the 0.34 form is another digest");
     }
 
     #[test]

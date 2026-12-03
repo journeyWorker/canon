@@ -1,10 +1,10 @@
 //! `canon schema [<command path>…] [--json]` — the CLI's own machine-readable
 //! contract (0.20 D1; atip/1 spec 10 since 0.34).
 //!
-//! The answers are the contract's documents ([`atip::doc`]): the tree of every group and
+//! The answers are the contract's documents ([`atip03::doc`]): the tree of every group and
 //! command with the `level` canon claims, a group's children, and one command in full. The
 //! command tree (names, operands, options, value types, typed defaults, enum values) is read
-//! from clap by [`atip::project`], never restated, so it cannot drift from what the parser
+//! from clap by [`atip03::project`], never restated, so it cannot drift from what the parser
 //! accepts. What clap does not know — whether a command reads, writes or destroys, and which
 //! roles use it — lives in one table, [`META`], with one row per leaf command;
 //! [`crate::cli::meta::meta`] picks the row of a parsed command by an exhaustive `match`.
@@ -28,7 +28,7 @@
 //! the warning registry ([`crate::cli_error::all_warnings`]). Each answer names
 //! itself in `data.kind` (`errors`, `error`, `warnings`, `warning`). A path and
 //! the four options exclude one another; an unknown code, or a code of the other
-//! registry, is `USAGE` with the option as `field`.
+//! registry, is `INPUT_INVALID` with the option's pointer as `field`.
 //!
 //! `roles` says which roles' steps use a command ([`CommandMeta::roles`]); it travels in
 //! `x-canon.roles` as the string `all` when every role's steps use the command, else as the
@@ -43,7 +43,7 @@ use crate::cli_error::CliErrorExt as _;
 use crate::role::Role;
 use crate::spec;
 
-pub use atip::doc::Effect;
+pub use atip03::doc::Effect;
 
 /// Metadata clap cannot supply, for one leaf command.
 #[derive(Debug)]
@@ -243,12 +243,12 @@ pub struct WarningList {
 }
 
 /// `canon schema`'s report (`SchemaReport`): a document of the contract's self-description (the tree, a group, a command, the
-/// schemas of a command: [`atip::Document`], written in the form of the minor canon declares), or a registry (atip/1 spec 9.1:
+/// schemas of a command: [`atip03::Document`], written in the form of the minor canon declares), or a registry (atip/1 spec 9.1:
 /// `data.kind` names which).
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
 pub enum SchemaReport<'a> {
-    Document(atip::Document<'a>),
+    Document(atip03::Document<'a>),
     Errors(ErrorList),
     Error(ErrorEntry),
     Warnings(WarningList),
@@ -276,7 +276,7 @@ struct OptionShape {
     #[serde(skip_serializing_if = "Option::is_none")]
     value_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    value_type: Option<atip::doc::ValueType>,
+    value_type: Option<atip03::doc::ValueType>,
     #[serde(skip_serializing_if = "Option::is_none")]
     possible_values: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -284,7 +284,7 @@ struct OptionShape {
     #[serde(skip_serializing_if = "Option::is_none")]
     repeatable: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Option<atip::doc::DefaultValue>")]
+    #[schemars(with = "Option<atip03::doc::DefaultValue>")]
     default: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     default_note: Option<String>,
@@ -293,7 +293,7 @@ struct OptionShape {
     #[serde(skip_serializing_if = "Option::is_none")]
     flag_only: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Option<atip::doc::DomainSchema>")]
+    #[schemars(with = "Option<atip03::doc::DomainSchema>")]
     domain: Option<serde_json::Value>,
     help: String,
 }
@@ -315,7 +315,7 @@ struct OperandShape {
     #[serde(skip_serializing_if = "Option::is_none")]
     value_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    value_type: Option<atip::doc::ValueType>,
+    value_type: Option<atip03::doc::ValueType>,
     #[serde(skip_serializing_if = "Option::is_none")]
     possible_values: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -323,12 +323,12 @@ struct OperandShape {
     #[serde(skip_serializing_if = "Option::is_none")]
     variadic: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Option<atip::doc::DefaultValue>")]
+    #[schemars(with = "Option<atip03::doc::DefaultValue>")]
     default: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     default_note: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Option<atip::doc::DomainSchema>")]
+    #[schemars(with = "Option<atip03::doc::DomainSchema>")]
     domain: Option<serde_json::Value>,
     help: String,
 }
@@ -346,7 +346,7 @@ struct ValidatorShape {
 #[serde(rename_all = "camelCase")]
 struct OutputShape {
     #[serde(skip_serializing_if = "Option::is_none")]
-    kind: Option<atip::doc::OutputKind>,
+    kind: Option<atip03::doc::OutputKind>,
     schema_ref: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     schema_version: Option<String>,
@@ -359,7 +359,7 @@ struct OutputShape {
     #[serde(skip_serializing_if = "Option::is_none")]
     when: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    fields: Option<atip::doc::FieldsDoc>,
+    fields: Option<atip03::doc::FieldsDoc>,
 }
 
 /// The `input` of a 1.4 document: no `option` and no `schemaRef`, the fragment schema is derived and is `Input` of the schemas answer.
@@ -373,7 +373,7 @@ struct InputShape {
     max_bytes: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     max_items: Option<u64>,
-    #[schemars(with = "atip::doc::InputExample")]
+    #[schemars(with = "atip03::doc::InputExample")]
     example: serde_json::Value,
 }
 
@@ -408,7 +408,7 @@ struct CommandShape {
     summary: String,
     effect: Effect,
     #[serde(skip_serializing_if = "Option::is_none")]
-    idempotency: Option<atip::doc::Idempotency>,
+    idempotency: Option<atip03::doc::Idempotency>,
     #[serde(skip_serializing_if = "Option::is_none")]
     effect_note: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -416,7 +416,7 @@ struct CommandShape {
     #[serde(skip_serializing_if = "Option::is_none")]
     options: Option<Vec<OptionEntry>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    constraints: Option<Vec<atip::doc::ConstraintDoc>>,
+    constraints: Option<Vec<atip03::doc::ConstraintDoc>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     validators: Option<Vec<ValidatorShape>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -433,7 +433,7 @@ struct SchemasShape {
     #[schemars(extend("const" = "schemas"))]
     kind: String,
     command: String,
-    schemas: std::collections::BTreeMap<String, atip::doc::EmbeddedSchema>,
+    schemas: std::collections::BTreeMap<String, atip03::doc::EmbeddedSchema>,
     #[serde(skip_serializing_if = "Option::is_none")]
     rejects: Option<Vec<Vec<String>>>,
 }
@@ -541,14 +541,14 @@ pub fn meta_for(path: &str) -> Option<&'static CommandMeta> {
 }
 
 /// Run `canon schema`: print to stdout and return the exit code. A path that
-/// does not resolve is a refusal (exit 2, `UNKNOWN_COMMAND`) whose `expected` is
+/// does not resolve is a refusal (exit 2, `OPERATION_NOT_FOUND`) whose `expected` is
 /// the valid words where it went wrong. The tree is unfiltered; `as_role` (the
 /// `--as` flag, never `CANON_ROLE`) keeps only that role's commands and the groups
 /// that hold one. `--errors` lists every error code and `--error <CODE>` shows one,
 /// `--warnings` and `--warning <CODE>` the same for the warning registry (an unknown
-/// code is `USAGE`, exit 2). `--schemas` answers for a command path with the JSON Schemas its
+/// code is `INPUT_INVALID`, exit 2). `--schemas` answers for a command path with the JSON Schemas its
 /// refs reach, `Input` and the `rejects` of its validators; the tree, a group or no path is
-/// `USAGE` with `field` `--schemas` (spec 9.1.1). A tree, group or command document is the one
+/// `INPUT_INVALID` with `field` `/schemas` (spec 9.1.1). A tree, group or command document is the one
 /// [`crate::spec::described`] writes.
 pub fn run(root: &Command, tokens: &[String], json: bool, registry: Registry<'_>, schemas: bool, as_role: Option<Role>) -> u8 {
     if registry.errors {
@@ -572,29 +572,29 @@ pub fn run(root: &Command, tokens: &[String], json: bool, registry: Registry<'_>
     // `canon schema "evidence add"` (one quoted word, dogfood eval 8) names
     // the same command as `canon schema evidence add` (spec 9.1.1).
     let words: Vec<String> = tokens.iter().flat_map(|t| t.split_whitespace()).map(str::to_string).collect();
-    let resolved = match atip::project::resolve(root, &words) {
+    let resolved = match atip03::project::resolve(root, &words) {
         Ok(resolved) => resolved,
         Err(unknown) => {
             let hint = if unknown.resolved.is_empty() { "canon schema --json".to_string() } else { format!("canon schema {} --json", unknown.resolved.join(" ")) };
-            return crate::cli_error::CliError::refused("UNKNOWN_COMMAND", unknown.message()).field("command").received(unknown.word.clone()).expected(unknown.expected.clone()).suggestions(unknown.suggestions.clone()).hint(hint).emit("canon schema", json);
+            return crate::cli_error::refused("OPERATION_NOT_FOUND", unknown.message()).received(unknown.word.clone()).expected(unknown.expected.clone()).suggestions(unknown.suggestions.clone()).hint(atip::Hint::text(hint)).emit("canon schema", json);
         }
     };
-    if let atip::project::Resolved::Group(path) = &resolved {
+    if let atip03::project::Resolved::Group(path) = &resolved {
         // A role's tree omits a group that holds none of its commands: its group document would be empty (spec 9.4).
         if let Some(role) = as_role.filter(|role| !spec::is_listed(root, path, *role)) {
             let message = format!("`{}` holds no command for the role `{}`", path.join(" "), role.as_str());
             let expected = spec::listed_children(root, &path[..path.len() - 1], role);
-            return crate::cli_error::CliError::refused("UNKNOWN_COMMAND", message).field("command").received(path[path.len() - 1].clone()).expected(expected).hint(format!("canon schema --as {} --json", role.as_str())).emit("canon schema", json);
+            return crate::cli_error::refused("OPERATION_NOT_FOUND", message).received(path[path.len() - 1].clone()).expected(expected).hint(atip::Hint::text(format!("canon schema --as {} --json", role.as_str()))).emit("canon schema", json);
         }
     }
     if schemas {
         let (what, hint) = match &resolved {
-            atip::project::Resolved::Command(_) => ("", String::new()),
-            atip::project::Resolved::Tree => ("no command path", "canon schema --json".to_string()),
-            atip::project::Resolved::Group(path) => ("a group", format!("canon schema {} --json", path.join(" "))),
+            atip03::project::Resolved::Command(_) => ("", String::new()),
+            atip03::project::Resolved::Tree => ("no command path", "canon schema --json".to_string()),
+            atip03::project::Resolved::Group(path) => ("a group", format!("canon schema {} --json", path.join(" "))),
         };
         if !what.is_empty() {
-            return crate::cli_error::CliError::refused("USAGE", format!("`--schemas` answers for one command, and the call names {what}")).field("--schemas").hint(hint).emit("canon schema", json);
+            return crate::cli_error::refused("INPUT_INVALID", format!("`--schemas` answers for one command, and the call names {what}")).reason("VALIDATOR").field("--schemas").hint(atip::Hint::text(hint)).emit("canon schema", json);
         }
     }
     if !json && !schemas {
@@ -604,10 +604,10 @@ pub fn run(root: &Command, tokens: &[String], json: bool, registry: Registry<'_>
     let described = spec::described(root, as_role).expect("the command spec is built from the tables the tests keep whole");
     let name = |path: &[String]| path.join(" ");
     let document = match &resolved {
-        atip::project::Resolved::Tree => described.tree(),
-        atip::project::Resolved::Group(path) => described.group(&name(path)).expect("a resolved group is in the tree"),
-        atip::project::Resolved::Command(path) if schemas => described.schemas(&name(path)).expect("a resolved command has its schemas answer"),
-        atip::project::Resolved::Command(path) => described.command(&name(path)).expect("a resolved command has its document"),
+        atip03::project::Resolved::Tree => described.tree(),
+        atip03::project::Resolved::Group(path) => described.group(&name(path)).expect("a resolved group is in the tree"),
+        atip03::project::Resolved::Command(path) if schemas => described.schemas(&name(path)).expect("a resolved command has its schemas answer"),
+        atip03::project::Resolved::Command(path) => described.command(&name(path)).expect("a resolved command has its document"),
     };
     if json {
         crate::json_out::data("schema", &SchemaReport::Document(document));
@@ -650,7 +650,7 @@ fn near_codes(code: &str, known: impl Iterator<Item = &'static str>) -> Vec<Stri
 }
 
 /// `canon schema --error <CODE>`: one registry row. An unknown code, or a code that is only a
-/// warning, is `USAGE` with `field` `--error` (spec 7.3.4).
+/// warning, is `INPUT_INVALID` with `field` `/error` (spec 7.3.4).
 fn print_error(code: &str, json: bool) -> u8 {
     let Some(row) = spec::error_rows().into_iter().find(|row| row.code == code) else {
         // A code that is only a warning points at the warning registry; any other unknown code at the list.
@@ -659,12 +659,12 @@ fn print_error(code: &str, json: bool) -> u8 {
         } else {
             ("canon schema --errors --json".to_string(), near_codes(code, crate::cli_error::all_codes().iter().map(|info| info.code)))
         };
-        return crate::cli_error::CliError::refused("USAGE", format!("`{code}` is not an error code canon has")).field("--error").received(code).suggestions(nearest).hint(hint).emit("canon schema", json);
+        return crate::cli_error::refused("INPUT_INVALID", format!("`{code}` is not an error code canon has")).reason("INVALID_VALUE").field("--error").received(code).suggestions(nearest).hint(atip::Hint::text(hint)).emit("canon schema", json);
     };
     if json {
         crate::json_out::data("schema", &SchemaReport::Error(ErrorEntry { kind: "error", error: row }));
     } else {
-        println!("{}  exit {}  retryable: {}", row.code, row.exit, row.retryable);
+        println!("{}  refused: {}  retryable: {}", row.code, row.refused, row.retryable);
         println!("  {}", row.meaning);
         println!("  fix: {}", row.fix);
         for reason in &row.reasons {
@@ -674,11 +674,11 @@ fn print_error(code: &str, json: bool) -> u8 {
     0
 }
 
-/// `canon schema --warning <CODE>`: one warning registry row; an unknown code is `USAGE` with `field` `--warning`.
+/// `canon schema --warning <CODE>`: one warning registry row; an unknown code is `INPUT_INVALID` with `field` `/warning`.
 fn print_warning(code: &str, json: bool) -> u8 {
     let Some(row) = spec::warning_rows().into_iter().find(|row| row.code == code) else {
         let nearest = near_codes(code, crate::cli_error::all_warnings().iter().map(|info| info.code));
-        return crate::cli_error::CliError::refused("USAGE", format!("`{code}` is not a warning code canon has")).field("--warning").received(code).suggestions(nearest).hint("canon schema --warnings --json").emit("canon schema", json);
+        return crate::cli_error::refused("INPUT_INVALID", format!("`{code}` is not a warning code canon has")).reason("INVALID_VALUE").field("--warning").received(code).suggestions(nearest).hint(atip::Hint::text("canon schema --warnings --json")).emit("canon schema", json);
     };
     if json {
         crate::json_out::data("schema", &SchemaReport::Warning(WarningEntry { kind: "warning", warning: row }));
@@ -701,31 +701,31 @@ fn roles_line(extensions: &std::collections::BTreeMap<String, serde_json::Value>
     Some(if names.is_empty() { "humans only".to_string() } else { names.join(", ") })
 }
 
-fn print_entries(entries: &[atip::doc::TreeEntry]) {
+fn print_entries(entries: &[atip03::doc::TreeEntry]) {
     let width = entries.iter().map(|entry| entry.command.len()).max().unwrap_or(0);
     for entry in entries {
-        println!("{:<width$}  {:<11} {}", entry.command, entry.effect.map_or("group", atip::doc::Effect::as_str), entry.summary);
+        println!("{:<width$}  {:<11} {}", entry.command, entry.effect.map_or("group", atip03::doc::Effect::as_str), entry.summary);
     }
 }
 
 /// The text of a tree, a group or a command, read from the typed model (the full form), not from the document `--json` writes.
-fn print_human(root: &Command, resolved: &atip::project::Resolved, as_role: Option<Role>) {
+fn print_human(root: &Command, resolved: &atip03::project::Resolved, as_role: Option<Role>) {
     const BUILT: &str = "the command spec is built from the tables the tests keep whole";
     match resolved {
-        atip::project::Resolved::Tree => print_entries(&spec::tree(root, as_role).expect(BUILT).commands),
-        atip::project::Resolved::Group(path) => {
+        atip03::project::Resolved::Tree => print_entries(&spec::tree(root, as_role).expect(BUILT).commands),
+        atip03::project::Resolved::Group(path) => {
             let group = spec::group(root, path, as_role).expect(BUILT);
             println!("canon {}", group.command);
             println!("  {}", group.summary);
             println!("a group of commands:");
             print_entries(&group.commands);
         }
-        atip::project::Resolved::Command(path) => print_command(&spec::command(root, path).expect(BUILT)),
+        atip03::project::Resolved::Command(path) => print_command(&spec::command(root, path).expect(BUILT)),
     }
 }
 
-fn print_command(doc: &atip::doc::CommandDoc) {
-    use atip::doc::ValueType;
+fn print_command(doc: &atip03::doc::CommandDoc) {
+    use atip03::doc::ValueType;
     println!("canon {}", doc.command);
     println!("  {}", doc.summary);
     println!("effect: {}", doc.effect.as_str());

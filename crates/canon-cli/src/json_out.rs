@@ -25,7 +25,7 @@
 //!
 //! A report is a [`Report`]: a struct with a derived JSON Schema, so an output
 //! without a schema does not compile. In debug builds every document is
-//! validated against the vendored contract schemas ([`atip::envelope_problems`])
+//! validated against the contract's error schema ([`atip::schema::problems`])
 //! and, when typed, the report's schema; a mismatch panics, so the whole test
 //! suite is a check (T7).
 //!
@@ -42,7 +42,7 @@ use serde_json::{json, Map, Value};
 
 pub use crate::reports::Report;
 
-use crate::cli_error::{CliError, CliErrorExt as _, ErrorBody};
+use crate::cli_error::{CliError, CliErrorExt as _};
 use crate::next::{After, NextEntry};
 
 static UNCHANGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -72,10 +72,9 @@ pub const TOOL: &str = "canon";
 /// `meta.contract`: the contract the output follows.
 pub const CONTRACT: &str = atip::CONTRACT;
 
-/// `meta.contractVersion`: the minor of the contract canon declares on every envelope (spec 15.7). It is canon's own
-/// constant: the `atip` crate's `CONTRACT_VERSION` is the newest minor the crate implements, which canon adopts by
-/// changing this value, not by updating the crate.
-pub const DECLARED_MINOR: &str = "1.6";
+/// `meta.contractVersion`: the version of the contract canon declares on every envelope (ATIP-0004 2.4): the one the
+/// `atip` crate speaks.
+pub const DECLARED_MINOR: &str = atip::CONTRACT_VERSION;
 
 /// `meta.context`: the context options a command took, with the value it used.
 /// canon's only context option is `--repo`.
@@ -165,7 +164,7 @@ struct Success<'a, R: ?Sized> {
 #[derive(Serialize)]
 struct Failure<'a, R: ?Sized> {
     ok: bool,
-    error: ErrorBody,
+    error: CliError,
     #[serde(skip_serializing_if = "Option::is_none")]
     data: Option<&'a R>,
     meta: Meta,
@@ -632,9 +631,11 @@ fn validate<R: Report>(command: &str, text: &str) {
     let document: Value = serde_json::from_str(text).expect("a document is JSON");
     witness::<R>(&document);
     let ok = document["ok"].as_bool().unwrap_or(false);
-    let problems = atip::envelope_problems(&document);
-    assert!(problems.is_empty(), "JSON document breaks the atip/1 envelope schema: {problems:?}\n{text}");
     if !ok {
+        // The error object is atip/2's (ATIP-0002 1.1); `meta` still holds the members of 0.48 (`command`, steps with `argv`),
+        // so the envelope as a whole is not yet held to the atip/2 envelope schema.
+        let problems = atip::schema::problems(atip::schema::Shape::Error, &document["error"]);
+        assert!(problems.is_empty(), "the error object breaks the atip/2 error schema: {problems:?}\n{text}");
         let code = document["error"]["code"].as_str().unwrap_or_default();
         let info = crate::cli_error::code_info(code);
         assert!(info.is_some(), "error code {code} is not in cli_error::all_codes()");
@@ -653,7 +654,7 @@ fn validate<R: Report>(command: &str, text: &str) {
     let Some(data) = document.get("data") else { return };
     if let (Some(active), true) = (crate::fields::active(), document["meta"].get("fields").is_some()) {
         // A projected answer is held to the schema with `required` reduced to the members that are present (spec 6.10).
-        let problems = atip::fields::projected_problems(&active.doc, &active.root, &active.projection.records, &active.projection.kept, data);
+        let problems = atip03::fields::projected_problems(&active.doc, &active.root, &active.projection.records, &active.projection.kept, data);
         assert!(problems.is_empty(), "the projected `data` breaks the schema of {} with `required` reduced: {problems:?}\n{text}", std::any::type_name::<R>());
         return;
     }

@@ -332,7 +332,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
             return crate::read_cause::config_error(format!("cannot read `{}`: {e}", canon_yaml.display())).emit("canon migrate", json);
         }
         Err(_) => {
-            return CliError::refused("CONFIG_REQUIRED", format!("`{}` does not exist; run it in a repo canon manages (`canon init` sets one up)", canon_yaml.display())).hint("run `canon init` in the repository root first").emit("canon migrate", json);
+            return crate::cli_error::refused("CONFIG_REQUIRED", format!("`{}` does not exist; run it in a repo canon manages (`canon init` sets one up)", canon_yaml.display())).hint(atip::Hint::text("run `canon init` in the repository root first")).emit("canon migrate", json);
         }
     };
     let git = in_git_work_tree(&repo);
@@ -359,7 +359,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     let config = match render_config(&renamed_config, &plan, plan.roots.len(), plan.drop_source.is_some()) {
         Ok(config) => config,
         Err(e) => {
-            return CliError::refused("CONFIG_INVALID", e.clone()).reason("CANON_YAML").hint("fix what the message names, then run `canon migrate` again").emit("canon migrate", json);
+            return crate::cli_error::refused("CONFIG_INVALID", e.clone()).reason("CANON_YAML").hint(atip::Hint::text("fix what the message names, then run `canon migrate` again")).emit("canon migrate", json);
         }
     };
     // The renamed ledger is judged in a scratch copy (the review pins, the chore reviews of the briefs).
@@ -383,7 +383,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
         moved_paths.extend(names.moved_paths().into_iter().map(PathBuf::from));
         moved_paths.extend(briefs.paths());
         if let Some(dirty) = uncommitted(&repo, &moved_paths) {
-            return CliError::refused("MIGRATION_CONFLICT", format!("uncommitted changes under the paths it moves; commit or stash them, then run it again:\n{dirty}")).hint("commit or stash the listed paths (`git status` shows them), then run `canon migrate` again").emit("canon migrate", json);
+            return crate::cli_error::refused("MIGRATION_CONFLICT", format!("uncommitted changes under the paths it moves; commit or stash them, then run it again:\n{dirty}")).hint(atip::Hint::text("commit or stash the listed paths (`git status` shows them), then run `canon migrate` again")).emit("canon migrate", json);
         }
     }
 
@@ -469,11 +469,11 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
         return code;
     }
     if let Err(e) = migrate_names::prepare_backup(&names) {
-        return CliError::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint("check that the database file is readable, then run `canon migrate` again").emit("canon migrate", json);
+        return crate::cli_error::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint(atip::Hint::text("check that the database file is readable, then run `canon migrate` again")).emit("canon migrate", json);
     }
     let backup_path = match crate::legacy::backup(&repo, &backed_up) {
         Ok(dir) => dir,
-        Err(e) => return CliError::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint("check that .canon/ is writable and the disk has room, then run `canon migrate` again").emit("canon migrate", json),
+        Err(e) => return crate::cli_error::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint(atip::Hint::text("check that .canon/ is writable and the disk has room, then run `canon migrate` again")).emit("canon migrate", json),
     };
     // Everything a step may touch is copied once more, whole, so `canon migrate --revert` can undo every step; a
     // repeat that only rebuilds the index leaves no snapshot (the newest one stays the one to revert).
@@ -484,7 +484,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     } else if names.renames() || snapshotted {
         match migrate_names::backup_dir(&repo, backup_path) {
             Ok(dir) => Some(dir),
-            Err(e) => return CliError::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint("check that .canon/ is writable and the disk has room, then run `canon migrate` again").emit("canon migrate", json),
+            Err(e) => return crate::cli_error::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint(atip::Hint::text("check that .canon/ is writable and the disk has room, then run `canon migrate` again")).emit("canon migrate", json),
         }
     } else {
         backup_path
@@ -492,7 +492,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     if let Some(dir) = backup_path.as_ref().filter(|_| snapshotted && resume.is_none()) {
         let extra = snapshot_paths(&plan, &names);
         if let Err(e) = migrate_names::snapshot(&repo, dir, &migrate_names::scope(&repo, extra)) {
-            return CliError::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint("check that .canon/ is writable and the disk has room, then run `canon migrate` again").emit("canon migrate", json);
+            return crate::cli_error::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint(atip::Hint::text("check that .canon/ is writable and the disk has room, then run `canon migrate` again")).emit("canon migrate", json);
         }
     }
     let backup_dir = backup_path.as_ref().map(|dir| {
@@ -572,7 +572,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
         Ok(added) if !added.is_empty() => log.line(format!("canon migrate: added to .gitignore: {}", added.join(", "))),
         Ok(_) => {}
         Err(e) => {
-            return CliError::refused("WRITE_FAILED", format!("failed to update .gitignore: {e}")).hint("check that the path is writable and the disk has room, then run the command again").emit("canon migrate", json);
+            return crate::cli_error::refused("WRITE_FAILED", format!("failed to update .gitignore: {e}")).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon migrate", json);
         }
     }
     if plan.lfs_attributes {
@@ -599,7 +599,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
             }
         }
         Err(e) => {
-            return stopped("STOPPED", format!("{}; what moved is in the archive, so running `canon migrate` again finishes the rest", e.message), "run `canon ledger compact` (or `canon migrate`) again; it finishes the rest")
+            return stopped("STOPPED", format!("{}; what moved is in the archive, so running `canon migrate` again finishes the rest", e.message()), "run `canon ledger compact` (or `canon migrate`) again; it finishes the rest")
                 .emit("canon migrate", json);
         }
     }
@@ -1467,7 +1467,7 @@ fn rebuild_index(repo: &Path, mut log: crate::json_out::Log, plan: safety::Previ
         Ok(outcome) => {
             crate::say_raw!(json, "{}", crate::inventory::format_human(&outcome));
             crate::incomplete::read_status("read what `canon migrate` changed before it stopped (what changed stays changed; the originals are in .canon/migrate-backup/)");
-            CliError::failed("MIGRATION_INCOMPLETE", "the files moved, but the scenario index rebuild found the problems; fix them, then run `canon inventory sync`").reason("INDEX").hint("run `canon inventory sync` and fix what it reports")
+            crate::cli_error::failed("MIGRATION_INCOMPLETE", "the files moved, but the scenario index rebuild found the problems; fix them, then run `canon inventory sync`").reason("INDEX").hint(atip::Hint::text("run `canon inventory sync` and fix what it reports"))
                 .emit_with_data("canon migrate", json, &MigrateReport { steps: log.into_lines(), backup_dir, index_records_written: None, index: Some(serde_json::to_value(crate::inventory::format_json(&outcome)).expect("a report serializes")), plan })
         }
         Err(e) => {
@@ -1485,7 +1485,7 @@ fn preview_refusal(message: String, invalid_hint: &str) -> CliError {
         "MIGRATION_UNAVAILABLE" => "the system failed a call on the files the plan reads in a way a repeat can pass: wait a moment, then run `canon migrate` again; nothing was changed",
         _ => invalid_hint,
     };
-    CliError::refused(code, message).hint(hint)
+    crate::cli_error::refused(code, message).hint(atip::Hint::text(hint))
 }
 
 /// `canon migrate` stopped after it had begun changing the repo: `MIGRATION_INCOMPLETE`, whose `reason` says where it stopped (`STOPPED` while
@@ -1493,9 +1493,8 @@ fn preview_refusal(message: String, invalid_hint: &str) -> CliError {
 /// with the read of what it did.
 pub(crate) fn stopped(reason: &'static str, message: impl Into<String>, hint: &str) -> CliError {
     crate::incomplete::read_status("read what `canon migrate` changed before it stopped (what changed stays changed; the originals are in .canon/migrate-backup/)");
-    CliError::failed("MIGRATION_INCOMPLETE", message)
-        .reason(reason)
-        .hint(hint)
+    crate::cli_error::failed("MIGRATION_INCOMPLETE", message)
+        .reason(reason).hint(atip::Hint::text(hint))
 }
 
 /// The paths outside the default scope (`canon.yaml`, `.gitignore`, `AGENTS.md`, `.canon/`) the run's steps read and

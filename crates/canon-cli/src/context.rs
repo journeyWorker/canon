@@ -60,7 +60,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::json_out::Report;
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 
 /// The authoring-surface CAPABILITY version — `canon context`'s own
 /// outline/JSON contract version, deliberately NOT any record kind's
@@ -505,16 +505,14 @@ pub fn require_config(repo: Option<&Path>) -> Result<PathBuf, CliError> {
     match std::fs::metadata(root.join("canon.yaml")) {
         Ok(meta) if meta.is_file() => return Ok(root),
         Ok(_) => {
-            return Err(CliError::refused("CONFIG_INVALID", format!("`{}` is not a file", root.join("canon.yaml").display())).reason("CANON_YAML")
-                .field("--repo")
-                .hint("replace it with the repository's canon.yaml file (`canon init` writes one), then run the command again"));
+            return Err(crate::cli_error::refused("CONFIG_INVALID", format!("`{}` is not a file", root.join("canon.yaml").display())).reason("CANON_YAML")
+                .field("--repo").hint(atip::Hint::text("replace it with the repository's canon.yaml file (`canon init` writes one), then run the command again")));
         }
         Err(_) => {}
     }
     let searched = if repo.is_none() { format!("`{}` and its parent directories", root.display()) } else { format!("`{}`", root.display()) };
-    Err(CliError::refused("CONFIG_REQUIRED", format!("no canon.yaml in {searched}"))
-        .field("--repo")
-        .hint(format!("run `canon init` in the repository root to set canon up, or pass --repo <dir> naming a directory that holds canon.yaml (searched {searched})")))
+    Err(crate::cli_error::refused("CONFIG_REQUIRED", format!("no canon.yaml in {searched}"))
+        .field("--repo").hint(atip::Hint::text(format!("run `canon init` in the repository root to set canon up, or pass --repo <dir> naming a directory that holds canon.yaml (searched {searched})"))))
 }
 
 /// The `canon.yaml` of `repo`, resolved through [`resolve_repo_root`].

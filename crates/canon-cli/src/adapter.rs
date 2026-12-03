@@ -505,8 +505,8 @@ mod tests {
         ] {
             let error = io(source);
             assert_eq!(error.refusal_code(), (code, None), "{error}");
-            let refused = crate::cli_error::CliError::refused(code, error.to_string());
-            assert_eq!((refused.exit, refused.retryable), (2, code == "ADAPTER_FILE_UNAVAILABLE"), "{code}");
+            let refused = crate::cli_error::refused(code, error.to_string());
+            assert_eq!((refused.exit(), refused.retryable()), (2, code == "ADAPTER_FILE_UNAVAILABLE"), "{code}");
         }
     }
 

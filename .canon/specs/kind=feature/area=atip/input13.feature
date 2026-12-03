@@ -49,7 +49,7 @@ Feature: atip input 1.3: step 3, batch order, integers, next page, empty arrays 
   Scenario: An item that fails when it runs is BATCH_INCOMPLETE at /<index> with exit 1, the later items are skipped, and the failed item's code is a refusal (exit 2) that left no effect of that item
     Given a batch of three finding close items whose second names a finding that does not exist
     When the batch runs
-    Then it is exit 1 BATCH_INCOMPLETE at /1, the statuses are written, failed, skipped, the failed item's code is a refusal of the registry (exit 2) and has no effect, and the third item did not run
+    Then it is exit 1 BATCH_INCOMPLETE at /1, the statuses are written, failed, skipped, the failed item's code is a refusal of the registry (refused, exit 2) and has no effect, and the third item did not run
 
   # canon: {"schema":1,"at":"2026-11-04T01:07:21Z","actor":{"agent_id":"impl-help-json","role":"implementer","session_id":"s-0-36-help-json"}}
   @subject:atip-input
@@ -76,10 +76,10 @@ Feature: atip input 1.3: step 3, batch order, integers, next page, empty arrays 
   @case:failure
   @flow:canon-0-36-input-1-3.F3
   @atip.input13.08
-  Scenario: Argv refuses the same integers beyond the range with the usual USAGE at the option, and the largest safe integer gets a USAGE at the option too
+  Scenario: Argv refuses the same integers beyond the range with the usual INPUT_INVALID at the option, and the largest safe integer gets an INPUT_INVALID at the option too
     Given finding add calls with --round 9007199254740991, 9007199254740992, 9007199254740993 and -9007199254740993
     When each runs
-    Then the others are the usual USAGE at --round naming the range, the largest is a USAGE at --round too, and nothing is written
+    Then the others are the usual INPUT_INVALID at /round naming the range, the largest is an INPUT_INVALID at /round too, and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-04T01:07:49Z","actor":{"agent_id":"impl-help-json","role":"implementer","session_id":"s-0-36-help-json"}}
   @subject:atip-input
@@ -96,10 +96,10 @@ Feature: atip input 1.3: step 3, batch order, integers, next page, empty arrays 
   @case:failure
   @flow:canon-0-36-input-1-3.F4
   @atip.input13.10
-  Scenario: A changed filter, an explicit default, or a changed CANON_ROLE is CURSOR_INVALID ARGUMENTS_CHANGED at --cursor and writes nothing
+  Scenario: A changed filter, an explicit default, or a changed CANON_ROLE is CURSOR_INVALID ARGUMENTS_CHANGED at /cursor and writes nothing
     Given a first page of finding list and the meta.next arguments
     When the call adds --open, names another change, adds the explicit default --repo ., or runs with CANON_ROLE set, dropped or changed
-    Then each is exit 2 CURSOR_INVALID ARGUMENTS_CHANGED with field --cursor, and the repository is byte-identical afterwards
+    Then each is exit 2 CURSOR_INVALID ARGUMENTS_CHANGED with field /cursor, and the repository is byte-identical afterwards
 
   # canon: {"schema":1,"at":"2026-11-04T01:08:06Z","actor":{"agent_id":"impl-help-json","role":"implementer","session_id":"s-0-36-help-json"}}
   @subject:atip-input

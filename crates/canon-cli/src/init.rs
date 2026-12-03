@@ -541,13 +541,13 @@ fn install_chosen_skills(repo: &Path, canon_yaml_path: &Path, chosen: &InitSkill
 /// `meta.next` leads with the command that reads what `init` wrote. A preview (`--dry-run`) wrote nothing, so there a
 /// refusal stays what it is, exit 2 with its own code.
 fn skill_install_error(error: &skills::SkillsError, canon_yaml_path: &Path, chosen: &InitSkills, dry_run: bool) -> CliError {
-    let said = crate::run::skills::skills_error(error).code;
+    let said = crate::run::skills::skills_error(error).code();
     if dry_run {
         let hint = format!("fix what the message names (the override {} must name a directory with a SKILL.src.md, or be unset), then run the command again", skills::CANONICAL_SOURCE_ENV);
         return match said {
-            "CONFIG_INVALID" => CliError::refused("CONFIG_INVALID", error.to_string()).reason("SKILLS").hint(hint),
-            code @ ("SKILLS_SOURCE_NOT_FOUND" | "WRITE_DENIED" | "WRITE_INVALID") => CliError::refused(code, error.to_string()).hint(hint),
-            _ => CliError::failed("SKILLS_FAILED", error.to_string()).hint(hint),
+            "CONFIG_INVALID" => crate::cli_error::refused("CONFIG_INVALID", error.to_string()).reason("SKILLS").hint(atip::Hint::text(hint)),
+            code @ ("SKILLS_SOURCE_NOT_FOUND" | "WRITE_DENIED" | "WRITE_INVALID") => crate::cli_error::refused(code, error.to_string()).hint(atip::Hint::text(hint)),
+            _ => crate::cli_error::failed("SKILLS_FAILED", error.to_string()).hint(atip::Hint::text(hint)),
         };
     }
     let message = format!(
@@ -569,9 +569,9 @@ fn skill_install_error(error: &skills::SkillsError, canon_yaml_path: &Path, chos
     });
     let hint = format!("read what init wrote with `canon status`, fix what the message names (the override {} must name a directory with a SKILL.src.md, or be unset; the skill directories must be writable), then run `canon skills install`; it follows skills.providers", skills::CANONICAL_SOURCE_ENV);
     match said {
-        "CONFIG_INVALID" | "SKILLS_SOURCE_NOT_FOUND" => CliError::failed("INIT_INCOMPLETE", message).hint(hint).reason(said),
-        "WRITE_DENIED" | "WRITE_INVALID" => CliError::failed("WRITE_FAILED", message).hint(hint),
-        _ => CliError::failed("SKILLS_FAILED", message).hint(hint),
+        "CONFIG_INVALID" | "SKILLS_SOURCE_NOT_FOUND" => crate::cli_error::failed("INIT_INCOMPLETE", message).hint(atip::Hint::text(hint)).reason(said),
+        "WRITE_DENIED" | "WRITE_INVALID" => crate::cli_error::failed("WRITE_FAILED", message).hint(atip::Hint::text(hint)),
+        _ => crate::cli_error::failed("SKILLS_FAILED", message).hint(atip::Hint::text(hint)),
     }
 }
 
@@ -669,7 +669,7 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
     let language = match options.language.as_deref().map(crate::language::Language::parse).transpose() {
         Ok(language) => language,
         Err(e) => {
-            return CliError::refused("INIT_ARGUMENT_INVALID", format!("--language: {e}")).field("--language").hint("`canon schema init` lists the accepted arguments and their forms").emit(log.command(), json);
+            return crate::cli_error::refused("INIT_ARGUMENT_INVALID", format!("--language: {e}")).field("--language").hint(atip::Hint::text("`canon schema init` lists the accepted arguments and their forms")).emit(log.command(), json);
         }
     };
     let agents = if options.agents_md {
@@ -677,13 +677,13 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
             Ok(text) => Some(text),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => {
-                return crate::read_cause::repo_io_error(format!("failed to read `{}`: {e}", agents_path.display())).hint("check that the repository is readable from here, or pass --repo <path> for its root").emit(log.command(), json);
+                return crate::read_cause::repo_io_error(format!("failed to read `{}`: {e}", agents_path.display())).hint(atip::Hint::text("check that the repository is readable from here, or pass --repo <path> for its root")).emit(log.command(), json);
             }
         };
         match merge_agents_md(existing.as_deref()) {
             Ok(merged) => Some((existing, merged)),
             Err(e) => {
-                return CliError::refused("INIT_AGENTS_MD_CONFLICT", e.clone()).hint("resolve the conflict in AGENTS.md by hand, or run `canon init --no-agents-md`").emit(log.command(), json);
+                return crate::cli_error::refused("INIT_AGENTS_MD_CONFLICT", e.clone()).hint(atip::Hint::text("resolve the conflict in AGENTS.md by hand, or run `canon init --no-agents-md`")).emit(log.command(), json);
             }
         }
     } else {
@@ -717,7 +717,7 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
         return code;
     }
     if let Err(e) = (!dry_run).then(|| fs::create_dir_all(repo)).transpose() {
-        return CliError::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", repo.display())).hint("check that the path is writable and the disk has room, then run the command again").emit(log.command(), json);
+        return crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", repo.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
     }
     let created = if dry_run {
         if canon_yaml_path.exists() { Err(std::io::ErrorKind::AlreadyExists.into()) } else { Ok(None) }
@@ -729,7 +729,7 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
             if let Some(mut file) = file {
                 let config = skeleton_yaml() + &language_section(language.as_ref()) + &skills_section(skills.as_ref());
                 if let Err(e) = file.write_all(config.as_bytes()) {
-                    return CliError::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", canon_yaml_path.display())).hint("check that the path is writable and the disk has room, then run the command again").emit(log.command(), json);
+                    return crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", canon_yaml_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
                 }
             }
             let verb = if dry_run { "would write" } else { "wrote" };
@@ -744,7 +744,7 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
                     log.step("config-exists", canon_yaml_path.display().to_string(), format!("canon init: {} already exists and nothing is left to refresh", canon_yaml_path.display()));
                     return log.finish(repo);
                 }
-                return CliError::refused("CONFIG_EXISTS", format!("`{}` already exists; never overwriting an existing config", canon_yaml_path.display())).hint("keep the existing canon.yaml and check it with `canon init --check`, or remove it first to start over").emit(log.command(), json);
+                return crate::cli_error::refused("CONFIG_EXISTS", format!("`{}` already exists; never overwriting an existing config", canon_yaml_path.display())).hint(atip::Hint::text("keep the existing canon.yaml and check it with `canon init --check`, or remove it first to start over")).emit(log.command(), json);
             }
             let what = if agents.is_some() { "the AGENTS.md block and the canon .gitignore lines" } else { "the canon .gitignore lines" };
             let refreshed = if dry_run { format!("{what} would be refreshed") } else { format!("{what} are refreshed") };
@@ -762,32 +762,32 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
                 }
                 Ok(_) => {}
                 Err(e) => {
-                    return CliError::refused("WRITE_FAILED", format!("failed to update `.gitignore`: {e}")).hint("check that the path is writable and the disk has room, then run the command again").emit(log.command(), json);
+                    return crate::cli_error::refused("WRITE_FAILED", format!("failed to update `.gitignore`: {e}")).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
                 }
             }
             if let Some((existing, merged)) = agents {
                 if let Err(e) = write_agents_md(&agents_path, existing.as_deref(), &merged, dry_run, &mut log) {
-                    return CliError::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", agents_path.display())).hint("check that the path is writable and the disk has room, then run the command again").emit(log.command(), json);
+                    return crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", agents_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
                 }
             }
             return log.finish(repo);
         }
         Err(e) => {
-            return CliError::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", canon_yaml_path.display())).hint("check that the path is writable and the disk has room, then run the command again").emit(log.command(), json);
+            return crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", canon_yaml_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
         }
     }
 
     if let Err(e) = gitignore_step(repo, dry_run) {
-        return CliError::refused("WRITE_FAILED", format!("wrote `{}` but failed to update `.gitignore`: {e}", canon_yaml_path.display())).hint("check that the path is writable and the disk has room, then run the command again").emit(log.command(), json);
+        return crate::cli_error::refused("WRITE_FAILED", format!("wrote `{}` but failed to update `.gitignore`: {e}", canon_yaml_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
     }
     if let Some(level) = options.policy {
         if let Err(e) = scaffold_policy(repo, level, dry_run, &mut log) {
-            return CliError::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", repo.join(paths::POLICY_FILE).display())).hint("check that the path is writable and the disk has room, then run the command again").emit(log.command(), json);
+            return crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", repo.join(paths::POLICY_FILE).display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
         }
     }
     if let Some((existing, merged)) = agents {
         if let Err(e) = write_agents_md(&agents_path, existing.as_deref(), &merged, dry_run, &mut log) {
-            return CliError::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", agents_path.display())).hint("check that the path is writable and the disk has room, then run the command again").emit(log.command(), json);
+            return crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", agents_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
         }
     }
     if let Some(chosen) = &skills {
@@ -818,7 +818,7 @@ fn check_hot_db(repo: &Path) -> Result<(), String> {
 pub fn run_check_config(repo: &Path, json: bool) -> u8 {
     let canon_yaml_path = repo.join("canon.yaml");
     let Ok(text) = fs::read_to_string(&canon_yaml_path) else {
-        return CliError::refused("CONFIG_REQUIRED", format!("`{}` does not exist; run `canon init` first", canon_yaml_path.display())).hint("run `canon init` in the repository root first").emit("canon init --check", json);
+        return crate::cli_error::refused("CONFIG_REQUIRED", format!("`{}` does not exist; run `canon init` first", canon_yaml_path.display())).hint(atip::Hint::text("run `canon init` in the repository root first")).emit("canon init --check", json);
     };
 
     let mut all_ok = true;
@@ -944,7 +944,7 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
         }
         0
     } else {
-        CliError::failed("CONFIG_CHECK_FAILED", "a present canon.yaml section fails its loader").hint("data.sections names each failing section").emit_with_data("canon init --check", json, &data)
+        crate::cli_error::failed("CONFIG_CHECK_FAILED", "a present canon.yaml section fails its loader").hint(atip::Hint::text("data.sections names each failing section")).emit_with_data("canon init --check", json, &data)
     }
 }
 

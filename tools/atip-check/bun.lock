@@ -5,17 +5,17 @@
     "": {
       "name": "canon-atip-check",
       "dependencies": {
-        "@journeykit/atip-check": "0.4.1",
+        "@journeykit/atip-check": "0.5.1",
       },
     },
   },
   "packages": {
-    "@journeykit/atip-check": ["@journeykit/atip-check@0.4.1", "", { "optionalDependencies": { "@journeykit/atip-check-darwin-arm64": "0.4.1", "@journeykit/atip-check-linux-arm64": "0.4.1", "@journeykit/atip-check-linux-x64": "0.4.1" }, "os": [ "linux", "darwin", ], "bin": { "atip": "bin.js" } }, "sha512-krmGHaR9LPWee0//z9q5+BErEiOPA+K4BUkeSO7L8pBtXMUt7TAukNdsyzMFkePCFqlJoQ3hMbPk6YXcxEplUQ=="],
+    "@journeykit/atip-check": ["@journeykit/atip-check@0.5.1", "", { "optionalDependencies": { "@journeykit/atip-check-darwin-arm64": "0.5.1", "@journeykit/atip-check-linux-arm64": "0.5.1", "@journeykit/atip-check-linux-x64": "0.5.1" }, "os": [ "linux", "darwin", ], "bin": { "atip": "bin.js" } }, "sha512-R2x9cgY5bZlaD98DThuvfGiUpN0WGiIAtmXTPPAvbrH/AyxW/I444dhKJNFIVZDL5PzQ8E7qf7HsDz9GZ3JxZg=="],
 
-    "@journeykit/atip-check-darwin-arm64": ["@journeykit/atip-check-darwin-arm64@0.4.1", "", { "os": "darwin", "cpu": "arm64" }, "sha512-zbYj3TtxduSG4g6vNwPoKkv6+j3BjK8lFKVFNR4imMq/ey1UqQVcBNmolvCy6XaWf0a1trJuVYaXg9Am57+7Nw=="],
+    "@journeykit/atip-check-darwin-arm64": ["@journeykit/atip-check-darwin-arm64@0.5.1", "", { "os": "darwin", "cpu": "arm64" }, "sha512-AKAATqaupyTg7rMcgEpVJhPMFOBocpIz1ThMik5QU1klfniqIvtVoivCt87zYI5JpG9FPWKVF8xKtEdnZA0THg=="],
 
-    "@journeykit/atip-check-linux-arm64": ["@journeykit/atip-check-linux-arm64@0.4.1", "", { "os": "linux", "cpu": "arm64" }, "sha512-jd8RvZSF4UsPcDc7/F6+dIPPGndPya0QOCTMAr5cbejod5NebFMi3gh07OQ1ZKRQLUUSIevjlwZXrVw+ngsqlQ=="],
+    "@journeykit/atip-check-linux-arm64": ["@journeykit/atip-check-linux-arm64@0.5.1", "", { "os": "linux", "cpu": "arm64" }, "sha512-SpDyZaW4mdxA/K6kb59Slzwg+Sk+SuOiHmpmYhEdSeeYjbhrSz1vr52mGPz8fTwBLj/+qQWDnAZ8krpFCjjLkA=="],
 
-    "@journeykit/atip-check-linux-x64": ["@journeykit/atip-check-linux-x64@0.4.1", "", { "os": "linux", "cpu": "x64" }, "sha512-HOs9K59Pg5BrbNztBqqLS4XoxNEHL5A4zCe1fEKJvL1frJA/aCPpfTrXog5oGJHWB4FBKO4bSUmRDpylzBIDsw=="],
+    "@journeykit/atip-check-linux-x64": ["@journeykit/atip-check-linux-x64@0.5.1", "", { "os": "linux", "cpu": "x64" }, "sha512-ohzKz6IuggbpmfEsrs77784un3W8DNmnGhzdjZk/ZK0nC0EmCADi+yDoJfAIfv94XU7xfrCP2YcmSkLL1+EWqg=="],
   }
 }

@@ -18,7 +18,7 @@
 //! domain whose boundary is answered differently, a validator whose `rejects` is accepted. The other way, a check the
 //! handlers make that no table declares, fails the survey of the sources in the same test.
 
-use atip::constraint::{Rule, Validator};
+use atip03::constraint::{Rule, Validator};
 use atip::domain::Domain;
 
 /// Where a domain applies.
@@ -38,7 +38,7 @@ pub enum Scope {
 pub struct DomainRow {
     pub scope: Scope,
     pub domain: Domain,
-    /// `USAGE` when clap's value parser refuses it, the command's own code when the handler does.
+    /// `INPUT_INVALID` when clap's value parser refuses it, the command's own code when the handler does.
     pub code: &'static str,
     /// Text values just inside the domain (an integer domain's are its bounds).
     pub inside: &'static [&'static str],
@@ -110,7 +110,7 @@ const SHARED_PAIRS: &[[&str; 2]] = &[["promote", "no-promote"], ["limit", "all"]
 /// Every rule of the command `node`, whose path is `path`, in the order its document lists them (spec 10.8.1): its own relations,
 /// the pair each flattened group of arguments gives it, then the rest of the tables. Constraints are checked in this order.
 pub fn rules_of(node: &clap::Command, path: &str) -> Vec<Rule> {
-    let has = |name: &str| node.get_arguments().any(|arg| arg.get_long() == Some(name) || (arg.is_positional() && atip::constraint::name_of(arg) == name));
+    let has = |name: &str| node.get_arguments().any(|arg| arg.get_long() == Some(name) || (arg.is_positional() && atip03::constraint::name_of(arg) == name));
     let mut rules: Vec<Rule> = PORTED.iter().filter(|(command, _)| *command == path).flat_map(|(_, rules)| rules.iter().copied()).collect();
     for pair in SHARED_PAIRS {
         if pair.iter().all(|name| has(name)) {
@@ -254,29 +254,29 @@ static SHARED: Tables = Tables {
     ],
     validators: &[],
     domains: &[
-        DomainRow::new(Scope::ValueName("CHANGE_ID"), Domain::matching(KEBAB), "USAGE").inside(&["add-login", "a", "a1-b2"]).outside(&["Add-login", "add_login", "-a", "a-", "a--b", ""]),
-        DomainRow::new(Scope::ValueName("SUBJECT_ID"), Domain::matching(KEBAB), "USAGE").inside(&["demo", "a-1"]).outside(&["Demo", "de mo", "a--b"]),
-        DomainRow::new(Scope::ValueName("ROLE"), Domain::matching(KEBAB), "USAGE").inside(&["reviewer", "x-y"]).outside(&["Reviewer", "x_y", "-x"]),
-        DomainRow::new(Scope::ValueName("PROJECT_ID"), Domain::matching(KEBAB), "USAGE").inside(&["root", "a-1"]).outside(&["-a", "Root", "a_b", "a-", "a--b"]),
-        DomainRow::new(Scope::ValueName("SCENARIO_ID"), Domain::matching(SCENARIO_ID), "USAGE").inside(&["auth.login.01", "a-.-b.123"]).outside(&["auth.login.1", "Auth.login.01", "auth.login", "a.b.c.01"]),
-        DomainRow::new(Scope::ValueName("TASK_ID"), Domain::matching(TASK_ID), "USAGE").inside(&["add-login#1", "add-login#1.2.3", "a#007"]).outside(&["Add#1", "add-login", "add-login#", "add-login#1.", "add-login#a"]),
-        DomainRow::new(Scope::ValueName("RUN_ID"), Domain::matching(ULID), "USAGE").inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV", "01arz3ndektsv4rrffq69g5fav"]).outside(&["01ARZ3NDEKTSV4RRFFQ69G5FA", "01ARZ3NDEKTSV4RRFFQ69G5FAI", "01ARZ3NDEKTSV4RRFFQ69G5FAVV"]),
-        DomainRow::new(Scope::ValueName("REVIEW_ID"), Domain::matching(ULID), "USAGE").inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV"]).outside(&["not-a-ulid", "01ARZ3NDEKTSV4RRFFQ69G5FAL"]),
-        DomainRow::new(Scope::ValueName("STRATEGY_ID"), Domain::matching(ULID), "USAGE").inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV"]).outside(&["not-a-ulid", "01ARZ3NDEKTSV4RRFFQ69G5FAO"]),
-        DomainRow::new(Scope::ValueName("SESSION_ID"), Domain::matching(SESSION_ID), "USAGE").inside(&["s-1", "a b", "a\u{a0}b", "a\u{feff}"]).outside(&[" s", "s ", "a\tb", "\u{a0}s", "s\u{3000}", "\u{2003}s"]),
-        DomainRow::new(Scope::ValueName("TIMESTAMP"), Domain::matching(TIMESTAMP), "USAGE")
+        DomainRow::new(Scope::ValueName("CHANGE_ID"), Domain::matching(KEBAB), "INPUT_INVALID").inside(&["add-login", "a", "a1-b2"]).outside(&["Add-login", "add_login", "-a", "a-", "a--b", ""]),
+        DomainRow::new(Scope::ValueName("SUBJECT_ID"), Domain::matching(KEBAB), "INPUT_INVALID").inside(&["demo", "a-1"]).outside(&["Demo", "de mo", "a--b"]),
+        DomainRow::new(Scope::ValueName("ROLE"), Domain::matching(KEBAB), "INPUT_INVALID").inside(&["reviewer", "x-y"]).outside(&["Reviewer", "x_y", "-x"]),
+        DomainRow::new(Scope::ValueName("PROJECT_ID"), Domain::matching(KEBAB), "INPUT_INVALID").inside(&["root", "a-1"]).outside(&["-a", "Root", "a_b", "a-", "a--b"]),
+        DomainRow::new(Scope::ValueName("SCENARIO_ID"), Domain::matching(SCENARIO_ID), "INPUT_INVALID").inside(&["auth.login.01", "a-.-b.123"]).outside(&["auth.login.1", "Auth.login.01", "auth.login", "a.b.c.01"]),
+        DomainRow::new(Scope::ValueName("TASK_ID"), Domain::matching(TASK_ID), "INPUT_INVALID").inside(&["add-login#1", "add-login#1.2.3", "a#007"]).outside(&["Add#1", "add-login", "add-login#", "add-login#1.", "add-login#a"]),
+        DomainRow::new(Scope::ValueName("RUN_ID"), Domain::matching(ULID), "INPUT_INVALID").inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV", "01arz3ndektsv4rrffq69g5fav"]).outside(&["01ARZ3NDEKTSV4RRFFQ69G5FA", "01ARZ3NDEKTSV4RRFFQ69G5FAI", "01ARZ3NDEKTSV4RRFFQ69G5FAVV"]),
+        DomainRow::new(Scope::ValueName("REVIEW_ID"), Domain::matching(ULID), "INPUT_INVALID").inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV"]).outside(&["not-a-ulid", "01ARZ3NDEKTSV4RRFFQ69G5FAL"]),
+        DomainRow::new(Scope::ValueName("STRATEGY_ID"), Domain::matching(ULID), "INPUT_INVALID").inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV"]).outside(&["not-a-ulid", "01ARZ3NDEKTSV4RRFFQ69G5FAO"]),
+        DomainRow::new(Scope::ValueName("SESSION_ID"), Domain::matching(SESSION_ID), "INPUT_INVALID").inside(&["s-1", "a b", "a\u{a0}b", "a\u{feff}"]).outside(&[" s", "s ", "a\tb", "\u{a0}s", "s\u{3000}", "\u{2003}s"]),
+        DomainRow::new(Scope::ValueName("TIMESTAMP"), Domain::matching(TIMESTAMP), "INPUT_INVALID")
             .says("is an invalid timestamp: an RFC 3339 date (`2030-01-01`, UTC midnight) or date-time (`2030-01-01T10:00:00Z`) is expected")
             .inside(&["2030-01-01", "2030-01-01T00:00:00Z", "2030-01-01t10:00:00z", "2030-01-01T10:00:00.5+09:00", "2030-01-01T10:00:00-02:00"])
             .outside(&["tomorrow", "2030-1-1", "2030-1-01", "2030-01-1", " 2030-01-01", "2030-01-01 ", "+2030-01-01", "20300-01-01", "2030- 01-01", "2030-01-01 10:00:00Z", "2030-01-01T10:00", "2030-01-01T10:00:00", "2030-01-01T10:00:00+0200", "2030-01-01T10:00:00\u{2212}02:00", "01/02/2030"]),
         // `--approval-at` is signed into the payload: a date-time, which a date alone is not.
-        DomainRow::new(Scope::Arguments(&["evidence add", "evidence approval-payload", "strategy approval-payload", "strategy rollback"], "approval-at"), Domain::matching(DATE_TIME), "USAGE")
+        DomainRow::new(Scope::Arguments(&["evidence add", "evidence approval-payload", "strategy approval-payload", "strategy rollback"], "approval-at"), Domain::matching(DATE_TIME), "INPUT_INVALID")
             .says("is an invalid timestamp: an RFC 3339 date-time (`2030-01-01T10:00:00Z`) is expected; a date alone is refused")
             .inside(&["2030-01-01T00:00:00Z", "2030-01-01t10:00:00z", "2030-01-01T10:00:00.123456789+09:00", "2030-01-01T10:00:00-02:00"])
             .outside(&["tomorrow", "2030-01-01", "2030-1-1T10:00:00Z", " 2030-01-01T10:00:00Z", "2030-01-01T10:00:00Z ", "+2030-01-01T10:00:00Z", "2030-01-01 10:00:00Z", "2030-01-01T10:00", "2030-01-01T10:00:00", "2030-01-01T10:00:00+0200", "2030-01-01T10:00:00\u{2212}02:00"]),
         // The most records or hits per page, and the size limit of a bound file: at least 1 (clap's `range(1..)`).
-        DomainRow::new(Scope::Arguments(&["query", "export", "finding list", "divergence list", "search", "retrieve", "artifacts prune"], "limit"), Domain::at_least(1), "USAGE"),
-        DomainRow::new(Scope::Everywhere("max-artifact-mib"), Domain::at_least(1), "USAGE"),
-        DomainRow::new(Scope::Everywhere("keep-days"), Domain::at_least(1), "USAGE"),
+        DomainRow::new(Scope::Arguments(&["query", "export", "finding list", "divergence list", "search", "retrieve", "artifacts prune"], "limit"), Domain::at_least(1), "INPUT_INVALID"),
+        DomainRow::new(Scope::Everywhere("max-artifact-mib"), Domain::at_least(1), "INPUT_INVALID"),
+        DomainRow::new(Scope::Everywhere("keep-days"), Domain::at_least(1), "INPUT_INVALID"),
     ],
 };
 
@@ -326,6 +326,6 @@ pub fn missing_names(raw: &str) -> Vec<String> {
 /// Of the arguments clap says are missing, the one the contract answers with (spec 11.7 step 6): the operands in their order, then
 /// the options in their declaration order, the document's order, whatever order clap lists them in.
 pub fn first_required(node: &clap::Command, missing: &[String]) -> Option<String> {
-    let args: Vec<&clap::Arg> = node.get_positionals().chain(node.get_arguments().filter(|arg| !arg.is_positional())).filter(|arg| !atip::project::is_builtin_arg(arg)).collect();
-    args.iter().map(|arg| enforce::field_of(&args, &atip::constraint::name_of(arg))).find(|field| missing.contains(field))
+    let args: Vec<&clap::Arg> = node.get_positionals().chain(node.get_arguments().filter(|arg| !arg.is_positional())).filter(|arg| !atip03::project::is_builtin_arg(arg)).collect();
+    args.iter().map(|arg| enforce::field_of(&args, &atip03::constraint::name_of(arg))).find(|field| missing.contains(field))
 }

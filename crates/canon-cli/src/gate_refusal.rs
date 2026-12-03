@@ -16,7 +16,7 @@
 
 use canon_gate::FailureClass;
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 
 /// The code of a refusal of a status transition (`subject move`) for a gate violation of `class`.
 pub fn subject_code(class: FailureClass) -> &'static str {
@@ -71,7 +71,7 @@ pub(crate) fn refusal(causes: Vec<Cause>, hint: &str) -> CliError {
     let mut errors: Vec<CliError> = causes
         .into_iter()
         .map(|cause| {
-            let error = CliError::refused(cause.code, cause.message).hint(hint);
+            let error = crate::cli_error::refused(cause.code, cause.message).hint(atip::Hint::text(hint));
             match cause.reason {
                 Some(reason) => error.reason(reason),
                 None => error,

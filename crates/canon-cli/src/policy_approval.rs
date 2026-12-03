@@ -31,7 +31,7 @@ use chrono::{SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliErrorExt as _;
 use crate::context::resolve_repo_root;
 
 /// The approval record's wire shape. Unknown keys are refused on read,
@@ -373,7 +373,7 @@ pub fn run_approve(repo: &Path, by: &str, note: Option<&str>, relay: Option<&App
                 PolicyApprovalError::ReadPolicy { source, .. } => crate::read_cause::policy_code(source),
                 PolicyApprovalError::BlankApprover => "APPROVAL_INVALID",
             };
-            let refusal = CliError::refused(code, e.to_string()).hint("with no policy, `canon init` writes a starter one; otherwise check that .canon/policy.yaml is readable and writable, then run `canon policy approve --approver <name>` again");
+            let refusal = crate::cli_error::refused(code, e.to_string()).hint(atip::Hint::text("with no policy, `canon init` writes a starter one; otherwise check that .canon/policy.yaml is readable and writable, then run `canon policy approve --approver <name>` again"));
             let refusal = if matches!(e, PolicyApprovalError::BlankApprover) { refusal.field("--approver") } else { refusal };
             refusal.emit("canon policy approve", json)
         }

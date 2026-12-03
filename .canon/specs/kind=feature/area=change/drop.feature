@@ -185,7 +185,7 @@ Feature: change drop
   Scenario: An unknown state is a usage refusal and a change never closed is an empty answer
     Given an unknown --status value and a change that was never closed
     When canon query --kind change_state is run
-    Then the unknown value is USAGE with the three states as expected, and the never closed change is an empty list
+    Then the unknown value is INPUT_INVALID with the three states as expected, and the never closed change is an empty list
 
   # canon: {"schema":1,"at":"2026-11-16T05:58:24Z","actor":{"agent_id":"canon-scaffold"}}
   @subject:subject-lifecycle

@@ -22,12 +22,12 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use atip::{Binding, CursorInvalid, Cursors, Given, Minor};
+use atip03::{Binding, CursorInvalid, Cursors, Given, Minor};
 use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches, Args, Command};
 use serde_json::{json, Value};
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 
 /// Records per page when neither `--limit` nor `--all` is given. The `default_value` of `--limit` below says the same,
 /// so `--help` and `canon schema` print it; `the_clap_default_of_limit_is_the_default_limit` holds the two together.
@@ -87,7 +87,7 @@ pub fn bind_arguments(command_tree: &Command, parsed: &ArgMatches) {
 }
 
 fn binding_of(given: &[Given]) -> Result<Binding, CliError> {
-    CURSORS.binding(given).map_err(|error| CliError::failed("INTERNAL", format!("canon could not bind the cursor to the call: {error}")).hint("report it with the command line you ran"))
+    CURSORS.binding(given).map_err(|error| crate::cli_error::failed("INTERNAL", format!("canon could not bind the cursor to the call: {error}")).hint(atip::Hint::text("report it with the command line you ran")))
 }
 
 /// The binding recorded by [`bind_arguments`]; that of a call with no arguments when none was (a test that builds a [`Page`] by hand).
@@ -101,7 +101,7 @@ fn bound_arguments() -> Result<Binding, CliError> {
 pub fn next_page_argv(cursor: &str) -> Option<Vec<String>> {
     let call = CALL.get()?;
     let path: Vec<&str> = call.path.iter().map(String::as_str).collect();
-    Some(atip::next_page_argv(&path, &call.given, cursor, atip::json_mode()))
+    Some(atip03::next_page_argv(&path, &call.given, cursor, atip::json_mode()))
 }
 
 /// The leaf's command words and the arguments of this call, normalised ([`bind_arguments`] recorded them): what a destructive
@@ -135,7 +135,7 @@ fn given_of(command: &Command, matches: &ArgMatches) -> Vec<Given> {
             operands.extend(raw.iter().map(|text| value_of(arg, text)));
             continue;
         }
-        let name = atip::constraint::name_of(arg);
+        let name = atip03::constraint::name_of(arg);
         let one = match arg.get_action() {
             ArgAction::SetTrue | ArgAction::SetFalse => Given::switch(&name, true),
             ArgAction::Count => Given::count(&name, u64::from(matches.get_count(id))),
@@ -163,7 +163,7 @@ fn given_of(command: &Command, matches: &ArgMatches) -> Vec<Given> {
 
 /// The value of `text` for `arg`: an integer option's as a JSON integer within the contract's range, anything else as text.
 fn value_of(arg: &Arg, text: &str) -> Value {
-    if atip::project::is_integer_arg(arg) {
+    if crate::input::is_integer(arg) {
         if let Some(number) = text.strip_prefix('+').unwrap_or(text).parse::<i64>().ok().filter(|number| number.unsigned_abs() <= crate::cli::SAFE_INTEGER) {
             return json!(number);
         }
@@ -216,12 +216,12 @@ impl PageMeta {
     }
 }
 
-/// The refusal of a cursor: `CURSOR_INVALID` with the reason and the fix the crate gives ([`atip::CURSOR_INVALID_REASONS`]), exit 2,
+/// The refusal of a cursor: `CURSOR_INVALID` with the reason and the fix the crate gives ([`atip::cursor::CURSOR_INVALID_REASONS`]), exit 2,
 /// `field` `--cursor`, built on canon's row of the code so the exit and `retryable` are the registry's.
 fn invalid_cursor(refused: CursorInvalid) -> CliError {
     let reason = refused.reason().as_str();
-    let fix = atip::CURSOR_INVALID_REASONS.iter().find(|row| row.reason == reason).map_or("", |row| row.fix);
-    CliError::refused("CURSOR_INVALID", refused.to_string()).reason(reason).field("--cursor").hint(fix)
+    let fix = atip::cursor::CURSOR_INVALID_REASONS.iter().find(|row| row.reason == reason).map_or("", |row| row.fix);
+    crate::cli_error::refused("CURSOR_INVALID", refused.to_string()).reason(reason).field("--cursor").hint(atip::Hint::text(fix))
 }
 
 /// Cuts one page out of `items`, which must already be in their final,
@@ -332,8 +332,8 @@ mod tests {
         changed[at] = if changed[at] == b'A' { b'B' } else { b'A' };
         for bad in [cursor.clone(), "zz".to_string(), String::new(), "0102".to_string(), String::from_utf8(changed).unwrap()] {
             let err = paginate("export", items.clone(), std::string::ToString::to_string, &page(Some(1), Some(bad))).unwrap_err();
-            assert_eq!((err.code, reason_of(&err)), ("CURSOR_INVALID", Some("FOREIGN")));
-            assert_eq!(err.field_name(), Some("--cursor"));
+            assert_eq!((err.code(), reason_of(&err)), ("CURSOR_INVALID", Some("FOREIGN")));
+            assert_eq!(err.field_pointer(), Some("--cursor"));
         }
     }
 
@@ -344,7 +344,7 @@ mod tests {
         let cursor = meta.next_cursor.unwrap();
         let changed = Page { limit: Some(1), cursor: Some(cursor.clone()), binding: bound(&[Given::option("kind", "b")]) };
         let err = paginate("query", items.clone(), std::string::ToString::to_string, &changed).unwrap_err();
-        assert_eq!((err.code, reason_of(&err)), ("CURSOR_INVALID", Some("ARGUMENTS_CHANGED")));
+        assert_eq!((err.code(), reason_of(&err)), ("CURSOR_INVALID", Some("ARGUMENTS_CHANGED")));
         let (rows, _) = paginate("query", items.clone(), std::string::ToString::to_string, &page(Some(2), Some(cursor.clone()))).unwrap();
         assert_eq!(rows, ["b", "c"], "--limit does not bind the cursor");
         let (rest, meta) = paginate("query", items, std::string::ToString::to_string, &page(None, Some(cursor))).unwrap();
@@ -357,7 +357,7 @@ mod tests {
         let (_, meta) = paginate("query", vec!["a", "b", "c"], std::string::ToString::to_string, &page(Some(2), None)).unwrap();
         let cursor = meta.next_cursor.unwrap();
         let err = paginate("query", vec!["a", "c"], std::string::ToString::to_string, &page(Some(2), Some(cursor))).unwrap_err();
-        assert_eq!((err.code, reason_of(&err)), ("CURSOR_INVALID", Some("EXPIRED")));
+        assert_eq!((err.code(), reason_of(&err)), ("CURSOR_INVALID", Some("EXPIRED")));
     }
 
     #[test]
@@ -417,9 +417,9 @@ mod tests {
 
     #[test]
     fn the_next_page_carries_only_the_explicit_arguments_normalised_and_never_a_default() {
-        let argv = atip::next_page_argv(&["list"], &given(&["--kind", "subject", "--limit", "1", "--json"]), "atip.cursor", true);
+        let argv = atip03::next_page_argv(&["list"], &given(&["--kind", "subject", "--limit", "1", "--json"]), "atip.cursor", true);
         assert_eq!(argv, ["list", "--kind=subject", "--limit=1", "--cursor=atip.cursor", "--json"]);
-        let argv = atip::next_page_argv(&["list"], &given(&["--kind", "subject"]), "atip.cursor", false);
+        let argv = atip03::next_page_argv(&["list"], &given(&["--kind", "subject"]), "atip.cursor", false);
         assert_eq!(argv, ["list", "--kind=subject", "--cursor=atip.cursor"], "`--repo` and `--limit` are defaults here: not carried");
     }
 }

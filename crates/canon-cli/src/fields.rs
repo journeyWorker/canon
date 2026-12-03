@@ -8,7 +8,7 @@
 //! member of the record schema) and every projected answer to the schema with `required` reduced (spec 6.10).
 //!
 //! A selection is made once per run ([`select`], or [`choose`] for a command that projects more than the envelope's
-//! `data`): it refuses a path the declaration does not hold (`USAGE`, `field` `--fields`, `expected` the selectable
+//! `data`): it refuses a path the declaration does not hold (`INPUT_INVALID`, `field` `/fields`, `expected` the selectable
 //! paths) and otherwise becomes the run's projection. The envelope ([`crate::json_out`]) projects the records of
 //! `data` after the report is serialized, and puts the kept paths in `meta.fields`. Paths are the record's own keys,
 //! spelled once: there is no camelCase or snake_case alias.
@@ -16,11 +16,11 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use atip::doc::FieldsDoc;
-use atip::fields::{Declared, FieldPath, Projection, Selection};
+use atip03::doc::FieldsDoc;
+use atip03::fields::{Declared, FieldPath, Projection, Selection};
 use serde_json::{json, Value};
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 
 /// One output that declares `fields`.
 #[derive(Debug)]
@@ -70,10 +70,10 @@ pub struct Resolved {
 pub fn resolve(output: &Output) -> Result<Resolved, String> {
     let report = crate::reports::schemas_of(output.command).into_iter().find(|report| report.name == output.report).ok_or_else(|| format!("`{}` has no report `{}`", output.command, output.report))?;
     let mut schemas = BTreeMap::new();
-    atip::project::add_schema(&mut schemas, output.report, report.schema)?;
+    atip03::project::add_schema(&mut schemas, output.report, report.schema)?;
     let doc = json!({ "schemas": schemas });
     let root = json!({ "$ref": format!("#/schemas/{}", output.report) });
-    let members = atip::fields::member_names(&doc, &root, output.records);
+    let members = atip03::fields::member_names(&doc, &root, output.records);
     if let Some(missing) = output.keep.iter().find(|name| !members.iter().any(|member| member == *name)) {
         return Err(format!("`{}` keeps `{missing}`, which its record does not declare", output.command));
     }
@@ -81,7 +81,7 @@ pub fn resolve(output: &Output) -> Result<Resolved, String> {
     let paths: Vec<String> = members.iter().filter(|member| !output.keep.contains(&member.as_str())).map(|member| spell(member)).collect();
     let keep: Vec<String> = output.keep.iter().map(|name| spell(name)).collect();
     let parse = |list: &[String]| list.iter().map(|text| FieldPath::parse(text).map_err(|error| error.to_string())).collect::<Result<Vec<_>, _>>();
-    let maps = atip::fields::declared_maps(&doc, &root, output.records, &paths);
+    let maps = atip03::fields::declared_maps(&doc, &root, output.records, &paths);
     let declared = Declared { records: output.records.to_string(), paths: parse(&paths)?, keep: parse(&keep)?, default: Vec::new(), maps };
     Ok(Resolved { fields: FieldsDoc { records: output.records.to_string(), paths, keep, default: None }, declared, doc, root })
 }
@@ -137,7 +137,7 @@ impl Chosen {
 /// `hint` adds what the caller knows about this call to the refusal's hint.
 ///
 /// # Errors
-/// `USAGE`, `field` `--fields`, `expected` the selectable paths, for a value that is empty, is not a path, or names
+/// `INPUT_INVALID`, `field` `/fields`, `expected` the selectable paths, for a value that is empty, is not a path, or names
 /// a path the command does not declare or always keeps.
 pub fn choose(command: &str, raw: Option<&str>, hint: Option<&str>) -> Result<Option<Chosen>, CliError> {
     choose_output(command, None, raw, hint)
@@ -163,14 +163,14 @@ pub fn select(command: &str, raw: Option<&str>, hint: Option<&str>) -> Result<()
     Ok(())
 }
 
-fn refusal(command: &str, error: &atip::fields::SelectError, hint: Option<&str>) -> CliError {
+fn refusal(command: &str, error: &atip03::fields::SelectError, hint: Option<&str>) -> CliError {
     let suggestions = crate::suggest::nearest(&error.received, error.expected.iter().map(String::as_str));
     let mut text = format!("--fields takes a comma list of the paths `canon schema {command} --json` declares under outputs[].fields.paths; a path is the record's own key, written as it is");
     if let Some(hint) = hint {
         text.push_str("; ");
         text.push_str(hint);
     }
-    CliError::refused("USAGE", format!("`canon {command}`: {error}")).field("--fields").expected(error.expected.iter().cloned()).received(error.received.clone()).suggestions(suggestions).hint(text)
+    crate::cli_error::refused("INPUT_INVALID", format!("`canon {command}`: {error}")).reason("INVALID_VALUE").field("--fields").expected(error.expected.iter().cloned()).received(error.received.clone()).suggestions(suggestions).hint(atip::Hint::text(text))
 }
 
 #[cfg(test)]
@@ -191,9 +191,9 @@ mod tests {
     #[test]
     fn a_path_in_the_old_case_style_is_refused_and_the_refusal_lists_the_declared_paths() {
         let refused = choose("finding list", Some("resolution_sha"), None).expect_err("snake_case is not a path of a report");
-        assert_eq!(refused.code, "USAGE");
-        assert_eq!(refused.field_name(), Some("--fields"));
-        assert!(refused.expected_values().is_some_and(|expected| expected.iter().any(|path| path == "resolutionSha")));
+        assert_eq!(refused.code(), "INPUT_INVALID");
+        assert_eq!(refused.field_pointer(), Some("--fields"));
+        assert!(refused.expected_values().iter().any(|path| path == "resolutionSha"));
         assert!(choose("finding list", Some("resolutionSha,summary"), None).expect("declared").is_some());
     }
 }

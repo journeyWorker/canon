@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::process::ExitCode;
 
 use canon_cli::cli::{self, Cli};
-use canon_cli::cli_error::{CliError, CliErrorExt as _};
+use canon_cli::cli_error::CliErrorExt as _;
 use canon_cli::input::Expanded;
 use canon_cli::run::entry::{record_context, refuse_without_config, set_sigpipe, usage_error};
 use clap::FromArgMatches;
@@ -28,7 +28,7 @@ fn main() -> ExitCode {
         Ok(code) => code,
         Err(_) => {
             let message = PANIC.lock().map(|mut slot| slot.take()).ok().flatten().unwrap_or_else(|| "a panic with no message".to_string());
-            let error = CliError::failed("INTERNAL", format!("canon hit a bug: {message}")).hint(format!("report it at {ISSUES} with the command line you ran and this message"));
+            let error = canon_cli::cli_error::failed("INTERNAL", format!("canon hit a bug: {message}")).hint(atip::Hint::text(format!("report it at {ISSUES} with the command line you ran and this message")));
             ExitCode::from(error.emit("canon", atip::argv_wants_json()))
         }
     }
@@ -110,7 +110,7 @@ fn run() -> ExitCode {
     let unknown_role = unknown_role.and_then(|error| {
         let role_free = matches!(&cli.command, canon_cli::cli::Command::Context(_) | canon_cli::cli::Command::Skills { action: canon_cli::cli::SkillsCommand::Show(_) });
         if role_free {
-            canon_cli::json_out::warn("UNKNOWN_ROLE_IGNORED", error.message);
+            canon_cli::json_out::warn("UNKNOWN_ROLE_IGNORED", error.message().to_string());
             return None;
         }
         Some(error)

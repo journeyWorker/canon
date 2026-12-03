@@ -19,7 +19,7 @@ use canon_model::envelope::RecordKind;
 use canon_store::storage::{placement, Placement, StorageConfig, StorageError, OLD_KEYS};
 use serde_yaml::Value;
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 
 const FIXED_LEDGER: &str = canon_model::paths::LEDGER_DIR;
 const FIXED_HOT: &str = canon_model::paths::HOT_DB_FILE;
@@ -87,8 +87,8 @@ pub enum Refusal {
 impl Refusal {
     pub fn into_error(self) -> CliError {
         match self {
-            Refusal::Storage { field, message } => CliError::refused("CONFIG_INVALID", message).reason("STORAGE").field(field).hint("fix what the field names in canon.yaml, then run `canon migrate` again; canon.yaml was not changed"),
-            Refusal::Edit(message) => CliError::refused("CONFIG_INVALID", message).reason("CANON_YAML").hint("fix what the message names, then run `canon migrate` again; canon.yaml was not changed"),
+            Refusal::Storage { field, message } => crate::cli_error::refused("CONFIG_INVALID", message).reason("STORAGE").field(field).hint(atip::Hint::text("fix what the field names in canon.yaml, then run `canon migrate` again; canon.yaml was not changed")),
+            Refusal::Edit(message) => crate::cli_error::refused("CONFIG_INVALID", message).reason("CANON_YAML").hint(atip::Hint::text("fix what the message names, then run `canon migrate` again; canon.yaml was not changed")),
         }
     }
 }

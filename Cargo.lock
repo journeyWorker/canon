@@ -348,13 +348,28 @@ dependencies = [
 [[package]]
 name = "atip"
 version = "0.3.2"
-source = "git+https://github.com/journeyWorker/atip?tag=atip-crate-v0.3.2#31e434c60860a3b5f974a884935442d4a92ea04b"
+source = "git+https://github.com/journeyWorker/atip?rev=31e434c60860a3b5f974a884935442d4a92ea04b#31e434c60860a3b5f974a884935442d4a92ea04b"
 dependencies = [
  "clap",
  "jsonschema",
  "regex",
  "regex-syntax",
  "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "atip"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72588acb074499b2657b5eeee0876ba94853adae1c3d2c360287e559d7dd42b0"
+dependencies = [
+ "clap",
+ "jsonschema",
+ "regex",
+ "regex-syntax",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -484,7 +499,8 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 name = "canon-cli"
 version = "0.48.1"
 dependencies = [
- "atip",
+ "atip 0.3.2",
+ "atip 0.4.1",
  "base64",
  "canon-fmt",
  "canon-gate",

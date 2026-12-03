@@ -22,7 +22,7 @@ use std::path::Path;
 
 use canon_model::{paths, ChangeId};
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 use crate::status::{NextStep, StepActor};
 
 /// The code of the refusal.
@@ -86,8 +86,7 @@ pub fn refusal(found: &[OldBrief]) -> Option<CliError> {
     }
     let pairs: Vec<(&str, &str)> = found.iter().map(|b| (b.change.as_str(), b.what.as_str())).collect();
     Some(
-        CliError::refused(CODE, message(&pairs))
-            .hint("run `canon migrate --json` to preview the rewrite, then the human runs `canon migrate --commit --plan-digest <digest>` when it re-binds an approval; nothing was written"),
+        crate::cli_error::refused(CODE, message(&pairs)).hint(atip::Hint::text("run `canon migrate --json` to preview the rewrite, then the human runs `canon migrate --commit --plan-digest <digest>` when it re-binds an approval; nothing was written")),
     )
 }
 
@@ -146,7 +145,7 @@ mod tests {
         let refused = refusal_among(dir.path(), &[ChangeId::parse("new").unwrap()]);
         assert!(refused.is_none(), "a change the command does not judge, or a new brief, never blocks");
         let refused = refusal_among(dir.path(), &[ChangeId::parse("marked").unwrap(), ChangeId::parse("new").unwrap()]).unwrap();
-        assert_eq!(refused.code, CODE);
-        assert!(refused.message.contains("canon migrate"), "{}", refused.message);
+        assert_eq!(refused.code(), CODE);
+        assert!(refused.message().contains("canon migrate"), "{}", refused.message());
     }
 }

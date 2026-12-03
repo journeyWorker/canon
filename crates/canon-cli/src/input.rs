@@ -43,7 +43,7 @@ use serde::{de, Serialize};
 use serde_json::value::RawValue;
 use serde_json::{json, Map, Value};
 
-use crate::cli_error::{CliErrorExt as _, CliError, ErrorBody};
+use crate::cli_error::{CliErrorExt as _, CliError};
 use crate::reports::Report;
 
 /// The most bytes one document may hold; larger is refused before it is read further.
@@ -54,13 +54,19 @@ pub const MAX_ELEMENTS: usize = 10_000;
 /// The options canon defines beside the contract's flag-only ones: the tool-wide `--repo` and `--as`.
 pub const OWN_FLAGS_ONLY: [&str; 2] = ["repo", "as"];
 
-/// Options a document can never carry: the contract's flag-only set at 1.2 ([`atip::flag_only_options`]: `--json`, `--input`,
-/// `--commit`, `--plan-digest`, `--limit`, `--cursor`, `--all`, `--fields`) and canon's own ([`OWN_FLAGS_ONLY`]). A
-/// document is a command invocation, not a way past a preview, a page or a projection; `--fields` is read against the
-/// output the invocation selects, and a batch output declares none (spec 6.10). The spec marks each `flagOnly`.
+/// The transport flags of the CLI binding a document cannot carry (ATIP-0034 3.1).
+const TRANSPORT_FLAGS: [&str; 2] = ["json", "input"];
+
+/// Options a document can never carry: the transport flags (`--json`, `--input`), the six control arguments of the contract
+/// ([`atip::step::CONTROL_ARGUMENTS`]: `--commit`, `--plan-digest`, `--limit`, `--cursor`, `--all`, `--fields`) and canon's own
+/// ([`OWN_FLAGS_ONLY`]). A document is a command invocation, not a way past a preview, a page or a projection; `--fields` is
+/// read against the output the invocation selects, and a batch output declares none (spec 6.10). The spec marks each `flagOnly`.
 pub fn flags_only() -> &'static [&'static str] {
-    static SET: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| OWN_FLAGS_ONLY.into_iter().chain(atip::flag_only_options(atip::Minor::V1_2).iter().copied()).collect());
-    &SET
+    static SET: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(|| {
+        TRANSPORT_FLAGS.into_iter().map(str::to_string).chain(atip::step::CONTROL_ARGUMENTS.iter().map(|name| atip::id::flag_name(name))).chain(OWN_FLAGS_ONLY.into_iter().map(str::to_string)).collect()
+    });
+    static NAMES: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| SET.iter().map(String::as_str).collect());
+    &NAMES
 }
 
 // ---------------------------------------------------------------- batch report
@@ -91,7 +97,6 @@ pub struct BatchItem<R> {
     pub data: Option<R>,
     /// The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Option<ErrorBody>")]
     pub error: Option<Value>,
 }
 
@@ -173,7 +178,7 @@ fn camel(long: &str) -> String {
     out
 }
 
-fn is_integer(arg: &Arg) -> bool {
+pub fn is_integer(arg: &Arg) -> bool {
     let id = arg.get_value_parser().type_id();
     [ValueParser::from(value_parser!(u8)), ValueParser::from(value_parser!(u16)), ValueParser::from(value_parser!(u32)), ValueParser::from(value_parser!(u64)), ValueParser::from(value_parser!(usize)), ValueParser::from(value_parser!(i32)), ValueParser::from(value_parser!(i64))]
         .iter()
@@ -232,7 +237,7 @@ impl Leaf {
             (min, max)
         });
         let by_name = |name: &str| -> Option<String> {
-            match args.iter().find(|a| atip::constraint::name_of(a) == name) {
+            match args.iter().find(|a| atip03::constraint::name_of(a) == name) {
                 Some(a) if a.is_positional() => Some("operands".to_string()),
                 Some(a) => a.get_long().map(camel),
                 None => None,
@@ -241,7 +246,7 @@ impl Leaf {
         // The groups of which exactly one is required are the `exactlyOne` rules the command's tables state (`arg_rules::rules_of`).
         let one_of = crate::arg_rules::rules_of(cmd, &path.join(" "))
             .iter()
-            .filter(|rule| rule.kind == atip::doc::RuleKind::ExactlyOne)
+            .filter(|rule| rule.kind == atip03::doc::RuleKind::ExactlyOne)
             .map(|rule| rule.names.iter().filter_map(|name| by_name(name)).collect::<Vec<String>>())
             .collect();
         Leaf {
@@ -311,13 +316,28 @@ impl DocMap {
 /// The document being run as one invocation, for [`field_for_body`].
 static ACTIVE: OnceLock<DocMap> = OnceLock::new();
 
-/// The `error.field` to print for `field`: an argv name becomes a pointer into
-/// the document when the run came from `--input`.
+/// The `error.field` to print for `field`, always a JSON Pointer into the input document (ATIP-0002 1.1, ATIP-0034 3.2):
+/// an argv name becomes the pointer of its document key (`--plan-digest` → `/planDigest`, an operand → `/operands`, in a
+/// batch under the element's index), `--input` itself the document as a whole (`""`), and a pointer stays as it is.
 pub fn field_for_body(field: &str) -> std::borrow::Cow<'_, str> {
-    match ACTIVE.get().and_then(|map| map.pointer("", field)) {
-        Some(pointer) => pointer.into(),
-        None => field.into(),
+    if let Some(pointer) = ACTIVE.get().and_then(|map| map.pointer("", field)) {
+        return pointer.into();
     }
+    if field.is_empty() || field.starts_with('/') {
+        return field.into();
+    }
+    if field == "--input" {
+        return "".into();
+    }
+    if let Some(long) = field.strip_prefix("--") {
+        let long = long.split('=').next().unwrap_or(long);
+        return format!("/{}", escape(&camel(long))).into();
+    }
+    let name = field.trim_matches(|c| c == '<' || c == '>' || c == '.');
+    if !name.is_empty() && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') {
+        return "/operands".into();
+    }
+    format!("/{}", escape(&camel(name))).into()
 }
 
 /// RFC 6901 escaping of one reference token.
@@ -430,7 +450,7 @@ fn find_leaf<'a>(root: &'a Command, tokens: &[String]) -> Option<(Vec<String>, &
 // ---------------------------------------------------------------- errors
 
 fn refused(code: &'static str, message: impl Into<String>, hint: impl Into<String>) -> CliError {
-    CliError::refused(code, message).hint(hint)
+    crate::cli_error::refused(code, message).hint(atip::Hint::text(hint))
 }
 
 /// An `INPUT_INVALID` for a fault in the value of `--input` itself (spec of the contract 11.7 steps 1-2):
@@ -694,7 +714,7 @@ fn key_suggestions(name: &str, valid: &[String]) -> Vec<String> {
     out
 }
 
-/// The refusal of a key the leaf does not take: a flag-only key (`FLAG_ONLY_KEY`) or an unknown one (`UNKNOWN_KEY`).
+/// The refusal of a key the leaf does not take: a flag-only key (`CONTROL_IN_DOCUMENT`) or an unknown one (`UNKNOWN_ARGUMENT`).
 fn unknown_key(leaf: &Leaf, name: &str, pointer: &str) -> CliError {
     let forbidden = flags_only().iter().any(|f| camel(f) == name);
     let valid = leaf.valid_keys();
@@ -708,7 +728,7 @@ fn unknown_key(leaf: &Leaf, name: &str, pointer: &str) -> CliError {
         }
         (false, None) => SCHEMA_HINT.to_string(),
     };
-    CliError::refused("INPUT_INVALID", message).reason(if forbidden { "FLAG_ONLY_KEY" } else { "UNKNOWN_KEY" }).hint(hint).field(pointer).expected(valid).received(name).suggestions(suggestions)
+    crate::cli_error::refused("INPUT_INVALID", message).reason(if forbidden { "CONTROL_IN_DOCUMENT" } else { "UNKNOWN_ARGUMENT" }).hint(atip::Hint::text(hint)).field(pointer).expected(valid).received(name).suggestions(suggestions)
 }
 
 /// The problems of a document as one error (spec 11.7 step 2): the first is the error, and with several they are
@@ -717,10 +737,9 @@ fn several(mut problems: Vec<CliError>) -> CliError {
     if problems.len() < 2 {
         return problems.pop().expect("at least one problem");
     }
-    let mut first = problems[0].clone();
     let more = problems.len() - 1;
-    first.message = format!("{} (and {more} more {} in the document: `error.details` lists them all)", first.message, if more == 1 { "problem" } else { "problems" });
-    first.details(problems)
+    let message = format!("{} (and {more} more {} in the document: `error.details` lists them all)", problems[0].message(), if more == 1 { "problem" } else { "problems" });
+    crate::cli_error::with_message(&problems[0], message).details(problems)
 }
 
 /// What one key of a document says, or every problem with it.
@@ -969,18 +988,18 @@ pub fn expand(root: &Command, args: Vec<OsString>) -> Expanded {
     let command_name = leaf.command();
     let fail = |error: CliError| Expanded::Exit(ExitCode::from(error.emit(&command_name, json)));
     let [input] = inputs.as_slice() else {
-        return fail(refused("USAGE", "`--input` was given more than once", "give one `--input`; a batch is one array or NDJSON file").field("--input"));
+        return fail(refused("INPUT_INVALID", "`--input` was given more than once", "give one `--input`; a batch is one array or NDJSON file").reason("SYNTAX").field("--input"));
     };
     // `--json` is relocated to the end of the line, so an `--input` with no value is followed by it: that is no value.
     let Some(value) = input.value.as_deref().filter(|value| *value != "--json") else {
-        return fail(refused("USAGE", "`--input` needs a value", "pass inline JSON, a file path, or `-` for stdin").field("--input"));
+        return fail(refused("INPUT_INVALID", "`--input` needs a value", "pass inline JSON, a file path, or `-` for stdin").reason("SYNTAX").field("--input"));
     };
     if value == "-" {
         if let Some(other) = lexed.opts.iter().find(|o| o.long.as_deref() != Some("input") && o.value.as_deref().is_some_and(|v| v == "-" || v.ends_with(":-"))) {
             let other_option = other.long.as_deref().map_or_default(|l| format!("--{l}"));
             // One stdin, two readers: the violation names the one given later on the command line (spec 5.5).
             let field = if other.span.start > input.span.start { other_option.clone() } else { "--input".to_string() };
-            return fail(refused("USAGE", format!("`--input -` and `{other_option}` both read stdin"), "read one of them from a file").field(field));
+            return fail(refused("INPUT_INVALID", format!("`--input -` and `{other_option}` both read stdin"), "read one of them from a file").reason("SYNTAX").field(field));
         }
     }
     let (text, source) = match load(value) {
@@ -1038,7 +1057,7 @@ pub fn expand(root: &Command, args: Vec<OsString>) -> Expanded {
 
 /// A failure of the validation pass: the error with its field already a pointer into the batch.
 fn pointed(error: CliError, map: &DocMap, prefix: &str) -> CliError {
-    let field = match error.field_name() {
+    let field = match error.field_pointer() {
         Some(field) => map.pointer(prefix, field).unwrap_or_else(|| field.to_string()),
         // a refusal about the element as a whole still says which element
         None => prefix.to_string(),
@@ -1052,7 +1071,7 @@ fn error_of(envelope: &Value, map: &DocMap, prefix: &str) -> CliError {
     let body = &envelope["error"];
     let row = body["code"].as_str().and_then(crate::cli_error::code_info);
     let code = row.map_or("INTERNAL", |info| info.code);
-    let mut error = CliError::failed(code, body["message"].as_str().unwrap_or("the element failed without a message")).hint(body["hint"].as_str().unwrap_or("run the element on its own to see its output"));
+    let mut error = crate::cli_error::failed(code, body["message"].as_str().unwrap_or("the element failed without a message")).hint(atip::Hint::text(body["hint"].as_str().unwrap_or("run the element on its own to see its output")));
     if let Some(reason) = row.zip(body["reason"].as_str()).and_then(|(info, reason)| info.find_reason(reason)) {
         error = error.reason(reason.reason);
     }
@@ -1091,15 +1110,14 @@ fn spawn(exe: &std::path::Path, argv: &[String], extra: &[&str]) -> Child {
 /// The error of a child that produced no failure document: a bug in canon, whatever the element was.
 fn crashed(child: &Child) -> CliError {
     let message = if child.stderr.is_empty() { format!("the element's run ended with exit {} and no error document", child.exit) } else { format!("the element's run ended with exit {}: {}", child.exit, child.stderr) };
-    CliError::failed("INTERNAL", message).hint("run the element on its own to see its output, and report what it prints at https://github.com/journeyWorker/canon/issues")
+    crate::cli_error::failed("INTERNAL", message).hint(atip::Hint::text("run the element on its own to see its output, and report what it prints at https://github.com/journeyWorker/canon/issues"))
 }
 
 /// The error of a batch that stopped at element `index` (spec 11.11): `BATCH_INCOMPLETE`, `field` exactly `/<index>`, which
 /// says where and why, while `data.items[index].error` keeps the element's own error (its code, `field` a pointer
 /// deeper into the document).
 fn incomplete(element: &CliError, index: usize) -> CliError {
-    CliError::failed("BATCH_INCOMPLETE", format!("the batch stopped at element {index}: {}: {}; the elements before it were applied and the ones after it were skipped", element.code, element.message))
-        .hint("`data.items` says what each element did: fix the failed one, then run the batch again (the written ones report `unchanged`)")
+    crate::cli_error::failed("BATCH_INCOMPLETE", format!("the batch stopped at element {index}: {}: {}; the elements before it were applied and the ones after it were skipped", element.code(), element.message())).hint(atip::Hint::text("`data.items` says what each element did: fix the failed one, then run the batch again (the written ones report `unchanged`)"))
         .field(format!("/{index}"))
 }
 
@@ -1109,13 +1127,13 @@ fn run_batch(root: &Command, leaf: &Leaf, base: &Base<'_>, map: &DocMap, lexed: 
     let exit_refused = |error: CliError| Expanded::Exit(ExitCode::from(error.emit(&command_name, json)));
     let exe = match std::env::current_exe() {
         Ok(exe) => exe,
-        Err(e) => return exit_refused(CliError::failed("INTERNAL", format!("canon cannot find its own executable to run the batch: {e}")).hint("run the elements one by one instead")),
+        Err(e) => return exit_refused(crate::cli_error::failed("INTERNAL", format!("canon cannot find its own executable to run the batch: {e}")).hint(atip::Hint::text("run the elements one by one instead"))),
     };
     let wants_json = has_flag(lexed, "json");
     // `--fields` is read against the output the invocation selects, and the output of a batch declares no `fields` (spec 6.10):
     // refused before any element is planned, so no element is run and nothing is written.
     if has_flag(lexed, "fields") {
-        return exit_refused(refused("USAGE", format!("`{command_name}` takes no `--fields` with a batch: the output of a batch declares no fields"), "drop `--fields`, or run one element at a time with it").field("--fields"));
+        return exit_refused(refused("INPUT_INVALID", format!("`{command_name}` takes no `--fields` with a batch: the output of a batch declares no fields"), "drop `--fields`, or run one element at a time with it").reason("VALIDATOR").field("--fields"));
     }
 
     // Preflight: steps 1 to 6 of every element before the first write. It reads no state, so an element may name an
@@ -1200,7 +1218,7 @@ fn run_batch(root: &Command, leaf: &Leaf, base: &Base<'_>, map: &DocMap, lexed: 
     match failure {
         Some(error) => {
             eprintln!("{}", error.human_text());
-            Expanded::Exit(ExitCode::from(error.exit))
+            Expanded::Exit(ExitCode::from(error.exit()))
         }
         None => Expanded::Exit(ExitCode::SUCCESS),
     }
@@ -1297,12 +1315,12 @@ mod tests {
     fn atip_midway_08_an_element_that_stopped_midway_keeps_its_code_and_reason_in_its_item_error() {
         let child = json!({"ok": false, "error": {"code": "INIT_INCOMPLETE", "reason": "SKILLS_SOURCE_NOT_FOUND", "message": "wrote canon.yaml, then the install was refused", "retryable": false}});
         let element = error_of(&child, &map(), "/items/0");
-        assert_eq!((element.code, element.reason_name(), element.exit, element.retryable), ("INIT_INCOMPLETE", Some("SKILLS_SOURCE_NOT_FOUND"), 1, false));
+        assert_eq!((element.code(), element.reason_name(), element.exit(), element.retryable()), ("INIT_INCOMPLETE", Some("SKILLS_SOURCE_NOT_FOUND"), 1, false));
         let item = serde_json::to_value(element.body()).expect("an error body serializes");
         assert_eq!((item["code"].clone(), item["reason"].clone()), (json!("INIT_INCOMPLETE"), json!("SKILLS_SOURCE_NOT_FOUND")), "{item}");
         let batch = incomplete(&element, 0);
-        assert_eq!((batch.code, batch.exit), ("BATCH_INCOMPLETE", 1));
-        assert!(batch.message.contains("INIT_INCOMPLETE"), "{}", batch.message);
+        assert_eq!((batch.code(), batch.exit()), ("BATCH_INCOMPLETE", 1));
+        assert!(batch.message().contains("INIT_INCOMPLETE"), "{}", batch.message());
         let made_up = json!({"ok": false, "error": {"code": "INIT_INCOMPLETE", "reason": "MADE_UP", "message": "m", "retryable": false}});
         assert_eq!(error_of(&made_up, &map(), "/items/0").reason_name(), None, "an unregistered reason is dropped, so the item error stays one the registry holds");
         let plain = json!({"ok": false, "error": {"code": "WRITE_FAILED", "message": "m", "retryable": false}});
