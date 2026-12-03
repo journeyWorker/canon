@@ -142,7 +142,7 @@
       ]
     },
     "schema": {
-      "description": "Per-kind FORMAT GENERATION — the value\n[`RecordKind::schema_version`] defines and every writer stamps\nvia [`Envelope::current`] (design D2; `canon fmt`/`canon\nmigrate`, S11, key off it; `canon_store::fold::fold_latest_by_key`\norders an equal-`at` supersession tie by it,\n`s38-evidence-bearing-memory`). See\n[`RecordKind::schema_version`] for the bump rule — it is \"bump\nwhen two generations of one record can tie on `at`\", not \"bump on\nevery field addition\".",
+      "description": "Per-kind FORMAT GENERATION — the value\n[`RecordKind::schema_version`] defines and every writer stamps\nvia [`Envelope::current`] (design D2; `canon format`/`canon\nmigrate`, S11, key off it; `canon_store::fold::fold_latest_by_key`\norders an equal-`at` supersession tie by it,\n`s38-evidence-bearing-memory`). See\n[`RecordKind::schema_version`] for the bump rule — it is \"bump\nwhen two generations of one record can tie on `at`\", not \"bump on\nevery field addition\".",
       "type": "integer",
       "format": "uint32",
       "minimum": 0
@@ -308,7 +308,7 @@
       ]
     },
     "CiRun": {
-      "description": "The CI run that produced a batch of evidence (`canon evidence add\n--all-scenarios --from-ci`, 0.40): the identity the CI environment\nvariables claim, and what each bound report held. A CLAIM, not proof:\ncanon reads environment variables, and nothing signs them. `provider`\nis a string so a later version's provider is readable here (a closed\nenum would make a record of a newer provider unreadable). Every\nrecord of one batch carries the same value.",
+      "description": "The CI run that produced a batch of evidence (`canon evidence add-all\n--from-ci`, 0.40): the identity the CI environment\nvariables claim, and what each bound report held. A CLAIM, not proof:\ncanon reads environment variables, and nothing signs them. `provider`\nis a string so a later version's provider is readable here (a closed\nenum would make a record of a newer provider unreadable). Every\nrecord of one batch carries the same value.",
       "type": "object",
       "properties": {
         "attempt": {

@@ -143,7 +143,7 @@ fn load_corpus(command: &str, repo: &std::path::Path, json: bool) -> Result<Corp
     let corpus: Corpus = match inputs::load(repo) {
         Ok(corpus) => corpus,
         Err(InputError::Config(why)) => {
-            return Err(ExitCode::from(crate::read_cause::config_error(why).hint(atip::Hint::text("fix canon.yaml so it parses and names usable spec roots (`canon init --check` reports what is wrong), then run the command again")).emit(command, json)));
+            return Err(ExitCode::from(crate::read_cause::config_error(why).hint(atip::Hint::text("fix canon.yaml so it parses and names usable spec roots (`canon init-check` reports what is wrong), then run the command again")).emit(command, json)));
         }
         Err(InputError::Storage(error)) => {
             return Err(ExitCode::from(crate::read_cause::store_cli_error(&error).emit(command, json)));

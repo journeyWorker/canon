@@ -51,9 +51,9 @@
 -- second `records_history` row, so ONE logical record whose state
 -- changed is TWO physical rows in `stg_records` below. This is not an
 -- edge case — it is the normal shape of every state transition canon
--- records: `canon dispatch begin`/`end` (a `run`, running -> terminal,
--- s42), `canon gate task` (a `task`, checkbox flip), `canon subject
--- status` (a `subject`, proposed -> … -> shipped), a handoff
+-- records: `canon runs create`/`end` (a `run`, running -> terminal,
+-- s42), `canon tasks done` (a `task`, checkbox flip), `canon subjects
+-- move` (a `subject`, proposed -> … -> shipped), a handoff
 -- transition (a `handoff`), a divergence being resolved (a
 -- `divergence`), and a re-attestation (an `evidence`).
 --
@@ -706,7 +706,7 @@ WHERE kind = 'evidence' AND (body ->> '$.task_id') IS NOT NULL;
 -- prose" bar).
 --
 -- Folded to each `task_id`'s LATEST version (header's fold list): a
--- `canon gate task` checkbox flip appends a second `task` row at the
+-- `canon tasks done` checkbox flip appends a second `task` row at the
 -- same key, and unfolded that emitted the declared pair TWICE — which
 -- `mart_scope_status` then multiplied against its own unfolded task
 -- join into four rows for one declared pair. What this view means is
@@ -766,7 +766,7 @@ ORDER BY 1, 2;
 -- follow-up).
 --
 -- `tasks` is folded to each `task_id`'s LATEST version (header's fold
--- list). Unfolded, a `canon gate task` checkbox flip made this mart
+-- list). Unfolded, a `canon tasks done` checkbox flip made this mart
 -- emit TWO rows for one task — one reading `task_status open`, one
 -- `done`, each repeating the same `evidence_count` — i.e. a
 -- contradictory current-state answer, and a doubled denominator for
@@ -1070,7 +1070,7 @@ ORDER BY role, regime_key;
 -- `run.injected_guidance` (S8's retrieval-injection snapshot,
 -- `canon_model::records::Run::injected_guidance` -- the ONE
 -- physically-persisted "a strategy was retrieved and recorded as this
--- run's input" signal, written by `canon dispatch begin`;
+-- run's input" signal, written by `canon runs create`;
 -- `canon-learn::retrieve` is itself a pure, unlogged function (that
 -- crate's own module doc), and nothing records whether the dispatched
 -- agent ever read the snapshot).
@@ -1119,7 +1119,7 @@ ORDER BY role, regime_key;
 --               has at least one trajectory of the SAME role stamped
 --               with that run's own `run_id`
 --               (`canon_learn::Trajectory::run_id`, stamped only by
---               an explicit `canon ingest records --run`) whose
+--               an explicit `canon ingest-records --run`) whose
 --               `outcome` is one of the resolved variants. This is
 --               s40 task 3.1's ORIGINAL wording — "a resolved
 --               trajectory joined to its own run" — which s40 left
@@ -1192,7 +1192,7 @@ ORDER BY role, regime_key;
 -- Why `retrieved` does not evaporate on a rebuild. This stage joins a
 -- recorded `StrategyRef` — a snapshot frozen into `Run.
 -- injected_guidance` at dispatch time — against the CURRENT
--- `stg_strategy_items`. Every `canon ingest records` calls
+-- `stg_strategy_items`. Every `canon ingest-records` calls
 -- `canon-learn`'s `rebuild_namespace`, which deletes a regime's whole
 -- distilled layer and re-distills it, so that join only holds if a
 -- re-derived strategy keeps its id. It does: `StrategyId` is a pure
@@ -1208,12 +1208,12 @@ ORDER BY role, regime_key;
 --
 -- Both rules depend on `stg_records` actually CONTAINING the run that
 -- carried the guidance, which is a s42 change too: before it, `canon
--- dispatch begin` wrote a `Run` only to the private
+-- runs create` wrote a `Run` only to the private
 -- `<repo>/.canon/dispatch/<run_id>.json` side-channel and nothing
 -- reconciled it into a tier, so a freshly dispatched run — the only
 -- kind that carries `injected_guidance` — was invisible here and this
 -- panel read `retrieved 0` on canon's own corpus no matter how many
--- dispatches had happened. `canon dispatch begin`/`end` now persist
+-- dispatches had happened. `canon runs create`/`end` now persist
 -- the run through the same `TierRegistry` as every other record (s42
 -- task group 1), so a dispatch is joinable from this view. A
 -- `retrieved 0` now means what it says: no run's recorded guidance

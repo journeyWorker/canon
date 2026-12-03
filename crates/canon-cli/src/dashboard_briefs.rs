@@ -4,15 +4,15 @@
 //! `GET /api/briefs` ([`list`]) lists every live change
 //! (`.canon/changes/<id>/brief.md`, never the archive) whose brief is not
 //! approved: no `Approved:` line, one the brief changed after, or one older
-//! than the change's reopening (`canon change reopen`). A deferred or dropped
+//! than the change's reopening (`canon changes reopen`). A deferred or dropped
 //! change is not listed: it needs no approval (0.42). Each
 //! entry carries the brief's raw text, the sha256 of the file's bytes the
 //! text came from, the sections and the findings read from that same text
-//! by `canon brief check`'s own parser ([`crate::brief_check`]), and
+//! by `canon briefs check`'s own parser ([`crate::brief_check`]), and
 //! whether the brief can be approved.
 //!
 //! `POST /api/briefs/approve` ([`approve`]) calls
-//! [`crate::brief_approve::approve`], the function `canon brief approve`
+//! [`crate::brief_approve::approve`], the function `canon briefs approve`
 //! calls, with the sha256 the page rendered, so the page records exactly
 //! what the CLI records and only for the bytes the human read. The HTTP
 //! guards (method, content type, `Host`, `Origin`, body size) sit in
@@ -300,7 +300,7 @@ fn no_live_brief(ids: &[&str]) -> Reply {
 }
 
 /// `POST /api/briefs/approve` (the guards have passed): the single form's
-/// answer is `canon brief approve --json`'s document, or its error; the
+/// answer is `canon briefs approve --json`'s document, or its error; the
 /// multi form's answer is its several-id document ([`ApprovedMany`]), and a
 /// refused brief refuses them all with the first refused id's code and `details` for each.
 pub fn approve(repo: &Path, body: &[u8]) -> Reply {
@@ -367,8 +367,8 @@ fn approve_many(repo: &Path, briefs: &[ApproveBrief], request: &ApproveRequest) 
 fn refused_reply(e: CliError) -> Reply {
     let status = status_of(e.code());
     let e = match (e.code(), e.reason_name()) {
-        _ if !e.detail_errors().is_empty() => e.hint(atip::Hint::text("nothing was recorded: reload this page to read the briefs named as they are now, clear any blockers (`canon brief check` lists them), then select and approve again")),
-        ("BRIEF_INVALID", Some("BLOCKERS")) => e.hint(atip::Hint::text("nothing was recorded: reload this page to read the briefs as they are now, clear the blockers (`canon brief check` lists them), then select and approve again")),
+        _ if !e.detail_errors().is_empty() => e.hint(atip::Hint::text("nothing was recorded: reload this page to read the briefs named as they are now, clear any blockers (`canon briefs check` lists them), then select and approve again")),
+        ("BRIEF_INVALID", Some("BLOCKERS")) => e.hint(atip::Hint::text("nothing was recorded: reload this page to read the briefs as they are now, clear the blockers (`canon briefs check` lists them), then select and approve again")),
         _ => e,
     };
     Reply::error(status, &e)

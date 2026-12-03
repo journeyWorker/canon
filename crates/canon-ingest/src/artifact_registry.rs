@@ -29,7 +29,7 @@ use crate::artifact_adapters::review::ReviewFlywheelAdapter;
 /// a driver living OUTSIDE this crate (`Records` — `handoff`, whose
 /// production driver resolves canon's own `Handoff` records
 /// (`.canon/hot.db`) through `canon-store::Store::query`; that driver is a DEFERRED
-/// residual — the future `canon ingest` artifact-ingest CLI wiring —
+/// residual — the future `canon ingest-records` artifact-ingest CLI wiring —
 /// not shipped anywhere in this workspace yet).
 ///
 /// This is registry-LOCAL bookkeeping, never on the frozen
@@ -115,7 +115,7 @@ pub fn registry() -> &'static [ArtifactAdapterEntry] {
 }
 
 /// Look up one registered adapter by `adapter_id()` — the natural seam
-/// for a future `canon ingest records --adapter <id>` selection
+/// for a future `canon ingest-records --adapter <id>` selection
 /// (S4's own CLI subcommand is explicitly deferred past this
 /// foundation wave).
 pub fn find(adapter_id: &str) -> Option<&'static ArtifactAdapterEntry> {
@@ -145,7 +145,7 @@ pub enum ArtifactDispatchOutcome {
 /// never a hardcoded fallback). A `Records`-kind entry (`handoff`)
 /// NEVER reaches `resolve_source` at all — this dispatch path cannot
 /// supply the pre-fetched `Records` handle it needs (that supply is
-/// the DEFERRED `canon ingest` CLI-wiring driver's job — see
+/// the DEFERRED `canon ingest-records` CLI-wiring driver's job — see
 /// `crate::artifact_adapters::handoff`'s module doc — resolving
 /// canon's own `Handoff` records (`.canon/hot.db`) through
 /// `canon_store::Store::query` and calling `parse` with the result

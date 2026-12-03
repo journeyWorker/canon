@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "LedgerReviewRecord",
-  "description": "`kind=review/`, `kind=clear/`, `kind=code-review/`,\n`kind=design-review/` (S11 design D1: area-scoped, one\n`<scenario_id>.json` leaf). Audit gaps this closes: free-text\n`upstream_ref`, `;`/`,`-joined `port_ref` strings (design §5 S11 table)\n— both raw source strings are KEPT (never destroyed) alongside the\nnew structured `refs` array, since a free-text ref that fails to\nparse must still be readable on the record `canon fmt --check` flags it on.",
+  "description": "`kind=review/`, `kind=clear/`, `kind=code-review/`,\n`kind=design-review/` (S11 design D1: area-scoped, one\n`<scenario_id>.json` leaf). Audit gaps this closes: free-text\n`upstream_ref`, `;`/`,`-joined `port_ref` strings (design §5 S11 table)\n— both raw source strings are KEPT (never destroyed) alongside the\nnew structured `refs` array, since a free-text ref that fails to\nparse must still be readable on the record `canon format` flags it on.",
   "type": "object",
   "properties": {
     "actor": {
@@ -65,7 +65,7 @@
       ]
     },
     "refs": {
-      "description": "The structured replacement for `upstream_ref`/`port_ref` (design\nD4) — every successfully-parsed `<file>#<symbol>[:<a>-<b>]`\nsegment, in source order. Empty when nothing parsed (fully\nfree-text ref, flagged as `free-text-ref` by `canon fmt --check`)\nor when the record predates this migration.",
+      "description": "The structured replacement for `upstream_ref`/`port_ref` (design\nD4) — every successfully-parsed `<file>#<symbol>[:<a>-<b>]`\nsegment, in source order. Empty when nothing parsed (fully\nfree-text ref, flagged as `free-text-ref` by `canon format`)\nor when the record predates this migration.",
       "type": "array",
       "default": [],
       "items": {
@@ -192,7 +192,7 @@
       ]
     },
     "Ref": {
-      "description": "A single structured code/behavior reference (S11 design D4): a file\npath, the symbol within it, and an optional line range. Never\nconstructed by guessing from prose — [`crate::family::refs::Ref`]\nvalues only ever come from successfully parsing a donor\n`<file>#<symbol>[:<a>-<b>]`-shaped segment; unparseable text is left\nas the original string and reported as a `canon fmt --check`\n`free-text-ref` violation instead (S11 design D4).",
+      "description": "A single structured code/behavior reference (S11 design D4): a file\npath, the symbol within it, and an optional line range. Never\nconstructed by guessing from prose — [`crate::family::refs::Ref`]\nvalues only ever come from successfully parsing a donor\n`<file>#<symbol>[:<a>-<b>]`-shaped segment; unparseable text is left\nas the original string and reported as a `canon format`\n`free-text-ref` violation instead (S11 design D4).",
       "type": "object",
       "properties": {
         "file": {

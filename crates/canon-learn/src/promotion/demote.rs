@@ -22,7 +22,7 @@
 //! 2. **Git-tier file update** — soft-flags (`status: demoted`
 //!    front-matter, the default) or hard-deletes
 //!    (`<git_tier_root>/<role>/<strategy_id>.md`) per [`DemotionPolicy`],
-//!    ONLY when that file actually exists. `canon learn promote`, the
+//!    ONLY when that file actually exists. `canon strategies promote`, the
 //!    writer that would have created this file in the first place, is
 //!    still unbuilt (`canon-cli` territory — `lib.rs` module doc); a
 //!    strategy demoted before ever being promoted to the git tier has

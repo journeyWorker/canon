@@ -1,4 +1,4 @@
-//! `canon strategy` — the clap tree of the group.
+//! `canon strategies` — the clap tree of the group.
 
 use canon_learn::StrategyId;
 use clap::{Args, Subcommand};
@@ -47,7 +47,7 @@ pub struct StrategyApprovalPayloadArgs {
     /// Who approves (the human whose detached signature the payload is for)
     #[arg(long, value_name = "NAME", value_parser = crate::cli::trimmed)]
     pub approver: String,
-    /// The approval time that is signed into the payload: an RFC 3339 date-time (`2030-01-01T10:00:00Z`; a date alone is refused). Fix it once and give the same value to the signature and to `strategy rollback`
+    /// The approval time that is signed into the payload: an RFC 3339 date-time (`2030-01-01T10:00:00Z`; a date alone is refused). Fix it once and give the same value to the signature and to `strategies rollback`
     #[arg(long, value_name = "TIMESTAMP", value_parser = crate::timestamp::shape_only_date_time)]
     pub approval_at: chrono::DateTime<chrono::Utc>,
     #[command(flatten)]

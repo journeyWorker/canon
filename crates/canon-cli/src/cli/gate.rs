@@ -59,8 +59,8 @@ pub struct GateInstallHooksArgs {
 }
 
 /// The staged record kinds `gate promote --kind` drains: the closed subset of
-/// record kinds that `evidence add`, `finding add`/`finding close` and
-/// `divergence add` stage.
+/// record kinds that `evidence add`, `findings create`/`findings close` and
+/// `divergences add` stage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum PromoteKind {
     Evidence,

@@ -5,7 +5,7 @@ use atip::domain::Domain;
 
 use super::{DomainRow, Scope, Tables, ACTOR_DESCRIPTION, ANSWER_RELAYED, KEBAB, ROLE_DESCRIPTION, TASK_ID, VIA_DESCRIPTION};
 
-/// A scenario tag as `scenario new` reads it: `<area>.<surface>.<nn>` with at most one leading `@` (the form a scenario
+/// A scenario tag as `scenarios create` reads it: `<area>.<surface>.<nn>` with at most one leading `@` (the form a scenario
 /// body writes it in).
 const SCENARIO_TAG: &str = "^@?[a-z0-9-]+\\.[a-z0-9-]+\\.[0-9]{2,}$";
 /// `<area>.<surface>`: exactly one `.`, two `[a-z0-9-]+` words.

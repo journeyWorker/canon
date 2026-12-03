@@ -1,6 +1,6 @@
 //! Per-source ingest watermark cursors (S3 §3, tasks 3.1/3.2).
 //!
-//! A `canon ingest plans` pass persists one [`SourceCursor`] per
+//! A `canon ingest-plans` pass persists one [`SourceCursor`] per
 //! plan source through canon-store AFTER a successful, durable
 //! write, so the next pass can GATE its scan — skipping the
 //! parse/normalize/persist of files whose bytes are provably unchanged

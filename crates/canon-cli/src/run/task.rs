@@ -1,4 +1,4 @@
-//! `canon task` — the handlers of the group.
+//! `canon tasks` — the handlers of the group.
 
 use crate::cli::task::{TaskCommand, TaskDoneArgs};
 use std::process::ExitCode;

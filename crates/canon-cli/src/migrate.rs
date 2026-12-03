@@ -15,7 +15,7 @@
 //!   it is and only drops its `features/` level; no former root is needed
 //!   there, because the lookup lists every `.feature` file under the
 //!   root's directory at the pin.
-//! - **Changes `canon change new` wrote under openspec** move to
+//! - **Changes `canon changes create` wrote under openspec** move to
 //!   `.canon/changes/<slug>/`, `proposal.md` renamed `brief.md` and
 //!   `tasks.md` alongside ([`canon_written`]). The native source then
 //!   re-imports each under the same change id, so its tasks
@@ -40,7 +40,7 @@
 //!   not (a pre-0.15 one without `scenario_digest`).
 //!
 //! # canon.yaml stays byte-identical elsewhere
-//! Every edit is textual, the way `canon skills install` edits `skills:`:
+//! Every edit is textual, the way `canon skills-install` edits `skills:`:
 //! comments and line endings are kept, and the result is refused unless it
 //! parses to exactly the intended change with every other key unchanged.
 //!
@@ -89,7 +89,7 @@ use crate::skills::{self, Provider, ProviderOrigin};
 /// The spec root 0.16 defaulted to, and the one that moves into `.canon/`.
 const OLD_DEFAULT_ROOT: &str = "specs";
 
-/// `proposal.md` as `canon change new` wrote it from 0.14 through 0.16,
+/// `proposal.md` as `canon changes create` wrote it from 0.14 through 0.16,
 /// up to and including the `## What Changes` comment.
 fn scaffold_proposal(title: &str) -> String {
     format!(
@@ -97,10 +97,10 @@ fn scaffold_proposal(title: &str) -> String {
     )
 }
 
-/// `tasks.md` as `canon change new` wrote it from 0.14 through 0.16.
+/// `tasks.md` as `canon changes create` wrote it from 0.14 through 0.16.
 fn scaffold_tasks(title: &str) -> String {
     format!(
-        "# Tasks: {title}\n\n<!-- One checkbox row per task, numbered: `- [ ] 1 Write the failure-path scenarios`. Each row imports as task `<slug>#<n>`; flip it with `canon gate task` once evidence exists, never by hand. -->\n"
+        "# Tasks: {title}\n\n<!-- One checkbox row per task, numbered: `- [ ] 1 Write the failure-path scenarios`. Each row imports as task `<slug>#<n>`; flip it with `canon tasks done` once evidence exists, never by hand. -->\n"
     )
 }
 
@@ -132,7 +132,7 @@ enum RootConfigEdit {
     Section { new_root: String, former: String },
 }
 
-/// One openspec change `canon change new` wrote, to move.
+/// One openspec change `canon changes create` wrote, to move.
 #[derive(Debug, Clone)]
 struct ChangeMove {
     change: ChangeId,
@@ -475,7 +475,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
         Ok(dir) => dir,
         Err(e) => return crate::cli_error::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint(atip::Hint::text("check that .canon/ is writable and the disk has room, then run `canon migrate` again")).emit("canon migrate", json),
     };
-    // Everything a step may touch is copied once more, whole, so `canon migrate --revert` can undo every step; a
+    // Everything a step may touch is copied once more, whole, so `canon migrate-revert` can undo every step; a
     // repeat that only rebuilds the index leaves no snapshot (the newest one stays the one to revert).
     let snapshotted = safe_plan.effects().iter().any(|effect| effect.action != "rebuild");
     let resume = migrate_briefs::resume_backup(&repo);
@@ -802,7 +802,7 @@ fn plan_changes(repo: &Path, doc: &Value, plan: &mut Plan) -> Result<(), String>
         }
     }
     if !external.is_empty() {
-        plan.left.push(format!("{} openspec change(s) not written by `canon change new` stay where they are, read as an external plan: {}", external.len(), external.join(", ")));
+        plan.left.push(format!("{} openspec change(s) not written by `canon changes create` stay where they are, read as an external plan: {}", external.len(), external.join(", ")));
     }
     // The 0.16 init's `{ dialect: openspec, root: . }`, once nothing is
     // left under it: no change that stays, and no file or directory in
@@ -936,12 +936,12 @@ fn change_versions(repo: &Path) -> BTreeMap<String, ChangeVersions> {
     seen.into_iter().map(|(id, ((_, first_adopted), (_, latest_actor)))| (id, ChangeVersions { first_adopted, latest_actor })).collect()
 }
 
-/// `Ok` when the change dir `dir` was written by `canon change new`
+/// `Ok` when the change dir `dir` was written by `canon changes create`
 /// (0.14–0.16), which takes both signals: its files still open with that
 /// command's scaffold (`proposal.md` through the `## What Changes`
 /// comment, `tasks.md` through the row-grammar comment; what follows is
 /// free), and the change's first stored version is already adopted
-/// (`adopted`), because `change new` adopts before any ingest. `Err(None)`
+/// (`adopted`), because `changes create` adopts before any ingest. `Err(None)`
 /// when neither holds (an external change); `Err(Some(why))` when only
 /// one does, or the change has no stored version, naming why it stays.
 fn canon_written(dir: &Path, adopted: Option<bool>) -> Result<(), Option<String>> {
@@ -953,9 +953,9 @@ fn canon_written(dir: &Path, adopted: Option<bool>) -> Result<(), Option<String>
     match (scaffold, adopted) {
         (true, Some(true)) => Ok(()),
         (false, None | Some(false)) => Err(None),
-        (true, None) => Err(Some("its files are `canon change new`'s scaffold, but canon has no stored record of the change to confirm it".to_string())),
-        (true, Some(false)) => Err(Some("its files are `canon change new`'s scaffold, but its first stored version was not adopted into a subject, as `canon change new` adopts".to_string())),
-        (false, Some(true)) => Err(Some("its first stored version was adopted at once, as `canon change new` adopts, but its files are not that command's scaffold".to_string())),
+        (true, None) => Err(Some("its files are `canon changes create`'s scaffold, but canon has no stored record of the change to confirm it".to_string())),
+        (true, Some(false)) => Err(Some("its files are `canon changes create`'s scaffold, but its first stored version was not adopted into a subject, as `canon changes create` adopts".to_string())),
+        (false, Some(true)) => Err(Some("its first stored version was adopted at once, as `canon changes create` adopts, but its files are not that command's scaffold".to_string())),
     }
 }
 
@@ -987,7 +987,7 @@ fn newline_of(text: &str) -> &'static str {
 
 /// The line span `[start, end)` of the top-level `key:` section: the key
 /// line and the indented lines after it (a blank line belongs to it only
-/// when an indented line follows), as `canon skills install` reads
+/// when an indented line follows), as `canon skills-install` reads
 /// `skills:`.
 fn section(lines: &[&str], key: &str) -> Option<(usize, usize)> {
     let start = lines.iter().position(|line| line.strip_prefix(key).is_some_and(|rest| rest.starts_with(':')))?;
@@ -1249,7 +1249,7 @@ fn print_plan(repo: &Path, plan: &Plan, names: &migrate_names::Plan, storage: &m
         }
     }
     for change in &plan.changes {
-        log.line(format!("  move {} -> {} (proposal.md -> brief.md; written by `canon change new`)", rel(repo, &change.from), rel(repo, &change.to)));
+        log.line(format!("  move {} -> {} (proposal.md -> brief.md; written by `canon changes create`)", rel(repo, &change.from), rel(repo, &change.to)));
     }
     for rename in &plan.renames {
         log.line(format!("  rename {} -> {} (an earlier run moved change `{}` and stopped before this rename)", rel(repo, &rename.from), rel(repo, &rename.to), rename.change.as_str()));
@@ -1453,10 +1453,10 @@ fn rebuild_index(repo: &Path, mut log: crate::json_out::Log, plan: safety::Previ
                     return stopped("PINS", format!("the files moved and the index was rebuilt, but the reviews were not pinned to what their evidence says: {e}"), "fix what the message names, then run `canon migrate` again; it finishes the reviews").emit("canon migrate", json);
                 }
             }
-            // What the migrate left, for `canon migrate --revert` to tell a later change from the migrate's own.
+            // What the migrate left, for `canon migrate-revert` to tell a later change from the migrate's own.
             if let Some(dir) = backup_dir.as_deref().filter(|_| seal) {
                 if let Err(e) = migrate_names::seal(repo, &repo.join(dir)) {
-                    log.line(format!("canon migrate: note — {e}; `canon migrate --revert` cannot tell later changes from the migrate's own"));
+                    log.line(format!("canon migrate: note — {e}; `canon migrate-revert` cannot tell later changes from the migrate's own"));
                 }
             }
             if json {
@@ -1498,7 +1498,7 @@ pub(crate) fn stopped(reason: &'static str, message: impl Into<String>, hint: &s
 }
 
 /// The paths outside the default scope (`canon.yaml`, `.gitignore`, `AGENTS.md`, `.canon/`) the run's steps read and
-/// write, which the snapshot for `canon migrate --revert` covers too.
+/// write, which the snapshot for `canon migrate-revert` covers too.
 fn snapshot_paths(plan: &Plan, names: &migrate_names::Plan) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = plan.moved_paths.clone();
     for root in &plan.roots {

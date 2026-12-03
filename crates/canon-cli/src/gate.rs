@@ -1,19 +1,19 @@
 //! `canon gate` (S5 wave-2-part2): the trust-spine gate's CLI surface over
 //! `canon-gate`'s library — `check` (the DISPATCHER, task 1.9, assembling
 //! `canon_gate::check_set` over a repo's `GateContext`), `run_task`
-//! (the evidence-gated checkbox flip behind `canon task done`),
+//! (the evidence-gated checkbox flip behind `canon tasks done`),
 //! `promote` (O13 staging→committed, task 2.2's `promote` wiring),
 //! `install-hooks` (task 4.1's CLI wiring over `install_hooks` +
 //! `PRE_COMMIT_SCRIPT`). Every subcommand that takes `--repo`
 //! resolves it through [`crate::context::resolve_repo_root`] — the SAME
-//! nearest-ancestor `canon.yaml` walk `canon context`/`canon fmt` use
+//! nearest-ancestor `canon.yaml` walk `canon context`/`canon format` use
 //! (design D7) — so a gate subcommand run from a subdirectory reads the
 //! repo ROOT's `<repo>/canon.yaml`/`<repo>/.canon/policy.yaml`, never a
 //! subdirectory's absence of one; `canon_gate::GateCtx::from_repo`'s own
 //! doc is explicit that it takes `repo` AS GIVEN, no walk — the walk
 //! lives here, exactly once, mirroring `run_context`'s identical split.
 //!
-//! # `canon task done` is dialect-agnostic (s35 `gate-plan-dialect-seam`)
+//! # `canon tasks done` is dialect-agnostic (s35 `gate-plan-dialect-seam`)
 //! [`run_task`] no longer hardcodes one plan dialect's directory layout.
 //! It resolves the task's plan document from `canon.yaml`'s `plans:`
 //! sources ([`crate::plans::load_plan_sources_for_gate`]; an absent
@@ -30,7 +30,7 @@
 //! reads/writes a plan document, and this module never encodes a
 //! dialect's on-disk shape.
 //!
-//! # `canon task done`'s typed-evidence path (S10 part2, design.md D4)
+//! # `canon tasks done`'s typed-evidence path (S10 part2, design.md D4)
 //! [`run_task`] additionally consults the winning dialect's typed-atoms
 //! file (`PlanWriteBack::typed_atoms_path`, e.g. the openspec dialect's
 //! `<root>/openspec/changes/<change_id>/tasks.vocab.yaml`) — carrying
@@ -369,7 +369,7 @@ fn format_brief_overrides(lines: &[String]) -> String {
     out
 }
 /// `spec_coverage.require_review`'s waived gaps (issue #2): a subject
-/// moved under `canon subject move --override-reason` keeps its gaps
+/// moved under `canon subjects move --override-reason` keeps its gaps
 /// visible here, named with the waiver, without failing the gate.
 /// Prints nothing when there are none, so a repo without waivers sees
 /// no new output.
@@ -385,7 +385,7 @@ fn format_review_advisories(advisories: &[canon_gate::ReviewAdvisory]) -> String
 }
 
 /// Divergent scenarios a reviewer accepted as tracked known gaps
-/// (`canon divergence accept`, 0.22 D1): advisories, never violations,
+/// (`canon divergences accept`, 0.22 D1): advisories, never violations,
 /// listed so an accepted gap is never silent. Prints nothing when empty.
 fn format_accepted_divergences(lines: &[String]) -> String {
     if lines.is_empty() {
@@ -472,7 +472,7 @@ pub(crate) struct LocatedTask {
 /// record this function's caller then refuses.
 ///
 /// `Err` carries the operator-facing message ALREADY formed, including
-/// the sources consulted, minus the `canon task done: ` prefix: every
+/// the sources consulted, minus the `canon tasks done: ` prefix: every
 /// location failure is a usage failure (exit `2`) for the flip, so the
 /// caller needs no further discrimination between them.
 fn locate_task(repo: &Path, task_id: &TaskId) -> Result<LocatedTask, LocateFailure> {
@@ -489,7 +489,7 @@ fn locate_task(repo: &Path, task_id: &TaskId) -> Result<LocatedTask, LocateFailu
         // the same refusal `crate::dispatch::DispatchError::NoPlanSources`
         // already makes for `--task`.
         return Err(LocateFailure::NotFound(format!(
-            "this repo configures no plan sources (no `{}` and no `plans.sources` entries in canon.yaml), so no plan document exists for {task_id} to live in — write the change with `canon change new`, or list your external plans under `plans.sources`",
+            "this repo configures no plan sources (no `{}` and no `plans.sources` entries in canon.yaml), so no plan document exists for {task_id} to live in — write the change with `canon changes create`, or list your external plans under `plans.sources`",
             canon_model::paths::CHANGES_DIR
         )));
     }
@@ -520,7 +520,7 @@ enum LocateFailure {
     NotFound(String),
 }
 
-/// `canon task done`: the task row flipped, or already done.
+/// `canon tasks done`: the task row flipped, or already done.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskDoneReport<'a> {
@@ -534,7 +534,7 @@ pub struct TaskDoneReport<'a> {
 
 impl crate::reports::Report for TaskDoneReport<'_> {}
 
-/// The clap parser of `tasks done <ID>`: the task's number in its plan, digits with `.` between levels (`3`, `3.1`); the change is
+/// The clap parser of `tasks done <n> --parent <change>`: the task's number in its plan, digits with `.` between levels (`3`, `3.1`); the change is
 /// `--parent`, so a `<change>#<n>` id is refused here.
 pub fn parse_task_number(s: &str) -> Result<String, String> {
     if !s.is_empty() && s.split('.').all(|level| !level.is_empty() && level.bytes().all(|b| b.is_ascii_digit())) {
@@ -544,7 +544,7 @@ pub fn parse_task_number(s: &str) -> Result<String, String> {
     }
 }
 
-/// `canon task done <task_id> [--repo]` (task 3.2's CLI wiring, extended
+/// `canon tasks done <n> --parent <change> [--repo]` (task 3.2's CLI wiring, extended
 /// by S10 part2 task 4.4, made dialect-agnostic by s35 `gate-plan-
 /// dialect-seam`): resolves the task's plan document via the configured
 /// plan sources' [`PlanWriteBack::locate_task`] (first hit wins, compat
@@ -561,7 +561,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     let task_id = match TaskId::parse(task_id_str) {
         Ok(t) => t,
         Err(e) => {
-            return crate::cli_error::refused("TASK_ID_INVALID", e.to_string()).hint(atip::Hint::text("`canon schema task done` lists the accepted arguments and their forms")).field("TASK_ID").emit("canon tasks done", json);
+            return crate::cli_error::refused("TASK_ID_INVALID", e.to_string()).hint(atip::Hint::text("`canon schema tasks.done` lists the accepted arguments and their forms")).field("TASK_ID").emit("canon tasks done", json);
         }
     };
 
@@ -660,7 +660,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     let flip = match write_back.flip_task(&document, &task_id, approved_note.as_deref().unwrap_or("")) {
         Ok(o) => o,
         Err(e @ WriteBackError::RowNotFound(_)) => {
-            return crate::cli_error::failed("PLAN_DOCUMENT_INVALID", e.to_string()).hint(atip::Hint::text("check that the task number exists in the plan document; `canon ingest plans` re-reads the plans")).emit("canon tasks done", json);
+            return crate::cli_error::failed("PLAN_DOCUMENT_INVALID", e.to_string()).hint(atip::Hint::text("check that the task number exists in the plan document; `canon ingest-plans` re-reads the plans")).emit("canon tasks done", json);
         }
         // Gate-red, not usage (the variant's own doc): the offending
         // text came from an already-COMMITTED ledger record's approved
@@ -674,7 +674,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
             return crate::cli_error::failed("TASK_EVIDENCE_INVALID", e.to_string()).hint(atip::Hint::text("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`")).emit("canon tasks done", json);
         }
         Err(e @ WriteBackError::Unsupported { .. }) => {
-            return crate::cli_error::refused("TASK_UNSUPPORTED", e.to_string()).hint(atip::Hint::text("use a form the command supports (`canon schema task done` lists the arguments)")).emit("canon tasks done", json);
+            return crate::cli_error::refused("TASK_UNSUPPORTED", e.to_string()).hint(atip::Hint::text("use a form the command supports (`canon schema tasks.done` lists the arguments)")).emit("canon tasks done", json);
         }
     };
 
@@ -682,7 +682,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
         // Row already `[x]` — idempotent no-op, regardless of the
         // evidence decision (fail-open only for an ALREADY-satisfied
         // row, never a fresh flip).
-        crate::say!(json, "canon task done: {task_id} already done (unchanged; nothing written)");
+        crate::say!(json, "canon tasks done: {task_id} already done (unchanged; nothing written)");
         crate::json_out::mark_unchanged();
         if json {
             crate::json_out::data("tasks done", &TaskDoneReport { task_id: task_id.as_str(), flipped: false, document: None });
@@ -698,7 +698,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
             if let Err(e) = std::fs::write(&document_path, &flip.document) {
                 return crate::cli_error::refused("WRITE_FAILED", format!("failed to write {}: {e}", document_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon tasks done", json);
             }
-            crate::say!(json, "canon task done: {task_id} flipped — {}", crate::write_mode::DIRECT);
+            crate::say!(json, "canon tasks done: {task_id} flipped — {}", crate::write_mode::DIRECT);
             if let Some(warning) = canon_command_proof_warning(&task_id, &raw_records) {
                 crate::warn_err!("TASK_PROOF_IS_CANON_COMMAND", "{warning}");
             }
@@ -708,18 +708,18 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
             0
         }
         TaskFlipDecision::Blocked { violations } => {
-            crate::cli_error::failed("TASK_EVIDENCE_REQUIRED", violations.iter().map(canon_gate::Violation::line).collect::<Vec<_>>().join("\n")).hint(atip::Hint::text("record the missing evidence with `canon evidence add --task <id> ...`, then run `canon task done` again")).emit("canon tasks done", json)
+            crate::cli_error::failed("TASK_EVIDENCE_REQUIRED", violations.iter().map(canon_gate::Violation::line).collect::<Vec<_>>().join("\n")).hint(atip::Hint::text("record the missing evidence with `canon evidence add --task <id> ...`, then run `canon tasks done` again")).emit("canon tasks done", json)
         }
     }
 }
 
-/// The warning `canon task done` prints, without refusing, when a task
+/// The warning `canon tasks done` prints, without refusing, when a task
 /// flips on evidence that cannot prove it (0.15 D6, dogfood eval 2
 /// G13): none of the task's evidence records binds a file, and one of
 /// them cites a canon command (`--ref "canon gate check"`) as its proof.
 /// A canon command reports on canon's own records, so citing one makes
 /// the task's evidence circular; the artifact or report that shows the
-/// task done is what belongs bound. Read from the raw records, where
+/// tasks done is what belongs bound. Read from the raw records, where
 /// `evidence.ref` and `attachments` live.
 fn canon_command_proof_warning(task_id: &TaskId, raw_records: &[RawRecord]) -> Option<String> {
     let task_records: Vec<&serde_json::Value> =
@@ -730,7 +730,7 @@ fn canon_command_proof_warning(task_id: &TaskId, raw_records: &[RawRecord]) -> O
     }
     let canon_ref = task_records.iter().find_map(|body| body.get("evidence").and_then(|e| e.get("ref")).and_then(|r| r.as_str()).filter(|r| r.starts_with("canon ")))?;
     Some(format!(
-        "canon task done: warning — {task_id}'s evidence binds no file, and its --ref is a canon command (`{canon_ref}`), which reports on canon's own records rather than proving the task; bind the artifact or report that proves it: canon evidence add --task {task_id} --artifact <path> (or --report <format>:<path>)"
+        "canon tasks done: warning — {task_id}'s evidence binds no file, and its --ref is a canon command (`{canon_ref}`), which reports on canon's own records rather than proving the task; bind the artifact or report that proves it: canon evidence add --task {task_id} --artifact <path> (or --report <format>:<path>)"
     ))
 }
 
@@ -748,8 +748,8 @@ fn canon_command_proof_warning(task_id: &TaskId, raw_records: &[RawRecord]) -> O
 fn refresh_task_status(repo: &Path, change_id: &ChangeId) {
     match crate::plans::refresh_change(repo, change_id) {
         Ok(refresh) if refresh.changes_parsed > 0 && refresh.malformed == 0 => {}
-        Ok(_) => crate::warn_err!("TASK_REIMPORT_INCOMPLETE", "canon task done: WARN the change `{}` did not re-import cleanly; run `canon ingest plans` to see why", change_id.as_str()),
-        Err(e) => crate::warn_err!("TASK_STATUS_NOT_REFRESHED", "canon task done: WARN the task status record was not refreshed ({e}); run `canon ingest plans` so `canon query --kind task` matches the plan"),
+        Ok(_) => crate::warn_err!("TASK_REIMPORT_INCOMPLETE", "canon tasks done: WARN the change `{}` did not re-import cleanly; run `canon ingest-plans` to see why", change_id.as_str()),
+        Err(e) => crate::warn_err!("TASK_STATUS_NOT_REFRESHED", "canon tasks done: WARN the task status record was not refreshed ({e}); run `canon ingest-plans` so `canon query --kind task` matches the plan"),
     }
 }
 
@@ -976,7 +976,7 @@ fn raw_evidence_kind_ref(raw: &serde_json::Value) -> Option<(String, String)> {
 /// [`run_promote`] drains: `<ledger_root>/_staging`, a SIBLING of the
 /// committed `kind=<k>/` tree — a committed read walks
 /// `<ledger_root>/kind=evidence/`, so a staged record is
-/// invisible to `canon task done`/`canon gate check` until promotion
+/// invisible to `canon tasks done`/`canon gate check` until promotion
 /// (the same sibling-directory arrangement `canon_gate::
 /// divergence_staging_dir`'s `_staging_divergence` already uses).
 ///

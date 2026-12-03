@@ -134,7 +134,7 @@ pub struct After {
 
 /// Steps that block every subject, so a scoped list keeps them.
 fn blocks_everything(step: &NextStep) -> bool {
-    matches!(step.command.as_str(), "canon init" | "canon init --check" | "canon migrate" | "canon inventory sync" | "canon gate check")
+    matches!(step.command.as_str(), "canon init" | "canon init-check" | "canon migrate" | "canon inventory sync" | "canon gate check")
 }
 
 /// The report's steps narrowed to `scope`.
@@ -185,7 +185,7 @@ pub fn after(repo: &Path, scope: &Scope, staged: bool) -> After {
 }
 
 /// [`after`] with `extra` steps the command itself knows, listed after
-/// the engine's: `canon change new` on a shipped subject names the reopen,
+/// the engine's: `canon changes create` on a shipped subject names the reopen,
 /// which status only offers once the subject's gate is red.
 pub fn after_with(repo: &Path, scope: &Scope, staged: bool, extra: Vec<NextStep>) -> After {
     let role = Role::current(None);

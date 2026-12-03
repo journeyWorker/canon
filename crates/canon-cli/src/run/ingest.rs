@@ -1,4 +1,4 @@
-//! `canon ingest` — the handlers of the group.
+//! `canon ingest-plans` and `canon ingest-records` — the handlers of the two operations.
 
 use canon_model::{RunId};
 use crate::cli::ingest::{IngestCommand, IngestRecordsArgs, IngestPlansArgs};
@@ -12,7 +12,7 @@ pub fn run(cmd: IngestCommand) -> ExitCode {
     }
 }
 
-/// `canon ingest records` (S14 `s14-artifact-ingest-cli`): see
+/// `canon ingest-records` (S14 `s14-artifact-ingest-cli`): see
 /// `crate::artifact_ingest`'s module doc — the artifact/verdict
 /// half of canon's join spine, `--repo`-resolved scan loop.
 ///
@@ -56,7 +56,7 @@ fn run_ingest_records(repo: &std::path::Path, watch: bool, interval_secs: u64, d
     }
 }
 
-/// `canon ingest plans [--dialect <id> --plan-source <path>] [--repo <dir>]
+/// `canon ingest-plans [--dialect <id> --plan-source <path>] [--repo <dir>]
 /// [--json]` (s17 P3, extended s18 P2/B1): see `crate::plans`'s
 /// module doc. Prints the human summary (or `--json`'s full structured
 /// outcome), then ALWAYS also prints the documented `unwritten`
@@ -65,7 +65,7 @@ fn run_ingest_records(repo: &std::path::Path, watch: bool, interval_secs: u64, d
 /// output silently discarded by a flagless default run.
 ///
 /// s18 `loud-plan-import-diagnostics` spec's "A malformed-nonzero,
-/// zero-persisted source makes canon ingest plans non-clean at the
+/// zero-persisted source makes canon ingest-plans non-clean at the
 /// process level", as 0.36 answers it: a source with malformed
 /// constructs and none that parses is `INGEST_SOURCE_INVALID`, a refusal
 /// (exit 2, no `data`) judged before anything is persisted, with one
@@ -99,7 +99,7 @@ fn run_ingest_plans(repo: &std::path::Path, dialect: Option<&str>, source: Optio
                 // Several malformed constructs are `error.details`, one entry each: nothing was persisted.
                 crate::plans::PlansError::SourcesInvalid(causes) => crate::gate_refusal::refusal(
                     causes.iter().map(|cause| crate::gate_refusal::Cause::new("INGEST_SOURCE_INVALID", cause.clone())).collect(),
-                    "fix the plan source named (a `root:` that points one level too high is the usual cause), then run `canon ingest plans` again; nothing was persisted",
+                    "fix the plan source named (a `root:` that points one level too high is the usual cause), then run `canon ingest-plans` again; nothing was persisted",
                 ),
                 _ => crate::cli_error::failed("INGEST_FAILED", err.to_string()).hint(atip::Hint::text("check that the source is readable and run the command again")),
             };

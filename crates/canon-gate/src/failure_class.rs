@@ -71,7 +71,7 @@ pub enum FailureClass {
     /// [`crate::trust_ladder::TrustRung::Flagged`] is the rung this
     /// class names.
     Flagged,
-    /// `canon gate task <task_id>` flipped (or was asked to flip) a
+    /// `canon tasks done <n> --parent <change>` flipped (or was asked to flip) a
     /// checkbox with no matching `EvidenceRecord`
     /// (`gated-task-completion` capability, design decision 6). S5
     /// wave-2's checkbox-grammar surface (task 3.2/3.4) emits this.
@@ -195,7 +195,7 @@ impl Violation {
 
     /// The `(class, subject)` pair `cmd_selftest`'s exact-set-match
     /// oracle diffs on (fixtures-selftest audit pattern 3.2) — S5
-    /// wave-2's `canon gate selftest` (task 5.2) reduces every actual
+    /// wave-2's `canon selftest --suite trust-spine-gate` (task 5.2) reduces every actual
     /// violation to this shape before comparing against `EXPECTED`.
     pub fn pair(&self) -> (FailureClass, String) {
         (self.class, self.subject.clone())

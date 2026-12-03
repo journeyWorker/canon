@@ -13,7 +13,7 @@
 //! # Roots resolution
 //! `--repo` resolves through the same
 //! [`crate::context::resolve_repo_root`] nearest-`canon.yaml`-ancestor
-//! walk `canon retrieve`/`canon context`/`canon fmt`/`canon gate`
+//! walk `canon retrieve`/`canon context`/`canon format`/`canon gate`
 //! already use (design D7) — never a second root-resolution
 //! convention. The DuckDB view-layer roots
 //! ([`canon_report::Roots`]) resolve off that repo root exactly like

@@ -4,7 +4,7 @@
 //! The record is a [`Divergence`] whose status is
 //! [`DivergenceStatus::Accepted`]: the same fact stream as `divergence
 //! defer` and `resolve` (this scenario departs from its spec, and this is
-//! what was decided), written by `canon divergence accept`. It pins the
+//! what was decided), written by `canon divergences accept`. It pins the
 //! evidence it saw, the way a review does, so it is read here rather than
 //! through the divergence fold: the fold orders records by an integrator
 //! `run_seq`, and an acceptance must not depend on another role's counter.
@@ -124,7 +124,7 @@ pub fn hint(cells: &[(String, String)]) -> String {
     let (project, scenario) = cells.first().cloned().unwrap_or_else(|| ("<project-id>".to_string(), "<scenario-id>".to_string()));
     let more = if cells.len() > 1 { format!(" (name the other {} scenario ids as further operands)", cells.len() - 1) } else { String::new() };
     format!(
-        "fix the behavior and re-attest (`canon evidence add --scenario {scenario} --project {project} … --verdict faithful`), or record a known gap a reviewer accepts: `canon divergence accept {scenario} --project {project} --reason <text> --tracking <issue-url-or-ref> [--expiry YYYY-MM-DD] --actor <id> --role reviewer`{more}; acceptance is a reviewer step from a session other than the evidence's, and a changed verdict or check, or its expiry, ends it"
+        "fix the behavior and re-attest (`canon evidence add --scenario {scenario} --project {project} … --verdict faithful`), or record a known gap a reviewer accepts: `canon divergences accept {scenario} --project {project} --reason <text> --tracking <issue-url-or-ref> [--expiry YYYY-MM-DD] --actor <id> --role reviewer`{more}; acceptance is a reviewer step from a session other than the evidence's, and a changed verdict or check, or its expiry, ends it"
     )
 }
 

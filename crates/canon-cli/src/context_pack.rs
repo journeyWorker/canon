@@ -60,15 +60,15 @@ impl ContextPackError {
     pub fn to_cli_error(&self) -> CliError {
         match self {
             Self::UnsafePath(_) => crate::cli_error::refused("CONTEXT_PATH_INVALID", self.to_string()).hint(atip::Hint::text("use a repository-relative path that stays inside the repository (no `..`, no absolute path)")),
-            Self::InvalidManifestVersion(_) => crate::cli_error::refused("CONTEXT_MANIFEST_INVALID", self.to_string()).hint(atip::Hint::text("set `manifestVersion` in the manifest to the version the message names, then run `canon context-pack add` again")),
-            Self::MissingInput(_) => crate::cli_error::refused("CONTEXT_INPUT_NOT_FOUND", self.to_string()).hint(atip::Hint::text("create the missing file or remove it from the manifest, then run `canon context-pack add` again")),
+            Self::InvalidManifestVersion(_) => crate::cli_error::refused("CONTEXT_MANIFEST_INVALID", self.to_string()).hint(atip::Hint::text("set `manifestVersion` in the manifest to the version the message names, then run `canon context-packs create` again")),
+            Self::MissingInput(_) => crate::cli_error::refused("CONTEXT_INPUT_NOT_FOUND", self.to_string()).hint(atip::Hint::text("create the missing file or remove it from the manifest, then run `canon context-packs create` again")),
             Self::SecretDetected { .. } => crate::cli_error::refused("CONTEXT_INPUT_INVALID", self.to_string()).reason("SECRET").hint(atip::Hint::text("remove the secret from the input, or drop the file from the manifest; canon never stores a detected secret")),
-            Self::MissingPack(_) => crate::cli_error::refused("CONTEXT_PACK_NOT_FOUND", self.to_string()).hint(atip::Hint::text("check the pack id (sha256:<64 hex digits>), or create the pack with `canon context-pack add --manifest <file>`")),
-            Self::PromptBundle { .. } => crate::cli_error::refused("PROMPT_BUNDLE_INVALID", self.to_string()).hint(atip::Hint::text("fix the bundle name, version or manifest (`canon schema prompt add` lists them), then run `canon prompt add` again")),
+            Self::MissingPack(_) => crate::cli_error::refused("CONTEXT_PACK_NOT_FOUND", self.to_string()).hint(atip::Hint::text("check the pack id (sha256:<64 hex digits>), or create the pack with `canon context-packs create --manifest <file>`")),
+            Self::PromptBundle { .. } => crate::cli_error::refused("PROMPT_BUNDLE_INVALID", self.to_string()).hint(atip::Hint::text("fix the bundle name, version or manifest (`canon schema prompts.create` lists them), then run `canon prompts create` again")),
             Self::Serialize(_) => crate::cli_error::refused("SERIALIZE_FAILED", self.to_string()).hint(atip::Hint::text("this is a canon bug: report it together with the command line that produced it")),
             Self::Io { .. } => crate::read_cause::repo_io_error(self.to_string()),
             Self::ObjectConflict { .. } => crate::cli_error::failed("CONTEXT_OBJECT_CONFLICT", self.to_string()).hint(atip::Hint::text("an object already stored under this digest differs from the new content: inspect it with `git status` and restore or remove it, then run the command again")),
-            Self::Tampered { .. } => crate::cli_error::failed("CONTEXT_PACK_CORRUPT", self.to_string()).hint(atip::Hint::text("restore the pack from version control (`git checkout -- <path>`), or create a fresh pack with `canon context-pack add`")),
+            Self::Tampered { .. } => crate::cli_error::failed("CONTEXT_PACK_CORRUPT", self.to_string()).hint(atip::Hint::text("restore the pack from version control (`git checkout -- <path>`), or create a fresh pack with `canon context-packs create`")),
             Self::Git(_) => crate::cli_error::failed("CONTEXT_GIT_REQUIRED", self.to_string()).hint(atip::Hint::text("run from inside a git repository with git installed (`git init` creates one)")),
             Self::Unavailable(error) => error.clone(),
         }
@@ -610,7 +610,7 @@ pub fn pack_id_usage_error(id: &str) -> Option<CliError> {
     if well_formed {
         return None;
     }
-    Some(crate::cli_error::refused("INPUT_INVALID", format!("invalid value `{id}` for <PACK_ID>: expected `sha256:` followed by 64 lower-case hex digits")).reason("INVALID_VALUE").hint(atip::Hint::text("pass the pack id `canon context-pack add` printed (sha256:<64 lower-case hex digits>)")).field("PACK_ID"))
+    Some(crate::cli_error::refused("INPUT_INVALID", format!("invalid value `{id}` for <PACK_ID>: expected `sha256:` followed by 64 lower-case hex digits")).reason("INVALID_VALUE").hint(atip::Hint::text("pass the pack id `canon context-packs create` printed (sha256:<64 lower-case hex digits>)")).field("PACK_ID"))
 }
 
 fn pack_path(repo: &Path, id: &str) -> PathBuf { repo.join(CONTEXT_PACK_DIR).join("manifests").join(format!("{id}.json")) }
@@ -699,7 +699,7 @@ fn scan_sensitive_text(text: &str, label: &str) -> Result<(), ContextPackError> 
     }
 }
 
-/// `canon context-pack verify --json`'s `data`.
+/// `canon context-packs verify --json`'s `data`.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct VerifyReport {

@@ -1,10 +1,10 @@
-//! `canon change new <slug> --subject <id> --title <t>` (0.14 D2, 0.17
+//! `canon changes create --id <slug> --subject <id> --title <t>` (0.14 D2, 0.17
 //! D2): the official path to a plan change. It writes canon's own
 //! change dir, `.canon/changes/<slug>/` (`brief.md` only, 0.19 D4: flow coverage
 //! replaces the task checklist; an existing `tasks.md` is still read), reads
-//! it back with the native `canon` plan adapter `canon ingest plans`
+//! it back with the native `canon` plan adapter `canon ingest-plans`
 //! reads that directory with, and records it adopted into the subject
-//! through the same write `canon subject adopt` performs
+//! through the same write `canon subjects adopt` performs
 //! ([`crate::subject::persist_adoption`]). Nothing in `canon.yaml` is
 //! involved: every plan reader reads `.canon/changes/` with no `plans:`
 //! entry, and `plans.sources` lists only external plans.
@@ -26,7 +26,7 @@
 //! atomically, so a failure between them (exit `1`,
 //! `CHANGE_ADOPTION_INCOMPLETE`: the work began) keeps the change dir and the
 //! subject record and prints the command that completes the link,
-//! `canon ingest plans && canon subject adopt <id> --change <slug>`,
+//! `canon ingest-plans && canon subjects adopt <id> --change <slug>`,
 //! which is safe to rerun. A store that is known unwritable (a read-only
 //! directory) is refused before the change dir is made (`WRITE_DENIED` or `WRITE_INVALID`,
 //! exit `2`); only a failure the check cannot foresee (an object store, a
@@ -97,7 +97,7 @@ fn first_missing_ancestor(dir: &Path) -> PathBuf {
 
 /// Write `brief.md` into `staging/<slug>/` and read them back with
 /// the native `canon` plan adapter: the one `Change` it yields is
-/// exactly what `canon ingest plans` would import from the published
+/// exactly what `canon ingest-plans` would import from the published
 /// dir.
 fn stage_change(staging: &Path, slug: &ChangeId, kind: ChangeKind, title: &str) -> Result<Change, String> {
     let dir = staging.join(slug.as_str());
@@ -115,7 +115,7 @@ fn stage_change(staging: &Path, slug: &ChangeId, kind: ChangeKind, title: &str) 
         .ok_or_else(|| format!("the written change `{}` did not parse", slug.as_str()))
 }
 
-/// `canon change new`: the change opened.
+/// `canon changes create`: the change opened.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeNewReport<'a> {
@@ -127,7 +127,7 @@ pub struct ChangeNewReport<'a> {
 
 impl crate::reports::Report for ChangeNewReport<'_> {}
 
-/// `canon change new` (module doc). Exit `0` written + adopted, `2`
+/// `canon changes create` (module doc). Exit `0` written + adopted, `2`
 /// refused with nothing changed (a store that cannot be written is
 /// `WRITE_DENIED` or `WRITE_INVALID`), `1` a write that began and failed.
 pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: ChangeKind, title: &str, json: bool) -> u8 {
@@ -139,10 +139,10 @@ pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: Chang
 
     let subject = match crate::subject::lookup_adoption(&repo, subject_id, slug) {
         Ok((None, _)) => {
-            return crate::cli_error::refused("SUBJECT_NOT_FOUND", format!("subject `{}` does not exist (author it with `canon subject new` first)", subject_id.as_str())).hint(atip::Hint::text("author it with `canon subject new <id> --domain <domain> --title <title>`, or check the id against the subjects `canon status` lists")).emit("canon changes create", json);
+            return crate::cli_error::refused("SUBJECT_NOT_FOUND", format!("subject `{}` does not exist (author it with `canon subjects create` first)", subject_id.as_str())).hint(atip::Hint::text("author it with `canon subjects create --id <id> --domain <domain> --title <title>`, or check the id against the subjects `canon status` lists")).emit("canon changes create", json);
         }
         Ok((Some(_), Some(_))) => {
-            return crate::cli_error::refused("CHANGE_EXISTS", format!("change `{}` already exists; pick another slug", slug.as_str())).hint(atip::Hint::text("pick another slug for `canon change new`, or keep working in the existing change")).emit("canon changes create", json);
+            return crate::cli_error::refused("CHANGE_EXISTS", format!("change `{}` already exists; pick another slug", slug.as_str())).hint(atip::Hint::text("pick another slug for `canon changes create`, or keep working in the existing change")).emit("canon changes create", json);
         }
         Ok((Some(subject), None)) => subject,
         Err(e) => {
@@ -155,7 +155,7 @@ pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: Chang
     let archived = changes.join("archive").join(slug.as_str());
     if dir.exists() || archived.exists() {
         let existing = if dir.exists() { &dir } else { &archived };
-        return crate::cli_error::refused("CHANGE_EXISTS", format!("`{}` already exists; pick another slug", display_rel(existing, &repo))).hint(atip::Hint::text("pick another slug for `canon change new`, or keep working in the existing change")).emit("canon changes create", json);
+        return crate::cli_error::refused("CHANGE_EXISTS", format!("`{}` already exists; pick another slug", display_rel(existing, &repo))).hint(atip::Hint::text("pick another slug for `canon changes create`, or keep working in the existing change")).emit("canon changes create", json);
     }
 
     let staging_path = repo.join(paths::CANON_DIR).join(format!("change-new-{}-{}", slug.as_str(), std::process::id()));
@@ -171,7 +171,7 @@ pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: Chang
     let change = match stage_change(&staging_path, slug, kind, title) {
         Ok(change) => change,
         Err(e) => {
-            return crate::cli_error::refused("CHANGE_ARGUMENT_INVALID", e.clone()).hint(atip::Hint::text("`canon schema change new` lists the accepted arguments and their forms")).emit("canon changes create", json);
+            return crate::cli_error::refused("CHANGE_ARGUMENT_INVALID", e.clone()).hint(atip::Hint::text("`canon schema changes.create` lists the accepted arguments and their forms")).emit("canon changes create", json);
         }
     };
 
@@ -187,7 +187,7 @@ pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: Chang
         .into_iter()
         .collect();
     if let Err(e) = crate::subject::persist_adoption(&repo, change, subject) {
-        let repair = format!("canon ingest plans && {}", crate::subject::adopt_command(slug, subject_id));
+        let repair = format!("canon ingest-plans && {}", crate::subject::adopt_command(slug, subject_id));
         if e.subject_written {
             // The subject record exists and cannot be taken back; the
             // change dir stays so the repair can import it.
@@ -206,22 +206,22 @@ pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: Chang
     published.keep();
 
     let brief = display_rel(&dir.join("brief.md"), &repo);
-    crate::say!(json, "canon change new: wrote {brief}");
+    crate::say!(json, "canon changes create: wrote {brief}");
     crate::say!(
         json,
-        "canon change new: recorded change `{}` adopted into subject `{}` — {}",
+        "canon changes create: recorded change `{}` adopted into subject `{}` — {}",
         slug.as_str(),
         subject_id.as_str(),
         crate::write_mode::DIRECT
     );
     for warning in &warnings {
-        crate::human_err!("canon change new: warning: {}", warning.message);
+        crate::human_err!("canon changes create: warning: {}", warning.message);
     }
     // A shipped subject stays shipped until reopened: say how, once the
     // brief is approved (the reopen refuses an unapproved one).
     let reopen = shipped.then(|| crate::status::reopen_command(subject_id.as_str()));
     if let Some(command) = &reopen {
-        crate::say!(json, "canon change new: subject `{}` is shipped and stays so until reopened; once the brief is approved, run `{command}`", subject_id.as_str());
+        crate::say!(json, "canon changes create: subject `{}` is shipped and stays so until reopened; once the brief is approved, run `{command}`", subject_id.as_str());
     }
     let extra = reopen
         .map(|command| crate::status::NextStep {
@@ -229,7 +229,7 @@ pub fn run_new(repo: &Path, slug: &ChangeId, subject_id: &SubjectId, kind: Chang
             role: Some(crate::role::Role::Orchestrator),
             command,
             why: format!(
-                "subject `{}` is shipped, so the new change `{}` is not worked under it until it reopens; reopen once the brief is approved (an unapproved brief refuses the reopen), then the work, the suite again with `canon evidence add --all-scenarios`, and the re-review",
+                "subject `{}` is shipped, so the new change `{}` is not worked under it until it reopens; reopen once the brief is approved (an unapproved brief refuses the reopen), then the work, the suite again with `canon evidence add-all`, and the re-review",
                 subject_id.as_str(),
                 slug.as_str()
             ),

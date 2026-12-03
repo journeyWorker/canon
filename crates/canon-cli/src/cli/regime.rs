@@ -1,4 +1,4 @@
-//! `canon regime` — the clap tree of the group.
+//! `canon regime-show` — the clap tree of the operation.
 
 use clap::{Args, Subcommand};
 

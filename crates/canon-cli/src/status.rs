@@ -41,23 +41,23 @@
 //! # The brief (0.16 D1, M7; 0.17 D3)
 //! One human answer approves a subject's scope: its brief and the
 //! policy. [`crate::brief::brief_of`] decides whether a subject's brief
-//! is approved, and the `verifying → shipped` guard of `canon subject
-//! status` and `canon evidence add` refuse on the same call, so status
+//! is approved, and the `verifying → shipped` guard of `canon subjects
+//! move` and `canon evidence add` refuse on the same call, so status
 //! and the guards cannot disagree. A subject whose newest change has a
 //! brief to answer (its `.canon/changes/<change>/brief.md`, or an
 //! external openspec `proposal.md` while that canon file does not exist)
 //! and no `Approved:` line in the canon `brief.md` (the brief is
-//! enforced) gets the one `human` step status ever emits once `canon brief
+//! enforced) gets the one `human` step status ever emits once `canon briefs
 //! check` has no blocker left for it (0.22 D4); while it has some, the
-//! subject's step is the planner's `canon brief check <slug>`,
+//! subject's step is the planner's `canon briefs check <slug>`,
 //! `N blocker(s): write the brief`. With no blocker but advisories left
 //! (0.26 D4), a planner step to polish the brief
-//! (`canon skills show brief-polish`) and re-run `canon brief check` comes
+//! (`canon skills get brief-polish`) and re-run `canon briefs check` comes
 //! first, naming the count and the top rule ids; the human step stays after
 //! it (advisories never refuse an approval). Those steps are the
 //! subject's only ones, whatever its status: the agent stops and reports
 //! the brief, and nothing is built or attested for the subject (no
-//! `feature new`, `scenario new`, `evidence add`, review or status
+//! `features create`, `scenarios create`, `evidence add`, review or status
 //! advance) before the human answers. The step names the canon file to
 //! write, with its `Source:` pointer for an external plan. With no brief
 //! to answer, the `brief:` line still says not approved, as an advisory,
@@ -73,7 +73,7 @@
 //! ownership, verdicts, required cases, audits, and the review guard,
 //! open blockers only under `block_on_findings`, where `require_review`
 //! covers `shipped`) is flagged red ([`SubjectSummary::red`]), and its
-//! only step is the reopen, `canon subject move <id> --to verifying
+//! only step is the reopen, `canon subjects move <id> --to verifying
 //! --reason …`: the follow-up goes into its approved change as tasks,
 //! then scenario, evidence and review, and it ships again through every
 //! guard. A subject's changes are joined from both sides
@@ -265,7 +265,7 @@ pub struct SubjectSummary {
     /// Counted scenarios whose latest verdict (for some role) is divergent.
     pub divergent: usize,
     /// Counted divergent scenarios a reviewer accepted as known gaps
-    /// (`canon divergence accept`) whose acceptance still holds, each as
+    /// (`canon divergences accept`) whose acceptance still holds, each as
     /// `accepted-divergence <id> — <tracking> (expires <date>)`. They are
     /// not in `divergent`; omitted when empty.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -288,7 +288,7 @@ pub struct SubjectSummary {
     /// The briefs the subject answers for (0.31): one entry per adopted
     /// change that is tagged by one of its scenarios, has an `Approved:`
     /// line, or is a chore, in adoption order, each with whether it reads as
-    /// approved, why it governs and what `canon brief check` found. A subject
+    /// approved, why it governs and what `canon briefs check` found. A subject
     /// with no such change has the one entry of its newest adopted change,
     /// which its reopen, ship and evidence wait on for a first approval, with
     /// no `reason` (or, adopting no change, an entry with no `change`).
@@ -468,7 +468,7 @@ pub fn run(repo: &Path, json: bool, fields: Option<&str>) -> u8 {
     // A ledger that could not be read gave the report nothing to count (D3): `unverifiable`, never a silent pass.
     let coverage = status_coverage(&repo, &report);
     let unverifiable = coverage.examined_nothing();
-    let error = unverifiable.then(|| crate::coverage::unverifiable_error("canon status", "nothing: canon.yaml or the ledger could not be read", "fix what `warnings` names (`canon init --check` reports what is wrong in canon.yaml), then run `canon status` again"));
+    let error = unverifiable.then(|| crate::coverage::unverifiable_error("canon status", "nothing: canon.yaml or the ledger could not be read", "fix what `warnings` names (`canon init-check` reports what is wrong in canon.yaml), then run `canon status` again"));
     if json {
         let after = crate::next::After::of_status(&report);
         let mut meta = crate::json_out::warnings_meta(&report.coded_warnings);
@@ -592,7 +592,7 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
             warnings.extend(policy_diagnosis(&policy));
             warnings.extend(crate::policy_approval::advisory(repo));
             warnings.push(Warning::new("LEDGER_UNREADABLE", format!("cannot read this repo's ledger: {e}")));
-            next.push(NextStep { command: "canon init --check".into(), why: "canon.yaml must load before anything can be counted".into(), actor: StepActor::Agent, role: Some(Role::Orchestrator) });
+            next.push(NextStep { command: "canon init-check".into(), why: "canon.yaml must load before anything can be counted".into(), actor: StepActor::Agent, role: Some(Role::Orchestrator) });
             let mut report = finish(repo, &policy, warnings, Vec::new(), Vec::new(), None, next);
             report.examined = false;
             return report;
@@ -648,7 +648,7 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
     let plan_roots: Vec<PathBuf> = match crate::brief::plan_roots(repo) {
         Ok(roots) => roots,
         Err(e) => {
-            warnings.push(Warning::new("CONFIG_UNREADABLE", format!("canon.yaml's `plans:` section cannot be read ({e}), so no brief reads as approved; `canon init --check` names the problem")));
+            warnings.push(Warning::new("CONFIG_UNREADABLE", format!("canon.yaml's `plans:` section cannot be read ({e}), so no brief reads as approved; `canon init-check` names the problem")));
             Vec::new()
         }
     };
@@ -734,7 +734,7 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
         next.push(NextStep {
             actor: StepActor::Agent,
             role: Some(Role::Planner),
-            command: format!("canon subject new {id} --domain <domain> --title \"<title>\" --actor <unit> --session <session>"),
+            command: format!("canon subjects create --id {id} --domain <domain> --title \"<title>\" --actor <unit> --session <session>"),
             why: format!("{} scenario(s) are tagged @subject:{id}, which no subject record carries", tagged.len()),
         });
     }
@@ -742,7 +742,7 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
         next.push(NextStep {
             actor: StepActor::Agent,
             role: Some(Role::Planner),
-            command: "canon subject new <id> --domain <domain> --title \"<title>\" --actor <unit> --session <session>".into(),
+            command: "canon subjects create --id <id> --domain <domain> --title \"<title>\" --actor <unit> --session <session>".into(),
             why: "no subject exists yet; a subject is the unit status, review and shipping track".into(),
         });
     }
@@ -755,7 +755,7 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
     // instead of one "owns no scenario" step per subject. But when the
     // .feature corpus itself holds no scenario, there is nothing to
     // index: the next step is writing features and scenarios, so each
-    // subject gets its `scenario new … --subject` step below.
+    // subject gets its `scenarios create --id … --subject` step below.
     let corpus_has_scenarios = || spec_roots.iter().any(|root| !scan_feature_corpus(&root.root).is_empty());
     let promote_manual = !matches!(crate::write_mode::configured_promote_mode(&repo.join("canon.yaml")), Ok(crate::write_mode::PromoteMode::Auto));
     let mut owners: Vec<(std::ops::Range<usize>, String)> = Vec::new();
@@ -774,8 +774,8 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
             next.push(NextStep {
                 actor: StepActor::Agent,
                 role: Some(Role::Implementer),
-                command: format!("canon feature new <area>.<surface> --title \"<feature>\" --actor <unit> --session <session>{}", project_flag(&roots, None)),
-                why: "no .feature file holds a scenario yet; write the features, then each subject's scenarios with `canon scenario new … --subject <id>`".into(),
+                command: format!("canon features create --id <area>.<surface> --title \"<feature>\" --actor <unit> --session <session>{}", project_flag(&roots, None)),
+                why: "no .feature file holds a scenario yet; write the features, then each subject's scenarios with `canon scenarios create --id … --subject <id>`".into(),
             });
         }
         let mut by_priority: Vec<&(&Subject, SubjectSummary)> = summaries.iter().filter(|(s, _)| NEXT_ORDER.contains(&s.status)).collect();
@@ -1143,7 +1143,7 @@ fn flow_steps(ctx: &GateContext, joins: &Joins, repo: &Path, change: &ChangeId, 
 }
 
 /// [`crate::brief::brief_of`] of the one change in `changes` plus what
-/// `canon brief check` found in the brief's text (0.19 D2): the counts
+/// `canon briefs check` found in the brief's text (0.19 D2): the counts
 /// `canon status` shows. Omitted for a pre-0.19 brief and for a brief that
 /// does not exist yet.
 fn brief_with_findings(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes: &[ChangeId]) -> Option<BriefStatus> {
@@ -1187,10 +1187,10 @@ fn gate_red(repo: &Path, ctx: &GateContext, code_tree: &crate::reverify::CodeTre
         .collect()
 }
 
-/// `canon subject move <id> --to verifying --reason …`: the reopen command
+/// `canon subjects move <id> --to verifying --reason …`: the reopen command
 /// status names for a red shipped subject (0.18 D3).
 pub(crate) fn reopen_command(id: &str) -> String {
-    format!("canon subject move {id} --to verifying --reason \"<why it reopens>\" --actor <unit> --session <session>")
+    format!("canon subjects move {id} --to verifying --reason \"<why it reopens>\" --actor <unit> --session <session>")
 }
 
 /// The next scenario number free on `surface` within spec root `project`.
@@ -1206,7 +1206,7 @@ fn next_number(scenarios: &[&Scenario], project: &str, surface: &str) -> String 
     format!("{surface}.{:02}", max + 1)
 }
 
-/// `canon scenario new`'s `--project` flag: needed (and refused when
+/// `canon scenarios create`'s `--project` flag: needed (and refused when
 /// absent) only when the repo configures more than one spec root. A
 /// known owning root is named exactly; otherwise a placeholder.
 fn project_flag(roots: &[ProjectId], project: Option<&str>) -> String {
@@ -1217,7 +1217,7 @@ fn project_flag(roots: &[ProjectId], project: Option<&str>) -> String {
 }
 
 /// The step for the first brief flow step with no scenario or no failure
-/// case: `canon scenario new … --flow <F-id>`, which tags the scenario
+/// case: `canon scenarios create --id … --flow <F-id>`, which tags the scenario
 /// `@flow:<change>.<F-id>` so it covers that step. `hint` is the
 /// `(project, <area>.<surface>)` to number the suggested id on, when the
 /// subject has one; a flow step that already has a scenario numbers on its
@@ -1242,7 +1242,7 @@ fn flow_step(id: &str, all: &[&Scenario], roots: &[ProjectId], summary: &Subject
     Some(NextStep {
         actor: StepActor::Agent,
         role: Some(role),
-        command: format!("canon scenario new {suggested} --subject {id} --case {case} --flow {} --title \"{title}\" --actor <unit> --session <session>{}", step.id, project_flag(roots, project.as_deref())),
+        command: format!("canon scenarios create --id {suggested} --subject {id} --case {case} --flow {} --title \"{title}\" --actor <unit> --session <session>{}", step.id, project_flag(roots, project.as_deref())),
         why: format!("{id}: brief flow step {} has {gap}, and the ship guard refuses until it has one; tag it with --flow so it covers the step", step.id),
     })
 }
@@ -1256,7 +1256,7 @@ fn blocking(summary: &SubjectSummary) -> Vec<&BriefStatus> {
 }
 
 /// The planner's polish step for a brief with no blockers and advisories
-/// left (0.26 D4): polish it, then run `canon brief check` again. It never
+/// left (0.26 D4): polish it, then run `canon briefs check` again. It never
 /// blocks: the human step stays in the list after it.
 fn polish_step(id: &str, brief: &BriefStatus, draft: bool) -> Option<NextStep> {
     let (change, counts) = (brief.change.as_deref()?, brief.findings.filter(|counts| counts.blockers == 0 && counts.advisories > 0)?);
@@ -1265,7 +1265,7 @@ fn polish_step(id: &str, brief: &BriefStatus, draft: bool) -> Option<NextStep> {
     Some(NextStep {
         actor: StepActor::Agent,
         role: Some(Role::Planner),
-        command: format!("polish the brief in {} (`canon skills show brief-polish`), then run `canon brief check {change}`", brief.report_in()),
+        command: format!("polish the brief in {} (`canon skills get brief-polish`), then run `canon briefs check {change}`", brief.report_in()),
         why: format!("{id}: {} advisory finding(s) remain in `{change}` ({top}); the check is clean of blockers, so the human can answer now, but a polished brief is easier to read; advisories never refuse an approval{draft}", counts.advisories),
     })
 }
@@ -1309,7 +1309,7 @@ fn subject_steps(
     let status = subject.status;
 
     // A pending draft blocks nothing: its subject keeps building, attesting
-    // and shipping for the scope it answers for. While `canon brief check` has
+    // and shipping for the scope it answers for. While `canon briefs check` has
     // blockers the draft is the planner's to write; once clean, the human is
     // told it awaits an answer.
     for brief in summary.draft_briefs.iter().filter(|brief| brief.enforced) {
@@ -1318,8 +1318,8 @@ fn subject_steps(
             (Some(change), Some(counts)) => next.push(NextStep {
                 actor: StepActor::Agent,
                 role: Some(Role::Planner),
-                command: format!("canon brief check {change}"),
-                why: format!("{id}: `{draft}` is a pending draft with {} blocker(s): write the brief in {} until `canon brief check` is clean; only then does the human answer it; {id} is not blocked meanwhile", counts.blockers, brief.report_in()),
+                command: format!("canon briefs check {change}"),
+                why: format!("{id}: `{draft}` is a pending draft with {} blocker(s): write the brief in {} until `canon briefs check` is clean; only then does the human answer it; {id} is not blocked meanwhile", counts.blockers, brief.report_in()),
             }),
             _ => {
                 // Advisories never block the human's answer: the planner's
@@ -1343,7 +1343,7 @@ fn subject_steps(
     let before = next.len();
     let waiting = blocking(summary);
     if !waiting.is_empty() {
-        // A brief `canon brief check` still has blockers for is the planner's
+        // A brief `canon briefs check` still has blockers for is the planner's
         // to write; the human is asked only once every one is clean (0.22 D4).
         let unclean: Vec<&&BriefStatus> = waiting.iter().filter(|brief| brief.findings.as_ref().is_some_and(|counts| counts.blockers > 0)).collect();
         if !unclean.is_empty() {
@@ -1352,8 +1352,8 @@ fn subject_steps(
                 next.push(NextStep {
                     actor: StepActor::Agent,
                     role: Some(Role::Planner),
-                    command: format!("canon brief check {change}"),
-                    why: format!("{id}: {} blocker(s): write the brief in {} until `canon brief check` is clean; only then does the human answer it", counts.blockers, brief.report_in()),
+                    command: format!("canon briefs check {change}"),
+                    why: format!("{id}: {} blocker(s): write the brief in {} until `canon briefs check` is clean; only then does the human answer it", counts.blockers, brief.report_in()),
                 });
             }
             return;
@@ -1367,12 +1367,12 @@ fn subject_steps(
         let tagged = waiting.iter().filter_map(|brief| brief.change.as_deref()).map(|change| format!("`@flow:{change}.*`")).collect::<Vec<_>>().join(", ");
         let changes = waiting.iter().filter_map(|brief| brief.change.as_deref()).map(|change| format!("`{change}`")).collect::<Vec<_>>().join(", ");
         let held: Vec<String> = waiting.iter().filter_map(|brief| Some(format!("`{}`: {}", brief.change.as_deref()?, brief.held_scenarios?))).collect();
-        let held = if held.is_empty() { String::new() } else { format!("; scenarios held, by brief ({}), are skipped by `canon evidence add --all-scenarios`", held.join(", ")) };
+        let held = if held.is_empty() { String::new() } else { format!("; scenarios held, by brief ({}), are skipped by `canon evidence add-all`", held.join(", ")) };
         next.push(NextStep {
             actor: StepActor::Human,
             role: None,
             command: format!(
-                "show the brief in {places} to the human (`canon brief show <change> --body`) and ask; build and attest nothing that answers to it until the human answers (one answer approves brief and policy)"
+                "show the brief in {places} to the human (`canon briefs get <change> --body`) and ask; build and attest nothing that answers to it until the human answers (one answer approves brief and policy)"
             ),
             why: format!(
                 "{id}: {named} (an older change's approval does not cover a new scope), and the approval is never assumed: `canon evidence add` refuses the scenarios tagged {tagged} and {changes}'s tasks (and {id}'s untagged scenarios not evidenced before {id} adopted its first change, while no adopted change is approved) until it is recorded; {} (one call records the brief and the policy approval){held}",
@@ -1386,7 +1386,7 @@ fn subject_steps(
     // every gap below is follow-up work inside its approved change.
     if status == SubjectStatus::Shipped && !summary.red.is_empty() {
         let tasks = match summary.briefs.last().and_then(|brief| brief.change.as_deref()) {
-            Some(change) => format!("keep the follow-up in its approved change `{change}` (never `canon change new`)"),
+            Some(change) => format!("keep the follow-up in its approved change `{change}` (never `canon changes create`)"),
             None => "keep the follow-up in its change".to_string(),
         };
         next.push(NextStep {
@@ -1410,7 +1410,7 @@ fn subject_steps(
         next.push(NextStep {
             actor: StepActor::Agent,
             role: Some(Role::Implementer),
-            command: format!("canon scenario new <area>.<surface>.01 --title \"<behavior>\" --subject {id} --case happy --actor <unit> --session <session>{}", project_flag(roots, None)),
+            command: format!("canon scenarios create --id <area>.<surface>.01 --title \"<behavior>\" --subject {id} --case happy --actor <unit> --session <session>{}", project_flag(roots, None)),
             why: format!("{id} owns no scenario; specify its behavior, one scenario per behavior{roots_note}"),
         });
         return;
@@ -1432,7 +1432,7 @@ fn subject_steps(
             actor: StepActor::Agent,
             role: Some(Role::Implementer),
             command: format!(
-                "canon scenario new {} --title \"<what happens on this path>\" --subject {id} --case {} --actor <unit> --session <session>{}",
+                "canon scenarios create --id {} --title \"<what happens on this path>\" --subject {id} --case {} --actor <unit> --session <session>{}",
                 next_number(all, &gap.project_id, &gap.surface),
                 gap.case,
                 project_flag(roots, Some(&gap.project_id))
@@ -1475,7 +1475,7 @@ fn subject_steps(
                     first.scenario_id.as_str(),
                     first.project_id.as_str()
                 ),
-                why: format!("{id}: {} scenario(s) have a divergent latest verdict; fix the behavior, then re-attest, or have a reviewer accept the tracked gap (`canon divergence accept`)", summary.divergent),
+                why: format!("{id}: {} scenario(s) have a divergent latest verdict; fix the behavior, then re-attest, or have a reviewer accept the tracked gap (`canon divergences accept`)", summary.divergent),
             });
         }
     }
@@ -1485,7 +1485,7 @@ fn subject_steps(
             actor: StepActor::Agent,
             role: Some(Role::Reviewer),
             command: format!(
-                "canon finding close {} --round {} --seq {} --disposition fixed --actor <unit> --session <session>",
+                "canon findings close {}_{}_{} --disposition fixed --actor <unit> --session <session>",
                 blocker.change_id.as_str(),
                 blocker.round,
                 blocker.seq
@@ -1499,7 +1499,7 @@ fn subject_steps(
             actor: StepActor::Agent,
             role: Some(Role::Reviewer),
             command: format!(
-                "canon review change {} --project <root> --actor <reviewer> --session <review-session> --role reviewer --original-spec-ref \"<brief>\"",
+                "canon reviews change {} --project <root> --actor <reviewer> --session <review-session> --role reviewer --original-spec-ref \"<brief>\"",
                 change.as_str()
             ),
             why: format!("{id}: {why}"),
@@ -1513,7 +1513,7 @@ fn subject_steps(
                 actor: StepActor::Agent,
                 role: Some(Role::Reviewer),
                 command: format!(
-                    "canon review scenario {1} --project {0} --actor <reviewer> --session <review-session> --role reviewer --original-spec-ref \"<feature file>\"",
+                    "canon reviews scenario {1} --project {0} --actor <reviewer> --session <review-session> --role reviewer --original-spec-ref \"<feature file>\"",
                     first.project_id.as_str(),
                     first.scenario_id.as_str()
                 ),
@@ -1564,7 +1564,7 @@ fn subject_steps(
         next.push(NextStep {
             actor: StepActor::Agent,
             role: Some(Role::Orchestrator),
-            command: format!("canon subject move {id} --to {to} --actor <unit> --session <session>"),
+            command: format!("canon subjects move {id} --to {to} --actor <unit> --session <session>"),
             why: match status {
                 SubjectStatus::Proposed | SubjectStatus::Specced => format!("{id} has its scenarios and every required case; move it on"),
                 SubjectStatus::Verifying => {
@@ -1696,7 +1696,7 @@ pub fn render(report: &StatusReport) -> String {
                     _ => writeln!(out, "      brief{of}: not approved (no adopted change; advisory, nothing to approve yet)"),
                 };
                 if let (Some(held), Some(change)) = (brief.held_scenarios, brief.change.as_deref()) {
-                    let _ = writeln!(out, "      brief{of}: {held} scenario(s) held; `canon evidence add --all-scenarios` skips them until `canon brief approve {change}` (or `canon migrate` for a 0.30 brief) answers it");
+                    let _ = writeln!(out, "      brief{of}: {held} scenario(s) held; `canon evidence add-all` skips them until `canon briefs approve {change}` (or `canon migrate` for a 0.30 brief) answers it");
                 }
                 if brief.tree_unchanged {
                     // The review is named only when the gate asks for it: no current review of this code is on record.
@@ -1717,7 +1717,7 @@ pub fn render(report: &StatusReport) -> String {
                 let refs = if closed.refs.is_empty() { String::new() } else { format!(" (refs: {})", closed.refs.join(", ")) };
                 let _ = writeln!(out, "      `{}` is {} by {} at {}: {}{refs}; no check asks for it", closed.change, closed.state, closed.approver, closed.at, closed.reason);
                 if closed.state == "deferred" {
-                    let _ = writeln!(out, "      bring it back with `canon change reopen {} --reason \"<why>\" --approver <name>` (a human decides; the brief then needs a new approval)", closed.change);
+                    let _ = writeln!(out, "      bring it back with `canon changes reopen {} --reason \"<why>\" --approver <name>` (a human decides; the brief then needs a new approval)", closed.change);
                 }
             }
             if !s.set_aside_scenarios.is_empty() {
@@ -1730,7 +1730,7 @@ pub fn render(report: &StatusReport) -> String {
                         (true, Some(change)) => format!(" [{change}]"),
                         _ => String::new(),
                     };
-                    let _ = writeln!(out, "      brief check{of}: {} blocker(s), {} advisory(ies); `canon brief show` names the next step", counts.blockers, counts.advisories);
+                    let _ = writeln!(out, "      brief check{of}: {} blocker(s), {} advisory(ies); `canon briefs get` names the next step", counts.blockers, counts.advisories);
                 }
             }
             for step in &s.flow {
@@ -1749,9 +1749,9 @@ pub fn render(report: &StatusReport) -> String {
             }
             if !s.red.is_empty() {
                 if status != SubjectStatus::Shipped {
-                    let _ = writeln!(out, "      gate: red — {}; record the whole suite from CI (`canon evidence add --all-scenarios --from-ci`, see the canon-gate skill)", s.red.join(", "));
+                    let _ = writeln!(out, "      gate: red — {}; record the whole suite from CI (`canon evidence add-all --from-ci`, see the canon-gate skill)", s.red.join(", "));
                 } else if awaits_brief(s) {
-                    let _ = writeln!(out, "      gate: red — {}; reopening is refused until the brief above is approved (answer it, or remove its `@flow:` tags, after which `canon subject unadopt` can take the change back)", s.red.join(", "));
+                    let _ = writeln!(out, "      gate: red — {}; reopening is refused until the brief above is approved (answer it, or remove its `@flow:` tags, after which `canon subjects unadopt` can take the change back)", s.red.join(", "));
                 } else {
                     let _ = writeln!(out, "      gate: red — {}; reopen with `{}`", s.red.join(", "), reopen_command(&s.id));
                 }

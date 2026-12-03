@@ -1,5 +1,5 @@
 //! Preview and commit for the four destructive leaves (0.28 D6; `atip::plan` since 0.35): `purge`,
-//! `artifacts prune`, `migrate` (and `migrate --revert`), `ledger compact`.
+//! `artifacts prune`, `migrate` (and `migrate-revert`), `ledger compact`.
 //!
 //! A bare run computes the plan and prints it: `effects[]`, the `planDigest` over them and what they were computed from,
 //! `committed: false`, exit 0, nothing written (no audit line either). `--commit --plan-digest <PLAN_DIGEST>` computes the plan again

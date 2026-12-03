@@ -1,4 +1,4 @@
-//! `canon dispatch` — the handlers of the group.
+//! `canon runs` — the handlers of the group.
 
 use crate::cli::dispatch::{DispatchCommand, DispatchBeginArgs, DispatchEndArgs, DispatchDiffArgs};
 use std::process::ExitCode;

@@ -6,7 +6,7 @@
 //!   worktree's sqlite hot db (`.canon/hot.db`);
 //! - the superseded versions of finding, review and evidence records in the ledger's archive, which only
 //!   `canon trace` uses;
-//! - the briefs of `.canon/changes/<change>/brief.md`, section by section as `canon brief check` reads them;
+//! - the briefs of `.canon/changes/<change>/brief.md`, section by section as `canon briefs check` reads them;
 //! - the `.feature` files of the spec roots, with the text of each scenario as its digest covers it.
 //!
 //! Records staged and not yet promoted are not read: they are not under a ledger kind directory.

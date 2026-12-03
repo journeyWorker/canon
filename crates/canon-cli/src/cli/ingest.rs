@@ -1,4 +1,4 @@
-//! `canon ingest` — the clap tree of the group.
+//! `canon ingest-plans` and `canon ingest-records` — the clap tree of the two operations.
 
 use canon_model::{RunId};
 use clap::{Args, Subcommand};
@@ -26,7 +26,7 @@ pub struct IngestRecordsArgs {
     pub dry_run: crate::cli::DryRunArgs,
     #[arg(from_global)]
     pub json: bool,
-    /// Attribute this pass's trajectories to a dispatched run (a RunId minted by `canon dispatch begin`)
+    /// Attribute this pass's trajectories to a dispatched run (a RunId minted by `canon runs create`)
     #[arg(long = "run", value_name = "RUN_ID", value_parser = crate::dispatch::parse_run_id)]
     pub run_id: Option<RunId>,
 }

@@ -74,8 +74,8 @@ impl SelftestReport {
         self.suites.iter().all(SuiteResult::is_clean)
     }
 
-    /// parity.py's own two-way contract, reused (matching `canon gate
-    /// selftest`'s `SelftestReport::exit_code`): `0` clean, `1` on any
+    /// parity.py's own two-way contract, reused (matching `canon selftest
+    /// --suite trust-spine-gate`'s `SelftestReport::exit_code`): `0` clean, `1` on any
     /// suite failure.
     pub fn exit_code(&self) -> u8 {
         if self.is_clean() {

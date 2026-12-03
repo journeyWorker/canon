@@ -4,12 +4,12 @@
 //!
 //! The condition is the violation's class: a missing approval, review or evidence is `<TARGET>_APPROVAL_REQUIRED`, evidence that
 //! went out of date is `EVIDENCE_STALE`, a ledger in an old layout is `LAYOUT_MIGRATION_REQUIRED`, and any other rule is `<TARGET>_INVALID`.
-//! Only `subject move` raises the classes; promotion raises only `malformed-evidence`.
+//! Only `subjects move` raises the classes; promotion raises only `malformed-evidence`.
 //!
 //! A class is a reason only where the next action differs inside one code (spec 7.6, the contract author's rule) and a transition raises it:
-//! `SUBJECT_INVALID` has the reasons `FALSE_SUCCESS` (fix the behavior and record a newer audit: `subject move --to shipped` raises it for a scenario
+//! `SUBJECT_INVALID` has the reasons `FALSE_SUCCESS` (fix the behavior and record a newer audit: `subjects move --to shipped` raises it for a scenario
 //! whose latest audit is refuted), `MALFORMED_EVIDENCE` (a record the gate fails closed on: fix or remove it) and `OPEN_BLOCKER` (close the blocker
-//! finding), the three classes `subject move` raises under it. The other three classes that map to it (`trust-below-required`, `flagged`,
+//! finding), the three classes `subjects move` raises under it. The other three classes that map to it (`trust-below-required`, `flagged`,
 //! `fabricated-evidence`) are reported by `gate check` as data and raised by no transition, so they have no reason until one does. The classes that
 //! name their own code (`SUBJECT_APPROVAL_REQUIRED`, `EVIDENCE_STALE`, `LAYOUT_MIGRATION_REQUIRED`) carry none, and promotion has one situation and
 //! no reason.
@@ -18,7 +18,7 @@ use canon_gate::FailureClass;
 
 use crate::cli_error::CliError;
 
-/// The code of a refusal of a status transition (`subject move`) for a gate violation of `class`.
+/// The code of a refusal of a status transition (`subjects move`) for a gate violation of `class`.
 pub fn subject_code(class: FailureClass) -> &'static str {
     match class {
         FailureClass::UnreviewedPromotion | FailureClass::UncoveredCell | FailureClass::UnevidencedFlip => "SUBJECT_APPROVAL_REQUIRED",

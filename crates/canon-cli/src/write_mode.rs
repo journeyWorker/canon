@@ -9,13 +9,13 @@
 //! suffixes, after ` — `.
 //!
 //! # Promote on write (0.16 D2)
-//! A staged write command (`evidence add`, `finding add`, `finding
-//! close`, `divergence add`) promotes in the same run when asked:
+//! A staged write command (`evidence add`, `findings create`, `finding
+//! close`, `divergences add`) promotes in the same run when asked:
 //! `--promote` on the command line, or `write: { promote: auto }` in
 //! `canon.yaml`. `--no-promote` keeps one write staged under `auto`. The
 //! run promotes ONLY the record it just staged, through the same
-//! validation and assignment `canon gate promote` / `canon divergence
-//! promote` apply (`canon_gate::promote_staged`); a record another author staged stays
+//! validation and assignment `canon gate promote` / `canon gate
+//! promote --kind divergence` apply (`canon_gate::promote_staged`); a record another author staged stays
 //! staged until they, or a full promote, commit it. An absent `write:`
 //! key is `manual`: a repo that never set it keeps staging until someone
 //! promotes.
@@ -28,12 +28,12 @@ use canon_store::storage::{placement, Placement, HOT_DB, LEDGER_ROOT};
 use crate::cli_error::{CliError, CliErrorExt as _};
 
 /// A record staged for `canon gate promote` (`evidence add`, `finding
-/// add`, `finding close`).
+/// add`, `findings close`).
 pub const STAGED_FOR_GATE_PROMOTE: &str = "run `canon gate promote` to commit it";
 
 /// A write that is already final: a ledger record committed directly
-/// (`review add`), a subject record, or a
-/// file in the working tree (`scenario new`, `feature new`).
+/// (`reviews scenario`), a subject record, or a
+/// file in the working tree (`scenarios create`, `features create`).
 pub const DIRECT: &str = "written directly; nothing to promote";
 
 /// A staged write this same run promoted (`--promote`, or `write:

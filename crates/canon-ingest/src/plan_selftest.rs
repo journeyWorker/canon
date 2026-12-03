@@ -12,7 +12,7 @@
 //! `crates/canon-ingest/tests/fixtures/plan_openspec` task 2.7 already
 //! owns) -- each drives the REAL P1-P3 plan-import machinery in one
 //! pipeline: [`crate::plan_registry::find`] resolves the dialect's
-//! entry (the EXACT seam `canon ingest plans`'s driver,
+//! entry (the EXACT seam `canon ingest-plans`'s driver,
 //! `crates/canon-cli/src/plans.rs`, uses), whose
 //! [`crate::plan_adapter::PlanAdapter::resolve_source`] +
 //! [`crate::plan_adapter::PlanAdapter::parse`] produce one
@@ -152,7 +152,7 @@ fn build_fixture(root: &Path) -> Result<(), String> {
 
 /// Build the fixture tree, then drive it through the REAL `openspec`
 /// entry in the PRODUCTION [`plan_registry`] -- the exact
-/// `resolve_source` + `parse` seam `canon ingest plans`'s driver uses
+/// `resolve_source` + `parse` seam `canon ingest-plans`'s driver uses
 /// (module doc), never a direct `OpenspecPlanAdapter` construction
 /// that could silently diverge from the registered entry.
 fn run_fixture() -> Result<PlanParseOutcome, String> {

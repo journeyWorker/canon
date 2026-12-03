@@ -5,14 +5,14 @@
 //! earlier wrote ([`canon_ingest::brief::OldFormat`]). `canon migrate`
 //! rewrites it. Until then:
 //!
-//! - a command that reads (`status`, `gate check`, `context`, `brief show`)
+//! - a command that reads (`status`, `gate check`, `context`, `briefs get`)
 //!   warns ([`announce`]), with no config error, and puts `canon migrate
 //!   --json` first in `meta.next`;
 //! - a command that writes and judges such a brief is refused with the same
 //!   hint and writes nothing ([`refusal`]): `evidence add` and `subject
-//!   move` for the changes the subject answers for, `scenario new --flow`
-//!   for the change whose flow it reads, `review change` for the chore it
-//!   pins, `subject adopt` for the change it adopts. A brief the command does
+//!   move` for the changes the subject answers for, `scenarios create --flow`
+//!   for the change whose flow it reads, `reviews change` for the chore it
+//!   pins, `subjects adopt` for the change it adopts. A brief the command does
 //!   not judge never blocks it.
 //!
 //! An old brief whose `Approved:` digest still matches reads as approved:
@@ -105,7 +105,7 @@ pub fn migrate_step(found: &[OldBrief]) -> NextStep {
     }
 }
 
-/// For `status`, `gate check`, `context` and `brief show`: warns when a brief
+/// For `status`, `gate check`, `context` and `briefs get`: warns when a brief
 /// is old-format and puts `canon migrate --json` first in `meta.next`.
 pub fn announce(repo: &Path) {
     let found = all(repo);

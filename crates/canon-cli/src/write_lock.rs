@@ -58,16 +58,16 @@ pub enum Holds {
     Always,
     /// For the whole run of a commit (`--commit`): a bare run is a preview.
     OnCommit,
-    /// For the whole run of a call that gives the option, the call that writes (`subject move <id>` reads).
+    /// For the whole run of a call that gives the option, the call that writes (`subjects move <id>` reads).
     With(&'static str),
-    /// For the whole run unless the call gives the option: a run that polls (`ingest records --watch`) holds it for each pass
+    /// For the whole run unless the call gives the option: a run that polls (`ingest-records --watch`) holds it for each pass
     /// (`crate::run::ingest`), never for the polling, which would block every other writer for as long as it runs.
     Unless(&'static str),
     /// Never, for the reason in its row of [`POLICY`]: what the leaf writes is not read by any plan, or the leaf holds it itself.
     Never,
 }
 
-const CANON_DIR_WRITER: &str = "writes under .canon/, which `migrate` rewrites and `migrate --revert` restores whole";
+const CANON_DIR_WRITER: &str = "writes under .canon/, which `migrate` rewrites and `migrate-revert` restores whole";
 const RECORD_WRITER: &str = "appends records to the ledger, which `purge` and `ledger compact` read and `migrate` renames";
 
 /// Every leaf whose [`META`] effect is not `read`, and whether it holds the lock: the audit of the writers of what a plan reads
@@ -84,7 +84,7 @@ pub const POLICY: &[(&str, Holds, &str)] = &[
     ("context-packs create", Holds::Always, CANON_DIR_WRITER),
     ("dashboard", Holds::Never, "a server that runs until stopped, so it cannot hold the lock for its run: it regenerates only the derived snapshot, and the one brief a page approves is written under the lock (`dashboard_briefs::approve`)"),
     ("demo-init", Holds::Never, "scaffolds a throwaway demo repository of its own: no plan of another repository reads it"),
-    ("demo-review", Holds::Never, "writes one record into the throwaway demo repository `demo init` made"),
+    ("demo-review", Holds::Never, "writes one record into the throwaway demo repository `demo-init` made"),
     ("runs create", Holds::Always, "writes the run manifest and a Run record"),
     ("runs end", Holds::Always, "rewrites the run manifest and its Run record"),
     ("divergences accept", Holds::Always, RECORD_WRITER),
@@ -102,7 +102,7 @@ pub const POLICY: &[(&str, Holds, &str)] = &[
     ("tasks done", Holds::Always, "flips a task checkbox in a plan file and records its evidence"),
     ("ingest-records", Holds::Unless("watch"), "appends records to the ledger; `--watch` polls until stopped, so it holds the lock for each pass, not for the polling"),
     ("ingest-plans", Holds::Always, RECORD_WRITER),
-    ("init", Holds::Always, "writes canon.yaml, .gitignore and the skill files, which `migrate` reads; `init --check` and `--dry-run` write nothing"),
+    ("init", Holds::Always, "writes canon.yaml, .gitignore and the skill files, which `migrate` reads; `init-check` and `--dry-run` write nothing"),
     ("inventory sync", Holds::Always, "rewrites the scenario index records in the ledger; `--dry-run` writes nothing"),
     ("strategies promote", Holds::Always, RECORD_WRITER),
     ("strategies rollback", Holds::Always, RECORD_WRITER),
@@ -501,7 +501,7 @@ mod tests {
         assert_eq!(holds("evidence add", given(&["dry_run"])), Some(false));
         assert_eq!(holds("purge", given(&[])), Some(false), "a preview");
         assert_eq!(holds("purge", given(&["commit"])), Some(true));
-        assert_eq!(holds("subjects move", given(&[])), Some(false), "`subject move <id>` reads");
+        assert_eq!(holds("subjects move", given(&[])), Some(false), "`subjects move <id>` reads");
         assert_eq!(holds("subjects move", given(&["to"])), Some(true));
         assert_eq!(holds("init", given(&["check"])), Some(false));
         assert_eq!(holds("export", given(&[])), Some(false));

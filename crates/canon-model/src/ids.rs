@@ -608,7 +608,7 @@ impl JsonSchema for RunId {
     }
 }
 
-/// `review_id`: a ULID made once per `canon review` run and stored in the
+/// `review_id`: a ULID made once per `canon reviews` run and stored in the
 /// body of every review that run writes (0.30 `record-links`). It is the
 /// key a finding's `review_id` points at: a review is found by this id,
 /// never by its file name, so the id survives a rename, a rewrite and the

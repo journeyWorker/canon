@@ -1,6 +1,6 @@
 //! `--fields` of the six outputs that declare field selection (atip/1 spec 6.10, 10.9).
 //!
-//! `finding list`, `divergence list`, `query`, `export`, `status` and `context` take `--fields <FIELDS>`: a
+//! `findings list`, `divergences list`, `query`, `export`, `status` and `context` take `--fields <FIELDS>`: a
 //! comma list of field paths their command document declares (`outputs[].fields`). Canon declares each output in
 //! one row of [`OUTPUTS`] (where the records are, which paths are always kept) and reads the selectable paths off the
 //! record schema of the report itself ([`resolve`]), so the declaration cannot name a member the report lacks.

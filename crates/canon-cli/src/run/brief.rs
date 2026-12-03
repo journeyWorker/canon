@@ -1,4 +1,4 @@
-//! `canon brief` — the handlers of the group.
+//! `canon briefs` — the handlers of the group.
 
 use std::collections::BTreeMap;
 use std::process::ExitCode;
@@ -26,9 +26,9 @@ pub fn run(cmd: BriefCommand) -> ExitCode {
             }
             let (approver, note) = (approver.unwrap_or_default(), note.unwrap_or_default());
             let ids = change_ids.iter().map(|c| format!(" {c}")).collect::<String>();
-            let call = format!("canon brief approve{ids} --approver <their name> --note \"<their own words>\"");
+            let call = format!("canon briefs approve{ids} --approver <their name> --note \"<their own words>\"");
             let shown = change_ids.iter().map(|c| format!(" --digest {c}=<its shown digest>")).collect::<String>();
-            let relay_call = format!("canon brief approve{ids} --approver <their name> --note \"<their own words>\" --relayed-via <the question tool> --actor <your actor id>{shown}");
+            let relay_call = format!("canon briefs approve{ids} --approver <their name> --note \"<their own words>\" --relayed-via <the question tool> --actor <your actor id>{shown}");
             let call_args = crate::relay::Call { via: relayed_via.as_deref(), actor: actor.as_deref(), approver: Some(&approver), note: Some(&note) };
             let relay = match crate::relay::authorize("canon briefs approve", &call, &relay_call, &root, call_args) {
                 Ok(relay) => relay,
@@ -42,13 +42,13 @@ pub fn run(cmd: BriefCommand) -> ExitCode {
     })
 }
 
-/// The refusal `canon brief approve` makes for an agent role without the relay option (`ACTOR_DENIED`), naming the delegated call first when the
+/// The refusal `canon briefs approve` makes for an agent role without the relay option (`ACTOR_DENIED`), naming the delegated call first when the
 /// policy delegates the approval to the declared role (0.46): the code, the exit and the field are the refusal's own.
 fn denied_with_delegation(error: crate::cli_error::CliError, root: &std::path::Path, ids: &str) -> crate::cli_error::CliError {
     let call = crate::role::Role::current(None).and_then(|role| crate::delegation::denied_call(root, role, ids));
     match (error.code() == "ACTOR_DENIED", call, crate::cli_error::hint_text(&error).map(str::to_string)) {
         (true, Some(call), Some(hint)) => {
-            let hint = format!("the owner delegated this approval to your role in .canon/policy.yaml (delegation): run `{call}`, which needs no human's answer once an independent plan review of the brief is clean (`canon brief show <change>` says where it stands); otherwise, {hint}");
+            let hint = format!("the owner delegated this approval to your role in .canon/policy.yaml (delegation): run `{call}`, which needs no human's answer once an independent plan review of the brief is clean (`canon briefs get <change>` says where it stands); otherwise, {hint}");
             error.hint(atip::Hint::text(hint))
         }
         _ => error,

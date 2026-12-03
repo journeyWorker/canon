@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ChangeState",
-  "description": "One human decision about a change (0.42 `change-drop`): `canon change\ndefer|drop|reopen` appends it. It is its own kind, not a field of\n[`Change`]: a `Change` record is rewritten by every import of its brief\n(its `at` is the brief file's modification time), so a decision kept there\nwould be overwritten. The natural key is the change id, so the latest\nrecord is the current state and the versions it supersedes are the history\n(the archive, `canon query --history`). The time of the decision is\n[`Envelope::at`].\n\n`reason` is the human's words as given; `refs` are what a reader can open\n(a link, a commit, a file, the date of a conversation), at least one for a\ndeferral or a drop; `approver` is the human who decided. `relay` is\npresent only when an agent recorded the human's answer for them.",
+  "description": "One human decision about a change (0.42 `change-drop`): `canon changes\ndefer|drop|reopen` appends it. It is its own kind, not a field of\n[`Change`]: a `Change` record is rewritten by every import of its brief\n(its `at` is the brief file's modification time), so a decision kept there\nwould be overwritten. The natural key is the change id, so the latest\nrecord is the current state and the versions it supersedes are the history\n(the archive, `canon query --history`). The time of the decision is\n[`Envelope::at`].\n\n`reason` is the human's words as given; `refs` are what a reader can open\n(a link, a commit, a file, the date of a conversation), at least one for a\ndeferral or a drop; `approver` is the human who decided. `relay` is\npresent only when an agent recorded the human's answer for them.",
   "type": "object",
   "properties": {
     "actor": {
@@ -40,7 +40,7 @@
       ]
     },
     "schema": {
-      "description": "Per-kind FORMAT GENERATION — the value\n[`RecordKind::schema_version`] defines and every writer stamps\nvia [`Envelope::current`] (design D2; `canon fmt`/`canon\nmigrate`, S11, key off it; `canon_store::fold::fold_latest_by_key`\norders an equal-`at` supersession tie by it,\n`s38-evidence-bearing-memory`). See\n[`RecordKind::schema_version`] for the bump rule — it is \"bump\nwhen two generations of one record can tie on `at`\", not \"bump on\nevery field addition\".",
+      "description": "Per-kind FORMAT GENERATION — the value\n[`RecordKind::schema_version`] defines and every writer stamps\nvia [`Envelope::current`] (design D2; `canon format`/`canon\nmigrate`, S11, key off it; `canon_store::fold::fold_latest_by_key`\norders an equal-`at` supersession tie by it,\n`s38-evidence-bearing-memory`). See\n[`RecordKind::schema_version`] for the bump rule — it is \"bump\nwhen two generations of one record can tie on `at`\", not \"bump on\nevery field addition\".",
       "type": "integer",
       "format": "uint32",
       "minimum": 0

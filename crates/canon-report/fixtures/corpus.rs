@@ -530,7 +530,7 @@ fn build_git_tier(git_root: &Path) {
     // task 3.1): a SECOND run carrying the `content` strategy as
     // retrieved guidance and left `Running` — a dispatched run nobody
     // ever closed, which is the state every guidance-carrying run in a
-    // real repo sits in until `canon dispatch end` runs. `retrieved`
+    // real repo sits in until `canon runs end` runs. `retrieved`
     // counts it, `applied` must not. Deliberately session-less.
     let mut unfinished_run = Run::new(
         Envelope::new(1, RecordKind::Run, at(2026, 1, 4, 11), Actor::new_unattributed(run_observability::CLIENT)),

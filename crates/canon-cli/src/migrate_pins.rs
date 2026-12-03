@@ -111,7 +111,7 @@ impl Report {
         }
         if self.stale > 0 {
             lines.push(format!(
-                "canon migrate: left {} stale review(s) as they are: the scenario or its evidence changed since the review, so each stays stale until it is reviewed again (`canon review scenario`)",
+                "canon migrate: left {} stale review(s) as they are: the scenario or its evidence changed since the review, so each stays stale until it is reviewed again (`canon reviews scenario`)",
                 self.stale
             ));
         }
@@ -122,7 +122,7 @@ impl Report {
             lines.push(format!("canon migrate: {verb} {} accepted divergence(s) to what their evidence says", self.acceptances));
         }
         if self.acceptances_stale > 0 {
-            lines.push(format!("canon migrate: left {} stale accepted divergence(s) as they are; each needs `canon divergence accept` again", self.acceptances_stale));
+            lines.push(format!("canon migrate: left {} stale accepted divergence(s) as they are; each needs `canon divergences accept` again", self.acceptances_stale));
         }
         lines
     }

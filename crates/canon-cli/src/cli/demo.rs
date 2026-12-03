@@ -1,9 +1,9 @@
-//! `canon demo` — the clap tree of the group.
+//! `canon demo-init` and `canon demo-review` — the clap tree of the two operations.
 
 use clap::{Args, Subcommand};
 use std::path::PathBuf;
 
-/// The flags of `demo review`.
+/// The flags of `demo-review`.
 #[derive(Debug, clap::Args)]
 pub struct DemoReviewArgs {
     #[command(flatten)]

@@ -1,5 +1,5 @@
-//! `canon scenario new <area>.<surface>.<nn> --title <label> [--feature
-//! <path>]` + `canon feature new <area>.<surface> --title <label>` (s16
+//! `canon scenarios create --id <area>.<surface>.<nn> --title <label> [--feature
+//! <path>]` + `canon features create --id <area>.<surface> --title <label>` (s16
 //! `s16-plugin-extensibility`, P5 `corpus-authoring-scaffold` —
 //! INDEPENDENT of s16 P1-P4: a `.feature`-authoring convenience, never
 //! a plugin concern, tasks.md task group 5): the two scaffold commands
@@ -67,7 +67,7 @@ use crate::reports::Report;
 use crate::context::resolve_repo_root;
 use crate::inventory::{SpecRoot, SyncCtx};
 
-/// `<area>.<surface>` — `canon feature new`'s own tag shape. No
+/// `<area>.<surface>` — `canon features create`'s own tag shape. No
 /// [`ScenarioId`]-like newtype exists for this bare 2-segment grammar
 /// (`canon_model::ids`'s own module doc: eight join-spine keys, no
 /// bare-surface ninth), so this mirrors `ScenarioId`'s own per-segment
@@ -83,7 +83,7 @@ fn is_segment(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// A `canon feature new` / `canon scenario new` operand that no parser accepts.
+/// A `canon features create` / `canon scenarios create` operand that no parser accepts.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ScaffoldArgError {
     /// `<area>.<surface>` without exactly one `.`.
@@ -110,7 +110,7 @@ impl AreaSurface {
     }
 }
 
-/// `<tag>`'s `clap` value parser (`canon scenario new`) — reuses
+/// `<tag>`'s `clap` value parser (`canon scenarios create`) — reuses
 /// [`ScenarioId::parse`] verbatim, never a second `<area>.<surface>.<nn>`
 /// grammar, save for stripping AT MOST one leading `@` first (s26 D3):
 /// `@story.x.01` and `story.x.01` are equivalent INPUT spellings for this
@@ -124,12 +124,12 @@ pub fn parse_scenario_tag(s: &str) -> Result<ScenarioId, canon_model::ids::JoinK
 }
 
 
-/// `<surface>`'s `clap` value parser (`canon feature new`).
+/// `<surface>`'s `clap` value parser (`canon features create`).
 pub fn parse_area_surface(s: &str) -> Result<AreaSurface, ScaffoldArgError> {
     AreaSurface::parse(s)
 }
 
-/// `<lane>`'s `clap` value parser (`canon scenario new`) — the same
+/// `<lane>`'s `clap` value parser (`canon scenarios create`) — the same
 /// kebab-slug grammar used by model `domain` values.
 pub fn parse_lane_slug(s: &str) -> Result<String, ScaffoldArgError> {
     let valid = !s.is_empty()
@@ -305,7 +305,7 @@ fn resolve_spec_root<'a>(command: &str, roots: &'a [SpecRoot], project: Option<&
     }
 }
 
-/// One scenario `canon scenario new` scaffolds: the positional tag and
+/// One scenario `canon scenarios create` scaffolds: the positional tag and
 /// every flag of the single form, or one line of its `--from` NDJSON.
 #[derive(Debug, Clone)]
 pub struct ScenarioSpec {
@@ -336,7 +336,7 @@ struct Pending {
 
 type FlowKey = (Option<String>, Option<String>, String);
 
-/// The validation every `scenario new` form shares: loaded once per run, so
+/// The validation every `scenarios create` form shares: loaded once per run, so
 /// a batch scans the corpus and resolves each flow only once.
 struct Planner {
     repo_root: PathBuf,
@@ -354,12 +354,12 @@ impl Planner {
         Ok(Self { repo_root: repo_root.to_path_buf(), roots, corpus, flows: HashMap::new() })
     }
 
-    /// Every check a single `scenario new` makes, in its order; nothing is written.
+    /// Every check a single `scenarios create` makes, in its order; nothing is written.
     fn plan(&mut self, spec: &ScenarioSpec) -> Result<Planned, CliError> {
         let flow_tag = match &spec.flow {
             None => None,
             Some(flow) => {
-                // A deferred or dropped change (`canon change defer|drop`) takes no new flow-tagged scenario (0.42).
+                // A deferred or dropped change (`canon changes defer|drop`) takes no new flow-tagged scenario (0.42).
                 if let Some(error) = spec.change.as_ref().and_then(|change| crate::change_state::closed_refusal(&self.repo_root, change)) {
                     return Err(error.field("--change"));
                 }
@@ -370,7 +370,7 @@ impl Planner {
                     if old {
                         crate::cli_error::refused(crate::old_briefs::CODE, e).hint(atip::Hint::text("run `canon migrate --json` to preview the rewrite, then the human runs `canon migrate --commit --plan-digest <digest>` when it re-binds an approval; nothing was written")).field("--flow")
                     } else {
-                        crate::cli_error::refused("SCAFFOLD_ARGUMENT_INVALID", e).hint(atip::Hint::text("`canon schema scenario new` lists the accepted arguments and their forms")).field("--flow")
+                        crate::cli_error::refused("SCAFFOLD_ARGUMENT_INVALID", e).hint(atip::Hint::text("`canon schema scenarios.create` lists the accepted arguments and their forms")).field("--flow")
                     }
                 })?)
             }
@@ -378,7 +378,7 @@ impl Planner {
         for (axis, value) in [("lane", spec.lane.as_deref()), ("case", spec.case.as_deref())] {
             if let Some(value) = value {
                 if let Some(violation) = crate::subject::enum_membership_violation(&self.repo_root, axis, value) {
-                    return Err(crate::cli_error::refused("SCAFFOLD_ARGUMENT_INVALID", violation).hint(atip::Hint::text("`canon schema scenario new` lists the accepted arguments and their forms")).field(axis));
+                    return Err(crate::cli_error::refused("SCAFFOLD_ARGUMENT_INVALID", violation).hint(atip::Hint::text("`canon schema scenarios.create` lists the accepted arguments and their forms")).field(axis));
                 }
             }
         }
@@ -476,13 +476,13 @@ fn write_pending(pending: &[Pending]) -> Result<(), CliError> {
     Ok(())
 }
 
-/// What `canon scenario new` says about the `# canon: {...}` lines it
+/// What `canon scenarios create` says about the `# canon: {...}` lines it
 /// writes (#64): filling in the scenario must not drop them, or
 /// `canon inventory sync` aborts on `missing-provenance`. Human output
 /// prints it; `--json` carries it as `meta.note`.
 const PROVENANCE_NOTE: &str = "keep the `# canon: {...}` provenance lines when you fill in the scenario: one right after `Feature:` and one above the scenario's tags; without them `canon inventory sync` aborts on missing-provenance";
 
-/// `canon scenario new <tag>`: the scenario written.
+/// `canon scenarios create --id <tag>`: the scenario written.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ScenarioNewReport<'a> {
@@ -495,7 +495,7 @@ pub struct ScenarioNewReport<'a> {
 
 impl Report for ScenarioNewReport<'_> {}
 
-/// `canon feature new`: the feature file created.
+/// `canon features create`: the feature file created.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FeatureNewReport<'a> {
@@ -506,7 +506,7 @@ pub struct FeatureNewReport<'a> {
 
 impl Report for FeatureNewReport<'_> {}
 
-/// `canon scenario new <tag> --title <label> [--feature <path>]
+/// `canon scenarios create --id <tag> --title <label> [--feature <path>]
 /// [--project <id>]` (task 5.1; s19 `derived-validated-scenario-feature`
 /// makes `--feature` optional, design D1-D3). Returns the process exit
 /// code: `0` on a successful append/create, `2` on a refused
@@ -516,7 +516,7 @@ impl Report for FeatureNewReport<'_> {}
 /// configured root (design D3), a target root still on the pre-0.17
 /// layout (0.17 D1), or `tag` already existing somewhere in
 /// the target feature corpus — with ZERO bytes written either way,
-/// mirroring `canon review add`'s own
+/// mirroring `canon reviews scenario`'s own
 /// refusal-exits-`2`/nothing-written convention
 /// (`crate::review::run_add`).
 ///
@@ -536,14 +536,14 @@ pub fn run_scenario_new(repo: &Path, spec: &ScenarioSpec, actor: &Actor, at: Dat
         return e.emit("canon scenarios create", json);
     }
     let tag = &spec.tag;
-    crate::say!(json, "canon scenario new: wrote `@{}` to {} — {}", tag.as_str(), feature_path.display(), crate::write_mode::DIRECT);
-    crate::say!(json, "canon scenario new: {PROVENANCE_NOTE}");
+    crate::say!(json, "canon scenarios create: wrote `@{}` to {} — {}", tag.as_str(), feature_path.display(), crate::write_mode::DIRECT);
+    crate::say!(json, "canon scenarios create: {PROVENANCE_NOTE}");
     let scope = crate::next::Scope::Scenarios(vec![tag.as_str().to_string()]);
     crate::next::finish(&repo_root, "scenarios create", &scope, false, json, &ScenarioNewReport { scenario_id: tag.as_str(), feature: feature_path.display().to_string(), note: PROVENANCE_NOTE });
     0
 }
 
-/// `canon feature new <area>.<surface> --title <label> [--project
+/// `canon features create --id <area>.<surface> --title <label> [--project
 /// <id>]` (task 5.2). Returns the process exit code: `0` on a fresh
 /// file written, `2` on a refused invocation (a `specs.roots[]` config
 /// fault, a spec root [`resolve_spec_root`] cannot pin down — a
@@ -560,14 +560,14 @@ pub fn run_scenario_new(repo: &Path, spec: &ScenarioSpec, actor: &Actor, at: Dat
 ///
 /// The written stub is a `Feature:` header + `# canon:` provenance with
 /// ZERO scenarios (spec: "a starting point for subsequent `canon
-/// scenario new` calls"). An empty feature is not yet a valid corpus
-/// entry, so `canon fmt --check`'s feature resolver flags it (no
+/// scenarios create` calls"). An empty feature is not yet a valid corpus
+/// entry, so `canon format`'s feature resolver flags it (no
 /// `@<area>.<surface>.<nn>` tag to derive `area` from) until the first
-/// `canon scenario new` against this file adds one — success prints a
+/// `canon scenarios create` against this file adds one — success prints a
 /// next-step hint naming the exact invocation that closes that gap
 /// (s19 `wip-feature-stub-class`, design D4); the
 /// `corpus-authoring-scaffold` spec deliberately ties the fmt-clean
-/// round-trip to `scenario new`'s output, never this bare stub.
+/// round-trip to `scenarios create`'s output, never this bare stub.
 ///
 /// `project` is `--project <id>`, naming which configured
 /// `specs.roots[]` entry to scaffold under by that entry's `id`. By
@@ -610,7 +610,7 @@ pub fn run_feature_new(
     // The next-step hint below must be an invocation that actually
     // RUNS (design D4 calls it "the exact invocation that closes that
     // gap"), so it carries `--project` exactly when a bare `canon
-    // scenario new` would refuse for ambiguity — echoing the root just
+    // scenarios create` would refuse for ambiguity — echoing the root just
     // resolved rather than making the operator re-derive it.
     let project_hint = if roots.len() > 1 { format!(" --project {}", root.id.as_str()) } else { String::new() };
 
@@ -629,9 +629,9 @@ pub fn run_feature_new(
     match fs::OpenOptions::new().write(true).create_new(true).open(&feature_path) {
         Ok(mut file) => match file.write_all(content.as_bytes()) {
             Ok(()) => {
-                let next = format!("canon scenario new {}.{}.01 --title '<label>'{project_hint} [--feature <path>]", area_surface.area, area_surface.surface);
-                crate::say!(json, "canon feature new: wrote {} — {}", feature_path.display(), crate::write_mode::DIRECT);
-                crate::say!(json, "canon feature new: next: `{next}` to make it fmt-clean");
+                let next = format!("canon scenarios create --id {}.{}.01 --title '<label>'{project_hint} [--feature <path>]", area_surface.area, area_surface.surface);
+                crate::say!(json, "canon features create: wrote {} — {}", feature_path.display(), crate::write_mode::DIRECT);
+                crate::say!(json, "canon features create: next: `{next}` to make it fmt-clean");
                 if json {
                     let step = crate::status::NextStep {
                         command: next.clone(),
@@ -800,7 +800,7 @@ mod tests {
         let err = resolve_spec_root("canon features create", &roots, None).unwrap_err();
         assert!(err.contains("ids: p0, p1"), "{err}");
         assert!(err.contains("pass `--project <id>`"), "{err}");
-        assert!(err.contains("`canon feature new`"), "{err}");
+        assert!(err.contains("`canon features create`"), "{err}");
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! `canon adapter` — the clap tree of the group.
+//! `canon adapter-authorize` and `canon adapter-validate` — the clap tree of the two operations.
 
 use clap::{Args, Subcommand};
 use std::path::PathBuf;

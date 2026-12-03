@@ -141,7 +141,7 @@ mod tests {
             rebuild_namespace(&trajectory_store, &strategy_store, &regime()).unwrap().iter().map(|i| i.id).collect();
         assert_eq!(injected.len(), 2, "fixture distilled two strategies");
 
-        // A routine later `canon ingest records` over the same regime.
+        // A routine later `canon ingest-records` over the same regime.
         rebuild_namespace(&trajectory_store, &strategy_store, &regime()).unwrap();
 
         let current: Vec<crate::ids::StrategyId> = strategy_store.query_by_regime_key(&regime()).unwrap().iter().map(|i| i.id).collect();
@@ -150,7 +150,7 @@ mod tests {
         }
     }
 
-    /// The second bug the derived id closes: `canon learn promote
+    /// The second bug the derived id closes: `canon strategies promote
     /// <ULID>` used to target a value that changed under the operator's
     /// feet, so a promoted `.canon/strategies/<role>/<id>.md` was
     /// orphaned by the next ingest and `canon learn demote` could no

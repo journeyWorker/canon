@@ -9,10 +9,10 @@ use super::{DomainRow, Scope, Tables, ACTOR_DESCRIPTION, ANSWER_RELAYED, CALENDA
 /// eight letters or digits (`ko`, `en-US`, `zh-Hant`).
 const LANGUAGE: &str = concat!("^", white_space!(), "*[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*", white_space!(), "*$");
 
-/// A `regime show` segment: at least one character that canonicalizing (trim, white space and `/` to `-`) keeps.
+/// A `regime-show` segment: at least one character that canonicalizing (trim, white space and `/` to `-`) keeps.
 const REGIME_SEGMENT: &str = concat!("^[", white_space!(), "/]*[^", white_space!(), "/][^\u{0}]*$");
 
-/// The `regime show --hash`: trimmed and lowercased it is 6 to 64 hex digits.
+/// The `regime-show --hash`: trimmed and lowercased it is 6 to 64 hex digits.
 const REGIME_HASH: &str = concat!("^", white_space!(), "*[0-9A-Fa-f]{6,64}", white_space!(), "*$");
 
 /// Every kind but the ones a filter of `query` applies to.

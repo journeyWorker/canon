@@ -80,9 +80,9 @@ pub(crate) static TABLES: Tables = Tables {
         DomainRow::new(Scope::Arguments(&["query"], "domain"), Domain::matching(KEBAB), "QUERY_ARGUMENT_INVALID").inside(&["dev", "a-1"]).outside(&["Dev", "a_b", "-a", "a-", "a--b", "d e", ""]),
         DomainRow::new(Scope::Arguments(&["retrieve"], "domain"), Domain::matching(KEBAB), "INPUT_INVALID").inside(&["join-spine", "a-1"]).outside(&["Join", "a_b", "-a", "a-", "a--b", "d e", ""]),
         // ----------------------------------------------------------------------------------------------- the bounds
-        // `--round` is 1-based wherever it is given; `finding add` and `finding close` hold it in `evidence.rs`.
+        // `--round` is 1-based wherever it is given; `findings create` and `findings close` hold it in `evidence.rs`.
         DomainRow::new(Scope::Arguments(&["divergences add", "divergences defer", "divergences resolve"], "round"), Domain::at_least(1), "DIVERGENCE_ARGUMENT_INVALID"),
-        // The regime key is one rule for both commands that take it; `dispatch begin` also holds `--role` to its first segment (its validator).
+        // The regime key is one rule for both commands that take it; `runs create` also holds `--role` to its first segment (its validator).
         DomainRow::new(Scope::Arguments(&["retrieve", "runs create"], "regime"), Domain::matching(REGIME_KEY), "INPUT_INVALID")
             .inside(&["reviewer/canon/join-spine/9c93d024b1a2", "reviewer/b/c/abcdef"])
             .outside(&["reviewer/b/c", "reviewer/b/c/d/abcdef", "reviewer//c/abcdef", "reviewer/b/c/ABCDEF", "reviewer/b/c/abcde", "reviewer/b c/c/abcdef"]),

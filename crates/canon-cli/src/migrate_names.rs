@@ -47,7 +47,7 @@ use crate::safety::Effect;
 /// The file in the backup directory that lets [`revert`] undo the renaming.
 pub const JOURNAL: &str = "names-journal.json";
 
-/// The manifest of the whole-tree snapshot `canon migrate --revert` restores (see [`snapshot`]).
+/// The manifest of the whole-tree snapshot `canon migrate-revert` restores (see [`snapshot`]).
 pub const MANIFEST: &str = "tree-manifest.json";
 
 /// The hashes of the scope as the migrate left it (see [`seal`]), which [`revert_plan`] compares the tree against.
@@ -943,7 +943,7 @@ fn diff(repo: &Path, manifest: &Manifest) -> Result<Diff, String> {
     Ok(out)
 }
 
-/// What `canon migrate --revert` would do: restore the tree and the git index to the snapshot.
+/// What `canon migrate-revert` would do: restore the tree and the git index to the snapshot.
 #[derive(Debug)]
 pub struct RevertPlan {
     backup: PathBuf,
@@ -1118,13 +1118,13 @@ pub fn revert_apply(repo: &Path, plan: &RevertPlan) -> Result<(), String> {
     }
 }
 
-/// `canon migrate --revert [--backup <DIR>] [--commit --plan-digest D]`: preview, then act.
+/// `canon migrate-revert [--backup <DIR>] [--commit --plan-digest D]`: preview, then act.
 pub fn run_revert(repo_args: &crate::cli::RepoArgs, backup: Option<&Path>, mode: &crate::safety::Mode, json: bool) -> u8 {
     use crate::cli_error::CliErrorExt as _;
     use crate::migrate::MigrateReport;
     use crate::safety;
     let repo = crate::context::resolve_repo_root(repo_args);
-    let refused = |code: &'static str, message: String| crate::cli_error::refused(code, message).hint(atip::Hint::text("run `canon migrate --revert` in a repo `canon migrate --commit` ran in, or name its backup with `--backup .canon/migrate-backup/<timestamp>`")).emit("canon migrate", json);
+    let refused = |code: &'static str, message: String| crate::cli_error::refused(code, message).hint(atip::Hint::text("run `canon migrate-revert` in a repo `canon migrate --commit` ran in, or name its backup with `--backup .canon/migrate-backup/<timestamp>`")).emit("canon migrate", json);
     let dir = match find_backup(&repo, backup) {
         Ok(dir) => dir,
         Err(e) => return refused("MIGRATION_INVALID", e),
@@ -1151,7 +1151,7 @@ pub fn run_revert(repo_args: &crate::cli::RepoArgs, backup: Option<&Path>, mode:
     };
     let mut log = crate::json_out::Log::new(json);
     if !commit {
-        log.line(format!("canon migrate --revert: restores the repo to the state {relative}/ recorded before `canon migrate --commit`; anything written under those paths since is discarded"));
+        log.line(format!("canon migrate-revert: restores the repo to the state {relative}/ recorded before `canon migrate --commit`; anything written under those paths since is discarded"));
         for effect in safe_plan.effects().iter().take(50) {
             log.line(safety::effect_line(effect));
         }
@@ -1159,7 +1159,7 @@ pub fn run_revert(repo_args: &crate::cli::RepoArgs, backup: Option<&Path>, mode:
             log.line(format!("  ... and {} more (`--json` lists every effect)", safe_plan.effects().len() - 50));
         }
         if plan.is_empty() {
-            log.line("canon migrate --revert: the repo already is as the backup recorded it; nothing to restore");
+            log.line("canon migrate-revert: the repo already is as the backup recorded it; nothing to restore");
         }
         log.line(safe_plan.commit_hint());
         let report = MigrateReport { steps: log.into_lines(), backup_dir: Some(relative), index_records_written: None, index: None, plan: safe_plan.preview() };
@@ -1169,15 +1169,15 @@ pub fn run_revert(repo_args: &crate::cli::RepoArgs, backup: Option<&Path>, mode:
         return 0;
     }
     if plan.rebinds() {
-        if let Some(error) = crate::migrate_briefs::human_only("canon migrate --revert", &safe_plan.commit_command()) {
+        if let Some(error) = crate::migrate_briefs::human_only("canon migrate-revert", &safe_plan.commit_command()) {
             return error.emit("canon migrate", json);
         }
     }
     let committed = safe_plan.committed();
     if let Err(e) = revert_apply(&repo, &plan) {
-        return crate::migrate::stopped("STOPPED", e, "the backup is intact: fix what the message names, then run `canon migrate --revert` again").emit("canon migrate", json);
+        return crate::migrate::stopped("STOPPED", e, "the backup is intact: fix what the message names, then run `canon migrate-revert` again").emit("canon migrate", json);
     }
-    log.line(format!("canon migrate --revert: restored {} path(s) and removed {} from {relative}/", committed.effects.iter().filter(|e| e.action == "restore").count(), committed.effects.iter().filter(|e| e.action == "remove").count()));
+    log.line(format!("canon migrate-revert: restored {} path(s) and removed {} from {relative}/", committed.effects.iter().filter(|e| e.action == "restore").count(), committed.effects.iter().filter(|e| e.action == "remove").count()));
     if json {
         crate::json_out::data("migrate", &MigrateReport { steps: log.into_lines(), backup_dir: Some(relative), index_records_written: None, index: None, plan: committed });
     }

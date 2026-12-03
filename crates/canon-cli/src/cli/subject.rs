@@ -1,4 +1,4 @@
-//! `canon subject` — the clap tree of the group.
+//! `canon subjects` — the clap tree of the group.
 
 use canon_model::{ChangeId, RoleId, SubjectId};
 use clap::{Args, Subcommand};
@@ -12,7 +12,7 @@ pub enum SubjectCommand {
     Adopt(SubjectAdoptArgs),
     /// Take a change back out of a subject (the mirror of adopt; refused for a change whose brief is approved)
     #[command(
-        after_help = "Examples:\n  canon subject unadopt demo --change add-login\n\nRemoves the link on both sides (the subject's change list and the change's\nsubject list). The change and its brief stay and can be adopted elsewhere, for\nexample by a proposed holding subject. Refused (SUBJECT_CONFLICT) for a\nchange whose brief carries an `Approved:` line: it is the subject's approved\nscope, and for a change a scenario the subject owns is tagged\n`@flow:<change>.*` for (remove or retag it first). To take an approved change out\nof the plan, a human decides with `canon change defer` or `canon change drop`.\nA pair that is not linked writes nothing and exits 0."
+        after_help = "Examples:\n  canon subjects unadopt demo --change add-login\n\nRemoves the link on both sides (the subject's change list and the change's\nsubject list). The change and its brief stay and can be adopted elsewhere, for\nexample by a proposed holding subject. Refused (SUBJECT_CONFLICT) for a\nchange whose brief carries an `Approved:` line: it is the subject's approved\nscope, and for a change a scenario the subject owns is tagged\n`@flow:<change>.*` for (remove or retag it first). To take an approved change out\nof the plan, a human decides with `canon changes defer` or `canon changes drop`.\nA pair that is not linked writes nothing and exits 0."
     )]
     Unadopt(SubjectUnadoptArgs),
     /// Show a subject (read-only)

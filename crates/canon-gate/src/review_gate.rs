@@ -6,8 +6,8 @@
 //! evidence record, and `trust_required` keys on an evidence record's
 //! class, so neither notices that nobody else ever looked. This module
 //! is the one place the review rule lives. [`crate::spec_coverage`]'s
-//! check reports it through `canon gate check`, and `canon subject
-//! status` runs the same per-subject rule ([`subject_guard`]) before it
+//! check reports it through `canon gate check`, and `canon subjects
+//! move` runs the same per-subject rule ([`subject_guard`]) before it
 //! writes a transition.
 //!
 //! # What counts as a qualifying review
@@ -66,7 +66,7 @@
 //! scenario review stays current when the new evidence says the same
 //! thing (0.23 D5); the finding's close is the reviewer's step. The chore
 //! trigger (a chore change approved on the subject) reads the same rule
-//! from `canon subject status`, and asks for one change-level review
+//! from `canon subjects move`, and asks for one change-level review
 //! instead of a re-review per scenario ([`change_review_gap`]).
 //!
 //! A Finding row the ledger read refused (unparseable, schema-invalid,
@@ -78,7 +78,7 @@
 //! scenario `unreviewed-promotion`, never cleared.
 //!
 //! # Waivers
-//! `canon subject status --override-reason` records a
+//! `canon subjects move --override-reason` records a
 //! [`StatusOverride`] on the subject listing exactly the violations it
 //! let through, as `(class, subject)` pairs. While the subject stays at
 //! the status the waiver was granted for, a violation matching one of
@@ -232,7 +232,7 @@ pub(crate) fn evaluate(ctx: &GateContext, require_review: &RequireReview, exclud
     outcome
 }
 
-/// The per-subject rule `canon subject status` applies before moving
+/// The per-subject rule `canon subjects move` applies before moving
 /// `subject` into a status `require_review.scope` covers: every
 /// scenario the subject owns needs a qualifying review, and (with
 /// `block_on_findings`) none of its adopted changes
@@ -264,7 +264,7 @@ pub fn subject_guard(ctx: &GateContext, require_review: &RequireReview, exclude_
 /// One `malformed-evidence` violation per Finding row the ledger read
 /// refused, named by its ledger file (module doc), when
 /// `block_on_findings` is on. Empty otherwise. Both `canon gate check`
-/// and `canon subject status` refuse on these, and neither lets
+/// and `canon subjects move` refuse on these, and neither lets
 /// `--override-reason` waive them.
 pub fn malformed_findings(ctx: &GateContext, require_review: &RequireReview) -> Vec<Violation> {
     if !require_review.block_on_findings {
@@ -389,7 +389,7 @@ pub fn unmigrated_review_scenarios(ctx: &GateContext) -> Vec<String> {
     ids.into_iter().collect()
 }
 
-/// The one advisory line `canon gate check`, `canon subject status` and
+/// The one advisory line `canon gate check`, `canon subjects move` and
 /// `canon status` print about reviews [`unmigrated_review_scenarios`]
 /// names, or `None` when there are none or `require_review` is not
 /// active.
@@ -419,7 +419,7 @@ pub fn review_gap(ctx: &GateContext, scenario: &Scenario, distinct_actor: bool) 
     if reviews.is_empty() {
         return gap(
             ReviewGapKind::Missing,
-            "no review record for this scenario; spec_coverage.require_review wants an independent review (`canon review scenario`, or `canon review change` for a chore) once its subject is claimed done".to_string(),
+            "no review record for this scenario; spec_coverage.require_review wants an independent review (`canon reviews scenario`, or `canon reviews change` for a chore) once its subject is claimed done".to_string(),
         );
     }
     let now = current_checks(ctx, scenario);
@@ -491,7 +491,7 @@ pub fn review_gap(ctx: &GateContext, scenario: &Scenario, distinct_actor: bool) 
             };
             parts.push(format!("stale review by {}: {changed} since the review", who(&|d| !d.unmigrated)));
         }
-        return gap(ReviewGapKind::Stale, format!("{}; a review counts only while what it saw is current — review it again (`canon review scenario`, or `canon review change` for a chore)", parts.join("; ")));
+        return gap(ReviewGapKind::Stale, format!("{}; a review counts only while what it saw is current — review it again (`canon reviews scenario`, or `canon reviews change` for a chore)", parts.join("; ")));
     }
 
     let outcomes = unsigned.iter().map(|r| format!("`{}` {}", r.reviewer, r.outcome.as_str())).collect::<Vec<_>>().join(", ");
@@ -520,7 +520,7 @@ fn open_blocker_violation(finding: &Finding, subjects: &[&str]) -> Violation {
         FailureClass::OpenBlocker,
         format!("{}#{}.{}", finding.change_id.as_str(), finding.round, finding.seq),
         format!(
-            "open blocker finding by `{}` on change `{}` (subject {subjects}): {}; fix it and `canon finding close <change> --round <n> --seq <n> --disposition fixed`, or have a reviewer close it as rejected or deferred",
+            "open blocker finding by `{}` on change `{}` (subject {subjects}): {}; fix it and `canon findings close <change>_<n>_<n> --disposition fixed`, or have a reviewer close it as rejected or deferred",
             finding.reviewer,
             finding.change_id.as_str(),
             finding.summary
@@ -595,7 +595,7 @@ fn latest_report_words(ctx: &GateContext, project: &str, scenario: &str) -> BTre
 }
 
 /// The ONE batch command that records the suite again (0.28 D11): `canon
-/// evidence add --all-scenarios` with a `--report` for every report file bound
+/// evidence add-all` with a `--report` for every report file bound
 /// to the latest evidence of `scenarios` (`(project_id, scenario_id)` pairs),
 /// as the roles a re-verification runs under. Never a per-scenario loop.
 /// `--project` is added only when the repo has several spec roots
@@ -616,7 +616,7 @@ pub fn batch_commands(ctx: &GateContext, scenarios: &[(&str, &str)], multi_root:
         .into_iter()
         .filter(|(_, reports)| !reports.is_empty())
         .map(|(project, reports)| {
-            let mut command = String::from("canon evidence add --all-scenarios");
+            let mut command = String::from("canon evidence add-all");
             if multi_root {
                 command.push_str(&format!(" --project {project}"));
             }
@@ -634,7 +634,7 @@ pub fn batch_commands(ctx: &GateContext, scenarios: &[(&str, &str)], multi_root:
 pub fn reverify_remedy(ctx: &GateContext, scenarios: &[(&str, &str)], multi_root: bool) -> String {
     let commands = batch_commands(ctx, scenarios, multi_root);
     let how = match commands.as_slice() {
-        [] => "record the evidence again with `canon evidence add --all-scenarios` and one --report for each test report of the suite (junit:, cucumber: or swift-testing: followed by its path; add --project when the repo has several spec roots)".to_string(),
+        [] => "record the evidence again with `canon evidence add-all` and one --report for each test report of the suite (junit:, cucumber: or swift-testing: followed by its path; add --project when the repo has several spec roots)".to_string(),
         [one] => format!("record the evidence again with `{one}`"),
         many => format!("record the evidence again, once per spec root: {}", many.iter().map(|c| format!("`{c}`")).collect::<Vec<_>>().join("; ")),
     };

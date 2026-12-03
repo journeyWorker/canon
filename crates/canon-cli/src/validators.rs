@@ -99,7 +99,7 @@ mod tests {
     use super::*;
     use clap::FromArgMatches as _;
 
-    /// `canon finding add` with `flags` set over a call that passes every check.
+    /// `canon findings create` with `flags` set over a call that passes every check.
     fn finding(flags: &[(&str, &str)]) -> Option<u8> {
         let mut given = vec![("--change", "add-login"), ("--round", "1"), ("--seq", "1"), ("--severity", "note"), ("--actor", "alice"), ("--summary", "ok")];
         for (flag, value) in flags {
@@ -114,7 +114,7 @@ mod tests {
         command.build();
         let mut matches = command.clone().try_get_matches_from(argv).expect("the call parses");
         let cli = Cli::from_arg_matches_mut(&mut matches).expect("the call reads back");
-        let Command::Finding { action: FindingCommand::Add(args) } = cli.command else { panic!("not `finding add`") };
+        let Command::Finding { action: FindingCommand::Add(args) } = cli.command else { panic!("not `findings create`") };
         crate::finding::check_add(&args).err().map(|_| 2)
     }
 

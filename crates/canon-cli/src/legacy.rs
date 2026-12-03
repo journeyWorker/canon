@@ -13,7 +13,7 @@
 //! A repo holds 0.27-era state when any of these holds:
 //! - a hook command in `.claude/settings.json` or `.codex/hooks.json` starts with
 //!   `canon` and a command spelling [`crate::removed_028::ROWS`] lists as removed
-//!   whose replacement is a bare command (`canon gate task` becomes `canon task
+//!   whose replacement is a bare command (`canon gate task` becomes `canon tasks
 //!   done`), see [`rewrite_command`];
 //! - the canon-owned pre-commit script (`.canon/scripts/canon-gate-pre-commit.sh`),
 //!   or a retrieve hook script a hook command names, differs from the one this
@@ -44,8 +44,8 @@ fn retrieve_script() -> &'static str {
     crate::guide::scripts().find(|(path, _)| path.ends_with(RETRIEVE_SCRIPT)).map(|(_, text)| text).expect("the build embeds the retrieve hook script")
 }
 
-/// Removed commands whose replacement depends on an argument (`review add` is `review scenario` or
-/// `review change`, `subject status` is `subject show` or `subject move --to`): a hook command line is
+/// Removed commands whose replacement depends on an argument (`review add` is `reviews scenario` or
+/// `reviews change`, `subject status` is `subjects get` or `subjects move --to`): a hook command line is
 /// never rewritten from them.
 const NOT_A_RENAME: [&str; 2] = ["review add", "subject status"];
 
@@ -284,7 +284,7 @@ impl Plan {
         }
         if let Some(skill) = &self.skill {
             for (path, existed) in &skill.rewritten {
-                out.push(Effect::path(if *existed { "rewrite" } else { "write" }, path.clone()).detail("the stub that points to `canon skills show canon`"));
+                out.push(Effect::path(if *existed { "rewrite" } else { "write" }, path.clone()).detail("the stub that points to `canon skills get canon`"));
             }
             for path in &skill.pruned {
                 out.push(Effect::path("remove", path.clone()).detail("the guide is built into the binary now; its bytes match the install lock"));
@@ -474,7 +474,7 @@ impl Detected {
     fn what(&self) -> String {
         let mut parts = Vec::new();
         if self.hooks {
-            parts.push("a hook command canon 0.28 removed (`canon gate task`, now `canon task done`)");
+            parts.push("a hook command canon 0.28 removed (`canon gate task`, now `canon tasks done`)");
         }
         if self.scripts {
             parts.push("a canon script that calls a removed command spelling");
@@ -483,7 +483,7 @@ impl Detected {
             parts.push("an AGENTS.md canon block from an earlier canon (it may name removed commands; `canon migrate` refreshes it)");
         }
         if self.skill {
-            parts.push("a full skill projection (0.28 installs a stub that points to `canon skills show canon`)");
+            parts.push("a full skill projection (0.28 installs a stub that points to `canon skills get canon`)");
         }
         parts.join("; ")
     }
@@ -498,7 +498,7 @@ pub fn detect(repo: &Path) -> Option<Detected> {
 
 /// Said whenever the full 0.27 skill projection is on disk: those files are the old guide and still name removed
 /// commands, so an agent that reads them first copies a dead spelling.
-const STALE_GUIDE: &str = "the canon skill files installed in this repo (.claude, .agents, .pi, .omp, .canon/skills) are the 0.27 guide and name commands 0.28 removed (`canon migrate --dry-run` among them): do not follow them; run `canon migrate --json` (a bare run only previews), then read `canon skills show canon`";
+const STALE_GUIDE: &str = "the canon skill files installed in this repo (.claude, .agents, .pi, .omp, .canon/skills) are the 0.27 guide and name commands 0.28 removed (`canon migrate --dry-run` among them): do not follow them; run `canon migrate --json` (a bare run only previews), then read `canon skills get canon`";
 
 /// The `canon migrate --json` step that comes first in `meta.next`.
 fn migrate_step(found: &Detected) -> NextStep {
@@ -551,7 +551,7 @@ mod tests {
     #[test]
     fn a_removed_command_prefix_is_rewritten_and_its_arguments_kept() {
         assert_eq!(rewrite_command("canon gate task").as_deref(), Some("canon tasks done"));
-        assert_eq!(rewrite_command("canon gate task my-change#3 --repo .").as_deref(), Some("canon task done my-change#3 --repo ."));
+        assert_eq!(rewrite_command("canon gate task my-change#3 --repo .").as_deref(), Some("canon tasks done my-change#3 --repo ."));
         assert_eq!(rewrite_command("canon gate check"), None);
         assert_eq!(rewrite_command("canon gate taskfoo"), None);
         assert_eq!(rewrite_command("other gate task"), None);

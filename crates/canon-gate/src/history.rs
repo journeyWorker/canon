@@ -10,7 +10,7 @@
 //!   its evidence records satisfies the rule's predicate, and a required
 //!   role is covered when ANY record carries it. Superseded records
 //!   count, as they always did ([`evidence_history`]).
-//! - `divergence accept` ([`crate::acceptance::refusal`],
+//! - `divergences accept` ([`crate::acceptance::refusal`],
 //!   [`crate::acceptance::evidence_sha`]): the accepting reviewer must be
 //!   independent of EVERY actor and session that attested the scenario,
 //!   superseded attestations included, and the acceptance's `sha` is the
@@ -18,7 +18,7 @@
 //! - `release-trust-required` ([`crate::trust::ReleaseTrustCheck`]): every
 //!   class-tagged record is held to the required trust, superseded or not
 //!   (it reads [`canon_store::git_tier::GitTier::read_history`] itself).
-//! - `canon gate task` (canon-cli): a task row counts every record bound
+//! - `canon tasks done` (canon-cli): a task row counts every record bound
 //!   to the task by verdict and scans every note it carries.
 //!
 //! Every other rule reads fields on the latest record, or a record the

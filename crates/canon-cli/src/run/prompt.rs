@@ -1,4 +1,4 @@
-//! `canon prompt` — the handlers of the group.
+//! `canon prompts` — the handlers of the group.
 
 use crate::cli_error::CliErrorExt as _;
 use crate::cli::prompt::{PromptCommand, PromptShowArgs, PromptAddArgs};

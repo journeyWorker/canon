@@ -65,7 +65,7 @@ fn open(canon_yaml_path: &Path, read_only: bool) -> Result<Store, StoreCliError>
 /// already stored as success ("idempotent: a re-write of a record already stored
 /// is not an error"): the ledger rejects a byte-identical duplicate path instead
 /// of silently deduping it, because its Hive path is `{natural_key}__{digest12}`
-/// and a resubmission resolves to the same path. `canon dispatch begin`/`end`
+/// and a resubmission resolves to the same path. `canon runs create`/`end`
 /// persist their `Run` through it.
 pub(crate) fn persist_idempotent<T: canon_model::envelope::CanonRecord>(store: &Store, record: &T) -> Result<(), StoreError> {
     match store.persist(record) {

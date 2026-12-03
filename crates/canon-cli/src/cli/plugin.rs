@@ -1,4 +1,4 @@
-//! `canon plugin` — the clap tree of the group.
+//! `canon plugins` — the clap tree of the group.
 
 use clap::{Args, Subcommand};
 use std::path::PathBuf;

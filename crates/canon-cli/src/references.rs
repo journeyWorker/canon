@@ -20,8 +20,8 @@
 //!
 //! A ledger record counts when git would commit it: tracked, or not ignored
 //! ([`visible_files`]). A derived record the repo's `.gitignore` leaves out
-//! (the scenario and change records `canon inventory sync` and `canon ingest
-//! plans` write) exists on one machine and not on a fresh clone, so it is no
+//! (the scenario and change records `canon inventory sync` and `canon ingest-plans`
+//! write) exists on one machine and not on a fresh clone, so it is no
 //! source, and two checkouts of one commit report the same references. Outside
 //! git, every ledger file counts.
 //!

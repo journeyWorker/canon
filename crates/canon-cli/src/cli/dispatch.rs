@@ -1,4 +1,4 @@
-//! `canon dispatch` — the clap tree of the group.
+//! `canon runs` — the clap tree of the group.
 
 use canon_model::{RegimeKey, RoleId, RunId, RunStatus, TaskId};
 use clap::{Args, Subcommand};
@@ -60,7 +60,7 @@ pub struct DispatchBeginArgs {
 
 #[derive(Debug, Args)]
 pub struct DispatchEndArgs {
-    /// The RunId (ULID) minted by `canon dispatch begin`
+    /// The RunId (ULID) minted by `canon runs create`
     #[arg(id = "id", value_name = "ID", value_parser = crate::dispatch::parse_run_id)]
     pub run_id: RunId,
     /// Terminal outcome: succeeded or failed

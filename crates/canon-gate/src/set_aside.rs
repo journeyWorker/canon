@@ -1,11 +1,11 @@
 //! What a closed change sets aside (0.42 `change-drop`).
 //!
-//! A human closes a change with `canon change defer` or `canon change drop`
+//! A human closes a change with `canon changes defer` or `canon changes drop`
 //! (a [`ChangeState`] record); a closed change reads as if it were not in the
 //! change list of any subject, and the scenarios only it made are set aside.
 //! Every reader that asks "what does this subject still require" goes through
 //! the folds of [`GateContext`], which consult [`SetAside`], so `canon gate
-//! check`, `canon status`, `canon subject move` and the staleness, verdict and
+//! check`, `canon status`, `canon subjects move` and the staleness, verdict and
 //! divergence checks answer the same question the same way.
 //!
 //! # Two halves

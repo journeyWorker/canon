@@ -1,11 +1,11 @@
 //! The guide the binary carries (0.28 D10): the skill sources of `canon/skills/`
-//! embedded at build time (`build.rs`), so `canon skills show <NAME>` prints the
-//! text that matches this very binary, and `canon skills install` writes a stub
+//! embedded at build time (`build.rs`), so `canon skills get <NAME>` prints the
+//! text that matches this very binary, and `canon skills-install` writes a stub
 //! that points here instead of a copy that can drift.
 //!
 //! A guide name (O8) is `canon` (the core guide, `SKILL.src.md`) or the stem of
 //! a `reference/<stem>.md` file (`role-implementer`, `canon-gate`, ...). The
-//! `scripts/**` files are not guides: they are what `skills install` projects
+//! `scripts/**` files are not guides: they are what `skills-install` projects
 //! next to the stub.
 
 use std::sync::LazyLock;
@@ -107,24 +107,24 @@ This repo is managed with canon (canon {version}). Canon records the work as evi
 
 ## The loop
 
-1. Brief: write it, run `canon brief check`, then show it to the human (`canon brief show <slug> --body`), ask with the harness question tool, and record only their explicit approval (`canon brief approve ... --relayed-via <tool>`).
-2. Spec: add the subject and its scenarios, failure paths included (`canon subject new`, `canon scenario new`).
+1. Brief: write it, run `canon briefs check`, then show it to the human (`canon briefs get <slug> --body`), ask with the harness question tool, and record only their explicit approval (`canon briefs approve ... --relayed-via <tool>`).
+2. Spec: add the subject and its scenarios, failure paths included (`canon subjects create`, `canon scenarios create`).
 3. Build the change in small units, one scenario at a time.
-4. Evidence: record each result with `canon evidence add`; a different agent reviews it (`canon review scenario`).
+4. Evidence: record each result with `canon evidence add`; a different agent reviews it (`canon reviews scenario`).
 5. Finish: `canon gate check` is clean and `canon status` names no next step.
 
 ## The rest comes from the binary
 
-- Run `canon skills show canon` for the full guide (`--full` appends every reference).
-- Run `canon skills show role-implementer` for your role (also `role-planner`, `role-reviewer`, `role-orchestrator`).
+- Run `canon skills get canon` for the full guide (`--full` appends every reference).
+- Run `canon skills get role-implementer` for your role (also `role-planner`, `role-reviewer`, `role-orchestrator`).
 - Never guess a flag: your role guide's Commands block lists every option of every leaf the role uses; ask `canon schema <command>` only for a leaf it does not list, or after a `USAGE` refusal.
-- Human-only acts (`canon brief approve`, `canon policy approve`, `canon divergence accept`, `canon change drop`, `canon change defer`, `canon change reopen`, a `canon migrate --commit` that re-binds `Approved:` lines): show the human what they approve (`canon brief show <slug> --body`, to their own view, never retyped), ask with the harness question tool (`ask` in omp, `AskUserQuestion` in Claude Code, otherwise in the chat), count only an explicit approval, then record it with `--relayed-via <tool>`; never remove your role to get past the refusal (`canon skills show role-planner` has the steps).
-- Delegated approval: when the owner delegated the approval of briefs to your role (`delegation:` in the approved `.canon/policy.yaml`; `canon status` names the steps), no human's answer is needed: an independent reviewer records `canon review brief`, and the orchestrator runs `canon brief approve <slug> --as orchestrator --actor <your actor id> --delegated` once the latest review is a clean approve (`canon skills show role-orchestrator`).
+- Human-only acts (`canon briefs approve`, `canon policy approve`, `canon divergences accept`, `canon changes drop`, `canon changes defer`, `canon changes reopen`, a `canon migrate --commit` that re-binds `Approved:` lines): show the human what they approve (`canon briefs get <slug> --body`, to their own view, never retyped), ask with the harness question tool (`ask` in omp, `AskUserQuestion` in Claude Code, otherwise in the chat), count only an explicit approval, then record it with `--relayed-via <tool>`; never remove your role to get past the refusal (`canon skills get role-planner` has the steps).
+- Delegated approval: when the owner delegated the approval of briefs to your role (`delegation:` in the approved `.canon/policy.yaml`; `canon status` names the steps), no human's answer is needed: an independent reviewer records `canon reviews brief`, and the orchestrator runs `canon briefs approve <slug> --as orchestrator --actor <your actor id> --delegated` once the latest review is a clean approve (`canon skills get role-orchestrator`).
 "
     )
 }
 
-/// The `SKILL.md` stub `canon skills install` writes: `source`'s frontmatter (so harnesses still route to the
+/// The `SKILL.md` stub `canon skills-install` writes: `source`'s frontmatter (so harnesses still route to the
 /// skill by its name and description) and the stub body carrying `version`.
 pub fn stub(source: &str, version: &str) -> String {
     let mut out = frontmatter(source).unwrap_or("---\nname: canon\ndescription: Use for build, implement, change and fix requests in a repo that has canon.yaml.\n---\n").to_string();

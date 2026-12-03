@@ -4,7 +4,7 @@
 //! A scenario is set aside when it was made by closed changes only:
 //! - it carries at least one `@flow:<change>.<F-id>` tag in its `.feature` file, and every tag names a closed
 //!   change; and
-//! - its creation time (the `at` of its `# canon: {...}` provenance line, which `canon scenario new` writes) falls
+//! - its creation time (the `at` of its `# canon: {...}` provenance line, which `canon scenarios create` writes) falls
 //!   inside the window of one of the closed changes its tags name: from the commit that first added the change's
 //!   `.canon/changes/<slug>/brief.md` to the time of the change's closing record.
 //!

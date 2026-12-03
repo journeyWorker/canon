@@ -118,7 +118,7 @@ pub struct GateContext {
     /// Divergence lifecycle events, unfolded. `crate::spec_coverage`
     /// folds them through `canon_model::fold` rather than reading
     /// `status` off individual rows, so the gate and
-    /// `canon divergence list` cannot disagree about which scenarios
+    /// `canon divergences list` cannot disagree about which scenarios
     /// are open.
     pub divergences: Vec<Divergence>,
     /// Subjects, for the `spec_coverage.scope` status filter. Loaded
@@ -299,7 +299,7 @@ pub enum GateContextError {
 /// over a loaded [`GateContext`], producing zero or more
 /// [`Violation`]s. `canon gate check` (task 1.9) runs every registered
 /// `GateCheck` over one production [`GateContext`] and flattens the
-/// results; `canon gate selftest` (task 5.2) runs the IDENTICAL trait
+/// results; `canon selftest --suite trust-spine-gate` (task 5.2) runs the IDENTICAL trait
 /// over a [`GateContext`] loaded from
 /// [`GateCtx::from_fixture`] instead of a real repo — no separate
 /// check path, matching [`GateCtx`]'s own two-constructor discipline.

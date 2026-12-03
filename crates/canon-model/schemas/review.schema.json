@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Review",
-  "description": "A review attestation (join-spine `scenario_id` row: spec ↔ test ↔\nledger ↔ divergence). Mirrors the donor parity harness's required\nreview fields (`scenario_id`, `reviewer`, `pin`) plus its\nprovenance-ref requirement.\n\n0.15 adds what the review saw and how the reviewer's run ended, all\noptional and absent when unset, so a review written before 0.15\nreserializes byte-identically:\n- `pins` (D1): the scenario's source digest and its latest evidence\n  records at review time. `canon review scenario` computes them; a pinned\n  review only counts while both still match the corpus.\n- `outcome` (D4): `signed` (the default, and what every pre-0.15\n  review is), `indeterminate` or `unavailable`. Only `signed` is an\n  approval; the other two are recorded gaps.\n- `reviewer_provider`/`reviewer_model`/`reviewer_harness` (D4): the\n  runtime that produced the review, as the caller reports it.\n\n0.16 D5 adds `artifacts`: the files the reviewer looked at\n(screenshots, recordings), stored like evidence attachments and\nre-hashed by the gate. Absent when empty.",
+  "description": "A review attestation (join-spine `scenario_id` row: spec ↔ test ↔\nledger ↔ divergence). Mirrors the donor parity harness's required\nreview fields (`scenario_id`, `reviewer`, `pin`) plus its\nprovenance-ref requirement.\n\n0.15 adds what the review saw and how the reviewer's run ended, all\noptional and absent when unset, so a review written before 0.15\nreserializes byte-identically:\n- `pins` (D1): the scenario's source digest and its latest evidence\n  records at review time. `canon reviews scenario` computes them; a pinned\n  review only counts while both still match the corpus.\n- `outcome` (D4): `signed` (the default, and what every pre-0.15\n  review is), `indeterminate` or `unavailable`. Only `signed` is an\n  approval; the other two are recorded gaps.\n- `reviewer_provider`/`reviewer_model`/`reviewer_harness` (D4): the\n  runtime that produced the review, as the caller reports it.\n\n0.16 D5 adds `artifacts`: the files the reviewer looked at\n(screenshots, recordings), stored like evidence attachments and\nre-hashed by the gate. Absent when empty.",
   "type": "object",
   "properties": {
     "actor": {
@@ -19,7 +19,7 @@
       "format": "date-time"
     },
     "change_id": {
-      "description": "The change reviewed, on a change-level review (0.23): a chore's\nsign-off, recorded by `canon review change`. Absent on a\nscenario review.",
+      "description": "The change reviewed, on a change-level review (0.23): a chore's\nsign-off, recorded by `canon reviews change`. Absent on a\nscenario review.",
       "anyOf": [
         {
           "$ref": "#/$defs/ChangeId"
@@ -58,7 +58,7 @@
       ]
     },
     "plan": {
-      "description": "Set on a plan review (0.46, `canon review brief`): the independent reviewer's verdict on a change's brief, bound to the digest of the brief as the\nreviewer read it. A review with `plan` is not a chore's sign-off: it has no `pins`, `code_tree` or `worktree_dirty`, and every reader that\nfolds or counts reviews by change tells the two apart. Absent on every other review, so those reserialize byte-identically.",
+      "description": "Set on a plan review (0.46, `canon reviews brief`): the independent reviewer's verdict on a change's brief, bound to the digest of the brief as the\nreviewer read it. A review with `plan` is not a chore's sign-off: it has no `pins`, `code_tree` or `worktree_dirty`, and every reader that\nfolds or counts reviews by change tells the two apart. Absent on every other review, so those reserialize byte-identically.",
       "anyOf": [
         {
           "$ref": "#/$defs/PlanReview"
@@ -75,7 +75,7 @@
       "$ref": "#/$defs/ProvenanceRef"
     },
     "review_id": {
-      "description": "The id of the `canon review` run that wrote this review (0.30\n`record-links`): one ULID per run, shared by every review the run\nwrote, kept in the body so a rename, a rewrite or the move to the\narchive never changes it. A finding's `review_id` points at it. Absent\non a review written before 0.30; such a review stays valid.",
+      "description": "The id of the `canon reviews` run that wrote this review (0.30\n`record-links`): one ULID per run, shared by every review the run\nwrote, kept in the body so a rename, a rewrite or the move to the\narchive never changes it. A finding's `review_id` points at it. Absent\non a review written before 0.30; such a review stays valid.",
       "anyOf": [
         {
           "$ref": "#/$defs/ReviewId"
@@ -121,7 +121,7 @@
       ]
     },
     "schema": {
-      "description": "Per-kind FORMAT GENERATION — the value\n[`RecordKind::schema_version`] defines and every writer stamps\nvia [`Envelope::current`] (design D2; `canon fmt`/`canon\nmigrate`, S11, key off it; `canon_store::fold::fold_latest_by_key`\norders an equal-`at` supersession tie by it,\n`s38-evidence-bearing-memory`). See\n[`RecordKind::schema_version`] for the bump rule — it is \"bump\nwhen two generations of one record can tie on `at`\", not \"bump on\nevery field addition\".",
+      "description": "Per-kind FORMAT GENERATION — the value\n[`RecordKind::schema_version`] defines and every writer stamps\nvia [`Envelope::current`] (design D2; `canon format`/`canon\nmigrate`, S11, key off it; `canon_store::fold::fold_latest_by_key`\norders an equal-`at` supersession tie by it,\n`s38-evidence-bearing-memory`). See\n[`RecordKind::schema_version`] for the bump rule — it is \"bump\nwhen two generations of one record can tie on `at`\", not \"bump on\nevery field addition\".",
       "type": "integer",
       "format": "uint32",
       "minimum": 0
@@ -259,7 +259,7 @@
       ]
     },
     "PlanReview": {
-      "description": "What a plan review (0.46) says: the round, the verdict and the digest of the brief it read (`sha256:<64 lowercase hex>`, the digest `canon brief show\n--body` prints). The review counts only while that digest is the brief's current one.",
+      "description": "What a plan review (0.46) says: the round, the verdict and the digest of the brief it read (`sha256:<64 lowercase hex>`, the digest `canon briefs get\n--body` prints). The review counts only while that digest is the brief's current one.",
       "type": "object",
       "properties": {
         "digest": {

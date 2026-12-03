@@ -92,7 +92,7 @@ pub struct NamespacedWriteReceipt {
     /// (`partition.rs` module doc), a path that already exists is, by
     /// construction, byte-identical content (the same reasoning
     /// `R2Tier::write` documents) -- so a repeatable overlay-sync run
-    /// (`canon plugin sync`, out of this change's scope) writes zero
+    /// (`canon plugins sync`, out of this change's scope) writes zero
     /// new records over an already-synced corpus, never erroring.
     pub deduped: bool,
 }

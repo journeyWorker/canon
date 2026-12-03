@@ -1,11 +1,11 @@
-//! `canon divergence` — the clap tree of the group.
+//! `canon divergences` — the clap tree of the group.
 
 use canon_model::{ProjectId, RoleId, ScenarioId};
 use chrono::{DateTime, Utc};
 use clap::{Args, Subcommand};
 use super::PromoteArgs;
 
-/// The flags of `divergence add`.
+/// The flags of `divergences add`.
 #[derive(Debug, clap::Args)]
 pub struct DivergenceAddArgs {
     /// The scenario (`<area>.<surface>.<nn>`)

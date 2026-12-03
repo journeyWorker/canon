@@ -1,4 +1,4 @@
-//! `canon review scenario` / `canon review change` (s15 P3b, native-verdict-lifecycle spec): the
+//! `canon reviews scenario` / `canon reviews change` (s15 P3b, native-verdict-lifecycle spec): the
 //! ONLY producer of `canon_model::Review` records — without it, S1's
 //! `Review`/`Divergence` kinds have no way to exist on the ledger at
 //! all and `canon-gate`'s review index (`crate::trust::review_index`)
@@ -37,7 +37,7 @@
 //! every scenario. A review the run skips because it repeats the latest one
 //! ([`crate::retry`], which leaves the id out of the comparison as it leaves
 //! out the time) shows the id of the stored review instead, so a run that
-//! mixes written and skipped reviews shows several. `canon finding add
+//! mixes written and skipped reviews shows several. `canon findings create
 //! --review` takes one of them.
 //!
 //! # A chore is reviewed as a change (0.23 D5)
@@ -92,7 +92,7 @@ pub fn parse_scenario_id(s: &str) -> Result<ScenarioId, JoinKeyError> {
 }
 
 /// `--session`'s `clap` value parser, shared by every command that
-/// records an actor (`evidence add`, `review add`, `finding add|close`).
+/// records an actor (`evidence add`, `reviews scenario`, `findings create|close`).
 /// The grammar is [`SessionId`]'s: one non-empty opaque token, no
 /// surrounding whitespace, no control characters.
 pub fn parse_session_id(s: &str) -> Result<SessionId, JoinKeyError> {
@@ -132,16 +132,16 @@ fn artifact_code(kind: crate::evidence_attach::BindKind) -> &'static str {
     }
 }
 
-/// `canon review scenario` / `canon review change`'s arguments (one library
+/// `canon reviews scenario` / `canon reviews change`'s arguments (one library
 /// path, two leaves: a change review sets `change`). `upstream_ref` /
 /// `original_spec_ref` are the raw `--upstream-ref` / `--original-spec-ref`
 /// values — exactly one MUST be `Some`.
 #[derive(Debug)]
 pub struct ReviewAddArgs {
     pub project_id: ProjectId,
-    /// The scenarios of `review scenario <SCENARIO_ID>...`: one review per scenario.
+    /// The scenarios of `reviews scenario <SCENARIO_ID>...`: one review per scenario.
     pub scenario_ids: Vec<ScenarioId>,
-    /// The change of `review change <CHANGE_ID>`: a change-level review of a
+    /// The change of `reviews change <CHANGE_ID>`: a change-level review of a
     /// chore (module doc); `scenario_ids` is then empty.
     pub change: Option<ChangeId>,
     pub reviewer: String,
@@ -188,7 +188,7 @@ fn requested_scenarios(args: &ReviewAddArgs) -> Vec<ScenarioId> {
     unique
 }
 
-/// One review `canon review scenario` or `canon review change` wrote, or found already written.
+/// One review `canon reviews scenario` or `canon reviews change` wrote, or found already written.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewEntry {
@@ -197,7 +197,7 @@ pub struct ReviewEntry {
     /// Whether an identical record was already stored (a write).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deduped: Option<bool>,
-    /// The scenario (or, for `review change`, the change) the review is of.
+    /// The scenario (or, for `reviews change`, the change) the review is of.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scenario_id: Option<String>,
     /// The review id the record carries (0.30): this run's for a review it wrote, the stored
@@ -209,7 +209,7 @@ pub struct ReviewEntry {
     pub unchanged: Option<bool>,
 }
 
-/// `canon review scenario` and `canon review change`: the reviews written.
+/// `canon reviews scenario` and `canon reviews change`: the reviews written.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewReport {
@@ -221,7 +221,7 @@ pub struct ReviewReport {
 
 impl crate::reports::Report for ReviewReport {}
 
-/// `canon review scenario` and `canon review change` (module doc). Both
+/// `canon reviews scenario` and `canon reviews change` (module doc). Both
 /// provenance refs `None` or both `Some`, and any scenario without a record,
 /// are refused before any write is attempted. With several scenarios (0.18
 /// D1) it writes one review per scenario with the same reviewer, pin and
@@ -271,7 +271,7 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
         Some(change) => match chore_brief_digest(&repo, change) {
             Ok(digest) => Some(digest),
             Err(message) => {
-                return crate::cli_error::refused("REVIEW_ARGUMENT_INVALID", message).field("CHANGE_ID").hint(atip::Hint::text("a change-level review is for a chore change whose brief is in the repository; review feature scenarios with `canon review scenario <SCENARIO_ID>...`")).emit(&cmd, args.json);
+                return crate::cli_error::refused("REVIEW_ARGUMENT_INVALID", message).field("CHANGE_ID").hint(atip::Hint::text("a change-level review is for a chore change whose brief is in the repository; review feature scenarios with `canon reviews scenario <SCENARIO_ID>...`")).emit(&cmd, args.json);
             }
         },
         None => None,
@@ -289,7 +289,7 @@ pub fn run_add(repo: &Path, args: &ReviewAddArgs) -> u8 {
     let bound = match crate::evidence_attach::bind_artifacts(&repo, &args.artifacts, args.max_artifact_mib.saturating_mul(canon_gate::artifact_store::MIB)) {
         Ok(bound) => bound,
         Err(e) => {
-            let refusal = crate::cli_error::refused(artifact_code(e.kind()), e.message().to_string()).hint(atip::Hint::text("`canon schema review` lists the artifact options and their limits"));
+            let refusal = crate::cli_error::refused(artifact_code(e.kind()), e.message().to_string()).hint(atip::Hint::text("`canon schema reviews.scenario` lists the artifact options and their limits"));
             let refusal = match e.hint() {
                 Some(hint) => refusal.hint(atip::Hint::text(hint)),
                 None => refusal,
@@ -440,7 +440,7 @@ fn stored_review_id(ledger_root: &Path, existing: &crate::retry::Existing) -> Op
     body.get("review_id").and_then(serde_json::Value::as_str).map(str::to_string)
 }
 
-/// `--verdict`'s `clap` value parser on `review brief`: one of the two plan verdicts, so the spec lists them as `possibleValues`.
+/// `--verdict`'s `clap` value parser on `reviews brief`: one of the two plan verdicts, so the spec lists them as `possibleValues`.
 pub fn plan_verdict_parser() -> impl clap::builder::TypedValueParser<Value = canon_model::PlanVerdict> {
     crate::cli_error::closed_set(canon_model::PlanVerdict::ALL.iter().map(|v| v.as_str()).collect::<Vec<_>>(), canon_model::PlanVerdict::parse)
 }
@@ -462,7 +462,7 @@ fn ensure_review_dir(ledger_root: &Path) -> Result<(), CliError> {
     }
 }
 
-/// `canon review brief`'s arguments: one library path, the leaf's flags.
+/// `canon reviews brief`'s arguments: one library path, the leaf's flags.
 #[derive(Debug)]
 pub struct PlanArgs {
     pub project_id: Option<ProjectId>,
@@ -479,7 +479,7 @@ pub struct PlanArgs {
     pub json: bool,
 }
 
-/// `canon review brief` data: [`ReviewReport`] of the one review, with the review's id, round, verdict and the digest it binds.
+/// `canon reviews brief` data: [`ReviewReport`] of the one review, with the review's id, round, verdict and the digest it binds.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewBriefReport {
@@ -502,11 +502,11 @@ impl crate::reports::Report for ReviewBriefReport {}
 pub(crate) fn plan_digest_of(change: &ChangeId, given: &str) -> Result<String, CliError> {
     let digest = given.split_once('=').filter(|(named, digest)| *named == change.as_str() && digest.starts_with("sha256:")).map(|(_, digest)| digest.to_string());
     digest.ok_or_else(|| {
-        crate::cli_error::refused("INPUT_INVALID", format!("--digest takes `{}=sha256:<digest>`, got `{given}`", change.as_str())).reason("INVALID_VALUE").field("--digest").hint(atip::Hint::text(format!("copy the `digest:` line `canon brief show {} --body` printed, after `{}=`", change.as_str(), change.as_str())))
+        crate::cli_error::refused("INPUT_INVALID", format!("--digest takes `{}=sha256:<digest>`, got `{given}`", change.as_str())).reason("INVALID_VALUE").field("--digest").hint(atip::Hint::text(format!("copy the `digest:` line `canon briefs get {} --body` printed, after `{}=`", change.as_str(), change.as_str())))
     })
 }
 
-/// `canon review brief` (module doc, 0.46): one plan review of `change`'s brief, bound to the digest the reviewer read. The brief must exist and be
+/// `canon reviews brief` (module doc, 0.46): one plan review of `change`'s brief, bound to the digest the reviewer read. The brief must exist and be
 /// open (`BRIEF_NOT_FOUND`, `CHANGE_CONFLICT`), the digest must be the brief's now (`RELAY_DIGEST_STALE`); every refusal writes nothing. The review's
 /// provenance is the brief's own path (the thing reviewed), its `pin` the commit at `HEAD`, and it records no pins, code tree or dirty flag.
 /// A repeat of the latest plan review by this reviewer is `unchanged`. Returns the process exit code.
@@ -535,7 +535,7 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
     let now = crate::brief_approve::approval_digest(&text);
     if !digest.eq_ignore_ascii_case(&now) {
         return crate::cli_error::refused("RELAY_DIGEST_STALE", format!("{} is {now} now, but the reviewer read {digest}; a plan review binds to the brief as it was read, so nothing was recorded", checked.brief))
-            .field("--digest").hint(atip::Hint::text(format!("run `canon brief show {0} --body` again, read the brief as it is, and record the review with the digest it prints", args.change.as_str())))
+            .field("--digest").hint(atip::Hint::text(format!("run `canon briefs get {0} --body` again, read the brief as it is, and record the review with the digest it prints", args.change.as_str())))
             .emit(COMMAND, args.json);
     }
     // What is stored, reported and compared later is the digest as the brief hashes now, never the caller's spelling of it.
@@ -900,7 +900,7 @@ mod tests {
         assert_eq!(blobs(), 0, "the blob this call stored is removed");
 
         // One scenario: the error is the write's own, as before 0.18,
-        // so `run_add` prints `canon review add: <error>` unchanged.
+        // so `run_add` prints `canon reviews scenario: <error>` unchanged.
         let disk_full = || canon_store::tier::StoreError::Io(std::io::Error::other("disk full"));
         let single = write_reviews(dir.path(), "canon reviews scenario", &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, &batch[..1], &mut |_, _| Err(disk_full())).unwrap_err();
         assert_eq!((single.code(), single.exit()), ("WRITE_FAILED", 1));

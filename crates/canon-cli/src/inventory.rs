@@ -242,7 +242,7 @@ pub fn resolve_project_id(repo: &Path, given: Option<&ProjectId>, code: &'static
     let roots = match load_spec_roots(&repo.join("canon.yaml")) {
         Ok(roots) => roots,
         Err(e) => {
-            return Err(crate::read_cause::config_error(e.to_string()).hint(atip::Hint::text("fix canon.yaml so it parses (`canon init --check` reports what is wrong), then run the command again"))
+            return Err(crate::read_cause::config_error(e.to_string()).hint(atip::Hint::text("fix canon.yaml so it parses (`canon init-check` reports what is wrong), then run the command again"))
                 .emit(command, json));
         }
     };
@@ -995,7 +995,7 @@ fn sync_one_root(
 
 /// Lay the scenario index a refresh would write over `ctx`, in memory:
 /// what a reader sees after [`refresh_stale_index`], for a command that
-/// must leave the ledger as it found it (`canon scenario new` writes only
+/// must leave the ledger as it found it (`canon scenarios create` writes only
 /// a `.feature` file, and its `meta.next` is read from the specs it just
 /// wrote). A root the refresh would refuse is left as it is: the readers
 /// fail closed on it ([`unrefreshable_roots`]).
@@ -1186,14 +1186,14 @@ fn first_three(items: &[String]) -> String {
     }
 }
 
-/// A writer's stale-index refresh (0.16 D2): `canon subject move`,
-/// `canon review add`, `canon evidence add` and the other commands that
+/// A writer's stale-index refresh (0.16 D2): `canon subjects move`,
+/// `canon reviews scenario`, `canon evidence add` and the other commands that
 /// record something call this, so an edited, added or deleted scenario never
 /// needs a separate `canon inventory sync` step. They call it LAST: once the
 /// call is past every refusal and about to write what it was asked to write
 /// (0.35, spec 8.2 and 12.2: a refused call writes nothing), and until then
 /// they read the index as this refresh would leave it, in memory
-/// ([`overlay_stale_index`]). `canon subject show` calls it once the subject
+/// ([`overlay_stale_index`]). `canon subjects get` calls it once the subject
 /// is found, as the cache effect its `effectNote` declares. The read commands
 /// (`canon gate check`, `canon status`) do not call it: a `read` command
 /// writes nothing (0.27), so they grade the index in memory too.
@@ -1379,7 +1379,7 @@ fn split_pre_0_17(repo: &Path, roots: Vec<SpecRoot>) -> (Vec<(SpecRoot, String)>
 
 /// Every configured spec root a grading reader must refuse
 /// ([`UnrefreshableRoot`]): the ONE decision `canon gate check`, the
-/// `verifying → shipped` guard of `canon subject move`, and `canon
+/// `verifying → shipped` guard of `canon subjects move`, and `canon
 /// status` fail closed on (0.16 M6, 0.17 D1), so none of them grades or
 /// advances on an index the `.feature` corpus is not in. Readers that
 /// only report (`query`, `context`) keep the stderr line of

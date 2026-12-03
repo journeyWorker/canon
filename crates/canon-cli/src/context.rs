@@ -23,13 +23,13 @@
 //!
 //! # The three S12 invariants (design, proposal.md)
 //! 1. **Capability query, not validation** — [`resolve_surface`] never runs
-//!    `canon fmt`'s corpus walk or `canon gate`'s evidence-corpus read
+//!    `canon format`'s corpus walk or `canon gate`'s evidence-corpus read
 //!    (`canon_gate::GateContext::load` is never called here); a repo whose
-//!    corpus fails `canon fmt --check` still gets a full, unchanged surface.
+//!    corpus fails `canon format` still gets a full, unchanged surface.
 //! 2. **Same registry as the validator** — [`resolve_surface`] calls exactly
 //!    `canon_policy::SchemaRegistry::load()` and
 //!    `canon_gate::PolicyResolution::resolve(repo, &registry)`, the SAME two
-//!    calls `canon fmt`/`canon gate` make (`canon_gate::context::GateContext::load`
+//!    calls `canon format`/`canon gate` make (`canon_gate::context::GateContext::load`
 //!    calls the identical `PolicyResolution::resolve(&ctx.repo, registry)`) —
 //!    no second, independently-loaded copy of schema or policy data. S10
 //!    part2 extends this invariant to the typed authoring vocabulary
@@ -351,16 +351,16 @@ pub struct CelSurface {
     pub functions: Vec<String>,
 }
 
-/// The review vocabulary (issue #2): what `canon finding` and `canon
+/// The review vocabulary (issue #2): what `canon findings` and `canon
 /// review` accept, and whether this repo requires review before a
 /// subject is claimed done. Static vocabulary plus the resolved policy;
 /// never a corpus read (invariant 1).
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewSurface {
-    /// `canon finding add --severity` values, in blocking order.
+    /// `canon findings create --severity` values, in blocking order.
     pub finding_severities: Vec<String>,
-    /// `canon finding add/close --disposition` values.
+    /// `canon findings create/close --disposition` values.
     pub finding_dispositions: Vec<String>,
     /// The `review` kind's fields → required, the SAME map
     /// `kinds.review.envelopeFields` carries.
@@ -424,7 +424,7 @@ impl Report for ContextReport {}
 /// subdirectory still reads the repo ROOT's `<repo>/.canon/policy.yaml`,
 /// never a subdirectory's absence of one. Any OTHER explicit `--repo
 /// <dir>` is used as-is (no walk), matching every other canon-cli root
-/// argument (`canon fmt`'s `root`, `canon gate`'s `GateCtx::from_repo`).
+/// argument (`canon format`'s `root`, `canon gate`'s `GateCtx::from_repo`).
 /// No ancestor of cwd carries a `canon.yaml`? Falls back to cwd itself —
 /// the exact prior "repo used as-is" behavior for a directory with no
 /// canon state at all
@@ -459,7 +459,7 @@ pub const CONFIG_EXEMPT: &[(&str, &str)] = &[
     ("init", "creates canon.yaml"),
     ("migrate", "carries its own CONFIG_REQUIRED refusal, worded for the layout it moves"),
     ("demo-init", "scaffolds a new repo, canon.yaml included"),
-    ("demo-review", "refuses with DEMO_REQUIRED when `demo init` has not run"),
+    ("demo-review", "refuses with DEMO_REQUIRED when `demo-init` has not run"),
     ("context", "a capability query that never fails: without a canon.yaml it describes the built-in surface"),
     ("regime-show", "reads no repo: it only builds a key from its arguments"),
     ("adapter-validate", "reads one response file; the context-pack join runs only when a canon.yaml is found"),
@@ -471,7 +471,7 @@ pub const CONFIG_EXEMPT: &[(&str, &str)] = &[
     ("prompts get", "a prompt bundle is stored beside the git tree and never reads canon.yaml"),
     ("retrieve", "run by agent hooks in any directory: with no repo state it finds no guidance and prints none"),
     ("runs create", "run by agent hooks in any directory: the run manifest and the learn store default to `.canon/`"),
-    ("runs end", "closes a run `dispatch begin` opened, found by id under `.canon/`"),
+    ("runs end", "closes a run `runs create` opened, found by id under `.canon/`"),
     ("strategies approval-payload", "the strategy store defaults to `.canon/learn`; canon.yaml only tunes it"),
     ("strategies promote", "the strategy store defaults to `.canon/learn`; canon.yaml only tunes it"),
     ("strategies rollback", "the strategy store defaults to `.canon/learn`; canon.yaml only tunes it"),
@@ -521,10 +521,10 @@ pub fn resolve_canon_yaml(repo: &Path) -> PathBuf {
 }
 
 /// Phase 1 (design D1): resolve the project's schema registry + policy
-/// exactly as `canon fmt`/`canon gate` do — [`SchemaRegistry::load`] +
+/// exactly as `canon format`/`canon gate` do — [`SchemaRegistry::load`] +
 /// [`PolicyResolution::resolve`] and NOTHING else (invariant 2) — then fold
 /// the result into one [`ContextReport`] value. Never touches a corpus
-/// (no `canon fmt` walk, no `canon gate` evidence read — invariant 1);
+/// (no `canon format` walk, no `canon gate` evidence read — invariant 1);
 /// infallible, matching `run_context`'s own "parse + fold exactly as
 /// `compile` does ... `fold_env` is pure/total" contract (ported from
 /// the donor's `run_context`).
@@ -533,7 +533,7 @@ pub fn resolve_canon_yaml(repo: &Path) -> PathBuf {
 /// nearest-`canon.yaml` discovery (design D7, task 1.4) is
 /// [`resolve_repo_root`], one layer up, called by `main.rs`'s
 /// `run_context` BEFORE this function ever runs; every other canon-cli
-/// root argument (`canon fmt`'s `root`, `canon gate`'s
+/// root argument (`canon format`'s `root`, `canon gate`'s
 /// `GateCtx::from_repo`) is likewise handed an already-resolved path, not
 /// a bare CLI flag.
 pub fn resolve_surface(repo: &Path, opts: ContextOptions) -> ContextReport {
@@ -843,7 +843,7 @@ fn summarize_risk_tier(rule: &RiskTierRule) -> RiskTierSurface {
 }
 
 /// A [`SubjectStatus`]'s wire spelling — the same vocabulary
-/// `canon subject move` and `canon query --status` accept, so the
+/// `canon subjects move` and `canon query --status` accept, so the
 /// surface prints values an operator can paste straight back into
 /// `policy.yaml`.
 fn subject_status_slug(status: &SubjectStatus) -> &'static str {

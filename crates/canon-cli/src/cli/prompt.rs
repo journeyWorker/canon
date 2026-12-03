@@ -1,9 +1,9 @@
-//! `canon prompt` — the clap tree of the group.
+//! `canon prompts` — the clap tree of the group.
 
 use clap::{Args, Subcommand};
 use std::path::PathBuf;
 
-/// The flags of `prompt add`.
+/// The flags of `prompts create`.
 #[derive(Debug, clap::Args)]
 pub struct PromptAddArgs {
     /// The bundle to register, `NAME@VERSION`

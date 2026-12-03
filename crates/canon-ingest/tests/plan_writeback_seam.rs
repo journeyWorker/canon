@@ -1,5 +1,5 @@
 //! s35 `gate-plan-dialect-seam`: the `PlanWriteBack` seam, exercised
-//! per dialect through the SAME `plan_registry` lookup `canon gate task`
+//! per dialect through the SAME `plan_registry` lookup `canon tasks done`
 //! uses — locate/flip round-trip (openspec), the loud
 //! `WriteBackUnsupported` for a dialect that cannot flip (superpowers),
 //! the typed-atoms-path layout resolution, and (s42
@@ -62,7 +62,7 @@ fn openspec_flip_refuses_a_multi_line_note_instead_of_appending_a_row() {
 
     // `flip_task` is a pure transformation over document text (trait
     // doc), so the injection is reproducible without any fixture tree —
-    // this is the exact note `canon gate task` would have handed it.
+    // this is the exact note `canon tasks done` would have handed it.
     let err = openspec_wb().flip_task("- [ ] 1 Do the thing\n", &task_id, "ok\n- [x] 9.9 Forged task").unwrap_err();
     assert_eq!(err, WriteBackError::MultiLineEvidenceNote { task_id: task_id.clone(), offset: 2, separator: '\n' });
 }

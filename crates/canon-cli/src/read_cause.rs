@@ -92,7 +92,7 @@ pub(crate) fn config_error(message: impl Into<String>) -> CliError {
     match of_text(&message) {
         Cause::Denied => crate::cli_error::refused("CONFIG_DENIED", message).hint(atip::Hint::text("make canon.yaml (and the policy file the message names) readable by this user, then run the command again")),
         Cause::Unavailable => crate::cli_error::refused("CONFIG_UNAVAILABLE", message).hint(atip::Hint::text("the system failed the read of canon.yaml (or the policy file the message names) in a way a repeat can pass: wait a moment, then run the command again")),
-        _ => crate::cli_error::refused("CONFIG_INVALID", message).reason("CANON_YAML").hint(atip::Hint::text("fix canon.yaml so it parses (`canon init --check` reports what is wrong), then run the command again")),
+        _ => crate::cli_error::refused("CONFIG_INVALID", message).reason("CANON_YAML").hint(atip::Hint::text("fix canon.yaml so it parses (`canon init-check` reports what is wrong), then run the command again")),
     }
 }
 
@@ -225,7 +225,7 @@ pub(crate) fn plan_canon_yaml_error(e: &std::io::Error, message: impl Into<Strin
     match of_io(e) {
         Cause::Unavailable => crate::cli_error::refused("PLAN_CORPUS_UNAVAILABLE", message).hint(atip::Hint::text(PLAN_CORPUS_UNAVAILABLE_HINT)),
         Cause::Denied => crate::cli_error::refused("CONFIG_DENIED", message).hint(atip::Hint::text("make canon.yaml readable by this user, then run the command again")),
-        _ => crate::cli_error::refused("CONFIG_INVALID", message).reason("CANON_YAML").hint(atip::Hint::text("make canon.yaml a UTF-8 text file that parses (`canon init --check` reports what is wrong), then run the command again")),
+        _ => crate::cli_error::refused("CONFIG_INVALID", message).reason("CANON_YAML").hint(atip::Hint::text("make canon.yaml a UTF-8 text file that parses (`canon init-check` reports what is wrong), then run the command again")),
     }
 }
 

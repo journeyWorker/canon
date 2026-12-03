@@ -1,4 +1,4 @@
-//! `canon strategy` — the handlers of the group.
+//! `canon strategies` — the handlers of the group.
 
 use crate::cli::strategy::{StrategyCommand, StrategyPromoteArgs, StrategyApprovalPayloadArgs, StrategyRollbackArgs};
 use std::process::ExitCode;

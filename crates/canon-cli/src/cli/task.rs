@@ -1,4 +1,4 @@
-//! `canon task` — the clap tree of the group.
+//! `canon tasks` — the clap tree of the group.
 
 use clap::{Args, Subcommand};
 

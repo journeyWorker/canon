@@ -1,5 +1,5 @@
 //! S11 ReviewS11 findings #1 (Critical: the registered family schema
-//! must actually gate `canon fmt --check`) and #2 (inventory's optional
+//! must actually gate `canon format`) and #2 (inventory's optional
 //! `surface=<surface>/` Hive segment) — end to end through the public
 //! [`check`] entrypoint, on a small, deliberately SYNTHETIC fixture
 //! corpus (unlike `fixtures/consumer-corpus/pre`, which only ever

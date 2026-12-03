@@ -661,7 +661,7 @@ mod tests {
     /// … from Task <n>` dependency extraction, so its parse output for
     /// an IDENTICAL plan doc changed and its generation must be past
     /// `1` — otherwise `canon-cli::plans`'s cursor id is unchanged and
-    /// `canon ingest plans` reports `skipped unchanged` instead of
+    /// `canon ingest-plans` reports `skipped unchanged` instead of
     /// re-parsing.
     #[test]
     fn parse_version_is_two_because_dependency_extraction_changed_this_dialects_output() {

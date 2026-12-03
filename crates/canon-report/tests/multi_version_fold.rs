@@ -10,7 +10,7 @@
 //! in-place update. `crate::query`'s Rust fold collapses those
 //! versions; `views.sql` does not inherit that fold — `stg_records` is
 //! a plain `UNION ALL` — so every mart that joins or aggregates has to
-//! fold its own key. Before that fix, `canon dispatch begin`/`end`
+//! fold its own key. Before that fix, `canon runs create`/`end`
 //! storing two `Run` versions per dispatch showed one dispatched run as
 //! two contradictory rows in the run mart.
 //!
@@ -121,7 +121,7 @@ fn actor(role: &str) -> Actor {
     Actor::new("fold-fixture", RoleId::parse(role).unwrap())
 }
 
-/// ONE run persisted as the two versions `canon dispatch begin`/`end`
+/// ONE run persisted as the two versions `canon runs create`/`end`
 /// actually write: `Running` at begin, then `Succeeded` re-stamped at a
 /// strictly greater `envelope.at` (`canon-cli`'s `close_version_at`).
 /// Both land in the git tier as distinct digest-suffixed objects, which
@@ -187,7 +187,7 @@ fn subjects_counts_scenarios_once_across_a_status_lifecycle() {
     let uncovered = ScenarioId::parse("fold.subject.02").unwrap();
     let untagged_later = ScenarioId::parse("fold.subject.03").unwrap();
 
-    // The full `canon subject status` walk: FIVE versions at one
+    // The full `canon subjects move` walk: FIVE versions at one
     // `subject_id`, which is the ordinary end state of any shipped
     // subject, not an exotic corpus.
     for (hour, status) in [
@@ -322,7 +322,7 @@ fn trust_matrix_and_scope_status_yield_one_row_per_task_after_a_checkbox_flip() 
     let scenario_id = ScenarioId::parse("fold.task.01").unwrap();
     write_scenario(&git_root, "root", scenario_id.as_str());
 
-    // `canon gate task` flipping a checkbox appends a second `task`
+    // `canon tasks done` flipping a checkbox appends a second `task`
     // version at the same `task_id`.
     for (hour, status) in [(9, TaskStatus::Open), (10, TaskStatus::Done)] {
         tier.write(
@@ -1044,7 +1044,7 @@ fn the_ledger_folds_a_digest_the_rust_reader_refuses_to_return() {
 }
 
 /// s43 (`findings-are-records`): a finding's DISPOSITION is a lifecycle
-/// — `canon finding add` raises it `open`, a later write closes it
+/// — `canon findings create` raises it `open`, a later write closes it
 /// `fixed` — so one finding that got fixed is TWO versions at
 /// `{change_id}__{round:04}__{seq:04}`. Unfolded, `mart_review_rounds`
 /// would count that finding twice in `findings` and place it in BOTH
@@ -1072,8 +1072,8 @@ fn review_rounds_counts_a_refixed_finding_once_at_its_latest_disposition() {
     let resolution = Sha::parse("d".repeat(40)).unwrap();
 
     // Round 1 `seq 1`, raised `open` and then closed `fixed_by` at a
-    // strictly greater `envelope.at` — the two writes `canon finding
-    // add` produces across a round and its fix.
+    // strictly greater `envelope.at` — the two writes `canon findings
+    // create` produces across a round and its fix.
     let raised = Finding::new(
         Envelope::new(1, RecordKind::Finding, at(2026, 6, 1, 9), actor("reviewer")),
         change.clone(),

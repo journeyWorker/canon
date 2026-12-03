@@ -1,6 +1,6 @@
 //! Consults `canon-model`'s REGISTERED artifact-family JSON schemas
 //! (`canon_model::schema_export::family_schemas`) as the real validation
-//! authority `canon fmt --check` was missing (S11 review finding
+//! authority `canon format` was missing (S11 review finding
 //! `artifact-family-schema` #1): the exact same `schema_for!`-derived
 //! schemas the committed `schemas/family-<kind>.schema.json` files are
 //! generated from (`canon_model::gen::write`/`check` enforce the two

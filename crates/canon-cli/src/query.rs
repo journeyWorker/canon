@@ -308,10 +308,10 @@ pub(crate) fn current_of<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>
 /// folds them to one current row per natural key. A no-op for every
 /// other kind.
 ///
-/// - `subject` (s36 `subject-domain-loop`): `canon subject adopt` /
-///   `canon subject move` append links / flip state at a bumped
+/// - `subject` (s36 `subject-domain-loop`): `canon subjects adopt` /
+///   `canon subjects move` append links / flip state at a bumped
 ///   envelope `at`.
-/// - `finding` (s46): `canon finding close` appends the disposition
+/// - `finding` (s46): `canon findings close` appends the disposition
 ///   TRANSITION of an already-committed finding — the second version
 ///   is the whole point, since a finding is raised `open` and closed
 ///   later, and this fold is what makes the pair read as ONE finding
@@ -330,12 +330,12 @@ pub(crate) fn current_of<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>
 ///   the same reason a scenario whose CURRENT generation is a tombstone
 ///   (`removed: true`, written by `canon inventory sync` once no feature
 ///   file declares it) is dropped after the fold, as the gate drops it.
-/// - `change` (0.18 D4): `canon subject adopt` / `canon change new`
+/// - `change` (0.18 D4): `canon subjects adopt` / `canon changes create`
 ///   append a version that adds a subject to `subject_ids`, and a plan
 ///   re-import appends another, so a change adopted by two subjects
 ///   would otherwise read as one row per version. Folded, it reads as
 ///   its one current version listing every subject, as the gate reads it.
-/// - `change_state` (0.42): each `canon change defer|drop|reopen` appends a
+/// - `change_state` (0.42): each `canon changes defer|drop|reopen` appends a
 ///   version for the change (natural key: the change id); the latest is the
 ///   change's current state and the earlier ones are `--history`.
 ///

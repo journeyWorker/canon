@@ -111,7 +111,7 @@ impl EvidenceNote {
 /// key `EvidenceRecord`'s own strict `Deserialize` drops" move
 /// `crate::trust::trust_ladder_tag_of`/`crate::staleness::surface_hint_of`
 /// already use for `trust_ladder`/`evidence_sha`+`surface_ref` — this is
-/// `canon-cli`'s `canon gate task` wiring's ONE way to recover a
+/// `canon-cli`'s `canon tasks done` wiring's ONE way to recover a
 /// structured evidence note from a real, on-disk ledger record (S5
 /// wave-2-part2's CLI territory; the pure `gate_task`/`scan_fake_markers`
 /// functions themselves stay `EvidenceNote`-typed and know nothing about

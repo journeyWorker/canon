@@ -1,4 +1,4 @@
-//! `canon feature` — the clap tree of the group.
+//! `canon features` — the clap tree of the group.
 
 use canon_model::ProjectId;
 use clap::{Args, Subcommand};

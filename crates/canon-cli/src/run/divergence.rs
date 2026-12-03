@@ -1,4 +1,4 @@
-//! `canon divergence` — the handlers of the group.
+//! `canon divergences` — the handlers of the group.
 
 use crate::cli::divergence::{DivergenceCliCommand, DivergenceResolveArgs, DivergenceDeferArgs, DivergenceAcceptArgs, DivergenceListArgs, DivergenceAddArgs};
 use crate::cli_error::CliErrorExt as _;
@@ -50,8 +50,8 @@ pub fn run(cmd: DivergenceCliCommand) -> ExitCode {
         }
         DivergenceCliCommand::Accept(DivergenceAcceptArgs { project_id, scenario_ids, reason, tracking, expiry, actor_id, role, session_id, relayed_via, approver, note, repo, json, .. }) => {
             let ids: Vec<String> = scenario_ids.iter().map(ToString::to_string).collect();
-            let call = format!("canon divergence accept {} --actor <their name> --session <their session> --reason \"<why>\" --tracking <ISSUE_URL>", ids.join(" "));
-            let relay_call = format!("canon divergence accept {} --actor <your actor id> --session <your session> --reason \"<why>\" --tracking <ISSUE_URL> --approver <their name> --note \"<their own words>\" --relayed-via <the question tool>", ids.join(" "));
+            let call = format!("canon divergences accept {} --actor <their name> --session <their session> --reason \"<why>\" --tracking <ISSUE_URL>", ids.join(" "));
+            let relay_call = format!("canon divergences accept {} --actor <your actor id> --session <your session> --reason \"<why>\" --tracking <ISSUE_URL> --approver <their name> --note \"<their own words>\" --relayed-via <the question tool>", ids.join(" "));
             let root = crate::context::resolve_repo_root(&repo);
             let relay = match crate::relay::authorize("canon divergences accept", &call, &relay_call, &root, crate::relay::Call { via: relayed_via.as_deref(), actor: Some(&actor_id), approver: approver.as_deref(), note: note.as_deref() }) {
                 Ok(relay) => relay.map(|relay| canon_model::ApprovalRelay { approver: approver.as_ref().map(|a| a.trim().to_string()), answer: note.as_ref().map(|n| n.trim().to_string()), ..relay }),
@@ -69,7 +69,7 @@ pub fn run(cmd: DivergenceCliCommand) -> ExitCode {
     }
 }
 
-/// `canon divergence add`.
+/// `canon divergences add`.
 fn run_divergence_add(args: DivergenceAddArgs) -> ExitCode {
     let DivergenceAddArgs { project_id, scenario_id, rev, state, reason, expiry, round, detail, actor_id, session, role, promote, repo, json, .. } = args;
     let role = match record_role(role, &repo, "canon divergences add", json) {
@@ -92,7 +92,7 @@ fn run_divergence_add(args: DivergenceAddArgs) -> ExitCode {
                 crate::divergence::DivergenceStateError::DeferredNeedsExpiry => "--expiry",
                 crate::divergence::DivergenceStateError::Unknown(_) => "--state",
             };
-            ExitCode::from(crate::cli_error::refused("DIVERGENCE_ARGUMENT_INVALID", e.to_string()).field(field).hint(atip::Hint::text("`canon schema divergence add` lists the accepted arguments and their forms")).emit("canon divergences add", json))
+            ExitCode::from(crate::cli_error::refused("DIVERGENCE_ARGUMENT_INVALID", e.to_string()).field(field).hint(atip::Hint::text("`canon schema divergences.add` lists the accepted arguments and their forms")).emit("canon divergences add", json))
         }
     }
 }

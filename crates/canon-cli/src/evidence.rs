@@ -1,7 +1,7 @@
 //! `canon evidence add` (s42 `close-the-open-loops`, task 4.1): the
 //! MISSING SEAM in canon's own evidence loop.
 //!
-//! `canon task done` refuses an `unevidenced-flip` and `canon gate
+//! `canon tasks done` refuses an `unevidenced-flip` and `canon gate
 //! promote` moves staged evidence into the committed ledger — but until
 //! this module there was no way to author an `EvidenceRecord` at all.
 //! The only production writer was `crate::demo`, which seeds one for a
@@ -29,8 +29,8 @@
 //!   checkbox.** There is no separation between the author of an
 //!   attestation and its beneficiary, no signature, and no second party.
 //!   `canon evidence add --task <id> --class test-run --ref never-ran
-//!   --role implementer` stages, promotes, and satisfies `canon gate
-//!   task <id>`.
+//!   --role implementer` stages, promotes, and satisfies `canon tasks
+//!   done <id>`.
 //! - The value is ATTRIBUTION and AUDIT, not verification: every flip
 //!   acquires a permanent, append-only committed record naming who
 //!   claimed what, when, in which role, against which reference — which a
@@ -59,7 +59,7 @@
 //! than the honest gap — it would let a caller pick the command whose
 //! exit code becomes canon's proof.
 //!
-//! ## Exactly what `canon task done` checks on this path
+//! ## Exactly what `canon tasks done` checks on this path
 //! Checked: a non-`Divergent` [`EvidenceRecord`] exists for that
 //! `task_id`; its `evidence_note` companion (when present) passes
 //! `canon_gate::scan_fake_markers` — the three-marker fabrication
@@ -74,7 +74,7 @@
 //! real, let alone anything that ran. None of `canon gate check`'s
 //! registered checks execute here either — `canon_gate::check_set` is
 //! `coverage`, `ledger`, `staleness`, `trust-ladder` and (under
-//! `--release`) `release-trust-required`, and `canon task done` runs NONE
+//! `--release`) `release-trust-required`, and `canon tasks done` runs NONE
 //! of them: an attestation older than the staleness policy allows, one
 //! whose trust-ladder tag is below what `policy.yaml` requires for the
 //! surface, and one whose surface carries an open `Divergence` all flip
@@ -98,10 +98,10 @@
 //! ```text
 //! canon evidence add --task <id> --kind <k> --ref <r> --role <role>
 //! canon gate promote
-//! canon task done <id>
+//! canon tasks done <n> --parent <change>
 //! ```
 //!
-//! Staging (rather than committing directly, the way `canon review add`
+//! Staging (rather than committing directly, the way `canon reviews scenario`
 //! does) is not a stylistic choice: `EvidenceRecord.run_seq` is assigned
 //! by `canon gate promote`, monotonically per `(role, surface)`, and a
 //! record that skipped promotion would carry none. `--role` is therefore
@@ -165,7 +165,7 @@
 //! is the entire point of pasting it.
 //!
 //! # Every refusal is a refusal the GATE would have made
-//! A record that stages cleanly but that `canon task done` then refuses
+//! A record that stages cleanly but that `canon tasks done` then refuses
 //! is a worse outcome than no command at all — worse still because
 //! `canon gate promote` would already have committed it into the
 //! append-only ledger by then. So [`run_add`] pre-flights every
@@ -186,7 +186,7 @@
 //!
 //! Unknown-task admission is shared the same way:
 //! [`crate::dispatch::validate_task_binding`], the very decision `canon
-//! dispatch begin --task` makes (s41 extracted the D8 ownership rule
+//! runs create --task` makes (s41 extracted the D8 ownership rule
 //! into one place precisely because a second copy had already drifted).
 //!
 //! # Nothing is attested under an unapproved brief (0.16 M7)
@@ -201,8 +201,8 @@
 //! plan), as the ship guard prints it. `--override-reason` attests anyway and
 //! records a [`BriefOverride`] (reason, waived refusals, actor) on the
 //! record, which `canon status` and `canon gate check` list. A subject
-//! with no brief to answer is unaffected. `canon review add` and `canon
-//! finding add` are not refused.
+//! with no brief to answer is unaffected. `canon reviews scenario` and `canon
+//! findings create` are not refused.
 //!
 //! # Exit-code contract (`crate::gate`'s, unchanged)
 //! `0` staged, `1` the authored record would be gate-red (a fabrication
@@ -211,7 +211,7 @@
 //! usage-or-infra (an unknown/ungrammatical task, no plan corpus, a
 //! malformed flag combination, a line separator in a document-bound
 //! field, an unparseable typed-atoms file, a tier write failure). Each
-//! grade matches what `canon task done` returns for the SAME condition,
+//! grade matches what `canon tasks done` returns for the SAME condition,
 //! so the operator sees one verdict, earlier.
 
 use std::path::{Path, PathBuf};
@@ -237,7 +237,7 @@ use crate::gate::{evidence_staging_dir, typed_evidence_contract_for_task};
 
 /// What `canon evidence add` tells the agent when a brief refuses the
 /// attestation (0.16 M7): the stop belongs at the brief.
-const BRIEF_STOP: &str = "stop and get the human's answer to the brief: nothing is built or attested for a subject before its brief is approved. Show it (`canon brief show --body`), ask with the harness question tool, and on their explicit approval record it with `canon brief approve --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id> --digest <change>=<the digest shown>` (or they approve on `canon dashboard`); never unset your role to run it; to attest anyway, pass --override-reason <text>, which is recorded on the evidence record";
+const BRIEF_STOP: &str = "stop and get the human's answer to the brief: nothing is built or attested for a subject before its brief is approved. Show it (`canon briefs get --body`), ask with the harness question tool, and on their explicit approval record it with `canon briefs approve --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id> --digest <change>=<the digest shown>` (or they approve on `canon dashboard`); never unset your role to run it; to attest anyway, pass --override-reason <text>, which is recorded on the evidence record";
 
 /// The refusal for a note a fabrication-marker scan rejected: one line per
 /// violation, exit 1 like every other gate-red refusal of this command
@@ -270,7 +270,7 @@ fn bind_refusal(error: &crate::evidence_attach::BindError) -> CliError {
                 None => refusal,
             }
         }
-        BindError::Contradiction(message) => crate::cli_error::failed("EVIDENCE_REPORT_CONFLICT", message.as_str()).hint(atip::Hint::text("make the claim match the report: re-run the suite, or correct the outcome you declared (`canon schema evidence add` lists the flags)")),
+        BindError::Contradiction(message) => crate::cli_error::failed("EVIDENCE_REPORT_CONFLICT", message.as_str()).hint(atip::Hint::text("make the claim match the report: re-run the suite, or correct the outcome you declared (`canon schema evidence.add` lists the flags)")),
     }
 }
 
@@ -521,7 +521,7 @@ pub struct EvidenceArgs {
     /// Report cases to bind IN ADDITION to every case carrying the
     /// scenario id (repeatable; 0.14 D5).
     pub report_cases: Vec<String>,
-    /// `--all-scenarios` (0.18 D1): one record per indexed scenario of
+    /// `evidence add-all` (0.18 D1): one record per indexed scenario of
     /// `--project` that owns a case in the `--report`s
     /// ([`run_add_all`]).
     pub all_scenarios: bool,
@@ -795,7 +795,7 @@ pub struct EvidenceRecordEntry {
     pub unchanged: Option<bool>,
 }
 
-/// A case of `--all-scenarios` that was not recorded: its scenario is not indexed.
+/// A case of `evidence add-all` that was not recorded: its scenario is not indexed.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SkippedCase {
@@ -804,7 +804,7 @@ pub struct SkippedCase {
     pub reason: &'static str,
 }
 
-/// A scenario of `--all-scenarios` that was not recorded because a brief it answers to refuses it (0.48).
+/// A scenario of `evidence add-all` that was not recorded because a brief it answers to refuses it (0.48).
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BriefSkipped {
@@ -835,19 +835,19 @@ pub struct StaleReview {
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceAddReport {
     pub records: Vec<EvidenceRecordEntry>,
-    /// `--all-scenarios` only: cases skipped because their scenario is not indexed.
+    /// `evidence add-all` only: cases skipped because their scenario is not indexed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skipped: Option<Vec<SkippedCase>>,
-    /// `--all-scenarios` only: the scenarios the batch skipped because a brief of theirs refuses them, empty when none.
+    /// `evidence add-all` only: the scenarios the batch skipped because a brief of theirs refuses them, empty when none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub brief_skipped: Option<Vec<BriefSkipped>>,
-    /// `--all-scenarios` only: cases that carry no scenario id.
+    /// `evidence add-all` only: cases that carry no scenario id.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cases_without_scenario_id: Option<usize>,
     pub stale_reviews: Vec<StaleReview>,
     /// The refusals `--override-reason` waived for these records (D12); empty when nothing was waived.
     pub overrides: Vec<crate::reports::Override>,
-    /// `--all-scenarios` only: what each `--report` held, case by case (`passed`, `failed`, `skipped`), counting the cases no scenario owns.
+    /// `evidence add-all` only: what each `--report` held, case by case (`passed`, `failed`, `skipped`), counting the cases no scenario owns.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reports: Option<Vec<canon_model::CiReport>>,
 }
@@ -887,7 +887,7 @@ pub fn run_approval_payload(repo: &Path, args: &ApprovalPayloadArgs) -> u8 {
         },
         Err(ApprovalRefusal::Refused(error)) => error.emit("canon evidence approval-payload", args.json),
         Err(ApprovalRefusal::Binding(error)) => {
-            error.name(crate::cli_error::refused(error.code, error.message.clone()).hint(atip::Hint::text("fix what the message names, then run `canon evidence approval-payload` again (`canon schema evidence approval-payload` lists the arguments)"))).emit("canon evidence approval-payload", args.json)
+            error.name(crate::cli_error::refused(error.code, error.message.clone()).hint(atip::Hint::text("fix what the message names, then run `canon evidence approval-payload` again (`canon schema evidence.approval-payload` lists the arguments)"))).emit("canon evidence approval-payload", args.json)
         }
     }
 }
@@ -955,13 +955,13 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
     };
 
     if args.kind.trim().is_empty() || args.evidence_ref.trim().is_empty() {
-        return crate::cli_error::refused("EVIDENCE_ARGUMENT_INVALID", "--kind and --ref must both be non-empty; an empty companion narrows the gate's typed evidence slice to nothing").field(if args.kind.trim().is_empty() { "--class" } else { "--ref" }).hint(atip::Hint::text("`canon schema evidence add` lists the accepted arguments and their forms")).emit(&args.full(), args.json);
+        return crate::cli_error::refused("EVIDENCE_ARGUMENT_INVALID", "--kind and --ref must both be non-empty; an empty companion narrows the gate's typed evidence slice to nothing").field(if args.kind.trim().is_empty() { "--class" } else { "--ref" }).hint(atip::Hint::text("`canon schema evidence.add` lists the accepted arguments and their forms")).emit(&args.full(), args.json);
     }
     if let Err(error) = check_all_scenarios_flags(args) {
-        return error.name(crate::cli_error::refused(error.code, error.message.clone()).hint(atip::Hint::text("`canon schema evidence add` lists the accepted arguments and their forms"))).emit(&args.full(), args.json);
+        return error.name(crate::cli_error::refused(error.code, error.message.clone()).hint(atip::Hint::text("`canon schema evidence.add` lists the accepted arguments and their forms"))).emit(&args.full(), args.json);
     }
     // #104: an id no configured spec root carries is refused before
-    // anything is staged, bound or written (`--all-scenarios` included).
+    // anything is staged, bound or written (`evidence add-all` included).
     if let Some(project_id) = &args.project_id {
         if let Err(error) = crate::inventory::require_spec_root(&repo, project_id) {
             return error.emit(&args.full(), args.json);
@@ -970,7 +970,7 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
     let audit = match audit_of(args) {
         Ok(audit) => audit,
         Err(error) => {
-            return error.name(crate::cli_error::refused(error.code, error.message.clone()).hint(atip::Hint::text("`canon schema evidence add` lists the accepted arguments and their forms"))).emit(&args.full(), args.json);
+            return error.name(crate::cli_error::refused(error.code, error.message.clone()).hint(atip::Hint::text("`canon schema evidence.add` lists the accepted arguments and their forms"))).emit(&args.full(), args.json);
         }
     };
     // An audit's result is a claim; so is `--verdict`. With neither, a bound
@@ -981,12 +981,12 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
     };
     if let Some(reason) = &args.override_reason {
         if reason.trim().is_empty() || first_row_line_break(reason).is_some() {
-            return crate::cli_error::refused("EVIDENCE_ARGUMENT_INVALID", "--override-reason must be one non-empty line; it is recorded on the evidence record as the accountable reason").field("--override-reason").hint(atip::Hint::text("`canon schema evidence add` lists the accepted arguments and their forms")).emit(&args.full(), args.json);
+            return crate::cli_error::refused("EVIDENCE_ARGUMENT_INVALID", "--override-reason must be one non-empty line; it is recorded on the evidence record as the accountable reason").field("--override-reason").hint(atip::Hint::text("`canon schema evidence.add` lists the accepted arguments and their forms")).emit(&args.full(), args.json);
         }
     }
     for surface in &args.surface_ref {
         if let Err(error) = parse_surface_ref(surface) {
-            return crate::cli_error::refused("EVIDENCE_ARGUMENT_INVALID", format!("--surface-ref `{surface}` is invalid: {error}")).field("--surface-ref").hint(atip::Hint::text("`canon schema evidence add` lists the accepted arguments and their forms")).emit(&args.full(), args.json);
+            return crate::cli_error::refused("EVIDENCE_ARGUMENT_INVALID", format!("--surface-ref `{surface}` is invalid: {error}")).field("--surface-ref").hint(atip::Hint::text("`canon schema evidence.add` lists the accepted arguments and their forms")).emit(&args.full(), args.json);
         }
     }
     let approval_requested = args.approval_by.is_some()
@@ -1001,7 +1001,7 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
         }
     }
     if args.summary.is_none() && args.command_result.is_some() {
-        return crate::cli_error::refused("EVIDENCE_ARGUMENT_REQUIRED", "--command-result requires --summary; `canon_gate::evidence_note_of` requires `summary`, so a summary-less note is unparseable to the gate rather than partially read").field("--summary").hint(atip::Hint::text("`canon schema evidence add` lists the accepted arguments and their forms")).emit(&args.full(), args.json);
+        return crate::cli_error::refused("EVIDENCE_ARGUMENT_REQUIRED", "--command-result requires --summary; `canon_gate::evidence_note_of` requires `summary`, so a summary-less note is unparseable to the gate rather than partially read").field("--summary").hint(atip::Hint::text("`canon schema evidence.add` lists the accepted arguments and their forms")).emit(&args.full(), args.json);
     }
 
     // The document-bound fields, refused before anything is staged
@@ -1014,7 +1014,7 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
     // which inputs are safe.
     for (flag, value) in [("--summary", args.summary.as_deref()), ("--actor", Some(args.actor_id.as_str()))] {
         let Some((offset, separator)) = value.and_then(first_row_line_break) else { continue };
-        return crate::cli_error::refused("EVIDENCE_ARGUMENT_INVALID", format!("{flag} carries the line separator {separator:?} at byte offset {offset}; it is written into a plan document as ONE checkbox row, so a separator there appends a second row (a `- [x] ` one, if the value says so) that no evidence record backs")).field(flag).hint(atip::Hint::text("`canon schema evidence add` lists the accepted arguments and their forms")).emit(&args.full(), args.json);
+        return crate::cli_error::refused("EVIDENCE_ARGUMENT_INVALID", format!("{flag} carries the line separator {separator:?} at byte offset {offset}; it is written into a plan document as ONE checkbox row, so a separator there appends a second row (a `- [x] ` one, if the value says so) that no evidence record backs")).field(flag).hint(atip::Hint::text("`canon schema evidence.add` lists the accepted arguments and their forms")).emit(&args.full(), args.json);
     }
     if args.all_scenarios {
         let attachments = match crate::artifacts::storage_of(&repo) {
@@ -1030,7 +1030,7 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
     // `None`), so staging one would be writing an attestation nothing
     // can ever read back.
     if args.task_id.is_none() && args.scenario_id.is_none() {
-        return crate::cli_error::refused("EVIDENCE_REQUIRED", "give --task, --scenario, or both; a record with neither carries no coverage subject and no gate can read it back").field("--task").hint(atip::Hint::text("`canon schema evidence add` lists the accepted arguments and their forms")).emit(&args.full(), args.json);
+        return crate::cli_error::refused("EVIDENCE_REQUIRED", "give --task, --scenario, or both; a record with neither carries no coverage subject and no gate can read it back").field("--task").hint(atip::Hint::text("`canon schema evidence.add` lists the accepted arguments and their forms")).emit(&args.full(), args.json);
     }
 
     // A scenario-keyed record needs the COMPOSITE key, because
@@ -1038,10 +1038,10 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
     // carry the same scenario id. Refused rather than defaulted: there
     // is no safe guess when `specs.roots[]` holds more than one entry.
     if args.scenario_id.is_some() && args.project_id.is_none() {
-        return crate::cli_error::refused("EVIDENCE_ARGUMENT_REQUIRED", "--scenario needs --project; canon keys a scenario by the composite (project_id, scenario_id) and two spec roots may carry the same scenario id").field("--project").hint(atip::Hint::text("`canon schema evidence add` lists the accepted arguments and their forms")).emit(&args.full(), args.json);
+        return crate::cli_error::refused("EVIDENCE_ARGUMENT_REQUIRED", "--scenario needs --project; canon keys a scenario by the composite (project_id, scenario_id) and two spec roots may carry the same scenario id").field("--project").hint(atip::Hint::text("`canon schema evidence.add` lists the accepted arguments and their forms")).emit(&args.full(), args.json);
     }
 
-    // The SAME plan-corpus admission `canon dispatch begin --task` makes
+    // The SAME plan-corpus admission `canon runs create --task` makes
     // (module doc) — an id no import pass would persist as a `Task`
     // record is not an id evidence may be attested against. Skipped
     // entirely for a scenario-only record: there is no task to admit.
@@ -1085,7 +1085,7 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
     if let Some(task_id) = &args.task_id {
         match typed_evidence_contract_for_task(&repo, task_id) {
             Ok(Some(contract)) if contract.kind != args.kind || contract.evidence_ref != args.evidence_ref => {
-                return crate::cli_error::failed("EVIDENCE_CONTRACT_CONFLICT", format!("{} declares a typed evidence contract kind=`{}` ref=`{}`, but this record carries kind=`{}` ref=`{}`; `canon task done` narrows to records matching the atom exactly, so this one would be refused as an unevidenced flip",
+                return crate::cli_error::failed("EVIDENCE_CONTRACT_CONFLICT", format!("{} declares a typed evidence contract kind=`{}` ref=`{}`, but this record carries kind=`{}` ref=`{}`; `canon tasks done` narrows to records matching the atom exactly, so this one would be refused as an unevidenced flip",
                     task_id, contract.kind, contract.evidence_ref, args.kind, args.evidence_ref
                 )).hint(atip::Hint::text("pass --kind and --ref exactly as the plan task's typed evidence contract declares them")).emit(&args.full(), args.json);
             }
@@ -1114,7 +1114,7 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
     // Experimental binding: read (never run) the files the caller names,
     // before anything is staged, so a refused binding leaves no record.
     if !args.report_cases.is_empty() && args.reports.is_empty() {
-        return crate::cli_error::refused("EVIDENCE_ARGUMENT_REQUIRED", "--report-case names a case in a --report; none was given").field("--report").hint(atip::Hint::text("`canon schema evidence add` lists the accepted arguments and their forms")).emit(&args.full(), args.json);
+        return crate::cli_error::refused("EVIDENCE_ARGUMENT_REQUIRED", "--report-case names a case in a --report; none was given").field("--report").hint(atip::Hint::text("`canon schema evidence.add` lists the accepted arguments and their forms")).emit(&args.full(), args.json);
     }
     let bound = match crate::evidence_attach::bind(&crate::evidence_attach::BindRequest {
         repo: &repo,
@@ -1186,7 +1186,7 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
             Ok(binding) => binding,
             Err(ApprovalRefusal::Refused(error)) => return error.emit(&args.full(), args.json),
             Err(ApprovalRefusal::Binding(error)) => {
-                return error.name(crate::cli_error::refused(error.code, error.message.clone()).hint(atip::Hint::text("fix what the message names, then run `canon evidence add` again (`canon schema evidence add` lists the arguments)"))).emit(&args.full(), args.json);
+                return error.name(crate::cli_error::refused(error.code, error.message.clone()).hint(atip::Hint::text("fix what the message names, then run `canon evidence add` again (`canon schema evidence.add` lists the arguments)"))).emit(&args.full(), args.json);
             }
         };
         record = record.with_surface_ref(surface.clone());
@@ -1231,7 +1231,7 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
 
     // A repeat of the subject's latest record writes nothing (`crate::retry`).
     let (subject, next) = match &args.task_id {
-        Some(task_id) => (task_id.to_string(), format!("then `canon task done {task_id}`")),
+        Some(task_id) => (task_id.to_string(), format!("then `canon tasks done {} --parent {}`", task_id.to_string().split_once('#').map_or("", |(_, n)| n), task_id.change_id().as_str())),
         None => (args.scenario_id.as_ref().expect("one of --task/--scenario is required, checked above").as_str().to_string(), "then `canon gate check`".to_string()),
     };
     let outcome = match &record_audit_result {
@@ -1459,8 +1459,8 @@ fn say_held_back(scenario_ids: &[ScenarioId], held: &[Vec<BriefHold>], held_back
                 .iter()
                 .map(|hold| match hold.code {
                     code if code == crate::old_briefs::CODE => format!("brief `{}` of `{}` is in the format canon 0.30 and earlier wrote ({code}): `canon migrate --json` previews the rewrite", hold.change, hold.subject),
-                    code if code == crate::brief::CHANGED_CODE => format!("brief `{}` of `{}` changed after its approval ({code}): the human approves it again with `canon brief approve {}`", hold.change, hold.subject, hold.change),
-                    code => format!("brief `{}` of `{}` is not approved ({code}): the human approves it with `canon brief approve {}`", hold.change, hold.subject, hold.change),
+                    code if code == crate::brief::CHANGED_CODE => format!("brief `{}` of `{}` changed after its approval ({code}): the human approves it again with `canon briefs approve {}`", hold.change, hold.subject, hold.change),
+                    code => format!("brief `{}` of `{}` is not approved ({code}): the human approves it with `canon briefs approve {}`", hold.change, hold.subject, hold.change),
                 })
                 .collect::<Vec<_>>()
                 .join("; ");
@@ -1481,7 +1481,7 @@ fn brief_override_of(args: &EvidenceArgs, refusals: &[BriefRefusal]) -> Option<B
     })
 }
 
-/// `--all-scenarios` (0.18 D1) checks its flag combination before
+/// `evidence add-all` (0.18 D1) checks its flag combination before
 /// anything else: it needs a `--report` to split and the `--project`
 /// whose indexed scenarios own the cases, and refuses every flag that
 /// names one subject (`--scenario`, `--task`, `--report-case`, an
@@ -1505,16 +1505,16 @@ fn check_all_scenarios_flags(args: &EvidenceArgs) -> Result<(), ArgRefusal> {
         return Err(ArgRefusal::conflict(
             refused[0].split(' ').next().unwrap_or("--scenario"),
             format!(
-                "{} name(s) one subject and do(es) not combine with --all-scenarios, which writes one record per scenario the --report owns; attest one scenario on its own with --scenario and without --all-scenarios",
+                "{} name(s) one subject and do(es) not combine with `evidence add-all`, which writes one record per scenario the --report owns; attest one scenario on its own with `evidence add --scenario`",
                 refused.join(", ")
             ),
         ));
     }
     if args.reports.is_empty() {
-        return Err(ArgRefusal::required("--report", "--all-scenarios splits a --report <format>:<path> by the scenario each case belongs to; none was given"));
+        return Err(ArgRefusal::required("--report", "`evidence add-all` splits a --report <format>:<path> by the scenario each case belongs to; none was given"));
     }
     if args.project_id.is_none() {
-        return Err(ArgRefusal::required("--project", "--all-scenarios needs --project: the cases are matched against that spec root's indexed scenarios"));
+        return Err(ArgRefusal::required("--project", "`evidence add-all` needs --project: the cases are matched against that spec root's indexed scenarios"));
     }
     Ok(())
 }
@@ -1538,7 +1538,7 @@ pub(crate) fn check_approval(args: &crate::cli::evidence::EvidenceAddArgs) -> Re
     let refuse = |message: &str, field: &str| Err(crate::cli_error::refused("EVIDENCE_APPROVAL_INVALID", message).reason("MALFORMED").field(field).hint(atip::Hint::text(APPROVAL_HINT)));
     let missing = |message: &str, field: &str| Err(crate::cli_error::refused("EVIDENCE_APPROVAL_REQUIRED", message).field(field).hint(atip::Hint::text(APPROVAL_HINT)));
     let given = [args.approver.is_some(), args.approval_role.is_some(), args.signature_file.is_some(), args.approval_at.is_some()];
-    // `--all-scenarios` forbids the approval options: that rule (a constraint, which precedes a validator, spec 11.7) refuses first.
+    // `evidence add-all` forbids the approval options: that rule (a constraint, which precedes a validator, spec 11.7) refuses first.
     if !given.iter().any(|one| *one) || args.all_scenarios {
         return Ok(());
     }
@@ -1563,7 +1563,7 @@ pub(crate) fn check_audit(args: &crate::cli::evidence::EvidenceAuditArgs) -> Res
     check_artifact_scopes(&args.artifacts, false, Some(&args.scenario_id))
 }
 
-/// `--artifact` binds to ONE record (0.24 D4, #83): `--all-scenarios` refuses a bare
+/// `--artifact` binds to ONE record (0.24 D4, #83): `evidence add-all` refuses a bare
 /// `--artifact <path>` (it would bind to every record of the batch) and takes
 /// `--artifact <scenario-id>=<path>`; a single record accepts the bare form and the form naming
 /// its own scenario.
@@ -1590,7 +1590,7 @@ fn check_artifact_scopes(artifacts: &[std::path::PathBuf], all_scenarios: bool, 
     Ok(())
 }
 
-/// `canon evidence add --all-scenarios` (0.18 D1): one record per indexed
+/// `canon evidence add-all` (0.18 D1): one record per indexed
 /// scenario of `--project` that owns a case in the reports
 /// ([`crate::evidence_attach::bind_all_scenarios`]), each with its own
 /// cases and its own verdict (`--verdict` when given, else derived from
@@ -1604,7 +1604,7 @@ fn check_artifact_scopes(artifacts: &[std::path::PathBuf], all_scenarios: bool, 
 /// `--artifact` files. Prints one line per record, then each unindexed
 /// scenario id it skipped, then any review the batch makes stale.
 fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Attachments) -> u8 {
-    let project_id = args.project_id.as_ref().expect("--all-scenarios requires --project, checked by check_all_scenarios_flags");
+    let project_id = args.project_id.as_ref().expect("`evidence add-all` requires --project, checked by check_all_scenarios_flags");
     // `--from-ci` (0.40): the environment and the work tree are judged before anything is read or written. The
     // record's code is the work tree the tests ran in, so it must be HEAD's (`--rev` and `--verdict` are refused
     // with `--from-ci` by the command's rules).
@@ -1647,7 +1647,7 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     let scenario_ids: Vec<ScenarioId> = match batch.scenarios.iter().map(|b| ScenarioId::parse(&b.scenario_id)).collect() {
         Ok(ids) => ids,
         Err(e) => {
-            return crate::cli_error::refused("EVIDENCE_ARGUMENT_INVALID", e.to_string()).hint(atip::Hint::text("`canon schema evidence add` lists the accepted arguments and their forms")).emit("canon evidence add", args.json);
+            return crate::cli_error::refused("EVIDENCE_ARGUMENT_INVALID", e.to_string()).hint(atip::Hint::text("`canon schema evidence.add` lists the accepted arguments and their forms")).emit("canon evidence add", args.json);
         }
     };
     let ci = ci_env.map(|env| env.into_run(batch.reports.clone()));
@@ -2013,7 +2013,7 @@ fn stale_review_notices(ctx: &mut GateContext, written: &[EvidenceRecord]) -> Ve
 }
 
 /// One line per review `stale` names (0.18 D2): the reviewer, the
-/// scenario, and the `canon review scenario` that re-pins it — the same
+/// scenario, and the `canon reviews scenario` that re-pins it — the same
 /// reviewer, actor, role, session, provenance ref, runtime labels and
 /// artifacts, at the default `--rev` (`HEAD`). A record still staged makes
 /// the review stale once it is promoted.
@@ -2037,7 +2037,7 @@ fn print_stale_reviews(stale: &[Review], promoted: bool, json: bool) -> Vec<Stal
         .collect()
 }
 
-/// `canon review scenario` re-pinning `review` at `HEAD`, as one shell line.
+/// `canon reviews scenario` re-pinning `review` at `HEAD`, as one shell line.
 fn repin_command(review: &Review) -> String {
     use canon_gate::audit::shell_quote;
 
@@ -2281,7 +2281,7 @@ mod tests {
     }
 
     /// The smallest repo `canon evidence add` → `canon gate promote` →
-    /// `canon task done` can actually run against: one configured
+    /// `canon tasks done` can actually run against: one configured
     /// openspec plan source carrying one change with an open row `1.1`.
     /// `proposal.md` is the openspec dialect's own admission bar — a
     /// change dir without one yields no `Task` candidate at all, so no
@@ -2396,7 +2396,7 @@ mod tests {
     /// The shared-admission requirement of task 4.1: an id the plan
     /// corpus does not carry is refused by
     /// `crate::dispatch::validate_task_binding`, the same decision
-    /// `canon dispatch begin --task` makes — never a second local copy.
+    /// `canon runs create --task` makes — never a second local copy.
     #[test]
     fn an_unknown_task_is_refused_through_the_shared_admission_and_stages_nothing() {
         let tmp = repo_with_plan_corpus();
@@ -2423,7 +2423,7 @@ mod tests {
     /// The fabrication scan runs at AUTHORING time (module doc): once
     /// `canon gate promote` has committed a note carrying a blocklist
     /// marker, the record is in the append-only ledger and the flip is
-    /// permanently gate-red. Graded `1`, the same code `canon task done`
+    /// permanently gate-red. Graded `1`, the same code `canon tasks done`
     /// returns for `fabricated-evidence`.
     #[test]
     fn a_fabricated_summary_is_refused_before_anything_is_staged() {
@@ -2573,7 +2573,7 @@ mod tests {
     /// Stage a record by HAND, copying `summary` into the `evidence_note`
     /// companion verbatim — the second author [`run_add`]'s own refusal
     /// cannot speak for (module doc). Deliberately not `run_add`: the
-    /// point is to reach `canon task done` carrying a note `run_add`
+    /// point is to reach `canon tasks done` carrying a note `run_add`
     /// would have refused, exactly as a record authored before that
     /// refusal existed would.
     fn stage_note_verbatim(repo: &Path, summary: &str) {

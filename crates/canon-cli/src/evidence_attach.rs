@@ -41,7 +41,7 @@
 //! # One report, many records (0.18 D1)
 //! With no `--scenario`, a task's evidence binds EVERY case in the
 //! report ([`BindRequest::all_cases`]), so a faithful verdict needs all
-//! of them to pass. `--all-scenarios` ([`bind_all_scenarios`]) binds the
+//! of them to pass. `evidence add-all` ([`bind_all_scenarios`]) binds the
 //! report once and splits it by owner: each indexed scenario that owns
 //! a case (the rule above) gets its own record, with its own cases and
 //! a verdict from them. A case whose id is not indexed is named and
@@ -350,7 +350,7 @@ fn push_unique(attachments: &mut Vec<EvidenceAttachment>, attachment: EvidenceAt
 
 /// Read and hash each opaque `--artifact` file — inside the repository,
 /// within the store's size limit — returning its repository-relative
-/// path and the file behind it. Writes nothing. `canon review add
+/// path and the file behind it. Writes nothing. `canon reviews scenario
 /// --artifact` (0.16 D5) binds through this, so a review's files meet
 /// exactly the checks an evidence record's do.
 pub fn bind_artifacts(repo: &Path, artifacts: &[PathBuf], max_bytes: u64) -> Result<Vec<(String, BoundFile)>, BindError> {
@@ -735,7 +735,7 @@ pub fn derived_verdict(outcomes: impl IntoIterator<Item = ReportOutcome>) -> Evi
     verdict
 }
 
-/// `--all-scenarios` (module doc): read every file once, and split the
+/// `evidence add-all` (module doc): read every file once, and split the
 /// reports' cases by the indexed scenario that owns them. Refuses (and
 /// so writes nothing) when no indexed scenario owns a case, and when a
 /// claimed `faithful` verdict meets any record's failed or skipped case,

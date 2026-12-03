@@ -1,4 +1,4 @@
-//! `canon finding` — the handlers of the group.
+//! `canon findings` — the handlers of the group.
 
 use crate::cli::finding::{FindingCommand, FindingAddArgs, FindingCloseArgs, FindingListArgs};
 use std::process::ExitCode;

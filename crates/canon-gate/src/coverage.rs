@@ -48,7 +48,7 @@
 //! registry in the frozen `GateContext` shape to discover an artifact
 //! with LITERALLY zero submitted evidence). A gated task that has
 //! never received any evidence at all is `gated-task-completion`'s
-//! territory instead (`unevidenced-flip`, task 3.2's `canon gate task`
+//! territory instead (`unevidenced-flip`, task 3.2's `canon tasks done`
 //! check, which resolves the task row via the join spine directly
 //! rather than the ledger) — the two checks are deliberately
 //! complementary, not overlapping: this module answers "given

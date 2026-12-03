@@ -1,9 +1,9 @@
-//! `canon context-pack` — the clap tree of the group.
+//! `canon context-packs` — the clap tree of the group.
 
 use clap::{Args, Subcommand};
 use std::path::PathBuf;
 
-/// The flags of `context-pack add`.
+/// The flags of `context-packs create`.
 #[derive(Debug, clap::Args)]
 pub struct ContextPackAddArgs {
     /// Repository-relative input manifest

@@ -77,7 +77,7 @@ fn run_skills_install(source: Option<&std::path::Path>, target: &std::path::Path
                 crate::say!(json, "canon v1 — {status} ({}; {})", selection.names(), selection.describe());
             }
             if let Some(path) = &report.config_written {
-                crate::say!(json, "canon skills install: {} `skills: {{ providers: [{}] }}` to {}", if dry_run { "would write" } else { "wrote" }, report.providers.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", "), path.display());
+                crate::say!(json, "canon skills-install: {} `skills: {{ providers: [{}] }}` to {}", if dry_run { "would write" } else { "wrote" }, report.providers.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", "), path.display());
             }
             for orphan in &report.pruned {
                 crate::say!(json, "{}: {} ({}) — the bundle no longer ships it; {}", if dry_run { "would prune" } else { "pruned" }, orphan.path.display(), orphan.provider.as_str(), orphan.reason());
@@ -229,6 +229,6 @@ pub(crate) fn skills_error(err: &crate::skills::SkillsError) -> CliError {
         SkillsError::InvalidProvider(value) => crate::cli_error::refused("SKILLS_ARGUMENT_INVALID", err.to_string()).received(value.clone()).expected(["claude", "codex", "omp", "pi"]).hint(atip::Hint::text(format!("the install lock names a harness this canon does not ship for; {}", crate::skills::CHOOSE_PROVIDERS))),
         SkillsError::Config(_) => crate::cli_error::refused("CONFIG_INVALID", err.to_string()).reason("SKILLS").hint(atip::Hint::text("fix the `skills:` section of canon.yaml (`skills: { providers: [claude, codex, omp, pi] }`, any subset, `[]` for none), or pass `--harness` once for each provider, or `--no-harness`")),
         SkillsError::SourceNotFound(_) | SkillsError::CanonicalSourceMissing(_) => crate::cli_error::refused("SKILLS_SOURCE_NOT_FOUND", err.to_string()).field("--skills-source").hint(atip::Hint::text("point `--skills-source` at a directory that holds `SKILL.src.md`, or drop it to use the text built into canon")),
-        _ => crate::cli_error::failed("SKILLS_FAILED", err.to_string()).hint(atip::Hint::text("check that the target directory is writable; `canon skills doctor` diagnoses the installation")),
+        _ => crate::cli_error::failed("SKILLS_FAILED", err.to_string()).hint(atip::Hint::text("check that the target directory is writable; `canon skills-doctor` diagnoses the installation")),
     }
 }

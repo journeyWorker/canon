@@ -133,7 +133,7 @@ pub(crate) fn run_fmt(dir: Option<&std::path::Path>, repo: &crate::cli::RepoArgs
             let roots = match crate::inventory::load_spec_roots(&repo.join("canon.yaml")) {
                 Ok(roots) => roots,
                 Err(err) => {
-                    let error = crate::read_cause::config_error(err.to_string()).hint(atip::Hint::text("fix `specs.roots` in canon.yaml (`canon init --check` reports what is wrong), or pass the corpus directory: `canon format <DIR>`"));
+                    let error = crate::read_cause::config_error(err.to_string()).hint(atip::Hint::text("fix `specs.roots` in canon.yaml (`canon init-check` reports what is wrong), or pass the corpus directory: `canon format <DIR>`"));
                     return ExitCode::from(error.emit("canon format", json));
                 }
             };
@@ -152,7 +152,7 @@ pub(crate) fn run_fmt(dir: Option<&std::path::Path>, repo: &crate::cli::RepoArgs
     let unverifiable = report.is_clean() && coverage.examined_nothing();
     let data = crate::fmt::format_json(&report, unverifiable);
     if unverifiable {
-        let error = crate::coverage::unverifiable_error("canon format", "0 files", "author a spec with `canon feature new`, or pass the corpus directory: `canon format <DIR>`");
+        let error = crate::coverage::unverifiable_error("canon format", "0 files", "author a spec with `canon features create`, or pass the corpus directory: `canon format <DIR>`");
         return ExitCode::from(error.emit_with_data_and_meta("canon format", json, &data, coverage.meta()));
     }
     if report.is_clean() {
@@ -169,7 +169,7 @@ pub(crate) fn run_fmt(dir: Option<&std::path::Path>, repo: &crate::cli::RepoArgs
 }
 
 /// `canon init [--repo <dir>] [--no-agents-md] [--policy <level> | --no-policy]` / `canon
-/// init --check` (s19 P4, `crate::init`'s module doc):
+/// init-check` (s19 P4, `crate::init`'s module doc):
 /// `check_config: false` scaffolds a fresh repo, or on an existing
 /// `canon.yaml` refreshes only the AGENTS.md block (see
 /// `crate::init::run_init` for the exit codes); `check_config: true`
@@ -238,15 +238,15 @@ pub(crate) fn run_retrieve(repo: &std::path::Path, role: &RoleId, regime: Option
                 E::NoScope => crate::cli_error::refused("INPUT_INVALID", e.to_string()).reason("VALIDATOR").field("--regime").expected(["--regime", "--domain"]).hint(atip::Hint::text("canon retrieve --for-role <ROLE> --domain <DOMAIN>")),
                 E::ScopeConflict => crate::cli_error::refused("INPUT_INVALID", e.to_string()).reason("VALIDATOR").field(if domain.is_none() { "--subject" } else { "--regime" }).expected(["--regime", "--domain"]).hint(atip::Hint::text("pass --regime or --domain, not both")),
                 E::SubjectWithoutDomain => crate::cli_error::refused("INPUT_INVALID", e.to_string()).reason("VALIDATOR").field("--subject").hint(atip::Hint::text("add --domain <DOMAIN>, or drop --subject")),
-                E::RoleRegimeMismatch { regime_role, .. } => crate::cli_error::refused("INPUT_INVALID", e.to_string()).reason("VALIDATOR").field("--regime").received(regime_role.clone()).hint(atip::Hint::text("pass the same role to --for-role and --regime (`canon regime show` prints a valid key)")),
-                E::DerivationFailed { .. } => crate::cli_error::refused("RETRIEVE_INVALID", e.to_string()).hint(atip::Hint::text("check --domain and --subject (`canon regime show` prints a valid key) and that the repo directory has a usable name")),
+                E::RoleRegimeMismatch { regime_role, .. } => crate::cli_error::refused("INPUT_INVALID", e.to_string()).reason("VALIDATOR").field("--regime").received(regime_role.clone()).hint(atip::Hint::text("pass the same role to --for-role and --regime (`canon regime-show` prints a valid key)")),
+                E::DerivationFailed { .. } => crate::cli_error::refused("RETRIEVE_INVALID", e.to_string()).hint(atip::Hint::text("check --domain and --subject (`canon regime-show` prints a valid key) and that the repo directory has a usable name")),
             };
             ExitCode::from(error.emit("canon retrieve", json))
         }
     }
 }
 
-/// `canon regime show` (S8 `s8-retrieve-before-task` whole-branch-review
+/// `canon regime-show` (S8 `s8-retrieve-before-task` whole-branch-review
 /// fix): serialize + VALIDATE one canonical `regime_key` so shell hooks
 /// route through the identical `canon_model::ids::regime_key`
 /// normalizer the Rust write path uses, never a second derivation
@@ -277,7 +277,7 @@ pub(crate) fn run_regime_show(role: &str, repo: &str, area: &str, hash: &str, js
             } else {
                 "--hash"
             };
-            ExitCode::from(crate::cli_error::refused("REGIME_KEY_INVALID", err.to_string()).field(field).hint(atip::Hint::text("a regime key is <role>/<repo>/<area>/<hash>; `canon regime show --help` lists the inputs")).emit("canon regime-show", json))
+            ExitCode::from(crate::cli_error::refused("REGIME_KEY_INVALID", err.to_string()).field(field).hint(atip::Hint::text("a regime key is <role>/<repo>/<area>/<hash>; `canon regime-show --help` lists the inputs")).emit("canon regime-show", json))
         }
     }
 }

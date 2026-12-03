@@ -1,4 +1,4 @@
-//! `canon scenario` — the clap tree of the group.
+//! `canon scenarios` — the clap tree of the group.
 
 use canon_model::{ChangeId, ProjectId, ScenarioId, SubjectId};
 use clap::{Args, Subcommand};

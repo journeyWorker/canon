@@ -122,7 +122,7 @@ fn declared_in(raw: &str) -> (BTreeMap<String, Vec<String>>, Option<String>) {
 
 /// The keys whose scopes differ between the policy that was last approved and the one
 /// in force (0.38): `Some` only when the policy is changed since its approval and its
-/// `code_scopes` is not the approved policy's, so `canon brief approve` must leave the policy
+/// `code_scopes` is not the approved policy's, so `canon briefs approve` must leave the policy
 /// approval stale and a human re-approves it. The approved bytes are found in git history by
 /// their digest; when they cannot be found, every key now declared counts as changed. `None`
 /// for a first approval, an unchanged policy, an unchanged `code_scopes`, or a policy that

@@ -1,4 +1,4 @@
-//! `canon review` — the handlers of the group.
+//! `canon reviews` — the handlers of the group.
 
 use crate::cli::review::{ReviewBriefArgs, ReviewChangeArgs, ReviewCommand, ReviewOptions, ReviewScenarioArgs};
 use canon_model::{ChangeId, ScenarioId};

@@ -65,7 +65,7 @@ pub(crate) static TABLES: Tables = Tables {
         (
             "findings close",
             &[
-                Rule::requires_in("disposition", &["rejected", "deferred"], &["reason"]).code("FINDING_REASON_REQUIRED").help("A rejected or deferred finding records why.").says("a rejected or deferred finding records why: --reason is required with --disposition rejected or deferred").hint("canon finding close <CHANGE_ID> --round <N> --seq <N> --disposition {value} --reason \"<WHY>\""),
+                Rule::requires_in("disposition", &["rejected", "deferred"], &["reason"]).code("FINDING_REASON_REQUIRED").help("A rejected or deferred finding records why.").says("a rejected or deferred finding records why: --reason is required with --disposition rejected or deferred").hint("canon findings close <CHANGE_ID>_<N>_<N> --disposition {value} --reason \"<WHY>\""),
                 Rule::forbids_in("disposition", &["rejected", "deferred"], &["resolution-rev"]).code("FINDING_RESOLUTION_REV_CONFLICT").help("Only a `fixed` finding was closed by a commit."),
             ],
         ),
@@ -245,14 +245,14 @@ pub(crate) static TABLES: Tables = Tables {
         DomainRow::new(Scope::Arguments(&["reviews scenario", "reviews change", "reviews brief"], "reviewer-provider"), Domain::matching(RUNTIME_LABEL), "INPUT_INVALID").inside(&["anthropic", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
         DomainRow::new(Scope::Arguments(&["reviews scenario", "reviews change", "reviews brief"], "reviewer-model"), Domain::matching(RUNTIME_LABEL), "INPUT_INVALID").inside(&["claude-sonnet-5", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
         DomainRow::new(Scope::Arguments(&["reviews scenario", "reviews change", "reviews brief"], "reviewer-harness"), Domain::matching(RUNTIME_LABEL), "INPUT_INVALID").inside(&["omp", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
-        // divergence accept.
+        // divergences accept.
         DomainRow::new(Scope::Arguments(&["divergences accept"], "tracking"), Domain::matching(NOT_BLANK), "DIVERGENCE_ARGUMENT_INVALID").says("is empty: a blank tracking reference names no issue").inside(&["https://example.com/issues/1", " a "]).outside(&["", " ", "\t"]),
-        // finding add / close.
+        // findings create / close.
         DomainRow::new(Scope::Arguments(&["findings create"], "round"), Domain::at_least(1), "FINDING_ARGUMENT_INVALID"),
         DomainRow::new(Scope::Arguments(&["findings create"], "seq"), Domain::at_least(1), "FINDING_ARGUMENT_INVALID"),
         DomainRow::new(Scope::Arguments(&["findings create"], "file-ref"), Domain::matching(ONE_LINE), "FINDING_ARGUMENT_INVALID").inside(&["src/main.rs:120-134", ""]).outside(&["a\nb", "a\u{85}b"]),
         DomainRow::new(Scope::Arguments(&["findings create"], "introduced-rev"), Domain::matching(NOT_BLANK), "INPUT_INVALID").inside(&["HEAD~1", " a "]).outside(&["", " ", "\t"]),
-        // dispatch begin.
+        // runs create.
         DomainRow::new(Scope::Arguments(&["runs create"], "prompt-bundle"), Domain::matching(PROMPT_BUNDLE), "INPUT_INVALID").inside(&["bundle@1", "a@b.c"]).outside(&["bundle", "@1", "bundle@", "a@b@c", ""]),
     ],
 };

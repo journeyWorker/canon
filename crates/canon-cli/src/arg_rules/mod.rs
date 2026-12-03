@@ -232,7 +232,7 @@ pub const ONE_LINE: &str = concat!("^", line_char!(), "*$");
 /// character, line separator or paragraph separator inside it. The inner class is `[^\p{Cc}\p{Zl}\p{Zp}]` (a space and a no-break space are
 /// in it, a tab, an escape and a line break are not); the first and the last character are not white space.
 pub const LINE_TEXT: &str = concat!("^", white_space!(), "*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}", white_space!(), "])", white_space!(), "*$");
-/// A regime key: four `/` separated segments, the first three without white space, the last 6 to 64 lowercase hex digits (`retrieve --regime`, `dispatch begin --regime`).
+/// A regime key: four `/` separated segments, the first three without white space, the last 6 to 64 lowercase hex digits (`retrieve --regime`, `runs create --regime`).
 pub const REGIME_KEY: &str = concat!("^[^/", white_space!(), "]+/[^/", white_space!(), "]+/[^/", white_space!(), "]+/[0-9a-f]{6,64}$");
 /// One line that neither starts nor ends with white space, and is not empty.
 pub const TRIMMED_ONE_LINE: &str = concat!("^", not_white_space!(), "(", line_char!(), "*", not_white_space!(), ")?$");
@@ -285,7 +285,7 @@ pub const CALENDAR: &str = "Reads the value as RFC 3339: a date (`2030-01-01`, U
 /// What the validator of `--approval-at` says: the same, for a date-time alone.
 pub const CALENDAR_DATE_TIME: &str = "Reads the value as an RFC 3339 date-time (`2030-01-01T10:00:00Z`), the instant signed into the payload; the date and the time must exist on the calendar and the clock: `2026-02-30T10:00:00Z` and `2030-01-01T25:00:00Z` are refused.";
 
-/// What the validators of a relayed approval say (`brief approve`, `policy approve`, `divergence accept`, `migrate`): the environment is
+/// What the validators of a relayed approval say (`briefs approve`, `policy approve`, `divergences accept`, `migrate`): the environment is
 /// a stateless input (spec 11.7), so the role and the actor the variables fill are read here, not by a precondition.
 pub const ROLE_DESCRIPTION: &str = "`--relayed-via` records a human's answer on behalf of an agent: a role is declared, with `--as` or the `CANON_ROLE` variable.";
 pub const ACTOR_DESCRIPTION: &str = "A relayed approval names the agent that recorded it: `--actor`, else the `CANON_ACTOR` variable, is given and is one word.";

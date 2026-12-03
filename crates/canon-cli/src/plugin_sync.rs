@@ -1,4 +1,4 @@
-//! `canon plugin sync <plugin-id> [--spec-root <dir>] [--repo <dir>]`
+//! `canon plugins sync <plugin-id> [--spec-root <dir>] [--repo <dir>]`
 //! (s16 P4, `openspec/changes/s16-plugin-extensibility/`, tasks.md
 //! 4.2-4.3, design.md D5, `porting-plugin` spec): the GENERIC
 //! overlay-sync dispatcher ([`OverlaySource`], [`run_sync`]) plus the
@@ -49,7 +49,7 @@
 //! [`canon_store::git_tier::GitTier::write_namespaced`]'s dedup is a
 //! CONTENT-DIGEST path match, so two candidate bodies for the SAME
 //! `(project_id, scenario_id)` computed from an UNCHANGED inventory
-//! serialize to EXACTLY the same bytes across separate `canon plugin
+//! serialize to EXACTLY the same bytes across separate `canon plugins
 //! sync porting` invocations -- including the envelope's own `at`. But
 //! P3's `project_overlay` folds overlay records latest-by-`at`, and
 //! P2's `write_namespaced` is APPEND-ONLY (a logically different body
@@ -101,7 +101,7 @@ fn source_actor() -> Actor {
 /// hardcoded match arm (module doc).
 pub trait OverlaySource {
     /// The `.canon/plugins/<id>/plugin.yaml` `id` this source produces
-    /// overlay records for — [`run_sync`] matches a `canon plugin sync
+    /// overlay records for — [`run_sync`] matches a `canon plugins sync
     /// <plugin-id>` invocation against this value, never the other way
     /// around.
     fn plugin_id(&self) -> &str;
@@ -259,11 +259,11 @@ impl PluginSyncOutcome {
     }
 }
 
-/// `canon plugin sync <plugin_id> [--spec-root <dir>]` (module doc) —
+/// `canon plugins sync <plugin_id> [--spec-root <dir>]` (module doc) —
 /// the GENERIC dispatcher. `repo`/`spec_root_override` resolution
 /// reuses [`SyncCtx`] verbatim (`canon inventory sync`'s own ctx,
 /// tasks.md 4.3: "Reuse `canon inventory sync`'s root/tier
-/// resolution"), so a `canon plugin sync porting` run writes into the
+/// resolution"), so a `canon plugins sync porting` run writes into the
 /// SAME git tier `canon query --plugin porting` reads.
 pub fn run_sync(repo: &std::path::Path, plugin_id: &str, spec_root_override: Option<&std::path::Path>, dry_run: bool) -> Result<PluginSyncOutcome, PluginSyncError> {
     let repo = resolve_repo_root(repo);
@@ -327,7 +327,7 @@ fn overlay_write_error_to_string(err: &OverlayWriteError) -> String {
     err.to_string()
 }
 
-/// `canon plugin sync`'s stdout — one summary line plus one line per
+/// `canon plugins sync`'s stdout — one summary line plus one line per
 /// `(root, overlay)` pair.
 pub fn format_human(outcome: &PluginSyncOutcome) -> String {
     let total_candidates: usize = outcome.roots.iter().map(|r| r.candidates).sum();
@@ -350,7 +350,7 @@ pub fn format_human(outcome: &PluginSyncOutcome) -> String {
     out
 }
 
-/// One spec root of `canon plugin sync`'s report.
+/// One spec root of `canon plugins sync`'s report.
 #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginSyncRootReport<'a> {
@@ -363,7 +363,7 @@ pub struct PluginSyncRootReport<'a> {
     pub errors: &'a [String],
 }
 
-/// `canon plugin sync`'s report (`PluginSyncReport`).
+/// `canon plugins sync`'s report (`PluginSyncReport`).
 #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginSyncReport<'a> {

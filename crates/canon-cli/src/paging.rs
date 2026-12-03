@@ -1,6 +1,6 @@
 //! Bounded listings (0.20 D4; the cursor is bound to its call since 0.34 and is `atip::cursor`'s since 0.35, atip/1 1.2 spec 6.9).
 //!
-//! `query`, `finding list`, `divergence list` and `export` return at most
+//! `query`, `findings list`, `divergences list` and `export` return at most
 //! `--limit` records (default [`DEFAULT_LIMIT`]); `--all` lifts the bound and
 //! `--cursor` resumes after the last record of the previous page. The JSON
 //! `meta.page` carries `returned`, `total` and, while more remain,

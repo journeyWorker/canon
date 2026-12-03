@@ -1,9 +1,9 @@
 //! Canon skill materialization.
 //!
 //! The guide lives in the binary (0.28 D10, [`crate::guide`]): `canon skills
-//! show` prints it. What `install` projects is a short stub `SKILL.md`
+//! get` prints it. What `install` projects is a short stub `SKILL.md`
 //! (frontmatter from `SKILL.src.md`, a body that carries the canon version and
-//! points at `canon skills show canon`) plus the `scripts/**` sidecar, as one
+//! points at `canon skills get canon`) plus the `scripts/**` sidecar, as one
 //! directory-shaped `canon` skill (`<root>/skills/canon/`) for Claude
 //! (`.claude`), Codex (`.agents`), OMP (`.omp`), and Pi (`.pi`). `reference/**`
 //! is never projected; a 0.27 projection's reference files are orphans the lock
@@ -213,7 +213,7 @@ const MARKER_LIST: &str = ".claude, .codex, .omp or .pi";
 
 /// How to choose providers when none is selected.
 pub const CHOOSE_PROVIDERS: &str =
-    "choose with `canon skills install --harness claude` (once for each of claude, codex, omp, pi) or `canon skills install --no-harness`";
+    "choose with `canon skills-install --harness claude` (once for each of claude, codex, omp, pi) or `canon skills-install --no-harness`";
 
 /// `claude,omp`, or `none` for an empty list.
 pub fn provider_names(providers: &[Provider]) -> String {
@@ -262,7 +262,7 @@ impl Orphan {
     /// What to do about it, as `check` and `doctor` say it.
     pub fn fix(&self, providers: &[Provider]) -> String {
         if self.modified {
-            format!("`canon skills install` keeps it; {}", self.by_hand())
+            format!("`canon skills-install` keeps it; {}", self.by_hand())
         } else {
             format!("run `{}`, which removes it", install_command(providers))
         }
@@ -332,7 +332,7 @@ pub struct OutdatedLock {
 }
 
 impl OutdatedLock {
-    /// "installed by X, this canon is Y — run `canon skills install …`".
+    /// "installed by X, this canon is Y — run `canon skills-install …`".
     pub fn describe(&self, providers: &[Provider]) -> String {
         let by = match &self.installed_by {
             Some(version) => format!("canon {version}"),
@@ -612,10 +612,10 @@ fn collect_bundle_files(
     Ok(())
 }
 
-/// The files `skills install` projects next to nothing else (0.28 D10): the stub
+/// The files `skills-install` projects next to nothing else (0.28 D10): the stub
 /// `SKILL.md` (written from `SKILL.src.md`, whose frontmatter it keeps, and
 /// this canon's version) and the `scripts/**` sidecar. The guide itself is not
-/// projected: `canon skills show` prints it from the binary. `source` is the
+/// projected: `canon skills get` prints it from the binary. `source` is the
 /// developer override directory; `None` reads the text embedded in the binary.
 fn canonical_bundle(source: Option<&Path>) -> Result<Vec<BundleFile>, SkillsError> {
     let mut files = Vec::new();
@@ -764,8 +764,8 @@ pub fn configured_providers(canon_yaml: &Path) -> Result<Option<Vec<Provider>>, 
 /// `skills:` section.
 pub const SKILLS_CONFIG_COMMENT: &str = "\
 # Harnesses the canon skill is installed for: any of claude, codex, omp, pi
-# (`[]` for none). `canon skills install|check|doctor` follow this list;
-# `canon skills install --harness <name>` (once per name) or `--no-harness` rewrites it.
+# (`[]` for none). `canon skills-install|check|doctor` follow this list;
+# `canon skills-install --harness <name>` (once per name) or `--no-harness` rewrites it.
 ";
 
 /// `skills:\n  providers: [claude, omp]\n`.
@@ -973,7 +973,7 @@ pub fn owned_path_globs(providers: &[Provider]) -> Vec<String> {
     providers.iter().map(|provider| projection_glob(*provider)).chain(canon).collect()
 }
 
-/// The lines `canon skills install` and `canon skills doctor` print for
+/// The lines `canon skills-install` and `canon skills-doctor` print for
 /// [`owned_path_globs`]: one header, then one indented glob per line.
 pub fn owned_paths_lines(providers: &[Provider]) -> Vec<String> {
     let mut lines = vec!["owned-paths: canon writes these; exclude them from formatters and linters:".to_string()];
@@ -1470,7 +1470,7 @@ fn legacy_codex_remnants(target_dir: &Path) -> Vec<PathBuf> {
 /// The install command for `providers`: what rewrites an outdated lock or
 /// migrates a legacy Codex projection.
 pub fn install_command(providers: &[Provider]) -> String {
-    format!("canon skills install {}", harness_flags_text(providers))
+    format!("canon skills-install {}", harness_flags_text(providers))
 }
 
 /// Build verbs, in every form [`build_claims`] matches.
@@ -2003,7 +2003,7 @@ pub struct BundleInstall {
     pub owned_paths: Vec<String>,
 }
 
-/// `canon skills install`'s report (`SkillsInstallReport`): the bundle install,
+/// `canon skills-install`'s report (`SkillsInstallReport`): the bundle install,
 /// or the legacy one for a source without `SKILL.src.md`.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[serde(untagged)]
@@ -2023,7 +2023,7 @@ pub struct SkillFileStatus {
     pub provider: &'static str,
 }
 
-/// An orphan `skills check` found.
+/// An orphan `skills-check` found.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OrphanEntry {
@@ -2043,7 +2043,7 @@ pub struct OutdatedEntry {
     pub message: String,
 }
 
-/// `canon skills check`'s report (`SkillsCheckReport`).
+/// `canon skills-check`'s report (`SkillsCheckReport`).
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SkillsCheckReport {
@@ -2059,7 +2059,7 @@ pub struct SkillsCheckReport {
 
 impl crate::json_out::Report for SkillsCheckReport {}
 
-/// `canon skills doctor`'s report (`SkillsDoctorReport`).
+/// `canon skills-doctor`'s report (`SkillsDoctorReport`).
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SkillsDoctorReport<'a> {

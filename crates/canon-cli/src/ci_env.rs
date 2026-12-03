@@ -1,4 +1,4 @@
-//! `canon evidence add --all-scenarios --from-ci` (0.40): the CI environment as a record's `ci` claim.
+//! `canon evidence add-all --from-ci` (0.40): the CI environment as a record's `ci` claim.
 //!
 //! The one supported provider is GitHub Actions. `--from-ci` reads its variables when it is given and never
 //! recognises CI by itself, so a record written by a person in a CI shell stays a person's. The values are

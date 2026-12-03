@@ -170,7 +170,7 @@ pub fn violation(repo: &Path) -> Option<canon_gate::Violation> {
     Some(canon_gate::Violation::new(canon_gate::FailureClass::UnreviewedPromotion, "policy", format!("{}: {detail}; {REAPPROVE_HINT}", closed.label())))
 }
 
-/// `canon policy show`: the policy's digest and what its approval says.
+/// `canon policy get`: the policy's digest and what its approval says.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PolicyShowReport<'a> {
@@ -209,7 +209,7 @@ pub struct PolicyApproveReport<'a> {
 
 impl crate::reports::Report for PolicyApproveReport<'_> {}
 
-/// `canon policy show [--json]`: the read-back for `canon policy approve`.
+/// `canon policy get [--json]`: the read-back for `canon policy approve`.
 /// Exits `0` whatever the state is: it reports, the gate decides.
 pub fn run_show(repo: &Path, json: bool) -> u8 {
     let repo = resolve_repo_root(repo);
@@ -295,12 +295,12 @@ pub enum PolicyApprovalError {
 /// Writes the policy approval record for `by` under an already-resolved
 /// repo root. `Err` carries the refusal (no policy to approve, an
 /// empty `by`, or a read/write failure). Shared by `canon policy approve`
-/// and `canon brief approve`, which records both in one call.
+/// and `canon briefs approve`, which records both in one call.
 pub fn record(repo: &Path, by: &str, note: Option<&str>, relay: Option<&ApprovalRelay>) -> Result<PolicyApproval, PolicyApprovalError> {
     record_at(repo, by, note, &Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true), relay)
 }
 
-/// [`record`] at `approved_at` (an RFC 3339 time to the second): `canon brief
+/// [`record`] at `approved_at` (an RFC 3339 time to the second): `canon briefs
 /// approve` writes the brief and the policy approval with one time.
 pub fn record_at(repo: &Path, by: &str, note: Option<&str>, approved_at: &str, relay: Option<&ApprovalRelay>) -> Result<PolicyApproval, PolicyApprovalError> {
     if by.trim().is_empty() {

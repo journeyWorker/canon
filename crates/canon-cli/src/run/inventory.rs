@@ -16,7 +16,7 @@ pub fn run(cmd: InventoryCommand) -> ExitCode {
 /// configured root aborted on an S11 validation violation
 /// (`crate::inventory::run_sync`'s module doc, "whole-root abort"),
 /// `2` on a fail-loud config error (`specs:` present-but-malformed —
-/// mirrors `canon review add`/`canon divergence add`'s own refused-
+/// mirrors `canon reviews scenario`/`canon divergences add`'s own refused-
 /// invocation exit code), `0` otherwise (including the common
 /// zero-writes no-op re-sync case).
 fn run_inventory_sync(repo: &std::path::Path, spec_root: Option<&std::path::Path>, dry_run: bool, json: bool) -> ExitCode {
