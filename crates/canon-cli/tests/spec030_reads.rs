@@ -276,7 +276,7 @@ fn learn_promotion_13_a_verifier_that_ends_before_it_reads_the_payload_still_ref
     fs::write(repo.join("bad.sig"), "not a signature\n").unwrap();
     let verifier_dir = tempfile::tempdir().unwrap();
     let verifier = verifier_dir.path().join("ssh-keygen");
-    fs::write(&verifier, "#!/bin/sh\nexit 255\n").unwrap();
+    fs::write(&verifier, "#!/bin/sh\ntouch \"$0.ran\"\nexit 255\n").unwrap();
     fs::set_permissions(&verifier, fs::Permissions::from_mode(0o755)).unwrap();
     let path = std::env::join_paths(std::iter::once(verifier_dir.path().to_path_buf()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()))).unwrap();
     let before = tree(repo);
@@ -289,6 +289,7 @@ fn learn_promotion_13_a_verifier_that_ends_before_it_reads_the_payload_still_ref
         .expect("spawn canon binary");
     assert_eq!(out.status.code(), Some(2), "a signal has no exit code");
     assert_eq!(error_code(&out), "STRATEGY_SIGNATURE_INVALID");
+    assert!(verifier_dir.path().join("ssh-keygen.ran").is_file(), "canon started the verifier");
     assert_eq!(tree(repo), before, "a refused rollback writes nothing");
 }
 

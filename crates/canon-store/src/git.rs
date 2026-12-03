@@ -605,15 +605,15 @@ mod tests {
     fn a_call_returns_what_git_wrote() {
         let repo = here();
         let out = GitCall::new(&repo).args(["hash-object", "--stdin"]).stdin(b"canon\n").run().expect("hash-object runs without a repository");
-        assert_eq!(out.stdout_trimmed().len(), 40);
+        assert_eq!(out.stdout_trimmed(), "53080f637bc376cf32d160d3c66dc38482add9d8", "git read the whole payload from its start");
     }
 
     #[test]
     fn a_large_stdin_and_a_large_stdout_do_not_deadlock() {
         let repo = here();
         let input = vec![b'x'; 4 * MIB];
-        let hashed = GitCall::new(&repo).args(["hash-object", "--stdin"]).stdin(&input).run().expect("4 MiB of stdin is fed while stdout is read");
-        assert_eq!(hashed.stdout_trimmed().len(), 40);
+        let hashed = GitCall::new(&repo).args(["hash-object", "--stdin"]).stdin(&input).run().expect("4 MiB of stdin is read by git");
+        assert_eq!(hashed.stdout_trimmed(), "f7497e5e580b6905eae88b10b339c73292fc313e", "git read all 4 MiB from the start");
     }
 
     #[test]
