@@ -1,7 +1,7 @@
 //! The 1.3 rules of `--input` (`canon-0-36-input-1-3`, scenarios `atip.input13.*`), against the built binary: step 3 reads argv
 //! alone so a document may supply a required argument, a batch runs its items in order and the code of the item that failed says
 //! whether it had an effect, an integer outside ±(2^53-1) is refused however it is spelled, the next page is the `meta.next`
-//! arguments with only `--limit` (`--all`) and `--fields` changed, `[]` is refused (a repeatable option's none is the key omitted), and
+//! arguments with only `--limit` (`--all`) and `--fields` changed, `[]` for a repeatable option is the same as omitting it, and
 //! several problems answer with the first `details` entry as `field`.
 //!
 //! Tests are named by scenario id (`atip_input13_01_…` proves `atip.input13.01`).
