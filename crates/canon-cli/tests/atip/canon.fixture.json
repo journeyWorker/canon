@@ -178,40 +178,142 @@
   ],
   "registry": "from-schema",
   "operations": {
-    "artifacts.store": {"ok": [{"operation": "artifacts.store", "arguments": {}}]},
-    "briefs.approve": {"ok": [{"operation": "briefs.approve", "arguments": {"changes": ["fixture-approval"], "approver": "Fixture owner", "note": "Reviewed the fixture"}}]},
-    "changes.create": {"ok": [{"operation": "changes.create", "arguments": {"id": "fixture-new-change", "subject": "alpha", "title": "Fixture change"}}]},
-    "changes.defer": {"ok": [{"operation": "changes.defer", "arguments": {"id": "add-login", "reason": "Defer the fixture", "ref": ["fixture decision"], "approver": "Fixture owner"}}]},
-    "changes.drop": {"ok": [{"operation": "changes.drop", "arguments": {"id": "add-login", "reason": "Close the fixture", "ref": ["fixture decision"], "approver": "Fixture owner"}}]},
-    "changes.reopen": {"ok": [{"operation": "changes.reopen", "arguments": {"id": "fixture-deferred", "reason": "Reopen the fixture", "approver": "Fixture owner"}}]},
-    "features.create": {"ok": [{"operation": "features.create", "arguments": {"id": "fixture.feature", "title": "Fixture feature"}}]},
-    "gate.install-hooks": {"ok": [{"operation": "gate.install-hooks", "arguments": {}}]},
-    "gate.promote": {"ok": [{"operation": "gate.promote", "arguments": {"kind": "evidence"}}]},
-    "ingest-plans": {"ok": [{"operation": "ingest-plans", "arguments": {}}]},
-    "ingest-records": {"ok": [{"operation": "ingest-records", "arguments": {}}]},
-    "init": {"ok": [{"operation": "init", "arguments": {"repo": "fixture-init", "noHarness": true}}]},
-    "inventory.sync": {"ok": [{"operation": "inventory.sync", "arguments": {}}]},
-    "policy.approve": {"ok": [{"operation": "policy.approve", "arguments": {"approver": "Fixture owner", "note": "Reviewed the starter policy"}}]},
-    "report.build": {"ok": [{"operation": "report.build", "arguments": {}}]},
-    "report.snapshot": {"ok": [{"operation": "report.snapshot", "arguments": {"dir": "snapshot-out"}}]},
-    "scenarios.create": {"ok": [{"operation": "scenarios.create", "arguments": {"id": "auth.login.03", "subject": "alpha", "title": "Third scenario"}}]},
-    "skills-install": {"ok": [{"operation": "skills-install", "arguments": {"harness": ["omp"]}}]},
-    "subjects.adopt": {"ok": [{"operation": "subjects.adopt", "arguments": {"id": "beta", "change": "add-login"}}]},
-    "subjects.unadopt": {"ok": [{"operation": "subjects.unadopt", "arguments": {"id": "alpha", "change": "add-login"}}]},
-    "context-packs.create": {"ok": [{"operation": "context-packs.create", "arguments": {"manifest": "context-manifest.json"}}]},
-    "prompts.create": {"ok": [{"operation": "prompts.create", "arguments": {"id": "fixture@v1", "manifest": "prompt-manifest.json"}}]},
-    "evidence.add-all": {"ok": [{"operation": "evidence.add-all", "arguments": {"report": ["junit:fixture-report.xml"], "role": "implementer"}}]},
-    "evidence.audit": {"ok": [{"operation": "evidence.audit", "arguments": {"scenario": "fixture.probe.01", "auditResult": "confirmed", "evaluator": "fixture", "evaluatorVersion": "1.0", "evaluatorDigest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "ref": "fixture audit", "role": "implementer"}}]},
-    "demo-init": {"ok": [{"operation": "demo-init", "arguments": {"repo": "fixture-demo"}}]},
-    "demo-review": {"ok": [{"operation": "demo-review", "arguments": {"repo": "fixture-review-demo"}}]},
-    "divergences.resolve": {"ok": [{"operation": "divergences.resolve", "arguments": {"scenario": "auth.login.01", "actor": "fixture", "role": "reviewer"}}]},
-    "reviews.scenario": {"ok": [{"operation": "reviews.scenario", "arguments": {"scenarios": ["auth.login.01"], "actor": "fixture", "role": "reviewer", "originalSpecRef": "docs/prd.md"}}]},
-    "reviews.change": {"ok": [{"operation": "reviews.change", "arguments": {"change": "fixture-chore", "actor": "fixture", "role": "reviewer", "originalSpecRef": ".canon/changes/fixture-chore/brief.md"}}]},
-    "reviews.brief": {"ok": [{"operation": "reviews.brief", "arguments": {"change": "fixture-chore", "actor": "fixture-reviewer", "round": 1, "verdict": "revise", "digest": "fixture-chore=sha256:272caf25b1d4db9b7081741c4b2199499bb936ea08e6fadf4682cb527954fa07"}}]},
-    "plugins.sync": {"ok": [{"operation": "plugins.sync", "arguments": {"id": "porting"}}]},
-    "runs.end": {"ok": [{"operation": "runs.end", "arguments": {"id": "01ARZ3NDEKTSV4RRFFQ69G5FAX", "runOutcome": "succeeded"}}]},
-    "tasks.done": {"ok": [{"operation": "tasks.done", "arguments": {"repo": "task-seed", "id": "1", "parent": "fixture-task"}}]},
-    "subjects.move": {"ok": [{"operation": "subjects.move", "arguments": {"id": "alpha", "to": "specced"}}]},
+    "artifacts.store": {
+      "batchFailsAt": [{"input":[{},{"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "artifacts.store", "arguments": {}}]
+    },
+    "briefs.approve": {
+      "batchFailsAt": [{"input":[{"changes":["fixture-approval"],"approver":"Fixture owner","note":"Reviewed the fixture"},{"changes":["fixture-approval"],"approver":"Fixture owner","note":"Reviewed the fixture","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "briefs.approve", "arguments": {"changes": ["fixture-approval"], "approver": "Fixture owner", "note": "Reviewed the fixture"}}]
+    },
+    "changes.create": {
+      "batchFailsAt": [{"input":[{"id":"fixture-new-change","subject":"alpha","title":"Fixture change"},{"id":"fixture-new-change","subject":"alpha","title":"Fixture change","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "changes.create", "arguments": {"id": "fixture-new-change", "subject": "alpha", "title": "Fixture change"}}]
+    },
+    "changes.defer": {
+      "batchFailsAt": [{"input":[{"id":"add-login","reason":"Defer the fixture","ref":["fixture decision"],"approver":"Fixture owner"},{"id":"add-login","reason":"Defer the fixture","ref":["fixture decision"],"approver":"Fixture owner","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "changes.defer", "arguments": {"id": "add-login", "reason": "Defer the fixture", "ref": ["fixture decision"], "approver": "Fixture owner"}}]
+    },
+    "changes.drop": {
+      "batchFailsAt": [{"input":[{"id":"add-login","reason":"Close the fixture","ref":["fixture decision"],"approver":"Fixture owner"},{"id":"add-login","reason":"Close the fixture","ref":["fixture decision"],"approver":"Fixture owner","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "changes.drop", "arguments": {"id": "add-login", "reason": "Close the fixture", "ref": ["fixture decision"], "approver": "Fixture owner"}}]
+    },
+    "changes.reopen": {
+      "batchFailsAt": [{"input":[{"id":"fixture-deferred","reason":"Reopen the fixture","approver":"Fixture owner"},{"id":"fixture-deferred","reason":"Reopen the fixture","approver":"Fixture owner","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "changes.reopen", "arguments": {"id": "fixture-deferred", "reason": "Reopen the fixture", "approver": "Fixture owner"}}]
+    },
+    "features.create": {
+      "batchFailsAt": [{"input":[{"id":"fixture.feature","title":"Fixture feature"},{"id":"fixture.feature","title":"Fixture feature","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "features.create", "arguments": {"id": "fixture.feature", "title": "Fixture feature"}}]
+    },
+    "gate.install-hooks": {
+      "batchFailsAt": [{"input":[{},{"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "gate.install-hooks", "arguments": {}}]
+    },
+    "gate.promote": {
+      "batchFailsAt": [{"input":[{"kind":"evidence"},{"kind":"evidence","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "gate.promote", "arguments": {"kind": "evidence"}}]
+    },
+    "ingest-plans": {
+      "batchFailsAt": [{"input":[{},{"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "ingest-plans", "arguments": {}}]
+    },
+    "ingest-records": {
+      "batchFailsAt": [{"input":[{},{"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "ingest-records", "arguments": {}}]
+    },
+    "init": {
+      "batchFailsAt": [{"input":[{"repo":"fixture-init","noHarness":true},{"repo":"fixture-doc.md","noHarness":true}],"index":1}],
+      "ok": [{"operation": "init", "arguments": {"repo": "fixture-init", "noHarness": true}}]
+    },
+    "inventory.sync": {
+      "batchFailsAt": [{"input":[{},{"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "inventory.sync", "arguments": {}}]
+    },
+    "policy.approve": {
+      "batchFailsAt": [{"input":[{"approver":"Fixture owner","note":"Reviewed the starter policy"},{"approver":"Fixture owner","note":"Reviewed the starter policy","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "policy.approve", "arguments": {"approver": "Fixture owner", "note": "Reviewed the starter policy"}}]
+    },
+    "report.build": {
+      "batchFailsAt": [{"input":[{},{"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "report.build", "arguments": {}}]
+    },
+    "report.snapshot": {
+      "batchFailsAt": [{"input":[{"dir":"snapshot-out"},{"dir":"snapshot-out","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "report.snapshot", "arguments": {"dir": "snapshot-out"}}]
+    },
+    "scenarios.create": {
+      "batchFailsAt": [{"input":[{"id":"auth.login.03","subject":"alpha","title":"Third scenario"},{"id":"auth.login.03","subject":"alpha","title":"Third scenario","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "scenarios.create", "arguments": {"id": "auth.login.03", "subject": "alpha", "title": "Third scenario"}}]
+    },
+    "skills-install": {
+      "batchFailsAt": [{"input":[{"harness":["omp"]},{"harness":["omp"],"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "skills-install", "arguments": {"harness": ["omp"]}}]
+    },
+    "subjects.adopt": {
+      "batchFailsAt": [{"input":[{"id":"beta","change":"add-login"},{"id":"beta","change":"add-login","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "subjects.adopt", "arguments": {"id": "beta", "change": "add-login"}}]
+    },
+    "subjects.unadopt": {
+      "batchFailsAt": [{"input":[{"id":"alpha","change":"add-login"},{"id":"alpha","change":"add-login","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "subjects.unadopt", "arguments": {"id": "alpha", "change": "add-login"}}]
+    },
+    "context-packs.create": {
+      "batchFailsAt": [{"input":[{"manifest":"context-manifest.json"},{"manifest":"context-manifest.json","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "context-packs.create", "arguments": {"manifest": "context-manifest.json"}}]
+    },
+    "prompts.create": {
+      "batchFailsAt": [{"input":[{"id":"fixture@v1","manifest":"prompt-manifest.json"},{"id":"fixture@v1","manifest":"prompt-manifest.json","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "prompts.create", "arguments": {"id": "fixture@v1", "manifest": "prompt-manifest.json"}}]
+    },
+    "evidence.add-all": {
+      "batchFailsAt": [{"input":[{"report":["junit:fixture-report.xml"],"role":"implementer"},{"report":["junit:fixture-report.xml"],"role":"implementer","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "evidence.add-all", "arguments": {"report": ["junit:fixture-report.xml"], "role": "implementer"}}]
+    },
+    "evidence.audit": {
+      "batchFailsAt": [{"input":[{"scenario":"fixture.probe.01","auditResult":"confirmed","evaluator":"fixture","evaluatorVersion":"1.0","evaluatorDigest":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","ref":"fixture audit","role":"implementer"},{"scenario":"fixture.probe.01","auditResult":"confirmed","evaluator":"fixture","evaluatorVersion":"1.0","evaluatorDigest":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","ref":"fixture audit","role":"implementer","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "evidence.audit", "arguments": {"scenario": "fixture.probe.01", "auditResult": "confirmed", "evaluator": "fixture", "evaluatorVersion": "1.0", "evaluatorDigest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "ref": "fixture audit", "role": "implementer"}}]
+    },
+    "demo-init": {
+      "batchFailsAt": [{"input":[{"repo":"fixture-demo"},{"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "demo-init", "arguments": {"repo": "fixture-demo"}}]
+    },
+    "demo-review": {
+      "batchFailsAt": [{"input":[{"repo":"fixture-review-demo"},{"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "demo-review", "arguments": {"repo": "fixture-review-demo"}}]
+    },
+    "divergences.resolve": {
+      "batchFailsAt": [{"input":[{"scenario":"auth.login.01","actor":"fixture","role":"reviewer"},{"scenario":"auth.login.01","actor":"fixture","role":"reviewer","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "divergences.resolve", "arguments": {"scenario": "auth.login.01", "actor": "fixture", "role": "reviewer"}}]
+    },
+    "reviews.scenario": {
+      "batchFailsAt": [{"input":[{"scenarios":["auth.login.01"],"actor":"fixture","role":"reviewer","originalSpecRef":"docs/prd.md"},{"scenarios":["auth.login.01"],"actor":"fixture","role":"reviewer","originalSpecRef":"docs/prd.md","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "reviews.scenario", "arguments": {"scenarios": ["auth.login.01"], "actor": "fixture", "role": "reviewer", "originalSpecRef": "docs/prd.md"}}]
+    },
+    "reviews.change": {
+      "batchFailsAt": [{"input":[{"change":"fixture-chore","actor":"fixture","role":"reviewer","originalSpecRef":".canon/changes/fixture-chore/brief.md"},{"change":"fixture-chore","actor":"fixture","role":"reviewer","originalSpecRef":".canon/changes/fixture-chore/brief.md","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "reviews.change", "arguments": {"change": "fixture-chore", "actor": "fixture", "role": "reviewer", "originalSpecRef": ".canon/changes/fixture-chore/brief.md"}}]
+    },
+    "reviews.brief": {
+      "batchFailsAt": [{"input":[{"change":"fixture-chore","actor":"fixture-reviewer","round":1,"verdict":"revise","digest":"fixture-chore=sha256:272caf25b1d4db9b7081741c4b2199499bb936ea08e6fadf4682cb527954fa07"},{"change":"fixture-chore","actor":"fixture-reviewer","round":1,"verdict":"revise","digest":"fixture-chore=sha256:272caf25b1d4db9b7081741c4b2199499bb936ea08e6fadf4682cb527954fa07","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "reviews.brief", "arguments": {"change": "fixture-chore", "actor": "fixture-reviewer", "round": 1, "verdict": "revise", "digest": "fixture-chore=sha256:272caf25b1d4db9b7081741c4b2199499bb936ea08e6fadf4682cb527954fa07"}}]
+    },
+    "plugins.sync": {
+      "batchFailsAt": [{"input":[{"id":"porting"},{"id":"porting","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "plugins.sync", "arguments": {"id": "porting"}}]
+    },
+    "runs.end": {
+      "batchFailsAt": [{"input":[{"id":"01ARZ3NDEKTSV4RRFFQ69G5FAX","runOutcome":"succeeded"},{"id":"01ARZ3NDEKTSV4RRFFQ69G5FAX","runOutcome":"succeeded","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "runs.end", "arguments": {"id": "01ARZ3NDEKTSV4RRFFQ69G5FAX", "runOutcome": "succeeded"}}]
+    },
+    "tasks.done": {
+      "batchFailsAt": [{"input":[{"repo":"task-seed","id":"1","parent":"fixture-task"},{"repo":"fixture-doc.md","id":"1","parent":"fixture-task"}],"index":1}],
+      "ok": [{"operation": "tasks.done", "arguments": {"repo": "task-seed", "id": "1", "parent": "fixture-task"}}]
+    },
+    "subjects.move": {
+      "batchFailsAt": [{"input":[{"id":"alpha","to":"specced"},{"id":"alpha","to":"specced","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "subjects.move", "arguments": {"id": "alpha", "to": "specced"}}]
+    },
     "status": {
       "ok": [
         {
@@ -504,6 +606,7 @@
       ]
     },
     "findings.create": {
+      "batchFailsAt": [{"input":[{"actor":"fixture","change":"add-login","round":1,"seq":3,"severity":"note","summary":"Third"},{"actor":"fixture","change":"add-login","round":1,"seq":3,"severity":"note","summary":"Third","repo":"fixture-doc.md"}],"index":1}],
       "ok": [{"operation": "findings.create", "arguments": {"actor": "fixture", "change": "add-login", "round": 1, "seq": 3, "severity": "note", "summary": "Third"}}],
       "domainRejects": {
         "actor": [
@@ -523,6 +626,7 @@
       }
     },
     "evidence.add": {
+      "batchFailsAt": [{"input":[{"scenario":"fixture.probe.01","class":"test-run","ref":"fixture passing test","role":"implementer"},{"scenario":"fixture.probe.01","class":"test-run","ref":"fixture passing test","role":"implementer","repo":"fixture-doc.md"}],"index":1}],
       "ok": [{"operation": "evidence.add", "arguments": {"scenario": "fixture.probe.01", "class": "test-run", "ref": "fixture passing test", "role": "implementer"}}],
       "domainRejects": {
         "actor": [
@@ -548,6 +652,7 @@
       }
     },
     "divergences.add": {
+      "batchFailsAt": [{"input":[{"scenario":"auth.login.01","actor":"fixture","role":"reviewer"},{"scenario":"auth.login.01","actor":"fixture","role":"reviewer","repo":"fixture-doc.md"}],"index":1}],
       "ok": [{"operation": "divergences.add", "arguments": {"scenario": "auth.login.01", "actor": "fixture", "role": "reviewer"}}],
       "domainRejects": {
         "actor": [
@@ -574,6 +679,7 @@
       }
     },
     "runs.create": {
+      "batchFailsAt": [{"input":[{"regime":"implementer/my-repo/api/abcdef012345","role":"implementer"},{"regime":"implementer/my-repo/api/abcdef012345","role":"implementer","repo":"fixture-doc.md"}],"index":1}],
       "ok": [{"operation": "runs.create", "arguments": {"regime": "implementer/my-repo/api/abcdef012345", "role": "implementer"}}],
       "domainRejects": {
         "actor": [
@@ -588,6 +694,7 @@
       }
     },
     "subjects.create": {
+      "batchFailsAt": [{"input":[{"id":"gamma","domain":"core","title":"Gamma"},{"id":"gamma","domain":"core","title":"Gamma","repo":"fixture-doc.md"}],"index":1}],
       "ok": [{"operation": "subjects.create", "arguments": {"id": "gamma", "domain": "core", "title": "Gamma"}}],
       "domainRejects": {
         "actor": [
@@ -607,6 +714,7 @@
       }
     },
     "divergences.defer": {
+      "batchFailsAt": [{"input":[{"scenario":"auth.login.01","actor":"fixture","role":"reviewer","reason":"Fixture gap","expiry":"2030-01-01"},{"scenario":"auth.login.01","actor":"fixture","role":"reviewer","reason":"Fixture gap","expiry":"2030-01-01","repo":"fixture-doc.md"}],"index":1}],
       "ok": [{"operation": "divergences.defer", "arguments": {"scenario": "auth.login.01", "actor": "fixture", "role": "reviewer", "reason": "Fixture gap", "expiry": "2030-01-01"}}],
       "domainRejects": {
         "expiry": [
@@ -616,6 +724,7 @@
       }
     },
     "divergences.accept": {
+      "batchFailsAt": [{"input":[{"scenarios":["fixture.probe.01"],"actor":"fixture","role":"reviewer","reason":"Fixture gap","tracking":"fixture-ticket"},{"scenarios":["fixture.probe.01"],"actor":"fixture","role":"reviewer","reason":"Fixture gap","tracking":"fixture-ticket","repo":"fixture-doc.md"}],"index":1}],
       "ok": [{"operation": "divergences.accept", "arguments": {"scenarios": ["fixture.probe.01"], "actor": "fixture", "role": "reviewer", "reason": "Fixture gap", "tracking": "fixture-ticket"}}],
       "domainRejects": {
         "expiry": [
@@ -624,8 +733,12 @@
         ]
       }
     },
-    "strategies.promote": {"ok": [{"operation": "strategies.promote", "arguments": {"repo": "strategy-seed", "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV", "evaluation": "strategy-seed/evaluation.json", "approval": "strategy-seed/approval.json"}}]},
+    "strategies.promote": {
+      "batchFailsAt": [{"input":[{"repo":"strategy-seed","id":"01ARZ3NDEKTSV4RRFFQ69G5FAV","evaluation":"strategy-seed/evaluation.json","approval":"strategy-seed/approval.json"},{"repo":"fixture-doc.md","id":"01ARZ3NDEKTSV4RRFFQ69G5FAV","evaluation":"strategy-seed/evaluation.json","approval":"strategy-seed/approval.json"}],"index":1}],
+      "ok": [{"operation": "strategies.promote", "arguments": {"repo": "strategy-seed", "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV", "evaluation": "strategy-seed/evaluation.json", "approval": "strategy-seed/approval.json"}}]
+    },
     "strategies.rollback": {
+      "batchFailsAt": [{"input":[{"repo":"strategy-seed","id":"01ARZ3NDEKTSV4RRFFQ69G5FAW","reason":"The fixture found a regression","actor":"fixture-owner","signatureFile":"strategy-seed/rollback.sig","approvalAt":"2026-07-10T00:00:00Z"},{"repo":"fixture-doc.md","id":"01ARZ3NDEKTSV4RRFFQ69G5FAW","reason":"The fixture found a regression","actor":"fixture-owner","signatureFile":"strategy-seed/rollback.sig","approvalAt":"2026-07-10T00:00:00Z"}],"index":1}],
       "ok": [{"operation": "strategies.rollback", "arguments": {"repo": "strategy-seed", "id": "01ARZ3NDEKTSV4RRFFQ69G5FAW", "reason": "The fixture found a regression", "actor": "fixture-owner", "signatureFile": "strategy-seed/rollback.sig", "approvalAt": "2026-07-10T00:00:00Z"}}],
       "domainRejects": {
         "approvalAt": [
