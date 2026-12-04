@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use canon_cli::cli_error::{
-    all_codes, code_info, CliError, CliErrorExt as _, CodeInfo, ReasonInfo, EXIT_FAILED,
+    all_codes, code_info, CliErrorExt as _, CodeInfo, ReasonInfo, EXIT_FAILED,
     EXIT_REFUSED,
 };
 use serde_json::Value;

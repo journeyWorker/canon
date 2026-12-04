@@ -370,7 +370,7 @@ fn atip_inputorder_11_an_environment_value_the_document_cannot_give_still_refuse
     let dir = fixture();
     let repo = dir.path();
     let feature = ".canon/specs/kind=feature/area=auth/login.feature";
-    // the document gives every key `scenario new` accepts; CANON_ROLE has no key a document can give (`as` is flag-only)
+    // The document leaves `as` unset, so the invalid environment role still reaches validation.
     let document = json!({"id": "auth.login.02", "title": "Two", "feature": feature, "actor": "alice", "session": "s1"}).to_string();
     let before = tree(repo);
     let out = canon_with(repo, &["scenarios", "create", "--input", &document, "--json"], None, &[("CANON_ROLE", "bogus")]);

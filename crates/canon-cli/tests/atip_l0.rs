@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
-use canon_cli::cli_error::{CliError, CliErrorExt as _};
+use canon_cli::cli_error::CliErrorExt as _;
 use serde_json::Value;
 use tempfile::TempDir;
 
@@ -116,7 +116,8 @@ fn atip_l0_02_an_output_is_named_when_the_command_declares_several() {
 fn atip_l0_03_an_unresolved_command_leaves_command_out_and_a_half_resolved_one_names_the_path() {
     let dir = TempDir::new().unwrap();
     let top = json(&canon(dir.path(), &["nosuch", "--json"]));
-    assert!(top["meta"].get("command").is_none(), "{top}");
+    assert!(top["meta"].get("operation").is_none(), "{top}");
+    assert_eq!(top["error"]["code"], "OPERATION_NOT_FOUND");
     assert_eq!(top["meta"]["schemaVersion"], "1.0");
     assert_eq!(top["meta"]["tool"], "canon");
     let half = json(&canon(dir.path(), &["findings", "nosuch", "--json"]));

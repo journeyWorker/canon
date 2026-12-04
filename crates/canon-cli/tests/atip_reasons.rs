@@ -234,7 +234,7 @@ fn atip_reasons_01_a_reason_is_registered_under_its_code_with_a_name_a_meaning_a
 #[cfg(debug_assertions)]
 #[test]
 fn atip_reasons_01_a_reason_its_code_does_not_register_is_refused_when_the_error_is_answered() {
-    use canon_cli::cli_error::{CliError, CliErrorExt as _};
+    use canon_cli::cli_error::CliErrorExt as _;
     let unregistered = std::panic::catch_unwind(|| canon_cli::cli_error::refused("CONFIG_INVALID", "x").reason("NOT_A_REASON").emit("canon status", true));
     assert!(unregistered.is_err(), "a reason that CONFIG_INVALID does not register was answered");
     // A reason of another code is no reason of this one: the namespace is the code's.
@@ -494,7 +494,7 @@ fn atip_reasons_07_a_refused_transition_names_the_kind_that_asks_for_a_different
 #[cfg(debug_assertions)]
 #[test]
 fn atip_reasons_07_the_emit_assertion_checks_every_detail_entry() {
-    use canon_cli::cli_error::{CliError, CliErrorExt as _};
+    use canon_cli::cli_error::CliErrorExt as _;
     let good = canon_cli::cli_error::refused("SUBJECT_INVALID", "a").reason("OPEN_BLOCKER");
     let unregistered = canon_cli::cli_error::refused("SUBJECT_INVALID", "b").reason("NOT_A_REASON");
     let foreign = canon_cli::cli_error::refused("SUBJECT_INVALID", "c").reason("BLOCKERS");
