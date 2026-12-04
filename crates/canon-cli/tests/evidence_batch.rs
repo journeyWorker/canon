@@ -229,9 +229,12 @@ fn evidence_add_83_a_batch_with_nothing_to_record_or_a_marker_is_refused() {
         assert_eq!(out.status.code(), Some(2), "{flag}: {}", stderr(&out));
         assert!(stderr(&out).contains("INPUT_INVALID") && stderr(&out).contains(flag.split(", ").next().unwrap()), "{flag}: {}", stderr(&out));
     }
-    let bare = canon(repo, &["evidence", "add-all", "--project", "root", "--class", "test-run", "--ref", "x", "--role", "implementer"]);
+    let bare = canon(repo, &["evidence", "add-all", "--project", "root", "--class", "test-run", "--ref", "x", "--role", "implementer", "--json"]);
     assert_eq!(bare.status.code(), Some(2));
-    assert!(stderr(&bare).contains("EVIDENCE_ARGUMENT_REQUIRED"), "{}", stderr(&bare));
+    let body: Value = serde_json::from_slice(&bare.stdout).unwrap();
+    assert_eq!(body["error"]["code"], "INPUT_INVALID", "{body}");
+    assert_eq!(body["error"]["reason"], "MISSING_ARGUMENT", "{body}");
+    assert_eq!(body["error"]["field"], "/report", "{body}");
     assert_eq!(evidence_files(repo), before);
 }
 
@@ -268,15 +271,28 @@ fn evidence_add_42_a_batch_binds_only_what_it_names() {
     let dir = shots_repo();
     let repo = dir.path();
 
+    let missing = attest_all(repo, "junit:reports/missing.xml", &["--json"]);
+    assert_eq!(missing.status.code(), Some(2));
+    let refusal: Value = serde_json::from_slice(&missing.stdout).unwrap();
+    assert_eq!(refusal["error"]["code"], "EVIDENCE_BINDING_NOT_FOUND", "{refusal}");
+    assert_eq!(refusal["meta"]["operation"], "evidence.add-all", "{refusal}");
+
     let out = attest_all(repo, "junit:reports/junit.xml", &["--json"]);
     assert_eq!(out.status.code(), Some(0), "{}{}", stdout(&out), stderr(&out));
     let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["meta"]["operation"], "evidence.add-all", "{json}");
     let records = json["data"]["records"].as_array().unwrap();
     assert!(records.iter().all(|r| r.get("carried").is_none()), "no carried list: {json}");
 
     let latest = latest_of(repo, "shop.cart.01");
     assert_eq!(paths_of(&latest), ["reports/junit.xml"], "{latest}");
     assert!(latest.get("attachment_drop").is_none(), "{latest}");
+
+    let repeated = attest_all(repo, "junit:reports/junit.xml", &["--json"]);
+    assert_eq!(repeated.status.code(), Some(0));
+    let replay: Value = serde_json::from_slice(&repeated.stdout).unwrap();
+    assert_eq!(replay["data"]["unchanged"], true, "{replay}");
+    assert_eq!(replay["meta"]["operation"], "evidence.add-all", "{replay}");
 
     let status: Value = serde_json::from_str(&ok(repo, &["status", "--json"])).unwrap();
     assert!(status["data"].get("drops").is_none(), "{status}");

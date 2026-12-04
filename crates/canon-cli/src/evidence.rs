@@ -1609,6 +1609,7 @@ fn check_artifact_scopes(artifacts: &[std::path::PathBuf], all_scenarios: bool, 
 /// `--artifact` files. Prints one line per record, then each unindexed
 /// scenario id it skipped, then any review the batch makes stale.
 fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Attachments) -> u8 {
+    let operation = args.command();
     let project_id = args.project_id.as_ref().expect("`evidence add-all` requires --project, checked by check_all_scenarios_flags");
     // `--from-ci` (0.40): the environment and the work tree are judged before anything is read or written. The
     // record's code is the work tree the tests ran in, so it must be HEAD's (`--rev` and `--verdict` are refused
@@ -1616,11 +1617,11 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     let ci_env = if args.from_ci {
         let env = match crate::ci_env::read(|name| std::env::var(name).ok()) {
             Ok(env) => env,
-            Err(error) => return error.emit("canon evidence add", args.json),
+            Err(error) => return error.emit(operation, args.json),
         };
         if args.commit.worktree_dirty {
             return crate::cli_error::refused("CI_WORKTREE_CONFLICT", "--from-ci records the work tree the tests ran in, and its code differs from HEAD's: a CI record of code no commit holds can never be told current; no record is written").hint(atip::Hint::text("the usual cause is a report file git does not ignore (an untracked junit.xml changes the code tree): write the report to a gitignored directory or under .canon/, or list it in `code.exclude` of canon.yaml, and record again on a clean checkout"))
-                .emit("canon evidence add", args.json);
+                .emit(operation, args.json);
         }
         Some(env)
     } else {
@@ -1629,7 +1630,7 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     let mut gate_context = match load_gate_context_refreshed(repo) {
         Ok(ctx) => ctx,
         Err(e) => {
-            return crate::read_cause::repo_error(e.clone()).emit("canon evidence add", args.json);
+            return crate::read_cause::repo_error(e.clone()).emit(operation, args.json);
         }
     };
     let mut indexed: Vec<&ScenarioId> =
@@ -1646,13 +1647,13 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     }) {
         Ok(batch) => batch,
         Err(error) => {
-            return bind_refusal(&error).emit("canon evidence add", args.json);
+            return bind_refusal(&error).emit(operation, args.json);
         }
     };
     let scenario_ids: Vec<ScenarioId> = match batch.scenarios.iter().map(|b| ScenarioId::parse(&b.scenario_id)).collect() {
         Ok(ids) => ids,
         Err(e) => {
-            return crate::cli_error::refused("EVIDENCE_ARGUMENT_INVALID", e.to_string()).hint(atip::Hint::text("`canon schema evidence.add` lists the accepted arguments and their forms")).emit("canon evidence add", args.json);
+            return crate::cli_error::refused("EVIDENCE_ARGUMENT_INVALID", e.to_string()).hint(atip::Hint::text("`canon schema evidence.add` lists the accepted arguments and their forms")).emit(operation, args.json);
         }
     };
     let ci = ci_env.map(|env| env.into_run(batch.reports.clone()));
@@ -1664,7 +1665,7 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
         let subject = scenario_ids.iter().map(ScenarioId::as_str).collect::<Vec<_>>().join(", ");
         let violations = scan_note_text(&subject, summary, args.command_result.as_deref());
         if !violations.is_empty() {
-            return fabricated(&violations).hint(atip::Hint::text("no record of the batch is written")).emit("canon evidence add", args.json);
+            return fabricated(&violations).hint(atip::Hint::text("no record of the batch is written")).emit(operation, args.json);
         }
     }
 
@@ -1678,7 +1679,7 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     let (kept, held_back): (Vec<usize>, Vec<usize>) = (0..scenario_ids.len()).partition(|&i| !held[i].iter().any(|hold| args.override_reason.is_none() || hold.code == crate::old_briefs::CODE));
     if kept.is_empty() {
         let all: Vec<(&ScenarioId, &[BriefHold])> = scenario_ids.iter().zip(&held).map(|(id, holds)| (id, holds.as_slice())).collect();
-        return all_held(&all).emit("canon evidence add", args.json);
+        return all_held(&all).emit(operation, args.json);
     }
     let refusals: Vec<Vec<BriefRefusal>> = kept
         .iter()
@@ -1747,7 +1748,7 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
         if args.json {
             crate::json_out::mark_unchanged();
             crate::json_out::data(
-                "evidence add",
+                operation,
                 &EvidenceAddReport {
                     records: unchanged,
                     skipped: Some(Vec::new()),
@@ -1766,11 +1767,11 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     let bodies_len = bodies.len();
     let landed = match land_batch(repo, &ledger_root, crate::evidence_attach::Attached { files: &batch.files, attachments }, bodies, promote, &mut |tier, write| tier.write(write)) {
         Ok(landed) => landed,
-        Err((error, None)) => return error.emit("canon evidence add-all", args.json),
+        Err((error, None)) => return error.emit(operation, args.json),
         // `data.items` records how far promotion got; the report records were already staged.
         Err((error, Some(stopped))) => {
             crate::incomplete::read_status("read the repository status before completing evidence promotion");
-            return error.emit_with_data("canon evidence add-all", args.json, &stopped.report(&error, bodies_len));
+            return error.emit_with_data(operation, args.json, &stopped.report(&error, bodies_len));
         }
     };
     let json = args.json;
@@ -1806,7 +1807,7 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     let scope = crate::next::Scope::Scenarios(scenario_ids.iter().map(|id| id.as_str().to_string()).collect());
     crate::next::finish(
         repo,
-        "evidence add",
+        operation,
         &scope,
         !promote,
         json,
