@@ -20,6 +20,7 @@ Feature: ATIP 1.1 contract
     Given a repo
     When --input names a missing file, is empty, holds text that is not JSON, names a file holding 42, is `-` on a terminal, and is an array given to a command that takes one object; and a document with an unknown key, a control key, a wrong type and a non-object batch item; and a file over 8 MiB and a batch of 10001 items
     Then each is INPUT_INVALID (INPUT_TOO_LARGE for the last two) with error.reason UNREADABLE, EMPTY, NOT_JSON, NOT_OBJECT, STDIN_TTY, BATCH_UNSUPPORTED, UNKNOWN_ARGUMENT, CONTROL_IN_DOCUMENT, INVALID_VALUE, NOT_OBJECT, TOO_MANY_BYTES and TOO_MANY_ITEMS, no error carries x-canon, and the registry lists each reason under its code
+    And NOT_OBJECT names the document root with field "" even when the malformed value is a batch item
 
   # canon: {"schema":1,"at":"2026-11-01T07:34:00Z","actor":{"agent_id":"impl-atip-1-1","role":"implementer","session_id":"s-0-34-atip-1-1"}}
   @subject:atip-contract
@@ -136,10 +137,11 @@ Feature: ATIP 1.1 contract
   @case:failure
   @flow:canon-0-34-atip-1-1.F5
   @atip.contract11.16
-  Scenario: A group option that is not tool-wide, or a tool-wide option with no value, is still INPUT_INVALID naming the option
+  Scenario: An unknown group option or a tool-wide option with no value is INPUT_INVALID
     Given a repo
     When canon findings --bogus --json, canon findings --repo --json, canon findings --as --json and canon skills --repo . get canon --json run
-    Then each exits 2 with INPUT_INVALID and the field is the pointer of each option, /bogus, /repo, /as and /repo, and none is OPERATION_REQUIRED
+    Then each exits 2 with INPUT_INVALID at /bogus, /repo, the document root and /repo, respectively
+    And an unknown argument names the word received, but a missing --as value has no received member
 
   # canon: {"schema":1,"at":"2026-11-05T09:00:00Z","actor":{"agent_id":"impl-flowfix-036","role":"implementer","session_id":"s-0-36-flowfix-2"}}
   @subject:atip-contract

@@ -120,7 +120,7 @@ fn atip_batchpointers_01_a_preflight_refusal_is_the_items_code_at_its_index_with
     assert_eq!((exit, body["error"]["field"].as_str()), (Some(2), Some("/0/disposition")), "{body}");
     let out = canon(repo, &["findings", "close", "--input", r#"{"id":"add-login_1_1","disposition":5}"#, "--json"]);
     assert_eq!(json_of(&out)["error"]["field"], "/disposition");
-    // a conflict names the document pointer of the item, and an item that is no object is its index alone
+    // A conflict names the argument inside the item; a non-object is a framing failure at the document root.
     let doc = json!([good, {"id": "add-login_1_2", "disposition": "fixed"}]).to_string();
     let (exit, code, field) = {
         let out = canon(repo, &["findings", "close", "add-login_1_1", "--input", &doc, "--json"]);
@@ -129,7 +129,7 @@ fn atip_batchpointers_01_a_preflight_refusal_is_the_items_code_at_its_index_with
     };
     assert_eq!((exit, code.as_str(), field.as_str()), (Some(2), "INPUT_CONFLICT", "/1/id"));
     let (exit, body) = run_batch(repo, &leaf, &[good.clone(), json!(3)]);
-    assert_eq!((exit, body["error"]["reason"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("NOT_OBJECT"), Some("/1")), "{body}");
+    assert_eq!((exit, body["error"]["reason"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("NOT_OBJECT"), Some("")), "{body}");
     assert_eq!(tree(repo), before);
 }
 

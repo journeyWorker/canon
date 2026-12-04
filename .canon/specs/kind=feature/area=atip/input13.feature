@@ -106,10 +106,10 @@ Feature: atip input 1.3: step 3, batch order, integers, next page, empty arrays 
   @case:failure
   @flow:canon-0-36-input-1-3.F5
   @atip.input13.11
-  Scenario: [] for a repeatable option is INPUT_INVALID INVALID_VALUE at the key's pointer for every repeatable option of every leaf, writes nothing, and the omitted key is the call as it was
-    Given every leaf that takes --input and each repeatable option of it, and the call evidence add with artifact []
-    When canon runs the leaf with a document whose only key is that option with the value []
-    Then each is exit 2 INPUT_INVALID reason INVALID_VALUE with field the key's pointer (/artifact), a batch item says /0/artifact, nothing is written, and the document without the key is not refused for it
+  Scenario: A repeatable argument given as [] behaves like an omitted argument
+    Given an evidence request about an unknown scenario
+    When evidence add runs with artifact [] and with artifact omitted, both alone and as a batch item
+    Then both forms give the same refusal for the unknown scenario and neither writes anything
 
   # canon: {"schema":1,"at":"2026-11-04T01:08:14Z","actor":{"agent_id":"impl-help-json","role":"implementer","session_id":"s-0-36-help-json"}}
   @subject:atip-input

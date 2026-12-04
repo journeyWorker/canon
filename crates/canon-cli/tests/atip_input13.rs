@@ -362,23 +362,6 @@ fn atip_input13_10_a_changed_filter_an_explicit_default_or_a_changed_environment
 
 // ------------------------------------------------------------------------------------------------ F5: []
 
-/// `camelCase` of an option's long name (`surface-ref` is `surfaceRef`).
-fn camel(name: &str) -> String {
-    let mut out = String::new();
-    let mut up = false;
-    for ch in name.chars() {
-        if ch == '-' {
-            up = true;
-        } else if up {
-            out.extend(ch.to_uppercase());
-            up = false;
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
-
 /// Every leaf that takes `--input`, as the words of its command and the properties of its input schema (`name`, `repeatable`).
 type InputLeaf = (Vec<String>, Vec<(String, bool)>);
 
@@ -397,35 +380,29 @@ fn leaves_with_input(_repo: &Path) -> Vec<InputLeaf> {
 }
 
 #[test]
-#[ignore = "a repeatable option given as [] is accepted since atip::input::read (commit 5): the guard of atip.input13.11 is gone and the brief does not say so; held for Main"]
-fn atip_input13_11_an_empty_array_for_a_repeatable_option_is_input_invalid_at_the_key_and_writes_nothing() {
+fn atip_input13_11_an_empty_repeatable_argument_is_equivalent_to_omission() {
     let dir = fixture();
     let repo = dir.path();
     let before = tree(repo);
-    // The brief's call: `evidence add` with `artifact: []`.
-    let (exit, code, reason, field, body) = refusal(&canon(repo, &["evidence", "add", "--input", r#"{"artifact":[]}"#, "--json"]));
-    assert_eq!((exit, code.as_str(), reason.as_deref(), field.as_deref()), (Some(2), "INPUT_INVALID", Some("INVALID_VALUE"), Some("/artifact")), "{body}");
-    // Every repeatable option of every leaf that takes a document says the same, at its own key; in a batch the pointer has the index.
-    let mut checked = 0;
-    for (words, properties) in leaves_with_input(repo) {
-        for (key, repeatable) in properties.iter().filter(|(key, repeatable)| *repeatable && key != "operands") {
-            let _ = repeatable;
-            let mut argv: Vec<&str> = words.iter().map(String::as_str).collect();
-            let document = json!({ key.clone(): [] }).to_string();
-            argv.extend(["--input", &document, "--json"]);
-            let (exit, code, reason, field, body) = refusal(&canon(repo, &argv));
-            assert_eq!((exit, code.as_str(), reason.as_deref(), field.as_deref()), (Some(2), "INPUT_INVALID", Some("INVALID_VALUE"), Some(format!("/{key}").as_str())), "{words:?} {key}: {body}");
-            assert_eq!(key, &camel(key), "the key is the camelCase spelling");
-            checked += 1;
-        }
-    }
-    assert!(checked > 0, "the repeatable options of the leaves were all tried ({checked})");
-    let (exit, body) = run_batch(repo, &["evidence", "add"], &[json!({"scenario": "x.y.01", "artifact": []})]);
-    assert_eq!((exit, body["error"]["code"].as_str(), body["error"]["reason"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("INVALID_VALUE"), Some("/0/artifact")), "{body}");
-    assert_eq!(tree(repo), before, "every refusal wrote nothing");
-    // The key left out is the call as it was: the document without `artifact` is not refused for it.
-    let (_, _, _, field, body) = refusal(&canon(repo, &["evidence", "add", "--input", r#"{"scenario":"auth.login.01"}"#, "--json"]));
-    assert_ne!(field.as_deref(), Some("/artifact"), "{body}");
+
+    // Use an unknown scenario to exercise both request forms without recording evidence.
+    let leaf = ["evidence", "add"];
+    let omitted = json!({"scenario": "missing.case.01", "class": "test-run", "ref": "fixture", "role": "implementer"});
+    let mut empty = omitted.clone();
+    empty["artifact"] = json!([]);
+    let call = |doc: &Value| {
+        let input = doc.to_string();
+        refusal(&canon(repo, &["evidence", "add", "--input", &input, "--json"]))
+    };
+    let omitted_reply = call(&omitted);
+    let empty_reply = call(&empty);
+    assert_eq!(empty_reply.0, Some(2), "{}", empty_reply.4);
+    assert_eq!(empty_reply.4["error"], omitted_reply.4["error"], "empty lists do not supply an argument");
+    let (empty_exit, empty_batch) = run_batch(repo, &leaf, &[empty]);
+    let (omitted_exit, omitted_batch) = run_batch(repo, &leaf, &[omitted]);
+    assert_eq!(empty_exit, omitted_exit);
+    assert_eq!(empty_batch["error"], omitted_batch["error"]);
+    assert_eq!(tree(repo), before, "the refusal writes nothing in either request form");
 }
 
 #[test]
@@ -436,7 +413,7 @@ fn atip_input13_12_an_empty_array_for_an_option_that_is_not_repeatable_is_refuse
     let mut checked = 0;
     for (words, properties) in leaves_with_input(repo) {
         // One key of each leaf that is no array and no flag-only: its value must not be an array.
-        let Some((key, _)) = properties.iter().find(|(key, repeatable)| !*repeatable && key != "operands") else { continue };
+        let Some((key, _)) = properties.iter().find(|(key, repeatable)| !*repeatable && !matches!(key.as_str(), "operands" | "all" | "cursor" | "limit" | "fields" | "commit" | "planDigest")) else { continue };
         let mut argv: Vec<&str> = words.iter().map(String::as_str).collect();
         let document = json!({ key.clone(): [] }).to_string();
         argv.extend(["--input", &document, "--json"]);

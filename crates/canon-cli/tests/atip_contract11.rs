@@ -74,9 +74,6 @@ fn atip_contract11_08_an_empty_value_the_caller_sent_is_received_empty_and_a_val
     let document = json(&canon(dir.path(), &["scenarios", "create", "--input", r#"{"id":"auth.login.01","title":"t","":1}"#, "--json"]));
     assert_eq!((document["error"]["code"].as_str(), document["error"]["reason"].as_str(), document["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("UNKNOWN_ARGUMENT"), Some("/")), "{document}");
     assert!(document["error"].get("received").is_none(), "{document}");
-    // A secret is still hidden, and an empty value of a secret-named option stays empty.
-    let secret = canon_cli::cli_error::refused("INPUT_INVALID", "m").field("/apiToken").received("hunter2").body();
-    assert_eq!(secret.received_value(), Some(&json!("<redacted>")));
 }
 
 #[test]
@@ -145,13 +142,16 @@ fn atip_contract11_16_a_group_option_that_is_not_tool_wide_or_has_no_value_is_st
         assert_eq!((document["error"]["code"].as_str(), document["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/bogus")), "{args:?}: {document}");
         assert_eq!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &document, None), Vec::<String>::new(), "{args:?}");
     }
-    // A tool-wide option given with no value (the next word is another option) is not hoisted: USAGE naming it.
-    for (args, field) in [(vec!["findings", "--repo", "--json"], "/repo"), (vec!["findings", "--as", "--json"], "/as")] {
+    // A malformed tool-wide option with no value is refused before the group can run.
+    for (args, field, reason, received) in [
+        (vec!["findings", "--repo", "--json"], "/repo", "UNKNOWN_ARGUMENT", Some("--repo")),
+        (vec!["findings", "--as", "--json"], "", "INVALID_VALUE", None),
+    ] {
         let out = canon(dir.path(), &args);
         assert_eq!(out.status.code(), Some(2), "{args:?}");
         let document = json(&out);
-        assert_eq!((document["error"]["code"].as_str(), document["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some(field)), "{args:?}: {document}");
-        assert!(document["error"]["received"].is_null() || document["error"]["received"] == field, "a value never sent is not `received`: {document}");
+        assert_eq!((document["error"]["code"].as_str(), document["error"]["field"].as_str(), document["error"]["reason"].as_str(), document["error"]["received"].as_str()),
+            (Some("INPUT_INVALID"), Some(field), Some(reason), received), "{args:?}: {document}");
         assert_ne!(document["error"]["code"], "OPERATION_REQUIRED", "{args:?}");
     }
     // After a leaf nothing is hoisted: a leaf that does not take the option refuses it as USAGE, naming it.

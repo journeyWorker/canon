@@ -17,6 +17,7 @@ These lines are the input and answers part of `canon-0-49-atip-2`; the release n
 - `meta.next[]` holds steps `{operation, arguments, reason}` with no shell command line (was `{command, argv, reason}`), and `meta.operation` (`evidence.add`) replaces `meta.command`. A `migrate` step carries `actor`, `approver` and `note` only with `relayedVia`.
 - `meta.warnings[].field` is a JSON Pointer into the input document; a warning about a setting (`STORAGE_ROWS_NOT_CARRIED`, `DELEGATION_INVALID`) has no `field` and names the setting in its message.
 - `CONFIG_INVALID` with the reason `STORAGE` has no `error.field`: the `canon.yaml` key it is about (`tiers.hot.path`, `storage.mode`) is named in `message`. It was the `field` before, and no input document holds that key (ATIP-0002 1.1).
+- A non-object batch item is a framing failure: `INPUT_INVALID` with reason `NOT_OBJECT` names the entire input with `error.field` set to `""`, not the item's index (ATIP-0002 4.3).
 - An unselectable `--fields` path is refused as `INPUT_INVALID` with `error.field` set to `/fields/<index>` for the offending element. In 0.48, the code was `USAGE` and the field was `--fields`.
 - A value outside an argument's own domain is refused as `INPUT_INVALID`/`INVALID_VALUE` at the argument's pointer instead of `<code>`:
   - `TASK_ID_INVALID`: `id` of `tasks done` (the form of a task number, now a validator of `id`)

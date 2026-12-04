@@ -91,7 +91,7 @@ fn atip_codenames_01_a_call_that_raised_an_old_name_raises_the_new_one_with_the_
     // FEATURE_PATH_INVALID: a `--feature` file outside every spec root.
     let outside = TempDir::new().unwrap();
     let feature = outside.path().join("x.feature");
-    fails(d, Some("implementer"), &["scenarios", "create", "--id", "a.b.01", "--title", "t", "--feature", feature.to_str().unwrap()], 2, "FEATURE_PATH_INVALID", None, Some("--feature"));
+    fails(d, Some("implementer"), &["scenarios", "create", "--id", "a.b.01", "--title", "t", "--feature", feature.to_str().unwrap()], 2, "FEATURE_PATH_INVALID", None, Some("/feature"));
 
     // PLAN_SOURCES_REQUIRED: `--task` in a repo that configures no plan sources.
     fails(d, Some("implementer"), &["runs", "create", "--role", "implementer", "--regime", "implementer/r/a/0123456789ab", "--task", "sp#1"], 2, "PLAN_SOURCES_REQUIRED", None, None);
@@ -167,5 +167,5 @@ fn atip_codenames_01_retrieve_with_a_domain_that_makes_no_regime_key_is_retrieve
     assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stdout));
     fails(&d, Some("implementer"), &["retrieve", "--for-role", "implementer", "--domain", "dev"], 2, "RETRIEVE_INVALID", None, None);
     // A domain that is no slug is the usage of the option now.
-    fails(&d, Some("implementer"), &["retrieve", "--for-role", "implementer", "--domain", ""], 2, "INPUT_INVALID", None, Some("/domain"));
+    fails(&d, Some("implementer"), &["retrieve", "--for-role", "implementer", "--domain", ""], 2, "INPUT_INVALID", Some("INVALID_VALUE"), Some("/domain"));
 }
