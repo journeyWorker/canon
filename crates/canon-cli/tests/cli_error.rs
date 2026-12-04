@@ -162,7 +162,8 @@ fn an_unknown_flag_with_json_is_a_usage_error_on_stdout_and_without_it_clap_spea
     assert_eq!(out.status.code(), Some(0));
     let out = run(dir.path(), &["status", "--help", "--json"]);
     assert_eq!(out.status.code(), Some(2));
-    assert_eq!(json_error(&out)["field"], "/help");
+    let error = json_error(&out);
+    assert_eq!((error["field"].as_str(), error["reason"].as_str()), (Some(""), Some("SYNTAX")), "{error}");
 }
 
 #[test]

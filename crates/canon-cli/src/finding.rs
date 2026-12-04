@@ -636,7 +636,7 @@ pub(crate) fn check_add(args: &crate::cli::finding::FindingAddArgs) -> Result<()
     }
     if args.introduced_rev.is_none() && !args.introduced_unknown && matches!(args.severity, FindingSeverity::Blocker | FindingSeverity::ShouldFix) {
         return Err(crate::cli_error::refused("FINDING_INTRODUCED_REQUIRED", format!("a new {} finding needs --introduced-rev <rev> (the commit that introduced the defect) or --introduced-unknown (it is not known); a note needs neither", severity_slug(args.severity))).hint(atip::Hint::text("pass --introduced-rev <rev> when the introducing commit was established, else --introduced-unknown; never guess a commit"))
-            .field("--introduced-rev"));
+            .field("--severity"));
     }
     Ok(())
 }

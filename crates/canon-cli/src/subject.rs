@@ -286,7 +286,7 @@ fn report_subject_warning(
     let scope = crate::next::Scope::Subject(subject.subject_id.as_str().to_string());
     if dry_run {
         // A preview marks itself: the subject as it would stand, plus `dryRun`.
-        crate::next::finish_with_meta(repo, &format!("subjects {verb}"), &scope, false, json, &SubjectPreviewReport { subject, dry_run: true }, meta);
+        crate::next::finish_with_meta(repo, &format!("subjects {verb}"), &scope, false, json, &SubjectPreviewReport { subject: SubjectReport::of(subject), dry_run: true }, meta);
     } else if verb == "move" {
         let overrides = subject.status_override.iter().flat_map(|waiver| {
             // One entry per distinct code of the refusals the waiver waived: the code each of them answers with.
@@ -363,7 +363,7 @@ impl crate::json_out::Report for SubjectMoveReport<'_> {}
 #[serde(rename_all = "camelCase")]
 pub struct SubjectPreviewReport<'a> {
     #[serde(flatten)]
-    pub subject: &'a Subject,
+    pub subject: SubjectReport<'a>,
     /// Always true.
     pub dry_run: bool,
 }

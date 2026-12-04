@@ -45,9 +45,12 @@ fn reason(o: &Output) -> String {
     json(o)["error"]["reason"].as_str().unwrap_or_default().to_string()
 }
 
-/// The `DELEGATION_INVALID` warnings of a document's `data` and `meta`, `(field, ...)` in order.
-fn invalid_fields(doc: &Value) -> Vec<String> {
-    ["data", "meta"].iter().flat_map(|part| doc[*part]["warnings"].as_array().into_iter().flatten()).filter(|w| w["code"] == "DELEGATION_INVALID").map(|w| w["field"].as_str().unwrap_or_default().to_string()).collect()
+/// The positions named in DELEGATION_INVALID warnings; settings are not request fields.
+fn invalid_positions(doc: &Value) -> Vec<usize> {
+    ["data", "meta"].iter().flat_map(|part| doc[*part]["warnings"].as_array().into_iter().flatten()).filter(|warning| warning["code"] == "DELEGATION_INVALID").map(|warning| {
+        assert!(warning.get("field").is_none(), "{warning}");
+        warning["message"].as_str().expect("warning message").split_once("entry ").and_then(|(_, tail)| tail.split_once(':')).expect("warning names the entry index").0.parse().expect("an index")
+    }).collect()
 }
 
 fn brief() -> String {
@@ -194,14 +197,14 @@ fn f1_each_invalid_entry_is_a_warning_with_its_position_and_gives_no_grant() {
         let dir = repo_with(Some(&format!("delegation:\n{entry}")));
         let r = dir.path();
         let status = json(&ok(r, &["status", "--json"]));
-        assert_eq!(invalid_fields(&status), vec!["0".to_string()], "{entry}: {status}");
+        assert_eq!(invalid_positions(&status), vec![0], "{entry}: {status}");
         refused_with(r, &["a"], "orchestrator", "orch-1", "NO_GRANT");
     }
     // Two entries for one `to` and act are both invalid.
     let dup = format!("{}{}", ENTRY, &ENTRY["\ndelegation:\n".len() - 1..]);
     let dir = repo_with(Some(&dup));
     let status = json(&ok(dir.path(), &["status", "--json"]));
-    assert_eq!(invalid_fields(&status), vec!["0".to_string(), "1".to_string()]);
+    assert_eq!(invalid_positions(&status), vec![0, 1]);
 }
 
 #[test]
@@ -227,7 +230,7 @@ fn f1_the_init_policy_has_no_delegation_key_and_the_check_is_clean() {
     let policy = std::fs::read_to_string(r.join(".canon/policy.yaml")).unwrap();
     assert!(policy.lines().all(|l| !l.starts_with("delegation:")), "the example is commented out");
     let check = json(&ok(r, &["init-check", "--json"]));
-    assert!(invalid_fields(&check).is_empty(), "{check}");
+    assert!(invalid_positions(&check).is_empty(), "{check}");
 }
 
 // ── F2 and F3: the plan review ──
@@ -351,9 +354,13 @@ fn f4_the_human_options_with_delegated_and_a_missing_role_are_usage_and_write_no
     }
     // `--actor` alone, with neither `--relayed-via` nor `--delegated`, is refused and nothing is written.
     let bare = run(r, &["briefs", "approve", "a", "--approver", "Ana", "--note", "x", "--actor", "orch-1", "--json"]);
-    assert_eq!((bare.status.code(), code(&bare), json(&bare)["error"]["field"].as_str().map(str::to_string)), (Some(2), "INPUT_INVALID".to_string(), Some("/relayedVia".to_string())), "{}", text(&bare));
+    assert_eq!((bare.status.code(), code(&bare), json(&bare)["error"]["field"].as_str().map(str::to_string)), (Some(2), "INPUT_INVALID".to_string(), Some("/actor".into())), "{}", text(&bare));
     let no_role = run(r, &["briefs", "approve", "a", "--actor", "orch-1", "--delegated", "--json"]);
     assert_eq!(code(&no_role), "INPUT_INVALID", "{}", text(&no_role));
+    assert_eq!(json(&no_role)["error"]["field"], "/delegated");
+    let no_actor = run(r, &["briefs", "approve", "a", "--as", "orchestrator", "--delegated", "--json"]);
+    assert_eq!(code(&no_actor), "INPUT_INVALID", "{}", text(&no_actor));
+    assert_eq!(json(&no_actor)["error"]["field"], "/delegated");
     assert_eq!(state(r), before);
 }
 
@@ -416,10 +423,10 @@ fn f6_the_schema_names_the_option_the_command_and_the_word() {
     assert!(delegated["help"].as_str().unwrap().contains("delegation"));
     let all = ok(r, &["schema", "--json"]);
     assert!(String::from_utf8_lossy(&all.stdout).contains("delegation"));
-    let as_orch = String::from_utf8_lossy(&ok(r, &["schema", "--as", "orchestrator", "--json"]).stdout).to_string();
-    assert!(as_orch.contains("briefs approve"));
-    let as_rev = String::from_utf8_lossy(&ok(r, &["schema", "--as", "reviewer", "--json"]).stdout).to_string();
-    assert!(as_rev.contains("reviews brief"));
+    for (role, operation) in [("orchestrator", "briefs.approve"), ("reviewer", "reviews.brief")] {
+        let summary = json(&ok(r, &["schema", "--as", role, "--json"]));
+        assert!(summary["data"]["operations"].as_array().expect("operation summaries").iter().any(|node| node["operation"] == operation), "{summary}");
+    }
     let guide = String::from_utf8_lossy(&ok(r, &["skills", "get", "canon", "--full"]).stdout).to_string();
     assert!(guide.contains("--delegated") && guide.contains("reviews brief"));
 }
@@ -428,8 +435,8 @@ fn next_steps(r: &Path, role: &str) -> Vec<Value> {
     json(&ok(r, &["status", "--as", role, "--json"]))["meta"]["next"].as_array().cloned().unwrap_or_default()
 }
 
-fn mentions(steps: &[Value], role: &str, needle: &str) -> bool {
-    steps.iter().any(|s| s["x-canon"]["role"] == role && ["command", "reason"].iter().any(|member| s[*member].as_str().is_some_and(|text| text.contains(needle))))
+fn mentions(steps: &[Value], role: &str, operation: &str, delegated: bool) -> bool {
+    steps.iter().any(|s| s["x-canon"]["role"] == role && s["operation"] == operation && (!delegated || s["arguments"]["delegated"] == true))
 }
 
 #[test]
@@ -437,7 +444,7 @@ fn f6_status_names_the_delegated_steps_only_with_an_entry_and_the_denied_hint_na
     let plain = repo_with(None);
     for role in ["orchestrator", "reviewer", "planner"] {
         let steps = next_steps(plain.path(), role);
-        assert!(!mentions(&steps, "orchestrator", "--delegated") && !mentions(&steps, "reviewer", "reviews brief"), "{role}");
+        assert!(!mentions(&steps, "orchestrator", "briefs.approve", true) && !mentions(&steps, "reviewer", "reviews.brief", false), "{role}");
     }
     let denied = run(plain.path(), &["briefs", "approve", "a", "--as", "orchestrator", "--approver", "Ana", "--note", "x", "--json"]);
     assert_eq!(code(&denied), "ACTOR_DENIED");
@@ -445,9 +452,9 @@ fn f6_status_names_the_delegated_steps_only_with_an_entry_and_the_denied_hint_na
 
     let dir = repo_with(Some(ENTRY));
     let r = dir.path();
-    assert!(mentions(&next_steps(r, "reviewer"), "reviewer", "reviews brief"), "no review yet");
+    assert!(mentions(&next_steps(r, "reviewer"), "reviewer", "reviews.brief", false), "no review yet");
     review_id(&plan_review(r, "a", "rev-1", "1", "approve"));
-    assert!(mentions(&next_steps(r, "orchestrator"), "orchestrator", "--delegated"));
+    assert!(mentions(&next_steps(r, "orchestrator"), "orchestrator", "briefs.approve", true));
     let denied = run(r, &["briefs", "approve", "a", "--as", "orchestrator", "--approver", "Ana", "--note", "x", "--json"]);
     assert_eq!(code(&denied), "ACTOR_DENIED");
     assert!(text(&denied).contains("--delegated"));

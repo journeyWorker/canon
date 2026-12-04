@@ -220,6 +220,22 @@ fn skills_install_72_repeated_ids_count_once_and_one_id_prints_as_before() {
     assert!(std::fs::read_to_string(brief_path(repo, "b")).unwrap().contains("\"Go, all three.\""), "b was not approved by the element after the failure");
 }
 
+#[test]
+fn a_human_batch_ignores_an_inherited_actor_for_relay_validation() {
+    let dir = repo();
+    let batch = serde_json::json!([
+        {"changes": ["a"], "approver": "Ana", "note": "Approve a"},
+        {"changes": ["b"], "approver": "Ana", "note": "Approve b"}
+    ]).to_string();
+    let out = hermetic::canon().current_dir(dir.path()).env_remove("CANON_ROLE").env("CANON_ACTOR", "ambient-actor")
+        .args(["briefs", "approve", "--input", &batch, "--json"]).output().expect("spawn canon");
+    assert!(out.status.success(), "{}{}", stdout(&out), stderr(&out));
+    for change in ["a", "b"] {
+        let brief = std::fs::read_to_string(brief_path(dir.path(), change)).unwrap();
+        assert!(brief.contains("Approved: Ana") && !brief.contains("ambient-actor"), "{brief}");
+    }
+}
+
 /// skills.install.72: a disk error while writing exits 1, leaves the ids written
 /// before it approved, marks the failed id and skips the rest; a rerun after the
 /// fix reports the written ones unchanged. A brief known unwritable before the

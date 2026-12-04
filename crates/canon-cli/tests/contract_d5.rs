@@ -82,7 +82,7 @@ fn status_keeps_only_the_named_fields_and_refuses_an_unknown_one() {
     assert_eq!(out.status.code(), Some(2));
     let error = &body(&out)["error"];
     assert_eq!(error["code"], "INPUT_INVALID");
-    assert_eq!(error["field"], "/fields");
+    assert_eq!(error["field"], "/fields/1");
     assert!(error["expected"].as_array().unwrap().iter().any(|f| f == "subjects"), "{error}");
 }
 
@@ -99,7 +99,7 @@ fn context_keeps_only_the_named_sections() {
 
     let out = run(dir.path(), &["context", "--json", "--fields", "nope"]);
     assert_eq!((out.status.code(), body(&out)["error"]["code"].clone()), (Some(2), Value::from("INPUT_INVALID")));
-    assert_eq!(body(&out)["error"]["field"], "/fields", "the refusal names the option");
+    assert_eq!(body(&out)["error"]["field"], "/fields/0", "the refusal names the selector");
 
     // Without --json the refusal is the same exit code.
     let out = run(dir.path(), &["context", "--fields", "nope"]);
@@ -112,14 +112,14 @@ fn divergence_status_projects_each_scenario_row() {
     let dir = repo();
     ok(dir.path(), &["divergences", "add", "auth.login.01", "--project", "root", "--actor", "alice", "--role", "reviewer"]);
     let all = body(&run(dir.path(), &["divergences", "list", "--json"]));
-    assert!(all["data"]["scenarios"][0].as_object().unwrap().len() >= 3, "{all}");
+    assert!(all["data"]["items"][0].as_object().unwrap().len() >= 4, "{all}");
     let out = run(dir.path(), &["divergences", "list", "--json", "--fields", "state"]);
     let shown = body(&out);
-    assert_eq!(shown["data"]["scenarios"], serde_json::json!([{ "projectId": "root", "scenarioId": "auth.login.01", "state": "open" }]), "the row's identity is kept beside the selected members");
+    assert_eq!(shown["data"]["items"], serde_json::json!([{ "id": "root:auth.login.01", "projectId": "root", "scenarioId": "auth.login.01", "state": "open" }]), "the row's identity is kept beside the selected members");
     assert_eq!(shown["data"]["summary"], all["data"]["summary"], "the summary is not a row and is kept");
     let out = run(dir.path(), &["divergences", "list", "--json", "--fields", "nope"]);
     assert_eq!(body(&out)["error"]["code"], "INPUT_INVALID");
-    assert_eq!(body(&out)["error"]["field"], "/fields");
+    assert_eq!(body(&out)["error"]["field"], "/fields/0");
 }
 
 #[test]
@@ -137,7 +137,7 @@ fn export_projects_each_record_but_keeps_the_manifest_digests() {
     let out = run(dir.path(), &["export", "--kind", "evidence", "--fields", "nope", "--json"]);
     assert_eq!(out.status.code(), Some(2));
     assert_eq!(body(&out)["error"]["code"], "INPUT_INVALID");
-    assert_eq!(body(&out)["error"]["field"], "/fields");
+    assert_eq!(body(&out)["error"]["field"], "/fields/0");
 }
 
 // ---- 2. field and expected on errors --------------------------------------
@@ -177,10 +177,10 @@ fn usage_errors_name_the_argument_and_its_possible_values() {
     assert_eq!(e["field"], "/verdict");
     assert_eq!(strings(&e["expected"]), ["faithful", "not-applicable", "divergent"]);
 
-    // An unknown flag names itself and offers the flags the command does take.
+    // An unknown flag reports the word it received and names the operation's arguments.
     let e = error_of(dir.path(), &["status", "--bogus"]);
-    assert_eq!((e["code"].as_str(), e["field"].as_str(), e["received"].as_str()), (Some("INPUT_INVALID"), Some("/bogus"), Some("/bogus")));
-    assert!(strings(&e["expected"]).contains(&"--json"), "{e}");
+    assert_eq!((e["code"].as_str(), e["field"].as_str(), e["received"].as_str()), (Some("INPUT_INVALID"), Some("/bogus"), Some("--bogus")));
+    assert_eq!(strings(&e["expected"]), ["repo", "as", "fields"], "{e}");
 }
 
 #[test]

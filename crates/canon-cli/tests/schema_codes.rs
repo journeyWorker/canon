@@ -338,7 +338,7 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
                     warned.insert(code);
                     continue;
                 }
-                if PARSER_CODES.contains(code) && name == "run/entry.rs" {
+                if PARSER_CODES.contains(code) && matches!(name.as_str(), "run/entry.rs" | "run/skills.rs") {
                     continue;
                 }
                 // The `_INCOMPLETE` code a `promote_after_stage("canon …", code, …)` call is given is the call's command's, added below with the promoters.

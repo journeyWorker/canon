@@ -521,7 +521,7 @@ pub(crate) fn check_approve(args: &crate::cli::brief::BriefApproveArgs, given: &
         return crate::delegation::check_arguments(args.actor.as_deref());
     }
     if given.contains_key("actor") && args.relayed_via.is_none() {
-        return Err(crate::cli_error::refused("INPUT_INVALID", "--actor names the agent that records a relayed or a delegated approval: pass it with --relayed-via or --delegated").reason("VALIDATOR").field("--relayed-via").hint(atip::Hint::text("drop --actor in the human's own shell, or add --relayed-via <the question tool> (a human's answer) or --delegated (the policy's delegation)")));
+        return Err(crate::cli_error::refused("INPUT_INVALID", "--actor names the agent that records a relayed or a delegated approval: pass it with --relayed-via or --delegated").reason("VALIDATOR").field("--actor").hint(atip::Hint::text("drop --actor in the human's own shell, or add --relayed-via <the question tool> (a human's answer) or --delegated (the policy's delegation)")));
     }
     let (approver, note) = (args.approver.as_deref().unwrap_or_default(), args.note.as_deref().unwrap_or_default());
     crate::relay::check_arguments("canon briefs approve", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(approver), note: Some(note) })?;

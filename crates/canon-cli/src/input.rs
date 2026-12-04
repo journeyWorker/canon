@@ -298,7 +298,9 @@ fn run_batch(root: &Command, leaf: &Command, words: &[String], label: &str, requ
     // earlier item creates; what the state refuses is the failure of that item when it runs.
     let mut lines: Vec<Vec<String>> = Vec::with_capacity(requests.len());
     for (index, request) in requests.iter().enumerate() {
-        let line = render(leaf, words, &request.carried(), true);
+        // A child inherits the same environment and defaults. Rendering those as explicit flags instead changes
+        // request constraints and validators, e.g. an inherited CANON_ACTOR is not an explicit --actor.
+        let line = render(leaf, words, &request.given, true);
         let parsed = match root.clone().try_get_matches_from(std::iter::once("canon".to_string()).chain(line.iter().cloned())) {
             Ok(parsed) => parsed,
             Err(error) => return refuse(at_item(crate::run::entry::usage_parts(&error, root).1, index)),

@@ -527,7 +527,7 @@ fn atip_checkorder_18_a_constraint_beside_a_validators_fault_answers_and_each_al
     assert_answer(&flipped, "INPUT_INVALID", "/relayedVia");
     // `--actor` without `--relayed-via` or `--delegated` is refused by the validator of `brief approve`; a blank `--note` beside it is answered by the same field.
     let actor = empty("canon briefs approve add-login --approver alice --note ok --actor impl", &[]);
-    assert_answer(&actor, "INPUT_INVALID", "");
+    assert_answer(&actor, "INPUT_INVALID", "/actor");
     // The name of the human is a domain (0.37), which answers before a constraint: a blank `--approver` is `APPROVAL_INVALID` beside the same constraint.
     let domain = empty("canon briefs approve add-login --approver \" \" --note ok", &[]);
     assert_answer(&domain, "INPUT_INVALID", "/approver");
@@ -563,7 +563,7 @@ fn atip_checkorder_09_an_unknown_role_in_the_environment_answers_after_every_oth
     let relay = empty(&format!("canon briefs approve add-login --relayed-via ask --actor a --approver alice --note ok --digest {digest}"), &bogus);
     assert_role_invalid(&relay);
     let relay_constraint = empty("canon briefs approve add-login --actor a --approver alice --note ok", &bogus);
-    assert_answer(&relay_constraint, "INPUT_INVALID", "");
+    assert_answer(&relay_constraint, "INPUT_INVALID", "/actor");
 }
 
 /// atip.checkorder.10 (the failure path): a role the explicit `--as` names that is none is a failure to parse, as before (`USAGE`, `--as`),

@@ -1,11 +1,11 @@
 # context.capability.47: the durable-record inputs of the 0.30 fixture, in 0.49 spelling.
-subjects create demo --domain dev --title Demo --actor planner-1 --session s-1 --json
-changes create add-login --subject demo --title "Add login" --json
+subjects create --id demo --domain dev --title Demo --actor planner-1 --session s-1 --json
+changes create --id add-login --subject demo --title "Add login" --json
 rm .canon/changes/add-login/brief.md
 subjects unadopt demo --change add-login --json
 subjects adopt demo --change add-login --json
 subjects unadopt demo --change add-login --json
-scenarios create demo.login.01 --title "Signs in" --subject demo --case happy --actor planner-1 --session s-1 --project root --json
+scenarios create --id demo.login.01 --title "Signs in" --subject demo --case happy --actor planner-1 --session s-1 --project root --json
 git add -A
 git commit -q -m specs
 inventory sync --json

@@ -65,8 +65,18 @@ fn every_removed_spelling_is_a_usage_error_that_names_the_replacement() {
         let out = canon(dir.path(), &argv);
         assert_eq!(out.status.code(), Some(2), "{args:?}: {}", String::from_utf8_lossy(&out.stdout));
         let error = body(&out)["error"].clone();
-        assert_eq!(error["code"], "INPUT_INVALID", "{args:?}: {error}");
-        assert!(strings(&error["expected"]).contains(replacement), "{args:?}: {error}");
+        let code = if args[0] == "fmt" { "OPERATION_NOT_FOUND" } else { "INPUT_INVALID" };
+        assert_eq!(error["code"], code, "{args:?}: {error}");
+        if let Some(option) = replacement.strip_prefix("--") {
+            assert!(strings(&error["expected"]).contains(&option), "{args:?}: {error}");
+            if args[0] == "ingest-records" {
+                assert!(error["hint"]["text"].as_str().is_some_and(|hint| hint.contains(replacement)), "{args:?}: {error}");
+            } else {
+                assert!(error["hint"]["arguments"].get(option).is_some(), "{args:?}: {error}");
+            }
+        } else {
+            assert_eq!(error["hint"]["operation"], *replacement, "{args:?}: {error}");
+        }
     }
 }
 

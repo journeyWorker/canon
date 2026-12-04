@@ -666,11 +666,11 @@ fn report_dashboard_10_leaves_the_brief_untouched_on_every_refusal() {
     let sha = brief_of(&live, "ready")["sha256"].clone();
     let post = |headers: Vec<(&'static str, String)>, body: &str| http(port, "POST", "/api/briefs/approve", &headers, body.as_bytes());
 
-    for (by, note, field) in [("", "Ship it.", "/approver"), ("Ana", "", "/note"), ("Ana\nBob", "Ship it.", "/approver"), ("Ana", "one\ntwo", "/note")] {
+    for (by, note, label) in [("", "Ship it.", "--approver"), ("Ana", "", "--note"), ("Ana\nBob", "Ship it.", "--approver"), ("Ana", "one\ntwo", "--note")] {
         let reply = post_approval(&live, &json!({ "changeId": "ready", "by": by, "note": note, "sha256": sha }));
         assert_eq!(reply.code, 400, "{by:?} {note:?}: {}", reply.body);
         assert_eq!(reply.json()["error"]["code"], "APPROVAL_INVALID");
-        assert!(reply.json()["error"]["message"].as_str().unwrap().contains(field));
+        assert!(reply.json()["error"]["message"].as_str().unwrap().contains(label), "{}", reply.body);
     }
     let unknown = post_approval(&live, &json!({ "changeId": "no-such-change", "by": "Ana", "note": "Go.", "sha256": sha }));
     assert_eq!((unknown.code, unknown.json()["error"]["code"].clone()), (404, json!("BRIEF_NOT_FOUND")));

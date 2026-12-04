@@ -225,7 +225,7 @@ fn refusals_name_the_missing_condition_and_a_batch_writes_nothing() {
 
     let empty = accept(repo, &[("--tracking", " ")]);
     assert_eq!(empty.status.code(), Some(2), "{}", out(&empty));
-    assert!(out(&empty).contains("DIVERGENCE_ARGUMENT_INVALID") && out(&empty).contains("--tracking"), "{}", out(&empty));
+    assert!(out(&empty).contains("INPUT_INVALID") && out(&empty).contains("field: /tracking"), "{}", out(&empty));
 
     let implementer = canon(repo, &["divergences", "accept", SCENARIO, "--project", "demo", "--reason", "r", "--tracking", TRACKING, "--actor", "r2", "--role", "implementer"]);
     assert_eq!(implementer.status.code(), Some(2), "{}", out(&implementer));
@@ -250,8 +250,8 @@ fn divergence_status_counts_the_acceptance() {
     let status = canon(dir.path(), &["divergences", "list", "--json"]);
     let body: Value = serde_json::from_slice(&status.stdout).unwrap();
     assert_eq!(body["data"]["summary"]["accepted"], 1, "{body}");
-    assert_eq!(body["data"]["scenarios"][0]["state"], "accepted", "{body}");
-    assert_eq!(body["data"]["scenarios"][0]["tracking"], TRACKING, "{body}");
+    assert_eq!(body["data"]["items"][0]["state"], "accepted", "{body}");
+    assert_eq!(body["data"]["items"][0]["tracking"], TRACKING, "{body}");
 }
 
 /// `accept` as an agent role (`CANON_ROLE`), with the flags a relay needs on top of the defaults.
