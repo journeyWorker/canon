@@ -1,2 +1,2 @@
 canon: SCENARIO_INDEX_REQUIRED: no scenario record for `cart.add.99` in spec root `root`; a review pins the scenario it saw, so index it first (`canon inventory sync`)
-  hint: run `canon inventory sync`, then run `canon review scenario` again
+  hint: run `canon inventory sync`, then run `canon reviews scenario` again

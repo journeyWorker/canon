@@ -4,11 +4,11 @@ steps:
     exit: 0
   - args: [gate, promote]
     exit: 0
-  - args: [review, scenario, cart.add.01, --project, root, --original-spec-ref, specs/kind=feature/area=cart/add.feature, --actor, reviewer-2, --role, reviewer, --session, sess-impl]
+  - args: [reviews, scenario, cart.add.01, --project, root, --original-spec-ref, specs/kind=feature/area=cart/add.feature, --actor, reviewer-2, --role, reviewer, --session, sess-impl]
     exit: 0
-  - args: [subject, move, cart, --to, verifying]
+  - args: [subjects, move, cart, --to, verifying]
     exit: 2
-  - args: [review, scenario, cart.add.01, --project, root, --original-spec-ref, specs/kind=feature/area=cart/add.feature, --actor, reviewer-2, --role, reviewer, --session, sess-review]
+  - args: [reviews, scenario, cart.add.01, --project, root, --original-spec-ref, specs/kind=feature/area=cart/add.feature, --actor, reviewer-2, --role, reviewer, --session, sess-review]
     exit: 0
-  - args: [subject, move, cart, --to, verifying]
+  - args: [subjects, move, cart, --to, verifying]
     exit: 0

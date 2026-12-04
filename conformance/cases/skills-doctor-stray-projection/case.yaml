@@ -1,10 +1,10 @@
 description: "0.17 D5: `canon skills install --harness` records the list in canon.yaml `skills.providers` (exit 0); after the list drops codex, `canon skills check` follows canon.yaml and passes without mentioning the leftover `.agents/skills/canon` (exit 0), and `canon skills doctor` reports healthy plus a `stray:` line naming it with how to remove or select it (exit 0)"
 steps:
-  - args: [skills, install, --harness, claude, --harness, codex]
+  - args: [skills-install, --harness, claude, --harness, codex]
     exit: 0
-  - args: [skills, install, --harness, claude]
+  - args: [skills-install, --harness, claude]
     exit: 0
-  - args: [skills, check]
+  - args: [skills-check]
     exit: 0
-  - args: [skills, doctor]
+  - args: [skills-doctor]
     exit: 0
