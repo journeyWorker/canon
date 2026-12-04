@@ -231,7 +231,10 @@ fn context_capability_16_a_removed_flag_spelling_is_refused_with_the_flag_that_r
         &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--change-id", "--json"],
     ] {
         let body = usage_error(&canon_in(repo, args));
-        assert_eq!(body["error"]["expected"], serde_json::json!(["--change"]), "{args:?}: {body}");
+        assert_eq!(body["error"]["hint"]["operation"], "scenarios.create", "{args:?}: {body}");
+        if args.iter().any(|arg| arg.contains("add-login")) {
+            assert_eq!(body["error"]["hint"]["arguments"]["change"], "add-login", "{args:?}: {body}");
+        }
         assert_eq!(body["error"]["field"], "/changeId", "{args:?}: {body}");
     }
     let canonical = canon_in(repo, &["briefs", "check", "add-login", "--json"]);
@@ -240,14 +243,15 @@ fn context_capability_16_a_removed_flag_spelling_is_refused_with_the_flag_that_r
     assert!(report["meta"].get("deprecated").is_none(), "{report}");
 
     // Every removed flag, on a command that renamed it.
-    for (args, old, new) in [
-        (&["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--actor-id", "alice", "--json"][..], "--actor-id", "--actor"),
-        (&["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--project-id", "root", "--json"], "--project-id", "--project"),
-        (&["ingest-records", "--run-id", "r1", "--json"], "--run-id", "--run"),
+    for (args, field, operation, argument, value) in [
+        (&["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--actor-id", "alice", "--json"][..], "/actorId", "scenarios.create", "actor", "alice"),
+        (&["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--project-id", "root", "--json"], "/projectId", "scenarios.create", "project", "root"),
+        (&["ingest-records", "--run-id", "01ARZ3NDEKTSV4RRFFQ69G5FAV", "--json"], "/runId", "ingest-records", "run", "01ARZ3NDEKTSV4RRFFQ69G5FAV"),
     ] {
         let body = usage_error(&canon_in(repo, args));
-        assert_eq!(body["error"]["field"], old, "{args:?}: {body}");
-        assert!(body["error"]["expected"].as_array().unwrap().contains(&serde_json::json!(new)), "{args:?}: {body}");
+        assert_eq!(body["error"]["field"], field, "{args:?}: {body}");
+        assert_eq!(body["error"]["hint"]["operation"], operation, "{args:?}: {body}");
+        assert_eq!(body["error"]["hint"]["arguments"][argument], value, "{args:?}: {body}");
     }
 
     // Without --json the refusal is still exit 2, on stderr, with the hint.

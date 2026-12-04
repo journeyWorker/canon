@@ -204,7 +204,10 @@ fn skills_install_21_only_the_five_human_acts_name_no_agent_role() {
     let listing = json(&ok(dir.path(), &["schema", "--json"]));
     let commands = listing["data"]["operations"].as_array().unwrap();
     assert!(commands.len() > 50, "the listing is the whole tree: {}", commands.len());
-    let closed: Vec<&str> = commands.iter().filter(|c| c["x-canon"]["roles"].as_array().is_some_and(Vec::is_empty)).map(|c| c["id"].as_str().unwrap()).collect();
+    let catalog = &canon_cli::spec::projection().catalog;
+    let closed: Vec<&str> = commands.iter().map(|command| command["operation"].as_str().unwrap()).filter(|id| {
+        catalog.operation(id).expect("listed operation")["x-canon"]["roles"].as_array().is_some_and(Vec::is_empty)
+    }).collect();
     assert_eq!(closed, ["changes.defer", "changes.drop", "changes.reopen", "divergences.accept", "policy.approve"], "every other leaf names an agent role");
 }
 

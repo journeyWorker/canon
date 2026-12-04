@@ -459,6 +459,21 @@ pub fn story_argv(name: &str) -> Vec<String> {
     story_argv_of(leaf(name))
 }
 
+/// Prepare actual report and backup inputs used by the published examples.
+pub fn prepare_report_example(repo: &Path, home: &Path, operation: &str) {
+    match operation {
+        "evidence.add-all" => put(repo, "test-results.xml", "<testsuite><testcase name=\"auth.login.01 signs in\"/></testsuite>"),
+        "migrate-revert" => {
+            let ignore = std::fs::read_to_string(repo.join(".gitignore")).unwrap();
+            put(repo, ".gitignore", &format!("{ignore}\n.canon/ledger/kind=evidence_record/\n"));
+            let preview = document(&ok(repo, home, &["migrate", "--json"]));
+            let digest = preview["data"]["planDigest"].as_str().expect("migration preview has a digest");
+            ok(repo, home, &["migrate", "--commit", "--plan-digest", digest]);
+        }
+        _ => {}
+    }
+}
+
 /// The directory and command line a leaf's idempotency check runs: its example in a copy of the
 /// fixture, after the state the example needs is built (and the example's ids swapped for the ones built).
 pub fn case(name: &str, base: &Path, home: &Path) -> Case {
@@ -467,6 +482,7 @@ pub fn case(name: &str, base: &Path, home: &Path) -> Case {
     let mut guards = Vec::new();
     let (guard, repo) = copy_of(base);
     guards.push(guard);
+    prepare_report_example(&repo, home, leaf(name)["operation"].as_str().expect("operation id"));
     let mut dir = repo.clone();
     match name {
         // A fresh directory: the second `init` finds what the first wrote.

@@ -479,7 +479,7 @@ fn feature_new_prints_a_next_step_hint_and_fmt_check_reports_the_wip_stub_wordin
     assert!(!check_out.status.success(), "a bare stub must still be fmt-dirty (unchanged exit-code contract)");
 
     // Running the printed invocation (its tag taken from the hint, the `<label>` placeholder filled) turns the stub clean.
-    let printed = hint.split("`canon scenario new ").nth(1).and_then(|rest| rest.split_whitespace().next()).expect("the hint carries the first derived tag");
+    let printed = hint.split("`canon scenarios create --id ").nth(1).and_then(|rest| rest.split_whitespace().next()).expect("the hint carries the first derived tag");
     assert_eq!(printed, "world.hotdeal.01");
     let run = scenario_new_no_feature(dir.path(), printed, "First hotdeal scenario");
     assert!(run.status.success(), "the printed invocation must run: {}", stderr(&run));

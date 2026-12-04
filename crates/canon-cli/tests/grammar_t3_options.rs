@@ -26,6 +26,7 @@ const PLACEHOLDERS: &[&str] = &[
     "DIR", "FILE", "PATH", "SHA", "N", "TIMESTAMP", "NAME", "TEXT", "URL", "KIND", "FIELDS", // D1
     "REV", "DIGEST", "PLAN_DIGEST", "LIST", "TAG", "LEVEL", "TIER", "STATE", "SHELL", "KEY", "CURSOR", "CLASS", "CODE", "SEVERITY", "DISPOSITION", "RUN_OUTCOME", "REVIEW_OUTCOME", "RESULT", "VERDICT", "ROLE", "CHANGE_KIND", "FLOW_ID", "PATH_OR_EFFECT", "NAME@VERSION", // the table
     "STATUS", "HASH", "ID", "LIMIT", "JSON|FILE|-", "FORMAT:PATH", // used by table rows
+    "COLLECTION", "TASK", // ATIP's schema command
 ];
 
 /// A leaf that takes an option's value from a subset of the shared set: (option, leaf).

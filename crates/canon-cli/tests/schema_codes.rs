@@ -1,18 +1,14 @@
-//! `canon schema <command>` lists the error codes the command can emit
-//! (0.20 I1). The per-command table in `src/schema_codes.rs` is DERIVED from
-//! the sources here, never written by hand:
+//! Audit Canon's error sites against the errors declared or implied by each operation.
 //!
 //! - every registered code literal in a source file is attributed to the
 //!   command named by the `emit("canon <command>", …)` call that follows it
 //!   (within [`EMIT_WINDOW`] lines);
 //! - a code with no such call (a helper that builds the error for its caller)
 //!   goes to the commands in [`FILE_DEFAULTS`] for its file;
-//! - every command can emit the [`GLOBAL`] codes (`USAGE`, `ROLE_INVALID`).
+//! - transport codes shared by operations are checked through the ATIP catalog's implied codes.
 //!
-//! The test fails on any difference between the derived table and the checked
-//! in one, and on a source file that holds codes but is not accounted for, so
-//! a new error site cannot be missing from `canon schema`.
-//! `CANON_BLESS_SCHEMA_CODES=1` rewrites the table.
+//! Every error site the scan identifies must be visible to consumers. A helper
+//! can be reached by a caller outside the scanner's view; the scan never prunes the declared codes.
 //!
 //! The scan runs once per process (the four tests share it) and reads the command documents in this process: `canon schema <command>` is not
 //! started (0.42 `canon-0-42-test-cost`).
@@ -23,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use canon_cli::cli_error::all_codes;
-use canon_cli::schema::{error_codes, META};
+use canon_cli::schema::META;
 
 /// How many lines after a code literal its `emit("canon …")` may sit.
 const EMIT_WINDOW: usize = 6;
@@ -111,8 +107,8 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     ("change.rs", &["changes create"]),
     // The three decisions share one file: `CHANGE_CONFLICT`, `CHANGE_NOT_FOUND` and the refusals of a repo the file cannot read.
     ("change_state.rs", &["changes defer", "changes drop", "changes reopen"]),
-    // `missing`: `CI_ENV_REQUIRED`, built here and emitted by `evidence add --from-ci`.
-    ("ci_env.rs", &["evidence add"]),
+    // `missing`: `CI_ENV_REQUIRED`, built here and emitted by `evidence add-all --from-ci`.
+    ("ci_env.rs", &["evidence add-all"]),
     // `unverifiable_error`: the failure of a check that examined nothing, emitted by each check.
     ("coverage.rs", &["gate check", "format", "status"]),
     ("context_pack.rs", &["context-packs", "prompts"]),
@@ -232,6 +228,9 @@ const WARNING_SITES: &[&str] = &["warn_err!(", "json_out::warn(", "warn_at(", "W
 /// Codes of the parse: the operation is wrong or missing. The parse can fail before any leaf is known.
 const PARSER_CODES: &[&str] = &["OPERATION_NOT_FOUND", "OPERATION_REQUIRED"];
 
+/// One code the contract requires even without authentication, and `skills.get`'s crate-owned error.
+const CRATE_CODES: &[&str] = &["AUTHENTICATION_REQUIRED", "SKILL_NOT_FOUND"];
+
 const GLOBAL: &[&str] = &["INTERNAL", "INPUT_INVALID", "ROLE_INVALID"];
 
 fn src_dir() -> PathBuf {
@@ -329,7 +328,11 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
             }
         }
         let mut file_has_codes = false;
+        let mut function = "";
         for (i, line) in lines.iter().enumerate() {
+            if let Some((name, _)) = ["fn ", "pub fn ", "pub(crate) fn "].iter().find_map(|prefix| line.strip_prefix(prefix).and_then(|head| head.split_once('('))) {
+                function = name;
+            }
             // A warning call may wrap: the code literal is then alone on the line after `warn_err!(`.
             let wrapped = i > 0 && lines[i - 1].trim_end().ends_with('(') && WARNING_SITES.iter().any(|marker| lines[i - 1].contains(marker));
             let maybe_helper = HELPER_SITES.iter().any(|(marker, _)| line.contains(marker)) || CALL_SITES.iter().any(|(marker, _, _)| line.contains(marker));
@@ -338,7 +341,7 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
                     warned.insert(code);
                     continue;
                 }
-                if PARSER_CODES.contains(code) && matches!(name.as_str(), "run/entry.rs" | "run/skills.rs") {
+                if PARSER_CODES.contains(code) || CRATE_CODES.contains(code) {
                     continue;
                 }
                 // The `_INCOMPLETE` code a `promote_after_stage("canon …", code, …)` call is given is the call's command's, added below with the promoters.
@@ -346,6 +349,10 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
                     continue;
                 }
                 file_has_codes = true;
+                if name == "evidence.rs" && matches!(function, "run_add_all" | "land_batch_inner") {
+                    table.get_mut("evidence add-all").expect("declared operation").insert(code);
+                    continue;
+                }
                 // A call of a function that answers codes for the command its caller is: the commands the table names, whatever the file's defaults are.
                 if let Some((_, _, commands)) = CALL_SITES.iter().find(|(marker, codes, _)| line.contains(marker) && codes.contains(code)) {
                     for target in commands.iter().flat_map(|command| leaves_under(command)) {
@@ -421,41 +428,25 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
     (table, warned)
 }
 
-fn render(table: &BTreeMap<&str, BTreeSet<&str>>) -> String {
-    let mut out = String::from(
-        "//! GENERATED by `tests/schema_codes.rs` (`CANON_BLESS_SCHEMA_CODES=1 cargo test -p canon-cli --test schema_codes`): do not edit.\n\n#[rustfmt::skip]\npub(crate) const ERROR_CODES: &[(&str, &[&str])] = &[\n",
-    );
-    for (path, codes) in table {
-        let list = codes.iter().map(|c| format!("\"{c}\"")).collect::<Vec<_>>().join(", ");
-        out.push_str(&format!("    (\"{path}\", &[{list}]),\n"));
-    }
-    out.push_str("];\n");
-    out
-}
-
 #[test]
-fn the_schema_error_codes_are_the_codes_the_sources_emit() {
-    let table = derive();
-    let rendered = render(table);
-    let checked_in = src_dir().join("schema_codes.rs");
-    if std::env::var_os("CANON_BLESS_SCHEMA_CODES").is_some() {
-        fs::write(&checked_in, &rendered).expect("write schema_codes.rs");
-        return;
+fn the_schema_describes_the_codes_the_sources_emit() {
+    let catalog = &canon_cli::spec::projection().catalog;
+    for (path, codes) in derive() {
+        let operation = catalog.operation(&canon_cli::spec::op_id(path)).expect("a declared operation");
+        let implied = atip::catalog::implied_codes(operation, &catalog.full_arguments(operation));
+        let listed: BTreeSet<&str> = operation["errors"].as_array().into_iter().flatten().filter_map(serde_json::Value::as_str).chain(implied).collect();
+        let missing: Vec<_> = codes.difference(&listed).collect();
+        assert!(missing.is_empty(), "`canon schema {path}`: emitted error codes not declared or implied: {missing:?}");
     }
-    for (path, codes) in table {
-        let listed: BTreeSet<&str> = error_codes(path).into_iter().collect();
-        let missing: Vec<&&str> = codes.difference(&listed).collect();
-        let stale: Vec<&&str> = listed.difference(codes).collect();
-        assert!(missing.is_empty() && stale.is_empty(), "`canon schema {path}`: error codes missing {missing:?}, no longer emitted {stale:?}; run CANON_BLESS_SCHEMA_CODES=1 cargo test -p canon-cli --test schema_codes");
-    }
-    assert_eq!(fs::read_to_string(&checked_in).expect("read schema_codes.rs"), rendered, "schema_codes.rs is out of date; re-bless it");
 }
 
 #[test]
 fn every_registered_code_is_emitted_by_some_command() {
     let (table, warned) = derive_with_warnings();
-    let emitted: BTreeSet<&str> = table.values().flatten().copied().collect();
-    let orphans: Vec<&str> = all_codes().iter().map(|info| info.code).filter(|c| !emitted.contains(c) && !PARSER_CODES.contains(c) && !AWAITING_WIRING.contains(c)).collect();
+    let catalog = &canon_cli::spec::projection().catalog;
+    let implied = catalog.operations.values().flat_map(|operation| atip::catalog::implied_codes(operation, &catalog.full_arguments(operation)));
+    let emitted: BTreeSet<&str> = table.values().flatten().copied().chain(implied).collect();
+    let orphans: Vec<&str> = all_codes().iter().map(|info| info.code).filter(|c| !emitted.contains(c) && !PARSER_CODES.contains(c) && !CRATE_CODES.contains(c) && !AWAITING_WIRING.contains(c)).collect();
     assert!(orphans.is_empty(), "registered as an error but attributed to no command: {orphans:?}");
     let _ = warned;
 }

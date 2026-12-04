@@ -185,7 +185,7 @@ fn migrate_commit_rewrites_backs_up_and_is_idempotent() {
         assert_eq!(read(repo, &format!("{projection}/scripts/canon-retrieve-pre-dispatch.sh")), embedded_script.as_bytes());
         let skill = String::from_utf8(read(repo, &format!("{projection}/SKILL.md"))).unwrap();
         assert!(skill.starts_with("---\nname: canon\n"), "the stub keeps the frontmatter harnesses route by");
-        assert!(skill.contains("canon skills show canon"), "the stub points at the binary's guide");
+        assert!(skill.contains("canon skills get canon"), "the stub points at the binary's guide");
         assert!(!repo.join(projection).join("reference").exists(), "{projection}/reference is gone");
     }
     let lock: Value = serde_json::from_slice(&read(repo, ".canon/skills/.install-lock.json")).unwrap();

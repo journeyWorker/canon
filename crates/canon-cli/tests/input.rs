@@ -511,7 +511,7 @@ fn unknown_keys_null_conflicts_and_the_flags_only_options_are_refused() {
     assert!(body["error"]["suggestions"].as_array().unwrap().iter().any(|s| s == "title"), "{body}");
 
     // A plural of a valid key is still unknown; the error names the supplied key.
-    let (code, body) = run(&["--input", r#"{"id":"a","domain":"dev","titles":"x"}"#], None);
+    let (code, body) = run(&["--input", r#"{"id":"a","domain":"dev","title":"A","titles":"x"}"#], None);
     assert_eq!((code, body["error"]["code"].as_str()), (Some(2), Some("INPUT_INVALID")), "{body}");
     assert_eq!((body["error"]["field"].as_str(), body["error"]["reason"].as_str()), (Some("/titles"), Some("UNKNOWN_ARGUMENT")), "{body}");
     let out = canon(repo, home.path(), &["findings", "create", "--input", r#"[{"change":"c","round":1,"seq":1,"severity":"note","actor":"a","summary":"s","scenarios":["a.b.01"]}]"#, "--json"], None);
@@ -529,7 +529,7 @@ fn unknown_keys_null_conflicts_and_the_flags_only_options_are_refused() {
     assert_eq!((code, body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/title")), "{body}");
     let (code, body) = run(&["--input", r#"{"id":"a","domain":"dev","title":["x"]}"#], None);
     assert_eq!((code, body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/title")), "{body}");
-    let (code, body) = run(&["--input", r#"{"operands":"a","domain":"dev","title":"A"}"#], None);
+    let (code, body) = run(&["--input", r#"{"id":"a","operands":"b","domain":"dev","title":"A"}"#], None);
     assert_eq!((code, body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/operands")), "{body}");
 
     // a flag and the same key: different is refused, equal is fine

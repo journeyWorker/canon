@@ -280,6 +280,7 @@ fn recipe_argv(row: &Row) -> Vec<String> {
         Argv::Lit(tokens) => strs(tokens),
         Argv::Example(extra) => {
             let mut argv = example_argv(leaf(row.leaf));
+            assert_eq!(argv.pop().as_deref(), Some("--json"), "{} example", row.leaf);
             argv.extend(strs(extra));
             argv
         }
@@ -333,8 +334,11 @@ fn every_write_leaf_has_one_refusal_recipe_naming_a_code_it_lists() {
     let mut problems = Vec::new();
     for row in REFUSALS {
         let node = leaf(row.leaf);
-        if row.code != "INPUT_INVALID" && !error_codes(node).iter().any(|c| c == row.code) {
-            problems.push(format!("{}: the spec does not list `{}` among {:?}", row.leaf, row.code, error_codes(node)));
+        let catalog = &canon_cli::spec::projection().catalog;
+        let explicit = error_codes(node);
+        let implied = atip::catalog::implied_codes(node, &catalog.full_arguments(node));
+        if !explicit.iter().any(|code| code == row.code) && !implied.contains(&row.code) {
+            problems.push(format!("{}: the spec neither lists nor implies `{}`", row.leaf, row.code));
         }
         match registry.iter().find(|info| info.code == row.code) {
             Some(info) if i32::from(exit_of(info)) == row.exit => {}

@@ -142,7 +142,7 @@ fn a_field_path_is_the_records_own_key_and_an_unknown_one_gets_suggestions() {
     assert_eq!(bad.status.code(), Some(2));
     let body = json(&bad);
     assert_eq!(body["error"]["code"], "INPUT_INVALID");
-    assert_eq!(body["error"]["field"], "/fields");
+    assert_eq!(body["error"]["field"], "/fields/0");
     assert!(body["error"]["suggestions"].as_array().unwrap().iter().any(|s| s == "reward"), "{body}");
 }
 

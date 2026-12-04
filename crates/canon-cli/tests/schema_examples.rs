@@ -6,6 +6,7 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
+mod harness;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -123,6 +124,7 @@ fn every_leaf_has_an_example_and_it_runs_in_a_scratch_repo() {
             cwd = scratch.path().join("fresh");
             std::fs::create_dir_all(&cwd).unwrap();
         }
+        harness::prepare_report_example(&cwd, home.path(), leaf);
         let argv = atip::Step::new(leaf.as_str(), arguments.clone()).to_argv();
         let out = canon(&cwd, home.path(), &argv);
         let code = out.status.code();
