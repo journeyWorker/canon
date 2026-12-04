@@ -115,7 +115,7 @@ fn fields_projects_records_and_an_unknown_field_is_refused() {
     let bad = fixture.run_canon(&["query", "--kind", "trajectory", "--json", "--fields", "reward,nope"]);
     assert_eq!(bad.status.code(), Some(2));
     assert_eq!(error_code(&bad), "INPUT_INVALID");
-    assert_eq!(json(&bad)["error"]["field"], "/fields");
+    assert_eq!(json(&bad)["error"]["field"], "/fields/1");
     assert!(json(&bad)["error"]["message"].as_str().unwrap().contains("nope"));
 }
 
@@ -131,7 +131,7 @@ fn a_field_path_is_the_records_own_key_and_an_unknown_one_gets_suggestions() {
         let refused = fixture.run_canon(&["query", "--kind", "trajectory", "--json", "--limit", "1", "--fields", wrong]);
         assert_eq!(refused.status.code(), Some(2), "{wrong}");
         assert_eq!(json(&refused)["error"]["code"], "INPUT_INVALID", "{wrong}");
-        assert_eq!(json(&refused)["error"]["field"], "/fields", "{wrong}");
+        assert_eq!(json(&refused)["error"]["field"], "/fields/0", "{wrong}");
     }
     let by_key = fixture.run_canon(&["query", "--kind", "trajectory", "--json", "--limit", "1", "--fields", &key]);
     assert!(by_key.status.success(), "{}", stderr(&by_key));

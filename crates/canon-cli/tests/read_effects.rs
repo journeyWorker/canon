@@ -44,24 +44,23 @@ const EXTRA_INVOCATIONS: &[&str] = &[
     "status --fields subjects --json",
     "gate check --json",
     "gate check --release",
-    "artifacts verify --full",
-    "dispatch diff --json",
+    "runs diff --json",
     "query --kind scenario --json",
     "query --kind evidence --json",
     "query --kind task",
     "query --kind run",
     "query --kind change --history",
-    "finding list --change add-login --json",
-    "divergence list --json",
+    "findings list --change add-login --json",
+    "divergences list --json",
     "format .canon/specs --json",
-    "brief check --json",
-    "policy show --json",
+    "briefs check --json",
+    "policy get --json",
     "context --json",
     "report check --json",
     "retrieve --for-role reviewer --domain dev --json",
     "search Naming --json",
     "search Si --expand 2",
-    "search Naming --kind finding --kind scenario --limit 1",
+    "search Naming --node-kind finding --node-kind scenario --top 1",
     "trace add-login_1_1 --json",
 ];
 
@@ -205,13 +204,6 @@ fn words(line: &str) -> Vec<String> {
     out
 }
 
-fn schema(dir: &Path, home: &Path, args: &[&str]) -> Value {
-    let mut argv: Vec<String> = vec!["schema".into()];
-    argv.extend(args.iter().map(std::string::ToString::to_string));
-    argv.push("--json".into());
-    let out = canon(dir, home, &argv);
-    serde_json::from_slice::<Value>(&out.stdout).unwrap_or_else(|e| panic!("{argv:?}: {e}"))["data"].clone()
-}
 
 /// Runs `args` on a fresh copy of the fixture and returns what it changed.
 fn run_on_copy(base: &Path, home: &Path, args: &[String]) -> (Vec<PathBuf>, String, String, Output) {
@@ -228,28 +220,31 @@ fn run_on_copy(base: &Path, home: &Path, args: &[String]) -> (Vec<PathBuf>, Stri
 fn every_read_leaf_leaves_the_repo_tree_unchanged_or_declares_its_write() {
     let home = TempDir::new().unwrap();
     let base = fixture(home.path());
-    let listing = schema(base.path(), home.path(), &[]);
-    let leaves: Vec<String> = listing["commands"].as_array().unwrap().iter().filter(|c| c["effect"] == "read").map(|c| c["command"].as_str().unwrap().to_string()).collect();
-    assert!(!leaves.is_empty(), "the schema lists the read leaves: {leaves:?}");
+    let catalog: Value = serde_json::from_str(&canon_cli::spec::render()).expect("the generated catalog");
+    let leaves: std::collections::BTreeMap<_, _> = catalog["operations"].as_object().expect("catalog operations").iter()
+        .filter(|(_, doc)| doc["effect"] == "read")
+        .map(|(id, doc)| (canon_cli::spec::path_of(id), doc))
+        .collect();
+    assert!(!leaves.is_empty(), "the catalog lists read operations");
 
     let mut invocations: Vec<(String, Vec<String>)> = Vec::new();
-    for leaf in &leaves {
-        let detail = schema(base.path(), home.path(), &leaf.split(' ').collect::<Vec<_>>());
-        let example = detail["examples"][0].as_str().unwrap_or_else(|| panic!("`{leaf}` has no example"));
-        let mut argv = words(example);
-        argv.remove(0);
+    for (leaf, doc) in &leaves {
+        let example = doc["examples"].as_array().and_then(|examples| examples.first()).unwrap_or_else(|| panic!("`{leaf}` has no example"));
+        let mut argv: Vec<String> = leaf.split(' ').map(str::to_string).collect();
+        argv.push(format!("--input={example}"));
+        argv.push("--json".to_string());
         invocations.push((leaf.clone(), argv));
     }
     for line in EXTRA_INVOCATIONS {
         let argv = words(line);
-        let leaf = leaves.iter().filter(|l| line.starts_with(l.as_str())).max_by_key(|l| l.len()).unwrap_or_else(|| panic!("`{line}` belongs to no read leaf")).clone();
+        let leaf = leaves.keys().filter(|l| line.starts_with(l.as_str())).max_by_key(|l| l.len()).unwrap_or_else(|| panic!("`{line}` belongs to no read leaf")).clone();
         invocations.push((leaf, argv));
     }
 
     // The declared writes: the table, the notes and the gitignore agree.
     let gitignore = std::fs::read_to_string(base.path().join(".gitignore")).unwrap();
     for (leaf, paths) in ALLOWED_WRITES {
-        let detail = schema(base.path(), home.path(), &leaf.split(' ').collect::<Vec<_>>());
+        let detail = leaves.get(*leaf).unwrap_or_else(|| panic!("`{leaf}` is no read operation"));
         let note = detail["effectNote"].as_str().unwrap_or_else(|| panic!("`{leaf}` may write {paths:?} but has no effectNote"));
         for path in *paths {
             assert!(note.contains(path), "`{leaf}`'s effectNote must name {path}: {note}");
@@ -257,8 +252,7 @@ fn every_read_leaf_leaves_the_repo_tree_unchanged_or_declares_its_write() {
             assert!(gitignore.contains(path) || gitignore.contains(&ignored_dir), "{path} is a write the user never commits, so `canon init` must gitignore it");
         }
     }
-    for leaf in &leaves {
-        let detail = schema(base.path(), home.path(), &leaf.split(' ').collect::<Vec<_>>());
+    for (leaf, detail) in &leaves {
         if detail["effectNote"].is_string() {
             assert!(ALLOWED_WRITES.iter().any(|(l, _)| l == leaf) || INDEX_REFRESH_LEAVES.contains(&leaf.as_str()), "`{leaf}` declares a read-effect note the test does not know: add it to ALLOWED_WRITES");
         }

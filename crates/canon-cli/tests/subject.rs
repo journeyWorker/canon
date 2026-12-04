@@ -932,7 +932,7 @@ fn an_absent_require_review_is_byte_identical() {
     };
     let plain = outputs(false);
     assert_eq!(plain.0, Some(0));
-    assert_eq!(plain.1, "canon subject move: demo-subject → verifying — written directly; nothing to promote\n");
+    assert_eq!(plain.1, "canon subjects move: demo-subject → verifying — written directly; nothing to promote\n");
     assert_eq!(plain.2, "", "no guard output without the policy");
     assert_eq!(plain.4, "canon gate check: clean (0 violations)\n");
     assert!(!plain.5);
@@ -1175,7 +1175,7 @@ fn subject_lifecycle_26_an_override_ships_an_unapproved_brief_and_records_the_wa
     let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped", "--override-reason", "the human approved in chat; line to follow", "--actor", "lead"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let err = stderr(&out);
-    assert!(err.contains("canon subject move: waived unreviewed-promotion demo-subject"), "{err}");
+    assert!(err.contains("canon subjects move: waived unreviewed-promotion demo-subject"), "{err}");
 
     let subject = current_subject(dir.path());
     assert_eq!(subject["status"], "shipped");
@@ -1551,7 +1551,7 @@ fn subject_lifecycle_31_a_reopen_needs_a_reason() {
     let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     assert!(stderr(&out).contains("canon: SUBJECT_REASON_REQUIRED"), "{}", stderr(&out));
-    assert!(stderr(&out).contains("hint: canon subject move demo-subject --to verifying --reason"), "the refusal says how to retry: {}", stderr(&out));
+    assert!(stderr(&out).contains("hint: canon subjects move demo-subject --to verifying --reason"), "the refusal says how to retry: {}", stderr(&out));
     let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying", "--reason", "  "]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     assert_eq!(current_subject(dir.path())["status"], "shipped");

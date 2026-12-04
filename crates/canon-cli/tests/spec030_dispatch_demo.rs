@@ -270,7 +270,7 @@ fn dispatch_manifest_21_prompt_add_refuses_an_operand_that_is_not_name_at_versio
     let d = dir.path();
     let before = snapshot(d);
     let b = refused(d, &["prompts", "create", "--id", "reviewer", "--manifest", "pm.json"], 2, "INPUT_INVALID");
-    assert_eq!(b["error"]["field"], "NAME@VERSION");
+    assert_eq!(b["error"]["field"], "/id");
     assert_eq!(snapshot(d), before);
 }
 
@@ -356,7 +356,7 @@ fn dispatch_manifest_27_dispatch_end_on_a_run_that_was_never_begun_is_refused_an
 fn dispatch_manifest_28_dispatch_diff_outside_a_canon_repository_is_refused_and_writes_nothing() {
     let dir = TempDir::new().unwrap();
     let b = refused(dir.path(), &["runs", "diff"], 2, "CONFIG_REQUIRED");
-    assert_eq!(b["error"]["field"], "/repo");
+    assert!(b["error"].get("field").is_none(), "{b}");
     assert!(snapshot(dir.path()).is_empty());
 }
 
@@ -476,8 +476,8 @@ fn dispatch_manifest_32_schema_error_adapter_file_invalid_states_the_exit_of_eac
     let dir = TempDir::new().unwrap();
     let d = dir.path();
     let err = body(&run(d, &["schema", "--error", "ADAPTER_FILE_INVALID"]));
-    assert_eq!(err["data"]["error"]["exit"], 2, "{err}");
-    // The exit of a command's code is the registry's: the command lists the codes, the registry says what each exits.
+    assert_eq!(err["data"]["error"]["refused"], true, "{err}");
+    // The operation names its explicit codes; the registry distinguishes refusals from runtime failures.
     let errors = |leaf: &[&str]| -> Vec<String> {
         let mut args = vec!["schema"];
         args.extend_from_slice(leaf);
@@ -489,7 +489,7 @@ fn dispatch_manifest_32_schema_error_adapter_file_invalid_states_the_exit_of_eac
     let validate = errors(&["adapter-validate"]);
     assert!(validate.contains(&"ADAPTER_FILE_NOT_FOUND".to_string()) && validate.contains(&"ADAPTER_VALIDATION_FAILED".to_string()), "{validate:?}");
     let not_authorized = body(&run(d, &["schema", "--error", "ADAPTER_AUTHORIZATION_FAILED"]));
-    assert_eq!(not_authorized["data"]["error"]["exit"], 1, "{not_authorized}");
+    assert_eq!(not_authorized["data"]["error"]["refused"], false, "{not_authorized}");
     let invalid = body(&run(d, &["schema", "--error", "ADAPTER_VALIDATION_FAILED"]));
-    assert_eq!(invalid["data"]["error"]["exit"], 1, "{invalid}");
+    assert_eq!(invalid["data"]["error"]["refused"], false, "{invalid}");
 }

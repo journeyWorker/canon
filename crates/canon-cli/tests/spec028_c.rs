@@ -384,8 +384,8 @@ fn context_capability_35_a_removed_leaf_is_exit_two_with_the_leaf_that_replaced_
         let error = refused(dir.path(), args, "OPERATION_NOT_FOUND");
         assert!(error.get("field").is_none(), "{args:?}: a removed word is no argument of any operation: {error}");
         assert!(error["message"].as_str().is_some_and(|message| message.contains(removed)), "{args:?}: the message names the removed spelling: {error}");
-        let replacement_words = replacement.trim_start_matches("canon ");
-        assert!(error["expected"].as_array().is_some_and(|e| e.iter().any(|v| v.as_str().is_some_and(|v| v == replacement_words || v.starts_with(&format!("{replacement_words} "))))), "{args:?}: expected holds the 0.28 spelling: {error}");
+        let replacement_id = canon_cli::spec::op_id(replacement.trim_start_matches("canon "));
+        assert_eq!(error["hint"]["operation"], replacement_id, "{args:?}: {error}");
         let named = calls(error["hint"]["text"].as_str().unwrap_or_default());
         assert!(named.iter().any(|c| c == replacement || c.starts_with(&format!("{replacement} "))), "{args:?}: the hint names `{replacement}`: {error}");
         parses(dir.path(), replacement);

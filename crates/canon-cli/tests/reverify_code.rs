@@ -186,16 +186,17 @@ fn a_chore_after_a_code_change_asks_for_every_scenario_with_one_runnable_batch_c
     let steps = status_steps(r);
     assert_eq!(steps[0]["command"], BATCH, "{steps:?}");
     assert_eq!(steps.iter().filter(|s| s["command"].as_str().unwrap().starts_with("canon evidence add")).count(), 1, "one batch step: {steps:?}");
-    // The batch command holds no placeholder: it is a `meta.next` entry too, with `--json` and its role in `x-canon`.
+    // The batch command holds no placeholder: it is a typed `meta.next` entry too.
     let status: Value = serde_json::from_str(&ok(r, &["status", "--json"])).unwrap();
     let entry = &status["meta"]["next"][0];
-    assert_eq!(entry["command"], format!("{BATCH} --json"), "{status}");
-    assert_eq!(serde_json::json!(step::argv(&entry)), serde_json::json!(BATCH.split(' ').skip(1).chain(["--json"]).collect::<Vec<_>>()), "{entry}");
+    assert_eq!(entry["operation"], "evidence.add-all", "{status}");
+    assert_eq!(entry["arguments"], serde_json::json!({"report":["junit:a.xml","junit:b.xml"],"role":"implementer"}), "{entry}");
     assert_eq!(entry["x-canon"]["actor"], "agent", "{entry}");
     assert!(entry["reason"].is_string() && entry.get("why").is_none(), "{entry}");
 
-    // The command runs as written.
-    let words: Vec<&str> = BATCH.split(' ').skip(1).collect();
+    // Replay the typed step, rather than re-parsing the display text.
+    let argv = step::argv(entry);
+    let words: Vec<&str> = argv.iter().map(String::as_str).collect();
     ok(r, &words);
     assert_eq!(ship(r).status.code(), Some(2));
     let steps = status_steps(r);

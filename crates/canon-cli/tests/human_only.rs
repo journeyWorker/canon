@@ -93,5 +93,5 @@ fn the_code_is_registered_non_retryable() {
     assert_eq!(out.status.code(), Some(0));
     let body: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(body["data"]["error"]["retryable"], Value::Bool(false));
-    assert_eq!(body["data"]["error"]["exit"], 2);
+    assert_eq!(body["data"]["error"]["refused"], true);
 }

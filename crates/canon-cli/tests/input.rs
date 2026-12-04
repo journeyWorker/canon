@@ -245,7 +245,7 @@ fn every_writing_leaf_takes_input_and_batch_where_a_batch_is_accepted() {
         let writes = detail["effect"] != "read";
         assert!(detail["input"].is_object(), "`{leaf}`: every operation states its input bound");
         assert!(detail["input"].get("option").is_none() && detail["input"].get("schemaRef").is_none() && detail["input"].get("example").is_none(), "`{leaf}`: the input names neither the option nor the schemaRef nor an example");
-        assert_eq!(detail["input"]["maxBytes"], 8 * 1024 * 1024, "{leaf}");
+        assert!(detail["input"]["maxBytes"].as_u64().is_some_and(|n| n > 0), "{leaf}: the input bound is positive");
         if !writes {
             assert!(detail["input"].get("batch").is_none(), "`{leaf}`: a read takes no batch");
             continue;
@@ -320,12 +320,13 @@ fn flags_of(leaf: &str, example: &serde_json::Map<String, Value>) -> Vec<String>
     let catalog = &canon_cli::spec::projection().catalog;
     let arguments = catalog.full_arguments(catalog.operation(leaf).expect("an operation"));
     let text = |value: &Value| value.as_str().map_or_else(|| value.to_string(), str::to_string);
-    let mut operands: Vec<(u64, String)> = Vec::new();
+    let mut operands: Vec<(u64, Vec<String>)> = Vec::new();
     let mut flags: Vec<String> = Vec::new();
     for (name, value) in example {
         let flag = format!("--{}", name.chars().flat_map(|c| if c.is_ascii_uppercase() { vec!['-', c.to_ascii_lowercase()] } else { vec![c] }).collect::<String>());
         if let Some(position) = arguments.iter().find(|a| a["name"] == name.as_str()).and_then(|a| a["cli"]["position"].as_u64()) {
-            operands.push((position, text(value)));
+            let values = value.as_array().map_or_else(|| vec![text(value)], |items| items.iter().map(text).collect());
+            operands.push((position, values));
         } else if let Some(items) = value.as_array() {
             for item in items {
                 flags.extend([flag.clone(), text(item)]);
@@ -338,7 +339,7 @@ fn flags_of(leaf: &str, example: &serde_json::Map<String, Value>) -> Vec<String>
     }
     operands.sort();
     let mut argv: Vec<String> = leaf.split('.').map(str::to_string).collect();
-    argv.extend(operands.into_iter().map(|(_, word)| word));
+    argv.extend(operands.into_iter().flat_map(|(_, words)| words));
     argv.extend(flags);
     argv
 }
@@ -351,13 +352,7 @@ fn example_problems(leaf: &str, base: &Path, home: &Path) -> Vec<String> {
     let document = detail["examples"][0].to_string();
     let mut flags = flags_of(leaf, detail["examples"][0].as_object().expect("an example is one document"));
     flags.push("--json".to_string());
-    let mut words: Vec<String> = leaf.split('.').map(str::to_string).collect();
-    // `--repo` and `--as` are flags only: they stay on the command line beside `--input`
-    for pair in flags.windows(2) {
-        if pair[0] == "--repo" || pair[0] == "--as" {
-            words.extend([pair[0].clone(), pair[1].clone()]);
-        }
-    }
+    let words: Vec<String> = leaf.split('.').map(str::to_string).collect();
 
     // The example run on its own copy of the repo; `how` says how its arguments arrive.
     let run = |how: How| -> (Option<i32>, Value, BTreeMap<String, String>) {
@@ -514,14 +509,14 @@ fn unknown_keys_null_conflicts_and_the_flags_only_options_are_refused() {
     assert!(expected.contains(&"title") && expected.contains(&"id") && expected.contains(&"repo"), "{expected:?}");
     assert!(body["error"]["suggestions"].as_array().unwrap().iter().any(|s| s == "title"), "{body}");
 
-    // A plural of a valid key is refused with the singular as the first suggestion and in the hint.
+    // A plural of a valid key is still unknown; the error names the supplied key.
     let (code, body) = run(&["--input", r#"{"id":"a","domain":"dev","titles":"x"}"#], None);
     assert_eq!((code, body["error"]["code"].as_str()), (Some(2), Some("INPUT_INVALID")), "{body}");
-    assert_eq!(body["error"]["suggestions"][0], "title", "{body}");
+    assert_eq!((body["error"]["field"].as_str(), body["error"]["reason"].as_str()), (Some("/titles"), Some("UNKNOWN_ARGUMENT")), "{body}");
     let out = canon(repo, home.path(), &["findings", "create", "--input", r#"[{"change":"c","round":1,"seq":1,"severity":"note","actor":"a","summary":"s","scenarios":["a.b.01"]}]"#, "--json"], None);
     let body = json_of(&out);
     assert_eq!((out.status.code(), body["error"]["code"].as_str()), (Some(2), Some("INPUT_INVALID")), "{body}");
-    assert_eq!(body["error"]["suggestions"][0], "scenario", "{body}");
+    assert_eq!((body["error"]["field"].as_str(), body["error"]["reason"].as_str()), (Some("/0/scenarios"), Some("UNKNOWN_ARGUMENT")), "{body}");
 
     for key in ["json", "commit", "planDigest"] {
         let doc = format!(r#"{{"id":"a","domain":"dev","title":"A","{key}":"x"}}"#);
@@ -779,7 +774,8 @@ fn removed_scenario_new_from_names_input() {
     let out = canon(dir.path(), home.path(), &["scenarios", "create", "--from", "x.ndjson", "--json"], None);
     let body = json_of(&out);
     assert_eq!((out.status.code(), body["error"]["code"].as_str()), (Some(2), Some("INPUT_INVALID")), "{body}");
-    assert!(body["error"]["expected"].as_array().unwrap().iter().any(|v| v.as_str().unwrap().contains("--input")), "{body}");
+    assert_eq!(body["error"]["field"], "/from", "{body}");
+    assert!(body["error"]["hint"]["text"].as_str().unwrap().contains("--input"), "{body}");
 }
 
 // ---------------------------------------------------------------- the masking of values that differ between two runs

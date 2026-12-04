@@ -187,7 +187,7 @@ fn inventory_sync_49_the_pre_0_17_layout_fails_the_gate_closed_and_status_names_
         let report: serde_json::Value = serde_json::from_slice(&ok(repo, &["status", "--json"]).stdout).unwrap();
         let next = report["meta"]["next"].as_array().unwrap();
         assert_eq!(next.len(), 1, "{report}");
-        assert_eq!(next[0]["command"], "canon migrate --json");
+        assert_eq!(next[0]["operation"], "migrate");
 
         std::fs::rename(repo.join("specs/features/kind=feature"), repo.join("specs/kind=feature")).unwrap();
         // Whatever the gate then finds (an empty corpus is `unverifiable`), it no longer names the old layout.

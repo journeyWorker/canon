@@ -215,9 +215,9 @@ fn context_capability_16_a_removed_flag_spelling_is_refused_with_the_flag_that_r
 
     let old = canon_in(repo, &["changes", "create", "--id", "add-search", "--subject-id", "demo", "--title", "Add search", "--json"]);
     let body = usage_error(&old);
-    assert_eq!(body["error"]["expected"], serde_json::json!(["--subject"]), "{body}");
+    assert_eq!(body["error"]["hint"]["arguments"]["subject"], "demo", "{body}");
     assert_eq!(body["error"]["field"], "/subjectId", "{body}");
-    assert!(body["error"]["hint"]["text"].as_str().unwrap().contains("`canon change new add-search --subject demo --title 'Add search' --json`"), "{body}");
+    assert!(body["error"]["hint"]["text"].as_str().unwrap().contains("`canon changes create --id add-search --subject demo --title 'Add search' --json`"), "{body}");
     assert!(!repo.join(".canon/changes/add-search").exists(), "a refused spelling runs nothing");
 
     let new = canon_in(repo, &["changes", "create", "--id", "add-cart", "--subject", "demo", "--title", "Add cart", "--json"]);
@@ -348,11 +348,11 @@ fn context_capability_19_a_token_after_the_separator_or_an_option_value_is_never
         &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--bogus", "--lane=--change-id", "--json"],
     ] {
         let refused = usage_error(&canon_in(repo, args));
-        assert_ne!(refused["error"]["expected"], serde_json::json!(["--change"]), "{args:?}: {refused}");
+        assert_ne!(refused["error"]["field"], "/changeId", "{args:?}: {refused}");
     }
     // The same line with the spelling as a real flag is reported.
     let flagged = usage_error(&canon_in(repo, &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--bogus", "--change-id", "x", "--json"]));
-    assert_eq!(flagged["error"]["expected"], serde_json::json!(["--change"]), "{flagged}");
+    assert_eq!(flagged["error"]["hint"]["arguments"]["change"], "x", "{flagged}");
 
     // As a flag it is refused, with a space or an equals sign.
     for args in [&["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--change-id=add-login", "--json"][..], &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--change-id", "add-login", "--json"]] {
@@ -366,9 +366,9 @@ fn context_capability_19_a_token_after_the_separator_or_an_option_value_is_never
 fn context_capability_20_a_removed_spelling_is_refused_only_on_the_commands_that_renamed_it() {
     let dir = repo_with_change();
     let other = usage_error(&canon_in(dir.path(), &["status", "--subject-id", "demo", "--json"]));
-    assert_ne!(other["error"]["expected"], serde_json::json!(["--subject"]), "{other}");
+    assert!(other["error"]["hint"]["operation"].is_null(), "{other}");
     let renamed = usage_error(&canon_in(dir.path(), &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--change-id", "--json"]));
-    assert_eq!(renamed["error"]["expected"], serde_json::json!(["--change"]), "{renamed}");
+    assert_eq!(renamed["error"]["hint"]["operation"], "scenarios.create", "{renamed}");
 }
 
 /// context.capability.21: a batch element with a removed key name is refused, and the refusal
@@ -379,7 +379,7 @@ fn context_capability_21_a_batch_element_with_a_removed_key_name_refuses_the_bat
     let repo = dir.path();
     for new in ["subject", "project", "change"] {
         let key = format!("{new}Id");
-        let doc = format!(r#"[{{"operands":["demo.login.01"],"title":"One","subject":"demo"}},{{"operands":["demo.login.02"],"title":"Two","{key}":"x"}}]"#);
+        let doc = format!(r#"[{{"id":"demo.login.01","title":"One","subject":"demo"}},{{"id":"demo.login.02","title":"Two","{key}":"x"}}]"#);
         let out = canon_in(repo, &["scenarios", "create", "--input", &doc, "--json"]);
         assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
         let body: Value = serde_json::from_slice(&out.stdout).expect("one JSON document");
@@ -393,7 +393,7 @@ fn context_capability_21_a_batch_element_with_a_removed_key_name_refuses_the_bat
     let brief_path = repo.join(".canon/changes/add-login/brief.md");
     let brief = std::fs::read_to_string(&brief_path).unwrap().replace("## User flow\n", "## User flow\n\n1. F1 The visitor submits credentials → lands on the catalog.\n");
     std::fs::write(&brief_path, brief).unwrap();
-    let doc = r#"[{"operands":["demo.login.01"],"title":"One","subject":"demo","project":"root"},{"operands":["demo.login.02"],"title":"Two","subject":"demo","case":"failure","flow":"F1","change":"add-login"}]"#;
+    let doc = r#"[{"id":"demo.login.01","title":"One","subject":"demo","project":"root"},{"id":"demo.login.02","title":"Two","subject":"demo","case":"failure","flow":"F1","change":"add-login"}]"#;
     let out = canon_in(repo, &["scenarios", "create", "--input", doc, "--json"]);
     assert!(out.status.success(), "{}", stderr(&out));
     let feature = std::fs::read_to_string(repo.join(".canon/specs/kind=feature/area=demo/login.feature")).unwrap();

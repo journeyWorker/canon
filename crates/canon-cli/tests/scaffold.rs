@@ -471,8 +471,8 @@ fn feature_new_prints_a_next_step_hint_and_fmt_check_reports_the_wip_stub_wordin
     assert!(out.status.success(), "canon features create --id failed: {}", stderr(&out));
     let hint = stdout(&out);
     assert!(
-        hint.contains("next: `canon scenario new world.hotdeal.01 --title '<label>' [--feature <path>]`"),
-        "expected a next-step hint naming the derived `canon scenario new` invocation: {hint}"
+        hint.contains("next: `canon scenarios create --id world.hotdeal.01 --title '<label>' [--feature <path>]`"),
+        "expected a next-step hint naming the derived `canon scenarios create` invocation: {hint}"
     );
 
     let check_out = run_canon(&["format", ".canon/specs"], dir.path());

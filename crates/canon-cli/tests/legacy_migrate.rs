@@ -173,7 +173,7 @@ fn migrate_commit_rewrites_backs_up_and_is_idempotent() {
     for file in [".claude/settings.json", ".codex/hooks.json"] {
         let settings: Value = serde_json::from_slice(&read(repo, file)).unwrap();
         let found = commands(&settings);
-        assert!(found.contains(&"canon task done".to_string()), "{file}: {found:?}");
+        assert!(found.contains(&"canon tasks done".to_string()), "{file}: {found:?}");
         assert!(!found.iter().any(|command| command.contains("canon gate task")), "{file}: {found:?}");
     }
     let claude: Value = serde_json::from_slice(&read(repo, ".claude/settings.json")).unwrap();
@@ -246,7 +246,7 @@ fn migrate_detection_status_gate_check_and_context_put_migrate_first() {
         assert_eq!((&step["operation"], &step["arguments"]), (&serde_json::json!("migrate"), &serde_json::json!({})), "{args:?}: {}", document["meta"]);
         let warnings = document["meta"]["warnings"].as_array().unwrap_or_else(|| panic!("{args:?} has warnings: {}", document["meta"]));
         assert!(warnings.iter().any(|warning| warning["code"] == "LEGACY_STATE_FOUND"), "{args:?}: {warnings:?}");
-        assert!(warnings.iter().any(|warning| warning["message"].as_str().unwrap().contains("canon skills show canon")), "the stale guide is named: {args:?}: {warnings:?}");
+        assert!(warnings.iter().any(|warning| warning["message"].as_str().unwrap().contains("canon skills get canon")), "the stale guide is named: {args:?}: {warnings:?}");
     }
     commit(repo);
     for args in [&["status", "--json"][..], &["context", "--json"][..]] {
@@ -270,7 +270,7 @@ fn migrate_detection_a_gate_task_hook_entry_alone_is_detected_and_rewritten() {
     let committed = json(&commit(repo));
     assert_eq!(committed["data"]["committed"], true);
     let settings: Value = serde_json::from_slice(&read(repo, ".codex/hooks.json")).unwrap();
-    assert_eq!(commands(&settings), vec!["canon task done".to_string()]);
+    assert_eq!(commands(&settings), vec!["canon tasks done".to_string()]);
 }
 
 /// D10: `skills install` on a 0.27 projection prunes the reference files whose bytes match the

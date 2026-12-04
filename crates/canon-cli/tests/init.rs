@@ -353,7 +353,7 @@ fn authoring_init_34_a_policy_level_with_no_policy_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let out = run_canon(&["init", "--policy", "light", "--no-policy"], dir.path());
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
-    assert!(stderr(&out).contains("--no-policy"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("field: /noPolicy"), "{}", stderr(&out));
     assert!(!dir.path().join("canon.yaml").exists());
     assert!(!dir.path().join(".canon").exists());
 }
@@ -630,8 +630,8 @@ fn authoring_init_94_an_unknown_provider_is_refused_and_nothing_is_written() {
     let out = init_with_source(&["--harness", "claude", "--harness", "gemini"], &repo, &source);
     assert_eq!(out.status.code(), Some(2), "{}", stdout(&out));
     let refusal = stderr(&out);
-    assert!(refusal.starts_with("canon: USAGE: "), "{refusal}");
-    assert!(refusal.lines().any(|line| line == "  field: --harness") && refusal.lines().any(|line| line == "  expected: claude, codex, omp, pi"), "{refusal}");
+    assert!(refusal.starts_with("canon: INPUT_INVALID: "), "{refusal}");
+    assert!(refusal.lines().any(|line| line == "  field: /harness") && refusal.lines().any(|line| line == "  expected: claude, codex, omp, pi"), "{refusal}");
     let json = init_with_source(&["--harness", "claude", "--harness", "gemini", "--json"], &repo, &source);
     let document: serde_json::Value = serde_json::from_slice(&json.stdout).expect("one JSON document");
     assert_eq!((document["error"]["code"].as_str(), document["error"]["field"].as_str(), document["error"]["received"].as_str()), (Some("INPUT_INVALID"), Some("/harness"), Some("gemini")), "{document}");

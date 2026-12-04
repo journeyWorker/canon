@@ -102,8 +102,8 @@ fn an_operation_lists_the_codes_it_can_emit_and_a_read_lists_no_writes_codes() {
     let errors = |id: &str| operation(id)["errors"].as_array().unwrap().iter().map(|c| c.as_str().unwrap().to_string()).collect::<Vec<_>>();
     let answered = |id: &str| json(&["schema", id, "--json"])["errors"].as_array().map_or_default(|list| list.iter().map(|c| c.as_str().unwrap().to_string()).collect::<Vec<_>>());
     let context = errors("context");
-    let finding_list = errors("findings.list");
-    assert!(finding_list.contains(&"CURSOR_INVALID".to_string()), "an operation that pages lists the cursor refusal");
+    let finding_list = errors("skills.list");
+    assert!(!finding_list.contains(&"CURSOR_INVALID".to_string()), "the declared cursor input implies its refusal");
     assert!(!context.contains(&"CURSOR_INVALID".to_string()), "{context:?}");
     // `PROMOTION_FAILED` and `FINDING_INCOMPLETE` (exit 1) are codes `findings create` lists.
     assert!(errors("findings.create").contains(&"PROMOTION_FAILED".to_string()));
@@ -140,16 +140,16 @@ fn enum_arguments_list_their_values_and_defaults() {
     let repo = argument_of(&gate, "repo");
     assert!(repo["default"].is_null(), "{repo}");
     assert!(repo["defaultNote"].as_str().unwrap().contains("canon.yaml"), "{repo}");
-    // The answer: `init` defines its own `--repo` (default `.`), `gate.check` names the tree's `--repo` (no default); the tree defines it once.
+    // `init` and `gate.check` declare their distinct repository defaults.
     let v = json(&["schema", "init", "--json"]);
     let own = v["arguments"].as_array().unwrap().iter().find(|o| o["name"] == "repo").expect("init defines its own --repo");
     assert_eq!(own["default"], ".");
     let answered_policy = v["arguments"].as_array().unwrap().iter().find(|o| o["name"] == "policy").unwrap();
     assert!(answered_policy["possibleValues"].as_array().unwrap().iter().any(|p| p == "strict") && answered_policy["default"] == "strict");
     let tree = json(&["schema", "--json"]);
-    let shared = tree["arguments"].as_array().unwrap().iter().find(|o| o["name"] == "repo").expect("the tree defines --repo once");
-    assert!(shared.get("default").is_none() && shared["defaultNote"].as_str().unwrap().contains("canon.yaml"), "{shared}");
-    assert!(argument_names(&json(&["schema", "gate.check", "--json"])).contains(&"repo".to_string()));
+    assert!(!argument_names(&tree).contains(&"repo".to_string()), "not every operation discovers a repository");
+    let declared = json(&["schema", "gate.check", "--json"]);
+    assert!(argument_of(&declared, "repo")["defaultNote"].as_str().unwrap().contains("canon.yaml"));
 }
 
 #[test]
@@ -158,7 +158,7 @@ fn an_unknown_operation_is_a_refusal_naming_the_nearest_matches() {
     assert_eq!(out.status.code(), Some(2));
     assert!(out.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("OPERATION_NOT_FOUND") && stderr.contains("suggestions: evidence.add") && stderr.contains("expected: "), "{stderr}");
+    assert!(stderr.contains("OPERATION_NOT_FOUND") && stderr.contains("field: /operation") && stderr.contains("expected: ") && stderr.contains("evidence"), "{stderr}");
 }
 
 #[test]

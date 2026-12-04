@@ -190,7 +190,8 @@ fn writes_name_the_step_status_names_for_the_subject_they_touched() {
     let steps = meta_next(&created);
     assert_eq!(steps[0]["x-canon"], serde_json::json!({"actor": "agent", "role": "planner"}), "{}", steps[0]);
     assert_eq!(step_command(&steps[0]), "canon briefs check add-login --json");
-    assert_eq!(serde_json::json!(step::argv(&steps[0])), serde_json::json!(["briefs", "check", "add-login", "--json"]));
+    assert_eq!(steps[0]["operation"], "briefs.check");
+    assert_eq!(steps[0]["arguments"], serde_json::json!({"id":"add-login"}));
     assert!(steps[0].get("why").is_none() && steps[0].get("actor").is_none() && steps[0].get("role").is_none(), "{}", steps[0]);
 
     // Once the brief is written clean, the one human stop is the subject's only step:
@@ -255,7 +256,7 @@ fn human_mode_ends_with_one_next_line_and_a_count_of_the_rest() {
     assert!(out.status.success());
     let text = String::from_utf8_lossy(&out.stdout);
     let last = text.lines().last().unwrap();
-    assert!(last.starts_with("next: canon scenario new "), "{text}");
+    assert!(last.starts_with("next: canon scenarios create --id "), "{text}");
 }
 
 /// Runs `args` in human mode and returns its output.
@@ -274,7 +275,7 @@ fn one_scenario_goes_from_its_brief_to_shipped_on_meta_next_alone() {
     let repo = dir.path();
     // The human answers; everything after that is the next step each write names.
     let mut last = text(repo, &["briefs", "approve", "--approver", "Ana", "--note", "Go."]);
-    let mut ran = vec!["canon briefs approve --by Ana --note Go.".to_string()];
+    let mut ran = vec!["canon briefs approve --approver Ana --note Go.".to_string()];
     for _ in 0..24 {
         let Some((command, why)) = next_line(&last) else { break };
         assert!(!command.starts_with("human:"), "a human step ends the walk: {command} — {why}");
@@ -282,7 +283,7 @@ fn one_scenario_goes_from_its_brief_to_shipped_on_meta_next_alone() {
         assert_eq!(args.remove(0), "canon", "{command}");
         // The record steps carry what only the run knows: the spec root and the flow.
         let mut args: Vec<String> = args.into_iter().map(|a| if a == "<root-id>" { "root".to_string() } else { a }).collect();
-        if args.starts_with(&["scenario".to_string(), "new".to_string()]) && !args.iter().any(|a| a == "--flow") {
+        if args.starts_with(&["scenarios".to_string(), "create".to_string()]) && !args.iter().any(|a| a == "--flow") {
             args.extend(["--flow".to_string(), "F1".to_string()]);
         }
         if args[0] == "evidence" {
@@ -349,7 +350,7 @@ fn a_declared_role_keeps_its_steps_and_counts_the_rest() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     let lines: Vec<&str> = text.lines().collect();
-    assert!(lines[lines.len() - 2].starts_with("next: canon review scenario "), "{text}");
+    assert!(lines[lines.len() - 2].starts_with("next: canon reviews scenario "), "{text}");
 }
 
 /// [`brief`] with a second flow step, `F2`.
@@ -428,7 +429,7 @@ fn context_status_81_the_polish_step_comes_before_the_human_stop() {
     assert_eq!(steps.len(), 2, "{steps:?}");
     assert_eq!(steps[0]["actor"], "agent", "{}", steps[0]);
     let command = steps[0]["command"].as_str().unwrap();
-    assert!(command.contains("canon skills get brief-polish") && command.contains("`canon brief check add-login`"), "{command}");
+    assert!(command.contains("canon skills get brief-polish") && command.contains("`canon briefs check add-login`"), "{command}");
     let why = steps[0]["why"].as_str().unwrap();
     assert!(why.contains("prose.key-sentence"), "{why}");
     assert_eq!(steps[1]["actor"], "human", "{}", steps[1]);

@@ -28,6 +28,7 @@ use crate::status::{NextStep, StepActor};
 /// files.
 const WRITES_NO_RECORDS: &[&str] = &[
     "migrate",
+    "migrate-revert",
     "init",
     "skills-install",
     "gate install-hooks",

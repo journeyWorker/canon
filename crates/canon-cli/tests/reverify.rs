@@ -312,7 +312,7 @@ fn an_approved_chore_on_a_shipped_subject_needs_the_suite_again_then_a_change_re
     assert!(err.contains("`bump-client`") && !err.contains("unreviewed-promotion world.demo.01"), "{err}");
     let next = status_steps(r);
     assert!(
-        step_command(&next[0]).starts_with("canon reviews change bump-client"),
+        next[0]["command"].as_str().unwrap().starts_with("canon reviews change bump-client"),
         "the change review follows: {next:?}"
     );
 
@@ -442,7 +442,7 @@ fn change_new_on_a_shipped_subject_names_the_reopen() {
     assert!(next.iter().all(|s| s["x-canon"]["actor"] == "agent" && s.get("why").is_none()), "{next:?}");
     // The human form counts it among the steps after the first one.
     let human = stdout(&run(r, &["changes", "create", "--id", "bump-third", "--subject", "demo-subject", "--change-kind", "chore", "--title", "Bump third"]));
-    assert!(human.lines().last().unwrap().starts_with("next: canon brief check bump-client"), "{human}");
+    assert!(human.lines().last().unwrap().starts_with("next: canon briefs check bump-client"), "{human}");
 
     // A subject that is not shipped gets no reopen step.
     let dir = repo();

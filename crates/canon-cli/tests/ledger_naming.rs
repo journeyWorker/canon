@@ -969,7 +969,7 @@ fn ledger_naming_18_keyless_evidence_is_refused_by_the_model_for_every_writer() 
     let out = canon_in(repo.path(), &["evidence", "add", "--class", "test-run", "--ref", "r", "--verdict", "faithful", "--summary", "s", "--actor", "a", "--role", "implementer"], &[]);
     assert!(!out.status.success(), "{}", text(&out));
     let message = text(&out);
-    assert!(message.contains("--task") && message.contains("--scenario"), "the CLI names the same requirement: {message}");
+    assert!(message.contains("a task or a scenario") && message.contains("field: /task"), "the CLI names the same requirement: {message}");
     assert_eq!(files(&repo.path().join(".canon/ledger")), before);
 }
 
@@ -997,7 +997,7 @@ fn ledger_naming_19_a_029_cursor_is_refused_with_a_way_to_start_over() {
     assert_eq!(doc["error"]["code"], "CURSOR_INVALID", "{doc}");
     assert_eq!(doc["error"]["reason"], "FOREIGN", "a cursor of an older release carries no binding to the arguments, so it is not one this canon issued: {doc}");
     let hint = doc["error"]["hint"]["text"].as_str().unwrap();
-    assert!(hint.contains("--cursor"), "{hint}");
+    assert!(hint.contains("without a cursor"), "{hint}");
     // Starting over works, and the cursor 0.30 issues is accepted.
     let first = json_of(&canon_in(repo, &["query", "--kind", "finding", "--json", "--limit", "1"], &[]));
     let next = first["meta"]["page"]["nextCursor"].as_str().unwrap();

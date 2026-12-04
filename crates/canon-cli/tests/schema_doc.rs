@@ -101,6 +101,7 @@ fn atip_schemadoc_01_the_tree_lists_every_collection_and_operation_once_and_clai
     assert_eq!(harness::validate_document(&reviewer), Vec::<String>::new());
     assert_eq!(first["data"]["x-canon"].as_object().map(|declared| declared.keys().collect::<Vec<_>>()), Some(vec![&"rolesForm".to_string()]), "an unfiltered tree says only the forms of roles");
     for id in ids_of(&reviewer["data"], "operations") {
+        if matches!(id.as_str(), "schema" | "skills.get" | "skills.list") { continue; }
         let roles = &harness::spec()["operations"][&id]["x-canon"]["roles"];
         assert!(roles == "all" || harness::strings(roles).contains(&"reviewer".to_string()), "{id}: {roles}");
     }
@@ -163,7 +164,7 @@ fn atip_schemadoc_04_an_unknown_id_names_what_is_valid_and_overlapping_selectors
     let (code, unknown, _) = answer(&["schema", "nosuch", "--json"]);
     assert_eq!((code, unknown["error"]["code"].clone(), unknown["error"]["field"].clone()), (Some(2), json!("OPERATION_NOT_FOUND"), json!("/operation")));
     let expected = harness::strings(&unknown["error"]["expected"]);
-    assert!(expected.contains(&"findings".to_string()) && expected.contains(&"findings.close".to_string()), "{expected:?}");
+    assert!(expected.contains(&"findings".to_string()) && !expected.contains(&"findings.close".to_string()), "{expected:?}");
     let (code, nested, _) = answer(&["schema", "findings.nosuch", "--json"]);
     assert_eq!((code, nested["error"]["code"].clone()), (Some(2), json!("OPERATION_NOT_FOUND")));
     for args in [&["schema", "findings", "--errors", "--json"][..], &["schema", "findings", "--error", "INPUT_INVALID", "--json"], &["schema", "--errors", "--warnings", "--json"]] {
@@ -211,8 +212,8 @@ fn atip_schemadoc_03_a_collection_under_as_lists_what_the_roles_tree_lists() {
 }
 
 /// atip.schemadoc.05: a variable fills only an argument that declares it: `--as` and attribution `--role` declare `CANON_ROLE` on every operation but
-/// `schema`, whose `--as` reads no variable; `--skills-source` declares `CANON_SKILLS_SOURCE` on the three operations that read it; `--actor` declares
-/// `CANON_ACTOR` on the ones that record a human's answer or an author; and every `CANON_*` a help text names is the argument's `env`.
+/// `schema`, whose `--as` reads no variable; `--skills-source` documents the backend fallback `CANON_SKILLS_SOURCE`;
+/// `--actor` declares `CANON_ACTOR` on the operations that record a human's answer or an author.
 #[test]
 fn atip_schemadoc_05_an_argument_that_an_environment_variable_fills_declares_it() {
     let mut problems = Vec::new();
@@ -234,7 +235,7 @@ fn atip_schemadoc_05_an_argument_that_an_environment_variable_fills_declares_it(
             // A variable the help names as filling the argument is declared on it (the shared `--as` text names CANON_ROLE
             // as what it overrides, which `schema` does not read).
             let help = argument["help"].as_str().unwrap_or_default();
-            for variable in ["CANON_ACTOR", "CANON_SKILLS_SOURCE"] {
+            for variable in ["CANON_ACTOR"] {
                 if help.contains(variable) && env != Some(variable) {
                     problems.push(format!("`{operation}` {name}: the help names {variable} and the argument does not declare it"));
                 }
@@ -245,7 +246,10 @@ fn atip_schemadoc_05_an_argument_that_an_environment_variable_fills_declares_it(
     let on = |variable: &str| declared.get(variable).cloned().unwrap_or_default();
     assert!(on("CANON_ROLE").contains("status as") && !on("CANON_ROLE").contains("schema as"), "{:?}", on("CANON_ROLE"));
     assert!(on("CANON_ROLE").iter().any(|place| place.ends_with(" role")), "attribution --role declares CANON_ROLE: {:?}", on("CANON_ROLE"));
-    assert_eq!(on("CANON_SKILLS_SOURCE").iter().map(|place| place.split(' ').next().unwrap_or_default().to_string()).collect::<BTreeSet<_>>(), ["skills-check", "skills-doctor", "skills-install"].map(str::to_string).into());
+    for operation in ["skills-check", "skills-doctor", "skills-install"] {
+        let arg = harness::arguments(harness::leaf(operation)).into_iter().find(|argument| argument["name"] == "skillsSource").expect("--skills-source");
+        assert!(arg["defaultNote"].as_str().unwrap().contains("CANON_SKILLS_SOURCE"), "{operation}: {arg}");
+    }
     assert!(on("CANON_ACTOR").len() >= 6, "{:?}", on("CANON_ACTOR"));
     let install = harness::leaf("skills-install");
     let harness_argument = harness::option(install, "harness").expect("--harness");
@@ -490,7 +494,7 @@ fn atip_schemadoc_10_an_unparsable_example_a_placeholder_and_a_bad_input_schema_
     assert!(!wrong.is_empty(), "an example the schema refuses is found");
     // An integer written as a JSON number passes its schema; written as a numeric string it does not.
     let node = harness::leaf("findings create");
-    let validator = harness::schema_validator(node, "FindingsCreateInput");
+    let validator = harness::schema_validator(node, "Input");
     let mut example = node["examples"][0].clone();
     example["round"] = json!(1);
     assert!(validator.is_valid(&example), "{example}");

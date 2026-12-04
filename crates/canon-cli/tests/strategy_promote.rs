@@ -471,12 +471,8 @@ fn atip_incomplete_02_a_blocked_promotion_after_the_demotion_is_strategy_incompl
         "{body}"
     );
     let first = &body["meta"]["next"][0];
-    assert!(
-        first["command"].as_str().is_some_and(
-            |command| command.contains("strategies promote") && command.contains("--dry-run")
-        ),
-        "the first step reads what was done: {body}"
-    );
+    assert_eq!(first["operation"], "strategies.promote", "{body}");
+    assert_eq!(first["arguments"]["dryRun"], true, "{body}");
     assert!(
         std::fs::read_to_string(&file)
             .unwrap()

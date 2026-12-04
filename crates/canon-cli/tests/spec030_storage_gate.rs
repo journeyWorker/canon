@@ -227,7 +227,7 @@ fn evidence_add_122_an_approval_payload_is_refused_without_a_task_or_scenario_or
 
     let no_approver = repo.canon(&["evidence", "approval-payload", "--scenario", "game.run.01", "--project", "root", "--approval-at", AT]);
     assert_eq!(no_approver.status.code(), Some(2), "{}", text(&no_approver));
-    assert!(no_approver.stdout.is_empty() && text(&no_approver).contains("--approver"), "{}", text(&no_approver));
+    assert!(no_approver.stdout.is_empty() && text(&no_approver).contains("/approver"), "{}", text(&no_approver));
     assert_eq!(snapshot(repo.path()), before);
 }
 
@@ -590,7 +590,7 @@ fn gate_check_107_gate_install_hooks_refuses_a_repo_that_is_no_directory_and_an_
     let timeout = canon_in(repo, &["gate", "install-hooks", "--hook-timeout", "abc", "--json"]);
     assert_eq!(timeout.status.code(), Some(2), "{}", text(&timeout));
     let body = stdout_json(&timeout);
-    assert_eq!((body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/timeout")), "{body}");
+    assert_eq!((body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/hookTimeout")), "{body}");
 
     let unknown = canon_in(repo, &["gate", "install-hooks", "--no-such-option"]);
     assert_eq!(unknown.status.code(), Some(2), "{}", text(&unknown));
@@ -672,7 +672,7 @@ fn policy_expressions_34_policy_show_outside_a_configured_repo_is_refused_with_c
     let out = canon_in(dir.path(), &["policy", "get", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
     let body = stdout_json(&out);
-    assert_eq!((body["ok"].as_bool(), body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(false), Some("CONFIG_REQUIRED"), Some("/repo")), "{body}");
+    assert_eq!((body["ok"].as_bool(), body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(false), Some("CONFIG_REQUIRED"), None), "{body}");
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "nothing was written");
 
     let human = canon_in(dir.path(), &["policy", "get"]);

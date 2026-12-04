@@ -244,7 +244,7 @@ fn evidence_add_67_a_promoted_write_names_only_its_committed_record() {
     ];
     for (command, args) in writes {
         let text = stdout(&ok(repo, &args));
-        let lines: Vec<&str> = text.lines().filter(|l| !l.starts_with("canon finding add: note") && !l.starts_with("next: ")).collect();
+        let lines: Vec<&str> = text.lines().filter(|l| !l.starts_with("canon findings create: note") && !l.starts_with("next: ")).collect();
         assert_eq!(lines.len(), 1, "{command}: one success line:\n{text}");
         let path = lines[0].strip_prefix(&format!("{command}: wrote ")).unwrap_or_else(|| panic!("{command} names what it wrote: {text}"));
         let path = path.split([' ']).next().unwrap();
@@ -496,7 +496,7 @@ fn inventory_sync_47_an_unrefreshable_root_fails_the_gate_the_ship_guard_and_sta
     assert_eq!(report["subjects"][0]["status"], "verifying", "a refused ship leaves the subject: {report}");
     let next = doc["meta"]["next"].as_array().unwrap();
     assert_eq!(next.len(), 1, "the sync is the only step: {report}");
-    assert_eq!(next[0]["command"], "canon inventory sync --json");
+    assert_eq!(next[0]["operation"], "inventory.sync");
 
     std::fs::write(&feature, &clean).unwrap();
     ok(repo, &["subjects", "move", "demo", "--to", "shipped", "--actor", "lead"]);

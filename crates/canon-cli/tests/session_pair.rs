@@ -49,7 +49,7 @@ fn feature_new_and_scenario_new_stamp_the_session_in_their_provenance() {
     ok(repo, &["features", "create", "--id", "cart.add", "--title", "Add", "--actor", "impl-1", "--session", "sess-f", "--json"]);
     ok(repo, &["scenarios", "create", "--id", "cart.add.01", "--title", "Adds", "--case", "happy", "--actor", "impl-1", "--session", "sess-s", "--json"]);
     // The same pair through `--input`.
-    ok(repo, &["scenarios", "create", "--actor", "impl-1", "--session", "sess-i", "--input", r#"[{"operands":["cart.add.02"],"title":"Adds two"}]"#, "--json"]);
+    ok(repo, &["scenarios", "create", "--actor", "impl-1", "--session", "sess-i", "--input", r#"[{"id":"cart.add.02","title":"Adds two"}]"#, "--json"]);
     let feature = std::fs::read_to_string(repo.join(".canon/specs/kind=feature/area=cart/add.feature")).unwrap();
     let sessions: Vec<String> = feature
         .lines()

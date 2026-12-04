@@ -598,22 +598,22 @@ fn search_query_03_kind_keeps_only_seeds_of_those_kinds_limit_caps_the_hits_and_
     let kinds: std::collections::BTreeSet<String> = all["hits"].as_array().unwrap().iter().map(|h| h["kind"].as_str().unwrap().to_string()).collect();
     assert!(kinds.contains("finding") && kinds.contains("scenario") && kinds.contains("brief"), "{kinds:?}");
 
-    let only = data(&search_in(r, &["loop", "--kind", "finding"]));
+    let only = data(&search_in(r, &["loop", "--node-kind", "finding"]));
     assert_eq!(hit_ids(&only), ["finding:loop-change_1_1"]);
     assert!(!neighbor_ids(&only).is_empty(), "the neighbors are of any kind");
-    let two = data(&search_in(r, &["loop", "--kind", "finding", "--kind", "scenario"]));
+    let two = data(&search_in(r, &["loop", "--node-kind", "finding", "--node-kind", "scenario"]));
     assert!(two["hits"].as_array().unwrap().iter().all(|h| h["kind"] == "finding" || h["kind"] == "scenario"));
     assert!(two["hits"].as_array().unwrap().iter().any(|h| h["kind"] == "scenario"));
 
-    let one = data(&search_in(r, &["loop", "--limit", "1"]));
+    let one = data(&search_in(r, &["loop", "--top", "1"]));
     assert_eq!(one["hits"].as_array().unwrap().len(), 1);
     assert_eq!(one["counts"]["matched"], all["counts"]["matched"]);
     assert!(one["counts"]["matched"].as_u64().unwrap() > 1);
 
-    let none = data(&search_in(r, &["loop", "--kind", "finding", "--expand", "0"]));
+    let none = data(&search_in(r, &["loop", "--node-kind", "finding", "--expand", "0"]));
     assert!(none["neighbors"].as_array().unwrap().is_empty() && none["edges"].as_array().unwrap().is_empty());
-    let one_hop = data(&search_in(r, &["retry", "--kind", "finding", "--expand", "1"]));
-    let two_hops = data(&search_in(r, &["retry", "--kind", "finding", "--expand", "2"]));
+    let one_hop = data(&search_in(r, &["retry", "--node-kind", "finding", "--expand", "1"]));
+    let two_hops = data(&search_in(r, &["retry", "--node-kind", "finding", "--expand", "2"]));
     assert!(two_hops["neighbors"].as_array().unwrap().iter().any(|n| n["hops"] == 2), "{two_hops}");
     assert!(two_hops["neighbors"].as_array().unwrap().len() > one_hop["neighbors"].as_array().unwrap().len());
     assert!(one_hop["neighbors"].as_array().unwrap().iter().all(|n| n["hops"] == 1));
@@ -718,7 +718,7 @@ fn search_query_08_the_graph_joins_records_by_reference_fields_commits_and_flow_
     evidence(r, "loop.run.01", "evidence at the fix", &s2);
     let _ = s1;
 
-    let doc = data(&search_in(r, &["finding", "--limit", "20", "--expand", "1"]));
+    let doc = data(&search_in(r, &["finding", "--top", "20", "--expand", "1"]));
     let edges = doc["edges"].as_array().unwrap();
     let has = |from: &str, to: &str, rel: &str| edges.iter().any(|e| e["from"] == from && e["to"] == to && e["rel"] == rel);
     assert!(has("finding:loop-change_1_1", "finding:loop-change_2_1", "re-review"), "{edges:?}");
@@ -730,7 +730,7 @@ fn search_query_08_the_graph_joins_records_by_reference_fields_commits_and_flow_
     let review_edges: Vec<&Value> = edges.iter().filter(|e| e["from"] == "finding:loop-change_3_1" && e["rel"] == "review_id").collect();
     assert_eq!(review_edges.len(), 2, "a finding's review id goes to every review that carries it: {edges:?}");
 
-    let scenario = data(&search_in(r, &["One", "--kind", "scenario"]));
+    let scenario = data(&search_in(r, &["One", "--node-kind", "scenario"]));
     assert!(scenario["edges"].as_array().unwrap().iter().any(|e| e["from"] == "scenario:root_loop.run.01" && e["to"] == "brief:loop-change#F1" && e["rel"] == "flow"), "{scenario}");
 }
 
@@ -980,7 +980,7 @@ fn search_graph_03_the_placeholder_ids_are_the_distinct_ids_canon_query_reports_
     }
     assert_eq!(reported.len(), 5, "{reported:?}");
 
-    let doc = data(&search_in(r, &["danglerword", "--limit", "50"]));
+    let doc = data(&search_in(r, &["danglerword", "--top", "50"]));
     let placeholders: std::collections::BTreeSet<String> = doc["neighbors"].as_array().unwrap().iter().filter(|n| n["placeholder"] == true).map(|n| n["id"].as_str().unwrap().split_once(':').unwrap().1.to_string()).collect();
     assert_eq!(placeholders, reported);
 }
@@ -1022,7 +1022,7 @@ fn atip_contract11_14_a_trace_of_an_operand_with_no_shape_is_refused_and_writes_
     let r = dir.path();
     finding(r, "1", "1", "Token is logged", &[]);
     for operand in ["not a shape!", "abc", ""] {
-        assert_refusal_changes_nothing(r, &["trace", operand, "--json"], "TRACE_OPERAND_INVALID");
+        assert_refusal_changes_nothing(r, &["trace", operand, "--json"], "INPUT_INVALID");
     }
 }
 
@@ -1032,7 +1032,7 @@ fn atip_contract11_14_a_search_of_an_empty_text_is_refused_and_writes_no_index()
     let r = dir.path();
     finding(r, "1", "1", "Token is logged", &[]);
     for text in ["", "   "] {
-        assert_refusal_changes_nothing(r, &["search", text, "--json"], "SEARCH_QUERY_REQUIRED");
+        assert_refusal_changes_nothing(r, &["search", text, "--json"], "INPUT_INVALID");
     }
 }
 

@@ -161,7 +161,7 @@ fn one_shot_override_requires_both_flags_dialect_alone_fails() {
     let output = run_canon(&["ingest-plans", "--dialect", "openspec"], dir.path());
     assert_eq!(output.status.code(), Some(2), "`--dialect` without `--plan-source` is a usage error");
     let err = stderr(&output);
-    assert!(err.contains("--plan-source"), "the error names the missing half: {err}");
+    assert!(err.contains("/planSource"), "the error names the missing half: {err}");
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), before, "nothing was written (no ledger, no .canon)");
 }
 
@@ -172,7 +172,7 @@ fn one_shot_override_requires_both_flags_source_alone_fails() {
 
     let output = run_canon(&["ingest-plans", "--plan-source", "."], dir.path());
     assert_eq!(output.status.code(), Some(2), "`--plan-source` without `--dialect` is a usage error");
-    assert!(stderr(&output).contains("--dialect"), "the error names the missing half: {}", stderr(&output));
+    assert!(stderr(&output).contains("/dialect"), "the error names the missing half: {}", stderr(&output));
 }
 
 #[test]

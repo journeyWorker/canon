@@ -131,7 +131,7 @@ fn a_session_id_outside_the_grammar_is_refused_and_nothing_is_written() {
         );
         for out in [evidence, review] {
             assert_eq!(out.status.code(), Some(2), "{bad:?}: {}", text(&out));
-            assert!(text(&out).contains("--session"), "{}", text(&out));
+            assert!(text(&out).contains("field: /session"), "{}", text(&out));
         }
     }
     assert!(records_under(repo, "_staging").is_empty(), "a refused add stages nothing");

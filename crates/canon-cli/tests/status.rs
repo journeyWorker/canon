@@ -664,7 +664,7 @@ fn context_status_61_an_unapproved_brief_is_the_only_human_step_and_blocks_the_m
     let whys: Vec<&str> = report["next"].as_array().unwrap().iter().filter(|n| n["actor"] == "human").map(|n| n["why"].as_str().unwrap()).collect();
     assert!(whys[0].contains(".canon/changes/c-demo-subject/brief.md"), "{}", whys[0]);
     for why in &whys {
-        assert!(why.contains("`canon brief approve ") && why.contains("--approver"), "{why}");
+        assert!(why.contains("`canon briefs approve ") && why.contains("--approver"), "{why}");
     }
     let demo = subject(&report, "demo-subject");
     assert_eq!(
@@ -833,7 +833,7 @@ fn context_status_64_an_external_change_is_answered_in_a_canon_brief_that_points
     assert_eq!(human.len(), 1, "{report}");
     let why = human[0]["why"].as_str().unwrap();
     assert!(
-        why.contains(".canon/changes/c-live/brief.md") && why.contains("`Source: plans/changes/c-live/proposal.md`") && why.contains("`canon brief approve c-live --approver"),
+        why.contains(".canon/changes/c-live/brief.md") && why.contains("`Source: plans/changes/c-live/proposal.md`") && why.contains("`canon briefs approve c-live --approver"),
         "{why}"
     );
     assert_eq!(std::fs::read(direct.join("c-live/proposal.md")).unwrap(), external_before, "status never edits an external plan");

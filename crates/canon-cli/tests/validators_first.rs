@@ -32,7 +32,7 @@ fn refused_in_an_empty_directory(command: &str, arguments: &[&str], code: &str) 
 
 #[test]
 fn atip_constraints_07_brief_approve_a_relayed_approval_without_its_digest_is_refused_before_any_state_is_read() {
-    refused_in_an_empty_directory("briefs approve", &["relayed-via", "digest", "change"], "INPUT_INVALID");
+    refused_in_an_empty_directory("briefs approve", &["relayed-via", "digest", "changes"], "INPUT_INVALID");
 }
 
 #[test]

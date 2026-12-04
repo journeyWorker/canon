@@ -201,12 +201,12 @@ fn an_unbindable_review_artifact_is_refused_and_nothing_is_written() {
     for (args, code, expected) in [
         (vec!["--artifact", outside.path().to_str().unwrap()], "REVIEW_ARTIFACT_DENIED", outside.path().to_str().unwrap()),
         (vec!["--artifact", "reports/none.png"], "REVIEW_ARTIFACT_NOT_FOUND", "reports/none.png"),
-        (vec!["--artifact", "reports/big.webm", "--max-artifact-mib", "1"], "REVIEW_ARTIFACT_INVALID", "/maxArtifactMib"),
+        (vec!["--artifact", "reports/big.webm", "--max-artifact-mib", "1"], "REVIEW_ARTIFACT_INVALID", "--max-artifact-mib"),
         (vec!["--artifact", "reports/title.png", "--artifact", "reports/none.png"], "REVIEW_ARTIFACT_NOT_FOUND", "reports/none.png"),
     ] {
         let out = review(repo, "reviewer-2", &args);
         assert_eq!(out.status.code(), Some(2), "{args:?}: {}", text(&out));
-        assert!(text(&out).starts_with(&format!("canon: {code}: ")) && text(&out).contains("\n  field: --artifact\n") && text(&out).contains(expected), "{args:?}: {}", text(&out));
+        assert!(text(&out).starts_with(&format!("canon: {code}: ")) && text(&out).contains("\n  field: /artifact\n") && text(&out).contains(expected), "{args:?}: {}", text(&out));
         assert_eq!(store_snapshot(repo), before, "{args:?}: a refused review add stores no bytes at all");
     }
     assert!(reviews(repo).is_empty(), "a refused review add writes nothing");

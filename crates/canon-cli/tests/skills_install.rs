@@ -662,7 +662,7 @@ fn skills_install_42_a_lock_from_before_0_16_is_reported_as_an_unknown_version()
     skills::install_canonical(Some(&source), &target, names("claude").as_deref(), false).unwrap();
     set_lock_version(&target, None);
     let expected = format!(
-        "installed by an unknown canon version (the lock predates 0.16), this canon is {} — run `canon skills install --harness claude`",
+        "installed by an unknown canon version (the lock predates 0.16), this canon is {} — run `canon skills-install --harness claude`",
         env!("CARGO_PKG_VERSION")
     );
 
@@ -865,7 +865,7 @@ fn skills_install_55_a_malformed_skills_section_fails_loud() {
         fs::write(target.join("canon.yaml"), &config).unwrap();
 
         for command in ["skills-install", "skills-check", "skills-doctor"] {
-            let output = canon(&["skills", command], &source, &target);
+            let output = canon(&[command], &source, &target);
             let err = String::from_utf8_lossy(&output.stderr);
             assert_eq!(output.status.code(), Some(2), "{command} {section:?}: {err}");
             assert!(err.contains("CONFIG_INVALID"), "{command} {section:?}: {err}");
