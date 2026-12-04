@@ -218,6 +218,7 @@ pub(crate) static TABLES: Tables = Tables {
                 rejects: &["canon strategies approval-payload 01ARZ3NDEKTSV4RRFFQ69G5FAV --evaluation evaluation.json --approver alice --approval-at 2026-02-30T10:00:00Z --json"],
             }],
         ),
+        ("changes create", &[Validator { arguments: &["id"], code: "INPUT_INVALID", description: "the id is not a verb of the changes or briefs collection.", rejects: &["canon changes create --id approve --subject example --title Example"] }]),
         ("tasks done", &[Validator { arguments: &["id"], code: "INPUT_INVALID", description: TASK_NUMBER, rejects: &["canon tasks done 1.x --parent add-login", "canon tasks done 3..1 --parent add-login"] }]),
         ("scenarios create", &[Validator { arguments: &["id"], code: "INPUT_INVALID", description: SCENARIO_TAG, rejects: &["canon scenarios create --id auth.login.1 --title Login", "canon scenarios create --id Auth.login.01 --title Login"] }]),
         ("features create", &[Validator { arguments: &["id"], code: "INPUT_INVALID", description: SURFACE, rejects: &["canon features create --id auth --title Login", "canon features create --id auth.login.01 --title Login"] }]),

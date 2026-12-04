@@ -58,7 +58,7 @@ fn invocations(root: &clap::Command, row: &Row) -> Vec<Vec<String>> {
 }
 
 #[test]
-fn every_removed_spelling_exits_2_with_a_hint_naming_its_replacement() {
+fn atip_claim20_02_every_removed_spelling_exits_2_with_a_hint_naming_its_replacement() {
     let root = tree();
     let dir = tempfile::tempdir().unwrap();
     let mut exercised = 0;

@@ -10,6 +10,11 @@ Upgrade with `canon migrate`. Run it without arguments to preview, then apply wi
 
 Canon declares **ATIP 2.0 CLI L2**. There are no aliases: removed commands exit 2 with `OPERATION_NOT_FOUND`; removed options are refused with `INPUT_INVALID` and reason `UNKNOWN_ARGUMENT`. Check `error.hint` for the replacement.
 
+- `changes create --id` refuses verbs of the `changes` and `briefs` collections before writing anything.
+- Batch output schemas declare only `data.items`; state such as `unchanged` belongs to `meta.x-canon`.
+- Unknown and missing argument errors list all of the operation's arguments in `error.expected`.
+- `canon schema --json` declares 33 shared arguments once in the tree; operations reference them by name.
+
 #### Command and option changes
 
 | 0.48 | 0.49 |

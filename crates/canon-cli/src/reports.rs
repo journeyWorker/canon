@@ -76,7 +76,7 @@ fn batch_entry<R: Report + 'static>(command: &'static str, name: &str) -> Report
         name: name.to_string(),
         schema_version: crate::json_out::schema_version_of::<crate::input::BatchReport<R>>(command),
         type_name: std::any::type_name::<crate::input::BatchReport<R>>(),
-        state: crate::json_out::carries_state(command),
+        state: false,
         schema: schema_of::<crate::input::BatchReport<R>>,
         batch: true,
     }

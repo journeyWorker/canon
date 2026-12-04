@@ -78,13 +78,22 @@ fn skills_show_json_carries_name_text_guides_and_the_version_under_x_canon() {
 
 /// The names are `canon` and each reference stem; `canon skills list` lists them.
 #[test]
-fn the_guide_names_are_the_schema_possible_values() {
+fn atip_claim20_14_skills_list_names_every_retrievable_guide_and_paginates() {
     let empty = tempfile::tempdir().unwrap();
     let list = json(&canon(empty.path(), &["skills", "list", "--json"]));
     let listed: Vec<String> = list["data"]["items"].as_array().unwrap().iter().map(|item| item["id"].as_str().unwrap().to_string()).collect();
     let mut expected = vec!["canon".to_string()];
     expected.extend(reference_stems());
     assert_eq!(listed, expected);
+    assert_eq!(listed.len(), 26);
+    let page = json(&canon(empty.path(), &["skills", "list", "--limit", "1", "--json"]));
+    assert_eq!(page["data"]["items"].as_array().unwrap().len(), 1);
+    assert!(page["meta"]["page"]["nextCursor"].is_string());
+    for id in listed {
+        let guide = canon(empty.path(), &["skills", "get", &id, "--json"]);
+        assert_eq!(guide.status.code(), Some(0), "{id}");
+        assert_eq!(json(&guide)["data"]["id"], id);
+    }
     let unknown = canon(empty.path(), &["skills", "get", "not-a-guide", "--json"]);
     assert_eq!(unknown.status.code(), Some(2));
     assert_eq!(json(&unknown)["ok"], false);

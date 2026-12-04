@@ -71,6 +71,17 @@ fn as_validator(error: CliError, node: &clap::Command, path: &str, given: &Map<S
     error.field(at)
 }
 
+fn check_change_slug(slug: &str) -> Result<(), CliError> {
+    let reserved = crate::spec::projection().operations.iter().any(|doc| {
+        let (collection, verb) = atip::id::split(&doc.operation);
+        matches!(collection, Some("changes" | "briefs")) && slug == verb
+    });
+    if reserved {
+        return Err(crate::cli_error::refused("INPUT_INVALID", format!("`{slug}` is an operation verb of changes or briefs, not a change id")).field("/id").received(slug));
+    }
+    Ok(())
+}
+
 /// The refusal of the first validator the request breaks, with the label of its command, in the order of the command's
 /// document; `None` when it breaks none. It reads nothing but the parsed arguments, `given` (what the request gave) and the
 /// role the environment declares.
@@ -90,7 +101,7 @@ pub fn refusal(cli: &Cli, root: &clap::Command, matches: &clap::ArgMatches, give
             ChangeCommand::Defer(args) => ("canon changes defer", crate::relay::check_arguments("canon changes defer", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(&args.approver), note: Some(&args.reason) })),
             ChangeCommand::Drop(args) => ("canon changes drop", crate::relay::check_arguments("canon changes drop", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(&args.approver), note: Some(&args.reason) })),
             ChangeCommand::Reopen(args) => ("canon changes reopen", crate::relay::check_arguments("canon changes reopen", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(&args.approver), note: Some(&args.reason) })),
-            ChangeCommand::New(_) => return None,
+            ChangeCommand::New(args) => ("canon changes create", check_change_slug(args.slug.as_str())),
         },
         Command::Evidence { action } => match &**action {
             EvidenceCommand::Add(args) => ("canon evidence add", crate::evidence::check_add(args)),

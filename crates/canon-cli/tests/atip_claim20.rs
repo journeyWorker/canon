@@ -1,0 +1,222 @@
+#[path = "support/hermetic.rs"]
+mod hermetic;
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use serde_json::Value;
+
+const COMMAND_TABLE: &str = include_str!("../../../.canon/changes/canon-0-49-atip-2/command-table.md");
+
+fn call(repo: &Path, args: &[&str], exit: i32) -> Value {
+    let output = hermetic::canon().args(args).arg("--json").current_dir(repo).env_remove("CANON_ROLE").output().unwrap();
+    assert_eq!(output.status.code(), Some(exit), "{args:?}: {}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+#[test]
+fn atip_claim20_01_the_live_catalog_matches_the_approved_command_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let tree = call(dir.path(), &["schema"], 0);
+    let mut operations = BTreeSet::new();
+    let mut collections = BTreeSet::new();
+    let mut singletons = BTreeSet::new();
+    for row in COMMAND_TABLE.lines().filter(|line| line.starts_with("| ")) {
+        let columns: Vec<_> = row.split('|').skip(1).map(str::trim).collect();
+        let (id, kind) = if columns[0].parse::<u8>().is_ok() {
+            (columns[3], columns[4])
+        } else if columns[0].starts_with("`canon ") {
+            (columns[1], columns[2])
+        } else {
+            continue;
+        };
+        let id = id.trim_matches('`');
+        assert!(operations.insert(id), "duplicate {id}");
+        if let Some((name, _)) = id.split_once('.') {
+            match kind {
+                "collection" => { collections.insert(name); }
+                "singleton" => { singletons.insert(name); }
+                _ => panic!("unexpected scope {kind} for {id}"),
+            }
+        }
+    }
+    assert_eq!((operations.len(), collections.len(), singletons.len()), (84, 17, 5));
+    assert_eq!(tree["data"]["operations"].as_array().unwrap().iter().map(|op| op["operation"].as_str().unwrap()).collect::<BTreeSet<_>>(), operations);
+    let actual = tree["data"]["collections"].as_array().unwrap();
+    for (singleton, expected) in [(false, collections), (true, singletons)] {
+        assert_eq!(actual.iter().filter(|row| row["singleton"].as_bool().unwrap_or(false) == singleton).map(|row| row["collection"].as_str().unwrap()).collect::<BTreeSet<_>>(), expected);
+    }
+    assert_eq!(tree["data"]["arguments"].as_array().unwrap().len(), 33);
+}
+
+#[test]
+fn atip_claim20_03_collection_verbs_cannot_be_change_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    for id in ["approve", "check", "create", "defer", "drop", "get", "reopen"] {
+        let reply = call(repo, &["changes", "create", "--id", id, "--subject", "example", "--title", "Example"], 2);
+        assert_eq!(reply["error"]["code"], "INPUT_INVALID", "{reply}");
+        assert_eq!(reply["error"]["reason"], "INVALID_VALUE", "{reply}");
+        assert_eq!(reply["error"]["field"], "/id", "{reply}");
+    }
+    for args in [["briefs", "get", "approve"], ["briefs", "check", "approve"], ["runs", "end", "diff"]] {
+        let reply = call(repo, &args, 2);
+        assert_eq!(reply["error"]["code"], "INPUT_INVALID", "{reply}");
+        assert_eq!(reply["error"]["field"], "/id", "{reply}");
+    }
+    let reply = call(repo, &["briefs"], 2);
+    assert_eq!(reply["error"]["code"], "OPERATION_REQUIRED");
+    assert_eq!(reply["meta"]["operation"], "briefs");
+    assert_eq!(repo.read_dir().unwrap().count(), 0);
+}
+
+#[test]
+fn atip_claim20_05_batch_output_schemas_declare_only_items() {
+    let spec = canon_cli::spec::generate();
+    let mut checked = false;
+    for (id, operation) in spec["operations"].as_object().unwrap() {
+        for output in operation["outputs"].as_array().unwrap().iter().filter(|output| output["batch"] == true) {
+            let name = output["schemaRef"].as_str().unwrap().strip_prefix("#/schemas/").unwrap();
+            let schema = &spec["schemas"][id]["schemas"][name];
+            let properties = schema["properties"].as_object().unwrap();
+            assert_eq!(properties.keys().map(String::as_str).collect::<Vec<_>>(), ["items"], "{id}: {name}");
+            checked = true;
+        }
+    }
+    assert!(checked);
+    let dir = tempfile::tempdir().unwrap();
+    call(dir.path(), &["init"], 0);
+    let reply = call(dir.path(), &["features", "create", "--input", r#"[{"id":"auth.login","title":"Login"}]"#], 0);
+    let output = reply["meta"]["output"].as_str().unwrap();
+    let schema = serde_json::json!({"$ref": format!("#/schemas/{output}"), "schemas": spec["schemas"]["features.create"]["schemas"]});
+    assert!(atip::schema::compile(&schema).unwrap().is_valid(&reply["data"]), "{reply}");
+    assert_eq!(reply["data"].as_object().unwrap().keys().map(String::as_str).collect::<Vec<_>>(), ["items"]);
+}
+
+#[test]
+fn atip_claim20_06_legacy_input_names_and_invalid_numbers_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    for (args, reason, field) in [
+        (&["briefs", "get", "a", "--input", r#"{"operands":["a"]}"#][..], "UNKNOWN_ARGUMENT", "/operands"),
+        (&["divergences", "add", "auth.login.01", "--actor", "alice", "--input", r#"{"round":"1"}"#][..], "INVALID_VALUE", "/round"),
+        (&["findings", "list", "--input", r#"{"limit":5}"#][..], "CONTROL_IN_DOCUMENT", "/limit"),
+        (&["divergences", "add", "auth.login.01", "--actor", "alice", "--round", "+1"][..], "INVALID_VALUE", "/round"),
+        (&["divergences", "add", "auth.login.01", "--actor", "alice", "--round", "01"][..], "INVALID_VALUE", "/round"),
+        (&["search", "x", "--limit", "3"][..], "UNKNOWN_ARGUMENT", "/limit"),
+        (&["gate", "install-hooks", "--timeout", "30"][..], "UNKNOWN_ARGUMENT", "/timeout"),
+        (&["artifacts", "verify", "--full"][..], "UNKNOWN_ARGUMENT", "/full"),
+    ] {
+        let reply = call(dir.path(), args, 2);
+        assert_eq!(reply["error"]["code"], "INPUT_INVALID", "{reply}");
+        assert_eq!(reply["error"]["reason"], reason, "{reply}");
+        assert_eq!(reply["error"]["field"], field, "{reply}");
+    }
+}
+
+#[test]
+fn atip_claim20_12_the_envelope_schema_rejects_data_on_a_refusal() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut reply = call(dir.path(), &["nosuch"], 2);
+    let problem = |answer: &Value| atip::check::contract_problem(atip::schema::Shape::Envelope, answer);
+    assert!(problem(&reply).is_none());
+    reply["data"] = serde_json::json!({"items": []});
+    assert!(problem(&reply).unwrap().contains("data"));
+}
+
+#[test]
+fn ci_refusals_are_declared_by_evidence_add_all_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let add = call(dir.path(), &["schema", "evidence.add"], 0);
+    let add_all = call(dir.path(), &["schema", "evidence.add-all"], 0);
+    for code in ["CI_ENV_REQUIRED", "CI_WORKTREE_CONFLICT"] {
+        assert!(!add["data"]["errors"].as_array().unwrap().iter().any(|error| error == code));
+        assert!(add_all["data"]["errors"].as_array().unwrap().iter().any(|error| error == code));
+        let entry = call(dir.path(), &["schema", "--error", code], 0);
+        assert!(entry["data"]["error"]["meaning"].as_str().unwrap().contains("`evidence add-all --from-ci`"));
+    }
+}
+
+fn assert_expected(op: &str, reply: &Value, reason: &str) {
+    assert_eq!(reply["error"]["code"], "INPUT_INVALID", "{op}: {reply}");
+    assert_eq!(reply["error"]["reason"], reason, "{op}: {reply}");
+    assert_eq!(reply["error"]["refused"], true);
+    let expected = canon_cli::spec::input_spec(op).unwrap().arguments.iter().map(|arg| arg.name.as_str()).collect::<BTreeSet<_>>();
+    let actual = reply["error"]["expected"].as_array().unwrap_or_else(|| panic!("{op}: no expected list in {reply}")).iter().map(|arg| arg.as_str().unwrap()).collect::<BTreeSet<_>>();
+    assert_eq!(expected, actual, "{op}");
+}
+
+#[test]
+fn atip_claim20_10_unknown_and_missing_arguments_list_the_operations_arguments() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    for op in &canon_cli::spec::projection().operations {
+        let mut args: Vec<_> = op.operation.split('.').collect();
+        args.push("--unrecognized-claim20-option");
+        assert_expected(&op.operation, &call(repo, &args, 2), "UNKNOWN_ARGUMENT");
+    }
+    assert_expected("skills.get", &call(repo, &["skills", "get"], 2), "MISSING_ARGUMENT");
+    assert_expected("export", &call(repo, &["export", "--fields", "id", "--input", r#"[{"kind":"change"}]"#], 2), "UNKNOWN_ARGUMENT");
+    call(repo, &["init"], 0);
+    assert_expected("evidence.add", &call(repo, &["evidence", "add", "--scenario", "x.y.01", "--class", "test-run", "--ref", "run"], 2), "MISSING_ARGUMENT");
+    assert_expected("schema", &call(repo, &["schema", "evidence", "add"], 2), "UNKNOWN_ARGUMENT");
+}
+
+#[test]
+fn atip_claim20_15_discovery_refusals_identify_the_bad_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    for args in [&["briefs", "get", "--help"][..], &["--version"][..]] {
+        let reply = call(repo, args, 2);
+        assert_eq!(reply["error"]["code"], "INPUT_INVALID");
+        assert_eq!(reply["error"]["field"], "");
+        assert!(reply["error"]["hint"].is_object());
+    }
+    let reply = call(repo, &["skills", "get", "nosuch"], 2);
+    assert_eq!(reply["error"]["code"], "SKILL_NOT_FOUND");
+    assert_eq!(reply["error"]["field"], "/id");
+    let reply = call(repo, &["schema", "evidence", "add"], 2);
+    assert_eq!(reply["error"]["hint"]["operation"], "schema");
+    assert_eq!(reply["error"]["hint"]["arguments"]["operation"], "evidence.add");
+    assert_expected("schema", &reply, "UNKNOWN_ARGUMENT");
+    assert_eq!(repo.read_dir().unwrap().count(), 0);
+}
+
+const FIXTURE: &str = include_str!("atip/canon.fixture.json");
+const CI: &str = include_str!("../../../.github/workflows/test.yml");
+
+fn check_declaration(contract: &str, fixture: &str, ci: &str) -> Result<(), &'static str> {
+    if contract != "atip/2" {
+        return Err("constant");
+    }
+    let document: Value = serde_json::from_str(fixture).map_err(|_| "fixture")?;
+    if fixture.contains("atip/1") || document["registry"] != "from-schema" || document["probe"]["operation"] != "status" || !document["operations"].is_object() {
+        return Err("fixture");
+    }
+    if ci.contains("atip/1") || !ci.contains("ATIP 2.0 CLI L2") || !ci.contains("atip check --bin target/debug/canon --level L2 --jobs 4 --deep --fixture crates/canon-cli/tests/atip/canon.fixture.json") {
+        return Err("CI");
+    }
+    Ok(())
+}
+
+#[test]
+fn atip_claim20_19_the_declaration_fixture_and_ci_agree() {
+    use canon_cli::json_out::{CONTRACT, DECLARED_MINOR};
+    assert_eq!(DECLARED_MINOR, "2.0");
+    assert_eq!(canon_cli::spec::LEVEL, atip::doc::Level::L2);
+    assert_eq!(check_declaration(CONTRACT, FIXTURE, CI), Ok(()));
+    let checker: Value = serde_json::from_str(include_str!("../../../tools/atip-check/package.json")).unwrap();
+    assert_eq!(checker["dependencies"]["@journeykit/atip-check"], "0.5.3");
+    let lock = include_str!("../../../Cargo.lock");
+    let atip = lock.split("[[package]]").find(|package| package.contains("\nname = \"atip\"\n")).unwrap();
+    assert!(atip.contains("\nversion = \"0.4.2\"\n"));
+    assert!(atip.contains("\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n"));
+}
+
+#[test]
+fn atip_claim20_20_a_leftover_atip_one_declaration_is_rejected() {
+    assert_eq!(check_declaration("atip/1", FIXTURE, CI), Err("constant"));
+    let fixture = FIXTURE.replace("\"from-schema\"", "\"atip/1\"");
+    assert_eq!(check_declaration("atip/2", &fixture, CI), Err("fixture"));
+    let ci = CI.replace("ATIP 2.0 CLI L2", "atip/1");
+    assert_eq!(check_declaration("atip/2", FIXTURE, &ci), Err("CI"));
+}

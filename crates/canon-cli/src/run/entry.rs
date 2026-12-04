@@ -40,7 +40,7 @@ pub fn usage_error(error: &clap::Error) -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // Two 0.48 forms on a 0.49 command: the path of a command after `schema`, and a `<change>#<n>` task id.
     if let Some((message, hint)) = crate::removed::schema_words(&args) {
-        return ExitCode::from(crate::cli_error::refused("INPUT_INVALID", message).reason("UNKNOWN_ARGUMENT").field("/operation").hint(hint).emit("canon schema", json));
+        return ExitCode::from(crate::cli_error::refused("INPUT_INVALID", message).reason("UNKNOWN_ARGUMENT").field("/operation").expected(crate::spec::argument_names("schema")).hint(hint).emit("canon schema", json));
     }
     if let Some((message, hint)) = crate::removed::task_operand(&args) {
         return ExitCode::from(crate::cli_error::refused("INPUT_INVALID", message).reason("INVALID_VALUE").field("/id").hint(hint).emit("canon tasks done", json));
@@ -180,10 +180,6 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
             let arg = first_word(string(ContextKind::InvalidArg).unwrap_or_default());
             if arg.starts_with("--") {
                 suggested = crate::suggest::options(root, &path, &arg);
-                // `expected` is every argument of the operation (ATIP-0002 1.1).
-                if let Some(spec) = crate::spec::input_spec(&crate::spec::op_id(&joined)) {
-                    usage = usage.expected(spec.arguments.iter().map(|argument| argument.name.clone()));
-                }
                 unknown_option = Some(arg.clone());
                 usage = usage.field(crate::input::field_for_body(&arg).into_owned()).received(arg);
             } else {
@@ -215,6 +211,9 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
                 usage = usage.expected(valid);
             }
         }
+    }
+    if matches!(usage.reason_name(), Some("MISSING_ARGUMENT" | "UNKNOWN_ARGUMENT")) {
+        usage = usage.expected(crate::spec::argument_names(&crate::spec::op_id(&joined)));
     }
     if !suggested.is_empty() {
         // `suggestions` are close matches from `expected`: a command word, not the whole path.

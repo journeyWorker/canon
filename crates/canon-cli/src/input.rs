@@ -294,7 +294,7 @@ fn run_batch(root: &Command, leaf: &Command, words: &[String], label: &str, requ
     };
     // `--fields` is read against the output the request selects, and the output of a batch declares none (ATIP-0030 1.1).
     if requests.iter().any(|request| request.given.contains_key("fields")) {
-        return refuse(crate::cli_error::refused("INPUT_INVALID", format!("`{label}` takes no `--fields` with a batch: the output of a batch declares no fields")).reason("UNKNOWN_ARGUMENT").field("/fields").hint(atip::Hint::text("drop `--fields`, or run one element at a time with it")));
+        return refuse(crate::cli_error::refused("INPUT_INVALID", format!("`{label}` takes no `--fields` with a batch: the output of a batch declares no fields")).reason("UNKNOWN_ARGUMENT").field("/fields").expected(crate::spec::argument_names(&crate::spec::op_id(&words.join(" ")))).hint(atip::Hint::text("drop `--fields`, or run one element at a time with it")));
     }
     // Preflight: the validators of every item before the first write. They read no state, so an item may name an object an
     // earlier item creates; what the state refuses is the failure of that item when it runs.

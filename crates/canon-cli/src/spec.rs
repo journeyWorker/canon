@@ -514,6 +514,11 @@ pub fn table(root: &Command) -> Built<Table> {
         .schema_example("evidence.add")
         .guides(crate::guide::names().iter().copied())
         .extension("x-canon", json!({ "rolesForm": crate::schema::ROLES_FORM }));
+    for name in [
+        "repo", "as", "relayedVia", "reason", "approver", "actor", "manifest", "session", "project", "note", "rev", "round", "detail", "role", "promote", "noPromote", "commandResult", "run", "report", "maxArtifactMib", "overrideReason", "resolutionRev", "specRoot", "reviewerProvider", "reviewerModel", "reviewerHarness", "upstreamRef", "originalSpecRef", "reviewOutcome", "artifact", "skillsSource", "harness", "noHarness",
+    ] {
+        table = table.share(name);
+    }
     for (name, singleton, parent) in COLLECTIONS {
         let mut collection = Collection::new();
         if *singleton {
@@ -575,6 +580,11 @@ static OPERATION_SPECS: std::sync::LazyLock<BTreeMap<String, OperationSpec>> = s
 pub fn input_spec(id: &str) -> Option<atip::input::Spec<'static>> {
     let (operation, spec) = OPERATION_SPECS.get_key_value(id)?;
     Some(atip::input::Spec { operation, arguments: &spec.arguments, constraints: &spec.constraints, input: spec.input, errors: crate::cli_error::all_codes(), catalog: &projection().catalog })
+}
+
+/// The full set of input argument names for an argument refusal.
+pub(crate) fn argument_names(id: &str) -> impl Iterator<Item = &'static str> {
+    input_spec(id).into_iter().flat_map(|spec| spec.arguments.iter().map(|argument| argument.name.as_str()))
 }
 
 /// A `schema` answer as the role `role` (`--as`) reads it: a tree or a collection lists only the operations whose

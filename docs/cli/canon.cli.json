@@ -865,14 +865,14 @@
       {
         "code": "CI_ENV_REQUIRED",
         "fix": "Run the command in a GitHub Actions job that sets the variables the message names; outside CI, drop `--from-ci` (the record then names no CI run).",
-        "meaning": "`evidence add --from-ci` found no GitHub Actions environment: `GITHUB_ACTIONS` is not `true`, or `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT` (a whole number), `GITHUB_SERVER_URL`, `GITHUB_REPOSITORY` or `GITHUB_SHA` is empty; the message names every missing or invalid variable",
+        "meaning": "`evidence add-all --from-ci` found no GitHub Actions environment: `GITHUB_ACTIONS` is not `true`, or `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT` (a whole number), `GITHUB_SERVER_URL`, `GITHUB_REPOSITORY` or `GITHUB_SHA` is empty; the message names every missing or invalid variable",
         "refused": true,
         "retryable": false
       },
       {
         "code": "CI_WORKTREE_CONFLICT",
         "fix": "Write the report to a gitignored directory or under `.canon/`, or list it in `code.exclude`, and run the command again on a clean checkout.",
-        "meaning": "`evidence add --from-ci` found that the work tree's code differs from `HEAD`'s, so the record's code tree would be no commit's (the usual cause is a report file `.gitignore` does not hide)",
+        "meaning": "`evidence add-all --from-ci` found that the work tree's code differs from `HEAD`'s, so the record's code tree would be no commit's (the usual cause is a report file `.gitignore` does not hide)",
         "refused": true,
         "retryable": false
       },
@@ -2615,15 +2615,7 @@
           "required": true,
           "valueType": "path"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -2670,15 +2662,7 @@
           "required": true,
           "valueType": "path"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -2753,15 +2737,7 @@
           "help": "The digest of the preview this commit carries out.",
           "name": "planDigest"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "constraints": [
@@ -2840,32 +2816,13 @@
     },
     "artifacts.store": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "N"
-          },
-          "default": 25,
-          "domain": {
-            "minimum": 1
-          },
-          "help": "Per-file size limit for the artifact store, in MiB",
-          "name": "maxArtifactMib",
-          "valueType": "integer"
-        },
+        "maxArtifactMib",
         {
           "help": "Validate fully and report what would be written, without writing anything",
           "name": "dryRun",
           "valueType": "boolean"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "write",
@@ -2924,15 +2881,7 @@
     },
     "artifacts.verify": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -2978,45 +2927,10 @@
     },
     "briefs.approve": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "NAME"
-          },
-          "domain": {
-            "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
-          },
-          "help": "Who approved (the human, not the agent). Required unless --delegated",
-          "name": "approver"
-        },
-        {
-          "cli": {
-            "valueName": "TEXT"
-          },
-          "help": "The human's own words. Required unless --delegated",
-          "name": "note"
-        },
-        {
-          "cli": {
-            "valueName": "NAME"
-          },
-          "domain": {
-            "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
-          },
-          "help": "Record the human's answer on their behalf: the tool they were asked with (`ask`, `AskUserQuestion`, `chat`); an agent role may run the call only with it",
-          "name": "relayedVia"
-        },
-        {
-          "cli": {
-            "env": "CANON_ACTOR",
-            "valueName": "ACTOR_ID"
-          },
-          "defaultNote": "the CANON_ACTOR environment variable, with --relayed-via",
-          "domain": {
-            "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
-          },
-          "help": "With --relayed-via or --delegated, the agent's actor id (default: the CANON_ACTOR environment variable)",
-          "name": "actor"
-        },
+        "approver",
+        "note",
+        "relayedVia",
+        "actor",
         {
           "domain": {
             "pattern": "^[^=]+=sha256:[^\u0000]*$"
@@ -3043,15 +2957,7 @@
           "name": "changes",
           "repeatable": true
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "constraints": [
@@ -3262,15 +3168,7 @@
           "name": "id",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -3336,15 +3234,7 @@
           "name": "body",
           "valueType": "boolean"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -3430,15 +3320,7 @@
           "name": "title",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "write",
@@ -3489,6 +3371,15 @@
         }
       ],
       "summary": "Write .canon/changes/<slug>/brief.md, import it, and adopt it into a subject",
+      "validators": [
+        {
+          "arguments": [
+            "id"
+          ],
+          "code": "INPUT_INVALID",
+          "description": "the id is not a verb of the changes or briefs collection."
+        }
+      ],
       "x-canon": {
         "roles": [
           "planner"
@@ -3508,17 +3399,7 @@
           "name": "id",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "TEXT"
-          },
-          "domain": {
-            "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
-          },
-          "help": "Why, in the human's words (one line)",
-          "name": "reason",
-          "required": true
-        },
+        "reason",
         {
           "cli": {
             "valueName": "TEXT"
@@ -3542,16 +3423,7 @@
           "name": "approver",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "NAME"
-          },
-          "domain": {
-            "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
-          },
-          "help": "Record the human's answer on their behalf: the tool they were asked with (`ask`, `AskUserQuestion`, `chat`); an agent role may run the call only with it",
-          "name": "relayedVia"
-        },
+        "relayedVia",
         {
           "cli": {
             "env": "CANON_ACTOR",
@@ -3564,15 +3436,7 @@
           "help": "With --relayed-via, the agent's actor id (default: the CANON_ACTOR environment variable)",
           "name": "actor"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "help": "Validate fully and report what would be written, without writing anything",
           "name": "dryRun",
@@ -3685,17 +3549,7 @@
           "name": "id",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "TEXT"
-          },
-          "domain": {
-            "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
-          },
-          "help": "Why, in the human's words (one line)",
-          "name": "reason",
-          "required": true
-        },
+        "reason",
         {
           "cli": {
             "valueName": "TEXT"
@@ -3719,16 +3573,7 @@
           "name": "approver",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "NAME"
-          },
-          "domain": {
-            "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
-          },
-          "help": "Record the human's answer on their behalf: the tool they were asked with (`ask`, `AskUserQuestion`, `chat`); an agent role may run the call only with it",
-          "name": "relayedVia"
-        },
+        "relayedVia",
         {
           "cli": {
             "env": "CANON_ACTOR",
@@ -3741,15 +3586,7 @@
           "help": "With --relayed-via, the agent's actor id (default: the CANON_ACTOR environment variable)",
           "name": "actor"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "help": "Validate fully and report what would be written, without writing anything",
           "name": "dryRun",
@@ -3862,17 +3699,7 @@
           "name": "id",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "TEXT"
-          },
-          "domain": {
-            "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
-          },
-          "help": "Why, in the human's words (one line)",
-          "name": "reason",
-          "required": true
-        },
+        "reason",
         {
           "cli": {
             "valueName": "TEXT"
@@ -3895,16 +3722,7 @@
           "name": "approver",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "NAME"
-          },
-          "domain": {
-            "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
-          },
-          "help": "Record the human's answer on their behalf: the tool they were asked with (`ask`, `AskUserQuestion`, `chat`); an agent role may run the call only with it",
-          "name": "relayedVia"
-        },
+        "relayedVia",
         {
           "cli": {
             "env": "CANON_ACTOR",
@@ -3917,15 +3735,7 @@
           "help": "With --relayed-via, the agent's actor id (default: the CANON_ACTOR environment variable)",
           "name": "actor"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "help": "Validate fully and report what would be written, without writing anything",
           "name": "dryRun",
@@ -4068,15 +3878,7 @@
     },
     "context": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -4118,24 +3920,8 @@
     },
     "context-packs.create": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "FILE"
-          },
-          "help": "Repository-relative input manifest",
-          "name": "manifest",
-          "required": true,
-          "valueType": "path"
-        },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "manifest",
+        "repo",
         "as"
       ],
       "effect": "write",
@@ -4204,15 +3990,7 @@
           "name": "id",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -4277,15 +4055,7 @@
           "name": "id",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -4341,15 +4111,7 @@
     },
     "dashboard": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "cli": {
             "valueName": "DIR"
@@ -4474,15 +4236,7 @@
     },
     "demo-review": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "write",
@@ -4539,16 +4293,7 @@
           "repeatable": true,
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "PROJECT_ID"
-          },
-          "domain": {
-            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
-          },
-          "help": "Spec corpus id of the scenarios. Required only when canon.yaml configures more than one spec root",
-          "name": "project"
-        },
+        "project",
         {
           "cli": {
             "valueName": "TEXT"
@@ -4592,24 +4337,8 @@
           "name": "actor",
           "required": true
         },
-        {
-          "defaultNote": "the role declared with --as or CANON_ROLE",
-          "domain": {
-            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
-          },
-          "help": "Must be reviewer (default: the declared role, --as / CANON_ROLE; required when none is declared)",
-          "name": "role"
-        },
-        {
-          "cli": {
-            "valueName": "SESSION_ID"
-          },
-          "domain": {
-            "pattern": "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$"
-          },
-          "help": "The accepting session (recorded as actor.session_id); it must not be one that attested the scenario's evidence",
-          "name": "session"
-        },
+        "role",
+        "session",
         {
           "cli": {
             "valueName": "NAME"
@@ -4637,15 +4366,7 @@
           "help": "With --relayed-via, the human's answer as they gave it",
           "name": "note"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "constraints": [
@@ -4792,11 +4513,7 @@
           "help": "Spec corpus id of the scenario. Required only when canon.yaml configures more than one spec root",
           "name": "project"
         },
-        {
-          "default": "HEAD",
-          "help": "The commit this record is about: any git revision (`HEAD~1`, a branch, a tag, a short sha); the full sha is recorded with the code tree it saw. The default HEAD records the working tree as it stands (uncommitted code included), and a commit made from it has the same code tree. Outside git, or with no commit, the command refuses (COMMIT_REQUIRED)",
-          "name": "rev"
-        },
+        "rev",
         {
           "default": "open",
           "help": "The divergence state to record (deferred needs --reason and --expiry)",
@@ -4829,19 +4546,7 @@
           "help": "When a deferral lapses: an RFC 3339 date (`2030-01-01`, UTC midnight) or date-time (`2030-01-01T10:00:00Z`); required with `--state deferred`",
           "name": "expiry"
         },
-        {
-          "cli": {
-            "valueName": "N"
-          },
-          "default": 1,
-          "domain": {
-            "maximum": 4294967295,
-            "minimum": 1
-          },
-          "help": "The review round this version belongs to (1-based)",
-          "name": "round",
-          "valueType": "integer"
-        },
+        "round",
         {
           "cli": {
             "valueName": "ACTOR_ID"
@@ -4863,13 +4568,7 @@
           "help": "The acting session (recorded as actor.session_id); optional",
           "name": "session"
         },
-        {
-          "cli": {
-            "valueName": "TEXT"
-          },
-          "help": "Free-text detail recorded on the version (optional)",
-          "name": "detail"
-        },
+        "detail",
         {
           "defaultNote": "the role declared with --as or CANON_ROLE",
           "domain": {
@@ -4878,25 +4577,9 @@
           "help": "The role this record is attributed to (default: the role declared with --as / CANON_ROLE)",
           "name": "role"
         },
-        {
-          "help": "Promote the record this run staged, in the same run; records others staged stay staged (the default under canon.yaml `write: { promote: auto }`)",
-          "name": "promote",
-          "valueType": "boolean"
-        },
-        {
-          "help": "Keep this write staged even under canon.yaml `write: { promote: auto }`",
-          "name": "noPromote",
-          "valueType": "boolean"
-        },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "promote",
+        "noPromote",
+        "repo",
         "as"
       ],
       "constraints": [
@@ -5015,24 +4698,8 @@
           "help": "Spec corpus id of the scenario. Required only when canon.yaml configures more than one spec root",
           "name": "project"
         },
-        {
-          "default": "HEAD",
-          "help": "The commit this record is about: any git revision (`HEAD~1`, a branch, a tag, a short sha); the full sha is recorded with the code tree it saw. The default HEAD records the working tree as it stands (uncommitted code included), and a commit made from it has the same code tree. Outside git, or with no commit, the command refuses (COMMIT_REQUIRED)",
-          "name": "rev"
-        },
-        {
-          "cli": {
-            "valueName": "N"
-          },
-          "default": 1,
-          "domain": {
-            "maximum": 4294967295,
-            "minimum": 1
-          },
-          "help": "The review round this version belongs to (1-based)",
-          "name": "round",
-          "valueType": "integer"
-        },
+        "rev",
+        "round",
         {
           "cli": {
             "valueName": "ACTOR_ID"
@@ -5084,15 +4751,7 @@
           "help": "The role this record is attributed to (default: the role declared with --as / CANON_ROLE)",
           "name": "role"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "write",
@@ -5166,15 +4825,7 @@
     },
     "divergences.list": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "cli": {
             "valueName": "TIMESTAMP"
@@ -5300,24 +4951,8 @@
           "help": "Spec corpus id of the scenario. Required only when canon.yaml configures more than one spec root",
           "name": "project"
         },
-        {
-          "default": "HEAD",
-          "help": "The commit this record is about: any git revision (`HEAD~1`, a branch, a tag, a short sha); the full sha is recorded with the code tree it saw. The default HEAD records the working tree as it stands (uncommitted code included), and a commit made from it has the same code tree. Outside git, or with no commit, the command refuses (COMMIT_REQUIRED)",
-          "name": "rev"
-        },
-        {
-          "cli": {
-            "valueName": "N"
-          },
-          "default": 1,
-          "domain": {
-            "maximum": 4294967295,
-            "minimum": 1
-          },
-          "help": "The review round this version belongs to (1-based)",
-          "name": "round",
-          "valueType": "integer"
-        },
+        "rev",
+        "round",
         {
           "cli": {
             "valueName": "ACTOR_ID"
@@ -5339,13 +4974,7 @@
           "help": "The acting session (recorded as actor.session_id); optional",
           "name": "session"
         },
-        {
-          "cli": {
-            "valueName": "TEXT"
-          },
-          "help": "Free-text detail recorded on the version (optional)",
-          "name": "detail"
-        },
+        "detail",
         {
           "defaultNote": "the role declared with --as or CANON_ROLE",
           "domain": {
@@ -5354,15 +4983,7 @@
           "help": "The role this record is attributed to (default: the role declared with --as / CANON_ROLE)",
           "name": "role"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "write",
@@ -5485,13 +5106,7 @@
           "help": "One line of text, with or without --task; a task's flipped row shows it as the latest summary (scanned for fabrication markers). The white space around it is trimmed; a control character or line break inside it is refused",
           "name": "summary"
         },
-        {
-          "cli": {
-            "valueName": "TEXT"
-          },
-          "help": "The real captured output backing --summary (requires --summary; scanned for fabrication markers)",
-          "name": "commandResult"
-        },
+        "commandResult",
         {
           "cli": {
             "valueName": "SCENARIO_ID"
@@ -5502,16 +5117,7 @@
           "help": "Scenario this evidence also joins to",
           "name": "scenario"
         },
-        {
-          "cli": {
-            "valueName": "RUN_ID"
-          },
-          "domain": {
-            "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
-          },
-          "help": "RunId (ULID) of the run that produced this evidence",
-          "name": "run"
-        },
+        "run",
         {
           "cli": {
             "valueName": "PATH_OR_EFFECT"
@@ -5591,31 +5197,9 @@
           "help": "The approval time included in the signed approval payload: an RFC 3339 date-time (`2030-01-01T10:00:00Z`; a date alone is refused), the value the signature was made over",
           "name": "approvalAt"
         },
-        {
-          "default": "HEAD",
-          "help": "The commit this record is about: any git revision (`HEAD~1`, a branch, a tag, a short sha); the full sha is recorded with the code tree it saw. The default HEAD records the working tree as it stands (uncommitted code included), and a commit made from it has the same code tree. Outside git, or with no commit, the command refuses (COMMIT_REQUIRED)",
-          "name": "rev"
-        },
-        {
-          "cli": {
-            "valueName": "PATH"
-          },
-          "help": "EXPERIMENTAL: bind any file (trace, screenshots, agent QA log, report) by sha256; repeatable; must be inside the repo; with `evidence add-all` only as <scenario-id>=<path>, bound to that scenario's record alone",
-          "name": "artifact",
-          "repeatable": true,
-          "valueType": "path"
-        },
-        {
-          "cli": {
-            "valueName": "FORMAT:PATH"
-          },
-          "domain": {
-            "pattern": "^(junit|cucumber|swift-testing):[^\u0000]+$"
-          },
-          "help": "EXPERIMENTAL: bind and parse a test report, `junit:<path>`, `cucumber:<path>` or `swift-testing:<path>`; repeatable",
-          "name": "report",
-          "repeatable": true
-        },
+        "rev",
+        "artifact",
+        "report",
         {
           "cli": {
             "valueName": "NAME"
@@ -5636,35 +5220,10 @@
           "name": "maxArtifactMib",
           "valueType": "integer"
         },
-        {
-          "cli": {
-            "valueName": "TEXT"
-          },
-          "domain": {
-            "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
-          },
-          "help": "Attest anyway while a subject this record attests for has a brief awaiting the human's answer (one line of text, recorded on the record with --actor)",
-          "name": "overrideReason"
-        },
-        {
-          "help": "Promote the record this run staged, in the same run; records others staged stay staged (the default under canon.yaml `write: { promote: auto }`)",
-          "name": "promote",
-          "valueType": "boolean"
-        },
-        {
-          "help": "Keep this write staged even under canon.yaml `write: { promote: auto }`",
-          "name": "noPromote",
-          "valueType": "boolean"
-        },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "overrideReason",
+        "promote",
+        "noPromote",
+        "repo",
         "as"
       ],
       "constraints": [
@@ -5944,23 +5503,8 @@
           "help": "One line of text recorded on every record. The white space around it is trimmed; a control character or line break inside it is refused",
           "name": "summary"
         },
-        {
-          "cli": {
-            "valueName": "TEXT"
-          },
-          "help": "The real captured output backing --summary (requires --summary; scanned for fabrication markers)",
-          "name": "commandResult"
-        },
-        {
-          "cli": {
-            "valueName": "RUN_ID"
-          },
-          "domain": {
-            "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
-          },
-          "help": "RunId (ULID) of the run that produced this evidence",
-          "name": "run"
-        },
+        "commandResult",
+        "run",
         {
           "cli": {
             "valueName": "PATH_OR_EFFECT"
@@ -6001,11 +5545,7 @@
           "help": "The attesting session (recorded as actor.session_id)",
           "name": "session"
         },
-        {
-          "default": "HEAD",
-          "help": "The commit this record is about: any git revision (`HEAD~1`, a branch, a tag, a short sha); the full sha is recorded with the code tree it saw. The default HEAD records the working tree as it stands (uncommitted code included), and a commit made from it has the same code tree. Outside git, or with no commit, the command refuses (COMMIT_REQUIRED)",
-          "name": "rev"
-        },
+        "rev",
         {
           "cli": {
             "valueName": "PATH"
@@ -6044,35 +5584,10 @@
           "name": "maxArtifactMib",
           "valueType": "integer"
         },
-        {
-          "cli": {
-            "valueName": "TEXT"
-          },
-          "domain": {
-            "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
-          },
-          "help": "Attest anyway while a subject this record attests for has a brief awaiting the human's answer (one line of text, recorded on the record with --actor)",
-          "name": "overrideReason"
-        },
-        {
-          "help": "Promote the record this run staged, in the same run; records others staged stay staged (the default under canon.yaml `write: { promote: auto }`)",
-          "name": "promote",
-          "valueType": "boolean"
-        },
-        {
-          "help": "Keep this write staged even under canon.yaml `write: { promote: auto }`",
-          "name": "noPromote",
-          "valueType": "boolean"
-        },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "overrideReason",
+        "promote",
+        "noPromote",
+        "repo",
         "as"
       ],
       "constraints": [
@@ -6266,11 +5781,7 @@
           "help": "The dispatch run the approved work belongs to",
           "name": "run"
         },
-        {
-          "default": "HEAD",
-          "help": "The commit this record is about: any git revision (`HEAD~1`, a branch, a tag, a short sha); the full sha is recorded with the code tree it saw. The default HEAD records the working tree as it stands (uncommitted code included), and a commit made from it has the same code tree. Outside git, or with no commit, the command refuses (COMMIT_REQUIRED)",
-          "name": "rev"
-        },
+        "rev",
         {
           "cli": {
             "valueName": "PATH_OR_EFFECT"
@@ -6304,15 +5815,7 @@
           "name": "approvalAt",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "constraints": [
@@ -6438,23 +5941,8 @@
           "help": "One line of text (scanned for fabrication markers). The white space around it is trimmed; a control character or line break inside it is refused",
           "name": "summary"
         },
-        {
-          "cli": {
-            "valueName": "TEXT"
-          },
-          "help": "The real captured output backing --summary (requires --summary; scanned for fabrication markers)",
-          "name": "commandResult"
-        },
-        {
-          "cli": {
-            "valueName": "RUN_ID"
-          },
-          "domain": {
-            "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
-          },
-          "help": "RunId (ULID) of the run that produced this evidence",
-          "name": "run"
-        },
+        "commandResult",
+        "run",
         {
           "cli": {
             "valueName": "ACTOR_ID"
@@ -6484,11 +5972,7 @@
           "help": "The attesting session (recorded as actor.session_id)",
           "name": "session"
         },
-        {
-          "default": "HEAD",
-          "help": "The commit this record is about: any git revision (`HEAD~1`, a branch, a tag, a short sha); the full sha is recorded with the code tree it saw. The default HEAD records the working tree as it stands (uncommitted code included), and a commit made from it has the same code tree. Outside git, or with no commit, the command refuses (COMMIT_REQUIRED)",
-          "name": "rev"
-        },
+        "rev",
         {
           "cli": {
             "valueName": "PATH"
@@ -6498,17 +5982,7 @@
           "repeatable": true,
           "valueType": "path"
         },
-        {
-          "cli": {
-            "valueName": "FORMAT:PATH"
-          },
-          "domain": {
-            "pattern": "^(junit|cucumber|swift-testing):[^\u0000]+$"
-          },
-          "help": "EXPERIMENTAL: bind and parse a test report, `junit:<path>`, `cucumber:<path>` or `swift-testing:<path>`; repeatable",
-          "name": "report",
-          "repeatable": true
-        },
+        "report",
         {
           "cli": {
             "valueName": "NAME"
@@ -6576,35 +6050,10 @@
           "required": true,
           "valueType": "enum"
         },
-        {
-          "cli": {
-            "valueName": "TEXT"
-          },
-          "domain": {
-            "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
-          },
-          "help": "Attest anyway while a subject this record attests for has a brief awaiting the human's answer (one line of text, recorded on the record with --actor)",
-          "name": "overrideReason"
-        },
-        {
-          "help": "Promote the record this run staged, in the same run; records others staged stay staged (the default under canon.yaml `write: { promote: auto }`)",
-          "name": "promote",
-          "valueType": "boolean"
-        },
-        {
-          "help": "Keep this write staged even under canon.yaml `write: { promote: auto }`",
-          "name": "noPromote",
-          "valueType": "boolean"
-        },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "overrideReason",
+        "promote",
+        "noPromote",
+        "repo",
         "as"
       ],
       "constraints": [
@@ -6787,15 +6236,7 @@
           "name": "output",
           "valueType": "path"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "help": "Include records marked sensitive (only when policy explicitly allows it)",
           "name": "includeSensitive",
@@ -7005,15 +6446,7 @@
           "help": "Which configured `specs.roots[]` entry to write under, by its id. Required only when the repo configures more than one",
           "name": "project"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "write",
@@ -7098,14 +6531,7 @@
           "required": true,
           "valueType": "enum"
         },
-        {
-          "cli": {
-            "valueName": "REV"
-          },
-          "defaultNote": "HEAD when --disposition is fixed",
-          "help": "The commit that closed it, any git revision (resolved to the full sha, with the code tree it saw). Permitted only with --disposition fixed, where it defaults to HEAD. Existence only; canon never reads the commit's message or diff",
-          "name": "resolutionRev"
-        },
+        "resolutionRev",
         {
           "cli": {
             "valueName": "TEXT"
@@ -7145,25 +6571,9 @@
           "help": "The session that authored the TRANSITION (recorded as actor.session_id)",
           "name": "session"
         },
-        {
-          "help": "Promote the record this run staged, in the same run; records others staged stay staged (the default under canon.yaml `write: { promote: auto }`)",
-          "name": "promote",
-          "valueType": "boolean"
-        },
-        {
-          "help": "Keep this write staged even under canon.yaml `write: { promote: auto }`",
-          "name": "noPromote",
-          "valueType": "boolean"
-        },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "promote",
+        "noPromote",
+        "repo",
         "as"
       ],
       "constraints": [
@@ -7350,19 +6760,8 @@
           "name": "summary",
           "required": true
         },
-        {
-          "default": "HEAD",
-          "help": "The commit this record is about: any git revision (`HEAD~1`, a branch, a tag, a short sha); the full sha is recorded with the code tree it saw. The default HEAD records the working tree as it stands (uncommitted code included), and a commit made from it has the same code tree. Outside git, or with no commit, the command refuses (COMMIT_REQUIRED)",
-          "name": "rev"
-        },
-        {
-          "cli": {
-            "valueName": "REV"
-          },
-          "defaultNote": "HEAD when --disposition is fixed",
-          "help": "The commit that closed it, any git revision (resolved to the full sha, with the code tree it saw). Permitted only with --disposition fixed, where it defaults to HEAD. Existence only; canon never reads the commit's message or diff",
-          "name": "resolutionRev"
-        },
+        "rev",
+        "resolutionRev",
         {
           "cli": {
             "valueName": "REV"
@@ -7427,25 +6826,9 @@
           "help": "The authoring session (recorded as actor.session_id)",
           "name": "session"
         },
-        {
-          "help": "Promote the record this run staged, in the same run; records others staged stay staged (the default under canon.yaml `write: { promote: auto }`)",
-          "name": "promote",
-          "valueType": "boolean"
-        },
-        {
-          "help": "Keep this write staged even under canon.yaml `write: { promote: auto }`",
-          "name": "noPromote",
-          "valueType": "boolean"
-        },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "promote",
+        "noPromote",
+        "repo",
         "as"
       ],
       "constraints": [
@@ -7593,15 +6976,7 @@
           "name": "open",
           "valueType": "boolean"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "default": 100,
           "domain": {
@@ -7695,15 +7070,7 @@
           "name": "dir",
           "valueType": "path"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -7741,15 +7108,7 @@
     },
     "gate.check": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "help": "Additionally engage the release-scoped trust check",
           "name": "release",
@@ -7791,15 +7150,7 @@
     },
     "gate.install-hooks": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "cli": {
             "valueName": "NAME"
@@ -7889,15 +7240,7 @@
     },
     "gate.promote": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "defaultNote": "every kind",
           "help": "Promote only this kind of staged record (default: every kind)",
@@ -7987,15 +7330,7 @@
           "name": "planSource",
           "valueType": "path"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "help": "Validate fully and report what would be written, without writing anything",
           "name": "dryRun",
@@ -8090,15 +7425,7 @@
           "name": "intervalSecs",
           "valueType": "integer"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "help": "Validate fully and report what would be written, without writing anything",
           "name": "dryRun",
@@ -8197,26 +7524,8 @@
           "name": "noPolicy",
           "valueType": "boolean"
         },
-        {
-          "cli": {
-            "valueName": "NAME"
-          },
-          "help": "A harness to install the canon skill for, without asking (repeatable, once per name): `claude`, `codex`, `omp` or `pi`. Omitted, and no `--no-harness`: the detected harnesses",
-          "name": "harness",
-          "possibleValues": [
-            "claude",
-            "codex",
-            "omp",
-            "pi"
-          ],
-          "repeatable": true,
-          "valueType": "enum"
-        },
-        {
-          "help": "Install the canon skill for no harness: records an empty `skills.providers`",
-          "name": "noHarness",
-          "valueType": "boolean"
-        },
+        "harness",
+        "noHarness",
         {
           "cli": {
             "valueName": "TAG"
@@ -8357,23 +7666,8 @@
     },
     "inventory.sync": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "help": "Sync exactly one ad hoc root, overriding canon.yaml's specs.roots[]",
-          "name": "specRoot",
-          "valueType": "path"
-        },
+        "repo",
+        "specRoot",
         {
           "help": "Validate fully and report what would be written, without writing anything",
           "name": "dryRun",
@@ -8443,15 +7737,7 @@
           "help": "The digest of the preview this commit carries out.",
           "name": "planDigest"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "constraints": [
@@ -8517,15 +7803,7 @@
     },
     "migrate": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "help": "Make the change; without it the command only previews.",
           "name": "commit",
@@ -8708,15 +7986,7 @@
     },
     "migrate-revert": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "help": "Make the change; without it the command only previews.",
           "name": "commit",
@@ -8790,23 +8060,8 @@
           "name": "id",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "help": "Sync exactly one ad hoc root, overriding canon.yaml's specs.roots[]",
-          "name": "specRoot",
-          "valueType": "path"
-        },
+        "repo",
+        "specRoot",
         {
           "help": "Validate fully and report what would be written, without writing anything",
           "name": "dryRun",
@@ -8907,15 +8162,7 @@
           "help": "With --relayed-via, the agent's actor id (default: the CANON_ACTOR environment variable)",
           "name": "actor"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "constraints": [
@@ -9024,15 +8271,7 @@
     },
     "policy.get": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -9070,24 +8309,8 @@
           "name": "id",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "FILE"
-          },
-          "help": "Repository-relative input manifest",
-          "name": "manifest",
-          "required": true,
-          "valueType": "path"
-        },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "manifest",
+        "repo",
         "as"
       ],
       "effect": "write",
@@ -9165,15 +8388,7 @@
           "name": "id",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -9257,15 +8472,7 @@
           "help": "The digest of the preview this commit carries out.",
           "name": "planDigest"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "constraints": [
@@ -9378,15 +8585,7 @@
           "help": "Only records with at >= <since>: an RFC 3339 date (`2030-01-01`, UTC midnight) or date-time (`2030-01-01T10:00:00Z`)",
           "name": "since"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "cli": {
             "valueName": "PLUGIN_ID"
@@ -9773,15 +8972,7 @@
     },
     "report.build": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "write",
@@ -9830,15 +9021,7 @@
     },
     "report.check": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -9887,15 +9070,7 @@
           "required": true,
           "valueType": "path"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "write",
@@ -9999,15 +9174,7 @@
           "name": "top",
           "valueType": "integer"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "constraints": [
@@ -10141,45 +9308,10 @@
           "help": "The reviewing session (recorded as actor.session_id): a separate process from the planner's",
           "name": "session"
         },
-        {
-          "cli": {
-            "valueName": "NAME"
-          },
-          "domain": {
-            "pattern": "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$"
-          },
-          "help": "The reviewer runtime's provider (e.g. anthropic, openai)",
-          "name": "reviewerProvider"
-        },
-        {
-          "cli": {
-            "valueName": "NAME"
-          },
-          "domain": {
-            "pattern": "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$"
-          },
-          "help": "The reviewer runtime's model id",
-          "name": "reviewerModel"
-        },
-        {
-          "cli": {
-            "valueName": "NAME"
-          },
-          "domain": {
-            "pattern": "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$"
-          },
-          "help": "The harness that ran the reviewer (e.g. omp, codex, claude)",
-          "name": "reviewerHarness"
-        },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "reviewerProvider",
+        "reviewerModel",
+        "reviewerHarness",
+        "repo",
         "as"
       ],
       "effect": "write",
@@ -10277,16 +9409,7 @@
           "name": "change",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "PROJECT_ID"
-          },
-          "domain": {
-            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
-          },
-          "help": "Spec corpus id of the scenarios. Required only when canon.yaml configures more than one spec root",
-          "name": "project"
-        },
+        "project",
         {
           "cli": {
             "valueName": "ACTOR_ID"
@@ -10298,25 +9421,9 @@
           "name": "actor",
           "required": true
         },
-        {
-          "default": "HEAD",
-          "help": "The commit this record is about: any git revision (`HEAD~1`, a branch, a tag, a short sha); the full sha is recorded with the code tree it saw. The default HEAD records the working tree as it stands (uncommitted code included), and a commit made from it has the same code tree. Outside git, or with no commit, the command refuses (COMMIT_REQUIRED)",
-          "name": "rev"
-        },
-        {
-          "cli": {
-            "valueName": "TEXT"
-          },
-          "help": "Provenance ref (mutually exclusive with --original-spec-ref; exactly one required)",
-          "name": "upstreamRef"
-        },
-        {
-          "cli": {
-            "valueName": "TEXT"
-          },
-          "help": "Provenance ref (mutually exclusive with --upstream-ref; exactly one required)",
-          "name": "originalSpecRef"
-        },
+        "rev",
+        "upstreamRef",
+        "originalSpecRef",
         {
           "defaultNote": "the role declared with --as or CANON_ROLE",
           "domain": {
@@ -10335,47 +9442,10 @@
           "help": "The reviewing session (recorded as actor.session_id). Under require_review.distinct_actor a review whose session also attested the scenario's evidence does not count",
           "name": "session"
         },
-        {
-          "default": "signed",
-          "help": "How the reviewer's run ended: signed (an approval), indeterminate (ran, reached no verdict) or unavailable (could not run). Only signed counts; the others are recorded as review gaps",
-          "name": "reviewOutcome",
-          "possibleValues": [
-            "signed",
-            "indeterminate",
-            "unavailable"
-          ],
-          "valueType": "enum"
-        },
-        {
-          "cli": {
-            "valueName": "NAME"
-          },
-          "domain": {
-            "pattern": "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$"
-          },
-          "help": "The reviewer runtime's provider (e.g. anthropic, openai)",
-          "name": "reviewerProvider"
-        },
-        {
-          "cli": {
-            "valueName": "NAME"
-          },
-          "domain": {
-            "pattern": "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$"
-          },
-          "help": "The reviewer runtime's model id",
-          "name": "reviewerModel"
-        },
-        {
-          "cli": {
-            "valueName": "NAME"
-          },
-          "domain": {
-            "pattern": "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$"
-          },
-          "help": "The harness that ran the reviewer (e.g. omp, codex, claude)",
-          "name": "reviewerHarness"
-        },
+        "reviewOutcome",
+        "reviewerProvider",
+        "reviewerModel",
+        "reviewerHarness",
         {
           "cli": {
             "valueName": "PATH"
@@ -10397,15 +9467,7 @@
           "name": "maxArtifactMib",
           "valueType": "integer"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "constraints": [
@@ -10506,16 +9568,7 @@
           "repeatable": true,
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "PROJECT_ID"
-          },
-          "domain": {
-            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
-          },
-          "help": "Spec corpus id of the scenarios. Required only when canon.yaml configures more than one spec root",
-          "name": "project"
-        },
+        "project",
         {
           "cli": {
             "valueName": "ACTOR_ID"
@@ -10527,25 +9580,9 @@
           "name": "actor",
           "required": true
         },
-        {
-          "default": "HEAD",
-          "help": "The commit this record is about: any git revision (`HEAD~1`, a branch, a tag, a short sha); the full sha is recorded with the code tree it saw. The default HEAD records the working tree as it stands (uncommitted code included), and a commit made from it has the same code tree. Outside git, or with no commit, the command refuses (COMMIT_REQUIRED)",
-          "name": "rev"
-        },
-        {
-          "cli": {
-            "valueName": "TEXT"
-          },
-          "help": "Provenance ref (mutually exclusive with --original-spec-ref; exactly one required)",
-          "name": "upstreamRef"
-        },
-        {
-          "cli": {
-            "valueName": "TEXT"
-          },
-          "help": "Provenance ref (mutually exclusive with --upstream-ref; exactly one required)",
-          "name": "originalSpecRef"
-        },
+        "rev",
+        "upstreamRef",
+        "originalSpecRef",
         {
           "defaultNote": "the role declared with --as or CANON_ROLE",
           "domain": {
@@ -10564,47 +9601,10 @@
           "help": "The reviewing session (recorded as actor.session_id). Under require_review.distinct_actor a review whose session also attested the scenario's evidence does not count",
           "name": "session"
         },
-        {
-          "default": "signed",
-          "help": "How the reviewer's run ended: signed (an approval), indeterminate (ran, reached no verdict) or unavailable (could not run). Only signed counts; the others are recorded as review gaps",
-          "name": "reviewOutcome",
-          "possibleValues": [
-            "signed",
-            "indeterminate",
-            "unavailable"
-          ],
-          "valueType": "enum"
-        },
-        {
-          "cli": {
-            "valueName": "NAME"
-          },
-          "domain": {
-            "pattern": "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$"
-          },
-          "help": "The reviewer runtime's provider (e.g. anthropic, openai)",
-          "name": "reviewerProvider"
-        },
-        {
-          "cli": {
-            "valueName": "NAME"
-          },
-          "domain": {
-            "pattern": "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$"
-          },
-          "help": "The reviewer runtime's model id",
-          "name": "reviewerModel"
-        },
-        {
-          "cli": {
-            "valueName": "NAME"
-          },
-          "domain": {
-            "pattern": "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$"
-          },
-          "help": "The harness that ran the reviewer (e.g. omp, codex, claude)",
-          "name": "reviewerHarness"
-        },
+        "reviewOutcome",
+        "reviewerProvider",
+        "reviewerModel",
+        "reviewerHarness",
         {
           "cli": {
             "valueName": "PATH"
@@ -10626,15 +9626,7 @@
           "name": "maxArtifactMib",
           "valueType": "integer"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "constraints": [
@@ -10828,15 +9820,7 @@
           "help": "RunId (ULID) of the run that dispatched this one",
           "name": "parentRun"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "constraints": [
@@ -10926,15 +9910,7 @@
     },
     "runs.diff": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -10986,15 +9962,7 @@
           "required": true,
           "valueType": "enum"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "write",
@@ -11167,15 +10135,7 @@
           "help": "Which configured `specs.roots[]` entry to write under, by its id. Required only when the repo configures more than one",
           "name": "project"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "constraints": [
@@ -11422,15 +10382,7 @@
           "name": "top",
           "valueType": "integer"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -11524,24 +10476,8 @@
     },
     "skills-check": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "CANON_SKILLS_SOURCE, else canon/skills",
-          "help": "Source directory; defaults to CANON_SKILLS_SOURCE or canon/skills",
-          "name": "skillsSource",
-          "valueType": "path"
-        },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "skillsSource",
+        "repo",
         {
           "cli": {
             "valueName": "NAME"
@@ -11605,24 +10541,8 @@
     },
     "skills-doctor": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "CANON_SKILLS_SOURCE, else canon/skills",
-          "help": "Source directory; defaults to CANON_SKILLS_SOURCE or canon/skills",
-          "name": "skillsSource",
-          "valueType": "path"
-        },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "skillsSource",
+        "repo",
         {
           "cli": {
             "valueName": "NAME"
@@ -11694,15 +10614,7 @@
           "name": "skillsSource",
           "valueType": "path"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "cli": {
             "valueName": "NAME"
@@ -11863,15 +10775,7 @@
     },
     "status": {
       "arguments": [
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -11967,15 +10871,7 @@
           "name": "approvalAt",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -12047,15 +10943,7 @@
           "name": "id",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "cli": {
             "valueName": "FILE"
@@ -12235,15 +11123,7 @@
           "help": "A trajectory that contradicts the strategy (must exist in the trajectory store)",
           "name": "contradictingTrajectory"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "write",
@@ -12342,15 +11222,7 @@
           "name": "change",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "help": "Validate fully and report what would be written, without writing anything",
           "name": "dryRun",
@@ -12481,15 +11353,7 @@
           "help": "The acting session (recorded as actor.session_id); optional",
           "name": "session"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "write",
@@ -12561,15 +11425,7 @@
           "name": "id",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -12684,15 +11540,7 @@
           "help": "The acting session (recorded as actor.session_id); optional",
           "name": "session"
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "write",
@@ -12785,15 +11633,7 @@
           "name": "change",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         {
           "help": "Validate fully and report what would be written, without writing anything",
           "name": "dryRun",
@@ -12877,15 +11717,7 @@
           "name": "parent",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "write",
@@ -12970,15 +11802,7 @@
           "name": "trace",
           "required": true
         },
-        {
-          "cli": {
-            "valueName": "DIR"
-          },
-          "defaultNote": "the nearest ancestor directory holding a canon.yaml",
-          "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
-          "name": "repo",
-          "valueType": "path"
-        },
+        "repo",
         "as"
       ],
       "effect": "read",
@@ -15487,23 +14311,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -16138,23 +14945,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -16977,6 +15767,15 @@
     "changes.create": {
       "kind": "schemas",
       "operation": "changes.create",
+      "rejects": [
+        [
+          {
+            "id": "approve",
+            "subject": "example",
+            "title": "Example"
+          }
+        ]
+      ],
       "schemas": {
         "BatchChangeNewReport": {
           "description": "`Batch<Name>Report`: the `data` of an operation run with a JSON array or NDJSON as `--input`: `items` and nothing else\n(ATIP-0047 2.2). `R` is the operation's ordinary report; the binary itself carries each element's report as JSON.",
@@ -16986,23 +15785,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -17300,23 +16082,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -17768,23 +16533,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -18221,23 +16969,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -19623,23 +18354,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -20673,23 +19387,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -20856,23 +19553,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -21116,23 +19796,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -21380,23 +20043,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -21645,23 +20291,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -22041,23 +20670,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -22310,23 +20922,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -22941,23 +21536,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -23794,23 +22372,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -24415,23 +22976,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -24965,23 +23509,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -25174,23 +23701,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -25478,23 +23988,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -26209,23 +24702,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -26416,23 +24892,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -26710,23 +25169,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -27394,23 +25836,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -27694,23 +26119,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -27999,23 +26407,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -29035,23 +27426,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -29399,23 +27773,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -29789,23 +28146,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -31074,23 +29414,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -31281,23 +29604,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -31581,23 +29887,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -31920,23 +30209,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -32233,23 +30505,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -32524,23 +30779,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -33075,23 +31313,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -33346,23 +31567,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -34279,23 +32483,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -35761,23 +33948,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -35990,23 +34160,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -36299,23 +34452,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -36805,23 +34941,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -37643,23 +35762,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -38216,23 +36318,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -38696,23 +36781,6 @@
                 "$ref": "#/schemas/BatchItem"
               },
               "type": "array"
-            },
-            "nextOmitted": {
-              "description": "How many further `meta.next` steps were left out past the limit",
-              "minimum": 1,
-              "type": "integer"
-            },
-            "unchanged": {
-              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
-              "type": "boolean"
-            },
-            "waitingOn": {
-              "additionalProperties": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
-              "type": "object"
             }
           },
           "required": [
@@ -39080,6 +37148,296 @@
           "orchestrator"
         ],
         "valueType": "enum"
+      },
+      {
+        "cli": {
+          "valueName": "DIR"
+        },
+        "defaultNote": "the nearest ancestor directory holding a canon.yaml",
+        "help": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
+        "name": "repo",
+        "valueType": "path"
+      },
+      {
+        "cli": {
+          "valueName": "NAME"
+        },
+        "domain": {
+          "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
+        },
+        "help": "Record the human's answer on their behalf: the tool they were asked with (`ask`, `AskUserQuestion`, `chat`); an agent role may run the call only with it",
+        "name": "relayedVia"
+      },
+      {
+        "cli": {
+          "valueName": "TEXT"
+        },
+        "domain": {
+          "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
+        },
+        "help": "Why, in the human's words (one line)",
+        "name": "reason",
+        "required": true
+      },
+      {
+        "cli": {
+          "valueName": "NAME"
+        },
+        "domain": {
+          "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
+        },
+        "help": "Who approved (the human, not the agent). Required unless --delegated",
+        "name": "approver"
+      },
+      {
+        "cli": {
+          "env": "CANON_ACTOR",
+          "valueName": "ACTOR_ID"
+        },
+        "defaultNote": "the CANON_ACTOR environment variable, with --relayed-via",
+        "domain": {
+          "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
+        },
+        "help": "With --relayed-via or --delegated, the agent's actor id (default: the CANON_ACTOR environment variable)",
+        "name": "actor"
+      },
+      {
+        "cli": {
+          "valueName": "FILE"
+        },
+        "help": "Repository-relative input manifest",
+        "name": "manifest",
+        "required": true,
+        "valueType": "path"
+      },
+      {
+        "cli": {
+          "valueName": "SESSION_ID"
+        },
+        "domain": {
+          "pattern": "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$"
+        },
+        "help": "The accepting session (recorded as actor.session_id); it must not be one that attested the scenario's evidence",
+        "name": "session"
+      },
+      {
+        "cli": {
+          "valueName": "PROJECT_ID"
+        },
+        "domain": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "help": "Spec corpus id of the scenarios. Required only when canon.yaml configures more than one spec root",
+        "name": "project"
+      },
+      {
+        "cli": {
+          "valueName": "TEXT"
+        },
+        "help": "The human's own words. Required unless --delegated",
+        "name": "note"
+      },
+      {
+        "default": "HEAD",
+        "help": "The commit this record is about: any git revision (`HEAD~1`, a branch, a tag, a short sha); the full sha is recorded with the code tree it saw. The default HEAD records the working tree as it stands (uncommitted code included), and a commit made from it has the same code tree. Outside git, or with no commit, the command refuses (COMMIT_REQUIRED)",
+        "name": "rev"
+      },
+      {
+        "cli": {
+          "valueName": "N"
+        },
+        "default": 1,
+        "domain": {
+          "maximum": 4294967295,
+          "minimum": 1
+        },
+        "help": "The review round this version belongs to (1-based)",
+        "name": "round",
+        "valueType": "integer"
+      },
+      {
+        "cli": {
+          "valueName": "TEXT"
+        },
+        "help": "Free-text detail recorded on the version (optional)",
+        "name": "detail"
+      },
+      {
+        "defaultNote": "the role declared with --as or CANON_ROLE",
+        "domain": {
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "help": "Must be reviewer (default: the declared role, --as / CANON_ROLE; required when none is declared)",
+        "name": "role"
+      },
+      {
+        "help": "Promote the record this run staged, in the same run; records others staged stay staged (the default under canon.yaml `write: { promote: auto }`)",
+        "name": "promote",
+        "valueType": "boolean"
+      },
+      {
+        "help": "Keep this write staged even under canon.yaml `write: { promote: auto }`",
+        "name": "noPromote",
+        "valueType": "boolean"
+      },
+      {
+        "cli": {
+          "valueName": "TEXT"
+        },
+        "help": "The real captured output backing --summary (requires --summary; scanned for fabrication markers)",
+        "name": "commandResult"
+      },
+      {
+        "cli": {
+          "valueName": "RUN_ID"
+        },
+        "domain": {
+          "pattern": "^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}$"
+        },
+        "help": "RunId (ULID) of the run that produced this evidence",
+        "name": "run"
+      },
+      {
+        "cli": {
+          "valueName": "FORMAT:PATH"
+        },
+        "domain": {
+          "pattern": "^(junit|cucumber|swift-testing):[^\u0000]+$"
+        },
+        "help": "EXPERIMENTAL: bind and parse a test report, `junit:<path>`, `cucumber:<path>` or `swift-testing:<path>`; repeatable",
+        "name": "report",
+        "repeatable": true
+      },
+      {
+        "cli": {
+          "valueName": "N"
+        },
+        "default": 25,
+        "domain": {
+          "minimum": 1
+        },
+        "help": "Per-file size limit for the artifact store, in MiB",
+        "name": "maxArtifactMib",
+        "valueType": "integer"
+      },
+      {
+        "cli": {
+          "valueName": "TEXT"
+        },
+        "domain": {
+          "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"
+        },
+        "help": "Attest anyway while a subject this record attests for has a brief awaiting the human's answer (one line of text, recorded on the record with --actor)",
+        "name": "overrideReason"
+      },
+      {
+        "cli": {
+          "valueName": "REV"
+        },
+        "defaultNote": "HEAD when --disposition is fixed",
+        "help": "The commit that closed it, any git revision (resolved to the full sha, with the code tree it saw). Permitted only with --disposition fixed, where it defaults to HEAD. Existence only; canon never reads the commit's message or diff",
+        "name": "resolutionRev"
+      },
+      {
+        "cli": {
+          "valueName": "DIR"
+        },
+        "help": "Sync exactly one ad hoc root, overriding canon.yaml's specs.roots[]",
+        "name": "specRoot",
+        "valueType": "path"
+      },
+      {
+        "cli": {
+          "valueName": "NAME"
+        },
+        "domain": {
+          "pattern": "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$"
+        },
+        "help": "The reviewer runtime's provider (e.g. anthropic, openai)",
+        "name": "reviewerProvider"
+      },
+      {
+        "cli": {
+          "valueName": "NAME"
+        },
+        "domain": {
+          "pattern": "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$"
+        },
+        "help": "The reviewer runtime's model id",
+        "name": "reviewerModel"
+      },
+      {
+        "cli": {
+          "valueName": "NAME"
+        },
+        "domain": {
+          "pattern": "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$"
+        },
+        "help": "The harness that ran the reviewer (e.g. omp, codex, claude)",
+        "name": "reviewerHarness"
+      },
+      {
+        "cli": {
+          "valueName": "TEXT"
+        },
+        "help": "Provenance ref (mutually exclusive with --original-spec-ref; exactly one required)",
+        "name": "upstreamRef"
+      },
+      {
+        "cli": {
+          "valueName": "TEXT"
+        },
+        "help": "Provenance ref (mutually exclusive with --upstream-ref; exactly one required)",
+        "name": "originalSpecRef"
+      },
+      {
+        "default": "signed",
+        "help": "How the reviewer's run ended: signed (an approval), indeterminate (ran, reached no verdict) or unavailable (could not run). Only signed counts; the others are recorded as review gaps",
+        "name": "reviewOutcome",
+        "possibleValues": [
+          "signed",
+          "indeterminate",
+          "unavailable"
+        ],
+        "valueType": "enum"
+      },
+      {
+        "cli": {
+          "valueName": "PATH"
+        },
+        "help": "EXPERIMENTAL: bind any file (trace, screenshots, agent QA log, report) by sha256; repeatable; must be inside the repo; with `evidence add-all` only as <scenario-id>=<path>, bound to that scenario's record alone",
+        "name": "artifact",
+        "repeatable": true,
+        "valueType": "path"
+      },
+      {
+        "cli": {
+          "valueName": "DIR"
+        },
+        "defaultNote": "CANON_SKILLS_SOURCE, else canon/skills",
+        "help": "Source directory; defaults to CANON_SKILLS_SOURCE or canon/skills",
+        "name": "skillsSource",
+        "valueType": "path"
+      },
+      {
+        "cli": {
+          "valueName": "NAME"
+        },
+        "help": "A harness to install the canon skill for, without asking (repeatable, once per name): `claude`, `codex`, `omp` or `pi`. Omitted, and no `--no-harness`: the detected harnesses",
+        "name": "harness",
+        "possibleValues": [
+          "claude",
+          "codex",
+          "omp",
+          "pi"
+        ],
+        "repeatable": true,
+        "valueType": "enum"
+      },
+      {
+        "help": "Install the canon skill for no harness: records an empty `skills.providers`",
+        "name": "noHarness",
+        "valueType": "boolean"
       }
     ],
     "binding": "cli",

@@ -180,7 +180,7 @@ fn run_skills_get(id: Option<&str>, full: bool, json: bool) -> ExitCode {
     const CMD: &str = "canon skills get";
     let ids = crate::guide::names();
     let Some(id) = id else {
-        return ExitCode::from(crate::cli_error::refused("INPUT_INVALID", "`skills get` needs the id of a guide").reason("MISSING_ARGUMENT").field("/id").expected(ids.iter().copied()).hint(atip::Hint::text("canon skills list")).emit(CMD, json));
+        return ExitCode::from(crate::cli_error::refused("INPUT_INVALID", "`skills get` needs the id of a guide").reason("MISSING_ARGUMENT").field("/id").expected(crate::spec::argument_names("skills.get")).hint(atip::Hint::text("canon skills list")).emit(CMD, json));
     };
     let (Some(text), Some(description)) = (crate::guide::guide(id), crate::guide::description(id)) else {
         return ExitCode::from(crate::cli_error::refused("SKILL_NOT_FOUND", format!("no guide has the id `{id}`")).field("/id").received(id).expected(ids.iter().copied()).hint(atip::Hint::text("canon skills list")).emit(CMD, json));

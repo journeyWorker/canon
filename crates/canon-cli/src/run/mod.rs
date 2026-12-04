@@ -127,6 +127,7 @@ fn record_role(flag: Option<RoleId>, repo: &std::path::Path, command: &str, json
         Some(role) => Ok(RoleId::parse(role.as_str()).expect("a role name is a valid role id")),
         None => Err(ExitCode::from(
             crate::cli_error::refused("INPUT_INVALID", "the following required argument was not provided: --role <ROLE>").reason("MISSING_ARGUMENT")
+                .expected(crate::spec::argument_names(&crate::spec::op_id(command.trim_start_matches("canon "))))
                 .field("--role").hint(atip::Hint::text("pass --role <planner|implementer|reviewer|orchestrator>, or declare the role you act as with --as <role> (or CANON_ROLE)"))
                 .emit(command, json),
         )),
