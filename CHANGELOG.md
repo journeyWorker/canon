@@ -162,7 +162,6 @@ Canon declares **ATIP 2.0 CLI L2**. There are no aliases: removed commands exit 
 
 - The inherited 0.33 flow `canon-0-33-atip-l0.F8` still has no failure scenario.
 
-
 ## 0.48.1 — 2026-12-03
 
 ### Fixed

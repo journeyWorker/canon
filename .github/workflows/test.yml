@@ -564,7 +564,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       # Each platformer scenario's evidence binds its case in this junit
-      # report (`canon evidence add --report junit:… --all-scenarios`); a
+      # report (`canon evidence add-all --report junit:…`); a
       # red test here is a scenario whose evidence no longer holds.
       - name: bun run test:junit
         working-directory: examples/platformer

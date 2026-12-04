@@ -162,9 +162,11 @@ With `block_on_findings`, review findings (`canon findings create
 subject adopted is `open-blocker` until it is closed — `fixed` with
 `--resolution-rev <rev>`, or `rejected` or `deferred`:
 
+```text
+open-blocker c-demo#1.1 — open blocker finding by `reviewer-2` on change `c-demo` (subject `demo-subject`): unbounded subprocess wait; fix it and `canon findings close <change>_<n>_<n> --disposition fixed`, or have a reviewer close it as rejected or deferred
 ```
-open-blocker c-demo#1.1 — open blocker finding by `reviewer-2` on change `c-demo` (subject `demo-subject`): unbounded subprocess wait; fix it and `canon findings close c-demo --round 1 --seq 1 --disposition fixed --resolution-rev <rev>`, or have a reviewer close it as rejected or deferred
-```
+
+For `c-demo#1.1`, close the finding with `canon findings close c-demo_1_1 --disposition fixed --resolution-rev <rev>`.
 
 `should-fix` and `note` findings never block.
 
@@ -327,8 +329,8 @@ every violation grouped by failure class. `--release` additionally engages
 the release-scoped `trust-below-required` check — the trust-ladder check is
 never dropped when `--release` is passed. Exit `0` clean, `1` gate-red (any
 violation), `2` usage/load failure (unreadable ledger, corrupt
-`canon.yaml`). With `--json` the result is `{ok, data, meta}`: `data` lists the
-violations by class, and `meta.next` names the command that closes the first one.
+`canon.yaml`). With `--json`, a gate verdict includes `data` with violations
+by class. When canon offers a follow-up, `meta.next` gives its operation and arguments.
 
 **Done when:** `canon gate check` exits `0` with `clean (0 violations)`; `canon subjects get <id>` gives the same verdict for one subject.
 
