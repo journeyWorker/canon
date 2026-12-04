@@ -1,8 +1,8 @@
 {
   "policy_digest": "sha256:cb86210466b05fdec9a37d3f717703b15af87ac5b9c2f833999ac5c5e8ba2d17",
   "approved_by": "journey",
-  "approved_at": "2026-12-04T01:53:59Z",
-  "note": "단두대 #169: journey chose '3판을 이 digest로 승인' (https://lots.k8s.intranet.moelive.tech/guillotine/169/); edition 3 adds argv integers per ATIP-0033 2.3, STORAGE error without field, five retired codes; full body at forca-storage/projects/canon/2026-12-03-0.49-atip2/brief-body-ed3.md",
+  "approved_at": "2026-12-04T08:08:51Z",
+  "note": "단두대 #187: journey chose '4판을 이 digest로 승인' (https://lots.k8s.intranet.moelive.tech/guillotine/187/); full body at forca-storage/projects/canon/2026-12-03-0.49-atip2/brief-body-ed4.md",
   "relay": {
     "role": "orchestrator",
     "actor": "canon-BEA",
