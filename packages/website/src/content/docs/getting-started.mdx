@@ -134,7 +134,7 @@ is attributed, and is fresh — never on a self-report. See
    the request's language (`canon.yaml`'s `language:`, which `canon init --language ko` writes, overrides what `canon briefs check` detects): intent,
    desired outcome, a user flow of steps `F1`, `F2`, …, step detail,
    acceptance, questions and assumptions, out of scope. The agent fills it
-   in and runs `canon briefs check` until it has no blockers and each prose
+   in and runs `canon briefs check add-login` until it has no blockers and each prose
    advisory is fixed or waived with a reason, then shows it to the human with
    `canon briefs get add-login --body` (the brief as it is, and its digest) and
    asks, in that language, with the harness's question tool (`ask` in omp,
@@ -249,7 +249,7 @@ harness still discovers it, and one short body that sends the agent to
 leaves stale guide text in the repo. OMP/Pi are passive bundles; their
 retrieve pre-dispatch script is a sidecar only, not a native hook.
 `canon init` already installed the stub for the harnesses you picked.
-`skills-install`, `check` and `doctor` follow `canon.yaml`'s
+`skills-install`, `skills-check` and `skills-doctor` follow `canon.yaml`'s
 `skills.providers`; a repo without that key (set up before 0.17) uses the
 harnesses its install lock records, then the detected `.claude`, `.codex`,
 `.omp` and `.pi` directories. Nothing undetected is ever added. Pass

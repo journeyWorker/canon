@@ -157,7 +157,7 @@ canon의 모든 명령은 명세 하나(`docs/cli/canon.cli.json`)에서 생성�
    골격입니다(`canon init --language ko`가 기록하는 `canon.yaml`의 `language:`가 `canon briefs check`의 감지보다 우선합니다): 의도, 원하는 결과,
    `F1`, `F2`, … 단계로 된 사용자 흐름, 단계 상세, 인수 조건, 질문과 가정,
    범위 밖. 에이전트가 이를 채우고 blocker가 없고 prose advisory가 모두 고쳐지거나 이유와 함께 면제될 때까지
-   `canon briefs check`를 실행한 뒤, `canon briefs get add-login --body`로 brief 본문과
+   `canon briefs check add-login`을 실행한 뒤, `canon briefs get add-login --body`로 brief 본문과
    다이제스트를 사람이 보는 화면에 그대로 띄우고, 하네스의 질문 도구(omp는 `ask`,
    Claude Code는 `AskUserQuestion`, 없으면 대화)로 그 언어로 묻습니다. 명시적인 승인만
    승인으로 세고, 질문이나 조건이 붙은 답은 수정 요청입니다. 사람이 승인하면 에이전트가
@@ -241,8 +241,8 @@ canon의 모든 명령은 명세 하나(`docs/cli/canon.cli.json`)에서 생성�
 루프, 그리고 "전체 가이드는 `canon skills get canon`, 옵션은 추측하지 말고
 `canon schema <OPERATION>`"만 담습니다. 가이드 본문은 바이너리에 들어 있으므로
 레포에 reference 파일이 투영되지 않고, canon을 올리면 가이드도 같이 올라갑니다.
-`canon init`이 고른 하네스에 이미 설치해 둡니다. `skills-install`, `check`,
-`doctor`는 `canon.yaml`의 `skills.providers`를 따릅니다. 그 키가 없는 레포(0.17
+`canon init`이 고른 하네스에 이미 설치해 둡니다. `skills-install`, `skills-check`,
+`skills-doctor`는 `canon.yaml`의 `skills.providers`를 따릅니다. 그 키가 없는 레포(0.17
 이전에 설정한 레포)는 설치 lock에 기록된 provider를, 그것도 없으면 감지된
 `.claude`·`.codex`·`.omp`·`.pi` 디렉터리를 씁니다. 감지되지 않은 하네스를 기본으로
 더하는 일은 없습니다. 목록을 바꾸려면 이름마다 `--harness`를 주세요(없음은 `--no-harness`). install이
