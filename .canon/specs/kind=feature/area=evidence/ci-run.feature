@@ -9,7 +9,7 @@ Feature: evidence ci-run
   @evidence.ci-run.01
   Scenario: A batch recorded with --from-ci gives every record the same ci block: provider, run, attempt, url, repository, sha and each report's path, digest, format and case counts
     Given a repository with a report whose cases belong to several scenarios and the GitHub Actions environment variables
-    When evidence add --all-scenarios --from-ci --ref <suite command> --report junit:<path> runs
+    When evidence add-all --from-ci --ref <suite command> --report junit:<path> runs
     Then every record written has the same ci block, and its provider, run, attempt, url, repository, sha and each report's path, sha256, format, passed, failed and skipped equal the environment and the report
 
   # canon: {"schema":1,"at":"2026-11-09T10:20:39Z","actor":{"agent_id":"spec-ci-evidence","role":"planner"}}
@@ -51,9 +51,9 @@ Feature: evidence ci-run
   @case:failure
   @flow:canon-0-40-ci-evidence.F1
   @evidence.ci-run.05
-  Scenario: --from-ci without --all-scenarios, or without an explicit --ref, is refused (exit 2) and nothing is written
+  Scenario: --from-ci on evidence add, or evidence add-all --from-ci without an explicit --ref, is refused (exit 2) and nothing is written
     Given a repository and the CI environment
-    When evidence add --from-ci runs without --all-scenarios, and again with --all-scenarios but without an explicit --ref
+    When evidence add --from-ci runs, and evidence add-all --from-ci runs without an explicit --ref
     Then each call exits 2 and writes no record
 
   # canon: {"schema":1,"at":"2026-11-09T10:21:24Z","actor":{"agent_id":"spec-ci-evidence","role":"planner"}}
@@ -64,7 +64,7 @@ Feature: evidence ci-run
   @evidence.ci-run.06
   Scenario: --from-ci outside GitHub Actions (GITHUB_ACTIONS not true, or an empty GITHUB_RUN_ID) is refused as CI_ENV_REQUIRED naming the variable, and nothing is written
     Given a repository where GITHUB_ACTIONS is not true, or GITHUB_RUN_ID is empty
-    When evidence add --all-scenarios --from-ci runs
+    When evidence add-all --from-ci runs
     Then it exits 2 with CI_ENV_REQUIRED naming the variable, and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-09T10:21:40Z","actor":{"agent_id":"spec-ci-evidence","role":"planner"}}
@@ -75,8 +75,8 @@ Feature: evidence ci-run
   @evidence.ci-run.07
   Scenario: --from-ci on a work tree that differs from HEAD (an untracked junit.xml) is refused as CI_WORKTREE_CONFLICT, and nothing is written
     Given a work tree with an untracked junit.xml, so its code differs from HEAD's
-    When evidence add --all-scenarios --from-ci runs with the CI environment
-    Then it exits 2 with CI_WORKTREE_CONFLICT and a hint naming .canon/ and code.exclude, and nothing is written
+    When evidence add-all --from-ci runs with the CI environment
+    Then it exits 2 with CI_WORKTREE_CONFLICT and a hint whose text names .canon/ and code.exclude, and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-09T10:21:59Z","actor":{"agent_id":"spec-ci-evidence","role":"planner"}}
   @subject:evidence-attestation
@@ -97,7 +97,7 @@ Feature: evidence ci-run
   @evidence.ci-run.09
   Scenario: --from-ci with --rev or --verdict is refused as EVIDENCE_ARGUMENT_CONFLICT and nothing is written
     Given a repository and the CI environment
-    When evidence add --all-scenarios --from-ci runs with --rev <commit>, and again with --verdict faithful
+    When evidence add-all --from-ci runs with --rev <commit>, and again with --verdict faithful
     Then each call exits 2 with EVIDENCE_ARGUMENT_CONFLICT and writes no record
 
   # canon: {"schema":1,"at":"2026-11-09T10:22:26Z","actor":{"agent_id":"spec-ci-evidence","role":"planner"}}
@@ -108,7 +108,7 @@ Feature: evidence ci-run
   @evidence.ci-run.10
   Scenario: Every --report batch lists each report's passed, failed and skipped counts in data.reports[]
     Given a batch of two reports
-    When evidence add --all-scenarios --report runs with --json
+    When evidence add-all --report runs with --json
     Then data.reports[] has one entry per report with its path, sha256, format and passed, failed and skipped counts, and the same entries again for a batch whose records are unchanged
 
   # canon: {"schema":1,"at":"2026-11-09T10:22:37Z","actor":{"agent_id":"spec-ci-evidence","role":"planner"}}
@@ -119,5 +119,5 @@ Feature: evidence ci-run
   @evidence.ci-run.11
   Scenario: A report that cannot be parsed is refused with exit 2, naming it, and nothing is written
     Given a batch with a report that cannot be parsed
-    When evidence add --all-scenarios --report runs
+    When evidence add-all --report runs
     Then it is refused with exit 2 naming the report, and nothing is written

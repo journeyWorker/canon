@@ -1,4 +1,4 @@
-//! `canon divergence {add,resolve,defer,accept,list}` (s15 P3b,
+//! `canon divergences {add,resolve,defer,accept,list}` (s15 P3b,
 //! native-verdict-lifecycle spec, design D10): the ONLY producer of
 //! `canon_model::Divergence` records — without it, `canon-gate`'s
 //! divergence fold (`canon_model::fold_to_current_state`) has no
@@ -9,7 +9,7 @@
 //! Every subcommand stages the full `Divergence` record under
 //! `_staging/kind=divergence/` with `run_seq` unassigned
 //! ([`canon_gate::promote::UNASSIGNED_RUN_SEQ`]), like `evidence add` and
-//! `finding add`; promotion assigns the monotonic `run_seq` within the
+//! `findings create`; promotion assigns the monotonic `run_seq` within the
 //! `(project_id, role, surface)` partition.
 //! - `add` stages a candidate of ANY status. With `--promote` (or `write:
 //!   { promote: auto }`) the same run promotes that one record;
@@ -41,7 +41,7 @@ pub fn parse_sha(s: &str) -> Result<Sha, JoinKeyError> {
     Sha::parse(s)
 }
 
-/// `canon divergence add --state <state>` refused.
+/// `canon divergences add --state <state>` refused.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum DivergenceStateError {
     /// `--state deferred` without `--reason`.
@@ -55,7 +55,7 @@ pub enum DivergenceStateError {
     Unknown(String),
 }
 
-/// `canon divergence add --state <state>`'s state-string ->
+/// `canon divergences add --state <state>`'s state-string ->
 /// `DivergenceStatus` builder (module doc: `stage` accepts ANY
 /// status, not only `Open`). `--reason`/`--expiry` are REQUIRED
 /// together only when `status == "deferred"` — an `Err` here is a
@@ -74,7 +74,7 @@ pub fn parse_status(status: &str, reason: Option<&str>, expiry: Option<DateTime<
     }
 }
 
-/// `canon divergence add`: where the divergence landed.
+/// `canon divergences add`: where the divergence landed.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DivergenceAddReport {
@@ -84,7 +84,7 @@ pub struct DivergenceAddReport {
 
 impl crate::reports::Report for DivergenceAddReport {}
 
-/// `canon divergence defer` and `canon divergence resolve`: the record committed.
+/// `canon divergences defer` and `canon divergences resolve`: the record committed.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DivergenceCommitReport {
@@ -94,7 +94,7 @@ pub struct DivergenceCommitReport {
 
 impl crate::reports::Report for DivergenceCommitReport {}
 
-/// One scenario `canon divergence accept` accepted.
+/// One scenario `canon divergences accept` accepted.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AcceptedScenario {
@@ -103,7 +103,7 @@ pub struct AcceptedScenario {
     pub location: String,
 }
 
-/// `canon divergence accept`: the acceptances written (all or none).
+/// `canon divergences accept`: the acceptances written (all or none).
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DivergenceAcceptReport<'a> {
@@ -115,7 +115,7 @@ pub struct DivergenceAcceptReport<'a> {
 
 impl crate::reports::Report for DivergenceAcceptReport<'_> {}
 
-/// Per-state counts of `canon divergence list`.
+/// Per-state counts of `canon divergences list`.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BurndownSummary {
@@ -128,10 +128,12 @@ pub struct BurndownSummary {
     pub total: usize,
 }
 
-/// One scenario's current state in `canon divergence list`.
+/// One scenario's current state in `canon divergences list`.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ScenarioRow<'a> {
+    /// The item's id: `<project>:<scenario>`, one line even when several spec roots are configured.
+    pub id: String,
     pub project_id: &'a str,
     pub scenario_id: &'a str,
     /// `open`, `resolved`, `still-divergent`, `deferred`, `resolved-invalid` or `accepted`.
@@ -147,40 +149,42 @@ pub struct ScenarioRow<'a> {
     pub tracking: Option<&'a str>,
 }
 
-/// `canon divergence list`: the current state of every divergence; paging is in `meta`.
+/// `canon divergences list`: the current state of every divergence, one page of `items` (ATIP-0028 1.1); paging is in `meta.page`.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DivergenceListReport<'a> {
     /// The instant deferred expiry was judged at (RFC 3339).
     pub as_of: String,
     pub summary: BurndownSummary,
-    pub scenarios: Vec<ScenarioRow<'a>>,
+    pub items: Vec<ScenarioRow<'a>>,
 }
 
-impl crate::reports::Report for DivergenceListReport<'_> {}
+impl crate::reports::Report for DivergenceListReport<'_> {
+    const SCHEMA_VERSION: &'static str = "2.0";
+}
 
-/// `canon divergence add` (module doc): writes ONE unordered staging
+/// `canon divergences add` (module doc): writes ONE unordered staging
 /// candidate — `run_seq` is assigned later, at `promote` time. With
 /// `--promote` or `write: { promote: auto }` (0.16 D2) the same run then
 /// promotes that one candidate (`canon_gate::promote_staged_divergence`)
-/// and leaves every other staged candidate for `canon divergence
-/// promote` ([`crate::write_mode`]).
+/// and leaves every other staged candidate for `canon gate
+/// promote --kind divergence` ([`crate::write_mode`]).
 pub fn run_stage(args: CommitArgs<'_>, status: DivergenceStatus, promote: crate::write_mode::PromoteFlag) -> u8 {
     let CommitArgs { repo, project_id, scenario_id, commit, round, reviewer, detail, actor_id, role, session, json } = args;
     let repo = resolve_repo_root(repo);
     if let Err(error) = crate::inventory::require_spec_root(&repo, project_id) {
-        return error.emit("canon divergence add", json);
+        return error.emit("canon divergences add", json);
     }
     let promote = match crate::write_mode::should_promote(&repo, promote) {
         Ok(promote) => promote,
         Err(error) => {
-            return crate::read_cause::config_error(error.to_string()).emit("canon divergence add", json);
+            return crate::read_cause::config_error(error.to_string()).emit("canon divergences add", json);
         }
     };
     let gate_ctx = match crate::gate::checked_ctx(&repo) {
         Ok(ctx) => ctx,
         Err(e) => {
-            return e.emit("canon divergence add", json);
+            return e.emit("canon divergences add", json);
         }
     };
     let candidate = candidate(CandidateSpec { project_id, scenario_id, sha: &commit.sha, code: Some((&commit.code_tree, commit.worktree_dirty)), status, round, reviewer, detail, actor: actor_in(actor_id, role, session), at: Utc::now() });
@@ -190,29 +194,29 @@ pub fn run_stage(args: CommitArgs<'_>, status: DivergenceStatus, promote: crate:
     let body = serde_json::to_value(&candidate).expect("a Divergence always serializes");
     let same_scenario = |stored: &serde_json::Value| ["project_id", "scenario_id"].iter().all(|key| stored.get(key) == body.get(key));
     if let Some(existing) = crate::retry::repeats_latest(&gate_ctx.ledger_root, Some(&crate::gate::evidence_staging_dir(&gate_ctx.ledger_root)), RecordKind::Divergence.as_str(), &body, same_scenario, None) {
-        crate::say!(json, "canon divergence add: unchanged — an identical divergence for {} is already {}; nothing written", scenario_id.as_str(), existing.describe());
+        crate::say!(json, "canon divergences add: unchanged — an identical divergence for {} is already {}; nothing written", scenario_id.as_str(), existing.describe());
         crate::json_out::mark_unchanged();
         if json {
-            crate::json_out::data("divergence add", &DivergenceAddReport { landing: existing.landing() });
+            crate::json_out::data("divergences add", &DivergenceAddReport { landing: existing.landing() });
         }
         return 0;
     }
     let staging_dir = crate::gate::evidence_staging_dir(&gate_ctx.ledger_root);
     let targets: Vec<&Path> = if promote { vec![staging_dir.as_path(), gate_ctx.ledger_root.as_path()] } else { vec![staging_dir.as_path()] };
-    if let Some(code) = crate::write_mode::refuse_unwritable(&targets, "canon divergence add", json) {
+    if let Some(code) = crate::write_mode::refuse_unwritable(&targets, "canon divergences add", json) {
         return code;
     }
     let location = match stage(&gate_ctx.ledger_root, &candidate) {
         Ok(location) => location,
         Err(e) => {
-            return CliError::refused("WRITE_FAILED", e.to_string()).hint("check that the path is writable and the disk has room, then run the command again").emit("canon divergence add", json);
+            return crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon divergences add", json);
         }
     };
-    let outcome = crate::gate::promote_after_stage("canon divergence add", "DIVERGENCE_INCOMPLETE", &gate_ctx.ledger_root, &location, promote, json);
-    crate::say!(json, "canon divergence add: {} — {}", outcome.landed(&location), outcome.suffix());
+    let outcome = crate::gate::promote_after_stage("canon divergences add", "DIVERGENCE_INCOMPLETE", &gate_ctx.ledger_root, &location, promote, json);
+    crate::say!(json, "canon divergences add: {} — {}", outcome.landed(&location), outcome.suffix());
     // A stop after the record was staged answered with its error already (`DIVERGENCE_INCOMPLETE`): no success envelope follows it.
     if json && outcome.exit_code() == 0 {
-        crate::json_out::data("divergence add", &DivergenceAddReport { landing: outcome.landing(&location) });
+        crate::json_out::data("divergences add", &DivergenceAddReport { landing: outcome.landing(&location) });
     }
     outcome.exit_code()
 }
@@ -268,12 +272,12 @@ fn stage_and_promote(ledger_root: &Path, candidate: &Divergence) -> Result<std::
         Ok(target) => Ok(std::path::PathBuf::from(target)),
         Err(refusal) => {
             let _ = std::fs::remove_file(crate::gate::evidence_staging_dir(ledger_root).join(&location));
-            Err(refusal.data.and_then(|data| data.refused.into_iter().next().map(|refused| refused.message)).unwrap_or_else(|| refusal.error.message.clone()))
+            Err(refusal.data.and_then(|data| data.refused.into_iter().next().map(|refused| refused.message)).unwrap_or_else(|| refusal.error.message().to_string()))
         }
     }
 }
 
-/// The flags `divergence add`, `resolve` and `defer` share; the verb's own
+/// The flags `divergences add`, `resolve` and `defer` share; the verb's own
 /// extras (status, reason, expiry, promote) are passed beside it.
 #[derive(Debug)]
 pub struct CommitArgs<'a> {
@@ -296,31 +300,31 @@ fn run_commit(verb: &str, status: DivergenceStatus, args: CommitArgs<'_>) -> u8 
     let CommitArgs { repo, project_id, scenario_id, commit, round, reviewer, detail, actor_id, role, session, json } = args;
     let repo = resolve_repo_root(repo);
     if let Err(error) = crate::inventory::require_spec_root(&repo, project_id) {
-        return error.emit(&format!("canon divergence {verb}"), json);
+        return error.emit(&format!("canon divergences {verb}"), json);
     }
     let gate_ctx = match crate::gate::checked_ctx(&repo) {
         Ok(ctx) => ctx,
         Err(e) => {
-            return e.emit(&format!("canon divergence {verb}"), json);
+            return e.emit(&format!("canon divergences {verb}"), json);
         }
     };
     let candidate = candidate(CandidateSpec { project_id, scenario_id, sha: &commit.sha, code: Some((&commit.code_tree, commit.worktree_dirty)), status, round, reviewer, detail, actor: actor_in(actor_id, role, session), at: Utc::now() });
 
     // The record is staged, then promoted into the ledger: both must take it before the first write.
     let staging_dir = crate::gate::evidence_staging_dir(&gate_ctx.ledger_root);
-    if let Some(code) = crate::write_mode::refuse_unwritable(&[staging_dir.as_path(), gate_ctx.ledger_root.as_path()], &format!("canon divergence {verb}"), json) {
+    if let Some(code) = crate::write_mode::refuse_unwritable(&[staging_dir.as_path(), gate_ctx.ledger_root.as_path()], &format!("canon divergences {verb}"), json) {
         return code;
     }
     match stage_and_promote(&gate_ctx.ledger_root, &candidate) {
         Ok(target) => {
-            crate::say!(json, "canon divergence {verb}: committed {} — {}", target.display(), crate::write_mode::PROMOTED);
+            crate::say!(json, "canon divergences {verb}: committed {} — {}", target.display(), crate::write_mode::PROMOTED);
             if json {
-                crate::json_out::data(&format!("divergence {verb}"), &DivergenceCommitReport { committed: target.display().to_string() });
+                crate::json_out::data(&format!("divergences {verb}"), &DivergenceCommitReport { committed: target.display().to_string() });
             }
             0
         }
         Err(message) => {
-            CliError::failed("DIVERGENCE_INVALID", message).hint("`canon divergence list` lists the scenario's divergences and their state; fix what the message names, then run the command again").emit(&format!("canon divergence {verb}"), json)
+            crate::cli_error::failed("DIVERGENCE_INVALID", message).hint(atip::Hint::text("`canon divergences list` lists the scenario's divergences and their state; fix what the message names, then run the command again")).emit(&format!("canon divergences {verb}"), json)
         }
     }
 }
@@ -334,19 +338,19 @@ fn actor_in(actor_id: &str, role: &RoleId, session: Option<&SessionId>) -> Actor
     }
 }
 
-/// `canon divergence resolve` (module doc): stages and promotes a
+/// `canon divergences resolve` (module doc): stages and promotes a
 /// `Resolved` record.
 pub fn run_resolve(args: CommitArgs<'_>) -> u8 {
     run_commit("resolve", DivergenceStatus::Resolved, args)
 }
 
-/// `canon divergence defer --reason <..> --expiry <..>` (module doc):
+/// `canon divergences defer --reason <..> --expiry <..>` (module doc):
 /// stages and promotes a `Deferred { reason, expiry }` record.
 pub fn run_defer(args: CommitArgs<'_>, reason: &str, expiry: DateTime<Utc>) -> u8 {
     run_commit("defer", DivergenceStatus::Deferred { reason: reason.to_string(), expiry }, args)
 }
 
-/// `canon divergence accept`'s arguments.
+/// `canon divergences accept`'s arguments.
 #[derive(Debug)]
 pub struct AcceptArgs {
     pub project_id: ProjectId,
@@ -367,13 +371,12 @@ pub struct AcceptArgs {
 
 /// The refusal of a role that is not the reviewer step: accepting a divergence is a reviewer's.
 fn not_reviewer(role: &RoleId) -> CliError {
-    CliError::refused("DIVERGENCE_DENIED", format!("accepting a divergence is a reviewer step, not `{}`", role.as_str()))
+    crate::cli_error::refused("DIVERGENCE_DENIED", format!("accepting a divergence is a reviewer step, not `{}`", role.as_str()))
         .reason("NOT_REVIEWER")
-        .field("--role")
-        .hint("pass --role reviewer (or declare --as reviewer)")
+        .field("--role").hint(atip::Hint::text("pass --role reviewer (or declare --as reviewer)"))
 }
 
-/// `canon divergence accept --role`, when it is given, names the reviewer step (the validator of the command, before any state is read). A role that is
+/// `canon divergences accept --role`, when it is given, names the reviewer step (the validator of the command, before any state is read). A role that is
 /// only declared (`--as`, `CANON_ROLE`) is judged by [`run_accept`], after the repository is read.
 pub(crate) fn check_role(role: Option<&RoleId>) -> Result<(), CliError> {
     match role {
@@ -382,7 +385,7 @@ pub(crate) fn check_role(role: Option<&RoleId>) -> Result<(), CliError> {
     }
 }
 
-/// `canon divergence accept` (0.22 D1, [`canon_gate::acceptance`]): a
+/// `canon divergences accept` (0.22 D1, [`canon_gate::acceptance`]): a
 /// reviewer accepts each named scenario's `divergent` latest evidence as a
 /// tracked known gap. Each acceptance pins the evidence it saw, so new
 /// evidence ends it, and lapses at `--expiry`. Refused, with nothing
@@ -391,11 +394,10 @@ pub(crate) fn check_role(role: Option<&RoleId>) -> Result<(), CliError> {
 /// not divergent; the evidence's own actor or session. Returns the exit
 /// code: `0` on success, `2` refused.
 pub fn run_accept(repo: &Path, args: &AcceptArgs) -> u8 {
-    const CMD: &str = "canon divergence accept";
+    const CMD: &str = "canon divergences accept";
     let invalid = |message: String, field: &str| {
-        CliError::refused("DIVERGENCE_ARGUMENT_INVALID", message)
-            .field(field)
-            .hint(format!("give {field} a value and run `canon divergence accept` again; `canon schema divergence accept --json` lists every flag"))
+        crate::cli_error::refused("DIVERGENCE_ARGUMENT_INVALID", message)
+            .field(field).hint(atip::Hint::text(format!("give {field} a value and run `canon divergences accept` again; `canon schema divergences.accept --json` lists every flag")))
             .emit(CMD, args.json)
     };
     if args.role.as_str() != "reviewer" {
@@ -431,7 +433,7 @@ pub fn run_accept(repo: &Path, args: &AcceptArgs) -> u8 {
         ctx
     }) {
         Ok(context) => context,
-        Err(e) => return crate::read_cause::config_error(e).hint("fix canon.yaml (`canon init --check` names the problem), then run `canon divergence accept` again").emit(CMD, args.json),
+        Err(e) => return crate::read_cause::config_error(e).hint(atip::Hint::text("fix canon.yaml (`canon init-check` names the problem), then run `canon divergences accept` again")).emit(CMD, args.json),
     };
     let indexed = canon_gate::spec_coverage::all_scenarios(&context);
     let mut scenarios = Vec::new();
@@ -443,9 +445,8 @@ pub fn run_accept(repo: &Path, args: &AcceptArgs) -> u8 {
         }
     }
     if !missing.is_empty() {
-        return CliError::refused("DIVERGENCE_ARGUMENT_INVALID", format!("no scenario record for {} in spec root `{}`; an acceptance pins the evidence of a scenario the index knows", missing.join(", "), args.project_id.as_str()))
-            .field("--scenario")
-            .hint("run `canon inventory sync`, then accept again")
+        return crate::cli_error::refused("DIVERGENCE_ARGUMENT_INVALID", format!("no scenario record for {} in spec root `{}`; an acceptance pins the evidence of a scenario the index knows", missing.join(", "), args.project_id.as_str()))
+            .field("/scenarios").hint(atip::Hint::text("run `canon inventory sync`, then accept again"))
             .emit(CMD, args.json);
     }
     let refusals: Vec<canon_gate::acceptance::Refusal> = scenarios
@@ -456,8 +457,8 @@ pub fn run_accept(repo: &Path, args: &AcceptArgs) -> u8 {
         let nothing = if scenarios.len() > 1 { " (nothing is written for any of the scenarios)" } else { "" };
         let hint = "an independent reviewer, in a session that did not attest the evidence, accepts a divergent verdict; otherwise fix the behavior and re-attest";
         let error = |refusal: &canon_gate::acceptance::Refusal, message: String| match refusal.kind {
-            canon_gate::acceptance::RefusalKind::NotDivergent => CliError::refused("DIVERGENCE_CONFLICT", message).reason("NOT_DIVERGENT").hint(hint),
-            canon_gate::acceptance::RefusalKind::SelfAttested => CliError::refused("DIVERGENCE_DENIED", message).reason("SELF_ATTESTED").hint(hint),
+            canon_gate::acceptance::RefusalKind::NotDivergent => crate::cli_error::refused("DIVERGENCE_CONFLICT", message).reason("NOT_DIVERGENT").hint(atip::Hint::text(hint)),
+            canon_gate::acceptance::RefusalKind::SelfAttested => crate::cli_error::refused("DIVERGENCE_DENIED", message).reason("SELF_ATTESTED").hint(atip::Hint::text(hint)),
         };
         let first = error(&refusals[0], format!("{}{nothing}", refusals[0].message));
         let all: Vec<CliError> = refusals.iter().map(|r| error(r, r.message.clone())).collect();
@@ -511,21 +512,21 @@ pub fn run_accept(repo: &Path, args: &AcceptArgs) -> u8 {
         if !wrote.is_empty() {
             crate::ledger::restore_after_rollback(&context.ctx.ledger_root, RecordKind::Divergence);
         }
-        let error = CliError::refused("WRITE_FAILED", failure).hint(if scenarios.len() > 1 {
-            "no acceptance is written (every record this run wrote was removed): check that the ledger directory is writable, then run `canon divergence accept` again"
+        let error = crate::cli_error::refused("WRITE_FAILED", failure).hint(atip::Hint::text(if scenarios.len() > 1 {
+            "no acceptance is written (every record this run wrote was removed): check that the ledger directory is writable, then run `canon divergences accept` again"
         } else {
-            "check that the ledger directory is writable, then run `canon divergence accept` again"
-        });
+            "check that the ledger directory is writable, then run `canon divergences accept` again"
+        }));
         return error.emit(CMD, args.json);
     }
     for (scenario, target) in &wrote {
-        crate::say!(args.json, "canon divergence accept: {scenario} accepted as a known gap ({}) -> {} — {}", args.tracking, target.display(), crate::write_mode::PROMOTED);
+        crate::say!(args.json, "canon divergences accept: {scenario} accepted as a known gap ({}) -> {} — {}", args.tracking, target.display(), crate::write_mode::PROMOTED);
     }
     let accepted: Vec<AcceptedScenario> = wrote.iter().map(|(scenario, target)| AcceptedScenario { scenario_id: scenario.clone(), location: target.display().to_string() }).collect();
     let scope = crate::next::Scope::Scenarios(wrote.iter().map(|(scenario, _)| scenario.clone()).collect());
     crate::next::finish(
         &repo,
-        "divergence accept",
+        "divergences accept",
         &scope,
         false,
         args.json,
@@ -533,7 +534,7 @@ pub fn run_accept(repo: &Path, args: &AcceptArgs) -> u8 {
     0
 }
 
-/// `canon divergence list [--as-of <timestamp>]` (task 4.5): the S9
+/// `canon divergences list [--as-of <timestamp>]` (task 4.5): the S9
 /// divergence burn-down's CURRENT-STATE view, over
 /// `canon_report::divergence::{current_states, summarize}` — the
 /// consumer of `canon_model::fold_to_current_state` this crate wires
@@ -542,28 +543,28 @@ pub fn run_accept(repo: &Path, args: &AcceptArgs) -> u8 {
 /// "now"; ALWAYS exits `0` — a read-only capability query over
 /// whatever is currently on the ledger, never a gate.
 pub fn run_list(repo: &Path, as_of: Option<DateTime<Utc>>, json: bool, page: &crate::paging::Page, fields: Option<&str>) -> u8 {
-    if let Err(e) = crate::fields::select("divergence list", fields, None) {
-        return e.emit("canon divergence list", json);
+    if let Err(e) = crate::fields::select("divergences list", fields, None) {
+        return e.emit("canon divergences list", json);
     }
     let repo = resolve_repo_root(repo);
     let gate_ctx = match crate::gate::checked_ctx(&repo) {
         Ok(ctx) => ctx,
         Err(e) => {
-            return e.emit("canon divergence list", json);
+            return e.emit("canon divergences list", json);
         }
     };
     let as_of = as_of.unwrap_or_else(Utc::now);
 
     let states = canon_report::divergence::current_states(&gate_ctx.ledger_root, as_of);
     let summary = canon_report::divergence::summarize(&states);
-    let (rows, meta) = match crate::paging::paginate("divergence list", states.into_iter().collect::<Vec<_>>(), |((project_id, scenario_id), _)| format!("{project_id}/{scenario_id}"), page) {
+    let (rows, meta) = match crate::paging::paginate("divergences list", states.into_iter().collect::<Vec<_>>(), |((project_id, scenario_id), _)| format!("{project_id}/{scenario_id}"), page) {
         Ok(paged) => paged,
-        Err(e) => return e.emit("canon divergence list", json),
+        Err(e) => return e.emit("canon divergences list", json),
     };
 
     if json {
         let scenarios = rows.iter().map(|((project_id, scenario_id), state)| {
-            let mut row = ScenarioRow { project_id: project_id.as_str(), scenario_id: scenario_id.as_str(), state: state_slug(state), reason: None, expiry: None, tracking: None };
+            let mut row = ScenarioRow { id: format!("{}:{}", project_id.as_str(), scenario_id.as_str()), project_id: project_id.as_str(), scenario_id: scenario_id.as_str(), state: state_slug(state), reason: None, expiry: None, tracking: None };
             match state {
                 canon_model::FoldedState::Deferred { reason, expiry } => {
                     row.reason = Some(reason);
@@ -590,12 +591,12 @@ pub fn run_list(repo: &Path, as_of: Option<DateTime<Utc>>, json: bool, page: &cr
         let mut page = serde_json::Map::new();
         meta.insert_into(&mut page);
         let page = serde_json::Value::Object(page);
-        crate::json_out::data_with_meta("divergence list", &DivergenceListReport { as_of, summary, scenarios: scenarios.collect() }, page);
+        crate::json_out::data_with_meta("divergences list", &DivergenceListReport { as_of, summary, items: scenarios.collect() }, page);
         return 0;
     }
 
     println!(
-        "canon divergence list (as of {as_of}): open={} resolved={} still-divergent={} deferred={} resolved-invalid={} accepted={} (total={})",
+        "canon divergences list (as of {as_of}): open={} resolved={} still-divergent={} deferred={} resolved-invalid={} accepted={} (total={})",
         summary.open,
         summary.resolved,
         summary.still_divergent,
@@ -807,7 +808,7 @@ mod tests {
     /// divergence.lifecycle.08 against a real ledger: a committed
     /// resolution against sha `a` reads back as resolved-invalid once the
     /// scenario's live evidence binding names sha `b`, and neither
-    /// `canon divergence list` nor the fold rewrites the persisted
+    /// `canon divergences list` nor the fold rewrites the persisted
     /// resolved record — the downgrade is derived at read time.
     #[test]
     fn a_moved_live_binding_reads_resolved_invalid_without_rewriting_the_resolution() {

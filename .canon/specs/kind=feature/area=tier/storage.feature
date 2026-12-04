@@ -88,9 +88,9 @@ Feature: tier storage
   @case:failure
   @flow:canon-0-30-spec-backfill.F2
   @tier.storage.17
-  Scenario: Purge refuses a stale digest, a kind outside its four, and a missing cutoff, and deletes nothing
+  Scenario: Purge refuses a stale digest, a kind outside its two, and a missing cutoff, and deletes nothing
     Given the same repo with a preview of canon purge that printed a plan digest
     When canon purge is run with --commit and that digest but a later --before, with --kind change, with no --before, or with --commit and no --plan-digest
     Then the stale digest exits 2 with PLAN_STALE
-    And the other three exit 2 as usage errors, the kind one listing run and trajectory, and the retired session and event, as the only kinds
+    And the other three exit 2 as usage errors, the kind one listing run and trajectory as the only kinds
     And no record was deleted and the tree is unchanged

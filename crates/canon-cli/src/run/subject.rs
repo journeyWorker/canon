@@ -1,4 +1,4 @@
-//! `canon subject` — the handlers of the group.
+//! `canon subjects` — the handlers of the group.
 
 use crate::cli::subject::{SubjectCommand, SubjectNewArgs, SubjectAdoptArgs, SubjectUnadoptArgs, SubjectShowArgs, SubjectMoveArgs};
 use std::process::ExitCode;

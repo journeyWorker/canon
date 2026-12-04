@@ -1,4 +1,4 @@
-//! `canon gate task`'s PURE, DIALECT-FREE evidence decision (design
+//! `canon tasks done`'s PURE, DIALECT-FREE evidence decision (design
 //! decision 6, D6; s35 `gate-plan-dialect-seam` sheds the markdown/
 //! dialect knowledge this module used to carry).
 //!
@@ -95,7 +95,7 @@ fn aggregate_note(records: &[&EvidenceRecord], latest: &str) -> String {
     format!("{} evidence {noun} ({}); latest: {latest}", records.len(), counts.join(", "))
 }
 
-/// `canon gate task <task_id>`'s pure evidence decision (design decision
+/// `canon tasks done <n> --parent <change>`'s pure evidence decision (design decision
 /// 6; spec.md "Evidence-gated task flip"/"Fabrication-marker scanning").
 /// Approves the flip — returning the evidence-note TEXT a caller appends
 /// as the row's ` — ✅ ` suffix — ONLY when `evidence` carries a

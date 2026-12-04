@@ -15,7 +15,7 @@
 //!   it is and only drops its `features/` level; no former root is needed
 //!   there, because the lookup lists every `.feature` file under the
 //!   root's directory at the pin.
-//! - **Changes `canon change new` wrote under openspec** move to
+//! - **Changes `canon changes create` wrote under openspec** move to
 //!   `.canon/changes/<slug>/`, `proposal.md` renamed `brief.md` and
 //!   `tasks.md` alongside ([`canon_written`]). The native source then
 //!   re-imports each under the same change id, so its tasks
@@ -33,6 +33,16 @@
 //! - **Storage.** The removed placement keys of `canon.yaml` (`tiers`, `routing`, `aging`, `artifact_store`) are deleted
 //!   and `storage:` is written where `tiers:` was ([`crate::migrate_storage`]); what that drops from a Postgres or S3 setting
 //!   is warned about (`STORAGE_ROWS_NOT_CARRIED`), and a setting whose records would be left where nothing reads them is refused.
+//! - **Retired kinds.** The files under `kind=session/` and `kind=event/` (ledger, archive, `_staging`) and the rows of those
+//!   two kinds in `.canon/hot.db` are deleted ([`crate::migrate_retired`], 0.49): the preview lists each file and counts the
+//!   rows per kind, the plan digest covers both, and a repo without them has nothing to do for this step.
+//! - **Hooks, scripts, stubs and the `AGENTS.md` block** ([`crate::legacy`], 0.28 and 0.49): the hook commands of
+//!   `.claude/settings.json` and `.codex/hooks.json` whose command word alone changed get the 0.49 spelling; a line a word
+//!   change would not mend (`create` with its `--id`, `task done`, `finding close`, an operand-less `brief show`, `brief check`
+//!   or `skills show`, a removed option) is listed and left; the skill stub and the retrieve hook script of a canon older than
+//!   0.49 are installed again; the canon block of `AGENTS.md` is replaced between its markers (markers that are not one pair
+//!   leave it and the preview says why). `status`, `gate check` and `context` name the old retrieve hook in a warning and put
+//!   `migrate` first in `meta.next` until then.
 //! - **Gitignore.** The canon `.gitignore` lines the repo lacks are added
 //!   ([`crate::init::scaffold_gitignore`]), and with `attachments: lfs` the LFS filter line of `.canon/artifacts/.gitattributes`.
 //! - **Index.** The scenario index is rebuilt last with a full
@@ -40,7 +50,7 @@
 //!   not (a pre-0.15 one without `scenario_digest`).
 //!
 //! # canon.yaml stays byte-identical elsewhere
-//! Every edit is textual, the way `canon skills install` edits `skills:`:
+//! Every edit is textual, the way `canon skills-install` edits `skills:`:
 //! comments and line endings are kept, and the result is refused unless it
 //! parses to exactly the intended change with every other key unchanged.
 //!
@@ -79,6 +89,7 @@ use crate::json_out::Report;
 use crate::migrate_briefs;
 use crate::migrate_names;
 use crate::migrate_pins;
+use crate::migrate_retired;
 use crate::migrate_storage;
 use crate::safety::{self, Effect, Mode};
 use schemars::JsonSchema;
@@ -89,7 +100,7 @@ use crate::skills::{self, Provider, ProviderOrigin};
 /// The spec root 0.16 defaulted to, and the one that moves into `.canon/`.
 const OLD_DEFAULT_ROOT: &str = "specs";
 
-/// `proposal.md` as `canon change new` wrote it from 0.14 through 0.16,
+/// `proposal.md` as `canon changes create` wrote it from 0.14 through 0.16,
 /// up to and including the `## What Changes` comment.
 fn scaffold_proposal(title: &str) -> String {
     format!(
@@ -97,7 +108,7 @@ fn scaffold_proposal(title: &str) -> String {
     )
 }
 
-/// `tasks.md` as `canon change new` wrote it from 0.14 through 0.16.
+/// `tasks.md` as `canon change new` wrote it from 0.14 through 0.16: the bytes of that canon, which name its command words.
 fn scaffold_tasks(title: &str) -> String {
     format!(
         "# Tasks: {title}\n\n<!-- One checkbox row per task, numbered: `- [ ] 1 Write the failure-path scenarios`. Each row imports as task `<slug>#<n>`; flip it with `canon gate task` once evidence exists, never by hand. -->\n"
@@ -132,7 +143,7 @@ enum RootConfigEdit {
     Section { new_root: String, former: String },
 }
 
-/// One openspec change `canon change new` wrote, to move.
+/// One openspec change `canon changes create` wrote, to move.
 #[derive(Debug, Clone)]
 struct ChangeMove {
     change: ChangeId,
@@ -175,7 +186,7 @@ struct Plan {
     left: Vec<String>,
     /// Paths it moves, checked for uncommitted changes.
     moved_paths: Vec<PathBuf>,
-    /// The 0.27-era hooks, scripts and skill projection it rewrites (0.28 D9).
+    /// The hooks, scripts, skill stubs and `AGENTS.md` block of an earlier canon it rewrites (0.28 D9, 0.49 F6).
     legacy: crate::legacy::Plan,
 }
 
@@ -332,7 +343,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
             return crate::read_cause::config_error(format!("cannot read `{}`: {e}", canon_yaml.display())).emit("canon migrate", json);
         }
         Err(_) => {
-            return CliError::refused("CONFIG_REQUIRED", format!("`{}` does not exist; run it in a repo canon manages (`canon init` sets one up)", canon_yaml.display())).hint("run `canon init` in the repository root first").emit("canon migrate", json);
+            return crate::cli_error::refused("CONFIG_REQUIRED", format!("`{}` does not exist; run it in a repo canon manages (`canon init` sets one up)", canon_yaml.display())).hint(atip::Hint::text("run `canon init` in the repository root first")).emit("canon migrate", json);
         }
     };
     let git = in_git_work_tree(&repo);
@@ -359,7 +370,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     let config = match render_config(&renamed_config, &plan, plan.roots.len(), plan.drop_source.is_some()) {
         Ok(config) => config,
         Err(e) => {
-            return CliError::refused("CONFIG_INVALID", e.clone()).reason("CANON_YAML").hint("fix what the message names, then run `canon migrate` again").emit("canon migrate", json);
+            return crate::cli_error::refused("CONFIG_INVALID", e.clone()).reason("CANON_YAML").hint(atip::Hint::text("fix what the message names, then run `canon migrate` again")).emit("canon migrate", json);
         }
     };
     // The renamed ledger is judged in a scratch copy (the review pins, the chore reviews of the briefs).
@@ -383,12 +394,17 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
         moved_paths.extend(names.moved_paths().into_iter().map(PathBuf::from));
         moved_paths.extend(briefs.paths());
         if let Some(dirty) = uncommitted(&repo, &moved_paths) {
-            return CliError::refused("MIGRATION_CONFLICT", format!("uncommitted changes under the paths it moves; commit or stash them, then run it again:\n{dirty}")).hint("commit or stash the listed paths (`git status` shows them), then run `canon migrate` again").emit("canon migrate", json);
+            return crate::cli_error::refused("MIGRATION_CONFLICT", format!("uncommitted changes under the paths it moves; commit or stash them, then run it again:\n{dirty}")).hint(atip::Hint::text("commit or stash the listed paths (`git status` shows them), then run `canon migrate` again")).emit("canon migrate", json);
         }
     }
 
+    // 0.49 (단두대 #159): the records of the retired `session` and `event` kinds are deleted by a step of this run.
+    let retired = match migrate_retired::plan(&repo, &real_ledger) {
+        Ok(retired) => retired,
+        Err(e) => return preview_refusal(e, "fix what the message names, then run `canon migrate` again").emit("canon migrate", json),
+    };
     let index_changes = index_changes(&repo, &plan, &names);
-    print_plan(&repo, &plan, &names, &step, &briefs, config != text, index_changes, &mut log);
+    print_plan(&repo, &plan, &names, &step, &briefs, &retired, config != text, index_changes, &mut log);
     // The read-only steps after the file moves: the compaction and the review pins. A repo that is renamed
     // first is judged in its renamed state: a scratch copy of the ledger holds the files under their new names.
     let ledger_lines = match crate::ledger::migrate_lines(view, true) {
@@ -403,9 +419,13 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     let pins = migrate_pins::run_in(&repo, world.as_ref().map(migrate_names::Scratch::ledger_root), &old_world, false);
     let mut listed = effects(&repo, &plan, &names, &step, config != text, ledger_effects, pins.as_ref().ok(), index_changes);
     listed.extend(briefs.effects());
+    listed.extend(retired.effects());
     // What the plan read: canon.yaml and every path it moves, rewrites, renames or removes, by content (the files and the
     // trees under the directories it moves).
-    let reads = safety::Reads::new().path(&repo, "canon.yaml").effect_paths(&repo, &listed);
+    let mut reads = safety::Reads::new().path(&repo, "canon.yaml").effect_paths(&repo, &listed);
+    if !retired.row_keys().is_empty() {
+        reads = reads.set("retired-rows", retired.row_keys());
+    }
     let safe_plan = match safety::Plan::new("migrate", listed, reads) {
         Ok(plan) => plan,
         Err(e) => return e.emit("canon migrate", json),
@@ -458,7 +478,9 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     }
     // The backup directory, canon.yaml and .gitignore are what the run writes first: refused before any copy is made.
     let (backup_root, yaml_path, gitignore_path) = (repo.join(canon_model::paths::MIGRATE_BACKUP_DIR), repo.join("canon.yaml"), repo.join(".gitignore"));
+    let retired_targets = retired.targets(&repo);
     let mut writes: Vec<&Path> = vec![&backup_root];
+    writes.extend(retired_targets.iter().map(PathBuf::as_path));
     if config != text {
         writes.push(&yaml_path);
     }
@@ -469,13 +491,13 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
         return code;
     }
     if let Err(e) = migrate_names::prepare_backup(&names) {
-        return CliError::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint("check that the database file is readable, then run `canon migrate` again").emit("canon migrate", json);
+        return crate::cli_error::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint(atip::Hint::text("check that the database file is readable, then run `canon migrate` again")).emit("canon migrate", json);
     }
     let backup_path = match crate::legacy::backup(&repo, &backed_up) {
         Ok(dir) => dir,
-        Err(e) => return CliError::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint("check that .canon/ is writable and the disk has room, then run `canon migrate` again").emit("canon migrate", json),
+        Err(e) => return crate::cli_error::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint(atip::Hint::text("check that .canon/ is writable and the disk has room, then run `canon migrate` again")).emit("canon migrate", json),
     };
-    // Everything a step may touch is copied once more, whole, so `canon migrate --revert` can undo every step; a
+    // Everything a step may touch is copied once more, whole, so `canon migrate-revert` can undo every step; a
     // repeat that only rebuilds the index leaves no snapshot (the newest one stays the one to revert).
     let snapshotted = safe_plan.effects().iter().any(|effect| effect.action != "rebuild");
     let resume = migrate_briefs::resume_backup(&repo);
@@ -484,7 +506,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     } else if names.renames() || snapshotted {
         match migrate_names::backup_dir(&repo, backup_path) {
             Ok(dir) => Some(dir),
-            Err(e) => return CliError::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint("check that .canon/ is writable and the disk has room, then run `canon migrate` again").emit("canon migrate", json),
+            Err(e) => return crate::cli_error::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint(atip::Hint::text("check that .canon/ is writable and the disk has room, then run `canon migrate` again")).emit("canon migrate", json),
         }
     } else {
         backup_path
@@ -492,7 +514,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     if let Some(dir) = backup_path.as_ref().filter(|_| snapshotted && resume.is_none()) {
         let extra = snapshot_paths(&plan, &names);
         if let Err(e) = migrate_names::snapshot(&repo, dir, &migrate_names::scope(&repo, extra)) {
-            return CliError::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint("check that .canon/ is writable and the disk has room, then run `canon migrate` again").emit("canon migrate", json);
+            return crate::cli_error::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint(atip::Hint::text("check that .canon/ is writable and the disk has room, then run `canon migrate` again")).emit("canon migrate", json);
         }
     }
     let backup_dir = backup_path.as_ref().map(|dir| {
@@ -533,6 +555,12 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
         log.line(format!("canon migrate: {note}"));
     }
 
+    if !retired.is_empty() {
+        if let Err(e) = retired.apply(&repo) {
+            return stopped("STOPPED", format!("{e}; running `canon migrate` again finishes the rest, and `canon migrate-revert` restores what this run deleted"), "fix what the message names, then run `canon migrate` again; the originals are in .canon/migrate-backup/").emit("canon migrate", json);
+        }
+        log.line(retired.done_line());
+    }
     let applied = apply(&repo, &plan, git, &mut log);
     // The openspec source goes only once every change moved and every
     // pointer brief is written: a rerun reads the approvals still there.
@@ -572,7 +600,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
         Ok(added) if !added.is_empty() => log.line(format!("canon migrate: added to .gitignore: {}", added.join(", "))),
         Ok(_) => {}
         Err(e) => {
-            return CliError::refused("WRITE_FAILED", format!("failed to update .gitignore: {e}")).hint("check that the path is writable and the disk has room, then run the command again").emit("canon migrate", json);
+            return crate::cli_error::refused("WRITE_FAILED", format!("failed to update .gitignore: {e}")).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon migrate", json);
         }
     }
     if plan.lfs_attributes {
@@ -599,7 +627,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
             }
         }
         Err(e) => {
-            return stopped("STOPPED", format!("{}; what moved is in the archive, so running `canon migrate` again finishes the rest", e.message), "run `canon ledger compact` (or `canon migrate`) again; it finishes the rest")
+            return stopped("STOPPED", format!("{}; what moved is in the archive, so running `canon migrate` again finishes the rest", e.message()), "run `canon ledger compact` (or `canon migrate`) again; it finishes the rest")
                 .emit("canon migrate", json);
         }
     }
@@ -802,7 +830,7 @@ fn plan_changes(repo: &Path, doc: &Value, plan: &mut Plan) -> Result<(), String>
         }
     }
     if !external.is_empty() {
-        plan.left.push(format!("{} openspec change(s) not written by `canon change new` stay where they are, read as an external plan: {}", external.len(), external.join(", ")));
+        plan.left.push(format!("{} openspec change(s) not written by `canon changes create` stay where they are, read as an external plan: {}", external.len(), external.join(", ")));
     }
     // The 0.16 init's `{ dialect: openspec, root: . }`, once nothing is
     // left under it: no change that stays, and no file or directory in
@@ -936,12 +964,12 @@ fn change_versions(repo: &Path) -> BTreeMap<String, ChangeVersions> {
     seen.into_iter().map(|(id, ((_, first_adopted), (_, latest_actor)))| (id, ChangeVersions { first_adopted, latest_actor })).collect()
 }
 
-/// `Ok` when the change dir `dir` was written by `canon change new`
+/// `Ok` when the change dir `dir` was written by `canon changes create`
 /// (0.14–0.16), which takes both signals: its files still open with that
 /// command's scaffold (`proposal.md` through the `## What Changes`
 /// comment, `tasks.md` through the row-grammar comment; what follows is
 /// free), and the change's first stored version is already adopted
-/// (`adopted`), because `change new` adopts before any ingest. `Err(None)`
+/// (`adopted`), because `changes create` adopts before any ingest. `Err(None)`
 /// when neither holds (an external change); `Err(Some(why))` when only
 /// one does, or the change has no stored version, naming why it stays.
 fn canon_written(dir: &Path, adopted: Option<bool>) -> Result<(), Option<String>> {
@@ -953,9 +981,9 @@ fn canon_written(dir: &Path, adopted: Option<bool>) -> Result<(), Option<String>
     match (scaffold, adopted) {
         (true, Some(true)) => Ok(()),
         (false, None | Some(false)) => Err(None),
-        (true, None) => Err(Some("its files are `canon change new`'s scaffold, but canon has no stored record of the change to confirm it".to_string())),
-        (true, Some(false)) => Err(Some("its files are `canon change new`'s scaffold, but its first stored version was not adopted into a subject, as `canon change new` adopts".to_string())),
-        (false, Some(true)) => Err(Some("its first stored version was adopted at once, as `canon change new` adopts, but its files are not that command's scaffold".to_string())),
+        (true, None) => Err(Some("its files are `canon changes create`'s scaffold, but canon has no stored record of the change to confirm it".to_string())),
+        (true, Some(false)) => Err(Some("its files are `canon changes create`'s scaffold, but its first stored version was not adopted into a subject, as `canon changes create` adopts".to_string())),
+        (false, Some(true)) => Err(Some("its first stored version was adopted at once, as `canon changes create` adopts, but its files are not that command's scaffold".to_string())),
     }
 }
 
@@ -987,7 +1015,7 @@ fn newline_of(text: &str) -> &'static str {
 
 /// The line span `[start, end)` of the top-level `key:` section: the key
 /// line and the indented lines after it (a blank line belongs to it only
-/// when an indented line follows), as `canon skills install` reads
+/// when an indented line follows), as `canon skills-install` reads
 /// `skills:`.
 fn section(lines: &[&str], key: &str) -> Option<(usize, usize)> {
     let start = lines.iter().position(|line| line.strip_prefix(key).is_some_and(|rest| rest.starts_with(':')))?;
@@ -1219,13 +1247,16 @@ fn print_storage(step: &migrate_storage::Step, log: &mut crate::json_out::Log) {
 }
 
 #[expect(clippy::too_many_arguments, reason = "each argument is one part of the migration plan that the step prints or lists")]
-fn print_plan(repo: &Path, plan: &Plan, names: &migrate_names::Plan, storage: &migrate_storage::Step, briefs: &migrate_briefs::Plan, config_changes: bool, index_changes: bool, log: &mut crate::json_out::Log) {
+fn print_plan(repo: &Path, plan: &Plan, names: &migrate_names::Plan, storage: &migrate_storage::Step, briefs: &migrate_briefs::Plan, retired: &migrate_retired::Plan, config_changes: bool, index_changes: bool, log: &mut crate::json_out::Log) {
     for line in briefs.lines() {
         log.line(line);
     }
     print_names(names, log);
     print_storage(storage, log);
-    let names_work = names.renames() || !names.gitignore_lines.is_empty() || !storage.is_empty();
+    for line in retired.lines() {
+        log.line(line);
+    }
+    let names_work = names.renames() || !names.gitignore_lines.is_empty() || !storage.is_empty() || !retired.is_empty();
     if !plan.changes_files() && plan.left.is_empty() {
         if !names_work && briefs.is_empty() {
             log.line("canon migrate: nothing to migrate; the repo is on the 0.17 layout, the 0.30 names and the `storage:` setting");
@@ -1249,7 +1280,7 @@ fn print_plan(repo: &Path, plan: &Plan, names: &migrate_names::Plan, storage: &m
         }
     }
     for change in &plan.changes {
-        log.line(format!("  move {} -> {} (proposal.md -> brief.md; written by `canon change new`)", rel(repo, &change.from), rel(repo, &change.to)));
+        log.line(format!("  move {} -> {} (proposal.md -> brief.md; written by `canon changes create`)", rel(repo, &change.from), rel(repo, &change.to)));
     }
     for rename in &plan.renames {
         log.line(format!("  rename {} -> {} (an earlier run moved change `{}` and stopped before this rename)", rel(repo, &rename.from), rel(repo, &rename.to), rename.change.as_str()));
@@ -1453,10 +1484,10 @@ fn rebuild_index(repo: &Path, mut log: crate::json_out::Log, plan: safety::Previ
                     return stopped("PINS", format!("the files moved and the index was rebuilt, but the reviews were not pinned to what their evidence says: {e}"), "fix what the message names, then run `canon migrate` again; it finishes the reviews").emit("canon migrate", json);
                 }
             }
-            // What the migrate left, for `canon migrate --revert` to tell a later change from the migrate's own.
+            // What the migrate left, for `canon migrate-revert` to tell a later change from the migrate's own.
             if let Some(dir) = backup_dir.as_deref().filter(|_| seal) {
                 if let Err(e) = migrate_names::seal(repo, &repo.join(dir)) {
-                    log.line(format!("canon migrate: note — {e}; `canon migrate --revert` cannot tell later changes from the migrate's own"));
+                    log.line(format!("canon migrate: note — {e}; `canon migrate-revert` cannot tell later changes from the migrate's own"));
                 }
             }
             if json {
@@ -1467,7 +1498,7 @@ fn rebuild_index(repo: &Path, mut log: crate::json_out::Log, plan: safety::Previ
         Ok(outcome) => {
             crate::say_raw!(json, "{}", crate::inventory::format_human(&outcome));
             crate::incomplete::read_status("read what `canon migrate` changed before it stopped (what changed stays changed; the originals are in .canon/migrate-backup/)");
-            CliError::failed("MIGRATION_INCOMPLETE", "the files moved, but the scenario index rebuild found the problems; fix them, then run `canon inventory sync`").reason("INDEX").hint("run `canon inventory sync` and fix what it reports")
+            crate::cli_error::failed("MIGRATION_INCOMPLETE", "the files moved, but the scenario index rebuild found the problems; fix them, then run `canon inventory sync`").reason("INDEX").hint(atip::Hint::text("run `canon inventory sync` and fix what it reports"))
                 .emit_with_data("canon migrate", json, &MigrateReport { steps: log.into_lines(), backup_dir, index_records_written: None, index: Some(serde_json::to_value(crate::inventory::format_json(&outcome)).expect("a report serializes")), plan })
         }
         Err(e) => {
@@ -1485,7 +1516,7 @@ fn preview_refusal(message: String, invalid_hint: &str) -> CliError {
         "MIGRATION_UNAVAILABLE" => "the system failed a call on the files the plan reads in a way a repeat can pass: wait a moment, then run `canon migrate` again; nothing was changed",
         _ => invalid_hint,
     };
-    CliError::refused(code, message).hint(hint)
+    crate::cli_error::refused(code, message).hint(atip::Hint::text(hint))
 }
 
 /// `canon migrate` stopped after it had begun changing the repo: `MIGRATION_INCOMPLETE`, whose `reason` says where it stopped (`STOPPED` while
@@ -1493,13 +1524,12 @@ fn preview_refusal(message: String, invalid_hint: &str) -> CliError {
 /// with the read of what it did.
 pub(crate) fn stopped(reason: &'static str, message: impl Into<String>, hint: &str) -> CliError {
     crate::incomplete::read_status("read what `canon migrate` changed before it stopped (what changed stays changed; the originals are in .canon/migrate-backup/)");
-    CliError::failed("MIGRATION_INCOMPLETE", message)
-        .reason(reason)
-        .hint(hint)
+    crate::cli_error::failed("MIGRATION_INCOMPLETE", message)
+        .reason(reason).hint(atip::Hint::text(hint))
 }
 
 /// The paths outside the default scope (`canon.yaml`, `.gitignore`, `AGENTS.md`, `.canon/`) the run's steps read and
-/// write, which the snapshot for `canon migrate --revert` covers too.
+/// write, which the snapshot for `canon migrate-revert` covers too.
 fn snapshot_paths(plan: &Plan, names: &migrate_names::Plan) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = plan.moved_paths.clone();
     for root in &plan.roots {

@@ -1,4 +1,4 @@
-//! `canon review` — the clap tree of the group.
+//! `canon reviews` — the clap tree of the group.
 
 use canon_model::{ChangeId, ProjectId, RoleId, ScenarioId};
 use clap::{Args, Subcommand};
@@ -8,41 +8,37 @@ use std::path::PathBuf;
 pub enum ReviewCommand {
     /// Write one attributed Review record per scenario directly to the ledger, nothing to promote (exactly one provenance ref required). A review pins the scenario's digest and what its latest evidence says (verdict and checks); it counts only while both are unchanged. Each scenario must be indexed, or nothing is written (exit 2)
     Scenario(ReviewScenarioArgs),
-    /// Write one attributed Review record for a chore change directly to the ledger (exactly one provenance ref required). The review signs the chore's invariants and checks against the diff and pins the change's brief; an edit to the brief stales it. A chore needs exactly this one review before `subject move --to shipped`
+    /// Write one attributed Review record for a chore change directly to the ledger (exactly one provenance ref required). The review signs the chore's invariants and checks against the diff and pins the change's brief; an edit to the brief stales it. A chore needs exactly this one review before `subjects move --to shipped`
     Change(ReviewChangeArgs),
-    /// Record an independent reviewer's verdict on a change's brief (a plan review), bound to the brief's digest as the reviewer read it (`canon brief show --body`): `approve` or `revise`, in a round. Findings of the review are `canon finding add --review <review id>`. The plan review is what `canon brief approve --delegated` reads under a policy `delegation:` entry; it is never a chore's sign-off. A digest that is not the brief's now is refused (exit 2) and nothing is written
+    /// Record an independent reviewer's verdict on a change's brief (a plan review), bound to the brief's digest as the reviewer read it (`canon briefs get --body`): `approve` or `revise`, in a round. Findings of the review are `canon findings create --review <review id>`. The plan review is what `canon briefs approve --delegated` reads under a policy `delegation:` entry; it is never a chore's sign-off. A digest that is not the brief's now is refused (exit 2) and nothing is written
     Brief(ReviewBriefArgs),
 }
 
-/// The flags of `review scenario`.
+/// The flags of `reviews scenario`.
 #[derive(Debug, Args)]
 pub struct ReviewScenarioArgs {
     /// The reviewed scenarios (`<area>.<surface>.<nn>`), one review each, all or nothing. Each must have a record (`canon inventory sync`), or nothing is written (exit 2)
-    #[arg(value_name = "SCENARIO_ID", required = true, value_parser = crate::review::parse_scenario_id)]
+    #[arg(id = "scenarios", value_name = "SCENARIO_ID", value_parser = crate::review::parse_scenario_id)]
     pub scenario_ids: Vec<ScenarioId>,
     #[command(flatten)]
     pub review: ReviewOptions,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
-/// The flags of `review change`.
+/// The flags of `reviews change`.
 #[derive(Debug, Args)]
 pub struct ReviewChangeArgs {
     /// The chore change to review
-    #[arg(value_name = "CHANGE_ID", value_parser = crate::query::parse_change_id)]
+    #[arg(id = "change", value_name = "CHANGE_ID", value_parser = crate::query::parse_change_id)]
     pub change_id: ChangeId,
     #[command(flatten)]
     pub review: ReviewOptions,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
-/// The flags of `review brief`.
+/// The flags of `reviews brief`.
 #[derive(Debug, Args)]
 pub struct ReviewBriefArgs {
     /// The change whose brief was reviewed
-    #[arg(value_name = "CHANGE_ID", value_parser = crate::query::parse_change_id)]
+    #[arg(id = "change", value_name = "CHANGE_ID", value_parser = crate::query::parse_change_id)]
     pub change_id: ChangeId,
     /// Spec corpus id of the change. Required only when canon.yaml configures more than one spec root
     #[arg(long = "project", value_parser = crate::review::parse_project_id, value_name = "PROJECT_ID")]
@@ -56,7 +52,7 @@ pub struct ReviewBriefArgs {
     /// approve (the brief has no blocker left in the reviewer's view) or revise (it needs changes; its blockers are findings)
     #[arg(long, value_parser = crate::review::plan_verdict_parser(), value_name = "VERDICT")]
     pub verdict: canon_model::PlanVerdict,
-    /// The digest of the brief the reviewer read, as `<change>=<sha256:digest>` (`canon brief show <change> --body` prints it). A review binds to this digest: it counts only while it is the brief's digest. One that is not the brief's now is refused
+    /// The digest of the brief the reviewer read, as `<change>=<sha256:digest>` (`canon briefs get <change> --body` prints it). A review binds to this digest: it counts only while it is the brief's digest. One that is not the brief's now is refused
     #[arg(long = "digest", value_name = "DIGEST")]
     pub digest: String,
     /// The reviewing session (recorded as actor.session_id): a separate process from the planner's
@@ -73,11 +69,8 @@ pub struct ReviewBriefArgs {
     pub reviewer_harness: Option<String>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 /// The options both review leaves share.
@@ -123,7 +116,6 @@ pub struct ReviewOptions {
     pub max_artifact_mib: u64,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }

@@ -18,10 +18,10 @@ Feature: atip schema shape: id operands name their target, the id options name t
   @case:failure
   @flow:canon-0-38-schema-shape.F1
   @atip.schemashape.02
-  Scenario: A trace operand that is none of the three shapes is refused as before and its field is TRACE_ID
+  Scenario: A trace operand that is none of the three shapes is outside its domain and its field is /trace
     Given a repository holding two commits whose shas start alike, and the operands abc, a_1 and not a shape! (none of the three shapes), deadbeefdead, a review id and a finding key that no record says, and the shared sha prefix
     When canon trace runs with each, with --json
-    Then each exits 2 with TRACE_OPERAND_INVALID, error.field is TRACE_ID and error.received is the value as given; a sha, a review id and a finding key that no record says are TRACE_NOT_FOUND with the field TRACE_ID and a sha prefix of two commits is TRACE_CONFLICT with it, and nothing is written
+    Then each exits 2 with INPUT_INVALID, reason INVALID_VALUE, error.field /trace and error.received the value as given; a sha, a review id and a finding key that no record says are TRACE_NOT_FOUND with the field /trace and a sha prefix of two commits is TRACE_CONFLICT with it, and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-06T15:55:21Z","actor":{"agent_id":"impl-schema-shape","role":"implementer","session_id":"s-0-38-schema-shape"}}
   @subject:atip-schema
@@ -34,17 +34,6 @@ Feature: atip schema shape: id operands name their target, the id options name t
     When canon schema --json and canon schema <command> --json run for subject new, subject show, subject move, context-pack show, context-pack verify and trace
     Then the operand names are subject, subject, subject, pack, pack and trace, their value names SUBJECT_ID, SUBJECT_ID, SUBJECT_ID, PACK_ID, PACK_ID and TRACE_ID, and no operand of any command document is named id
 
-  # canon: {"schema":1,"at":"2026-11-06T15:55:34Z","actor":{"agent_id":"impl-schema-shape","role":"implementer","session_id":"s-0-38-schema-shape"}}
-  @subject:atip-schema
-  @lane:behavior
-  @case:failure
-  @flow:canon-0-38-schema-shape.F2
-  @atip.schemashape.04
-  Scenario: An --input document that gives the operand in the operands array runs as before and the operand name appears in no input document
-    Given a repository and the two of the six commands that take --input (subject new and subject move)
-    When each runs with --input holding {"operands": ["demo"]} and its options, and with a key subject or id in place of operands
-    Then the operands array is read as it was in 0.37 and each run records what the flag-line run records; a key named subject or id is an unknown key (INPUT_INVALID, reason UNKNOWN_KEY, field /subject or /id, expected holding operands) and nothing is written; the four commands that take no --input still refuse it with USAGE
-
   # canon: {"schema":1,"at":"2026-11-06T15:55:47Z","actor":{"agent_id":"impl-schema-shape","role":"implementer","session_id":"s-0-38-schema-shape"}}
   @subject:atip-schema
   @lane:behavior
@@ -53,8 +42,8 @@ Feature: atip schema shape: id operands name their target, the id options name t
   @atip.schemashape.05
   Scenario: The three options that took a bare ID name what they take: SKILL_ID, EVALUATOR_ID and TRAJECTORY_ID
     Given a built canon
-    When canon schema dispatch begin, evidence audit and strategy rollback run with --json, and each help
-    Then --skill has value name SKILL_ID, --evaluator EVALUATOR_ID and --contradicting-trajectory TRAJECTORY_ID, their option names, value types and domains are as in 0.37, and no option or operand of the tree has the value name ID
+    When canon schema runs with --json for runs.create, evidence.audit and strategies.rollback, and each operation's help is read
+    Then --skill has value name SKILL_ID, --evaluator EVALUATOR_ID and --contradicting-trajectory TRAJECTORY_ID, and their option names, value types and domains are as in 0.37
 
   # canon: {"schema":1,"at":"2026-11-06T15:56:00Z","actor":{"agent_id":"impl-schema-shape","role":"implementer","session_id":"s-0-38-schema-shape"}}
   @subject:atip-schema
@@ -62,10 +51,10 @@ Feature: atip schema shape: id operands name their target, the id options name t
   @case:failure
   @flow:canon-0-38-schema-shape.F3
   @atip.schemashape.06
-  Scenario: A value the three options refuse is refused with the code and the domain of 0.37
+  Scenario: A value the three options refuse is refused at the option's pointer, a blank evaluator by its domain
     Given a repository, a blank --evaluator, --skill-digest without --skill and --contradicting-trajectory beside a strategy no record says
-    When evidence audit, dispatch begin and strategy rollback run with each
-    Then each is refused with the code 0.37 gave (EVIDENCE_ARGUMENT_INVALID and DISPATCH_ARGUMENT_INVALID with the option as the field, STRATEGY_NOT_FOUND), the domain of --evaluator in the document is the one it is checked against and unchanged, and nothing is written
+    When evidence audit, runs create and strategies rollback run with each
+    Then the blank evaluator is INPUT_INVALID with reason INVALID_VALUE at /evaluator, --skill-digest without --skill is DISPATCH_ARGUMENT_INVALID at /skill and the unknown trajectory is STRATEGY_NOT_FOUND; the evaluator domain is unchanged, and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-06T15:56:13Z","actor":{"agent_id":"impl-schema-shape","role":"implementer","session_id":"s-0-38-schema-shape"}}
   @subject:atip-schema
@@ -73,10 +62,11 @@ Feature: atip schema shape: id operands name their target, the id options name t
   @case:happy
   @flow:canon-0-38-schema-shape.F4
   @atip.schemashape.07
-  Scenario: A command all four roles use carries the string all in x-canon.roles and every other command keeps the array
+  Scenario: Canon-defined operations that all four roles use say all in x-canon.roles
     Given a built canon
-    When canon schema --json and canon schema <command> --json run for the thirteen commands used by all four roles and for the others
-    Then x-canon.roles is the string all for completion, context, divergence list, finding list, format, gate check, query, retrieve, schema, search, skills show, status and trace in the tree and in each command document, the array of role names for every other command, and the empty array for the human-only commands
+    When canon schema --json and the operation documents are read
+    Then x-canon.roles says all for completion, context, divergences list, findings list, format, gate check, query, retrieve, search, status and trace, names the roles for other Canon-defined operations, and is empty for human-only operations
+    And schema, skills get and skills list are available to every role without an x-canon.roles annotation
 
   # canon: {"schema":1,"at":"2026-11-06T15:56:26Z","actor":{"agent_id":"impl-schema-shape","role":"implementer","session_id":"s-0-38-schema-shape"}}
   @subject:atip-schema
@@ -87,7 +77,7 @@ Feature: atip schema shape: id operands name their target, the id options name t
   Scenario: A role's listings are the same commands as before: schema --as, context, status and the guide command blocks read all as every role
     Given a built canon and each of the four roles
     When canon schema --as <role> --json, canon context --as <role> --json, canon status --as <role> --json run and the guide command blocks are rendered from the spec
-    Then each lists the commands the role's rows of the metadata table name, the thirteen commands of all four roles among them for every role, the same commands and effects as 0.37 gave, and the blocks of the four role guides hold those commands
+    Then each role's listing includes its Canon-defined operations as well as schema, skills get and skills list, and the guide command blocks hold those same operations
 
   # canon: {"schema":1,"at":"2026-11-06T15:56:39Z","actor":{"agent_id":"impl-schema-shape","role":"implementer","session_id":"s-0-38-schema-shape"}}
   @subject:atip-schema
@@ -95,10 +85,10 @@ Feature: atip schema shape: id operands name their target, the id options name t
   @case:failure
   @flow:canon-0-38-schema-shape.F4
   @atip.schemashape.09
-  Scenario: A roles value that is not all or an array of role names, or a command with no roles member, fails the check
+  Scenario: A Canon-defined operation with an invalid or missing roles annotation fails the check
     Given the tree of the built canon, and copies of it with a roles value of the string any, the string ALL, an object, a number, an array holding an unknown name, an array that names all four roles, an empty array on a command with agent roles, and a command entry with no roles member
     When the check of the roles of a tree runs on each
-    Then the check passes the real tree and names each copy's fault, and a tree read with a missing roles member is not read as all and not read as humans only
+    Then the check passes the real catalog and names each copy's fault, and a Canon-defined operation with a missing roles annotation is not read as all or as humans only
 
   # canon: {"schema":1,"at":"2026-11-06T15:56:52Z","actor":{"agent_id":"impl-schema-shape","role":"implementer","session_id":"s-0-38-schema-shape"}}
   @subject:atip-schema

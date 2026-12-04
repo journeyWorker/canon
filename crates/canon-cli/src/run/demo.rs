@@ -1,4 +1,4 @@
-//! `canon demo` — the handlers of the group.
+//! `canon demo-init` and `canon demo-review` — the handlers of the two operations.
 
 use crate::cli::demo::{DemoCommand, DemoInitArgs};
 use std::process::ExitCode;

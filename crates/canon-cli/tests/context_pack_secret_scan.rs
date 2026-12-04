@@ -42,7 +42,7 @@ const MANIFEST: &str = r#"{"manifestVersion":1,"capabilityVersion":1,"selectedDo
 fn add_file(dir: &Path, text: &str) -> Result<String, Value> {
     std::fs::write(dir.join("doc.md"), text).unwrap();
     std::fs::write(dir.join("m.json"), MANIFEST).unwrap();
-    let out = canon(dir, &["context-pack", "add", "--manifest", "m.json"]);
+    let out = canon(dir, &["context-packs", "create", "--manifest", "m.json"]);
     let b = body(&out);
     if b["ok"] == true {
         assert_eq!(out.status.code(), Some(0), "{b}");
@@ -169,7 +169,7 @@ fn dispatch_secret_scan_30_a_selection_with_a_secret_document_is_refused_as_a_wh
     std::fs::write(d.join("secret.md"), format!("first line\nthe key is {key}\n")).unwrap();
     let both = MANIFEST.replace(r#"["doc.md"]"#, r#"["plain.md","secret.md"]"#);
     std::fs::write(d.join("both.json"), both).unwrap();
-    let out = canon(d, &["context-pack", "add", "--manifest", "both.json"]);
+    let out = canon(d, &["context-packs", "create", "--manifest", "both.json"]);
     let b = body(&out);
     assert_eq!((out.status.code(), &b["ok"]), (Some(2), &Value::Bool(false)), "{b}");
     let error = &b["error"];
@@ -181,7 +181,7 @@ fn dispatch_secret_scan_30_a_selection_with_a_secret_document_is_refused_as_a_wh
 
     let only_plain = MANIFEST.replace(r#"["doc.md"]"#, r#"["plain.md"]"#);
     std::fs::write(d.join("plain.json"), only_plain).unwrap();
-    let out = canon(d, &["context-pack", "add", "--manifest", "plain.json"]);
+    let out = canon(d, &["context-packs", "create", "--manifest", "plain.json"]);
     let b = body(&out);
     assert_eq!((out.status.code(), &b["ok"]), (Some(0), &Value::Bool(true)), "{b}");
     assert!(b["data"]["id"].as_str().is_some_and(|id| id.starts_with("sha256:")), "{b}");
@@ -210,7 +210,7 @@ fn dispatch_secret_scan_15_injected_guidance_is_scanned_with_the_same_rules_as_a
     let key = format!("AKIA{}", upper(16));
     let secret = repo();
     let id = seed_strategy(secret.path(), &format!("do not\ncommit {key}"));
-    let out = canon(secret.path(), &["dispatch", "begin", "--role", "dev", "--regime", REGIME]);
+    let out = canon(secret.path(), &["runs", "create", "--role", "dev", "--regime", REGIME]);
     let b = body(&out);
     assert_eq!(out.status.code(), Some(2), "{b}");
     assert_eq!(b["error"]["code"], "CONTEXT_INPUT_INVALID", "{b}");
@@ -221,7 +221,7 @@ fn dispatch_secret_scan_15_injected_guidance_is_scanned_with_the_same_rules_as_a
 
     let plain = repo();
     seed_strategy(plain.path(), "risk-high");
-    let out = canon(plain.path(), &["dispatch", "begin", "--role", "dev", "--regime", REGIME]);
+    let out = canon(plain.path(), &["runs", "create", "--role", "dev", "--regime", REGIME]);
     let b = body(&out);
     assert_eq!(out.status.code(), Some(0), "{b}");
     assert_eq!(b["data"]["injectedGuidance"][0]["content"], "risk-high");
@@ -239,7 +239,7 @@ fn dispatch_secret_scan_17_a_quoted_value_in_guidance_is_refused_like_the_same_t
             "injectedGuidance": [{"strategy_id": "s-1", "title": "t", "content": text}],
         });
         std::fs::write(d.join("g.json"), manifest.to_string()).unwrap();
-        let out = canon(d, &["context-pack", "add", "--manifest", "g.json"]);
+        let out = canon(d, &["context-packs", "create", "--manifest", "g.json"]);
         let b = body(&out);
         match rule {
             Some(rule) => {
@@ -261,7 +261,7 @@ fn dispatch_secret_scan_17_a_quoted_value_in_guidance_is_refused_like_the_same_t
         "injectedGuidance": [{"strategy_id": "s-2", "title": "token ghp_x\napi_key=abcd1234", "content": "plain"}],
     });
     std::fs::write(d.join("t.json"), manifest.to_string()).unwrap();
-    let b = body(&canon(d, &["context-pack", "add", "--manifest", "t.json"]));
+    let b = body(&canon(d, &["context-packs", "create", "--manifest", "t.json"]));
     let message = b["error"]["message"].as_str().unwrap();
     assert!(message.contains("s-2") && message.contains("line 2") && message.contains("named-value"), "{b}");
 }

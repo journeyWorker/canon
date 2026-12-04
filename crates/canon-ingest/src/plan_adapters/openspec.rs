@@ -195,7 +195,7 @@ pub(crate) fn parse_one(layout: &ChangeDirLayout, root: &Path, change_id: &Chang
 /// its on-disk layout for the evidence-gated flip too. `<root>/openspec/
 /// changes/<change_id>/tasks.md` carries a task's rows; its
 /// `tasks.vocab.yaml` sibling carries the S10 typed atoms — the SAME
-/// paths `canon gate task` hardcoded before s35, now owned here. The row
+/// paths `canon tasks done` hardcoded before s35, now owned here. The row
 /// GRAMMAR itself is dialect-neutral (`crate::task_rows`); this impl
 /// owns only WHERE the rows live and delegates the mutation to
 /// [`format_line`].
@@ -259,8 +259,8 @@ pub(crate) fn flip(document: &str, task_id: &TaskId, evidence_note: &str) -> Res
 }
 
 /// `<root>/openspec/changes/<change_id>` — the openspec dialect's
-/// change-dir layout (s35 D1), the SAME path `canon ingest plans` reads
-/// and `canon gate task` hardcoded before s35; `<root>/<change_id>` for
+/// change-dir layout (s35 D1), the SAME path `canon ingest-plans` reads
+/// and `canon tasks done` hardcoded before s35; `<root>/<change_id>` for
 /// a layout that is never nested (canon's own `.canon/changes`).
 ///
 /// Resolves with the SAME preference order [`discover_change_dirs`]
@@ -272,10 +272,10 @@ pub(crate) fn flip(document: &str, task_id: &TaskId, evidence_note: &str) -> Res
 /// interpreted two incompatible ways by two consumers in this same
 /// module: with canon's own `root: openspec/changes` (the
 /// direct-changes-dir shape `discover_change_dirs` deliberately
-/// tolerates), `canon ingest plans` imported fine while
+/// tolerates), `canon ingest-plans` imported fine while
 /// [`PlanWriteBack::locate_task`] resolved
 /// `openspec/changes/openspec/changes/<id>` and located NOTHING — which
-/// silently disabled `canon gate task`, canon's only hard-block control
+/// silently disabled `canon tasks done`, canon's only hard-block control
 /// point, for every repo using that documented shape.
 ///
 /// Existence-based, canonical-first, so a fresh/empty `root` still
@@ -301,7 +301,7 @@ pub(crate) fn change_dir(layout: &ChangeDirLayout, root: &Path, change_id: &Chan
 /// rooted at `root`, found the way [`discover_change_dirs`] finds change
 /// dirs, a live dir before an archived one; `None` when neither holds
 /// that file. `canon status` reads it as an external change's brief to
-/// answer (0.17 D3), so status and `canon ingest plans` agree on which
+/// answer (0.17 D3), so status and `canon ingest-plans` agree on which
 /// directory is the change.
 pub fn proposal_path(root: &Path, change_id: &ChangeId) -> Option<PathBuf> {
     brief_path(&OPENSPEC_LAYOUT, root, change_id)
@@ -843,8 +843,8 @@ mod tests {
     /// `s38-evidence-bearing-memory`: this dialect gained `depends_on`
     /// extraction, so its parse output for an IDENTICAL `tasks.md`
     /// changed and its generation must be past `1` — otherwise
-    /// `canon-cli::plans`'s cursor id is unchanged and `canon ingest
-    /// plans` reports `skipped unchanged` instead of re-parsing.
+    /// `canon-cli::plans`'s cursor id is unchanged and `canon ingest-plans`
+    /// reports `skipped unchanged` instead of re-parsing.
     #[test]
     fn parse_version_is_two_because_dependency_extraction_changed_this_dialects_output() {
         assert_eq!(OpenspecPlanAdapter.parse_version(), 2);
@@ -1221,7 +1221,7 @@ mod tests {
         // `openspec/changes/**/tasks.md` occurrence — see DEP_MARKERS.
         assert_eq!(dependency_refs("(Wave 2/whole-change scope — not implemented, depends on 6.2.)"), vec!["6.2"]);
         assert_eq!(dependency_refs("the `natural_key` the caller derives immediately after 2.4's validation succeeds"), vec!["2.4"]);
-        assert_eq!(dependency_refs("Re-run `canon ingest plans` immediately after 4.2/4.3 with no"), vec!["4.2", "4.3"]);
+        assert_eq!(dependency_refs("Re-run `canon ingest-plans` immediately after 4.2/4.3 with no"), vec!["4.2", "4.3"]);
         assert_eq!(dependency_refs("Run `canon gate check` before and after the 4.2 import pass"), vec!["4.2"]);
         assert_eq!(dependency_refs("Blocked by 3.1 and 3.2"), vec!["3.1", "3.2"]);
         assert_eq!(dependency_refs("depends on tasks 1.1, 1.2 and 1.3"), vec!["1.1", "1.2", "1.3"]);
@@ -1290,7 +1290,7 @@ mod tests {
              \x20     `CANON_PG_DSN` unset in this environment -> all 498 parsed Task\n\
              \x20     candidates reported via the `unwritten` seam (non-fatal).\n\
              - [x] 4.3 Confirm the git-tier dedup holds across a second pass.\n\
-             - [x] 4.4 Re-run `canon ingest plans` immediately after 4.2/4.3 with no\n\
+             - [x] 4.4 Re-run `canon ingest-plans` immediately after 4.2/4.3 with no\n\
              \x20     source-tree edits; verify zero new records (cursor-digest match,\n\
              \x20     self-referential exclusion of `canon/ledger`/`canon/ingest/\n\
              \x20     cursors` confirmed — the pass does not self-churn).\n\
@@ -1497,7 +1497,7 @@ mod tests {
         assert_eq!(outcome.unmapped.get(DIAG_SPEC_DELTA_SCENARIO), Some(&1), "only the change's own spec delta counts");
     }
 
-    /// `parse_change` (what `canon gate task` re-imports) reads only the
+    /// `parse_change` (what `canon tasks done` re-imports) reads only the
     /// named change dir, live or archived.
     #[test]
     fn parse_change_reads_only_the_named_change() {

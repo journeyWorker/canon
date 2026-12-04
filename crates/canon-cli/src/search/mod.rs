@@ -23,7 +23,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::cli::top::{SearchArgs, TraceArgs};
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliErrorExt as _;
 use crate::json_out::Report;
 use index::{snippet, Index, IndexError, IndexInfo, Seed};
 use inputs::{Corpus, InputError};
@@ -143,13 +143,13 @@ fn load_corpus(command: &str, repo: &std::path::Path, json: bool) -> Result<Corp
     let corpus: Corpus = match inputs::load(repo) {
         Ok(corpus) => corpus,
         Err(InputError::Config(why)) => {
-            return Err(ExitCode::from(crate::read_cause::config_error(why).hint("fix canon.yaml so it parses and names usable spec roots (`canon init --check` reports what is wrong), then run the command again").emit(command, json)));
+            return Err(ExitCode::from(crate::read_cause::config_error(why).hint(atip::Hint::text("fix canon.yaml so it parses and names usable spec roots (`canon init-check` reports what is wrong), then run the command again")).emit(command, json)));
         }
         Err(InputError::Storage(error)) => {
             return Err(ExitCode::from(crate::read_cause::store_cli_error(&error).emit(command, json)));
         }
         Err(InputError::Unreadable(why)) => {
-            return Err(ExitCode::from(CliError::failed("SEARCH_INDEX_FAILED", format!("the records the index is built from cannot be read: {why}")).hint("fix or restore what the message names, then run the command again; `canon gate check` shows the state of the ledger").emit(command, json)));
+            return Err(ExitCode::from(crate::cli_error::failed("SEARCH_INDEX_FAILED", format!("the records the index is built from cannot be read: {why}")).hint(atip::Hint::text("fix or restore what the message names, then run the command again; `canon gate check` shows the state of the ledger")).emit(command, json)));
         }
     };
     if let Some(why) = &corpus.references_unchecked {
@@ -165,7 +165,7 @@ fn persist_index(command: &str, repo: &std::path::Path, json: bool, corpus: &Cor
     for (code, warning) in warnings {
         crate::json_out::warn(code, format!("{command}: {warning}"));
     }
-    opened.map_err(|error| ExitCode::from(CliError::failed("SEARCH_INDEX_FAILED", error.to_string()).hint("delete `.canon/index` and run the command again; the index is rebuilt from the records").emit(command, json)))
+    opened.map_err(|error| ExitCode::from(crate::cli_error::failed("SEARCH_INDEX_FAILED", error.to_string()).hint(atip::Hint::text("delete `.canon/index` and run the command again; the index is rebuilt from the records")).emit(command, json)))
 }
 
 /// Read the inputs and bring the index up to date; the failure is the exit code already emitted.
@@ -175,7 +175,7 @@ fn open_index(command: &str, repo: &std::path::Path, json: bool) -> Result<Index
 }
 
 fn index_failed(command: &str, json: bool, error: &IndexError) -> ExitCode {
-    ExitCode::from(CliError::failed("SEARCH_INDEX_FAILED", error.to_string()).hint("delete `.canon/index` and run the command again; the index is rebuilt from the records").emit(command, json))
+    ExitCode::from(crate::cli_error::failed("SEARCH_INDEX_FAILED", error.to_string()).hint(atip::Hint::text("delete `.canon/index` and run the command again; the index is rebuilt from the records")).emit(command, json))
 }
 
 /// `canon search "<text>"`.
@@ -183,10 +183,6 @@ pub(crate) fn run_search(args: SearchArgs) -> ExitCode {
     let SearchArgs { text, kind, expand, limit, repo, json } = args;
     let command = "canon search";
     let query = text.trim();
-    if query.is_empty() {
-        let error = CliError::refused("SEARCH_QUERY_REQUIRED", "the search text is empty or only spaces").field("TEXT").hint("pass the text to find, e.g. `canon search \"timeout\"`");
-        return ExitCode::from(error.emit("canon search", json));
-    }
     let index = match open_index(command, &repo, json) {
         Ok(index) => index,
         Err(code) => return code,
@@ -266,9 +262,9 @@ pub(crate) fn run_trace(args: TraceArgs) -> ExitCode {
     let refusal = |refusal: &trace::TraceError| {
         let shapes = trace::SHAPES;
         let error = match refusal {
-            trace::TraceError::Unrecognized => CliError::refused("TRACE_OPERAND_INVALID", format!("`{id}` is none of the three things canon trace takes; it takes {shapes}")).hint("pass a review id, a commit sha or a finding key"),
-            trace::TraceError::NotFound => CliError::refused("TRACE_NOT_FOUND", format!("no record says `{id}`; it takes {shapes}")).hint("pass an id a record carries: `canon query --kind finding` shows finding keys, `canon query --kind review --json` review ids"),
-            trace::TraceError::Ambiguous(shas) => CliError::refused("TRACE_CONFLICT", format!("`{id}` is the start of more than one commit ({}); it takes {shapes}", shas.join(", "))).expected(shas.clone()).hint("pass more characters of the sha"),
+            trace::TraceError::Unrecognized => crate::cli_error::refused("INPUT_INVALID", format!("`{id}` is none of the three things canon trace takes; it takes {shapes}")).reason("INVALID_VALUE").hint(atip::Hint::text("pass a review id, a commit sha or a finding key")),
+            trace::TraceError::NotFound => crate::cli_error::refused("TRACE_NOT_FOUND", format!("no record says `{id}`; it takes {shapes}")).hint(atip::Hint::text("pass an id a record carries: `canon query --kind finding` shows finding keys, `canon query --kind review --json` review ids")),
+            trace::TraceError::Ambiguous(shas) => crate::cli_error::refused("TRACE_CONFLICT", format!("`{id}` is the start of more than one commit ({}); it takes {shapes}", shas.join(", "))).expected(shas.clone()).hint(atip::Hint::text("pass more characters of the sha")),
         };
         ExitCode::from(error.field("TRACE_ID").emit("canon trace", json))
     };

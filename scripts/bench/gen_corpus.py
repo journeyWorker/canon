@@ -29,7 +29,7 @@ every 2nd subject adopts a chore change with an approved brief (the gate and
 `--staged-batch B` (repeatable) also commits `bench/batch-B.xml`, a JUnit
 report with one case for each of B scenarios spread across the corpus. The
 batch entry point under test is
-`canon evidence add --project root --all-scenarios --report junit:bench/batch-B.xml ...`
+`canon evidence add-all --project root --report junit:bench/batch-B.xml ...`
 (`land_batch` in canon-cli/src/evidence.rs): B records landing in a ledger
 that already holds S*N*E.
 
@@ -273,7 +273,7 @@ def chore_id(s):
 
 
 def approved_chore_brief(s):
-    """The brief with the `Approved:` line `canon brief approve` writes, bound to the text above it."""
+    """The brief with the `Approved:` line `canon briefs approve` writes, bound to the text above it."""
     text = CHORE_BRIEF.format(sid=subject_id(s)) + "\n"
     digest = sha256(text.encode())
     return text + f'Approved: bench-human {stamp(CHORE_APPROVED_AT)} \u2014 "go" (brief sha256:{digest})\n'

@@ -73,7 +73,7 @@ fn open_finding(repo: &Path, seq: &str) {
     let added = canon(
         repo,
         None,
-        &["finding", "add", "--change", CHANGE, "--round", "1", "--seq", seq, "--severity", "blocker", "--introduced-unknown", "--actor", "rev-a", "--summary", "needs a guard", "--role", "reviewer"],
+        &["findings", "create", "--change", CHANGE, "--round", "1", "--seq", seq, "--severity", "blocker", "--introduced-unknown", "--actor", "rev-a", "--summary", "needs a guard", "--role", "reviewer"],
     );
     assert!(added.status.success(), "{}", stderr(&added));
     let promoted = canon(repo, None, &["gate", "promote"]);
@@ -81,7 +81,8 @@ fn open_finding(repo: &Path, seq: &str) {
 }
 
 fn close(repo: &Path, role: Option<&str>, seq: &str, disposition: &str, extra: &[&str]) -> Output {
-    let mut args = vec!["finding", "close", CHANGE, "--round", "1", "--seq", seq, "--disposition", disposition, "--actor", "closer-1", "--json"];
+    let id = format!("{CHANGE}_1_{seq}");
+    let mut args = vec!["findings", "close", &id, "--disposition", disposition, "--actor", "closer-1", "--json"];
     if disposition != "fixed" {
         args.extend(["--reason", "because"]);
     }
@@ -89,12 +90,24 @@ fn close(repo: &Path, role: Option<&str>, seq: &str, disposition: &str, extra: &
     canon(repo, role, &args)
 }
 
+#[test]
+fn a_zero_round_or_sequence_names_the_finding_id_operand() {
+    let dir = repo();
+    for id in ["c-demo_0_1", "c-demo_1_0"] {
+        let out = canon(dir.path(), None, &["findings", "close", id, "--disposition", "fixed", "--json"]);
+        assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+        let body = json(&out);
+        assert_eq!(body["error"]["field"], "/id", "{body}");
+        assert!(body["error"]["message"].as_str().unwrap().contains(id), "{body}");
+    }
+}
+
 fn listed(repo: &Path, extra: &[&str]) -> Vec<Value> {
-    let mut args = vec!["finding", "list", "--change", CHANGE, "--json"];
+    let mut args = vec!["findings", "list", "--change", CHANGE, "--json"];
     args.extend_from_slice(extra);
     let out = canon(repo, None, &args);
     assert!(out.status.success(), "{}", stderr(&out));
-    json(&out)["data"]["findings"].as_array().expect("findings").clone()
+    json(&out)["data"]["items"].as_array().expect("findings").clone()
 }
 
 /// Every committed version of every finding, the latest by `at` per seq.
@@ -179,7 +192,7 @@ fn finding_closer_02_a_declared_role_and_a_different_role_option_is_refused_and_
         assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
         let error = json(&out)["error"].clone();
         assert_eq!(error["code"], "FINDING_ARGUMENT_INVALID", "{error}");
-        assert_eq!(error["field"], "--role", "{error}");
+        assert_eq!(error["field"], "/role", "{error}");
     }
     assert_eq!(staged(dir.path()), 0);
     assert_eq!(versions(dir.path()).len(), before);
@@ -202,7 +215,7 @@ fn finding_closer_03_a_role_other_than_reviewer_cannot_close_rejected_or_deferre
             let error = json(&out)["error"].clone();
             assert_eq!(error["code"], "FINDING_ROLE_DENIED", "{error}");
             assert_eq!(error["retryable"], false, "{error}");
-            assert!(error["hint"].as_str().unwrap_or_default().contains("--as reviewer"), "{error}");
+            assert!(error["hint"]["text"].as_str().unwrap_or_default().contains("--as reviewer"), "{error}");
         }
     }
     // `--role` alone, with nothing declared, is the role of the call.
@@ -265,7 +278,7 @@ fn finding_closer_05_a_reviewer_closes_with_any_disposition_and_the_record_says_
 fn finding_closer_06_a_reviewer_closing_rejected_without_a_reason_is_refused() {
     let dir = repo();
     open_finding(dir.path(), "1");
-    let out = canon(dir.path(), Some("reviewer"), &["finding", "close", CHANGE, "--round", "1", "--seq", "1", "--disposition", "rejected", "--json"]);
+    let out = canon(dir.path(), Some("reviewer"), &["findings", "close", &format!("{CHANGE}_1_1"), "--disposition", "rejected", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     assert_eq!(json(&out)["error"]["code"], "FINDING_REASON_REQUIRED");
     assert_eq!(staged(dir.path()), 0);
@@ -318,7 +331,7 @@ fn finding_closer_09_the_list_names_who_closed_each_closed_finding_and_under_whi
     assert!(by_seq(3)["closedRole"].is_null(), "{}", by_seq(3));
     assert!(by_seq(4)["closedBy"].is_null() && by_seq(4)["closedRole"].is_null(), "an open finding names no closer: {}", by_seq(4));
 
-    let table = stdout(&canon(dir.path(), None, &["finding", "list", "--change", CHANGE]));
+    let table = stdout(&canon(dir.path(), None, &["findings", "list", "--change", CHANGE]));
     assert!(table.contains("closer-1 (reviewer)") && table.contains("closer-1 (implementer)"), "{table}");
     let only = listed(dir.path(), &["--fields", "closedBy,closedRole"]);
     assert_eq!(only[0]["closedBy"], "closer-1", "{only:?}");
@@ -338,9 +351,9 @@ fn finding_closer_10_a_finding_closed_by_0_37_lists_without_an_error_as_written(
     ledger.write(&closed).unwrap();
     let before = versions(dir.path());
 
-    let out = canon(dir.path(), None, &["finding", "list", "--change", CHANGE, "--json"]);
+    let out = canon(dir.path(), None, &["findings", "list", "--change", CHANGE, "--json"]);
     assert!(out.status.success(), "{}", stderr(&out));
-    let row = json(&out)["data"]["findings"][0].clone();
+    let row = json(&out)["data"]["items"][0].clone();
     assert_eq!((row["closedBy"].clone(), row["closedRole"].clone()), ("canon".into(), "reviewer".into()), "{row}");
     assert_eq!(versions(dir.path()), before, "reading rewrites nothing");
 }

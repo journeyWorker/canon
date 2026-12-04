@@ -27,9 +27,9 @@ pub fn set_sigpipe(_default: bool) {}
 
 /// A clap parse failure (0.20 D3, 0.33 F5). Help and version requests print as
 /// clap prints them (stdout, exit 0). Any other parse failure is a shared
-/// error with its own code: `UNKNOWN_COMMAND` for a command word the tree does
-/// not have, `COMMAND_REQUIRED` for the bare tool or a group, `USAGE` for the
-/// rest. It is a JSON failure envelope when `--json` is in argv (before `--`)
+/// error with its own code: `OPERATION_NOT_FOUND` for a command word the tree does
+/// not have, `OPERATION_REQUIRED` for the bare tool or a group, `INPUT_INVALID`
+/// with the reason of the fault for the rest ([`reason_of`]). It is a JSON failure envelope when `--json` is in argv (before `--`)
 /// and, in text mode, `canon: <CODE>: <message>` on stderr; never clap's own text.
 pub fn usage_error(error: &clap::Error) -> ExitCode {
     let json = atip::argv_wants_json();
@@ -38,27 +38,54 @@ pub fn usage_error(error: &clap::Error) -> ExitCode {
     }
     // A removed spelling (the removed-spellings table): the refusal names its replacement.
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let removed = crate::removed::find(&crate::cli::command(), &args);
-    if let Some(removed) = removed.as_ref().filter(|removed| !removed.is_bare()) {
-        let command = format!("canon {}", removed.command);
-        return ExitCode::from(CliError::refused("USAGE", removed.message()).hint(removed.hint()).field(removed.field.clone()).expected(removed.expected_values()).emit(command.trim(), json));
+    // Two 0.48 forms on a 0.49 command: the path of a command after `schema`, and a `<change>#<n>` task id.
+    if let Some((message, hint)) = crate::removed::schema_words(&args) {
+        return ExitCode::from(crate::cli_error::refused("INPUT_INVALID", message).reason("UNKNOWN_ARGUMENT").field("/operation").expected(crate::spec::argument_names("schema")).hint(hint).emit("canon schema", json));
+    }
+    if let Some((message, hint)) = crate::removed::task_operand(&args) {
+        return ExitCode::from(crate::cli_error::refused("INPUT_INVALID", message).reason("INVALID_VALUE").field("/id").hint(hint).emit("canon tasks done", json));
     }
     let root = crate::cli::command();
+    let removed = crate::removed::find(&root, &args);
+    if let Some(removed) = removed.as_ref().filter(|removed| !removed.is_bare()) {
+        // A removed command word is no operation of the tree: the answer names none (ATIP-0001 1.5). A removed option is an
+        // argument the operation does not take, and a retired value of `--kind` one outside its set.
+        let (refusal, label) = match removed.field.strip_prefix('-') {
+            Some(_) if removed.retired_kind || removed.field == "--kind" => (crate::cli_error::refused("INPUT_INVALID", removed.message()).reason("INVALID_VALUE").field(removed.field.clone()).expected(removed.expected_values()), format!("canon {}", removed.command)),
+            Some(_) => {
+                // `expected` is every argument of the operation (ATIP-0002 1.1); the hint names the replacement.
+                let arguments: Vec<String> = crate::spec::input_spec(&crate::spec::op_id(&removed.command)).map_or_else(Vec::new, |spec| spec.arguments.iter().map(|argument| argument.name.clone()).collect());
+                // A short option (`-k`) is the pointer of the letter it was typed with.
+                let field = if removed.field.starts_with("--") { removed.field.clone() } else { format!("/{}", removed.field.trim_start_matches('-')) };
+                (crate::cli_error::refused("INPUT_INVALID", removed.message()).reason("UNKNOWN_ARGUMENT").field(field).expected(arguments), format!("canon {}", removed.command))
+            }
+            None => {
+                let path = command_path(error, &root);
+                let collection = (!path.is_empty()).then(|| path.join("."));
+                let expected = crate::spec::projection().catalog.expected_at(collection.as_deref());
+                (crate::cli_error::refused("OPERATION_NOT_FOUND", removed.message()).expected(expected), "canon".to_string())
+            }
+        };
+        let hint = crate::removed::step_hint(&root, removed, &args).unwrap_or_else(|| atip::Hint::text(removed.hint()));
+        return ExitCode::from(refusal.hint(hint).emit(label.trim(), json));
+    }
     let (path, mut usage) = usage_parts(error, &root);
-    // A group that once ran bare (`canon brief`): still the contract's COMMAND_REQUIRED, and the hint names what replaced it.
+    // A group that once ran bare (`canon brief`): still the contract's OPERATION_REQUIRED, and the hint names what replaced it.
     if let Some(removed) = removed {
-        if usage.code == "COMMAND_REQUIRED" {
-            usage = usage.hint(removed.hint());
+        if usage.code() == "OPERATION_REQUIRED" {
+            usage = usage.hint(crate::removed::step_hint(&root, &removed, &args).unwrap_or_else(|| atip::Hint::text(removed.hint())));
         }
     }
-    ExitCode::from(usage.emit(&format!("canon {path}"), json))
+    // An unknown command word resolved no operation: the answer names none (ATIP-0001 1.5).
+    let label = if usage.code() == "OPERATION_NOT_FOUND" { "canon".to_string() } else { format!("canon {path}") };
+    ExitCode::from(usage.emit(label.trim(), json))
 }
 
 /// `--help` or `--version` with `--json` (spec 4.4.1, a 1.4 rule canon applies at every minor): the answer is the failure
 /// envelope, never text. `--help` is text for people and `canon schema` is the machine description, so the call is refused with
-/// `USAGE` (`field` `--help`, the `hint` naming the `schema` call of the path the call named) and `--version` with `field`
-/// `--version`, `hint` `canon --version`. The path is resolved first, with the help or version request left out: a word that is no
-/// command still answers `UNKNOWN_COMMAND`, wherever the flag sits. `args` are the words clap parsed (`--json` already
+/// `INPUT_INVALID` (`field` `""`, the `hint` naming the `schema` call of the path the call named), and `--version` with
+/// `field` `""` and the `hint` `canon --version`. The path is resolved first, with the help or version request left out: a word that is no
+/// command still answers `OPERATION_NOT_FOUND`, wherever the flag sits. `args` are the words clap parsed (`--json` already
 /// moved, a `canon help <command>` call without it); `None` is any other parse failure, or a call that did not ask for JSON, which
 /// clap prints as it always did.
 pub(crate) fn help_json_refusal(root: &clap::Command, args: &[std::ffi::OsString], error: &clap::Error) -> Option<ExitCode> {
@@ -87,17 +114,40 @@ pub(crate) fn help_json_refusal(root: &clap::Command, args: &[std::ffi::OsString
         Err(other) => command_path(&other, root),
     };
     let joined = path.join(" ");
+    let id = path.join(".");
     let at = format!("canon {joined}").trim().to_string();
-    let message = if field == "--help" { format!("`--help` prints text for people and is refused with `--json`; `{}` describes `{at}` for a program", hint_of(&joined)) } else { "`--version` prints text for people and is refused with `--json`; the version is `meta.toolVersion` of every answer".to_string() };
-    Some(ExitCode::from(CliError::refused("USAGE", message).field(field).hint(hint_of(&joined)).emit(&at, true)))
+    let message = if field == "--help" { format!("`--help` prints text for people and is refused with `--json`; `{}` describes `{at}` for a program", hint_of(&id)) } else { "`--version` prints text for people and is refused with `--json`; the version is `meta.toolVersion` of every answer".to_string() };
+    // The `--help` hint is the `schema` call of the operation or collection the call named (ATIP-0035 1.2).
+    let hint = if field == "--help" {
+        let arguments = if id.is_empty() { serde_json::Map::new() } else { serde_json::Map::from_iter([("operation".to_string(), serde_json::Value::String(id.clone()))]) };
+        atip::Hint::operation("schema", arguments).with_text(hint_of(&id))
+    } else {
+        atip::Hint::text(hint_of(&id))
+    };
+    // The input document as a whole is at fault (ATIP-0035 1.2): `field` is `""`.
+    Some(ExitCode::from(crate::cli_error::refused("INPUT_INVALID", message).reason("SYNTAX").field("").hint(hint).emit(&at, true)))
+}
+
+/// The reason of `INPUT_INVALID` a clap parse failure of `kind` is (ATIP-0002 4.3): an option the command does not take, a
+/// required argument absent, a value outside its type or set, two arguments clap holds exclusive, else a command line that does
+/// not parse.
+fn reason_of(kind: clap::error::ErrorKind) -> &'static str {
+    use clap::error::ErrorKind;
+    match kind {
+        ErrorKind::UnknownArgument => "UNKNOWN_ARGUMENT",
+        ErrorKind::MissingRequiredArgument | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => "MISSING_ARGUMENT",
+        ErrorKind::InvalidValue | ErrorKind::ValueValidation | ErrorKind::InvalidUtf8 => "INVALID_VALUE",
+        ErrorKind::ArgumentConflict => "CONSTRAINT",
+        _ => "SYNTAX",
+    }
 }
 
 /// The command path and the error a clap parse failure becomes: the refused
 /// argument (`field`, `received`), what would have parsed (`expected`), the
 /// nearest valid words (`suggestions`), and a working invocation (`hint`), all
 /// read from the clap tree, never clap's usage text. The code is
-/// `UNKNOWN_COMMAND` for a command word the tree lacks, `COMMAND_REQUIRED` for
-/// a group or the bare tool, `USAGE` otherwise.
+/// `OPERATION_NOT_FOUND` for a command word the tree lacks, `OPERATION_REQUIRED` for
+/// a group or the bare tool, `INPUT_INVALID` otherwise.
 pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String, CliError) {
     use clap::error::{ContextKind, ContextValue, ErrorKind};
     let text = error.render().to_string();
@@ -110,10 +160,10 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
     let path = command_path(error, root);
     let node = crate::suggest::node_at(root, &path).unwrap_or(root);
     let first_word = |arg: String| arg.split_whitespace().next().unwrap_or_default().to_string();
-    let children: Vec<String> = node.get_subcommands().filter(|c| !c.is_hide_set() && c.get_name() != "help").map(|c| c.get_name().to_string()).collect();
+    let children: Vec<String> = crate::spec::projection().catalog.expected_at((!path.is_empty()).then(|| path.join(".")).as_deref()).into_iter().map(str::to_string).collect();
     let joined = path.join(" ");
     let at = if joined.is_empty() { "canon".to_string() } else { format!("canon {joined}") };
-    let mut usage = CliError::refused("USAGE", message.clone());
+    let mut usage = crate::cli_error::refused("INPUT_INVALID", message.clone()).reason(reason_of(error.kind()));
     let mut suggested: Vec<String> = Vec::new();
     // For an unknown option: what the leaf does take, and why an attribution flag cannot apply to a read leaf.
     let mut unknown_option: Option<String> = None;
@@ -122,46 +172,48 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
         ErrorKind::InvalidSubcommand => {
             let word = string(ContextKind::InvalidSubcommand).unwrap_or_default();
             suggested = crate::suggest::commands(root, &path, &word);
-            usage = CliError::refused("UNKNOWN_COMMAND", format!("`{word}` is not a command of `{at}`")).field("command").received(word).expected(children);
+            usage = crate::cli_error::refused("OPERATION_NOT_FOUND", format!("`{word}` is not a command of `{at}`")).received(word).expected(children);
         }
-        _ if missing_command => usage = CliError::refused("COMMAND_REQUIRED", format!("`{at}` needs a command")).field("command").expected(children),
-        ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => usage = CliError::refused("USAGE", format!("`{at}` needs arguments")),
+        _ if missing_command => usage = crate::cli_error::refused("OPERATION_REQUIRED", format!("`{at}` needs a command")).expected(children),
+        ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => usage = crate::cli_error::refused("INPUT_INVALID", format!("`{at}` needs arguments")).reason("MISSING_ARGUMENT"),
         ErrorKind::UnknownArgument => {
             let arg = first_word(string(ContextKind::InvalidArg).unwrap_or_default());
             if arg.starts_with("--") {
                 suggested = crate::suggest::options(root, &path, &arg);
-                usage = usage.expected(crate::suggest::long_options(node));
                 unknown_option = Some(arg.clone());
+                usage = usage.field(crate::input::field_for_body(&arg).into_owned()).received(arg);
+            } else {
+                // A word the operation has no operand for: the command line does not parse.
+                usage = crate::cli_error::refused("INPUT_INVALID", message.clone()).reason("SYNTAX").field("").received(arg);
             }
-            usage = usage.field(arg.clone()).received(arg);
+        }
+        // `--input` twice is a framing failure of the request (`SYNTAX` at the document), not two arguments held exclusive.
+        ErrorKind::ArgumentConflict if string(ContextKind::InvalidArg).is_some_and(|arg| first_word(arg).starts_with("--input")) => {
+            usage = crate::cli_error::refused("INPUT_INVALID", message.clone()).reason("SYNTAX").field("");
         }
         _ => {
-            if let Some(arg) = string(ContextKind::InvalidArg).map(first_word) {
-                usage = usage.field(crate::arg_rules::argument_name(&arg));
-            }
-            if error.kind() == ErrorKind::MissingRequiredArgument {
-                if let Some(ContextValue::Strings(names)) = error.get(ContextKind::InvalidArg) {
-                    let names: Vec<String> = names.iter().flat_map(|name| crate::arg_rules::missing_names(name)).collect();
-                    // The first of the missing arguments the contract names (spec 11.7 step 6): operands in order, then options in declaration order.
-                    let field = crate::arg_rules::first_required(node, &names).or_else(|| names.first().cloned()).unwrap_or_default();
-                    usage = CliError::refused("USAGE", format!("the following required arguments were not provided: {}", names.join(", "))).field(field);
-                }
+            let raw = string(ContextKind::InvalidArg).map(first_word);
+            if let Some(arg) = &raw {
+                usage = usage.field(crate::arg_rules::pointer_of(node, arg).unwrap_or_default());
             }
             if let Some(value) = string(ContextKind::InvalidValue) {
                 // clap reports an option with no value (`--change --json`) as an empty value too: only a value the
-                // caller sent, empty or not, is `received` (spec 7.1.1); a value never sent leaves it out.
-                if !value.is_empty() || usage.field_name().is_none_or(|field| sent_empty_value(field, &std::env::args().collect::<Vec<_>>())) {
+                // caller sent, empty or not, is `received` (ATIP-0002 1.1); a value never sent leaves it out.
+                if !value.is_empty() || raw.as_deref().is_none_or(|arg| sent_empty_value(arg, &std::env::args().collect::<Vec<_>>())) {
                     usage = usage.received(value);
                 }
             }
             let valid: Vec<String> = match error.get(ContextKind::ValidValue) {
                 Some(ContextValue::Strings(values)) => values.clone(),
-                _ => usage.field_name().map_or_default(|field| possible_values(node, field)),
+                _ => raw.as_deref().map_or_default(|arg| possible_values(node, arg)),
             };
             if !valid.is_empty() {
                 usage = usage.expected(valid);
             }
         }
+    }
+    if matches!(usage.reason_name(), Some("MISSING_ARGUMENT" | "UNKNOWN_ARGUMENT")) {
+        usage = usage.expected(crate::spec::argument_names(&crate::spec::op_id(&joined)));
     }
     if !suggested.is_empty() {
         // `suggestions` are close matches from `expected`: a command word, not the whole path.
@@ -170,7 +222,7 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
     }
     let example = |path: &str| crate::schema::example_for(path);
     let mut hint = match (suggested.first().and_then(|s| s.strip_prefix("canon ")).and_then(example), example(&joined), first_leaf_example(root, &path)) {
-        (Some(example), _, _) | (None, Some(example), _) | (None, None, Some(example)) => format!("a working call: {example}; `{}` lists every argument", format!("canon schema {joined} --json").replace("schema  --json", "schema --json")),
+        (Some(example), _, _) | (None, Some(example), _) | (None, None, Some(example)) => format!("a working call: {example}; `{}` lists every argument", format!("canon schema {} --json", crate::spec::op_id(&joined)).replace("schema  --json", "schema --json")),
         _ => "run `canon schema --json` to list the commands".to_string(),
     };
     if let (Some(arg), true) = (&unknown_option, node.get_subcommands().next().is_none()) {
@@ -181,11 +233,11 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
             hint.push_str(&format!("; `canon {joined}` is a read leaf: it records nothing, so the attribution flags (--actor, --session, --role) do not apply to it"));
         }
     }
-    // `purge --kind` is closed over `run` and `trajectory` and, for this one release, the retired `session` and `event`: the refusal says which are which.
-    if joined == "purge" && error.kind() == ErrorKind::InvalidValue && usage.field_name() == Some("--kind") {
-        hint = "`--kind` takes `run` or `trajectory`; `session` and `event` are retired in 0.39 and leave the next release (they only delete rows an older canon stored): `canon purge --kind run --before <date>`".to_string();
+    // `purge --kind` is closed over `run` and `trajectory`: the refusal says what the retired `session` and `event` have become.
+    if joined == "purge" && error.kind() == ErrorKind::InvalidValue && usage.field_pointer() == Some("/kind") {
+        hint = "`--kind` takes `run` or `trajectory`; `session` and `event` are removed, and `canon migrate` deletes the records of those kinds an older canon stored: `canon purge --kind run --before <date>`".to_string();
     }
-    (joined, usage.hint(hint))
+    (joined, usage.hint(atip::Hint::text(hint)))
 }
 
 /// Tool-wide options a group (or the bare tool) takes without using them (spec 9.13): `--repo` and `--as`, with their
@@ -201,7 +253,7 @@ fn is_tool_wide(arg: &str) -> Option<bool> {
 /// `--repo` and `--as` given after a group word (`canon finding --repo . list`) or before the command (`canon --as
 /// planner status`) are accepted wherever `--json` is (spec 9.13.1): they are moved to the end of the words before
 /// the first `--`, where the leaf that takes them sees them. Where no leaf follows (`canon finding --repo . --json`)
-/// they do nothing and are dropped, so the answer is `COMMAND_REQUIRED`, not `USAGE` for an option the group "does
+/// they do nothing and are dropped, so the answer is `OPERATION_REQUIRED`, not `INPUT_INVALID` for an option the group "does
 /// not take". An option a group does not know is left where it is.
 pub fn hoist_tool_wide_options(root: &clap::Command, args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
     let end = args.iter().skip(1).position(|arg| arg == "--").map_or(args.len(), |at| at + 1);
@@ -213,7 +265,7 @@ pub fn hoist_tool_wide_options(root: &clap::Command, args: Vec<std::ffi::OsStrin
         let word = args[at].to_string_lossy().into_owned();
         let is_group = node.get_subcommands().any(|sub| sub.get_name() != "help");
         // An option with no value (`canon finding --repo --json`) is not hoisted: the next word is another option,
-        // not its value, and the option stays where it was so the parser refuses it (`USAGE`, `field` the option).
+        // not its value, and the option stays where it was so the parser refuses it (`INPUT_INVALID`, `field` the option).
         let valueless = is_tool_wide(&word) == Some(true) && args.get(at + 1).is_some_and(|next| at + 1 < end && next.to_string_lossy().starts_with('-') && next != "-");
         if let (true, Some(takes_value), false) = (is_group, is_tool_wide(&word), valueless) {
             hoisted.push(args[at].clone());
@@ -419,11 +471,11 @@ mod tests {
     #[test]
     fn atip_contract11_08_an_option_with_no_value_is_not_an_empty_value_the_caller_sent() {
         let args = |words: &[&str]| words.iter().map(|w| (*w).to_string()).collect::<Vec<_>>();
-        assert!(sent_empty_value("--change", &args(&["canon", "finding", "add", "--change", "", "--json"])));
-        assert!(sent_empty_value("--change", &args(&["canon", "finding", "add", "--change=", "--json"])));
-        assert!(!sent_empty_value("--change", &args(&["canon", "finding", "add", "--change", "--json"])));
-        assert!(!sent_empty_value("--change", &args(&["canon", "finding", "add", "--json", "--change"])));
-        assert!(!sent_empty_value("--change", &args(&["canon", "finding", "add", "--", "--change", ""])));
+        assert!(sent_empty_value("--change", &args(&["canon", "findings", "create", "--change", "", "--json"])));
+        assert!(sent_empty_value("--change", &args(&["canon", "findings", "create", "--change=", "--json"])));
+        assert!(!sent_empty_value("--change", &args(&["canon", "findings", "create", "--change", "--json"])));
+        assert!(!sent_empty_value("--change", &args(&["canon", "findings", "create", "--json", "--change"])));
+        assert!(!sent_empty_value("--change", &args(&["canon", "findings", "create", "--", "--change", ""])));
     }
 
     fn hoisted(args: &[&str]) -> Vec<String> {
@@ -433,15 +485,15 @@ mod tests {
 
     #[test]
     fn atip_contract11_11_tool_wide_options_after_a_group_word_move_to_the_leaf_or_are_dropped() {
-        assert_eq!(hoisted(&["canon", "finding", "--repo", ".", "--json"]), ["canon", "finding", "--json"]);
-        assert_eq!(hoisted(&["canon", "finding", "--as", "planner", "--json"]), ["canon", "finding", "--json"]);
-        assert_eq!(hoisted(&["canon", "finding", "--repo=.", "list", "--change", "c"]), ["canon", "finding", "list", "--change", "c", "--repo=."]);
-        assert_eq!(hoisted(&["canon", "--as", "planner", "finding", "list"]), ["canon", "finding", "list", "--as", "planner"]);
-        assert_eq!(hoisted(&["canon", "finding", "--repo", "--json"]), ["canon", "finding", "--repo", "--json"], "an option with no value stays for the parser to refuse");
-        assert_eq!(hoisted(&["canon", "finding", "--repo", "-", "list"]), ["canon", "finding", "list", "--repo", "-"], "`-` is a value");
-        assert_eq!(hoisted(&["canon", "finding", "--bogus", "--json"]), ["canon", "finding", "--bogus", "--json"], "an option the group does not know stays a USAGE");
+        assert_eq!(hoisted(&["canon", "findings", "--repo", ".", "--json"]), ["canon", "findings", "--json"]);
+        assert_eq!(hoisted(&["canon", "findings", "--as", "planner", "--json"]), ["canon", "findings", "--json"]);
+        assert_eq!(hoisted(&["canon", "findings", "--repo=.", "list", "--change", "c"]), ["canon", "findings", "list", "--change", "c", "--repo=."]);
+        assert_eq!(hoisted(&["canon", "--as", "planner", "findings", "list"]), ["canon", "findings", "list", "--as", "planner"]);
+        assert_eq!(hoisted(&["canon", "findings", "--repo", "--json"]), ["canon", "findings", "--repo", "--json"], "an option with no value stays for the parser to refuse");
+        assert_eq!(hoisted(&["canon", "findings", "--repo", "-", "list"]), ["canon", "findings", "list", "--repo", "-"], "`-` is a value");
+        assert_eq!(hoisted(&["canon", "findings", "--bogus", "--json"]), ["canon", "findings", "--bogus", "--json"], "an option the group does not know stays an INPUT_INVALID");
         assert_eq!(hoisted(&["canon", "status", "--repo", "x"]), ["canon", "status", "--repo", "x"], "after a leaf nothing moves");
-        assert_eq!(hoisted(&["canon", "finding", "list", "--repo", "x", "--", "--repo"]), ["canon", "finding", "list", "--repo", "x", "--", "--repo"]);
+        assert_eq!(hoisted(&["canon", "findings", "list", "--repo", "x", "--", "--repo"]), ["canon", "findings", "list", "--repo", "x", "--", "--repo"]);
     }
 
     /// The context check reads `--repo` from the command tree: a leaf that declares none (`schema`) is never
@@ -450,7 +502,7 @@ mod tests {
     fn only_leaves_that_declare_repo_are_judged_against_a_canon_yaml() {
         let tree = crate::cli::command();
         assert!(!leaf_takes_repo(&tree, &["schema"]));
-        assert!(!leaf_takes_repo(&tree, &["skills", "show"]));
+        assert!(!leaf_takes_repo(&tree, &["skills", "get"]));
         assert!(leaf_takes_repo(&tree, &["gate", "check"]));
         assert!(leaf_takes_repo(&tree, &["evidence", "add"]));
         assert!(!leaf_takes_repo(&tree, &["no-such-command"]));

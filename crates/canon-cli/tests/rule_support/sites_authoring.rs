@@ -4,26 +4,27 @@ use super::sites::{site, Kind, Site};
 
 pub const SITES: &[Site] = &[
     // brief approve: the human's answer is checked before anything is read
-    site("brief_approve.rs:answer:APPROVAL_INVALID#1", Kind::Validator { command: "brief approve", arguments: &["approver", "note"] }),
-    site("brief_approve.rs:answer:APPROVAL_INVALID#2", Kind::Validator { command: "brief approve", arguments: &["approver", "note"] }),
+    site("brief_approve.rs:answer:APPROVAL_INVALID#1", Kind::Validator { command: "briefs approve", arguments: &["approver", "note"] }),
+    site("brief_approve.rs:answer:APPROVAL_INVALID#2", Kind::Validator { command: "briefs approve", arguments: &["approver", "note"] }),
     site("brief_approve.rs:hint_for:APPROVAL_INVALID#1", Kind::Other("the next step the hint names for the code; not a check")),
-    site("brief_approve.rs:check_approve:USAGE#1", Kind::Validator { command: "brief approve", arguments: &["actor", "relayed-via", "delegated"] }),
-    site("brief_approve.rs:check_approve:USAGE#2", Kind::Validator { command: "brief approve", arguments: &["digest", "change"] }),
-    site("delegation.rs:check_arguments:USAGE#1", Kind::Validator { command: "brief approve", arguments: &["delegated", "as"] }),
-    site("delegation.rs:check_arguments:USAGE#2", Kind::Validator { command: "brief approve", arguments: &["delegated", "actor"] }),
-    site("delegation.rs:check_arguments:USAGE#3", Kind::Validator { command: "brief approve", arguments: &["delegated", "actor"] }),
-    site("brief_approve.rs:verify_shown:USAGE#1", Kind::Precondition("a relayed approval of the repo's only live change (no operand names it) needs the digest the human was shown: the change is read from the repo first")),
-    // change new
+    site("brief_approve.rs:check_approve:INPUT_INVALID#1", Kind::Validator { command: "briefs approve", arguments: &["actor", "relayed-via", "delegated"] }),
+    site("brief_approve.rs:check_approve:INPUT_INVALID#2", Kind::Validator { command: "briefs approve", arguments: &["digest", "changes"] }),
+    site("delegation.rs:check_arguments:INPUT_INVALID#1", Kind::Validator { command: "briefs approve", arguments: &["delegated", "as"] }),
+    site("delegation.rs:check_arguments:INPUT_INVALID#2", Kind::Validator { command: "briefs approve", arguments: &["delegated", "actor"] }),
+    site("delegation.rs:check_arguments:INPUT_INVALID#3", Kind::Validator { command: "briefs approve", arguments: &["delegated", "actor"] }),
+    site("brief_approve.rs:verify_shown:INPUT_INVALID#1", Kind::Precondition("a relayed approval of the repo's only live change (no operand names it) needs the digest the human was shown: the change is read from the repo first")),
+    // changes create
+    site("validators.rs:check_change_slug:INPUT_INVALID#1", Kind::Validator { command: "changes create", arguments: &["id"] }),
     site("change.rs:run_new:CHANGE_ARGUMENT_INVALID#1", Kind::Unreachable("the staged brief is canon's own template and no --title (blank, several lines, a markdown heading, a colon, a tab) was found to make the plan adapter reject it; what is left is a failure of the staging directory, not an argument")),
     // change defer / drop / reopen: the human's own words are checked again by the leaf for a call that reaches it another way
-    site("change_state.rs:check_call:APPROVAL_INVALID#1", Kind::Domain { command: "change defer", argument: "approver" }),
-    site("change_state.rs:check_call:CHANGE_ARGUMENT_INVALID#1", Kind::Domain { command: "change defer", argument: "reason" }),
+    site("change_state.rs:check_call:APPROVAL_INVALID#1", Kind::Domain { command: "changes defer", argument: "approver" }),
+    site("change_state.rs:check_call:CHANGE_ARGUMENT_INVALID#1", Kind::Domain { command: "changes defer", argument: "reason" }),
     site("change_state.rs:check_call:CHANGE_ARGUMENT_INVALID#2", Kind::Unreachable("clap's `required` --ref answers first for `change defer` and `change drop`; `change reopen` takes none")),
-    site("change_state.rs:check_call:CHANGE_ARGUMENT_INVALID#3", Kind::Domain { command: "change defer", argument: "ref" }),
+    site("change_state.rs:check_call:CHANGE_ARGUMENT_INVALID#3", Kind::Domain { command: "changes defer", argument: "ref" }),
     // context packs
-    site("context_pack.rs:pack_id_usage_error:USAGE#1", Kind::Domain { command: "context-pack show", argument: "pack" }),
+    site("context_pack.rs:pack_id_usage_error:INPUT_INVALID#1", Kind::Domain { command: "context-packs get", argument: "id" }),
     // task done
-    site("gate.rs:run_task:TASK_ID_INVALID#1", Kind::Domain { command: "task done", argument: "task" }),
+    site("gate.rs:run_task:INPUT_INVALID#1", Kind::Validator { command: "tasks done", arguments: &["id"] }),
     // strategies
     site("learn.rs:run_promote_with_evidence:STRATEGY_ARGUMENT_INVALID#1", Kind::Unreachable("clap's `requires` between --evaluation and --approval (declared as rules of `strategy promote`) answers first")),
     site("learn.rs:run_rollback:STRATEGY_ARGUMENT_INVALID#1", Kind::Precondition("the id is parsed after the strategy is looked up in the store (an unknown strategy is refused first), so a bad --contradicting-trajectory is only reached after a state read")),
@@ -32,20 +33,20 @@ pub const SITES: &[Site] = &[
     // policy approve
     site("policy_approval.rs:run_approve:APPROVAL_INVALID#1", Kind::Precondition("the code of the policy record's own refusals (no policy file, an unreadable one); a blank approver is refused before it, by the domain of `--approver`")),
     // relayed approvals
-    site("relay.rs:check_role:USAGE#1", Kind::Validator { command: "brief approve", arguments: &["relayed-via", "as"] }),
-    site("relay.rs:check_via:USAGE#1", Kind::Validator { command: "brief approve", arguments: &["relayed-via"] }),
-    site("relay.rs:check_actor:USAGE#1", Kind::Validator { command: "brief approve", arguments: &["relayed-via", "actor"] }),
-    site("relay.rs:check_actor:USAGE#2", Kind::Validator { command: "brief approve", arguments: &["relayed-via", "actor"] }),
-    site("relay.rs:check_answer:USAGE#1", Kind::Validator { command: "policy approve", arguments: &["relayed-via", "approver", "note"] }),
+    site("relay.rs:check_role:INPUT_INVALID#1", Kind::Validator { command: "briefs approve", arguments: &["relayed-via", "as"] }),
+    site("relay.rs:check_via:INPUT_INVALID#1", Kind::Validator { command: "briefs approve", arguments: &["relayed-via"] }),
+    site("relay.rs:check_actor:INPUT_INVALID#1", Kind::Validator { command: "briefs approve", arguments: &["relayed-via", "actor"] }),
+    site("relay.rs:check_actor:INPUT_INVALID#2", Kind::Validator { command: "briefs approve", arguments: &["relayed-via", "actor"] }),
+    site("relay.rs:check_answer:INPUT_INVALID#1", Kind::Validator { command: "policy approve", arguments: &["relayed-via", "approver", "note"] }),
     // brief approve --digest
-    site("brief_approve.rs:shown_digests:USAGE#1", Kind::Domain { command: "brief approve", argument: "digest" }),
-    site("brief_approve.rs:shown_digests:USAGE#2", Kind::Validator { command: "brief approve", arguments: &["digest"] }),
+    site("brief_approve.rs:shown_digests:INPUT_INVALID#1", Kind::Domain { command: "briefs approve", argument: "digest" }),
+    site("brief_approve.rs:shown_digests:INPUT_INVALID#2", Kind::Validator { command: "briefs approve", arguments: &["digest"] }),
     // scenario new
     site("scaffold.rs:plan:SCAFFOLD_ARGUMENT_INVALID#1", Kind::Precondition("--flow is resolved against the brief of the change: reads the repo")),
     site("scaffold.rs:plan:SCAFFOLD_ARGUMENT_INVALID#2", Kind::Precondition("--lane and --case are members of the vocabulary the repo activates: reads the repo's vocabulary")),
     // subject
-    site("subject.rs:run_move:SUBJECT_ARGUMENT_INVALID#1", Kind::Domain { command: "subject move", argument: "reason" }),
+    site("subject.rs:run_move:SUBJECT_ARGUMENT_INVALID#1", Kind::Domain { command: "subjects move", argument: "reason" }),
     site("subject.rs:run_move:SUBJECT_REASON_REQUIRED#1", Kind::Precondition("reopening is a move out of the subject's stored status `shipped`; whether --reason is needed depends on that state")),
-    site("subject.rs:run_new:SUBJECT_ARGUMENT_INVALID#1", Kind::Domain { command: "subject new", argument: "domain" }),
+    site("subject.rs:run_new:SUBJECT_ARGUMENT_INVALID#1", Kind::Domain { command: "subjects create", argument: "domain" }),
     site("subject.rs:run_new:SUBJECT_ARGUMENT_INVALID#2", Kind::Precondition("the domain is a member of the repo's activated `domain` vocabulary: reads the repo")),
 ];

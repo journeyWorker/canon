@@ -9,7 +9,7 @@ Feature: atip canon plan jcs: the digest of a destructive plan is sha256: and th
   @flow:canon-0-35-crate-plan.F2
   @atip.planjcs.01
   Scenario: The preview of each of the four destructive commands gives a planDigest of sha256: and 64 lower-case hex digits, the same plan the same digest, and the call in meta.next[0] commits it with committed true
-    Given a repo set up for each of purge, migrate, migrate --revert and ledger compact, each with something to do
+    Given a repo set up for each of purge, migrate, migrate-revert and ledger compact, each with something to do
     When each is run bare, twice, and then the call in the first entry of meta.next is run
     Then both previews give one planDigest of sha256: and 64 lower-case hex digits and committed false, the call carries --commit, --plan-digest=<that digest> and --json, and its run exits 0 with committed true and the effects made
 
@@ -23,7 +23,7 @@ Feature: atip canon plan jcs: the digest of a destructive plan is sha256: and th
   Scenario: A digest without the sha256: prefix and a digest that differs in one character are PLAN_STALE, exit 2, with nothing changed and the preview as meta.next[0], on the six commands
     Given the preview of each of the six commands and its digest
     When the commit is run with the digest without its sha256: prefix, and with the digest changed in one character
-    Then both are exit 2 PLAN_STALE with field --plan-digest, the tree of the repository is the same, and meta.next[0] is the preview call without --commit and --plan-digest
+    Then both are exit 2 PLAN_STALE with field /planDigest, the tree of the repository is the same, and meta.next[0] is the preview call without --commit and --plan-digest
 
   # canon: {"schema":1,"at":"2026-11-02T14:59:30Z","actor":{"agent_id":"impl-plan-jcs","role":"implementer","session_id":"s-0-35-plan-jcs"}}
   @subject:atip-contract
@@ -91,7 +91,7 @@ Feature: atip canon plan jcs: the digest of a destructive plan is sha256: and th
   Scenario: Every leaf that writes is judged by write_lock::POLICY, the holders hold from the start of the run, a polling run holds it for each pass, and the readers, dry runs and previews do not
     Given the table of the leaves of canon schema and the policy of the repository write lock
     When each leaf whose effect is not read is looked up, with and without --dry-run, --commit and its writing option
-    Then every one has a row with its reason, a leaf not in it fails the test, a run holds the lock only when the row says so for the options given, and `ingest records --watch` does not block a writer between its passes
+    Then every one has a row with its reason, a leaf not in it fails the test, a run holds the lock only when the row says so for the options given, and `ingest-records --watch` does not block a writer between its passes
 
   # canon: {"schema":1,"at":"2026-11-02T15:04:56Z","actor":{"agent_id":"impl-plan-jcs","role":"implementer","session_id":"s-0-35-plan-jcs"}}
   @subject:atip-contract
@@ -165,10 +165,10 @@ Feature: atip canon plan jcs: the digest of a destructive plan is sha256: and th
   @case:failure
   @flow:canon-0-35-crate-plan.F2
   @atip.planjcs.17
-  Scenario: The commit call of a preview carries a call that came by --input as argv options with no --input, a value that starts with a dash stays with its option, and its command is the tool and the argv
+  Scenario: The commit step of a preview carries a call that came by --input as its arguments with no input, a value that starts with a dash stays one word, and the step runs as a command line
     Given a purge with records to delete whose arguments are given as a document inline and on standard input, and the same repository reached as --repo=-dash
-    When the preview runs and the call in meta.next[0] is read, split into words and run as it is
-    Then the call holds --kind=trajectory --before=<cutoff> --commit --plan-digest=<digest> --json and no --input and no document, is the same call whichever way the document came and the call on the line plus --commit and --plan-digest, the command splits into canon and the argv, the call commits that plan with its effects, the call on the line plus --commit --plan-digest commits too, and for -dash the call holds --repo=-dash as one word and both commit
+    When the preview runs and the step in meta.next[0] is read, turned into a command line by ATIP-0034 4 and run
+    Then the step is operation purge with the arguments kind trajectory, before <cutoff>, commit true and planDigest <digest> and no input and no document, it is the same step whichever way the document came, the command line commits that plan with its effects, the call on the line plus --commit --plan-digest commits too, and for -dash the command line holds --repo=-dash as one word and both commit
 
   # canon: {"schema":1,"at":"2026-11-04T19:21:00Z","actor":{"agent_id":"impl-flowfix-036","role":"implementer","session_id":"s-0-36-flowfix-3"}}
   @subject:atip-contract
@@ -178,7 +178,7 @@ Feature: atip canon plan jcs: the digest of a destructive plan is sha256: and th
   Scenario: --commit without --plan-digest and --plan-digest without --commit are refused on each of the six commands, naming the option that is missing, and write nothing
     Given each of the six destructive commands with something to do, and the digest of its preview
     When the command runs with --commit alone and with --plan-digest alone, with neither, and with both
-    Then each lone option is exit 2 USAGE whose field is the other option, with no data and the tree unchanged, neither is a preview that writes nothing, and both with the plan's digest commit
+    Then each lone option is exit 2 INPUT_INVALID whose field is the other option, with no data and the tree unchanged, neither is a preview that writes nothing, and both with the plan's digest commit
 
   # canon: {"schema":1,"at":"2026-11-04T19:58:47Z","actor":{"agent_id":"impl-flowfix-036","role":"implementer","session_id":"s-0-36-flowfix-4"}}
   @subject:atip-contract

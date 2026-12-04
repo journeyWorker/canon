@@ -3,13 +3,13 @@ env: { CANON_ACTOR: canon }
 steps:
   - args: [schema, --json]
     exit: 0
-  - args: [schema, finding, --json]
+  - args: [schema, findings, --json]
     exit: 0
-  - args: [schema, finding, close, --json]
+  - args: [schema, findings.close, --json]
     exit: 0
-  - args: [schema, finding, nosuch, --json]
+  - args: [schema, findings.nosuch, --json]
     exit: 2
-  - args: [finding, close, --help]
+  - args: [findings, close, --help]
     exit: 0
-  - args: [schema, finding, close, --schemas, --json]
+  - args: [schema, findings.close, --schemas, --json]
     exit: 0

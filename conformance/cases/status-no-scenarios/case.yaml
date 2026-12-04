@@ -3,7 +3,7 @@ env: { CANON_ACTOR: canon }
 steps:
   - args: [init, --no-agents-md]
     exit: 0
-  - args: [subject, new, demo, --domain, dev, --title, Demo]
+  - args: [subjects, create, --id, demo, --domain, dev, --title, Demo]
     exit: 0
   - args: [status]
     exit: 0

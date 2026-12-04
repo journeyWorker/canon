@@ -1,18 +1,18 @@
 //! `canon.yaml`'s `language:` (0.19 D6): the language the repo's briefs
 //! are written in. It picks the brief template's headings and hints
-//! ([`crate::brief_template`]) and the prose rule lists `canon brief
+//! ([`crate::brief_template`]) and the prose rule lists `canon briefs
 //! check` applies ([`crate::brief_check`]).
 //!
 //! Templates and prose rules ship for `en` and `ko`. Any other tag is
 //! valid: it gets the `en` headings and no prose rules (the structure
 //! rules still apply). An unset `language:` reads as `en` for the
-//! template `canon change new` writes, which is what a repo without the
+//! template `canon changes create` writes, which is what a repo without the
 //! key had before 0.19.
 //!
 //! # Judging a brief (0.26 D1)
 //! A brief is judged in the language its text is written in, not the one
 //! `canon.yaml` names: [`for_brief`] is the one resolution every judge
-//! (`canon brief check`, `canon status`, the ship guard, the dashboard)
+//! (`canon briefs check`, `canon status`, the ship guard, the dashboard)
 //! goes through. A set `language:` is an override and decides; the text
 //! is then only read to say so when it disagrees ([`Resolved::note`]).
 //! Unset, the script of the prose letters decides ([`Tally::script`]):
@@ -135,7 +135,7 @@ pub fn declared_from_yaml(text: &str) -> Result<Option<Language>, LanguageError>
     }
 }
 
-/// The language `canon change new` writes the template in: `language:`
+/// The language `canon changes create` writes the template in: `language:`
 /// under `repo`, `en` when unset. Judging a brief goes through
 /// [`for_brief`], never this.
 pub fn configured(repo: &Path) -> Result<Language, LanguageError> {

@@ -1,4 +1,4 @@
-//! `canon adapter` — the clap tree of the group.
+//! `canon adapter-authorize` and `canon adapter-validate` — the clap tree of the two operations.
 
 use clap::{Args, Subcommand};
 use std::path::PathBuf;
@@ -18,8 +18,7 @@ pub struct AdapterValidateArgs {
     pub response: PathBuf,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output the normalized core summary as JSON
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }
 
@@ -30,7 +29,6 @@ pub struct AdapterAuthorizeArgs {
     pub response: PathBuf,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output authorization result as JSON
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }

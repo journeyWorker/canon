@@ -5,14 +5,14 @@
 //! earlier wrote ([`canon_ingest::brief::OldFormat`]). `canon migrate`
 //! rewrites it. Until then:
 //!
-//! - a command that reads (`status`, `gate check`, `context`, `brief show`)
+//! - a command that reads (`status`, `gate check`, `context`, `briefs get`)
 //!   warns ([`announce`]), with no config error, and puts `canon migrate
 //!   --json` first in `meta.next`;
 //! - a command that writes and judges such a brief is refused with the same
 //!   hint and writes nothing ([`refusal`]): `evidence add` and `subject
-//!   move` for the changes the subject answers for, `scenario new --flow`
-//!   for the change whose flow it reads, `review change` for the chore it
-//!   pins, `subject adopt` for the change it adopts. A brief the command does
+//!   move` for the changes the subject answers for, `scenarios create --flow`
+//!   for the change whose flow it reads, `reviews change` for the chore it
+//!   pins, `subjects adopt` for the change it adopts. A brief the command does
 //!   not judge never blocks it.
 //!
 //! An old brief whose `Approved:` digest still matches reads as approved:
@@ -22,7 +22,7 @@ use std::path::Path;
 
 use canon_model::{paths, ChangeId};
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 use crate::status::{NextStep, StepActor};
 
 /// The code of the refusal.
@@ -86,8 +86,7 @@ pub fn refusal(found: &[OldBrief]) -> Option<CliError> {
     }
     let pairs: Vec<(&str, &str)> = found.iter().map(|b| (b.change.as_str(), b.what.as_str())).collect();
     Some(
-        CliError::refused(CODE, message(&pairs))
-            .hint("run `canon migrate --json` to preview the rewrite, then the human runs `canon migrate --commit --plan-digest <digest>` when it re-binds an approval; nothing was written"),
+        crate::cli_error::refused(CODE, message(&pairs)).hint(atip::Hint::text("run `canon migrate --json` to preview the rewrite, then the human runs `canon migrate --commit --plan-digest <digest>` when it re-binds an approval; nothing was written")),
     )
 }
 
@@ -106,7 +105,7 @@ pub fn migrate_step(found: &[OldBrief]) -> NextStep {
     }
 }
 
-/// For `status`, `gate check`, `context` and `brief show`: warns when a brief
+/// For `status`, `gate check`, `context` and `briefs get`: warns when a brief
 /// is old-format and puts `canon migrate --json` first in `meta.next`.
 pub fn announce(repo: &Path) {
     let found = all(repo);
@@ -146,7 +145,7 @@ mod tests {
         let refused = refusal_among(dir.path(), &[ChangeId::parse("new").unwrap()]);
         assert!(refused.is_none(), "a change the command does not judge, or a new brief, never blocks");
         let refused = refusal_among(dir.path(), &[ChangeId::parse("marked").unwrap(), ChangeId::parse("new").unwrap()]).unwrap();
-        assert_eq!(refused.code, CODE);
-        assert!(refused.message.contains("canon migrate"), "{}", refused.message);
+        assert_eq!(refused.code(), CODE);
+        assert!(refused.message().contains("canon migrate"), "{}", refused.message());
     }
 }

@@ -61,7 +61,7 @@ storage:
 `tiers:`, `routing:`, `aging:`, `artifact_store:` 키는 없어졌습니다. 기록 저장소를
 여는 명령이 이 중 하나를 만나면 종료 코드 `2`, `CONFIG_INVALID`, 사유 `STORAGE`로
 거절하고 아무것도 쓰지 않습니다. `canon migrate`, `canon format`,
-`canon brief check`, `canon schema`는 저장소를 열지 않으므로 거절하지 않습니다.
+`canon briefs check`, `canon schema`는 저장소를 열지 않으므로 거절하지 않습니다.
 
 ```bash
 # 미리보기: planDigest를 출력하고 아무것도 쓰지 않습니다.
@@ -73,7 +73,7 @@ canon migrate --commit --plan-digest 9f2c1d7a4be03856c1e9d0a7b3f48256e1d09c7a4b3
 
 적용하면 네 블록과 각 블록 바로 위의 주석을 지우고, `tiers:`가 있던 자리(없으면
 파일 끝)에 `storage:`를 쓰고, `canon.yaml`의 나머지 바이트는 그대로 둡니다.
-파일은 옮기지 않습니다. `--revert`는 `.canon/migrate-backup/`에서 파일을 되돌리고,
+파일은 옮기지 않습니다. `canon migrate-revert`는 `.canon/migrate-backup/`에서 파일을 되돌리고,
 두 번째 실행은 할 일이 없다고 답합니다.
 
 migrate는 옛 값을 먼저 읽습니다:
@@ -123,8 +123,8 @@ canon ledger compact --commit --plan-digest 9f2c1d7a4be03856c1e9d0a7b3f48256e1d0
 접히므로 다른 역할의 새 레코드가 이 레코드를 대체하지 않습니다. 규칙이 접지 않고
 읽는 레코드(`flagged` 오버레이, `reviewed` 라이프사이클 태그, brief override,
 현재 증거에 대한 승인)도 남습니다. 이력이 꼭 필요한 몇몇 규칙은 archive를 명시적으로
-읽습니다: `risk_routing` 커버리지, `canon divergence accept`의 독립성 검사, release
-트러스트 검사, `canon task done`.
+읽습니다: `risk_routing` 커버리지, `canon divergences accept`의 독립성 검사, release
+트러스트 검사, `canon tasks done`.
 
 쓰기가 먼저 일어나고 이동이 뒤따르므로, 둘 사이에서 중단되어도 ledger는 읽을 수
 있고(모든 fold가 여전히 최신을 고릅니다) 다음 append나 `canon ledger compact`가
@@ -142,7 +142,7 @@ sha256 이름으로 있고 git으로 추적됩니다. `storage:`의 `attachments
 
 `lfs`일 때 canon은 바이트를 쓰기 전에 `.canon/artifacts/.gitattributes`에
 `sha256/* filter=lfs diff=lfs merge=lfs -text` 줄이 없으면 만들고, `canon migrate`도
-그 줄을 더합니다. `canon evidence add`, `canon review scenario --artifact`,
+그 줄을 더합니다. `canon evidence add`, `canon reviews scenario --artifact`,
 `canon artifacts store`는 git-lfs가 설치되어 있고 필터가 설정되어 있을 때만 바이트를
 쓰며, 아니면 종료 코드 `2`, `ARTIFACTS_STORE_REQUIRED`로 아무것도 쓰지 않고
 끝납니다. LFS 포인터인 블롭 파일은 받지 않은 바이트입니다. `canon artifacts verify`가
@@ -150,11 +150,11 @@ sha256 이름으로 있고 git으로 추적됩니다. `storage:`의 `attachments
 `git lfs pull`로 해결합니다. 읽기 명령은 git-lfs 없이 돕니다.
 
 ```bash
-canon artifacts verify --full
+canon artifacts verify
 ```
 
-게이트와 `canon artifacts verify [--full]`은 `.canon/artifacts/sha256/`의 파일을
-읽습니다. `--full`은 바이트를 다시 해시합니다.
+게이트와 `canon artifacts verify`는 `.canon/artifacts/sha256/`의 파일을
+읽고 해시를 확인합니다.
 
 스토어는 늘기만 합니다. 보고서를 실행마다 새로 쓰면 블롭이 실행마다 하나 늘어납니다.
 `canon artifacts prune`은 어떤 기록도 더는 묶지 않는 블롭을 지웁니다:

@@ -74,11 +74,11 @@ fn scratch_repo() -> TempDir {
     let dir = TempDir::new().unwrap();
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"]);
-    ok(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, &["subject", "new", "demo-two", "--domain", "dev", "--title", "Demo two"]);
-    ok(repo, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
-    ok(repo, &["feature", "new", "auth.login", "--title", "Login"]);
-    ok(repo, &["scenario", "new", "auth.login.01", "--title", "Sign in", "--feature", ".canon/specs/kind=feature/area=auth/login.feature"]);
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, &["subjects", "create", "--id", "demo-two", "--domain", "dev", "--title", "Demo two"]);
+    ok(repo, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(repo, &["features", "create", "--id", "auth.login", "--title", "Login"]);
+    ok(repo, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--feature", ".canon/specs/kind=feature/area=auth/login.feature"]);
     ok(repo, &["inventory", "sync"]);
     git(repo, &["init", "-q"]);
     git(repo, &["add", "-A"]);
@@ -169,29 +169,29 @@ const WRITE_DENIED: &str = "WRITE_DENIED";
 fn atip_l0_24_subject_new_into_a_read_only_ledger_is_refused() {
     let dir = scratch_repo();
     let kind = dir.path().join(".canon/ledger/kind=subject");
-    assert_refused(dir.path(), &[&kind], &["subject", "new", "fresh", "--domain", "dev", "--title", "Fresh"], WRITE_DENIED, "kind=subject");
+    assert_refused(dir.path(), &[&kind], &["subjects", "create", "--id", "fresh", "--domain", "dev", "--title", "Fresh"], WRITE_DENIED, "kind=subject");
 }
 
 #[test]
 fn atip_l0_24_subject_move_into_a_read_only_ledger_is_refused() {
     let dir = scratch_repo();
     let kind = dir.path().join(".canon/ledger/kind=subject");
-    assert_refused(dir.path(), &[&kind], &["subject", "move", "demo", "--to", "specced"], WRITE_DENIED, "kind=subject");
+    assert_refused(dir.path(), &[&kind], &["subjects", "move", "demo", "--to", "specced"], WRITE_DENIED, "kind=subject");
 }
 
 #[test]
 fn atip_l0_24_subject_adopt_and_unadopt_into_a_read_only_ledger_are_refused() {
     let dir = scratch_repo();
     let kind = dir.path().join(".canon/ledger/kind=subject");
-    assert_refused(dir.path(), &[&kind], &["subject", "adopt", "demo-two", "--change", "add-login"], WRITE_DENIED, "kind=subject");
-    assert_refused(dir.path(), &[&kind], &["subject", "unadopt", "demo", "--change", "add-login"], WRITE_DENIED, "kind=subject");
+    assert_refused(dir.path(), &[&kind], &["subjects", "adopt", "demo-two", "--change", "add-login"], WRITE_DENIED, "kind=subject");
+    assert_refused(dir.path(), &[&kind], &["subjects", "unadopt", "demo", "--change", "add-login"], WRITE_DENIED, "kind=subject");
 }
 
 #[test]
 fn atip_l0_24_change_new_refuses_a_read_only_change_store_before_creating_the_change() {
     let dir = scratch_repo();
     let kind = dir.path().join(".canon/ledger/kind=change");
-    assert_refused(dir.path(), &[&kind], &["change", "new", "second", "--subject", "demo", "--title", "Second"], WRITE_DENIED, "kind=change");
+    assert_refused(dir.path(), &[&kind], &["changes", "create", "--id", "second", "--subject", "demo", "--title", "Second"], WRITE_DENIED, "kind=change");
     assert!(!dir.path().join(".canon/changes/second").exists(), "no change directory was started");
 }
 
@@ -206,7 +206,7 @@ fn atip_l0_24_inventory_sync_into_a_read_only_ledger_is_refused() {
 fn atip_l0_24_ingest_plans_into_a_read_only_change_store_is_refused() {
     let dir = scratch_repo();
     let kind = dir.path().join(".canon/ledger/kind=change");
-    assert_refused(dir.path(), &[&kind], &["ingest", "plans"], WRITE_DENIED, "kind=change");
+    assert_refused(dir.path(), &[&kind], &["ingest-plans"], WRITE_DENIED, "kind=change");
 }
 
 #[test]
@@ -219,7 +219,7 @@ fn atip_l0_24_ingest_records_into_a_read_only_trajectory_store_is_refused() {
     fs::write(review.join("world.firstbuy-hotdeal.26.json"), r#"{"kind":"code-review","scenario_id":"world.firstbuy-hotdeal.26","at":"2026-07-01T00:00:00Z"}"#).unwrap();
     let learn = repo.join(".canon/learn");
     fs::create_dir_all(&learn).unwrap();
-    assert_refused(repo, &[&learn], &["ingest", "records", "--repo", "."], WRITE_DENIED, "trajectories");
+    assert_refused(repo, &[&learn], &["ingest-records", "--repo", "."], WRITE_DENIED, "trajectories");
 }
 
 #[test]
@@ -243,16 +243,16 @@ const REGIME: &str = "dev/canon/join-spine/9c93d024b1a2";
 fn atip_l0_24_dispatch_begin_into_a_read_only_canon_directory_is_refused() {
     let dir = scratch_repo();
     let canon_dir = dir.path().join(".canon");
-    assert_refused(dir.path(), &[&canon_dir], &["dispatch", "begin", "--role", "dev", "--regime", REGIME], WRITE_DENIED, ".canon/dispatch");
+    assert_refused(dir.path(), &[&canon_dir], &["runs", "create", "--role", "dev", "--regime", REGIME], WRITE_DENIED, ".canon/dispatch");
 }
 
 #[test]
 fn atip_l0_24_dispatch_end_into_a_read_only_manifest_directory_is_refused() {
     let dir = scratch_repo();
-    let begun = json(&ok(dir.path(), &["dispatch", "begin", "--role", "dev", "--regime", REGIME, "--json"]));
+    let begun = json(&ok(dir.path(), &["runs", "create", "--role", "dev", "--regime", REGIME, "--json"]));
     let run_id = begun["data"]["runId"].as_str().expect("the run id").to_string();
     let manifests = dir.path().join(".canon/dispatch");
-    assert_refused(dir.path(), &[&manifests], &["dispatch", "end", &run_id, "--run-outcome", "succeeded"], WRITE_DENIED, ".canon/dispatch");
+    assert_refused(dir.path(), &[&manifests], &["runs", "end", &run_id, "--run-outcome", "succeeded"], WRITE_DENIED, ".canon/dispatch");
 }
 
 const MANIFEST: &str = r#"{"manifestVersion":1,"capabilityVersion":1,"selectedDocs":["doc.md"],"examples":[],"toolSchemas":[],"injectedGuidance":[]}"#;
@@ -270,14 +270,14 @@ fn repo_with_manifest() -> TempDir {
 fn atip_l0_24_context_pack_add_into_a_read_only_canon_directory_is_refused() {
     let dir = repo_with_manifest();
     let canon_dir = dir.path().join(".canon");
-    assert_refused(dir.path(), &[&canon_dir], &["context-pack", "add", "--manifest", "manifest.json"], WRITE_DENIED, ".canon/context-packs");
+    assert_refused(dir.path(), &[&canon_dir], &["context-packs", "create", "--manifest", "manifest.json"], WRITE_DENIED, ".canon/context-packs");
 }
 
 #[test]
 fn atip_l0_24_prompt_add_into_a_read_only_canon_directory_is_refused() {
     let dir = repo_with_manifest();
     let canon_dir = dir.path().join(".canon");
-    assert_refused(dir.path(), &[&canon_dir], &["prompt", "add", "reviewer@v1", "--manifest", "manifest.json"], WRITE_DENIED, ".canon/prompts");
+    assert_refused(dir.path(), &[&canon_dir], &["prompts", "create", "--id", "reviewer@v1", "--manifest", "manifest.json"], WRITE_DENIED, ".canon/prompts");
 }
 
 #[test]
@@ -299,13 +299,13 @@ fn atip_l0_24_plugin_sync_into_a_read_only_ledger_is_refused() {
     );
     ok(repo, &["inventory", "sync", "--repo", "."]);
     let ledger = repo.join(".canon/ledger");
-    assert_refused(repo, &[&ledger], &["plugin", "sync", "porting", "--repo", "."], WRITE_DENIED, ".canon/ledger");
+    assert_refused(repo, &[&ledger], &["plugins", "sync", "porting", "--repo", "."], WRITE_DENIED, ".canon/ledger");
 }
 
 #[test]
 fn atip_l0_24_gate_promote_into_a_read_only_ledger_is_refused() {
     let dir = scratch_repo();
-    ok(dir.path(), &["finding", "add", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "rev", "--summary", "a note", "--no-promote"]);
+    ok(dir.path(), &["findings", "create", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "rev", "--summary", "a note", "--no-promote"]);
     let ledger = dir.path().join(".canon/ledger");
     assert_refused(dir.path(), &[&ledger], &["gate", "promote"], WRITE_DENIED, ".canon/ledger");
 }
@@ -314,11 +314,11 @@ fn atip_l0_24_gate_promote_into_a_read_only_ledger_is_refused() {
 fn atip_l0_24_divergence_resolve_and_defer_into_a_read_only_ledger_are_refused() {
     let dir = scratch_repo();
     let ledger = dir.path().join(".canon/ledger");
-    assert_refused(dir.path(), &[&ledger], &["divergence", "resolve", "auth.login.01", "--actor", "rev", "--role", "reviewer"], WRITE_DENIED, ".canon/ledger");
+    assert_refused(dir.path(), &[&ledger], &["divergences", "resolve", "auth.login.01", "--actor", "rev", "--role", "reviewer"], WRITE_DENIED, ".canon/ledger");
     assert_refused(
         dir.path(),
         &[&ledger],
-        &["divergence", "defer", "auth.login.01", "--actor", "rev", "--role", "reviewer", "--reason", "later", "--expiry", "2099-01-01T00:00:00Z"],
+        &["divergences", "defer", "auth.login.01", "--actor", "rev", "--role", "reviewer", "--reason", "later", "--expiry", "2099-01-01T00:00:00Z"],
         WRITE_DENIED,
         ".canon/ledger",
     );
@@ -330,16 +330,16 @@ fn atip_l0_24_divergence_resolve_and_defer_into_a_read_only_ledger_are_refused()
 fn atip_l0_24_change_defer_and_drop_into_a_read_only_ledger_are_refused() {
     let dir = scratch_repo();
     let ledger = dir.path().join(".canon/ledger");
-    assert_refused(dir.path(), &[&ledger], &["change", "defer", "add-login", "--reason", "later", "--ref", "chat", "--approver", "ana"], WRITE_DENIED, ".canon/ledger");
-    assert_refused(dir.path(), &[&ledger], &["change", "drop", "add-login", "--reason", "never", "--ref", "chat", "--approver", "ana"], WRITE_DENIED, ".canon/ledger");
+    assert_refused(dir.path(), &[&ledger], &["changes", "defer", "add-login", "--reason", "later", "--ref", "chat", "--approver", "ana"], WRITE_DENIED, ".canon/ledger");
+    assert_refused(dir.path(), &[&ledger], &["changes", "drop", "add-login", "--reason", "never", "--ref", "chat", "--approver", "ana"], WRITE_DENIED, ".canon/ledger");
 }
 
 #[test]
 fn atip_l0_24_change_reopen_into_a_read_only_ledger_is_refused() {
     let dir = scratch_repo();
-    ok(dir.path(), &["change", "defer", "add-login", "--reason", "later", "--ref", "chat", "--approver", "ana"]);
+    ok(dir.path(), &["changes", "defer", "add-login", "--reason", "later", "--ref", "chat", "--approver", "ana"]);
     let ledger = dir.path().join(".canon/ledger/kind=change_state");
-    assert_refused(dir.path(), &[&ledger], &["change", "reopen", "add-login", "--reason", "now", "--approver", "ana"], WRITE_DENIED, "kind=change_state");
+    assert_refused(dir.path(), &[&ledger], &["changes", "reopen", "add-login", "--reason", "now", "--approver", "ana"], WRITE_DENIED, "kind=change_state");
 }
 
 #[test]
@@ -371,7 +371,7 @@ fn atip_l0_24_export_into_a_read_only_canon_directory_is_refused() {
 fn atip_l0_24_skills_install_into_a_read_only_repo_is_refused() {
     let dir = scratch_repo();
     let repo = dir.path().to_path_buf();
-    assert_refused(&repo, &[&repo], &["skills", "install", "--harness", "claude"], WRITE_DENIED, "read-only");
+    assert_refused(&repo, &[&repo], &["skills-install", "--harness", "claude"], WRITE_DENIED, "read-only");
 }
 
 #[test]
@@ -379,7 +379,7 @@ fn atip_l0_24_artifacts_store_into_a_read_only_blob_directory_is_refused() {
     let dir = scratch_repo();
     let repo = dir.path();
     fs::write(repo.join("shot.png"), b"png bytes").unwrap();
-    ok(repo, &["review", "scenario", "auth.login.01", "--upstream-ref", "ref", "--actor", "rev", "--role", "reviewer", "--artifact", "shot.png"]);
+    ok(repo, &["reviews", "scenario", "auth.login.01", "--upstream-ref", "ref", "--actor", "rev", "--role", "reviewer", "--artifact", "shot.png"]);
     // The blob the review stored is gone from the store, so storing it again is a write.
     let store = repo.join(".canon/artifacts/sha256");
     for blob in fs::read_dir(&store).unwrap() {
@@ -440,7 +440,7 @@ mod strategy {
         let dir = scratch_repo();
         let id = seeded(dir.path()).to_string();
         let store = dir.path().join(".canon/learn/strategies");
-        assert_refused(dir.path(), &[&store], &["strategy", "promote", &id], WRITE_DENIED, "strategies");
+        assert_refused(dir.path(), &[&store], &["strategies", "promote", &id], WRITE_DENIED, "strategies");
     }
 
     #[test]
@@ -452,7 +452,7 @@ mod strategy {
         assert_refused(
             dir.path(),
             &[&store],
-            &["strategy", "rollback", &id, "--reason", "it regressed", "--actor", "human", "--signature-file", "approval.sig", "--approval-at", "2026-01-01T00:00:00Z"],
+            &["strategies", "rollback", &id, "--reason", "it regressed", "--actor", "human", "--signature-file", "approval.sig", "--approval-at", "2026-01-01T00:00:00Z"],
             WRITE_DENIED,
             "strategies",
         );
@@ -470,7 +470,7 @@ fn atip_l0_24_a_write_that_fails_after_the_first_record_is_exit_1_write_failed()
     fs::create_dir_all(repo.join(".canon/policy.yaml")).unwrap();
     let before = listing(repo);
 
-    let out = canon(repo, &["demo", "init", "--json"]);
+    let out = canon(repo, &["demo-init", "--json"]);
     let document = json(&out);
     assert_eq!(out.status.code(), Some(1), "{document}");
     assert_eq!(document["ok"], false, "{document}");

@@ -1,6 +1,6 @@
 //! `PolicyResolution` (design decisions 3, 7, 10) — THE single
 //! resolver S12's `canon context` and S5's own gate both call (S12
-//! design D2: "`canon context` and `canon fmt`/`canon gate` both call
+//! design D2: "`canon context` and `canon format`/`canon gate` both call
 //! one `SchemaRegistry`/`PolicyResolution` API — no second,
 //! independently-loaded copy of schema or policy data"). Generalizes
 //! `tools/parity.py`'s `_load_policy`/`_required_platforms`/
@@ -1001,7 +1001,7 @@ pub fn subject_status_name(status: SubjectStatus) -> &'static str {
 }
 
 /// The resolved `policy.yaml`, S12 design D2's single shared object:
-/// `canon context`, `canon fmt`, and `canon gate` all call
+/// `canon context`, `canon format`, and `canon gate` all call
 /// [`PolicyResolution::resolve`] and nothing else to obtain policy
 /// data (design decision 3/7's D7 discipline: facts on artifacts,
 /// routing in `policy.yaml`).

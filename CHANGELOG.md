@@ -2,7 +2,170 @@
 
 The full release notes before 0.32 are readable with `git show e304d13b:README.md`.
 
-## Unreleased
+## 0.49.0 — 2026-12-04
+
+### Breaking
+
+Upgrade with `canon migrate`. Run it without arguments to preview, then apply with `canon migrate --commit --plan-digest <digest>`. The apply step backs up changed files under `.canon/migrate-backup/`; use `canon migrate-revert` to preview an undo.
+
+Canon declares **ATIP 2.0 CLI L2**. There are no aliases: removed commands exit 2 with `OPERATION_NOT_FOUND`; removed options are refused with `INPUT_INVALID` and reason `UNKNOWN_ARGUMENT`. Check `error.hint` for the replacement.
+
+- `changes create --id` refuses verbs of the `changes` and `briefs` collections before writing anything.
+- Batch output schemas declare only `data.items`; state such as `unchanged` belongs to `meta.x-canon`.
+- Unknown and missing argument errors list all of the operation's arguments in `error.expected`.
+- `canon schema --json` declares 33 shared arguments once in the tree; operations reference them by name.
+
+#### Command and option changes
+
+| 0.48 | 0.49 |
+|---|---|
+| `canon adapter authorize` | `canon adapter-authorize` |
+| `canon adapter validate` | `canon adapter-validate` |
+| `canon brief approve [<CHANGE_ID>…]` | `canon briefs approve [<CHANGE_ID>…]` |
+| `canon brief check [<CHANGE_ID>]` | `canon briefs check <ID>` |
+| `canon brief show [<CHANGE_ID>]` | `canon briefs get <ID>` |
+| `canon change defer <CHANGE_ID>` | `canon changes defer <ID>` |
+| `canon change drop <CHANGE_ID>` | `canon changes drop <ID>` |
+| `canon change new <CHANGE_ID>` | `canon changes create --id <ID>` |
+| `canon change reopen <CHANGE_ID>` | `canon changes reopen <ID>` |
+| `canon context-pack add` | `canon context-packs create` |
+| `canon context-pack show <PACK_ID>` | `canon context-packs get <ID>` |
+| `canon context-pack verify <PACK_ID>` | `canon context-packs verify <ID>` |
+| `canon demo init` | `canon demo-init` |
+| `canon demo review` | `canon demo-review` |
+| `canon dispatch begin` | `canon runs create` |
+| `canon dispatch diff` | `canon runs diff` |
+| `canon dispatch end <RUN_ID>` | `canon runs end <ID>` |
+| `canon divergence accept <SCENARIO_ID>…` | `canon divergences accept <SCENARIO_ID>…` |
+| `canon divergence add <SCENARIO_ID>` | `canon divergences add <SCENARIO_ID>` |
+| `canon divergence defer <SCENARIO_ID>` | `canon divergences defer <SCENARIO_ID>` |
+| `canon divergence list` | `canon divergences list` |
+| `canon divergence resolve <SCENARIO_ID>` | `canon divergences resolve <SCENARIO_ID>` |
+| `canon feature new <SURFACE>` | `canon features create --id <ID>` |
+| `canon finding add` | `canon findings create` |
+| `canon finding close <CHANGE_ID>` | `canon findings close <ID>` |
+| `canon finding list` | `canon findings list` |
+| `canon ingest plans` | `canon ingest-plans` |
+| `canon ingest records` | `canon ingest-records` |
+| `canon plugin sync <PLUGIN_ID>` | `canon plugins sync <ID>` |
+| `canon policy show` | `canon policy get` |
+| `canon prompt add <NAME@VERSION>` | `canon prompts create --id <ID>` |
+| `canon prompt show <NAME@VERSION>` | `canon prompts get <ID>` |
+| `canon regime show` | `canon regime-show` |
+| `canon review brief <CHANGE_ID>` | `canon reviews brief <CHANGE_ID>` |
+| `canon review change <CHANGE_ID>` | `canon reviews change <CHANGE_ID>` |
+| `canon review scenario <SCENARIO_ID>…` | `canon reviews scenario <SCENARIO_ID>…` |
+| `canon scenario new <SCENARIO_ID>` | `canon scenarios create --id <ID>` |
+| `canon schema [<PATH>…]` | `canon schema [<OPERATION_OR_COLLECTION>]` |
+| `canon skills check` | `canon skills-check` |
+| `canon skills doctor` | `canon skills-doctor` |
+| `canon skills install` | `canon skills-install` |
+| `canon skills show [<NAME>]` | `canon skills get <ID>` |
+| `canon strategy approval-payload <STRATEGY_ID>` | `canon strategies approval-payload <ID>` |
+| `canon strategy promote <STRATEGY_ID>` | `canon strategies promote <ID>` |
+| `canon strategy rollback <STRATEGY_ID>` | `canon strategies rollback <ID>` |
+| `canon subject adopt <SUBJECT_ID>` | `canon subjects adopt <ID>` |
+| `canon subject move <SUBJECT_ID>` | `canon subjects move <ID>` |
+| `canon subject new <SUBJECT_ID>` | `canon subjects create --id <ID>` |
+| `canon subject show <SUBJECT_ID>` | `canon subjects get <ID>` |
+| `canon subject unadopt <SUBJECT_ID>` | `canon subjects unadopt <ID>` |
+| `canon task done <TASK_ID>` | `canon tasks done <ID> --parent <ID>` |
+| `canon artifacts verify --full` | `canon artifacts verify` always rehashes; `data.full` is gone. |
+| `canon gate install-hooks --timeout <N>` | `canon gate install-hooks --hook-timeout <N>` |
+| `canon search --limit <N>` / `canon retrieve --limit <N>` | Use `--top <N>`; neither command pages. |
+| `canon search --kind` | `canon search --node-kind` |
+| `canon init --check` | `canon init-check` |
+| `canon migrate --revert [--backup <DIR>]` | `canon migrate-revert [--backup <DIR>]` |
+| `canon evidence add --all-scenarios [--from-ci]` | `canon evidence add-all --report <FORMAT:PATH>` |
+| `canon purge --kind session` / `canon purge --kind event` | Removed; see migration below. |
+| No equivalent | `canon skills list` |
+
+#### Successful responses
+
+| Member | 0.48 | 0.49 |
+|---|---|---|
+| `meta.contract`, `meta.contractVersion` | `atip/1`, `1.6` | `atip/2`, `2.0` |
+| Operation | `meta.command`: `evidence add` | `meta.operation`: `evidence.add` |
+| `meta.context` | `repo` | Effective `repo` and `as`, when present. |
+| `meta.next[]` | `{command, argv, reason}` | `{operation, arguments, reason?}`; callers construct the next invocation. |
+| `meta.warnings[].field` | Option name or setting key | JSON Pointer into input only; `DELEGATION_INVALID` and `STORAGE_ROWS_NOT_CARRIED` name the setting in the message. |
+| `meta.x-canon` | Extras for reports without room for them | Also carries batch extras. |
+| `meta.output` | Name when there are multiple outputs | Same rule; `init-check` declares one output so has no `meta.output`. |
+| List `data` | `findings`, `scenarios` | `items` with paging in `meta.page`; other report members remain. The findings and divergences list reports are schema 2.0. |
+| Get, list and create items | Some lacked an `id` | A string `id` alongside existing members. Findings use `<change>_<round>_<seq>`, divergence list items use `<project>:<scenario>`, and prompts use `NAME@VERSION`. |
+| Guide data | `{name, text, guides, full?}` | `skills.get`: `{id, description, text, full?}`; `skills.list`: `{items: [{id, description}]}`. |
+
+#### Errors and exit status
+
+| Member | 0.48 | 0.49 |
+|---|---|---|
+| `error.refused` | Absent | Required; `true` for refusal before execution. |
+| `error.field` | Option name or pointer | Always a JSON Pointer into the input, including argv arguments (`/round`, `/planDigest`, `/cursor`); `""` points to the entire input. |
+| `error.hint` | String | `{text}` or `{operation, arguments?, missing?, text?}`. |
+| `error.expected` | Allowed values | Also lists the operation’s arguments for `UNKNOWN_ARGUMENT` and `MISSING_ARGUMENT`, and operation IDs and collection names for `OPERATION_NOT_FOUND` and `OPERATION_REQUIRED`. |
+| `error.received` | String | The received JSON value, including numbers, booleans, arrays or objects. |
+| Failed call’s `meta.operation` | `meta.command` up to the words resolved | Collection ID for `OPERATION_REQUIRED` if a collection was named; absent for `OPERATION_NOT_FOUND` except an unknown target to `schema`, where it is `schema`. |
+| Registry | `exit` | `refused`; eleven negative verdict codes also declare `verdict: true`. |
+| Removed codes and reasons | `USAGE`, `UNKNOWN_COMMAND`, `COMMAND_REQUIRED`, `UNKNOWN_KEY`, `FLAG_ONLY_KEY` | `INPUT_INVALID` with reasons, `OPERATION_NOT_FOUND`, `OPERATION_REQUIRED`, `UNKNOWN_ARGUMENT`, `CONTROL_IN_DOCUMENT`. |
+| Process exit | `0` success, `1` failure after execution, `2` refusal | Unchanged; errors map to `1` for `refused: false` and `2` for `refused: true`. |
+
+- `CONFIG_INVALID` with reason `STORAGE` omits `error.field`; `message` names the `canon.yaml` key.
+- `CI_ENV_REQUIRED` omits `field`; `message` lists the missing environment variables.
+- `DELEGATION_REQUIRED` omits `field` for `POLICY_UNAPPROVED`, `NO_REVIEW`, `REVIEW_REVISE`, and `OPEN_BLOCKER`. `NO_GRANT` still points to `/as` and `SAME_ACTOR` to `/actor`. Each `OPEN_BLOCKER` detail names its `<change>_<round>_<seq>` finding ID in `message`, not in `field`.
+- An `evidence add-all` preflight `PROMOTION_INVALID` refusal names the report record number and scenario in its message and omits `field`.
+- `BATCH_INCOMPLETE` is for a stopped `--input` batch item and points to `/<index>`. When `evidence add-all` stops during promotion, it returns `EVIDENCE_INCOMPLETE` with reason `PROMOTION_INVALID`. When `briefs approve` stops midway through several changes, it returns `BRIEF_APPROVAL_INCOMPLETE` with the stopping refusal code as its reason. Both exit 1, omit `field`, keep prior work and put a read step first in `meta.next`.
+- `divergences accept` points to `/scenarios` for a scenario outside the index; `findings close` points to `/id` for an invalid finding identity.
+- An unselectable `--fields` path is refused as `INPUT_INVALID` at `/fields/<index>` for the offending element. `meta.fields` lists kept paths first, then selected paths in the output’s declared order.
+
+#### Input, batching and previews
+
+- Every operation accepts `--input <JSON|FILE|->`. Use camelCase argument names for both options and positional arguments; the `operands` array is gone. JSON numbers replace numeric strings. `repo`, `as`, and `top` may be in documents; `commit`, `planDigest`, `limit`, `cursor`, `all`, and `fields` are command-line controls.
+- An argv integer must match `-?(0|[1-9][0-9]*)`: `+1` and `01` are refused as `INPUT_INVALID` with reason `INVALID_VALUE`. An input document accepts the integer-valued JSON numbers `1.0` and `1e3`, but not `"1"`.
+- `{"harness": []}` behaves as if `harness` were absent. Use `{"noHarness": true}` to select no harnesses.
+- A batch response has only `items` in `data`. `unchanged`, `waitingOn`, and `nextOmitted` move to `meta.x-canon`; they stay in `data` on single-item responses where applicable. A non-object element is refused with `INPUT_INVALID`, reason `NOT_OBJECT`, and field `""`.
+- Input-batch reports are schema 2.1. `BatchItem.error` references `https://atip.chorok.dev/2/error.schema.json`. The `subjects.move` batch schema declares `SubjectMoveReport` for each item payload.
+- A partial `evidence add-all` promotion declares `EvidencePromotionPartialReport` in `meta.output` (schema 1.2). The stopped item’s `error` mirrors the outer error.
+- Paging help labels the values `--limit <LIMIT>` and `--cursor <CURSOR>`.
+- `artifacts prune` previews first. The commit step comes before the next-page step; both the commit step and the preview step in a `PLAN_STALE` error carry the normalized arguments, including `limit`, `cursor`, and `all` when supplied. Paging affects only the preview listing; a commit acts on the whole plan.
+- A `migrate` step carries `actor`, `approver`, and `note` only with `relayedVia`.
+
+#### Argument-domain refusals
+
+- A value outside an argument's own domain is refused as `INPUT_INVALID`/`INVALID_VALUE` at the argument's pointer instead of `<code>`:
+  - `TASK_ID_INVALID`: `id` of `tasks done` (the form of a task number, now a validator of `id`)
+  - `EVIDENCE_ARGUMENT_INVALID`: `--class` of `evidence add`; `--ref` of `evidence add`, `evidence audit`; `--evaluator`, `--evaluator-version`, `--evaluator-digest` of `evidence audit`; `--actor` of `evidence add`, `evidence audit`; `--approver` of `evidence approval-payload`; `--summary` and `--override-reason` of `evidence add`, `evidence audit`
+  - `DIVERGENCE_ARGUMENT_INVALID`: `--tracking` of `divergences accept`; `--round` of `divergences add`, `divergences defer`, `divergences resolve`; `--actor` of those three and `divergences accept`; `--approver` of `divergences accept`; `--reason` of `divergences add`, `divergences defer`, `divergences accept`
+  - `FINDING_ARGUMENT_INVALID`: `--round`, `--seq`, `--file-ref`, `--summary` of `findings create`; `--actor` of `findings create`, `findings close`
+  - `TRACE_OPERAND_INVALID`: `trace` of `trace`
+  - `SEARCH_QUERY_REQUIRED`: `text` of `search`
+  - `INIT_ARGUMENT_INVALID`: `--language` of `init`
+  - `REGIME_KEY_INVALID`: `--role-segment`, `--repo-name`, `--area`, `--hash` of `regime-show`
+  - `CHANGE_ARGUMENT_INVALID`: `--ref` and `--reason` of `changes defer`, `changes drop`, `changes reopen`
+  - `SUBJECT_ARGUMENT_INVALID`: `--domain` and `--summary` of `subjects create`; `--actor` of `subjects move`, `subjects create`; `--reason` and `--override-reason` of `subjects move`
+  - `QUERY_ARGUMENT_INVALID`: `--domain` of `query`
+  - `DISPATCH_ARGUMENT_INVALID`: `--actor` of `runs create`
+  - `SCAFFOLD_ARGUMENT_INVALID`: `--actor` of `features create`, `scenarios create`
+  - `REVIEW_ARGUMENT_INVALID`: `--actor` of `reviews brief`, `reviews change`, `reviews scenario`
+  - `STRATEGY_ARGUMENT_INVALID`: `--actor` and `--reason` of `strategies rollback`; `--approver` of `strategies approval-payload`
+  - `APPROVAL_INVALID`: `--approver` of `briefs approve`, `policy approve`, `changes defer`, `changes drop`, `changes reopen`
+  - `EVIDENCE_APPROVAL_INVALID`: `--approver` of `evidence add`
+  - `FINDING_REASON_REQUIRED`: `--reason` of `findings close`
+- `TASK_ID_INVALID`, `TRACE_OPERAND_INVALID`, `SEARCH_QUERY_REQUIRED`, `INIT_ARGUMENT_INVALID` and `REGIME_KEY_INVALID` leave the registry: nothing raises them any more. The other thirteen codes above stay for the constraints, validators and conditions that still raise them.
+
+#### What migration changes
+
+- Migration refreshes the managed block in `AGENTS.md` without touching text outside its markers, reinstalls older skill stubs and the install lock, rewrites supported command-word changes in `.claude/settings.json` and `.codex/hooks.json`, and replaces stale managed pre-commit and retrieve scripts.
+- Hook lines that need more than a command-word change are listed in the preview and left alone: creates that need `--id`, task and finding identity changes, reads without a now-required ID, and removed options or modes. Migration does not search your workflows, justfiles, unrelated scripts or other tools’ skills. Update JSON consumers yourself.
+- Migration previews deletion of retired session and event records, listing affected ledger, archive and staging files and counting rows in `.canon/hot.db` by kind. Only apply deletes them. `canon migrate-revert` restores files and rows from the backup; rows without a backup cannot be restored.
+- Before migration, a retrieve hook still calling `canon regime show` exits 0 silently without adding guidance. Dispatch is not blocked. `status`, `gate check`, and `context` warn and put `migrate` first in `meta.next`; they already return the new envelope.
+
+### Changed
+
+- Canon links the crates.io `atip` crate at 0.4.2. CI runs `@journeykit/atip-check` 0.5.3, pinned by `tools/atip-check/bun.lock`.
+
+### Known gaps
+
+- The inherited 0.33 flow `canon-0-33-atip-l0.F8` still has no failure scenario.
 
 ## 0.48.1 — 2026-12-03
 
@@ -1722,20 +1885,20 @@ Id options lose their `-id` suffix, briefs become plain frontmatter documents, a
 <!-- canon:generated removed-031 begin -->
 | 0.30 spelling | 0.31 spelling | What changed |
 |---|---|---|
-| `--actor-id` on `canon dispatch begin`, `canon divergence accept`, `canon divergence add`, `canon divergence defer`, `canon divergence resolve`, `canon evidence add`, `canon evidence audit`, `canon feature new`, `canon finding add`, `canon finding close`, `canon review change`, `canon review scenario`, `canon scenario new`, `canon strategy rollback`, `canon subject move`, `canon subject new` | `--actor` |  |
-| `--session-id` on `canon dispatch begin`, `canon divergence accept`, `canon divergence add`, `canon divergence defer`, `canon divergence resolve`, `canon evidence add`, `canon evidence audit`, `canon feature new`, `canon finding add`, `canon finding close`, `canon review change`, `canon review scenario`, `canon scenario new`, `canon subject move`, `canon subject new` | `--session` |  |
-| `--project-id` on `canon divergence accept`, `canon divergence add`, `canon divergence defer`, `canon divergence resolve`, `canon evidence add`, `canon evidence approval-payload`, `canon evidence audit`, `canon feature new`, `canon review change`, `canon review scenario`, `canon scenario new` | `--project` |  |
-| `--change-id` on `canon finding add`, `canon finding list`, `canon query`, `canon scenario new`, `canon subject adopt`, `canon subject unadopt` | `--change` |  |
-| `--run-id` on `canon evidence add`, `canon evidence approval-payload`, `canon evidence audit`, `canon ingest records` | `--run` |  |
-| `--task-id` on `canon dispatch begin`, `canon evidence add`, `canon evidence approval-payload` | `--task` |  |
-| `--subject-id` on `canon change new`, `canon retrieve`, `canon scenario new` | `--subject` |  |
-| `--scenario-id` on `canon evidence add`, `canon evidence approval-payload`, `canon finding add` | `--scenario` |  |
-| `--skill-id` on `canon dispatch begin` | `--skill` |  |
-| `--parent-run-id` on `canon dispatch begin` | `--parent-run` |  |
+| `--actor-id` on `canon runs create`, `canon divergences accept`, `canon divergences add`, `canon divergences defer`, `canon divergences resolve`, `canon evidence add`, `canon evidence audit`, `canon features create`, `canon findings create`, `canon findings close`, `canon reviews change`, `canon reviews scenario`, `canon scenarios create`, `canon strategies rollback`, `canon subjects move`, `canon subjects create` | `--actor` |  |
+| `--session-id` on `canon runs create`, `canon divergences accept`, `canon divergences add`, `canon divergences defer`, `canon divergences resolve`, `canon evidence add`, `canon evidence audit`, `canon features create`, `canon findings create`, `canon findings close`, `canon reviews change`, `canon reviews scenario`, `canon scenarios create`, `canon subjects move`, `canon subjects create` | `--session` |  |
+| `--project-id` on `canon divergences accept`, `canon divergences add`, `canon divergences defer`, `canon divergences resolve`, `canon evidence add`, `canon evidence approval-payload`, `canon evidence audit`, `canon features create`, `canon reviews change`, `canon reviews scenario`, `canon scenarios create` | `--project` |  |
+| `--change-id` on `canon findings create`, `canon findings list`, `canon query`, `canon scenarios create`, `canon subjects adopt`, `canon subjects unadopt` | `--change` |  |
+| `--run-id` on `canon evidence add`, `canon evidence approval-payload`, `canon evidence audit`, `canon ingest-records` | `--run` |  |
+| `--task-id` on `canon runs create`, `canon evidence add`, `canon evidence approval-payload` | `--task` |  |
+| `--subject-id` on `canon changes create`, `canon retrieve`, `canon scenarios create` | `--subject` |  |
+| `--scenario-id` on `canon evidence add`, `canon evidence approval-payload`, `canon findings create` | `--scenario` |  |
+| `--skill-id` on `canon runs create` | `--skill` |  |
+| `--parent-run-id` on `canon runs create` | `--parent-run` |  |
 | `--evaluator-id` on `canon evidence audit` | `--evaluator` |  |
-| `--review-id` on `canon finding add` | `--review` |  |
+| `--review-id` on `canon findings create` | `--review` |  |
 | `--plugin-id` on `canon query` | `--plugin` |  |
-| `--contradicting-trajectory-id` on `canon strategy rollback` | `--contradicting-trajectory` |  |
+| `--contradicting-trajectory-id` on `canon strategies rollback` | `--contradicting-trajectory` |  |
 <!-- canon:generated removed-031 end -->
 
 3. Tools that read `canon status --json` must read `briefs` instead of `brief` (`statusVersion` 4).
@@ -1803,72 +1966,72 @@ One grammar for the whole CLI, generated from one command spec. Old spellings fa
 <!-- canon:generated removed begin -->
 | 0.27 spelling | 0.28 spelling | What changed |
 |---|---|---|
-| `canon brief` (bare) | `canon brief show` | a group is never runnable; the change is an optional operand |
-| `canon context-pack new` | `canon context-pack add --manifest` |  |
-| `canon demo add` | `canon demo review` |  |
+| `canon brief` (bare) | `canon briefs get` | a group is never runnable; the change is the operand |
+| `canon context-pack new` | `canon context-packs create --manifest` |  |
+| `canon demo add` | `canon demo-review` |  |
 | `canon divergence promote` | `canon gate promote --kind divergence` |  |
-| `canon divergence status` | `canon divergence list` |  |
+| `canon divergence status` | `canon divergences list` |  |
 | `canon evidence vault` | `canon artifacts store` |  |
 | `canon fmt` | `canon format` | the `fmt` alias is gone; the directory is an optional operand |
 | `canon gate selftest` | `canon selftest --suite trust-spine-gate` |  |
-| `canon gate task` | `canon task done` | the task id is the operand; installed hooks are rewritten by `canon migrate` |
-| `canon ingest artifacts` | `canon ingest records` | "artifact" now means the blob store only |
-| `canon learn promote` | `canon strategy promote` | the strategy id is the operand |
-| `canon learn approve` | `canon strategy approval-payload --evaluation --approver --approval-at` | the strategy id is the operand; `approve` is reserved for commands that record a human approval |
-| `canon learn rollback` | `canon strategy rollback` | the strategy id is the operand |
-| `canon regime-key` | `canon regime show --role-segment --repo-name --area --hash` |  |
+| `canon gate task` | `canon tasks done` | the task id is the operand; installed hooks are rewritten by `canon migrate` |
+| `canon ingest artifacts` | `canon ingest-records` | "artifact" now means the blob store only |
+| `canon learn promote` | `canon strategies promote` | the strategy id is the operand |
+| `canon learn approve` | `canon strategies approval-payload --evaluation --approver --approval-at` | the strategy id is the operand; `approve` is reserved for commands that record a human approval |
+| `canon learn rollback` | `canon strategies rollback` | the strategy id is the operand |
+| `canon regime-key` | `canon regime-show --role-segment --repo-name --area --hash` |  |
 | `canon report` (bare) | `canon report build` | `report check` and `report snapshot` are the other two modes |
-| `canon review add` | `canon review scenario` | split by what it reviews: `review change` reviews a chore change |
-| `canon subject status` | `canon subject show` | `subject move --to` changes the state |
+| `canon review add` | `canon reviews scenario` | split by what it reviews: `review change` reviews a chore change |
+| `canon subject status` | `canon subjects get` | `subject move --to` changes the state |
 | `--check` on `canon report` | `canon report check` |  |
 | `--snapshot` on `canon report` | `canon report snapshot` | the output directory is the operand |
 | `--check` on `canon format` | `canon format` | `format` always validates; drop the flag |
-| `--check-config` on `canon init` | `--check` |  |
-| `--change-id` on `canon brief show`, `canon brief check`, `canon brief approve` | `canon brief show` | the change is the operand |
-| `--change` on `canon brief show`, `canon brief check`, `canon brief approve` | `canon brief show` | the change is the operand |
-| `--change-id` on `canon finding close` | `canon finding close` | the change is the operand |
-| `--run-id` on `canon dispatch end` | `canon dispatch end` | the run is the operand |
-| `--subject-id` on `canon subject adopt`, `canon subject unadopt` | `canon subject adopt` | the subject is the operand and the change is `--change` |
-| `--name` on `canon prompt add`, `canon prompt show` | `canon prompt add` | name and version are one operand, name@version |
-| `--version` on `canon prompt add`, `canon prompt show` | `canon prompt add` | name and version are one operand, name@version |
-| `--scenario-id` on `canon divergence add`, `canon divergence defer`, `canon divergence resolve`, `canon divergence accept` | `canon divergence add` | the scenario is the operand |
-| `--scenario-id` on `canon review scenario` | `canon review scenario` | the scenarios are operands |
-| `--scenario-ids-from` on `canon review scenario` | `--input` | a batch is an `--input` array |
-| `--change-id` on `canon review scenario` | `canon review change` | a chore change is reviewed with `review change` |
-| `--scenario-id` on `canon review change` | `canon review scenario` | scenarios are reviewed with `review scenario` |
-| `--scenario-ids-from` on `canon review change` | `canon review scenario` | scenarios are reviewed with `review scenario` |
-| `--change-id` on `canon review change` | `canon review change` | the change is the operand |
-| `--from` on `canon scenario new` | `--input` | a batch is an `--input` array with `operands` per element |
+| `--check-config` on `canon init` | `canon init-check` |  |
+| `--change-id` on `canon briefs get`, `canon briefs check`, `canon briefs approve` | `canon briefs get` | the change is the operand |
+| `--change` on `canon briefs get`, `canon briefs check`, `canon briefs approve` | `canon briefs get` | the change is the operand |
+| `--change-id` on `canon findings close` | `canon findings close` | the change is the operand |
+| `--run-id` on `canon runs end` | `canon runs end` | the run is the operand |
+| `--subject-id` on `canon subjects adopt`, `canon subjects unadopt` | `canon subjects adopt` | the subject is the operand and the change is `--change` |
+| `--name` on `canon prompts create`, `canon prompts get` | `canon prompts create` | name and version are one operand, name@version |
+| `--version` on `canon prompts create`, `canon prompts get` | `canon prompts create` | name and version are one operand, name@version |
+| `--scenario-id` on `canon divergences add`, `canon divergences defer`, `canon divergences resolve`, `canon divergences accept` | `canon divergences add` | the scenario is the operand |
+| `--scenario-id` on `canon reviews scenario` | `canon reviews scenario` | the scenarios are operands |
+| `--scenario-ids-from` on `canon reviews scenario` | `--input` | a batch is an `--input` array |
+| `--change-id` on `canon reviews scenario` | `canon reviews change` | a chore change is reviewed with `review change` |
+| `--scenario-id` on `canon reviews change` | `canon reviews scenario` | scenarios are reviewed with `review scenario` |
+| `--scenario-ids-from` on `canon reviews change` | `canon reviews scenario` | scenarios are reviewed with `review scenario` |
+| `--change-id` on `canon reviews change` | `canon reviews change` | the change is the operand |
+| `--from` on `canon scenarios create` | `--input` | a batch is an `--input` array with an `id` per element |
 | `--all` on `canon schema` | `canon schema` | the listing is unfiltered; `--as` filters it by role |
-| `--agent-id` on `canon dispatch begin` | `--actor` |  |
-| `--reviewer` on `canon divergence add`, `canon divergence defer`, `canon divergence resolve`, `canon divergence accept`, `canon finding add`, `canon review scenario`, `canon review change` | `--actor` | it is the reviewer, and required where `--reviewer` was |
-| `--by` on `canon brief approve`, `canon policy approve` | `--approver` |  |
-| `--principal` on `canon strategy approval-payload` | `--approver` |  |
+| `--agent-id` on `canon runs create` | `--actor` |  |
+| `--reviewer` on `canon divergences add`, `canon divergences defer`, `canon divergences resolve`, `canon divergences accept`, `canon findings create`, `canon reviews scenario`, `canon reviews change` | `--actor` | it is the reviewer, and required where `--reviewer` was |
+| `--by` on `canon briefs approve`, `canon policy approve` | `--approver` |  |
+| `--principal` on `canon strategies approval-payload` | `--approver` |  |
 | `--approval-by` on `canon evidence add`, `canon evidence approval-payload` | `--approver` |  |
-| `--approved-at` on `canon strategy rollback` | `--approval-at` |  |
-| `--signature` on `canon strategy promote` | `--signature-file` |  |
+| `--approved-at` on `canon strategies rollback` | `--approval-at` |  |
+| `--signature` on `canon strategies promote` | `--signature-file` |  |
 | `--approval-signature-file` on `canon evidence add` | `--signature-file` |  |
-| `--context-manifest` on `canon dispatch begin` | `--manifest` |  |
-| `--sha` on `canon divergence add`, `canon divergence defer`, `canon divergence resolve` | `--rev` | the commit the record is about; default HEAD |
-| `--pin` on `canon review scenario`, `canon review change` | `--rev` | default HEAD |
+| `--context-manifest` on `canon runs create` | `--manifest` |  |
+| `--sha` on `canon divergences add`, `canon divergences defer`, `canon divergences resolve` | `--rev` | the commit the record is about; default HEAD |
+| `--pin` on `canon reviews scenario`, `canon reviews change` | `--rev` | default HEAD |
 | `--artifact-sha` on `canon evidence add`, `canon evidence audit`, `canon evidence approval-payload` | `--rev` | default HEAD |
-| `--reviewed-sha` on `canon finding add` | `--rev` | default HEAD |
-| `--resolution-sha` on `canon finding add`, `canon finding close` | `--resolution-rev` | default HEAD when fixed |
-| `--introduced-by` on `canon finding add` | `--introduced-rev` | no default |
+| `--reviewed-sha` on `canon findings create` | `--rev` | default HEAD |
+| `--resolution-sha` on `canon findings create`, `canon findings close` | `--resolution-rev` | default HEAD when fixed |
+| `--introduced-by` on `canon findings create` | `--introduced-rev` | no default |
 | `--out` on `canon export` | `--output` | `-o` is the short form |
-| `-k` on `canon retrieve` | `--limit` |  |
-| `--k` on `canon retrieve` | `--limit` |  |
+| `-k` on `canon retrieve` | `--top` |  |
+| `--k` on `canon retrieve` | `--top` |  |
 | `--role` on `canon retrieve` | `--for-role` | `--role` means only attribution |
 | `--kind` on `canon evidence add` | `--class` | an external re-audit is `evidence audit`, not `--class audit` |
-| `--kind` on `canon change new` | `--change-kind` | `--kind` is reserved for record kinds |
-| `--status` on `canon dispatch end` | `--run-outcome` |  |
-| `--status` on `canon divergence add` | `--state` |  |
-| `--outcome` on `canon review scenario`, `canon review change` | `--review-outcome` |  |
-| `--source` on `canon skills install`, `canon skills check`, `canon skills doctor` | `--skills-source` |  |
-| `--source` on `canon ingest plans` | `--plan-source` |  |
-| `--role` on `canon regime show` | `--role-segment` |  |
-| `--repo` on `canon regime show` | `--repo-name` | the repo segment of the key; `--repo` names a directory on other commands |
-| `--target` on `canon skills install`, `canon skills check`, `canon skills doctor` | `--repo` | the repo is `--repo` on every command; omit it to use the nearest directory holding canon.yaml |
+| `--kind` on `canon changes create` | `--change-kind` | `--kind` is reserved for record kinds |
+| `--status` on `canon runs end` | `--run-outcome` |  |
+| `--status` on `canon divergences add` | `--state` |  |
+| `--outcome` on `canon reviews scenario`, `canon reviews change` | `--review-outcome` |  |
+| `--source` on `canon skills-install`, `canon skills-check`, `canon skills-doctor` | `--skills-source` |  |
+| `--source` on `canon ingest-plans` | `--plan-source` |  |
+| `--role` on `canon regime-show` | `--role-segment` |  |
+| `--repo` on `canon regime-show` | `--repo-name` | the repo segment of the key; `--repo` names a directory on other commands |
+| `--target` on `canon skills-install`, `canon skills-check`, `canon skills-doctor` | `--repo` | the repo is `--repo` on every command; omit it to use the nearest directory holding canon.yaml |
 | `--canon-yaml` on `canon query` | `--repo` | the repo's canon.yaml is found from `--repo`, or from the nearest directory holding one when it is omitted |
 | `--dry-run` on `canon ledger compact`, `canon migrate`, `canon purge` | `--commit --plan-digest` | the bare run previews; `--commit --plan-digest` acts |
 | `--plan` on `canon purge` | `canon purge` | the bare run previews; `--commit --plan-digest` acts |

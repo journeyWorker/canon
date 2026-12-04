@@ -16,8 +16,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::LazyLock;
 
-use atip::constraint::document_problems;
-use atip::doc::{OptionDoc, ValueType};
 use canon_cli::json_out::DECLARED_MINOR;
 use serde_json::{json, Value};
 use tempfile::TempDir;
@@ -60,57 +58,62 @@ fn repo() -> TempDir {
     run(env!("CARGO_BIN_EXE_canon"), &["init", "--no-harness"]);
     run("git", &["add", "-A"]);
     run("git", &["-c", "user.name=canon", "-c", "user.email=canon@example.invalid", "commit", "-q", "-m", "fixture"]);
-    run(env!("CARGO_BIN_EXE_canon"), &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    run(env!("CARGO_BIN_EXE_canon"), &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
+    run(env!("CARGO_BIN_EXE_canon"), &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    run(env!("CARGO_BIN_EXE_canon"), &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
     dir
 }
 
-/// One answer of `canon schema …`, read in process: the document the declared model holds, in an envelope with the members the checks read, and the compact line the binary prints as its `data`.
+/// One answer of `canon schema …`: the document the catalog holds, and the compact line the binary prints as its `data`.
 struct Answer {
-    value: Value,
+    data: Value,
     text: String,
 }
 
-fn answer_of(document: &atip::Document<'_>) -> Answer {
-    let value = json!({ "ok": true, "data": document.to_value(), "meta": { "tool": "canon", "toolVersion": env!("CARGO_PKG_VERSION"), "contract": atip::CONTRACT, "contractVersion": DECLARED_MINOR, "schemaVersion": DECLARED_MINOR, "command": "schema" } });
-    Answer { value, text: document.to_line() }
+fn answer_of(data: &Value) -> Answer {
+    Answer { data: data.clone(), text: data.to_string() }
 }
 
-/// The tree and every command document, as the declared model builds them: the ones `canon schema` answers, without a process per command.
+/// The tree and every operation document, as the catalog holds them: the ones `canon schema` answers, without a process per operation.
 struct Surface {
     tree: Answer,
     docs: BTreeMap<String, Answer>,
 }
 
 static SURFACE: LazyLock<Surface> = LazyLock::new(|| {
-    let described = canon_cli::spec::described(&canon_cli::spec::built_root(), None).expect("the documents are built from tables the tests keep whole");
-    let tree = answer_of(&described.tree());
-    let entries = tree.value["data"]["commands"].as_array().expect("the tree lists commands");
-    let names: Vec<String> = entries.iter().filter(|entry| entry["kind"] != "group").map(|entry| entry["command"].as_str().expect("an entry names its command").to_string()).collect();
-    let docs = names.into_iter().map(|name| (name.clone(), answer_of(&described.command(&name).expect("a command of the tree has its document")))).collect();
-    Surface { tree, docs }
+    let catalog = &canon_cli::spec::projection().catalog;
+    Surface { tree: answer_of(&catalog.tree), docs: catalog.operations.iter().map(|(id, document)| (id.replace('.', " "), answer_of(document))).collect() }
 });
 
-/// Every domain pattern the tree and the command documents declare, by where: `tree --<option>`, `<command> --<option>`, `<command> <operand>`. An option a command
-/// names (a bare string in its `options`) is the tree's and is not counted again.
+/// The name an argument has as an option: `planDigest` is `plan-digest`.
+fn kebab(name: &str) -> String {
+    name.chars().flat_map(|c| if c.is_ascii_uppercase() { vec!['-', c.to_ascii_lowercase()] } else { vec![c] }).collect()
+}
+
+/// Every domain pattern the tree and the operation documents declare, by where: `tree --<option>`, `<operation words> --<option>`, `<operation words> <operand>`. An
+/// argument an operation names (a bare string in its `arguments`) is the tree's or a reserved one and is not counted again.
 fn declared_patterns(surface: &Surface) -> BTreeMap<String, String> {
     let mut found = BTreeMap::new();
-    let mut take = |owner: &str, dash: &str, argument: &Value| {
+    let mut take = |owner: &str, argument: &Value| {
         if let Some(pattern) = argument["domain"]["pattern"].as_str() {
-            let name = argument["name"].as_str().or_else(|| argument["valueName"].as_str()).expect("an argument has a name");
-            let previous = found.insert(format!("{owner} {dash}{name}"), pattern.to_string());
-            assert!(previous.is_none(), "`{owner} {dash}{name}` is declared once");
+            let name = argument["name"].as_str().expect("an argument has a name");
+            let place = if argument["cli"]["position"].is_null() { format!("{owner} --{}", kebab(name)) } else { format!("{owner} {name}") };
+            let previous = found.insert(place.clone(), pattern.to_string());
+            assert!(previous.is_none(), "`{place}` is declared once");
         }
     };
-    for option in surface.tree.value["data"]["options"].as_array().expect("the tree has options") {
-        take("tree", "--", option);
+    let shared = surface.tree.data["arguments"].as_array().expect("the tree has arguments");
+    for argument in shared {
+        take("tree", argument);
     }
-    for (command, doc) in &surface.docs {
-        for option in doc.value["data"]["options"].as_array().into_iter().flatten() {
-            take(command, "--", option);
-        }
-        for operand in doc.value["data"]["operands"].as_array().into_iter().flatten() {
-            take(command, "", operand);
+    for (operation, doc) in &surface.docs {
+        for entry in doc.data["arguments"].as_array().into_iter().flatten() {
+            if let Some(name) = entry.as_str() {
+                if let Some(argument) = shared.iter().find(|argument| argument["name"] == name) {
+                    take(operation, argument);
+                }
+            } else {
+                take(operation, entry);
+            }
         }
     }
     found
@@ -139,8 +142,8 @@ const OPTION_FORMS_OPTIONS: [&str; 6] = ["approval-at", "expiry", "as-of", "befo
 const REMOVED_OPTIONS: [&str; 1] = ["providers"];
 
 /// How many of the 59 places of the golden file hold an option of each change, and how many distinct patterns of the unchanged places are compared with their new spelling.
-const VALUES_PLACES: usize = 17;
-const FORMS_PLACES: usize = 11;
+const VALUES_PLACES: usize = 16;
+const FORMS_PLACES: usize = 10;
 const REMOVED_PLACES: usize = 2;
 const CHANGED_PLACES: usize = VALUES_PLACES + FORMS_PLACES + REMOVED_PLACES;
 const DISTINCT_COMPARED: usize = 10;
@@ -164,17 +167,17 @@ fn changed_by_037(place: &str) -> bool {
 
 /// The places that had no pattern with white space in 0.36.0 and have the text pattern or the regime key now.
 fn new_in_option_values(place: &str) -> bool {
-    changed_by_option_values(place) || place == "dispatch begin --regime" || new_in_change_drop(place) || new_in_plan_review(place)
+    changed_by_option_values(place) || place == "runs create --regime" || new_in_change_drop(place) || new_in_plan_review(place)
 }
 
 /// The place of the plan review (0.46, `canon-0-46-approval-delegation`): `review brief` takes `--session` as the other review leaves do.
 fn new_in_plan_review(place: &str) -> bool {
-    place == "review brief --session"
+    place == "reviews brief --session"
 }
 
 /// The places of the three closing leaves of 0.42 (`canon-0-42-change-drop`) that take `--ref`, the one evidence reference domain (not blank), and the tree's union of the same option.
 fn new_in_change_drop(place: &str) -> bool {
-    matches!(place, "change defer --ref" | "change drop --ref" | "change reopen --ref" | "tree --ref")
+    matches!(place, "changes defer --ref" | "changes drop --ref" | "changes reopen --ref")
 }
 
 fn assert_found(what: &str, problems: &[String], needle: &str) {
@@ -343,66 +346,6 @@ fn differences(before: &str, after: &str, strings: &[String]) -> Vec<(String, bo
         .collect()
 }
 
-fn declared() -> atip::Minor {
-    atip::Minor::parse(canon_cli::json_out::DECLARED_MINOR).expect("the declared minor is one the crate knows")
-}
-
-fn minor(text: &str) -> atip::Minor {
-    atip::Minor::parse(text).expect("a minor the crate knows")
-}
-
-// ===========================================================================
-// atip.claim15.02 (F1)
-
-/// Every problem of what the binary says it declares: the minor of an envelope, the minor of a `schema` answer and the level of the tree.
-fn declaration_problems(envelope: &Value, is_schema_answer: bool) -> Vec<String> {
-    let mut found = Vec::new();
-    if envelope["meta"]["contractVersion"] != DECLARED_MINOR {
-        found.push(format!("meta.contractVersion is {}, not {DECLARED_MINOR}", envelope["meta"]["contractVersion"]));
-    }
-    if is_schema_answer && envelope["meta"]["schemaVersion"] != DECLARED_MINOR {
-        found.push(format!("meta.schemaVersion is {}, not {DECLARED_MINOR}", envelope["meta"]["schemaVersion"]));
-    }
-    found
-}
-
-#[test]
-fn atip_claim15_02_a_declaration_of_1_4_fails_the_check_and_the_crate_judges_a_document_by_the_declared_minor() {
-    // The check fails for a constant, a fixture or an answer that says 1.4.
-    let answer = json!({ "ok": true, "data": {}, "meta": { "contractVersion": "1.4", "schemaVersion": "1.4" } });
-    let problems = declaration_problems(&answer, true);
-    assert_found("a 1.4 envelope", &problems, "meta.contractVersion");
-    assert_found("a 1.4 schema answer", &problems, "meta.schemaVersion");
-    assert_found("a 1.5 envelope", &declaration_problems(&json!({ "meta": { "contractVersion": "1.5" } }), false), "meta.contractVersion");
-    assert_eq!(declaration_problems(&json!({ "meta": { "contractVersion": DECLARED_MINOR } }), false), Vec::<String>::new());
-    assert_found("a missing declaration", &declaration_problems(&json!({ "meta": {} }), false), "meta.contractVersion");
-
-    // The crate's checks take the minor canon declares: a property pattern is a problem of a 1.4 document and none of a 1.5 one.
-    let pattern = "^\\P{White_Space}([\\P{White_Space}\\p{Zs}\\t]*\\P{White_Space})?$";
-    assert_eq!(atip::domain::pattern_problem(pattern, declared()), None, "a 1.5 declaration may use the property");
-    let at_1_4 = atip::domain::pattern_problem(pattern, minor("1.4")).expect("a 1.4 declaration may not");
-    assert!(at_1_4.contains("1.5") && at_1_4.contains("White_Space"), "{at_1_4}");
-    let option = |pattern: &str| OptionDoc {
-        name: "n".to_string(),
-        short: None,
-        value_name: Some("N".to_string()),
-        value_type: ValueType::String,
-        possible_values: None,
-        required: false,
-        repeatable: false,
-        default: Value::Null,
-        default_note: None,
-        env: None,
-        flag_only: false,
-        comma_list: false,
-        domain: Some(json!({ "pattern": pattern })),
-        help: "h".to_string(),
-    };
-    let check = |minor: atip::Minor, pattern: &str| document_problems(&[option(pattern)], &[], &[], &[], &["USAGE".to_string()], &[], minor);
-    assert!(check(declared(), pattern).is_empty(), "a document that declares 1.5 may use the property");
-    assert_found("a document that declares 1.4", &check(minor("1.4"), pattern), "declares contract 1.4");
-}
-
 // ===========================================================================
 // atip.claim15.03 - 05 (F2)
 
@@ -416,7 +359,7 @@ fn atip_claim15_03_no_declared_pattern_lists_white_space_and_each_says_it_as_the
         for problem in hand_listed(pattern).into_iter().chain(alias_problems(pattern)) {
             problems.push(format!("{place}: {problem}: {pattern}"));
         }
-        if let Some(problem) = atip::domain::pattern_problem(pattern, declared_minor()) {
+        if let Some(problem) = atip::domain::pattern_problem(pattern) {
             problems.push(format!("{place}: {problem}: {pattern}"));
         }
         if pattern.contains("\\p{Zl}") && pattern.contains("\\p{Zp}") && !pattern.contains("White_Space") {
@@ -425,13 +368,13 @@ fn atip_claim15_03_no_declared_pattern_lists_white_space_and_each_says_it_as_the
     }
     assert!(problems.is_empty(), "{} problems:\n{}", problems.len(), problems.join("\n"));
 
-    // The places 0.36.0 listed white space are the places that say the property now, and no place gained or lost one; the places of the six name and sentence options
-    // (`canon-0-37-option-values`) say the one text pattern, and they and the regime key of `dispatch begin` are the only places that gained one.
+    // The declarations retained from 0.36 still name the property. The sweep above checks newer declarations too,
+    // including the independent evidence.add-all operation; they are not part of the 0.36 baseline.
     let golden = golden();
     let before: BTreeSet<&String> = golden.iter().flat_map(|(_, places)| places).filter(|place| !changed_by_037(place)).collect();
     let after: BTreeSet<&String> = declared.iter().filter(|(place, pattern)| pattern.contains("White_Space") && !new_in_option_values(place)).map(|(place, _)| place).collect();
-    assert_eq!(before, after, "the declarations that name white space are the ones that did");
-    assert_eq!((golden.iter().map(|(_, places)| places.len()).sum::<usize>(), golden.len()), (59, 17), "59 declarations, 17 distinct patterns of 0.36.0");
+    assert!(before.is_subset(&after), "historical declarations missing White_Space: {:?}", before.difference(&after).collect::<Vec<_>>());
+    assert_eq!((golden.iter().map(|(_, places)| places.len()).sum::<usize>(), golden.len()), (53, 17), "53 declarations, 17 distinct patterns of 0.36.0 (59 less the six `tree --<option>` places)");
     assert_eq!(golden.iter().flat_map(|(_, places)| places).filter(|place| changed_by_option_values(place)).count(), VALUES_PLACES);
     assert_eq!(golden.iter().flat_map(|(_, places)| places).filter(|place| changed_by_option_forms(place)).count(), FORMS_PLACES);
     assert_eq!(golden.iter().flat_map(|(_, places)| places).filter(|place| removed_by_038(place)).count(), REMOVED_PLACES);
@@ -450,13 +393,9 @@ fn atip_claim15_03_no_declared_pattern_lists_white_space_and_each_says_it_as_the
     let distinct: BTreeSet<&String> = declared.iter().filter(|(_, pattern)| pattern.contains("White_Space")).map(|(_, pattern)| pattern).collect();
     assert!(!distinct.is_empty(), "the distinct patterns now: {distinct:#?}");
     // The one-line pattern of Annex V2 is the pattern of the places that want a trimmed line.
-    let session = &declared["finding add --session"];
+    let session = &declared["findings create --session"];
     assert_eq!(session, "^[^\\p{Cc}\\p{White_Space}]([^\\p{Cc}]*[^\\p{Cc}\\p{White_Space}])?$");
     assert!(declared.values().any(|pattern| pattern == "^\\P{White_Space}([\\P{White_Space}\\p{Zs}\\t]*\\P{White_Space})?$"), "the trimmed one line is the form of Annex V2");
-}
-
-fn declared_minor() -> atip::Minor {
-    declared()
 }
 
 /// Every new pattern takes and refuses the values the old one did, over every scalar value and the near misses of the bases.
@@ -482,7 +421,7 @@ fn atip_claim15_04_each_pattern_takes_and_refuses_the_values_it_did_in_0_36() {
             }
         }
     }
-    assert_eq!(places, 59 - CHANGED_PLACES, "the places that kept their values were compared");
+    assert_eq!(places, 53 - CHANGED_PLACES, "the places that kept their values were compared");
     assert_eq!(compared.len(), DISTINCT_COMPARED, "each pattern of a place that kept its values was compared with its new spelling");
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 
@@ -500,7 +439,7 @@ fn atip_claim15_04_the_property_is_the_white_space_of_the_old_lists_over_every_s
     // The new spelling of the old one-word token, which `canon-0-37-option-values` moved from the domain of `--relayed-via` to the validator beside it.
     let token = "^[^\\p{White_Space}()\"']+$";
     let compiled = atip::domain::compile(&json!({ "pattern": token })).expect("compiles");
-    let old = golden().into_iter().find(|(_, at)| at.iter().any(|place| place == "brief approve --relayed-via")).expect("the golden has it").0;
+    let old = golden().into_iter().find(|(_, at)| at.iter().any(|place| place == "briefs approve --relayed-via")).expect("the golden has it").0;
     let hand = atip::domain::compile(&json!({ "pattern": old })).expect("compiles");
     let mut count = 0_u32;
     for c in (0..=0x10_FFFF_u32).filter_map(char::from_u32) {
@@ -532,12 +471,12 @@ fn atip_claim15_05_the_checks_find_a_listed_class_a_shorthand_an_alias_and_a_val
     // `\s`, `\S` and the aliases are found by this file and refused by the crate, in a 1.5 document too.
     for bad in ["^\\s+$", "^\\S+$", "^[\\s]$", "^\\p{WSpace}$", "^\\p{space}$", "^[^\\p{white_space}]$"] {
         assert!(!alias_problems(bad).is_empty(), "{bad} is found");
-        assert!(atip::domain::pattern_problem(bad, declared()).is_some(), "the crate refuses {bad} at {DECLARED_MINOR}");
+        assert!(atip::domain::pattern_problem(bad).is_some(), "the crate refuses {bad}");
     }
     // `\p{Z}` is I-Regexp (a general category) and no white-space spelling canon uses: this file finds it, the crate does not.
     assert!(!alias_problems("^\\p{Z}$").is_empty());
     // A value that changes sides is found: a class that lost one member, and a pattern that gained one.
-    let old = golden().into_iter().find(|(_, at)| at.iter().any(|place| place == "brief approve --relayed-via")).expect("golden").0;
+    let old = golden().into_iter().find(|(_, at)| at.iter().any(|place| place == "briefs approve --relayed-via")).expect("golden").0;
     let new = "^[^\\p{White_Space}()\"']+$";
     assert!(differences(&old, new, &CORPUS).is_empty());
     let lost = old.replace('\u{a0}', "");
@@ -589,10 +528,10 @@ fn form_problems(doc: &Value) -> Vec<String> {
     if doc["input"].get("schemaRef").is_some() || doc["input"].get("option").is_some() {
         found.push("has input.schemaRef or input.option".to_string());
     }
-    for option in doc["options"].as_array().into_iter().flatten().filter(|option| option.is_object()) {
-        for (member, default) in [("required", json!(false)), ("repeatable", json!(false)), ("flagOnly", json!(false)), ("valueType", json!("string"))] {
+    for option in doc["arguments"].as_array().into_iter().flatten().filter(|option| option.is_object()) {
+        for (member, default) in [("required", json!(false)), ("repeatable", json!(false)), ("valueType", json!("string"))] {
             if option.get(member) == Some(&default) {
-                found.push(format!("option `{}` states `{member}` at its default", option["name"]));
+                found.push(format!("argument `{}` states `{member}` at its default", option["name"]));
             }
         }
     }
@@ -600,7 +539,7 @@ fn form_problems(doc: &Value) -> Vec<String> {
 }
 
 #[test]
-fn atip_claim15_06_the_rules_of_1_4_hold_at_1_5_compact_documents_usage_for_help_json_and_no_default_members() {
+fn atip_claim15_06_the_catalog_is_compact_help_json_is_refused_and_no_member_is_at_its_default() {
     let surface = &*SURFACE;
     let mut texts: Vec<(String, &str)> = vec![("schema --json".to_string(), surface.tree.text.as_str())];
     texts.extend(surface.docs.iter().map(|(name, got)| (format!("schema {name} --json"), got.text.as_str())));
@@ -609,21 +548,21 @@ fn atip_claim15_06_the_rules_of_1_4_hold_at_1_5_compact_documents_usage_for_help
         found.extend(whitespace_problems(text).into_iter().map(|problem| format!("{what}: {problem}")));
     }
     assert!(found.is_empty(), "whitespace outside strings: {found:#?}");
-    let forms: Vec<String> = surface.docs.iter().flat_map(|(name, got)| form_problems(&got.value["data"]).into_iter().map(move |problem| format!("{name}: {problem}"))).collect();
+    let forms: Vec<String> = surface.docs.iter().flat_map(|(name, got)| form_problems(&got.data).into_iter().map(move |problem| format!("{name}: {problem}"))).collect();
     assert!(forms.is_empty(), "{forms:#?}");
-    // `--help --json` is refused with USAGE.
+    // `--help --json` is refused with INPUT_INVALID at the whole document.
     let dir = repo();
-    for args in [vec!["--help", "--json"], vec!["finding", "close", "--help", "--json"], vec!["--version", "--json"]] {
+    for args in [vec!["--help", "--json"], vec!["findings", "close", "--help", "--json"], vec!["--version", "--json"]] {
         let output = canon(dir.path(), &args);
         assert_eq!(output.status.code(), Some(2), "canon {args:?}: {}", stdout(&output));
         let document: Value = serde_json::from_str(&stdout(&output)).expect("one document");
-        assert_eq!(document["error"]["code"], "USAGE", "canon {args:?}");
+        assert_eq!((document["error"]["code"].as_str(), document["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("")), "canon {args:?}: {document}");
         assert_eq!(document["meta"]["contractVersion"], DECLARED_MINOR);
     }
-    // The four destructive commands list `commit` and `plan-digest`, and a bare call is a preview.
-    for name in ["artifacts prune", "ledger compact", "migrate", "purge"] {
-        let options: Vec<&str> = surface.docs[name].value["data"]["options"].as_array().expect("options").iter().map(|option| option.as_str().or_else(|| option["name"].as_str()).expect("a name")).collect();
-        assert!(options.contains(&"commit") && options.contains(&"plan-digest"), "{name}: {options:?}");
+    // The five destructive operations list `commit` and `planDigest`, and a bare call is a preview.
+    for name in ["artifacts prune", "ledger compact", "migrate", "migrate-revert", "purge"] {
+        let options: Vec<&str> = surface.docs[name].data["arguments"].as_array().expect("arguments").iter().map(|option| option.as_str().or_else(|| option["name"].as_str()).expect("a name")).collect();
+        assert!(options.contains(&"commit") && options.contains(&"planDigest"), "{name}: {options:?}");
     }
 }
 
@@ -634,92 +573,23 @@ fn atip_claim15_07_a_formatted_document_and_a_member_at_its_default_fail_the_che
     assert_found("a space after a colon", &whitespace_problems(r#"{"a": 1}"#), "' '");
     assert_eq!(whitespace_problems(&serde_json::to_string(&value).unwrap()), Vec::<String>::new());
     assert_eq!(whitespace_problems(r#"{"a":"x y\tz","b":"q\" w"}"#), Vec::<String>::new());
-    let doc = json!({ "command": "x", "options": [{ "name": "n", "required": false }, { "name": "m", "valueType": "string" }, { "name": "k", "flagOnly": false }, { "name": "j", "repeatable": false }], "path": ["x"], "schemas": {}, "input": { "schemaRef": "I" } });
+    let doc = json!({ "operation": "x", "arguments": [{ "name": "n", "required": false }, { "name": "m", "valueType": "string" }, { "name": "j", "repeatable": false }], "path": ["x"], "schemas": {}, "input": { "schemaRef": "#/schemas/X" } });
     let problems = form_problems(&doc);
-    for needle in ["`path`", "`schemas`", "input.schemaRef", "`required` at its default", "`valueType` at its default", "`flagOnly` at its default", "`repeatable` at its default"] {
-        assert_found("a document of the 1.3 form", &problems, needle);
+    for needle in ["`path`", "`schemas`", "input.schemaRef", "`required` at its default", "`valueType` at its default", "`repeatable` at its default"] {
+        assert_found("a document of the atip/1 form", &problems, needle);
     }
-    assert_eq!(form_problems(&json!({ "command": "x", "options": [{ "name": "n", "required": true }, "repo"] })), Vec::<String>::new());
-}
-
-// ===========================================================================
-// atip.claim15.08 - 09 (F4)
-
-/// A caller that checks patterns by the profile of `minor` reads each distinct property pattern of canon as a problem when the minor is 1.4 and as none when it is 1.5.
-#[test]
-fn atip_claim15_08_a_1_4_profile_reads_the_property_as_a_problem_and_a_compile_only_caller_takes_the_same_values() {
-    let declared = &*DECLARED;
-    let distinct: BTreeSet<&String> = declared.values().filter(|pattern| pattern.contains("White_Space")).collect();
-    assert!(!distinct.is_empty());
-    let golden = golden();
-    let sample: Vec<String> = CORPUS.iter().step_by(4).cloned().collect();
-    let mut by_new: BTreeMap<&String, &String> = BTreeMap::new();
-    for (old, at) in &golden {
-        for place in at.iter().filter(|place| !changed_by_037(place)) {
-            by_new.insert(&declared[place], old);
-        }
-    }
-    for pattern in &distinct {
-        // The profile of 1.4 refuses the escape; the profile of 1.5 reads the pattern.
-        let problem = atip::domain::pattern_problem(pattern, minor("1.4")).unwrap_or_else(|| panic!("a 1.4 profile reads {pattern} as a problem"));
-        assert!(problem.contains("White_Space") && problem.contains("1.5"), "{problem}");
-        assert_eq!(atip::domain::pattern_problem(pattern, minor("1.5")), None, "{pattern}");
-        // A caller that only compiles it (as ECMAScript with `u` or Rust `regex` do) gets a pattern that takes the values 0.36.0 took.
-        assert!(atip::domain::compile(&json!({ "pattern": pattern })).is_ok(), "{pattern} compiles");
-        if let Some(old) = by_new.get(pattern) {
-            assert!(differences(old, pattern, &sample).is_empty(), "{pattern}");
-        }
-    }
-    // The profile of 1.4 still accepts what it did: every pattern of 0.36.0.
-    for (old, _) in &golden {
-        assert_eq!(atip::domain::pattern_problem(old, minor("1.4")), None, "{old}");
-    }
-    // The patterns without white space are read the same at both minors.
-    let plain: Vec<&String> = declared.values().filter(|pattern| !pattern.contains("White_Space")).collect();
-    assert!(!plain.is_empty());
-    for pattern in plain {
-        assert_eq!(atip::domain::pattern_problem(pattern, minor("1.4")), atip::domain::pattern_problem(pattern, minor("1.5")), "{pattern}");
-    }
-}
-
-#[test]
-fn atip_claim15_09_a_document_that_declares_1_4_has_its_property_pattern_read_as_a_problem() {
-    let (place, pattern) = DECLARED.iter().find(|(_, pattern)| pattern.contains("White_Space")).expect("a property pattern");
-    let option = OptionDoc {
-        name: "n".to_string(),
-        short: None,
-        value_name: Some("N".to_string()),
-        value_type: ValueType::String,
-        possible_values: None,
-        required: false,
-        repeatable: false,
-        default: Value::Null,
-        default_note: None,
-        env: None,
-        flag_only: false,
-        comma_list: false,
-        domain: Some(json!({ "pattern": pattern })),
-        help: "h".to_string(),
-    };
-    let found = |minor: atip::Minor| document_problems(std::slice::from_ref(&option), &[], &[], &[], &["USAGE".to_string()], &[], minor);
-    assert_found(&format!("`{place}` in a document of 1.4"), &found(minor("1.4")), "White_Space");
-    assert!(found(minor("1.5")).is_empty(), "`{place}` in a document of 1.5: {:?}", found(minor("1.5")));
-    // `\s` is a problem at every minor, and the 1.4 minor does not make the property a part of its profile.
-    let shorthand = OptionDoc { domain: Some(json!({ "pattern": "^\\s+$" })), ..option };
-    assert_found("`\\s` in 1.5", &found_with(&shorthand, "1.5"), "not I-Regexp");
-    assert_found("`\\s` in 1.4", &found_with(&shorthand, "1.4"), "not I-Regexp");
-}
-
-fn found_with(option: &OptionDoc, at: &str) -> Vec<String> {
-    document_problems(std::slice::from_ref(option), &[], &[], &[], &["USAGE".to_string()], &[], minor(at))
+    assert_eq!(form_problems(&json!({ "operation": "x", "arguments": [{ "name": "n", "required": true }, "repo"] })), Vec::<String>::new());
 }
 
 // ===========================================================================
 // atip.claim15.10 (F5)
 
 #[test]
-fn atip_claim15_10_the_fixture_and_the_tree_say_the_minor_canon_declares() {
-    let fixture: Value = serde_json::from_str(&read("crates/canon-cli/tests/atip/canon.fixture.json")).expect("the fixture is JSON");
-    assert_eq!(fixture["contractVersion"], canon_cli::json_out::DECLARED_MINOR, "the fixture claims the declared minor");
-    assert_eq!(SURFACE.tree.value["meta"]["contractVersion"], canon_cli::json_out::DECLARED_MINOR, "the tree declares it");
+fn atip_claim15_10_the_tree_says_the_minor_canon_declares() {
+    assert_eq!(SURFACE.tree.data["x-canon"].get("contractVersion"), None, "the version is the meta's, not the document's");
+    let dir = repo();
+    let output = canon(dir.path(), &["schema", "--json"]);
+    let document: Value = serde_json::from_str(&stdout(&output)).expect("one document");
+    assert_eq!(document["meta"]["contractVersion"], DECLARED_MINOR, "the tree declares it");
+    assert_eq!(DECLARED_MINOR, "2.0");
 }

@@ -1,6 +1,6 @@
-//! `canon context-pack` — the handlers of the group.
+//! `canon context-packs` — the handlers of the group.
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliErrorExt as _;
 use crate::cli::context_pack::{ContextPackCommand, ContextPackShowArgs, ContextPackVerifyArgs, ContextPackAddArgs};
 use std::process::ExitCode;
 
@@ -18,47 +18,47 @@ fn run_context_pack_add(args: ContextPackAddArgs) -> ExitCode {
     match crate::context_pack::create_from_manifest(&repo, &manifest) {
         Ok(pack) => {
             if json {
-                crate::json_out::data("context-pack add", &pack);
+                crate::json_out::data("context-packs create", &pack);
             } else {
                 println!("{}", pack.id);
             }
             ExitCode::SUCCESS
         }
         Err(error) => {
-            ExitCode::from(error.to_cli_error().emit("canon context-pack add", json))
+            ExitCode::from(error.to_cli_error().emit("canon context-packs create", json))
         }
     }
 }
 
 fn run_context_pack_show(repo: &std::path::Path, id: &str, json: bool) -> ExitCode {
     if let Some(error) = crate::context_pack::pack_id_usage_error(id) {
-        return ExitCode::from(error.emit("canon context-pack show", json));
+        return ExitCode::from(error.emit("canon context-packs get", json));
     }
     let repo = crate::context::resolve_repo_root(repo);
     match crate::context_pack::show(&repo, id) {
         Ok(pack) => {
             if json {
-                crate::json_out::data("context-pack show", &pack);
+                crate::json_out::data("context-packs get", &pack);
             } else {
                 println!("{}", pack.id);
             }
             ExitCode::SUCCESS
         }
         Err(error) => {
-            ExitCode::from(error.to_cli_error().emit("canon context-pack show", json))
+            ExitCode::from(error.to_cli_error().emit("canon context-packs get", json))
         }
     }
 }
 
 fn run_context_pack_verify(repo: &std::path::Path, id: &str, json: bool) -> ExitCode {
     if let Some(error) = crate::context_pack::pack_id_usage_error(id) {
-        return ExitCode::from(error.emit("canon context-pack verify", json));
+        return ExitCode::from(error.emit("canon context-packs verify", json));
     }
     let repo = crate::context::resolve_repo_root(repo);
     match crate::context_pack::verify(&repo, id) {
         Ok(()) => {
             if json {
-                crate::json_out::data("context-pack verify", &crate::context_pack::VerifyReport { id: id.to_string(), verified: true });
+                crate::json_out::data("context-packs verify", &crate::context_pack::VerifyReport { id: id.to_string(), verified: true });
             } else {
                 println!("context pack {id} verified");
             }
@@ -66,11 +66,11 @@ fn run_context_pack_verify(repo: &std::path::Path, id: &str, json: bool) -> Exit
         }
         // The check's negative answer: the pack was read and does not verify. `data` says so; a pack that cannot be read at all is a refusal.
         Err(error @ crate::context_pack::ContextPackError::Tampered { .. }) => {
-            let failed = CliError::failed("CONTEXT_PACK_VERIFY_FAILED", error.to_string()).hint("restore the pack from version control (`git checkout -- <path>`), or create a fresh pack with `canon context-pack add`");
-            ExitCode::from(failed.emit_with_data("canon context-pack verify", json, &crate::context_pack::VerifyReport { id: id.to_string(), verified: false }))
+            let failed = crate::cli_error::failed("CONTEXT_PACK_VERIFY_FAILED", error.to_string()).hint(atip::Hint::text("restore the pack from version control (`git checkout -- <path>`), or create a fresh pack with `canon context-packs create`"));
+            ExitCode::from(failed.emit_with_data("canon context-packs verify", json, &crate::context_pack::VerifyReport { id: id.to_string(), verified: false }))
         }
         Err(error) => {
-            ExitCode::from(error.to_cli_error().emit("canon context-pack verify", json))
+            ExitCode::from(error.to_cli_error().emit("canon context-packs verify", json))
         }
     }
 }

@@ -1,5 +1,4 @@
-canon: USAGE: unexpected argument '--json' found
-  field: --json
-  expected: --kind, --expand, --limit, --repo, --json
-  suggestions: --json
-  hint: a working call: canon search timeout --kind finding; `canon schema search --json` lists every argument; `canon search` takes only: --kind --expand --limit --repo --json (and the global --as)
+canon: INPUT_INVALID: unexpected argument '--json' found
+  field: /json
+  expected: text, nodeKind, expand, top, repo, as
+  hint: a working call: canon search timeout --node-kind finding; `canon schema search --json` lists every argument; `canon search` takes only: --node-kind --expand --top --repo (and the global --as)

@@ -40,10 +40,10 @@ Feature: atip option values: an option of the same name takes the same value in 
   @case:failure
   @flow:canon-0-37-option-values.F2
   @atip.optionvalues.04
-  Scenario: A blank name, or one with a control character or a line break inside, is refused with the command's own code and nothing is recorded
+  Scenario: A blank name, or one with a control character or a line break inside, is refused as INPUT_INVALID with reason INVALID_VALUE and nothing is recorded
     Given a name that is empty, only white space, or has a line feed, a tab or an escape inside, for --actor and --approver in every command that takes them
     When the declared domain of each command judges the values and seven commands answer the same values with --json
-    Then each domain refuses what the table says and takes the spaces, the no-break space and the scripts of the table, and each call exits 2 with the code of its command, the field and no written file
+    Then each domain refuses what the table says and takes the spaces, the no-break space and the scripts of the table, and each call exits 2 with INPUT_INVALID, reason INVALID_VALUE, the field of the option and no written file
 
   # canon: {"schema":1,"at":"2026-11-05T14:12:55Z","actor":{"agent_id":"impl-option-values","role":"implementer","session_id":"s-0-37-option-values"}}
   @subject:atip-schema
@@ -54,7 +54,7 @@ Feature: atip option values: an option of the same name takes the same value in 
   Scenario: The tool of a relayed approval is one word, the same on the seven commands that take --relayed-via
     Given brief approve, policy approve, divergence accept, migrate, change defer, change drop and change reopen called with --relayed-via, with a tool of one word and with tools that have a space, a parenthesis, a quote, a no-break space, a tab, a line break, an escape or nothing
     When each call runs with --as implementer
-    Then the seven commands declare the same pattern and the same one-word validator in the same words, take ask, AskUserQuestion and chat, and refuse every other value with USAGE naming --relayed-via and writing nothing
+    Then the seven commands declare the same pattern and the same one-word validator in the same words, take ask, AskUserQuestion and chat, and refuse every other value with INPUT_INVALID at /relayedVia and writing nothing
 
   # canon: {"schema":1,"at":"2026-11-05T14:13:06Z","actor":{"agent_id":"impl-option-values","role":"implementer","session_id":"s-0-37-option-values"}}
   @subject:atip-schema
@@ -73,10 +73,10 @@ Feature: atip option values: an option of the same name takes the same value in 
   @case:failure
   @flow:canon-0-37-option-values.F3
   @atip.optionvalues.07
-  Scenario: A blank sentence, or one with a control character, a line break or an escape inside, is refused with the command's own code
-    Given --reason, --summary and --override-reason with a line feed, a tab, an escape, white space only and nothing, in the thirteen command and option cases the test runs (change defer, change drop and change reopen among them), a rollback reason with a line break, and a blank --ref (white space only or nothing) on change defer, change drop and change reopen
+  Scenario: A blank sentence, or one with a control character, a line break or an escape inside, is outside its domain: INPUT_INVALID with reason INVALID_VALUE
+    Given --reason, --summary and --override-reason with a line feed, a tab, an escape, white space only and nothing, in the thirteen command and option cases the test runs (changes defer, changes drop and changes reopen among them), a rollback reason with a line break, and a blank --ref (white space only or nothing) on changes defer, changes drop and changes reopen
     When each call runs with --json
-    Then each exits 2 with the code its command used for that option (FINDING_REASON_REQUIRED for the reason of finding close, CHANGE_ARGUMENT_INVALID for the --ref of the three change leaves), names the option and writes nothing
+    Then each exits 2 with INPUT_INVALID, reason INVALID_VALUE, field the pointer of the option (/reason of findings close and /ref of the three change operations among them), and writes nothing
 
   # canon: {"schema":1,"at":"2026-11-05T14:13:28Z","actor":{"agent_id":"impl-option-values","role":"implementer","session_id":"s-0-37-option-values"}}
   @subject:atip-schema
@@ -98,7 +98,7 @@ Feature: atip option values: an option of the same name takes the same value in 
   Scenario: A regime key of three parts or with a space is refused by dispatch begin as retrieve refuses it
     Given keys with three parts, a space, an uppercase hash, a hash of five digits, an empty part and a fifth part, and a key whose first part is not the role
     When each key is passed to dispatch begin and to retrieve with --json
-    Then both exit 2 with USAGE naming --regime and write nothing, and dispatch begin still answers DISPATCH_ROLE_CONFLICT for a key of another role
+    Then both exit 2 with INPUT_INVALID at /regime and write nothing, and dispatch begin still answers DISPATCH_ROLE_CONFLICT for a key of another role
 
   # canon: {"schema":1,"at":"2026-11-05T14:13:50Z","actor":{"agent_id":"impl-option-values","role":"implementer","session_id":"s-0-37-option-values"}}
   @subject:atip-schema
@@ -120,7 +120,7 @@ Feature: atip option values: an option of the same name takes the same value in 
   Scenario: --round 0, --limit 0 and finding close --disposition open are refused with exit 2 and nothing is recorded
     Given divergence add, defer and resolve with --round 0, finding close with --round 0, retrieve with --limit 0, and finding close with --disposition open on the command line and in an --input document
     When each call runs with --json
-    Then each exits 2 and writes nothing, the open disposition is USAGE naming --disposition and the three it takes, and the document one is INPUT_INVALID at /disposition
+    Then each exits 2 and writes nothing, the open disposition is INPUT_INVALID naming --disposition and the three it takes, and the document one is INPUT_INVALID at /disposition
 
   # canon: {"schema":1,"at":"2026-11-05T14:14:12Z","actor":{"agent_id":"impl-option-values","role":"implementer","session_id":"s-0-37-option-values"}}
   @subject:atip-schema
@@ -142,7 +142,7 @@ Feature: atip option values: an option of the same name takes the same value in 
   Scenario: A command that declares another domain for the same name fails the sweep
     Given the real documents with one command given the pattern of a bare id for --actor, one without a domain for --reason and one with a closed set that is not nested for --disposition
     When the sweep reads each seeded set of documents
-    Then it finds each seeded fault, finds --kind when it is not allowed, and passes the real documents with the one allowed
+    Then it finds each seeded fault, finds the incompatible verdict choices of brief reviews and evidence, and passes the real documents when that distinction is allowed
 
   # canon: {"schema":1,"at":"2026-11-05T14:14:56Z","actor":{"agent_id":"impl-option-values","role":"implementer","session_id":"s-0-37-option-values"}}
   @subject:atip-schema

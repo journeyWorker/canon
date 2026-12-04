@@ -28,7 +28,7 @@ impl LineRange {
 /// constructed by guessing from prose — [`crate::family::refs::Ref`]
 /// values only ever come from successfully parsing a donor
 /// `<file>#<symbol>[:<a>-<b>]`-shaped segment; unparseable text is left
-/// as the original string and reported as a `canon fmt --check`
+/// as the original string and reported as a `canon format`
 /// `free-text-ref` violation instead (S11 design D4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Ref {

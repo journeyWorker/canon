@@ -13,7 +13,7 @@
 //! A [`StrategyId`] names a DERIVED row: [`crate::rebuild::
 //! rebuild_namespace`] deletes every strategy item for a regime and
 //! re-distills it from the retained raw trajectories on every `canon
-//! ingest records` that touches that regime. While these ids were
+//! ingest-records` that touches that regime. While these ids were
 //! minted with `StrategyId::new()`, that routine rebuild silently
 //! re-keyed the whole distilled layer, which broke three things at
 //! once:
@@ -23,7 +23,7 @@
 //!    inner-join a recorded `Run.injected_guidance` `StrategyRef`
 //!    against the CURRENT items, so every historical retrieval
 //!    evaporated at the next rebuild and both stages fell to zero.
-//! 2. `canon learn promote <ULID>` targeted a value that changed under
+//! 2. `canon strategies promote <ULID>` targeted a value that changed under
 //!    the operator's feet — the promoted `.canon/strategies/<role>/
 //!    <id>.md` file's `id` stopped resolving in the parquet store, so
 //!    a later `canon learn demote` could no longer find its subject.
@@ -47,7 +47,7 @@
 //! should expect:
 //!
 //! - `.canon/learn/strategies/**/<old-ULID>.parquet` — self-healing.
-//!   The next `canon ingest records` touching that regime runs
+//!   The next `canon ingest-records` touching that regime runs
 //!   [`crate::rebuild::rebuild_namespace`], which deletes the whole
 //!   regime's items and rewrites them under derived ids. A regime that
 //!   is never re-ingested keeps its old minted ids and stays
@@ -56,11 +56,11 @@
 //! - `.canon/strategies/<role>/<old-ULID>.md` (the git tier) — NOT
 //!   self-healing, and the one thing that needs a human. Promotion
 //!   names the file after the id, so after the owning regime is
-//!   rebuilt the old file is orphaned: `canon learn promote
+//!   rebuilt the old file is orphaned: `canon strategies promote
 //!   <old-ULID>` and `canon learn demote <old-ULID>` both fail
 //!   `UnknownStrategyId`, and the still-valid strategy now lives under
 //!   a new id. Remedy: delete the stale `<old-ULID>.md` files and
-//!   re-run `canon learn promote` against the current ids (`canon
+//!   re-run `canon strategies promote` against the current ids (`canon
 //!   retrieve --role <r> --json` lists them). Nothing is lost — the
 //!   raw trajectories these were distilled from are never deleted.
 //! - `Run.injected_guidance` snapshots recorded BEFORE the cutover
@@ -195,7 +195,7 @@ impl StrategyId {
     /// over the length-prefixed identity>)`. Keeping the ULID grammar
     /// is load-bearing — [`StrategyId::parse`], the `<id>.parquet`
     /// store filename, the `.canon/strategies/<role>/<id>.md` promoted
-    /// filename and `canon learn promote`'s clap `value_parser` all
+    /// filename and `canon strategies promote`'s clap `value_parser` all
     /// stay byte-compatible; only the VALUES change.
     ///
     /// Collision argument: `Ulid::from_parts` keeps 80 bits of the
@@ -364,7 +364,7 @@ mod tests {
     }
 
     /// A derived id is still a ULID: `parse`/`Display` round-trip, so
-    /// `canon learn promote <ULID>`'s clap `value_parser` and the
+    /// `canon strategies promote <ULID>`'s clap `value_parser` and the
     /// `<id>.parquet` / `<id>.md` filenames keep working unchanged.
     #[test]
     fn a_derived_id_is_still_a_parseable_ulid() {

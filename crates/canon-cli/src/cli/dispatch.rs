@@ -1,4 +1,4 @@
-//! `canon dispatch` — the clap tree of the group.
+//! `canon runs` — the clap tree of the group.
 
 use canon_model::{RegimeKey, RoleId, RunId, RunStatus, TaskId};
 use clap::{Args, Subcommand};
@@ -7,6 +7,7 @@ use std::path::PathBuf;
 #[derive(Debug, Subcommand)]
 pub enum DispatchCommand {
     /// Mint a Run manifest with retrieved guidance and context/policy lineage
+    #[command(name = "create")]
     Begin(Box<DispatchBeginArgs>),
     /// Close a dispatched run with a terminal status and an ended_at
     End(DispatchEndArgs),
@@ -53,35 +54,28 @@ pub struct DispatchBeginArgs {
     pub parent_run_id: Option<RunId>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
 pub struct DispatchEndArgs {
-    /// The RunId (ULID) minted by `canon dispatch begin`
-    #[arg(value_name = "RUN_ID", value_parser = crate::dispatch::parse_run_id)]
+    /// The RunId (ULID) minted by `canon runs create`
+    #[arg(id = "id", value_name = "ID", value_parser = crate::dispatch::parse_run_id)]
     pub run_id: RunId,
     /// Terminal outcome: succeeded or failed
     #[arg(long, value_parser = crate::dispatch::run_status_parser(), value_name = "RUN_OUTCOME")]
     pub run_outcome: RunStatus,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
 pub struct DispatchDiffArgs {
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }

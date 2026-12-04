@@ -1,11 +1,11 @@
 {
   "policy_digest": "sha256:cb86210466b05fdec9a37d3f717703b15af87ac5b9c2f833999ac5c5e8ba2d17",
   "approved_by": "journey",
-  "approved_at": "2026-12-03T07:49:29Z",
-  "note": "Owner's standing delegation (2026-12-01: P0/P1을 고쳐 없어지면 위임 통과). Non-breaking chore fixing #164. Independent plan review r1 approve, no P0/P1; text findings fixed. The owner did not read the brief.",
+  "approved_at": "2026-12-04T08:08:51Z",
+  "note": "단두대 #187: journey chose '4판을 이 digest로 승인' (https://lots.k8s.intranet.moelive.tech/guillotine/187/); full body at forca-storage/projects/canon/2026-12-03-0.49-atip2/brief-body-ed4.md",
   "relay": {
     "role": "orchestrator",
     "actor": "canon-BEA",
-    "tool": "chat"
+    "tool": "guillotine"
   }
 }

@@ -86,7 +86,7 @@ describe.skipIf(process.platform === "win32")("launcher output", () => {
       const stub = join(cliDir, "bin", "canon");
       writeFileSync(stub, `#!/bin/sh\ncat <<'EOF'\n${document}\nEOF\nexit 2\n`);
       chmodSync(stub, 0o755);
-      const result = Bun.spawnSync([process.execPath, join(cliDir, "src", "index.ts"), "scenario", "new", "--json"], { stdout: "pipe", stderr: "pipe" });
+      const result = Bun.spawnSync([process.execPath, join(cliDir, "src", "index.ts"), "scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--json"], { stdout: "pipe", stderr: "pipe" });
       expect(result.exitCode).toBe(2);
       expect(result.stdout.toString()).toBe(`${document}\n`);
       expect(result.stderr.toString()).toBe("");

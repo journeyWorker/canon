@@ -4,6 +4,8 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
+#[path = "support/step.rs"]
+mod step;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -148,7 +150,7 @@ fn repo(language: Option<&str>) -> TempDir {
     }
     ok(dir.path(), &init);
     git(dir.path(), &["init", "-q", "-b", "main"]);
-    ok(dir.path(), &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(dir.path(), &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
     dir
 }
 
@@ -158,7 +160,7 @@ fn old_repo() -> TempDir {
     let dir = repo(None);
     let r = dir.path();
     for change in ["a", "b", "c"] {
-        ok(r, &["change", "new", change, "--subject", "demo", "--title", &change.to_uppercase()]);
+        ok(r, &["changes", "create", "--id", change, "--subject", "demo", "--title", &change.to_uppercase()]);
     }
     write_brief(r, "a", &approved(&old_brief("A", false, &waive_comment("prose.length", "brief", "a long brief by design"))));
     write_brief(r, "b", &old_brief("B", true, ""));
@@ -212,7 +214,7 @@ fn restore(repo: &Path, snapshot: &BTreeMap<String, Vec<u8>>) {
 }
 
 fn check(repo: &Path, change: &str) -> (i32, Value) {
-    let out = canon(repo, &["brief", "check", change, "--json"]);
+    let out = canon(repo, &["briefs", "check", change, "--json"]);
     let parsed = json(&out);
     (out.status.code().unwrap(), if parsed["data"].is_object() { parsed["data"].clone() } else { parsed })
 }
@@ -232,7 +234,7 @@ fn todo_in_scope(text: &str) -> String {
 fn authoring_brief_check_17_english_headings_without_comments_pass_and_every_reader_finds_the_same_sections() {
     let dir = repo(None);
     let r = dir.path();
-    ok(r, &["change", "new", "a", "--subject", "demo", "--title", "A"]);
+    ok(r, &["changes", "create", "--id", "a", "--subject", "demo", "--title", "A"]);
     let en = new_brief("A", "", "");
     write_brief(r, "a", &en);
     let (code, report) = check(r, "a");
@@ -245,14 +247,14 @@ fn authoring_brief_check_17_english_headings_without_comments_pass_and_every_rea
     assert_eq!(check(r, "a").0, 0);
 
     // brief show and status read the same sections: the state, no empty section, the finding counts.
-    let show = json(&ok(r, &["brief", "show", "a", "--json"]));
+    let show = json(&ok(r, &["briefs", "get", "a", "--json"]));
     assert_eq!(show["data"]["state"], "ready", "{show}");
     assert_eq!(show["data"]["emptySections"], serde_json::json!([]), "{show}");
     let status = json(&ok(r, &["status", "--json"]));
     assert_eq!(status["data"]["subjects"][0]["briefs"][0]["findings"]["blockers"], 0, "{status}");
 
     // The plan import reads the same Intent section, and the dashboard page (tests/dashboard_briefs.rs) the same keys and roles.
-    ok(r, &["ingest", "plans"]);
+    ok(r, &["ingest-plans"]);
     let changes = json(&ok(r, &["query", "--kind", "change", "--json"]));
     let summary = changes["data"]["records"].as_array().unwrap().iter().find(|c| c["change_id"] == "a").map(|c| c["summary"].clone());
     assert_eq!(summary, Some(Value::from("A")), "{changes}");
@@ -271,7 +273,7 @@ fn authoring_brief_check_17_english_headings_without_comments_pass_and_every_rea
     assert_eq!(new.sections.iter().map(|s| (s.key, s.role)).collect::<Vec<_>>(), old.sections.iter().map(|s| (s.key, s.role)).collect::<Vec<_>>(), "the shared reader finds the same sections in both formats");
     // The flow steps are the ones `scenario new --flow` checks against: F1 and F2 resolve, F3 does not.
     for (flow, id, code) in [("F1", "cart.add.01", Some(0)), ("F2", "cart.add.02", Some(0)), ("F3", "cart.add.03", Some(2))] {
-        let out = canon_as(r, Some("implementer"), &["scenario", "new", id, "--title", "t", "--subject", "demo", "--change", "a", "--flow", flow, "--case", "happy", "--json"]);
+        let out = canon_as(r, Some("implementer"), &["scenarios", "create", "--id", id, "--title", "t", "--subject", "demo", "--change", "a", "--flow", flow, "--case", "happy", "--json"]);
         assert_eq!(out.status.code(), code, "{flow}: {}", out_text(&out));
     }
 
@@ -279,11 +281,11 @@ fn authoring_brief_check_17_english_headings_without_comments_pass_and_every_rea
     // chore, `review change` pins it, and the ship check counts it as an approved chore.
     let sections = |text: &str| canon_ingest::brief::parse(text).sections.iter().map(|s| (s.key, s.role)).collect::<Vec<_>>();
     assert_eq!(sections(NEW_CHORE), sections(&old_chore("K")), "the chore sections read the same in both formats");
-    ok(r, &["change", "new", "k", "--subject", "demo", "--title", "K", "--change-kind", "chore"]);
+    ok(r, &["changes", "create", "--id", "k", "--subject", "demo", "--title", "K", "--change-kind", "chore"]);
     write_brief(r, "k", NEW_CHORE);
     commit_all(r);
     ok(r, &["policy", "approve", "--approver", "Ana"]);
-    let reviewed = canon_as(r, Some("reviewer"), &["review", "change", "k", "--original-spec-ref", ".canon/changes/k/brief.md", "--actor", "rev", "--role", "reviewer"]);
+    let reviewed = canon_as(r, Some("reviewer"), &["reviews", "change", "k", "--original-spec-ref", ".canon/changes/k/brief.md", "--actor", "rev", "--role", "reviewer"]);
     assert!(reviewed.status.success(), "{}", out_text(&reviewed));
     assert!(out_text(&reviewed).contains(&canon_cli::brief::brief_spec_digest(NEW_CHORE).as_str()[..12]), "the review pins the new chore: {}", out_text(&reviewed));
     let (error, names_chore) = ship_check_after(NEW_CHORE);
@@ -295,7 +297,7 @@ fn authoring_brief_check_17_english_headings_without_comments_pass_and_every_rea
 fn authoring_brief_check_18_a_misspelt_heading_and_a_deleted_or_moved_section_are_reported() {
     let dir = repo(None);
     let r = dir.path();
-    ok(r, &["change", "new", "a", "--subject", "demo", "--title", "A"]);
+    ok(r, &["changes", "create", "--id", "a", "--subject", "demo", "--title", "A"]);
     let text = new_brief("A", "", "");
     for wrong in ["## Intnet", "## intent"] {
         write_brief(r, "a", &text.replace("## Intent", wrong));
@@ -327,7 +329,7 @@ fn authoring_brief_check_19_the_language_never_changes_the_headings_and_a_note_w
     let text = new_brief("A", "", "").replace("Visitors lose their cart when they switch devices.", "방문자는 기기를 바꾸면 장바구니를 잃는다.");
     let mut seen = Vec::new();
     for dir in [&ko_repo, &en_repo] {
-        ok(dir.path(), &["change", "new", "a", "--subject", "demo", "--title", "A"]);
+        ok(dir.path(), &["changes", "create", "--id", "a", "--subject", "demo", "--title", "A"]);
         write_brief(dir.path(), "a", &text);
         let (_, report) = check(dir.path(), "a");
         seen.push(rules(&report).into_iter().filter(|r| r.starts_with("brief.")).collect::<Vec<_>>());
@@ -339,7 +341,7 @@ fn authoring_brief_check_19_the_language_never_changes_the_headings_and_a_note_w
     // A heading inside a fence is none; one known heading is a pre-PRD note.
     let dir = repo(None);
     let r = dir.path();
-    ok(r, &["change", "new", "n", "--subject", "demo", "--title", "N"]);
+    ok(r, &["changes", "create", "--id", "n", "--subject", "demo", "--title", "N"]);
     write_brief(r, "n", "# Notes\n\n## Intent\n\nwhy\n\n```\n## User flow\n```\n\n## Open items\n\n- a\n");
     let (code, report) = check(r, "n");
     assert_eq!((code, rules(&report)), (0, vec!["brief.legacy".to_string()]), "{report}");
@@ -353,7 +355,7 @@ fn authoring_brief_check_19_the_language_never_changes_the_headings_and_a_note_w
 fn authoring_brief_check_20_a_frontmatter_waiver_clears_one_rule_is_listed_and_binds_to_the_approval() {
     let dir = repo(None);
     let r = dir.path();
-    ok(r, &["change", "new", "a", "--subject", "demo", "--title", "A"]);
+    ok(r, &["changes", "create", "--id", "a", "--subject", "demo", "--title", "A"]);
     let waiver = "---\nwaive:\n  - rule: brief.placeholder\n    section: out-of-scope\n    reason: \"the provider list is a policy question\"\n---\n\n";
     write_brief(r, "a", &todo_in_scope(&new_brief("A", "", "")));
     assert_eq!(check(r, "a").0, 1);
@@ -366,7 +368,7 @@ fn authoring_brief_check_20_a_frontmatter_waiver_clears_one_rule_is_listed_and_b
         (Some("brief.placeholder"), Some("out-of-scope"), Some(true), Some("blocker"), Some(3)),
         "{report}"
     );
-    let text = stdout_of(&canon(r, &["brief", "check", "a"]));
+    let text = stdout_of(&canon(r, &["briefs", "check", "a"]));
     assert!(text.contains("waived: blocker brief.placeholder [out-of-scope]"), "{text}");
 
     // A `match` waiver clears only the findings that contain it.
@@ -377,11 +379,11 @@ fn authoring_brief_check_20_a_frontmatter_waiver_clears_one_rule_is_listed_and_b
 
     // The approval covers the frontmatter: a waiver added after it is a change after it.
     write_brief(r, "a", &new_brief("A", "", ""));
-    ok(r, &["brief", "approve", "a", "--approver", "Ana", "--note", "ok"]);
+    ok(r, &["briefs", "approve", "a", "--approver", "Ana", "--note", "ok"]);
     let approved_text = read_brief(r, "a");
     assert!(canon_cli::brief::approval_of(&approved_text).approved());
     write_brief(r, "a", &format!("{waiver}{approved_text}"));
-    let shown = json(&ok(r, &["brief", "show", "a", "--json"]));
+    let shown = json(&ok(r, &["briefs", "get", "a", "--json"]));
     assert_eq!(shown["data"]["state"], "changed-since-approval", "{shown}");
 }
 
@@ -390,7 +392,7 @@ fn authoring_brief_check_20_a_frontmatter_waiver_clears_one_rule_is_listed_and_b
 fn authoring_brief_check_21_invalid_waivers_and_unreadable_frontmatter_are_blockers_that_waive_nothing() {
     let dir = repo(None);
     let r = dir.path();
-    ok(r, &["change", "new", "a", "--subject", "demo", "--title", "A"]);
+    ok(r, &["changes", "create", "--id", "a", "--subject", "demo", "--title", "A"]);
     let entry = |lines: &str| format!("---\nwaive:\n  - {lines}---\n\n");
     for lines in [
         "rule: brief.placeholder\n    section: out-of-scope\n    reason: \"\"\n",
@@ -431,7 +433,7 @@ fn authoring_brief_check_21_invalid_waivers_and_unreadable_frontmatter_are_block
 fn authoring_brief_check_22_kind_chore_in_the_frontmatter_makes_a_chore_and_its_absence_a_feature() {
     let dir = repo(None);
     let r = dir.path();
-    ok(r, &["change", "new", "k", "--subject", "demo", "--title", "K", "--change-kind", "chore"]);
+    ok(r, &["changes", "create", "--id", "k", "--subject", "demo", "--title", "K", "--change-kind", "chore"]);
     write_brief(r, "k", NEW_CHORE);
     let (code, report) = check(r, "k");
     assert_eq!((code, rules(&report)), (0, Vec::<String>::new()), "{report}");
@@ -454,10 +456,10 @@ fn authoring_brief_check_22_kind_chore_in_the_frontmatter_makes_a_chore_and_its_
     write_brief(r, "k", NEW_CHORE);
     commit_all(r);
     ok(r, &["policy", "approve", "--approver", "Ana"]);
-    let out = canon_as(r, Some("reviewer"), &["review", "change", "k", "--original-spec-ref", ".canon/changes/k/brief.md", "--actor", "rev", "--role", "reviewer"]);
+    let out = canon_as(r, Some("reviewer"), &["reviews", "change", "k", "--original-spec-ref", ".canon/changes/k/brief.md", "--actor", "rev", "--role", "reviewer"]);
     assert!(out.status.success(), "{}", out_text(&out));
     write_brief(r, "k", &stripped);
-    let out = canon_as(r, Some("reviewer"), &["review", "change", "k", "--original-spec-ref", ".canon/changes/k/brief.md", "--actor", "rev", "--role", "reviewer"]);
+    let out = canon_as(r, Some("reviewer"), &["reviews", "change", "k", "--original-spec-ref", ".canon/changes/k/brief.md", "--actor", "rev", "--role", "reviewer"]);
     assert!(!out.status.success(), "a brief without the frontmatter is no chore: {}", out_text(&out));
 
     // The ship check reads it too: an approved chore with `kind: chore` asks for evidence recorded after its approval and
@@ -478,7 +480,7 @@ fn authoring_change_08_change_new_writes_the_title_and_empty_headed_sections_wit
     for (language, kind) in [(None, "feature"), (Some("ko"), "feature"), (None, "chore")] {
         let dir = repo(language);
         let r = dir.path();
-        ok(r, &["change", "new", "x", "--subject", "demo", "--title", "Add login", "--change-kind", kind]);
+        ok(r, &["changes", "create", "--id", "x", "--subject", "demo", "--title", "Add login", "--change-kind", kind]);
         let text = read_brief(r, "x");
         assert!(!text.contains("<!--"), "{text}");
         if kind == "chore" {
@@ -498,15 +500,15 @@ fn authoring_brief_check_23_show_prints_the_empty_sections() {
     for (language, expected) in [(Some("ko"), "ko"), (None, "en")] {
         let dir = repo(language);
         let r = dir.path();
-        ok(r, &["change", "new", "x", "--subject", "demo", "--title", "Add login"]);
+        ok(r, &["changes", "create", "--id", "x", "--subject", "demo", "--title", "Add login"]);
         let (code, report) = check(r, "x");
         assert_eq!(report["language"], expected, "{report}");
         assert_eq!(code, 1);
         let found = report["findings"].as_array().unwrap();
         assert!(!found.is_empty(), "the empty sections are findings: {report}");
-        let shown = ok(r, &["brief", "show", "x"]);
+        let shown = ok(r, &["briefs", "get", "x"]);
         assert!(stdout_of(&shown).contains("empty: ## Desired outcome"), "{}", stdout_of(&shown));
-        let shown = json(&ok(r, &["brief", "show", "x", "--json"]));
+        let shown = json(&ok(r, &["briefs", "get", "x", "--json"]));
         let empty = shown["data"]["emptySections"].as_array().unwrap();
         assert!(!empty.is_empty());
         assert!(empty.iter().any(|s| s["key"] == "flow" && s["heading"] == "User flow"), "{shown}");
@@ -518,7 +520,7 @@ fn authoring_brief_check_23_show_prints_the_empty_sections() {
 fn authoring_brief_check_24_a_filled_section_that_keeps_a_todo_is_still_a_placeholder() {
     let dir = repo(None);
     let r = dir.path();
-    ok(r, &["change", "new", "x", "--subject", "demo", "--title", "A"]);
+    ok(r, &["changes", "create", "--id", "x", "--subject", "demo", "--title", "A"]);
     write_brief(r, "x", &todo_in_scope(&new_brief("A", "", "")));
     let (code, report) = check(r, "x");
     assert_eq!(code, 1, "{report}");
@@ -537,7 +539,7 @@ fn authoring_brief_check_24_a_filled_section_that_keeps_a_todo_is_still_a_placeh
 fn authoring_brief_check_25_an_old_format_brief_gets_one_blocker_and_its_waiver_comments_are_not_read() {
     let dir = repo(None);
     let r = dir.path();
-    ok(r, &["change", "new", "x", "--subject", "demo", "--title", "A"]);
+    ok(r, &["changes", "create", "--id", "x", "--subject", "demo", "--title", "A"]);
     let waivers = waive_comment("prose.length", "brief", "a long brief by design");
     write_brief(r, "x", &old_brief("A", false, &waivers).replace("Social sign-in.", "TODO decide."));
     let (code, report) = check(r, "x");
@@ -545,7 +547,7 @@ fn authoring_brief_check_25_an_old_format_brief_gets_one_blocker_and_its_waiver_
     assert_eq!(rules(&report), vec!["brief.old-format"], "no section rule is applied: {report}");
     assert_eq!(report["oldFormat"], true);
     assert_eq!(report["waivers"], serde_json::json!([]), "the waiver comment is not read");
-    let shown = json(&ok(r, &["brief", "show", "x", "--json"]));
+    let shown = json(&ok(r, &["briefs", "get", "x", "--json"]));
     assert_eq!((shown["data"]["state"].as_str(), shown["data"]["next"][0]["step"].as_str()), (Some("old-format"), Some("migrate")), "{shown}");
 }
 
@@ -554,13 +556,12 @@ fn authoring_brief_check_25_an_old_format_brief_gets_one_blocker_and_its_waiver_
 fn context_status_87_the_readers_warn_and_lead_with_canon_migrate() {
     let dir = old_repo();
     let r = dir.path();
-    for args in [&["status", "--json"][..], &["gate", "check", "--json"], &["context", "--json"], &["brief", "show", "a", "--json"]] {
+    for args in [&["status", "--json"][..], &["gate", "check", "--json"], &["context", "--json"], &["briefs", "get", "a", "--json"]] {
         let out = canon(r, args);
         let doc = json(&out);
         let warnings: Vec<Value> = doc["meta"]["warnings"].as_array().cloned().unwrap_or_default();
         assert!(warnings.iter().any(|w| w["code"] == "OLD_BRIEF_FORMAT_FOUND"), "{args:?}: {warnings:?}");
-        assert_eq!(doc["meta"]["next"][0]["command"], "canon migrate --json", "{args:?}: {}", doc["meta"]);
-        assert_eq!(doc["meta"]["next"][0]["argv"], serde_json::json!(["migrate", "--json"]), "{args:?}: {}", doc["meta"]);
+        assert_eq!(serde_json::json!(step::argv(&doc["meta"]["next"][0])), serde_json::json!(["migrate", "--json"]), "{args:?}: {}", doc["meta"]);
         assert!(doc["error"].is_null() || doc["error"]["code"] != "CONFIG_INVALID", "{args:?}: {doc}");
     }
     // An approved old brief whose digest matches still reads approved.
@@ -575,11 +576,11 @@ fn building_repo() -> TempDir {
     let dir = repo(None);
     let r = dir.path();
     ok(r, &["policy", "approve", "--approver", "Ana"]);
-    ok(r, &["change", "new", "a", "--subject", "demo", "--title", "A"]);
+    ok(r, &["changes", "create", "--id", "a", "--subject", "demo", "--title", "A"]);
     write_text(r, ".canon/specs/kind=feature/area=cart/add.feature", "Feature: cart add\n  # canon: {\"schema\":1,\"at\":\"2026-10-01T00:00:00Z\",\"actor\":{\"agent_id\":\"x\"}}\n\n  # canon: {\"schema\":1,\"at\":\"2026-10-01T00:00:00Z\",\"actor\":{\"agent_id\":\"x\"}}\n  @subject:demo\n  @cart.add.01\n  Scenario: Add one\n    Given an empty cart\n    When one item is added\n    Then the cart holds 1\n");
     ok(r, &["inventory", "sync"]);
     for to in ["specced", "building"] {
-        ok(r, &["subject", "move", "demo", "--to", to]);
+        ok(r, &["subjects", "move", "demo", "--to", to]);
     }
     commit_all(r);
     dir
@@ -592,19 +593,19 @@ fn ship_check_after(brief: &str) -> (Value, bool) {
     let dir = building_repo();
     let r = dir.path();
     write_brief(r, "a", &new_brief("A", "", ""));
-    ok(r, &["brief", "approve", "a", "--approver", "Ana", "--note", "ok"]);
+    ok(r, &["briefs", "approve", "a", "--approver", "Ana", "--note", "ok"]);
     ok(r, &["evidence", "add", "--project", "root", "--scenario", "cart.add.01", "--class", "test-run", "--ref", "run", "--role", "implementer", "--actor", "impl", "--promote", "--override-reason", "no review in this test"]);
-    ok(r, &["subject", "move", "demo", "--to", "verifying", "--override-reason", "no review in this test"]);
-    ok(r, &["change", "new", "k", "--subject", "demo", "--title", "K", "--change-kind", "chore"]);
+    ok(r, &["subjects", "move", "demo", "--to", "verifying", "--override-reason", "no review in this test"]);
+    ok(r, &["changes", "create", "--id", "k", "--subject", "demo", "--title", "K", "--change-kind", "chore"]);
     // The approval's time has whole seconds: one second later it is after the evidence.
     std::thread::sleep(std::time::Duration::from_millis(1100));
     let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
     write_brief(r, "k", &format!("{brief}Approved: Ana Kim {now} — \"ship it\" (brief {})\n", canon_cli::brief::brief_digest(brief)));
     write_text(r, "src/lib.rs", "pub fn changed() {}\n");
-    let out = canon(r, &["subject", "move", "demo", "--to", "shipped", "--json"]);
+    let out = canon(r, &["subjects", "move", "demo", "--to", "shipped", "--json"]);
     assert_ne!(out.status.code(), Some(0), "{}", out_text(&out));
     let error = json(&out)["error"].clone();
-    let names_chore = error["hint"].as_str().is_some_and(|hint| hint.contains("canon evidence add"));
+    let names_chore = error["hint"]["text"].as_str().is_some_and(|hint| hint.contains("canon evidence add"));
     (error, names_chore)
 }
 
@@ -653,8 +654,8 @@ fn evidence_add_131_every_governing_change_of_the_subject_is_checked() {
     let dir = building_repo();
     let r = dir.path();
     write_brief(r, "a", &new_brief("A", "", ""));
-    ok(r, &["brief", "approve", "a", "--approver", "Ana", "--note", "ok"]);
-    ok(r, &["change", "new", "b", "--subject", "demo", "--title", "B"]);
+    ok(r, &["briefs", "approve", "a", "--approver", "Ana", "--note", "ok"]);
+    ok(r, &["changes", "create", "--id", "b", "--subject", "demo", "--title", "B"]);
     write_brief(r, "b", &approved(&old_brief("B", false, "")));
     let feature = ".canon/specs/kind=feature/area=cart/add.feature";
     let text = fs::read_to_string(r.join(feature)).unwrap();
@@ -675,9 +676,9 @@ fn evidence_add_131_every_governing_change_of_the_subject_is_checked() {
 fn authoring_brief_check_25_scenario_new_flow_refuses_an_old_format_brief_with_its_code() {
     let dir = repo(None);
     let r = dir.path();
-    ok(r, &["change", "new", "x", "--subject", "demo", "--title", "A"]);
+    ok(r, &["changes", "create", "--id", "x", "--subject", "demo", "--title", "A"]);
     write_brief(r, "x", &old_brief("A", false, ""));
-    let out = canon_as(r, Some("implementer"), &["scenario", "new", "cart.add.07", "--title", "t", "--subject", "demo", "--change", "x", "--flow", "F1", "--case", "happy", "--json"]);
+    let out = canon_as(r, Some("implementer"), &["scenarios", "create", "--id", "cart.add.07", "--title", "t", "--subject", "demo", "--change", "x", "--flow", "F1", "--case", "happy", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", out_text(&out));
     assert_eq!(json(&out)["error"]["code"], "BRIEF_MIGRATION_REQUIRED", "{}", out_text(&out));
 }
@@ -692,19 +693,19 @@ fn subject_lifecycle_47_ship_and_reopen_refuse_an_old_brief_the_subject_answers_
         subjects["data"]["records"].as_array().unwrap().iter().find(|s| s["subject_id"] == subject).unwrap()["status"].as_str().unwrap().to_string()
     };
     write_brief(r, "a", &new_brief("A", "", ""));
-    ok(r, &["brief", "approve", "a", "--approver", "Ana", "--note", "ok"]);
-    ok(r, &["change", "new", "draft", "--subject", "demo", "--title", "D"]);
+    ok(r, &["briefs", "approve", "a", "--approver", "Ana", "--note", "ok"]);
+    ok(r, &["changes", "create", "--id", "draft", "--subject", "demo", "--title", "D"]);
     write_brief(r, "draft", &old_brief("D", false, ""));
-    ok(r, &["subject", "move", "demo", "--to", "verifying", "--override-reason", "no review in this test"]);
+    ok(r, &["subjects", "move", "demo", "--to", "verifying", "--override-reason", "no review in this test"]);
     // `demo` answers for the approved change `a`; `draft` is never approved, untagged and no chore: not judged, so the ship
     // is refused by the gate for its own reasons (uncovered flows), never for the old format.
-    let out = canon(r, &["subject", "move", "demo", "--to", "shipped", "--json"]);
+    let out = canon(r, &["subjects", "move", "demo", "--to", "shipped", "--json"]);
     assert_ne!(json(&out)["error"]["code"], "BRIEF_MIGRATION_REQUIRED", "a change the subject does not answer for never blocks: {}", out_text(&out));
     assert!(out_text(&out).contains("SUBJECT_APPROVAL_REQUIRED"), "{}", out_text(&out));
     // Once the old brief carries an Approved line the subject answers for it: the ship is refused naming it, nothing moves.
     write_brief(r, "draft", &approved(&old_brief("D", false, "")));
     let before = tree(r);
-    let out = canon(r, &["subject", "move", "demo", "--to", "shipped", "--json"]);
+    let out = canon(r, &["subjects", "move", "demo", "--to", "shipped", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", out_text(&out));
     let doc = json(&out);
     assert_eq!(doc["error"]["code"], "BRIEF_MIGRATION_REQUIRED", "{doc}");
@@ -715,30 +716,30 @@ fn subject_lifecycle_47_ship_and_reopen_refuse_an_old_brief_the_subject_answers_
 
     // A subject whose only old brief is one it does not answer for moves to shipped: it has evidenced scenarios, an approved
     // change, and the draft is never judged.
-    ok(r, &["subject", "new", "plain", "--domain", "dev", "--title", "Plain"]);
-    ok(r, &["change", "new", "pa", "--subject", "plain", "--title", "PA"]);
+    ok(r, &["subjects", "create", "--id", "plain", "--domain", "dev", "--title", "Plain"]);
+    ok(r, &["changes", "create", "--id", "pa", "--subject", "plain", "--title", "PA"]);
     write_brief(r, "pa", &new_brief("PA", "", ""));
-    ok(r, &["brief", "approve", "pa", "--approver", "Ana", "--note", "ok"]);
-    ok(r, &["change", "new", "pl", "--subject", "plain", "--title", "P"]);
+    ok(r, &["briefs", "approve", "pa", "--approver", "Ana", "--note", "ok"]);
+    ok(r, &["changes", "create", "--id", "pl", "--subject", "plain", "--title", "P"]);
     write_brief(r, "pl", &old_brief("P", false, ""));
     for (id, flow, case) in [("plain.run.01", "F1", "happy"), ("plain.run.02", "F1", "failure"), ("plain.run.03", "F2", "happy"), ("plain.run.04", "F2", "failure")] {
-        ok(r, &["scenario", "new", id, "--title", id, "--subject", "plain", "--change", "pa", "--flow", flow, "--case", case]);
+        ok(r, &["scenarios", "create", "--id", id, "--title", id, "--subject", "plain", "--change", "pa", "--flow", flow, "--case", case]);
     }
     ok(r, &["inventory", "sync"]);
     for to in ["specced", "building"] {
-        ok(r, &["subject", "move", "plain", "--to", to, "--override-reason", "no review in this test"]);
+        ok(r, &["subjects", "move", "plain", "--to", to, "--override-reason", "no review in this test"]);
     }
     for id in ["plain.run.01", "plain.run.02", "plain.run.03", "plain.run.04"] {
         ok(r, &["evidence", "add", "--project", "root", "--scenario", id, "--class", "test-run", "--ref", "run", "--role", "implementer", "--actor", "impl", "--promote", "--override-reason", "no review in this test"]);
     }
     for to in ["verifying", "shipped"] {
-        ok(r, &["subject", "move", "plain", "--to", to, "--override-reason", "no review in this test"]);
+        ok(r, &["subjects", "move", "plain", "--to", to, "--override-reason", "no review in this test"]);
     }
     assert_eq!(status_of("plain"), "shipped");
     // A shipped subject that answers for an old-format brief is not reopened: the same guard, nothing moves.
     write_brief(r, "pl", &approved(&old_brief("P", false, "")));
     let before = tree(r);
-    let out = canon(r, &["subject", "move", "plain", "--to", "verifying", "--reason", "the spec changed", "--json"]);
+    let out = canon(r, &["subjects", "move", "plain", "--to", "verifying", "--reason", "the spec changed", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", out_text(&out));
     let doc = json(&out);
     assert_eq!(doc["error"]["code"], "BRIEF_MIGRATION_REQUIRED", "{doc}");
@@ -747,13 +748,13 @@ fn subject_lifecycle_47_ship_and_reopen_refuse_an_old_brief_the_subject_answers_
     assert_eq!((status_of("plain"), unchanged), ("shipped".to_string(), true), "a refused reopen leaves the subject shipped and writes nothing");
 
     // The same guard stops a reopen (shipped to verifying, one `if ships || reopens`); a second subject is refused at the ship too.
-    ok(r, &["subject", "new", "other", "--domain", "dev", "--title", "Other"]);
-    ok(r, &["change", "new", "old2", "--subject", "other", "--title", "O"]);
+    ok(r, &["subjects", "create", "--id", "other", "--domain", "dev", "--title", "Other"]);
+    ok(r, &["changes", "create", "--id", "old2", "--subject", "other", "--title", "O"]);
     write_brief(r, "old2", &approved(&old_brief("O", false, "")));
     for to in ["specced", "building", "verifying"] {
-        ok(r, &["subject", "move", "other", "--to", to, "--override-reason", "no review in this test"]);
+        ok(r, &["subjects", "move", "other", "--to", to, "--override-reason", "no review in this test"]);
     }
-    let out = canon(r, &["subject", "move", "other", "--to", "shipped", "--json"]);
+    let out = canon(r, &["subjects", "move", "other", "--to", "shipped", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", out_text(&out));
     assert_eq!(json(&out)["error"]["code"], "BRIEF_MIGRATION_REQUIRED");
     assert_eq!(status_of("other"), "verifying");
@@ -765,14 +766,14 @@ fn review_add_103_a_change_review_pins_a_new_chore_brief_and_refuses_an_old_form
     let dir = repo(None);
     let r = dir.path();
     ok(r, &["policy", "approve", "--approver", "Ana"]);
-    ok(r, &["change", "new", "k", "--subject", "demo", "--title", "K", "--change-kind", "chore"]);
+    ok(r, &["changes", "create", "--id", "k", "--subject", "demo", "--title", "K", "--change-kind", "chore"]);
     commit_all(r);
     write_brief(r, "k", &old_chore("K"));
-    let out = canon_as(r, Some("reviewer"), &["review", "change", "k", "--original-spec-ref", ".canon/changes/k/brief.md", "--actor", "rev", "--role", "reviewer", "--json"]);
+    let out = canon_as(r, Some("reviewer"), &["reviews", "change", "k", "--original-spec-ref", ".canon/changes/k/brief.md", "--actor", "rev", "--role", "reviewer", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", out_text(&out));
     assert_eq!(json(&out)["error"]["code"], "BRIEF_MIGRATION_REQUIRED");
     write_brief(r, "k", NEW_CHORE);
-    let out = canon_as(r, Some("reviewer"), &["review", "change", "k", "--original-spec-ref", ".canon/changes/k/brief.md", "--actor", "rev", "--role", "reviewer"]);
+    let out = canon_as(r, Some("reviewer"), &["reviews", "change", "k", "--original-spec-ref", ".canon/changes/k/brief.md", "--actor", "rev", "--role", "reviewer"]);
     assert!(out.status.success(), "{}", out_text(&out));
     assert!(out_text(&out).contains(&canon_cli::brief::brief_spec_digest(NEW_CHORE).as_str()[..12]), "{}", out_text(&out));
 }
@@ -782,10 +783,10 @@ fn review_add_103_a_change_review_pins_a_new_chore_brief_and_refuses_an_old_form
 fn ingest_plans_13_the_intent_summary_is_the_first_paragraph_of_the_intent_section() {
     let dir = repo(None);
     let r = dir.path();
-    ok(r, &["change", "new", "a", "--subject", "demo", "--title", "A"]);
+    ok(r, &["changes", "create", "--id", "a", "--subject", "demo", "--title", "A"]);
     write_brief(r, "a", &new_brief("Add\nlogin", "", "").replace("Visitors lose", "More.\n\nVisitors lose"));
     write_brief(r, "e", "# E\n\n## Intent\n\n## Desired outcome\n\nBody.\n");
-    ok(r, &["ingest", "plans"]);
+    ok(r, &["ingest-plans"]);
     let changes = json(&ok(r, &["query", "--kind", "change", "--json"]));
     let summary = |id: &str| changes["data"]["records"].as_array().unwrap().iter().find(|c| c["change_id"] == id).map(|c| c["summary"].as_str().unwrap().to_string());
     assert_eq!(summary("a").as_deref(), Some("Add login"), "{changes}");
@@ -842,7 +843,7 @@ fn authoring_migrate_21_a_dirty_brief_is_refused_and_edited_or_role_mismatched_b
     let edited = read_brief(r, "a").replace("Social sign-in.", "Social sign-in and email links.");
     write_brief(r, "a", &edited);
     let mismatch = old_brief("M", false, "").replace("<!-- canon:section outcome role=normative -->", "<!-- canon:section outcome role=context -->");
-    ok(r, &["change", "new", "m", "--subject", "demo", "--title", "M"]);
+    ok(r, &["changes", "create", "--id", "m", "--subject", "demo", "--title", "M"]);
     write_brief(r, "m", &approved(&mismatch));
     commit_all(r);
     let (report, _) = plan(r);
@@ -871,13 +872,13 @@ fn change_reviews(r: &Path, change: &str) -> Vec<(String, Value)> {
 /// Gives `r` a chore change `d` with an approved 0.30 brief and a change review pinned to it, as 0.30 left them,
 /// committed. Returns the review's body.
 fn old_chore_with_review(r: &Path) -> Value {
-    ok(r, &["change", "new", "d", "--subject", "demo", "--title", "D"]);
+    ok(r, &["changes", "create", "--id", "d", "--subject", "demo", "--title", "D"]);
     let old_d = approved(&old_chore("D").replace("canon:kind chore", "canon:kind chore (ci)"));
     // Made on the brief in the new format (the old one is refused), then pinned to the old text.
     write_brief(r, "d", &NEW_CHORE.replace("# K", "# D"));
     ok(r, &["policy", "approve", "--approver", "Ana"]);
     commit_all(r);
-    let reviewed = canon_as(r, Some("reviewer"), &["review", "change", "d", "--original-spec-ref", ".canon/changes/d/brief.md", "--actor", "rev", "--role", "reviewer"]);
+    let reviewed = canon_as(r, Some("reviewer"), &["reviews", "change", "d", "--original-spec-ref", ".canon/changes/d/brief.md", "--actor", "rev", "--role", "reviewer"]);
     assert!(reviewed.status.success(), "{}", out_text(&reviewed));
     let found = change_reviews(r, "d");
     assert_eq!(found.len(), 1, "{found:?}");
@@ -898,7 +899,7 @@ fn authoring_migrate_22_commit_rewrites_every_brief_keeps_approvals_and_a_second
     let dir = old_repo();
     let r = dir.path();
     // A comment line between two lines of a paragraph, and a chore marker with its category, as 0.30 read them.
-    ok(r, &["change", "new", "p", "--subject", "demo", "--title", "P"]);
+    ok(r, &["changes", "create", "--id", "p", "--subject", "demo", "--title", "P"]);
     let split = "Visitors lose their cart.\n<!-- canon:hint what -->\nThey switch devices.";
     write_brief(r, "p", &approved(&old_brief("P", false, "").replace(BODIES[0], split)));
     let old_review = old_chore_with_review(r);
@@ -908,7 +909,7 @@ fn authoring_migrate_22_commit_rewrites_every_brief_keeps_approvals_and_a_second
     assert!(out.status.success(), "{}", out_text(&out));
     for change in ["a", "b", "c", "d", "p"] {
         let text = read_brief(r, change);
-        assert!(!text.contains("<!--"), "{change}: {text}");
+        assert!(!text.contains("<!--"), "{change}: {text}\nCOMMIT: {}", out_text(&out));
         assert!(canon_ingest::brief::parse(&text).old_format.is_none());
     }
     // The findings after are those of the same brief written in the 0.31 format by hand (the paragraph stays two paragraphs,
@@ -918,7 +919,7 @@ fn authoring_migrate_22_commit_rewrites_every_brief_keeps_approvals_and_a_second
     let same = |a: &str, b: &Value| -> bool { rules(&check(r, a).1) == rules(b) };
     let probe = repo(None);
     let pr = probe.path();
-    ok(pr, &["change", "new", "e", "--subject", "demo", "--title", "E"]);
+    ok(pr, &["changes", "create", "--id", "e", "--subject", "demo", "--title", "E"]);
     for (change, text) in [("a", new_brief("A", waiver, "")), ("b", new_brief("B", "", "")), ("p", expected_p), ("d", NEW_CHORE.replace("# K", "# D"))] {
         write_brief(pr, "e", &text);
         let (_, want) = check(pr, "e");
@@ -938,7 +939,7 @@ fn authoring_migrate_22_commit_rewrites_every_brief_keeps_approvals_and_a_second
     assert!(!new_versions[0].0.contains("archive") && old_versions[0].0.contains("archive"), "{versions:?}");
     // Approved briefs read approved, with no BRIEF_APPROVAL_STALE; the waived brief has no blocker.
     for change in ["a", "c", "d", "p"] {
-        let shown = json(&ok(r, &["brief", "show", change, "--json"]));
+        let shown = json(&ok(r, &["briefs", "get", change, "--json"]));
         assert_ne!(shown["data"]["state"], "changed-since-approval", "{change}: {shown}");
         assert!(canon_cli::brief::approval_of(&read_brief(r, change)).approved(), "{change}");
     }
@@ -994,7 +995,7 @@ fn authoring_migrate_23_a_changed_plan_is_refused_and_a_brief_edited_after_appro
     let out = commit(r, None, &digest);
     assert!(out.status.success(), "{}", out_text(&out));
     assert!(!read_brief(r, "a").contains("<!--"));
-    let shown = json(&ok(r, &["brief", "show", "a", "--json"]));
+    let shown = json(&ok(r, &["briefs", "get", "a", "--json"]));
     assert_eq!(shown["data"]["state"], "changed-since-approval", "{shown}");
 }
 
@@ -1010,7 +1011,7 @@ fn authoring_migrate_24_a_plan_that_re_binds_is_human_only_and_one_that_does_not
         assert_eq!(out.status.code(), Some(2), "{role}: {}", out_text(&out));
         let doc = json(&out);
         assert_eq!(doc["error"]["code"], "ACTOR_DENIED", "{doc}");
-        assert!(doc["error"]["hint"].as_str().unwrap().contains(&digest), "the hint carries the exact call: {doc}");
+        assert!(doc["error"]["hint"]["text"].as_str().unwrap().contains(&digest), "the hint carries the exact call: {doc}");
         assert_eq!(tree(r), before, "{role}: the tree is unchanged");
     }
     // A preview is open to every role.
@@ -1018,7 +1019,7 @@ fn authoring_migrate_24_a_plan_that_re_binds_is_human_only_and_one_that_does_not
     // A plan that re-binds nothing (no approval, no review) runs under an orchestrator.
     let plain = repo(None);
     let p = plain.path();
-    ok(p, &["change", "new", "b", "--subject", "demo", "--title", "B"]);
+    ok(p, &["changes", "create", "--id", "b", "--subject", "demo", "--title", "B"]);
     write_brief(p, "b", &old_brief("B", true, ""));
     commit_all(p);
     let (report, digest) = plan(p);
@@ -1044,11 +1045,11 @@ fn subject_lifecycle_57_a_relayed_migrate_commit_records_the_relay_in_the_backup
     };
     let plain = commit(r, Some("planner"), &digest);
     assert_eq!((plain.status.code(), json(&plain)["error"]["code"].as_str()), (Some(2), Some("ACTOR_DENIED")), "{}", out_text(&plain));
-    assert!(json(&plain)["error"]["hint"].as_str().unwrap().contains("--relayed-via"), "{}", out_text(&plain));
+    assert!(json(&plain)["error"]["hint"]["text"].as_str().unwrap().contains("--relayed-via"), "{}", out_text(&plain));
     // (This file's runner sets CANON_ACTOR, so the actor is never the missing part here.)
     for extra in [&["--actor", "plan-1", "--note", "ok"][..], &["--actor", "plan-1", "--approver", "Ana"]] {
         let out = relayed(extra);
-        assert_eq!((out.status.code(), json(&out)["error"]["code"].as_str()), (Some(2), Some("USAGE")), "{extra:?}: {}", out_text(&out));
+        assert_eq!((out.status.code(), json(&out)["error"]["code"].as_str()), (Some(2), Some("INPUT_INVALID")), "{extra:?}: {}", out_text(&out));
     }
     assert_eq!(tree(r), before, "the refused calls rewrote nothing");
 
@@ -1073,7 +1074,7 @@ fn subject_lifecycle_57_a_relayed_migrate_commit_records_the_relay_in_the_backup
 fn authoring_migrate_25_revert_restores_byte_for_byte_refuses_a_changed_file_and_a_stopped_run_is_finished() {
     let dir = old_repo();
     let r = dir.path();
-    ok(r, &["change", "new", "z", "--subject", "demo", "--title", "Z"]);
+    ok(r, &["changes", "create", "--id", "z", "--subject", "demo", "--title", "Z"]);
     write_brief(r, "z", &new_brief("Z", "", ""));
     commit_all(r);
     // A review pinned to the 0.30 chore `d`: the migrate writes a new version pinned to the new digest.
@@ -1086,11 +1087,11 @@ fn authoring_migrate_25_revert_restores_byte_for_byte_refuses_a_changed_file_and
     assert_eq!(change_reviews(r, "d").len(), 2, "the migrate wrote a new version of the chore review");
 
     // A later version of the review than the one the migrate wrote: the revert refuses naming it, and writes nothing.
-    let rereviewed = canon_as(r, Some("reviewer"), &["review", "change", "d", "--original-spec-ref", ".canon/changes/d/brief.md", "--actor", "rev", "--role", "reviewer", "--review-outcome", "indeterminate"]);
+    let rereviewed = canon_as(r, Some("reviewer"), &["reviews", "change", "d", "--original-spec-ref", ".canon/changes/d/brief.md", "--actor", "rev", "--role", "reviewer", "--review-outcome", "indeterminate"]);
     assert!(rereviewed.status.success(), "{}", out_text(&rereviewed));
     assert_eq!(change_reviews(r, "d").len(), 3, "a third version of the review");
     let before_refusal = tree(r);
-    let out = canon(r, &["migrate", "--revert", "--json"]);
+    let out = canon(r, &["migrate-revert", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", out_text(&out));
     let message = json(&out)["error"]["message"].as_str().unwrap().to_string();
     assert!(message.contains("kind=review"), "{message}");
@@ -1102,7 +1103,7 @@ fn authoring_migrate_25_revert_restores_byte_for_byte_refuses_a_changed_file_and
     let (written, _) = change_reviews(r, "d").into_iter().find(|(path, _)| !path.contains("archive")).expect("the version the migrate wrote");
     fs::remove_file(r.join(&written)).unwrap();
     let before_refusal = tree(r);
-    let out = canon(r, &["migrate", "--revert", "--json"]);
+    let out = canon(r, &["migrate-revert", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", out_text(&out));
     let message = json(&out)["error"]["message"].as_str().unwrap().to_string();
     assert!(message.contains(&written), "{message}");
@@ -1112,7 +1113,7 @@ fn authoring_migrate_25_revert_restores_byte_for_byte_refuses_a_changed_file_and
     // A later edit of a rewritten brief makes the revert refuse, naming it, and nothing is written.
     let edited = format!("{}\nlater\n", read_brief(r, "b"));
     write_brief(r, "b", &edited);
-    let out = canon(r, &["migrate", "--revert", "--json"]);
+    let out = canon(r, &["migrate-revert", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", out_text(&out));
     assert!(json(&out)["error"]["message"].as_str().unwrap().contains(".canon/changes/b/brief.md"), "{}", out_text(&out));
     assert_eq!(read_brief(r, "b"), edited);
@@ -1123,7 +1124,7 @@ fn authoring_migrate_25_revert_restores_byte_for_byte_refuses_a_changed_file_and
     let z_edited = format!("{z_text}\nlater\n");
     write_brief(r, "z", &z_edited);
     let before_refusal = tree(r);
-    let out = canon(r, &["migrate", "--revert", "--json"]);
+    let out = canon(r, &["migrate-revert", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", out_text(&out));
     assert!(json(&out)["error"]["message"].as_str().unwrap().contains(".canon/changes/z/brief.md"), "{}", out_text(&out));
     assert_eq!(tree(r), before_refusal, "a refused preview writes nothing");
@@ -1132,17 +1133,17 @@ fn authoring_migrate_25_revert_restores_byte_for_byte_refuses_a_changed_file_and
     // A file the migrate left that was deleted since is a change too: the revert would bring it back.
     fs::remove_file(brief_file(r, "z")).unwrap();
     let before_refusal = tree(r);
-    let out = canon(r, &["migrate", "--revert", "--json"]);
+    let out = canon(r, &["migrate-revert", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", out_text(&out));
     assert!(json(&out)["error"]["message"].as_str().unwrap().contains(".canon/changes/z/brief.md"), "{}", out_text(&out));
     assert_eq!(tree(r), before_refusal, "a refused preview writes nothing");
     write_brief(r, "z", &z_text);
 
     // And for a record version the migrate's journal does not hold: a finding written after it.
-    let finding = canon_as(r, Some("reviewer"), &["finding", "add", "--change", "z", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "rev", "--summary", "later", "--promote", "--json"]);
+    let finding = canon_as(r, Some("reviewer"), &["findings", "create", "--change", "z", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "rev", "--summary", "later", "--promote", "--json"]);
     assert!(finding.status.success(), "{}", out_text(&finding));
     let before_refusal = tree(r);
-    let out = canon(r, &["migrate", "--revert", "--json"]);
+    let out = canon(r, &["migrate-revert", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", out_text(&out));
     let message = json(&out)["error"]["message"].as_str().unwrap().to_string();
     assert!(message.contains("kind=finding"), "{message}");
@@ -1152,8 +1153,8 @@ fn authoring_migrate_25_revert_restores_byte_for_byte_refuses_a_changed_file_and
 
     // A human's approval made after the migrate is never discarded: the approval of a brief the migrate did not rewrite
     // and a policy approval.
-    ok(r, &["brief", "approve", "z", "--approver", "Ana", "--note", "ok"]);
-    let refused = canon(r, &["migrate", "--revert", "--json"]);
+    ok(r, &["briefs", "approve", "z", "--approver", "Ana", "--note", "ok"]);
+    let refused = canon(r, &["migrate-revert", "--json"]);
     assert_eq!(refused.status.code(), Some(2), "{}", out_text(&refused));
     assert!(out_text(&refused).contains(".canon/changes/z/brief.md"), "{}", out_text(&refused));
     assert!(read_brief(r, "z").contains("Approved:"), "the approval is still there");
@@ -1163,18 +1164,18 @@ fn authoring_migrate_25_revert_restores_byte_for_byte_refuses_a_changed_file_and
     let approval = migrated[".canon/policy.approval.json"].clone();
     fs::remove_file(&policy).unwrap();
     ok(r, &["policy", "approve", "--approver", "Bo"]);
-    let refused = canon(r, &["migrate", "--revert", "--json"]);
+    let refused = canon(r, &["migrate-revert", "--json"]);
     assert_eq!(refused.status.code(), Some(2), "{}", out_text(&refused));
     assert!(out_text(&refused).contains(".canon/policy.approval.json") && policy.is_file(), "{}", out_text(&refused));
     fs::write(&policy, approval).unwrap();
 
     // The revert puts back an Approved: digest, so committing it is the human's.
-    let out = ok(r, &["migrate", "--revert", "--json"]);
+    let out = ok(r, &["migrate-revert", "--json"]);
     let revert_digest = json(&out)["data"]["planDigest"].as_str().unwrap().to_string();
-    let refused = canon_as(r, Some("orchestrator"), &["migrate", "--revert", "--commit", "--plan-digest", &revert_digest, "--json"]);
+    let refused = canon_as(r, Some("orchestrator"), &["migrate-revert", "--commit", "--plan-digest", &revert_digest, "--json"]);
     assert_eq!(refused.status.code(), Some(2), "{}", out_text(&refused));
     assert_eq!(json(&refused)["error"]["code"], "ACTOR_DENIED");
-    let done = canon(r, &["migrate", "--revert", "--commit", "--plan-digest", &revert_digest, "--json"]);
+    let done = canon(r, &["migrate-revert", "--commit", "--plan-digest", &revert_digest, "--json"]);
     assert!(done.status.success(), "{}", out_text(&done));
     assert_eq!(tree(r), before, "the old briefs, digests and reviews are back byte for byte");
     let reviews = change_reviews(r, "d");
@@ -1199,8 +1200,8 @@ fn authoring_migrate_25_revert_restores_byte_for_byte_refuses_a_changed_file_and
     assert!(!read_brief(r, "b").contains("<!--"), "the next run finished the stopped one");
     let journal: Value = serde_json::from_slice(&fs::read(&journal_path).unwrap()).unwrap();
     assert_eq!(journal["complete"], true, "the same journal was continued");
-    let revert_digest = json(&ok(r, &["migrate", "--revert", "--json"]))["data"]["planDigest"].as_str().unwrap().to_string();
-    let done = canon(r, &["migrate", "--revert", "--commit", "--plan-digest", &revert_digest, "--json"]);
+    let revert_digest = json(&ok(r, &["migrate-revert", "--json"]))["data"]["planDigest"].as_str().unwrap().to_string();
+    let done = canon(r, &["migrate-revert", "--commit", "--plan-digest", &revert_digest, "--json"]);
     assert!(done.status.success(), "{}", out_text(&done));
     assert_eq!(tree(r)[".canon/changes/b/brief.md"], before[".canon/changes/b/brief.md"], "the revert after a finished stopped run restores the original");
 
@@ -1224,7 +1225,7 @@ fn authoring_migrate_25_revert_restores_byte_for_byte_refuses_a_changed_file_and
     let z_text = read_brief(r, "z");
     write_brief(r, "z", &format!("{z_text}\nlater\n"));
     let before_refusal = tree(r);
-    let out = canon(r, &["migrate", "--revert", "--json"]);
+    let out = canon(r, &["migrate-revert", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", out_text(&out));
     assert!(json(&out)["error"]["message"].as_str().unwrap().contains(".canon/changes/z/brief.md"), "{}", out_text(&out));
     assert_eq!(tree(r), before_refusal, "a refused preview writes nothing");

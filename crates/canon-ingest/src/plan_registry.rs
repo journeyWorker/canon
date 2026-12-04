@@ -41,7 +41,7 @@ pub const NATIVE_DIALECT: &str = "canon";
 /// One registered plan-dialect adapter — its [`PlanAdapter`] plus its
 /// OPTIONAL [`PlanWriteBack`] capability (s35 `gate-plan-dialect-seam`,
 /// design D1). `write_back` is `None` for a dialect that supports plan
-/// IMPORT but not the evidence-gated flip; `canon gate task` reports a
+/// IMPORT but not the evidence-gated flip; `canon tasks done` reports a
 /// loud "this source's dialect has no write-back" rather than guessing.
 pub struct PlanAdapterEntry {
     pub adapter: &'static dyn PlanAdapter,
@@ -83,7 +83,7 @@ pub fn registry() -> &'static [PlanAdapterEntry] {
 }
 
 /// Look up one registered adapter by `dialect_id()` — the seam
-/// `canon ingest plans --dialect <id>` and a `canon.yaml`
+/// `canon ingest-plans --dialect <id>` and a `canon.yaml`
 /// `plans.sources[].dialect` entry both resolve through. A miss
 /// returns `None`; naming the unknown id (and the registered ones) in
 /// a loud, operator-facing error is the CLI driver's job (P3), not
@@ -137,7 +137,7 @@ mod tests {
     #[test]
     fn the_native_canon_dialect_is_never_found_through_the_registry() {
         assert_eq!(native().dialect_id(), NATIVE_DIALECT);
-        assert!(native().write_back.is_some(), "canon gate task flips canon's own tasks.md rows");
+        assert!(native().write_back.is_some(), "canon tasks done flips canon's own tasks.md rows");
         assert!(find(NATIVE_DIALECT).is_none(), "plans.sources cannot name canon's own source");
     }
 

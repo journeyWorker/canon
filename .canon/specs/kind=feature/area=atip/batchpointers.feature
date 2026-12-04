@@ -37,9 +37,9 @@ Feature: atip batch pointers: /<index> pointers, BATCH_INCOMPLETE at the index, 
   @flow:canon-0-35-batch-pointers.F3
   @atip.batchpointers.04
   Scenario: The first item failing is exit 1 BATCH_INCOMPLETE at /0 and its field is the index alone, the deeper pointer only in the item's error
-    Given a batch whose first item fails when it runs, and a scenario new batch whose second item repeats an existing id
+    Given a batch whose first item fails when it runs, and a scenarios create batch whose second item repeats an existing id
     When each runs
-    Then the first is exit 1 BATCH_INCOMPLETE with field /0 (not exit 2), and the second has field /1 while the item's own error says /1/operands
+    Then the first is exit 1 BATCH_INCOMPLETE with field /0 (not exit 2), and the second has field /1 while the item's own error says /1/id
 
   # canon: {"schema":1,"at":"2026-11-02T09:42:27Z","actor":{"agent_id":"impl-canon-input","role":"implementer","session_id":"s-0-35-canon-input"}}
   @subject:atip-input

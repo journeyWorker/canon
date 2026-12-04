@@ -3,7 +3,7 @@
 //! They live in `.canon/hot.db`, a sqlite file of the work tree the command ran in. A second worktree of
 //! one repository has its own file, which is right for what the file holds in a checkout (the scenario
 //! index is built from that worktree's `.feature` files); sharing one store between worktrees is a
-//! separate change. `canon init --check` and every command that writes these records
+//! separate change. `canon init-check` and every command that writes these records
 //! ([`HotStore::line`]) print where it is.
 
 use std::path::Path;

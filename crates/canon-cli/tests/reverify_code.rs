@@ -6,6 +6,8 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
+#[path = "support/step.rs"]
+mod step;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -20,7 +22,7 @@ const FEATURE: &str = ".canon/specs/kind=feature/area=shop/cart.feature";
 const REQUIRE_REVIEW: &str = "spec_coverage:\n  require_evidence: true\n  require_review: {}\n";
 const REPORT_A: &str = r#"<testsuite><testcase classname="cart" name="shop.cart.01 adds"/></testsuite>"#;
 const REPORT_B: &str = r#"<testsuite><testcase classname="cart" name="shop.cart.02 counts"/></testsuite>"#;
-const BATCH: &str = "canon evidence add --all-scenarios --report junit:a.xml --report junit:b.xml --role implementer";
+const BATCH: &str = "canon evidence add-all --report junit:a.xml --report junit:b.xml --role implementer";
 
 fn canon(repo: &Path, args: &[&str]) -> Output {
     hermetic::canon().args(args).env("CANON_ACTOR", "canon").env_remove("CANON_ROLE").current_dir(repo).output().expect("spawn canon")
@@ -99,9 +101,9 @@ fn repo() -> TempDir {
     write(r, ".canon/changes/add-cart/brief.md", "## Why\n\nSeeded.\n\nApproved: Journey 2026-10-12 — \"go\"\n");
     commit_all(r, "setup");
 
-    ok(r, &["evidence", "add", "--all-scenarios", "--report", "junit:a.xml", "--report", "junit:b.xml", "--role", "implementer"]);
+    ok(r, &["evidence", "add-all", "--report", "junit:a.xml", "--report", "junit:b.xml", "--role", "implementer"]);
     for scenario in ["shop.cart.01", "shop.cart.02"] {
-        ok(r, &["review", "scenario", scenario, "--actor", "reviewer-2", "--role", "reviewer", "--original-spec-ref", "docs/prd.md"]);
+        ok(r, &["reviews", "scenario", scenario, "--actor", "reviewer-2", "--role", "reviewer", "--original-spec-ref", "docs/prd.md"]);
     }
     commit_all(r, "baseline");
     dir
@@ -113,7 +115,7 @@ fn approve_chore(repo: &Path) {
 }
 
 fn ship(repo: &Path) -> Output {
-    canon(repo, &["subject", "move", "demo", "--to", "shipped"])
+    canon(repo, &["subjects", "move", "demo", "--to", "shipped"])
 }
 
 /// The steps `canon status` lists about this subject, from its human form
@@ -156,10 +158,10 @@ fn a_docs_only_chore_needs_no_new_evidence_only_its_change_review() {
     let out = ship(r);
     assert_eq!(out.status.code(), Some(2), "the chore still needs its review: {}", text(&out.stderr));
     let steps = status_steps(r);
-    assert!(steps[0]["command"].as_str().unwrap().starts_with("canon review change bump-client"), "{steps:?}");
+    assert!(steps[0]["command"].as_str().unwrap().starts_with("canon reviews change bump-client"), "{steps:?}");
     assert!(steps.iter().all(|s| !s["command"].as_str().unwrap().contains("evidence add")), "no evidence is asked for: {steps:?}");
 
-    ok(r, &["review", "change", "bump-client", "--actor", "reviewer-3", "--role", "reviewer", "--original-spec-ref", ".canon/changes/bump-client/brief.md"]);
+    ok(r, &["reviews", "change", "bump-client", "--actor", "reviewer-3", "--role", "reviewer", "--original-spec-ref", ".canon/changes/bump-client/brief.md"]);
     let out = ship(r);
     assert!(out.status.success(), "{}", text(&out.stderr));
     assert_eq!(subject_status(r), "shipped");
@@ -184,20 +186,21 @@ fn a_chore_after_a_code_change_asks_for_every_scenario_with_one_runnable_batch_c
     let steps = status_steps(r);
     assert_eq!(steps[0]["command"], BATCH, "{steps:?}");
     assert_eq!(steps.iter().filter(|s| s["command"].as_str().unwrap().starts_with("canon evidence add")).count(), 1, "one batch step: {steps:?}");
-    // The batch command holds no placeholder: it is a `meta.next` entry too, with `--json` and its role in `x-canon`.
+    // The batch command holds no placeholder: it is a typed `meta.next` entry too.
     let status: Value = serde_json::from_str(&ok(r, &["status", "--json"])).unwrap();
     let entry = &status["meta"]["next"][0];
-    assert_eq!(entry["command"], format!("{BATCH} --json"), "{status}");
-    assert_eq!(entry["argv"], serde_json::json!(BATCH.split(' ').skip(1).chain(["--json"]).collect::<Vec<_>>()), "{entry}");
+    assert_eq!(entry["operation"], "evidence.add-all", "{status}");
+    assert_eq!(entry["arguments"], serde_json::json!({"report":["junit:a.xml","junit:b.xml"],"role":"implementer"}), "{entry}");
     assert_eq!(entry["x-canon"]["actor"], "agent", "{entry}");
     assert!(entry["reason"].is_string() && entry.get("why").is_none(), "{entry}");
 
-    // The command runs as written.
-    let words: Vec<&str> = BATCH.split(' ').skip(1).collect();
+    // Replay the typed step, rather than re-parsing the display text.
+    let argv = step::argv(entry);
+    let words: Vec<&str> = argv.iter().map(String::as_str).collect();
     ok(r, &words);
     assert_eq!(ship(r).status.code(), Some(2));
     let steps = status_steps(r);
-    assert!(steps[0]["command"].as_str().unwrap().starts_with("canon review change bump-client"), "what remains is the chore's review: {steps:?}");
+    assert!(steps[0]["command"].as_str().unwrap().starts_with("canon reviews change bump-client"), "what remains is the chore's review: {steps:?}");
     assert!(steps.iter().all(|s| !s["command"].as_str().unwrap().contains("evidence add")), "the batch cleared the evidence gap: {steps:?}");
 }
 

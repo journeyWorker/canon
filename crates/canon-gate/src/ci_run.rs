@@ -110,7 +110,7 @@ pub fn scenario_violation(ctx: &GateContext, scenario: &Scenario, require: &Requ
     let gap = gap_of(latest, require, code_tree)?;
     let record = format!("recorded by `{}` at {}", latest.envelope.actor.agent_id, latest.envelope.at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
     let record_command = format!(
-        "run the whole suite in CI and record it there: `canon evidence add --project {} --all-scenarios --from-ci --ref \"<the suite command>\" --report <junit|cucumber|swift-testing>:<path> --role implementer`",
+        "run the whole suite in CI and record it there: `canon evidence add-all --project {} --from-ci --ref \"<the suite command>\" --report <junit|cucumber|swift-testing>:<path> --role implementer`",
         scenario.project_id.as_str()
     );
     let detail = match &gap {
@@ -157,7 +157,7 @@ fn is_excluded(scenario: &Scenario, exclude_lanes: &[String]) -> bool {
     scenario.lane.as_ref().is_some_and(|lane| exclude_lanes.contains(lane))
 }
 
-/// The rule `canon subject move <id> --to shipped` applies and `canon status` reads as a shipped
+/// The rule `canon subjects move <id> --to shipped` applies and `canon status` reads as a shipped
 /// subject's red: when `require_ci_run` covers `target`, every owned scenario's violation, as of
 /// `code_tree`. The same [`scenario_violation`] the gate uses.
 pub fn subject_violations(ctx: &GateContext, subject_id: &SubjectId, target: SubjectStatus, code_tree: impl FnOnce() -> Option<String>) -> Vec<Violation> {

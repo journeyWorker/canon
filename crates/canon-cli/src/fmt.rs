@@ -1,4 +1,4 @@
-//! `canon fmt --check <corpus-root>` (S11 task 2.1): the CLI surface
+//! `canon format <corpus-root>` (S11 task 2.1): the CLI surface
 //! over `canon_fmt::check` — no logic lives here beyond formatting and
 //! the exit-code decision (nonzero on any violation, mirroring a
 //! linter's own `--check` convention).

@@ -232,7 +232,7 @@ impl Bindings {
     }
 
     fn read<T: Serialize>(&mut self, what: &str, record: &T) -> Result<(), CliError> {
-        let text = serde_json::to_string(record).map_err(|e| CliError::failed("INTERNAL", format!("canon could not digest a record the plan read: {e}")).hint("report it with the command line you ran"))?;
+        let text = serde_json::to_string(record).map_err(|e| crate::cli_error::failed("INTERNAL", format!("canon could not digest a record the plan read: {e}")).hint(atip::Hint::text("report it with the command line you ran")))?;
         self.state.insert(format!("{what}:{}", digest_of(text.as_bytes())));
         Ok(())
     }
@@ -252,7 +252,7 @@ impl Bindings {
 
 /// The refusal for records the plan cannot read in full: the keep list is not known, so nothing is deleted.
 fn unreadable(what: &str, why: impl std::fmt::Display) -> CliError {
-    crate::read_cause::repo_error(format!("cannot read {what}: {why}")).hint("the blobs the records bind cannot be known, so nothing is deleted; fix what the message names (`canon gate check` shows it), then run the command again")
+    crate::read_cause::repo_error(format!("cannot read {what}: {why}")).hint(atip::Hint::text("the blobs the records bind cannot be known, so nothing is deleted; fix what the message names (`canon gate check` shows it), then run the command again"))
 }
 
 /// One violation the ledger read found, as a sentence.
@@ -341,12 +341,12 @@ fn store_blobs(repo: &Path) -> Result<BTreeMap<String, Blob>, CliError> {
     let mut blobs: BTreeMap<String, Blob> = BTreeMap::new();
     let (local, _) = local_blobs(repo).map_err(|e| {
         let message = format!("cannot read the artifact store: {e}");
-        crate::artifacts::store_refusal(&ArtifactStoreError::Io(e), message).hint("check that .canon/artifacts/sha256 is a readable directory, then run the command again")
+        crate::artifacts::store_refusal(&ArtifactStoreError::Io(e), message).hint(atip::Hint::text("check that .canon/artifacts/sha256 is a readable directory, then run the command again"))
     })?;
     for blob in local {
         let bytes = std::fs::metadata(&blob.path).map(|meta| meta.len()).map_err(|e| {
             let message = format!("cannot read {}: {e}", blob.path.display());
-            crate::artifacts::store_refusal(&ArtifactStoreError::Io(e), message).hint("check that .canon/artifacts/sha256 is a readable directory, then run the command again")
+            crate::artifacts::store_refusal(&ArtifactStoreError::Io(e), message).hint(atip::Hint::text("check that .canon/artifacts/sha256 is a readable directory, then run the command again"))
         })?;
         blobs.insert(blob.digest.clone(), Blob { digest: blob.digest, path: blob.path, bytes, reasons: BTreeSet::new() });
     }
@@ -395,7 +395,7 @@ pub fn run_prune(repo: &crate::cli::RepoArgs, keep_days: Option<u64>, page: &Pag
         Ok(temps) => temps,
         Err(e) => {
             let message = format!("cannot read the artifact store: {e}");
-            return crate::artifacts::store_refusal(&ArtifactStoreError::Io(e), message).hint("check that .canon/artifacts/sha256 is a readable directory, then run the command again").emit("canon artifacts prune", json);
+            return crate::artifacts::store_refusal(&ArtifactStoreError::Io(e), message).hint(atip::Hint::text("check that .canon/artifacts/sha256 is a readable directory, then run the command again")).emit("canon artifacts prune", json);
         }
     };
     let temp_bytes: u64 = temps.iter().map(|temp| temp.bytes).sum();
@@ -415,7 +415,7 @@ pub fn run_prune(repo: &crate::cli::RepoArgs, keep_days: Option<u64>, page: &Pag
         .set("stale-temps", temps.iter().map(|temp| format!("{} {}", temp.name, temp.bytes)))
         .set("records", bindings.state.iter());
     let plan = match Plan::new(LEAF, effects, reads) {
-        Ok(plan) => plan.unpaged(),
+        Ok(plan) => plan,
         Err(e) => return e.emit("canon artifacts prune", json),
     };
 
@@ -517,7 +517,7 @@ pub fn run_prune(repo: &crate::cli::RepoArgs, keep_days: Option<u64>, page: &Pag
     if let Some(stop) = stopped {
         if done.blobs == 0 && done_temps.files == 0 {
             // Nothing was deleted: the same call can run again.
-            return CliError::failed("WRITE_FAILED", format!("{}; nothing was deleted", stop.message)).hint(stop.hint).emit("canon artifacts prune", json);
+            return crate::cli_error::failed("WRITE_FAILED", format!("{}; nothing was deleted", stop.message)).hint(atip::Hint::text(stop.hint)).emit("canon artifacts prune", json);
         }
         crate::incomplete::read_first("canon artifacts verify --json", "read what the stopped prune left: what it deleted is gone and no blob a record binds was touched");
         crate::json_out::prepend_next(crate::status::NextStep {
@@ -526,11 +526,10 @@ pub fn run_prune(repo: &crate::cli::RepoArgs, keep_days: Option<u64>, page: &Pag
             actor: crate::status::StepActor::Agent,
             role: Some(crate::role::Role::Orchestrator),
         });
-        return CliError::failed(
+        return crate::cli_error::failed(
             "ARTIFACTS_PRUNE_INCOMPLETE",
             format!("stopped after deleting {} of {} blob(s) and {} of {} stale temp file(s): {}", done.blobs, delete.blobs, done_temps.files, temps.len(), stop.message),
-        )
-        .hint("what was deleted stays deleted and no blob a record binds was touched; read the state, deal with what the message names, then preview and commit a new plan (the same --plan-digest is stale now)")
+        ).hint(atip::Hint::text("what was deleted stays deleted and no blob a record binds was touched; read the state, deal with what the message names, then preview and commit a new plan (the same --plan-digest is stale now)"))
         .reason("WRITE_FAILED")
         .emit_with_data("canon artifacts prune", json, &report);
     }

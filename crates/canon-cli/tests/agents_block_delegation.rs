@@ -6,7 +6,7 @@ mod hermetic;
 use std::path::Path;
 use std::process::{Command, Output};
 
-const TOKENS: [&str; 5] = ["canon brief approve", "--delegated", "canon review brief", "delegation:", "blocker"];
+const TOKENS: [&str; 5] = ["canon briefs approve", "--delegated", "canon reviews brief", "delegation:", "blocker"];
 const OLD_BLOCK: &str = "<!-- canon:begin -->\n## Canon\n\nold words of an older canon\n<!-- canon:end -->";
 
 fn canon(dir: &Path, args: &[&str]) -> Output {

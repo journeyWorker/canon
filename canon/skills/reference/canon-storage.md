@@ -25,14 +25,14 @@ storage:
 
 ## An old canon.yaml is refused, and `canon migrate` fixes it
 
-The keys `tiers:`, `routing:`, `aging:` and `artifact_store:` are gone. A command that opens the record store and finds one of them exits `2` with `CONFIG_INVALID`, reason `STORAGE`, the field naming the key, and writes nothing. `canon migrate`, `canon format`, `canon brief check` and `canon schema` do not open the store and do not refuse. Run the preview, then commit it:
+The keys `tiers:`, `routing:`, `aging:` and `artifact_store:` are gone. A command that opens the record store and finds one of them exits `2` with `CONFIG_INVALID`, reason `STORAGE`, the field naming the key, and writes nothing. `canon migrate`, `canon format`, `canon briefs check` and `canon schema` do not open the store and do not refuse. Run the preview, then commit it:
 
 ```bash
 canon migrate
 canon migrate --commit --plan-digest "$PLAN_DIGEST"
 ```
 
-The commit removes the four blocks and the comment right above each, writes `storage:` where `tiers:` was (at the end of the file when there was none) and keeps every other byte of `canon.yaml`. `--revert` restores the file from `.canon/migrate-backup/`. A second run finds nothing to do. Migrate moves no file: `.canon/hot.db` and `.canon/ledger` stay where they are.
+The commit removes the four blocks and the comment right above each, writes `storage:` where `tiers:` was (at the end of the file when there was none) and keeps every other byte of `canon.yaml`. `canon migrate-revert` restores the file from `.canon/migrate-backup/`. A second run finds nothing to do. Migrate moves no file: `.canon/hot.db` and `.canon/ledger` stay where they are.
 
 Migrate reads the old values and does this with them:
 
@@ -109,12 +109,12 @@ then `canon migrate --commit --plan-digest <digest>`, moves it. Full rule:
 
 ## Where artifact bytes live (`attachments:`)
 
-Evidence attachment bytes are plain files at `.canon/artifacts/sha256/<digest>`, tracked by git. The digest is the sha256 of the bytes. A `<digest>.zst` in that directory is no blob: the store reads the digest as missing, `canon artifacts verify` skips it and `canon artifacts prune` does not delete it. The gate and `canon artifacts verify [--full]` read these files; `--full` hashes the bytes again.
+Evidence attachment bytes are plain files at `.canon/artifacts/sha256/<digest>`, tracked by git. The digest is the sha256 of the bytes. A `<digest>.zst` in that directory is no blob: the store reads the digest as missing, `canon artifacts verify` skips it and `canon artifacts prune` does not delete it. The gate and `canon artifacts verify` read these files; `artifacts verify` hashes the bytes again.
 
 `attachments: git` (the default) leaves the files to git. `attachments: lfs` stores them with git LFS. canon does not speak the LFS protocol: it writes the real bytes to the same path, and git's LFS filter turns them into a pointer on `git add`. canon adds four things:
 
-- **The filter file comes first.** Before it writes bytes, canon writes `.canon/artifacts/.gitattributes` with the line `sha256/* filter=lfs diff=lfs merge=lfs -text` when that line is missing. `canon migrate` adds the line too. `canon init --check` fails when it is missing and names `canon migrate` as the fix.
-- **No git-lfs, no write.** `evidence add`, `review scenario --artifact` and `artifacts store` write bytes only when `git lfs version` succeeds and `git config filter.lfs.clean` has a value. Otherwise they exit `2` with `ARTIFACTS_STORE_REQUIRED` and write nothing, so no bytes reach git as plain text. Install git-lfs and run `git lfs install`.
+- **The filter file comes first.** Before it writes bytes, canon writes `.canon/artifacts/.gitattributes` with the line `sha256/* filter=lfs diff=lfs merge=lfs -text` when that line is missing. `canon migrate` adds the line too. `canon init-check` fails when it is missing and names `canon migrate` as the fix.
+- **No git-lfs, no write.** `evidence add`, `reviews scenario --artifact` and `artifacts store` write bytes only when `git lfs version` succeeds and `git config filter.lfs.clean` has a value. Otherwise they exit `2` with `ARTIFACTS_STORE_REQUIRED` and write nothing, so no bytes reach git as plain text. Install git-lfs and run `git lfs install`.
 - **A pointer is bytes not received.** A blob file of 1 KiB or less that starts with `version https://git-lfs.github.com/spec/v1` and whose `oid sha256:` is the blob's own digest is an LFS pointer. `canon artifacts verify` reports it with the state `lfs_pointer` (exit `1`) and `canon gate check` counts the attachment as a violation. Run `git lfs pull`.
 - **Reads need no git-lfs.** `gate check`, `artifacts verify` and `query` run without it.
 
@@ -231,10 +231,10 @@ record bodies.
 ## Staged writes and promotion
 
 Four writes stage their record instead of committing it: `canon evidence
-add`, `canon finding add`, `canon finding close` and `canon divergence add`
+add`, `canon findings create`, `canon findings close` and `canon divergences add`
 (under `.canon/ledger/_staging/`, one staging shape for every kind,
 committed by `canon gate promote`; `canon gate promote --kind divergence` commits only
-the staged divergences). `canon divergence resolve|defer|accept` stage and
+the staged divergences). `canon divergences resolve|defer|accept` stage and
 promote their own record in the same run. `canon.yaml`'s
 `write:` section decides whether they promote in the same run:
 
@@ -260,8 +260,7 @@ promotion refuses the command's own record, the record stays staged, the
 line ends ``— run `canon gate promote` to commit it`` (`canon gate promote
 --kind divergence` for a divergence), and the command exits `1`. With neither flag,
 a malformed `write:` section (anything but `promote: auto | manual`)
-refuses the write, exit `2`, before anything is staged. `canon init
---check` reports `[PASS] write (promote: auto)`, `[not configured]
+refuses the write, exit `2`, before anything is staged. `canon init-check` reports `[PASS] write (promote: auto)`, `[not configured]
 write (promote: manual)`, or `[FAIL] write: …`. `canon gate promote` still
 works under `auto` and is idempotent: with nothing staged it prints
 `nothing staged` and exits `0`.
@@ -280,12 +279,11 @@ skills:
 answer; without it init takes the harnesses whose
 `.claude`, `.codex`, `.omp` or `.pi` directory exists, and with none detected
 it writes only a commented example
-and installs nothing. `.agents` alone never selects Codex. `canon skills
-install|check|doctor` follow the section; `install` prunes projected files the bundle no longer ships when their bytes match the lock (a modified one stays, reported as `kept:`), `check` exits 1 (`SKILLS_CHECK_FAILED`) naming each orphan and `doctor` prints `orphan:` lines; `canon skills install
+and installs nothing. `.agents` alone never selects Codex. `canon skills-install|check|doctor` follow the section; `install` prunes projected files the bundle no longer ships when their bytes match the lock (a modified one stays, reported as `kept:`), `check` exits 1 (`SKILLS_CHECK_FAILED`) naming each orphan and `doctor` prints `orphan:` lines; `canon skills-install
 --harness <name>` (once for each name) or `--no-harness` rewrites it in place. Without the section they use the
 install lock's providers, then the detected ones; nothing undetected is ever
 added. A present section that is not this shape, or names another harness,
-fails those commands (exit `1`), and `canon init --check` reports
+fails those commands (exit `1`), and `canon init-check` reports
 `[PASS] skills (providers: …)`, `[not configured] skills (…)`, or
 `[FAIL] skills: …`.
 
@@ -299,8 +297,7 @@ or one whose recorded source digest differs from the file's current bytes,
 or when the index holds a scenario of a spec root that no `.feature` file
 of it declares any more.
 
-The commands that write records (`canon subject move`, `canon review
-scenario`, `canon evidence add` and `canon artifacts store`) rebuild a stale index on disk, once nothing
+The commands that write records (`canon subjects move`, `canon reviews scenario`, `canon evidence add` and `canon artifacts store`) rebuild a stale index on disk, once nothing
 refuses the call (a refused call writes nothing, whatever the index; until then they read the index as the
 refresh would leave it, in memory): they
 run `canon inventory sync`'s code on the changed files (validation still
@@ -313,7 +310,7 @@ stderr: canon artifacts store: refreshed the scenario index from 1 changed featu
 
 The commands that only read (`canon gate check`, `canon status`) write
 nothing: they grade a stale index as the refresh would leave it, built in
-memory, and print no refresh line. `canon subject show` is the one read
+memory, and print no refresh line. `canon subjects get` is the one read
 command that declares the refresh, as a cache effect (its `effectNote`), after the subject is found.
 `canon query --kind scenario` and the
 report panels read the index on disk as it is.
@@ -354,7 +351,7 @@ tag diagnostics.
 ## The artifact store lock
 
 Every write to the evidence artifact store (`.canon/artifacts/sha256/`:
-`canon evidence add`, `canon review scenario`, `canon artifacts store`) holds an
+`canon evidence add`, `canon reviews scenario`, `canon artifacts store`) holds an
 OS file lock on `.canon/artifact-store.lock` from its "already stored?"
 check through its last rename, so a write that fails and rolls back never
 removes a blob another writer published or counted as stored. A rollback
@@ -406,7 +403,7 @@ comment, only the missing ones):
 
 A rerun on a repo that already has `canon.yaml` only refreshes
 `AGENTS.md`; `canon migrate` adds the lines an existing `.gitignore`
-lacks, and `canon skills doctor` and `canon init --check` name a
+lacks, and `canon skills-doctor` and `canon init-check` name a
 missing one.
 
 ## Upgrading a 0.27 repository
@@ -417,8 +414,8 @@ still holds 0.27 canon state and put `canon migrate --json` first in
 preview (a report with `planDigest` and `effects[]`, exit 0, nothing
 written); `canon migrate --commit --plan-digest <digest from the preview>`
 acts, and only when the plan recomputed now has the same digest. Afterwards
-run `canon skills install`, which writes the stub guide; the guide itself is
-read with `canon skills show canon`.
+run `canon skills-install`, which writes the stub guide; the guide itself is
+read with `canon skills get canon`.
 
 **Done when:** `canon status` no longer warns about 0.27 state and
 `canon migrate --json` is no longer the first step in `meta.next`.

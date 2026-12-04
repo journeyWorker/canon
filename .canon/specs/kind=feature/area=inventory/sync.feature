@@ -154,7 +154,7 @@ Feature: inventory sync
   @inventory.sync.41
   Scenario: Review scenario and subject move see a scenario that was never synced
     Given a scenario written by scenario new and never synced
-    When canon review scenario and canon subject move run
+    When canon reviews scenario and canon subjects move run
     Then each refreshes the index first, says so in one line and succeeds without inventory sync
 
   # canon: {"schema":1,"at":"2026-10-11T15:01:53Z","actor":{"agent_id":"canon"}}
@@ -206,7 +206,7 @@ Feature: inventory sync
   @inventory.sync.46
   Scenario: Record ingest names no scenario whose latest record marks it removed
     Given a titled scenario whose latest index record marks it removed
-    When canon ingest records joins an event keyed to that scenario
+    When canon ingest-records joins an event keyed to that scenario
     Then the event carries no scenario title in either record read order
     And once a later record adds the scenario back the event carries its title again
 
@@ -219,7 +219,7 @@ Feature: inventory sync
     And its feature file is then edited and loses a provenance comment, so the refresh refuses the root
     When canon gate check runs
     Then it exits 1 with an uncovered-cell violation naming the root and canon inventory sync
-    And canon subject move to shipped is refused with exit 2 by the same violation, and the subject stays verifying
+    And canon subjects move to shipped is refused with exit 2 by the same violation, and the subject stays verifying
     And canon status's only next step is canon inventory sync, with no step that moves a subject on
     And once the provenance comment is restored the subject ships
 

@@ -134,7 +134,7 @@ fn data_of(out: &Output) -> Value {
 #[test]
 fn new_then_query_round_trips_the_authored_subject() {
     let dir = repo();
-    let out = run(dir.path(), &["subject", "new", "demo-subject", "--domain", "dev", "--title", "Demo"]);
+    let out = run(dir.path(), &["subjects", "create", "--id", "demo-subject", "--domain", "dev", "--title", "Demo"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
 
     let payload = query_subjects(dir.path(), &[]);
@@ -149,9 +149,9 @@ fn new_then_query_round_trips_the_authored_subject() {
 #[test]
 fn duplicate_new_is_refused_and_leaves_the_store_unchanged() {
     let dir = repo();
-    assert!(run(dir.path(), &["subject", "new", "demo-subject", "--domain", "dev", "--title", "First"]).status.success());
+    assert!(run(dir.path(), &["subjects", "create", "--id", "demo-subject", "--domain", "dev", "--title", "First"]).status.success());
 
-    let out = run(dir.path(), &["subject", "new", "demo-subject", "--domain", "planning", "--title", "Second"]);
+    let out = run(dir.path(), &["subjects", "create", "--id", "demo-subject", "--domain", "planning", "--title", "Second"]);
     assert_eq!(out.status.code(), Some(2), "a duplicate id must be refused");
 
     // Still exactly one row, still the original domain (the second
@@ -165,9 +165,9 @@ fn duplicate_new_is_refused_and_leaves_the_store_unchanged() {
 fn adopt_links_the_change_and_the_subject_on_both_sides() {
     let dir = repo();
     seed_change(dir.path(), "s36-demo");
-    assert!(run(dir.path(), &["subject", "new", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
+    assert!(run(dir.path(), &["subjects", "create", "--id", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
 
-    let out = run(dir.path(), &["subject", "adopt", "demo-subject", "--change", "s36-demo"]);
+    let out = run(dir.path(), &["subjects", "adopt", "demo-subject", "--change", "s36-demo"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
 
     // Subject side: `change_ids` gained the change (folded to one row).
@@ -190,8 +190,8 @@ fn adopt_links_the_change_and_the_subject_on_both_sides() {
 #[test]
 fn adopt_refuses_an_unknown_change() {
     let dir = repo();
-    assert!(run(dir.path(), &["subject", "new", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
-    let out = run(dir.path(), &["subject", "adopt", "demo-subject", "--change", "no-such-change"]);
+    assert!(run(dir.path(), &["subjects", "create", "--id", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
+    let out = run(dir.path(), &["subjects", "adopt", "demo-subject", "--change", "no-such-change"]);
     assert_eq!(out.status.code(), Some(2));
 }
 
@@ -208,11 +208,11 @@ fn ledger_file_count(repo: &Path) -> usize {
 fn adopt_is_a_no_op_on_an_already_linked_pair() {
     let dir = repo();
     seed_change(dir.path(), "s36-demo");
-    assert!(run(dir.path(), &["subject", "new", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
-    assert!(run(dir.path(), &["subject", "adopt", "demo-subject", "--change", "s36-demo"]).status.success());
+    assert!(run(dir.path(), &["subjects", "create", "--id", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
+    assert!(run(dir.path(), &["subjects", "adopt", "demo-subject", "--change", "s36-demo"]).status.success());
 
     let before = ledger_file_count(dir.path());
-    let again = run(dir.path(), &["subject", "adopt", "demo-subject", "--change", "s36-demo"]);
+    let again = run(dir.path(), &["subjects", "adopt", "demo-subject", "--change", "s36-demo"]);
     assert_eq!(again.status.code(), Some(0), "{}", stderr(&again));
     assert_eq!(ledger_file_count(dir.path()), before);
 }
@@ -230,9 +230,9 @@ fn adopt_failing_between_its_two_writes_prints_a_repair_that_completes_the_link(
 
     let dir = repo();
     let run_cold = |args: &[&str]| hermetic::canon().args(args).current_dir(dir.path()).env_remove("CANON_ROLE").output().expect("spawn canon binary");
-    assert!(run_cold(&["subject", "new", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
-    assert!(run_cold(&["subject", "new", "other", "--domain", "dev", "--title", "Other"]).status.success());
-    assert!(run_cold(&["change", "new", "s36-demo", "--subject", "other", "--title", "Demo"]).status.success());
+    assert!(run_cold(&["subjects", "create", "--id", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
+    assert!(run_cold(&["subjects", "create", "--id", "other", "--domain", "dev", "--title", "Other"]).status.success());
+    assert!(run_cold(&["changes", "create", "--id", "s36-demo", "--subject", "other", "--title", "Demo"]).status.success());
     let stored_changes = dir.path().join(".canon/ledger/kind=change");
     std::fs::set_permissions(&stored_changes, std::fs::Permissions::from_mode(0o557)).unwrap();
     if std::fs::write(stored_changes.join("probe"), "").is_ok() {
@@ -242,7 +242,7 @@ fn adopt_failing_between_its_two_writes_prints_a_repair_that_completes_the_link(
         return;
     }
 
-    let out = run_cold(&["subject", "adopt", "demo-subject", "--change", "s36-demo"]);
+    let out = run_cold(&["subjects", "adopt", "demo-subject", "--change", "s36-demo"]);
     std::fs::set_permissions(&stored_changes, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
     assert!(stderr(&out).contains("canon: CHANGE_ADOPTION_INCOMPLETE: "), "{}", stderr(&out));
@@ -250,11 +250,11 @@ fn adopt_failing_between_its_two_writes_prints_a_repair_that_completes_the_link(
     let demo = subjects["records"].as_array().unwrap().iter().find(|s| s["subject_id"] == "demo-subject").expect("the subject record");
     assert!(demo["change_ids"].as_array().unwrap().iter().any(|c| c == "s36-demo"));
 
-    let repair = run_cold(&["subject", "adopt", "demo-subject", "--change", "s36-demo"]);
+    let repair = run_cold(&["subjects", "adopt", "demo-subject", "--change", "s36-demo"]);
     assert_eq!(repair.status.code(), Some(0), "{}", stderr(&repair));
     let changes = data_of(&run_cold(&["query", "--kind", "change", "--json"]));
     assert!(changes["records"].as_array().unwrap().iter().any(|c| c["subject_ids"] == serde_json::json!(["other", "demo-subject"])), "{changes}");
-    let again = run_cold(&["subject", "adopt", "demo-subject", "--change", "s36-demo"]);
+    let again = run_cold(&["subjects", "adopt", "demo-subject", "--change", "s36-demo"]);
     assert_eq!(again.status.code(), Some(0), "{}", stderr(&again));
 }
 
@@ -269,7 +269,7 @@ fn adopt_into_a_read_only_change_store_is_refused_before_the_subject_record_is_w
 
     let dir = repo();
     seed_change(dir.path(), "s36-demo");
-    assert!(run(dir.path(), &["subject", "new", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
+    assert!(run(dir.path(), &["subjects", "create", "--id", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
     let ledger_change = dir.path().join(".canon/ledger/kind=change");
     std::fs::set_permissions(&ledger_change, std::fs::Permissions::from_mode(0o555)).unwrap();
     if std::fs::write(ledger_change.join("probe"), "").is_ok() {
@@ -279,14 +279,14 @@ fn adopt_into_a_read_only_change_store_is_refused_before_the_subject_record_is_w
         return;
     }
 
-    let out = run(dir.path(), &["subject", "adopt", "demo-subject", "--change", "s36-demo"]);
+    let out = run(dir.path(), &["subjects", "adopt", "demo-subject", "--change", "s36-demo"]);
     std::fs::set_permissions(&ledger_change, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(out.status.code(), Some(2), "{}", stdout(&out));
     assert!(stderr(&out).contains("canon: WRITE_DENIED") && stderr(&out).contains("kind=change"), "{}", stderr(&out));
     let subjects = query_subjects(dir.path(), &[]);
     assert!(subjects["records"][0]["change_ids"].as_array().is_none_or(Vec::is_empty), "the subject record was not written: {subjects}");
 
-    let repair = run(dir.path(), &["subject", "adopt", "demo-subject", "--change", "s36-demo"]);
+    let repair = run(dir.path(), &["subjects", "adopt", "demo-subject", "--change", "s36-demo"]);
     assert_eq!(repair.status.code(), Some(0), "{}", stderr(&repair));
     let changes = data_of(&run(dir.path(), &["query", "--kind", "change", "--json"]));
     assert!(changes["records"].as_array().unwrap().iter().any(|c| c["subject_ids"] == serde_json::json!(["demo-subject"])), "{changes}");
@@ -295,10 +295,10 @@ fn adopt_into_a_read_only_change_store_is_refused_before_the_subject_record_is_w
 #[test]
 fn the_forward_status_chain_advances_and_folds_to_one_row() {
     let dir = repo();
-    assert!(run(dir.path(), &["subject", "new", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
+    assert!(run(dir.path(), &["subjects", "create", "--id", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
 
     for state in ["specced", "building", "verifying"] {
-        let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", state]);
+        let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", state]);
         assert!(out.status.success(), "transition to {state} failed: {}", stderr(&out));
     }
 
@@ -317,10 +317,10 @@ fn the_forward_status_chain_advances_and_folds_to_one_row() {
 #[test]
 fn an_off_chain_transition_is_refused_and_the_record_is_unchanged() {
     let dir = repo();
-    assert!(run(dir.path(), &["subject", "new", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
+    assert!(run(dir.path(), &["subjects", "create", "--id", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
 
     // proposed → shipped skips the chain.
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert_eq!(out.status.code(), Some(2));
 
     let payload = query_subjects(dir.path(), &[]);
@@ -332,7 +332,7 @@ fn shipped_is_blocked_when_a_linked_scenario_has_no_verdict() {
     let dir = repo();
     seed_subject(dir.path(), "demo-subject", SubjectStatus::Verifying, &["world.demo.01"]);
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert_eq!(out.status.code(), Some(2), "verifying → shipped must fail closed without evidence");
     let err = stderr(&out);
     assert!(err.contains("uncovered-cell"), "must print by failure class: {err}");
@@ -352,7 +352,7 @@ fn shipped_is_blocked_when_no_scenario_is_tagged_to_the_subject() {
     let dir = repo();
     seed_subject(dir.path(), "demo-subject", SubjectStatus::Verifying, &[]);
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert_eq!(out.status.code(), Some(2), "an empty owned set must fail closed, not pass vacuously");
     let err = stderr(&out);
     assert!(err.contains("uncovered-cell") && err.contains("@subject:demo-subject"), "must name the missing tag: {err}");
@@ -367,7 +367,7 @@ fn shipped_is_blocked_when_a_linked_scenario_is_divergent() {
     seed_subject(dir.path(), "demo-subject", SubjectStatus::Verifying, &["world.demo.01"]);
     seed_scenario_verdict(dir.path(), "world.demo.01", EvidenceVerdict::Divergent);
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert_eq!(out.status.code(), Some(2), "a divergent latest verdict must fail closed");
     assert!(stderr(&out).contains("divergent") && stderr(&out).contains("world.demo.01"), "names the divergent scenario: {}", stderr(&out));
 
@@ -382,7 +382,7 @@ fn shipped_is_allowed_with_a_faithful_verdict_for_every_linked_scenario() {
     seed_scenario_verdict(dir.path(), "world.demo.01", EvidenceVerdict::Faithful);
     write_brief(dir.path(), "c-demo", &format!("{APPROVED}\n"));
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
 
     let payload = query_subjects(dir.path(), &[]);
@@ -401,7 +401,7 @@ fn shipped_is_blocked_until_each_owned_surface_specifies_a_required_case() {
     write_brief(dir.path(), "c-demo", &format!("{APPROVED}\n"));
     seed_scenario_verdict(dir.path(), "world.demo.01", EvidenceVerdict::Faithful);
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert_eq!(out.status.code(), Some(2), "a golden-path-only surface must fail closed: {}", stderr(&out));
     let err = stderr(&out);
     assert!(err.contains("world.demo") && err.contains("@case:failure"), "must name the surface and the missing case: {err}");
@@ -411,7 +411,7 @@ fn shipped_is_blocked_until_each_owned_surface_specifies_a_required_case() {
     assert!(run(dir.path(), &["inventory", "sync"]).status.success());
     seed_scenario_verdict(dir.path(), "world.demo.02", EvidenceVerdict::Faithful);
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     assert_eq!(query_subjects(dir.path(), &[])["records"][0]["status"], "shipped");
 }
@@ -419,8 +419,8 @@ fn shipped_is_blocked_until_each_owned_surface_specifies_a_required_case() {
 #[test]
 fn domain_and_status_filters_scope_the_subject_view() {
     let dir = repo();
-    assert!(run(dir.path(), &["subject", "new", "alpha", "--domain", "dev", "--title", "A"]).status.success());
-    assert!(run(dir.path(), &["subject", "new", "beta", "--domain", "planning", "--title", "B"]).status.success());
+    assert!(run(dir.path(), &["subjects", "create", "--id", "alpha", "--domain", "dev", "--title", "A"]).status.success());
+    assert!(run(dir.path(), &["subjects", "create", "--id", "beta", "--domain", "planning", "--title", "B"]).status.success());
 
     // --domain filters to one row.
     let dev = query_subjects(dir.path(), &["--domain", "dev"]);
@@ -467,7 +467,7 @@ fn a_domain_the_repos_own_vocabulary_declares_is_accepted() {
     let dir = repo();
     activate_domain_vocab(dir.path(), &["combat", "economy", "live-ops"]);
 
-    let out = run(dir.path(), &["subject", "new", "boss-rework", "--domain", "live-ops", "--title", "Boss rework"]);
+    let out = run(dir.path(), &["subjects", "create", "--id", "boss-rework", "--domain", "live-ops", "--title", "Boss rework"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     assert!(stdout(&out).contains("live-ops"), "stdout: {}", stdout(&out));
 }
@@ -481,7 +481,7 @@ fn a_domain_outside_the_activated_vocabulary_is_refused_naming_the_legal_set() {
     let dir = repo();
     activate_domain_vocab(dir.path(), &["combat", "economy", "live-ops"]);
 
-    let out = run(dir.path(), &["subject", "new", "typo", "--domain", "combatt", "--title", "Typo"]);
+    let out = run(dir.path(), &["subjects", "create", "--id", "typo", "--domain", "combatt", "--title", "Typo"]);
     assert_eq!(out.status.code(), Some(2), "stdout: {}", stdout(&out));
     let err = stderr(&out);
     assert!(err.contains("combat, economy, live-ops"), "must name the legal set: {err}");
@@ -499,7 +499,7 @@ fn canons_base_vocabulary_does_not_leak_into_a_repo_with_its_own() {
     let dir = repo();
     activate_domain_vocab(dir.path(), &["combat", "economy"]);
 
-    let out = run(dir.path(), &["subject", "new", "x", "--domain", "dev", "--title", "x"]);
+    let out = run(dir.path(), &["subjects", "create", "--id", "x", "--domain", "dev", "--title", "x"]);
     assert_eq!(out.status.code(), Some(2), "stdout: {}", stdout(&out));
     assert!(stderr(&out).contains("combat, economy"), "stderr: {}", stderr(&out));
 }
@@ -512,7 +512,7 @@ fn canons_base_vocabulary_does_not_leak_into_a_repo_with_its_own() {
 fn a_repo_declaring_no_domain_vocabulary_accepts_any_kebab_slug() {
     let dir = repo();
 
-    let out = run(dir.path(), &["subject", "new", "loot", "--domain", "game-economy", "--title", "Loot"]);
+    let out = run(dir.path(), &["subjects", "create", "--id", "loot", "--domain", "game-economy", "--title", "Loot"]);
     assert!(out.status.success(), "an undeclared vocabulary must not block authoring: {}", stderr(&out));
 }
 
@@ -524,7 +524,7 @@ fn a_malformed_domain_is_refused_on_shape_before_membership() {
     let dir = repo();
     activate_domain_vocab(dir.path(), &["combat"]);
 
-    let out = run(dir.path(), &["subject", "new", "x", "--domain", "Combat Systems", "--title", "x"]);
+    let out = run(dir.path(), &["subjects", "create", "--id", "x", "--domain", "Combat Systems", "--title", "x"]);
     assert_eq!(out.status.code(), Some(2), "stdout: {}", stdout(&out));
 }
 
@@ -565,8 +565,7 @@ fn seed_attested_subject_with(repo: &Path, session: Option<&str>, status: Subjec
 /// `canon review add` for `world.demo.01` by `actor`, from `session`.
 fn review_via_cli(repo: &Path, actor: &str, session: Option<&str>) -> Output {
     let mut args = vec![
-        "review",
-        "scenario",
+        "reviews", "scenario",
         "world.demo.01",
         "--project",
         "demo",
@@ -651,7 +650,7 @@ fn require_review_refuses_entering_its_scope_without_a_review() {
     write_policy(dir.path(), REQUIRE_REVIEW);
     seed_attested_subject(dir.path());
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
     assert_eq!(out.status.code(), Some(2), "an unreviewed subject must not reach verifying: {}", stderr(&out));
     let err = stderr(&out);
     assert!(err.contains("unreviewed-promotion world.demo.01"), "{err}");
@@ -663,9 +662,9 @@ fn require_review_refuses_entering_its_scope_without_a_review() {
 fn require_review_skips_and_says_so_outside_its_scope() {
     let dir = repo();
     write_policy(dir.path(), REQUIRE_REVIEW);
-    assert!(run(dir.path(), &["subject", "new", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
+    assert!(run(dir.path(), &["subjects", "create", "--id", "demo-subject", "--domain", "dev", "--title", "Demo"]).status.success());
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "specced"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "specced"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let err = stderr(&out);
     assert!(err.contains("skipped unreviewed-promotion"), "{err}");
@@ -680,7 +679,7 @@ fn a_self_review_does_not_count_under_distinct_actor() {
     // Authored by the evidence actor, whatever reviewer it names.
     seed_review(dir.path(), "someone-else", "impl-agent");
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     let err = stderr(&out);
     assert!(err.contains("`impl-agent`") && err.contains("distinct_actor"), "the detail must name the rule and the actor: {err}");
@@ -702,7 +701,7 @@ fn a_review_from_the_evidence_session_does_not_count_under_distinct_actor() {
     let review: Value = serde_json::from_slice(&std::fs::read(review_files(dir.path())[0].clone()).unwrap()).unwrap();
     assert_eq!(review["actor"]["session_id"], "sess-impl", "--session fills actor.session_id: {review}");
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     let err = stderr(&out);
     assert!(err.contains("`sess-impl`"), "the detail must name the session: {err}");
@@ -710,7 +709,7 @@ fn a_review_from_the_evidence_session_does_not_count_under_distinct_actor() {
 
     // The same reviewer from its own session counts.
     assert!(review_via_cli(dir.path(), "reviewer-2", Some("sess-review")).status.success());
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
 }
 
@@ -724,7 +723,7 @@ fn a_session_on_one_side_only_leaves_the_actor_rule_in_charge() {
         seed_attested_subject_in_session(dir.path(), evidence_session);
         assert!(review_via_cli(dir.path(), "reviewer-2", review_session).status.success());
 
-        let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying"]);
+        let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
         assert!(out.status.success(), "evidence {evidence_session:?}, review {review_session:?}: {}", stderr(&out));
     }
 }
@@ -742,8 +741,7 @@ fn a_blocker_the_author_found_in_its_own_work_is_accepted_and_still_blocks() {
     let out = run(
         dir.path(),
         &[
-            "finding",
-            "add",
+            "findings", "create",
             "--change",
             "c-demo",
             "--round",
@@ -767,7 +765,7 @@ fn a_blocker_the_author_found_in_its_own_work_is_accepted_and_still_blocks() {
     let out = run(dir.path(), &["gate", "promote"]);
     assert!(out.status.success(), "the author's finding must promote: {}{}", stdout(&out), stderr(&out));
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     assert!(stderr(&out).contains("open-blocker c-demo#1.1"), "{}", stderr(&out));
     assert_eq!(current_subject(dir.path())["status"], "building");
@@ -799,7 +797,7 @@ fn a_distinct_review_lets_the_subject_through_with_no_waiver() {
     seed_attested_subject(dir.path());
     seed_review(dir.path(), "reviewer-2", "reviewer-2");
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let subject = current_subject(dir.path());
     assert_eq!(subject["status"], "verifying");
@@ -817,7 +815,7 @@ fn an_open_blocker_refuses_and_a_fixed_one_clears() {
     seed_review(dir.path(), "reviewer-2", "reviewer-2");
     seed_blocker(dir.path(), None);
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     assert!(stderr(&out).contains("open-blocker c-demo#1.1"), "stderr: {}", stderr(&out));
     assert_eq!(current_subject(dir.path())["status"], "building");
@@ -826,10 +824,10 @@ fn an_open_blocker_refuses_and_a_fixed_one_clears() {
     // latest version, so the blocker no longer counts as open, but it
     // keeps blocking until the suite ran again (0.22 D2).
     seed_blocker(dir.path(), Some(5));
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     seed_reverification(dir.path(), "world.demo.01");
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     assert_eq!(current_subject(dir.path())["status"], "verifying");
 }
@@ -860,7 +858,7 @@ fn an_override_records_the_reason_and_gate_check_lists_an_advisory() {
     write_policy(dir.path(), REQUIRE_REVIEW);
     seed_attested_subject(dir.path());
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying", "--override-reason", "reviewer out until Monday", "--actor", "lead"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying", "--override-reason", "reviewer out until Monday", "--actor", "lead"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let err = stderr(&out);
     assert!(err.contains("waived unreviewed-promotion world.demo.01"), "{err}");
@@ -893,7 +891,7 @@ fn an_override_records_the_reason_and_gate_check_lists_an_advisory() {
 
     // The waiver belongs to the transition that needed it: the next
     // write (retired is outside the default scope) drops it.
-    assert!(run(dir.path(), &["subject", "move", "demo-subject", "--to", "retired"]).status.success());
+    assert!(run(dir.path(), &["subjects", "move", "demo-subject", "--to", "retired"]).status.success());
     assert!(current_subject(dir.path()).get("status_override").is_none());
 }
 
@@ -903,13 +901,13 @@ fn an_override_never_waives_the_ship_gate_and_a_blank_reason_is_refused() {
     write_policy(dir.path(), REQUIRE_REVIEW);
     seed_subject(dir.path(), "demo-subject", SubjectStatus::Verifying, &["world.demo.01"]);
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped", "--override-reason", "ship it"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped", "--override-reason", "ship it"]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     let err = stderr(&out);
     assert!(err.contains("uncovered-cell"), "{err}");
     assert_eq!(current_subject(dir.path())["status"], "verifying");
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped", "--override-reason", "  "]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped", "--override-reason", "  "]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
 }
 
@@ -927,14 +925,14 @@ fn an_absent_require_review_is_byte_identical() {
             seed_blocker(dir.path(), None);
             seed_review(dir.path(), "impl-agent", "impl-agent");
         }
-        let status = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying"]);
+        let status = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
         let gate = run(dir.path(), &["gate", "check"]);
         let subject = current_subject(dir.path());
         (status.status.code(), without_next(&stdout(&status)), stderr(&status), gate.status.code(), stdout(&gate), subject.get("status_override").is_some())
     };
     let plain = outputs(false);
     assert_eq!(plain.0, Some(0));
-    assert_eq!(plain.1, "canon subject move: demo-subject → verifying — written directly; nothing to promote\n");
+    assert_eq!(plain.1, "canon subjects move: demo-subject → verifying — written directly; nothing to promote\n");
     assert_eq!(plain.2, "", "no guard output without the policy");
     assert_eq!(plain.4, "canon gate check: clean (0 violations)\n");
     assert!(!plain.5);
@@ -951,7 +949,7 @@ fn review_add_refuses_an_unsynced_scenario_and_names_inventory_sync() {
     let out = run(
         dir.path(),
         &[
-            "review", "scenario", "world.demo.99", "--project", "demo", "--original-spec-ref",
+            "reviews", "scenario", "world.demo.99", "--project", "demo", "--original-spec-ref",
             "specs/demo.feature", "--actor", "reviewer-2", "--role", "reviewer",
         ],
     );
@@ -976,7 +974,7 @@ fn an_unsigned_review_is_a_gap_at_the_gate_and_the_status_guard() {
         let out = run(
             dir.path(),
             &[
-                "review", "scenario", "world.demo.01", "--project", "demo", "--original-spec-ref",
+                "reviews", "scenario", "world.demo.01", "--project", "demo", "--original-spec-ref",
                 "specs/demo.feature", "--actor", "reviewer-2", "--role", "reviewer", "--session", "sess-review", "--review-outcome", outcome,
             ],
         );
@@ -991,7 +989,7 @@ fn an_unsigned_review_is_a_gap_at_the_gate_and_the_status_guard() {
         let about_scenario: Vec<&str> = gate_text.lines().filter(|line| line.contains("world.demo.01 —")).collect();
         assert!(about_scenario.iter().all(|line| line.trim_start().starts_with("unreviewed-promotion ")), "{outcome}: the gap is the only violation: {about_scenario:?}");
 
-        let guard = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying"]);
+        let guard = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
         assert_eq!(guard.status.code(), Some(2), "{outcome}: stderr: {}", stderr(&guard));
         assert!(stderr(&guard).contains(&format!("`reviewer-2` {outcome}")), "{outcome}: {}", stderr(&guard));
         assert_eq!(current_subject(dir.path())["status"], "building", "{outcome}: an unsigned review approves nothing");
@@ -1030,7 +1028,7 @@ fn an_unmigrated_review_does_not_count_and_every_surface_names_migrate() {
     seed_attested_subject(dir.path());
     plant_unpinned_review(dir.path());
 
-    let guard = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying"]);
+    let guard = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
     assert_eq!(guard.status.code(), Some(2), "the unpinned review does not count: {}", stderr(&guard));
     assert!(stderr(&guard).contains("`canon migrate`"), "{}", stderr(&guard));
     assert_eq!(current_subject(dir.path())["status"], "building");
@@ -1072,7 +1070,7 @@ fn review_add_61_the_guard_and_status_judge_a_review_that_predates_pinning_as_th
     seed_attested_subject(dir.path());
     plant_unpinned_review(dir.path());
 
-    let guard = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying"]);
+    let guard = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
     assert_eq!(guard.status.code(), Some(2), "{}", stderr(&guard));
     let err = stderr(&guard);
     assert!(err.contains("unreviewed-promotion world.demo.01") && err.contains("`canon migrate`"), "{err}");
@@ -1084,7 +1082,7 @@ fn review_add_61_the_guard_and_status_judge_a_review_that_predates_pinning_as_th
 
     let review = review_via_cli(dir.path(), "reviewer-2", Some("sess-review"));
     assert!(review.status.success(), "{}", stderr(&review));
-    let moved = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying"]);
+    let moved = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
     assert!(moved.status.success(), "reviewed again, the move goes through: {}", stderr(&moved));
     assert_eq!(current_subject(dir.path())["status"], "verifying");
 }
@@ -1099,7 +1097,7 @@ fn seed_technically_ship_ready(repo: &Path, brief: &str) {
     write_policy(repo, REQUIRE_REVIEW);
     seed_attested_subject(repo);
     seed_review(repo, "reviewer-2", "reviewer-2");
-    let out = run(repo, &["subject", "move", "demo-subject", "--to", "verifying"]);
+    let out = run(repo, &["subjects", "move", "demo-subject", "--to", "verifying"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     write_brief(repo, "c-demo", brief);
 }
@@ -1125,7 +1123,7 @@ fn subject_lifecycle_24_shipping_is_refused_while_the_brief_has_no_approved_line
     let gate = run(dir.path(), &["gate", "check"]);
     assert_eq!(gate.status.code(), Some(0), "every technical gate passes: {}", stdout(&gate));
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     let err = stderr(&out);
     assert!(err.contains(BRIEF_REFUSAL), "{err}");
@@ -1137,7 +1135,7 @@ fn subject_lifecycle_24_shipping_is_refused_while_the_brief_has_no_approved_line
     );
 
     write_brief(dir.path(), "c-demo", &format!("Status: approved.\n\n{APPROVED}\n"));
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let subject = current_subject(dir.path());
     assert_eq!(subject["status"], "shipped");
@@ -1157,7 +1155,7 @@ fn subject_lifecycle_25_an_approved_line_in_a_comment_or_fence_does_not_ship() {
     ] {
         let dir = repo();
         seed_technically_ship_ready(dir.path(), &body);
-        let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+        let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
         assert_eq!(out.status.code(), Some(2), "{case}: stderr: {}", stderr(&out));
         assert!(stderr(&out).contains(BRIEF_REFUSAL), "{case}: {}", stderr(&out));
         assert_eq!(current_subject(dir.path())["status"], "verifying", "{case}");
@@ -1174,10 +1172,10 @@ fn subject_lifecycle_26_an_override_ships_an_unapproved_brief_and_records_the_wa
     let dir = repo();
     seed_technically_ship_ready(dir.path(), "Status: draft, awaiting the human.\n");
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped", "--override-reason", "the human approved in chat; line to follow", "--actor", "lead"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped", "--override-reason", "the human approved in chat; line to follow", "--actor", "lead"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let err = stderr(&out);
-    assert!(err.contains("canon subject move: waived unreviewed-promotion demo-subject"), "{err}");
+    assert!(err.contains("canon subjects move: waived unreviewed-promotion demo-subject"), "{err}");
 
     let subject = current_subject(dir.path());
     assert_eq!(subject["status"], "shipped");
@@ -1205,7 +1203,7 @@ fn subject_lifecycle_27_a_subject_with_no_adopted_change_ships() {
     let status = run(dir.path(), &["status"]);
     assert!(!stdout(&status).contains("human:"), "nothing to answer, so no human step: {}", stdout(&status));
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let subject = current_subject(dir.path());
     assert_eq!(subject["status"], "shipped");
@@ -1288,7 +1286,7 @@ fn evidence_add_68_an_unapproved_brief_refuses_the_attestation_and_stages_nothin
     assert!(review.status.success(), "review add is not refused: {}", stderr(&review));
     let finding = run(
         dir.path(),
-        &["finding", "add", "--change", "c-demo", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "reviewer-2", "--summary", "brief pending", "--promote"],
+        &["findings", "create", "--change", "c-demo", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "reviewer-2", "--summary", "brief pending", "--promote"],
     );
     assert!(finding.status.success(), "finding add is not refused: {}", stderr(&finding));
 }
@@ -1429,7 +1427,7 @@ fn evidence_add_72_an_external_change_is_answered_in_a_canon_brief_and_its_rows_
     }
     assert_eq!(std::fs::read(&proposal).unwrap(), proposal_before, "canon never edits the external plan's proposal");
 
-    let flip = run(dir.path(), &["task", "done", "c-ext#1.1"]);
+    let flip = run(dir.path(), &["tasks", "done", "1.1", "--parent", "c-ext"]);
     assert!(flip.status.success(), "{}{}", stdout(&flip), stderr(&flip));
     assert!(std::fs::read_to_string(&tasks).unwrap().contains("- [x] 1.1 Build the demo"), "the external task row flips");
 }
@@ -1449,7 +1447,7 @@ fn subject_lifecycle_28_shipping_an_external_change_needs_its_canon_brief() {
     let proposal = write_external_proposal(dir.path(), "c-ext");
     let proposal_before = std::fs::read(&proposal).unwrap();
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     assert!(stderr(&out).contains(BRIEF_REFUSAL), "{}", stderr(&out));
     assert_eq!(current_subject(dir.path())["status"], "verifying");
@@ -1459,7 +1457,7 @@ fn subject_lifecycle_28_shipping_an_external_change_needs_its_canon_brief() {
     );
 
     write_pointer_brief(dir.path(), "c-ext");
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     assert_eq!(current_subject(dir.path())["status"], "shipped");
     assert_eq!(std::fs::read(&proposal).unwrap(), proposal_before, "canon never edits the external plan's proposal");
@@ -1470,14 +1468,14 @@ fn subject_lifecycle_28_shipping_an_external_change_needs_its_canon_brief() {
 /// [`seed_technically_ship_ready`] with an approved brief, shipped.
 fn seed_shipped(repo: &Path) {
     seed_technically_ship_ready(repo, &format!("Status: approved.\n\n{APPROVED}\n"));
-    let out = run(repo, &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(repo, &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
 }
 
 const REOPEN_REASON: &str = "follow-up: the retry path leaks a file handle";
 
 fn reopen(repo: &Path, extra: &[&str]) -> Output {
-    let mut args = vec!["subject", "move", "demo-subject", "--to", "verifying", "--reason", REOPEN_REASON, "--actor", "impl-agent"];
+    let mut args = vec!["subjects", "move", "demo-subject", "--to", "verifying", "--reason", REOPEN_REASON, "--actor", "impl-agent"];
     args.extend_from_slice(extra);
     run(repo, &args)
 }
@@ -1497,7 +1495,7 @@ fn subject_lifecycle_29_a_shipped_subject_reopens_inside_its_approved_scope_and_
     assert_eq!(subject["status"], "verifying");
     assert_eq!(subject["reopen"], serde_json::json!({"reason": REOPEN_REASON, "change": "c-demo", "actor": {"agent_id": "impl-agent"}}));
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let subject = current_subject(dir.path());
     assert_eq!(subject["status"], "shipped");
@@ -1513,7 +1511,7 @@ fn subject_lifecycle_30_reopening_outside_an_approved_scope_is_refused() {
     let dir = repo();
     seed_shipped(dir.path());
     seed_change(dir.path(), "c-next");
-    assert!(run(dir.path(), &["subject", "adopt", "demo-subject", "--change", "c-next"]).status.success());
+    assert!(run(dir.path(), &["subjects", "adopt", "demo-subject", "--change", "c-next"]).status.success());
     write_brief(dir.path(), "c-next", "Status: draft, awaiting the human.\n");
     // A scenario the subject owns is tagged for the draft, so it is the
     // subject's scope rather than a pending draft (subject.lifecycle.38).
@@ -1550,11 +1548,11 @@ fn subject_lifecycle_31_a_reopen_needs_a_reason() {
     let dir = repo();
     seed_shipped(dir.path());
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying"]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     assert!(stderr(&out).contains("canon: SUBJECT_REASON_REQUIRED"), "{}", stderr(&out));
-    assert!(stderr(&out).contains("hint: canon subject move demo-subject --to verifying --reason"), "the refusal says how to retry: {}", stderr(&out));
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying", "--reason", "  "]);
+    assert!(stderr(&out).contains("hint: canon subjects move demo-subject --to verifying --reason"), "the refusal says how to retry: {}", stderr(&out));
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying", "--reason", "  "]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     assert_eq!(current_subject(dir.path())["status"], "shipped");
 }
@@ -1567,7 +1565,7 @@ fn subject_lifecycle_31b_any_transition_accepts_a_reason_and_records_it() {
     let dir = repo();
     seed_subject(dir.path(), "demo-subject", SubjectStatus::Building, &[]);
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying", "--reason", "story complete", "--actor", "impl-agent"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying", "--reason", "story complete", "--actor", "impl-agent"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let subject = current_subject(dir.path());
     assert_eq!(subject["status"], "verifying");
@@ -1575,7 +1573,7 @@ fn subject_lifecycle_31b_any_transition_accepts_a_reason_and_records_it() {
     assert_eq!(subject["status_reason"]["actor"]["agent_id"], "impl-agent", "{subject}");
     assert!(subject.get("reopen").is_none(), "only a reopen records `reopen`: {subject}");
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "retired"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "retired"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     assert!(current_subject(dir.path()).get("status_reason").is_none(), "a reason belongs to the transition that gave it");
 }
@@ -1594,7 +1592,7 @@ fn subject_lifecycle_32_shipping_a_reopened_subject_runs_every_guard_again() {
     support::declare_scenario(dir.path(), "demo", "world.demo.02", Some("demo-subject"));
     assert!(run(dir.path(), &["inventory", "sync"]).status.success());
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     let err = stderr(&out);
     assert!(err.contains("uncovered-cell world.demo.02"), "the evidence gate ran: {err}");
@@ -1618,7 +1616,7 @@ fn subject_lifecycle_32_shipping_a_reopened_subject_runs_every_guard_again() {
         ProvenanceRef::OriginalSpecRef("specs/demo.feature".into()),
     );
     ledger(dir.path()).write(&pinned(dir.path(), review)).unwrap();
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     assert_eq!(current_subject(dir.path())["status"], "shipped");
 }
@@ -1646,7 +1644,7 @@ fn latest_change(repo: &Path, id: &str) -> Value {
 fn subject_lifecycle_34_a_pre_0_18_change_reads_as_a_one_element_list_and_a_second_adopt_appends() {
     let dir = repo();
     for id in ["perception", "editing"] {
-        assert!(run(dir.path(), &["subject", "new", id, "--domain", "dev", "--title", id]).status.success());
+        assert!(run(dir.path(), &["subjects", "create", "--id", id, "--domain", "dev", "--title", id]).status.success());
     }
     let old = serde_json::json!({
         "schema": 1,
@@ -1665,7 +1663,7 @@ fn subject_lifecycle_34_a_pre_0_18_change_reads_as_a_one_element_list_and_a_seco
 
     assert_eq!(latest_change(dir.path(), "refactor-core")["subject_ids"], serde_json::json!(["perception"]), "the old key reads as a list");
 
-    let out = run(dir.path(), &["subject", "adopt", "editing", "--change", "refactor-core"]);
+    let out = run(dir.path(), &["subjects", "adopt", "editing", "--change", "refactor-core"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let change = latest_change(dir.path(), "refactor-core");
     assert_eq!(change["subject_ids"], serde_json::json!(["perception", "editing"]), "appended, not re-pointed: {change}");
@@ -1693,16 +1691,16 @@ fn the_ship_guard_refuses_brief_blockers_and_only_the_briefs_own_waiver_clears_t
     seed_technically_ship_ready(dir.path(), "");
     std::fs::write(dir.path().join(".canon/changes/c-demo/brief.md"), prd_brief_with("")).unwrap();
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
     assert!(stderr(&out).contains("brief.flow-uncovered [flow]"), "{}", stderr(&out));
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped", "--override-reason", "ship it"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped", "--override-reason", "ship it"]);
     assert_eq!(out.status.code(), Some(2), "an override never waives brief blockers: {}", stderr(&out));
     assert_eq!(query_subjects(dir.path(), &[])["records"][0]["status"], "verifying");
 
     let waiver = format!("---\nwaive:\n  - rule: brief.flow-uncovered\n    section: flow\n    reason: \"world.demo.01 predates flow tags\"\n---\n\n{}", prd_brief_with(""));
     std::fs::write(dir.path().join(".canon/changes/c-demo/brief.md"), waiver).unwrap();
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     assert_eq!(query_subjects(dir.path(), &[])["records"][0]["status"], "shipped");
 }

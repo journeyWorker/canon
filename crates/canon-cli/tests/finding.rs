@@ -77,7 +77,7 @@ fn body_at(path: &Path) -> serde_json::Value {
 
 /// The base flags every well-formed add needs, so a test naming a
 /// refusal shows only the flag it is about.
-const BASE: [&str; 9] = ["finding", "add", "--change", "s43-findings-are-records", "--severity", "blocker", "--introduced-unknown", "--repo", "."];
+const BASE: [&str; 9] = ["findings", "create", "--change", "s43-findings-are-records", "--severity", "blocker", "--introduced-unknown", "--repo", "."];
 
 fn add(repo: &Path, extra: &[&str]) -> Output {
     let mut args: Vec<&str> = BASE.to_vec();
@@ -157,7 +157,7 @@ fn session_ids_on_add_and_close_land_on_each_records_actor() {
     assert!(run_canon(&["gate", "promote"], repo).status.success());
 
     let closed = run_canon(
-        &["finding", "close", "s43-findings-are-records", "--round", "1", "--seq", "1", "--disposition", "rejected", "--reason", "by design", "--session", "sess-close"],
+        &["findings", "close", "s43-findings-are-records_1_1", "--disposition", "rejected", "--reason", "by design", "--session", "sess-close"],
         repo,
     );
     assert!(closed.status.success(), "stderr: {}", stderr(&closed));
@@ -178,7 +178,7 @@ fn finding_add_refuses_a_session_id_outside_the_grammar() {
     let dir = repo();
     let out = add(dir.path(), &["--round", "1", "--seq", "1", "--actor", "r", "--summary", "s", "--session", " padded"]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
-    assert!(stderr(&out).contains("--session"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("field: /session"), "{}", stderr(&out));
     assert!(staged_findings(dir.path()).is_empty(), "a refused add writes nothing");
 }
 
@@ -339,7 +339,7 @@ fn a_short_revision_is_resolved_to_the_full_commit_on_add_and_close() {
     assert!(run_canon(&["gate", "promote"], repo).status.success());
 
     let closed = run_canon(
-        &["finding", "close", "s43-findings-are-records", "--round", "1", "--seq", "1", "--disposition", "fixed", "--resolution-rev", short],
+        &["findings", "close", "s43-findings-are-records_1_1", "--disposition", "fixed", "--resolution-rev", short],
         repo,
     );
     assert_eq!(closed.status.code(), Some(0), "stderr: {}", stderr(&closed));
@@ -363,9 +363,9 @@ fn finding_add_refuses_a_newline_that_would_forge_a_second_row() {
     // being appended, so each case is a single well-formed invocation
     // differing from a passing one in exactly one field.
     for (flag, reviewer, summary, extra) in [
-        ("--summary", "r", "ok\n| forged | row |", Vec::new()),
-        ("--actor", "r\n| forged | row |", "s", Vec::new()),
-        ("--file-ref", "r", "s", vec!["--file-ref", "src/x.rs:1-2\n| forged | row |"]),
+        ("/summary", "r", "ok\n| forged | row |", Vec::new()),
+        ("/actor", "r\n| forged | row |", "s", Vec::new()),
+        ("/fileRef", "r", "s", vec!["--file-ref", "src/x.rs:1-2\n| forged | row |"]),
     ] {
         let dir = repo();
         let repo = dir.path();
@@ -392,7 +392,7 @@ fn finding_add_refuses_a_unicode_line_separator_from_the_shared_set() {
 
     let output = add(repo, &["--round", "1", "--seq", "1", "--actor", "r", "--summary", "ok\u{2028}| forged | row |"]);
     assert_eq!(output.status.code(), Some(2), "stdout: {}", stdout(&output));
-    assert!(stderr(&output).contains("--summary"), "{}", stderr(&output));
+    assert!(stderr(&output).contains("field: /summary"), "{}", stderr(&output));
     assert!(staged_findings(repo).is_empty());
 }
 
@@ -491,7 +491,8 @@ fn closing_a_finding_to_its_current_disposition_is_unchanged() {
     for (round, disposition, reason) in [("5", "rejected", Some("works as designed")), ("6", "fixed", None)] {
         assert!(add(repo, &["--round", round, "--seq", "1", "--actor", "r", "--summary", "to close"]).status.success());
         assert!(run_canon(&["gate", "promote", "--repo", "."], repo).status.success());
-        let mut close = vec!["finding", "close", "s43-findings-are-records", "--round", round, "--seq", "1", "--disposition", disposition, "--repo", ".", "--json"];
+        let id = format!("s43-findings-are-records_{round}_1");
+        let mut close = vec!["findings", "close", &id, "--disposition", disposition, "--repo", ".", "--json"];
         if let Some(reason) = reason {
             close.extend(["--reason", reason]);
         }
@@ -587,7 +588,7 @@ fn listed_repo() -> tempfile::TempDir {
     let repo = dir.path();
     let raise = |change: &str, severity: &str, round: &str, seq: &str, reviewer: &str, summary: &str| {
         let out = run_canon(
-            &["finding", "add", "--change", change, "--severity", severity, "--round", round, "--seq", seq, "--actor", reviewer, "--summary", summary, "--introduced-unknown"],
+            &["findings", "create", "--change", change, "--severity", severity, "--round", round, "--seq", seq, "--actor", reviewer, "--summary", summary, "--introduced-unknown"],
             repo,
         );
         assert!(out.status.success(), "{}", stderr(&out));
@@ -597,9 +598,9 @@ fn listed_repo() -> tempfile::TempDir {
     raise("other-change", "note", "1", "1", "rev-c", "elsewhere");
     raise("closed-only", "blocker", "1", "1", "rev-d", "fixed long ago");
     assert!(run_canon(&["gate", "promote"], repo).status.success());
-    let closed = run_canon(&["finding", "close", "s43-findings-are-records", "--round", "1", "--seq", "1", "--disposition", "rejected", "--reason", "by design"], repo);
+    let closed = run_canon(&["findings", "close", "s43-findings-are-records_1_1", "--disposition", "rejected", "--reason", "by design"], repo);
     assert!(closed.status.success(), "{}", stderr(&closed));
-    let closed = run_canon(&["finding", "close", "closed-only", "--round", "1", "--seq", "1", "--disposition", "deferred", "--reason", "by design"], repo);
+    let closed = run_canon(&["findings", "close", "closed-only_1_1", "--disposition", "deferred", "--reason", "by design"], repo);
     assert!(closed.status.success(), "{}", stderr(&closed));
     assert!(run_canon(&["gate", "promote"], repo).status.success());
     assert!(add(repo, &["--round", "2", "--seq", "1", "--actor", "rev-a", "--summary", "still staged"]).status.success());
@@ -612,7 +613,7 @@ fn listed_repo() -> tempfile::TempDir {
 #[test]
 fn finding_list_prints_each_committed_finding_at_its_latest_version() {
     let dir = listed_repo();
-    let out = run_canon(&["finding", "list", "--change", "s43-findings-are-records"], dir.path());
+    let out = run_canon(&["findings", "list", "--change", "s43-findings-are-records"], dir.path());
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     assert_eq!(
         stdout(&out),
@@ -622,7 +623,7 @@ fn finding_list_prints_each_committed_finding_at_its_latest_version() {
     );
     assert_eq!(
         stderr(&out),
-        "canon finding list: 1 staged finding(s) on change `s43-findings-are-records` are not listed until committed — run `canon gate promote`\n"
+        "canon findings list: 1 staged finding(s) on change `s43-findings-are-records` are not listed until committed — run `canon gate promote`\n"
     );
 }
 
@@ -631,22 +632,22 @@ fn finding_list_prints_each_committed_finding_at_its_latest_version() {
 #[test]
 fn finding_list_open_keeps_only_currently_open_findings() {
     let dir = listed_repo();
-    let out = run_canon(&["finding", "list", "--change", "s43-findings-are-records", "--open"], dir.path());
+    let out = run_canon(&["findings", "list", "--change", "s43-findings-are-records", "--open"], dir.path());
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     let table = stdout(&out);
     assert!(table.contains("rev-b") && table.contains("the count was typed by hand"), "{table}");
     assert!(!table.contains("teardown races HMR"), "the closed finding stays out: {table}");
 
-    let none = run_canon(&["finding", "list", "--change", "other-change", "--open"], dir.path());
+    let none = run_canon(&["findings", "list", "--change", "other-change", "--open"], dir.path());
     assert_eq!(none.status.code(), Some(0));
     let table = stdout(&none);
     assert!(table.contains("rev-c") && table.contains("elsewhere"), "{table}");
-    let closed = run_canon(&["finding", "list", "--change", "closed-only", "--open"], dir.path());
+    let closed = run_canon(&["findings", "list", "--change", "closed-only", "--open"], dir.path());
     assert_eq!(closed.status.code(), Some(0), "{}", stderr(&closed));
     assert!(stdout(&closed).contains("`closed-only`") && !stdout(&closed).contains("fixed long ago"), "a change whose findings are all closed has none open");
-    let all = run_canon(&["finding", "list", "--change", "closed-only"], dir.path());
+    let all = run_canon(&["findings", "list", "--change", "closed-only"], dir.path());
     assert!(stdout(&all).contains("deferred") && stdout(&all).contains("fixed long ago"), "without --open the closed finding lists: {}", stdout(&all));
-    let empty = run_canon(&["finding", "list", "--change", "no-findings-here", "--open"], dir.path());
+    let empty = run_canon(&["findings", "list", "--change", "no-findings-here", "--open"], dir.path());
     assert_eq!(empty.status.code(), Some(0));
     assert!(stdout(&empty).contains("`no-findings-here`"));
 }
@@ -655,7 +656,7 @@ fn finding_list_open_keeps_only_currently_open_findings() {
 #[test]
 fn finding_list_json_carries_the_same_rows() {
     let dir = listed_repo();
-    let out = run_canon(&["finding", "list", "--change", "s43-findings-are-records", "--json"], dir.path());
+    let out = run_canon(&["findings", "list", "--change", "s43-findings-are-records", "--json"], dir.path());
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     let json: serde_json::Value = serde_json::from_str(&stdout(&out)).expect("stdout is one JSON document");
     assert_eq!(json["ok"], true, "{json}");
@@ -668,16 +669,16 @@ fn finding_list_json_carries_the_same_rows() {
         json["data"],
         serde_json::json!({
             "changeId": "s43-findings-are-records",
-            "findings": [
-                {"round": 1, "seq": 1, "severity": "blocker", "disposition": "rejected", "reviewer": "rev-a", "summary": "teardown races HMR", "resolutionSha": null, "fileRef": null, "reason": "by design", "closedBy": "canon", "closedRole": null},
-                {"round": 1, "seq": 2, "severity": "should-fix", "disposition": "open", "reviewer": "rev-b", "summary": "the count was typed by hand", "resolutionSha": null, "fileRef": null, "reason": null, "closedBy": null, "closedRole": null},
+            "items": [
+                {"id": "s43-findings-are-records_1_1", "round": 1, "seq": 1, "severity": "blocker", "disposition": "rejected", "reviewer": "rev-a", "summary": "teardown races HMR", "resolutionSha": null, "fileRef": null, "reason": "by design", "closedBy": "canon", "closedRole": null},
+                {"id": "s43-findings-are-records_1_2", "round": 1, "seq": 2, "severity": "should-fix", "disposition": "open", "reviewer": "rev-b", "summary": "the count was typed by hand", "resolutionSha": null, "fileRef": null, "reason": null, "closedBy": null, "closedRole": null},
             ]
         })
     );
-    let open = run_canon(&["finding", "list", "--change", "s43-findings-are-records", "--open", "--json"], dir.path());
+    let open = run_canon(&["findings", "list", "--change", "s43-findings-are-records", "--open", "--json"], dir.path());
     let json: serde_json::Value = serde_json::from_str(&stdout(&open)).unwrap();
-    assert_eq!(json["data"]["findings"].as_array().unwrap().len(), 1, "{json}");
-    assert_eq!(json["data"]["findings"][0]["seq"], 2, "{json}");
+    assert_eq!(json["data"]["items"].as_array().unwrap().len(), 1, "{json}");
+    assert_eq!(json["data"]["items"][0]["seq"], 2, "{json}");
 }
 
 /// finding.list.04: a change id outside the grammar is refused by clap,
@@ -685,10 +686,10 @@ fn finding_list_json_carries_the_same_rows() {
 #[test]
 fn finding_list_refuses_a_malformed_change_id() {
     let dir = repo();
-    let out = run_canon(&["finding", "list", "--change", "Not A Change"], dir.path());
+    let out = run_canon(&["findings", "list", "--change", "Not A Change"], dir.path());
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     assert!(stdout(&out).is_empty(), "{}", stdout(&out));
-    assert!(stderr(&out).contains("--change"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("/change"), "{}", stderr(&out));
 }
 
 const CHANGE: &str = "s43-findings-are-records";
@@ -701,7 +702,8 @@ fn committed_open(repo: &Path) {
 }
 
 fn close(repo: &Path, extra: &[&str]) -> Output {
-    let mut args = vec!["finding", "close", CHANGE, "--round", "1", "--seq", "1"];
+    let id = format!("{CHANGE}_1_1");
+    let mut args = vec!["findings", "close", &id];
     args.extend_from_slice(extra);
     run_canon(&args, repo)
 }
@@ -711,7 +713,7 @@ fn error_json(out: &Output) -> serde_json::Value {
 }
 
 /// finding.close.82: rejected and deferred owe a reason; the refusal is
-/// exit 2 with a command-shaped hint, and nothing is staged.
+/// exit 2 at `/reason`, and nothing is staged.
 #[test]
 fn finding_close_82_rejected_or_deferred_without_a_reason_is_refused() {
     let dir = repo();
@@ -722,9 +724,7 @@ fn finding_close_82_rejected_or_deferred_without_a_reason_is_refused() {
         assert_eq!(out.status.code(), Some(2), "{disposition}: {}{}", stdout(&out), stderr(&out));
         let e = error_json(&out);
         assert_eq!(e["code"], "FINDING_REASON_REQUIRED", "{e}");
-        assert_eq!(e["field"], "--reason", "{e}");
-        let hint = e["hint"].as_str().unwrap();
-        assert!(hint.contains("canon finding close") && hint.contains(&format!("--disposition {disposition}")) && hint.contains("--reason"), "{hint}");
+        assert_eq!(e["field"], "/reason", "{e}");
         assert!(staged_findings(repo).is_empty(), "a refused close stages nothing");
     }
     assert_eq!(committed_findings(repo).len(), 1, "the ledger is untouched");
@@ -746,13 +746,13 @@ fn finding_close_83_a_reason_is_recorded_on_the_closing_version() {
     let originals: Vec<_> = committed_findings(repo).iter().map(|p| body_at(p)).filter(|b| b["disposition"] == "open").collect();
     assert!(originals.len() == 1 && originals[0].get("reason").is_none(), "the raised version keeps no reason: {originals:?}");
 
-    let table = run_canon(&["finding", "list", "--change", CHANGE], repo);
+    let table = run_canon(&["findings", "list", "--change", CHANGE], repo);
     assert!(stdout(&table).contains("deferred") && stdout(&table).contains("next release"), "{}", stdout(&table));
-    let listed: serde_json::Value = serde_json::from_str(&stdout(&run_canon(&["finding", "list", "--change", CHANGE, "--json"], repo))).unwrap();
-    assert_eq!(listed["data"]["findings"][0]["reason"], "next release", "{listed}");
+    let listed: serde_json::Value = serde_json::from_str(&stdout(&run_canon(&["findings", "list", "--change", CHANGE, "--json"], repo))).unwrap();
+    assert_eq!(listed["data"]["items"][0]["reason"], "next release", "{listed}");
     let kept: serde_json::Value =
-        serde_json::from_str(&stdout(&run_canon(&["finding", "list", "--change", CHANGE, "--json", "--fields", "disposition,reason"], repo))).unwrap();
-    assert_eq!(kept["data"]["findings"][0]["reason"], "next release", "{kept}");
+        serde_json::from_str(&stdout(&run_canon(&["findings", "list", "--change", CHANGE, "--json", "--fields", "disposition,reason"], repo))).unwrap();
+    assert_eq!(kept["data"]["items"][0]["reason"], "next release", "{kept}");
 }
 
 /// finding.list.05: the table appends the reason to the summary and the
@@ -766,15 +766,15 @@ fn finding_list_05_shows_the_reason_in_the_table_and_in_json() {
     }
     assert!(run_canon(&["gate", "promote"], repo).status.success());
     assert!(close(repo, &["--disposition", "rejected", "--reason", "works as designed"]).status.success());
-    let fixed = run_canon(&["finding", "close", CHANGE, "--round", "1", "--seq", "2", "--disposition", "fixed", "--resolution-rev", &head], repo);
+    let fixed = run_canon(&["findings", "close", &format!("{CHANGE}_1_2"), "--disposition", "fixed", "--resolution-rev", &head], repo);
     assert!(fixed.status.success(), "{}", stderr(&fixed));
     assert!(run_canon(&["gate", "promote"], repo).status.success());
 
-    let table = stdout(&run_canon(&["finding", "list", "--change", CHANGE], repo));
+    let table = stdout(&run_canon(&["findings", "list", "--change", CHANGE], repo));
     assert!(table.contains("works as designed") && table.matches("works as designed").count() == 1, "{table}");
-    let json: serde_json::Value = serde_json::from_str(&stdout(&run_canon(&["finding", "list", "--change", CHANGE, "--json"], repo))).unwrap();
-    assert_eq!(json["data"]["findings"][0]["reason"], "works as designed");
-    assert!(json["data"]["findings"][1]["reason"].is_null(), "{json}");
+    let json: serde_json::Value = serde_json::from_str(&stdout(&run_canon(&["findings", "list", "--change", CHANGE, "--json"], repo))).unwrap();
+    assert_eq!(json["data"]["items"][0]["reason"], "works as designed");
+    assert!(json["data"]["items"][1]["reason"].is_null(), "{json}");
 }
 
 /// finding.close.84: fixed closes with or without a reason.
@@ -788,7 +788,7 @@ fn finding_close_84_fixed_takes_a_reason_but_does_not_need_one() {
     assert!(run_canon(&["gate", "promote"], repo).status.success());
     let bare = close(repo, &["--disposition", "fixed", "--resolution-rev", &head]);
     assert!(bare.status.success(), "{}", stderr(&bare));
-    let with = run_canon(&["finding", "close", CHANGE, "--round", "1", "--seq", "2", "--disposition", "fixed", "--resolution-rev", &head, "--reason", "guard added"], repo);
+    let with = run_canon(&["findings", "close", &format!("{CHANGE}_1_2"), "--disposition", "fixed", "--resolution-rev", &head, "--reason", "guard added"], repo);
     assert!(with.status.success(), "{}", stderr(&with));
     let mut staged: Vec<_> = staged_findings(repo).iter().map(|p| body_at(p)).collect();
     staged.sort_by_key(|b| b["seq"].as_u64());
@@ -809,7 +809,7 @@ fn finding_close_85_a_blank_or_multi_line_reason_is_refused() {
             args.extend(["--reason", reason, "--json"]);
             let out = close(repo, &args);
             assert_eq!(out.status.code(), Some(2), "{reason:?} {disposition:?}: {}{}", stdout(&out), stderr(&out));
-            assert_eq!(error_json(&out)["code"], "FINDING_REASON_REQUIRED");
+            assert_eq!((error_json(&out)["code"].as_str(), error_json(&out)["field"].as_str()), (Some("INPUT_INVALID"), Some("/reason")));
             assert!(staged_findings(repo).is_empty());
         }
     }
@@ -832,7 +832,7 @@ fn finding_close_05_a_fix_that_did_not_hold_is_a_new_finding_and_closing_to_open
     let out = close(repo, &["--disposition", "open", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}{}", stdout(&out), stderr(&out));
     let error = error_json(&out);
-    assert_eq!((error["code"].as_str(), error["field"].as_str()), (Some("USAGE"), Some("--disposition")), "{error}");
+    assert_eq!((error["code"].as_str(), error["field"].as_str()), (Some("INPUT_INVALID"), Some("/disposition")), "{error}");
     assert_eq!(error["expected"], serde_json::json!(["fixed", "rejected", "deferred"]), "{error}");
     assert!(staged_findings(repo).is_empty(), "nothing is staged");
     assert_eq!(committed_findings(repo).len(), committed, "nothing is committed");
@@ -928,9 +928,9 @@ fn finding_close_87_an_old_record_without_reason_is_untouched_by_reading_listing
     let before = std::fs::read(&path).unwrap();
     assert!(!String::from_utf8_lossy(&before).contains("reason"));
 
-    let listed: serde_json::Value = serde_json::from_str(&stdout(&run_canon(&["finding", "list", "--change", CHANGE, "--json"], repo))).unwrap();
-    assert!(listed["data"]["findings"][0]["reason"].is_null(), "{listed}");
-    let table = stdout(&run_canon(&["finding", "list", "--change", CHANGE], repo));
+    let listed: serde_json::Value = serde_json::from_str(&stdout(&run_canon(&["findings", "list", "--change", CHANGE, "--json"], repo))).unwrap();
+    assert!(listed["data"]["items"][0]["reason"].is_null(), "{listed}");
+    let table = stdout(&run_canon(&["findings", "list", "--change", CHANGE], repo));
     assert!(!table.contains("[reason"), "{table}");
 
     assert!(close(repo, &["--disposition", "fixed", "--resolution-rev", &head]).status.success());

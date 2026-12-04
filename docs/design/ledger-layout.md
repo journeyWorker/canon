@@ -217,11 +217,10 @@ Specified as scenarios in the change, since they are output:
    `.canon/migrate-backup/<stamp>/{tree-manifest.json,.snapshot/}` holds
    `canon.yaml`, `.gitignore`, `AGENTS.md`, `.canon/` (`hot.db` included), spec
    roots, openspec changes, hook and skill paths, and the git index entries.
-   `canon migrate --revert [--backup DIR]` previews the undo; `--revert
-   --commit --plan-digest D` restores the snapshot, undoes the moves and
-   `git mv`s. The backup is local: `.canon/migrate-backup/` is
-   git-ignored (the migrate adds the line, `canon init` writes it, and the
-   directory carries its own `.gitignore`), and `--revert` needs it.
+   `canon migrate-revert [--backup DIR]` previews the undo. Run `canon migrate-revert
+   --commit --plan-digest D` to restore the snapshot and undo the moves and `git mv`s.
+   The undo needs the local backup under `.canon/migrate-backup/`. The directory
+   is git-ignored and carries its own `.gitignore`.
 9. Running it again reports nothing to move.
 
 Path references inside records stay as strings: free-text `file_ref`s

@@ -1,4 +1,4 @@
-//! `canon fmt --check <corpus-root>` (S11 task group 2): walks a
+//! `canon format <corpus-root>` (S11 task group 2): walks a
 //! corpus root (a consumer repo's `spec/` directory, or an equivalent
 //! fixture root) and validates every file against its kind's
 //! [`canon_model::family::LayoutDescriptor`] plus the audited
@@ -308,7 +308,7 @@ fn check_features(root: &Path, report: &mut FmtReport) {
 }
 
 /// s19 `wip-feature-stub-class` design D4/R2: the EXACT shape a fresh
-/// `canon feature new` writes — a single `Feature:` header carrying its
+/// `canon features create` writes — a single `Feature:` header carrying its
 /// own paired `# canon: {...}` provenance comment, and ZERO
 /// `@`-tagged scenarios anywhere in the file. Reuses the SAME
 /// [`gherkin::scan`] result [`check_features`] already computed (never

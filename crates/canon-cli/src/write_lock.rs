@@ -58,16 +58,16 @@ pub enum Holds {
     Always,
     /// For the whole run of a commit (`--commit`): a bare run is a preview.
     OnCommit,
-    /// For the whole run of a call that gives the option, the call that writes (`subject move <id>` reads).
+    /// For the whole run of a call that gives the option, the call that writes (`subjects move <id>` reads).
     With(&'static str),
-    /// For the whole run unless the call gives the option: a run that polls (`ingest records --watch`) holds it for each pass
+    /// For the whole run unless the call gives the option: a run that polls (`ingest-records --watch`) holds it for each pass
     /// (`crate::run::ingest`), never for the polling, which would block every other writer for as long as it runs.
     Unless(&'static str),
     /// Never, for the reason in its row of [`POLICY`]: what the leaf writes is not read by any plan, or the leaf holds it itself.
     Never,
 }
 
-const CANON_DIR_WRITER: &str = "writes under .canon/, which `migrate` rewrites and `migrate --revert` restores whole";
+const CANON_DIR_WRITER: &str = "writes under .canon/, which `migrate` rewrites and `migrate-revert` restores whole";
 const RECORD_WRITER: &str = "appends records to the ledger, which `purge` and `ledger compact` read and `migrate` renames";
 
 /// Every leaf whose [`META`] effect is not `read`, and whether it holds the lock: the audit of the writers of what a plan reads
@@ -76,53 +76,55 @@ const RECORD_WRITER: &str = "appends records to the ledger, which `purge` and `l
 pub const POLICY: &[(&str, Holds, &str)] = &[
     ("artifacts prune", Holds::OnCommit, "a destructive commit: deletes the local blobs that no record binds"),
     ("artifacts store", Holds::Always, "writes blobs into the artifact store that `artifacts prune` hashes and removes, and refreshes the scenario index"),
-    ("brief approve", Holds::Always, "rewrites the `Approved:` line of a brief, a file `migrate` rewrites and re-binds"),
-    ("change new", Holds::Always, "writes a Change record and its brief: a record `migrate` renames and a file it moves"),
-    ("change defer", Holds::Always, RECORD_WRITER),
-    ("change drop", Holds::Always, RECORD_WRITER),
-    ("change reopen", Holds::Always, RECORD_WRITER),
-    ("context-pack add", Holds::Always, CANON_DIR_WRITER),
+    ("briefs approve", Holds::Always, "rewrites the `Approved:` line of a brief, a file `migrate` rewrites and re-binds"),
+    ("changes create", Holds::Always, "writes a Change record and its brief: a record `migrate` renames and a file it moves"),
+    ("changes defer", Holds::Always, RECORD_WRITER),
+    ("changes drop", Holds::Always, RECORD_WRITER),
+    ("changes reopen", Holds::Always, RECORD_WRITER),
+    ("context-packs create", Holds::Always, CANON_DIR_WRITER),
     ("dashboard", Holds::Never, "a server that runs until stopped, so it cannot hold the lock for its run: it regenerates only the derived snapshot, and the one brief a page approves is written under the lock (`dashboard_briefs::approve`)"),
-    ("demo init", Holds::Never, "scaffolds a throwaway demo repository of its own: no plan of another repository reads it"),
-    ("demo review", Holds::Never, "writes one record into the throwaway demo repository `demo init` made"),
-    ("dispatch begin", Holds::Always, "writes the run manifest and a Run record"),
-    ("dispatch end", Holds::Always, "rewrites the run manifest and its Run record"),
-    ("divergence accept", Holds::Always, RECORD_WRITER),
-    ("divergence add", Holds::Always, RECORD_WRITER),
-    ("divergence defer", Holds::Always, RECORD_WRITER),
-    ("divergence resolve", Holds::Always, RECORD_WRITER),
+    ("demo-init", Holds::Never, "scaffolds a throwaway demo repository of its own: no plan of another repository reads it"),
+    ("demo-review", Holds::Never, "writes one record into the throwaway demo repository `demo-init` made"),
+    ("runs create", Holds::Always, "writes the run manifest and a Run record"),
+    ("runs end", Holds::Always, "rewrites the run manifest and its Run record"),
+    ("divergences accept", Holds::Always, RECORD_WRITER),
+    ("divergences add", Holds::Always, RECORD_WRITER),
+    ("divergences defer", Holds::Always, RECORD_WRITER),
+    ("divergences resolve", Holds::Always, RECORD_WRITER),
     ("evidence add", Holds::Always, "appends evidence records and stores their bound files in the artifact store, which `artifacts prune` reads"),
+    ("evidence add-all", Holds::Always, "appends one evidence record for each scenario of a report and stores their bound files in the artifact store, which `artifacts prune` reads"),
     ("evidence audit", Holds::Always, "appends an audit record and stores its bound files in the artifact store"),
     ("export", Holds::Never, "writes the --output file and one line to the append-only access audit, which no plan reads"),
-    ("feature new", Holds::Always, "writes a .feature file under a spec root, which `migrate` moves"),
-    ("finding add", Holds::Always, RECORD_WRITER),
-    ("finding close", Holds::Always, RECORD_WRITER),
+    ("features create", Holds::Always, "writes a .feature file under a spec root, which `migrate` moves"),
+    ("findings create", Holds::Always, RECORD_WRITER),
+    ("findings close", Holds::Always, RECORD_WRITER),
     ("gate install-hooks", Holds::Always, "writes the git hook and .canon/pre-commit.sh, files `migrate` rewrites"),
     ("gate promote", Holds::Always, RECORD_WRITER),
-    ("task done", Holds::Always, "flips a task checkbox in a plan file and records its evidence"),
-    ("ingest records", Holds::Unless("watch"), "appends records to the ledger; `--watch` polls until stopped, so it holds the lock for each pass, not for the polling"),
-    ("ingest plans", Holds::Always, RECORD_WRITER),
-    ("init", Holds::Always, "writes canon.yaml, .gitignore and the skill files, which `migrate` reads; `init --check` and `--dry-run` write nothing"),
+    ("tasks done", Holds::Always, "flips a task checkbox in a plan file and records its evidence"),
+    ("ingest-records", Holds::Unless("watch"), "appends records to the ledger; `--watch` polls until stopped, so it holds the lock for each pass, not for the polling"),
+    ("ingest-plans", Holds::Always, RECORD_WRITER),
+    ("init", Holds::Always, "writes canon.yaml, .gitignore and the skill files, which `migrate` reads; `init-check` and `--dry-run` write nothing"),
     ("inventory sync", Holds::Always, "rewrites the scenario index records in the ledger; `--dry-run` writes nothing"),
-    ("strategy promote", Holds::Always, RECORD_WRITER),
-    ("strategy rollback", Holds::Always, RECORD_WRITER),
+    ("strategies promote", Holds::Always, RECORD_WRITER),
+    ("strategies rollback", Holds::Always, RECORD_WRITER),
     ("ledger compact", Holds::OnCommit, "a destructive commit: moves superseded ledger files into the archive"),
-    ("migrate", Holds::OnCommit, "a destructive commit (`--revert` too): moves, rewrites and renames what the plan lists"),
-    ("plugin sync", Holds::Always, RECORD_WRITER),
+    ("migrate", Holds::OnCommit, "a destructive commit: moves, rewrites and renames what the plan lists"),
+    ("migrate-revert", Holds::OnCommit, "a destructive commit: restores the tree and the git index to the snapshot the migrate took"),
+    ("plugins sync", Holds::Always, RECORD_WRITER),
     ("policy approve", Holds::Always, "writes .canon/policy-approval.yaml, a file `migrate` backs up"),
-    ("prompt add", Holds::Always, CANON_DIR_WRITER),
+    ("prompts create", Holds::Always, CANON_DIR_WRITER),
     ("purge", Holds::OnCommit, "a destructive commit: deletes records and appends the audit line"),
     ("report build", Holds::Never, "writes its scratch files under the system temp dir and a derived report no plan reads"),
     ("report snapshot", Holds::Never, "writes the derived, gitignored dashboard snapshot no plan reads"),
-    ("review brief", Holds::Always, RECORD_WRITER),
-    ("review change", Holds::Always, RECORD_WRITER),
-    ("review scenario", Holds::Always, RECORD_WRITER),
-    ("scenario new", Holds::Always, "appends a scenario to a .feature file under a spec root, which `migrate` moves"),
-    ("skills install", Holds::Always, "writes the skill files and the install lock, which `migrate` rewrites"),
-    ("subject adopt", Holds::Always, RECORD_WRITER),
-    ("subject new", Holds::Always, RECORD_WRITER),
-    ("subject move", Holds::With("to"), "`--to` rewrites the subject's records; without it the leaf reads"),
-    ("subject unadopt", Holds::Always, RECORD_WRITER),
+    ("reviews brief", Holds::Always, RECORD_WRITER),
+    ("reviews change", Holds::Always, RECORD_WRITER),
+    ("reviews scenario", Holds::Always, RECORD_WRITER),
+    ("scenarios create", Holds::Always, "appends a scenario to a .feature file under a spec root, which `migrate` moves"),
+    ("skills-install", Holds::Always, "writes the skill files and the install lock, which `migrate` rewrites"),
+    ("subjects adopt", Holds::Always, RECORD_WRITER),
+    ("subjects create", Holds::Always, RECORD_WRITER),
+    ("subjects move", Holds::With("to"), "`--to` rewrites the subject's records; without it the leaf reads"),
+    ("subjects unadopt", Holds::Always, RECORD_WRITER),
 ];
 
 /// The leaves of [`META`] whose effect is not `read` and that [`POLICY`] does not judge.
@@ -233,17 +235,16 @@ impl Refused {
     /// The refusal a command answers with: `REPO_LOCK_UNAVAILABLE` (exit 2, retryable), or `WRITE_DENIED` / `WRITE_INVALID` for a lock file that cannot be made.
     pub fn error(&self) -> CliError {
         match self {
-            Refused::Busy(waited) => CliError::refused(
+            Refused::Busy(waited) => crate::cli_error::refused(
                 "REPO_LOCK_UNAVAILABLE",
                 format!("another canon process has held {PLAN_LOCK} (`{REPO_WRITE_LOCK_FILE}`) for the whole {}s wait; nothing was started", waited.as_secs()),
-            )
-            .hint("a canon command that writes or commits is still running in this repository: run the same command again in a moment"),
+            ).hint(atip::Hint::text("a canon command that writes or commits is still running in this repository: run the same command again in a moment")),
             Refused::Io(file, cause) => {
                 let message = format!("cannot lock `{}`: {cause}", file.display());
                 match crate::read_cause::of_io(cause) {
-                    crate::read_cause::Cause::Denied => CliError::refused("WRITE_DENIED", message).hint("make the lock file writable (its permissions, a read-only mount), then run the command again; nothing was changed"),
-                    crate::read_cause::Cause::Unavailable => CliError::refused("REPO_LOCK_UNAVAILABLE", message).hint("the system failed the lock in a way a repeat can pass: run the same command again in a moment; nothing was changed"),
-                    _ => CliError::refused("WRITE_INVALID", message).hint("create the missing directory of the lock file, then run the command again; nothing was changed"),
+                    crate::read_cause::Cause::Denied => crate::cli_error::refused("WRITE_DENIED", message).hint(atip::Hint::text("make the lock file writable (its permissions, a read-only mount), then run the command again; nothing was changed")),
+                    crate::read_cause::Cause::Unavailable => crate::cli_error::refused("REPO_LOCK_UNAVAILABLE", message).hint(atip::Hint::text("the system failed the lock in a way a repeat can pass: run the same command again in a moment; nothing was changed")),
+                    _ => crate::cli_error::refused("WRITE_INVALID", message).hint(atip::Hint::text("create the missing directory of the lock file, then run the command again; nothing was changed")),
                 }
             }
         }
@@ -492,7 +493,7 @@ mod tests {
         let dir = tempfile::TempDir::new().unwrap();
         let _held = FileLock::acquire(&dir.path().join(REPO_WRITE_LOCK_FILE), Duration::ZERO).unwrap();
         let error = hold_within(dir.path(), Duration::from_millis(80)).unwrap_err().error();
-        assert_eq!((error.code, error.exit, error.retryable), ("REPO_LOCK_UNAVAILABLE", 2, true));
+        assert_eq!((error.code(), error.exit(), error.retryable()), ("REPO_LOCK_UNAVAILABLE", 2, true));
     }
 
     #[test]
@@ -502,12 +503,12 @@ mod tests {
         assert_eq!(holds("evidence add", given(&["dry_run"])), Some(false));
         assert_eq!(holds("purge", given(&[])), Some(false), "a preview");
         assert_eq!(holds("purge", given(&["commit"])), Some(true));
-        assert_eq!(holds("subject move", given(&[])), Some(false), "`subject move <id>` reads");
-        assert_eq!(holds("subject move", given(&["to"])), Some(true));
+        assert_eq!(holds("subjects move", given(&[])), Some(false), "`subjects move <id>` reads");
+        assert_eq!(holds("subjects move", given(&["to"])), Some(true));
         assert_eq!(holds("init", given(&["check"])), Some(false));
         assert_eq!(holds("export", given(&[])), Some(false));
-        assert_eq!(holds("ingest records", given(&[])), Some(true));
-        assert_eq!(holds("ingest records", given(&["watch"])), Some(false), "a watcher holds it per pass");
+        assert_eq!(holds("ingest-records", given(&[])), Some(true));
+        assert_eq!(holds("ingest-records", given(&["watch"])), Some(false), "a watcher holds it per pass");
         assert_eq!(holds("status", given(&[])), None);
     }
 }

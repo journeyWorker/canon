@@ -144,7 +144,7 @@ Feature: policy expressions
   @policy.expressions.33
   Scenario: Policy show reports the policy digest and whether its approval holds, no longer holds, or is absent
     Given a repo whose .canon/policy.yaml no human has approved
-    When canon policy show is run, with and without --json
+    When canon policy get is run, with and without --json
     Then it exits 0 with state unapproved, the policy path, a sha256 policyDigest and no approver
     And once the human has approved it, state is approved and the approver, time, note and approved digest are shown, the approved digest equal to the policy digest
     And once the policy is edited after the approval, state is changed, the policy digest follows the new bytes, the approved digest keeps the old ones and the human form shows approval: changed
@@ -158,6 +158,6 @@ Feature: policy expressions
   @policy.expressions.34
   Scenario: Policy show outside a configured repo is refused with CONFIG_REQUIRED
     Given a directory with no canon.yaml in it or in any parent
-    When canon policy show is run, with and without --json
-    Then it exits 2 with CONFIG_REQUIRED naming the --repo field
+    When canon policy get is run, with and without --json
+    Then it exits 2 with CONFIG_REQUIRED and field /repo
     And nothing was written

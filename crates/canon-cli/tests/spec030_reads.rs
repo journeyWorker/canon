@@ -56,7 +56,7 @@ fn repo_with_subject() -> tempfile::TempDir {
         assert!(out.status.success());
     }
     assert!(canon(dir.path(), &["init", "--no-harness"]).status.success());
-    assert!(canon(dir.path(), &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]).status.success());
+    assert!(canon(dir.path(), &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]).status.success());
     dir
 }
 
@@ -119,18 +119,18 @@ const UNKNOWN_STRATEGY: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 fn subject_lifecycle_40_show_prints_one_subjects_record_status_and_owner_and_writes_nothing() {
     let repo = repo_with_subject();
     let before = tree(repo.path());
-    let out = canon(repo.path(), &["subject", "show", "demo", "--json"]);
+    let out = canon(repo.path(), &["subjects", "get", "demo", "--json"]);
     assert_eq!(out.status.code(), Some(0));
     let doc = json(&out);
     assert_eq!(doc["ok"], true, "{doc}");
-    assert_eq!(doc["meta"]["command"], "subject show");
+    assert_eq!(doc["meta"]["operation"], "subjects.get");
     assert_eq!(doc["data"]["subject_id"], "demo");
     assert_eq!(doc["data"]["title"], "Demo");
     assert_eq!(doc["data"]["domain"], "dev");
     assert_eq!(doc["data"]["status"], "proposed");
     assert_eq!(doc["data"]["owner_role"], "implementer");
 
-    let human = canon(repo.path(), &["subject", "show", "demo"]);
+    let human = canon(repo.path(), &["subjects", "get", "demo"]);
     assert_eq!(human.status.code(), Some(0));
     let text = String::from_utf8_lossy(&human.stdout).to_string();
     assert!(text.contains("demo (dev, proposed)") && text.contains("Demo") && text.contains("owner: implementer"), "{text}");
@@ -141,13 +141,13 @@ fn subject_lifecycle_40_show_prints_one_subjects_record_status_and_owner_and_wri
 fn subject_lifecycle_41_show_of_an_unknown_or_missing_subject_id_is_refused_with_exit_2_and_writes_nothing() {
     let repo = repo_with_subject();
     let before = tree(repo.path());
-    let unknown = canon(repo.path(), &["subject", "show", "nope", "--json"]);
+    let unknown = canon(repo.path(), &["subjects", "get", "nope", "--json"]);
     assert_eq!(unknown.status.code(), Some(2));
     assert_eq!(error_code(&unknown), "SUBJECT_NOT_FOUND");
     assert!(json(&unknown)["error"]["message"].as_str().unwrap().contains("nope"));
-    let missing = canon(repo.path(), &["subject", "show", "--json"]);
+    let missing = canon(repo.path(), &["subjects", "get", "--json"]);
     assert_eq!(missing.status.code(), Some(2));
-    assert_eq!(error_code(&missing), "USAGE");
+    assert_eq!(error_code(&missing), "INPUT_INVALID");
     assert_eq!(tree(repo.path()), before, "a refused show writes nothing");
 }
 
@@ -158,7 +158,7 @@ fn learn_promotion_10_the_approval_payload_of_a_seeded_strategy_is_the_same_byte
     let (candidate, evaluation) = candidate_and_evaluation(repo);
     fs::write(repo.join("evaluation.json"), serde_json::to_vec(&evaluation).unwrap()).unwrap();
     let id = candidate.id.to_string();
-    let args = ["strategy", "approval-payload", id.as_str(), "--evaluation", "evaluation.json", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z"];
+    let args = ["strategies", "approval-payload", id.as_str(), "--evaluation", "evaluation.json", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z"];
     let before = tree(repo);
     let first = canon(repo, &args);
     let second = canon(repo, &args);
@@ -182,15 +182,15 @@ fn learn_promotion_11_the_approval_payload_of_an_unknown_strategy_or_a_malformed
     let repo = dir.path();
     fs::write(repo.join("evaluation.json"), "{}").unwrap();
     let before = tree(repo);
-    let unknown = canon(repo, &["strategy", "approval-payload", UNKNOWN_STRATEGY, "--evaluation", "evaluation.json", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z", "--json"]);
+    let unknown = canon(repo, &["strategies", "approval-payload", UNKNOWN_STRATEGY, "--evaluation", "evaluation.json", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z", "--json"]);
     assert_eq!(unknown.status.code(), Some(2));
     assert_eq!(error_code(&unknown), "STRATEGY_NOT_FOUND");
-    let malformed = canon(repo, &["strategy", "approval-payload", "nope", "--evaluation", "evaluation.json", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z", "--json"]);
+    let malformed = canon(repo, &["strategies", "approval-payload", "nope", "--evaluation", "evaluation.json", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z", "--json"]);
     assert_eq!(malformed.status.code(), Some(2));
-    assert_eq!(error_code(&malformed), "USAGE");
-    let no_evaluation = canon(repo, &["strategy", "approval-payload", UNKNOWN_STRATEGY, "--json"]);
+    assert_eq!(error_code(&malformed), "INPUT_INVALID");
+    let no_evaluation = canon(repo, &["strategies", "approval-payload", UNKNOWN_STRATEGY, "--json"]);
     assert_eq!(no_evaluation.status.code(), Some(2));
-    assert_eq!(error_code(&no_evaluation), "USAGE");
+    assert_eq!(error_code(&no_evaluation), "INPUT_INVALID");
     assert_eq!(tree(repo), before, "a refused payload writes nothing");
 }
 
@@ -217,11 +217,11 @@ fn learn_promotion_12_a_rollback_of_a_promoted_strategy_signed_by_the_pinned_app
     let id = candidate.id.to_string();
     let promoted = repo.join(".canon/strategies/dev").join(format!("{id}.md"));
     let before = fs::read_to_string(&promoted).unwrap();
-    let out = canon(repo, &["strategy", "rollback", &id, "--reason", reason, "--actor", "alice", "--signature-file", "rollback.sig", "--approval-at", &at, "--json"]);
+    let out = canon(repo, &["strategies", "rollback", &id, "--reason", reason, "--actor", "alice", "--signature-file", "rollback.sig", "--approval-at", &at, "--json"]);
     assert_eq!(out.status.code(), Some(0));
     let doc = json(&out);
     assert_eq!(doc["ok"], true, "{doc}");
-    assert_eq!(doc["meta"]["command"], "strategy rollback");
+    assert_eq!(doc["meta"]["operation"], "strategies.rollback");
     assert_eq!(doc["data"]["strategyId"], id.as_str());
     assert_eq!(doc["data"]["actor"], "alice");
     assert_eq!(doc["data"]["reason"], reason);
@@ -242,7 +242,7 @@ fn learn_promotion_13_a_rollback_with_an_unreadable_or_invalid_signature_or_a_ma
     fs::write(repo.join("bad.sig"), "not a signature\n").unwrap();
     let before = tree(repo);
     let rollback = |id: &str, sig: &str, at: &str| {
-        canon(repo, &["strategy", "rollback", id, "--reason", "regressed", "--actor", "alice", "--signature-file", sig, "--approval-at", at, "--json"])
+        canon(repo, &["strategies", "rollback", id, "--reason", "regressed", "--actor", "alice", "--signature-file", sig, "--approval-at", at, "--json"])
     };
     let unreadable = rollback(&id, "missing.sig", "2030-01-01T00:00:00Z");
     assert_eq!(unreadable.status.code(), Some(2));
@@ -252,10 +252,10 @@ fn learn_promotion_13_a_rollback_with_an_unreadable_or_invalid_signature_or_a_ma
     assert_eq!(error_code(&bad_signature), "STRATEGY_SIGNATURE_INVALID");
     let bad_time = rollback(&id, "bad.sig", "yesterday");
     assert_eq!(bad_time.status.code(), Some(2));
-    assert_eq!(error_code(&bad_time), "USAGE");
-    let no_reason = canon(repo, &["strategy", "rollback", &id, "--json"]);
+    assert_eq!(error_code(&bad_time), "INPUT_INVALID");
+    let no_reason = canon(repo, &["strategies", "rollback", &id, "--json"]);
     assert_eq!(no_reason.status.code(), Some(2));
-    assert_eq!(error_code(&no_reason), "USAGE");
+    assert_eq!(error_code(&no_reason), "INPUT_INVALID");
     assert_eq!(tree(repo), before, "a refused rollback writes nothing");
 }
 
@@ -281,7 +281,7 @@ fn learn_promotion_13_a_verifier_that_ends_before_it_reads_the_payload_still_ref
     let path = std::env::join_paths(std::iter::once(verifier_dir.path().to_path_buf()).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()))).unwrap();
     let before = tree(repo);
     let out = hermetic::canon()
-        .args(["strategy", "rollback", &id, "--reason", "regressed", "--actor", &actor, "--signature-file", "bad.sig", "--approval-at", "2030-01-01T00:00:00Z", "--json"])
+        .args(["strategies", "rollback", &id, "--reason", "regressed", "--actor", &actor, "--signature-file", "bad.sig", "--approval-at", "2030-01-01T00:00:00Z", "--json"])
         .current_dir(repo)
         .env("CANON_ACTOR", "spec030-reads")
         .env("PATH", path)
@@ -297,7 +297,7 @@ fn learn_promotion_13_a_verifier_that_ends_before_it_reads_the_payload_still_ref
 fn retrieve_guidance_07_regime_show_refuses_a_missing_segment_or_a_hash_that_is_not_hex_with_exit_2() {
     let dir = tempfile::tempdir().unwrap();
     let regime_show = |extra: &[&str]| {
-        let mut args = vec!["regime", "show", "--role-segment", "reviewer", "--repo-name", "my-repo", "--area", "api"];
+        let mut args = vec!["regime-show", "--role-segment", "reviewer", "--repo-name", "my-repo", "--area", "api"];
         args.extend_from_slice(extra);
         args.push("--json");
         canon(dir.path(), &args)
@@ -307,28 +307,33 @@ fn retrieve_guidance_07_regime_show_refuses_a_missing_segment_or_a_hash_that_is_
     assert_eq!(json(&ok)["data"]["regimeKey"], "reviewer/my-repo/api/abcdef012345");
     let not_hex = regime_show(&["--hash", "zz"]);
     assert_eq!(not_hex.status.code(), Some(2));
-    assert_eq!(error_code(&not_hex), "REGIME_KEY_INVALID");
+    assert_eq!(error_code(&not_hex), "INPUT_INVALID");
+    assert_eq!(json(&not_hex)["error"]["field"], "/hash");
     let missing = regime_show(&[]);
     assert_eq!(missing.status.code(), Some(2));
-    assert_eq!(error_code(&missing), "USAGE");
-    assert_eq!(json(&missing)["error"]["field"], "--hash");
+    assert_eq!(error_code(&missing), "INPUT_INVALID");
+    assert_eq!(json(&missing)["error"]["field"], "/hash");
 }
 
 #[test]
 fn context_capability_45_brief_show_of_a_change_with_no_brief_or_in_a_repo_with_no_briefs_is_refused_with_exit_2() {
     let repo = repo_with_subject();
-    let none = canon(repo.path(), &["brief", "show", "--json"]);
+    let bare = canon(repo.path(), &["briefs", "get", "--json"]);
+    assert_eq!(bare.status.code(), Some(2));
+    assert_eq!(error_code(&bare), "INPUT_INVALID");
+    assert_eq!(json(&bare)["error"]["field"], "/id");
+    let none = canon(repo.path(), &["briefs", "approve", "--approver", "Ana", "--note", "Go.", "--json"]);
     assert_eq!(none.status.code(), Some(2));
     assert_eq!(error_code(&none), "BRIEF_REQUIRED");
 
-    assert!(canon(repo.path(), &["change", "new", "a", "--subject", "demo", "--title", "A"]).status.success());
-    assert!(canon(repo.path(), &["change", "new", "b", "--subject", "demo", "--title", "B"]).status.success());
+    assert!(canon(repo.path(), &["changes", "create", "--id", "a", "--subject", "demo", "--title", "A"]).status.success());
+    assert!(canon(repo.path(), &["changes", "create", "--id", "b", "--subject", "demo", "--title", "B"]).status.success());
     let before = tree(repo.path());
-    let unknown = canon(repo.path(), &["brief", "show", "nope", "--json"]);
+    let unknown = canon(repo.path(), &["briefs", "get", "nope", "--json"]);
     assert_eq!(unknown.status.code(), Some(2));
     assert_eq!(error_code(&unknown), "BRIEF_NOT_FOUND");
     assert!(json(&unknown)["error"]["message"].as_str().unwrap().contains(".canon/changes/nope/brief.md"));
-    let ambiguous = canon(repo.path(), &["brief", "show", "--json"]);
+    let ambiguous = canon(repo.path(), &["briefs", "approve", "--approver", "Ana", "--note", "Go.", "--json"]);
     assert_eq!(ambiguous.status.code(), Some(2));
     assert_eq!(error_code(&ambiguous), "CHANGE_REQUIRED");
     assert_eq!(tree(repo.path()), before, "a refused show writes nothing");
@@ -340,11 +345,11 @@ fn context_capability_46_schema_of_an_unknown_command_or_a_leaf_with_a_sub_path_
     let before = tree(repo.path());
     let unknown = canon(repo.path(), &["schema", "nope", "--json"]);
     assert_eq!(unknown.status.code(), Some(2));
-    assert_eq!(error_code(&unknown), "UNKNOWN_COMMAND");
+    assert_eq!(error_code(&unknown), "OPERATION_NOT_FOUND");
     assert!(json(&unknown)["error"]["message"].as_str().unwrap().contains("nope"));
-    let sub_path = canon(repo.path(), &["schema", "subject", "show", "nope", "extra", "--json"]);
+    let sub_path = canon(repo.path(), &["schema", "subjects.get", "nope", "extra", "--json"]);
     assert_eq!(sub_path.status.code(), Some(2));
-    assert_eq!(error_code(&sub_path), "UNKNOWN_COMMAND");
+    assert_eq!(error_code(&sub_path), "INPUT_INVALID");
     assert_eq!(tree(repo.path()), before, "a refused schema writes nothing");
 }
 
@@ -352,25 +357,25 @@ fn context_capability_46_schema_of_an_unknown_command_or_a_leaf_with_a_sub_path_
 fn divergence_lifecycle_13_list_refuses_an_invalid_timestamp_a_zero_limit_or_a_cursor_canon_did_not_issue_with_exit_2() {
     let repo = repo_with_subject();
     let before = tree(repo.path());
-    let ok = canon(repo.path(), &["divergence", "list", "--json"]);
+    let ok = canon(repo.path(), &["divergences", "list", "--json"]);
     assert_eq!(ok.status.code(), Some(0));
     assert_eq!(json(&ok)["data"]["summary"]["total"], 0);
 
-    let bad_time = canon(repo.path(), &["divergence", "list", "--as-of", "bogus", "--json"]);
+    let bad_time = canon(repo.path(), &["divergences", "list", "--as-of", "bogus", "--json"]);
     assert_eq!(bad_time.status.code(), Some(2));
-    assert_eq!(error_code(&bad_time), "USAGE");
-    assert_eq!(json(&bad_time)["error"]["field"], "--as-of");
-    let zero = canon(repo.path(), &["divergence", "list", "--limit", "0", "--json"]);
+    assert_eq!(error_code(&bad_time), "INPUT_INVALID");
+    assert_eq!(json(&bad_time)["error"]["field"], "/asOf");
+    let zero = canon(repo.path(), &["divergences", "list", "--limit", "0", "--json"]);
     assert_eq!(zero.status.code(), Some(2));
-    assert_eq!(error_code(&zero), "USAGE");
-    assert_eq!(json(&zero)["error"]["field"], "--limit");
-    let cursor = canon(repo.path(), &["divergence", "list", "--cursor", "zzz", "--json"]);
+    assert_eq!(error_code(&zero), "INPUT_INVALID");
+    assert_eq!(json(&zero)["error"]["field"], "/limit");
+    let cursor = canon(repo.path(), &["divergences", "list", "--cursor", "zzz", "--json"]);
     assert_eq!(cursor.status.code(), Some(2));
     assert_eq!(error_code(&cursor), "CURSOR_INVALID");
-    let both = canon(repo.path(), &["divergence", "list", "--limit", "1", "--all", "--json"]);
+    let both = canon(repo.path(), &["divergences", "list", "--limit", "1", "--all", "--json"]);
     assert_eq!(both.status.code(), Some(2));
-    assert_eq!(error_code(&both), "USAGE");
-    assert_eq!(json(&both)["error"]["field"], "--limit", "the combined flags name the option");
+    assert_eq!(error_code(&both), "INPUT_INVALID");
+    assert_eq!(json(&both)["error"]["field"], "/all", "the combined flags name the second of the two");
     assert_eq!(tree(repo.path()), before, "a refused list writes nothing");
 }
 
@@ -380,8 +385,8 @@ fn report_generation_14_snapshot_without_an_output_directory_is_refused_with_exi
     let before = tree(repo.path());
     let out = canon(repo.path(), &["report", "snapshot", "--json"]);
     assert_eq!(out.status.code(), Some(2));
-    assert_eq!(error_code(&out), "USAGE");
-    assert_eq!(json(&out)["error"]["field"], "DIR");
+    assert_eq!(error_code(&out), "INPUT_INVALID");
+    assert_eq!(json(&out)["error"]["field"], "/dir");
     assert_eq!(tree(repo.path()), before, "a refused snapshot writes nothing");
 }
 
@@ -403,7 +408,7 @@ fn atip_codestored_02_a_detached_signature_that_cannot_be_read_is_denied_invalid
     fs::write(&closed, "x").unwrap();
     let before = tree(repo);
     let rollback = |signature: &Path| {
-        let out = canon(repo, &["strategy", "rollback", &id, "--reason", "regressed", "--actor", "alice", "--signature-file", signature.to_str().unwrap(), "--approval-at", "2030-01-01T00:00:00Z", "--json"]);
+        let out = canon(repo, &["strategies", "rollback", &id, "--reason", "regressed", "--actor", "alice", "--signature-file", signature.to_str().unwrap(), "--approval-at", "2030-01-01T00:00:00Z", "--json"]);
         assert_eq!(out.status.code(), Some(2), "{}", String::from_utf8_lossy(&out.stdout));
         assert_eq!(json(&out)["error"]["retryable"], false);
         assert!(json(&out).get("data").is_none(), "a refusal carries no data");
@@ -438,7 +443,7 @@ fn atip_codesplit_06_a_rollback_the_signature_check_turns_away_says_which_condit
     fs::write(repo.join("empty.sig"), "").unwrap();
     let before = tree(repo);
     let rollback = |reason: &str, actor: &str, signature: &str| {
-        canon(repo, &["strategy", "rollback", &id, "--reason", reason, "--actor", actor, "--signature-file", signature, "--approval-at", "2030-01-01T00:00:00Z", "--json"])
+        canon(repo, &["strategies", "rollback", &id, "--reason", reason, "--actor", actor, "--signature-file", signature, "--approval-at", "2030-01-01T00:00:00Z", "--json"])
     };
     let refused = |out: Output, code: &str, reason: Option<&str>| -> Value {
         let doc = json(&out);
@@ -449,8 +454,8 @@ fn atip_codesplit_06_a_rollback_the_signature_check_turns_away_says_which_condit
     };
 
     // A blank reason is the caller's value, named by its field.
-    let blank = refused(rollback("  ", "alice", "bad.sig"), "STRATEGY_ARGUMENT_INVALID", None);
-    assert_eq!(blank["error"]["field"], "--reason", "{blank}");
+    let blank = refused(rollback("  ", "alice", "bad.sig"), "INPUT_INVALID", Some("INVALID_VALUE"));
+    assert_eq!(blank["error"]["field"], "/reason", "{blank}");
     // An actor the allowed-signers file does not list, and a signature file with nothing in it.
     refused(rollback("regressed", "bob", "bad.sig"), "STRATEGY_SIGNER_DENIED", None);
     refused(rollback("regressed", "alice", "empty.sig"), "STRATEGY_SIGNATURE_REQUIRED", None);
@@ -478,7 +483,7 @@ fn atip_codesplit_06_a_rollback_the_signature_check_turns_away_says_which_condit
     refused(rollback("regressed", "alice", "bad.sig"), "CONFIG_INVALID", Some("POLICY"));
     fs::write(&policy, "{}\n").unwrap();
     let required = refused(rollback("regressed", "alice", "bad.sig"), "STRATEGY_VERIFIER_REQUIRED", None);
-    assert!(required["error"]["hint"].as_str().unwrap().contains("allowed_signers"), "{required}");
+    assert!(required["error"]["hint"]["text"].as_str().unwrap().contains("allowed_signers"), "{required}");
     fs::write(&policy, policy_text).unwrap();
 
     assert_eq!(tree(repo), before, "a refused rollback writes nothing");
@@ -492,12 +497,12 @@ fn learn_promotion_14_a_rollback_of_an_unknown_strategy_is_refused_before_any_si
     fs::write(repo.join("bad.sig"), "not a signature\n").unwrap();
     let before = tree(repo);
     for sig in ["missing.sig", "bad.sig"] {
-        let out = canon(repo, &["strategy", "rollback", UNKNOWN_STRATEGY, "--reason", "regressed", "--actor", "alice", "--signature-file", sig, "--approval-at", "2030-01-01T00:00:00Z", "--json"]);
+        let out = canon(repo, &["strategies", "rollback", UNKNOWN_STRATEGY, "--reason", "regressed", "--actor", "alice", "--signature-file", sig, "--approval-at", "2030-01-01T00:00:00Z", "--json"]);
         assert_eq!(out.status.code(), Some(2), "{sig}");
         assert_eq!(error_code(&out), "STRATEGY_NOT_FOUND", "{sig}");
         assert!(json(&out)["error"]["message"].as_str().unwrap().contains(UNKNOWN_STRATEGY));
     }
-    let existing = canon(repo, &["strategy", "rollback", &candidate.id.to_string(), "--reason", "regressed", "--actor", "alice", "--signature-file", "bad.sig", "--approval-at", "2030-01-01T00:00:00Z", "--json"]);
+    let existing = canon(repo, &["strategies", "rollback", &candidate.id.to_string(), "--reason", "regressed", "--actor", "alice", "--signature-file", "bad.sig", "--approval-at", "2030-01-01T00:00:00Z", "--json"]);
     assert_eq!(existing.status.code(), Some(2));
     assert_eq!(error_code(&existing), "STRATEGY_SIGNATURE_INVALID");
     assert_eq!(tree(repo), before, "a refused rollback writes nothing");
@@ -529,7 +534,7 @@ fn atip_optionforms_01_the_strategy_approval_payload_is_the_same_bytes_for_one_i
     let (candidate, evaluation) = candidate_and_evaluation(repo);
     fs::write(repo.join("evaluation.json"), serde_json::to_vec(&evaluation).unwrap()).unwrap();
     let id = candidate.id.to_string();
-    let payload = |at: &str| canon(repo, &["strategy", "approval-payload", id.as_str(), "--evaluation", "evaluation.json", "--approver", "alice", "--approval-at", at]);
+    let payload = |at: &str| canon(repo, &["strategies", "approval-payload", id.as_str(), "--evaluation", "evaluation.json", "--approver", "alice", "--approval-at", at]);
     let before = tree(repo);
     let spellings = instant_spellings();
     let first = payload(&spellings[0]);
@@ -542,13 +547,13 @@ fn atip_optionforms_01_the_strategy_approval_payload_is_the_same_bytes_for_one_i
     assert_eq!(payload(&spellings[0]).stdout, first.stdout, "the same arguments print the same bytes");
     assert_ne!(payload("2030-01-01T10:00:00.123456788Z").stdout, first.stdout, "another instant is other bytes");
     // The report holds the instant as UTC, whatever the spelling.
-    let doc = json(&canon(repo, &["strategy", "approval-payload", id.as_str(), "--evaluation", "evaluation.json", "--approver", "alice", "--approval-at", "2030-01-01T19:00:00+09:00", "--json"]));
+    let doc = json(&canon(repo, &["strategies", "approval-payload", id.as_str(), "--evaluation", "evaluation.json", "--approver", "alice", "--approval-at", "2030-01-01T19:00:00+09:00", "--json"]));
     assert_eq!(doc["data"]["approvalAt"], "2030-01-01T10:00:00Z");
     assert_eq!(tree(repo), before, "the payload is a read");
     // A date alone, and the loose spellings, print no bytes.
     for at in ["2030-01-01", " 2030-01-01T10:00:00Z", "2030-01-01 10:00:00Z", "2030-1-1T10:00:00Z", "+2030-01-01T10:00:00Z", "2030-01-01T10:00:00\u{2212}02:00", "2030-01-01T10:00", "2030-01-01T10:00:00", "2030-01-01T25:00:00Z"] {
         let value = format!("--approval-at={at}");
-        let got = canon(repo, &["strategy", "approval-payload", id.as_str(), "--evaluation", "evaluation.json", "--approver", "alice", &value]);
+        let got = canon(repo, &["strategies", "approval-payload", id.as_str(), "--evaluation", "evaluation.json", "--approver", "alice", &value]);
         assert_eq!(got.status.code(), Some(2), "`{at}`");
         assert!(got.stdout.is_empty(), "`{at}` printed bytes: {}", String::from_utf8_lossy(&got.stdout));
     }
@@ -582,7 +587,7 @@ fn atip_optionforms_05_a_rollback_signed_over_an_instant_is_recorded_when_the_ti
         let id = promoted_and_signed(&signing, reason, instant());
         let promoted = repo.join(".canon/strategies/dev").join(format!("{id}.md"));
         assert!(fs::read_to_string(&promoted).unwrap().contains("status: active"), "the strategy is promoted");
-        let out = canon(repo, &["strategy", "rollback", &id, "--reason", reason, "--actor", "alice", "--signature-file", "rollback.sig", "--approval-at", at, "--json"]);
+        let out = canon(repo, &["strategies", "rollback", &id, "--reason", reason, "--actor", "alice", "--signature-file", "rollback.sig", "--approval-at", at, "--json"]);
         let doc = json(&out);
         assert_eq!((out.status.code(), &doc["ok"]), (Some(0), &Value::Bool(true)), "spelling {index} `{at}`: {doc}");
         assert_eq!(doc["data"]["strategyId"], id.as_str());
@@ -600,7 +605,7 @@ fn atip_optionforms_06_a_rollback_with_another_instant_or_a_refused_spelling_is_
     let before = tree(repo);
     let rollback = |at: &str| {
         let value = format!("--approval-at={at}");
-        canon(repo, &["strategy", "rollback", &id, "--reason", reason, "--actor", "alice", "--signature-file", "rollback.sig", &value, "--json"])
+        canon(repo, &["strategies", "rollback", &id, "--reason", reason, "--actor", "alice", "--signature-file", "rollback.sig", &value, "--json"])
     };
     // Another instant: the signature does not verify over it.
     for at in ["2030-01-01T10:00:00.123456788Z", "2030-01-01T10:00:00Z", "2030-01-01T10:00:00.123456789+01:00", "2030-01-02T10:00:00.123456789Z"] {
@@ -612,7 +617,7 @@ fn atip_optionforms_06_a_rollback_with_another_instant_or_a_refused_spelling_is_
     for at in ["2030-01-01", " 2030-01-01T10:00:00.123456789Z", "2030-01-01 10:00:00.123456789Z", "2030-01-01T10:00", "2030-1-1T10:00:00Z", "2030-01-01T10:00:00.123456789\u{2212}02:00", ""] {
         let out = rollback(at);
         let doc = json(&out);
-        assert_eq!((out.status.code(), doc["error"]["code"].as_str(), doc["error"]["field"].as_str()), (Some(2), Some("USAGE"), Some("--approval-at")), "`{at}`: {doc}");
+        assert_eq!((out.status.code(), doc["error"]["code"].as_str(), doc["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/approvalAt")), "`{at}`: {doc}");
         assert_eq!(tree(repo), before, "`{at}` recorded something");
     }
     assert!(fs::read_to_string(repo.join(".canon/strategies/dev").join(format!("{id}.md"))).unwrap().contains("status: active"), "the strategy is still active");

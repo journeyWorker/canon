@@ -85,7 +85,7 @@ fn atip_l0_13_a_warning_code_has_the_registry_shape_of_a_warning_code() {
     for (_, code) in warning_sites() {
         let info = canon_cli::cli_error::warning_info(&code).unwrap_or_else(|| panic!("{code} is not registered"));
         let row = serde_json::json!({ "code": info.code, "meaning": info.meaning, "fix": info.fix });
-        assert_eq!(atip::warning_entry_problems(&row), Vec::<String>::new(), "{code}: a warning row is {{code, meaning, fix}} and nothing else");
+        assert_eq!(atip::check::contract_problem(atip::schema::Shape::WarningEntry, &row).into_iter().collect::<Vec<String>>(), Vec::<String>::new(), "{code}: a warning row is {{code, meaning, fix}} and nothing else");
     }
 }
 

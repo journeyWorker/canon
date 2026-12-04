@@ -37,8 +37,12 @@ fn every_leafs_example_validates_against_its_report_schema() {
             cwd = scratch.path().join("fresh");
             std::fs::create_dir_all(&cwd).unwrap();
         }
-        let mut argv = example_argv(node);
-        argv.push("--json".into());
+        if path == "artifacts prune" {
+            let blobs = cwd.join(".canon/artifacts/sha256");
+            std::fs::create_dir_all(&blobs).unwrap();
+            std::fs::write(blobs.join("2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"), b"x").unwrap();
+        }
+        let argv = example_argv(node);
         let out = canon_in(&cwd, home.path(), &argv, &[]);
         if !out.stderr.is_empty() {
             problems.push(format!("`{path}`: stderr is not empty in JSON mode: {}", String::from_utf8_lossy(&out.stderr)));
@@ -50,8 +54,8 @@ fn every_leafs_example_validates_against_its_report_schema() {
                 continue;
             }
         };
-        if document["meta"]["command"] != path.as_str() {
-            problems.push(format!("`{path}`: meta.command is {}", document["meta"]["command"]));
+        if document["meta"]["operation"] != node["operation"] {
+            problems.push(format!("`{path}`: meta.operation is {}", document["meta"]["operation"]));
         }
         if document["ok"] == true {
             successes += 1;
@@ -80,18 +84,14 @@ fn the_validator_rejects_a_document_that_breaks_a_rule() {
     assert!(!validate_document(&missing).is_empty(), "a report without its required fields");
 
     let mut other_leaf = good.clone();
-    other_leaf["meta"]["command"] = json!("gate check");
+    other_leaf["meta"]["operation"] = json!("gates.check");
     assert!(!validate_document(&other_leaf).is_empty(), "data of another leaf's report");
 
     let mut no_meta = good.clone();
     no_meta.as_object_mut().unwrap().remove("meta");
     assert!(!validate_document(&no_meta).is_empty(), "an envelope without meta");
 
-    let mut version = good.clone();
-    version["meta"]["schemaVersion"] = json!("9.9");
-    assert!(!validate_document(&version).is_empty(), "a version the report does not declare");
-
-    let failure = json!({"ok": false, "error": {"code": "USAGE", "message": "m", "hint": "h", "retryable": false}, "meta": good["meta"]});
+    let failure = json!({"ok": false, "error": {"code": "INPUT_INVALID", "message": "m", "hint": {"text": "h"}, "refused": true, "retryable": false}, "meta": good["meta"]});
     assert!(validate_document(&failure).is_empty(), "a bare failure envelope is valid: {:?}", validate_document(&failure));
     let unspecified = json!({"ok": false, "meta": good["meta"]});
     assert!(!validate_document(&unspecified).is_empty(), "a failure without an error");

@@ -11,9 +11,6 @@ pub struct InitArgs {
     /// Directory to set up (used as-is)
     #[arg(long, default_value = ".", value_name = "DIR")]
     pub repo: PathBuf,
-    /// Validate an existing canon.yaml instead of writing one
-    #[arg(long)]
-    pub check: bool,
     /// Do not write or refresh the canon block in AGENTS.md
     #[arg(long)]
     pub no_agents_md: bool,
@@ -34,11 +31,17 @@ pub struct InitArgs {
     pub language: Option<String>,
     #[command(flatten)]
     pub dry_run: crate::cli::DryRunArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct InitCheckArgs {
+    /// Directory whose canon.yaml to validate (used as-is)
+    #[arg(long, default_value = ".", value_name = "DIR")]
+    pub repo: PathBuf,
+    #[arg(from_global)]
+    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -47,17 +50,11 @@ pub struct MigrateArgs {
     pub repo: crate::cli::RepoArgs,
     #[command(flatten)]
     pub safety: crate::cli::SafetyArgs,
-    /// Undo the last committed migrate (restores what it backed up, undoes its moves); previews first, `--commit --plan-digest` acts
-    #[arg(long)]
-    pub revert: bool,
-    /// With --revert, the backup directory to restore (default: the newest under .canon/migrate-backup/)
-    #[arg(long, value_name = "DIR")]
-    pub backup: Option<PathBuf>,
     /// With --commit, record the human's answer to a plan that re-binds `Approved:` lines on their behalf: the tool they were asked with (`ask`, `AskUserQuestion`, `chat`); an agent role may commit such a plan only with it
     #[arg(long, value_name = "NAME", value_parser = crate::cli::trimmed)]
     pub relayed_via: Option<String>,
     /// With --relayed-via, the agent's actor id (default: the CANON_ACTOR environment variable)
-    #[arg(long, value_name = "ACTOR_ID", value_parser = crate::cli::trimmed)]
+    #[arg(long, env = "CANON_ACTOR", value_name = "ACTOR_ID", value_parser = crate::cli::trimmed)]
     pub actor: Option<String>,
     /// With --relayed-via, who the human is
     #[arg(long, value_name = "NAME", value_parser = crate::cli::trimmed)]
@@ -65,35 +62,43 @@ pub struct MigrateArgs {
     /// With --relayed-via, the human's answer as they gave it
     #[arg(long, value_name = "TEXT")]
     pub note: Option<String>,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct MigrateRevertArgs {
     #[command(flatten)]
-    pub input: crate::cli::InputArgs,
+    pub repo: crate::cli::RepoArgs,
+    #[command(flatten)]
+    pub safety: crate::cli::SafetyArgs,
+    /// The backup directory to restore
+    #[arg(long, value_name = "DIR")]
+    pub backup: Option<PathBuf>,
+    #[arg(from_global)]
+    pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct StatusArgs {
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
     /// With --json, keep only these members of the report (comma-separated field paths; `canon schema status --json` lists them under outputs[].fields.paths)
-    #[arg(long, value_name = "FIELDS")]
-    pub fields: Option<String>,
+    #[arg(long, value_name = "FIELDS", value_delimiter = ',')]
+    pub fields: Vec<String>,
 }
 
 #[derive(Debug, Args)]
 pub struct ContextArgs {
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
     /// With --json, keep only these sections of the surface (comma-separated field paths; `canon schema context --json` lists them under outputs[].fields.paths)
-    #[arg(long, value_name = "FIELDS")]
-    pub fields: Option<String>,
+    #[arg(long, value_name = "FIELDS", value_delimiter = ',')]
+    pub fields: Vec<String>,
 }
 
 #[derive(Debug, Args)]
@@ -103,8 +108,7 @@ pub struct FormatArgs {
     pub dir: Option<PathBuf>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }
 
@@ -123,12 +127,11 @@ pub struct RetrieveArgs {
     #[arg(long = "subject", value_parser = crate::retrieve::parse_subject, value_name = "SUBJECT_ID")]
     pub subject_id: Option<SubjectId>,
     /// Cap on the guidance items returned
-    #[arg(long, value_name = "N", default_value = "5", value_parser = crate::cli::safe_min1_usize)]
+    #[arg(long = "top", id = "top", value_name = "N", default_value = "5", value_parser = crate::cli::safe_min1_usize)]
     pub limit: Option<usize>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }
 
@@ -142,8 +145,7 @@ pub struct QueryArgs {
     pub since: Option<DateTime<Utc>>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
     /// Project a plugin's overlay fields onto each record (fail-soft)
     #[arg(long = "plugin", value_name = "PLUGIN_ID")]
@@ -167,8 +169,8 @@ pub struct QueryArgs {
     #[command(flatten)]
     pub page: crate::paging::PageFlags,
     /// With --json, keep only these members of each record (comma-separated field paths; `canon schema query --json` lists them under outputs[].fields.paths)
-    #[arg(long, value_name = "FIELDS")]
-    pub fields: Option<String>,
+    #[arg(long, value_name = "FIELDS", value_delimiter = ',')]
+    pub fields: Vec<String>,
 }
 
 #[derive(Debug, Args)]
@@ -177,18 +179,17 @@ pub struct SearchArgs {
     #[arg(value_name = "TEXT")]
     pub text: String,
     /// Keep only nodes of this kind among the hits (repeatable): a record kind, or `brief` for a brief section or flow step; the neighbors of the hits are of any kind
-    #[arg(long, value_name = "KIND", value_parser = clap::builder::PossibleValuesParser::new(crate::search::kind_names()))]
+    #[arg(long = "node-kind", id = "node-kind", value_name = "KIND", value_parser = clap::builder::PossibleValuesParser::new(crate::search::kind_names()))]
     pub kind: Vec<String>,
     /// How many edges away from a hit its neighbors are listed (0: none)
     #[arg(long, value_name = "N", default_value_t = 1)]
     pub expand: u32,
     /// The most hits to list, best first (there is no next page)
-    #[arg(long, value_name = "N", default_value_t = 20, value_parser = crate::cli::safe_min1)]
+    #[arg(long = "top", id = "top", value_name = "N", default_value_t = 20, value_parser = crate::cli::safe_min1)]
     pub limit: u64,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }
 
@@ -199,8 +200,7 @@ pub struct TraceArgs {
     pub trace: String,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }
 
@@ -220,8 +220,7 @@ pub struct ExportArgs {
     pub output: Option<PathBuf>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
     /// Include records marked sensitive (only when policy explicitly allows it)
     #[arg(long)]
@@ -229,19 +228,17 @@ pub struct ExportArgs {
     #[command(flatten)]
     pub page: crate::paging::PageFlags,
     /// Keep only these members of the answer this call prints (comma-separated field paths): of each exported record in the manifest, of the written answer with --json and --output, of the preview with --dry-run; `canon schema export --json` lists the paths per output
-    #[arg(long, value_name = "FIELDS")]
-    pub fields: Option<String>,
+    #[arg(long, value_name = "FIELDS", value_delimiter = ',')]
+    pub fields: Vec<String>,
     #[command(flatten)]
     pub dry_run: crate::cli::DryRunArgs,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
 pub struct PurgeArgs {
-    /// The record kind to purge: run or trajectory. `session` and `event` are retired in 0.39 and leave the next release; they delete rows an older canon stored
+    /// The record kind to purge: run or trajectory
     #[arg(long, value_parser = crate::query::purge_kind_parser(), value_name = "KIND")]
-    pub kind: canon_store::tier::PurgeKind,
+    pub kind: canon_model::envelope::RecordKind,
     /// Remove records strictly before this time: an RFC 3339 date (`2030-01-01`, UTC midnight) or date-time (`2030-01-01T10:00:00Z`)
     #[arg(long, value_parser = crate::timestamp::shape_only, value_name = "TIMESTAMP")]
     pub before: DateTime<Utc>,
@@ -249,11 +246,8 @@ pub struct PurgeArgs {
     pub safety: crate::cli::SafetyArgs,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
@@ -266,11 +260,8 @@ pub struct DashboardArgs {
     /// Local port to bind (0 = OS-assigned free port)
     #[arg(long, default_value_t = 4173, value_name = "N")]
     pub port: u16,
-    /// Print one JSON document naming the address it serves (`data.url`), then serve until stopped; the human lines go to stderr
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
@@ -278,8 +269,7 @@ pub struct SelftestArgs {
     /// Run only this suite (default: every suite)
     #[arg(long, value_name = "NAME", value_parser = clap::builder::PossibleValuesParser::new(crate::selftest::SUITE_NAMES.iter().copied()))]
     pub suite: Option<String>,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }
 
@@ -287,8 +277,7 @@ pub struct SelftestArgs {
 pub struct SchemaArgs {
     /// Command path, e.g. `evidence add` (omit to list every command)
     pub path: Vec<String>,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
     /// Print the JSON Schemas the command's refs reach, its `Input` and the `rejects` of its validators, instead of its call surface (needs a command path)
     #[arg(long)]
@@ -320,7 +309,6 @@ pub struct CompletionArgs {
     /// Shell to write the completion script for
     #[arg(value_enum, value_name = "SHELL")]
     pub shell: CompletionShell,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }

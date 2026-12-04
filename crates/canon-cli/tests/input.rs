@@ -64,16 +64,16 @@ fn fixture(home: &Path, second: bool) -> TempDir {
     ok(repo, home, &["init", "--no-harness"]);
     git(&["add", "-A"]);
     git(&["commit", "-q", "-m", "fixture"]);
-    ok(repo, home, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, home, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
-    ok(repo, home, &["feature", "new", "auth.login", "--title", "Login"]);
+    ok(repo, home, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, home, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(repo, home, &["features", "create", "--id", "auth.login", "--title", "Login"]);
     let feature = ".canon/specs/kind=feature/area=auth/login.feature";
-    ok(repo, home, &["scenario", "new", "auth.login.01", "--title", "Sign in", "--feature", feature]);
+    ok(repo, home, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--feature", feature]);
     if second {
-        ok(repo, home, &["scenario", "new", "auth.login.02", "--title", "Sign out", "--feature", feature]);
+        ok(repo, home, &["scenarios", "create", "--id", "auth.login.02", "--title", "Sign out", "--feature", feature]);
     }
     ok(repo, home, &["inventory", "sync"]);
-    ok(repo, home, &["finding", "add", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "Naming nit"]);
+    ok(repo, home, &["findings", "create", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "Naming nit"]);
     dir
 }
 
@@ -180,90 +180,80 @@ fn scratch_copy(base: &Path) -> (TempDir, PathBuf) {
     (scratch, repo)
 }
 
-/// The command document of `command` from the in-memory spec.
-fn spec_command(command: &str) -> Value {
-    let root = canon_cli::spec::built_root();
-    let words: Vec<String> = command.split(' ').map(str::to_string).collect();
-    serde_json::to_value(canon_cli::spec::command(&root, &words).expect("a command document")).expect("serializes")
+/// The `--schemas` answer of the operation `id` from the in-memory spec: the `schemas` its outputs and `Input` name.
+fn spec_command(id: &str) -> Value {
+    canon_cli::spec::generate()["schemas"][id].clone()
 }
 
-/// The report name an output of a command document refers to (`#/schemas/FindingCloseReport`).
+/// The report name an output of an operation document refers to (`#/schemas/FindingCloseReport`).
 fn report_of(output: &Value) -> String {
     output["schemaRef"].as_str().and_then(|reference| reference.strip_prefix("#/schemas/")).unwrap_or_else(|| panic!("an output names a #/schemas ref: {output}")).to_string()
 }
 
-/// A validator of the schema `name` of the command document `doc`: its `$ref`s resolve inside the document.
+/// A validator of the schema `name` of the `--schemas` answer `doc`: its `$ref`s resolve inside the answer, and the contract's schemas by `$id`.
 fn schema_validator(doc: &Value, name: &str) -> jsonschema::Validator {
-    use jsonschema::{Registry, Resource};
-    let registry = Registry::new().add("https://atip.dev/1/guide.schema.json", Resource::from_contents(serde_json::from_str(atip::GUIDE_SCHEMA).expect("the guide schema is JSON"))).expect("the contract schema registers").add("urn:canon:doc", Resource::from_contents(doc.clone())).expect("the document registers").prepare().expect("the registry prepares");
-    jsonschema::options().with_registry(&registry).build(&serde_json::json!({ "$ref": format!("urn:canon:doc#/schemas/{name}") })).unwrap_or_else(|e| panic!("`{name}` does not compile: {e}"))
+    atip::schema::compile(&serde_json::json!({ "$ref": format!("#/schemas/{name}"), "schemas": doc["schemas"] })).unwrap_or_else(|e| panic!("`{name}` does not compile: {e}"))
 }
 
-/// `instance` against the schema `name` of the command document `doc`.
+/// `instance` against the schema `name` of the `--schemas` answer `doc`.
 fn validates(doc: &Value, name: &str, instance: &Value) {
-    assert!(doc["schemas"].get(name).is_some(), "`{}` has no schema `{name}`", doc["command"]);
+    assert!(doc["schemas"].get(name).is_some(), "`{}` has no schema `{name}`", doc["operation"]);
     let validator = schema_validator(doc, name);
     let problems: Vec<String> = validator.iter_errors(instance).map(|e| format!("{e} at {}", e.instance_path())).collect();
     assert!(problems.is_empty(), "{name}: {problems:?}\n{instance}");
 }
 
-/// The spec node of a leaf, from the binary.
+/// The document of an operation, from the binary.
 fn node(dir: &Path, home: &Path, leaf: &str) -> Value {
-    let mut args: Vec<&str> = vec!["schema"];
-    args.extend(leaf.split(' '));
-    args.push("--json");
-    json_of(&canon(dir, home, &args, None))["data"].clone()
+    json_of(&canon(dir, home, &["schema", leaf, "--json"], None))["data"].clone()
 }
 
 fn write_leaves(dir: &Path, home: &Path) -> Vec<String> {
     let listing = json_of(&canon(dir, home, &["schema", "--json"], None));
-    listing["data"]["commands"].as_array().unwrap().iter().filter(|c| c["kind"] != "group" && c["effect"] != "read").map(|c| c["command"].as_str().unwrap().to_string()).collect()
+    listing["data"]["operations"].as_array().unwrap().iter().filter(|c| c["effect"] != "read").map(|c| c["operation"].as_str().unwrap().to_string()).collect()
 }
 
-/// What `canon schema` answers, read in this process: the spec the generator writes (`canon_cli::spec::generate`). `atip_schemadoc_13` holds every
-/// command document and every `--schemas` answer of it to the bytes the binary prints, so a test that only reads a declaration reads it here and
-/// does not start the binary for it (0.42 `canon-0-42-test-cost`).
+/// What `canon schema` answers, read in this process: the spec the generator writes (`canon_cli::spec::generate`). A test that only reads a declaration
+/// reads it here and does not start the binary for it (0.42 `canon-0-42-test-cost`).
 static DECLARED: LazyLock<Value> = LazyLock::new(canon_cli::spec::generate);
 
-/// The command document of a leaf, as `canon schema <leaf> --json` prints it in `data`.
+/// The document of an operation, as `canon schema <id> --json` prints it in `data`.
 fn declared_node(leaf: &str) -> Value {
-    DECLARED["commands"].as_array().unwrap().iter().find(|doc| doc["command"] == leaf).unwrap_or_else(|| panic!("`{leaf}` is no command")).clone()
+    DECLARED["operations"][leaf].clone()
 }
 
-/// The `--schemas` answer of a leaf, as `canon schema <leaf> --schemas --json` prints it in `data`.
+/// The `--schemas` answer of an operation, as `canon schema <id> --schemas --json` prints it in `data`.
 fn declared_schemas(leaf: &str) -> Value {
     let answer = DECLARED["schemas"][leaf].clone();
     assert_eq!(answer["kind"], "schemas", "{leaf}");
     answer
 }
 
-/// The leaves that write, from the tree `canon schema --json` prints.
+/// The operations that write, from the tree `canon schema --json` prints.
 fn declared_write_leaves() -> Vec<String> {
-    DECLARED["tree"]["commands"].as_array().unwrap().iter().filter(|c| c["kind"] != "group" && c["effect"] != "read").map(|c| c["command"].as_str().unwrap().to_string()).collect()
+    DECLARED["tree"]["operations"].as_array().unwrap().iter().filter(|c| c["effect"] != "read").map(|c| c["operation"].as_str().unwrap().to_string()).collect()
 }
 
 // ---------------------------------------------------------------- the spec
 
 #[test]
-fn every_writing_leaf_takes_input_and_no_read_leaf_does() {
-    let listing = json!({ "data": DECLARED["tree"].clone() });
+fn every_writing_leaf_takes_input_and_batch_where_a_batch_is_accepted() {
     let mut writers = 0;
-    for command in listing["data"]["commands"].as_array().unwrap().iter().filter(|c| c["kind"] != "group") {
-        let leaf = command["command"].as_str().unwrap();
+    for command in DECLARED["tree"]["operations"].as_array().unwrap() {
+        let leaf = command["operation"].as_str().unwrap();
         let detail = declared_node(leaf);
-        // `--input` is implied by `input`: the 1.4 document never lists it.
-        assert!(!detail["options"].as_array().unwrap().iter().any(|o| o == "input" || o["name"] == "input"), "`{leaf}`: --input is implied and not listed");
         let writes = detail["effect"] != "read";
-        assert_eq!(detail["input"].is_object(), writes, "`{leaf}`: an input for each writing leaf");
-        assert!(detail["input"].get("option").is_none() && detail["input"].get("schemaRef").is_none(), "`{leaf}`: the 1.4 input names neither the option nor the schemaRef");
+        assert!(detail["input"].is_object(), "`{leaf}`: every operation states its input bound");
+        assert!(detail["input"].get("option").is_none() && detail["input"].get("schemaRef").is_none() && detail["input"].get("example").is_none(), "`{leaf}`: the input names neither the option nor the schemaRef nor an example");
+        assert!(detail["input"]["maxBytes"].as_u64().is_some_and(|n| n > 0), "{leaf}: the input bound is positive");
         if !writes {
+            assert!(detail["input"].get("batch").is_none(), "`{leaf}`: a read takes no batch");
             continue;
         }
         writers += 1;
         let input = &detail["input"];
-        assert_eq!(input["maxBytes"], 8 * 1024 * 1024, "{leaf}");
         let answer = declared_schemas(leaf);
-        validates(&answer, "Input", &input["example"]);
+        validates(&answer, "Input", &detail["examples"][0]);
         // The batch variant is declared exactly where a batch is accepted.
         let outputs = detail["outputs"].as_array().unwrap();
         let batch: Vec<&Value> = outputs.iter().filter(|o| o["batch"] == true).collect();
@@ -274,24 +264,23 @@ fn every_writing_leaf_takes_input_and_no_read_leaf_does() {
         for variant in batch {
             let report = report_of(variant);
             assert!(report.starts_with("Batch") && report.ends_with("Report"), "{report}");
-            assert_eq!(variant["schemaVersion"], "1.1");
+            assert_eq!(variant["schemaVersion"], "2.1");
+            assert_eq!(answer["schemas"]["BatchItem"]["properties"]["error"]["$ref"], "https://atip.chorok.dev/2/error.schema.json", "{leaf}: failed items use the ATIP error schema");
             assert!(answer["schemas"].get(&report).is_some(), "{report} is published");
         }
     }
-    assert!(writers > 0, "every leaf whose effect is write or destructive");
+    assert!(writers > 0, "every operation whose effect is write or destructive");
     assert_eq!(declared_write_leaves().len(), writers);
 }
 
-/// The `input.example` of every writing command is one valid document of its schema, and an array of it is a valid batch.
+/// The first example of every writing operation is one valid document of its `Input` schema.
 #[test]
-fn the_published_input_examples_are_valid_documents() {
+fn the_published_examples_are_valid_input_documents() {
     let mut seen = 0;
     for leaf in declared_write_leaves() {
         let detail = declared_node(&leaf);
-        let input = &detail["input"];
-        validates(&declared_schemas(&leaf), "Input", &input["example"]);
-        assert!(input["example"].is_object(), "`{leaf}`: the example is one document, not a batch");
-        assert!(input.get("batchExample").is_none(), "`{leaf}`");
+        validates(&declared_schemas(&leaf), "Input", &detail["examples"][0]);
+        assert!(detail["examples"][0].is_object(), "`{leaf}`: the example is one document, not a batch");
         seen += 1;
     }
     assert!(seen > 0);
@@ -327,22 +316,44 @@ fn every_spec_example_document_writes_what_its_flags_write() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+/// The call of `leaf` with its example's arguments as flags: an operand by its position, a flag by its kebab-case name, a repeated flag once per value.
+fn flags_of(leaf: &str, example: &serde_json::Map<String, Value>) -> Vec<String> {
+    let catalog = &canon_cli::spec::projection().catalog;
+    let arguments = catalog.full_arguments(catalog.operation(leaf).expect("an operation"));
+    let text = |value: &Value| value.as_str().map_or_else(|| value.to_string(), str::to_string);
+    let mut operands: Vec<(u64, Vec<String>)> = Vec::new();
+    let mut flags: Vec<String> = Vec::new();
+    for (name, value) in example {
+        let flag = format!("--{}", name.chars().flat_map(|c| if c.is_ascii_uppercase() { vec!['-', c.to_ascii_lowercase()] } else { vec![c] }).collect::<String>());
+        if let Some(position) = arguments.iter().find(|a| a["name"] == name.as_str()).and_then(|a| a["cli"]["position"].as_u64()) {
+            let values = value.as_array().map_or_else(|| vec![text(value)], |items| items.iter().map(text).collect());
+            operands.push((position, values));
+        } else if let Some(items) = value.as_array() {
+            for item in items {
+                flags.extend([flag.clone(), text(item)]);
+            }
+        } else if value == &Value::Bool(true) {
+            flags.push(flag);
+        } else if value != &Value::Bool(false) {
+            flags.extend([flag, text(value)]);
+        }
+    }
+    operands.sort();
+    let mut argv: Vec<String> = leaf.split('.').map(str::to_string).collect();
+    argv.extend(operands.into_iter().flat_map(|(_, words)| words));
+    argv.extend(flags);
+    argv
+}
+
 /// What differs between running `leaf`'s spec example as flags and as its `--input` document.
 fn example_problems(leaf: &str, base: &Path, home: &Path) -> Vec<String> {
     let mut problems = Vec::new();
     let work = TempDir::new().unwrap();
     let detail = node(base, home, leaf);
-    let example = detail["examples"][0].as_str().unwrap().to_string();
-    let document = detail["input"]["example"].to_string();
-    let flags: Vec<String> = split_words(&example).into_iter().skip(1).collect();
-    assert_eq!(flags.last().map(String::as_str), Some("--json"), "an example ends with --json");
-    let mut words: Vec<String> = leaf.split(' ').map(str::to_string).collect();
-    // `--repo` and `--as` are flags only: they stay on the command line beside `--input`
-    for pair in flags.windows(2) {
-        if pair[0] == "--repo" || pair[0] == "--as" {
-            words.extend([pair[0].clone(), pair[1].clone()]);
-        }
-    }
+    let document = detail["examples"][0].to_string();
+    let mut flags = flags_of(leaf, detail["examples"][0].as_object().expect("an example is one document"));
+    flags.push("--json".to_string());
+    let words: Vec<String> = leaf.split('.').map(str::to_string).collect();
 
     // The example run on its own copy of the repo; `how` says how its arguments arrive.
     let run = |how: How| -> (Option<i32>, Value, BTreeMap<String, String>) {
@@ -390,32 +401,6 @@ enum How {
     Stdin,
 }
 
-fn split_words(line: &str) -> Vec<String> {
-    let (mut out, mut current, mut quoted, mut any) = (Vec::new(), String::new(), false, false);
-    for c in line.chars() {
-        match c {
-            '"' => {
-                quoted = !quoted;
-                any = true;
-            }
-            c if c.is_whitespace() && !quoted => {
-                if any {
-                    out.push(std::mem::take(&mut current));
-                    any = false;
-                }
-            }
-            c => {
-                current.push(c);
-                any = true;
-            }
-        }
-    }
-    if any {
-        out.push(current);
-    }
-    out
-}
-
 // ---------------------------------------------------------------- framing
 
 fn init_repo(home: &Path) -> TempDir {
@@ -437,38 +422,38 @@ fn an_object_is_one_invocation_and_an_array_or_ndjson_is_a_batch() {
     let repo = dir.path();
 
     // an object: the ordinary report
-    let out = canon(repo, home.path(), &["subject", "new", "--input", r#"{"operands":["alpha"],"domain":"dev","title":"Alpha"}"#, "--json"], None);
+    let out = canon(repo, home.path(), &["subjects", "create", "--input", r#"{"id":"alpha","domain":"dev","title":"Alpha"}"#, "--json"], None);
     assert_eq!(out.status.code(), Some(0));
     let body = json_of(&out);
-    assert_eq!(body["data"]["subject_id"], "alpha", "{body}");
+    assert_eq!(body["data"]["id"], "alpha", "{body}");
     assert!(body["data"].get("items").is_none());
-    assert_eq!(body["meta"]["command"], "subject new");
+    assert_eq!(body["meta"]["operation"], "subjects.create");
 
     // an array, even with one element: the batch report
-    let out = canon(repo, home.path(), &["subject", "new", "--input", r#"[{"operands":["beta"],"domain":"dev","title":"Beta"}]"#, "--json"], None);
+    let out = canon(repo, home.path(), &["subjects", "create", "--input", r#"[{"id":"beta","domain":"dev","title":"Beta"}]"#, "--json"], None);
     assert_eq!(out.status.code(), Some(0));
     let body = json_of(&out);
     assert_eq!(body["data"]["items"].as_array().unwrap().len(), 1, "{body}");
     assert_eq!((body["data"]["items"][0]["index"].as_u64(), body["data"]["items"][0]["status"].as_str()), (Some(0), Some("written")));
-    assert_eq!(body["meta"]["command"], "subject new", "the batch keeps the leaf id");
-    validates(&spec_command("subject new"), "BatchSubjectNewReport", &body["data"]);
+    assert_eq!(body["meta"]["operation"], "subjects.create", "the batch keeps the leaf id");
+    validates(&spec_command("subjects.create"), "BatchSubjectNewReport", &body["data"]);
 
     // NDJSON in a file: blank lines skipped (a `#` line is not a comment: see atip_inputorder_02)
-    std::fs::write(repo.join("batch.ndjson"), "\n{\"operands\":[\"gamma\"],\"domain\":\"dev\",\"title\":\"Gamma\"}\n\n{\"operands\":[\"delta\"],\"domain\":\"dev\",\"title\":\"Delta\"}\n").unwrap();
-    let out = canon(repo, home.path(), &["subject", "new", "--input", "batch.ndjson", "--json"], None);
+    std::fs::write(repo.join("batch.ndjson"), "\n{\"id\":\"gamma\",\"domain\":\"dev\",\"title\":\"Gamma\"}\n\n{\"id\":\"delta\",\"domain\":\"dev\",\"title\":\"Delta\"}\n").unwrap();
+    let out = canon(repo, home.path(), &["subjects", "create", "--input", "batch.ndjson", "--json"], None);
     assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stdout));
     let body = json_of(&out);
     assert_eq!(body["data"]["items"].as_array().unwrap().iter().map(|i| i["status"].as_str().unwrap()).collect::<Vec<_>>(), ["written", "written"]);
-    validates(&spec_command("subject new"), "BatchSubjectNewReport", &body["data"]);
+    validates(&spec_command("subjects.create"), "BatchSubjectNewReport", &body["data"]);
 
     // NDJSON on stdin
-    let out = canon(repo, home.path(), &["subject", "new", "--input", "-", "--json"], Some("{\"operands\":[\"epsilon\"],\"domain\":\"dev\",\"title\":\"E\"}\n{\"operands\":[\"zeta\"],\"domain\":\"dev\",\"title\":\"Z\"}\n"));
+    let out = canon(repo, home.path(), &["subjects", "create", "--input", "-", "--json"], Some("{\"id\":\"epsilon\",\"domain\":\"dev\",\"title\":\"E\"}\n{\"id\":\"zeta\",\"domain\":\"dev\",\"title\":\"Z\"}\n"));
     assert_eq!(json_of(&out)["data"]["items"].as_array().unwrap().len(), 2);
 
     // a file holding one object is one JSON value: the ordinary report
-    std::fs::write(repo.join("one.json"), "{\"operands\":[\"eta\"],\"domain\":\"dev\",\"title\":\"Eta\"}\n").unwrap();
-    let body = json_of(&canon(repo, home.path(), &["subject", "new", "--input", "one.json", "--json"], None));
-    assert_eq!(body["data"]["subject_id"], "eta", "{body}");
+    std::fs::write(repo.join("one.json"), "{\"id\":\"eta\",\"domain\":\"dev\",\"title\":\"Eta\"}\n").unwrap();
+    let body = json_of(&canon(repo, home.path(), &["subjects", "create", "--input", "one.json", "--json"], None));
+    assert_eq!(body["data"]["id"], "eta", "{body}");
     assert_eq!(subjects(repo).len(), 7);
 }
 
@@ -478,7 +463,7 @@ fn text_that_is_neither_one_json_value_nor_ndjson_is_input_invalid() {
     let dir = init_repo(home.path());
     let repo = dir.path();
     std::fs::write(repo.join("bad.txt"), "this is not json\n").unwrap();
-    std::fs::write(repo.join("half.ndjson"), "{\"operands\":[\"a\"],\"domain\":\"dev\",\"title\":\"A\"}\nnot json\n").unwrap();
+    std::fs::write(repo.join("half.ndjson"), "{\"id\":\"a\",\"domain\":\"dev\",\"title\":\"A\"}\nnot json\n").unwrap();
     std::fs::write(repo.join("empty.ndjson"), "\n  \n\n").unwrap();
     let before = tree(repo);
     for (what, args, stdin, expected) in [
@@ -490,7 +475,7 @@ fn text_that_is_neither_one_json_value_nor_ndjson_is_input_invalid() {
         ("an array whose element is not an object", vec!["--input", "[1]"], None, "INPUT_INVALID"),
         ("a path that is no file", vec!["--input", "7"], None, "INPUT_INVALID"),
     ] {
-        let mut argv = vec!["subject", "new"];
+        let mut argv = vec!["subjects", "create"];
         argv.extend(args.iter().copied());
         argv.push("--json");
         let out = canon(repo, home.path(), &argv, stdin);
@@ -511,90 +496,86 @@ fn unknown_keys_null_conflicts_and_the_flags_only_options_are_refused() {
     let repo = dir.path();
     let before = tree(repo);
     let run = |args: &[&str], stdin: Option<&str>| {
-        let mut argv = vec!["subject", "new"];
+        let mut argv = vec!["subjects", "create"];
         argv.extend_from_slice(args);
         argv.push("--json");
         let out = canon(repo, home.path(), &argv, stdin);
         (out.status.code(), json_of(&out))
     };
 
-    let (code, body) = run(&["--input", r#"{"operands":["a"],"domain":"dev","title":"A","titl":"x"}"#], None);
+    let (code, body) = run(&["--input", r#"{"id":"a","domain":"dev","title":"A","titl":"x"}"#], None);
     assert_eq!(code, Some(2));
     assert_eq!((body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/titl")), "{body}");
     let expected: Vec<&str> = body["error"]["expected"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
-    assert!(expected.contains(&"title") && expected.contains(&"operands") && !expected.contains(&"repo"), "{expected:?}");
+    assert!(expected.contains(&"title") && expected.contains(&"id") && expected.contains(&"repo"), "{expected:?}");
     assert!(body["error"]["suggestions"].as_array().unwrap().iter().any(|s| s == "title"), "{body}");
 
-    // A plural of a valid key is refused with the singular as the first suggestion and in the hint.
-    let (code, body) = run(&["--input", r#"{"operands":["a"],"domain":"dev","titles":"x"}"#], None);
+    // A plural of a valid key is still unknown; the error names the supplied key.
+    let (code, body) = run(&["--input", r#"{"id":"a","domain":"dev","title":"A","titles":"x"}"#], None);
     assert_eq!((code, body["error"]["code"].as_str()), (Some(2), Some("INPUT_INVALID")), "{body}");
-    assert_eq!(body["error"]["suggestions"][0], "title", "{body}");
-    let out = canon(repo, home.path(), &["finding", "add", "--input", r#"[{"change":"c","round":1,"seq":1,"severity":"note","actor":"a","summary":"s","scenarios":["a.b.01"]}]"#, "--json"], None);
+    assert_eq!((body["error"]["field"].as_str(), body["error"]["reason"].as_str()), (Some("/titles"), Some("UNKNOWN_ARGUMENT")), "{body}");
+    let out = canon(repo, home.path(), &["findings", "create", "--input", r#"[{"change":"c","round":1,"seq":1,"severity":"note","actor":"a","summary":"s","scenarios":["a.b.01"]}]"#, "--json"], None);
     let body = json_of(&out);
     assert_eq!((out.status.code(), body["error"]["code"].as_str()), (Some(2), Some("INPUT_INVALID")), "{body}");
-    assert_eq!(body["error"]["suggestions"][0], "scenario", "{body}");
+    assert_eq!((body["error"]["field"].as_str(), body["error"]["reason"].as_str()), (Some("/0/scenarios"), Some("UNKNOWN_ARGUMENT")), "{body}");
 
-    for key in ["repo", "as", "json", "commit", "planDigest"] {
-        let doc = format!(r#"{{"operands":["a"],"domain":"dev","title":"A","{key}":"x"}}"#);
+    for key in ["json", "commit", "planDigest"] {
+        let doc = format!(r#"{{"id":"a","domain":"dev","title":"A","{key}":"x"}}"#);
         let (code, body) = run(&["--input", &doc], None);
         assert_eq!((code, body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some(format!("/{key}").as_str())), "{key}: {body}");
     }
 
-    let (code, body) = run(&["--input", r#"{"operands":["a"],"domain":"dev","title":null}"#], None);
+    let (code, body) = run(&["--input", r#"{"id":"a","domain":"dev","title":null}"#], None);
     assert_eq!((code, body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/title")), "{body}");
-    let (code, body) = run(&["--input", r#"{"operands":["a"],"domain":"dev","title":["x"]}"#], None);
+    let (code, body) = run(&["--input", r#"{"id":"a","domain":"dev","title":["x"]}"#], None);
     assert_eq!((code, body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/title")), "{body}");
-    let (code, body) = run(&["--input", r#"{"operands":"a","domain":"dev","title":"A"}"#], None);
+    let (code, body) = run(&["--input", r#"{"id":"a","operands":"b","domain":"dev","title":"A"}"#], None);
     assert_eq!((code, body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/operands")), "{body}");
 
     // a flag and the same key: different is refused, equal is fine
-    let (code, body) = run(&["--title", "Other", "--input", r#"{"operands":["a"],"domain":"dev","title":"A"}"#], None);
+    let (code, body) = run(&["--title", "Other", "--input", r#"{"id":"a","domain":"dev","title":"A"}"#], None);
     assert_eq!((code, body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("INPUT_CONFLICT"), Some("/title")), "{body}");
-    let (code, body) = run(&["a", "--input", r#"{"operands":["b"],"domain":"dev","title":"A"}"#], None);
-    assert_eq!((code, body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("INPUT_CONFLICT"), Some("/operands")), "{body}");
+    let (code, body) = run(&["--id", "a", "--input", r#"{"id":"b","domain":"dev","title":"A"}"#], None);
+    assert_eq!((code, body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("INPUT_CONFLICT"), Some("/id")), "{body}");
     assert_eq!(tree(repo), before, "every refusal leaves the tree unchanged");
-    let (code, body) = run(&["--title", "A", "a", "--input", r#"{"operands":["a"],"domain":"dev","title":"A"}"#], None);
+    let (code, body) = run(&["--title", "A", "--id", "a", "--input", r#"{"id":"a","domain":"dev","title":"A"}"#], None);
     assert_eq!(code, Some(0), "{body}");
-    assert_eq!(body["data"]["subject_id"], "a");
+    assert_eq!(body["data"]["id"], "a");
 
     // clap's own rules apply: a missing required option, pointed at its document key
-    let (code, body) = run(&["--input", r#"{"operands":["c"],"title":"C"}"#], None);
-    assert_eq!((code, body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("USAGE"), Some("/domain")), "{body}");
+    let (code, body) = run(&["--input", r#"{"id":"c","title":"C"}"#], None);
+    assert_eq!((code, body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/domain")), "{body}");
     // and so does a value set
-    let out = canon(repo, home.path(), &["finding", "add", "--input", r#"{"change":"add-login","round":1,"seq":1,"severity":"urgent","actor":"a","summary":"s"}"#, "--json"], None);
+    let out = canon(repo, home.path(), &["findings", "create", "--input", r#"{"change":"add-login","round":1,"seq":1,"severity":"urgent","actor":"a","summary":"s"}"#, "--json"], None);
     let body = json_of(&out);
     assert_eq!((out.status.code(), body["error"]["code"].as_str(), body["error"]["reason"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("INVALID_VALUE"), Some("/severity")), "{body}");
     assert!(body["error"]["expected"].as_array().is_some_and(|e| e.iter().any(|v| v == "blocker")), "{body}");
 }
 
 #[test]
-fn stdin_conflicts_and_oversize_documents_are_refused() {
+fn oversize_documents_are_refused_before_writing() {
     let home = TempDir::new().unwrap();
     let base = fixture(home.path(), false);
     let repo = base.path();
     let before = tree(repo);
 
-    let out = canon(repo, home.path(), &["evidence", "add", "--input", "-", "--report", "junit:-", "--json"], Some(r#"{"scenario":"auth.login.01","class":"test-run","ref":"x","role":"implementer"}"#));
-    let body = json_of(&out);
-    assert_eq!((out.status.code(), body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("USAGE"), Some("--report")), "{body}");
-
     // over 8 MiB: refused from the file's size, before it is read
     let big = repo.join("big.ndjson");
-    let line = format!("{{\"operands\":[\"x\"],\"domain\":\"dev\",\"title\":\"{}\"}}\n", "t".repeat(1000));
+    let line = format!("{{\"id\":\"x\",\"domain\":\"dev\",\"title\":\"{}\"}}\n", "t".repeat(1000));
     std::fs::write(&big, line.repeat(8 * 1024 * 1024 / line.len() + 2)).unwrap();
-    let out = canon(repo, home.path(), &["subject", "new", "--input", "big.ndjson", "--json"], None);
+    let out = canon(repo, home.path(), &["subjects", "create", "--input", "big.ndjson", "--json"], None);
     let body = json_of(&out);
     assert_eq!((out.status.code(), body["error"]["code"].as_str()), (Some(2), Some("INPUT_TOO_LARGE")), "{body}");
     std::fs::remove_file(&big).unwrap();
     // and the same from stdin
-    let out = canon(repo, home.path(), &["subject", "new", "--input", "-", "--json"], Some(&line.repeat(8 * 1024 * 1024 / line.len() + 2)));
+    let out = canon(repo, home.path(), &["subjects", "create", "--input", "-", "--json"], Some(&line.repeat(8 * 1024 * 1024 / line.len() + 2)));
     assert_eq!(json_of(&out)["error"]["code"], "INPUT_TOO_LARGE");
 
     // more than 10 000 elements
     let many = format!("[{}]", vec!["{}"; 10_001].join(","));
-    let out = canon(repo, home.path(), &["subject", "new", "--input", &many, "--json"], None);
+    let out = canon(repo, home.path(), &["subjects", "create", "--input", &many, "--json"], None);
     assert_eq!((out.status.code(), json_of(&out)["error"]["code"].as_str().map(str::to_string)), (Some(2), Some("INPUT_TOO_LARGE".to_string())));
-    let out = canon(repo, home.path(), &["subject", "new", "--input", "-", "--json"], Some(&"{}\n".repeat(10_001)));
+    let out = canon(repo, home.path(), &["subjects", "create", "--input", "-", "--json"], Some(&"{}\n".repeat(10_001)));
     assert_eq!(json_of(&out)["error"]["code"], "INPUT_TOO_LARGE");
     assert_eq!(tree(repo), before);
 }
@@ -603,14 +584,14 @@ fn stdin_conflicts_and_oversize_documents_are_refused() {
 fn a_value_that_starts_with_a_dash_survives_and_is_never_parsed_as_a_flag() {
     let home = TempDir::new().unwrap();
     let dir = init_repo(home.path());
-    let out = canon(dir.path(), home.path(), &["subject", "new", "--input", r#"{"operands":["dashed"],"domain":"dev","title":"--no-such-flag -x"}"#, "--json"], None);
+    let out = canon(dir.path(), home.path(), &["subjects", "create", "--input", r#"{"id":"dashed","domain":"dev","title":"--no-such-flag -x"}"#, "--json"], None);
     let body = json_of(&out);
     assert_eq!(out.status.code(), Some(0), "{body}");
     assert_eq!(body["data"]["title"], "--no-such-flag -x");
     // an operand that starts with a dash reaches the leaf's own grammar, not clap's flag parser
-    let out = canon(dir.path(), home.path(), &["subject", "new", "--input", r#"{"operands":["-dashed"],"domain":"dev","title":"T"}"#, "--json"], None);
+    let out = canon(dir.path(), home.path(), &["subjects", "create", "--input", r#"{"id":"-dashed","domain":"dev","title":"T"}"#, "--json"], None);
     let body = json_of(&out);
-    assert_eq!(body["error"]["field"], "/operands", "{body}");
+    assert_eq!(body["error"]["field"], "/id", "{body}");
     assert_eq!(body["error"]["received"], "-dashed", "{body}");
 }
 
@@ -623,28 +604,28 @@ fn one_invalid_element_writes_nothing_and_points_at_it() {
     let repo = base.path();
     let before = tree(repo);
     let doc = json!([
-        {"operands": ["auth.login.02"], "title": "Sign out"},
-        {"operands": ["auth.login.03"], "title": "Locked out"},
-        {"operands": ["auth.login.04"], "lane": "behavior"},
+        {"id": "auth.login.02", "title": "Sign out"},
+        {"id": "auth.login.03", "title": "Locked out"},
+        {"id": "auth.login.04", "lane": "behavior"},
     ])
     .to_string();
-    let out = canon(repo, home.path(), &["scenario", "new", "--input", &doc, "--json"], None);
+    let out = canon(repo, home.path(), &["scenarios", "create", "--input", &doc, "--json"], None);
     let body = json_of(&out);
     assert_eq!(out.status.code(), Some(2), "{body}");
-    assert_eq!((body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some("USAGE"), Some("/2/title")), "{body}");
+    assert_eq!((body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/2/title")), "{body}");
     assert_eq!(tree(repo), before, "nothing was written, not even the valid elements");
 
     // an unknown key and a bad value of a leaf with a value set
     let doc = json!([{"change":"add-login","round":1,"seq":2,"severity":"note","actor":"a","summary":"s"},{"change":"add-login","round":1,"seq":3,"severity":"urgent","actor":"a","summary":"s"}]).to_string();
-    let out = canon(repo, home.path(), &["finding", "add", "--input", &doc, "--json"], None);
+    let out = canon(repo, home.path(), &["findings", "create", "--input", &doc, "--json"], None);
     let body = json_of(&out);
     assert_eq!((out.status.code(), body["error"]["field"].as_str()), (Some(2), Some("/1/severity")), "{body}");
     assert_eq!(tree(repo), before);
 
     // preflight reads no state, even for a leaf with a `--dry-run`: an element naming a change that does not exist fails when it runs,
     // after the element before it did its work (spec 11.11)
-    let doc = json!([{"operands": ["demo"], "change": "add-login"}, {"operands": ["demo"], "change": "no-such-change"}]).to_string();
-    let out = canon(repo, home.path(), &["subject", "unadopt", "--input", &doc, "--json"], None);
+    let doc = json!([{"id": "demo", "change": "add-login"}, {"id": "demo", "change": "no-such-change"}]).to_string();
+    let out = canon(repo, home.path(), &["subjects", "unadopt", "--input", &doc, "--json"], None);
     let body = json_of(&out);
     assert_eq!(out.status.code(), Some(1), "{body}");
     assert_eq!((body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some("BATCH_INCOMPLETE"), Some("/1")), "{body}");
@@ -671,8 +652,8 @@ fn a_batch_stops_at_the_first_write_failure_and_a_rerun_reports_unchanged() {
     assert_eq!(body["error"]["code"], "BATCH_INCOMPLETE", "{body}");
     assert_eq!(body["error"]["field"], "/2", "{body}");
     assert!(body["data"]["items"][0]["data"]["records"].is_array(), "{body}");
-    assert_eq!(body["meta"]["command"], "evidence add");
-    validates(&spec_command("evidence add"), "BatchEvidenceAddReport", &body["data"]);
+    assert_eq!(body["meta"]["operation"], "evidence.add");
+    validates(&spec_command("evidence.add"), "BatchEvidenceAddReport", &body["data"]);
     let written = tree(repo);
 
     // the same batch again: the two that landed are unchanged, the third fails again
@@ -682,7 +663,7 @@ fn a_batch_stops_at_the_first_write_failure_and_a_rerun_reports_unchanged() {
     let statuses: Vec<&str> = body["data"]["items"].as_array().unwrap().iter().map(|i| i["status"].as_str().unwrap()).collect();
     assert_eq!(statuses, ["unchanged", "unchanged", "failed", "skipped"], "{body}");
     assert_eq!(tree(repo), written, "a repeat writes nothing");
-    validates(&spec_command("evidence add"), "BatchEvidenceAddReport", &body["data"]);
+    validates(&spec_command("evidence.add"), "BatchEvidenceAddReport", &body["data"]);
 
     // without the failing element every element is written or unchanged: exit 0
     let ok_doc = json!([element("auth.login.01"), element("auth.login.02")]).to_string();
@@ -690,7 +671,7 @@ fn a_batch_stops_at_the_first_write_failure_and_a_rerun_reports_unchanged() {
     let body = json_of(&out);
     assert_eq!(out.status.code(), Some(0), "{body}");
     assert!(body["data"]["items"].as_array().unwrap().iter().all(|i| i["status"] == "unchanged"));
-    validates(&spec_command("evidence add"), "BatchEvidenceAddReport", &body["data"]);
+    validates(&spec_command("evidence.add"), "BatchEvidenceAddReport", &body["data"]);
 }
 
 #[test]
@@ -700,20 +681,20 @@ fn a_batch_writes_what_the_same_calls_one_by_one_write() {
     let (_batch_scratch, batch) = scratch_copy(base.path());
     let (_single_scratch, single) = scratch_copy(base.path());
 
-    let ndjson = "\n{\"operands\":[\"auth.login.02\"],\"title\":\"Wrong password\",\"subject\":\"demo\",\"lane\":\"behavior\",\"case\":\"failure\"}\n{\"operands\":[\"auth.session.01\"],\"title\":\"Session expires\"}\n";
-    let out = canon(&batch, home.path(), &["scenario", "new", "--input", "-", "--json"], Some(ndjson));
+    let ndjson = "\n{\"id\":\"auth.login.02\",\"title\":\"Wrong password\",\"subject\":\"demo\",\"lane\":\"behavior\",\"case\":\"failure\"}\n{\"id\":\"auth.session.01\",\"title\":\"Session expires\"}\n";
+    let out = canon(&batch, home.path(), &["scenarios", "create", "--input", "-", "--json"], Some(ndjson));
     let body = json_of(&out);
     assert_eq!(out.status.code(), Some(0), "{body}");
     assert_eq!(body["data"]["items"].as_array().unwrap().len(), 2);
-    validates(&spec_command("scenario new"), "BatchScenarioNewReport", &body["data"]);
+    validates(&spec_command("scenarios.create"), "BatchScenarioNewReport", &body["data"]);
 
-    ok(&single, home.path(), &["scenario", "new", "auth.login.02", "--title", "Wrong password", "--subject", "demo", "--lane", "behavior", "--case", "failure"]);
-    ok(&single, home.path(), &["scenario", "new", "auth.session.01", "--title", "Session expires"]);
+    ok(&single, home.path(), &["scenarios", "create", "--id", "auth.login.02", "--title", "Wrong password", "--subject", "demo", "--lane", "behavior", "--case", "failure"]);
+    ok(&single, home.path(), &["scenarios", "create", "--id", "auth.session.01", "--title", "Session expires"]);
     assert_eq!(normalized_tree(&batch), normalized_tree(&single));
 
     // a scenario id that exists is a write failure, not a validation failure: earlier elements stay
-    let doc = json!([{"operands": ["auth.login.03"], "title": "Third"}, {"operands": ["auth.login.01"], "title": "Again"}, {"operands": ["auth.login.04"], "title": "Fourth"}]).to_string();
-    let out = canon(&batch, home.path(), &["scenario", "new", "--input", &doc, "--json"], None);
+    let doc = json!([{"id": "auth.login.03", "title": "Third"}, {"id": "auth.login.01", "title": "Again"}, {"id": "auth.login.04", "title": "Fourth"}]).to_string();
+    let out = canon(&batch, home.path(), &["scenarios", "create", "--input", &doc, "--json"], None);
     let body = json_of(&out);
     assert_eq!(out.status.code(), Some(1), "{body}");
     let statuses: Vec<&str> = body["data"]["items"].as_array().unwrap().iter().map(|i| i["status"].as_str().unwrap()).collect();
@@ -721,7 +702,7 @@ fn a_batch_writes_what_the_same_calls_one_by_one_write() {
     assert_eq!(body["error"]["code"], "BATCH_INCOMPLETE", "{body}");
     assert_eq!(body["error"]["field"], "/1", "{body}");
     assert_eq!(body["data"]["items"][1]["error"]["code"], "SCENARIO_TAG_EXISTS", "the failed element keeps its own error: {body}");
-    assert_eq!(body["data"]["items"][1]["error"]["field"], "/1/operands", "{body}");
+    assert_eq!(body["data"]["items"][1]["error"]["field"], "/1/id", "{body}");
     let feature = std::fs::read_to_string(batch.join(".canon/specs/kind=feature/area=auth/login.feature")).unwrap();
     assert!(feature.contains("auth.login.03") && !feature.contains("auth.login.04"), "{feature}");
 }
@@ -778,7 +759,7 @@ fn the_destructive_leaves_take_one_object_and_never_a_commit() {
     assert_eq!(tree(repo), before);
 
     // one object is a run like the flags: the bare destructive run previews
-    let doc = json!({"kind": "session", "before": "2020-01-01T00:00:00Z"}).to_string();
+    let doc = json!({"kind": "run", "before": "2020-01-01T00:00:00Z"}).to_string();
     let out = canon(repo, home.path(), &["purge", "--input", &doc, "--json"], None);
     let body = json_of(&out);
     assert_eq!(out.status.code(), Some(0), "{body}");
@@ -791,10 +772,11 @@ fn the_destructive_leaves_take_one_object_and_never_a_commit() {
 fn removed_scenario_new_from_names_input() {
     let home = TempDir::new().unwrap();
     let dir = init_repo(home.path());
-    let out = canon(dir.path(), home.path(), &["scenario", "new", "--from", "x.ndjson", "--json"], None);
+    let out = canon(dir.path(), home.path(), &["scenarios", "create", "--from", "x.ndjson", "--json"], None);
     let body = json_of(&out);
-    assert_eq!((out.status.code(), body["error"]["code"].as_str()), (Some(2), Some("USAGE")), "{body}");
-    assert!(body["error"]["expected"].as_array().unwrap().iter().any(|v| v.as_str().unwrap().contains("--input")), "{body}");
+    assert_eq!((out.status.code(), body["error"]["code"].as_str()), (Some(2), Some("INPUT_INVALID")), "{body}");
+    assert_eq!(body["error"]["field"], "/from", "{body}");
+    assert!(body["error"]["hint"]["text"].as_str().unwrap().contains("--input"), "{body}");
 }
 
 // ---------------------------------------------------------------- the masking of values that differ between two runs

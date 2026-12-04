@@ -9,17 +9,17 @@ steps:
     exit: 2
   - args: [trace, deadbeefdead, --json]
     exit: 2
-  - args: [schema, subject, show, --json]
+  - args: [schema, subjects.get, --json]
     exit: 0
-  - args: [schema, context-pack, show, --json]
+  - args: [schema, context-packs.get, --json]
     exit: 0
-  - args: [schema, dispatch, begin, --json]
+  - args: [schema, runs.create, --json]
     exit: 0
-  - args: [schema, evidence, audit, --json]
+  - args: [schema, evidence.audit, --json]
     exit: 0
   - args: [schema, status, --json]
     exit: 0
-  - args: [schema, evidence, add, --json]
+  - args: [schema, evidence.add, --json]
     exit: 0
   - args: [schema, --as, reviewer, --json]
     exit: 0

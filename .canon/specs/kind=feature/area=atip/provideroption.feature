@@ -21,7 +21,7 @@ Feature: atip harness option: the harnesses are chosen by a repeatable --harness
   Scenario: A name that is not one of the four is refused with the four names and nothing is written
     Given Claude, a name with a space after it and gemini as the value of --harness
     When init and the three skills commands run with each
-    Then each exits 2 with USAGE naming --harness, `expected` is claude, codex, omp and pi, `received` is the value, a near name is offered as a suggestion and an unknown one is not, and canon.yaml and the install are as they were
+    Then each exits 2 with INPUT_INVALID at /harness, `expected` is claude, codex, omp and pi, `received` is the value, a near name is offered as a suggestion and an unknown one is not, and canon.yaml and the install are as they were
 
   # canon: {"schema":1,"at":"2026-11-06T11:01:26Z","actor":{"agent_id":"impl-provider-option","role":"implementer","session_id":"s-0-38-provider-option"}}
   @subject:atip-schema
@@ -40,10 +40,10 @@ Feature: atip harness option: the harnesses are chosen by a repeatable --harness
   @case:failure
   @flow:canon-0-38-provider-option.F2
   @atip.provideroption.04
-  Scenario: --no-harness beside --harness, or beside --check for init, is refused with USAGE and nothing is written
+  Scenario: --no-harness beside --harness, or beside --check for init, is refused with INPUT_INVALID and nothing is written
     Given --no-harness and --harness claude in both orders on the three skills commands, init with --no-harness before --harness claude, and init with --check beside --harness or --no-harness
     When each call runs
-    Then each exits 2 with USAGE, the skills commands naming --harness as the field, and nothing is written, canon.yaml included
+    Then each exits 2 with INPUT_INVALID, the skills commands naming /harness as the field, and nothing is written, canon.yaml included
 
   # canon: {"schema":1,"at":"2026-11-06T11:02:00Z","actor":{"agent_id":"impl-provider-option","role":"implementer","session_id":"s-0-38-provider-option"}}
   @subject:atip-schema
@@ -65,7 +65,7 @@ Feature: atip harness option: the harnesses are chosen by a repeatable --harness
   Scenario: skills check and skills doctor refuse what skills install refuses
     Given an unknown name, --harness beside --no-harness, and the old --providers
     When skills check and skills doctor run with each
-    Then each exits 2 with USAGE naming the option, the old spelling's hint shows the corrected line, and nothing is written
+    Then each exits 2 with INPUT_INVALID naming the option, the old spelling's hint shows the corrected line, and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-06T11:02:26Z","actor":{"agent_id":"impl-provider-option","role":"implementer","session_id":"s-0-38-provider-option"}}
   @subject:atip-schema
@@ -84,10 +84,11 @@ Feature: atip harness option: the harnesses are chosen by a repeatable --harness
   @case:failure
   @flow:canon-0-38-provider-option.F4
   @atip.provideroption.08
-  Scenario: An --input document with no name, none as a name, an unknown name, the old key or a clash is refused and nothing is recorded
-    Given {"harness":[]}, {"harness":["none"]}, {"harness":["Claude"]}, {"harness":"claude"}, {"providers":"claude"}, {"noHarness":"yes"}, a document that has both keys and a flag that differs from its key
-    When init and skills install run with each
-    Then each exits 2 (INPUT_INVALID, USAGE for both keys, INPUT_CONFLICT for the differing flag) naming the pointer of the fault, the old key is an unknown key and `expected` names the keys the command takes (harness and noHarness among them), and nothing is written
+  Scenario: An empty harness list is omitted and an invalid harness choice is refused
+    Given an empty harness list, a document with no harness key, and documents with an invalid name, a non-list harness, an old or invalid key, or conflicting values
+    When init and skills-install run with each document
+    Then the empty list and the omitted key write the same tree
+    And the invalid documents exit 2 and write nothing; each refusal names the pointer of the fault, and the unknown-key refusal lists harness and noHarness among the expected keys
 
   # canon: {"schema":1,"at":"2026-11-06T11:03:00Z","actor":{"agent_id":"impl-provider-option","role":"implementer","session_id":"s-0-38-provider-option"}}
   @subject:atip-schema
@@ -98,7 +99,7 @@ Feature: atip harness option: the harnesses are chosen by a repeatable --harness
   Scenario: The old --providers is refused with a hint whose line runs
     Given --providers claude,omp, --providers=omp,claude, --providers none and --providers pi,pi on init, and --providers codex,pi with the other options of each skills command
     When each runs, and then the line the hint shows runs
-    Then each exits 2 with USAGE naming --providers and nothing is written, the hint is the typed line with one --harness for each name or --no-harness and every other option in place, and that line, run as the hint shows it, is no usage error
+    Then each exits 2 with INPUT_INVALID at /providers and nothing is written, the hint is the typed line with one --harness for each name or --no-harness and every other option in place, and that line, run as the hint shows it, is no usage error
 
   # canon: {"schema":1,"at":"2026-11-06T11:03:13Z","actor":{"agent_id":"impl-provider-option","role":"implementer","session_id":"s-0-38-provider-option"}}
   @subject:atip-schema
@@ -109,7 +110,7 @@ Feature: atip harness option: the harnesses are chosen by a repeatable --harness
   Scenario: A --providers value the old spelling did not take is refused and the hint names only the new options
     Given --providers with Claude, an empty item, a space, an unknown name, none beside a name, NONE and an empty value, on the four commands
     When each runs
-    Then each exits 2 with USAGE naming --providers and nothing is written, `expected` is --harness, and the hint names --harness and --no-harness and offers no command line
+    Then each exits 2 with INPUT_INVALID at /providers and nothing is written, `expected` is --harness, and the hint names --harness and --no-harness and offers no command line
 
   # canon: {"schema":1,"at":"2026-11-06T11:03:39Z","actor":{"agent_id":"impl-provider-option","role":"implementer","session_id":"s-0-38-provider-option"}}
   @subject:atip-schema

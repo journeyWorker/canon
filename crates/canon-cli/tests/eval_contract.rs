@@ -110,7 +110,7 @@ fn skills_install_projects_omp_and_pi_with_exact_files_and_hashes() {
     write_skill_source(&source);
 
     let first = hermetic::canon()
-        .args(["skills", "install", "--skills-source"])
+        .args(["skills-install", "--skills-source"])
         .arg(&source)
         .args(["--repo"])
         .arg(&target)
@@ -155,7 +155,7 @@ fn skills_install_projects_omp_and_pi_with_exact_files_and_hashes() {
     }
 
     let second = hermetic::canon()
-        .args(["skills", "install", "--skills-source"])
+        .args(["skills-install", "--skills-source"])
         .arg(&source)
         .args(["--repo"])
         .arg(&target)
@@ -164,7 +164,7 @@ fn skills_install_projects_omp_and_pi_with_exact_files_and_hashes() {
         .expect("spawn canon skills install");
     assert!(second.status.success(), "stderr: {}", String::from_utf8_lossy(&second.stderr));
     let again = hermetic::canon()
-        .args(["skills", "install", "--json", "--skills-source"])
+        .args(["skills-install", "--json", "--skills-source"])
         .arg(&source)
         .args(["--repo"])
         .arg(&target)
@@ -179,7 +179,7 @@ fn skills_install_projects_omp_and_pi_with_exact_files_and_hashes() {
 fn dispatch_refuses_a_role_regime_mismatch_as_a_stable_usage_error() {
     let repo = tempfile::tempdir().unwrap();
     let output = hermetic::canon()
-        .args(["dispatch", "begin", "--role", "reviewer", "--regime", REGIME, "--repo"])
+        .args(["runs", "create", "--role", "reviewer", "--regime", REGIME, "--repo"])
         .arg(repo.path())
         .output()
         .expect("spawn canon dispatch begin");

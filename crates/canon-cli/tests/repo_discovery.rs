@@ -49,7 +49,7 @@ fn error_of(out: &Output) -> Value {
 fn repo(home: &Path) -> TempDir {
     let dir = TempDir::new().unwrap();
     ok(dir.path(), home, &["init", "--no-harness"]);
-    ok(dir.path(), home, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(dir.path(), home, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
     dir
 }
 
@@ -63,8 +63,8 @@ fn gate_check_in_a_directory_without_canon_yaml_refuses_instead_of_reporting_cle
     assert_eq!(out.status.code(), Some(2), "stdout: {} stderr: {}", stdout(&out), stderr(&out));
     let error = error_of(&out);
     assert_eq!(error["code"], "CONFIG_REQUIRED", "{error}");
-    assert_eq!(error["field"], "--repo", "{error}");
-    let hint = error["hint"].as_str().unwrap();
+    assert!(error.get("field").is_none(), "no input document names the directory: {error}");
+    let hint = error["hint"]["text"].as_str().unwrap();
     assert!(hint.contains("canon init"), "the hint names the next step: {hint}");
     assert!(hint.contains(empty.path().file_name().unwrap().to_str().unwrap()), "the hint names the directory searched: {hint}");
     assert!(!stdout(&out).contains("clean"), "a refusal is not a clean gate: {}", stdout(&out));
@@ -83,8 +83,8 @@ fn gate_check_with_a_repo_that_has_no_canon_yaml_refuses_even_inside_a_canon_rep
     assert_eq!(out.status.code(), Some(2), "stdout: {} stderr: {}", stdout(&out), stderr(&out));
     let error = error_of(&out);
     assert_eq!(error["code"], "CONFIG_REQUIRED", "{error}");
-    assert_eq!(error["field"], "--repo", "{error}");
-    assert!(error["hint"].as_str().unwrap().contains("subdir-without-config"), "{error}");
+    assert_eq!(error["field"], "/repo", "{error}");
+    assert!(error["hint"]["text"].as_str().unwrap().contains("subdir-without-config"), "{error}");
 
     let human = canon(root.path(), home.path(), &["gate", "check", "--repo", sub.to_str().unwrap()]);
     assert_eq!(human.status.code(), Some(2));
@@ -120,16 +120,16 @@ fn every_command_that_needs_canon_state_refuses_without_a_canon_yaml() {
     let needing_config: &[&[&str]] = &[
         &["status"],
         &["query", "--kind", "subject"],
-        &["finding", "list", "--change", "add-login"],
-        &["divergence", "list"],
-        &["brief", "check"],
-        &["policy", "show"],
-        &["dispatch", "diff"],
+        &["findings", "list", "--change", "add-login"],
+        &["divergences", "list"],
+        &["briefs", "check", "add-login"],
+        &["policy", "get"],
+        &["runs", "diff"],
         &["artifacts", "verify"],
-        &["subject", "new", "x", "--domain", "dev", "--title", "X"],
+        &["subjects", "create", "--id", "x", "--domain", "dev", "--title", "X"],
         &["inventory", "sync"],
         &["report", "build"],
-        &["ingest", "records"],
+        &["ingest-records"],
         &["ledger", "compact"],
         &["format"],
         &["gate", "check"],
@@ -148,7 +148,7 @@ fn every_command_that_needs_canon_state_refuses_without_a_canon_yaml() {
 fn commands_that_run_without_a_canon_yaml_still_do() {
     let home = TempDir::new().unwrap();
     let empty = TempDir::new().unwrap();
-    for args in [&["schema", "gate", "check"][..], &["context", "--json"][..], &["retrieve", "--for-role", "reviewer", "--domain", "dev"][..], &["regime", "show", "--role-segment", "reviewer", "--repo-name", "r", "--area", "a", "--hash", "abcdef012345"][..], &["--help"][..]] {
+    for args in [&["schema", "gate.check"][..], &["context", "--json"][..], &["retrieve", "--for-role", "reviewer", "--domain", "dev"][..], &["regime-show", "--role-segment", "reviewer", "--repo-name", "r", "--area", "a", "--hash", "abcdef012345"][..], &["--help"][..]] {
         let out = canon(empty.path(), home.path(), args);
         assert_eq!(out.status.code(), Some(0), "{args:?}: {}", stderr(&out));
     }

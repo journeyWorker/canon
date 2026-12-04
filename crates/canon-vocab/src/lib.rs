@@ -58,7 +58,7 @@
 //!
 //! # Scope: this change is the FOUNDATION (S10 part1)
 //!
-//! `canon-cli`'s `canon context` typed surface, `canon gate task`'s typed
+//! `canon-cli`'s `canon context` typed surface, `canon tasks done`'s typed
 //! evidence path (task 4.4), and the pilot consumer-repo change (task 7.1)
 //! are S10 part2 — deferred, not implemented here. This crate builds/tests
 //! green standalone; nothing outside `crates/canon-vocab/**` and

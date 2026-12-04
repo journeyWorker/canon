@@ -8,8 +8,7 @@ records every downstream stage joins against.
 
 Since 0.16 the commands that read the index see added, edited and deleted
 `.feature` files without a sync step. `canon evidence add`, `canon evidence
-audit`, `canon artifacts store`, `canon divergence accept`, `canon review
-scenario` and `canon subject move` refresh the index on disk first, with the
+audit`, `canon artifacts store`, `canon divergences accept`, `canon reviews scenario` and `canon subjects move` refresh the index on disk first, with the
 same code this command runs, scoped to the changed files, and say so in one
 stderr line:
 
@@ -22,7 +21,7 @@ they grade the index as that refresh would leave it, built in memory, and
 print no line.
 
 So the working loop has no sync step and no `canon format` step: write the
-scenario (`canon scenario new` writes it format-clean) and run the next
+scenario (`canon scenarios create` writes it format-clean) and run the next
 command. Run `canon inventory sync` when:
 
 - a command prints `NOT refreshed` — a root has a format violation (a
@@ -50,7 +49,7 @@ fix it; run `canon migrate`, which moves `features/kind=feature/` to
 moves has uncommitted changes, and when a destination already exists.
 A root at the repo-level `specs` moves to `.canon/specs`, and
 `canon.yaml` records `former_roots: [specs]`, so reviews pinned before
-the move still find their scenarios. Changes `canon change new` wrote
+the move still find their scenarios. Changes `canon changes create` wrote
 under `openspec/changes/` move to `.canon/changes/<slug>/`
 (`proposal.md` becomes `brief.md`). An `Approved:` line in an external
 `proposal.md` is copied into a canon pointer `brief.md`. The command
@@ -70,18 +69,18 @@ kept an old index gets it rewritten on the first read.
 ## Where the index sits in the loop
 
 ```text
-author .feature corpus (canon scenario new)
+author .feature corpus (canon scenarios create)
         │
         ▼
 scenario index                  # refreshed by the writers; `canon inventory sync` rebuilds it
         │
         ▼
-review:   canon review scenario           # attests a review — see canon-inventory downstream / canon-gate
-diverge:  canon divergence add|resolve|defer|accept|list   # tracks/resolves a divergence
+review:   canon reviews scenario           # attests a review — see canon-inventory downstream / canon-gate
+diverge:  canon divergences add|resolve|defer|accept|list   # tracks/resolves a divergence
 gate:     canon gate check [--release]    # trust-ladder / staleness / coverage — see canon-gate
         │
         ▼
-ingest:   canon ingest records            # with artifacts.native_records: true in canon.yaml —
+ingest:   canon ingest-records            # with artifacts.native_records: true in canon.yaml —
                                           # feeds review/divergence verdicts into the flywheel
                                           # (see canon-artifact-ingest)
 ```
@@ -173,12 +172,12 @@ specs:
 
 ## How the index feeds the rest
 
-- **Review** — `canon review scenario` attests a verdict against a synced
+- **Review** — `canon reviews scenario` attests a verdict against a synced
   scenario. (See `canon-inventory` downstream commands and each command's `--help`.)
-- **Divergence** — `canon divergence add|resolve|defer|accept|list`
+- **Divergence** — `canon divergences add|resolve|defer|accept|list`
   tracks/resolves divergences against synced scenarios.
 - **Gate** — `canon gate check` enforces trust-ladder / staleness /
   coverage over the corpus (see `canon-gate`).
-- **Ingest** — `canon ingest records` with `artifacts.native_records:
+- **Ingest** — `canon ingest-records` with `artifacts.native_records:
   true` in `canon.yaml` feeds review/divergence verdicts into the
   reward flywheel (see `canon-artifact-ingest`).

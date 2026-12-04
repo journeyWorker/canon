@@ -1,8 +1,7 @@
-//! `canon-0-39-session-kinds-removal`: the record kinds `session` and `event` are gone and the rows an older canon stored stay readable only to
-//! `canon purge`, through the real binary.
+//! `canon-0-39-session-kinds-removal`: the record kinds `session` and `event` are gone and the rows an older canon stored are read by no command,
+//! through the real binary.
 //!
-//! F2 a `kind=session/` file named the 0.29 way does not make `canon migrate` refuse, F3 `canon purge --kind session|event` deletes the stored
-//! rows of the ledger and of `.canon/hot.db`, F7 a `kind=session/` directory in the ledger breaks nothing.
+//! F2 a `kind=session/` file named the 0.29 way does not make `canon migrate` refuse, F3 `canon purge --kind` takes `run` and `trajectory` only, F7 a `kind=session/` directory in the ledger breaks nothing.
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
@@ -146,32 +145,28 @@ fn assert_reads(args: &[&str], doc: &Value, out: &Output, what: &str) {
 
 /// tier.retired.06 (F2, failure path):
 /// F2: a file under `kind=session/` named the 0.29 way (a `__<digest12>` stem) is not a file `canon migrate` renames or refuses, even when it
-/// is no JSON at all.
+/// is no JSON at all; the step for the retired kinds deletes it with the rest (0.49).
 #[test]
 fn tier_retired_06_a_0_29_named_file_under_kind_session_does_not_make_migrate_refuse() {
     let repo = Repo::init();
     repo.write(".canon/ledger/kind=session/legacy-session__0123456789ab.json", "this is not json");
     repo.write(".canon/ledger/kind=session/area=x/another__abcdef012345.json", "{\"kind\":\"session\"}");
     repo.commit_all("0.29-named rows of a retired kind");
-    let before = repo.snapshot();
 
     let (preview, out) = repo.json(&["migrate"]);
     assert!(out.status.success() && preview["ok"] == true, "migrate refused a retired kind's file: {preview}");
     let digest = preview["data"]["planDigest"].as_str().unwrap().to_string();
-    assert!(!preview["data"]["effects"].to_string().contains("kind=session"), "the plan moves a retired kind's file: {preview}");
+    let effects = preview["data"]["effects"].as_array().unwrap();
+    assert!(effects.iter().all(|e| e["action"] != "move" && e["action"] != "rename" || !e["path"].as_str().unwrap_or_default().contains("kind=session")), "the plan renames a retired kind's file: {preview}");
+    assert!(effects.iter().any(|e| e["action"] == "delete" && e["path"] == ".canon/ledger/kind=session/legacy-session__0123456789ab.json"), "{preview}");
     let (done, out) = repo.json(&["migrate", "--commit", "--plan-digest", &digest]);
     assert!(out.status.success() && done["ok"] == true, "{done}");
-    let after = repo.snapshot();
-    for (path, bytes) in &before {
-        if path.starts_with(".canon/ledger/kind=session") {
-            assert_eq!(after.get(path), Some(bytes), "{} changed", path.display());
-        }
-    }
-    assert!(repo.exists(".canon/ledger/kind=session/legacy-session__0123456789ab.json"));
+    assert!(!repo.exists(".canon/ledger/kind=session/legacy-session__0123456789ab.json"), "the file stays");
+    assert!(!repo.snapshot().keys().any(|path| path.to_string_lossy().contains("another__") && !path.starts_with(".canon/migrate-backup")), "a renamed copy is left");
 }
 
 // ---------------------------------------------------------------------------
-// F3: `canon purge --kind session|event` deletes the stored rows.
+// F3: `canon purge --kind` takes `run` and `trajectory` only.
 
 /// The `records_history` row of a retired kind: what the sqlite hot tier of an older canon stored.
 fn hot_row(repo: &Repo, kind: &str, id: &str, at: &str) {
@@ -205,73 +200,8 @@ fn plant_rows(repo: &Repo) {
     repo.commit_all("rows of the retired kinds");
 }
 
-fn matched(doc: &Value) -> u64 {
-    doc["data"]["stores"].as_array().unwrap().iter().map(|store| store["matched"].as_u64().unwrap()).sum()
-}
-
-fn deleted(doc: &Value) -> u64 {
-    doc["data"]["stores"].as_array().unwrap().iter().map(|store| store["deleted"].as_u64().unwrap()).sum()
-}
-
-fn store_names(doc: &Value) -> Vec<&str> {
-    doc["data"]["stores"].as_array().unwrap().iter().map(|store| store["store"].as_str().unwrap()).collect()
-}
-
-fn delete_effects(doc: &Value) -> usize {
-    doc["data"]["effects"].as_array().unwrap().iter().filter(|effect| effect["action"] == "delete").count()
-}
-
-/// The purge of the retired `session` kind, the whole flow: the preview matches the one old row of each of the git and the sqlite tier and writes
-/// nothing, a stale digest is refused, the commit deletes only those rows (the `event` rows and the newer `session` rows stay).
-fn purge_session_flow(repo: &Repo) {
-    plant_rows(repo);
-    let before = repo.snapshot();
-
-    let (preview, out) = repo.json(&["purge", "--kind", "session", "--before", "2026-06-01"]);
-    assert!(out.status.success() && preview["ok"] == true && preview["data"]["committed"] == false, "{preview}");
-    assert_eq!(matched(&preview), 2, "one old session row in the ledger and one in the sqlite file: {preview}");
-    assert_eq!(store_names(&preview), ["ledger", "hot"], "{preview}");
-    assert_eq!(delete_effects(&preview), 2, "{preview}");
-    assert_eq!(preview["data"]["kind"], "session");
-    assert_eq!(repo.snapshot(), before, "the preview deleted something");
-    let digest = preview["data"]["planDigest"].as_str().unwrap().to_string();
-
-    // A removal set that is another set than the one previewed is refused, and nothing is deleted.
-    git_row(repo, "session", "second-old-session", "2026-02-01T00:00:00Z");
-    let (stale, out) = repo.json(&["purge", "--kind", "session", "--before", "2026-06-01", "--commit", "--plan-digest", &digest]);
-    assert_eq!(out.status.code(), Some(2), "{stale}");
-    assert_eq!(error_code(&stale), "PLAN_STALE", "{stale}");
-    assert!(repo.exists(".canon/ledger/kind=session/old-session.json") && repo.exists(".canon/ledger/kind=session/second-old-session.json"), "a stale digest deleted a row");
-    fs::remove_file(repo.path().join(".canon/ledger/kind=session/second-old-session.json")).unwrap();
-    assert_eq!(repo.snapshot(), before, "the refusal and the cleanup left the tree as planted");
-
-    let (done, out) = repo.json(&["purge", "--kind", "session", "--before", "2026-06-01", "--commit", "--plan-digest", &digest]);
-    assert!(out.status.success() && done["ok"] == true && done["data"]["committed"] == true, "{done}");
-    assert_eq!((matched(&done), deleted(&done)), (2, 2), "{done}");
-    assert_eq!(store_names(&done), ["ledger", "hot"], "{done}");
-    assert!(!repo.exists(".canon/ledger/kind=session/old-session.json"), "the old git row is still there");
-    assert!(repo.exists(".canon/ledger/kind=session/new-session.json"), "the newer git row was deleted");
-    assert!(repo.exists(".canon/ledger/kind=event/old-event.json"), "the purge of `session` deleted an `event` row");
-    assert_eq!(hot_ids(repo, "session"), ["new-hot-session"], "only the old sqlite row goes");
-    assert_eq!(hot_ids(repo, "event"), ["old-hot-event"], "the purge of `session` deleted an `event` row of the sqlite file");
-
-    // The rows of `event` go the same way, and only when asked for.
-    let digest = repo.preview_digest(&["purge", "--kind", "event", "--before", "2026-06-01"]);
-    let (done, out) = repo.json(&["purge", "--kind", "event", "--before", "2026-06-01", "--commit", "--plan-digest", &digest]);
-    assert!(out.status.success() && deleted(&done) == 2, "{done}");
-    assert!(!repo.exists(".canon/ledger/kind=event/old-event.json"));
-    assert!(hot_ids(repo, "event").is_empty());
-    assert_eq!(hot_ids(repo, "session"), ["new-hot-session"]);
-}
-
-/// tier.retired.07 (F3): `canon purge --kind session|event` deletes the stored rows of the ledger and of `.canon/hot.db`.
-#[test]
-fn tier_retired_07_purge_session_deletes_the_stored_rows_of_the_ledger_and_of_the_hot_store() {
-    purge_session_flow(&Repo::init());
-}
-
 /// tier.retired.08 (F3, failure path):
-/// F3: only the four names are purgeable; every other kind keeps its closed-value refusal, and the rows stay.
+/// F3: only the two names are purgeable; every other kind keeps its closed-value refusal, and the rows stay.
 #[test]
 fn tier_retired_08_purge_of_another_kind_is_refused_and_deletes_nothing() {
     let repo = Repo::init();
@@ -280,14 +210,14 @@ fn tier_retired_08_purge_of_another_kind_is_refused_and_deletes_nothing() {
     for kind in ["change", "task", "evidence"] {
         let (refused, out) = repo.json(&["purge", "--kind", kind, "--before", "2026-06-01"]);
         assert_eq!(out.status.code(), Some(2), "{kind}: {refused}");
-        assert_eq!(refused["error"]["expected"], serde_json::json!(["run", "trajectory", "session", "event"]), "{kind}: {refused}");
+        assert_eq!(refused["error"]["expected"], serde_json::json!(["run", "trajectory"]), "{kind}: {refused}");
     }
-    // The same refusal for a kind named in an `--input` document lists the same four values.
+    // The same refusal for a kind named in an `--input` document lists the same two values.
     let doc = serde_json::json!({"kind": "change", "before": "2026-06-01T00:00:00Z"}).to_string();
     let (refused, out) = repo.json(&["purge", "--input", &doc]);
     assert_eq!(out.status.code(), Some(2), "{refused}");
     assert_eq!(error_code(&refused), "INPUT_INVALID", "{refused}");
-    assert_eq!(refused["error"]["expected"], serde_json::json!(["run", "trajectory", "session", "event"]), "{refused}");
+    assert_eq!(refused["error"]["expected"], serde_json::json!(["run", "trajectory"]), "{refused}");
     assert_eq!(repo.snapshot(), before, "a refused purge changed the tree");
     assert_eq!(hot_ids(&repo, "session").len(), 2);
 }

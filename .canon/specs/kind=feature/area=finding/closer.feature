@@ -82,7 +82,7 @@ Feature: finding closer
   @finding.closer.08
   Scenario: Before a finding is closed the list names no closer
     Given a committed open finding
-    When canon finding list reads it before any close
+    When canon findings list reads it before any close
     Then the row has no closer and no closer role, in JSON
 
   # canon: {"schema":1,"at":"2026-11-06T04:58:20Z","actor":{"agent_id":"impl-finding-closer","session_id":"s-0-38-finding-closer"}}
@@ -92,7 +92,7 @@ Feature: finding closer
   @finding.closer.09
   Scenario: The list names who closed each closed finding and under which role
     Given findings closed by a reviewer, by an implementer and by a call with no role
-    When canon finding list runs, in JSON and as a table
+    When canon findings list runs, in JSON and as a table
     Then each closed finding names the actor that closed it and the role, or none, and an open one names neither
 
   # canon: {"schema":1,"at":"2026-11-06T04:58:26Z","actor":{"agent_id":"impl-finding-closer","session_id":"s-0-38-finding-closer"}}
@@ -102,6 +102,6 @@ Feature: finding closer
   @finding.closer.10
   Scenario: A finding closed by 0.37 lists without an error as written
     Given a finding closed by canon 0.37, whose closing version has the actor canon and the role reviewer
-    When canon finding list reads it
+    When canon findings list reads it
     Then it lists without an error, naming canon and reviewer as written
     And the old record's bytes are not rewritten

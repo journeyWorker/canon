@@ -29,8 +29,8 @@
 //! the donor CLI's task-flip and gate-markers modules are NOT touched by this
 //! change and are not even reachable from this worktree (canon is a
 //! standalone repo; those files live in the internal monorepo's own tree). A SEPARATE,
-//! donor-CLI-side change swaps their callers to shell out to `canon gate
-//! task` — this crate ships the target capability, not the migration
+//! donor-CLI-side change swaps their callers to shell out to `canon tasks
+//! done` — this crate ships the target capability, not the migration
 //! (design.md decision 7's own text).
 
 use schemars::JsonSchema;
@@ -57,7 +57,7 @@ pub struct HookEntry {
     /// JSON `null`, matching that convention exactly).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub matcher: Option<String>,
-    /// The shell command this hook invokes (e.g. `"canon gate task"`).
+    /// The shell command this hook invokes (e.g. `"canon tasks done"`).
     pub command: String,
     pub timeout: u32,
 }
@@ -159,7 +159,7 @@ mod tests {
     use super::*;
 
     fn bash_entry() -> HookEntry {
-        HookEntry::new("PreToolUse", Some("Bash".to_string()), "canon gate task", 5)
+        HookEntry::new("PreToolUse", Some("Bash".to_string()), "canon tasks done", 5)
     }
 
     // ── install_hooks: idempotent, diff-only (spec.md "Installing hooks is idempotent") ──
@@ -174,7 +174,7 @@ mod tests {
             json!({
                 "hooks": {
                     "PreToolUse": [
-                        { "matcher": "Bash", "hooks": [{ "type": "command", "command": "canon gate task", "timeout": 5 }] }
+                        { "matcher": "Bash", "hooks": [{ "type": "command", "command": "canon tasks done", "timeout": 5 }] }
                     ]
                 }
             })
@@ -208,7 +208,7 @@ mod tests {
         assert_eq!(outcome, InstallOutcome::Installed);
         let group = &settings["hooks"]["PreToolUse"][0];
         let commands: Vec<&str> = group["hooks"].as_array().unwrap().iter().map(|h| h["command"].as_str().unwrap()).collect();
-        assert_eq!(commands, vec!["other-cli hook run pre-bash-guard", "canon gate task"], "the existing third-party entry stays, ours is appended");
+        assert_eq!(commands, vec!["other-cli hook run pre-bash-guard", "canon tasks done"], "the existing third-party entry stays, ours is appended");
         assert_eq!(settings["hooks"]["PreToolUse"].as_array().unwrap().len(), 1, "same matcher merges into the SAME group, not a second one");
     }
 
@@ -221,7 +221,7 @@ mod tests {
                 ]
             }
         });
-        let entry = HookEntry::new("PostToolUse", Some("Bash".to_string()), "canon gate task", 5);
+        let entry = HookEntry::new("PostToolUse", Some("Bash".to_string()), "canon tasks done", 5);
 
         install_hooks(&mut settings, &entry);
 
@@ -234,7 +234,7 @@ mod tests {
     #[test]
     fn a_matcher_less_event_round_trips_with_no_matcher_key_at_all() {
         let mut settings = json!({});
-        let entry = HookEntry::new("Stop", None, "canon gate task", 5);
+        let entry = HookEntry::new("Stop", None, "canon tasks done", 5);
 
         install_hooks(&mut settings, &entry);
 

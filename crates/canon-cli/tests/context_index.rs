@@ -51,62 +51,64 @@ fn context_capability_39_families_are_every_family_kind_in_order() {
     assert_eq!(got, expected);
 }
 
-/// context.capability.39: every closed `--kind` value of query and export is a context kind, and purge's closed values are the same kinds plus the retired session and event.
+/// context.capability.39: every closed `--kind` value of query and export is a context kind, and purge's closed values are two of the same kinds.
 #[test]
-fn context_capability_39_every_kind_option_value_is_a_context_kind_and_purge_adds_the_retired_pair() {
+fn context_capability_39_every_kind_option_value_is_a_context_kind_and_purge_takes_two_of_them() {
     let kinds = names(&data(&context(&[], &[]))["kinds"]);
-    let mut root = canon_cli::cli::command();
-    root.build();
+    let catalog = &canon_cli::spec::projection().catalog;
     let mut checked = BTreeSet::new();
     let mut purge_values: Vec<String> = Vec::new();
-    for doc in canon_cli::spec::commands(&root).expect("the command documents are built") {
-        for option in doc.options.iter().filter(|o| o.name == "kind" && o.possible_values.is_some()) {
-            checked.insert(doc.command.clone());
-            if doc.command == "purge" {
-                purge_values = option.possible_values.iter().flatten().cloned().collect();
+    for (id, doc) in &catalog.operations {
+        for option in catalog.full_arguments(doc).iter().filter(|a| a["name"] == "kind" && a["possibleValues"].is_array()) {
+            let values: Vec<String> = option["possibleValues"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+            checked.insert(id.clone());
+            if id == "purge" {
+                purge_values = values.clone();
             }
-            for value in option.possible_values.iter().flatten() {
+            for value in &values {
                 // A node of `canon search` is a record of any kind or a brief section: `brief` is no record kind.
-                if doc.command == "search" && value == "brief" {
+                if id == "search" && value == "brief" {
                     continue;
                 }
-                // `purge --kind` still takes the two kinds 0.39 retired, for one release, so stored rows can be deleted: they are no context kind.
-                if doc.command == "purge" && canon_store::tier::RetiredKind::parse(value).is_some() {
-                    continue;
-                }
-                assert!(kinds.contains(value), "`{} --kind {value}` is not in context.kinds", doc.command);
+                assert!(kinds.contains(value), "`{id} --kind {value}` is not in context.kinds");
             }
         }
     }
     for command in ["query", "export", "purge"] {
         assert!(checked.contains(command), "{command} has a closed --kind set");
     }
-    // purge's closed set is exactly two context kinds plus the retired pair, in this order: a lost or added value fails here.
-    assert_eq!(purge_values, ["run", "trajectory", "session", "event"]);
+    // purge's closed set is exactly two context kinds, in this order: a lost or added value fails here.
+    assert_eq!(purge_values, ["run", "trajectory"]);
 }
 
 #[test]
 fn commands_are_the_spec_leaves_each_role_uses() {
-    let mut root = canon_cli::cli::command();
-    root.build();
-    let leaves = canon_cli::spec::commands(&root).expect("the command documents are built");
+    let leaves: Vec<(String, &Value)> = canon_cli::spec::projection().catalog.operations.iter().map(|(id, doc)| (canon_cli::spec::path_of(id), doc)).collect();
     let command_set = |doc: &Value| -> BTreeSet<String> { doc["commands"].as_array().unwrap().iter().map(|c| c["command"].as_str().unwrap().to_string()).collect() };
+    let roles = |leaf: &Value| -> Vec<String> {
+        let listed = &leaf["x-canon"]["roles"];
+        if let Some(values) = listed.as_array() {
+            values.iter().map(|value| value.as_str().expect("a role name").to_string()).collect()
+        } else {
+            assert!(listed.is_null() || listed == "all", "{listed}");
+            canon_cli::role::ALL.iter().map(|role| role.as_str().to_string()).collect()
+        }
+    };
 
     let all = data(&context(&[], &[]));
-    assert_eq!(command_set(&all), leaves.iter().map(|n| n.command.clone()).collect::<BTreeSet<_>>());
+    assert_eq!(command_set(&all), leaves.iter().map(|(command, _)| command.clone()).collect::<BTreeSet<_>>());
     for c in all["commands"].as_array().unwrap() {
         let name = c["command"].as_str().unwrap();
-        let leaf = leaves.iter().find(|n| n.command == name).unwrap_or_else(|| panic!("no leaf `{name}`"));
-        assert_eq!(c["effect"], leaf.effect.as_str(), "`{name}` effect");
-        let roles: Vec<&str> = canon_cli::schema::meta_for(name).expect("a metadata row").roles.iter().map(|r| r.as_str()).collect();
-        assert_eq!(c["roles"].as_array().unwrap().iter().map(|r| r.as_str().unwrap()).collect::<Vec<_>>(), roles, "`{name}` roles");
+        let (_, leaf) = leaves.iter().find(|(command, _)| command == name).unwrap_or_else(|| panic!("no leaf `{name}`"));
+        assert_eq!(c["effect"], leaf["effect"], "`{name}` effect");
+        assert_eq!(c["roles"].as_array().unwrap().iter().map(|r| r.as_str().unwrap()).collect::<Vec<_>>(), roles(leaf), "`{name}` roles");
     }
     let with_roles = all["commands"].as_array().unwrap().iter().filter(|c| !c["roles"].as_array().unwrap().is_empty()).count();
     assert!(with_roles > 0, "{with_roles} commands name their roles");
 
     for role in canon_cli::role::ALL {
         let doc = data(&context(&["--as", role.as_str()], &[]));
-        let expected: BTreeSet<String> = leaves.iter().filter(|n| canon_cli::schema::meta_for(&n.command).is_some_and(|m| m.roles.contains(role))).map(|n| n.command.clone()).collect();
+        let expected: BTreeSet<String> = leaves.iter().filter(|(_, leaf)| roles(leaf).iter().any(|name| name == role.as_str())).map(|(command, _)| command.clone()).collect();
         assert!(!expected.is_empty(), "{role} has commands");
         assert_eq!(command_set(&doc), expected, "--as {role}");
     }

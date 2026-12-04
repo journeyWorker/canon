@@ -7,8 +7,8 @@ Feature: gate approval-tree
   @flow:canon-0-37-approval-evidence.F1
   @gate.approval-tree.01
   Scenario: Approving a chore records the code tree of that moment outside the digest, and approving again over other code records the new tree
-    Given a git repository with a commit, a subject with an unapproved chore change, and a brief that passes `canon brief check`
-    When the human approves the chore with `canon brief approve`
+    Given a git repository with a commit, a subject with an unapproved chore change, and a brief that passes `canon briefs check`
+    When the human approves the chore with `canon briefs approve`
     Then the `Approved:` line carries `(code tree <id>)` before the brief digest, and the id is the code tree an evidence record binds for the work tree as it is, uncommitted code included
     And the brief digest the line binds is the digest it had without the marker, so the brief still reads as approved
     And approving again after the code changed writes a new line with the new tree, and approving again over the same code writes nothing
@@ -31,7 +31,7 @@ Feature: gate approval-tree
   @gate.approval-tree.03
   Scenario: The dashboard's approval, the command's approval and a relayed approval record the tree alike, and the relay still reads back
     Given a git repository with clean briefs, served by `canon dashboard`
-    When one brief is approved from the briefs page, one with `canon brief approve`, and one as a relayed approval with `--relayed-via`
+    When one brief is approved from the briefs page, one with `canon briefs approve`, and one as a relayed approval with `--relayed-via`
     Then the three `Approved:` lines carry the same `(code tree <id>)`, the relayed line keeps `(relayed by <role> <actor> via <tool>)` before it
     And the briefs list still names the relayed approval with its role, actor and tool, and the page's approval carries the same marker as the command's
 
@@ -54,7 +54,7 @@ Feature: gate approval-tree
   Scenario: Without the change review the move to shipped is refused with exit 2 and the review command leads
     Given the same subject and an approved chore over unchanged code, with no change-level review
     When the subject is moved to shipped
-    Then it exits 2 and the refusal carries the `canon review change <chore> …` command that records the review, and no `canon evidence add` command
+    Then it exits 2 and the refusal carries the `canon reviews change <chore> …` command that records the review, and no `canon evidence add` command
     And `canon status` leads with that command
 
   # canon: {"schema":1,"at":"2026-11-05T10:32:41Z","actor":{"agent_id":"impl-approval-evidence-037","session_id":"s-0-37-approval-evidence"}}
@@ -63,9 +63,9 @@ Feature: gate approval-tree
   @flow:canon-0-37-approval-evidence.F3
   @gate.approval-tree.06
   Scenario: A chore approved before a code change asks for the scenarios with one batch command, and the command closes the gap
-    Given a verifying subject with evidence and reviews, and a chore approved by `canon brief approve`
+    Given a verifying subject with evidence and reviews, and a chore approved by `canon briefs approve`
     When the code is changed after the approval and the subject is moved to shipped
-    Then the refusal lists every evidenced scenario and leads its hint with one batch command, `canon evidence add --all-scenarios --report junit:a.xml --report junit:b.xml --role implementer`
+    Then the refusal lists every evidenced scenario and leads its hint with one batch command, `canon evidence add-all --report junit:a.xml --report junit:b.xml --role implementer`
     And running that command closes the evidence gap, leaving the chore's change review
 
   # canon: {"schema":1,"at":"2026-11-05T10:32:44Z","actor":{"agent_id":"impl-approval-evidence-037","session_id":"s-0-37-approval-evidence"}}
@@ -132,5 +132,5 @@ Feature: gate approval-tree
     Given a verifying subject and a chore approved over the code as it is, with a signed change review of that code
     When the chore's code is committed afterwards, with no evidence recorded for it, and the same brief is approved again over that code
     Then the approval records the new tree and the chore asks for no evidence, but the earlier review saw other code and no longer counts
-    And the move to shipped is refused with exit 2 carrying the `canon review change <chore> …` command and no evidence command, `gate check` lists one unreviewed-promotion violation for the subject and no evidence violation, and `canon status` leads with `canon review change <chore> …`
+    And the move to shipped is refused with exit 2 carrying the `canon reviews change <chore> …` command and no evidence command, `gate check` lists one unreviewed-promotion violation for the subject and no evidence violation, and `canon status` leads with `canon reviews change <chore> …`
     And once a reviewer signs the chore over the new code the move succeeds, and `status` no longer asks for the review

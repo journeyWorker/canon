@@ -67,7 +67,7 @@ pub struct FeatureScan {
     pub scenarios: Vec<ScenarioScan>,
     /// The `at` of the `# canon: {...}` provenance line that belongs to each scenario header (the nearest one
     /// in the comment block above its tags, else the first line after the header), by scenario id: when
-    /// `canon scenario new` wrote it (0.42). A scenario with no readable provenance time has no entry.
+    /// `canon scenarios create` wrote it (0.42). A scenario with no readable provenance time has no entry.
     pub created_at: BTreeMap<String, chrono::DateTime<chrono::Utc>>,
 }
 

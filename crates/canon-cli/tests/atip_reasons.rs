@@ -43,8 +43,8 @@ fn repo() -> TempDir {
     let dir = TempDir::new().unwrap();
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"]);
-    ok(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
     git(repo, &["init", "-q"]);
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "fixture"]);
@@ -55,7 +55,7 @@ fn repo() -> TempDir {
 fn assert_refusal(out: &Output, code: &str, reason: Option<&str>) -> Value {
     let document = body(out);
     let row = code_info(code).unwrap_or_else(|| panic!("{code} is not registered"));
-    assert_eq!(out.status.code(), Some(i32::from(row.exit)), "{document}");
+    assert_eq!(out.status.code(), Some(i32::from(exit_of(row))), "{document}");
     assert_eq!(document["error"]["code"], code, "{document}");
     assert_eq!(document["error"].get("reason").and_then(Value::as_str), reason, "{document}");
     assert_eq!(document["error"]["retryable"], row.retryable, "{document}");
@@ -84,6 +84,9 @@ const AUDIT: &[Row] = &[
     ("ARTIFACTS_STORE_INCOMPLETE", "ARTIFACTS_STORE_FAILED", "find why the write stopped, then write again"),
     ("ARTIFACTS_STORE_INCOMPLETE", "ARTIFACTS_STORE_UNAVAILABLE", "wait for the store, then write again"),
     ("BRIEF_CHECK_FAILED", "BLOCKERS", "resolve every blocker finding of the check"),
+    ("BRIEF_APPROVAL_INCOMPLETE", "BRIEF_INVALID", "fix the brief before retrying approval"),
+    ("BRIEF_APPROVAL_INCOMPLETE", "BRIEF_WRITE_FAILED", "make the brief file writable before retrying approval"),
+    ("BRIEF_APPROVAL_INCOMPLETE", "POLICY_APPROVAL_FAILED", "fix the policy write failure before retrying approval"),
     ("BRIEF_INVALID", "BLOCKERS", "resolve every blocker finding, then ask the human again"),
     ("BRIEF_INVALID", "UNAPPROVABLE", "close the construct that cannot take an Approved: line"),
     ("BRIEF_INVALID", "UNREADABLE", "put the brief.md, a UTF-8 file, where the message says"),
@@ -93,7 +96,7 @@ const AUDIT: &[Row] = &[
     ("CONFIG_INVALID", "POLICY", "fix the policy file"),
     ("CONFIG_INVALID", "SKILLS", "fix the skills: section"),
     ("CONFIG_INVALID", "SPECS", "fix the specs: section"),
-    ("CONFIG_INVALID", "STORAGE", "fix or remove the key the field names; a removed key is rewritten by canon migrate"),
+    ("CONFIG_INVALID", "STORAGE", "fix or remove the key the message names; a removed key is rewritten by canon migrate"),
     ("CONTEXT_INPUT_INVALID", "SECRET", "remove the plaintext secret or deselect the input"),
     ("CURSOR_INVALID", "ARGUMENTS_CHANGED", "start again without the cursor"),
     ("CURSOR_INVALID", "EXPIRED", "start again without the cursor, sooner"),
@@ -112,20 +115,25 @@ const AUDIT: &[Row] = &[
     ("DIVERGENCE_INCOMPLETE", "PROMOTION_INVALID", "fix the staged record, then run gate promote"),
     ("EVIDENCE_APPROVAL_INVALID", "MALFORMED", "give the approval arguments in their form"),
     ("EVIDENCE_APPROVAL_INVALID", "SIGNATURE_MISMATCH", "sign the payload with a listed key"),
+    ("EVIDENCE_INCOMPLETE", "PROMOTION_FAILED", "fix the promotion I/O failure, then run gate promote"),
     ("EVIDENCE_INCOMPLETE", "PROMOTION_INVALID", "fix the staged record, then run gate promote"),
     ("FINDING_INCOMPLETE", "PROMOTION_INVALID", "fix the staged record, then run gate promote"),
     ("HOOKS_INSTALL_INCOMPLETE", "WRITE_FAILED", "finish the write the message names, then install the hooks again"),
     ("INIT_INCOMPLETE", "CONFIG_INVALID", "fix the skills: section, then run skills install"),
     ("INIT_INCOMPLETE", "SKILLS_SOURCE_NOT_FOUND", "name the skill source directory, then run skills install"),
     ("INPUT_INVALID", "BATCH_UNSUPPORTED", "pass one object and run once per item"),
+    ("INPUT_INVALID", "CONSTRAINT", "satisfy the declared relation between arguments"),
+    ("INPUT_INVALID", "CONTROL_IN_DOCUMENT", "pass the control outside the input document"),
     ("INPUT_INVALID", "EMPTY", "pass a document"),
-    ("INPUT_INVALID", "FLAG_ONLY_KEY", "drop the key and pass the flag"),
     ("INPUT_INVALID", "INVALID_VALUE", "give the key a value of its type"),
+    ("INPUT_INVALID", "MISSING_ARGUMENT", "supply the required argument"),
     ("INPUT_INVALID", "NOT_JSON", "fix the JSON"),
     ("INPUT_INVALID", "NOT_OBJECT", "pass an object or an array of objects"),
     ("INPUT_INVALID", "STDIN_TTY", "pipe the document in"),
-    ("INPUT_INVALID", "UNKNOWN_KEY", "use only the keys of the command"),
+    ("INPUT_INVALID", "SYNTAX", "fix how the request is written"),
+    ("INPUT_INVALID", "UNKNOWN_ARGUMENT", "use only arguments the operation declares"),
     ("INPUT_INVALID", "UNREADABLE", "give a readable UTF-8 file"),
+    ("INPUT_INVALID", "VALIDATOR", "correct the combination named by the validator"),
     ("INPUT_TOO_LARGE", "TOO_MANY_BYTES", "shrink the document"),
     ("INPUT_TOO_LARGE", "TOO_MANY_ITEMS", "split the batch"),
     ("INVENTORY_INVALID", "DUPLICATE_SCENARIOS", "remove the duplicate scenario, then sync again"),
@@ -226,13 +234,13 @@ fn atip_reasons_01_a_reason_is_registered_under_its_code_with_a_name_a_meaning_a
 #[cfg(debug_assertions)]
 #[test]
 fn atip_reasons_01_a_reason_its_code_does_not_register_is_refused_when_the_error_is_answered() {
-    use canon_cli::cli_error::{CliError, CliErrorExt as _};
-    let unregistered = std::panic::catch_unwind(|| CliError::refused("CONFIG_INVALID", "x").reason("NOT_A_REASON").emit("canon status", true));
+    use canon_cli::cli_error::CliErrorExt as _;
+    let unregistered = std::panic::catch_unwind(|| canon_cli::cli_error::refused("CONFIG_INVALID", "x").reason("NOT_A_REASON").emit("canon status", true));
     assert!(unregistered.is_err(), "a reason that CONFIG_INVALID does not register was answered");
     // A reason of another code is no reason of this one: the namespace is the code's.
-    let foreign = std::panic::catch_unwind(|| CliError::refused("CONFIG_INVALID", "x").reason("BLOCKERS").emit("canon status", true));
+    let foreign = std::panic::catch_unwind(|| canon_cli::cli_error::refused("CONFIG_INVALID", "x").reason("BLOCKERS").emit("canon status", true));
     assert!(foreign.is_err(), "BLOCKERS is a reason of BRIEF_INVALID, not of CONFIG_INVALID");
-    let registered = std::panic::catch_unwind(|| CliError::refused("CONFIG_INVALID", "x").reason("CANON_YAML").emit("canon status", false));
+    let registered = std::panic::catch_unwind(|| canon_cli::cli_error::refused("CONFIG_INVALID", "x").reason("CANON_YAML").emit("canon status", false));
     assert!(registered.is_ok(), "a registered reason is answered");
 }
 
@@ -318,7 +326,7 @@ fn atip_reasons_04_each_gate_violation_kind_has_the_code_and_the_reason_the_audi
         assert_eq!(subject_code(class), *code, "{}", class.as_str());
         assert_eq!(subject_reason(class).unwrap_or(""), *reason, "{}", class.as_str());
         let row = code_info(code).unwrap();
-        assert_eq!(row.exit, 2, "{code}: a refusal of a gate is exit 2");
+        assert_eq!(exit_of(row), 2, "{code}: a refusal of a gate is exit 2");
         if !reason.is_empty() {
             assert!(row.reasons.iter().any(|r| r.reason == *reason), "{code} registers {reason}");
         }
@@ -376,7 +384,7 @@ fn atip_reasons_05_a_wrong_specs_section_a_wrong_policy_and_a_wrong_canon_yaml_a
     fs::write(d.join("canon.yaml"), format!("{original}\nbroken: [unclosed\n")).unwrap();
     assert_refusal(&canon(d, &["gate", "check"]), "CONFIG_INVALID", Some("CANON_YAML"));
     assert_refusal(&canon(d, &["gate", "check"]), "CONFIG_INVALID", Some("CANON_YAML"));
-    assert_refusal(&canon(d, &["divergence", "list"]), "CONFIG_INVALID", Some("CANON_YAML"));
+    assert_refusal(&canon(d, &["divergences", "list"]), "CONFIG_INVALID", Some("CANON_YAML"));
 
     // The `specs:` section: it is not a mapping of roots.
     fs::write(d.join("canon.yaml"), replace_section(&original, "specs", "specs: nope")).unwrap();
@@ -385,7 +393,7 @@ fn atip_reasons_05_a_wrong_specs_section_a_wrong_policy_and_a_wrong_canon_yaml_a
 
     // The `skills:` section.
     fs::write(d.join("canon.yaml"), replace_section(&original, "skills", "skills: nope")).unwrap();
-    let skills = canon(d, &["skills", "check"]);
+    let skills = canon(d, &["skills-check"]);
     assert_refusal(&skills, "CONFIG_INVALID", Some("SKILLS"));
 
     // The `storage:` section: a key it does not have.
@@ -397,7 +405,7 @@ fn atip_reasons_05_a_wrong_specs_section_a_wrong_policy_and_a_wrong_canon_yaml_a
     let policy = d.join(".canon/policy.yaml");
     let good = fs::read_to_string(&policy).unwrap();
     fs::write(&policy, "adapter_capabilities: [unclosed\n").unwrap();
-    assert_refusal(&canon(d, &["adapter", "authorize", "--response", adapter.to_str().unwrap()]), "CONFIG_INVALID", Some("POLICY"));
+    assert_refusal(&canon(d, &["adapter-authorize", "--response", adapter.to_str().unwrap()]), "CONFIG_INVALID", Some("POLICY"));
     fs::write(&policy, good).unwrap();
 
     // Each file's fault has its own name, and a dry run of `init` keeps the `skills:` reason it would have given as `INIT_INCOMPLETE`.
@@ -416,19 +424,19 @@ fn atip_reasons_06_a_brief_that_cannot_be_read_and_a_brief_with_blockers_are_bri
     let brief = d.join(".canon/changes/add-login/brief.md");
 
     // Blockers: the placeholder brief cannot be approved yet.
-    assert_refusal(&canon(d, &["brief", "approve", "add-login", "--approver", "human", "--note", "n"]), "BRIEF_INVALID", Some("BLOCKERS"));
+    assert_refusal(&canon(d, &["briefs", "approve", "add-login", "--approver", "human", "--note", "n"]), "BRIEF_INVALID", Some("BLOCKERS"));
 
     // Not UTF-8 text.
     let original = fs::read(&brief).unwrap();
     fs::write(&brief, b"\xff\xfe not utf-8").unwrap();
-    for args in [&["brief", "show", "add-login", "--body"][..], &["brief", "approve", "add-login", "--approver", "human", "--note", "n"]] {
+    for args in [&["briefs", "get", "add-login", "--body"][..], &["briefs", "approve", "add-login", "--approver", "human", "--note", "n"]] {
         assert_refusal(&canon(d, args), "BRIEF_INVALID", Some("UNREADABLE"));
     }
 
     // A directory where the file belongs.
     fs::remove_file(&brief).unwrap();
     fs::create_dir(&brief).unwrap();
-    for args in [&["brief", "show", "add-login", "--body"][..], &["brief", "check", "add-login"]] {
+    for args in [&["briefs", "get", "add-login", "--body"][..], &["briefs", "check", "add-login"]] {
         assert_refusal(&canon(d, args), "BRIEF_INVALID", Some("UNREADABLE"));
     }
     fs::remove_dir(&brief).unwrap();
@@ -449,14 +457,14 @@ fn atip_reasons_07_a_refused_transition_names_the_kind_that_asks_for_a_different
     git(d, &["init", "-q", "-b", "main"]);
     git(d, &["add", "-A"]);
     git(d, &["commit", "-q", "-m", "fixture"]);
-    let out = canon(d, &["subject", "move", "cart", "--to", "verifying"]);
+    let out = canon(d, &["subjects", "move", "cart", "--to", "verifying"]);
     let document = assert_refusal(&out, "SUBJECT_INVALID", Some("OPEN_BLOCKER"));
     assert!(document.get("data").is_none(), "a refusal carries no data: {document}");
 
     // The blocker is fixed and the scenario evidenced: the subject reaches verifying.
     ok(d, &["gate", "promote"]);
     ok(d, &["evidence", "add", "--scenario", "cart.add.01", "--project", "root", "--class", "test-run", "--ref", "cargo test cart_add", "--role", "implementer", "--actor", "impl-agent", "--promote"]);
-    ok(d, &["subject", "move", "cart", "--to", "verifying"]);
+    ok(d, &["subjects", "move", "cart", "--to", "verifying"]);
 
     // Several causes: an evaluator refutes the scenario and a reviewer raises a new blocker, so the ship is refused for both.
     fs::create_dir_all(d.join("reports")).unwrap();
@@ -466,8 +474,8 @@ fn atip_reasons_07_a_refused_transition_names_the_kind_that_asks_for_a_different
         d,
         &["evidence", "audit", "cart.add.01", "--project", "root", "--ref", "testjack run 42", "--role", "auditor", "--actor", "testjack", "--evaluator", "testjack", "--evaluator-version", "1.4.0", "--evaluator-digest", digest, "--audit-result", "refuted", "--report", "junit:reports/c.xml", "--promote"],
     );
-    ok(d, &["finding", "add", "--change", "c-cart", "--round", "2", "--seq", "1", "--severity", "blocker", "--introduced-unknown", "--actor", "rev", "--summary", "blocks again", "--promote"]);
-    let out = canon(d, &["subject", "move", "cart", "--to", "shipped"]);
+    ok(d, &["findings", "create", "--change", "c-cart", "--round", "2", "--seq", "1", "--severity", "blocker", "--introduced-unknown", "--actor", "rev", "--summary", "blocks again", "--promote"]);
+    let out = canon(d, &["subjects", "move", "cart", "--to", "shipped"]);
     let document = assert_refusal(&out, "SUBJECT_INVALID", Some("FALSE_SUCCESS"));
     let details = document["error"]["details"].as_array().unwrap_or_else(|| panic!("several causes are details: {document}"));
     let reasons: BTreeSet<&str> = details.iter().filter_map(|detail| detail["reason"].as_str()).collect();
@@ -475,7 +483,7 @@ fn atip_reasons_07_a_refused_transition_names_the_kind_that_asks_for_a_different
     for detail in details {
         let code = detail["code"].as_str().unwrap();
         let row = code_info(code).unwrap_or_else(|| panic!("{code} is not registered"));
-        assert_eq!((detail["retryable"].as_bool().unwrap_or(false), out.status.code()), (row.retryable, Some(i32::from(row.exit))), "{detail}");
+        assert_eq!((detail["retryable"].as_bool().unwrap_or(false), out.status.code()), (row.retryable, Some(i32::from(exit_of(row)))), "{detail}");
         let reason = detail["reason"].as_str().unwrap();
         assert!(row.reasons.iter().any(|r| r.reason == reason), "{code} does not register {reason}: {detail}");
     }
@@ -486,17 +494,17 @@ fn atip_reasons_07_a_refused_transition_names_the_kind_that_asks_for_a_different
 #[cfg(debug_assertions)]
 #[test]
 fn atip_reasons_07_the_emit_assertion_checks_every_detail_entry() {
-    use canon_cli::cli_error::{CliError, CliErrorExt as _};
-    let good = CliError::refused("SUBJECT_INVALID", "a").reason("OPEN_BLOCKER");
-    let unregistered = CliError::refused("SUBJECT_INVALID", "b").reason("NOT_A_REASON");
-    let foreign = CliError::refused("SUBJECT_INVALID", "c").reason("BLOCKERS");
+    use canon_cli::cli_error::CliErrorExt as _;
+    let good = canon_cli::cli_error::refused("SUBJECT_INVALID", "a").reason("OPEN_BLOCKER");
+    let unregistered = canon_cli::cli_error::refused("SUBJECT_INVALID", "b").reason("NOT_A_REASON");
+    let foreign = canon_cli::cli_error::refused("SUBJECT_INVALID", "c").reason("BLOCKERS");
     for bad in [unregistered, foreign] {
         let all = vec![good.clone(), bad];
         let top = good.clone().details(all);
         let answered = std::panic::catch_unwind(|| top.emit("canon status", false));
         assert!(answered.is_err(), "a detail entry with a reason its code does not register was answered");
     }
-    let fine = good.clone().details(vec![good.clone(), CliError::refused("SUBJECT_INVALID", "d").reason("FALSE_SUCCESS")]);
+    let fine = good.clone().details(vec![good.clone(), canon_cli::cli_error::refused("SUBJECT_INVALID", "d").reason("FALSE_SUCCESS")]);
     assert!(std::panic::catch_unwind(|| fine.emit("canon status", false)).is_ok(), "registered reasons in details are answered");
 }
 
@@ -521,21 +529,12 @@ fn copy_tree(from: &Path, to: &Path) {
 /// `retryable` is a different code (`ARTIFACTS_STORE_UNAVAILABLE` / `_REQUIRED`) and so is a different exit (`PROMOTION_INVALID` / `_FAILED`).
 #[test]
 fn atip_reasons_08_a_reason_never_changes_the_exit_or_the_retryable_value_and_a_different_one_is_a_different_code() {
-    use canon_cli::cli_error::{CliError, CliErrorExt as _};
-    #[cfg(debug_assertions)]
+    use canon_cli::cli_error::{refused, CliErrorExt as _};
+    // `refused` and `retryable` of an error are the registry row's: the error has no setter for either.
     for info in all_codes().iter().filter(|info| !info.reasons.is_empty()) {
         for r in info.reasons {
-            let built = CliError::refused(info.code, "x").reason(r.reason);
-            assert_eq!((built.exit, built.retryable, built.reason_name()), (info.exit, info.retryable, Some(r.reason)), "{}/{}", info.code, r.reason);
-            let answered = std::panic::catch_unwind(|| built.emit("canon status", false));
-            assert!(answered.is_ok(), "{}/{}: an error with the row's exit and retryable was refused", info.code, r.reason);
-            let mut other_exit = CliError::refused(info.code, "x").reason(r.reason);
-            other_exit.exit = if info.exit == 1 { 2 } else { 1 };
-            let mut other_retryable = CliError::refused(info.code, "x").reason(r.reason);
-            other_retryable.retryable = !info.retryable;
-            for changed in [other_exit, other_retryable] {
-                assert!(std::panic::catch_unwind(|| changed.emit("canon status", false)).is_err(), "{}/{}: an error with another exit or retryable than its row was answered", info.code, r.reason);
-            }
+            let built = refused(info.code, "x").reason(r.reason);
+            assert_eq!((built.exit(), built.retryable(), built.reason_name()), (exit_of(info), info.retryable, Some(r.reason)), "{}/{}", info.code, r.reason);
         }
     }
     let unavailable = code_info("ARTIFACTS_STORE_UNAVAILABLE").unwrap();
@@ -543,10 +542,19 @@ fn atip_reasons_08_a_reason_never_changes_the_exit_or_the_retryable_value_and_a_
     assert!(unavailable.retryable && !required.retryable, "a store that is locked or remote is retried, a store with no settings is not");
     assert!(unavailable.reasons.is_empty() && required.reasons.is_empty(), "the two situations are two codes, not one code with a reason");
     let (invalid, failed) = (code_info("PROMOTION_INVALID").unwrap(), code_info("PROMOTION_FAILED").unwrap());
-    assert_eq!((invalid.exit, failed.exit), (2, 1), "a refusal and a failed write are two codes");
+    assert_eq!((exit_of(invalid), exit_of(failed)), (2, 1), "a refusal and a failed write are two codes");
     // No reason of the registry is the name of another code's condition with a different exit: a reason that is a code (the `_INCOMPLETE` codes
     // say the code of the refusal a later step met) is never the exit or retryable of the answer.
     for info in all_codes().iter().filter(|info| info.code.ends_with("_INCOMPLETE")) {
-        assert_eq!(info.exit, 1, "{} is a command that ran and stopped", info.code);
+        assert_eq!(exit_of(info), 1, "{} is a command that ran and stopped", info.code);
+    }
+}
+
+/// The exit of a registry row: 2 when the code is a refusal, 1 when the command ran and stopped.
+fn exit_of(info: &canon_cli::cli_error::CodeInfo) -> u8 {
+    if info.refused {
+        atip::EXIT_REFUSED
+    } else {
+        atip::EXIT_FAILED
     }
 }

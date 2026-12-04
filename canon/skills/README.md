@@ -3,23 +3,23 @@
 The user-facing companion skill is authored once, here, and embedded into the
 `canon` binary at build time (`crates/canon-cli/build.rs`, read through
 `guide.rs`). Since 0.28 the guide is not projected into a consumer repo: the
-installed `SKILL.md` is a short stub, and `canon skills show <name>` prints the
+installed `SKILL.md` is a short stub, and `canon skills get <name>` prints the
 guide that matches the running binary, so it cannot drift from the commands.
 
 ```
 canon/skills/
-  SKILL.src.md                         # the core guide: `canon skills show canon`; its frontmatter is copied into the stub
-  reference/<topic>.md                 # topic guides: `canon skills show canon-gate`, ...
-  reference/role-<role>.md             # planner, implementer, reviewer, orchestrator: `canon skills show role-planner`, ...
-  reference/brief-<pass>.md            # five brief refinement passes: `canon skills show brief-polish`, ...
+  SKILL.src.md                         # the core guide: `canon skills get canon`; its frontmatter is copied into the stub
+  reference/<topic>.md                 # topic guides: `canon skills get canon-gate`, ...
+  reference/role-<role>.md             # planner, implementer, reviewer, orchestrator: `canon skills get role-planner`, ...
+  reference/brief-<pass>.md            # five brief refinement passes: `canon skills get brief-polish`, ...
   scripts/canon-retrieve-pre-dispatch.sh   # projected next to the stub
 ```
 
 A guide name is `canon` (the core guide, `SKILL.src.md`) or the stem of a
-`reference/<stem>.md` file. `canon skills show <name>` prints one;
-`canon skills show canon --full` prints the core guide followed by every
+`reference/<stem>.md` file. `canon skills get <name>` prints one;
+`canon skills get canon --full` prints the core guide followed by every
 reference. Guide text therefore never points at a `reference/<file>.md` path
-(it does not exist in the consumer's repo): it says `canon skills show <stem>`.
+(it does not exist in the consumer's repo): it says `canon skills get <stem>`.
 Every command a guide prints is parsed against the generated CLI spec
 (`docs/cli/canon.cli.json`) by `crates/canon-cli/tests/docs_lint.rs`, and
 blocks between `canon:generated … begin/end` markers are regenerated from that
@@ -34,19 +34,19 @@ internal Rust modules.
 
 ```bash
 canon init --harness claude --harness codex     # records skills.providers; `init` never asks
-canon skills install                              # follows canon.yaml skills.providers
-canon skills install --harness claude --harness codex --harness omp --harness pi   # any subset; rewrites skills.providers
-canon skills check                                # read-only drift check
-canon skills doctor                               # diagnostics, no deletion
+canon skills-install                              # follows canon.yaml skills.providers
+canon skills-install --harness claude --harness codex --harness omp --harness pi   # any subset; rewrites skills.providers
+canon skills-check                                # read-only drift check
+canon skills-doctor                               # diagnostics, no deletion
 ```
 
 Each selected harness receives a stub `SKILL.md` and the `scripts/**` sidecars;
 the guides themselves are not copied. The stub is `SKILL.src.md`'s frontmatter
 (`name`, `description`: that is what makes the harness route build requests to
 the skill) plus a short body: what canon is, the loop in five lines, and
-`canon skills show canon` for the full guide. It names the canon version that
-wrote it, so `canon skills check` reports a stub another canon wrote and
-`canon skills install` rewrites it.
+`canon skills get canon` for the full guide. It names the canon version that
+wrote it, so `canon skills-check` reports a stub another canon wrote and
+`canon skills-install` rewrites it.
 
 - Claude: `.claude/skills/canon/SKILL.md` and `.claude/skills/canon/scripts/**`
 - Codex: `.agents/skills/canon/SKILL.md` and `.agents/skills/canon/scripts/**`
@@ -58,7 +58,7 @@ wrote it, so `canon skills check` reports a stub another canon wrote and
 A repo upgraded from 0.27 holds a full `SKILL.md` and a `reference/**` tree:
 `canon migrate` (preview), then `canon migrate --commit --plan-digest <digest>`
 with the digest it printed, replaces them with the stub (backing the old files
-up under `.canon/migrate-backup/`, local and git-ignored; `--revert` needs it), and `canon skills install` refreshes the
+up under `.canon/migrate-backup/`, local and git-ignored; `canon migrate-revert` needs it), and `canon skills-install` refreshes the
 rest.
 
 OMP/Pi projections are project-local passive bundles. The
@@ -71,7 +71,7 @@ either, the commands serve `canon.yaml`'s `skills: { providers: [...] }`
 with neither, each harness whose marker directory (`.claude`, `.codex`,
 `.omp`, `.pi`) exists. `.agents` alone does not select Codex: other tools use
 it too. With nothing detected, nothing is installed and the command names
-`canon skills install --harness claude` and `--no-harness`. An explicit `--harness` or `--no-harness` on
+`canon skills-install --harness claude` and `--no-harness`. An explicit `--harness` or `--no-harness` on
 install rewrites `skills.providers` in an existing `canon.yaml`, keeping
 every other byte. `canon init` never asks: it takes `--harness` or `--no-harness`, or the
 detected harnesses, records the list and installs.
@@ -89,7 +89,7 @@ provider is not selected. Canon no longer updates it; the line is advisory,
 `check` ignores it, and `doctor` still reports healthy:
 
 ```
-stray: ./.agents/skills/canon — codex is not a selected harness (from canon.yaml skills.providers), so canon no longer updates it; remove it with `rm -r ./.agents/skills/canon`, or select it with `canon skills install --harness claude --harness codex`
+stray: ./.agents/skills/canon — codex is not a selected harness (from canon.yaml skills.providers), so canon no longer updates it; remove it with `rm -r ./.agents/skills/canon`, or select it with `canon skills-install --harness claude --harness codex`
 ```
 
 The lock also records `canon_version`, the canon that wrote it, and
@@ -100,8 +100,8 @@ that leaves the bundle unchanged does not rewrite the lock. When the lock's
 `doctor` (as an `outdated:` line) say so:
 
 ```
-<lock> — outdated (installed by canon 0.15.0, this canon is 0.16.0 — run `canon skills install --harness claude --harness codex`)
-outdated: <lock> installed by an unknown canon version (the lock predates 0.16), this canon is 0.16.0 — run `canon skills install --harness claude --harness codex`
+<lock> — outdated (installed by canon 0.15.0, this canon is 0.16.0 — run `canon skills-install --harness claude --harness codex`)
+outdated: <lock> installed by an unknown canon version (the lock predates 0.16), this canon is 0.16.0 — run `canon skills-install --harness claude --harness codex`
 ```
 
 A lock written before 0.16 has no `canon_version`, so it is reported as
@@ -143,7 +143,7 @@ bytes still match the recorded hash, keeps any edited or unrecorded file
 (including user files under `.codex/skills`), and removes `.codex/skills` only
 when it ends up empty. `check` (exit 1) and `doctor` report a leftover legacy
 Codex projection as a `legacy-remnant` together with the fix command,
-`canon skills install --harness claude --harness codex` (the selected harnesses, one `--harness` each).
+`canon skills-install --harness claude --harness codex` (the selected harnesses, one `--harness` each).
 
 ## Developer-only legacy source
 
@@ -152,7 +152,7 @@ from the canonical user-facing bundle. It is not a normal install source.
 Maintainers developing Canon MAY materialize it explicitly:
 
 ```bash
-canon skills install --skills-source canon/skills-dev
+canon skills-install --skills-source canon/skills-dev
 ```
 
 That source keeps its own `.install-lock.json` and materializes individual

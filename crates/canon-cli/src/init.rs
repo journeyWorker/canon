@@ -1,5 +1,5 @@
 //! `canon init [--repo <dir>] [--no-agents-md] [--policy <level> |
-//! --no-policy]` + `canon init --check [--repo <dir>]` (s19
+//! --no-policy]` + `canon init-check [--repo <dir>]` (s19
 //! `canon-init-scaffold` spec, 0.14 D2): scaffolds a fresh, WORKING
 //! `canon.yaml` skeleton (design D8/D9) at `<repo>/canon.yaml`, plus what
 //! a repo needs to start the working loop: a starter `.canon/policy.yaml`
@@ -28,8 +28,8 @@
 //! terminal as well as off one: `init` never asks (spec 5.5, 0.35). The
 //! answer is written as `canon.yaml` `skills.providers` and the
 //! skill is installed (the stub written from the text built into the
-//! binary, with no `canon/skills` tree in the repo), as `canon skills
-//! install` does. With no flag and nothing detected, it
+//! binary, with no `canon/skills` tree in the repo), as `canon skills-install`
+//! does. With no flag and nothing detected, it
 //! records nothing, installs nothing and says how to choose.
 //! `--check` validates `skills:` through
 //! [`crate::skills::configured_providers`].
@@ -98,8 +98,8 @@ pub(crate) const STORAGE_BLOCK: &str = "storage:\n  mode: local\n  attachments: 
 /// `specs.roots[]` entry at [`paths::SPECS_DIR`] (D9: a present `specs:` section
 /// requires at least one root, so this ships real rather than empty;
 /// 0.17 D1 keeps it inside `.canon/`), and one
-/// `plans:` section that configures no source (0.17 D2): `canon change
-/// new` writes canon's own changes under
+/// `plans:` section that configures no source (0.17 D2): `canon changes
+/// create` writes canon's own changes under
 /// [`canon_model::paths::CHANGES_DIR`], which every plan reader reads
 /// with no entry, so `plans.sources` lists only external plans canon
 /// reads, shown as commented openspec and superpowers examples.
@@ -121,7 +121,7 @@ fn skeleton_yaml() -> String {
     out.push_str("  # new` writes brief.md there); every reader reads them\n");
     out.push_str("  # with no entry here. `sources` lists external plans you prepare,\n");
     out.push_str("  # which canon only reads: it never writes into them, except that\n");
-    out.push_str("  # `canon task done` flips a task's checkbox in their tasks.md.\n");
+    out.push_str("  # `canon tasks done` flips a task's checkbox in their tasks.md.\n");
     out.push_str("  # Their briefs and approvals live in .canon/changes/<change>/brief.md.\n");
     out.push_str("  #   - dialect: openspec      # openspec/changes/<change>/proposal.md + tasks.md\n");
     out.push_str("  #     root: .\n");
@@ -129,13 +129,13 @@ fn skeleton_yaml() -> String {
     out.push_str("  #     root: docs/superpowers/plans\n");
     out.push_str("  sources: []\n");
     out.push_str("write:\n");
-    out.push_str("  # Staged writes (`canon evidence add`, `canon finding add|close`,\n");
-    out.push_str("  # `canon divergence add`) promote in the same run. `manual` keeps\n");
+    out.push_str("  # Staged writes (`canon evidence add`, `canon findings create|close`,\n");
+    out.push_str("  # `canon divergences add`) promote in the same run. `manual` keeps\n");
     out.push_str("  # them staged until `canon gate promote`; `--no-promote` keeps one.\n");
     out.push_str("  promote: auto\n");
     out.push_str("# approval:\n");
     out.push_str("#   # An agent may record the answer a human gave in the conversation for\n");
-    out.push_str("#   # `canon brief approve`, `canon policy approve`, `canon divergence accept`\n");
+    out.push_str("#   # `canon briefs approve`, `canon policy approve`, `canon divergences accept`\n");
     out.push_str("#   # and a `canon migrate --commit` that re-binds approvals, with\n");
     out.push_str("#   # `--relayed-via <tool>`; the record says it was relayed. `deny` refuses that\n");
     out.push_str("#   # (ACTOR_DENIED): the human runs those calls themselves. Default: allow.\n");
@@ -150,7 +150,7 @@ pub(crate) fn missing_gitignore_lines(repo: &Path) -> Vec<(&'static str, &'stati
     GITIGNORE_LINES.iter().copied().filter(|(_, line)| !existing.lines().any(|have| have.trim() == *line)).collect()
 }
 
-/// What `canon skills doctor` and `canon init --check` say when
+/// What `canon skills-doctor` and `canon init-check` say when
 /// `<repo>/.gitignore` lacks managed lines (#105, #107): the lines, and
 /// the command that adds them. `None` when none is missing, and when
 /// the directory is neither a git checkout nor carries a `.gitignore`
@@ -245,28 +245,28 @@ pub const AGENTS_BLOCK: &str = "\
 ## Canon
 
 Features in this repo are managed with canon. Start with `canon status`,
-and run `canon skills show canon` for the full guide before you change a
+and run `canon skills get canon` for the full guide before you change a
 feature.
 
-Your role guide's Commands block lists every option of every leaf the role uses; run `canon schema <command> --json` only for a leaf it does not list, or after a `USAGE` refusal. Pass
+Your role guide's Commands block lists every argument of every operation the role uses; run `canon schema <operation> --json` only for an operation it does not list, or after an `INPUT_INVALID` refusal. Pass
 `--json` and read `error.code` and `error.hint` when a command fails.
 
-Roles: if you were spawned as one (planner, implementer, reviewer, orchestrator), set `CANON_ROLE` (or pass `--as`) and run `canon skills show role-<role>` for what the role does; with no role, follow `canon status`.
+Roles: if you were spawned as one (planner, implementer, reviewer, orchestrator), set `CANON_ROLE` (or pass `--as`) and run `canon skills get role-<role>` for what the role does; with no role, follow `canon status`.
 
 The loop:
 
-1. Brief: for a new subject or a scope change, write the PRD brief in the change's `.canon/changes/<slug>/brief.md` (intent, outcome, user flow `F1`, `F2`, …, step detail, acceptance, questions and assumptions, out of scope), in the `language:` of `canon.yaml` (unset: the request's language, with \"which language?\" in the questions). Run `canon brief check` until it has no blockers, then show it to the human in that language with `canon brief show <slug> --body` (their own view, never retyped) and ask with the harness question tool (`ask` in omp, `AskUserQuestion` in Claude Code, otherwise in the chat): build and attest nothing for that scope until the human answers. The approval is never assumed, even when the human said they cannot answer until you show it. Only an explicit approval counts; a question or a condition is a revision request, and no answer records nothing. One human answer approves the brief and the policy; record it in one call: `canon brief approve <slug> --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id> --digest <slug>=<the digest shown>` (or the human runs the call themselves, or approves on `canon dashboard`); never unset your role (`env -u CANON_ROLE`, no `--as`) to run it yourself. Never approve without a human answer. The one exception is a repository whose `.canon/policy.yaml` holds a `delegation:` grant for your role: once another session's independent `canon review brief` of the brief as it stands now ended in `approve` and no `blocker` finding is open, approve with `canon brief approve <slug> --delegated`; a reviewer records its P0 and P1 findings as `blocker`. A brief edited after its approval needs a new answer.
-2. Subject: `canon subject new`, then `canon change new` for the change (`--change-kind chore` for a refactor, dependency, build, CI or infra change that alters no behavior: short brief, no scenarios, the suite run again with `canon evidence add --all-scenarios`, then one change-level review with `canon review change <slug>`; behavior-changing work is never a chore); it writes the brief skeleton `.canon/changes/<slug>/brief.md`. A change from an external plan (an openspec `proposal.md`) gets its brief there too: a `brief.md` whose `Source: <path>` line points at the plan; canon never edits the plan.
-3. Scenarios: `canon scenario new --flow <F-id>`, one per behavior of a flow step, failure paths included (`--case failure`).
+1. Brief: for a new subject or a scope change, write the PRD brief in the change's `.canon/changes/<slug>/brief.md` (intent, outcome, user flow `F1`, `F2`, …, step detail, acceptance, questions and assumptions, out of scope), in the `language:` of `canon.yaml` (unset: the request's language, with \"which language?\" in the questions). Run `canon briefs check` until it has no blockers, then show it to the human in that language with `canon briefs get <slug> --body` (their own view, never retyped) and ask with the harness question tool (`ask` in omp, `AskUserQuestion` in Claude Code, otherwise in the chat): build and attest nothing for that scope until the human answers. The approval is never assumed, even when the human said they cannot answer until you show it. Only an explicit approval counts; a question or a condition is a revision request, and no answer records nothing. One human answer approves the brief and the policy; record it in one call: `canon briefs approve <slug> --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id> --digest <slug>=<the digest shown>` (or the human runs the call themselves, or approves on `canon dashboard`); never unset your role (`env -u CANON_ROLE`, no `--as`) to run it yourself. Never approve without a human answer. The one exception is a repository whose `.canon/policy.yaml` holds a `delegation:` grant for your role: once another session's independent `canon reviews brief` of the brief as it stands now ended in `approve` and no `blocker` finding is open, approve with `canon briefs approve <slug> --delegated`; a reviewer records its P0 and P1 findings as `blocker`. A brief edited after its approval needs a new answer.
+2. Subject: `canon subjects create`, then `canon changes create` for the change (`--change-kind chore` for a refactor, dependency, build, CI or infra change that alters no behavior: short brief, no scenarios, the suite run again with `canon evidence add-all`, then one change-level review with `canon reviews change <slug>`; behavior-changing work is never a chore); it writes the brief skeleton `.canon/changes/<slug>/brief.md`. A change from an external plan (an openspec `proposal.md`) gets its brief there too: a `brief.md` whose `Source: <path>` line points at the plan; canon never edits the plan.
+3. Scenarios: `canon scenarios create --flow <F-id>`, one per behavior of a flow step, failure paths included (`--case failure`).
 4. Units: split the work; one actor id and session per unit.
 5. Implement: tests named by scenario id.
 6. Evidence: `canon evidence add` (it promotes itself under `write: { promote: auto }`; only under `write.promote: manual` run `canon gate promote` after it).
-7. Independent review: a different session (a separate process with its own session id, never this session under another label; without a subagent tool, start one), one that can run the checks it signs off, records `canon review scenario` (or `canon review change` for a chore) and `canon finding add`, on every change; a reviewer that cannot run the tests says so and does not sign off.
-8. Transition: `canon subject move`, with `canon gate check` clean; move to `shipped` yourself once its guard passes, unless the brief says the human ships. The ship guard and `canon evidence add` refuse while the brief is unapproved or was edited after approval, and shipping also needs every flow step covered by a scenario with a failure case; they are backstops, the stop is at step 1.
+7. Independent review: a different session (a separate process with its own session id, never this session under another label; without a subagent tool, start one), one that can run the checks it signs off, records `canon reviews scenario` (or `canon reviews change` for a chore) and `canon findings create`, on every change; a reviewer that cannot run the tests says so and does not sign off.
+8. Transition: `canon subjects move`, with `canon gate check` clean; move to `shipped` yourself once its guard passes, unless the brief says the human ships. The ship guard and `canon evidence add` refuse while the brief is unapproved or was edited after approval, and shipping also needs every flow step covered by a scenario with a failure case; they are backstops, the stop is at step 1.
 
-Done when `canon gate check` exits 0 and `canon status` names no next step for the subject (`canon subject show <id>` reads where it stands).
+Done when `canon gate check` exits 0 and `canon status` names no next step for the subject (`canon subjects get <id>` reads where it stands).
 
-Inside an approved scope, never stop for a human: fixes, follow-ups and review rounds stay in the approved change, never `canon change new` (a new change is a new scope), and go straight to scenario, implement, evidence and review; a follow-up that adds or changes a step of the brief edits it, which needs a new answer. `tasks.md` is an optional work note nothing gates on. When no human can answer one of the brief's questions, write your assumption into the brief and proceed on it; that covers the brief's questions and work inside an approved scope, never the approval. `.canon/policy.yaml` is what the gate grades against.
+Inside an approved scope, never stop for a human: fixes, follow-ups and review rounds stay in the approved change, never `canon changes create` (a new change is a new scope), and go straight to scenario, implement, evidence and review; a follow-up that adds or changes a step of the brief edits it, which needs a new answer. `tasks.md` is an optional work note nothing gates on. When no human can answer one of the brief's questions, write your assumption into the brief and proceed on it; that covers the brief's questions and work inside an approved scope, never the approval. `.canon/policy.yaml` is what the gate grades against.
 <!-- canon:end -->";
 
 /// The byte span `[start, end)` of every standalone `marker` line (the
@@ -345,7 +345,7 @@ struct InitLog {
     json: bool,
     /// `--dry-run`: every step is a preview and the document says so.
     dry_run: bool,
-    /// Whether [`InitLog::finish`] prints the JSON document; `canon demo init`
+    /// Whether [`InitLog::finish`] prints the JSON document; `canon demo-init`
     /// runs `init` inside its own command and prints one of its own.
     emit_data: bool,
     steps: Vec<InitStep>,
@@ -355,12 +355,12 @@ struct InitLog {
 }
 
 impl InitLog {
-    /// The command a refusal is reported under: `init`, or `demo init` when it runs inside that command.
+    /// The command a refusal is reported under: `init`, or `demo-init` when it runs inside that command.
     fn command(&self) -> &'static str {
         if self.emit_data {
             "canon init"
         } else {
-            "canon demo init"
+            "canon demo-init"
         }
     }
 
@@ -403,7 +403,7 @@ pub struct InitReport {
 
 impl crate::json_out::Report for InitReport {}
 
-/// One `canon.yaml` section `init --check-config` examined.
+/// One `canon.yaml` section `init-check` examined.
 #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct InitCheckSection {
@@ -413,7 +413,7 @@ pub struct InitCheckSection {
     pub detail: String,
 }
 
-/// `canon init --check-config`'s report (`InitCheckReport`).
+/// `canon init-check`'s report (`InitCheckReport`).
 #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct InitCheckReport {
@@ -450,7 +450,7 @@ pub enum SkillsChoice {
     Detected,
     /// `--harness <name>` for each name, or `--no-harness`: this list (empty for none), sorted, without duplicates.
     Providers(Vec<Provider>),
-    /// Record and install nothing (`canon demo init`).
+    /// Record and install nothing (`canon demo-init`).
     Skip,
 }
 
@@ -530,7 +530,7 @@ fn install_chosen_skills(repo: &Path, canon_yaml_path: &Path, chosen: &InitSkill
     }
 }
 
-/// What a failed skill install of a fresh `init` is. `canon skills install` says of the same error a refusal before its work
+/// What a failed skill install of a fresh `init` is. `canon skills-install` says of the same error a refusal before its work
 /// (`SKILLS_SOURCE_NOT_FOUND`: the skill source, `CONFIG_INVALID`: the `skills:` section; `WRITE_DENIED` or `WRITE_INVALID`: a target that
 /// cannot be written) or a failure (`SKILLS_FAILED`), and `init` says the same with what its step order changes (spec 8.3,
 /// 8.3.2): by this step the run has written `canon.yaml` and the files beside it, so nothing can be an exit 2 any more.
@@ -541,13 +541,13 @@ fn install_chosen_skills(repo: &Path, canon_yaml_path: &Path, chosen: &InitSkill
 /// `meta.next` leads with the command that reads what `init` wrote. A preview (`--dry-run`) wrote nothing, so there a
 /// refusal stays what it is, exit 2 with its own code.
 fn skill_install_error(error: &skills::SkillsError, canon_yaml_path: &Path, chosen: &InitSkills, dry_run: bool) -> CliError {
-    let said = crate::run::skills::skills_error(error).code;
+    let said = crate::run::skills::skills_error(error).code();
     if dry_run {
         let hint = format!("fix what the message names (the override {} must name a directory with a SKILL.src.md, or be unset), then run the command again", skills::CANONICAL_SOURCE_ENV);
         return match said {
-            "CONFIG_INVALID" => CliError::refused("CONFIG_INVALID", error.to_string()).reason("SKILLS").hint(hint),
-            code @ ("SKILLS_SOURCE_NOT_FOUND" | "WRITE_DENIED" | "WRITE_INVALID") => CliError::refused(code, error.to_string()).hint(hint),
-            _ => CliError::failed("SKILLS_FAILED", error.to_string()).hint(hint),
+            "CONFIG_INVALID" => crate::cli_error::refused("CONFIG_INVALID", error.to_string()).reason("SKILLS").hint(atip::Hint::text(hint)),
+            code @ ("SKILLS_SOURCE_NOT_FOUND" | "WRITE_DENIED" | "WRITE_INVALID") => crate::cli_error::refused(code, error.to_string()).hint(atip::Hint::text(hint)),
+            _ => crate::cli_error::failed("SKILLS_FAILED", error.to_string()).hint(atip::Hint::text(hint)),
         };
     }
     let message = format!(
@@ -562,16 +562,16 @@ fn skill_install_error(error: &skills::SkillsError, canon_yaml_path: &Path, chos
         role: Some(crate::role::Role::Orchestrator),
     });
     crate::json_out::prepend_next(crate::status::NextStep {
-        command: "canon skills install --json".into(),
+        command: "canon skills-install --json".into(),
         why: "install the canon skill once its cause is fixed; it follows skills.providers in canon.yaml".into(),
         actor: crate::status::StepActor::Agent,
         role: Some(crate::role::Role::Orchestrator),
     });
-    let hint = format!("read what init wrote with `canon status`, fix what the message names (the override {} must name a directory with a SKILL.src.md, or be unset; the skill directories must be writable), then run `canon skills install`; it follows skills.providers", skills::CANONICAL_SOURCE_ENV);
+    let hint = format!("read what init wrote with `canon status`, fix what the message names (the override {} must name a directory with a SKILL.src.md, or be unset; the skill directories must be writable), then run `canon skills-install`; it follows skills.providers", skills::CANONICAL_SOURCE_ENV);
     match said {
-        "CONFIG_INVALID" | "SKILLS_SOURCE_NOT_FOUND" => CliError::failed("INIT_INCOMPLETE", message).hint(hint).reason(said),
-        "WRITE_DENIED" | "WRITE_INVALID" => CliError::failed("WRITE_FAILED", message).hint(hint),
-        _ => CliError::failed("SKILLS_FAILED", message).hint(hint),
+        "CONFIG_INVALID" | "SKILLS_SOURCE_NOT_FOUND" => crate::cli_error::failed("INIT_INCOMPLETE", message).hint(atip::Hint::text(hint)).reason(said),
+        "WRITE_DENIED" | "WRITE_INVALID" => crate::cli_error::failed("WRITE_FAILED", message).hint(atip::Hint::text(hint)),
+        _ => crate::cli_error::failed("SKILLS_FAILED", message).hint(atip::Hint::text(hint)),
     }
 }
 
@@ -651,7 +651,7 @@ fn scaffold_policy(repo: &Path, level: PolicyLevel, dry_run: bool, log: &mut Ini
 /// - Unbalanced `AGENTS.md` markers refuse (exit `2`) before anything is written.
 /// - A fresh repo also records and installs the harness choice
 ///   ([`SkillsChoice`], 0.17 D5); an install that fails after the writes
-///   exits `1`: `INIT_INCOMPLETE` when `canon skills install` would have
+///   exits `1`: `INIT_INCOMPLETE` when `canon skills-install` would have
 ///   refused its arguments (the reason is that refusal's code),
 ///   `WRITE_FAILED` when a target cannot be written, `SKILLS_FAILED`
 ///   otherwise, and `meta.next` leads with `canon status`. A rerun never
@@ -661,7 +661,7 @@ pub fn run_init(repo: &Path, options: InitOptions, json: bool) -> u8 {
 }
 
 /// [`run_init`], with `emit_data: false` leaving the JSON document to the
-/// calling command (`canon demo init`).
+/// calling command (`canon demo-init`).
 pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_data: bool) -> u8 {
     let dry_run = options.dry_run;
     let mut log = InitLog::new(json, dry_run, emit_data);
@@ -669,7 +669,7 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
     let language = match options.language.as_deref().map(crate::language::Language::parse).transpose() {
         Ok(language) => language,
         Err(e) => {
-            return CliError::refused("INIT_ARGUMENT_INVALID", format!("--language: {e}")).field("--language").hint("`canon schema init` lists the accepted arguments and their forms").emit(log.command(), json);
+            return crate::cli_error::refused("INPUT_INVALID", format!("--language: {e}")).reason("INVALID_VALUE").field("--language").hint(atip::Hint::text("`canon schema init` lists the accepted arguments and their forms")).emit(log.command(), json);
         }
     };
     let agents = if options.agents_md {
@@ -677,13 +677,13 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
             Ok(text) => Some(text),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => {
-                return crate::read_cause::repo_io_error(format!("failed to read `{}`: {e}", agents_path.display())).hint("check that the repository is readable from here, or pass --repo <path> for its root").emit(log.command(), json);
+                return crate::read_cause::repo_io_error(format!("failed to read `{}`: {e}", agents_path.display())).hint(atip::Hint::text("check that the repository is readable from here, or pass --repo <path> for its root")).emit(log.command(), json);
             }
         };
         match merge_agents_md(existing.as_deref()) {
             Ok(merged) => Some((existing, merged)),
             Err(e) => {
-                return CliError::refused("INIT_AGENTS_MD_CONFLICT", e.clone()).hint("resolve the conflict in AGENTS.md by hand, or run `canon init --no-agents-md`").emit(log.command(), json);
+                return crate::cli_error::refused("INIT_AGENTS_MD_CONFLICT", e.clone()).hint(atip::Hint::text("resolve the conflict in AGENTS.md by hand, or run `canon init --no-agents-md`")).emit(log.command(), json);
             }
         }
     } else {
@@ -717,7 +717,7 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
         return code;
     }
     if let Err(e) = (!dry_run).then(|| fs::create_dir_all(repo)).transpose() {
-        return CliError::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", repo.display())).hint("check that the path is writable and the disk has room, then run the command again").emit(log.command(), json);
+        return crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", repo.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
     }
     let created = if dry_run {
         if canon_yaml_path.exists() { Err(std::io::ErrorKind::AlreadyExists.into()) } else { Ok(None) }
@@ -729,7 +729,7 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
             if let Some(mut file) = file {
                 let config = skeleton_yaml() + &language_section(language.as_ref()) + &skills_section(skills.as_ref());
                 if let Err(e) = file.write_all(config.as_bytes()) {
-                    return CliError::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", canon_yaml_path.display())).hint("check that the path is writable and the disk has room, then run the command again").emit(log.command(), json);
+                    return crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", canon_yaml_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
                 }
             }
             let verb = if dry_run { "would write" } else { "wrote" };
@@ -738,19 +738,19 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
         }
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
             let missing = missing_gitignore_lines(repo);
-            // `canon demo init` (`emit_data` false) scaffolds a fresh repo and has nothing to refresh: any existing config refuses, before the policy it would overwrite.
+            // `canon demo-init` (`emit_data` false) scaffolds a fresh repo and has nothing to refresh: any existing config refuses, before the policy it would overwrite.
             if !emit_data || (agents.is_none() && missing.is_empty()) {
                 if emit_data {
                     log.step("config-exists", canon_yaml_path.display().to_string(), format!("canon init: {} already exists and nothing is left to refresh", canon_yaml_path.display()));
                     return log.finish(repo);
                 }
-                return CliError::refused("CONFIG_EXISTS", format!("`{}` already exists; never overwriting an existing config", canon_yaml_path.display())).hint("keep the existing canon.yaml and check it with `canon init --check`, or remove it first to start over").emit(log.command(), json);
+                return crate::cli_error::refused("CONFIG_EXISTS", format!("`{}` already exists; never overwriting an existing config", canon_yaml_path.display())).hint(atip::Hint::text("keep the existing canon.yaml and check it with `canon init-check`, or remove it first to start over")).emit(log.command(), json);
             }
             let what = if agents.is_some() { "the AGENTS.md block and the canon .gitignore lines" } else { "the canon .gitignore lines" };
             let refreshed = if dry_run { format!("{what} would be refreshed") } else { format!("{what} are refreshed") };
             log.step("config-exists", canon_yaml_path.display().to_string(), format!("canon init: {} already exists — left unchanged; {refreshed}", canon_yaml_path.display()));
             if matches!(options.skills, SkillsChoice::Providers(_)) {
-                log.step("providers-ignored", "--harness", "canon init: --harness and --no-harness are not applied to an existing canon.yaml; run `canon skills install` with them, which records the list in skills.providers".to_string());
+                log.step("providers-ignored", "--harness", "canon init: --harness and --no-harness are not applied to an existing canon.yaml; run `canon skills-install` with them, which records the list in skills.providers".to_string());
             }
             if options.language.is_some() {
                 log.step("language-ignored", "--language", "canon init: --language is not applied to an existing canon.yaml; add `language: <tag>` to it by hand".to_string());
@@ -762,32 +762,32 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
                 }
                 Ok(_) => {}
                 Err(e) => {
-                    return CliError::refused("WRITE_FAILED", format!("failed to update `.gitignore`: {e}")).hint("check that the path is writable and the disk has room, then run the command again").emit(log.command(), json);
+                    return crate::cli_error::refused("WRITE_FAILED", format!("failed to update `.gitignore`: {e}")).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
                 }
             }
             if let Some((existing, merged)) = agents {
                 if let Err(e) = write_agents_md(&agents_path, existing.as_deref(), &merged, dry_run, &mut log) {
-                    return CliError::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", agents_path.display())).hint("check that the path is writable and the disk has room, then run the command again").emit(log.command(), json);
+                    return crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", agents_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
                 }
             }
             return log.finish(repo);
         }
         Err(e) => {
-            return CliError::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", canon_yaml_path.display())).hint("check that the path is writable and the disk has room, then run the command again").emit(log.command(), json);
+            return crate::cli_error::refused("WRITE_FAILED", format!("failed to create `{}`: {e}", canon_yaml_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
         }
     }
 
     if let Err(e) = gitignore_step(repo, dry_run) {
-        return CliError::refused("WRITE_FAILED", format!("wrote `{}` but failed to update `.gitignore`: {e}", canon_yaml_path.display())).hint("check that the path is writable and the disk has room, then run the command again").emit(log.command(), json);
+        return crate::cli_error::refused("WRITE_FAILED", format!("wrote `{}` but failed to update `.gitignore`: {e}", canon_yaml_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
     }
     if let Some(level) = options.policy {
         if let Err(e) = scaffold_policy(repo, level, dry_run, &mut log) {
-            return CliError::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", repo.join(paths::POLICY_FILE).display())).hint("check that the path is writable and the disk has room, then run the command again").emit(log.command(), json);
+            return crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", repo.join(paths::POLICY_FILE).display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
         }
     }
     if let Some((existing, merged)) = agents {
         if let Err(e) = write_agents_md(&agents_path, existing.as_deref(), &merged, dry_run, &mut log) {
-            return CliError::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", agents_path.display())).hint("check that the path is writable and the disk has room, then run the command again").emit(log.command(), json);
+            return crate::cli_error::refused("WRITE_FAILED", format!("failed to write `{}`: {e}", agents_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit(log.command(), json);
         }
     }
     if let Some(chosen) = &skills {
@@ -807,7 +807,7 @@ fn check_hot_db(repo: &Path) -> Result<(), String> {
     tier.read(&query).map(drop).map_err(|e| format!("cannot open {HOT_DB}: {e}"))
 }
 
-/// `canon init --check [--repo <dir>]` (task 4.2). Returns the
+/// `canon init-check [--repo <dir>]` (task 4.2). Returns the
 /// process exit code: `2` when `<repo>/canon.yaml` is missing (fails
 /// loud, distinct from any content report) or holds a removed placement key or an
 /// unusable `storage:` value, `0` when every PRESENT
@@ -818,7 +818,7 @@ fn check_hot_db(repo: &Path) -> Result<(), String> {
 pub fn run_check_config(repo: &Path, json: bool) -> u8 {
     let canon_yaml_path = repo.join("canon.yaml");
     let Ok(text) = fs::read_to_string(&canon_yaml_path) else {
-        return CliError::refused("CONFIG_REQUIRED", format!("`{}` does not exist; run `canon init` first", canon_yaml_path.display())).hint("run `canon init` in the repository root first").emit("canon init --check", json);
+        return crate::cli_error::refused("CONFIG_REQUIRED", format!("`{}` does not exist; run `canon init` first", canon_yaml_path.display())).hint(atip::Hint::text("run `canon init` in the repository root first")).emit("canon init-check", json);
     };
 
     let mut all_ok = true;
@@ -835,7 +835,7 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
             attachments => report.push_str(&format!("[PASS] storage (mode: local, attachments: {})\n", attachments.as_str())),
         },
         Err(error @ (StorageError::OldKey { .. } | StorageError::Invalid { .. })) => {
-            return crate::read_cause::storage_error(&error, format!("`{}`: {error}", canon_yaml_path.display())).emit("canon init --check", json);
+            return crate::read_cause::storage_error(&error, format!("`{}`: {error}", canon_yaml_path.display())).emit("canon init-check", json);
         }
         Err(error) => {
             all_ok = false;
@@ -940,11 +940,11 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
     let data = InitCheckReport { ok: all_ok, sections };
     if all_ok {
         if json {
-            crate::json_out::data("init", &data);
+            crate::json_out::data("init-check", &data);
         }
         0
     } else {
-        CliError::failed("CONFIG_CHECK_FAILED", "a present canon.yaml section fails its loader").hint("data.sections names each failing section").emit_with_data("canon init --check", json, &data)
+        crate::cli_error::failed("CONFIG_CHECK_FAILED", "a present canon.yaml section fails its loader").hint(atip::Hint::text("data.sections names each failing section")).emit_with_data("canon init-check", json, &data)
     }
 }
 
@@ -1036,7 +1036,7 @@ spec_coverage:
   # path alone.
   require_cases: [failure]
   # Every scenario of a subject in `verifying` or `shipped` needs a
-  # review (`canon review scenario`) by an actor other than its evidence
+  # review (`canon reviews scenario`) by an actor other than its evidence
   # author, and an open blocker finding on an adopted change blocks.
   require_review: {}
 ";

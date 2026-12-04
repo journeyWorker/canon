@@ -1,4 +1,4 @@
-//! `canon regime` — the handlers of the group.
+//! `canon regime-show` — the handlers of the operation.
 
 use crate::cli::regime::{RegimeCommand, RegimeShowArgs};
 use std::process::ExitCode;

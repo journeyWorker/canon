@@ -7,6 +7,7 @@ pub enum PolicyCommand {
     /// Approve the current .canon/policy.yaml (written directly; nothing to promote)
     Approve(PolicyApproveArgs),
     /// Show the policy's digest and its approval (who, when, which bytes)
+    #[command(name = "get")]
     Show(PolicyShowArgs),
 }
 
@@ -22,22 +23,18 @@ pub struct PolicyApproveArgs {
     #[arg(long, value_name = "NAME", value_parser = crate::cli::trimmed)]
     pub relayed_via: Option<String>,
     /// With --relayed-via, the agent's actor id (default: the CANON_ACTOR environment variable)
-    #[arg(long, value_name = "ACTOR_ID", value_parser = crate::cli::trimmed)]
+    #[arg(long, env = "CANON_ACTOR", value_name = "ACTOR_ID", value_parser = crate::cli::trimmed)]
     pub actor: Option<String>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
 pub struct PolicyShowArgs {
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }

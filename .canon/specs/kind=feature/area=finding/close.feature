@@ -101,7 +101,7 @@ Feature: finding close
   @finding.close.80
   Scenario: Closing with a short resolution revision records the full commit
     Given a committed open finding and the commit that fixed it
-    When canon finding close --disposition fixed names that commit by a short --resolution-rev
+    When canon findings close --disposition fixed names that commit by a short --resolution-rev
     Then the staged transition records the full sha git resolved it to
 
   # canon: {"schema":1,"at":"2026-10-21T09:00:02Z","actor":{"agent_id":"canon-impl-0241"}}
@@ -110,7 +110,7 @@ Feature: finding close
   @finding.close.81
   Scenario: A close carries the scenarios the finding names and takes no list of its own
     Given a committed blocker raised with --scenario naming one of a subject's two evidenced scenarios
-    When it is closed fixed with canon finding close, which has no --scenario
+    When it is closed fixed with canon findings close, which has no --scenario
     Then the closed version carries the same scenario ids as the version it closes
     And the subject's ship refusal names that scenario only, until evidence for it is recorded after the close
 
@@ -121,7 +121,7 @@ Feature: finding close
   Scenario: Closing rejected or deferred without a reason is refused
     Given a committed open finding
     When it is closed rejected, or deferred, with no --reason
-    Then the command refuses with FINDING_REASON_REQUIRED and exit 2, its hint giving the exact command shape
+    Then the command refuses with FINDING_REASON_REQUIRED at /reason and exit 2
     And nothing is staged or committed
 
   # canon: {"schema":1,"at":"2026-10-21T11:47:25Z","actor":{"agent_id":"canon-impl-025"}}
@@ -132,7 +132,7 @@ Feature: finding close
     Given a committed open finding
     When it is closed deferred with a --reason that has spaces around it
     Then the closing version carries the reason without those spaces and the raised version stays without one
-    And canon finding list shows the reason for that finding
+    And canon findings list shows the reason for that finding
 
   # canon: {"schema":1,"at":"2026-10-21T11:47:25Z","actor":{"agent_id":"canon-impl-025"}}
   @subject:finding-lifecycle
@@ -148,10 +148,10 @@ Feature: finding close
   @subject:finding-lifecycle
   @case:failure
   @finding.close.85
-  Scenario: A blank or multi-line reason is refused like a missing one
+  Scenario: A blank or multi-line reason is outside the domain of a reason and refused
     Given a committed open finding
     When it is closed with a blank --reason, or one holding a line break
-    Then the command refuses with FINDING_REASON_REQUIRED, whatever the disposition
+    Then the command refuses with INPUT_INVALID, reason INVALID_VALUE, at /reason, whatever the disposition
     And nothing is staged or committed
 
   # canon: {"schema":1,"at":"2026-10-21T11:47:25Z","actor":{"agent_id":"canon-impl-025"}}

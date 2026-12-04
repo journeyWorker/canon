@@ -1,25 +1,125 @@
-//! What `canon schema` says about the arguments of a command that clap's tree does not (0.34, atip/1 spec 10.7.4, 10.8):
-//! the `constraints` between arguments, the `domain` of one argument's own value, and the `validators`.
+//! What `canon schema` says about the arguments of a command that clap's tree does not (ATIP-0020, ATIP-0023): the
+//! `constraints` between arguments, the `domain` of one argument's own value, and the `validators`.
 //!
-//! clap says the integer type of an argument ([`atip::domain::implicit`]) and nothing else about how arguments go together:
-//! no `conflicts_with`, `requires`, `required_unless_present` or `ArgGroup` is declared on the command tree, because clap enforces
-//! those while it parses, before the domains, and the contract (atip/1 spec 11.7 step 6) answers a failure to parse first, then
-//! `required`, then domains, then constraints, then validators. So everything else is a table, in this module and its children,
-//! one child per group of commands:
+//! clap says the type of an argument and nothing else about how arguments go together: no `conflicts_with`, `requires`,
+//! `required_unless_present` or `ArgGroup` is declared on the command tree, and no argument is required there, because
+//! `atip::input::read` judges `required`, the domains and the constraints on the input document after the command line and
+//! `--input` are merged (ATIP-0034 3.2). So everything else is a table, in this module and its children, one child per
+//! group of commands:
 //!
-//! - [`Rule`]: a relation between arguments the parser or the handler enforces without reading state. [`rules_of`] lists a
-//!   command's rules in the order its document gives them; `tests/arg_rules.rs` drives every rule through the real parser;
-//! - [`DomainRow`]: the restriction of one argument's value (a minimum, a length, a pattern) with the code a value outside it is
-//!   refused with, and values just inside and outside it that the tests run through the real parser;
+//! - [`Rule`]: a relation between arguments, published as a `constraint` and checked by `atip::input::read`. [`rules_of`]
+//!   lists a command's rules in the order its document gives them; `tests/arg_rules.rs` drives every rule through the binary;
+//! - [`DomainRow`]: the restriction of one argument's value (a minimum, a length, a pattern), refused as `INPUT_INVALID`
+//!   with reason `INVALID_VALUE`, and values just inside and outside it that the tests run through the binary;
 //! - [`Validator`]: a stateless check neither can say (a calendar date that must exist, an order between two timestamps),
-//!   with calls that it refuses.
+//!   with calls that it refuses; canon runs it (`crate::validators`).
 //!
 //! A table that disagrees with the binary fails `tests/arg_rules.rs`: a rule whose violation is not refused with its code, a
 //! domain whose boundary is answered differently, a validator whose `rejects` is accepted. The other way, a check the
 //! handlers make that no table declares, fails the survey of the sources in the same test.
 
-use atip::constraint::{Rule, Validator};
+use atip::doc::Rule as RuleKind;
 use atip::domain::Domain;
+use clap::Arg;
+
+/// When a `requires` or `forbids` applies: `name` is given, and, when `values` is not empty, with one of `values`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct When {
+    pub name: &'static str,
+    pub values: &'static [&'static str],
+}
+
+/// One relation of a command's table (ATIP-0023 1.1), its arguments by the names the tables use (a long option, an
+/// operand's own name).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rule {
+    pub kind: RuleKind,
+    pub names: &'static [&'static str],
+    pub when: Option<When>,
+    pub then: &'static [&'static str],
+    /// The registered refusal code; `INPUT_INVALID` with reason `CONSTRAINT` when absent.
+    pub code: Option<&'static str>,
+    /// One sentence saying what the rule means: the message of its refusal.
+    pub help: Option<&'static str>,
+}
+
+impl Rule {
+    const fn of(kind: RuleKind, names: &'static [&'static str], when: Option<When>, then: &'static [&'static str]) -> Rule {
+        Rule { kind, names, when, then, code: None, help: None }
+    }
+
+    /// At least one of `names` is given.
+    pub const fn at_least_one(names: &'static [&'static str]) -> Rule {
+        Rule::of(RuleKind::AtLeastOne, names, None, &[])
+    }
+
+    /// Exactly one of `names` is given.
+    pub const fn exactly_one(names: &'static [&'static str]) -> Rule {
+        Rule::of(RuleKind::ExactlyOne, names, None, &[])
+    }
+
+    /// At most one of `names` is given.
+    pub const fn at_most_one(names: &'static [&'static str]) -> Rule {
+        Rule::of(RuleKind::AtMostOne, names, None, &[])
+    }
+
+    /// When `name` is given, every name in `then` is given.
+    pub const fn requires(name: &'static str, then: &'static [&'static str]) -> Rule {
+        Rule::of(RuleKind::Requires, &[], Some(When { name, values: &[] }), then)
+    }
+
+    /// When `name` is given with one of `values`, every name in `then` is given.
+    pub const fn requires_in(name: &'static str, values: &'static [&'static str], then: &'static [&'static str]) -> Rule {
+        Rule::of(RuleKind::Requires, &[], Some(When { name, values }), then)
+    }
+
+    /// When `name` is given, no name in `then` is given.
+    pub const fn forbids(name: &'static str, then: &'static [&'static str]) -> Rule {
+        Rule::of(RuleKind::Forbids, &[], Some(When { name, values: &[] }), then)
+    }
+
+    /// When `name` is given with one of `values`, no name in `then` is given.
+    pub const fn forbids_in(name: &'static str, values: &'static [&'static str], then: &'static [&'static str]) -> Rule {
+        Rule::of(RuleKind::Forbids, &[], Some(When { name, values }), then)
+    }
+
+    pub const fn code(mut self, code: &'static str) -> Rule {
+        self.code = Some(code);
+        self
+    }
+
+    pub const fn help(mut self, help: &'static str) -> Rule {
+        self.help = Some(help);
+        self
+    }
+}
+
+/// One stateless check of a command's table that neither a domain nor a rule can say (ATIP-0023 1.1): the arguments it
+/// reads, its registered code, what it says, and command lines it refuses (published as input documents, `rejects`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Validator {
+    pub arguments: &'static [&'static str],
+    pub code: &'static str,
+    pub description: &'static str,
+    pub rejects: &'static [&'static str],
+}
+
+/// The name canon's tables give `arg`: its long option, or an operand's own name (its id in kebab case, without an `-id` or
+/// `-ids` ending).
+pub fn name_of(arg: &Arg) -> String {
+    arg.get_long().map_or_else(
+        || {
+            let id = arg.get_id().as_str().to_lowercase().replace('_', "-");
+            id.strip_suffix("-ids").or_else(|| id.strip_suffix("-id")).map_or_else(|| id.clone(), str::to_string)
+        },
+        str::to_string,
+    )
+}
+
+/// The placeholder `arg` shows in help: its first value name, else its id in upper case.
+pub fn value_name(arg: &Arg) -> String {
+    arg.get_value_names().and_then(<[clap::builder::Str]>::first).map_or_else(|| arg.get_id().as_str().to_uppercase(), ToString::to_string)
+}
 
 /// Where a domain applies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,41 +132,25 @@ pub enum Scope {
     Everywhere(&'static str),
 }
 
-/// The domain of an argument, the code a value outside it is refused with, and values the tests run through the
-/// real parser: `inside` ones it does not refuse for this reason, `outside` ones it does.
+/// The domain of an argument and values the tests run through the binary: `inside` ones it does not refuse for this
+/// reason, `outside` ones it refuses with `INPUT_INVALID`, reason `INVALID_VALUE`.
 #[derive(Debug, Clone, Copy)]
 pub struct DomainRow {
     pub scope: Scope,
     pub domain: Domain,
-    /// `USAGE` when clap's value parser refuses it, the command's own code when the handler does.
-    pub code: &'static str,
     /// Text values just inside the domain (an integer domain's are its bounds).
     pub inside: &'static [&'static str],
     /// Text values just outside it (an integer domain's are the values next to its bounds).
     pub outside: &'static [&'static str],
-    /// What the refusal of a value outside the domain says after the argument's name; empty: derived from the pattern.
-    pub says: &'static str,
-    /// The `reason` of the registered code (`EVIDENCE_APPROVAL_INVALID`: `MALFORMED`); empty: none.
-    pub reason: &'static str,
 }
 
 impl DomainRow {
-    pub const fn new(scope: Scope, domain: Domain, code: &'static str) -> DomainRow {
-        DomainRow { scope, domain, code, inside: &[], outside: &[], says: "", reason: "" }
+    pub const fn new(scope: Scope, domain: Domain) -> DomainRow {
+        DomainRow { scope, domain, inside: &[], outside: &[] }
     }
 
     pub const fn inside(mut self, inside: &'static [&'static str]) -> DomainRow {
         self.inside = inside;
-        self
-    }
-
-    pub const fn reason(mut self, reason: &'static str) -> DomainRow {
-        self.reason = reason;
-        self
-    }
-
-    pub const fn says(mut self, says: &'static str) -> DomainRow {
-        self.says = says;
         self
     }
 
@@ -95,12 +179,10 @@ pub fn rules_for(path: &str) -> Vec<Rule> {
 
 /// The relations that used to be clap's own (`conflicts_with`, `ArgGroup`), in the order the command documents list them.
 const PORTED: &[(&str, &[Rule])] = &[
-    ("init", &[Rule::at_most_one(&["check", "no-agents-md"]), Rule::at_most_one(&["check", "policy", "no-policy"]), Rule::at_most_one(&["check", "harness", "no-harness"]), Rule::at_most_one(&["check", "language"]), Rule::at_most_one(&["check", "dry-run"])]),
-    ("migrate", &[Rule::at_most_one(&["revert", "relayed-via"])]),
+    ("init", &[Rule::at_most_one(&["policy", "no-policy"]), Rule::at_most_one(&["harness", "no-harness"])]),
     ("query", &[Rule::at_most_one(&["plugin", "history"])]),
-    ("review change", &[Rule::exactly_one(&["upstream-ref", "original-spec-ref"])]),
-    ("review scenario", &[Rule::exactly_one(&["upstream-ref", "original-spec-ref"])]),
-    ("schema", &[Rule::at_most_one(&["schemas", "errors", "error", "warnings", "warning"]), Rule::at_most_one(&["path", "errors", "error", "warnings", "warning"])]),
+    ("reviews change", &[Rule::exactly_one(&["upstream-ref", "original-spec-ref"])]),
+    ("reviews scenario", &[Rule::exactly_one(&["upstream-ref", "original-spec-ref"])]),
 ];
 
 /// The pairs of options a flattened group of arguments gives every command that has it: `--promote` and `--no-promote` of
@@ -110,7 +192,7 @@ const SHARED_PAIRS: &[[&str; 2]] = &[["promote", "no-promote"], ["limit", "all"]
 /// Every rule of the command `node`, whose path is `path`, in the order its document lists them (spec 10.8.1): its own relations,
 /// the pair each flattened group of arguments gives it, then the rest of the tables. Constraints are checked in this order.
 pub fn rules_of(node: &clap::Command, path: &str) -> Vec<Rule> {
-    let has = |name: &str| node.get_arguments().any(|arg| arg.get_long() == Some(name) || (arg.is_positional() && atip::constraint::name_of(arg) == name));
+    let has = |name: &str| node.get_arguments().any(|arg| arg.get_long() == Some(name) || (arg.is_positional() && name_of(arg) == name));
     let mut rules: Vec<Rule> = PORTED.iter().filter(|(command, _)| *command == path).flat_map(|(_, rules)| rules.iter().copied()).collect();
     for pair in SHARED_PAIRS {
         if pair.iter().all(|name| has(name)) {
@@ -147,16 +229,12 @@ pub fn domain_rows() -> Vec<&'static DomainRow> {
     groups().into_iter().flat_map(|tables| tables.domains.iter()).collect()
 }
 
-/// The codes the tables name for `path`: what a command's `errors` must list besides what its sources construct.
-pub fn codes_for(path: &str, arguments: &[(String, Option<String>)]) -> Vec<&'static str> {
+/// The codes the tables name for `path`: what a command's `errors` must list besides what its sources construct. A value
+/// outside a domain is `INPUT_INVALID`, a core code no operation lists (ATIP-0020 1.1).
+pub fn codes_for(path: &str) -> Vec<&'static str> {
     let mut codes: Vec<&'static str> = Vec::new();
     codes.extend(rules_for(path).iter().filter_map(|rule| rule.code));
     codes.extend(validators_for(path).iter().map(|validator| validator.code));
-    for (name, value_name) in arguments {
-        if let Some(row) = domain_for(path, name, value_name.as_deref()) {
-            codes.push(row.code);
-        }
-    }
     codes.sort_unstable();
     codes.dedup();
     codes
@@ -190,9 +268,6 @@ macro_rules! line_char {
     };
 }
 
-/// The text of [`line_char!`] for the code that reads a pattern's shape.
-pub(crate) const LINE_CHAR: &str = line_char!();
-
 /// Any character a command line can carry.
 macro_rules! any_char {
     () => {
@@ -200,7 +275,6 @@ macro_rules! any_char {
     };
 }
 
-pub mod enforce;
 pub mod relaxed;
 pub mod semantic;
 mod authoring;
@@ -234,7 +308,7 @@ pub const ONE_LINE: &str = concat!("^", line_char!(), "*$");
 /// character, line separator or paragraph separator inside it. The inner class is `[^\p{Cc}\p{Zl}\p{Zp}]` (a space and a no-break space are
 /// in it, a tab, an escape and a line break are not); the first and the last character are not white space.
 pub const LINE_TEXT: &str = concat!("^", white_space!(), "*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}", white_space!(), "])", white_space!(), "*$");
-/// A regime key: four `/` separated segments, the first three without white space, the last 6 to 64 lowercase hex digits (`retrieve --regime`, `dispatch begin --regime`).
+/// A regime key: four `/` separated segments, the first three without white space, the last 6 to 64 lowercase hex digits (`retrieve --regime`, `runs create --regime`).
 pub const REGIME_KEY: &str = concat!("^[^/", white_space!(), "]+/[^/", white_space!(), "]+/[^/", white_space!(), "]+/[0-9a-f]{6,64}$");
 /// One line that neither starts nor ends with white space, and is not empty.
 pub const TRIMMED_ONE_LINE: &str = concat!("^", not_white_space!(), "(", line_char!(), "*", not_white_space!(), ")?$");
@@ -254,29 +328,27 @@ static SHARED: Tables = Tables {
     ],
     validators: &[],
     domains: &[
-        DomainRow::new(Scope::ValueName("CHANGE_ID"), Domain::matching(KEBAB), "USAGE").inside(&["add-login", "a", "a1-b2"]).outside(&["Add-login", "add_login", "-a", "a-", "a--b", ""]),
-        DomainRow::new(Scope::ValueName("SUBJECT_ID"), Domain::matching(KEBAB), "USAGE").inside(&["demo", "a-1"]).outside(&["Demo", "de mo", "a--b"]),
-        DomainRow::new(Scope::ValueName("ROLE"), Domain::matching(KEBAB), "USAGE").inside(&["reviewer", "x-y"]).outside(&["Reviewer", "x_y", "-x"]),
-        DomainRow::new(Scope::ValueName("PROJECT_ID"), Domain::matching(KEBAB), "USAGE").inside(&["root", "a-1"]).outside(&["-a", "Root", "a_b", "a-", "a--b"]),
-        DomainRow::new(Scope::ValueName("SCENARIO_ID"), Domain::matching(SCENARIO_ID), "USAGE").inside(&["auth.login.01", "a-.-b.123"]).outside(&["auth.login.1", "Auth.login.01", "auth.login", "a.b.c.01"]),
-        DomainRow::new(Scope::ValueName("TASK_ID"), Domain::matching(TASK_ID), "USAGE").inside(&["add-login#1", "add-login#1.2.3", "a#007"]).outside(&["Add#1", "add-login", "add-login#", "add-login#1.", "add-login#a"]),
-        DomainRow::new(Scope::ValueName("RUN_ID"), Domain::matching(ULID), "USAGE").inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV", "01arz3ndektsv4rrffq69g5fav"]).outside(&["01ARZ3NDEKTSV4RRFFQ69G5FA", "01ARZ3NDEKTSV4RRFFQ69G5FAI", "01ARZ3NDEKTSV4RRFFQ69G5FAVV"]),
-        DomainRow::new(Scope::ValueName("REVIEW_ID"), Domain::matching(ULID), "USAGE").inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV"]).outside(&["not-a-ulid", "01ARZ3NDEKTSV4RRFFQ69G5FAL"]),
-        DomainRow::new(Scope::ValueName("STRATEGY_ID"), Domain::matching(ULID), "USAGE").inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV"]).outside(&["not-a-ulid", "01ARZ3NDEKTSV4RRFFQ69G5FAO"]),
-        DomainRow::new(Scope::ValueName("SESSION_ID"), Domain::matching(SESSION_ID), "USAGE").inside(&["s-1", "a b", "a\u{a0}b", "a\u{feff}"]).outside(&[" s", "s ", "a\tb", "\u{a0}s", "s\u{3000}", "\u{2003}s"]),
-        DomainRow::new(Scope::ValueName("TIMESTAMP"), Domain::matching(TIMESTAMP), "USAGE")
-            .says("is an invalid timestamp: an RFC 3339 date (`2030-01-01`, UTC midnight) or date-time (`2030-01-01T10:00:00Z`) is expected")
+        DomainRow::new(Scope::ValueName("CHANGE_ID"), Domain::matching(KEBAB)).inside(&["add-login", "a", "a1-b2"]).outside(&["Add-login", "add_login", "-a", "a-", "a--b", ""]),
+        DomainRow::new(Scope::ValueName("SUBJECT_ID"), Domain::matching(KEBAB)).inside(&["demo", "a-1"]).outside(&["Demo", "de mo", "a--b"]),
+        DomainRow::new(Scope::ValueName("ROLE"), Domain::matching(KEBAB)).inside(&["reviewer", "x-y"]).outside(&["Reviewer", "x_y", "-x"]),
+        DomainRow::new(Scope::ValueName("PROJECT_ID"), Domain::matching(KEBAB)).inside(&["root", "a-1"]).outside(&["-a", "Root", "a_b", "a-", "a--b"]),
+        DomainRow::new(Scope::ValueName("SCENARIO_ID"), Domain::matching(SCENARIO_ID)).inside(&["auth.login.01", "a-.-b.123"]).outside(&["auth.login.1", "Auth.login.01", "auth.login", "a.b.c.01"]),
+        DomainRow::new(Scope::ValueName("TASK_ID"), Domain::matching(TASK_ID)).inside(&["add-login#1", "add-login#1.2.3", "a#007"]).outside(&["Add#1", "add-login", "add-login#", "add-login#1.", "add-login#a"]),
+        DomainRow::new(Scope::ValueName("RUN_ID"), Domain::matching(ULID)).inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV", "01arz3ndektsv4rrffq69g5fav"]).outside(&["01ARZ3NDEKTSV4RRFFQ69G5FA", "01ARZ3NDEKTSV4RRFFQ69G5FAI", "01ARZ3NDEKTSV4RRFFQ69G5FAVV"]),
+        DomainRow::new(Scope::ValueName("REVIEW_ID"), Domain::matching(ULID)).inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV"]).outside(&["not-a-ulid", "01ARZ3NDEKTSV4RRFFQ69G5FAL"]),
+        DomainRow::new(Scope::ValueName("SESSION_ID"), Domain::matching(SESSION_ID)).inside(&["s-1", "a b", "a\u{a0}b", "a\u{feff}"]).outside(&[" s", "s ", "a\tb", "\u{a0}s", "s\u{3000}", "\u{2003}s"]),
+        DomainRow::new(Scope::ValueName("TIMESTAMP"), Domain::matching(TIMESTAMP))
             .inside(&["2030-01-01", "2030-01-01T00:00:00Z", "2030-01-01t10:00:00z", "2030-01-01T10:00:00.5+09:00", "2030-01-01T10:00:00-02:00"])
             .outside(&["tomorrow", "2030-1-1", "2030-1-01", "2030-01-1", " 2030-01-01", "2030-01-01 ", "+2030-01-01", "20300-01-01", "2030- 01-01", "2030-01-01 10:00:00Z", "2030-01-01T10:00", "2030-01-01T10:00:00", "2030-01-01T10:00:00+0200", "2030-01-01T10:00:00\u{2212}02:00", "01/02/2030"]),
         // `--approval-at` is signed into the payload: a date-time, which a date alone is not.
-        DomainRow::new(Scope::Arguments(&["evidence add", "evidence approval-payload", "strategy approval-payload", "strategy rollback"], "approval-at"), Domain::matching(DATE_TIME), "USAGE")
-            .says("is an invalid timestamp: an RFC 3339 date-time (`2030-01-01T10:00:00Z`) is expected; a date alone is refused")
+        DomainRow::new(Scope::Arguments(&["evidence add", "evidence approval-payload", "strategies approval-payload", "strategies rollback"], "approval-at"), Domain::matching(DATE_TIME))
             .inside(&["2030-01-01T00:00:00Z", "2030-01-01t10:00:00z", "2030-01-01T10:00:00.123456789+09:00", "2030-01-01T10:00:00-02:00"])
             .outside(&["tomorrow", "2030-01-01", "2030-1-1T10:00:00Z", " 2030-01-01T10:00:00Z", "2030-01-01T10:00:00Z ", "+2030-01-01T10:00:00Z", "2030-01-01 10:00:00Z", "2030-01-01T10:00", "2030-01-01T10:00:00", "2030-01-01T10:00:00+0200", "2030-01-01T10:00:00\u{2212}02:00"]),
         // The most records or hits per page, and the size limit of a bound file: at least 1 (clap's `range(1..)`).
-        DomainRow::new(Scope::Arguments(&["query", "export", "finding list", "divergence list", "search", "retrieve", "artifacts prune"], "limit"), Domain::at_least(1), "USAGE"),
-        DomainRow::new(Scope::Everywhere("max-artifact-mib"), Domain::at_least(1), "USAGE"),
-        DomainRow::new(Scope::Everywhere("keep-days"), Domain::at_least(1), "USAGE"),
+        DomainRow::new(Scope::Arguments(&["query", "export", "findings list", "divergences list", "artifacts prune"], "limit"), Domain::at_least(1)),
+        DomainRow::new(Scope::Arguments(&["search", "retrieve"], "top"), Domain::at_least(1)),
+        DomainRow::new(Scope::Everywhere("max-artifact-mib"), Domain::at_least(1)),
+        DomainRow::new(Scope::Everywhere("keep-days"), Domain::at_least(1)),
     ],
 };
 
@@ -286,7 +358,7 @@ pub const CALENDAR: &str = "Reads the value as RFC 3339: a date (`2030-01-01`, U
 /// What the validator of `--approval-at` says: the same, for a date-time alone.
 pub const CALENDAR_DATE_TIME: &str = "Reads the value as an RFC 3339 date-time (`2030-01-01T10:00:00Z`), the instant signed into the payload; the date and the time must exist on the calendar and the clock: `2026-02-30T10:00:00Z` and `2030-01-01T25:00:00Z` are refused.";
 
-/// What the validators of a relayed approval say (`brief approve`, `policy approve`, `divergence accept`, `migrate`): the environment is
+/// What the validators of a relayed approval say (`briefs approve`, `policy approve`, `divergences accept`, `migrate`): the environment is
 /// a stateless input (spec 11.7), so the role and the actor the variables fill are read here, not by a precondition.
 pub const ROLE_DESCRIPTION: &str = "`--relayed-via` records a human's answer on behalf of an agent: a role is declared, with `--as` or the `CANON_ROLE` variable.";
 pub const ACTOR_DESCRIPTION: &str = "A relayed approval names the agent that recorded it: `--actor`, else the `CANON_ACTOR` variable, is given and is one word.";
@@ -299,33 +371,13 @@ const SAFETY: &[Rule] = &[Rule::requires("commit", &["plan-digest"]), Rule::requ
 
 // ---------------------------------------------------------- naming the argument at fault
 
-/// The `field` a refusal gives for the argument clap named `raw` (its first word): `--name` for an option, the operand's
-/// value name for an operand (spec 7.1.1): `[PATH]...`, `<PATH>` and `PATH` all are `PATH`.
-pub fn argument_name(raw: &str) -> String {
-    if raw.starts_with('-') {
-        return raw.to_string();
-    }
+/// The pointer (ATIP-0002 1.1) of the argument of `node` clap named `raw` (its first word: `--name`, or an operand's value
+/// name, `[PATH]...`, `<PATH>` or `PATH`): `/` and the argument's catalog name.
+pub fn pointer_of(node: &clap::Command, raw: &str) -> Option<String> {
     let bare = raw.trim_matches(|c| matches!(c, '[' | ']' | '<' | '>' | '.'));
-    if bare.is_empty() {
-        raw.to_string()
-    } else {
-        bare.to_string()
-    }
-}
-
-/// The arguments one entry of clap's "not provided" list stands for: an argument, or the members of a group
-/// (`<--upstream-ref|--original-spec-ref>`).
-pub fn missing_names(raw: &str) -> Vec<String> {
-    let trimmed = raw.trim();
-    if trimmed.starts_with('<') && trimmed.contains('|') {
-        return trimmed.trim_matches(|c| matches!(c, '<' | '>')).split('|').map(|member| argument_name(member.split_whitespace().next().unwrap_or_default())).collect();
-    }
-    vec![argument_name(trimmed.split_whitespace().next().unwrap_or_default())]
-}
-
-/// Of the arguments clap says are missing, the one the contract answers with (spec 11.7 step 6): the operands in their order, then
-/// the options in their declaration order, the document's order, whatever order clap lists them in.
-pub fn first_required(node: &clap::Command, missing: &[String]) -> Option<String> {
-    let args: Vec<&clap::Arg> = node.get_positionals().chain(node.get_arguments().filter(|arg| !arg.is_positional())).filter(|arg| !atip::project::is_builtin_arg(arg)).collect();
-    args.iter().map(|arg| enforce::field_of(&args, &atip::constraint::name_of(arg))).find(|field| missing.contains(field))
+    let arg = match raw.strip_prefix("--") {
+        Some(long) => node.get_arguments().find(|arg| arg.get_long() == Some(long.split('=').next().unwrap_or(long))),
+        None => node.get_positionals().find(|arg| value_name(arg) == bare),
+    }?;
+    Some(atip::pointer([atip::id::clap_argument_name(arg).as_str()]))
 }

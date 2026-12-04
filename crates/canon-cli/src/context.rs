@@ -23,13 +23,13 @@
 //!
 //! # The three S12 invariants (design, proposal.md)
 //! 1. **Capability query, not validation** — [`resolve_surface`] never runs
-//!    `canon fmt`'s corpus walk or `canon gate`'s evidence-corpus read
+//!    `canon format`'s corpus walk or `canon gate`'s evidence-corpus read
 //!    (`canon_gate::GateContext::load` is never called here); a repo whose
-//!    corpus fails `canon fmt --check` still gets a full, unchanged surface.
+//!    corpus fails `canon format` still gets a full, unchanged surface.
 //! 2. **Same registry as the validator** — [`resolve_surface`] calls exactly
 //!    `canon_policy::SchemaRegistry::load()` and
 //!    `canon_gate::PolicyResolution::resolve(repo, &registry)`, the SAME two
-//!    calls `canon fmt`/`canon gate` make (`canon_gate::context::GateContext::load`
+//!    calls `canon format`/`canon gate` make (`canon_gate::context::GateContext::load`
 //!    calls the identical `PolicyResolution::resolve(&ctx.repo, registry)`) —
 //!    no second, independently-loaded copy of schema or policy data. S10
 //!    part2 extends this invariant to the typed authoring vocabulary
@@ -60,7 +60,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::json_out::Report;
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 
 /// The authoring-surface CAPABILITY version — `canon context`'s own
 /// outline/JSON contract version, deliberately NOT any record kind's
@@ -351,16 +351,16 @@ pub struct CelSurface {
     pub functions: Vec<String>,
 }
 
-/// The review vocabulary (issue #2): what `canon finding` and `canon
+/// The review vocabulary (issue #2): what `canon findings` and `canon
 /// review` accept, and whether this repo requires review before a
 /// subject is claimed done. Static vocabulary plus the resolved policy;
 /// never a corpus read (invariant 1).
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewSurface {
-    /// `canon finding add --severity` values, in blocking order.
+    /// `canon findings create --severity` values, in blocking order.
     pub finding_severities: Vec<String>,
-    /// `canon finding add/close --disposition` values.
+    /// `canon findings create/close --disposition` values.
     pub finding_dispositions: Vec<String>,
     /// The `review` kind's fields → required, the SAME map
     /// `kinds.review.envelopeFields` carries.
@@ -424,7 +424,7 @@ impl Report for ContextReport {}
 /// subdirectory still reads the repo ROOT's `<repo>/.canon/policy.yaml`,
 /// never a subdirectory's absence of one. Any OTHER explicit `--repo
 /// <dir>` is used as-is (no walk), matching every other canon-cli root
-/// argument (`canon fmt`'s `root`, `canon gate`'s `GateCtx::from_repo`).
+/// argument (`canon format`'s `root`, `canon gate`'s `GateCtx::from_repo`).
 /// No ancestor of cwd carries a `canon.yaml`? Falls back to cwd itself —
 /// the exact prior "repo used as-is" behavior for a directory with no
 /// canon state at all
@@ -458,27 +458,27 @@ pub fn discover_repo_root() -> PathBuf {
 pub const CONFIG_EXEMPT: &[(&str, &str)] = &[
     ("init", "creates canon.yaml"),
     ("migrate", "carries its own CONFIG_REQUIRED refusal, worded for the layout it moves"),
-    ("demo init", "scaffolds a new repo, canon.yaml included"),
-    ("demo review", "refuses with DEMO_REQUIRED when `demo init` has not run"),
+    ("demo-init", "scaffolds a new repo, canon.yaml included"),
+    ("demo-review", "refuses with DEMO_REQUIRED when `demo-init` has not run"),
     ("context", "a capability query that never fails: without a canon.yaml it describes the built-in surface"),
-    ("regime show", "reads no repo: it only builds a key from its arguments"),
-    ("adapter validate", "reads one response file; the context-pack join runs only when a canon.yaml is found"),
-    ("adapter authorize", "reads .canon/policy.yaml only; an absent policy is default denial"),
-    ("context-pack add", "a context pack is made from the git tree and never reads canon.yaml"),
-    ("context-pack show", "a context pack is made from the git tree and never reads canon.yaml"),
-    ("context-pack verify", "a context pack is made from the git tree and never reads canon.yaml"),
-    ("prompt add", "a prompt bundle is stored beside the git tree and never reads canon.yaml"),
-    ("prompt show", "a prompt bundle is stored beside the git tree and never reads canon.yaml"),
+    ("regime-show", "reads no repo: it only builds a key from its arguments"),
+    ("adapter-validate", "reads one response file; the context-pack join runs only when a canon.yaml is found"),
+    ("adapter-authorize", "reads .canon/policy.yaml only; an absent policy is default denial"),
+    ("context-packs create", "a context pack is made from the git tree and never reads canon.yaml"),
+    ("context-packs get", "a context pack is made from the git tree and never reads canon.yaml"),
+    ("context-packs verify", "a context pack is made from the git tree and never reads canon.yaml"),
+    ("prompts create", "a prompt bundle is stored beside the git tree and never reads canon.yaml"),
+    ("prompts get", "a prompt bundle is stored beside the git tree and never reads canon.yaml"),
     ("retrieve", "run by agent hooks in any directory: with no repo state it finds no guidance and prints none"),
-    ("dispatch begin", "run by agent hooks in any directory: the run manifest and the learn store default to `.canon/`"),
-    ("dispatch end", "closes a run `dispatch begin` opened, found by id under `.canon/`"),
-    ("strategy approval-payload", "the strategy store defaults to `.canon/learn`; canon.yaml only tunes it"),
-    ("strategy promote", "the strategy store defaults to `.canon/learn`; canon.yaml only tunes it"),
-    ("strategy rollback", "the strategy store defaults to `.canon/learn`; canon.yaml only tunes it"),
-    ("skills install", "projects the guides into the directory; canon.yaml only records the harness choice"),
-    ("skills check", "inspects the directory's install; canon.yaml only supplies the harness choice"),
-    ("skills doctor", "inspects the directory's install; canon.yaml only supplies the harness choice"),
-    ("task done", "run by agent hooks and pre-commit scripts: it flips a plan row on evidence it finds and refuses otherwise"),
+    ("runs create", "run by agent hooks in any directory: the run manifest and the learn store default to `.canon/`"),
+    ("runs end", "closes a run `runs create` opened, found by id under `.canon/`"),
+    ("strategies approval-payload", "the strategy store defaults to `.canon/learn`; canon.yaml only tunes it"),
+    ("strategies promote", "the strategy store defaults to `.canon/learn`; canon.yaml only tunes it"),
+    ("strategies rollback", "the strategy store defaults to `.canon/learn`; canon.yaml only tunes it"),
+    ("skills-install", "projects the guides into the directory; canon.yaml only records the harness choice"),
+    ("skills-check", "inspects the directory's install; canon.yaml only supplies the harness choice"),
+    ("skills-doctor", "inspects the directory's install; canon.yaml only supplies the harness choice"),
+    ("tasks done", "run by agent hooks and pre-commit scripts: it flips a plan row on evidence it finds and refuses otherwise"),
     ("gate promote", "run by agent hooks and pre-commit scripts: with nothing staged it reports so"),
     ("gate install-hooks", "installs hook seams into a repo that may not be set up yet"),
     ("completion", "writes a shell script from the command tree: no repo state"),
@@ -502,19 +502,19 @@ pub fn require_config(repo: Option<&Path>) -> Result<PathBuf, CliError> {
         Some(dir) => dir.to_path_buf(),
         None => discover_repo_root(),
     };
+    // The refusal points at `repo` only when the request gave it; a repository found by the search has no argument to blame.
+    let at_repo = |refusal: CliError| if crate::call::gave("repo") { refusal.field("--repo") } else { refusal };
     match std::fs::metadata(root.join("canon.yaml")) {
         Ok(meta) if meta.is_file() => return Ok(root),
         Ok(_) => {
-            return Err(CliError::refused("CONFIG_INVALID", format!("`{}` is not a file", root.join("canon.yaml").display())).reason("CANON_YAML")
-                .field("--repo")
-                .hint("replace it with the repository's canon.yaml file (`canon init` writes one), then run the command again"));
+            return Err(at_repo(crate::cli_error::refused("CONFIG_INVALID", format!("`{}` is not a file", root.join("canon.yaml").display())).reason("CANON_YAML"))
+                .hint(atip::Hint::text("replace it with the repository's canon.yaml file (`canon init` writes one), then run the command again")));
         }
         Err(_) => {}
     }
     let searched = if repo.is_none() { format!("`{}` and its parent directories", root.display()) } else { format!("`{}`", root.display()) };
-    Err(CliError::refused("CONFIG_REQUIRED", format!("no canon.yaml in {searched}"))
-        .field("--repo")
-        .hint(format!("run `canon init` in the repository root to set canon up, or pass --repo <dir> naming a directory that holds canon.yaml (searched {searched})")))
+    Err(at_repo(crate::cli_error::refused("CONFIG_REQUIRED", format!("no canon.yaml in {searched}")))
+        .hint(atip::Hint::text(format!("run `canon init` in the repository root to set canon up, or pass --repo <dir> naming a directory that holds canon.yaml (searched {searched})"))))
 }
 
 /// The `canon.yaml` of `repo`, resolved through [`resolve_repo_root`].
@@ -523,10 +523,10 @@ pub fn resolve_canon_yaml(repo: &Path) -> PathBuf {
 }
 
 /// Phase 1 (design D1): resolve the project's schema registry + policy
-/// exactly as `canon fmt`/`canon gate` do — [`SchemaRegistry::load`] +
+/// exactly as `canon format`/`canon gate` do — [`SchemaRegistry::load`] +
 /// [`PolicyResolution::resolve`] and NOTHING else (invariant 2) — then fold
 /// the result into one [`ContextReport`] value. Never touches a corpus
-/// (no `canon fmt` walk, no `canon gate` evidence read — invariant 1);
+/// (no `canon format` walk, no `canon gate` evidence read — invariant 1);
 /// infallible, matching `run_context`'s own "parse + fold exactly as
 /// `compile` does ... `fold_env` is pure/total" contract (ported from
 /// the donor's `run_context`).
@@ -535,7 +535,7 @@ pub fn resolve_canon_yaml(repo: &Path) -> PathBuf {
 /// nearest-`canon.yaml` discovery (design D7, task 1.4) is
 /// [`resolve_repo_root`], one layer up, called by `main.rs`'s
 /// `run_context` BEFORE this function ever runs; every other canon-cli
-/// root argument (`canon fmt`'s `root`, `canon gate`'s
+/// root argument (`canon format`'s `root`, `canon gate`'s
 /// `GateCtx::from_repo`) is likewise handed an already-resolved path, not
 /// a bare CLI flag.
 pub fn resolve_surface(repo: &Path, opts: ContextOptions) -> ContextReport {
@@ -709,19 +709,18 @@ fn collect_families() -> Vec<FamilySurface> {
         .collect()
 }
 
-/// `commands`: the commands of the generated spec ([`crate::spec::tree`]), so
-/// the index can never name a command the parser lacks. `role` keeps only the
-/// commands that role's steps use.
+/// `commands`: the operations of the catalog ([`crate::spec::projection`]), by their command words, so the index can never
+/// name a command the parser lacks. `role` keeps only the operations that role's steps use.
 fn collect_commands(role: Option<crate::role::Role>) -> Vec<CommandSurface> {
-    let root = crate::spec::built_root();
-    let tree = crate::spec::tree(&root, role).expect("the command spec is built from the tables the tests keep whole");
-    tree.commands
-        .into_iter()
-        .filter_map(|entry| {
-            let effect = entry.effect?;
-            let roles = crate::schema::meta_for(&entry.command).map_or_else(Vec::new, |meta| meta.roles.to_vec());
-            let example = crate::schema::example_for(&entry.command);
-            Some(CommandSurface { command: entry.command, effect: effect.as_str(), roles, about: Some(entry.summary), example })
+    crate::spec::projection()
+        .tree
+        .operations
+        .iter()
+        .filter(|entry| role.is_none_or(|role| crate::spec::roles_of(&entry.operation).contains(&role)))
+        .map(|entry| {
+            let command = crate::spec::path_of(&entry.operation);
+            let example = crate::schema::example_for(&command);
+            CommandSurface { command, effect: entry.effect.as_str(), roles: crate::spec::roles_of(&entry.operation).to_vec(), about: Some(entry.summary.clone()), example }
         })
         .collect()
 }
@@ -846,7 +845,7 @@ fn summarize_risk_tier(rule: &RiskTierRule) -> RiskTierSurface {
 }
 
 /// A [`SubjectStatus`]'s wire spelling — the same vocabulary
-/// `canon subject move` and `canon query --status` accept, so the
+/// `canon subjects move` and `canon query --status` accept, so the
 /// surface prints values an operator can paste straight back into
 /// `policy.yaml`.
 fn subject_status_slug(status: &SubjectStatus) -> &'static str {

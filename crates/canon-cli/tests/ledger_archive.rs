@@ -187,7 +187,7 @@ fn compaction_is_idempotent_and_the_gate_and_status_say_the_same_after_it() {
     assert!(first.status.success(), "{}", out(&first));
     let first = json(&first);
     assert_eq!(first["data"]["moved"], 2);
-    assert_eq!(first["meta"]["command"], "ledger compact");
+    assert_eq!(first["meta"]["operation"], "ledger.compact");
     assert!(first["meta"].get("next").is_none(), "a write with no follow-up step has no meta.next (never null, never []): {first}");
     let evidence_row = first["data"]["kinds"].as_array().unwrap().iter().find(|row| row["kind"] == "evidence").unwrap().clone();
     assert_eq!((evidence_row["files"].as_u64(), evidence_row["live"].as_u64(), evidence_row["moved"].as_u64()), (Some(4), Some(2), Some(2)));
@@ -252,7 +252,7 @@ fn accept(repo: &Path, actor: &str, session: &str) -> Output {
     canon(
         repo,
         &[
-            "divergence", "accept", SCENARIO, "--project", "demo", "--reason", "the engine drops the event", "--tracking", "https://example.com/issues/1",
+            "divergences", "accept", SCENARIO, "--project", "demo", "--reason", "the engine drops the event", "--tracking", "https://example.com/issues/1",
             "--role", "reviewer", "--actor", actor, "--session", session,
         ],
     )

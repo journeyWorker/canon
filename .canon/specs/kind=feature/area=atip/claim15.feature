@@ -1,17 +1,6 @@
 Feature: atip claim 1.5: canon declares atip/1 1.5 and writes the white space of its domain patterns as the Unicode property
   # canon: {"schema":1,"at":"2026-11-05T12:08:10Z","actor":{"agent_id":"impl-claim-1-5","role":"implementer","session_id":"s-0-37-claim-1-5"}}
 
-  # canon: {"schema":1,"at":"2026-11-05T12:08:35Z","actor":{"agent_id":"impl-claim-1-5","role":"implementer","session_id":"s-0-37-claim-1-5"}}
-  @subject:atip-contract
-  @lane:behavior
-  @case:failure
-  @flow:canon-0-37-claim-1-5.F1
-  @atip.claim15.02
-  Scenario: A declaration of 1.4 fails the declaration check, and the crate judges a property pattern by the declared minor: a problem of a 1.4 document, none of a 1.5 one
-    Given the declaration check seeded with an envelope that says 1.4, a schema answer that says 1.4 and one with no declaration, and the property pattern of Annex V2 judged by the atip crate at the minors 1.4 and 1.5
-    When the checks read the seeded answers and the crate judges the pattern and a document that has it
-    Then the declaration check finds each seeded answer, the crate reads the pattern as no problem at the declared minor and as a problem at 1.4, and a document that declares the declared minor has no problem while one that declares 1.4 has
-
   # canon: {"schema":1,"at":"2026-11-05T12:08:43Z","actor":{"agent_id":"impl-claim-1-5","role":"implementer","session_id":"s-0-37-claim-1-5"}}
   @subject:atip-schema
   @lane:behavior
@@ -51,10 +40,10 @@ Feature: atip claim 1.5: canon declares atip/1 1.5 and writes the white space of
   @case:happy
   @flow:canon-0-37-claim-1-5.F3
   @atip.claim15.06
-  Scenario: The rules of 1.4 hold at 1.5: compact documents, USAGE for --help --json, no member at its default, commit and plan-digest on the destructive commands
-    Given every document of canon schema for the tree and each command, canon --help --json, canon finding close --help --json, canon --version --json and the six destructive command documents
-    When each document is read for whitespace outside a string, for a member at its default and for a member of the 1.3 form, and each call is made
-    Then no document has whitespace outside a string or a member at its default, path or schemas, each call is refused with USAGE at exit 2 naming the declared contractVersion, and each destructive document lists commit and plan-digest
+  Scenario: The catalog is compact and --help --json is refused: no member at its default, INPUT_INVALID for --help --json, commit and planDigest on the destructive operations
+    Given every answer of canon schema for the tree and each operation, canon --help --json, canon findings close --help --json, canon --version --json and the five destructive operation documents
+    When each document is read for whitespace outside a string and for a member at its default, and each call is made
+    Then no document has whitespace outside a string or a member at its default, each call is refused with INPUT_INVALID at exit 2 with field "" naming the declared contractVersion, and each destructive operation has commit and planDigest
 
   # canon: {"schema":1,"at":"2026-11-05T12:09:06Z","actor":{"agent_id":"impl-claim-1-5","role":"implementer","session_id":"s-0-37-claim-1-5"}}
   @subject:atip-schema
@@ -67,28 +56,6 @@ Feature: atip claim 1.5: canon declares atip/1 1.5 and writes the white space of
     When the whitespace check and the form check read them
     Then each fault is found by name, and a compact document and a document of the 1.4 form are not
 
-  # canon: {"schema":1,"at":"2026-11-05T12:09:13Z","actor":{"agent_id":"impl-claim-1-5","role":"implementer","session_id":"s-0-37-claim-1-5"}}
-  @subject:atip-contract
-  @lane:behavior
-  @case:happy
-  @flow:canon-0-37-claim-1-5.F4
-  @atip.claim15.08
-  Scenario: A caller of the 1.4 profile reads the property as a problem and a caller that only compiles the pattern takes and refuses the same values
-    Given each of the distinct property patterns of canon, the crate's profile of 1.4 and of 1.5, and the pattern compiled by the Rust regex crate
-    When the profile of each minor reads the pattern and the compiler takes and refuses the corpus of values
-    Then the profile of 1.4 reads each as a problem that names White_Space and 1.5, the profile of 1.5 reads none, each compiles and, where it has a 0.36.0 pattern, takes and refuses the values it did, and every pattern of 0.36.0 is still read as none by the profile of 1.4
-
-  # canon: {"schema":1,"at":"2026-11-05T12:09:18Z","actor":{"agent_id":"impl-claim-1-5","role":"implementer","session_id":"s-0-37-claim-1-5"}}
-  @subject:atip-contract
-  @lane:behavior
-  @case:failure
-  @flow:canon-0-37-claim-1-5.F4
-  @atip.claim15.09
-  Scenario: A document that declares 1.4 has its property pattern read as a problem and a shorthand is a problem at both minors
-    Given a command document with a property pattern judged as a document that declares 1.4 and as one that declares 1.5, and a document with the shorthand \s
-    When the crate checks each document
-    Then the document that declares 1.4 has the pattern as a problem, the one that declares 1.5 has none, and the shorthand is not I-Regexp at both minors
-
   # canon: {"schema":1,"at":"2026-11-05T12:09:24Z","actor":{"agent_id":"impl-claim-1-5","role":"implementer","session_id":"s-0-37-claim-1-5"}}
   @subject:atip-contract
   @lane:behavior
@@ -98,4 +65,4 @@ Feature: atip claim 1.5: canon declares atip/1 1.5 and writes the white space of
   Scenario: The fixture and the tree say the minor canon declares
     Given the fixture of the checker, the schema tree and the declared minor
     When each is read
-    Then the fixture's contractVersion and the tree's meta.contractVersion are the declared minor
+    Then the fixture's contractVersion and the tree's meta.contractVersion are the declared contract version, 2.0

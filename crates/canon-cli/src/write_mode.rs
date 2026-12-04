@@ -9,13 +9,13 @@
 //! suffixes, after ` — `.
 //!
 //! # Promote on write (0.16 D2)
-//! A staged write command (`evidence add`, `finding add`, `finding
-//! close`, `divergence add`) promotes in the same run when asked:
+//! A staged write command (`evidence add`, `findings create`, `finding
+//! close`, `divergences add`) promotes in the same run when asked:
 //! `--promote` on the command line, or `write: { promote: auto }` in
 //! `canon.yaml`. `--no-promote` keeps one write staged under `auto`. The
 //! run promotes ONLY the record it just staged, through the same
-//! validation and assignment `canon gate promote` / `canon divergence
-//! promote` apply (`canon_gate::promote_staged`); a record another author staged stays
+//! validation and assignment `canon gate promote` / `canon gate
+//! promote --kind divergence` apply (`canon_gate::promote_staged`); a record another author staged stays
 //! staged until they, or a full promote, commit it. An absent `write:`
 //! key is `manual`: a repo that never set it keeps staging until someone
 //! promotes.
@@ -28,12 +28,12 @@ use canon_store::storage::{placement, Placement, HOT_DB, LEDGER_ROOT};
 use crate::cli_error::{CliError, CliErrorExt as _};
 
 /// A record staged for `canon gate promote` (`evidence add`, `finding
-/// add`, `finding close`).
+/// add`, `findings close`).
 pub const STAGED_FOR_GATE_PROMOTE: &str = "run `canon gate promote` to commit it";
 
 /// A write that is already final: a ledger record committed directly
-/// (`review add`), a subject record, or a
-/// file in the working tree (`scenario new`, `feature new`).
+/// (`reviews scenario`), a subject record, or a
+/// file in the working tree (`scenarios create`, `features create`).
 pub const DIRECT: &str = "written directly; nothing to promote";
 
 /// A staged write this same run promoted (`--promote`, or `write:
@@ -183,8 +183,8 @@ pub fn check_writable(path: &Path) -> std::io::Result<()> {
 pub fn unwritable(path: &Path, cause: &std::io::Error) -> CliError {
     let message = format!("cannot write `{}`: {cause}", path.display());
     match crate::read_cause::of_io(cause) {
-        crate::read_cause::Cause::Denied => CliError::refused("WRITE_DENIED", message).hint("make the target writable (its permissions, a read-only mount), then run the command again; nothing was changed"),
-        _ => CliError::refused("WRITE_INVALID", message).hint("create the missing directory or name a directory that exists, then run the command again; nothing was changed"),
+        crate::read_cause::Cause::Denied => crate::cli_error::refused("WRITE_DENIED", message).hint(atip::Hint::text("make the target writable (its permissions, a read-only mount), then run the command again; nothing was changed")),
+        _ => crate::cli_error::refused("WRITE_INVALID", message).hint(atip::Hint::text("create the missing directory or name a directory that exists, then run the command again; nothing was changed")),
     }
 }
 
@@ -210,17 +210,6 @@ pub fn routed_targets(canon_yaml: &Path, kinds: &[RecordKind]) -> Vec<PathBuf> {
 /// The local paths records of `kind` can occupy (`canon purge` removes from them).
 pub fn resident_targets(canon_yaml: &Path, kind: RecordKind) -> Vec<PathBuf> {
     routed_targets(canon_yaml, &[kind])
-}
-
-/// The local paths rows of a retired kind (named `name`, `kind=<name>/`) can occupy: those of both stores, since a retired kind
-/// has no placement (`canon purge --kind session|event` removes from both).
-pub fn retired_resident_targets(canon_yaml: &Path, name: &str) -> Vec<PathBuf> {
-    let base = crate::stores::project_dir(canon_yaml);
-    let mut targets = Vec::new();
-    for store in [Placement::Ledger, Placement::Hot] {
-        add_store_targets(&mut targets, base, store, name);
-    }
-    targets
 }
 
 /// Adds the local paths `kind` records occupy in `store`.

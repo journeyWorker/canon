@@ -79,7 +79,7 @@ fn pre_0_17_repo(indexed: bool) -> tempfile::TempDir {
     let repo = dir.path();
     let yaml = std::fs::read_to_string(repo.join("canon.yaml")).unwrap().replace("root: .canon/specs", "root: specs");
     std::fs::write(repo.join("canon.yaml"), yaml).unwrap();
-    ok(repo, &["scenario", "new", "world.hotdeal.01", "--title", "A coupon applies", "--case", "failure"]);
+    ok(repo, &["scenarios", "create", "--id", "world.hotdeal.01", "--title", "A coupon applies", "--case", "failure"]);
     if indexed {
         ok(repo, &["inventory", "sync"]);
     }
@@ -99,7 +99,7 @@ fn authoring_init_81_a_fresh_repo_authors_indexes_and_gates_under_canon_specs() 
     let yaml = std::fs::read_to_string(repo.join("canon.yaml")).unwrap();
     assert!(yaml.contains("root: .canon/specs"), "{yaml}");
 
-    let out = ok(repo, &["scenario", "new", "world.hotdeal.01", "--title", "A coupon applies", "--case", "failure"]);
+    let out = ok(repo, &["scenarios", "create", "--id", "world.hotdeal.01", "--title", "A coupon applies", "--case", "failure"]);
     assert!(stdout(&out).contains(FEATURE), "{}", stdout(&out));
     assert!(repo.join(FEATURE).is_file());
     ok(repo, &["format", ".canon/specs"]);
@@ -124,7 +124,7 @@ fn authoring_init_81_a_fresh_repo_authors_indexes_and_gates_under_canon_specs() 
 fn authoring_init_82_the_canon_specs_corpus_is_never_ignored() {
     let dir = init_repo();
     let repo = dir.path();
-    ok(repo, &["scenario", "new", "world.hotdeal.01", "--title", "A coupon applies", "--case", "failure"]);
+    ok(repo, &["scenarios", "create", "--id", "world.hotdeal.01", "--title", "A coupon applies", "--case", "failure"]);
     ok(repo, &["status"]);
     let ignored = |repo: &Path| git(repo, &["check-ignore", "-q", FEATURE]).status.code();
     assert_eq!(ignored(repo), Some(1), "the .gitignore `canon init` writes must not ignore {FEATURE}");
@@ -187,7 +187,7 @@ fn inventory_sync_49_the_pre_0_17_layout_fails_the_gate_closed_and_status_names_
         let report: serde_json::Value = serde_json::from_slice(&ok(repo, &["status", "--json"]).stdout).unwrap();
         let next = report["meta"]["next"].as_array().unwrap();
         assert_eq!(next.len(), 1, "{report}");
-        assert_eq!(next[0]["command"], "canon migrate --json");
+        assert_eq!(next[0]["operation"], "migrate");
 
         std::fs::rename(repo.join("specs/features/kind=feature"), repo.join("specs/kind=feature")).unwrap();
         // Whatever the gate then finds (an empty corpus is `unverifiable`), it no longer names the old layout.
@@ -205,17 +205,17 @@ fn authoring_scaffold_13_the_scaffold_refuses_a_pre_0_17_root() {
     let repo = dir.path();
     let before = files_under(repo.join("specs"));
 
-    let out = canon(repo, &["scenario", "new", "world.hotdeal.02", "--title", "Another coupon", "--case", "failure"]);
+    let out = canon(repo, &["scenarios", "create", "--id", "world.hotdeal.02", "--title", "Another coupon", "--case", "failure"]);
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     assert!(stderr(&out).contains("canon: LAYOUT_MIGRATION_REQUIRED"), "{}", stderr(&out));
 
-    let out = canon(repo, &["scenario", "new", "world.cart.01", "--title", "A cart", "--feature", "specs/kind=feature/area=world/cart.feature"]);
+    let out = canon(repo, &["scenarios", "create", "--id", "world.cart.01", "--title", "A cart", "--feature", "specs/kind=feature/area=world/cart.feature"]);
     assert_eq!(out.status.code(), Some(2), "an explicit --feature under the root is refused too: {}", stderr(&out));
     assert!(stderr(&out).contains("canon: LAYOUT_MIGRATION_REQUIRED"), "{}", stderr(&out));
     assert!(!repo.join("specs/kind=feature/area=world/cart.feature").exists(), "the explicit --feature target is not written");
     assert_eq!(files_under(repo.join("specs")), before, "nothing written by the explicit --feature refusal");
 
-    let out = canon(repo, &["feature", "new", "world.cart", "--title", "Cart"]);
+    let out = canon(repo, &["features", "create", "--id", "world.cart", "--title", "Cart"]);
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     assert!(stderr(&out).contains("canon: LAYOUT_MIGRATION_REQUIRED"), "{}", stderr(&out));
 

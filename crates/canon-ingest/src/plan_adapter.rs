@@ -198,7 +198,7 @@ impl PlanParseOutcome {
 /// one resolved handle into a [`PlanParseOutcome`].
 pub trait PlanAdapter: Send + Sync {
     /// The dialect's stable identity — the string a `canon.yaml`
-    /// `plans.sources[].dialect` entry and `canon ingest plans
+    /// `plans.sources[].dialect` entry and `canon ingest-plans
     /// --dialect <id>` both name, and [`crate::plan_registry::find`]
     /// looks up.
     fn dialect_id(&self) -> &'static str;
@@ -251,7 +251,7 @@ pub trait PlanAdapter: Send + Sync {
 
     /// Parse only `change_id`'s plan document(s) out of `source`: the
     /// `Change` and `Task` candidates [`Self::parse`] yields for that id,
-    /// and the diagnostics of reading them. `canon gate task` re-imports
+    /// and the diagnostics of reading them. `canon tasks done` re-imports
     /// just the change it flipped through this. The default parses the
     /// whole source and keeps that change's candidates (its diagnostics
     /// still cover the whole source); a dialect whose layout locates one

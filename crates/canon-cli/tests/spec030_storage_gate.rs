@@ -113,7 +113,7 @@ fn new_repo() -> Repo {
     git(repo.path(), &["init", "-q"]);
     repo.ok(&["init", "--repo", ".", "--no-policy"]);
     commit_all(repo.path());
-    repo.ok(&["scenario", "new", "game.run.01", "--title", "A run ends at zero health", "--case", "failure"]);
+    repo.ok(&["scenarios", "create", "--id", "game.run.01", "--title", "A run ends at zero health", "--case", "failure"]);
     repo.ok(&["inventory", "sync"]);
     repo
 }
@@ -201,7 +201,7 @@ fn evidence_add_130_an_approval_payload_for_a_scenario_the_index_does_not_hold_i
     assert_eq!(body["error"]["code"], "SCENARIO_INDEX_REQUIRED", "{body}");
     let message = body["error"]["message"].as_str().unwrap();
     assert!(message.contains("game.run.99"), "{body}");
-    assert!(body["error"]["hint"].as_str().unwrap().contains("canon inventory sync"), "{body}");
+    assert!(body["error"]["hint"]["text"].as_str().unwrap().contains("canon inventory sync"), "{body}");
     assert_eq!(snapshot(repo.path()), before);
 
     let indexed = repo.canon(&["evidence", "approval-payload", "--scenario", "game.run.01", "--project", "root", "--approver", "alice", "--approval-at", AT]);
@@ -227,7 +227,7 @@ fn evidence_add_122_an_approval_payload_is_refused_without_a_task_or_scenario_or
 
     let no_approver = repo.canon(&["evidence", "approval-payload", "--scenario", "game.run.01", "--project", "root", "--approval-at", AT]);
     assert_eq!(no_approver.status.code(), Some(2), "{}", text(&no_approver));
-    assert!(no_approver.stdout.is_empty() && text(&no_approver).contains("--approver"), "{}", text(&no_approver));
+    assert!(no_approver.stdout.is_empty() && text(&no_approver).contains("/approver"), "{}", text(&no_approver));
     assert_eq!(snapshot(repo.path()), before);
 }
 
@@ -362,7 +362,7 @@ fn tier_storage_13_ledger_compact_refuses_a_plan_that_changed_a_commit_without_a
 
     let no_digest = canon_in(repo, &["ledger", "compact", "--commit"]);
     assert_eq!(no_digest.status.code(), Some(2), "{}", text(&no_digest));
-    assert!(text(&no_digest).contains("--plan-digest"), "{}", text(&no_digest));
+    assert!(text(&no_digest).contains("field: /planDigest"), "{}", text(&no_digest));
     assert_eq!(snapshot(repo), before, "--commit without a digest moves nothing");
 
 }
@@ -460,7 +460,7 @@ fn tier_storage_16_purge_previews_the_removal_set_then_deletes_exactly_that_set_
 }
 
 #[test]
-fn tier_storage_17_purge_refuses_a_stale_digest_a_kind_outside_its_four_and_a_missing_cutoff_and_deletes_nothing() {
+fn tier_storage_17_purge_refuses_a_stale_digest_a_kind_outside_its_two_and_a_missing_cutoff_and_deletes_nothing() {
     let fixture = purge_fixture();
     let preview = fixture.run_canon(&["purge", "--kind", "run", "--before", "2026-06-01"]);
     let digest = support::preview_digest(&support::stdout(&preview)).unwrap();
@@ -474,15 +474,15 @@ fn tier_storage_17_purge_refuses_a_stale_digest_a_kind_outside_its_four_and_a_mi
 
     let kind = fixture.run_canon(&["purge", "--kind", "change", "--before", "2026-06-01"]);
     assert_eq!(kind.status.code(), Some(2), "{}", out_text(&kind));
-    assert!(out_text(&kind).contains("expected: run, trajectory, session, event"), "{}", out_text(&kind));
+    assert!(out_text(&kind).contains("expected: run, trajectory"), "{}", out_text(&kind));
 
     let no_cutoff = fixture.run_canon(&["purge", "--kind", "run"]);
     assert_eq!(no_cutoff.status.code(), Some(2), "{}", out_text(&no_cutoff));
-    assert!(out_text(&no_cutoff).contains("--before"), "{}", out_text(&no_cutoff));
+    assert!(out_text(&no_cutoff).contains("field: /before"), "{}", out_text(&no_cutoff));
 
     let no_digest = fixture.run_canon(&["purge", "--kind", "run", "--before", "2026-06-01", "--commit"]);
     assert_eq!(no_digest.status.code(), Some(2), "{}", out_text(&no_digest));
-    assert!(out_text(&no_digest).contains("--plan-digest"), "{}", out_text(&no_digest));
+    assert!(out_text(&no_digest).contains("field: /planDigest"), "{}", out_text(&no_digest));
     assert_eq!(snapshot(fixture.root.path()), before);
     assert_eq!(hot_runs(&fixture), 2);
 }
@@ -509,7 +509,7 @@ fn gate_check_105_gate_install_hooks_writes_the_hook_commands_and_the_pre_commit
     for settings in [".claude/settings.json", ".codex/hooks.json"] {
         let doc: Value = serde_json::from_slice(&std::fs::read(repo.join(settings)).unwrap_or_else(|e| panic!("{settings}: {e}"))).unwrap();
         let hook = &doc["hooks"]["PreToolUse"][0]["hooks"][0];
-        assert_eq!((hook["type"].as_str(), hook["command"].as_str(), hook["timeout"].as_u64()), (Some("command"), Some("canon task done"), Some(30)), "{settings}: {doc}");
+        assert_eq!((hook["type"].as_str(), hook["command"].as_str(), hook["timeout"].as_u64()), (Some("command"), Some("canon tasks done"), Some(30)), "{settings}: {doc}");
     }
     assert!(repo.join(".canon/scripts/canon-gate-pre-commit.sh").is_file(), "the pre-commit script is written");
 
@@ -528,7 +528,7 @@ fn gate_check_105_gate_install_hooks_writes_the_hook_commands_and_the_pre_commit
     assert_eq!(snapshot(repo), after_first, "a second run changes no file");
 
     let custom_dir = hook_repo();
-    let custom = canon_in(custom_dir.path(), &["gate", "install-hooks", "--event", "Stop", "--matcher", "Bash", "--command", "canon gate check", "--timeout", "10"]);
+    let custom = canon_in(custom_dir.path(), &["gate", "install-hooks", "--event", "Stop", "--matcher", "Bash", "--command", "canon gate check", "--hook-timeout", "10"]);
     assert_eq!(custom.status.code(), Some(0), "{}", text(&custom));
     let doc: Value = serde_json::from_slice(&std::fs::read(custom_dir.path().join(".claude/settings.json")).unwrap()).unwrap();
     let entry = &doc["hooks"]["Stop"][0];
@@ -587,10 +587,10 @@ fn gate_check_107_gate_install_hooks_refuses_a_repo_that_is_no_directory_and_an_
         assert!(!repo.join("nowhere").exists(), "the missing directory is not created");
     }
 
-    let timeout = canon_in(repo, &["gate", "install-hooks", "--timeout", "abc", "--json"]);
+    let timeout = canon_in(repo, &["gate", "install-hooks", "--hook-timeout", "abc", "--json"]);
     assert_eq!(timeout.status.code(), Some(2), "{}", text(&timeout));
     let body = stdout_json(&timeout);
-    assert_eq!((body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some("USAGE"), Some("--timeout")), "{body}");
+    assert_eq!((body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/hookTimeout")), "{body}");
 
     let unknown = canon_in(repo, &["gate", "install-hooks", "--no-such-option"]);
     assert_eq!(unknown.status.code(), Some(2), "{}", text(&unknown));
@@ -623,7 +623,7 @@ fn policy_repo() -> TempDir {
 }
 
 fn policy_show(repo: &Path) -> Value {
-    let out = canon_in(repo, &["policy", "show", "--json"]);
+    let out = canon_in(repo, &["policy", "get", "--json"]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     stdout_json(&out)["data"].clone()
 }
@@ -638,7 +638,7 @@ fn policy_expressions_33_policy_show_reports_the_policy_digest_and_whether_its_a
     assert_eq!((unapproved["policy"].as_str(), unapproved["state"].as_str(), unapproved["approvedBy"].is_null()), (Some(".canon/policy.yaml"), Some("unapproved"), true), "{unapproved}");
     let digest = unapproved["policyDigest"].as_str().unwrap().to_string();
     assert!(digest.starts_with("sha256:"), "{unapproved}");
-    let human = canon_in(repo, &["policy", "show"]);
+    let human = canon_in(repo, &["policy", "get"]);
     assert_eq!(human.status.code(), Some(0));
     assert!(text(&human).contains(&format!("digest: {digest}")) && text(&human).contains("approval: unapproved"), "{}", text(&human));
     assert_eq!(snapshot(repo), before, "policy show writes nothing");
@@ -656,7 +656,7 @@ fn policy_expressions_33_policy_show_reports_the_policy_digest_and_whether_its_a
     let changed = policy_show(repo);
     assert_eq!((changed["state"].as_str(), changed["approvedDigest"].as_str()), (Some("changed"), Some(digest.as_str())), "{changed}");
     assert_ne!(changed["policyDigest"].as_str(), Some(digest.as_str()), "the digest follows the bytes in force");
-    let human = canon_in(repo, &["policy", "show"]);
+    let human = canon_in(repo, &["policy", "get"]);
     assert!(text(&human).contains("approval: changed"), "{}", text(&human));
 
     // No policy file at all: no digest, state none.
@@ -669,13 +669,13 @@ fn policy_expressions_33_policy_show_reports_the_policy_digest_and_whether_its_a
 #[test]
 fn policy_expressions_34_policy_show_outside_a_configured_repo_is_refused_with_config_missing() {
     let dir = TempDir::new().unwrap();
-    let out = canon_in(dir.path(), &["policy", "show", "--json"]);
+    let out = canon_in(dir.path(), &["policy", "get", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
     let body = stdout_json(&out);
-    assert_eq!((body["ok"].as_bool(), body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(false), Some("CONFIG_REQUIRED"), Some("--repo")), "{body}");
+    assert_eq!((body["ok"].as_bool(), body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(false), Some("CONFIG_REQUIRED"), None), "{body}");
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "nothing was written");
 
-    let human = canon_in(dir.path(), &["policy", "show"]);
+    let human = canon_in(dir.path(), &["policy", "get"]);
     assert_eq!(human.status.code(), Some(2));
     assert!(text(&human).contains("CONFIG_REQUIRED"), "{}", text(&human));
 }
@@ -688,15 +688,15 @@ fn plugin_overlay_10_plugin_sync_refuses_a_plugin_id_with_no_installed_manifest_
     let repo = dir.path();
     let before = snapshot(repo);
 
-    let out = canon_in(repo, &["plugin", "sync", "nope", "--json"]);
+    let out = canon_in(repo, &["plugins", "sync", "nope", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
     let body = stdout_json(&out);
     assert_eq!(body["error"]["code"], "PLUGIN_REQUIRED", "{body}");
-    let human = canon_in(repo, &["plugin", "sync", "nope"]);
+    let human = canon_in(repo, &["plugins", "sync", "nope"]);
     assert_eq!(human.status.code(), Some(2), "{}", text(&human));
     assert!(text(&human).contains("PLUGIN_REQUIRED"), "{}", text(&human));
 
-    let none = canon_in(repo, &["plugin", "sync"]);
+    let none = canon_in(repo, &["plugins", "sync"]);
     assert_eq!(none.status.code(), Some(2), "{}", text(&none));
     assert_eq!(snapshot(repo), before, "every refusal leaves the tree as it was");
 }

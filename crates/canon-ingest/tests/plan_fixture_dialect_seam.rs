@@ -124,7 +124,7 @@ fn local_registry() -> Vec<PlanAdapterEntry> {
 
 /// Mirrors `crate::plan_registry::find`'s exact lookup one-liner
 /// (`crates/canon-ingest/src/plan_registry.rs`) -- the driver-side
-/// pattern `canon ingest plans` uses, applied here to a 2-entry
+/// pattern `canon ingest-plans` uses, applied here to a 2-entry
 /// registry instead of production's 1-entry one, with NO new lookup
 /// logic.
 fn local_find<'a>(registry: &'a [PlanAdapterEntry], dialect_id: &str) -> Option<&'a PlanAdapterEntry> {

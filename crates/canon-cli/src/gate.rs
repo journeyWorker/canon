@@ -1,19 +1,19 @@
 //! `canon gate` (S5 wave-2-part2): the trust-spine gate's CLI surface over
 //! `canon-gate`'s library — `check` (the DISPATCHER, task 1.9, assembling
 //! `canon_gate::check_set` over a repo's `GateContext`), `run_task`
-//! (the evidence-gated checkbox flip behind `canon task done`),
+//! (the evidence-gated checkbox flip behind `canon tasks done`),
 //! `promote` (O13 staging→committed, task 2.2's `promote` wiring),
 //! `install-hooks` (task 4.1's CLI wiring over `install_hooks` +
 //! `PRE_COMMIT_SCRIPT`). Every subcommand that takes `--repo`
 //! resolves it through [`crate::context::resolve_repo_root`] — the SAME
-//! nearest-ancestor `canon.yaml` walk `canon context`/`canon fmt` use
+//! nearest-ancestor `canon.yaml` walk `canon context`/`canon format` use
 //! (design D7) — so a gate subcommand run from a subdirectory reads the
 //! repo ROOT's `<repo>/canon.yaml`/`<repo>/.canon/policy.yaml`, never a
 //! subdirectory's absence of one; `canon_gate::GateCtx::from_repo`'s own
 //! doc is explicit that it takes `repo` AS GIVEN, no walk — the walk
 //! lives here, exactly once, mirroring `run_context`'s identical split.
 //!
-//! # `canon task done` is dialect-agnostic (s35 `gate-plan-dialect-seam`)
+//! # `canon tasks done` is dialect-agnostic (s35 `gate-plan-dialect-seam`)
 //! [`run_task`] no longer hardcodes one plan dialect's directory layout.
 //! It resolves the task's plan document from `canon.yaml`'s `plans:`
 //! sources ([`crate::plans::load_plan_sources_for_gate`]; an absent
@@ -30,7 +30,7 @@
 //! reads/writes a plan document, and this module never encodes a
 //! dialect's on-disk shape.
 //!
-//! # `canon task done`'s typed-evidence path (S10 part2, design.md D4)
+//! # `canon tasks done`'s typed-evidence path (S10 part2, design.md D4)
 //! [`run_task`] additionally consults the winning dialect's typed-atoms
 //! file (`PlanWriteBack::typed_atoms_path`, e.g. the openspec dialect's
 //! `<root>/openspec/changes/<change_id>/tasks.vocab.yaml`) — carrying
@@ -302,8 +302,7 @@ pub fn run_check(repo: &Path, release: bool, json: bool) -> u8 {
         }
         return 0;
     }
-    CliError::failed("GATE_CHECK_FAILED", format!("{} violation(s)", report.violations.len()))
-        .hint("fix each violation named in data.violations, then run `canon gate check` again")
+    crate::cli_error::failed("GATE_CHECK_FAILED", format!("{} violation(s)", report.violations.len())).hint(atip::Hint::text("fix each violation named in data.violations, then run `canon gate check` again"))
         .emit_with_data_and_meta("canon gate check", json, &data, coverage.meta())
 }
 
@@ -370,7 +369,7 @@ fn format_brief_overrides(lines: &[String]) -> String {
     out
 }
 /// `spec_coverage.require_review`'s waived gaps (issue #2): a subject
-/// moved under `canon subject move --override-reason` keeps its gaps
+/// moved under `canon subjects move --override-reason` keeps its gaps
 /// visible here, named with the waiver, without failing the gate.
 /// Prints nothing when there are none, so a repo without waivers sees
 /// no new output.
@@ -386,7 +385,7 @@ fn format_review_advisories(advisories: &[canon_gate::ReviewAdvisory]) -> String
 }
 
 /// Divergent scenarios a reviewer accepted as tracked known gaps
-/// (`canon divergence accept`, 0.22 D1): advisories, never violations,
+/// (`canon divergences accept`, 0.22 D1): advisories, never violations,
 /// listed so an accepted gap is never silent. Prints nothing when empty.
 fn format_accepted_divergences(lines: &[String]) -> String {
     if lines.is_empty() {
@@ -473,7 +472,7 @@ pub(crate) struct LocatedTask {
 /// record this function's caller then refuses.
 ///
 /// `Err` carries the operator-facing message ALREADY formed, including
-/// the sources consulted, minus the `canon task done: ` prefix: every
+/// the sources consulted, minus the `canon tasks done: ` prefix: every
 /// location failure is a usage failure (exit `2`) for the flip, so the
 /// caller needs no further discrimination between them.
 fn locate_task(repo: &Path, task_id: &TaskId) -> Result<LocatedTask, LocateFailure> {
@@ -490,7 +489,7 @@ fn locate_task(repo: &Path, task_id: &TaskId) -> Result<LocatedTask, LocateFailu
         // the same refusal `crate::dispatch::DispatchError::NoPlanSources`
         // already makes for `--task`.
         return Err(LocateFailure::NotFound(format!(
-            "this repo configures no plan sources (no `{}` and no `plans.sources` entries in canon.yaml), so no plan document exists for {task_id} to live in — write the change with `canon change new`, or list your external plans under `plans.sources`",
+            "this repo configures no plan sources (no `{}` and no `plans.sources` entries in canon.yaml), so no plan document exists for {task_id} to live in — write the change with `canon changes create`, or list your external plans under `plans.sources`",
             canon_model::paths::CHANGES_DIR
         )));
     }
@@ -521,7 +520,7 @@ enum LocateFailure {
     NotFound(String),
 }
 
-/// `canon task done`: the task row flipped, or already done.
+/// `canon tasks done`: the task row flipped, or already done.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskDoneReport<'a> {
@@ -535,7 +534,17 @@ pub struct TaskDoneReport<'a> {
 
 impl crate::reports::Report for TaskDoneReport<'_> {}
 
-/// `canon task done <task_id> [--repo]` (task 3.2's CLI wiring, extended
+/// The clap parser of `tasks done <n> --parent <change>`: the task's number in its plan, digits with `.` between levels (`3`, `3.1`); the change is
+/// `--parent`, so a `<change>#<n>` id is refused here.
+pub fn parse_task_number(s: &str) -> Result<String, String> {
+    if !s.is_empty() && s.split('.').all(|level| !level.is_empty() && level.bytes().all(|b| b.is_ascii_digit())) {
+        Ok(s.to_string())
+    } else {
+        Err(format!("`{s}` is not a task number (`3`, `3.1`): give the number as the id and the change as --parent"))
+    }
+}
+
+/// `canon tasks done <n> --parent <change> [--repo]` (task 3.2's CLI wiring, extended
 /// by S10 part2 task 4.4, made dialect-agnostic by s35 `gate-plan-
 /// dialect-seam`): resolves the task's plan document via the configured
 /// plan sources' [`PlanWriteBack::locate_task`] (first hit wins, compat
@@ -552,7 +561,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     let task_id = match TaskId::parse(task_id_str) {
         Ok(t) => t,
         Err(e) => {
-            return CliError::refused("TASK_ID_INVALID", e.to_string()).hint("`canon schema task done` lists the accepted arguments and their forms").field("TASK_ID").emit("canon task done", json);
+            return crate::cli_error::refused("INPUT_INVALID", e.to_string()).reason("INVALID_VALUE").hint(atip::Hint::text("`canon schema tasks.done` lists the accepted arguments and their forms")).field("/id").emit("canon tasks done", json);
         }
     };
 
@@ -563,9 +572,9 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     // SAME source).
     let LocatedTask { write_back, document_path, source_root } = match locate_task(&repo, &task_id) {
         Ok(located) => located,
-        Err(LocateFailure::Corpus(error)) => return error.emit("canon task done", json),
+        Err(LocateFailure::Corpus(error)) => return error.emit("canon tasks done", json),
         Err(LocateFailure::NotFound(e)) => {
-            return CliError::refused("TASK_NOT_FOUND", e).hint("task ids look like <change_id>#<n>; open the change's plan document to find the right number").emit("canon task done", json);
+            return crate::cli_error::refused("TASK_NOT_FOUND", e).hint(atip::Hint::text("task ids look like <change_id>#<n>; open the change's plan document to find the right number")).emit("canon tasks done", json);
         }
     };
 
@@ -573,14 +582,14 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
         Ok(d) => d,
         Err(e) => {
             let code = crate::read_cause::plan_corpus_code(&e);
-            return CliError::refused(code, format!("cannot read {}: {e}", document_path.display())).hint("make the plan document a readable text file, then run the command again").emit("canon task done", json);
+            return crate::cli_error::refused(code, format!("cannot read {}: {e}", document_path.display())).hint(atip::Hint::text("make the plan document a readable text file, then run the command again")).emit("canon tasks done", json);
         }
     };
 
     let ctx = match checked_ctx(&repo) {
         Ok(ctx) => ctx,
         Err(e) => {
-            return e.emit("canon task done", json);
+            return e.emit("canon tasks done", json);
         }
     };
     let registry = SchemaRegistry::load();
@@ -591,7 +600,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     let gate_context = match GateContext::load(ctx, &registry, now) {
         Ok(gc) => gc,
         Err(e) => {
-            return crate::read_cause::repo_error(e.to_string()).emit("canon task done", json);
+            return crate::read_cause::repo_error(e.to_string()).emit("canon tasks done", json);
         }
     };
 
@@ -601,7 +610,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     let raw_records = match GitTier::new(gate_context.ctx.ledger_root.clone()).read_history(RecordKind::Evidence) {
         Ok(read) => read.records,
         Err(e) => {
-            return crate::read_cause::repo_error(e.to_string()).emit("canon task done", json);
+            return crate::read_cause::repo_error(e.to_string()).emit("canon tasks done", json);
         }
     };
 
@@ -618,7 +627,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
         Ok(Some(atom)) => match typed_path_evidence(&repo, &atom, &raw_records, &task_id) {
             Ok(pair) => pair,
             Err(e) => {
-                return CliError::failed("TASK_EVIDENCE_INVALID", e.clone()).hint("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`").emit("canon task done", json);
+                return crate::cli_error::failed("TASK_EVIDENCE_INVALID", e.clone()).hint(atip::Hint::text("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`")).emit("canon tasks done", json);
             }
         },
         Ok(None) => {
@@ -626,13 +635,13 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
             let notes = match notes_of(same_task_id, &task_id) {
                 Ok(n) => n,
                 Err(e) => {
-                    return CliError::failed("TASK_EVIDENCE_INVALID", e.clone()).hint("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`").emit("canon task done", json);
+                    return crate::cli_error::failed("TASK_EVIDENCE_INVALID", e.clone()).hint(atip::Hint::text("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`")).emit("canon tasks done", json);
                 }
             };
             (canon_gate::history::evidence_history(&gate_context).to_vec(), notes)
         }
         Err(e) => {
-            return CliError::refused("TYPED_ATOMS_INVALID", e.clone()).hint("fix the typed evidence atom in the plan task (the message names it), then run the command again").emit("canon task done", json);
+            return crate::cli_error::refused("TYPED_ATOMS_INVALID", e.clone()).hint(atip::Hint::text("fix the typed evidence atom in the plan task (the message names it), then run the command again")).emit("canon tasks done", json);
         }
     };
 
@@ -651,7 +660,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     let flip = match write_back.flip_task(&document, &task_id, approved_note.as_deref().unwrap_or("")) {
         Ok(o) => o,
         Err(e @ WriteBackError::RowNotFound(_)) => {
-            return CliError::failed("PLAN_DOCUMENT_INVALID", e.to_string()).hint("check that the task number exists in the plan document; `canon ingest plans` re-reads the plans").emit("canon task done", json);
+            return crate::cli_error::failed("PLAN_DOCUMENT_INVALID", e.to_string()).hint(atip::Hint::text("check that the task number exists in the plan document; `canon ingest-plans` re-reads the plans")).emit("canon tasks done", json);
         }
         // Gate-red, not usage (the variant's own doc): the offending
         // text came from an already-COMMITTED ledger record's approved
@@ -662,10 +671,10 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
         // authored some other way still cannot forge a second checked
         // row.
         Err(e @ WriteBackError::MultiLineEvidenceNote { .. }) => {
-            return CliError::failed("TASK_EVIDENCE_INVALID", e.to_string()).hint("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`").emit("canon task done", json);
+            return crate::cli_error::failed("TASK_EVIDENCE_INVALID", e.to_string()).hint(atip::Hint::text("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`")).emit("canon tasks done", json);
         }
         Err(e @ WriteBackError::Unsupported { .. }) => {
-            return CliError::refused("TASK_UNSUPPORTED", e.to_string()).hint("use a form the command supports (`canon schema task done` lists the arguments)").emit("canon task done", json);
+            return crate::cli_error::refused("TASK_UNSUPPORTED", e.to_string()).hint(atip::Hint::text("use a form the command supports (`canon schema tasks.done` lists the arguments)")).emit("canon tasks done", json);
         }
     };
 
@@ -673,44 +682,44 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
         // Row already `[x]` — idempotent no-op, regardless of the
         // evidence decision (fail-open only for an ALREADY-satisfied
         // row, never a fresh flip).
-        crate::say!(json, "canon task done: {task_id} already done (unchanged; nothing written)");
+        crate::say!(json, "canon tasks done: {task_id} already done (unchanged; nothing written)");
         crate::json_out::mark_unchanged();
         if json {
-            crate::json_out::data("task done", &TaskDoneReport { task_id: task_id.as_str(), flipped: false, document: None });
+            crate::json_out::data("tasks done", &TaskDoneReport { task_id: task_id.as_str(), flipped: false, document: None });
         }
         return 0;
     }
 
     match decision {
         TaskFlipDecision::Approved { .. } => {
-            if let Some(code) = crate::write_mode::refuse_unwritable(&[&document_path], "canon task done", json) {
+            if let Some(code) = crate::write_mode::refuse_unwritable(&[&document_path], "canon tasks done", json) {
                 return code;
             }
             if let Err(e) = std::fs::write(&document_path, &flip.document) {
-                return CliError::refused("WRITE_FAILED", format!("failed to write {}: {e}", document_path.display())).hint("check that the path is writable and the disk has room, then run the command again").emit("canon task done", json);
+                return crate::cli_error::refused("WRITE_FAILED", format!("failed to write {}: {e}", document_path.display())).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon tasks done", json);
             }
-            crate::say!(json, "canon task done: {task_id} flipped — {}", crate::write_mode::DIRECT);
+            crate::say!(json, "canon tasks done: {task_id} flipped — {}", crate::write_mode::DIRECT);
             if let Some(warning) = canon_command_proof_warning(&task_id, &raw_records) {
                 crate::warn_err!("TASK_PROOF_IS_CANON_COMMAND", "{warning}");
             }
             refresh_task_status(&repo, &task_id.change_id());
             let change = crate::next::Scope::Change(task_id.change_id().as_str().to_string());
-            crate::next::finish(&repo, "task done", &change, false, json, &TaskDoneReport { task_id: task_id.as_str(), flipped: true, document: Some(document_path.display().to_string()) });
+            crate::next::finish(&repo, "tasks done", &change, false, json, &TaskDoneReport { task_id: task_id.as_str(), flipped: true, document: Some(document_path.display().to_string()) });
             0
         }
         TaskFlipDecision::Blocked { violations } => {
-            CliError::failed("TASK_EVIDENCE_REQUIRED", violations.iter().map(canon_gate::Violation::line).collect::<Vec<_>>().join("\n")).hint("record the missing evidence with `canon evidence add --task <id> ...`, then run `canon task done` again").emit("canon task done", json)
+            crate::cli_error::failed("TASK_EVIDENCE_REQUIRED", violations.iter().map(canon_gate::Violation::line).collect::<Vec<_>>().join("\n")).hint(atip::Hint::text("record the missing evidence with `canon evidence add --task <id> ...`, then run `canon tasks done` again")).emit("canon tasks done", json)
         }
     }
 }
 
-/// The warning `canon task done` prints, without refusing, when a task
+/// The warning `canon tasks done` prints, without refusing, when a task
 /// flips on evidence that cannot prove it (0.15 D6, dogfood eval 2
 /// G13): none of the task's evidence records binds a file, and one of
 /// them cites a canon command (`--ref "canon gate check"`) as its proof.
 /// A canon command reports on canon's own records, so citing one makes
 /// the task's evidence circular; the artifact or report that shows the
-/// task done is what belongs bound. Read from the raw records, where
+/// tasks done is what belongs bound. Read from the raw records, where
 /// `evidence.ref` and `attachments` live.
 fn canon_command_proof_warning(task_id: &TaskId, raw_records: &[RawRecord]) -> Option<String> {
     let task_records: Vec<&serde_json::Value> =
@@ -721,7 +730,7 @@ fn canon_command_proof_warning(task_id: &TaskId, raw_records: &[RawRecord]) -> O
     }
     let canon_ref = task_records.iter().find_map(|body| body.get("evidence").and_then(|e| e.get("ref")).and_then(|r| r.as_str()).filter(|r| r.starts_with("canon ")))?;
     Some(format!(
-        "canon task done: warning — {task_id}'s evidence binds no file, and its --ref is a canon command (`{canon_ref}`), which reports on canon's own records rather than proving the task; bind the artifact or report that proves it: canon evidence add --task {task_id} --artifact <path> (or --report <format>:<path>)"
+        "canon tasks done: warning — {task_id}'s evidence binds no file, and its --ref is a canon command (`{canon_ref}`), which reports on canon's own records rather than proving the task; bind the artifact or report that proves it: canon evidence add --task {task_id} --artifact <path> (or --report <format>:<path>)"
     ))
 }
 
@@ -739,8 +748,8 @@ fn canon_command_proof_warning(task_id: &TaskId, raw_records: &[RawRecord]) -> O
 fn refresh_task_status(repo: &Path, change_id: &ChangeId) {
     match crate::plans::refresh_change(repo, change_id) {
         Ok(refresh) if refresh.changes_parsed > 0 && refresh.malformed == 0 => {}
-        Ok(_) => crate::warn_err!("TASK_REIMPORT_INCOMPLETE", "canon task done: WARN the change `{}` did not re-import cleanly; run `canon ingest plans` to see why", change_id.as_str()),
-        Err(e) => crate::warn_err!("TASK_STATUS_NOT_REFRESHED", "canon task done: WARN the task status record was not refreshed ({e}); run `canon ingest plans` so `canon query --kind task` matches the plan"),
+        Ok(_) => crate::warn_err!("TASK_REIMPORT_INCOMPLETE", "canon tasks done: WARN the change `{}` did not re-import cleanly; run `canon ingest-plans` to see why", change_id.as_str()),
+        Err(e) => crate::warn_err!("TASK_STATUS_NOT_REFRESHED", "canon tasks done: WARN the task status record was not refreshed ({e}); run `canon ingest-plans` so `canon query --kind task` matches the plan"),
     }
 }
 
@@ -836,8 +845,8 @@ impl TypedContractError {
     /// same two conditions.
     pub(crate) fn to_cli_error(&self) -> CliError {
         match self {
-            Self::Corpus(message) => CliError::refused("TYPED_ATOMS_INVALID", message.as_str()).hint("fix the typed evidence atom in the plan task (the message names it), then run the command again"),
-            Self::Invalid(message) => CliError::failed("TASK_EVIDENCE_INVALID", message.as_str()).hint("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`"),
+            Self::Corpus(message) => crate::cli_error::refused("TYPED_ATOMS_INVALID", message.as_str()).hint(atip::Hint::text("fix the typed evidence atom in the plan task (the message names it), then run the command again")),
+            Self::Invalid(message) => crate::cli_error::failed("TASK_EVIDENCE_INVALID", message.as_str()).hint(atip::Hint::text("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`")),
         }
     }
 }
@@ -967,7 +976,7 @@ fn raw_evidence_kind_ref(raw: &serde_json::Value) -> Option<(String, String)> {
 /// [`run_promote`] drains: `<ledger_root>/_staging`, a SIBLING of the
 /// committed `kind=<k>/` tree — a committed read walks
 /// `<ledger_root>/kind=evidence/`, so a staged record is
-/// invisible to `canon task done`/`canon gate check` until promotion
+/// invisible to `canon tasks done`/`canon gate check` until promotion
 /// (the same sibling-directory arrangement `canon_gate::
 /// divergence_staging_dir`'s `_staging_divergence` already uses).
 ///
@@ -1077,7 +1086,7 @@ pub fn run_promote(repo: &Path, kind: Option<RecordKind>, dry_run: bool, json: b
             }
         }
         Err(e) => {
-            CliError::refused("PROMOTION_FAILED", e.to_string()).hint("the records stay staged; fix the cause the message names, then run `canon gate promote`").emit("canon gate promote", json)
+            crate::cli_error::refused("PROMOTION_FAILED", e.to_string()).hint(atip::Hint::text("the records stay staged; fix the cause the message names, then run `canon gate promote`")).emit("canon gate promote", json)
         }
     }
 }
@@ -1190,9 +1199,8 @@ pub(crate) fn promote_after_stage(command: &str, incomplete: &'static str, ledge
                 crate::incomplete::read_first("canon gate promote --dry-run --json", "read what is staged and why the gate refuses it before running anything again");
                 // The causes the gate named stay: each is an entry of `details` with its own code, the first being the error itself.
                 let details = refusal.error.detail_errors().to_vec();
-                let stopped = CliError::failed(incomplete, format!("the record is staged, but promotion refused it, so it stays staged: {}", refusal.error.message))
-                    .reason(refusal.error.code)
-                    .hint("fix the record the message names and run `canon gate promote` (the refused record is still staged); do not add it again");
+                let stopped = crate::cli_error::failed(incomplete, format!("the record is staged, but promotion refused it, so it stays staged: {}", refusal.error.message()))
+                    .reason(refusal.error.code()).hint(atip::Hint::text("fix the record the message names and run `canon gate promote` (the refused record is still staged); do not add it again"));
                 if details.len() > 1 { stopped.details(details) } else { stopped }
             } else {
                 refusal.error
@@ -1236,7 +1244,7 @@ fn promotion_outcome(promoted: Result<PromoteReport, canon_store::tier::StoreErr
                 data: Some(promote_report(&report, false)),
             })),
         },
-        Err(e) => Err(Box::new(PromoteRefusal { lines: String::new(), error: CliError::failed("PROMOTION_FAILED", format!("staged, but promoting it failed: {e}")).hint("the records stay staged; fix the cause the message names, then run `canon gate promote`"), data: None })),
+        Err(e) => Err(Box::new(PromoteRefusal { lines: String::new(), error: crate::cli_error::failed("PROMOTION_FAILED", format!("staged, but promoting it failed: {e}")).hint(atip::Hint::text("the records stay staged; fix the cause the message names, then run `canon gate promote`")), data: None })),
     }
 }
 
@@ -1344,7 +1352,7 @@ pub fn run_install_hooks(repo: &Path, event: &str, matcher: Option<&str>, comman
     let repo = resolve_repo_root(repo);
     if !repo.is_dir() {
         let what = if repo.exists() { "is not a directory" } else { "does not exist" };
-        return CliError::refused("HOOKS_REPO_INVALID", format!("`{}` {what}", repo.display())).hint("pass --repo <dir> naming an existing directory (a git checkout whose hooks you want installed), then run `canon gate install-hooks` again").emit("canon gate install-hooks", json);
+        return crate::cli_error::refused("HOOKS_REPO_INVALID", format!("`{}` {what}", repo.display())).hint(atip::Hint::text("pass --repo <dir> naming an existing directory (a git checkout whose hooks you want installed), then run `canon gate install-hooks` again")).emit("canon gate install-hooks", json);
     }
     let entry = HookEntry::new(event, matcher.map(str::to_string), command, timeout);
 
@@ -1366,7 +1374,7 @@ pub fn run_install_hooks(repo: &Path, event: &str, matcher: Option<&str>, comman
             Ok(_) => {}
             Err(e) => {
                 let code = crate::read_cause::hooks_file_code(&e);
-                return CliError::refused(code, e.to_string()).hint("check that the hook file under .claude / .codex is a readable JSON file and that its directory can be created, then run `canon gate install-hooks` again").emit("canon gate install-hooks", json);
+                return crate::cli_error::refused(code, e.to_string()).hint(atip::Hint::text("check that the hook file under .claude / .codex is a readable JSON file and that its directory can be created, then run `canon gate install-hooks` again")).emit("canon gate install-hooks", json);
             }
         }
     }
@@ -1381,7 +1389,7 @@ pub fn run_install_hooks(repo: &Path, event: &str, matcher: Option<&str>, comman
     let claude_outcome = match install_into(&claude_path, &entry, dry_run) {
         Ok(o) => o,
         Err(e) => {
-            return CliError::refused("WRITE_FAILED", e.to_string()).hint("check that this is a git checkout whose hooks directory is writable, then run `canon gate install-hooks` again").emit("canon gate install-hooks", json);
+            return crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text("check that this is a git checkout whose hooks directory is writable, then run `canon gate install-hooks` again")).emit("canon gate install-hooks", json);
         }
     };
     let codex_result = match crate::incomplete::injected_stop("hooks-second-file") {
@@ -1392,13 +1400,12 @@ pub fn run_install_hooks(repo: &Path, event: &str, matcher: Option<&str>, comman
         Ok(o) => o,
         Err(e) if !dry_run && matches!(claude_outcome, InstallOutcome::Installed) => {
             crate::incomplete::read_status(&format!("read what the install wrote before it stopped: {} is installed, {} is not", claude_path.display(), codex_path.display()));
-            return CliError::failed("HOOKS_INSTALL_INCOMPLETE", format!("installed the hook in {}, but could not write {}: {e}", claude_path.display(), codex_path.display()))
-                .reason("WRITE_FAILED")
-                .hint("the first hook file stays installed; check that the other hook file and its directory are writable, then run `canon gate install-hooks` again")
+            return crate::cli_error::failed("HOOKS_INSTALL_INCOMPLETE", format!("installed the hook in {}, but could not write {}: {e}", claude_path.display(), codex_path.display()))
+                .reason("WRITE_FAILED").hint(atip::Hint::text("the first hook file stays installed; check that the other hook file and its directory are writable, then run `canon gate install-hooks` again"))
                 .emit("canon gate install-hooks", json);
         }
         Err(e) => {
-            return CliError::refused("WRITE_FAILED", e).hint("check that this is a git checkout whose hooks directory is writable, then run `canon gate install-hooks` again").emit("canon gate install-hooks", json);
+            return crate::cli_error::refused("WRITE_FAILED", e).hint(atip::Hint::text("check that this is a git checkout whose hooks directory is writable, then run `canon gate install-hooks` again")).emit("canon gate install-hooks", json);
         }
     };
 
@@ -1415,12 +1422,11 @@ pub fn run_install_hooks(repo: &Path, event: &str, matcher: Option<&str>, comman
                 // Both hook files were written (or were already there): a script that fails now stops the install part-way.
                 if matches!(claude_outcome, InstallOutcome::Installed) || matches!(codex_outcome, InstallOutcome::Installed) {
                     crate::incomplete::read_status("read what the install wrote before it stopped: the hook files are installed, the pre-commit script is not");
-                    return CliError::failed("HOOKS_INSTALL_INCOMPLETE", message)
-                        .reason("WRITE_FAILED")
-                        .hint("the hook files stay installed; check that the path of the script is writable and the disk has room, then run `canon gate install-hooks` again")
+                    return crate::cli_error::failed("HOOKS_INSTALL_INCOMPLETE", message)
+                        .reason("WRITE_FAILED").hint(atip::Hint::text("the hook files stay installed; check that the path of the script is writable and the disk has room, then run `canon gate install-hooks` again"))
                         .emit("canon gate install-hooks", json);
                 }
-                return CliError::refused("WRITE_FAILED", message).hint("check that the path is writable and the disk has room, then run the command again").emit("canon gate install-hooks", json);
+                return crate::cli_error::refused("WRITE_FAILED", message).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon gate install-hooks", json);
             }
         }
         script_written = true;

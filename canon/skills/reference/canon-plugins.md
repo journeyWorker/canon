@@ -50,14 +50,14 @@ Drive it through the sync command (never hand-write records):
 
 ```bash
 # every canon.yaml specs.roots[] entry
-canon plugin sync porting
+canon plugins sync porting
 # a specific repo
-canon plugin sync porting --repo ../svc
+canon plugins sync porting --repo ../svc
 # ad hoc: ignore canon.yaml
-canon plugin sync porting --spec-root ./specs
+canon plugins sync porting --spec-root ./specs
 ```
 
-`canon plugin sync <plugin-id>` resolves the manifest, then for each
+`canon plugins sync <plugin-id>` resolves the manifest, then for each
 candidate validates FIRST (envelope present + typed; every required
 `join_key` field present + a string; every declared field present + type-
 matching; no field outside envelope ∪ join-key ∪ declared), then writes.
@@ -67,7 +67,7 @@ same path; a different body for the same join key appends at a new path,
 never overwriting. `--dry-run` validates and reports what would be written
 without writing; an identical rerun writes nothing and reports `unchanged`.
 
-**Done when:** `canon plugin sync <plugin-id>` exits `0` with no validation
+**Done when:** `canon plugins sync <plugin-id>` exits `0` with no validation
 error; the next step (3) reads the overlay back.
 
 ## 3. Project a read
@@ -113,12 +113,12 @@ scenarios you synced.
    `at`), so an unchanged inventory re-syncs to a byte-identical body
    (zero new files) and a genuine coverage edit supersedes the prior
    overlay via latest-`at`-wins.
-3. `canon plugin sync porting` writes/dedupes those candidates.
+3. `canon plugins sync porting` writes/dedupes those candidates.
 4. `canon query --kind scenario --plugin porting [--json]` projects
    `covered`/`surface_ref` back onto each scenario.
 
 `canon gate check`'s verdicts are byte-identical with and without a
-`canon plugin sync porting` run — the gate reads NO plugin overlay. Wiring
+`canon plugins sync porting` run — the gate reads NO plugin overlay. Wiring
 an overlay field into a gate decision needs its own reviewed change
 ("covered ≠ coverage").
 
@@ -136,7 +136,7 @@ misplaced under `.canon/vocab/<id>/` fails that loader (missing
   see `canon-inventory`.
 - **`canon gate check`** — see `canon-gate`; the gate never reads a
   plugin overlay.
-- **`canon scenario new`/`canon feature new`** (corpus-authoring
+- **`canon scenarios create`/`canon features create`** (corpus-authoring
   scaffold, independent of the plugin machinery) — template generators
   that write no ledger record.
 - **A projection over a core kind other than `scenario`, or wiring an

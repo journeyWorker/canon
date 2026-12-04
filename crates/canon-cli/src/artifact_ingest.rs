@@ -1,6 +1,6 @@
-//! `canon ingest records [--repo <dir>] [--watch]` (S14
+//! `canon ingest-records [--repo <dir>] [--watch]` (S14
 //! `s14-artifact-ingest-cli`): the artifact/verdict half of canon's
-//! join-spine driver — the exact "future `canon ingest` artifact-ingest
+//! join-spine driver — the exact "future `canon ingest-records` artifact-ingest
 //! CLI wiring" `crates/canon-ingest/src/artifact_registry.rs`'s own doc
 //! comment and `openspec/changes/{s4-artifact-ingest,s6-role-strategy-
 //! memory}/tasks.md`'s honesty notes name as a DEFERRED residual —
@@ -88,7 +88,7 @@
 //! every trajectory already recorded under the EXACT SAME `regime_key`
 //! and skips the persist when one matches (counted,
 //! `ArtifactIngestOutcome::trajectories_skipped_duplicate`) rather than
-//! double-writing — a repeat `canon ingest records` pass over an
+//! double-writing — a repeat `canon ingest-records` pass over an
 //! UNCHANGED corpus re-derives the identical identity
 //! (`canon_ingest::scanner::scan_dir`'s deterministic byte-lexical file
 //! order, plus [`group_by_regime`]'s total data-derived sort, means the
@@ -184,7 +184,7 @@
 //! still disagree about them.
 //!
 //! Deleting on the derivation key alone would therefore destroy real
-//! evidence, not an old rendering. `canon strategy promote` reads exactly
+//! evidence, not an old rendering. `canon strategies promote` reads exactly
 //! these fields off `query_by_regime_key`'s rows — `OccurrencePromotionGate`
 //! folds `verdict_record.outcome` (one `Failure` resets its success
 //! streak) and `CrnPromotionGate` folds `verdict_record.reward` — so
@@ -312,7 +312,7 @@
 //! evidence TEXT to a trajectory some OTHER event's verdict created.
 //!
 //! # s42: attributing a trajectory to its dispatched run
-//! [`run`] takes an OPTIONAL [`RunId`] — `canon ingest records --run`,
+//! [`run`] takes an OPTIONAL [`RunId`] — `canon ingest-records --run`,
 //! s42 (`close-the-open-loops`) task 3.2 — and stamps it onto every
 //! trajectory this pass WRITES ([`plan_trajectory`]). That closes s40
 //! task 3.1, which asked `mart_flywheel_funnel`'s `applied` stage to
@@ -383,14 +383,14 @@ pub enum ArtifactIngestError {
     ConfigXor(String),
     /// A store the pass writes cannot be written, known before anything was
     /// changed (`WRITE_DENIED` or `WRITE_INVALID`).
-    #[error("{}", .0.message)]
+    #[error("{}", .0.message())]
     Unavailable(crate::cli_error::CliError),
     /// `--run <RunId>` (s42 (`close-the-open-loops`) task 3.2) names a
     /// run this repo has no dispatch manifest for — rejected by
     /// [`resolve_dispatched_run`] BEFORE any adapter read runs.
     ///
     /// The same admission bar, against the same path, that `canon
-    /// dispatch end` applies (`crate::dispatch::DispatchError::
+    /// runs end` applies (`crate::dispatch::DispatchError::
     /// NoSuchRun`): only a run this repo actually dispatched can be
     /// attributed. Accepting a well-formed-but-unknown ULID would let a
     /// typo stamp every trajectory of the pass with an attribution
@@ -399,7 +399,7 @@ pub enum ArtifactIngestError {
     /// no claim, and the one failure mode this whole field exists to
     /// avoid.
     #[error(
-        "--run `{run_id}` has no dispatch manifest at {path} — only a run begun by `canon dispatch begin` on this repo can be attributed; omit --run to ingest without attribution"
+        "--run `{run_id}` has no dispatch manifest at {path} — only a run begun by `canon runs create` on this repo can be attributed; omit --run to ingest without attribution"
     )]
     UnknownRun { run_id: String, path: String },
     /// `--run <RunId>` names a manifest that exists but is not a `Run`
@@ -417,13 +417,13 @@ pub enum ArtifactIngestError {
     /// and the pre-hardening code could not tell them apart at all
     /// because it probed with `metadata` and never opened the file.
     #[error(
-        "--run `{run_id}`'s dispatch manifest at {path} is not a readable Run record ({detail}) — attribution is only ever taken from the manifest `canon dispatch begin` wrote; repair or remove it, or omit --run to ingest without attribution"
+        "--run `{run_id}`'s dispatch manifest at {path} is not a readable Run record ({detail}) — attribution is only ever taken from the manifest `canon runs create` wrote; repair or remove it, or omit --run to ingest without attribution"
     )]
     UnreadableRunManifest { run_id: String, path: String, detail: String },
     /// `--run <RunId>` names a manifest whose OWN `run_id` is a
     /// different run — `crate::dispatch::read_dispatched_manifest`'s
     /// third rung, the same `DispatchError::RunIdMismatch` `canon
-    /// dispatch end` refuses a close on.
+    /// runs end` refuses a close on.
     ///
     /// The filename is the dispatch side-channel's only index, so a
     /// copied or hand-renamed manifest would otherwise let one run's
@@ -439,7 +439,7 @@ pub enum ArtifactIngestError {
     /// Pending`, the one state that means no execution ever started.
     ///
     /// This driver's lifecycle rung is deliberately WEAKER than `canon
-    /// dispatch end`'s, which admits only `(Running, ended_at: None)`.
+    /// runs end`'s, which admits only `(Running, ended_at: None)`.
     /// `end` MUTATES the run, so it needs the single closeable state;
     /// this pass only reads an attribution target, and a run that
     /// already closed (or was aborted) genuinely executed — trajectories
@@ -448,7 +448,7 @@ pub enum ArtifactIngestError {
     /// attribute anything. `Pending` is the one status where attributing
     /// would assert an execution that never happened.
     #[error(
-        "--run `{run_id}` records status `pending` at {path} — a pending run was never dispatched, so no execution exists for this pass's trajectories to belong to; begin the run with `canon dispatch begin`, or omit --run to ingest without attribution"
+        "--run `{run_id}` records status `pending` at {path} — a pending run was never dispatched, so no execution exists for this pass's trajectories to belong to; begin the run with `canon runs create`, or omit --run to ingest without attribution"
     )]
     RunNeverDispatched { run_id: String, path: String },
 }
@@ -501,7 +501,7 @@ pub struct PersistedTrajectory {
 /// finding 1.
 ///
 /// A report, never a resolution. Both rows stay exactly as they are, so
-/// `canon strategy promote` keeps reading the contradiction off
+/// `canon strategies promote` keeps reading the contradiction off
 /// `query_by_regime_key` — which is the whole point: the alternative
 /// this replaced silently deleted the loser and changed what the gate
 /// saw.
@@ -524,7 +524,7 @@ pub struct ConvergenceConflict {
     pub claims: Vec<String>,
 }
 
-/// One `canon ingest records` pass's outcome.
+/// One `canon ingest-records` pass's outcome.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactIngestOutcome {
@@ -576,7 +576,7 @@ pub struct ArtifactIngestOutcome {
     /// every ordinary upgrade: the losing copies a pre-s38 pass appended
     /// were never marked and never attributed, so they claim nothing.
     /// A non-empty entry means two stored rows disagree about a fact
-    /// `canon strategy promote` reads (module doc), and the disagreement is
+    /// `canon strategies promote` reads (module doc), and the disagreement is
     /// STANDING — it is re-reported every pass until an operator removes
     /// the row they judge wrong, because this driver will not pick for
     /// them.
@@ -941,7 +941,7 @@ fn raw_field<'a>(record: &'a RawRecord, field: &str) -> Option<&'a str> {
 /// validate_envelope_shape") and therefore PANICS on a record that
 /// reached this index without that guarantee — a hand-edited ledger
 /// file is enough. The scenario-title join must degrade, never abort a
-/// `canon ingest records` run, so it takes the same posture
+/// `canon ingest-records` run, so it takes the same posture
 /// `canon_store::tier::raw_record_schema` already takes for ITS field:
 /// a malformed value falls back to a floor that sorts strictly below
 /// every well-formed record, so it can never out-rank one.
@@ -2198,7 +2198,7 @@ fn plan_trajectory(
 /// Then ONE rung of this driver's own: the run must have been DISPATCHED,
 /// i.e. anything but [`RunStatus::Pending`]
 /// ([`ArtifactIngestError::RunNeverDispatched`]). Deliberately weaker
-/// than `dispatch end`'s `(Running, ended_at: None)` predicate, and the
+/// than `runs end`'s `(Running, ended_at: None)` predicate, and the
 /// variant's own doc says why: `end` mutates the run and so needs the
 /// single closeable state, while this pass only reads an attribution
 /// target, and a closed or aborted run genuinely executed.
@@ -2215,7 +2215,7 @@ fn plan_trajectory(
 ///
 /// Still a filesystem read rather than a tier read, for the reason it
 /// always was: the manifest is written unconditionally by `dispatch
-/// begin` and survives `dispatch end` (which rewrites it in place),
+/// begin` and survives `runs end` (which rewrites it in place),
 /// whereas the tier write s42 task 1.1 adds is documented as degrading to
 /// manifest-only when the hot rung is down. Gating attribution on the
 /// tier would make a correct `--run` fail on exactly the repos that
@@ -2255,13 +2255,13 @@ fn resolve_dispatched_run(repo: &Path, run_id: Option<&RunId>) -> Result<(), Art
 /// `ArtifactAdapter` (module doc).
 ///
 /// `run_id` is the dispatched run this pass is executing inside, from
-/// `canon ingest records --run` (s42 (`close-the-open-loops`) task
+/// `canon ingest-records --run` (s42 (`close-the-open-loops`) task
 /// 3.2). `None` — the overwhelming case, and every pre-s42 invocation —
 /// means the trajectories this pass writes record NO run, rather than one
 /// guessed from the clock or from `.canon/dispatch/`'s newest entry. A
 /// `Some` is admitted against this repo's own dispatch manifests
 /// ([`resolve_dispatched_run`], which reads and validates the manifest as
-/// a typed `Run` through `dispatch end`'s own contract) BEFORE any
+/// a typed `Run` through `runs end`'s own contract) BEFORE any
 /// adapter read runs, so an unknown, damaged, misfiled or never-dispatched
 /// run fails the whole pass loud instead of stamping an attribution that
 /// joins to nothing — or, worse, one that joins to the wrong run.
@@ -2571,7 +2571,7 @@ fn run_pass(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<Artifa
     })
 }
 
-/// One `canon ingest records` pass ([`run_pass`]); a pass that persisted,
+/// One `canon ingest-records` pass ([`run_pass`]); a pass that persisted,
 /// converged and marked nothing found the records already ingested and is
 /// marked unchanged ([`crate::json_out::mark_unchanged`]).
 pub fn run(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<ArtifactIngestOutcome, ArtifactIngestError> {
@@ -3006,7 +3006,7 @@ mod tests {
         assert_eq!(task, "world.firstbuy-hotdeal.14: code-review finding, remediation resolved");
         assert_eq!(context, "code-review finding: reveal reads the client cart\nremediation resolved: re-read the grant from the result");
         assert!(
-            !context.contains("canon ingest records") && !context.contains("VerdictRow"),
+            !context.contains("canon ingest-records") && !context.contains("VerdictRow"),
             "a strategy's content never describes the ingest driver: {context}"
         );
     }
@@ -3594,7 +3594,7 @@ mod tests {
 
     // ── ReviewCore: identity, supersession, and total order ──
 
-    /// The exact shape a PRE-s38 `canon ingest records` pass left in
+    /// The exact shape a PRE-s38 `canon ingest-records` pass left in
     /// a store: this release's `regime_key` and its ordered verdict
     /// rows, under text that described the DRIVER rather than the
     /// evidence.
@@ -3715,7 +3715,7 @@ mod tests {
     }
 
     /// `--run` is admitted against this repo's own dispatch manifests, at
-    /// the same path `canon dispatch end` resolves a close through. A
+    /// the same path `canon runs end` resolves a close through. A
     /// well-formed ULID naming no dispatch is a LOUD failure: stamping it
     /// would produce an attribution `mart_flywheel_funnel` drops on the
     /// join, which reads exactly like no attribution at all.
@@ -4282,7 +4282,7 @@ mod tests {
     // ── s42 re-review: provenance-preserving convergence, a retriable
     //    rebuild order, and a typed `--run` admission ──
 
-    /// A `Run` manifest of exactly the shape `canon dispatch begin`
+    /// A `Run` manifest of exactly the shape `canon runs create`
     /// writes — serialized through the real `canon_model::records::Run`,
     /// so a test cannot accidentally assert against a JSON shape the
     /// record type does not produce.
@@ -4306,7 +4306,7 @@ mod tests {
         // BLOCKER regression (s42 re-review, `ReviewRuns` finding 1).
         // `verdict_record` is written back AFTER derivation, so two rows
         // sharing a derivation key can carry OPPOSITE outcomes. Deleting
-        // the loser removed the contradiction `canon strategy promote`
+        // the loser removed the contradiction `canon strategies promote`
         // refuses on — `OccurrencePromotionGate` resets its success
         // streak on one `Failure` — turning a refusal into a promotion.
         let dir = tempfile::tempdir().unwrap();
@@ -4557,7 +4557,7 @@ mod tests {
 
         // The two states that ARE admissible: the run this pass is
         // executing inside, and one a wrapper closed before its final
-        // ingest. `dispatch end`'s stricter `(Running, ended_at: None)`
+        // ingest. `runs end`'s stricter `(Running, ended_at: None)`
         // predicate is deliberately NOT this driver's bar — `end`
         // mutates the run, this only reads an attribution target.
         for status in [RunStatus::Running, RunStatus::Succeeded] {

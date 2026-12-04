@@ -1,14 +1,14 @@
 //! Content-trusted partition-value resolution (S11 design D1/`_area_of`
 //! generalized): every function here derives a [`ResolvedPartition`]
 //! from a record's OWN content, never from the directory it was found
-//! in — used by `check.rs` (`canon fmt --check`).
+//! in — used by `check.rs` (`canon format`).
 
 use canon_model::family::refs::Ref;
 use canon_model::family::{FamilyKind, LedgerKind, ResolvedPartition};
 use canon_model::ids::{JoinKeyError, ScenarioId};
 
 /// Why a record's partition values couldn't be resolved from its own
-/// content — always a `canon fmt --check` diagnostic, never a panic.
+/// content — always a `canon format` diagnostic, never a panic.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum FmtResolveError {
     /// A required string field is absent (or not a string).

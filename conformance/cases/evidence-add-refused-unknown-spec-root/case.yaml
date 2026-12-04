@@ -4,13 +4,13 @@ steps:
     exit: 0
   - args: [evidence, add, --project, root, --scenario, cart.add.01, --class, test-run, --ref, "npm test", --role, implementer, --actor, impl-agent]
     exit: 2
-  - args: [evidence, add, --project, root, --all-scenarios, --report, "junit:reports/junit.xml", --class, test-run, --ref, "npm test", --role, implementer, --actor, impl-agent]
+  - args: [evidence, add-all, --project, root, --report, junit:reports/junit.xml, --class, test-run, --ref, "npm test", --role, implementer, --actor, impl-agent]
     exit: 2
   - args: [evidence, add, --project, root, --scenario, cart.add.01, --class, test-run, --ref, "npm test", --role, implementer, --actor, impl-agent, --json]
     exit: 2
-  - args: [review, scenario, cart.add.01, --project, root, --original-spec-ref, specs/cart.md, --actor, reviewer-2, --role, reviewer]
+  - args: [reviews, scenario, cart.add.01, --project, root, --original-spec-ref, specs/cart.md, --actor, reviewer-2, --role, reviewer]
     exit: 2
-  - args: [divergence, add, cart.add.01, --project, root, --state, open, --round, "1", --actor, reviewer-2, --role, reviewer]
+  - args: [divergences, add, cart.add.01, --project, root, --state, open, --round, "1", --actor, reviewer-2, --role, reviewer]
     exit: 2
   - args: [evidence, add, --project, game, --scenario, cart.add.01, --class, test-run, --ref, "npm test", --role, implementer, --actor, impl-agent]
     exit: 0

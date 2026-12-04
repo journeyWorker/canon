@@ -9,7 +9,7 @@ Feature: atip: the INCOMPLETE codes of a command that stopped after its earlier 
   Scenario: The reserved midway code is gone, each INCOMPLETE code is registered at exit 1 with its retryability and reasons, and both schema views agree
     Given canon's error registry
     When canon schema --errors --json and canon schema --error <code> --json are read
-    Then the reserved midway code is neither registered nor listed and is no code to look up; each INCOMPLETE code of the table is one row with exit 1, its retryability (retryable only for ARTIFACTS_STORE_INCOMPLETE) and its reasons, which for a code that says a refusal are the names of registered exit-2 codes with a meaning and a fix, sorted
+    Then the reserved midway code is neither registered nor listed; each INCOMPLETE code is registered at exit 1 with its retryability and sorted reasons, each with a meaning and a fix; a reason that names a stopping code retains that code's registered exit
 
   # canon: {"schema":1,"at":"2026-11-02T09:39:56Z","actor":{"agent_id":"impl-stopped-midway","role":"implementer","session_id":"s-0-35-stopped"}}
   @subject:atip-contract
@@ -17,9 +17,9 @@ Feature: atip: the INCOMPLETE codes of a command that stopped after its earlier 
   @flow:canon-0-35-canon-stopped-midway.F1
   @atip.midway.02
   Scenario: A registry that registers the reserved code again, or breaks the row of an INCOMPLETE code, fails the registry check
-    Given the registry with a reason that names no code, an exit-1 code or unsorted names, with a row at exit 2 or with another retryability, with the reserved code registered again and with an INCOMPLETE code the table lacks
+    Given the registry with an unknown or unsorted reason, a failure used where a refusal is required, a row with the wrong exit or retryability, the reserved code registered again, or an INCOMPLETE code missing from the table
     When the registry check runs and an error that names a reason the registry does not hold under its code is rendered
-    Then each fault is named and the check fails, and rendering an unregistered reason, an exit-1 code as a reason or the reason of another code fails
+    Then the check reports each fault, and rendering an error with a reason not registered for its code fails
 
   # canon: {"schema":1,"at":"2026-11-02T09:40:02Z","actor":{"agent_id":"impl-stopped-midway","role":"implementer","session_id":"s-0-35-stopped"}}
   @subject:atip-contract
@@ -59,7 +59,7 @@ Feature: atip: the INCOMPLETE codes of a command that stopped after its earlier 
   Scenario: A refusal with no effect is exit 2 with the refusal's own code, never INIT_INCOMPLETE
     Given a repository holding .pi and a skill source that does not exist
     When canon init --dry-run --json runs, and canon init --harness with an unknown harness runs
-    Then the first exits 2 with SKILLS_SOURCE_NOT_FOUND and the second with USAGE, neither is INIT_INCOMPLETE and nothing is written
+    Then the first exits 2 with SKILLS_SOURCE_NOT_FOUND and the second with INPUT_INVALID, neither is INIT_INCOMPLETE and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-02T09:40:24Z","actor":{"agent_id":"impl-stopped-midway","role":"implementer","session_id":"s-0-35-stopped"}}
   @subject:atip-contract
@@ -98,7 +98,7 @@ Feature: atip: the INCOMPLETE codes of a command that stopped after its earlier 
   @atip.midway.12
   Scenario: A half-written adoption keeps CHANGE_ADOPTION_INCOMPLETE and its repair completes the link
     Given a change store that cannot be written after the subject record was written
-    When canon subject adopt runs, then its repair runs
+    When canon subjects adopt runs, then its repair runs
     Then the first exits 1 with CHANGE_ADOPTION_INCOMPLETE, the reason WRITE_FAILED, naming the repair, and the repair and a third run both exit 0
 
   # canon: {"schema":1,"at":"2026-11-03T04:59:34Z","actor":{"agent_id":"impl-flow-failures","role":"implementer","session_id":"s-0-35-flow-failures"}}
@@ -106,7 +106,7 @@ Feature: atip: the INCOMPLETE codes of a command that stopped after its earlier 
   @case:failure
   @flow:canon-0-35-canon-stopped-midway.F4
   @atip.midway.13
-  Scenario: A failure code of the work that is removed, given a reason, a refusal's exit or another retryability fails the check of the failure codes
-    Given the registry with a failure code removed, moved to exit 2, made retryable or not, or given a reason
+  Scenario: A failure code of the work that is removed, given a reason, made a refusal or given another retryability fails the check of the failure codes
+    Given the registry with a failure code removed, made a refusal (refused true), made retryable or not, or given a reason
     When the check of the failure codes runs on each
     Then each fault is named with its own message, and the registry as it stands passes

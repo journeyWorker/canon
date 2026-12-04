@@ -79,4 +79,4 @@ Feature: atip read writes: a refusal and a read command write only what they dec
   Scenario: A dashboard call that is refused is one error envelope and exit 2, serves nothing and writes nothing
     Given a repository and a port that is no integer, then an option dashboard does not have
     When canon dashboard runs with each in JSON mode
-    Then each exits 2 with USAGE naming the argument, as one envelope with nothing on stderr, returns at once without serving, and the repository, HOME and temp dir are as they were
+    Then each exits 2 with INPUT_INVALID naming the argument, as one envelope with nothing on stderr, returns at once without serving, and the repository, HOME and temp dir are as they were

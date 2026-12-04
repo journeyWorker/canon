@@ -2,7 +2,7 @@
 //! (design D2): [`SchemaRegistry::load`] wraps canon-model's own single
 //! source of truth for "what fields does a record kind have" —
 //! [`canon_model::schema_export::record_schemas`], the SAME call
-//! `canon fmt`'s validator drives (S11) and S12's `canon context` will
+//! `canon format`'s validator drives (S11) and S12's `canon context` will
 //! drive once it lands. There is no second, hand-written field list
 //! anywhere in this crate; every [`CelType`] in a [`crate::BindingSet`]
 //! is derived by walking the JSON Schema `schemars::schema_for!` produces
@@ -10,7 +10,7 @@
 //!
 //! Scope note: S12 (`openspec/changes/s12-canon-context`) specifies a
 //! `SchemaRegistry::load(repo: &Path) -> SchemaRegistry` living IN
-//! `canon-model` itself, shared by `canon fmt`/`canon gate`/`canon
+//! `canon-model` itself, shared by `canon format`/`canon gate`/`canon
 //! context`. That type has not landed yet — S12 is proposal-only as of
 //! this change (no `canon-cli`/`canon-model` code implements it), and
 //! `canon-policy`'s own territory this batch excludes `canon-model`

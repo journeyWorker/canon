@@ -1,4 +1,4 @@
-//! `canon task` — the clap tree of the group.
+//! `canon tasks` — the clap tree of the group.
 
 use clap::{Args, Subcommand};
 
@@ -10,14 +10,14 @@ pub enum TaskCommand {
 
 #[derive(Debug, Args)]
 pub struct TaskDoneArgs {
-    /// The task id (<change_id>#<n>)
-    #[arg(value_name = "TASK_ID")]
-    pub task_id: String,
+    /// The task's number in its change's plan (`<n>` of `<change>#<n>`)
+    #[arg(id = "id", value_name = "ID", value_parser = crate::gate::parse_task_number)]
+    pub number: String,
+    /// The change whose plan holds the task
+    #[arg(long, value_name = "ID", value_parser = crate::subject::parse_change_id)]
+    pub parent: canon_model::ChangeId,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }

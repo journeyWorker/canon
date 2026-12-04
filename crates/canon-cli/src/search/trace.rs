@@ -13,7 +13,7 @@ use serde::Serialize;
 use super::index::{Index, IndexError, StoredItem};
 
 /// The three shapes `canon trace` accepts, for the messages that refuse another.
-pub const SHAPES: &str = "a review id (26 characters, the id `canon review scenario` or `canon review change` printed), a commit sha (7 to 40 hex digits; the first characters of a sha are enough), or a finding key (`<change>_<round>_<seq>`, as `canon query --kind finding` shows it)";
+pub const SHAPES: &str = "a review id (26 characters, the id `canon reviews scenario` or `canon reviews change` printed), a commit sha (7 to 40 hex digits; the first characters of a sha are enough), or a finding key (`<change>_<round>_<seq>`, as `canon query --kind finding` shows it)";
 
 /// Why an operand names no start of a chain.
 #[derive(Debug, PartialEq, Eq)]

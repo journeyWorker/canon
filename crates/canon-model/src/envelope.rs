@@ -223,7 +223,7 @@ impl Actor {
 pub struct Envelope {
     /// Per-kind FORMAT GENERATION — the value
     /// [`RecordKind::schema_version`] defines and every writer stamps
-    /// via [`Envelope::current`] (design D2; `canon fmt`/`canon
+    /// via [`Envelope::current`] (design D2; `canon format`/`canon
     /// migrate`, S11, key off it; `canon_store::fold::fold_latest_by_key`
     /// orders an equal-`at` supersession tie by it,
     /// `s38-evidence-bearing-memory`). See

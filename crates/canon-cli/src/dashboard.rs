@@ -56,7 +56,7 @@ use std::time::Duration;
 use canon_model::paths;
 use serde_json::Value;
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 use crate::dashboard_briefs::{bad_request, Reply};
 use crate::report::resolve_inputs;
 
@@ -119,12 +119,11 @@ impl DashboardError {
     pub fn to_cli_error(&self) -> CliError {
         match self {
             DashboardError::Config(error @ crate::report::ReportConfigError::Storage(_)) => error.to_cli_error(),
-            DashboardError::Config(_) => CliError::refused("CONFIG_INVALID", self.to_string()).reason("DASHBOARD").hint("fix the dashboard settings in canon.yaml (`canon init --check` reports what is wrong)"),
-            DashboardError::NotBuilt(_) => CliError::failed("DASHBOARD_UNSUPPORTED", self.to_string())
-                .hint("install the release build (`bun add -g @journeykit/canon`), which carries the app; or, in a canon checkout, build it (`bun install --frozen-lockfile && bun run --cwd packages/dashboard build`) and run `canon dashboard` from that checkout"),
+            DashboardError::Config(_) => crate::cli_error::refused("CONFIG_INVALID", self.to_string()).reason("DASHBOARD").hint(atip::Hint::text("fix the dashboard settings in canon.yaml (`canon init-check` reports what is wrong)")),
+            DashboardError::NotBuilt(_) => crate::cli_error::failed("DASHBOARD_UNSUPPORTED", self.to_string()).hint(atip::Hint::text("install the release build (`bun add -g @journeykit/canon`), which carries the app; or, in a canon checkout, build it (`bun install --frozen-lockfile && bun run --cwd packages/dashboard build`) and run `canon dashboard` from that checkout")),
             DashboardError::RepoMissing(_) => crate::read_cause::repo_io_error(self.to_string()),
-            DashboardError::PortInUse(_) => CliError::failed("DASHBOARD_PORT_UNAVAILABLE", self.to_string()).hint("pass `--port <n>` to serve on another port, or `--port 0` for any free one"),
-            DashboardError::Io(_) => CliError::failed("DASHBOARD_FAILED", self.to_string()).hint("the message names the cause: fix it (check that the repository is readable), then run `canon dashboard` again"),
+            DashboardError::PortInUse(_) => crate::cli_error::failed("DASHBOARD_PORT_UNAVAILABLE", self.to_string()).hint(atip::Hint::text("pass `--port <n>` to serve on another port, or `--port 0` for any free one")),
+            DashboardError::Io(_) => crate::cli_error::failed("DASHBOARD_FAILED", self.to_string()).hint(atip::Hint::text("the message names the cause: fix it (check that the repository is readable), then run `canon dashboard` again")),
         }
     }
 }
@@ -428,7 +427,7 @@ fn handle_connection(stream: TcpStream, server: &Server) {
     match (head.method.as_str(), head.path.as_str()) {
         ("GET", "/api/status") => {
             let source = if matches!(server.app, AppSource::Embedded(_)) { "embedded" } else { "directory" };
-            let body = crate::json_out::envelope("dashboard status", &DashboardStatusReport { snapshot: server.snapshot.status(), app: AppStatus { source } });
+            let body = crate::json_out::envelope("dashboard", &DashboardStatusReport { snapshot: server.snapshot.status(), app: AppStatus { source } });
             write_reply(&mut stream, &Reply { status: 200, body });
         }
         ("GET", "/api/briefs") => write_reply(&mut stream, &crate::dashboard_briefs::list(&server.repo)),
@@ -451,7 +450,7 @@ fn guard_host(head: &Head, port: u16) -> Result<(), Reply> {
     if allowed {
         return Ok(());
     }
-    Err(Reply::error(403, &CliError::refused("DASHBOARD_REQUEST_DENIED", format!("the request's Host `{}` is not this dashboard's address", head.header("host").unwrap_or("(none)"))).hint(format!("open the dashboard at http://127.0.0.1:{port}/ or http://localhost:{port}/, the address `canon dashboard` printed"))))
+    Err(Reply::error(403, &crate::cli_error::refused("DASHBOARD_REQUEST_DENIED", format!("the request's Host `{}` is not this dashboard's address", head.header("host").unwrap_or("(none)"))).hint(atip::Hint::text(format!("open the dashboard at http://127.0.0.1:{port}/ or http://localhost:{port}/, the address `canon dashboard` printed")))))
 }
 
 /// The `Origin` header must be the page's own origin: another site's page
@@ -463,8 +462,7 @@ fn guard_origin(head: &Head, port: u16) -> Result<(), Reply> {
     }
     Err(Reply::error(
         403,
-        &CliError::refused("DASHBOARD_REQUEST_DENIED", format!("the request's Origin `{}` is not this dashboard's own origin", head.header("origin").unwrap_or("(none)")))
-            .hint(format!("approve from the briefs page at http://127.0.0.1:{port}/briefs.html; a request with no Origin or another site's is refused")),
+        &crate::cli_error::refused("DASHBOARD_REQUEST_DENIED", format!("the request's Origin `{}` is not this dashboard's own origin", head.header("origin").unwrap_or("(none)"))).hint(atip::Hint::text(format!("approve from the briefs page at http://127.0.0.1:{port}/briefs.html; a request with no Origin or another site's is refused"))),
     ))
 }
 
@@ -475,7 +473,7 @@ fn guard_origin(head: &Head, port: u16) -> Result<(), Reply> {
 /// present and at most [`MAX_BODY`]. Returns the body's length.
 fn approve_guards(head: &Head, port: u16) -> Result<usize, Reply> {
     if head.method != "POST" {
-        return Err(Reply::error(405, &CliError::refused("DASHBOARD_REQUEST_INVALID", format!("{} is not allowed here: approvals are POSTed", head.method)).hint("POST a JSON body from the briefs page")));
+        return Err(Reply::error(405, &crate::cli_error::refused("DASHBOARD_REQUEST_INVALID", format!("{} is not allowed here: approvals are POSTed", head.method)).hint(atip::Hint::text("POST a JSON body from the briefs page"))));
     }
     guard_origin(head, port)?;
     let json_type = head.header("content-type").is_some_and(|ct| ct.split(';').next().is_some_and(|media| media.trim().eq_ignore_ascii_case("application/json")));

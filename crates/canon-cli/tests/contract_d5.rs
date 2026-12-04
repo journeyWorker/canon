@@ -35,10 +35,10 @@ fn repo() -> TempDir {
     let dir = TempDir::new().unwrap();
     let r = dir.path();
     ok(r, &["init", "--no-harness"]);
-    ok(r, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(r, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
-    ok(r, &["feature", "new", "auth.login", "--title", "Login"]);
-    ok(r, &["scenario", "new", "auth.login.01", "--title", "Sign in", "--feature", ".canon/specs/kind=feature/area=auth/login.feature"]);
+    ok(r, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(r, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(r, &["features", "create", "--id", "auth.login", "--title", "Login"]);
+    ok(r, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--feature", ".canon/specs/kind=feature/area=auth/login.feature"]);
     ok(r, &["inventory", "sync"]);
     // Revision-binding commands need a work tree with a commit.
     git(r, &["init", "-q", "-b", "main"]);
@@ -81,8 +81,8 @@ fn status_keeps_only_the_named_fields_and_refuses_an_unknown_one() {
     let out = run(dir.path(), &["status", "--json", "--fields", "subjects,nope"]);
     assert_eq!(out.status.code(), Some(2));
     let error = &body(&out)["error"];
-    assert_eq!(error["code"], "USAGE");
-    assert_eq!(error["field"], "--fields");
+    assert_eq!(error["code"], "INPUT_INVALID");
+    assert_eq!(error["field"], "/fields/1");
     assert!(error["expected"].as_array().unwrap().iter().any(|f| f == "subjects"), "{error}");
 }
 
@@ -98,8 +98,8 @@ fn context_keeps_only_the_named_sections() {
     assert_eq!(got, ["enums", "kinds"]);
 
     let out = run(dir.path(), &["context", "--json", "--fields", "nope"]);
-    assert_eq!((out.status.code(), body(&out)["error"]["code"].clone()), (Some(2), Value::from("USAGE")));
-    assert_eq!(body(&out)["error"]["field"], "--fields", "the refusal names the option");
+    assert_eq!((out.status.code(), body(&out)["error"]["code"].clone()), (Some(2), Value::from("INPUT_INVALID")));
+    assert_eq!(body(&out)["error"]["field"], "/fields/0", "the refusal names the selector");
 
     // Without --json the refusal is the same exit code.
     let out = run(dir.path(), &["context", "--fields", "nope"]);
@@ -110,16 +110,16 @@ fn context_keeps_only_the_named_sections() {
 #[test]
 fn divergence_status_projects_each_scenario_row() {
     let dir = repo();
-    ok(dir.path(), &["divergence", "add", "auth.login.01", "--project", "root", "--actor", "alice", "--role", "reviewer"]);
-    let all = body(&run(dir.path(), &["divergence", "list", "--json"]));
-    assert!(all["data"]["scenarios"][0].as_object().unwrap().len() >= 3, "{all}");
-    let out = run(dir.path(), &["divergence", "list", "--json", "--fields", "state"]);
+    ok(dir.path(), &["divergences", "add", "auth.login.01", "--project", "root", "--actor", "alice", "--role", "reviewer"]);
+    let all = body(&run(dir.path(), &["divergences", "list", "--json"]));
+    assert!(all["data"]["items"][0].as_object().unwrap().len() >= 4, "{all}");
+    let out = run(dir.path(), &["divergences", "list", "--json", "--fields", "state"]);
     let shown = body(&out);
-    assert_eq!(shown["data"]["scenarios"], serde_json::json!([{ "projectId": "root", "scenarioId": "auth.login.01", "state": "open" }]), "the row's identity is kept beside the selected members");
+    assert_eq!(shown["data"]["items"], serde_json::json!([{ "id": "root:auth.login.01", "projectId": "root", "scenarioId": "auth.login.01", "state": "open" }]), "the row's identity is kept beside the selected members");
     assert_eq!(shown["data"]["summary"], all["data"]["summary"], "the summary is not a row and is kept");
-    let out = run(dir.path(), &["divergence", "list", "--json", "--fields", "nope"]);
-    assert_eq!(body(&out)["error"]["code"], "USAGE");
-    assert_eq!(body(&out)["error"]["field"], "--fields");
+    let out = run(dir.path(), &["divergences", "list", "--json", "--fields", "nope"]);
+    assert_eq!(body(&out)["error"]["code"], "INPUT_INVALID");
+    assert_eq!(body(&out)["error"]["field"], "/fields/0");
 }
 
 #[test]
@@ -136,8 +136,8 @@ fn export_projects_each_record_but_keeps_the_manifest_digests() {
     assert_eq!(shown["contentDigests"], all["contentDigests"], "the manifest's digests do not depend on the projection");
     let out = run(dir.path(), &["export", "--kind", "evidence", "--fields", "nope", "--json"]);
     assert_eq!(out.status.code(), Some(2));
-    assert_eq!(body(&out)["error"]["code"], "USAGE");
-    assert_eq!(body(&out)["error"]["field"], "--fields");
+    assert_eq!(body(&out)["error"]["code"], "INPUT_INVALID");
+    assert_eq!(body(&out)["error"]["field"], "/fields/0");
 }
 
 // ---- 2. field and expected on errors --------------------------------------
@@ -158,39 +158,39 @@ fn strings(value: &Value) -> Vec<&str> {
 fn usage_errors_name_the_argument_and_its_possible_values() {
     let dir = repo();
     let e = error_of(dir.path(), &["query", "--kind", "nope"]);
-    assert_eq!((e["code"].as_str(), e["field"].as_str()), (Some("USAGE"), Some("--kind")));
+    assert_eq!((e["code"].as_str(), e["field"].as_str()), (Some("INPUT_INVALID"), Some("/kind")));
     assert!(strings(&e["expected"]).contains(&"evidence"));
 
-    let e = error_of(dir.path(), &["finding", "add", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "nope", "--actor", "a", "--summary", "s"]);
-    assert_eq!(e["field"], "--severity");
+    let e = error_of(dir.path(), &["findings", "create", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "nope", "--actor", "a", "--summary", "s"]);
+    assert_eq!(e["field"], "/severity");
     assert_eq!(strings(&e["expected"]), ["blocker", "should-fix", "note"]);
 
-    let e = error_of(dir.path(), &["finding", "close", "add-login", "--round", "1", "--seq", "1", "--disposition", "nope"]);
-    assert_eq!(e["field"], "--disposition");
+    let e = error_of(dir.path(), &["findings", "close", "add-login_1_1", "--disposition", "nope"]);
+    assert_eq!(e["field"], "/disposition");
     assert_eq!(strings(&e["expected"]), ["fixed", "rejected", "deferred"]);
 
-    let e = error_of(dir.path(), &["change", "new", "x", "--subject", "demo", "--title", "t", "--change-kind", "nope"]);
-    assert_eq!(e["field"], "--change-kind");
+    let e = error_of(dir.path(), &["changes", "create", "--id", "x", "--subject", "demo", "--title", "t", "--change-kind", "nope"]);
+    assert_eq!(e["field"], "/changeKind");
     assert_eq!(strings(&e["expected"]), ["feature", "chore"]);
 
     let e = error_of(dir.path(), &["evidence", "add", "--class", "k", "--ref", "r", "--role", "implementer", "--verdict", "nope"]);
-    assert_eq!(e["field"], "--verdict");
+    assert_eq!(e["field"], "/verdict");
     assert_eq!(strings(&e["expected"]), ["faithful", "not-applicable", "divergent"]);
 
-    // An unknown flag names itself and offers the flags the command does take.
+    // An unknown flag reports the word it received and names the operation's arguments.
     let e = error_of(dir.path(), &["status", "--bogus"]);
-    assert_eq!((e["code"].as_str(), e["field"].as_str(), e["received"].as_str()), (Some("USAGE"), Some("--bogus"), Some("--bogus")));
-    assert!(strings(&e["expected"]).contains(&"--json"), "{e}");
+    assert_eq!((e["code"].as_str(), e["field"].as_str(), e["received"].as_str()), (Some("INPUT_INVALID"), Some("/bogus"), Some("--bogus")));
+    assert_eq!(strings(&e["expected"]), ["repo", "as", "fields"], "{e}");
 }
 
 #[test]
 fn a_subject_status_off_the_chain_lists_the_states_it_may_move_to() {
     let dir = repo();
     // The state argument is a closed set clap knows.
-    let e = error_of(dir.path(), &["subject", "move", "demo", "--to", "nope"]);
+    let e = error_of(dir.path(), &["subjects", "move", "demo", "--to", "nope"]);
     assert_eq!(strings(&e["expected"]), ["proposed", "specced", "building", "verifying", "shipped", "retired"]);
     // A known state that is not the next step names the next steps.
-    let e = error_of(dir.path(), &["subject", "move", "demo", "--to", "shipped"]);
+    let e = error_of(dir.path(), &["subjects", "move", "demo", "--to", "shipped"]);
     assert_eq!(e["code"], "SUBJECT_CONFLICT");
     assert_eq!(strings(&e["expected"]), ["specced", "retired"]);
 }
@@ -199,25 +199,25 @@ fn a_subject_status_off_the_chain_lists_the_states_it_may_move_to() {
 fn input_validation_refusals_name_the_field_and_the_accepted_values() {
     let dir = repo();
     let e = error_of(dir.path(), &["query", "--kind", "subject", "--status", "nope"]);
-    assert_eq!((e["code"].as_str(), e["field"].as_str()), (Some("QUERY_ARGUMENT_INVALID"), Some("--status")));
+    assert_eq!((e["code"].as_str(), e["field"].as_str()), (Some("QUERY_ARGUMENT_INVALID"), Some("/status")));
     assert!(strings(&e["expected"]).contains(&"proposed"), "{e}");
 
     let e = error_of(dir.path(), &["query", "--kind", "evidence", "--domain", "dev"]);
-    assert_eq!((e["code"].as_str(), e["field"].as_str()), (Some("QUERY_ARGUMENT_INVALID"), Some("--domain")));
+    assert_eq!((e["code"].as_str(), e["field"].as_str()), (Some("QUERY_ARGUMENT_INVALID"), Some("/domain")));
 
-    let e = error_of(dir.path(), &["finding", "close", "add-login", "--round", "1", "--seq", "1", "--disposition", "rejected", "--reason", "by design", "--resolution-rev", "HEAD"]);
-    assert_eq!((e["code"].as_str(), e["field"].as_str()), (Some("FINDING_RESOLUTION_REV_CONFLICT"), Some("--resolution-rev")));
+    let e = error_of(dir.path(), &["findings", "close", "add-login_1_1", "--disposition", "rejected", "--reason", "by design", "--resolution-rev", "HEAD"]);
+    assert_eq!((e["code"].as_str(), e["field"].as_str()), (Some("FINDING_RESOLUTION_REV_CONFLICT"), Some("/resolutionRev")));
 
-    let regime = String::from_utf8(run(dir.path(), &["regime", "show", "--role-segment", "implementer", "--repo-name", "r", "--area", "a", "--hash", "abcdef012345"]).stdout).unwrap().trim().to_string();
-    let e = error_of(dir.path(), &["dispatch", "begin", "--role", "reviewer", "--regime", &regime]);
-    assert_eq!((e["code"].as_str(), e["field"].as_str()), (Some("DISPATCH_ROLE_CONFLICT"), Some("--role")));
+    let regime = String::from_utf8(run(dir.path(), &["regime-show", "--role-segment", "implementer", "--repo-name", "r", "--area", "a", "--hash", "abcdef012345"]).stdout).unwrap().trim().to_string();
+    let e = error_of(dir.path(), &["runs", "create", "--role", "reviewer", "--regime", &regime]);
+    assert_eq!((e["code"].as_str(), e["field"].as_str()), (Some("DISPATCH_ROLE_CONFLICT"), Some("/role")));
     assert_eq!(strings(&e["expected"]), ["implementer"]);
 }
 
 #[test]
 fn a_refusal_about_no_particular_argument_carries_neither_key() {
     let dir = repo();
-    let e = error_of(dir.path(), &["subject", "move", "ghost", "--to", "specced"]);
+    let e = error_of(dir.path(), &["subjects", "move", "ghost", "--to", "specced"]);
     assert_eq!(e["code"], "SUBJECT_NOT_FOUND");
     assert!(e.get("field").is_none() && e.get("expected").is_none(), "{e}");
 }
@@ -271,7 +271,7 @@ fn evidence_added_again_after_a_review_is_deliberate_and_is_written() {
     // that evidence (and stales the review), so it is never read as a retry.
     let dir = repo();
     assert!(evidence(dir.path(), &[]).status.success());
-    ok(dir.path(), &["review", "scenario", "auth.login.01", "--project", "root", "--actor", "alice", "--role", "reviewer", "--original-spec-ref", "docs/prd.md"]);
+    ok(dir.path(), &["reviews", "scenario", "auth.login.01", "--project", "root", "--actor", "alice", "--role", "reviewer", "--original-spec-ref", "docs/prd.md"]);
     let again = evidence(dir.path(), &[]);
     assert!(again.status.success());
     assert_eq!(unchanged(&body(&again)), None, "{}", String::from_utf8_lossy(&again.stdout));
@@ -282,7 +282,7 @@ fn evidence_added_again_after_a_review_is_deliberate_and_is_written() {
 }
 
 fn review(dir: &Path, rev: &str) -> Output {
-    run(dir, &["review", "scenario", "auth.login.01", "--project", "root", "--actor", "alice", "--rev", rev, "--role", "reviewer", "--original-spec-ref", "docs/prd.md", "--json"])
+    run(dir, &["reviews", "scenario", "auth.login.01", "--project", "root", "--actor", "alice", "--rev", rev, "--role", "reviewer", "--original-spec-ref", "docs/prd.md", "--json"])
 }
 
 #[test]
@@ -385,21 +385,21 @@ fn an_identical_repeat_of_a_write_leaf_is_unchanged_and_writes_nothing() {
         &["gate", "promote"],
         &["report", "build"],
         &["report", "snapshot", "snapshot-out"],
-        &["subject", "adopt", "demo", "--change", "add-login"],
+        &["subjects", "adopt", "demo", "--change", "add-login"],
         &["artifacts", "store"],
         &["policy", "approve", "--approver", "alice", "--note", "reviewed"],
-        &["context-pack", "add", "--manifest", ".canon/context-manifest.json"],
-        &["prompt", "add", "reviewer@v1", "--manifest", ".canon/prompt-manifest.json"],
-        &["divergence", "add", "auth.login.01", "--actor", "alice", "--role", "reviewer"],
+        &["context-packs", "create", "--manifest", ".canon/context-manifest.json"],
+        &["prompts", "create", "--id", "reviewer@v1", "--manifest", ".canon/prompt-manifest.json"],
+        &["divergences", "add", "auth.login.01", "--actor", "alice", "--role", "reviewer"],
         &["export", "--kind", "evidence", "--output", "evidence.json"],
-        &["ingest", "records"],
-        &["ingest", "plans"],
+        &["ingest-records"],
+        &["ingest-plans"],
     ] {
         repeats_unchanged(d, args);
     }
     // Unlinking comes last: it takes the adoption the cases above rely on away.
-    repeats_unchanged(d, &["subject", "unadopt", "demo", "--change", "add-login"]);
-    for args in [&["ledger", "compact"][..], &["migrate"], &["purge", "--kind", "session", "--before", "2020-01-01T00:00:00Z"]] {
+    repeats_unchanged(d, &["subjects", "unadopt", "demo", "--change", "add-login"]);
+    for args in [&["ledger", "compact"][..], &["migrate"], &["purge", "--kind", "run", "--before", "2020-01-01T00:00:00Z"]] {
         commit_repeats_unchanged(d, args);
     }
 }
@@ -434,7 +434,7 @@ fn evidence_vault_exits_zero_and_lists_the_files_it_could_not_store() {
 #[test]
 fn dispatch_diff_exits_zero_whatever_it_finds() {
     let dir = repo();
-    let out = run(dir.path(), &["dispatch", "diff", "--json"]);
+    let out = run(dir.path(), &["runs", "diff", "--json"]);
     assert_eq!(out.status.code(), Some(0));
     assert!(body(&out)["data"]["counts"].is_object());
 }
@@ -444,17 +444,25 @@ fn dispatch_diff_exits_zero_whatever_it_finds() {
 /// exit-1 code but `INTERNAL` (a panic is `INTERNAL`, exit 1).
 #[test]
 fn the_exceptions_list_only_the_codes_they_have() {
-    // What canon declares (the full model: `USAGE` and `INTERNAL` listed); the `canon schema` answer of the 1.4 form leaves the implied codes out.
-    let model = canon_cli::spec::model();
-    let exit_of = |code: &str| canon_cli::cli_error::all_codes().iter().find(|info| info.code == code).unwrap_or_else(|| panic!("{code} is registered")).exit;
-    for command in [vec!["context"], vec!["dispatch", "diff"], vec!["artifacts", "store"], vec!["gate", "check"]] {
-        let name = command.join(" ");
-        let document = model["commands"].as_array().unwrap().iter().find(|document| document["command"] == name.as_str()).unwrap_or_else(|| panic!("{name} is declared"));
+    // What canon declares in the catalog: the codes an operation can answer beyond the ones every operation has (`INTERNAL`, `INPUT_*`, which a document leaves out).
+    let catalog = &canon_cli::spec::projection().catalog;
+    let exit_of = |code: &str| canon_cli::cli_error::all_codes().iter().find(|info| info.code == code).map_or_else(|| panic!("{code} is registered"), exit_of);
+    for operation in ["context", "runs.diff", "artifacts.store", "gate.check"] {
+        let document = catalog.operation(operation).unwrap_or_else(|| panic!("{operation} is declared"));
         let errors: Vec<&str> = document["errors"].as_array().unwrap().iter().map(|code| code.as_str().unwrap()).collect();
-        assert!(errors.contains(&"USAGE"), "{command:?}");
-        if matches!(command[0], "context" | "dispatch") {
-            let gating: Vec<&&str> = errors.iter().filter(|code| exit_of(code) == 1 && **code != "INTERNAL").collect();
-            assert!(gating.is_empty(), "{command:?} cannot gate: exit 1 is only a panic, not {gating:?}");
+        assert!(!errors.contains(&"INTERNAL"), "{operation}: the implied codes are left out");
+        if matches!(operation, "context" | "dispatch") {
+            let gating: Vec<&&str> = errors.iter().filter(|code| exit_of(code) == 1).collect();
+            assert!(gating.is_empty(), "{operation} cannot gate: exit 1 is only a panic, not {gating:?}");
         }
+    }
+}
+
+/// The exit of a registry row: 2 when the code is a refusal, 1 when the command ran and stopped.
+fn exit_of(info: &canon_cli::cli_error::CodeInfo) -> u8 {
+    if info.refused {
+        atip::EXIT_REFUSED
+    } else {
+        atip::EXIT_FAILED
     }
 }

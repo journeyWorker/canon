@@ -9,6 +9,7 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
+mod harness;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -52,9 +53,9 @@ fn repo() -> TempDir {
 /// The same repository with one subject and one change whose brief is still the template.
 fn repo_with_change() -> TempDir {
     let dir = repo();
-    let subject = canon(dir.path(), &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
+    let subject = canon(dir.path(), &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
     assert!(subject.status.success(), "{}", stderr(&subject));
-    let change = canon(dir.path(), &["change", "new", "add-x", "--subject", "demo", "--title", "X"]);
+    let change = canon(dir.path(), &["changes", "create", "--id", "add-x", "--subject", "demo", "--title", "X"]);
     assert!(change.status.success(), "{}", stderr(&change));
     dir
 }
@@ -84,9 +85,9 @@ fn spec_on_disk() -> String {
     std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(SPEC_PATH)).expect("the checked-in spec")
 }
 
-/// The nodes of the spec as the drift check compares them: command → node.
+/// The nodes of the spec as the drift check compares them: operation id → node.
 fn nodes(doc: &Value) -> std::collections::BTreeMap<String, Value> {
-    doc["commands"].as_array().expect("commands").iter().map(|n| (n["command"].as_str().expect("command").to_string(), n.clone())).collect()
+    doc["operations"].as_object().expect("operations").iter().map(|(id, node)| (id.clone(), node.clone())).collect()
 }
 
 // ── D2: the spec ────────────────────────────────────────────────────────────────────────
@@ -98,10 +99,7 @@ fn context_capability_27_schema_nodes_are_the_nodes_of_the_checked_in_spec() {
     let dir = tempfile::tempdir().expect("tempdir");
     let mut leaves = BTreeSet::new();
     for (command, node) in nodes(&doc) {
-        let mut args = vec!["schema"];
-        args.extend(command.split(' '));
-        args.push("--json");
-        let out = canon(dir.path(), &args);
+        let out = canon(dir.path(), &["schema", command.as_str(), "--json"]);
         assert!(out.status.success(), "{command}: {}", stderr(&out));
         assert_eq!(json_of(&out)["data"], node, "`canon schema {command}` and the checked-in spec disagree");
         leaves.insert(command);
@@ -109,7 +107,7 @@ fn context_capability_27_schema_nodes_are_the_nodes_of_the_checked_in_spec() {
     assert!(!leaves.is_empty(), "the spec holds commands");
 
     let listing = json_of(&canon(dir.path(), &["schema", "--json"]));
-    let listed: BTreeSet<String> = listing["data"]["commands"].as_array().expect("commands").iter().filter(|c| c["kind"] != "group").map(|c| c["command"].as_str().expect("command").to_string()).collect();
+    let listed: BTreeSet<String> = listing["data"]["operations"].as_array().expect("operations").iter().map(|c| c["operation"].as_str().expect("operation").to_string()).collect();
     assert_eq!(listed, leaves, "the bare listing holds every command of the spec and nothing else");
 }
 
@@ -126,23 +124,21 @@ fn sorted_keys(value: &Value) -> Vec<&str> {
 #[test]
 fn context_capability_29_a_success_is_ok_data_and_meta() {
     let dir = repo();
-    for (args, command) in [(&["status", "--json"][..], "status"), (&["schema", "purge", "--json"], "schema"), (&["context", "--fields", "kinds", "--json"], "context"), (&["skills", "show", "canon", "--json"], "skills show")] {
+    for (args, command) in [(&["status", "--json"][..], "status"), (&["schema", "purge", "--json"], "schema"), (&["context", "--fields", "kinds", "--json"], "context"), (&["skills", "get", "canon", "--json"], "skills.get")] {
         let out = canon(dir.path(), args);
         assert_eq!(out.status.code(), Some(0), "{args:?}: {}", stderr(&out));
         let body = json_of(&out);
         assert_eq!(sorted_keys(&body), ["data", "meta", "ok"], "{args:?}: {body}");
         assert_eq!(body["ok"], true, "{args:?}");
         let meta = &body["meta"];
-        assert_eq!(meta["command"], command, "{args:?}: {meta}");
+        assert_eq!(meta["operation"], command, "{args:?}: {meta}");
         let version = meta["schemaVersion"].as_str().expect("schemaVersion");
         assert!(version.split('.').count() == 2 && version.split('.').all(|p| p.parse::<u32>().is_ok()), "{version}");
-        assert_eq!((meta["tool"].as_str(), meta["contract"].as_str()), (Some("canon"), Some("atip/1")), "{meta}");
+        assert_eq!((meta["tool"].as_str(), meta["contract"].as_str()), (Some("canon"), Some("atip/2")), "{meta}");
         assert_eq!(meta["toolVersion"], env!("CARGO_PKG_VERSION"));
         assert!(meta.get("canonVersion").is_none(), "meta.canonVersion is toolVersion now: {meta}");
         // `meta.context` is `{repo}` and is there exactly for a leaf that takes `--repo`.
-        let node = json_of(&canon(dir.path(), &[&["schema"][..], &command.split(' ').collect::<Vec<_>>(), &["--json"]].concat()));
-        // A 1.4 document names a shared option (a string) or defines its own (an object).
-        let takes_repo = node["data"]["options"].as_array().is_some_and(|o| o.iter().any(|o| o == "repo" || o["name"] == "repo"));
+        let takes_repo = harness::arguments(harness::leaf(&canon_cli::spec::path_of(command))).iter().any(|argument| argument["name"] == "repo");
         assert_eq!(meta.get("context").is_some(), takes_repo, "{args:?}: {meta}");
         if takes_repo {
             assert_eq!(sorted_keys(&meta["context"]), ["repo"], "{args:?}: {meta}");
@@ -157,41 +153,39 @@ fn context_capability_29_a_success_is_ok_data_and_meta() {
 fn context_capability_30_a_failure_is_an_error_object_with_code_message_hint_and_retryable() {
     let dir = repo_with_change();
 
-    let missing = canon(dir.path(), &["brief", "check", "no-such-change", "--json"]);
+    let missing = canon(dir.path(), &["briefs", "check", "no-such-change", "--json"]);
     assert_eq!(missing.status.code(), Some(2), "{}", stderr(&missing));
     let body = json_of(&missing);
     assert_eq!(body["ok"], false, "{body}");
     assert!(body.get("data").is_none(), "a refusal has no report: {body}");
     let error = &body["error"];
     assert_eq!(error["code"], "BRIEF_NOT_FOUND", "{body}");
-    for key in ["message", "hint"] {
-        assert!(error[key].as_str().is_some_and(|s| !s.is_empty()), "error.{key}: {body}");
-    }
+    assert!(error["message"].as_str().is_some_and(|s| !s.is_empty()), "error.message: {body}");
+    assert!(error["hint"]["text"].as_str().is_some_and(|s| !s.is_empty()), "error.hint: {body}");
     assert_eq!(error["retryable"], false, "{body}");
-    assert_eq!(body["meta"]["command"], "brief check");
+    assert_eq!(body["meta"]["operation"], "briefs.check");
 
-    let usage = canon(dir.path(), &["evidence", "add", "--json"]);
+    let usage = canon(dir.path(), &["status", "--bogus", "--json"]);
     assert_eq!(usage.status.code(), Some(2));
     let body = json_of(&usage);
-    assert_eq!((body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some("USAGE"), Some("--class")), "{body}");
-    assert!(body["error"]["hint"].as_str().is_some_and(|h| h.contains("canon evidence add")), "{body}");
+    assert_eq!((body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/bogus")), "{body}");
+    assert!(body["error"]["hint"]["text"].as_str().is_some_and(|h| h.contains("canon status")), "{body}");
     assert!(body["error"]["message"].as_str().is_some_and(|m| !m.is_empty()), "{body}");
     assert!(body["error"]["retryable"].is_boolean(), "{body}");
     assert!(body.get("data").is_none(), "a usage error has no report: {body}");
 
-    let blockers = canon(dir.path(), &["brief", "check", "add-x", "--json"]);
+    let blockers = canon(dir.path(), &["briefs", "check", "add-x", "--json"]);
     assert_eq!(blockers.status.code(), Some(1));
     let body = json_of(&blockers);
     assert_eq!(body["ok"], false, "{body}");
     assert_eq!(body["error"]["code"], "BRIEF_CHECK_FAILED", "{body}");
-    for key in ["message", "hint"] {
-        assert!(body["error"][key].as_str().is_some_and(|s| !s.is_empty()), "error.{key}: {body}");
-    }
+    assert!(body["error"]["message"].as_str().is_some_and(|s| !s.is_empty()), "error.message: {body}");
+    assert!(body["error"]["hint"]["text"].as_str().is_some_and(|s| !s.is_empty()), "error.hint: {body}");
     assert!(body["error"]["retryable"].is_boolean(), "{body}");
     assert!(body["data"]["counts"]["blockers"].as_u64().is_some_and(|n| n > 0), "the failing check keeps its report: {body}");
 
     // Every code a run printed is one `canon schema --error` explains.
-    for code in ["BRIEF_NOT_FOUND", "USAGE", "BRIEF_CHECK_FAILED"] {
+    for code in ["BRIEF_NOT_FOUND", "INPUT_INVALID", "BRIEF_CHECK_FAILED"] {
         let explained = canon(dir.path(), &["schema", "--error", code, "--json"]);
         assert!(explained.status.success(), "{code}: {}", stderr(&explained));
     }
@@ -203,7 +197,7 @@ fn context_capability_30_a_failure_is_an_error_object_with_code_message_hint_and
 fn context_capability_31_json_mode_carries_warnings_in_meta_and_leaves_stderr_empty() {
     let dir = repo();
     let finding = |seq: &str, json: bool| {
-        let mut args = vec!["finding", "add", "--change", "c1", "--round", "1", "--seq", seq, "--severity", "note", "--actor", "x", "--summary", "s", "--role", "reviwer", "--no-promote"];
+        let mut args = vec!["findings", "create", "--change", "c1", "--round", "1", "--seq", seq, "--severity", "note", "--actor", "x", "--summary", "s", "--role", "reviwer", "--no-promote"];
         if json {
             args.push("--json");
         }
@@ -235,7 +229,7 @@ fn context_capability_32_a_json_failure_leaves_stderr_empty() {
         (repo.path(), &["status", "--no-such-flag", "--json"], 2),
         (repo.path(), &["brief", "--json"], 2),
         (repo.path(), &["--json", "no-such-command"], 2),
-        (repo.path(), &["brief", "check", "no-such-change", "--json"], 2),
+        (repo.path(), &["briefs", "check", "no-such-change", "--json"], 2),
         (repo.path(), &["gate", "check", "--repo", "/nonexistent-canon-dir", "--json"], 2),
         (empty.path(), &["status", "--json"], 2),
     ];
@@ -271,9 +265,9 @@ fn context_capability_33_exit_zero_is_ok_one_is_a_finding_and_two_is_a_refusal()
     assert_eq!(body["ok"], false);
     assert!(body["data"]["violations"].as_array().is_some_and(|v| !v.is_empty()), "the finding is in data: {body}");
 
-    let brief = canon(dir.path(), &["brief", "check", "add-x"]);
+    let brief = canon(dir.path(), &["briefs", "check", "add-x"]);
     assert_eq!(brief.status.code(), Some(1), "a brief with blockers is a finding, not a refusal");
-    let brief = canon(dir.path(), &["brief", "check", "add-x", "--json"]);
+    let brief = canon(dir.path(), &["briefs", "check", "add-x", "--json"]);
     assert_eq!(brief.status.code(), Some(1));
     assert!(json_of(&brief)["data"]["counts"]["blockers"].as_u64().is_some_and(|n| n > 0), "the finding is in data: {}", stdout_of(&brief));
 
@@ -283,11 +277,13 @@ fn context_capability_33_exit_zero_is_ok_one_is_a_finding_and_two_is_a_refusal()
     assert_eq!(json_of(&nothing)["data"]["clean"], false);
 
     assert_eq!(canon(dir.path(), &["status", "--no-such-flag"]).status.code(), Some(2));
-    assert_eq!(canon(dir.path(), &["brief", "check", "no-such-change"]).status.code(), Some(2));
+    assert_eq!(canon(dir.path(), &["briefs", "check", "no-such-change"]).status.code(), Some(2));
 
+    // The exits are the contract's three, and every registered code is one of the last two: a refusal is 2, a command that ran and stopped is 1.
+    assert_eq!((atip::EXIT_SUCCESS, atip::EXIT_FAILED, atip::EXIT_REFUSED), (0, 1, 2));
     let doc: Value = serde_json::from_str(&spec_on_disk()).expect("spec");
-    let codes: Vec<i64> = doc["exitTable"].as_array().expect("exitTable").iter().map(|r| r["code"].as_i64().expect("code")).collect();
-    assert_eq!(codes, [0, 1, 2]);
+    assert!(doc.get("exitTable").is_none(), "the spec holds no exit table: the registry says what a code exits");
+    assert!(canon_cli::cli_error::all_codes().iter().any(|info| info.refused) && canon_cli::cli_error::all_codes().iter().any(|info| !info.refused));
 }
 
 /// Splits `canon <words>` the way a shell would, for the double-quoted values a hint carries.
@@ -325,12 +321,12 @@ fn words(line: &str) -> Vec<String> {
 #[test]
 fn context_capability_34_a_usage_error_is_exit_two_with_a_runnable_hint() {
     let dir = repo_with_change();
-    for args in [&["subject", "move", "demo", "--json"][..], &["evidence", "add", "--json"], &["status", "--bogus", "--json"], &["scenario", "new", "--json"]] {
+    for args in [&["subjects", "move", "demo", "--to", "bogus", "--json"][..], &["evidence", "add", "--bogus", "--json"], &["status", "--bogus", "--json"], &["scenarios", "create", "--bogus", "--json"]] {
         let out = canon(dir.path(), args);
         assert_eq!(out.status.code(), Some(2), "{args:?}: {}", stderr(&out));
         let error = json_of(&out)["error"].clone();
-        assert_eq!(error["code"], "USAGE", "{error}");
-        let hint = error["hint"].as_str().unwrap_or_default();
+        assert_eq!(error["code"], "INPUT_INVALID", "{error}");
+        let hint = error["hint"]["text"].as_str().unwrap_or_default();
         let call = hint.find("canon ").and_then(|at| hint[at..].split(';').next()).unwrap_or_else(|| panic!("{args:?}: the hint holds a working call: {hint}"));
         let mut argv = words(call);
         assert_eq!(argv.remove(0), "canon", "{call}");
@@ -348,15 +344,15 @@ fn calls(hint: &str) -> Vec<String> {
     hint.split('`').skip(1).step_by(2).filter(|c| c.starts_with("canon ")).map(str::to_string).collect()
 }
 
-/// The refusal of a removed spelling: exit 2, USAGE, `field` the spelling, `expected` and `hint` the 0.28 one.
-fn refused(dir: &Path, args: &[&str]) -> Value {
+/// The refusal of a removed spelling: exit 2, `code`, `expected` and `hint` the 0.28 one.
+fn refused(dir: &Path, args: &[&str], code: &str) -> Value {
     let before = tree(dir);
     let out = canon(dir, args);
     assert_eq!(out.status.code(), Some(2), "{args:?}: {}", stderr(&out));
     assert!(stderr(&out).is_empty(), "{args:?}: {}", stderr(&out));
     let body = json_of(&out);
     assert_eq!(body["ok"], false, "{body}");
-    assert_eq!(body["error"]["code"], "USAGE", "{body}");
+    assert_eq!(body["error"]["code"], code, "{body}");
     assert!(body["error"]["expected"].as_array().is_some_and(|e| !e.is_empty()), "{args:?}: expected lists the 0.28 spelling: {body}");
     assert_eq!(tree(dir), before, "{args:?}: a refused spelling runs nothing");
     body["error"].clone()
@@ -378,18 +374,19 @@ fn context_capability_35_a_removed_leaf_is_exit_two_with_the_leaf_that_replaced_
     let dir = repo_with_change();
     for (args, removed, replacement) in [
         (&["evidence", "vault", "--json"][..], "evidence vault", "canon artifacts store"),
-        (&["gate", "task", "add-x#1", "--json"], "gate task", "canon task done"),
-        (&["subject", "status", "demo", "--json"], "subject status", "canon subject show"),
-        (&["learn", "promote", "--json"], "learn promote", "canon strategy promote"),
-        (&["review", "add", "--scenario", "a.b.01", "--json"], "review add", "canon review scenario"),
-        (&["regime-key", "--json"], "regime-key", "canon regime show"),
-        (&["divergence", "status", "--json"], "divergence status", "canon divergence list"),
+        (&["gate", "task", "add-x#1", "--json"], "gate task", "canon tasks done"),
+        (&["subject", "status", "demo", "--json"], "subject status", "canon subjects get"),
+        (&["learn", "promote", "--json"], "learn promote", "canon strategies promote"),
+        (&["review", "add", "--scenario", "a.b.01", "--json"], "review add", "canon reviews scenario"),
+        (&["regime-key", "--json"], "regime-key", "canon regime-show"),
+        (&["divergence", "status", "--json"], "divergence status", "canon divergences list"),
     ] {
-        let error = refused(dir.path(), args);
-        assert_eq!(error["field"], removed, "{args:?}: field is the removed spelling: {error}");
-        let replacement_words = replacement.trim_start_matches("canon ");
-        assert!(error["expected"].as_array().is_some_and(|e| e.iter().any(|v| v.as_str().is_some_and(|v| v == replacement_words || v.starts_with(&format!("{replacement_words} "))))), "{args:?}: expected holds the 0.28 spelling: {error}");
-        let named = calls(error["hint"].as_str().unwrap_or_default());
+        let error = refused(dir.path(), args, "OPERATION_NOT_FOUND");
+        assert!(error.get("field").is_none(), "{args:?}: a removed word is no argument of any operation: {error}");
+        assert!(error["message"].as_str().is_some_and(|message| message.contains(removed)), "{args:?}: the message names the removed spelling: {error}");
+        let replacement_id = canon_cli::spec::op_id(replacement.trim_start_matches("canon "));
+        assert_eq!(error["hint"]["operation"], replacement_id, "{args:?}: {error}");
+        let named = calls(error["hint"]["text"].as_str().unwrap_or_default());
         assert!(named.iter().any(|c| c == replacement || c.starts_with(&format!("{replacement} "))), "{args:?}: the hint names `{replacement}`: {error}");
         parses(dir.path(), replacement);
     }
@@ -401,27 +398,33 @@ fn context_capability_35_a_removed_leaf_is_exit_two_with_the_leaf_that_replaced_
 fn context_capability_36_a_removed_option_is_exit_two_with_the_option_that_replaced_it() {
     let dir = repo_with_change();
     for (args, removed, leaf, replacement) in [
-        (&["format", "--check", "--json"][..], "--check", "format", "--check"),
-        (&["query", "--canon-yaml", "x", "--kind", "evidence", "--json"], "--canon-yaml", "query", "--repo"),
-        (&["retrieve", "-k", "3", "--for-role", "reviewer", "--domain", "dev", "--json"], "-k", "retrieve", "--limit"),
-        (&["init", "--check-config", "--json"], "--check-config", "init", "--check"),
-        (&["evidence", "add", "--kind", "audit", "--scenario", "a.b.01", "--json"], "--kind", "evidence add", "--class"),
+        (&["format", "--check", "--json"][..], "/check", "format", "--check"),
+        (&["query", "--canon-yaml", "x", "--kind", "evidence", "--json"], "/canonYaml", "query", "--repo"),
+        (&["retrieve", "-k", "3", "--for-role", "reviewer", "--domain", "dev", "--json"], "/k", "retrieve", "--top"),
+        (&["init", "--check-config", "--json"], "/checkConfig", "init", "init-check"),
+        (&["evidence", "add", "--kind", "audit", "--scenario", "a.b.01", "--json"], "/kind", "evidence add", "--class"),
     ] {
-        let error = refused(dir.path(), args);
-        assert_eq!(error["field"], removed, "{args:?}: field is the removed option: {error}");
+        let error = refused(dir.path(), args, "INPUT_INVALID");
+        assert_eq!(error["field"], removed, "{args:?}: field is the pointer of the removed option: {error}");
         if args[0] == "format" {
             // `format` lost the flag outright: the replacement is the bare command.
-            assert!(calls(error["hint"].as_str().unwrap_or_default()).iter().any(|c| c == "canon format"), "{error}");
+            assert!(calls(error["hint"]["text"].as_str().unwrap_or_default()).iter().any(|c| c == "canon format"), "{error}");
             parses(dir.path(), "canon format");
             continue;
         }
-        let hint = error["hint"].as_str().unwrap_or_default();
+        if replacement == "init-check" {
+            // `init --check-config` is a command of its own now.
+            assert!(calls(error["hint"]["text"].as_str().unwrap_or_default()).iter().any(|c| c == "canon init-check"), "{error}");
+            parses(dir.path(), "canon init-check");
+            continue;
+        }
+        let hint = error["hint"]["text"].as_str().unwrap_or_default();
         let expected: Vec<&str> = error["expected"].as_array().expect("expected").iter().filter_map(Value::as_str).collect();
-        assert!(expected.iter().any(|e| e.split_whitespace().next() == Some(replacement)), "{args:?}: `expected` leads with the replacing option {replacement}: {error}");
+        let name = replacement.trim_start_matches("--");
+        assert!(expected.iter().any(|e| e.split_whitespace().next() == Some(replacement) || *e == name), "{args:?}: `expected` holds the replacing option {replacement}: {error}");
         assert!(hint.split('`').skip(1).step_by(2).any(|quoted| quoted.split_whitespace().any(|word| word == replacement)), "{args:?}: the hint quotes {replacement} as a whole option: {error}");
-        let node = json_of(&canon(dir.path(), &[&["schema"][..], &leaf.split(' ').collect::<Vec<_>>(), &["--json"]].concat()));
-        let options: Vec<&str> = node["data"]["options"].as_array().expect("options").iter().map(|o| o.as_str().unwrap_or_else(|| o["name"].as_str().expect("name"))).collect();
-        assert!(options.contains(&replacement.trim_start_matches("--")), "`canon {leaf}` takes {replacement}: {options:?}");
+        let arguments: Vec<String> = harness::arguments(harness::leaf(leaf)).iter().map(|argument| harness::kebab(argument["name"].as_str().expect("name"))).collect();
+        assert!(arguments.iter().any(|argument| argument == name), "`canon {leaf}` takes {replacement}: {arguments:?}");
     }
 }
 
@@ -429,23 +432,21 @@ fn context_capability_36_a_removed_option_is_exit_two_with_the_option_that_repla
 #[test]
 fn context_capability_37_a_bare_group_is_exit_two_with_the_leaf_to_run() {
     let dir = repo_with_change();
-    for (args, replacement) in [(&["brief", "--json"][..], "canon brief show"), (&["report", "--json"], "canon report build"), (&["artifacts", "--json"], "")] {
+    for (args, replacement) in [(&["report", "--json"][..], "canon report build"), (&["artifacts", "--json"], "")] {
         let out = canon(dir.path(), args);
         assert_eq!(out.status.code(), Some(2), "{args:?}");
         assert!(stderr(&out).is_empty(), "{args:?}: {}", stderr(&out));
         let error = json_of(&out)["error"].clone();
-        // A group is never runnable bare: COMMAND_REQUIRED, with the 0.28 replacement in the hint where there was one.
-        assert_eq!(error["code"], "COMMAND_REQUIRED", "{error}");
+        // A group is never runnable bare: OPERATION_REQUIRED, with the 0.28 replacement in the hint where there was one.
+        assert_eq!(error["code"], "OPERATION_REQUIRED", "{error}");
         if replacement.is_empty() {
-            // A group that never ran bare asks for its command: still exit 2, still a hint, and the commands it has.
-            assert!(error["hint"].as_str().is_some_and(|h| !h.is_empty()), "{error}");
-            assert_eq!(error["field"], "command", "{error}");
-            assert!(error["expected"].as_array().is_some_and(|e| e.iter().any(|c| c == "verify")), "{error}");
+            // A group that never ran bare asks for its operation: still exit 2, still a hint, and the operations it has.
+            assert!(error["hint"]["text"].as_str().is_some_and(|h| !h.is_empty()), "{error}");
+            assert!(error["expected"].as_array().is_some_and(|e| e.iter().any(|c| c == "artifacts.verify")), "{error}");
             continue;
         }
-        let named = calls(error["hint"].as_str().unwrap_or_default());
+        let named = calls(error["hint"]["text"].as_str().unwrap_or_default());
         assert!(named.iter().any(|c| c == replacement), "{args:?}: the hint names `{replacement}`: {error}");
-        assert_eq!(error["field"], "command", "{error}");
         parses(dir.path(), replacement);
     }
 }

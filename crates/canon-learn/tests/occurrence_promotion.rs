@@ -123,11 +123,11 @@ fn a_contradicting_trajectory_after_promotion_demotes_the_strategy_and_soft_flag
     let eligible = gate.evaluate(&dev_regime(), &stream, now);
     assert!(eligible.is_promote(), "fixture setup must reach promotion eligibility first, got {eligible:?}");
 
-    // --- simulate `canon learn promote`: a StrategyItem + its git-tier
+    // --- simulate `canon strategies promote`: a StrategyItem + its git-tier
     // file exist for this regime (that CLI command is unbuilt — S6
     // task 4.1 / lib.rs module doc — so the fixture stands in for its
     // output directly: a StrategyItem row + a front-matter `.md` file,
-    // the exact shape `canon learn promote` would have produced) ---
+    // the exact shape `canon strategies promote` would have produced) ---
     let strategy = StrategyItem::new(StrategyItemFields { id: StrategyId::new(), regime_key: dev_regime(), role: RoleId::parse("dev").unwrap(), title: "batch the parquet writes".into(), description: "avoids one fsync per row".into(), content: "buffer writes and flush once per namespace".into(), source_trajectory_ids: stream.iter().map(|t| t.id).collect(), recorded_at: now });
     strategy_store.append(&strategy).unwrap();
 

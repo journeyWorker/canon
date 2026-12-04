@@ -31,7 +31,7 @@ fn repo_with_run() -> (TempDir, String, PathBuf, PathBuf) {
         assert!(out.status.success());
     }
     assert_eq!(canon(dir.path(), &["init", "--no-harness"]).status.code(), Some(0));
-    let begun = canon(dir.path(), &["dispatch", "begin", "--role", "dev", "--regime", REGIME]);
+    let begun = canon(dir.path(), &["runs", "create", "--role", "dev", "--regime", REGIME]);
     assert_eq!(begun.status.code(), Some(0), "{}", String::from_utf8_lossy(&begun.stdout));
     let run_id = body(&begun)["data"]["runId"].as_str().expect("a run id").to_string();
     let manifest = dir.path().join(".canon/dispatch").join(format!("{run_id}.json"));
@@ -40,7 +40,7 @@ fn repo_with_run() -> (TempDir, String, PathBuf, PathBuf) {
 }
 
 fn end(dir: &Path, run_id: &str, outcome: &str) -> Output {
-    canon(dir, &["dispatch", "end", run_id, "--run-outcome", outcome])
+    canon(dir, &["runs", "end", run_id, "--run-outcome", outcome])
 }
 
 /// The process that holds the OS lock of `lock` until it is killed: this test binary again, which runs only [`hold_helper`].
@@ -111,8 +111,8 @@ fn dispatch_manifest_34_a_held_lock_refuses_the_close_and_two_closes_together_cl
     holder.kill().unwrap();
     holder.wait().unwrap();
 
-    let first = hermetic::canon().args(["dispatch", "end", &run_id, "--run-outcome", "succeeded", "--json"]).current_dir(dir.path()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-    let second = hermetic::canon().args(["dispatch", "end", &run_id, "--run-outcome", "failed", "--json"]).current_dir(dir.path()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let first = hermetic::canon().args(["runs", "end", &run_id, "--run-outcome", "succeeded", "--json"]).current_dir(dir.path()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let second = hermetic::canon().args(["runs", "end", &run_id, "--run-outcome", "failed", "--json"]).current_dir(dir.path()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let outs = [first.wait_with_output().unwrap(), second.wait_with_output().unwrap()];
     let winners: Vec<usize> = outs.iter().enumerate().filter(|(_, o)| o.status.code() == Some(0)).map(|(i, _)| i).collect();
     assert_eq!(winners.len(), 1, "exactly one close succeeds: {:?}", outs.iter().map(|o| o.status.code()).collect::<Vec<_>>());

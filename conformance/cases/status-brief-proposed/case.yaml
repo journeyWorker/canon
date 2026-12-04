@@ -2,9 +2,9 @@ description: "`canon status` on a `proposed` subject whose newest adopted change
 steps:
   - args: [init]
     exit: 0
-  - args: [subject, new, cart, --domain, shop, --title, Cart, --actor, lead]
+  - args: [subjects, create, --id, cart, --domain, shop, --title, Cart, --actor, lead]
     exit: 0
-  - args: [change, new, cart-v1, --subject, cart, --title, Cart v1]
+  - args: [changes, create, --id, cart-v1, --subject, cart, --title, "Cart v1"]
     exit: 0
   - args: [status]
     exit: 0

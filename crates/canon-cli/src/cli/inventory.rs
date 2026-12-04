@@ -18,9 +18,6 @@ pub struct InventorySyncArgs {
     pub spec_root: Option<PathBuf>,
     #[command(flatten)]
     pub dry_run: crate::cli::DryRunArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }

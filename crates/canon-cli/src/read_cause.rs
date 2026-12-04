@@ -18,7 +18,7 @@ use std::io::ErrorKind;
 
 use canon_store::storage::StorageError;
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 use crate::stores::StoreCliError;
 
 /// What the system said about a failed read or write.
@@ -90,9 +90,9 @@ pub(crate) fn of_text(text: &str) -> Cause {
 pub(crate) fn config_error(message: impl Into<String>) -> CliError {
     let message = message.into();
     match of_text(&message) {
-        Cause::Denied => CliError::refused("CONFIG_DENIED", message).hint("make canon.yaml (and the policy file the message names) readable by this user, then run the command again"),
-        Cause::Unavailable => CliError::refused("CONFIG_UNAVAILABLE", message).hint("the system failed the read of canon.yaml (or the policy file the message names) in a way a repeat can pass: wait a moment, then run the command again"),
-        _ => CliError::refused("CONFIG_INVALID", message).reason("CANON_YAML").hint("fix canon.yaml so it parses (`canon init --check` reports what is wrong), then run the command again"),
+        Cause::Denied => crate::cli_error::refused("CONFIG_DENIED", message).hint(atip::Hint::text("make canon.yaml (and the policy file the message names) readable by this user, then run the command again")),
+        Cause::Unavailable => crate::cli_error::refused("CONFIG_UNAVAILABLE", message).hint(atip::Hint::text("the system failed the read of canon.yaml (or the policy file the message names) in a way a repeat can pass: wait a moment, then run the command again")),
+        _ => crate::cli_error::refused("CONFIG_INVALID", message).reason("CANON_YAML").hint(atip::Hint::text("fix canon.yaml so it parses (`canon init-check` reports what is wrong), then run the command again")),
     }
 }
 
@@ -101,14 +101,14 @@ pub(crate) fn config_error(message: impl Into<String>) -> CliError {
 pub(crate) fn repo_error(message: impl Into<String>) -> CliError {
     let message = message.into();
     match of_text(&message) {
-        Cause::Denied => CliError::refused("REPO_DENIED", message).hint("make the repository readable by this user, or pass --repo <path> for another root"),
-        Cause::Unavailable => CliError::refused("REPO_UNAVAILABLE", message).hint(REPO_UNAVAILABLE_HINT),
-        _ => CliError::refused("REPO_INVALID", message).hint("check that --repo names a directory that holds canon.yaml and that `.canon/hot.db` is a file the user can open, then run the command again"),
+        Cause::Denied => crate::cli_error::refused("REPO_DENIED", message).hint(atip::Hint::text("make the repository readable by this user, or pass --repo <path> for another root")),
+        Cause::Unavailable => crate::cli_error::refused("REPO_UNAVAILABLE", message).hint(atip::Hint::text(REPO_UNAVAILABLE_HINT)),
+        _ => crate::cli_error::refused("REPO_INVALID", message).hint(atip::Hint::text("check that --repo names a directory that holds canon.yaml and that `.canon/hot.db` is a file the user can open, then run the command again")),
     }
 }
 
 /// A `canon.yaml` whose `storage:` setting cannot be used, or that still holds a key of the removed placement settings: `CONFIG_INVALID` with
-/// the reason `STORAGE` and the key as `field` (the message is one line and names `canon migrate`); a file that does not parse is
+/// the reason `STORAGE` and no `field` (the message is one line and names the key, and `canon migrate` for a removed one); a file that does not parse is
 /// [`config_error`]'s `CANON_YAML`. Nothing is written.
 pub(crate) fn storage_error(error: &StorageError, message: impl Into<String>) -> CliError {
     let message = message.into();
@@ -117,7 +117,7 @@ pub(crate) fn storage_error(error: &StorageError, message: impl Into<String>) ->
         StorageError::OldKey { .. } => "run `canon migrate` to preview the rewrite, then `canon migrate --commit --plan-digest <digest>`".to_string(),
         _ => format!("fix `{field}` in canon.yaml (`storage: {{ mode: local, attachments: git }}`; `attachments` is `git` or `lfs`), then run the command again"),
     };
-    CliError::refused("CONFIG_INVALID", message).reason("STORAGE").field(field).hint(hint)
+    crate::cli_error::refused("CONFIG_INVALID", message).reason("STORAGE").hint(atip::Hint::text(hint))
 }
 
 /// The refusal for a failure of [`crate::stores`]: the `storage:` setting ([`storage_error`]), a canon.yaml the system could not read
@@ -139,9 +139,9 @@ const REPO_UNAVAILABLE_HINT: &str = "the system failed the read in a way a repea
 pub(crate) fn repo_io_error(message: impl Into<String>) -> CliError {
     let message = message.into();
     match of_text(&message) {
-        Cause::Denied => CliError::refused("REPO_DENIED", message).hint("make the repository readable by this user, or pass --repo <path> for another root"),
-        Cause::Unavailable => CliError::refused("REPO_UNAVAILABLE", message).hint(REPO_UNAVAILABLE_HINT),
-        _ => CliError::refused("REPO_INVALID", message).hint("check that --repo names a directory that holds canon.yaml, then run the command again"),
+        Cause::Denied => crate::cli_error::refused("REPO_DENIED", message).hint(atip::Hint::text("make the repository readable by this user, or pass --repo <path> for another root")),
+        Cause::Unavailable => crate::cli_error::refused("REPO_UNAVAILABLE", message).hint(atip::Hint::text(REPO_UNAVAILABLE_HINT)),
+        _ => crate::cli_error::refused("REPO_INVALID", message).hint(atip::Hint::text("check that --repo names a directory that holds canon.yaml, then run the command again")),
     }
 }
 
@@ -150,7 +150,7 @@ pub(crate) fn repo_io_error(message: impl Into<String>) -> CliError {
 /// before it began changes nothing, so it is a refusal (exit 2, retryable) and not a failure (spec 8.3); only a failure after work started is
 /// the command's `_FAILED` or `_INCOMPLETE`.
 pub(crate) fn unavailable_before_work(message: &str) -> Option<CliError> {
-    (of_text(message) == Cause::Unavailable).then(|| CliError::refused("REPO_UNAVAILABLE", message).hint(REPO_UNAVAILABLE_HINT))
+    (of_text(message) == Cause::Unavailable).then(|| crate::cli_error::refused("REPO_UNAVAILABLE", message).hint(atip::Hint::text(REPO_UNAVAILABLE_HINT)))
 }
 
 /// The codes a subject has for a file it cannot read: the one for each cause of [`Cause`] it tells apart.
@@ -190,7 +190,7 @@ pub(crate) fn brief_code(e: &std::io::Error) -> &'static str {
 /// is not UTF-8 text); the codes of the other causes of a read have one situation each and no reason. The other reasons of the code
 /// (`UNAPPROVABLE`, `BLOCKERS`) are about the text that was read.
 pub(crate) fn brief_unreadable(error: CliError) -> CliError {
-    if error.code == "BRIEF_INVALID" {
+    if error.code() == "BRIEF_INVALID" {
         error.reason("UNREADABLE")
     } else {
         error
@@ -199,7 +199,7 @@ pub(crate) fn brief_unreadable(error: CliError) -> CliError {
 
 /// The error of a brief.md the system could not read: [`brief_code`] of the cause, with [`brief_unreadable`]'s reason.
 pub(crate) fn brief_read_error(e: &std::io::Error, message: impl Into<String>) -> CliError {
-    brief_unreadable(CliError::failed(brief_code(e), message).hint("check that the change's brief.md is a UTF-8 text file the user can read, then run the command again"))
+    brief_unreadable(crate::cli_error::failed(brief_code(e), message).hint(atip::Hint::text("check that the change's brief.md is a UTF-8 text file the user can read, then run the command again")))
 }
 
 /// The code of a detached signature file that cannot be read: the caller named it with `--signature-file`, so a path that is not there
@@ -223,9 +223,9 @@ pub(crate) fn plan_corpus_code(e: &std::io::Error) -> &'static str {
 pub(crate) fn plan_canon_yaml_error(e: &std::io::Error, message: impl Into<String>) -> CliError {
     let message = message.into();
     match of_io(e) {
-        Cause::Unavailable => CliError::refused("PLAN_CORPUS_UNAVAILABLE", message).hint(PLAN_CORPUS_UNAVAILABLE_HINT),
-        Cause::Denied => CliError::refused("CONFIG_DENIED", message).hint("make canon.yaml readable by this user, then run the command again"),
-        _ => CliError::refused("CONFIG_INVALID", message).reason("CANON_YAML").hint("make canon.yaml a UTF-8 text file that parses (`canon init --check` reports what is wrong), then run the command again"),
+        Cause::Unavailable => crate::cli_error::refused("PLAN_CORPUS_UNAVAILABLE", message).hint(atip::Hint::text(PLAN_CORPUS_UNAVAILABLE_HINT)),
+        Cause::Denied => crate::cli_error::refused("CONFIG_DENIED", message).hint(atip::Hint::text("make canon.yaml readable by this user, then run the command again")),
+        _ => crate::cli_error::refused("CONFIG_INVALID", message).reason("CANON_YAML").hint(atip::Hint::text("make canon.yaml a UTF-8 text file that parses (`canon init-check` reports what is wrong), then run the command again")),
     }
 }
 
@@ -299,6 +299,7 @@ pub(crate) fn write_code_of_text(text: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cli_error::CliErrorExt;
 
     fn io(kind: ErrorKind) -> std::io::Error {
         std::io::Error::from(kind)
@@ -329,12 +330,12 @@ mod tests {
     #[test]
     fn atip_codestored_02_the_helpers_give_the_code_of_the_cause() {
         let denied = format!("cannot read `x`: {}", std::io::Error::from_raw_os_error(13));
-        assert_eq!(config_error(denied.clone()).code, "CONFIG_DENIED");
-        assert_eq!(config_error("not valid YAML").code, "CONFIG_INVALID");
-        assert_eq!(repo_error(denied).code, "REPO_DENIED");
-        assert_eq!(repo_error(format!("cannot read: {}", std::io::Error::from_raw_os_error(20))).code, "REPO_INVALID");
-        assert_eq!(repo_error("json: expected value at line 1 column 1").code, "REPO_INVALID");
-        assert_eq!(repo_error("the hot store cannot be opened (unable to open database file)").code, "REPO_INVALID");
+        assert_eq!(config_error(denied.clone()).code(), "CONFIG_DENIED");
+        assert_eq!(config_error("not valid YAML").code(), "CONFIG_INVALID");
+        assert_eq!(repo_error(denied).code(), "REPO_DENIED");
+        assert_eq!(repo_error(format!("cannot read: {}", std::io::Error::from_raw_os_error(20))).code(), "REPO_INVALID");
+        assert_eq!(repo_error("json: expected value at line 1 column 1").code(), "REPO_INVALID");
+        assert_eq!(repo_error("the hot store cannot be opened (unable to open database file)").code(), "REPO_INVALID");
         assert_eq!(brief_code(&io(ErrorKind::PermissionDenied)), "BRIEF_DENIED");
         assert_eq!(brief_code(&io(ErrorKind::NotFound)), "BRIEF_NOT_FOUND");
         assert_eq!(brief_code(&io(ErrorKind::IsADirectory)), "BRIEF_INVALID");
@@ -368,7 +369,7 @@ mod tests {
             (repo_error(text.clone()), "REPO_UNAVAILABLE"),
             (repo_io_error(text.clone()), "REPO_UNAVAILABLE"),
         ] {
-            assert_eq!((error.code, error.exit, error.retryable), (code, 2, true), "{error:?}");
+            assert_eq!((error.code(), error.exit(), error.retryable()), (code, 2, true), "{error:?}");
         }
         assert_eq!(brief_code(&eio()), "BRIEF_UNAVAILABLE");
         assert_eq!(signature_code(&eio()), "STRATEGY_SIGNATURE_UNAVAILABLE");
@@ -378,7 +379,7 @@ mod tests {
         assert_eq!(brief_code(&io(ErrorKind::Interrupted)), "BRIEF_UNAVAILABLE");
         assert_eq!(brief_code(&io(ErrorKind::IsADirectory)), "BRIEF_INVALID");
         // EIO inside a message is read before the text is classified; text that only looks like a store error says nothing about the cause.
-        assert_eq!(repo_error(format!("json: {text}")).code, "REPO_UNAVAILABLE");
+        assert_eq!(repo_error(format!("json: {text}")).code(), "REPO_UNAVAILABLE");
         // Only an error a repeat can pass is UNAVAILABLE: a directory, a missing path or a parse failure never is.
         for other in [io(ErrorKind::IsADirectory), io(ErrorKind::NotFound), io(ErrorKind::InvalidData), io(ErrorKind::AlreadyExists)] {
             assert_ne!(of_io(&other), Cause::Unavailable, "{other}");
@@ -433,7 +434,7 @@ mod tests {
     #[test]
     fn atip_reasons_11_only_a_read_the_system_failed_for_a_repeat_to_pass_is_unavailable_before_work() {
         let error = unavailable_before_work(&format!("io: {}", eio())).expect("an EIO before any work is a refusal");
-        assert_eq!((error.code, error.exit, error.retryable), ("REPO_UNAVAILABLE", 2, true));
+        assert_eq!((error.code(), error.exit(), error.retryable()), ("REPO_UNAVAILABLE", 2, true));
         for other in ["io: Permission denied (os error 13)", "json: expected value at line 1 column 1", "no such record"] {
             assert!(unavailable_before_work(other).is_none(), "{other}");
         }
@@ -444,15 +445,15 @@ mod tests {
     #[test]
     fn atip_reasons_05_a_canon_yaml_that_cannot_be_used_is_config_invalid_with_its_reason() {
         let invalid = config_error("canon.yaml is not valid YAML: mapping values are not allowed here");
-        assert_eq!((invalid.code, invalid.reason_name(), invalid.exit, invalid.retryable), ("CONFIG_INVALID", Some("CANON_YAML"), 2, false));
+        assert_eq!((invalid.code(), invalid.reason_name(), invalid.exit(), invalid.retryable()), ("CONFIG_INVALID", Some("CANON_YAML"), 2, false));
         let denied = config_error(format!("cannot read `canon.yaml`: {}", std::io::Error::from_raw_os_error(13)));
-        assert_eq!((denied.code, denied.reason_name()), ("CONFIG_DENIED", None));
+        assert_eq!((denied.code(), denied.reason_name()), ("CONFIG_DENIED", None));
         let unavailable = config_error(format!("cannot read `canon.yaml`: {}", eio()));
-        assert_eq!((unavailable.code, unavailable.reason_name(), unavailable.retryable), ("CONFIG_UNAVAILABLE", None, true));
+        assert_eq!((unavailable.code(), unavailable.reason_name(), unavailable.retryable()), ("CONFIG_UNAVAILABLE", None, true));
         // A brief that cannot be read as text says why; the other causes of a read keep their codes and have no reason.
         let not_text = brief_read_error(&io(ErrorKind::InvalidData), "cannot read `brief.md`");
-        assert_eq!((not_text.code, not_text.reason_name()), ("BRIEF_INVALID", Some("UNREADABLE")));
+        assert_eq!((not_text.code(), not_text.reason_name()), ("BRIEF_INVALID", Some("UNREADABLE")));
         let denied = brief_read_error(&io(ErrorKind::PermissionDenied), "cannot read `brief.md`");
-        assert_eq!((denied.code, denied.reason_name()), ("BRIEF_DENIED", None));
+        assert_eq!((denied.code(), denied.reason_name()), ("BRIEF_DENIED", None));
     }
 }

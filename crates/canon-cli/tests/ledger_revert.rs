@@ -102,7 +102,7 @@ fn migrate(repo: &Path) -> String {
 
 /// Revert `repo`: the preview writes nothing; the commit acts.
 fn revert(repo: &Path, extra: &[&str]) -> Output {
-    let mut args = vec!["migrate", "--revert"];
+    let mut args = vec!["migrate-revert", ];
     args.extend_from_slice(extra);
     let before = tree(repo);
     let mut preview_args = args.clone();
@@ -152,7 +152,7 @@ fn a_second_revert_has_nothing_to_restore_and_a_migrate_after_a_revert_works() {
     migrate(repo);
     revert(repo, &[]);
 
-    let again = canon(repo, &["migrate", "--revert", "--json"]);
+    let again = canon(repo, &["migrate-revert", "--json"]);
     assert!(again.status.success(), "{}", text(&again));
     assert_eq!(json(&again)["data"]["effects"].as_array().unwrap().len(), 0, "{}", text(&again));
 
@@ -170,7 +170,7 @@ fn the_revert_preview_lists_the_undone_moves_and_a_wrong_digest_writes_nothing()
     migrate(repo);
     let migrated = tree(repo);
 
-    let preview = canon(repo, &["migrate", "--revert", "--json"]);
+    let preview = canon(repo, &["migrate-revert", "--json"]);
     let effects = json(&preview)["data"]["effects"].clone();
     let effects = effects.as_array().unwrap();
     assert!(effects.iter().any(|e| e["action"] == "remove" && e["path"].as_str().is_some_and(|p| p.starts_with(".canon/ledger/kind=evidence/"))), "{effects:?}");
@@ -178,7 +178,7 @@ fn the_revert_preview_lists_the_undone_moves_and_a_wrong_digest_writes_nothing()
     assert!(effects.iter().any(|e| e["action"] == "restore" && e["path"] == ".canon/hot.db"), "hot.db is restored whole: {effects:?}");
     assert!(effects.iter().any(|e| e["action"] == "restore" && e["record"] == "git index"), "{effects:?}");
 
-    let wrong = canon(repo, &["migrate", "--revert", "--commit", "--plan-digest", "0000", "--json"]);
+    let wrong = canon(repo, &["migrate-revert", "--commit", "--plan-digest", "0000", "--json"]);
     assert_eq!(wrong.status.code(), Some(2), "{}", text(&wrong));
     assert!(text(&wrong).contains("PLAN_STALE"), "{}", text(&wrong));
     assert_eq!(tree(repo), migrated, "a plan digest that does not match writes nothing");
@@ -187,10 +187,10 @@ fn the_revert_preview_lists_the_undone_moves_and_a_wrong_digest_writes_nothing()
 #[test]
 fn a_repo_no_migrate_ran_in_refuses_the_revert() {
     let dir = fixture_repo();
-    let out = canon(dir.path(), &["migrate", "--revert", "--json"]);
+    let out = canon(dir.path(), &["migrate-revert", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
     assert!(text(&out).contains("MIGRATION_INVALID"), "{}", text(&out));
-    let named = canon(dir.path(), &["migrate", "--revert", "--backup", ".canon/migrate-backup/none", "--json"]);
+    let named = canon(dir.path(), &["migrate-revert", "--backup", ".canon/migrate-backup/none", "--json"]);
     assert_eq!(named.status.code(), Some(2), "{}", text(&named));
     // `--backup` is only a revert's option.
     assert_eq!(canon(dir.path(), &["migrate", "--backup", "x"]).status.code(), Some(2));

@@ -21,7 +21,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use canon_model::envelope::RecordKind;
-use canon_store::tier::PurgeKind;
 use canon_model::evidence::RawRecord;
 use canon_model::ids::{ChangeId, ProjectId, ScenarioId, TaskId};
 use canon_model::records::Scenario;
@@ -38,7 +37,7 @@ use crate::json_out::Report;
 
 use crate::context::resolve_canon_yaml;
 use crate::paging::{self, Page, PageMeta};
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 use crate::stores::{self, StoreCliError};
 
 #[derive(Debug, thiserror::Error)]
@@ -111,25 +110,21 @@ pub fn kind_parser() -> impl clap::builder::TypedValueParser<Value = RecordKind>
     crate::cli_error::closed_set(visible.collect::<Vec<_>>(), parse_kind)
 }
 
-/// `purge --kind`'s clap parser: the record kinds purge accepts
-/// ([`canon_store::tier::PURGEABLE_KINDS`]) and, for one release, the two retired
-/// ones ([`canon_store::tier::RetiredKind`]), which only delete rows an older canon
-/// stored. The retired names are listed last and say so in `--help`.
-pub fn purge_kind_parser() -> impl clap::builder::TypedValueParser<Value = PurgeKind> {
-    let current = canon_store::tier::PURGEABLE_KINDS.iter().map(|k| clap::builder::PossibleValue::new(k.as_str()));
-    let retired = canon_store::tier::RetiredKind::ALL.iter().map(|k| clap::builder::PossibleValue::new(k.as_str()).help("retired in 0.39, leaves next release: deletes rows an older canon stored"));
-    crate::cli_error::closed_set(current.chain(retired).collect::<Vec<_>>(), parse_purge_kind)
+/// `purge --kind`'s clap parser: the record kinds purge accepts ([`canon_store::tier::PURGEABLE_KINDS`]).
+pub fn purge_kind_parser() -> impl clap::builder::TypedValueParser<Value = RecordKind> {
+    let kinds = canon_store::tier::PURGEABLE_KINDS.iter().map(|k| clap::builder::PossibleValue::new(k.as_str()));
+    crate::cli_error::closed_set(kinds.collect::<Vec<_>>(), parse_purge_kind)
 }
 
-/// `purge --kind`'s value: a purgeable record kind or a retired one.
-pub fn parse_purge_kind(s: &str) -> Result<PurgeKind, PurgeKindError> {
-    PurgeKind::parse(s).ok_or_else(|| PurgeKindError::Unknown(s.to_string()))
+/// `purge --kind`'s value: a purgeable record kind.
+pub fn parse_purge_kind(s: &str) -> Result<RecordKind, PurgeKindError> {
+    canon_store::tier::PURGEABLE_KINDS.iter().copied().find(|k| k.as_str() == s).ok_or_else(|| PurgeKindError::Unknown(s.to_string()))
 }
 
 /// `purge --kind` named no kind purge accepts.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum PurgeKindError {
-    #[error("purge kind `{0}` is not allowed; allowed kinds: run, trajectory, session (retired), event (retired)")]
+    #[error("purge kind `{0}` is not allowed; allowed kinds: run, trajectory")]
     Unknown(String),
 }
 
@@ -180,10 +175,10 @@ impl ScopeError {
     /// `--status` the values the queried kind accepts.
     pub fn to_cli_error(&self) -> CliError {
         match self {
-            ScopeError::UnsupportedKind { flag, .. } => CliError::refused("QUERY_ARGUMENT_INVALID", self.to_string()).hint("`canon schema query` lists the accepted filters and their values").field(*flag),
+            ScopeError::UnsupportedKind { flag, .. } => crate::cli_error::refused("QUERY_ARGUMENT_INVALID", self.to_string()).hint(atip::Hint::text("`canon schema query` lists the accepted filters and their values")).field(*flag),
             // A change_state's states are a closed set of the kind (the brief's F4): a value outside it is a usage fault that lists the three.
-            ScopeError::InvalidStatus { kind: RecordKind::ChangeState, valid, .. } => CliError::refused("USAGE", self.to_string()).hint("`canon schema query` lists the accepted filters and their values").field("--status").expected(valid.iter().cloned()),
-            ScopeError::InvalidStatus { valid, .. } => CliError::refused("QUERY_ARGUMENT_INVALID", self.to_string()).hint("`canon schema query` lists the accepted filters and their values").field("--status").expected(valid.iter().cloned()),
+            ScopeError::InvalidStatus { kind: RecordKind::ChangeState, valid, .. } => crate::cli_error::refused("INPUT_INVALID", self.to_string()).reason("INVALID_VALUE").hint(atip::Hint::text("`canon schema query` lists the accepted filters and their values")).field("--status").expected(valid.iter().cloned()),
+            ScopeError::InvalidStatus { valid, .. } => crate::cli_error::refused("QUERY_ARGUMENT_INVALID", self.to_string()).hint(atip::Hint::text("`canon schema query` lists the accepted filters and their values")).field("--status").expected(valid.iter().cloned()),
         }
     }
 }
@@ -308,10 +303,10 @@ pub(crate) fn current_of<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>
 /// folds them to one current row per natural key. A no-op for every
 /// other kind.
 ///
-/// - `subject` (s36 `subject-domain-loop`): `canon subject adopt` /
-///   `canon subject move` append links / flip state at a bumped
+/// - `subject` (s36 `subject-domain-loop`): `canon subjects adopt` /
+///   `canon subjects move` append links / flip state at a bumped
 ///   envelope `at`.
-/// - `finding` (s46): `canon finding close` appends the disposition
+/// - `finding` (s46): `canon findings close` appends the disposition
 ///   TRANSITION of an already-committed finding — the second version
 ///   is the whole point, since a finding is raised `open` and closed
 ///   later, and this fold is what makes the pair read as ONE finding
@@ -330,12 +325,12 @@ pub(crate) fn current_of<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>
 ///   the same reason a scenario whose CURRENT generation is a tombstone
 ///   (`removed: true`, written by `canon inventory sync` once no feature
 ///   file declares it) is dropped after the fold, as the gate drops it.
-/// - `change` (0.18 D4): `canon subject adopt` / `canon change new`
+/// - `change` (0.18 D4): `canon subjects adopt` / `canon changes create`
 ///   append a version that adds a subject to `subject_ids`, and a plan
 ///   re-import appends another, so a change adopted by two subjects
 ///   would otherwise read as one row per version. Folded, it reads as
 ///   its one current version listing every subject, as the gate reads it.
-/// - `change_state` (0.42): each `canon change defer|drop|reopen` appends a
+/// - `change_state` (0.42): each `canon changes defer|drop|reopen` appends a
 ///   version for the change (natural key: the change id); the latest is the
 ///   change's current state and the earlier ones are `--history`.
 ///

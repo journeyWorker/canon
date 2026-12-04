@@ -9,6 +9,7 @@
 #[path = "support/hermetic.rs"]
 mod hermetic;
 mod harness;
+mod rule_support;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -19,10 +20,10 @@ use serde_json::{json, Value};
 use tempfile::TempDir;
 
 /// The four commands that take the harness options.
-const COMMANDS: [&str; 4] = ["init", "skills check", "skills doctor", "skills install"];
+const COMMANDS: [&str; 4] = ["init", "skills-check", "skills-doctor", "skills-install"];
 
 /// The three commands of the `skills` group among them.
-const SKILLS_COMMANDS: [&str; 3] = ["install", "check", "doctor"];
+const SKILLS_COMMANDS: [&str; 3] = ["skills-install", "skills-check", "skills-doctor"];
 
 /// The names `--harness` enumerates, once each.
 const NAMES: [&str; 4] = ["claude", "codex", "omp", "pi"];
@@ -135,7 +136,7 @@ fn lock_providers(dir: &Path) -> Vec<String> {
 // The documents.
 
 fn docs() -> Vec<&'static Value> {
-    harness::leaves()
+    rule_support::docs()
 }
 
 fn doc_of(command: &str) -> &'static Value {
@@ -161,7 +162,7 @@ fn harness_option_mut(doc: &mut Value) -> &mut Value {
 }
 
 /// What is wrong with the declarations of the harness options in `docs`: a command that lacks one, lists other names or a name twice, declares a domain, does not repeat the
-/// option, keeps the old `--providers`, or lacks the exclusion of the two options (and of `--check` for `init`).
+/// option, keeps the old `--providers`, or lacks the exclusion of the two options.
 fn harness_problems(docs: &[&Value]) -> Vec<String> {
     let mut problems = Vec::new();
     let mut declared: BTreeSet<String> = BTreeSet::new();
@@ -197,8 +198,7 @@ fn harness_problems(docs: &[&Value]) -> Vec<String> {
             Some(switch) if switch["valueType"] != "switch" => problems.push(format!("`{command} --no-harness` is a {}, not a switch", switch["valueType"])),
             Some(_) => {}
         }
-        let names: &[&str] = if command == "init" { &["check", "harness", "no-harness"] } else { &["harness", "no-harness"] };
-        let wanted: BTreeSet<String> = names.iter().map(|name| (*name).to_string()).collect();
+        let wanted = BTreeSet::from(["harness".to_string(), "no-harness".to_string()]);
         if !at_most_one(doc).iter().any(|names| wanted.is_subset(names)) {
             problems.push(format!("`{command}` does not declare atMostOne of {wanted:?}: {}", doc["constraints"]));
         }
@@ -233,7 +233,7 @@ fn atip_provideroption_01_harness_names_given_once_each_in_any_order_are_one_sel
     let mut trees = Vec::new();
     for names in orders {
         let (_guard, repo) = harness::copy_of(base());
-        let mut argv = vec!["skills".to_string(), "install".to_string(), "--json".to_string()];
+        let mut argv = vec!["skills-install".to_string(), "--json".to_string()];
         argv.extend(choose(names));
         let output = run_strings(&repo, &argv);
         assert!(output.status.success(), "skills install {names:?}: {}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
@@ -255,13 +255,13 @@ fn atip_provideroption_02_a_name_that_is_not_one_of_the_four_is_refused_with_its
     for value in NOT_A_NAME {
         let given = format!("--harness={value}");
         let (dir, call) = init_fresh(&[&given]);
-        assert_eq!((call.exit, call.code(), call.field()), (2, "USAGE", "--harness"), "init `{value}`: {}", call.document);
+        assert_eq!((call.exit, call.code(), call.field()), (2, "INPUT_INVALID", "/harness"), "init `{value}`: {}", call.document);
         assert_eq!(call.document["error"]["expected"], json!(NAMES), "init `{value}`: {}", call.document);
         assert_eq!(call.document["error"]["received"], value, "init `{value}`: {}", call.document);
         assert!(call.changed.is_empty(), "init `{value}` wrote {:?}", call.changed);
         assert!(!dir.path().join("canon.yaml").exists());
         for command in SKILLS_COMMANDS {
-            let got = assert_refused(&["skills", command, &given], "USAGE", "--harness");
+            let got = assert_refused(&[command, &given], "INPUT_INVALID", "/harness");
             assert_eq!(got.document["error"]["expected"], json!(NAMES), "skills {command} `{value}`: {}", got.document);
         }
     }
@@ -273,7 +273,7 @@ fn atip_provideroption_02_a_name_that_is_not_one_of_the_four_is_refused_with_its
     // The refusal leaves what a repository holds as it was.
     let (_guard, repo) = harness::copy_of(base());
     let before = harness::tree(&repo);
-    let output = run(&repo, &["skills", "install", "--harness", "claude", "--harness", "gemini", "--json"]);
+    let output = run(&repo, &["skills-install", "--harness", "claude", "--harness", "gemini", "--json"]);
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(harness::changed(&before, &harness::tree(&repo)), Vec::<PathBuf>::new());
 }
@@ -285,10 +285,10 @@ fn atip_provideroption_02_a_name_that_is_not_one_of_the_four_is_refused_with_its
 fn atip_provideroption_03_no_harness_records_an_empty_list_and_installs_nothing() {
     // After an install for claude, `--no-harness` empties the list and the lock's providers.
     let (_guard, repo) = harness::copy_of(base());
-    let output = run(&repo, &["skills", "install", "--harness", "claude", "--json"]);
+    let output = run(&repo, &["skills-install", "--harness", "claude", "--json"]);
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
     assert_eq!(lock_providers(&repo), ["claude"]);
-    let output = run(&repo, &["skills", "install", "--no-harness", "--json"]);
+    let output = run(&repo, &["skills-install", "--no-harness", "--json"]);
     assert!(output.status.success(), "{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     let data = &document(&output)["data"];
     assert_eq!((data["providers"].clone(), data["selection"].clone()), (json!([]), json!("from --harness or --no-harness")), "{data}");
@@ -314,14 +314,14 @@ fn atip_provideroption_03_no_harness_records_an_empty_list_and_installs_nothing(
 fn atip_provideroption_04_no_harness_beside_a_harness_or_beside_check_is_refused_and_nothing_is_written() {
     for command in SKILLS_COMMANDS {
         for args in [["--no-harness", "--harness", "claude"], ["--harness", "claude", "--no-harness"]] {
-            let mut argv = vec!["skills", command];
+            let mut argv = vec![command];
             argv.extend(args);
-            assert_refused(&argv, "USAGE", "--harness");
+            assert_refused(&argv, "INPUT_INVALID", "/noHarness");
         }
     }
     for args in [vec!["--no-harness", "--harness", "claude"], vec!["--check", "--harness", "claude"], vec!["--check", "--no-harness"]] {
         let (dir, call) = init_fresh(&args);
-        assert_eq!((call.exit, call.code()), (2, "USAGE"), "init {args:?}: {}", call.document);
+        assert_eq!((call.exit, call.code()), (2, "INPUT_INVALID"), "init {args:?}: {}", call.document);
         assert!(call.changed.is_empty() && !dir.path().join("canon.yaml").exists(), "init {args:?} wrote {:?}", call.changed);
     }
 }
@@ -333,7 +333,7 @@ fn atip_provideroption_04_no_harness_beside_a_harness_or_beside_check_is_refused
 static INSTALLED: LazyLock<TempDir> = LazyLock::new(|| {
     let dir = TempDir::new().expect("a directory");
     harness::copy_dir(base(), &dir.path().join("repo"));
-    let output = run(&dir.path().join("repo"), &["skills", "install", "--harness", "claude", "--harness", "omp", "--json"]);
+    let output = run(&dir.path().join("repo"), &["skills-install", "--harness", "claude", "--harness", "omp", "--json"]);
     assert!(output.status.success(), "{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     dir
 });
@@ -346,44 +346,44 @@ fn installed() -> PathBuf {
 fn atip_provideroption_05_check_and_doctor_serve_the_harnesses_they_are_given_and_only_those() {
     let repo = installed();
     // With no option they follow canon.yaml: claude and omp.
-    let check = document(&run(&repo, &["skills", "check", "--json"]));
+    let check = document(&run(&repo, &["skills-check", "--json"]));
     assert_eq!(check["data"]["providers"], json!(["claude", "omp"]), "{check}");
     // With a name they serve that harness alone, and say where the choice came from.
-    let check = document(&run(&repo, &["skills", "check", "--harness", "omp", "--json"]));
+    let check = document(&run(&repo, &["skills-check", "--harness", "omp", "--json"]));
     assert_eq!(check["data"]["providers"], json!(["omp"]), "{check}");
     let statuses = check["data"]["statuses"].as_array().expect("statuses");
     assert!(!statuses.is_empty() && statuses.iter().all(|status| status["provider"] == "omp" && status["state"] == "ok"), "only omp's projection is read, and it is whole: {check}");
-    let doctor = document(&run(&repo, &["skills", "doctor", "--harness", "omp", "--json"]));
+    let doctor = document(&run(&repo, &["skills-doctor", "--harness", "omp", "--json"]));
     let lines: Vec<&str> = doctor["data"]["lines"].as_array().expect("lines").iter().filter_map(Value::as_str).collect();
     assert_eq!(lines[0], "providers: omp", "{doctor}");
     assert!(lines.iter().any(|line| line.starts_with("stray: ") && line.contains("claude")), "claude is not the selection, so its projection is a stray: {lines:?}");
     // A harness that was never installed is found missing.
-    let check = run(&repo, &["skills", "check", "--harness", "pi", "--json"]);
+    let check = run(&repo, &["skills-check", "--harness", "pi", "--json"]);
     assert_eq!(check.status.code(), Some(1), "{}", String::from_utf8_lossy(&check.stdout));
     assert_eq!(document(&check)["data"]["providers"], json!(["pi"]));
     // `--no-harness` is an empty selection, in check and in doctor.
-    let check = document(&run(&repo, &["skills", "check", "--no-harness", "--json"]));
+    let check = document(&run(&repo, &["skills-check", "--no-harness", "--json"]));
     assert_eq!((check["data"]["providers"].clone(), check["data"]["statuses"].clone()), (json!([]), json!([])), "{check}");
-    let doctor = document(&run(&repo, &["skills", "doctor", "--no-harness", "--json"]));
+    let doctor = document(&run(&repo, &["skills-doctor", "--no-harness", "--json"]));
     assert_eq!(doctor["data"]["lines"][0], "providers: none", "{doctor}");
     // Neither writes anything.
     let before = harness::tree(&repo);
-    run(&repo, &["skills", "check", "--harness", "codex"]);
-    run(&repo, &["skills", "doctor", "--harness", "codex"]);
+    run(&repo, &["skills-check", "--harness", "codex"]);
+    run(&repo, &["skills-doctor", "--harness", "codex"]);
     assert_eq!(harness::changed(&before, &harness::tree(&repo)), Vec::<PathBuf>::new());
 }
 
 #[test]
 fn atip_provideroption_06_check_and_doctor_refuse_what_install_refuses() {
-    for command in ["check", "doctor"] {
+    for command in ["skills-check", "skills-doctor"] {
         for value in NOT_A_NAME {
             let given = format!("--harness={value}");
-            assert_refused(&["skills", command, &given], "USAGE", "--harness");
+            assert_refused(&[command, &given], "INPUT_INVALID", "/harness");
         }
-        assert_refused(&["skills", command, "--harness", "claude", "--no-harness"], "USAGE", "--harness");
+        assert_refused(&[command, "--harness", "claude", "--no-harness"], "INPUT_INVALID", "/noHarness");
         // A list in the old spelling is a removed spelling, not a harness.
-        let got = assert_refused(&["skills", command, "--providers", "claude"], "USAGE", "--providers");
-        assert!(got.document["error"]["hint"].as_str().unwrap_or_default().contains("--harness claude"), "{}", got.document);
+        let got = assert_refused(&[command, "--providers", "claude"], "INPUT_INVALID", "/providers");
+        assert!(got.document["error"]["hint"]["text"].as_str().unwrap_or_default().contains("--harness claude"), "{}", got.document);
     }
 }
 
@@ -403,10 +403,10 @@ fn atip_provideroption_07_an_input_document_chooses_as_the_flags_do() {
         // skills install
         let (_a, flagged) = harness::copy_of(base());
         let (_b, inputted) = harness::copy_of(base());
-        let mut argv = vec!["skills".to_string(), "install".to_string(), "--json".to_string()];
+        let mut argv = vec!["skills-install".to_string(), "--json".to_string()];
         argv.extend(flags.iter().map(|flag| (*flag).to_string()));
         assert!(run_strings(&flagged, &argv).status.success());
-        let output = run(&inputted, &["skills", "install", "--input", document_text, "--json"]);
+        let output = run(&inputted, &["skills-install", "--input", document_text, "--json"]);
         assert!(output.status.success(), "skills install --input {document_text}: {}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
         assert_eq!(harness::tree(&inputted), harness::tree(&flagged), "skills install --input {document_text} wrote what {flags:?} write");
     }
@@ -418,15 +418,27 @@ fn atip_provideroption_07_an_input_document_chooses_as_the_flags_do() {
 }
 
 #[test]
-fn atip_provideroption_08_an_input_document_that_gives_none_a_name_that_is_none_or_the_old_key_is_refused_and_nothing_is_recorded() {
+fn atip_provideroption_08_an_empty_harness_list_is_omitted_and_invalid_choices_are_refused() {
+    let omitted = init_fresh(&[]);
+    let empty = init_fresh(&["--input", r#"{"harness":[]}"#]);
+    assert_eq!((omitted.1.exit, empty.1.exit), (0, 0), "{}", empty.1.document);
+    assert_eq!(harness::tree(omitted.0.path()), harness::tree(empty.0.path()));
+
+    let (_a, omitted) = harness::copy_of(base());
+    let (_b, empty) = harness::copy_of(base());
+    for (repo, input) in [(&omitted, "{}"), (&empty, r#"{"harness":[]}"#)] {
+        let out = run(repo, &["skills-install", "--input", input, "--json"]);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    }
+    assert_eq!(harness::tree(&omitted), harness::tree(&empty));
+
     for (text, code, field) in [
-        (r#"{"harness":[]}"#, "INPUT_INVALID", "/harness"),
         (r#"{"harness":["none"]}"#, "INPUT_INVALID", "/harness/0"),
         (r#"{"harness":["Claude"]}"#, "INPUT_INVALID", "/harness/0"),
         (r#"{"harness":"claude"}"#, "INPUT_INVALID", "/harness"),
         (r#"{"providers":"claude"}"#, "INPUT_INVALID", "/providers"),
         (r#"{"noHarness":"yes"}"#, "INPUT_INVALID", "/noHarness"),
-        (r#"{"harness":["claude"],"noHarness":true}"#, "USAGE", "/harness"),
+        (r#"{"harness":["claude"],"noHarness":true}"#, "INPUT_INVALID", "/noHarness"),
     ] {
         let (dir, call) = {
             let dir = fresh();
@@ -437,15 +449,15 @@ fn atip_provideroption_08_an_input_document_that_gives_none_a_name_that_is_none_
         };
         assert_eq!((call.exit, call.code(), call.field()), (2, code, field), "init --input {text}: {}", call.document);
         assert!(call.changed.is_empty() && !dir.path().join("canon.yaml").exists(), "init --input {text} wrote {:?}", call.changed);
-        let got = assert_refused(&["skills", "install", "--input", text], code, field);
+        let got = assert_refused(&["skills-install", "--input", text], code, field);
         assert!(got.changed.is_empty());
     }
     // The old key is a key no command has; no key of the command is near it, and `expected` names the keys it takes.
-    let got = on_story(&["skills", "install", "--input", r#"{"providers":"claude"}"#]);
+    let got = on_story(&["skills-install", "--input", r#"{"providers":"claude"}"#]);
     let expected: Vec<&str> = got.document["error"]["expected"].as_array().expect("expected keys").iter().filter_map(Value::as_str).collect();
     assert!(expected.contains(&"harness") && expected.contains(&"noHarness") && !expected.contains(&"providers"), "{}", got.document);
     // A flag and a key that disagree are `INPUT_CONFLICT`.
-    let got = assert_refused(&["skills", "install", "--harness", "claude", "--input", r#"{"harness":["omp"]}"#], "INPUT_CONFLICT", "/harness");
+    let got = assert_refused(&["skills-install", "--harness", "claude", "--input", r#"{"harness":["omp"]}"#], "INPUT_CONFLICT", "/harness");
     assert!(got.changed.is_empty());
 }
 
@@ -471,9 +483,9 @@ fn atip_provideroption_09_the_old_providers_is_refused_with_a_hint_whose_line_ru
         let before = harness::tree(dir.path());
         let output = run(dir.path(), &typed);
         let doc = document(&output);
-        assert_eq!((output.status.code(), doc["error"]["code"].as_str(), doc["error"]["field"].as_str()), (Some(2), Some("USAGE"), Some("--providers")), "{typed:?}: {doc}");
+        assert_eq!((output.status.code(), doc["error"]["code"].as_str(), doc["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/providers")), "{typed:?}: {doc}");
         assert_eq!(harness::changed(&before, &harness::tree(dir.path())), Vec::<PathBuf>::new(), "{typed:?} wrote");
-        let hint = doc["error"]["hint"].as_str().unwrap_or_default();
+        let hint = doc["error"]["hint"]["text"].as_str().unwrap_or_default();
         let line = hinted_line(hint);
         assert_eq!(line.join(" "), expected_line, "{typed:?}: {hint}");
         // The corrected line, as the hint gives it, runs.
@@ -483,17 +495,17 @@ fn atip_provideroption_09_the_old_providers_is_refused_with_a_hint_whose_line_ru
     }
     // The three skills commands, with the other options kept in place.
     for command in SKILLS_COMMANDS {
-        let mut typed = vec!["skills", command, "--providers", "codex,pi"];
-        if command == "install" {
+        let mut typed = vec![command, "--providers", "codex,pi"];
+        if command == "skills-install" {
             typed.push("--dry-run");
         }
         typed.push("--json");
         let (_guard, repo) = harness::copy_of(base());
         let output = run(&repo, &typed);
         let doc = document(&output);
-        assert_eq!((output.status.code(), doc["error"]["code"].as_str(), doc["error"]["field"].as_str()), (Some(2), Some("USAGE"), Some("--providers")), "{typed:?}: {doc}");
-        let line = hinted_line(doc["error"]["hint"].as_str().unwrap_or_default());
-        assert!(line.join(" ").starts_with(&format!("skills {command} --harness codex --harness pi")), "{line:?}");
+        assert_eq!((output.status.code(), doc["error"]["code"].as_str(), doc["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/providers")), "{typed:?}: {doc}");
+        let line = hinted_line(doc["error"]["hint"]["text"].as_str().unwrap_or_default());
+        assert!(line.join(" ").starts_with(&format!("{command} --harness codex --harness pi")), "{line:?}");
         let output = run_strings(&repo, &line);
         assert!(output.status.code().is_some_and(|code| code != 2), "`canon {}` is no longer a usage error: {}", line.join(" "), String::from_utf8_lossy(&output.stdout));
     }
@@ -503,7 +515,7 @@ fn atip_provideroption_09_the_old_providers_is_refused_with_a_hint_whose_line_ru
 fn atip_provideroption_10_a_providers_value_the_old_spelling_did_not_take_is_refused_and_the_hint_names_the_options_only() {
     for value in ["Claude", "claude,", "claude, pi", "gemini", "none,claude", "NONE", ""] {
         let given = format!("--providers={value}");
-        for command in [vec!["init"], vec!["skills", "install"], vec!["skills", "check"], vec!["skills", "doctor"]] {
+        for command in [vec!["init"], vec!["skills-install"], vec!["skills-check"], vec!["skills-doctor"]] {
             let mut argv = command.clone();
             argv.push(&given);
             argv.push("--json");
@@ -511,12 +523,13 @@ fn atip_provideroption_10_a_providers_value_the_old_spelling_did_not_take_is_ref
             let before = harness::tree(&repo);
             let output = run(&repo, &argv);
             let doc = document(&output);
-            assert_eq!((output.status.code(), doc["error"]["code"].as_str(), doc["error"]["field"].as_str()), (Some(2), Some("USAGE"), Some("--providers")), "{argv:?}: {doc}");
+            assert_eq!((output.status.code(), doc["error"]["code"].as_str(), doc["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/providers")), "{argv:?}: {doc}");
             assert_eq!(harness::changed(&before, &harness::tree(&repo)), Vec::<PathBuf>::new());
-            let hint = doc["error"]["hint"].as_str().unwrap_or_default();
+            let hint = doc["error"]["hint"]["text"].as_str().unwrap_or_default();
             assert!(hint.contains("`--harness`") && hint.contains("`--no-harness`"), "{argv:?}: {hint}");
             assert!(!hint.contains("canon "), "no command line is offered for a value that was no list: {hint}");
-            assert_eq!(doc["error"]["expected"], json!(["--harness"]), "{doc}");
+            let expected = doc["error"]["expected"].as_array().expect("expected argument names");
+            assert!(expected.contains(&json!("harness")) && expected.contains(&json!("noHarness")) && !expected.contains(&json!("providers")), "{doc}");
         }
     }
 }
@@ -540,12 +553,11 @@ fn atip_provideroption_12_the_four_commands_declare_one_repeatable_enumeration_a
         argv.extend(["--schemas", "--json"]);
         let schemas = document(&run(base(), &argv));
         let input = &schemas["data"]["schemas"]["Input"];
-        if command.starts_with("skills c") || command == "skills doctor" {
-            assert!(input.is_null(), "{command} is a read and takes no document: {input}");
-            continue;
-        }
-        assert_eq!(input["properties"]["harness"], json!({ "type": "array", "items": { "enum": NAMES } }), "{command}: {input}");
-        assert_eq!(input["properties"]["noHarness"], json!({ "type": "boolean" }), "{command}: {input}");
+        let harness = &input["properties"]["harness"];
+        assert_eq!(harness["type"], "array", "{command}: {input}");
+        assert_eq!(harness["items"]["type"], "string", "{command}: {input}");
+        assert_eq!(harness["items"]["enum"], json!(NAMES), "{command}: {input}");
+        assert_eq!(input["properties"]["noHarness"]["type"], "boolean", "{command}: {input}");
         assert!(input["properties"].get("providers").is_none() && input["additionalProperties"] == false, "{command}: {input}");
     }
     // Every value of a table is judged the way the declaration says: a name of `possibleValues` is taken by the parser, any other is refused for `--harness`.
@@ -556,14 +568,14 @@ fn atip_provideroption_12_the_four_commands_declare_one_repeatable_enumeration_a
             let given = format!("--harness={value}");
             let mut argv: Vec<&str> = command.split(' ').collect();
             argv.push(&given);
-            if command == "skills install" || command == "init" {
+            if command == "skills-install" || command == "init" {
                 argv.push("--dry-run");
             }
             argv.push("--json");
             let (_guard, repo) = harness::copy_of(base());
             let output = run(&repo, &argv);
             let doc = document(&output);
-            let refused_for_option = output.status.code() == Some(2) && doc["error"]["field"] == "--harness";
+            let refused_for_option = output.status.code() == Some(2) && doc["error"]["field"] == "/harness";
             assert_eq!(!refused_for_option, declared.iter().any(|name| name == value), "`canon {}` and {value:?}: {doc}", argv.join(" "));
         }
     }
@@ -579,17 +591,17 @@ fn atip_provideroption_13_a_command_that_declares_other_names_a_pattern_or_the_o
         let refs: Vec<&Value> = seeded.iter().collect();
         harness_problems(&refs)
     };
-    let found = seed("skills check", &|doc| harness_option_mut(doc)["possibleValues"] = json!(["claude", "codex", "omp", "pi", "gemini"]));
+    let found = seed("skills-check", &|doc| harness_option_mut(doc)["possibleValues"] = json!(["claude", "codex", "omp", "pi", "gemini"]));
     assert!(!found.is_empty(), "{found:?}");
     let found = seed("init", &|doc| harness_option_mut(doc)["possibleValues"] = json!(["claude", "claude", "codex", "omp", "pi"]));
     assert!(!found.is_empty(), "{found:?}");
-    let found = seed("skills doctor", &|doc| harness_option_mut(doc)["domain"] = json!({ "pattern": "^(claude|codex|omp|pi)(,(claude|codex|omp|pi))*$" }));
+    let found = seed("skills-doctor", &|doc| harness_option_mut(doc)["domain"] = json!({ "pattern": "^(claude|codex|omp|pi)(,(claude|codex|omp|pi))*$" }));
     assert!(!found.is_empty(), "{found:?}");
-    let found = seed("skills install", &|doc| harness_option_mut(doc)["repeatable"] = json!(false));
+    let found = seed("skills-install", &|doc| harness_option_mut(doc)["repeatable"] = json!(false));
     assert!(!found.is_empty(), "{found:?}");
-    let found = seed("skills install", &|doc| doc["options"].as_array_mut().expect("options").push(json!({ "name": "providers", "valueType": "string" })));
+    let found = seed("skills-install", &|doc| doc["options"].as_array_mut().expect("options").push(json!({ "name": "providers", "valueType": "string" })));
     assert!(!found.is_empty(), "{found:?}");
-    let found = seed("skills check", &|doc| doc["options"].as_array_mut().expect("options").retain(|option| option["name"] != "no-harness"));
+    let found = seed("skills-check", &|doc| doc["options"].as_array_mut().expect("options").retain(|option| option["name"] != "no-harness"));
     assert!(!found.is_empty(), "{found:?}");
     let found = seed("init", &|doc| doc["constraints"] = json!([]));
     assert!(!found.is_empty(), "{found:?}");

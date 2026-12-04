@@ -137,7 +137,7 @@ Feature: authoring scaffold
   @authoring.scaffold.13
   Scenario: The scaffold refuses to write under a root still on the pre-0.17 layout
     Given a spec root that still holds its feature files under features/kind=feature/
-    When canon scenario new derives a path under it, or names one with --feature, or canon feature new targets it
+    When canon scenarios create derives a path under it, or names one with --feature, or canon features create targets it
     Then each exits 2 with LAYOUT_MIGRATION_REQUIRED
     And nothing is written
 
@@ -156,7 +156,7 @@ Feature: authoring scaffold
   @authoring.scaffold.15
   Scenario: A scenario batch with one invalid element writes nothing and points at the element
     Given a repo with a subject, and a --input array of two scenarios whose second element carries a case that is not a kebab-case slug
-    When canon scenario new --input runs with --json
+    When canon scenarios create --input runs with --json
     Then it exits 2 with error.field /items/1/case naming the received value, before the first element is written
     And no feature file exists afterwards, though element 0 was valid
 
@@ -164,7 +164,7 @@ Feature: authoring scaffold
   @subject:authoring-scaffold
   @case:failure
   @authoring.scaffold.16
-  Scenario: scenario new --from is refused as a usage error whose hint names --input
+  Scenario: scenarios create --from is refused as an unknown argument whose hint names --input
     Given a repo set up by canon init
-    When canon scenario new --from names an NDJSON file
-    Then it exits 2 with a usage error whose expected list names --input
+    When canon scenarios create --from names an NDJSON file
+    Then it exits 2 with INPUT_INVALID whose expected list names --input

@@ -1,4 +1,4 @@
-//! `canon ingest plans [--dialect <id> --source <path>] [--repo <dir>]
+//! `canon ingest-plans [--dialect <id> --source <path>] [--repo <dir>]
 //! [--json]` (s17 P3 `s17-plan-import`): the plan-import connector
 //! meets canon-store — the sibling of `crate::artifact_ingest`'s
 //! adapter -> normalize -> persist shape, over
@@ -24,7 +24,7 @@
 //! `.canon/changes/` ([`canon_model::paths::CHANGES_DIR`], the native
 //! `canon` dialect, [`canon_ingest::native_plan_adapter`]) is read ahead
 //! of every configured source, with no `plans:` entry, whenever the
-//! directory exists: `canon change new` writes it, so `plans.sources`
+//! directory exists: `canon changes create` writes it, so `plans.sources`
 //! lists only external plans canon reads. Being first, it owns a change
 //! id an external source also carries (design D8 below). `canon.yaml`
 //! cannot name it, and the `--dialect`/`--source` one-shot reads only
@@ -44,7 +44,7 @@
 //! a walk of the whole root: `canon init` writes `root: .`, and a
 //! source rooted at a JS repository must not read `node_modules` on
 //! every pass (0.14 acceptance rerun G1, where it cost ~10 s per
-//! `canon task done`). The importer's OWN repo-local write surface (the
+//! `canon tasks done`). The importer's OWN repo-local write surface (the
 //! ledger root `.canon/ledger`, and the `<repo>/.canon/
 //! ingest` cursor tree) is still excluded by a canonicalized
 //! `starts_with` check computed once per run, so a dialect whose input
@@ -53,12 +53,12 @@
 //! / `touch` that doesn't change bytes never reaches parse. A source
 //! is (re-)parsed as a COMPLETE set whenever anything in it changed —
 //! never partially, so a multi-file change dir is never re-derived
-//! from a partial read. `canon task done` re-imports only the change it
+//! from a partial read. `canon tasks done` re-imports only the change it
 //! flipped ([`refresh_change`]) and leaves the cursor alone.
 //!
 //! # Adoption survives a re-import (0.14 acceptance rerun G9)
-//! A plan document never names its subjects; `canon change new` and
-//! `canon subject adopt` stamp `subject_ids` on a newer change version.
+//! A plan document never names its subjects; `canon changes create` and
+//! `canon subjects adopt` stamp `subject_ids` on a newer change version.
 //! Every imported `Change` with no `subject_ids` of its own carries the
 //! ones its latest stored version has ([`Adoptions`]; a pre-0.18 version's
 //! single `subject_id` reads as one), so a re-import never unlinks an
@@ -149,7 +149,7 @@ pub enum PlansError {
     Store(#[from] StoreError),
     /// A store the import writes cannot be written, known before anything was
     /// changed (`WRITE_DENIED` or `WRITE_INVALID`).
-    #[error("{}", .0.message)]
+    #[error("{}", .0.message())]
     Unavailable(crate::cli_error::CliError),
     /// A source yields nothing usable: it holds malformed constructs and not one that parses. Known before anything is persisted
     /// (`INGEST_SOURCE_INVALID`, exit 2): one message per malformed construct, in the order of the sources.
@@ -159,7 +159,7 @@ pub enum PlansError {
 
 impl PlansError {
     /// The refusal for a canon.yaml the plan corpus could not read (`PLAN_CORPUS_UNAVAILABLE`, `CONFIG_DENIED`, `CONFIG_INVALID`), the same
-    /// one for every command that reads the corpus (`dispatch begin --task`, `evidence add --task`, `task done`, `ingest plans`); `None` for any other
+    /// one for every command that reads the corpus (`runs create --task`, `evidence add --task`, `tasks done`, `ingest-plans`); `None` for any other
     /// failure, which each command answers with its own code.
     pub(crate) fn cli_error(&self) -> Option<crate::cli_error::CliError> {
         match self {
@@ -175,8 +175,8 @@ impl PlansError {
 /// `plans.sources[]` or the `--dialect`/`--source` one-shot override —
 /// the driver treats both identically from here on. `pub(crate)`
 /// accessors let `crate::gate` (s35 `gate-plan-dialect-seam`) resolve a
-/// `canon task done` flip through the SAME configured plan sources
-/// `canon ingest plans` reads, rather than a second hardcoded path.
+/// `canon tasks done` flip through the SAME configured plan sources
+/// `canon ingest-plans` reads, rather than a second hardcoded path.
 pub(crate) struct PlanSource {
     pub(crate) dialect: String,
     pub(crate) root: PathBuf,
@@ -255,7 +255,7 @@ pub struct PlanSourceSummary {
 /// One configured source this pass found `malformed > 0` AND persisted
 /// ZERO records for (`changes_persisted == 0 && tasks_persisted == 0`)
 /// — s18 `loud-plan-import-diagnostics` spec's "A malformed-nonzero,
-/// zero-persisted source makes canon ingest plans non-clean at the
+/// zero-persisted source makes canon ingest-plans non-clean at the
 /// process level". Never flagged for a legitimately empty/fresh source
 /// (`malformed == 0`) or a partial success (`persisted > 0`) — see
 /// [`run`]'s own flagging logic.
@@ -267,7 +267,7 @@ pub struct NonCleanSource {
     pub malformed: usize,
 }
 
-/// One `canon ingest plans` pass's outcome.
+/// One `canon ingest-plans` pass's outcome.
 #[derive(Debug, Clone, Default, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PlansOutcome {
@@ -459,7 +459,7 @@ fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_r
         outcome.duplicate_change_id += duplicate_change_id;
 
         // s18 `loud-plan-import-diagnostics` spec: "A malformed-nonzero,
-        // zero-persisted source makes canon ingest plans non-clean at
+        // zero-persisted source makes canon ingest-plans non-clean at
         // the process level" -- a source with SOME malformed dirs but
         // ANY persisted record stays clean (partial success is not the
         // targeted near-miss); a legitimately empty source
@@ -497,7 +497,7 @@ fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_r
     Ok(outcome)
 }
 
-/// One `canon ingest plans` pass ([`run_pass`]); a pass in which every source
+/// One `canon ingest-plans` pass ([`run_pass`]); a pass in which every source
 /// was already imported (skipped unchanged, or persisting nothing) and nothing
 /// was left unwritten is marked unchanged ([`crate::json_out::mark_unchanged`]).
 pub fn run(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_run: bool) -> Result<PlansOutcome, PlansError> {
@@ -592,11 +592,11 @@ fn persist_candidates(store: &Store, adoptions: &mut Adoptions, changes: Vec<Cha
     Ok(persisted)
 }
 
-/// The subjects each change was adopted into (`canon change new`,
-/// `canon subject adopt`), read from the latest change records the
+/// The subjects each change was adopted into (`canon changes create`,
+/// `canon subjects adopt`), read from the latest change records the
 /// first time an import has a change to persist (0.14 acceptance rerun
 /// G9). A plan document never names its subjects, so without this every
-/// re-import (a `canon task done` flip, a ticked checkbox) appended a
+/// re-import (a `canon tasks done` flip, a ticked checkbox) appended a
 /// newer change version with no subject that superseded the adoption in
 /// every folded read.
 #[derive(Default)]
@@ -642,12 +642,12 @@ pub(crate) struct ChangeRefresh {
 }
 
 /// Re-import ONE change, `change_id`, from the configured plan sources:
-/// `canon task done`'s refresh after a flip (0.14 D5). Each source in
+/// `canon tasks done`'s refresh after a flip (0.14 D5). Each source in
 /// config order reads only that change ([`PlanAdapter::parse_change`]),
 /// the first source carrying it owns it ([`admit_source_candidates`],
 /// exactly as in [`run`]), and its candidates persist exactly as [`run`]
 /// persists them, adoption included. No source is digested and no
-/// cursor moves: the next `canon ingest plans` re-reads the edited
+/// cursor moves: the next `canon ingest-plans` re-reads the edited
 /// source and finds these records already written.
 ///
 /// [`PlanAdapter::parse_change`]: canon_ingest::PlanAdapter::parse_change
@@ -706,7 +706,7 @@ pub(crate) struct SourceAdmission {
 /// of a change id — a row this driver drops on the floor and never
 /// persists — was written into a dispatched `Run.task_id` as precisely
 /// the dangling edge s40 exists to refuse. A `--task` is bindable IFF
-/// `canon ingest plans` would persist that task, so both callers must
+/// `canon ingest-plans` would persist that task, so both callers must
 /// decide by the same predicate; two copies of an admission rule is
 /// how that defect arose in the first place.
 ///
@@ -864,26 +864,26 @@ fn plans_section_present(canon_yaml_path: &Path) -> bool {
     serde_yaml::from_str::<serde_yaml::Value>(&text).is_ok_and(|doc| doc.get("plans").is_some())
 }
 
-/// The plan sources `canon task done` resolves a flip through (s35
+/// The plan sources `canon tasks done` resolves a flip through (s35
 /// `gate-plan-dialect-seam`, design "Compat default"): canon's own
 /// `.canon/changes/` first when it exists, then `canon.yaml`'s `plans:`
-/// sources exactly like `canon ingest plans`
+/// sources exactly like `canon ingest-plans`
 /// ([`load_plan_sources_from_config`]) — but where that command treats
 /// an ABSENT `plans:` section as zero configured sources (a clean no-op
-/// scan), `canon task done` instead falls back to the documented compat
+/// scan), `canon tasks done` instead falls back to the documented compat
 /// default `[{ dialect: openspec, root: <repo> }]` so every consumer
 /// that worked before s35 (a repo with no `plans:` section, whose
 /// `tasks.md` lives at `<repo>/openspec/changes/<change_id>/`) keeps
 /// working — the dependence moves from hardcoded to configured-default,
 /// never removed. A PRESENT-but-malformed `plans:` section still fails
-/// loud here, exactly as for `canon ingest plans`.
+/// loud here, exactly as for `canon ingest-plans`.
 ///
 /// The fallback is keyed on the section's ABSENCE
 /// ([`plans_section_present`]), never on "zero sources resolved". A
 /// repo that writes `plans:\n  sources: []` — which is exactly what
 /// `canon init` scaffolds — has configured its external plans and
 /// declared there are none, so synthesizing an openspec source under it
-/// would make `canon task done` report `consulted: openspec @ <repo>`
+/// would make `canon tasks done` report `consulted: openspec @ <repo>`
 /// against a dialect the operator never named. That is the same
 /// misleading shape `crate::dispatch`'s `--task` validation already
 /// refuses via `DispatchError::NoPlanSources`; the two commands agree.

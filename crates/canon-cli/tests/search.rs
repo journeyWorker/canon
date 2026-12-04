@@ -121,7 +121,7 @@ fn warnings(output: &Output) -> Vec<String> {
 }
 
 fn finding(repo: &Path, round: &str, seq: &str, summary: &str, extra: &[&str]) -> Output {
-    let mut args = vec!["finding", "add", "--change", "loop-change", "--round", round, "--seq", seq, "--severity", "should-fix", "--actor", "rev", "--summary", summary];
+    let mut args = vec!["findings", "create", "--change", "loop-change", "--round", round, "--seq", seq, "--severity", "should-fix", "--actor", "rev", "--summary", summary];
     if !extra.contains(&"--introduced-rev") {
         args.push("--introduced-unknown");
     }
@@ -132,7 +132,7 @@ fn finding(repo: &Path, round: &str, seq: &str, summary: &str, extra: &[&str]) -
 }
 
 fn review(repo: &Path, ids: &[&str], extra: &[&str]) -> String {
-    let mut args = vec!["review", "scenario"];
+    let mut args = vec!["reviews", "scenario"];
     args.extend_from_slice(ids);
     args.extend(["--role", "reviewer", "--json"]);
     if !extra.contains(&"--upstream-ref") {
@@ -148,7 +148,7 @@ fn review(repo: &Path, ids: &[&str], extra: &[&str]) -> String {
 }
 
 fn close_fixed(repo: &Path, round: &str, seq: &str, sha: &str) {
-    let out = canon(&["finding", "close", "loop-change", "--round", round, "--seq", seq, "--disposition", "fixed", "--resolution-rev", sha], repo);
+    let out = canon(&["findings", "close", &format!("loop-change_{round}_{seq}"), "--disposition", "fixed", "--resolution-rev", sha], repo);
     assert!(out.status.success(), "{}", text(&out));
 }
 
@@ -598,22 +598,22 @@ fn search_query_03_kind_keeps_only_seeds_of_those_kinds_limit_caps_the_hits_and_
     let kinds: std::collections::BTreeSet<String> = all["hits"].as_array().unwrap().iter().map(|h| h["kind"].as_str().unwrap().to_string()).collect();
     assert!(kinds.contains("finding") && kinds.contains("scenario") && kinds.contains("brief"), "{kinds:?}");
 
-    let only = data(&search_in(r, &["loop", "--kind", "finding"]));
+    let only = data(&search_in(r, &["loop", "--node-kind", "finding"]));
     assert_eq!(hit_ids(&only), ["finding:loop-change_1_1"]);
     assert!(!neighbor_ids(&only).is_empty(), "the neighbors are of any kind");
-    let two = data(&search_in(r, &["loop", "--kind", "finding", "--kind", "scenario"]));
+    let two = data(&search_in(r, &["loop", "--node-kind", "finding", "--node-kind", "scenario"]));
     assert!(two["hits"].as_array().unwrap().iter().all(|h| h["kind"] == "finding" || h["kind"] == "scenario"));
     assert!(two["hits"].as_array().unwrap().iter().any(|h| h["kind"] == "scenario"));
 
-    let one = data(&search_in(r, &["loop", "--limit", "1"]));
+    let one = data(&search_in(r, &["loop", "--top", "1"]));
     assert_eq!(one["hits"].as_array().unwrap().len(), 1);
     assert_eq!(one["counts"]["matched"], all["counts"]["matched"]);
     assert!(one["counts"]["matched"].as_u64().unwrap() > 1);
 
-    let none = data(&search_in(r, &["loop", "--kind", "finding", "--expand", "0"]));
+    let none = data(&search_in(r, &["loop", "--node-kind", "finding", "--expand", "0"]));
     assert!(none["neighbors"].as_array().unwrap().is_empty() && none["edges"].as_array().unwrap().is_empty());
-    let one_hop = data(&search_in(r, &["retry", "--kind", "finding", "--expand", "1"]));
-    let two_hops = data(&search_in(r, &["retry", "--kind", "finding", "--expand", "2"]));
+    let one_hop = data(&search_in(r, &["retry", "--node-kind", "finding", "--expand", "1"]));
+    let two_hops = data(&search_in(r, &["retry", "--node-kind", "finding", "--expand", "2"]));
     assert!(two_hops["neighbors"].as_array().unwrap().iter().any(|n| n["hops"] == 2), "{two_hops}");
     assert!(two_hops["neighbors"].as_array().unwrap().len() > one_hop["neighbors"].as_array().unwrap().len());
     assert!(one_hop["neighbors"].as_array().unwrap().iter().all(|n| n["hops"] == 1));
@@ -627,7 +627,8 @@ fn search_query_04_an_empty_or_whitespace_query_exits_2_and_builds_nothing() {
     for query in ["", "   "] {
         let out = canon(&["search", query, "--json"], r);
         assert_eq!(out.status.code(), Some(2), "{}", text(&out));
-        assert_eq!(json_of(&out)["error"]["code"], "SEARCH_QUERY_REQUIRED");
+        let error = &json_of(&out)["error"];
+        assert_eq!((&error["code"], &error["reason"], &error["field"]), (&json!("INPUT_INVALID"), &json!("INVALID_VALUE"), &json!("/text")), "{error}");
     }
     assert!(!r.join(".canon/index").exists());
 }
@@ -709,7 +710,7 @@ fn search_query_08_the_graph_joins_records_by_reference_fields_commits_and_flow_
     finding(r, "2", "1", "beta finding reviewed at the fix", &["--rev", &s2, "--scenario", "loop.run.01"]);
     finding(r, "2", "2", "gamma finding introduced by the fix", &["--introduced-rev", &s2, "--scenario", "loop.run.01"]);
     let run2 = {
-        let out = canon(&["review", "scenario", "loop.run.01", "loop.run.02", "--upstream-ref", "r", "--actor", "rev", "--role", "reviewer", "--rev", &s2, "--json"], r);
+        let out = canon(&["reviews", "scenario", "loop.run.01", "loop.run.02", "--upstream-ref", "r", "--actor", "rev", "--role", "reviewer", "--rev", &s2, "--json"], r);
         assert!(out.status.success(), "{}", text(&out));
         json_of(&out)["data"]["reviews"][0]["reviewId"].as_str().unwrap().to_string()
     };
@@ -717,7 +718,7 @@ fn search_query_08_the_graph_joins_records_by_reference_fields_commits_and_flow_
     evidence(r, "loop.run.01", "evidence at the fix", &s2);
     let _ = s1;
 
-    let doc = data(&search_in(r, &["finding", "--limit", "20", "--expand", "1"]));
+    let doc = data(&search_in(r, &["finding", "--top", "20", "--expand", "1"]));
     let edges = doc["edges"].as_array().unwrap();
     let has = |from: &str, to: &str, rel: &str| edges.iter().any(|e| e["from"] == from && e["to"] == to && e["rel"] == rel);
     assert!(has("finding:loop-change_1_1", "finding:loop-change_2_1", "re-review"), "{edges:?}");
@@ -729,7 +730,7 @@ fn search_query_08_the_graph_joins_records_by_reference_fields_commits_and_flow_
     let review_edges: Vec<&Value> = edges.iter().filter(|e| e["from"] == "finding:loop-change_3_1" && e["rel"] == "review_id").collect();
     assert_eq!(review_edges.len(), 2, "a finding's review id goes to every review that carries it: {edges:?}");
 
-    let scenario = data(&search_in(r, &["One", "--kind", "scenario"]));
+    let scenario = data(&search_in(r, &["One", "--node-kind", "scenario"]));
     assert!(scenario["edges"].as_array().unwrap().iter().any(|e| e["from"] == "scenario:root_loop.run.01" && e["to"] == "brief:loop-change#F1" && e["rel"] == "flow"), "{scenario}");
 }
 
@@ -813,7 +814,7 @@ fn search_trace_02_tracing_the_fix_commit_gives_the_same_chain_as_tracing_the_fi
 fn search_trace_03_tracing_a_review_id_starts_from_every_review_the_run_wrote_and_a_26_character_operand_with_no_review_is_read_as_a_sha_prefix() {
     let dir = repo();
     let r = dir.path();
-    let out = canon(&["review", "scenario", "loop.run.01", "loop.run.02", "--upstream-ref", "r", "--actor", "rev", "--role", "reviewer", "--json"], r);
+    let out = canon(&["reviews", "scenario", "loop.run.01", "loop.run.02", "--upstream-ref", "r", "--actor", "rev", "--role", "reviewer", "--json"], r);
     assert!(out.status.success(), "{}", text(&out));
     let run = json_of(&out)["data"]["reviews"][0]["reviewId"].as_str().unwrap().to_string();
     finding(r, "1", "1", "Raised in the run", &["--review", &run, "--scenario", "loop.run.01"]);
@@ -846,11 +847,15 @@ fn search_trace_04_an_unknown_id_an_ambiguous_sha_prefix_and_an_unrecognized_sha
     assert!(search_in(r, &["loop"]).status.success());
     let outside_index = |r: &Path| tree(r).into_iter().filter(|(path, _)| !path.starts_with(".canon/index")).collect::<Vec<_>>();
     let before = outside_index(r);
-    for (operand, code) in [("deadbeefdead", "TRACE_NOT_FOUND"), ("abcdef0", "TRACE_CONFLICT"), ("01ARZ3NDEKTSV4RRFFQ69G5FAV", "TRACE_NOT_FOUND"), ("loop-change_9_9", "TRACE_NOT_FOUND"), ("not a shape!", "TRACE_OPERAND_INVALID"), ("abc", "TRACE_OPERAND_INVALID"), ("", "TRACE_OPERAND_INVALID")] {
+    let shapeless = ("INPUT_INVALID", Some("INVALID_VALUE"));
+    for (operand, (code, reason)) in [("deadbeefdead", ("TRACE_NOT_FOUND", None)), ("abcdef0", ("TRACE_CONFLICT", None)), ("01ARZ3NDEKTSV4RRFFQ69G5FAV", ("TRACE_NOT_FOUND", None)), ("loop-change_9_9", ("TRACE_NOT_FOUND", None)), ("not a shape!", shapeless), ("abc", shapeless), ("", shapeless)] {
         let out = trace_in(r, operand);
         assert_eq!(out.status.code(), Some(2), "{operand}: {}", text(&out));
         let doc = json_of(&out);
-        assert_eq!(doc["error"]["code"], code, "{operand}: {doc}");
+        assert_eq!((doc["error"]["code"].as_str(), doc["error"]["reason"].as_str()), (Some(code), reason), "{operand}: {doc}");
+        if reason.is_some() {
+            assert_eq!(doc["error"]["field"], "/trace", "{operand}: {doc}");
+        }
     }
     assert!(trace_in(r, "abcdef01").status.success(), "a prefix that fits one commit needs no more characters");
     assert_eq!(outside_index(r), before, "a trace writes nothing but the index");
@@ -943,8 +948,8 @@ fn search_graph_02_tracing_a_placeholder_id_exits_2() {
     for operand in ["ghost-change", "change:ghost-change"] {
         let out = trace_in(r, operand);
         assert_eq!(out.status.code(), Some(2), "{operand}: {}", text(&out));
-        let code = json_of(&out)["error"]["code"].as_str().unwrap().to_string();
-        assert!(code.starts_with("TRACE_"), "{operand}: {code}");
+        let error = &json_of(&out)["error"];
+        assert_eq!((&error["code"], &error["reason"], &error["field"]), (&json!("INPUT_INVALID"), &json!("INVALID_VALUE"), &json!("/trace")), "{operand}: {error}");
     }
 }
 
@@ -975,7 +980,7 @@ fn search_graph_03_the_placeholder_ids_are_the_distinct_ids_canon_query_reports_
     }
     assert_eq!(reported.len(), 5, "{reported:?}");
 
-    let doc = data(&search_in(r, &["danglerword", "--limit", "50"]));
+    let doc = data(&search_in(r, &["danglerword", "--top", "50"]));
     let placeholders: std::collections::BTreeSet<String> = doc["neighbors"].as_array().unwrap().iter().filter(|n| n["placeholder"] == true).map(|n| n["id"].as_str().unwrap().split_once(':').unwrap().1.to_string()).collect();
     assert_eq!(placeholders, reported);
 }
@@ -1017,7 +1022,7 @@ fn atip_contract11_14_a_trace_of_an_operand_with_no_shape_is_refused_and_writes_
     let r = dir.path();
     finding(r, "1", "1", "Token is logged", &[]);
     for operand in ["not a shape!", "abc", ""] {
-        assert_refusal_changes_nothing(r, &["trace", operand, "--json"], "TRACE_OPERAND_INVALID");
+        assert_refusal_changes_nothing(r, &["trace", operand, "--json"], "INPUT_INVALID");
     }
 }
 
@@ -1027,7 +1032,7 @@ fn atip_contract11_14_a_search_of_an_empty_text_is_refused_and_writes_no_index()
     let r = dir.path();
     finding(r, "1", "1", "Token is logged", &[]);
     for text in ["", "   "] {
-        assert_refusal_changes_nothing(r, &["search", text, "--json"], "SEARCH_QUERY_REQUIRED");
+        assert_refusal_changes_nothing(r, &["search", text, "--json"], "INPUT_INVALID");
     }
 }
 

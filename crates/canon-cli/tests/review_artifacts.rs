@@ -43,7 +43,7 @@ fn setup() -> tempfile::TempDir {
     assert!(Command::new("git").args(["init", "-q"]).current_dir(repo).status().unwrap().success());
     ok(repo, &["init", "--repo", ".", "--no-policy"]);
     commit_all(repo);
-    ok(repo, &["scenario", "new", "game.title.01", "--title", "The title screen shows the cat", "--case", "happy"]);
+    ok(repo, &["scenarios", "create", "--id", "game.title.01", "--title", "The title screen shows the cat", "--case", "happy"]);
     ok(repo, &["inventory", "sync"]);
     std::fs::create_dir_all(repo.join("reports")).unwrap();
     std::fs::write(repo.join("reports/title.png"), TITLE).unwrap();
@@ -56,7 +56,7 @@ const HUD: &[u8] = b"webm recording of the HUD";
 
 fn review(repo: &Path, reviewer: &str, extra: &[&str]) -> Output {
     let mut args = vec![
-        "review", "scenario", "game.title.01", "--project", "root", "--original-spec-ref", "specs/title.feature", "--actor",
+        "reviews", "scenario", "game.title.01", "--project", "root", "--original-spec-ref", "specs/title.feature", "--actor",
         reviewer, "--role", "reviewer",
     ];
     args.extend_from_slice(extra);
@@ -206,7 +206,7 @@ fn an_unbindable_review_artifact_is_refused_and_nothing_is_written() {
     ] {
         let out = review(repo, "reviewer-2", &args);
         assert_eq!(out.status.code(), Some(2), "{args:?}: {}", text(&out));
-        assert!(text(&out).starts_with(&format!("canon: {code}: ")) && text(&out).contains("\n  field: --artifact\n") && text(&out).contains(expected), "{args:?}: {}", text(&out));
+        assert!(text(&out).starts_with(&format!("canon: {code}: ")) && text(&out).contains("\n  field: /artifact\n") && text(&out).contains(expected), "{args:?}: {}", text(&out));
         assert_eq!(store_snapshot(repo), before, "{args:?}: a refused review add stores no bytes at all");
     }
     assert!(reviews(repo).is_empty(), "a refused review add writes nothing");

@@ -154,7 +154,7 @@ pub enum AdapterError {
 }
 
 impl AdapterError {
-    /// The code of a refusal to run `adapter validate`/`authorize` for this error, and the reason it carries: a response file that is
+    /// The code of a refusal to run `adapter-validate`/`authorize` for this error, and the reason it carries: a response file that is
     /// not there, that this user may not read, that the system failed to read in a way a repeat can pass, or that cannot be used is a
     /// refusal of the file; a broken policy is the config's (`CONFIG_INVALID`, reason `POLICY`).
     pub(crate) fn refusal_code(&self) -> (&'static str, Option<&'static str>) {
@@ -505,8 +505,8 @@ mod tests {
         ] {
             let error = io(source);
             assert_eq!(error.refusal_code(), (code, None), "{error}");
-            let refused = crate::cli_error::CliError::refused(code, error.to_string());
-            assert_eq!((refused.exit, refused.retryable), (2, code == "ADAPTER_FILE_UNAVAILABLE"), "{code}");
+            let refused = crate::cli_error::refused(code, error.to_string());
+            assert_eq!((refused.exit(), refused.retryable()), (2, code == "ADAPTER_FILE_UNAVAILABLE"), "{code}");
         }
     }
 

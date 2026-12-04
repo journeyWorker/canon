@@ -23,7 +23,7 @@ use tempfile::TempDir;
 /// Read leaves whose effectNote declares they refresh stale scenario-index
 /// records first: committed ledger/archive records, so they are not in
 /// `ALLOWED_WRITES` (whose paths are gitignored) but may change those trees.
-const INDEX_REFRESH_LEAVES: &[&str] = &["subject show"];
+const INDEX_REFRESH_LEAVES: &[&str] = &["subjects get"];
 
 const ALLOWED_WRITES: &[(&str, &[&str])] = &[
     ("query", &[".canon/audit/access.jsonl"]),
@@ -44,24 +44,23 @@ const EXTRA_INVOCATIONS: &[&str] = &[
     "status --fields subjects --json",
     "gate check --json",
     "gate check --release",
-    "artifacts verify --full",
-    "dispatch diff --json",
+    "runs diff --json",
     "query --kind scenario --json",
     "query --kind evidence --json",
     "query --kind task",
     "query --kind run",
     "query --kind change --history",
-    "finding list --change add-login --json",
-    "divergence list --json",
+    "findings list --change add-login --json",
+    "divergences list --json",
     "format .canon/specs --json",
-    "brief check --json",
-    "policy show --json",
+    "briefs check --json",
+    "policy get --json",
     "context --json",
     "report check --json",
     "retrieve --for-role reviewer --domain dev --json",
     "search Naming --json",
     "search Si --expand 2",
-    "search Naming --kind finding --kind scenario --limit 1",
+    "search Naming --node-kind finding --node-kind scenario --top 1",
     "trace add-login_1_1 --json",
 ];
 
@@ -107,11 +106,11 @@ fn fixture(home: &Path) -> TempDir {
     let repo = dir.path();
     git(repo, &["init", "-q", "."]);
     ok(repo, home, &["init", "--no-harness"]);
-    ok(repo, home, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, home, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
-    ok(repo, home, &["feature", "new", "auth.login", "--title", "Login"]);
+    ok(repo, home, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, home, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(repo, home, &["features", "create", "--id", "auth.login", "--title", "Login"]);
     let feature = ".canon/specs/kind=feature/area=auth/login.feature";
-    ok(repo, home, &["scenario", "new", "auth.login.01", "--title", "Sign in", "--feature", feature]);
+    ok(repo, home, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--feature", feature]);
     ok(repo, home, &["inventory", "sync"]);
     git(repo, &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "base"]);
     ok(
@@ -122,12 +121,12 @@ fn fixture(home: &Path) -> TempDir {
     ok(
         repo,
         home,
-        &["review", "scenario", "auth.login.01", "--project", "root", "--actor", "alice", "--role", "reviewer", "--session", "s2", "--original-spec-ref", "docs/prd.md"],
+        &["reviews", "scenario", "auth.login.01", "--project", "root", "--actor", "alice", "--role", "reviewer", "--session", "s2", "--original-spec-ref", "docs/prd.md"],
     );
-    ok(repo, home, &["finding", "add", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "Naming nit"]);
+    ok(repo, home, &["findings", "create", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "Naming nit"]);
     ok(repo, home, &["gate", "promote"]);
     // Specs ahead of the index: no `inventory sync` after this.
-    ok(repo, home, &["scenario", "new", "auth.login.02", "--title", "Sign out", "--feature", feature]);
+    ok(repo, home, &["scenarios", "create", "--id", "auth.login.02", "--title", "Sign out", "--feature", feature]);
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "fixture"]);
     dir
@@ -205,13 +204,6 @@ fn words(line: &str) -> Vec<String> {
     out
 }
 
-fn schema(dir: &Path, home: &Path, args: &[&str]) -> Value {
-    let mut argv: Vec<String> = vec!["schema".into()];
-    argv.extend(args.iter().map(std::string::ToString::to_string));
-    argv.push("--json".into());
-    let out = canon(dir, home, &argv);
-    serde_json::from_slice::<Value>(&out.stdout).unwrap_or_else(|e| panic!("{argv:?}: {e}"))["data"].clone()
-}
 
 /// Runs `args` on a fresh copy of the fixture and returns what it changed.
 fn run_on_copy(base: &Path, home: &Path, args: &[String]) -> (Vec<PathBuf>, String, String, Output) {
@@ -228,28 +220,31 @@ fn run_on_copy(base: &Path, home: &Path, args: &[String]) -> (Vec<PathBuf>, Stri
 fn every_read_leaf_leaves_the_repo_tree_unchanged_or_declares_its_write() {
     let home = TempDir::new().unwrap();
     let base = fixture(home.path());
-    let listing = schema(base.path(), home.path(), &[]);
-    let leaves: Vec<String> = listing["commands"].as_array().unwrap().iter().filter(|c| c["effect"] == "read").map(|c| c["command"].as_str().unwrap().to_string()).collect();
-    assert!(!leaves.is_empty(), "the schema lists the read leaves: {leaves:?}");
+    let catalog: Value = serde_json::from_str(&canon_cli::spec::render()).expect("the generated catalog");
+    let leaves: std::collections::BTreeMap<_, _> = catalog["operations"].as_object().expect("catalog operations").iter()
+        .filter(|(_, doc)| doc["effect"] == "read")
+        .map(|(id, doc)| (canon_cli::spec::path_of(id), doc))
+        .collect();
+    assert!(!leaves.is_empty(), "the catalog lists read operations");
 
     let mut invocations: Vec<(String, Vec<String>)> = Vec::new();
-    for leaf in &leaves {
-        let detail = schema(base.path(), home.path(), &leaf.split(' ').collect::<Vec<_>>());
-        let example = detail["examples"][0].as_str().unwrap_or_else(|| panic!("`{leaf}` has no example"));
-        let mut argv = words(example);
-        argv.remove(0);
+    for (leaf, doc) in &leaves {
+        let example = doc["examples"].as_array().and_then(|examples| examples.first()).unwrap_or_else(|| panic!("`{leaf}` has no example"));
+        let mut argv: Vec<String> = leaf.split(' ').map(str::to_string).collect();
+        argv.push(format!("--input={example}"));
+        argv.push("--json".to_string());
         invocations.push((leaf.clone(), argv));
     }
     for line in EXTRA_INVOCATIONS {
         let argv = words(line);
-        let leaf = leaves.iter().filter(|l| line.starts_with(l.as_str())).max_by_key(|l| l.len()).unwrap_or_else(|| panic!("`{line}` belongs to no read leaf")).clone();
+        let leaf = leaves.keys().filter(|l| line.starts_with(l.as_str())).max_by_key(|l| l.len()).unwrap_or_else(|| panic!("`{line}` belongs to no read leaf")).clone();
         invocations.push((leaf, argv));
     }
 
     // The declared writes: the table, the notes and the gitignore agree.
     let gitignore = std::fs::read_to_string(base.path().join(".gitignore")).unwrap();
     for (leaf, paths) in ALLOWED_WRITES {
-        let detail = schema(base.path(), home.path(), &leaf.split(' ').collect::<Vec<_>>());
+        let detail = leaves.get(*leaf).unwrap_or_else(|| panic!("`{leaf}` is no read operation"));
         let note = detail["effectNote"].as_str().unwrap_or_else(|| panic!("`{leaf}` may write {paths:?} but has no effectNote"));
         for path in *paths {
             assert!(note.contains(path), "`{leaf}`'s effectNote must name {path}: {note}");
@@ -257,8 +252,7 @@ fn every_read_leaf_leaves_the_repo_tree_unchanged_or_declares_its_write() {
             assert!(gitignore.contains(path) || gitignore.contains(&ignored_dir), "{path} is a write the user never commits, so `canon init` must gitignore it");
         }
     }
-    for leaf in &leaves {
-        let detail = schema(base.path(), home.path(), &leaf.split(' ').collect::<Vec<_>>());
+    for (leaf, detail) in &leaves {
         if detail["effectNote"].is_string() {
             assert!(ALLOWED_WRITES.iter().any(|(l, _)| l == leaf) || INDEX_REFRESH_LEAVES.contains(&leaf.as_str()), "`{leaf}` declares a read-effect note the test does not know: add it to ALLOWED_WRITES");
         }
@@ -328,7 +322,7 @@ fn dispatch_diff_answers_from_an_empty_hot_tier_without_creating_the_file() {
     let home = TempDir::new().unwrap();
     let base = fixture(home.path());
     assert!(!base.path().join(".canon/hot.db").exists(), "the fixture has never written the hot tier");
-    let argv: Vec<String> = ["dispatch", "diff", "--json"].iter().map(std::string::ToString::to_string).collect();
+    let argv: Vec<String> = ["runs", "diff", "--json"].iter().map(std::string::ToString::to_string).collect();
     let (changed, _, _, out) = run_on_copy(base.path(), home.path(), &argv);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(changed.is_empty(), "no hot.db, no WAL sidecar: {changed:?}");
@@ -353,7 +347,7 @@ fn a_hot_path_that_exists_but_is_not_a_database_is_an_error_never_an_empty_read(
         } else {
             std::fs::write(&hot, b"this is not a sqlite database, just bytes").unwrap();
         }
-        for args in [&["query", "--kind", "task", "--json"][..], &["dispatch", "diff", "--json"][..]] {
+        for args in [&["query", "--kind", "task", "--json"][..], &["runs", "diff", "--json"][..]] {
             let out = canon(&repo, home.path(), &args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>());
             let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
             if args[0] == "query" {

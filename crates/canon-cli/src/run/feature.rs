@@ -1,4 +1,4 @@
-//! `canon feature` — the handlers of the group.
+//! `canon features` — the handlers of the group.
 
 use canon_model::ProjectId;
 use chrono::{Timelike, Utc};
@@ -12,9 +12,9 @@ pub fn run(cmd: FeatureCommand) -> ExitCode {
     }
 }
 
-/// `canon feature new <area>.<surface> --title <label> [--project
+/// `canon features create --id <area>.<surface> --title <label> [--project
 /// <id>]` (s16 P5, `crate::scaffold::run_feature_new`'s own doc)
-/// — same single-`Utc::now()`-call discipline as `canon scenario new`.
+/// — same single-`Utc::now()`-call discipline as `canon scenarios create`.
 /// `2` on a refused invocation (config fault, a spec root the
 /// `--project` rules can't pin down, or an already-existing target
 /// file), `0` on a fresh file

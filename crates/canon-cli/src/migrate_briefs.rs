@@ -51,7 +51,6 @@ use canon_store::tier::{StoredRecord, Tier, TierQuery};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::cli_error::CliErrorExt as _;
 use crate::safety::Effect;
 
 /// The `ACTOR_DENIED` refusal of `command` for a declared agent role (a plan that
@@ -60,11 +59,10 @@ use crate::safety::Effect;
 pub fn human_only(command: &str, human_call: &str) -> Option<crate::cli_error::CliError> {
     let role = crate::role::Role::current(None)?;
     Some(
-        crate::cli_error::CliError::refused("ACTOR_DENIED", format!("`{command}` re-binds an `Approved:` line or a review pin, a human's decision, and is not available to the {role} role"))
-            .field("--as")
-            .hint(format!(
-                "report this exact call to the human and wait; the human runs it in their own shell: `{human_call}`; never remove your role (`env -u CANON_ROLE`, dropping --as) to run it yourself"
-            )),
+        crate::cli_error::refused("ACTOR_DENIED", format!("`{command}` re-binds an `Approved:` line or a review pin, a human's decision, and is not available to the {role} role"))
+            .field("--as").hint(atip::Hint::text(format!(
+            "report this exact call to the human and wait; the human runs it in their own shell: `{human_call}`; never remove your role (`env -u CANON_ROLE`, dropping --as) to run it yourself"
+        ))),
     )
 }
 
@@ -741,7 +739,7 @@ pub struct RevertNote {
     pub rebinds: bool,
 }
 
-/// Checks the files the migrate rewrote before `canon migrate --revert`: each
+/// Checks the files the migrate rewrote before `canon migrate-revert`: each
 /// is still as the migrate left it (or already restored); a file changed
 /// since (a later approval, edit, deletion or review version) is named and the
 /// revert refused, with nothing written. `reverted` is whether the tree already

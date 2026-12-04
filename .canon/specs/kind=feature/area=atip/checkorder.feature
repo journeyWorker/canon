@@ -9,37 +9,37 @@ Feature: ATIP: the order of the stateless checks
   Scenario: Two failures to parse are answered by the one earliest on the command line, in every command: two unknown options, and an unknown option beside a value that is not one of the possible values of --as
     Given a built canon and the example of every command as its passing invocation
     When each call adds two unknown options, or an unknown option and --as zzz, in both orders
-    Then every call exits 2 with USAGE and the field of the one written first
+    Then every call exits 2 with INPUT_INVALID and the field of the one written first
 
   # canon: {"schema":1,"at":"2026-11-02T07:40:23Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
   @case:failure
   @flow:canon-0-35-canon-check-order.F1
   @atip.checkorder.02
-  Scenario: A value of the wrong type written before an unknown option is the one that answers, and canon finding close with --bogus before --seq x is answered by the unknown option
+  Scenario: A value of the wrong type written before an unknown option is the one that answers, and canon findings create with --bogus before --round x is answered by the unknown option
     Given a built canon
-    When canon finding close add-login runs with --seq x before --bogus, with --bogus before --seq x, and with two unknown options, and canon finding nosuch runs with --round 0
-    Then the first failure to parse answers each time: --seq, --bogus, --bogus, and UNKNOWN_COMMAND for the word
+    When canon findings create runs with --round x before --bogus, with --bogus before --round x, and with two unknown options, and canon findings nosuch runs with --round 0
+    Then the first failure to parse answers each time: --round, --bogus, --bogus, and OPERATION_NOT_FOUND for the word
 
   # canon: {"schema":1,"at":"2026-11-02T07:40:31Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
   @case:happy
   @flow:canon-0-35-canon-check-order.F2
   @atip.checkorder.03
-  Scenario: A missing required argument is answered after a failure to parse and before a broken domain or a broken constraint, operands first and then options in declaration order
+  Scenario: A missing required argument is answered after a failure to parse and before a broken domain or a broken constraint, in the order the operation declares its arguments
     Given a built canon and the example of every command with a required argument
     When the first required argument, the last, and both are left out, alone, beside an unknown option, beside a broken domain written first and last, and beside each broken constraint
-    Then the missing required argument answers, the first in operands-then-options order, except that the unknown option answers before it
+    Then the missing required argument answers with INPUT_INVALID, reason MISSING_ARGUMENT, at its pointer, the first in the order of the operation's arguments, except that the unknown option answers before it
 
   # canon: {"schema":1,"at":"2026-11-02T07:41:31Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
   @case:failure
   @flow:canon-0-35-canon-check-order.F2
   @atip.checkorder.04
-  Scenario: A missing required argument alone is USAGE naming it, a broken domain alone is the domain's code, and the two together are the required argument's
+  Scenario: A missing required argument alone is INPUT_INVALID naming it, a broken domain alone is INPUT_INVALID with reason INVALID_VALUE at its argument, and the two together are the required argument's
     Given a built canon
-    When canon finding add runs without --change, with --round 0, and with both, and canon finding close runs without its change
-    Then they answer USAGE --change, FINDING_ARGUMENT_INVALID --round, USAGE --change, and USAGE CHANGE_ID
+    When canon findings create runs without --change, with --round 0, and with both, and canon findings close runs without its id
+    Then they answer INPUT_INVALID MISSING_ARGUMENT /change, INPUT_INVALID INVALID_VALUE /round, INPUT_INVALID MISSING_ARGUMENT /change, and INPUT_INVALID MISSING_ARGUMENT /id
 
   # canon: {"schema":1,"at":"2026-11-02T07:41:40Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
@@ -49,17 +49,17 @@ Feature: ATIP: the order of the stateless checks
   Scenario: A broken domain is answered before a broken constraint, and of two broken domains the first in the document's order answers whichever the command line writes first
     Given a built canon and the example of every command
     When two domains are broken, written in either order, and a domain and each constraint are broken together
-    Then the domain first in the document's order answers with its own code and field, and a domain beats every constraint
+    Then the domain first in the document's order answers, INPUT_INVALID with reason INVALID_VALUE at its field, and a domain beats every constraint
 
   # canon: {"schema":1,"at":"2026-11-02T07:41:48Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
   @case:failure
   @flow:canon-0-35-canon-check-order.F3
   @atip.checkorder.06
-  Scenario: finding add with --round 0 --promote --no-promote is FINDING_ARGUMENT_INVALID naming --round, and the conflict alone is USAGE naming --promote
+  Scenario: findings create with --round 0 --promote --no-promote is INPUT_INVALID INVALID_VALUE at /round, and the conflict alone is INPUT_INVALID naming --promote
     Given a built canon
-    When canon finding add runs with --round 0 --promote --no-promote, with the two promote flags first, with --round 1 and the conflict, and with --seq 0 written before --round 0
-    Then they answer FINDING_ARGUMENT_INVALID --round, FINDING_ARGUMENT_INVALID --round, USAGE --promote, and FINDING_ARGUMENT_INVALID --round
+    When canon findings create runs with --round 0 --promote --no-promote, with the two promote flags first, with --round 1 and the conflict, and with --seq 0 written before --round 0
+    Then they answer INVALID_VALUE /round, INVALID_VALUE /round, INPUT_INVALID /promote, and INVALID_VALUE /round
 
   # canon: {"schema":1,"at":"2026-11-02T07:41:56Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
@@ -88,7 +88,7 @@ Feature: ATIP: the order of the stateless checks
   @atip.checkorder.09
   Scenario: An unknown CANON_ROLE answers after every other stateless check, and alone it is ROLE_INVALID
     Given a built canon and CANON_ROLE=bogus
-    When canon status runs, and canon finding add runs with a broken domain, a missing required argument, a broken constraint, a broken validator and an unknown option, and canon brief approve runs with a relayed approval
+    When canon status runs, and canon findings create runs with a broken domain, a missing required argument, a broken constraint, a broken validator and an unknown option, and canon briefs approve runs with a relayed approval
     Then ROLE_INVALID answers for the bare call and for the relayed approval, and each other fault answers before it
 
   # canon: {"schema":1,"at":"2026-11-02T07:42:21Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
@@ -96,10 +96,10 @@ Feature: ATIP: the order of the stateless checks
   @case:failure
   @flow:canon-0-35-canon-check-order.F5
   @atip.checkorder.10
-  Scenario: An explicit --as that is no role is USAGE naming --as ahead of the later stages, and --as overrides an unknown CANON_ROLE
+  Scenario: An explicit --as that is no role is INPUT_INVALID naming --as ahead of the later stages, and --as overrides an unknown CANON_ROLE
     Given a built canon and CANON_ROLE set to implementer, or to bogus
-    When canon finding add runs with --as zzz, alone and beside a broken domain, and with --as implementer
-    Then --as zzz is USAGE naming --as in every case, and --as implementer is never refused for the variable
+    When canon findings create runs with --as zzz, alone and beside a broken domain, and with --as implementer
+    Then --as zzz is INPUT_INVALID naming --as in every case, and --as implementer is never refused for the variable
 
   # canon: {"schema":1,"at":"2026-11-02T07:42:30Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
@@ -109,7 +109,7 @@ Feature: ATIP: the order of the stateless checks
   Scenario: The field of a violated rule follows the contract's table for requires, forbids, atMostOne, exactlyOne and atLeastOne
     Given a built canon
     When calls break one rule of each kind: a requires, a forbids written in the other order, an atMostOne, an exactlyOne with two given and with none, and an atLeastOne
-    Then the field is the first argument of the rule at fault in the rule's own order, not the command line's
+    Then the field is the pointer of the first argument of the rule at fault in the rule's own order, not the command line's
 
   # canon: {"schema":1,"at":"2026-11-02T07:42:37Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
@@ -128,7 +128,7 @@ Feature: ATIP: the order of the stateless checks
   @atip.checkorder.13
   Scenario: The order is the same through an --input document as on the command line
     Given a built canon
-    When canon finding add runs as an --input document that breaks a domain and a constraint, one that omits a required key, and one that breaks a constraint
+    When canon findings create runs as an --input document that breaks a domain and a constraint, one that omits a required key, and one that breaks a constraint
     Then each answers with the code its command line gives, and the field is the pointer of the key
 
   # canon: {"schema":1,"at":"2026-11-02T07:42:48Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
@@ -169,7 +169,7 @@ Feature: ATIP: the order of the stateless checks
   Scenario: A --as that is no role, written before the command words or after a group word, answers before an unknown or missing command, and an excluding pair names the closed set at fault
     Given a built canon
     When canon runs with --as zzz before an unknown command word, before nothing, before a group, after a group word and before an unknown word, after an unknown option, and after an unknown word; and init runs with --policy and --no-policy
-    Then --as answers USAGE first, an earlier unknown option or unknown command word still answers first, and the excluding pair names light, standard and strict as expected
+    Then --as answers INPUT_INVALID first, an earlier unknown option or unknown command word still answers first, and the excluding pair names light, standard and strict as expected
 
   # canon: {"schema":1,"at":"2026-11-03T04:57:16Z","actor":{"agent_id":"impl-flow-failures","role":"implementer","session_id":"s-0-35-flow-failures"}}
   @subject:atip-schema
@@ -178,8 +178,8 @@ Feature: ATIP: the order of the stateless checks
   @atip.checkorder.18
   Scenario: A constraint broken beside a validator's fault is the constraint's, each alone keeps its own code
     Given a built canon and no role in the environment
-    When canon brief approve and canon policy approve run with a blank approver alone and beside --actor with no --relayed-via, and canon brief approve with a blank note alone, with --actor and no --relayed-via alone, and with both written in either order
-    Then the domain of --approver answers APPROVAL_INVALID on --approver alone and beside the constraint, the validator of --note alone answers APPROVAL_INVALID on --note, the constraint alone and beside the validator's fault answers USAGE on --relayed-via
+    When canon briefs approve and canon policy approve run with a blank approver alone and beside --actor with no --relayed-via, and canon briefs approve with a blank note alone, with --actor and no --relayed-via alone, and with both written in either order
+    Then the domain of --approver answers INPUT_INVALID with reason INVALID_VALUE at /approver alone and beside the constraint, the validator of --note alone answers APPROVAL_INVALID on /note, the constraint alone and beside the validator's fault answers INPUT_INVALID on /relayedVia
 
   # canon: {"schema":1,"at":"2026-11-03T04:58:31Z","actor":{"agent_id":"impl-flow-failures","role":"implementer","session_id":"s-0-35-flow-failures"}}
   @subject:atip-schema

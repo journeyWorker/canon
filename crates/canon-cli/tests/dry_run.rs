@@ -169,7 +169,7 @@ fn skills_install_dry_run_previews_without_writing() {
     let target = tmp.path().join("target");
     std::fs::create_dir_all(&target).unwrap();
     let data = valid_preview(
-        &["skills", "install", "--skills-source", source.to_str().unwrap(), "--repo", target.to_str().unwrap(), "--harness", "claude"],
+        &["skills-install", "--skills-source", source.to_str().unwrap(), "--repo", target.to_str().unwrap(), "--harness", "claude"],
         tmp.path(),
         &[tmp.path()],
     );
@@ -183,8 +183,8 @@ fn skills_install_dry_run_refuses_like_the_real_run() {
     let target = tmp.path().join("target");
     std::fs::create_dir_all(&target).unwrap();
     assert_eq!(
-        bad_preview(&["skills", "install", "--skills-source", source.to_str().unwrap(), "--repo", target.to_str().unwrap(), "--harness", "bogus"], tmp.path(), &[tmp.path()]),
-        "USAGE"
+        bad_preview(&["skills-install", "--skills-source", source.to_str().unwrap(), "--repo", target.to_str().unwrap(), "--harness", "bogus"], tmp.path(), &[tmp.path()]),
+        "INPUT_INVALID"
     );
 }
 
@@ -252,14 +252,14 @@ fn porting_repo() -> tempfile::TempDir {
 #[test]
 fn plugin_sync_dry_run_counts_the_overlays_it_would_write() {
     let dir = porting_repo();
-    let data = valid_preview(&["plugin", "sync", "porting"], dir.path(), &[dir.path()]);
+    let data = valid_preview(&["plugins", "sync", "porting"], dir.path(), &[dir.path()]);
     assert_eq!(data["written"], 1, "{data}");
 }
 
 #[test]
 fn plugin_sync_dry_run_refuses_like_the_real_run() {
     let dir = porting_repo();
-    assert_eq!(bad_preview(&["plugin", "sync", "nosuch"], dir.path(), &[dir.path()]), "PLUGIN_REQUIRED");
+    assert_eq!(bad_preview(&["plugins", "sync", "nosuch"], dir.path(), &[dir.path()]), "PLUGIN_REQUIRED");
 }
 
 // ── ingest records ──
@@ -283,7 +283,7 @@ fn records_repo() -> tempfile::TempDir {
 #[test]
 fn ingest_records_dry_run_counts_the_trajectories_it_would_persist() {
     let dir = records_repo();
-    let data = valid_preview(&["ingest", "records"], dir.path(), &[dir.path()]);
+    let data = valid_preview(&["ingest-records"], dir.path(), &[dir.path()]);
     assert_eq!(data["trajectoriesPersisted"].as_array().map(Vec::len), Some(1), "{data}");
 }
 
@@ -291,7 +291,7 @@ fn ingest_records_dry_run_counts_the_trajectories_it_would_persist() {
 fn ingest_records_dry_run_refuses_like_the_real_run() {
     let dir = records_repo();
     // A well-formed run id that no dispatch ever minted.
-    assert_eq!(bad_preview(&["ingest", "records", "--run", "01ARZ3NDEKTSV4RRFFQ69G5FAV"], dir.path(), &[dir.path()]), "INGEST_FAILED");
+    assert_eq!(bad_preview(&["ingest-records", "--run", "01ARZ3NDEKTSV4RRFFQ69G5FAV"], dir.path(), &[dir.path()]), "INGEST_FAILED");
 }
 
 // ── ingest plans ──
@@ -309,14 +309,14 @@ fn plans_repo() -> tempfile::TempDir {
 #[test]
 fn ingest_plans_dry_run_counts_the_records_it_would_persist() {
     let dir = plans_repo();
-    let data = valid_preview(&["ingest", "plans", "--dialect", "superpowers", "--plan-source", "plans"], dir.path(), &[dir.path()]);
+    let data = valid_preview(&["ingest-plans", "--dialect", "superpowers", "--plan-source", "plans"], dir.path(), &[dir.path()]);
     assert_eq!(data["changesPersisted"], 1, "{data}");
 }
 
 #[test]
 fn ingest_plans_dry_run_refuses_like_the_real_run() {
     let dir = plans_repo();
-    assert_eq!(bad_preview(&["ingest", "plans", "--dialect", "nosuch", "--plan-source", "plans"], dir.path(), &[dir.path()]), "INGEST_FAILED");
+    assert_eq!(bad_preview(&["ingest-plans", "--dialect", "nosuch", "--plan-source", "plans"], dir.path(), &[dir.path()]), "INGEST_FAILED");
 }
 
 // ── export ──
@@ -382,27 +382,29 @@ fn subject_repo(listing: &[&str]) -> tempfile::TempDir {
 #[test]
 fn subject_adopt_dry_run_records_no_link() {
     let dir = subject_repo(&[]);
-    let data = valid_preview(&["subject", "adopt", "checkout", "--change", "2026-10-01-demo"], dir.path(), &[dir.path()]);
+    let data = valid_preview(&["subjects", "adopt", "checkout", "--change", "2026-10-01-demo"], dir.path(), &[dir.path()]);
+    assert_eq!(data["id"], "checkout", "{data}");
     assert_eq!(data["change_ids"], serde_json::json!(["2026-10-01-demo"]), "{data}");
 }
 
 #[test]
 fn subject_adopt_dry_run_refuses_like_the_real_run() {
     let dir = subject_repo(&[]);
-    assert_eq!(bad_preview(&["subject", "adopt", "nosuch", "--change", "2026-10-01-demo"], dir.path(), &[dir.path()]), "SUBJECT_NOT_FOUND");
+    assert_eq!(bad_preview(&["subjects", "adopt", "nosuch", "--change", "2026-10-01-demo"], dir.path(), &[dir.path()]), "SUBJECT_NOT_FOUND");
 }
 
 #[test]
 fn subject_unadopt_dry_run_removes_no_link() {
     let dir = subject_repo(&["2026-10-01-demo"]);
-    let data = valid_preview(&["subject", "unadopt", "checkout", "--change", "2026-10-01-demo"], dir.path(), &[dir.path()]);
+    let data = valid_preview(&["subjects", "unadopt", "checkout", "--change", "2026-10-01-demo"], dir.path(), &[dir.path()]);
+    assert_eq!(data["id"], "checkout", "{data}");
     assert!(data["change_ids"].as_array().is_none_or(Vec::is_empty), "{data}");
 }
 
 #[test]
 fn subject_unadopt_dry_run_refuses_like_the_real_run() {
     let dir = subject_repo(&["2026-10-01-demo"]);
-    let code = bad_preview(&["subject", "unadopt", "nosuch", "--change", "2026-10-01-demo"], dir.path(), &[dir.path()]);
+    let code = bad_preview(&["subjects", "unadopt", "nosuch", "--change", "2026-10-01-demo"], dir.path(), &[dir.path()]);
     assert!(code.starts_with("SUBJECT_"), "{code}");
 }
 
@@ -411,7 +413,7 @@ fn subject_unadopt_dry_run_refuses_like_the_real_run() {
 #[test]
 fn gate_and_learn_promote_take_the_shared_flag() {
     let dir = repo_with(LOCAL_TIER);
-    for args in [&["gate", "promote", "--dry-run"][..], &["strategy", "promote", "--help"]] {
+    for args in [&["gate", "promote", "--dry-run"][..], &["strategies", "promote", "--help"]] {
         let output = run(args, dir.path());
         assert_ne!(output.status.code(), Some(2), "{args:?}: {}", String::from_utf8_lossy(&output.stderr));
     }

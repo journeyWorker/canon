@@ -1,4 +1,4 @@
-//! `canon gate selftest` (design D9 / D17's DO-330 tool-qualification
+//! `canon selftest --suite trust-spine-gate` (design D9 / D17's DO-330 tool-qualification
 //! rationale, the donor parity-harness audit's fixtures-selftest notes):
 //! the fixture corpus that proves THIS crate's own gate is trustworthy —
 //! one fixture per [`crate::FAILURE_CLASSES`] entry, each pairing a
@@ -28,7 +28,7 @@
 //! the one artifact a reviewer needs to read to know what a fixture's
 //! REQUIRED behavior is, embedded here via `include_str!` (mirroring
 //! `hooks::PRE_COMMIT_SCRIPT`'s own "embedded verbatim ... so the two can
-//! never drift" discipline) so `canon gate selftest` works identically
+//! never drift" discipline) so `canon selftest --suite trust-spine-gate` works identically
 //! whether run via `cargo test -p canon-gate` or the installed binary,
 //! with no runtime dependency on this repo's own checkout layout.
 //!
@@ -57,7 +57,7 @@
 //! helper (unique-suffixed subdir under `std::env::temp_dir()`, deleted
 //! best-effort on drop) rather than pulling `tempfile` (today a
 //! dev-dependency only) into this crate's regular dependency graph just
-//! for `canon gate selftest`'s runtime corpus scratch space — this
+//! for `canon selftest --suite trust-spine-gate`'s runtime corpus scratch space — this
 //! change's allowed-edit-root excludes the workspace root
 //! `Cargo.toml`/`Cargo.lock`.
 
@@ -411,7 +411,7 @@ impl FixtureOutcome {
     }
 }
 
-/// Every fixture's outcome from one `canon gate selftest` run.
+/// Every fixture's outcome from one `canon selftest --suite trust-spine-gate` run.
 #[derive(Debug)]
 pub struct SelftestReport {
     pub outcomes: Vec<FixtureOutcome>,
@@ -455,7 +455,7 @@ impl SelftestReport {
 }
 
 /// Run every fixture (module doc) — the ONE entry point both `cargo test
-/// -p canon-gate` (below) and `canon gate selftest` (canon-cli) call.
+/// -p canon-gate` (below) and `canon selftest --suite trust-spine-gate` (canon-cli) call.
 /// `Utc::now()` is called exactly ONCE here (s21 `deterministic-gate-clock`
 /// D6, mirroring `canon-cli/src/gate.rs`'s dispatch-boundary idiom) and
 /// threaded into every fixture's `GateContext::load` — no fixture, and

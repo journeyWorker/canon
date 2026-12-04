@@ -11,8 +11,6 @@ pub enum SkillsCommand {
     Check(SkillsCheckArgs),
     /// Print diagnostics for canonical projections, the install lock's canon version, legacy remnants, canon projections for a harness that is not selected, and other skills whose description claims build work; reports only, never edits.
     Doctor(SkillsDoctorArgs),
-    /// Print a guide built into this binary (markdown on stdout); the installed SKILL.md is a stub that points here.
-    Show(SkillsShowArgs),
 }
 
 #[derive(Debug, Args)]
@@ -34,11 +32,8 @@ pub struct SkillsInstallArgs {
     pub no_harness: bool,
     #[command(flatten)]
     pub dry_run: crate::cli::DryRunArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Args)]
@@ -54,8 +49,7 @@ pub struct SkillsCheckArgs {
     /// Inspect no harness: the selection is an empty list
     #[arg(long)]
     pub no_harness: bool,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }
 
@@ -72,20 +66,7 @@ pub struct SkillsDoctorArgs {
     /// Inspect no harness: the selection is an empty list
     #[arg(long)]
     pub no_harness: bool,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }
 
-#[derive(Debug, Args)]
-pub struct SkillsShowArgs {
-    /// The guide to print: `canon` (the core guide) or a reference such as `role-implementer`. Omitted: the default guide, `canon`.
-    #[arg(value_name = "NAME", value_parser = clap::builder::PossibleValuesParser::new(crate::guide::names()))]
-    pub name: Option<String>,
-    /// With `canon`: append every reference after the core guide. Any other name is a complete guide already, so the flag changes nothing there.
-    #[arg(long)]
-    pub full: bool,
-    /// Output JSON instead of the markdown
-    #[arg(long)]
-    pub json: bool,
-}

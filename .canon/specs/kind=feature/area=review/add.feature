@@ -247,7 +247,7 @@ Feature: review scenario
   @review.add.60
   Scenario: A new review of a scenario whose review from before pinning went stale clears it
     Given a review written before 0.15 that is stale because its scenario changed after the commit it pinned
-    When the same reviewer reviews the scenario again with `canon review scenario`
+    When the same reviewer reviews the scenario again with `canon reviews scenario`
     Then the new review pins what it saw and supersedes the old one
     And `canon gate check` exits 0
 
@@ -268,7 +268,7 @@ Feature: review scenario
   @review.add.80
   Scenario: One review scenario call signs off several scenarios with one reviewer, commit and set of artifacts
     Given three indexed scenarios
-    When canon review scenario names all three as operands, with one --artifact
+    When canon reviews scenario names all three on the command line, and again as the scenarios argument of an --input document, with one --artifact
     Then one review is written per scenario, each pinning its own scenario and evidence, with the same reviewer, commit and artifacts
     And the artifacts are stored once
 
@@ -278,7 +278,7 @@ Feature: review scenario
   @review.add.81
   Scenario: A review of several scenarios where any has no record writes nothing
     Given two indexed scenarios and one id with no scenario record
-    When canon review scenario names all three
+    When canon reviews scenario names all three
     Then the call exits 2 with SCENARIO_INDEX_REQUIRED, and no review is written for any of them
     And a call naming no scenario is refused with exit 2 and writes nothing
 
@@ -403,7 +403,7 @@ Feature: review scenario
   @review.add.101
   Scenario: One review run gives every scenario it writes the same review id
     Given three scenarios indexed in one spec root
-    When canon review scenario is run once for the three
+    When canon reviews scenario is run once for the three
     Then every review record that run wrote carries the same `review_id` in its body, a ULID made for that run
     And the output shows the review id beside each scenario
     And no file name holds the review id
@@ -427,7 +427,7 @@ Feature: review scenario
   @review.add.103
   Scenario: A change review of a chore pins a brief whose chore kind is in the frontmatter and refuses an old-format one
     Given a chore whose frontmatter says kind: chore and one in the 0.30 format
-    When canon review change runs for each
+    When canon reviews change runs for each
     Then the first pins the brief digest of the new text and the second is refused with BRIEF_MIGRATION_REQUIRED
 
   # canon: {"schema":1,"at":"2026-11-30T20:23:11Z","actor":{"agent_id":"impl-0-46","role":"implementer","session_id":"s-0-46-impl"}}
@@ -436,10 +436,10 @@ Feature: review scenario
   @flow:canon-0-46-approval-delegation.F2
   @review.add.104
   Scenario: A plan review is recorded bound to the brief digest the reviewer read
-    Given a change with a brief and a reviewer who read it with canon brief show --body
-    When canon review brief runs with the round, a verdict and the digest shown, and again with the same arguments
+    Given a change with a brief and a reviewer who read it with canon briefs get --body
+    When canon reviews brief runs with the round, a verdict and the digest shown, and again with the same arguments
     Then a Review record with a plan (round, verdict, digest) is written and answered with its reviewId, the digest equal to the one shown
-    And the repeat is unchanged, canon query --kind review --change lists the record, and canon finding add --review accepts its id
+    And the repeat is unchanged, canon query --kind review --change lists the record, and canon findings create --review accepts its id
 
   # canon: {"schema":1,"at":"2026-11-30T20:23:23Z","actor":{"agent_id":"impl-0-46","role":"implementer","session_id":"s-0-46-impl"}}
   @subject:review-attestation
@@ -448,6 +448,6 @@ Feature: review scenario
   @review.add.105
   Scenario: A plan review of a stale digest, a missing change or a closed change is refused and writes nothing
     Given a change with a brief, a change that does not exist and a dropped change
-    When canon review brief runs with a digest that is not the brief's now, an ill-formed or missing digest, and for each of the other two changes
+    When canon reviews brief runs with a digest that is not the brief's now, an ill-formed or missing digest, and for each of the other two changes
     Then they are refused with RELAY_DIGEST_STALE, USAGE, BRIEF_NOT_FOUND and CHANGE_CONFLICT (reason CLOSED), all exit 2
     And the ledger is byte for byte what it was

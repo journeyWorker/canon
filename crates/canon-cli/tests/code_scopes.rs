@@ -25,7 +25,7 @@ const SCOPES_WITH_SURFACE: &str = "code_scopes:\n  core: [\"core/**\"]\n  app: [
 const REPORT_A: &str = r#"<testsuite><testcase classname="core" name="core.engine.01 runs"/></testsuite>"#;
 const REPORT_B: &str = r#"<testsuite><testcase classname="app" name="app.bulkread.01 reads"/><testcase classname="app" name="app.screen.01 shows"/></testsuite>"#;
 /// The batch for the scenarios that report `b.xml` bound: the ones a chore over `app/` asks for.
-const BATCH: &str = "canon evidence add --all-scenarios --report junit:b.xml --role implementer";
+const BATCH: &str = "canon evidence add-all --report junit:b.xml --role implementer";
 const CHORE: &str = "---\nkind: chore\n---\n\n# Bump the client\n\n## Intent\n\nBump the client\n\nThe client is two versions behind.\n\n## Category\n\ndependency\n\n## Invariants\n\n- Nothing changes. ==**No behavior changes.**==\n\n## Checks\n\n- The suite runs again. ==**The suite is the check.**==\n\n## Out of scope\n\nNone.\n";
 const CHORE_BRIEF: &str = ".canon/changes/bump-client/brief.md";
 const CHANGE: &str = "`bump-client`";
@@ -130,10 +130,10 @@ fn repo_custom(policy: &str, approved: bool, late: impl FnOnce(&Path)) -> TempDi
         approve_policy(r);
     }
 
-    ok(r, &["evidence", "add", "--all-scenarios", "--report", "junit:a.xml", "--report", "junit:b.xml", "--role", "implementer"]);
+    ok(r, &["evidence", "add-all", "--report", "junit:a.xml", "--report", "junit:b.xml", "--role", "implementer"]);
     late(r);
     for scenario in SCENARIOS {
-        ok(r, &["review", "scenario", scenario, "--actor", "reviewer-2", "--role", "reviewer", "--original-spec-ref", "docs/prd.md"]);
+        ok(r, &["reviews", "scenario", scenario, "--actor", "reviewer-2", "--role", "reviewer", "--original-spec-ref", "docs/prd.md"]);
     }
     commit_all(r, "baseline");
     dir
@@ -147,7 +147,7 @@ fn repo() -> TempDir {
 /// after the evidence (an approval's time is to the second).
 fn approve(repo: &Path) {
     std::thread::sleep(Duration::from_millis(1100));
-    ok(repo, &["brief", "approve", "bump-client", "--approver", "Journey", "--note", "go"]);
+    ok(repo, &["briefs", "approve", "bump-client", "--approver", "Journey", "--note", "go"]);
 }
 
 /// The chore edits one file after its approval and commits it.
@@ -157,7 +157,7 @@ fn edit(repo: &Path, rel: &str) {
 }
 
 fn ship(repo: &Path) -> Output {
-    canon(repo, &["subject", "move", "demo", "--to", "shipped"])
+    canon(repo, &["subjects", "move", "demo", "--to", "shipped"])
 }
 
 fn status_json(repo: &Path) -> Value {
@@ -367,7 +367,10 @@ fn gate_code_scopes_06_ship_status_and_gate_check_state_the_same_requirement() {
     }
     assert!(err.contains(&format!("`{BATCH}`")) && violations[0].contains(&format!("`{BATCH}`")), "{err} / {violations:?}");
     assert_eq!(steps[0]["command"], BATCH, "{steps:?}");
-    assert_eq!(status_json(r)["meta"]["next"][0]["command"], format!("{BATCH} --json"));
+    let status = status_json(r);
+    let step = &status["meta"]["next"][0];
+    assert_eq!(step["operation"], "evidence.add-all", "{step}");
+    assert_eq!(step["arguments"], serde_json::json!({"report": ["junit:b.xml"], "role": "implementer"}), "{step}");
 }
 
 /// gate.code-scopes.07: a chore whose changes lie outside every scope asks for no evidence, and
@@ -563,12 +566,12 @@ fn gate_code_scopes_16_a_brief_approval_leaves_the_policy_approval_stale_when_th
     // An agent widens the scope of `core` and asks for the brief's approval.
     write(r, ".canon/policy.yaml", &read(r, ".canon/policy.yaml").replace("core: [\"core/**\"]", "core: [\"core/**\", \"util/**\"]"));
     std::thread::sleep(Duration::from_millis(1100));
-    let out = ok(r, &["brief", "approve", "bump-client", "--approver", "Journey", "--note", "go"]);
+    let out = ok(r, &["briefs", "approve", "bump-client", "--approver", "Journey", "--note", "go"]);
     assert!(out.contains("`core`"), "{out}");
     assert!(!out.contains("`app`"), "only the changed key is named: {out}");
     assert_eq!(read(r, ".canon/policy.approval.json"), approval, "the policy approval is as it was");
     assert!(read(r, CHORE_BRIEF).contains("Approved: Journey"), "the brief is approved");
-    let json: Value = serde_json::from_str(&ok(r, &["brief", "approve", "bump-client", "--approver", "Journey", "--note", "go", "--json"])).unwrap();
+    let json: Value = serde_json::from_str(&ok(r, &["briefs", "approve", "bump-client", "--approver", "Journey", "--note", "go", "--json"])).unwrap();
     assert_eq!(json["data"]["policyApproved"], false, "{json}");
     assert_eq!(json["data"]["policyHeld"], serde_json::json!(["core"]), "{json}");
 
@@ -583,13 +586,13 @@ fn gate_code_scopes_16_a_brief_approval_leaves_the_policy_approval_stale_when_th
     commit_all(r, "the human approves the widened policy");
     write(r, ".canon/policy.yaml", &format!("{}# a comment\n", read(r, ".canon/policy.yaml")));
     std::thread::sleep(Duration::from_millis(1100));
-    let json: Value = serde_json::from_str(&ok(r, &["brief", "approve", "bump-client", "--approver", "Journey", "--note", "go again", "--json"])).unwrap();
+    let json: Value = serde_json::from_str(&ok(r, &["briefs", "approve", "bump-client", "--approver", "Journey", "--note", "go again", "--json"])).unwrap();
     assert_eq!(json["data"]["policyApproved"], true, "{json}");
 
     // A first approval, with no earlier one, is as before; the approved bytes that git does not hold (an approval never committed) cannot be compared, so the scopes count as changed.
     let dir = repo_with(SCOPES, false);
     let r = dir.path();
-    let json: Value = serde_json::from_str(&ok(r, &["brief", "approve", "bump-client", "--approver", "Journey", "--note", "go", "--json"])).unwrap();
+    let json: Value = serde_json::from_str(&ok(r, &["briefs", "approve", "bump-client", "--approver", "Journey", "--note", "go", "--json"])).unwrap();
     assert_eq!(json["data"]["policyApproved"], true, "{json}");
     assert!(r.join(".canon/policy.approval.json").is_file());
 }
@@ -601,7 +604,7 @@ fn gate_code_scopes_17_over_a_core_change_ship_status_and_gate_check_ask_for_eve
     let r = dir.path();
     approve(r);
     edit(r, "core/lib.rs");
-    let all = "canon evidence add --all-scenarios --report junit:a.xml --report junit:b.xml --role implementer";
+    let all = "canon evidence add-all --report junit:a.xml --report junit:b.xml --role implementer";
     let err = text(&ship(r).stderr);
     let violations = gate_evidence_violations(r);
     assert_eq!(violations.len(), 1, "{violations:?}");
@@ -616,3 +619,4 @@ fn gate_code_scopes_17_over_a_core_change_ship_status_and_gate_check_ask_for_eve
     assert_eq!(steps[0]["command"], all, "{steps:?}");
     assert!(chore_entry(&status_json(r)).get("scopeExempt").is_none());
 }
+

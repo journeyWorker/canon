@@ -211,7 +211,7 @@ fn migrate_pins_02_a_legacy_review_of_a_changed_scenario_stays_stale() {
     ok(
         repo,
         &[
-            "review", "scenario", "cart.add.02", "--project", "root", "--upstream-ref", "docs/plan.md#re-review",
+            "reviews", "scenario", "cart.add.02", "--project", "root", "--upstream-ref", "docs/plan.md#re-review",
             "--actor", "reviewer-2", "--role", "reviewer", "--session", "sess-review",
         ],
     );

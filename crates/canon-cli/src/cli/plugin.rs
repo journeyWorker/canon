@@ -1,4 +1,4 @@
-//! `canon plugin` — the clap tree of the group.
+//! `canon plugins` — the clap tree of the group.
 
 use clap::{Args, Subcommand};
 use std::path::PathBuf;
@@ -12,7 +12,7 @@ pub enum PluginCommand {
 #[derive(Debug, Args)]
 pub struct PluginSyncArgs {
     /// A .canon/plugins/<id>/plugin.yaml manifest id (e.g. porting)
-    #[arg(value_name = "PLUGIN_ID")]
+    #[arg(id = "id", value_name = "ID")]
     pub plugin_id: String,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
@@ -21,9 +21,6 @@ pub struct PluginSyncArgs {
     pub spec_root: Option<PathBuf>,
     #[command(flatten)]
     pub dry_run: crate::cli::DryRunArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }

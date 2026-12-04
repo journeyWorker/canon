@@ -157,7 +157,7 @@ Feature: gate code-scopes
   @gate.code-scopes.16
   Scenario: Approving a brief does not approve a policy whose scopes changed since its last approval
     Given a policy approved by the human, then edited to widen the scope of `core`, with an unapproved chore brief
-    When `canon brief approve` approves the chore
+    When `canon briefs approve` approves the chore
     Then the brief is approved, the policy approval file is as it was, and the output names `core` alone (`--json`: `policyApproved` false and `policyHeld` lists `core`)
     And the move to shipped fails closed with `POLICY_APPROVAL_STALE` until a human runs `canon policy approve`
     And a first policy approval, and a brief approval over unchanged scopes, record the policy approval as before

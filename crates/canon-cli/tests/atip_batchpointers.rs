@@ -38,12 +38,12 @@ fn fixture() -> TempDir {
     ok(repo, &["init", "--no-harness"]);
     git(&["add", "-A"]);
     git(&["commit", "-q", "-m", "fixture"]);
-    ok(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
-    ok(repo, &["feature", "new", "auth.login", "--title", "Login"]);
-    ok(repo, &["scenario", "new", "auth.login.01", "--title", "Sign in", "--feature", ".canon/specs/kind=feature/area=auth/login.feature"]);
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(repo, &["features", "create", "--id", "auth.login", "--title", "Login"]);
+    ok(repo, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--feature", ".canon/specs/kind=feature/area=auth/login.feature"]);
     ok(repo, &["inventory", "sync"]);
-    ok(repo, &["finding", "add", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "Naming nit"]);
+    ok(repo, &["findings", "create", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "Naming nit"]);
     dir
 }
 
@@ -70,7 +70,7 @@ fn tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
 }
 
 fn close(seq: u32, disposition: &str) -> Value {
-    let mut item = json!({"operands": ["add-login"], "round": 1, "seq": seq, "disposition": disposition});
+    let mut item = json!({"id": format!("add-login_1_{seq}"), "disposition": disposition});
     if matches!(disposition, "rejected" | "deferred") {
         item["reason"] = json!("decided in review");
     }
@@ -94,15 +94,15 @@ fn atip_batchpointers_01_a_preflight_refusal_is_the_items_code_at_its_index_with
     let dir = fixture();
     let repo = dir.path();
     let before = tree(repo);
-    let leaf = ["finding", "close"];
+    let leaf = ["findings", "close"];
     let good = close(1, "deferred");
     // a type, an enumeration, an unknown key, a domain and a constraint: each refused whole, at index 1
     for (bad, code, field) in [
-        (json!({"operands": ["add-login"], "round": "x", "seq": 1, "disposition":"fixed"}), "INPUT_INVALID", "/1/round"),
-        (json!({"operands": ["add-login"], "round": 1, "seq": 1, "disposition": "nope"}), "INPUT_INVALID", "/1/disposition"),
-        (json!({"operands": ["add-login"], "round": 1, "seq": 1, "disposition":"fixed", "bogus": true}), "INPUT_INVALID", "/1/bogus"),
-        (json!({"operands": ["add-login"], "round": 0, "seq": 1, "disposition":"fixed"}), "FINDING_ARGUMENT_INVALID", "/1/round"),
-        (json!({"operands": ["add-login"], "round": 1, "seq": 1, "disposition": "rejected"}), "", "/1"),
+        (json!({"id": "add-login_1_1", "disposition": 5}), "INPUT_INVALID", "/1/disposition"),
+        (json!({"id": "add-login_1_1", "disposition": "nope"}), "INPUT_INVALID", "/1/disposition"),
+        (json!({"id": "add-login_1_1", "disposition":"fixed", "bogus": true}), "INPUT_INVALID", "/1/bogus"),
+        (json!({"id": "add-login_0_1", "disposition":"fixed"}), "INPUT_INVALID", "/1/id"),
+        (json!({"id": "add-login_1_1", "disposition": "rejected"}), "", "/1"),
     ] {
         let (exit, body) = run_batch(repo, &leaf, &[good.clone(), bad.clone()]);
         assert_eq!(exit, Some(2), "{bad}: {body}");
@@ -116,20 +116,20 @@ fn atip_batchpointers_01_a_preflight_refusal_is_the_items_code_at_its_index_with
         assert_eq!(tree(repo), before, "{bad}: the first item did not run");
     }
     // the same item at index 0 is `/0/…`, and the single document keeps `/round`
-    let (exit, body) = run_batch(repo, &leaf, &[json!({"operands": ["add-login"], "round": "x", "seq": 1, "disposition":"fixed"})]);
-    assert_eq!((exit, body["error"]["field"].as_str()), (Some(2), Some("/0/round")), "{body}");
-    let out = canon(repo, &["finding", "close", "--input", r#"{"round":"x"}"#, "--json"]);
-    assert_eq!(json_of(&out)["error"]["field"], "/round");
-    // a conflict names the document pointer of the item, and an item that is no object is its index alone
-    let doc = json!([good, {"operands": ["add-login"], "round": 2}]).to_string();
+    let (exit, body) = run_batch(repo, &leaf, &[json!({"id": "add-login_1_1", "disposition": 5})]);
+    assert_eq!((exit, body["error"]["field"].as_str()), (Some(2), Some("/0/disposition")), "{body}");
+    let out = canon(repo, &["findings", "close", "--input", r#"{"id":"add-login_1_1","disposition":5}"#, "--json"]);
+    assert_eq!(json_of(&out)["error"]["field"], "/disposition");
+    // A conflict names the argument inside the item; a non-object is a framing failure at the document root.
+    let doc = json!([good, {"id": "add-login_1_2", "disposition": "fixed"}]).to_string();
     let (exit, code, field) = {
-        let out = canon(repo, &["finding", "close", "--round", "1", "--input", &doc, "--json"]);
+        let out = canon(repo, &["findings", "close", "add-login_1_1", "--input", &doc, "--json"]);
         let body = json_of(&out);
         (out.status.code(), body["error"]["code"].as_str().unwrap_or_default().to_string(), body["error"]["field"].as_str().unwrap_or_default().to_string())
     };
-    assert_eq!((exit, code.as_str(), field.as_str()), (Some(2), "INPUT_CONFLICT", "/1/round"));
+    assert_eq!((exit, code.as_str(), field.as_str()), (Some(2), "INPUT_CONFLICT", "/1/id"));
     let (exit, body) = run_batch(repo, &leaf, &[good.clone(), json!(3)]);
-    assert_eq!((exit, body["error"]["reason"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("NOT_OBJECT"), Some("/1")), "{body}");
+    assert_eq!((exit, body["error"]["reason"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("NOT_OBJECT"), Some("")), "{body}");
     assert_eq!(tree(repo), before);
 }
 
@@ -137,10 +137,10 @@ fn atip_batchpointers_01_a_preflight_refusal_is_the_items_code_at_its_index_with
 fn atip_batchpointers_02_a_batch_of_good_items_is_exit_zero_with_one_report_per_item_in_order() {
     let dir = fixture();
     let repo = dir.path();
-    ok(repo, &["finding", "add", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--actor", "bob", "--summary", "Another nit"]);
+    ok(repo, &["findings", "create", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--actor", "bob", "--summary", "Another nit"]);
     // two different findings, so that running the batch again changes nothing
     let items = [close(1, "deferred"), close(2, "rejected")];
-    let (exit, body) = run_batch(repo, &["finding", "close"], &items);
+    let (exit, body) = run_batch(repo, &["findings", "close"], &items);
     assert_eq!(exit, Some(0), "{body}");
     assert_eq!(body["ok"], true, "{body}");
     assert!(body.get("error").is_none(), "{body}");
@@ -149,7 +149,7 @@ fn atip_batchpointers_02_a_batch_of_good_items_is_exit_zero_with_one_report_per_
     assert_eq!(statuses(&body), ["written", "written"], "{body}");
     assert!(report.iter().all(|item| item["data"].is_object() && item.get("error").is_none()), "{body}");
     // run again: every item reports unchanged
-    let (exit, body) = run_batch(repo, &["finding", "close"], &items);
+    let (exit, body) = run_batch(repo, &["findings", "close"], &items);
     assert_eq!(exit, Some(0), "{body}");
     assert_eq!(statuses(&body), ["unchanged", "unchanged"], "{body}");
 }
@@ -159,14 +159,14 @@ fn atip_batchpointers_03_an_item_that_fails_when_it_runs_is_batch_incomplete_at_
     let dir = fixture();
     let repo = dir.path();
     // item 1 names a finding no ledger has: it passes preflight and fails when it runs
-    let (exit, body) = run_batch(repo, &["finding", "close"], &[close(1, "deferred"), close(9, "fixed"), close(1, "rejected")]);
+    let (exit, body) = run_batch(repo, &["findings", "close"], &[close(1, "deferred"), close(9, "fixed"), close(1, "rejected")]);
     assert_eq!(exit, Some(1), "{body}");
     assert_eq!((body["ok"].as_bool(), body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(false), Some("BATCH_INCOMPLETE"), Some("/1")), "{body}");
     assert_eq!(statuses(&body), ["written", "failed", "skipped"], "{body}");
     assert_eq!(body["data"]["items"][1]["error"]["code"], "FINDING_NOT_FOUND", "{body}");
-    assert_eq!(body["meta"]["command"], "finding close", "{body}");
+    assert_eq!(body["meta"]["operation"], "findings.close", "{body}");
     // a repeat reports the finished item unchanged and fails at the same place
-    let (exit, body) = run_batch(repo, &["finding", "close"], &[close(1, "deferred"), close(9, "fixed"), close(1, "rejected")]);
+    let (exit, body) = run_batch(repo, &["findings", "close"], &[close(1, "deferred"), close(9, "fixed"), close(1, "rejected")]);
     assert_eq!((exit, body["error"]["field"].as_str()), (Some(1), Some("/1")), "{body}");
     assert_eq!(statuses(&body), ["unchanged", "failed", "skipped"], "{body}");
 }
@@ -175,7 +175,7 @@ fn atip_batchpointers_03_an_item_that_fails_when_it_runs_is_batch_incomplete_at_
 fn atip_batchpointers_04_the_first_item_failing_is_exit_one_at_index_zero_and_the_field_is_only_the_index() {
     let dir = fixture();
     let repo = dir.path();
-    let (exit, body) = run_batch(repo, &["finding", "close"], &[close(9, "fixed"), close(1, "deferred")]);
+    let (exit, body) = run_batch(repo, &["findings", "close"], &[close(9, "fixed"), close(1, "deferred")]);
     assert_eq!(exit, Some(1), "not exit 2 although the first item failed: {body}");
     assert_eq!((body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some("BATCH_INCOMPLETE"), Some("/0")), "{body}");
     assert_eq!(statuses(&body), ["failed", "skipped"], "{body}");
@@ -183,15 +183,15 @@ fn atip_batchpointers_04_the_first_item_failing_is_exit_one_at_index_zero_and_th
     // an item error that points deeper is deeper in the item's own `error` only
     let feature = ".canon/specs/kind=feature/area=auth/login.feature";
     let items = [
-        json!({"operands": ["auth.login.02"], "title": "Two", "feature": feature}),
-        json!({"operands": ["auth.login.01"], "title": "Again", "feature": feature}),
-        json!({"operands": ["auth.login.03"], "title": "Three", "feature": feature}),
+        json!({"id": "auth.login.02", "title": "Two", "feature": feature}),
+        json!({"id": "auth.login.01", "title": "Again", "feature": feature}),
+        json!({"id": "auth.login.03", "title": "Three", "feature": feature}),
     ];
-    let (exit, body) = run_batch(repo, &["scenario", "new"], &items);
+    let (exit, body) = run_batch(repo, &["scenarios", "create"], &items);
     assert_eq!(exit, Some(1), "{body}");
     assert_eq!(body["error"]["field"], "/1", "{body}");
     assert_eq!(body["data"]["items"][1]["error"]["code"], "SCENARIO_TAG_EXISTS", "{body}");
-    assert_eq!(body["data"]["items"][1]["error"]["field"], "/1/operands", "{body}");
+    assert_eq!(body["data"]["items"][1]["error"]["field"], "/1/id", "{body}");
     assert_eq!(statuses(&body), ["written", "failed", "skipped"], "{body}");
 }
 
@@ -200,19 +200,19 @@ fn atip_batchpointers_05_preflight_does_not_run_the_dry_run_so_a_missing_object_
     let dir = fixture();
     let repo = dir.path();
     // `subject adopt` has `--dry-run`; take the change out of the subject first so that adopting it changes something
-    ok(repo, &["subject", "unadopt", "demo", "--change", "add-login"]);
+    ok(repo, &["subjects", "unadopt", "demo", "--change", "add-login"]);
     let taken_out = tree(repo);
-    let items = [json!({"operands": ["demo"], "change": "add-login"}), json!({"operands": ["demo"], "change": "no-such-change"})];
-    let (exit, body) = run_batch(repo, &["subject", "adopt"], &items);
+    let items = [json!({"id": "demo", "change": "add-login"}), json!({"id": "demo", "change": "no-such-change"})];
+    let (exit, body) = run_batch(repo, &["subjects", "adopt"], &items);
     assert_eq!(exit, Some(1), "was exit 2 when preflight ran each item's --dry-run: {body}");
     assert_eq!((body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some("BATCH_INCOMPLETE"), Some("/1")), "{body}");
     assert_eq!(statuses(&body), ["written", "failed"], "{body}");
     assert_ne!(tree(repo), taken_out, "the first item ran");
     // a fault that reads no state is still preflight: exit 2, no item ran
-    ok(repo, &["subject", "unadopt", "demo", "--change", "add-login"]);
+    ok(repo, &["subjects", "unadopt", "demo", "--change", "add-login"]);
     let taken_out = tree(repo);
-    let items = [json!({"operands": ["demo"], "change": "add-login"}), json!({"operands": ["demo"], "change": "add-login", "bogus": 1})];
-    let (exit, body) = run_batch(repo, &["subject", "adopt"], &items);
+    let items = [json!({"id": "demo", "change": "add-login"}), json!({"id": "demo", "change": "add-login", "bogus": 1})];
+    let (exit, body) = run_batch(repo, &["subjects", "adopt"], &items);
     assert_eq!((exit, body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/1/bogus")), "{body}");
     assert!(body.get("data").is_none(), "{body}");
     assert_eq!(tree(repo), taken_out, "no item ran");
@@ -224,14 +224,14 @@ fn atip_batchpointers_06_an_item_that_needs_what_an_earlier_item_writes_passes_p
     let repo = dir.path();
     // `proposed → specced → building` is the chain a subject moves along: the second item is valid only once the first has run, so no
     // state read before the first item can accept it, and preflight reads none
-    let step = |to: &str| json!({"operands": ["demo"], "to": to});
-    let (exit, body) = run_batch(repo, &["subject", "move"], &[step("specced"), step("building")]);
+    let step = |to: &str| json!({"id": "demo", "to": to});
+    let (exit, body) = run_batch(repo, &["subjects", "move"], &[step("specced"), step("building")]);
     assert_eq!(exit, Some(0), "{body}");
     assert_eq!(statuses(&body), ["written", "written"], "{body}");
     // the order is the order of the items: the same two the other way round fail at the first
     let dir = fixture();
     let repo = dir.path();
-    let (exit, body) = run_batch(repo, &["subject", "move"], &[step("building"), step("specced")]);
+    let (exit, body) = run_batch(repo, &["subjects", "move"], &[step("building"), step("specced")]);
     assert_eq!(exit, Some(1), "{body}");
     assert_eq!((body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some("BATCH_INCOMPLETE"), Some("/0")), "{body}");
     assert_eq!(statuses(&body), ["failed", "skipped"], "{body}");

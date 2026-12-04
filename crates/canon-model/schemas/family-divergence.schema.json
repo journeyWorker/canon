@@ -360,7 +360,7 @@
       ]
     },
     "Ref": {
-      "description": "A single structured code/behavior reference (S11 design D4): a file\npath, the symbol within it, and an optional line range. Never\nconstructed by guessing from prose — [`crate::family::refs::Ref`]\nvalues only ever come from successfully parsing a donor\n`<file>#<symbol>[:<a>-<b>]`-shaped segment; unparseable text is left\nas the original string and reported as a `canon fmt --check`\n`free-text-ref` violation instead (S11 design D4).",
+      "description": "A single structured code/behavior reference (S11 design D4): a file\npath, the symbol within it, and an optional line range. Never\nconstructed by guessing from prose — [`crate::family::refs::Ref`]\nvalues only ever come from successfully parsing a donor\n`<file>#<symbol>[:<a>-<b>]`-shaped segment; unparseable text is left\nas the original string and reported as a `canon format`\n`free-text-ref` violation instead (S11 design D4).",
       "type": "object",
       "properties": {
         "file": {

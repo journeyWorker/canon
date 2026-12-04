@@ -36,8 +36,8 @@
 //!
 //! New evidence stales a pinned review, so the re-review follows with no
 //! rule of its own. Every refusal names the scenarios and leads with ONE batch
-//! command, [`canon_gate::review_gate::batch_commands`]: `canon evidence add
-//! --all-scenarios --report junit:a.xml --report junit:b.xml --role
+//! command, [`canon_gate::review_gate::batch_commands`]: `canon evidence add-all
+//! --report junit:a.xml --report junit:b.xml --role
 //! implementer`, built from the report paths bound to the subject's latest
 //! evidence.
 
@@ -66,7 +66,7 @@ pub struct Gap {
     /// rest of the suite is not asked for.
     pub scoped: bool,
     /// The batch command(s) that clear a whole-suite gap: one `canon evidence
-    /// add --all-scenarios --report …` (one per spec root when the repo has
+    /// add `evidence add-all` --report …` (one per spec root when the repo has
     /// several), built from the reports the scenarios' latest evidence bound.
     /// Empty when that evidence bound no report, and for a scoped gap.
     pub commands: Vec<String>,
@@ -112,7 +112,7 @@ impl Gap {
             return vec![format!("canon evidence add --project {project} --scenario {id} --report <junit|cucumber|swift-testing>:<path> --role implementer")];
         }
         if self.commands.is_empty() {
-            return vec![format!("canon evidence add --project {} --all-scenarios --report <junit|cucumber|swift-testing>:<path> --role implementer", self.project())];
+            return vec![format!("canon evidence add-all --project {} --report <junit|cucumber|swift-testing>:<path> --role implementer", self.project())];
         }
         self.commands.clone()
     }
@@ -528,10 +528,10 @@ pub fn chore_violations(repo: &Path, ctx: &GateContext, code_tree: &CodeTreeMemo
         .collect()
 }
 
-/// The `canon review change` step a chore's review gap names.
+/// The `canon reviews change` step a chore's review gap names.
 pub fn chore_review_remedy(change: &ChangeId) -> String {
     format!(
-        "have a reviewer record one review of the chore: `canon review change {} --project <root> --actor <reviewer> --session <review-session> --role reviewer --original-spec-ref \"<brief>\"`",
+        "have a reviewer record one review of the chore: `canon reviews change {} --project <root> --actor <reviewer> --session <review-session> --role reviewer --original-spec-ref \"<brief>\"`",
         change.as_str()
     )
 }
@@ -551,13 +551,13 @@ pub fn hint(repo: &Path, ctx: Option<&GateContext>, code_tree: &CodeTreeMemo, su
     }
     let commands = ctx.map_or_default(|ctx| batch_commands_of(repo, ctx, code_tree, subject));
     let how = match commands.as_slice() {
-        [] => "record the suite again for the scenarios named with `canon evidence add --all-scenarios` and a --report for each test report of the suite".to_string(),
+        [] => "record the suite again for the scenarios named with `canon evidence add-all` and a --report for each test report of the suite".to_string(),
         [one] => format!("record the suite again for the scenarios named: `{one}`"),
         many => format!("record the suite again for the scenarios named, once per spec root: {}", many.iter().map(|c| format!("`{c}`")).collect::<Vec<_>>().join("; ")),
     };
     let review = chore_review_commands(repo, ctx, subject).first().map_or_else(
         String::new,
-        |change| format!("; a chore also needs its change-level review (`canon review change {change}`)"),
+        |change| format!("; a chore also needs its change-level review (`canon reviews change {change}`)"),
     );
     Some(format!("{how}; reviews stay current while a scenario's verdict and checks are unchanged{review}, then ship"))
 }

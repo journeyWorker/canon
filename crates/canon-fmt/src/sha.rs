@@ -1,4 +1,4 @@
-//! Abbreviated-sha detection (S11 design D5): `canon fmt --check`
+//! Abbreviated-sha detection (S11 design D5): `canon format`
 //! flags `app_sha`/`harness_sha` values shorter than the full 40-hex
 //! sha grammar (`FmtFailureClass::AbbreviatedSha`) — resolving an
 //! abbreviated sha against a real git history is explicitly out of

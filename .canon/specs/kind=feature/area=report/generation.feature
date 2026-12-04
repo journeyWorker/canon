@@ -79,7 +79,7 @@ Feature: report generation
   @report.generation.10
   Scenario: A fresh canon init repo's report fills its task columns from the sqlite hot database
     Given a fresh canon init repo with a change carrying two tasks and its brief approved
-    When one task is attested and flipped with canon task done, and the report is generated with canon report build
+    When one task is attested and flipped with canon tasks done, and the report is generated with canon report build
     Then the trust matrix carries each task's title and status, the flipped one done
     And no task record reached the ledger, so those rows were read from sqlite
     And no warning is printed
@@ -123,7 +123,7 @@ Feature: report generation
   Scenario: Report snapshot without an output directory is refused with exit 2 and writes nothing
     Given a canon repo
     When canon report snapshot runs without the directory operand
-    Then it exits 2 with USAGE naming the missing <DIR>
+    Then it exits 2 with INPUT_INVALID at /operands, the missing <DIR>
     And no file in the repo changed
 
   # canon: {"schema":1,"at":"2026-10-27T10:24:15Z","actor":{"agent_id":"impl-031-loop","role":"implementer","session_id":"loop-2026-10-27"}}

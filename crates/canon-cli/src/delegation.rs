@@ -1,5 +1,5 @@
 //! Approval delegation (0.46, `canon-0-46-approval-delegation`): the owner delegates the approval of a brief to an agent role in
-//! `.canon/policy.yaml`, and the agent approves it with `canon brief approve --delegated` once an independent plan review of the
+//! `.canon/policy.yaml`, and the agent approves it with `canon briefs approve --delegated` once an independent plan review of the
 //! brief is clean.
 //!
 //! ```yaml
@@ -12,12 +12,12 @@
 //!
 //! An entry has authority only while the policy is approved ([`crate::policy_approval`]): a policy edited after its approval, or
 //! never approved, gives none, as the `code_scopes` do ([`crate::code_scopes`]). An invalid entry gives none either
-//! (`DELEGATION_INVALID`, the field the entry's position, from 0). `canon brief approve` never approves a `delegation:` the human has
+//! (`DELEGATION_INVALID`, the field the entry's position, from 0). `canon briefs approve` never approves a `delegation:` the human has
 //! not read: it holds the policy approval back for it ([`held_keys`]).
 //!
 //! # The condition
-//! [`check`] is the one function that reads whether a brief may be approved under an entry: `canon brief approve --delegated`, `canon
-//! brief show` and `canon status` all call it, so they cannot answer differently. It reads, in this order, and refuses with the first
+//! [`check`] is the one function that reads whether a brief may be approved under an entry: `canon briefs approve --delegated`, `canon
+//! briefs get` and `canon status` all call it, so they cannot answer differently. It reads, in this order, and refuses with the first
 //! condition that is not met: the declared role holds an entry (`NO_GRANT`), the policy is approved (`POLICY_UNAPPROVED`), a plan review is
 //! bound to the brief's digest now (`NO_REVIEW`), the latest one is an `approve` (`REVIEW_REVISE`), its reviewer is not the approving
 //! actor (`SAME_ACTOR`), and none of its findings is an open `blocker` (`OPEN_BLOCKER`).
@@ -34,7 +34,7 @@ use canon_model::{paths, ChangeId, FindingDisposition, FindingSeverity, Review};
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 use crate::policy_approval::{self, ApprovalState};
 use crate::role::Role;
 
@@ -154,7 +154,7 @@ pub fn load_context(repo: &Path) -> Result<GateContext, CliError> {
     GateContext::load(crate::gate::checked_ctx(repo)?, &canon_policy::SchemaRegistry::load(), chrono::Utc::now()).map_err(|e| crate::read_cause::config_error(e.to_string()))
 }
 
-/// The arguments of `canon brief approve --delegated` that need no state: an agent role is declared (`--as` or `CANON_ROLE`) and the actor
+/// The arguments of `canon briefs approve --delegated` that need no state: an agent role is declared (`--as` or `CANON_ROLE`) and the actor
 /// (`--actor`, else `CANON_ACTOR`) is named and one word, since both sit in the `Approved:` line's marker.
 pub(crate) fn check_arguments(actor: Option<&str>) -> Result<(), CliError> {
     if Role::current(None).is_none() {
@@ -162,17 +162,15 @@ pub(crate) fn check_arguments(actor: Option<&str>) -> Result<(), CliError> {
         if let Some(unknown) = crate::role::unknown_env_role() {
             return Err(unknown);
         }
-        return Err(CliError::refused("USAGE", format!("{FLAG} approves as the role the policy's delegation names, and no role is declared"))
-            .field("--as")
-            .hint("declare the role you act as (`--as <role>` or CANON_ROLE), the `to` of a `delegation:` entry"));
+        return Err(crate::cli_error::refused("INPUT_INVALID", format!("{FLAG} approves as the role the policy's delegation names, and no role is declared")).reason("VALIDATOR")
+            .field(FLAG).hint(atip::Hint::text("declare the role you act as (`--as <role>` or CANON_ROLE), the `to` of a `delegation:` entry")));
     }
-    let actor = actor.map(str::to_string).or_else(|| std::env::var(crate::relay::ACTOR_ENV).ok()).unwrap_or_default();
-    let actor = actor.trim();
+    let actor = actor.unwrap_or_default().trim();
     if actor.is_empty() {
-        return Err(CliError::refused("USAGE", format!("{FLAG} names the agent that records the approval: pass --actor <your actor id> (or set {})", crate::relay::ACTOR_ENV)).field("--actor").hint("give the actor id of your unit, as on every record you write"));
+        return Err(crate::cli_error::refused("INPUT_INVALID", format!("{FLAG} names the agent that records the approval: pass --actor <your actor id> (or set {})", crate::relay::ACTOR_ENV)).reason("VALIDATOR").field(FLAG).hint(atip::Hint::text("give the actor id of your unit, as on every record you write")));
     }
     if !crate::relay::is_token(actor) {
-        return Err(CliError::refused("USAGE", format!("--actor must be one word under {FLAG}, got `{actor}`")).field("--actor").hint("use your unit's actor id, without spaces, parentheses or quotes"));
+        return Err(crate::cli_error::refused("INPUT_INVALID", format!("--actor must be one word under {FLAG}, got `{actor}`")).reason("VALIDATOR").field("--actor").hint(atip::Hint::text("use your unit's actor id, without spaces, parentheses or quotes")));
     }
     Ok(())
 }
@@ -211,7 +209,7 @@ impl Standing {
     }
 }
 
-/// The keys of the policy that `canon brief approve` must not approve with a brief (0.46): `["delegation"]` when the policy declares
+/// The keys of the policy that `canon briefs approve` must not approve with a brief (0.46): `["delegation"]` when the policy declares
 /// a `delegation:` (an entry, valid or not, or a key that is not a list) that the last approved policy did not declare, or that is not
 /// approved at all. A first approval, an approved policy, and a policy without the key are `None`: only the human's
 /// `canon policy approve`, having read the entries, gives them effect.
@@ -282,36 +280,37 @@ pub fn describe(delegation: &ApprovalDelegation) -> String {
 pub struct Unmet {
     /// One of [`REASONS`].
     pub reason: &'static str,
-    /// The argument or record the condition is about.
-    pub field: String,
+    /// The input argument, when the condition concerns one.
+    field: Option<&'static str>,
     pub message: String,
     /// The plan review the condition read, when it got that far.
     pub review_id: Option<String>,
-    /// For `OPEN_BLOCKER`: each open finding as `(<change>#<round>.<seq>, summary)`.
+    /// For `OPEN_BLOCKER`: each open finding as `(<change>_<round>_<seq>, summary)`.
     pub findings: Vec<(String, String)>,
 }
 
 impl Unmet {
-    fn new(reason: &'static str, field: &str, message: impl Into<String>) -> Self {
-        Self { reason, field: field.to_string(), message: message.into(), review_id: None, findings: Vec::new() }
+    fn new(reason: &'static str, field: Option<&'static str>, message: impl Into<String>) -> Self {
+        Self { reason, field, message: message.into(), review_id: None, findings: Vec::new() }
     }
 
-    /// The refusal `canon brief approve --delegated` makes: `DELEGATION_REQUIRED` with the reason, nothing written.
+    /// The refusal `canon briefs approve --delegated` makes: `DELEGATION_REQUIRED` with the reason, nothing written.
     pub fn error(&self, change: &ChangeId) -> CliError {
         let id = change.as_str();
         let hint = match self.reason {
-            "NO_GRANT" => "the owner delegates the approval in `.canon/policy.yaml` (`delegation:`) and approves the policy with `canon policy approve`; until then a human approves the brief (`canon brief approve --approver <name> --note <words>`), or you relay their answer".to_string(),
+            "NO_GRANT" => "the owner delegates the approval in `.canon/policy.yaml` (`delegation:`) and approves the policy with `canon policy approve`; until then a human approves the brief (`canon briefs approve --approver <name> --note <words>`), or you relay their answer".to_string(),
             "POLICY_UNAPPROVED" => "a human reads `delegation:` and runs `canon policy approve --approver <human>`; an entry has no authority while the policy is not the approved one".to_string(),
-            "NO_REVIEW" => format!("an independent reviewer reads `canon brief show {id} --body` and records `canon review brief {id} --actor <reviewer id> --round <n> --verdict approve|revise --digest {id}=<the digest shown>`"),
-            "REVIEW_REVISE" => format!("fix the brief for each blocker finding (`canon finding list {id}`), close the findings (`canon finding close {id} --round <n> --seq <k> --disposition fixed`), run `canon brief check {id}`, then an independent reviewer records the next round with `canon review brief {id}`"),
+            "NO_REVIEW" => format!("an independent reviewer reads `canon briefs get {id} --body` and records `canon reviews brief {id} --actor <reviewer id> --round <n> --verdict approve|revise --digest {id}=<the digest shown>`"),
+            "REVIEW_REVISE" => format!("fix the brief for each blocker finding (`canon findings list {id}`), close the findings (`canon findings close {id}_<n>_<k> --disposition fixed`), run `canon briefs check {id}`, then an independent reviewer records the next round with `canon reviews brief {id}`"),
             "SAME_ACTOR" => "the plan review must be by another actor than the one approving: have an independent reviewer record it".to_string(),
-            _ => format!("fix the brief for each open blocker finding (`canon finding list {id}`) and close it (`canon finding close {id} --round <n> --seq <k> --disposition fixed`, or rejected with a reason), then run the call again; with the brief changed, an independent reviewer records a new plan review first"),
+            _ => format!("fix the brief for each open blocker finding (`canon findings list {id}`) and close it (`canon findings close {id}_<n>_<k> --disposition fixed`, or rejected with a reason), then run the call again; with the brief changed, an independent reviewer records a new plan review first"),
         };
-        let error = CliError::refused("DELEGATION_REQUIRED", format!("`{id}`: {}", self.message)).reason(self.reason).field(self.field.clone()).hint(hint);
+        let error = crate::cli_error::refused("DELEGATION_REQUIRED", format!("`{id}`: {}", self.message)).reason(self.reason).hint(atip::Hint::text(hint));
+        let error = if let Some(field) = self.field { error.field(field) } else { error };
         if self.findings.is_empty() {
             return error;
         }
-        let details = self.findings.iter().map(|(field, summary)| CliError::refused("DELEGATION_REQUIRED", format!("open blocker finding `{field}`: {summary}")).reason("OPEN_BLOCKER").field(field.clone())).collect();
+        let details = self.findings.iter().map(|(finding, summary)| crate::cli_error::refused("DELEGATION_REQUIRED", format!("open blocker finding `{finding}`: {summary}")).reason("OPEN_BLOCKER")).collect();
         error.details(details)
     }
 }
@@ -337,7 +336,7 @@ pub fn next_round(ctx: &GateContext, change: &ChangeId) -> u32 {
 }
 
 /// The open blocker findings of `review`: the latest version of each of its findings that is a `blocker` and is neither `fixed` nor
-/// `rejected` (`deferred` is a problem that is still there), as `(<change>#<round>.<seq>, summary)`.
+/// `rejected` (`deferred` is a problem that is still there), as `(<change>_<round>_<seq>, summary)`.
 fn open_blockers(ctx: &GateContext, change: &ChangeId, review: &Review) -> Vec<(String, String)> {
     let Some(review_id) = review.review_id else { return Vec::new() };
     let latest = canon_gate::spec_coverage::latest_by_key(&ctx.findings, |finding| (finding.change_id.as_str().to_string(), finding.round, finding.seq));
@@ -345,7 +344,7 @@ fn open_blockers(ctx: &GateContext, change: &ChangeId, review: &Review) -> Vec<(
         .into_iter()
         .filter(|finding| &finding.change_id == change && finding.review_id == Some(review_id))
         .filter(|finding| finding.severity == FindingSeverity::Blocker && matches!(finding.disposition(), FindingDisposition::Open | FindingDisposition::Deferred))
-        .map(|finding| (format!("{}#{}.{}", finding.change_id.as_str(), finding.round, finding.seq), finding.summary.clone()))
+        .map(|finding| (format!("{}_{}_{}", finding.change_id.as_str(), finding.round, finding.seq), finding.summary.clone()))
         .collect()
 }
 
@@ -354,28 +353,28 @@ fn open_blockers(ctx: &GateContext, change: &ChangeId, review: &Review) -> Vec<(
 /// know who will approve) the reviewer is not compared.
 pub fn check(ctx: &GateContext, standing: &Standing, change: &ChangeId, digest: &str, grant: Option<&Grant>, actor: Option<&str>) -> Result<Met, Unmet> {
     if grant.is_none() {
-        return Err(Unmet::new("NO_GRANT", "--as", format!("the declared role holds no valid `{ACT_BRIEF_APPROVE}` entry in `{KEY}:` of {}", paths::POLICY_FILE)));
+        return Err(Unmet::new("NO_GRANT", Some("/as"), format!("the declared role holds no valid `{ACT_BRIEF_APPROVE}` entry in `{KEY}:` of {}", paths::POLICY_FILE)));
     }
     if !standing.in_force() {
-        return Err(Unmet::new("POLICY_UNAPPROVED", KEY, format!("{} is not the approved policy (it was never approved, or changed since), so its `{KEY}:` gives no authority", paths::POLICY_FILE)));
+        return Err(Unmet::new("POLICY_UNAPPROVED", None, format!("{} is not the approved policy (it was never approved, or changed since), so its `{KEY}:` gives no authority", paths::POLICY_FILE)));
     }
     let reviews = plan_reviews(ctx, change, digest);
     let Some(latest) = reviews.last() else {
-        return Err(Unmet::new("NO_REVIEW", "review", format!("no plan review is bound to the brief as it is now ({digest}); a review of an older text does not count")));
+        return Err(Unmet::new("NO_REVIEW", None, format!("no plan review is bound to the brief as it is now ({digest}); a review of an older text does not count")));
     };
     let plan = latest.plan.as_ref().expect("plan_reviews keeps plan reviews");
     let review_id = latest.review_id.map(|id| id.to_string());
-    let unmet = |reason, field: &str, message: String| Unmet { review_id: review_id.clone(), ..Unmet::new(reason, field, message) };
+    let unmet = |reason, field, message: String| Unmet { review_id: review_id.clone(), ..Unmet::new(reason, field, message) };
     if plan.verdict != canon_model::PlanVerdict::Approve {
-        return Err(unmet("REVIEW_REVISE", "review", format!("the latest plan review of the brief, round {} by `{}`, says revise", plan.round, latest.reviewer)));
+        return Err(unmet("REVIEW_REVISE", None, format!("the latest plan review of the brief, round {} by `{}`, says revise", plan.round, latest.reviewer)));
     }
     if let Some(actor) = actor.filter(|actor| *actor == latest.reviewer || *actor == latest.envelope.actor.agent_id) {
-        return Err(unmet("SAME_ACTOR", "--actor", format!("the plan review, round {} by `{}`, is by the actor approving (`{actor}`); the reviewer must be another actor", plan.round, latest.reviewer)));
+        return Err(unmet("SAME_ACTOR", Some("/actor"), format!("the plan review, round {} by `{}`, is by the actor approving (`{actor}`); the reviewer must be another actor", plan.round, latest.reviewer)));
     }
     let open = open_blockers(ctx, change, latest);
     if !open.is_empty() {
-        let named = open.iter().map(|(field, _)| format!("`{field}`")).collect::<Vec<_>>().join(", ");
-        return Err(Unmet { findings: open, ..unmet("OPEN_BLOCKER", "finding", format!("the plan review, round {} by `{}`, has open blocker finding(s): {named}", plan.round, latest.reviewer)) });
+        let named = open.iter().map(|(finding, _)| format!("`{finding}`")).collect::<Vec<_>>().join(", ");
+        return Err(Unmet { findings: open, ..unmet("OPEN_BLOCKER", None, format!("the plan review, round {} by `{}`, has open blocker finding(s): {named}", plan.round, latest.reviewer)) });
     }
     Ok(Met { review_id: review_id.unwrap_or_default(), round: plan.round, reviewer: latest.reviewer.clone() })
 }
@@ -388,7 +387,7 @@ pub struct Granted {
     pub delegation: ApprovalDelegation,
 }
 
-/// [`check`] for `canon brief approve --delegated` as `role` and `actor`: what the `Approved:` line records, or `DELEGATION_REQUIRED`.
+/// [`check`] for `canon briefs approve --delegated` as `role` and `actor`: what the `Approved:` line records, or `DELEGATION_REQUIRED`.
 pub fn evaluate(ctx: &GateContext, standing: &Standing, change: &ChangeId, digest: &str, role: Role, actor: &str) -> Result<Granted, CliError> {
     let grant = standing.grant_for(role);
     let met = check(ctx, standing, change, digest, grant, Some(actor)).map_err(|unmet| unmet.error(change))?;
@@ -406,7 +405,7 @@ pub fn evaluate(ctx: &GateContext, standing: &Standing, change: &ChangeId, diges
     })
 }
 
-/// One entry's readiness for one brief, as `brief show --json` says it (`data.delegation[]`).
+/// One entry's readiness for one brief, as `briefs get --json` says it (`data.delegation[]`).
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
@@ -414,7 +413,7 @@ pub struct Entry {
     pub to: String,
     /// Whether the brief may be approved under the entry now.
     pub ready: bool,
-    /// The reason `canon brief approve --delegated` would refuse with; `null` when ready.
+    /// The reason `canon briefs approve --delegated` would refuse with; `null` when ready.
     pub unmet: Option<String>,
     /// The plan review the condition read, `null` before one exists.
     pub review_id: Option<String>,
@@ -433,7 +432,7 @@ pub fn entries(ctx: &GateContext, standing: &Standing, change: &ChangeId, digest
         .collect()
 }
 
-/// The brief of `brief` (a path relative to `repo`) digest, as `canon brief show --body` prints it.
+/// The brief of `brief` (a path relative to `repo`) digest, as `canon briefs get --body` prints it.
 pub fn digest_of(repo: &Path, brief: &str) -> Option<String> {
     std::fs::read_to_string(repo.join(brief)).ok().map(|text| crate::brief_approve::approval_digest(&text))
 }
@@ -454,37 +453,37 @@ pub fn steps(ctx: &GateContext, standing: &Standing, change: &ChangeId, brief: &
             .grants
             .iter()
             .map(|grant| NextStep {
-                command: format!("canon brief approve {id} --as {} --delegated", grant.to.as_str()),
+                command: format!("canon briefs approve {id} --as {} --delegated", grant.to.as_str()),
                 why: format!("`{id}`: the policy delegates the approval to {} for {} (delegation), and the latest plan review of the brief (round {}, review {}) is an approve with no open blocker; one call records it, and no human answer is needed (your actor id is `--actor <id>`, or CANON_ACTOR when it is set)", grant.to.as_str(), grant.approver, met.round, met.review_id),
                 actor: StepActor::Agent,
                 role: Some(grant.to),
             })
             .collect(),
         Err(unmet) if unmet.reason == "NO_REVIEW" => vec![NextStep {
-            command: format!("canon brief show {id} --body"),
-            why: format!("`{id}`: the policy delegates the approval of the brief (delegation) to an independent plan review, and no review is bound to the brief as it is now: a reviewer in a separate session reads it, then records `canon review brief {id} --actor <reviewer id> --session <its session> --round {} --verdict approve|revise --digest {id}=<the digest shown>` and each finding with `canon finding add --change {id} --review <review id> --severity blocker|should-fix|note` (P0 and P1 are blocker, P2 should-fix, P3 note)", next_round(ctx, change)),
+            command: format!("canon briefs get {id} --body"),
+            why: format!("`{id}`: the policy delegates the approval of the brief (delegation) to an independent plan review, and no review is bound to the brief as it is now: a reviewer in a separate session reads it, then records `canon reviews brief {id} --actor <reviewer id> --session <its session> --round {} --verdict approve|revise --digest {id}=<the digest shown>` and each finding with `canon findings create --change {id} --review <review id> --severity blocker|should-fix|note` (P0 and P1 are blocker, P2 should-fix, P3 note)", next_round(ctx, change)),
             actor: StepActor::Agent,
             role: Some(Role::Reviewer),
         }],
         Err(unmet) => vec![NextStep {
-            command: format!("canon brief check {id}"),
-            why: format!("`{id}`: the plan review does not clear the brief for the delegated approval ({}: {}); fix the brief for each blocker finding (`canon finding list {id}`), close the findings, run `canon brief check {id}`, then an independent reviewer in a new session records round {} with `canon review brief {id}`; if P0 or P1 findings remain after round 3, stop and report to the owner", unmet.reason, unmet.message, next_round(ctx, change)),
+            command: format!("canon briefs check {id}"),
+            why: format!("`{id}`: the plan review does not clear the brief for the delegated approval ({}: {}); fix the brief for each blocker finding (`canon findings list {id}`), close the findings, run `canon briefs check {id}`, then an independent reviewer in a new session records round {} with `canon reviews brief {id}`; if P0 or P1 findings remain after round 3, stop and report to the owner", unmet.reason, unmet.message, next_round(ctx, change)),
             actor: StepActor::Agent,
             role: Some(Role::Planner),
         }],
     }
 }
 
-/// What `ACTOR_DENIED` of `canon brief approve` names first when the declared `role` holds an entry under an approved policy:
+/// What `ACTOR_DENIED` of `canon briefs approve` names first when the declared `role` holds an entry under an approved policy:
 /// the delegated call. `None` when it does not (the refusal then reads as before).
 pub fn denied_call(repo: &Path, role: Role, ids: &str) -> Option<String> {
     let standing = Standing::read(repo);
     standing.in_force().then_some(())?;
     standing.grant_for(role)?;
-    Some(format!("canon brief approve{ids} --as {} --actor <your actor id> --delegated", role.as_str()))
+    Some(format!("canon briefs approve{ids} --as {} --actor <your actor id> --delegated", role.as_str()))
 }
 
-/// The warnings `canon status` and `canon init --check` say about `delegation:` of the policy at `repo`: one `DELEGATION_INVALID` per
+/// The warnings `canon status` and `canon init-check` say about `delegation:` of the policy at `repo`: one `DELEGATION_INVALID` per
 /// entry (or for the key) that gives no authority, with the entry's position as `field`.
 pub fn warnings(repo: &Path) -> Vec<crate::json_out::Warning> {
     read(repo)

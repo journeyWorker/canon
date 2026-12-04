@@ -213,10 +213,9 @@ pub fn is_purgeable_kind(kind: RecordKind) -> bool {
 }
 
 /// A record kind canon 0.39 retired. Rows of these kinds may still sit in a
-/// store, and for one release `canon purge --kind session|event` is the only
-/// way to delete them. This is a closed list that only purge knows: it is not
-/// a [`RecordKind`] and never returns to the schema, query, export or search.
-/// The release after 0.39 removes it.
+/// store of an older canon, and `canon migrate` deletes them. This is a closed
+/// list of names: it is not a [`RecordKind`] and never returns to the schema,
+/// query, export, search or purge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RetiredKind {
     Session,
@@ -238,44 +237,6 @@ impl RetiredKind {
     }
 }
 
-/// What `canon purge --kind` names: a current record kind, or one of the two
-/// retired ones.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum PurgeKind {
-    Current(RecordKind),
-    Retired(RetiredKind),
-}
-
-impl PurgeKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            PurgeKind::Current(kind) => kind.as_str(),
-            PurgeKind::Retired(kind) => kind.as_str(),
-        }
-    }
-
-    /// `Some` for a name purge accepts; `None` for any other.
-    pub fn parse(s: &str) -> Option<Self> {
-        PURGEABLE_KINDS.iter().copied().find(|k| k.as_str() == s).map(PurgeKind::Current).or_else(|| RetiredKind::parse(s).map(PurgeKind::Retired))
-    }
-
-    /// Every name purge accepts, current kinds first.
-    pub fn names() -> Vec<&'static str> {
-        PURGEABLE_KINDS.iter().map(|k| k.as_str()).chain(RetiredKind::ALL.iter().map(|k| k.as_str())).collect()
-    }
-}
-
-/// The identity a purge of a retired kind reports for one row: `<kind>:<key>:<digest8>`.
-pub fn retired_purge_id(kind: RetiredKind, key: &str, body: &serde_json::Value) -> String {
-    format!("{}:{key}:{}", kind.as_str(), crate::partition::content_digest(body))
-}
-
-/// A retired row's `at`, or `None` when the body has no readable one (such a
-/// row is never purged: nothing says it is older than the cutoff).
-pub fn retired_record_at(body: &serde_json::Value) -> Option<DateTime<Utc>> {
-    body.get("at").and_then(|v| v.as_str()).and_then(|s| DateTime::parse_from_rfc3339(s).ok()).map(|dt| dt.with_timezone(&Utc))
-}
-
 /// Every failure mode a store adapter can report: one shared enum so
 /// `canon query`, `canon purge` and `canon gate` match on a single error type.
 #[derive(Debug, thiserror::Error)]
@@ -286,7 +247,7 @@ pub enum StoreError {
     DuplicatePath { kind: RecordKind, location: String },
     #[error("`{location}` already holds different content under the same key (an 8-hex digest collision, or an edited file); a key is never overwritten and nothing of this write was kept")]
     KeyConflict { location: String },
-    #[error("purge kind `{kind}` is not allowed; allowed kinds: run, trajectory, session (retired), event (retired)")]
+    #[error("purge kind `{kind}` is not allowed; allowed kinds: run, trajectory")]
     PurgeKindUnsupported { kind: String },
     #[error("partial purge: {matched} record(s) matched; at least {deleted} deleted before the {} store failed: {reason}; purge is non-transactional", store.as_str())]
     PurgePartial { store: crate::storage::Placement, matched: usize, deleted: usize, reason: String },
@@ -339,11 +300,4 @@ pub trait Tier: Send + Sync {
     /// set from an unchanged one at equal count. Read-only; reads no more
     /// than the dry-run count already does.
     fn purge_keys(&self, kind: RecordKind, before: DateTime<Utc>) -> Result<Vec<String>, StoreError>;
-
-    /// [`Self::purge_before`] for a [`RetiredKind`]: rows are found by the kind's
-    /// name and body `at` alone, never validated as a record (the kind has no type).
-    fn purge_retired_before(&self, kind: RetiredKind, before: DateTime<Utc>, dry_run: bool) -> Result<PurgeCount, StoreError>;
-
-    /// [`Self::purge_keys`] for a [`RetiredKind`].
-    fn purge_retired_keys(&self, kind: RetiredKind, before: DateTime<Utc>) -> Result<Vec<String>, StoreError>;
 }

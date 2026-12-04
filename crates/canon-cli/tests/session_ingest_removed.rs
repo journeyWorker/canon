@@ -43,11 +43,9 @@ fn ingest_removal_01_ingest_sessions_is_an_unknown_subcommand_of_ingest() {
         let out = canon_in(dir.path(), args);
         assert_eq!(out.status.code(), Some(2), "canon {args:?}: {}", String::from_utf8_lossy(&out.stdout));
         let error = &json_of(&out)["error"];
-        assert_eq!(error["code"], "UNKNOWN_COMMAND", "canon {args:?}: {error}");
-        assert_eq!(error["received"], "sessions", "canon {args:?}: {error}");
-        let mut expected: Vec<&str> = error["expected"].as_array().unwrap().iter().map(|word| word.as_str().unwrap()).collect();
-        expected.sort_unstable();
-        assert_eq!(expected, ["plans", "records"], "canon {args:?}: {error}");
+        assert_eq!(error["code"], "OPERATION_NOT_FOUND", "canon {args:?}: {error}");
+        let expected: Vec<&str> = error["expected"].as_array().unwrap().iter().map(|word| word.as_str().unwrap()).collect();
+        assert!(expected.contains(&"ingest-plans") && expected.contains(&"ingest-records") && !expected.iter().any(|word| word.contains("session")), "canon {args:?}: {error}");
     }
 }
 
@@ -55,10 +53,10 @@ fn ingest_removal_01_ingest_sessions_is_an_unknown_subcommand_of_ingest() {
 #[test]
 fn ingest_removal_01_the_ingest_help_names_plans_and_records_only() {
     let dir = tempfile::tempdir().unwrap();
-    let out = canon_in(dir.path(), &["ingest", "--help"]);
-    let help = String::from_utf8_lossy(&out.stdout).into_owned();
-    assert!(help.contains("canon ingest records") && help.contains("canon ingest plans"), "{help}");
-    assert!(!help.contains("sessions"), "{help}");
+    let out = canon_in(dir.path(), &["schema", "--json"]);
+    let listed: Vec<String> = json_of(&out)["data"]["operations"].as_array().unwrap().iter().map(|operation| operation["operation"].as_str().unwrap().to_string()).collect();
+    assert!(listed.iter().any(|id| id == "ingest-records") && listed.iter().any(|id| id == "ingest-plans"), "{listed:?}");
+    assert!(!listed.iter().any(|id| id.contains("session")), "{listed:?}");
 }
 
 /// ingest.removal.02 (F1, failure path): the selftest suite keeps no trace of the command.
@@ -69,7 +67,7 @@ fn ingest_removal_02_selftest_suite_session_ingest_is_a_closed_value_refusal() {
     let out = canon_in(dir.path(), &["selftest", "--suite", "session-ingest", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", String::from_utf8_lossy(&out.stdout));
     let error = &json_of(&out)["error"];
-    assert_eq!(error["code"], "USAGE", "{error}");
+    assert_eq!(error["code"], "INPUT_INVALID", "{error}");
     assert!(!error["expected"].as_array().unwrap().iter().any(|name| name == "session-ingest"), "{error}");
     let all = canon_in(dir.path(), &["selftest", "--json"]);
     assert_eq!(all.status.code(), Some(0), "{}{}", String::from_utf8_lossy(&all.stdout), String::from_utf8_lossy(&all.stderr));
@@ -86,7 +84,7 @@ fn ingest_removal_08_the_skills_bundle_no_longer_carries_the_session_ingest_guid
         assert!(!text.contains("canon-session-ingest") && !text.contains("session-reference"), "{path} still names the guide");
     }
     let dir = tempfile::tempdir().unwrap();
-    let out = canon_in(dir.path(), &["skills", "show", "canon-session-ingest"]);
+    let out = canon_in(dir.path(), &["skills", "get", "canon-session-ingest"]);
     assert_ne!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stdout));
 }
 
@@ -98,10 +96,10 @@ fn ingest_removal_09_an_old_installs_session_ingest_guide_is_an_orphan_that_inst
     let (source, target) = (repo_root().join("canon/skills"), tmp.path().join("target"));
     fs::create_dir_all(&target).unwrap();
     let run = |args: &[&str]| hermetic::canon().args(args).arg("--skills-source").arg(&source).arg("--repo").arg(&target).output().unwrap();
-    let installed = run(&["skills", "install", "--harness", "claude"]);
+    let installed = run(&["skills-install", "--harness", "claude"]);
     assert_eq!(installed.status.code(), Some(0), "{}{}", String::from_utf8_lossy(&installed.stdout), String::from_utf8_lossy(&installed.stderr));
-    assert_eq!(run(&["skills", "check", "--harness", "claude"]).status.code(), Some(0), "the new bundle passes");
-    assert_eq!(run(&["skills", "doctor", "--harness", "claude"]).status.code(), Some(0));
+    assert_eq!(run(&["skills-check", "--harness", "claude"]).status.code(), Some(0), "the new bundle passes");
+    assert_eq!(run(&["skills-doctor", "--harness", "claude"]).status.code(), Some(0));
 
     let lock_path = target.join(".canon/skills/.install-lock.json");
     let mut lock: Value = serde_json::from_str(&fs::read_to_string(&lock_path).unwrap()).unwrap();
@@ -112,15 +110,15 @@ fn ingest_removal_09_an_old_installs_session_ingest_guide_is_an_orphan_that_inst
     lock["files"][key] = canon_cli::skills::content_hash(old.as_bytes()).into();
     fs::write(&lock_path, serde_json::to_string_pretty(&lock).unwrap()).unwrap();
 
-    let check = run(&["skills", "check", "--harness", "claude"]);
+    let check = run(&["skills-check", "--harness", "claude"]);
     assert_eq!(check.status.code(), Some(1), "{}", String::from_utf8_lossy(&check.stdout));
     let said = format!("{}{}", String::from_utf8_lossy(&check.stdout), String::from_utf8_lossy(&check.stderr));
     assert!(said.contains("canon-session-ingest"), "the orphan is named: {said}");
 
-    let reinstall = run(&["skills", "install", "--harness", "claude"]);
+    let reinstall = run(&["skills-install", "--harness", "claude"]);
     assert_eq!(reinstall.status.code(), Some(0), "{}", String::from_utf8_lossy(&reinstall.stderr));
     assert!(!target.join(key).exists(), "an unmodified orphan is removed");
-    assert_eq!(run(&["skills", "check", "--harness", "claude"]).status.code(), Some(0));
+    assert_eq!(run(&["skills-check", "--harness", "claude"]).status.code(), Some(0));
 }
 
 /// ingest.removal.06 (F4): a canon.yaml still holding the old `ingest:` section gives the answers it gave without it.
@@ -163,12 +161,12 @@ fn ingest_removal_07_a_broken_canon_yaml_is_still_a_config_error() {
 #[test]
 fn ingest_removal_04_dispatch_begin_and_end_write_the_run_to_the_hot_store() {
     let dir = init_repo();
-    let begin = canon_in(dir.path(), &["dispatch", "begin", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a", "--json"]);
+    let begin = canon_in(dir.path(), &["runs", "create", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a", "--json"]);
     assert_eq!(begin.status.code(), Some(0), "{}{}", String::from_utf8_lossy(&begin.stdout), String::from_utf8_lossy(&begin.stderr));
     let run_id = json_of(&begin)["data"]["runId"].as_str().expect("begin names the run").to_string();
     let query = |dir: &Path| json_of(&canon_in(dir, &["query", "--kind", "run", "--json"]))["data"]["records"].as_array().unwrap().len();
     assert_eq!(query(dir.path()), 1, "begin persists the Run to the hot store");
-    let end = canon_in(dir.path(), &["dispatch", "end", &run_id, "--run-outcome", "succeeded", "--json"]);
+    let end = canon_in(dir.path(), &["runs", "end", &run_id, "--run-outcome", "succeeded", "--json"]);
     assert_eq!(end.status.code(), Some(0), "{}{}", String::from_utf8_lossy(&end.stdout), String::from_utf8_lossy(&end.stderr));
 }
 
@@ -247,7 +245,7 @@ fn ingest_removal_16_the_old_evidence_of_a_tombstoned_scenario_is_not_stale_evid
     assert!(canon_in(repo, &["init", "--repo", ".", "--no-policy", "--json"]).status.success());
     fs::write(repo.join(".canon/policy.yaml"), "staleness:\n  max_commits_behind: 2\n").unwrap();
     for id in ["gone.leaf.01", "kept.leaf.01"] {
-        assert_eq!(canon_in(repo, &["scenario", "new", id, "--title", id, "--case", "failure", "--json"]).status.code(), Some(0));
+        assert_eq!(canon_in(repo, &["scenarios", "create", "--id", id, "--title", id, "--case", "failure", "--json"]).status.code(), Some(0));
     }
     assert_eq!(canon_in(repo, &["inventory", "sync", "--json"]).status.code(), Some(0));
     fs::write(repo.join("code.rs"), "1").unwrap();
@@ -283,7 +281,7 @@ fn one_scenario_past_the_ceiling(repo: &Path) {
     git_in(repo, &["init", "-q", "-b", "main"]);
     assert!(canon_in(repo, &["init", "--repo", ".", "--no-policy", "--json"]).status.success());
     fs::write(repo.join(".canon/policy.yaml"), "staleness:\n  max_commits_behind: 2\n").unwrap();
-    assert_eq!(canon_in(repo, &["scenario", "new", "gone.leaf.01", "--title", "gone", "--case", "failure", "--json"]).status.code(), Some(0));
+    assert_eq!(canon_in(repo, &["scenarios", "create", "--id", "gone.leaf.01", "--title", "gone", "--case", "failure", "--json"]).status.code(), Some(0));
     assert_eq!(canon_in(repo, &["inventory", "sync", "--json"]).status.code(), Some(0));
     fs::write(repo.join("code.rs"), "1").unwrap();
     commit_all(repo, "project");

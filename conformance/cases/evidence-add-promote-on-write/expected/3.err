@@ -1,3 +1,2 @@
-canon: USAGE: `--promote`, `--no-promote` are exclusive: at most one may be given
-  field: --promote
-  hint: a working call: canon evidence add --scenario auth.login.01 --class test-run --ref "npm test" --role implementer; `canon schema evidence add --json` lists the constraints of the command
+canon: INPUT_INVALID: give at most one of promote, noPromote
+  field: /noPromote

@@ -74,8 +74,8 @@ impl SelftestReport {
         self.suites.iter().all(SuiteResult::is_clean)
     }
 
-    /// parity.py's own two-way contract, reused (matching `canon gate
-    /// selftest`'s `SelftestReport::exit_code`): `0` clean, `1` on any
+    /// parity.py's own two-way contract, reused (matching `canon selftest
+    /// --suite trust-spine-gate`'s `SelftestReport::exit_code`): `0` clean, `1` on any
     /// suite failure.
     pub fn exit_code(&self) -> u8 {
         if self.is_clean() {
@@ -221,7 +221,7 @@ pub fn run_selftest(suite: Option<&str>, json: bool) -> ExitCode {
         };
         if !report.is_clean() {
             // The failure keeps the summary in `data`.
-            let error = crate::cli_error::CliError::failed("SELFTEST_FAILED", "a selftest suite did not pass against its fixtures").hint("the failing fixtures are listed in `data.suites[].failures`; this is a canon defect, so report it with the output");
+            let error = crate::cli_error::failed("SELFTEST_FAILED", "a selftest suite did not pass against its fixtures").hint(atip::Hint::text("the failing fixtures are listed in `data.suites[].failures`; this is a canon defect, so report it with the output"));
             return ExitCode::from(error.emit_with_data("canon selftest", true, &summary));
         }
         crate::json_out::data("selftest", &summary);

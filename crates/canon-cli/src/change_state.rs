@@ -1,4 +1,4 @@
-//! `canon change defer | drop | reopen <CHANGE_ID>` (0.42 `change-drop`): a human sets an approved change
+//! `canon changes defer | drop | reopen <CHANGE_ID>` (0.42 `change-drop`): a human sets an approved change
 //! aside, gives it up, or brings a deferred one back.
 //!
 //! A decision is one [`ChangeState`] record (kind `change_state`, natural key the change id): the latest record
@@ -8,7 +8,7 @@
 //! as if it were not on the subject's change list. The scenarios only it made are set aside the same way.
 //!
 //! # Human only
-//! The three leaves record a human's decision, so they are `brief approve`'s kind of leaf: an agent role is
+//! The three leaves record a human's decision, so they are `briefs approve`'s kind of leaf: an agent role is
 //! refused (`ACTOR_DENIED`) unless it relays the human's explicit answer with `--relayed-via` ([`crate::relay`]),
 //! and `approval: { relay: deny }` in `canon.yaml` refuses that too. The record keeps the relaying role, actor and
 //! tool. `--reason` is the human's answer, word for word.
@@ -28,7 +28,7 @@
 //!
 //! # Reopening and the old approval
 //! An `Approved:` line written no later than the second of the reopening is not an approval
-//! ([`approval_predates`]); the change comes back as an unapproved one and `canon brief approve` writes a new line
+//! ([`approval_predates`]); the change comes back as an unapproved one and `canon briefs approve` writes a new line
 //! even for the same name, answer and code tree ([`approval_time`] keeps that new line from reading as older than
 //! the reopening it answers).
 
@@ -80,18 +80,18 @@ impl Leaf {
     /// The command as an error or a human line names it.
     pub fn command(self) -> &'static str {
         match self {
-            Leaf::Defer => "canon change defer",
-            Leaf::Drop => "canon change drop",
-            Leaf::Reopen => "canon change reopen",
+            Leaf::Defer => "canon changes defer",
+            Leaf::Drop => "canon changes drop",
+            Leaf::Reopen => "canon changes reopen",
         }
     }
 
     /// The command id of the envelope (`meta.command`).
     fn id(self) -> &'static str {
         match self {
-            Leaf::Defer => "change defer",
-            Leaf::Drop => "change drop",
-            Leaf::Reopen => "change reopen",
+            Leaf::Defer => "changes defer",
+            Leaf::Drop => "changes drop",
+            Leaf::Reopen => "changes reopen",
         }
     }
 }
@@ -124,7 +124,7 @@ impl RecordsKept {
     }
 }
 
-/// `canon change defer | drop | reopen`: the decision recorded (or, for a repeat, found already recorded).
+/// `canon changes defer | drop | reopen`: the decision recorded (or, for a repeat, found already recorded).
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeStateReport {
@@ -199,17 +199,17 @@ pub fn approval_time(repo: &Path, change: &ChangeId, now: DateTime<Utc>) -> Date
     }
 }
 
-/// The refusal of a write that would add to a closed change (`brief approve`, `scenario new --flow --change`, the
+/// The refusal of a write that would add to a closed change (`briefs approve`, `scenarios create --flow --change`, the
 /// dashboard's approval): `CHANGE_CONFLICT`, reason `CLOSED`. `None` for a change that is open.
 pub(crate) fn closed_refusal(repo: &Path, change: &ChangeId) -> Option<CliError> {
     let state = current_state(repo, change).filter(|state| state.state.is_closed())?;
     let id = change.as_str();
     let hint = if state.state == ChangeDecision::Deferred {
-        format!("a closed change takes no approval and no new flow-tagged scenario: a human brings a deferred change back with `canon change reopen {id} --reason <their words> --approver <their name>`, then approves its brief again")
+        format!("a closed change takes no approval and no new flow-tagged scenario: a human brings a deferred change back with `canon changes reopen {id} --reason <their words> --approver <their name>`, then approves its brief again")
     } else {
-        format!("a dropped change is final: write a new change (`canon change new <slug> --subject <id> --title <title>`) and name `{id}` in its `Source:` line")
+        format!("a dropped change is final: write a new change (`canon changes create --id <slug> --subject <id> --title <title>`) and name `{id}` in its `Source:` line")
     };
-    Some(CliError::refused("CHANGE_CONFLICT", format!("change `{id}` is {} (decided by {}: {}), so nothing is written for it", state.state.as_str(), state.approver, state.reason)).reason("CLOSED").hint(hint))
+    Some(crate::cli_error::refused("CHANGE_CONFLICT", format!("change `{id}` is {} (decided by {}: {}), so nothing is written for it", state.state.as_str(), state.approver, state.reason)).reason("CLOSED").hint(atip::Hint::text(hint)))
 }
 
 // ------------------------------------------------------------------------------------------------ the verdict
@@ -247,7 +247,7 @@ fn judge(leaf: Leaf, current: Option<&ChangeState>, call: &Call<'_>) -> Verdict 
         (Leaf::Reopen, Some(ChangeDecision::Dropped)) => Verdict::Conflict(Conflict {
             reason: "DROPPED",
             message: format!("change `{id}` was dropped, and a dropped change is not brought back"),
-            hint: format!("write a new change with `canon change new <slug> --subject <id> --title <title>` and name `{id}` in its `Source:` line"),
+            hint: format!("write a new change with `canon changes create --id <slug> --subject <id> --title <title>` and name `{id}` in its `Source:` line"),
         }),
         (Leaf::Reopen, _) => Verdict::Conflict(Conflict {
             reason: "NOT_DEFERRED",
@@ -262,9 +262,9 @@ fn judge(leaf: Leaf, current: Option<&ChangeState>, call: &Call<'_>) -> Verdict 
                 Verdict::Proceed
             } else {
                 let hint = if closed == ChangeDecision::Deferred {
-                    format!("repeat the decision with the same --reason, --ref and --approver to leave it as it is, `canon change drop {id}` to give the change up, or `canon change reopen {id}` to bring it back")
+                    format!("repeat the decision with the same --reason, --ref and --approver to leave it as it is, `canon changes drop {id}` to give the change up, or `canon changes reopen {id}` to bring it back")
                 } else {
-                    format!("a dropped change is final: write a new change (`canon change new <slug> --subject <id> --title <title>`) and name `{id}` in its `Source:` line")
+                    format!("a dropped change is final: write a new change (`canon changes create --id <slug> --subject <id> --title <title>`) and name `{id}` in its `Source:` line")
                 };
                 Verdict::Conflict(Conflict { reason: "CLOSED", message: format!("change `{id}` is already {} (decided by {}: {}) and the call differs from that decision", closed.as_str(), current.approver, current.reason), hint })
             }
@@ -314,7 +314,7 @@ pub enum Shipped {
 }
 
 /// The times a subject moved to `shipped` with `change` on its change list, oldest first. A move is a version that
-/// is `shipped` after a version that is not; a version written onto an already shipped subject (`subject adopt`) is
+/// is `shipped` after a version that is not; a version written onto an already shipped subject (`subjects adopt`) is
 /// no move. A subject whose first stored version is `shipped` counts as moved then: its earlier versions are gone.
 pub fn ship_moves(versions: &[Version], change: &ChangeId) -> Vec<(SubjectId, DateTime<Utc>)> {
     let mut by_subject: BTreeMap<&SubjectId, Vec<&Version>> = BTreeMap::new();
@@ -443,9 +443,8 @@ fn first_approval(repo: &Path, change: &ChangeId) -> FirstApproval {
 fn refuse_shipped(repo: &Path, ctx: &GateContext, change: &ChangeId) -> Result<(), CliError> {
     let id = change.as_str();
     let unreadable = |why: String| {
-        CliError::refused("CHANGE_CONFLICT", format!("cannot tell whether change `{id}` shipped, so it is treated as shipped: {why}"))
-            .reason("SHIPPED")
-            .hint("a shipped change is not closed; if the history is only short (a shallow clone), run `git fetch --unshallow` and call again, otherwise write a new change that removes the behavior (`canon change new <slug> --subject <id> --title <title>`, naming this change in its `Source:`)")
+        crate::cli_error::refused("CHANGE_CONFLICT", format!("cannot tell whether change `{id}` shipped, so it is treated as shipped: {why}"))
+            .reason("SHIPPED").hint(atip::Hint::text("a shipped change is not closed; if the history is only short (a shallow clone), run `git fetch --unshallow` and call again, otherwise write a new change that removes the behavior (`canon changes create --id <slug> --subject <id> --title <title>`, naming this change in its `Source:`)"))
     };
     let read = GitTier::new(&ctx.ctx.ledger_root).read_history(RecordKind::Subject).map_err(|e| unreadable(format!("the subjects' move history cannot be read: {e}")))?;
     if !read.violations.is_empty() {
@@ -475,12 +474,11 @@ fn refuse_shipped(repo: &Path, ctx: &GateContext, change: &ChangeId) -> Result<(
     };
     match shipped(&versions, change, decisions, || first_approval(repo, change)) {
         Shipped::No => Ok(()),
-        Shipped::Yes { subject, at } => Err(CliError::refused(
+        Shipped::Yes { subject, at } => Err(crate::cli_error::refused(
             "CHANGE_CONFLICT",
             format!("change `{id}` already shipped: subject `{}` moved to shipped at {} with it on its change list, after its brief was approved", subject.as_str(), at.to_rfc3339_opts(SecondsFormat::Secs, true)),
         )
-        .reason("SHIPPED")
-        .hint(format!("a shipped change is not closed: write a new change that removes the behavior (`canon change new <slug> --subject <id> --title <title>`, naming `{id}` in its `Source:` line)"))),
+        .reason("SHIPPED").hint(atip::Hint::text(format!("a shipped change is not closed: write a new change that removes the behavior (`canon changes create --id <slug> --subject <id> --title <title>`, naming `{id}` in its `Source:` line)")))),
         Shipped::Unknown(why) => Err(unreadable(why)),
     }
 }
@@ -493,16 +491,16 @@ fn check_call(leaf: Leaf, call: &Call<'_>) -> Result<(), CliError> {
     let one_line = |text: &str| !text.trim().is_empty() && !text.contains(['\n', '\r']);
     let command = leaf.command();
     if !one_line(call.approver) {
-        return Err(CliError::refused("APPROVAL_INVALID", "--approver must name the human who decided, one non-empty line").field("--approver").hint(format!("pass the human's own name and run `{command}` again")));
+        return Err(crate::cli_error::refused("APPROVAL_INVALID", "--approver must name the human who decided, one non-empty line").field("--approver").hint(atip::Hint::text(format!("pass the human's own name and run `{command}` again"))));
     }
     if !one_line(call.reason) {
-        return Err(CliError::refused("CHANGE_ARGUMENT_INVALID", "--reason must be the human's words, one non-empty line").field("--reason").hint(format!("pass the reason the human gave and run `{command}` again")));
+        return Err(crate::cli_error::refused("CHANGE_ARGUMENT_INVALID", "--reason must be the human's words, one non-empty line").field("--reason").hint(atip::Hint::text(format!("pass the reason the human gave and run `{command}` again"))));
     }
     if leaf != Leaf::Reopen && call.refs.is_empty() {
-        return Err(CliError::refused("CHANGE_ARGUMENT_INVALID", format!("`{command}` needs at least one --ref: what a reader can open to see why")).field("--ref").hint("give a link, a commit, a file or the date of a conversation with --ref, once per reference"));
+        return Err(crate::cli_error::refused("CHANGE_ARGUMENT_INVALID", format!("`{command}` needs at least one --ref: what a reader can open to see why")).field("--ref").hint(atip::Hint::text("give a link, a commit, a file or the date of a conversation with --ref, once per reference")));
     }
     if call.refs.iter().any(|reference| !one_line(reference)) {
-        return Err(CliError::refused("CHANGE_ARGUMENT_INVALID", "--ref must be one non-empty line").field("--ref").hint(format!("give a link, a commit, a file or the date of a conversation, and run `{command}` again")));
+        return Err(crate::cli_error::refused("CHANGE_ARGUMENT_INVALID", "--ref must be one non-empty line").field("--ref").hint(atip::Hint::text(format!("give a link, a commit, a file or the date of a conversation, and run `{command}` again"))));
     }
     Ok(())
 }
@@ -510,7 +508,7 @@ fn check_call(leaf: Leaf, call: &Call<'_>) -> Result<(), CliError> {
 fn authorize(root: &Path, leaf: Leaf, call: &Call<'_>) -> Result<Option<ApprovalRelay>, CliError> {
     let id = call.change.as_str();
     let refs = if leaf == Leaf::Reopen { " [--ref <link>]" } else { " --ref <link>" };
-    let human_call = format!("canon change {} {id} --reason \"<their words>\"{refs} --approver <their name>", leaf.word());
+    let human_call = format!("canon changes {} {id} --reason \"<their words>\"{refs} --approver <their name>", leaf.word());
     let relay_call = format!("{human_call} --relayed-via <the question tool> --actor <your actor id>");
     let call_args = crate::relay::Call { via: call.relayed_via, actor: call.actor, approver: Some(call.approver), note: Some(call.reason) };
     crate::relay::authorize(leaf.command(), &human_call, &relay_call, root, call_args)
@@ -520,7 +518,7 @@ fn authorize(root: &Path, leaf: Leaf, call: &Call<'_>) -> Result<Option<Approval
 fn read_states(registry: &Store) -> Result<Vec<ChangeState>, CliError> {
     let raws = crate::subject::latest_records(registry, RecordKind::ChangeState).map_err(|e| crate::read_cause::repo_error(e.to_string()))?;
     raws.into_iter()
-        .map(|raw| serde_json::from_value::<ChangeState>(raw.0).map_err(|e| crate::read_cause::repo_error(format!("a stored change_state record is malformed: {e}")).hint("fix or remove the record the message names, then run the command again")))
+        .map(|raw| serde_json::from_value::<ChangeState>(raw.0).map_err(|e| crate::read_cause::repo_error(format!("a stored change_state record is malformed: {e}")).hint(atip::Hint::text("fix or remove the record the message names, then run the command again"))))
         .collect()
 }
 
@@ -536,10 +534,10 @@ fn read_change(registry: &Store, id: &ChangeId) -> Result<Option<Change>, CliErr
 
 fn load_context(root: &Path) -> Result<GateContext, CliError> {
     GateContext::load(GateCtx::from_repo(root), &SchemaRegistry::load(), Utc::now())
-        .map_err(|e| crate::read_cause::config_error(e.to_string()).hint("fix canon.yaml (`canon init --check` names the problem), then run the command again"))
+        .map_err(|e| crate::read_cause::config_error(e.to_string()).hint(atip::Hint::text("fix canon.yaml (`canon init-check` names the problem), then run the command again")))
 }
 
-/// `canon change defer | drop | reopen` (module doc). Exit `0` written (or `unchanged`, or a `--dry-run` that would
+/// `canon changes defer | drop | reopen` (module doc). Exit `0` written (or `unchanged`, or a `--dry-run` that would
 /// write), `2` refused with nothing written.
 pub fn run(repo: &Path, leaf: Leaf, call: &Call<'_>) -> u8 {
     let root = resolve_repo_root(repo);
@@ -563,14 +561,13 @@ fn execute(root: &Path, leaf: Leaf, call: &Call<'_>, relay: Option<ApprovalRelay
     let registry = crate::stores::open_store(&canon_yaml).map_err(|e| crate::read_cause::store_cli_error(&e))?;
     let states = read_states(&registry)?;
     let Some(record) = read_change(&registry, change)? else {
-        return Err(CliError::refused("CHANGE_NOT_FOUND", format!("change `{id}` does not exist (it has no change record, so there is nothing to {})", leaf.word()))
-            .hint(format!("import the change first: `canon ingest plans` reads `.canon/changes/{id}/brief.md` into a change record and `canon subject adopt <subject> --change {id}` links it to its subject; check the id against the changes `canon status` lists")));
+        return Err(crate::cli_error::refused("CHANGE_NOT_FOUND", format!("change `{id}` does not exist (it has no change record, so there is nothing to {})", leaf.word())).hint(atip::Hint::text(format!("import the change first: `canon ingest-plans` reads `.canon/changes/{id}/brief.md` into a change record and `canon subjects adopt <subject> --change {id}` links it to its subject; check the id against the changes `canon status` lists"))));
     };
     let current = latest_states(&states).into_iter().find(|state| &state.change_id == change);
     let verdict = judge(leaf, current, call);
     let unchanged = verdict == Verdict::Unchanged;
     match verdict {
-        Verdict::Conflict(Conflict { reason, message, hint }) => return Err(CliError::refused("CHANGE_CONFLICT", message).reason(reason).hint(hint)),
+        Verdict::Conflict(Conflict { reason, message, hint }) => return Err(crate::cli_error::refused("CHANGE_CONFLICT", message).reason(reason).hint(atip::Hint::text(hint))),
         Verdict::Proceed | Verdict::Unchanged => {}
     }
     let mut ctx = load_context(root)?;
@@ -622,7 +619,7 @@ fn execute(root: &Path, leaf: Leaf, call: &Call<'_>, relay: Option<ApprovalRelay
         let persisted = if call.dry_run { registry.check_persist::<ChangeState>() } else { registry.persist(&stored).map(drop) };
         persisted.map_err(|e| {
             let message = format!("failed to record the decision: {e}; nothing was written");
-            CliError::refused(crate::read_cause::write_code_of_text(&message), message).hint(format!("check that the ledger directory is writable, then run `{}` again", leaf.command()))
+            crate::cli_error::refused(crate::read_cause::write_code_of_text(&message), message).hint(atip::Hint::text(format!("check that the ledger directory is writable, then run `{}` again", leaf.command())))
         })?;
     }
 
@@ -710,10 +707,10 @@ fn say(leaf: Leaf, call: &Call<'_>, report: &ChangeStateReport, unchanged: bool)
         crate::say!(json, "  records kept: {} evidence, {} review, {} finding", kept.evidence, kept.reviews, kept.findings);
     }
     if leaf == Leaf::Reopen && !call.dry_run {
-        crate::say!(json, "  the old approval no longer counts: have the human approve the brief again (`canon brief approve {id} ...`)");
+        crate::say!(json, "  the old approval no longer counts: have the human approve the brief again (`canon briefs approve {id} ...`)");
     }
     if leaf == Leaf::Drop {
-        crate::say!(json, "  a dropped change is not brought back, only a new change is: write one with `canon change new <slug> --subject <id> --title <title>` and name `{id}` in its `Source:` line");
+        crate::say!(json, "  a dropped change is not brought back, only a new change is: write one with `canon changes create --id <slug> --subject <id> --title <title>` and name `{id}` in its `Source:` line");
     }
 }
 
@@ -781,7 +778,7 @@ mod tests {
         assert_eq!(result, Shipped::Yes { subject: subject("auth"), at: at(100) });
     }
 
-    /// change.drop.06: `subject adopt` onto an already shipped subject is no ship, so the change can be closed.
+    /// change.drop.06: `subjects adopt` onto an already shipped subject is no ship, so the change can be closed.
     #[test]
     fn a_change_adopted_into_a_shipped_subject_is_not_shipped() {
         let versions = vec![

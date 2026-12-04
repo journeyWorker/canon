@@ -102,7 +102,7 @@ fn repo_027() -> tempfile::TempDir {
     // The AGENTS.md 0.27's `init` wrote, with the owner's own text before and after the canon block.
     put(repo, "AGENTS.md", &fixture("repo/AGENTS.md"));
     // The retrieve hook entry `canon gate install-hooks` documents, beside the gate entry.
-    ok(repo, &["gate", "install-hooks", "--event", "PreToolUse", "--matcher", "Task", "--command", &format!("sh {HOOK_COPY}"), "--timeout", "15"]);
+    ok(repo, &["gate", "install-hooks", "--event", "PreToolUse", "--matcher", "Task", "--command", &format!("sh {HOOK_COPY}"), "--hook-timeout", "15"]);
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "a 0.27 repo"]);
     dir
@@ -158,7 +158,7 @@ fn migrate_previews_the_027_effects_and_writes_nothing() {
     assert!(warnings.iter().any(|w| w["code"] == "LEGACY_GUIDE_STALE"), "{warnings:?}");
     let digest = preview["data"]["planDigest"].as_str().unwrap();
     let step = &preview["meta"]["next"][0];
-    assert_eq!(step["argv"], serde_json::json!(["migrate", "--commit", format!("--plan-digest={digest}"), "--json"]));
+    assert_eq!((&step["operation"], &step["arguments"]), (&serde_json::json!("migrate"), &serde_json::json!({"commit": true, "planDigest": digest})), "{step}");
 }
 
 /// D9: the commit rewrites each file, backs up the originals, and a second run has nothing left.
@@ -173,7 +173,7 @@ fn migrate_commit_rewrites_backs_up_and_is_idempotent() {
     for file in [".claude/settings.json", ".codex/hooks.json"] {
         let settings: Value = serde_json::from_slice(&read(repo, file)).unwrap();
         let found = commands(&settings);
-        assert!(found.contains(&"canon task done".to_string()), "{file}: {found:?}");
+        assert!(found.contains(&"canon tasks done".to_string()), "{file}: {found:?}");
         assert!(!found.iter().any(|command| command.contains("canon gate task")), "{file}: {found:?}");
     }
     let claude: Value = serde_json::from_slice(&read(repo, ".claude/settings.json")).unwrap();
@@ -185,13 +185,13 @@ fn migrate_commit_rewrites_backs_up_and_is_idempotent() {
         assert_eq!(read(repo, &format!("{projection}/scripts/canon-retrieve-pre-dispatch.sh")), embedded_script.as_bytes());
         let skill = String::from_utf8(read(repo, &format!("{projection}/SKILL.md"))).unwrap();
         assert!(skill.starts_with("---\nname: canon\n"), "the stub keeps the frontmatter harnesses route by");
-        assert!(skill.contains("canon skills show canon"), "the stub points at the binary's guide");
+        assert!(skill.contains("canon skills get canon"), "the stub points at the binary's guide");
         assert!(!repo.join(projection).join("reference").exists(), "{projection}/reference is gone");
     }
     let lock: Value = serde_json::from_slice(&read(repo, ".canon/skills/.install-lock.json")).unwrap();
     assert_eq!(lock["canon_version"], env!("CARGO_PKG_VERSION"));
     assert!(!lock["files"].as_object().unwrap().keys().any(|key| key.contains("/reference/")));
-    ok(repo, &["skills", "check"]);
+    ok(repo, &["skills-check"]);
 
     // AGENTS.md: the canon block is this canon's, the owner's text around it is byte-identical.
     let agents = String::from_utf8(read(repo, "AGENTS.md")).unwrap();
@@ -243,15 +243,15 @@ fn migrate_detection_status_gate_check_and_context_put_migrate_first() {
         let out = canon(repo, args);
         let document = json(&out);
         let step = &document["meta"]["next"][0];
-        assert_eq!(step["argv"], serde_json::json!(["migrate", "--json"]), "{args:?}: {}", document["meta"]);
+        assert_eq!((&step["operation"], &step["arguments"]), (&serde_json::json!("migrate"), &serde_json::json!({})), "{args:?}: {}", document["meta"]);
         let warnings = document["meta"]["warnings"].as_array().unwrap_or_else(|| panic!("{args:?} has warnings: {}", document["meta"]));
         assert!(warnings.iter().any(|warning| warning["code"] == "LEGACY_STATE_FOUND"), "{args:?}: {warnings:?}");
-        assert!(warnings.iter().any(|warning| warning["message"].as_str().unwrap().contains("canon skills show canon")), "the stale guide is named: {args:?}: {warnings:?}");
+        assert!(warnings.iter().any(|warning| warning["message"].as_str().unwrap().contains("canon skills get canon")), "the stale guide is named: {args:?}: {warnings:?}");
     }
     commit(repo);
     for args in [&["status", "--json"][..], &["context", "--json"][..]] {
         let document = json(&canon(repo, args));
-        assert!(!document["meta"]["next"].as_array().is_some_and(|next| next.iter().any(|step| step["command"].as_str().unwrap().starts_with("canon migrate"))), "{args:?} after the migration: {}", document["meta"]);
+        assert!(!document["meta"]["next"].as_array().is_some_and(|next| next.iter().any(|step| step["operation"] == "migrate")), "{args:?} after the migration: {}", document["meta"]);
     }
 }
 
@@ -263,14 +263,14 @@ fn migrate_detection_a_gate_task_hook_entry_alone_is_detected_and_rewritten() {
     git(repo, &["init", "-q"]);
     ok(repo, &["init", "--no-harness", "--no-agents-md", "--no-policy"]);
     let clean = json(&ok(repo, &["status", "--json"]));
-    assert!(clean["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| !step["command"].as_str().unwrap().starts_with("canon migrate"))));
+    assert!(clean["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| step["operation"] != "migrate")));
     put(repo, ".codex/hooks.json", &fixture("repo/.codex/hooks.json"));
     let document = json(&ok(repo, &["status", "--json"]));
-    assert_eq!(document["meta"]["next"][0]["argv"], serde_json::json!(["migrate", "--json"]));
+    assert_eq!((&document["meta"]["next"][0]["operation"], &document["meta"]["next"][0]["arguments"]), (&serde_json::json!("migrate"), &serde_json::json!({})));
     let committed = json(&commit(repo));
     assert_eq!(committed["data"]["committed"], true);
     let settings: Value = serde_json::from_slice(&read(repo, ".codex/hooks.json")).unwrap();
-    assert_eq!(commands(&settings), vec!["canon task done".to_string()]);
+    assert_eq!(commands(&settings), vec!["canon tasks done".to_string()]);
 }
 
 /// D10: `skills install` on a 0.27 projection prunes the reference files whose bytes match the
@@ -281,14 +281,14 @@ fn skills_install_prunes_the_old_references_and_keeps_an_edited_one() {
     let repo = dir.path();
     let edited = ".claude/skills/canon/reference/role-planner.md";
     put(repo, edited, b"my own notes\n");
-    let report = json(&ok(repo, &["skills", "install", "--json"]));
+    let report = json(&ok(repo, &["skills-install", "--json"]));
     let kept: Vec<&str> = report["data"]["kept"].as_array().unwrap().iter().map(|entry| entry["path"].as_str().unwrap()).collect();
     assert!(kept.iter().any(|path| path.ends_with(edited)), "{kept:?}");
     assert_eq!(read(repo, edited), b"my own notes\n");
     for name in ["role-implementer", "role-reviewer", "role-orchestrator"] {
         assert!(!repo.join(format!(".claude/skills/canon/reference/{name}.md")).exists(), "{name} is pruned");
     }
-    assert_eq!(json(&ok(repo, &["skills", "install", "--json"]))["data"]["changed"], false, "a second install changes nothing");
+    assert_eq!(json(&ok(repo, &["skills-install", "--json"]))["data"]["changed"], false, "a second install changes nothing");
 }
 
 /// D9: an AGENTS.md without the canon markers is the owner's file: migrate does not add the block, and a
@@ -318,10 +318,10 @@ fn an_old_agents_block_alone_is_detected_and_migrated() {
     ok(repo, &["init", "--no-harness", "--no-agents-md", "--no-policy"]);
     put(repo, "AGENTS.md", &fixture("repo/AGENTS.md"));
     let status = json(&canon(repo, &["status", "--json"]));
-    assert_eq!(status["meta"]["next"][0]["argv"], serde_json::json!(["migrate", "--json"]), "{}", status["meta"]);
+    assert_eq!((&status["meta"]["next"][0]["operation"], &status["meta"]["next"][0]["arguments"]), (&serde_json::json!("migrate"), &serde_json::json!({})), "{}", status["meta"]);
     let preview = json(&ok(repo, &["migrate", "--json"]));
     assert_eq!(effect_paths(&preview), ["AGENTS.md", ".canon/migrate-backup/"], "the rewrite and the backup copy of the file it rewrites");
     commit(repo);
     let status = json(&canon(repo, &["status", "--json"]));
-    assert!(!status["meta"]["next"].as_array().is_some_and(|next| next.iter().any(|s| s["command"].as_str().unwrap().starts_with("canon migrate"))), "{}", status["meta"]);
+    assert!(!status["meta"]["next"].as_array().is_some_and(|next| next.iter().any(|s| s["operation"] == "migrate")), "{}", status["meta"]);
 }

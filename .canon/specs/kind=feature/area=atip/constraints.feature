@@ -6,20 +6,20 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @case:happy
   @flow:canon-0-34-atip-constraints.F1
   @atip.constraints.01
-  Scenario: What clap enforces is in the constraints of the command document: the options that conflict with --check, --policy with --no-policy, the exactly-one pair of review scenario, and the --commit and --plan-digest pair
+  Scenario: What clap enforces is in the constraints of the command document: --policy with --no-policy, --harness with --no-harness, the exactly-one pair of reviews scenario, and the --commit and --plan-digest pair
     Given a built canon
-    When canon schema init --json, schema review scenario --json and schema purge --json run
-    Then init lists --check with each option it conflicts with and --policy with --no-policy as atMostOne, review scenario lists exactlyOne --upstream-ref and --original-spec-ref, purge lists the two requires of --commit and --plan-digest, and no command states one relation twice
+    When canon schema init --json, schema reviews.scenario --json and schema purge --json run
+    Then init lists --policy with --no-policy and --harness with --no-harness as atMostOne, reviews scenario lists exactlyOne --upstream-ref and --original-spec-ref, purge lists the two requires of --commit and --plan-digest, and no command states one relation twice
 
   # canon: {"schema":1,"at":"2026-11-01T10:59:19Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints"}}
   @subject:atip-schema
   @case:failure
   @flow:canon-0-34-atip-constraints.F1
   @atip.constraints.02
-  Scenario: A relation stated twice in one command is found, and --commit without --plan-digest is USAGE naming --plan-digest
+  Scenario: A relation stated twice in one command is found, and --commit without --plan-digest is INPUT_INVALID at /planDigest
     Given a built canon and a document with the same atMostOne written twice
     When the document check runs, and canon purge runs with only --commit, then with only --plan-digest
-    Then the check finds the relation stated twice; each purge exits 2 with USAGE and field --plan-digest, then --commit
+    Then the check finds the relation stated twice; each purge exits 2 with INPUT_INVALID and field /planDigest, then --commit
 
   # canon: {"schema":1,"at":"2026-11-01T10:59:32Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints"}}
   @subject:atip-schema
@@ -46,10 +46,10 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @case:happy
   @flow:canon-0-34-atip-constraints.F3
   @atip.constraints.05
-  Scenario: Every domain agrees with the real parser just inside and just outside its bounds, with the code its row names
+  Scenario: Every domain agrees with the real parser just inside and just outside its bounds, and a value outside it is INPUT_INVALID with reason INVALID_VALUE
     Given a built canon and the story repo
     When every domain of every command is asked of the parser with a value just inside and a value just outside it
-    Then the parser agrees at every bound with the code the row names: finding close --round 0 is FINDING_ARGUMENT_INVALID, query --limit 0 and --max-artifact-mib 0 are USAGE, an id outside its pattern is refused
+    Then the parser agrees at every bound, and every value outside is INPUT_INVALID with reason INVALID_VALUE at its argument's pointer: findings create --round 0, query --limit 0 and --max-artifact-mib 0 among them, and an id outside its pattern is refused
 
   # canon: {"schema":1,"at":"2026-11-01T11:00:03Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints"}}
   @subject:atip-schema
@@ -76,10 +76,10 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @case:happy
   @flow:canon-0-34-atip-constraints.F4
   @atip.constraints.08
-  Scenario: An export window whose --after is later than its --before is USAGE naming --after and writes nothing, and an equal or ordered window still succeeds
+  Scenario: An export window whose --after is later than its --before is INPUT_INVALID at /after and writes nothing, and an equal or ordered window still succeeds
     Given a built canon and the story repo
     When canon export --kind change --before 2026-01-02 --after 2026-02-01 runs, also with --dry-run and with --output, and with an equal pair and an earlier --after
-    Then the late --after exits 2 with USAGE and field --after before any read or write and no output file; the equal pair and the ordered pair exit 0
+    Then the late --after exits 2 with INPUT_INVALID and field /after before any read or write and no output file; the equal pair and the ordered pair exit 0
 
   # canon: {"schema":1,"at":"2026-11-01T11:00:20Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints"}}
   @subject:atip-schema
@@ -106,10 +106,10 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @case:failure
   @flow:canon-0-34-atip-constraints.F5
   @atip.constraints.11
-  Scenario: A 64-bit integer option outside plus or minus 2^53-1 is refused with USAGE naming the option and is never rounded into range
+  Scenario: A 64-bit integer option outside plus or minus 2^53-1 is refused with INPUT_INVALID naming the option and is never rounded into range
     Given a built canon and the story repo
     When the 64-bit integer options run with 9007199254740992, 9007199254740993, 18446744073709551616, -9007199254740992 and -1
-    Then every one exits 2 with USAGE and the option as field; 9007199254740993 is not read as 9007199254740992
+    Then every one exits 2 with INPUT_INVALID and the option as field; 9007199254740993 is not read as 9007199254740992
 
   # canon: {"schema":1,"at":"2026-11-01T11:00:38Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints"}}
   @subject:atip-schema
@@ -136,10 +136,10 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @case:happy
   @flow:canon-0-34-atip-constraints.F2
   @atip.constraints.14
-  Scenario: A relayed approval is a relation: its role, its actor and its answer are validators over --relayed-via, the environment is declared on --as and --actor, and the human's blank answer has its own code
+  Scenario: A relayed approval is a relation: its role, its actor and its answer are validators over --relayed-via, the environment is declared on --actor, and the human's blank answer is outside the domain of a name
     Given a built canon
-    When canon schema brief approve, policy approve, divergence accept and migrate run
-    Then each lists a validator over --relayed-via and --as and one over --relayed-via, --approver and --note, all USAGE; brief approve, policy approve and migrate list one over --relayed-via and --actor, and --as and --actor carry env CANON_ROLE and CANON_ACTOR; --approver of brief approve and policy approve declares the one domain of a name with APPROVAL_INVALID, and --note has no domain and a validator with APPROVAL_INVALID
+    When canon schema briefs.approve, policy.approve, divergences.accept and migrate run
+    Then each lists a validator over relayedVia and as and one over relayedVia, approver and note, all INPUT_INVALID; briefs.approve, policy.approve and migrate list one over relayedVia and actor, and actor carries env CANON_ACTOR while as carries none (the role variable CANON_ROLE is one of the tool's environment variables the spec lists); approver of briefs.approve and policy.approve declares the one domain of a name, which carries no code, and note has no domain and a validator with APPROVAL_INVALID
 
   # canon: {"schema":1,"at":"2026-11-01T14:23:12Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r2"}}
   @subject:atip-schema
@@ -149,17 +149,17 @@ Feature: atip constraints: the relations, domains and validators of the command 
   Scenario: A relayed approval without a role, an actor or an answer, and a blank human answer, are refused in an empty directory with their codes, and CANON_ACTOR and CANON_ROLE fill the first two
     Given an empty directory with an empty HOME and no CANON_ROLE or CANON_ACTOR
     When brief approve and policy approve run relayed without a role, with a role and no actor, and with a blank approver or note, and unrelayed with a blank answer; then with CANON_ROLE and CANON_ACTOR set
-    Then each refusal is exit 2 with its code (USAGE naming --relayed-via, --actor, --approver or --note, APPROVAL_INVALID) and writes nothing; with the two variables set the call goes on to the repository and answers CONFIG_REQUIRED
+    Then each refusal is exit 2 with its code (INPUT_INVALID at /relayedVia, /approver or /note, APPROVAL_INVALID) and writes nothing; with the two variables set the call goes on to the repository and answers CONFIG_REQUIRED
 
   # canon: {"schema":1,"at":"2026-11-01T14:23:16Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r2"}}
   @subject:atip-schema
   @case:failure
   @flow:canon-0-34-atip-constraints.F4
   @atip.constraints.16
-  Scenario: The shape of --input is the parser's: an array on a command that takes no batch, --input twice and --input - beside another stdin reader are refused by the parser with no validator declared
+  Scenario: The shape of --input is the parser's: an array on a command that takes no batch and --input twice are refused by the parser with no validator declared
     Given an empty directory with an empty HOME
-    When purge, ledger compact, dashboard and migrate run with --input a two-object array, purge runs with --input twice, and evidence add runs with --input - and --report junit:- or --artifact - in both orders
-    Then each array is exit 2, INPUT_INVALID, reason BATCH_UNSUPPORTED, field --input; the twice is USAGE naming --input; the stdin pair is USAGE naming the option given later; no document declares a validator over input, and no rejected call or example carries --input; nothing is written
+    When purge, ledger compact, dashboard and migrate run with --input a two-object array, and purge runs with --input twice
+    Then each array is exit 2, INPUT_INVALID, reason BATCH_UNSUPPORTED, field ""; the twice is INPUT_INVALID, reason SYNTAX, at ""; no document declares a validator over input, and no rejected call or example carries --input; nothing is written
 
   # canon: {"schema":1,"at":"2026-11-01T14:23:19Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r2"}}
   @subject:atip-schema
@@ -169,7 +169,7 @@ Feature: atip constraints: the relations, domains and validators of the command 
   Scenario: EVIDENCE_APPROVAL_INVALID is one code with the reasons MALFORMED, from the arguments alone, and SIGNATURE_MISMATCH, from the signature
     Given a built canon and the story repo
     When canon schema --error EVIDENCE_APPROVAL_INVALID runs, evidence add runs with one to three of the four approval options or a blank approver in an empty directory, and with all four and a signature file that does not exist in the repo
-    Then the registry lists the reasons MALFORMED and SIGNATURE_MISMATCH under the code, exit 2; the incomplete sets are MALFORMED naming the missing option; the missing file is SIGNATURE_MISMATCH naming --signature-file
+    Then the registry lists the reasons MALFORMED and SIGNATURE_MISMATCH under the code, a refusal (exit 2); the incomplete sets are MALFORMED naming the missing option; the blank approver is INPUT_INVALID with reason INVALID_VALUE at /approver; the missing file is SIGNATURE_MISMATCH at /signatureFile
 
   # canon: {"schema":1,"at":"2026-11-01T16:13:30Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r3"}}
   @subject:atip-schema
@@ -178,8 +178,8 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @atip.constraints.18
   Scenario: The domains and the constraints a document declares answer before any state is read, in the contract's order: domains, constraints in the document's order, then validators
     Given an empty directory with an empty HOME, and the story repo
-    When finding close without --reason, with --round 0, divergence add --state deferred without --expiry, evidence add --command-result without --summary, --task with --report-case, evidence approval-payload without --task or --scenario, and a call that breaks a domain, a constraint and a validator together
-    Then each is refused with the code the document declares and the argument at fault, in the empty directory and in the repository alike, and writes nothing; of a domain, a constraint and a validator broken together the domain answers, then the constraint in the document's order, then the validator; field is the first argument of the rule in its own order, not in argv order
+    When findings close with --disposition rejected and no --reason, findings create with --round 0, divergences add --state deferred without --expiry, evidence add --command-result without --summary, --task with --report-case, evidence approval-payload without --task or --scenario, and a call that breaks a domain, a constraint and a validator together
+    Then each is refused with the code the document declares (INPUT_INVALID with reason INVALID_VALUE for a domain) and the pointer of the argument at fault, in the empty directory and in the repository alike, and writes nothing; of a domain, a constraint and a validator broken together the domain answers, then the constraint in the document's order, then the validator; field is the first argument of the rule in its own order, not in argv order
 
   # canon: {"schema":1,"at":"2026-11-01T16:13:35Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r3"}}
   @subject:atip-schema
@@ -196,10 +196,10 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @case:failure
   @flow:canon-0-34-atip-constraints.F2
   @atip.constraints.20
-  Scenario: A requires that clap skips because the argument it names conflicts with one present is enforced: migrate with --backup and --relayed-via, or --revert with --actor
+  Scenario: A requires that clap would skip is enforced: migrate with --actor, --approver or --note and no --relayed-via
     Given an empty directory
-    When migrate runs with --backup and --relayed-via, with --revert and --actor, --approver or --note, and with --backup alone
-    Then each is USAGE naming the first missing argument of the rule (--revert or --relayed-via), although clap's own check skips it; the same calls with their requirements met are not refused for the rule
+    When migrate --commit runs with --actor, with --approver and with --note, each without --relayed-via
+    Then each is INPUT_INVALID at /relayedVia with reason CONSTRAINT; the same call with its requirements met is not refused for the rule
 
   # canon: {"schema":1,"at":"2026-11-01T16:13:42Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r3"}}
   @subject:atip-schema
@@ -208,8 +208,8 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @atip.constraints.21
   Scenario: A negative integer after an integer option names the option in field, and -0 is the integer 0
     Given an empty directory
-    When query --limit, artifacts store --max-artifact-mib, ingest records --interval-secs, retrieve --limit and finding close --round run with a negative number after a space, and with -0 and +0
-    Then the negative number is USAGE with field the option, never the number; -0 and +0 are the integer 0 where 0 is in the domain and refused for the minimum where it is not; 9007199254740991 is accepted and 9007199254740992 refused
+    When query --limit, artifacts store --max-artifact-mib, ingest-records --interval-secs, retrieve --top and findings create --round run with a negative number after a space, and with -0 and +0
+    Then the negative number is INPUT_INVALID with field the option, never the number; -0 and +0 are the integer 0 where 0 is in the domain and refused for the minimum where it is not; 9007199254740991 is accepted and 9007199254740992 refused
 
   # canon: {"schema":1,"at":"2026-11-01T16:13:45Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r3"}}
   @subject:atip-schema
@@ -219,7 +219,7 @@ Feature: atip constraints: the relations, domains and validators of the command 
   Scenario: The retrieve refusal of a role that disagrees with its regime names --for-role
     Given an empty directory
     When canon retrieve --for-role reviewer --regime dev/canon/join-spine/9c93d024b1a2 runs
-    Then the refusal is USAGE naming --regime and its message names --for-role, not --role
+    Then the refusal is INPUT_INVALID at /regime and its message names --for-role, not --role
 
   # canon: {"schema":1,"at":"2026-11-01T17:50:33Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r4"}}
   @subject:atip-schema
@@ -228,8 +228,8 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @atip.constraints.23
   Scenario: The stateless stage is part of batch preflight: a domain, constraint or validator fault in any element refuses the batch with exit 2 before it writes
     Given the story repo
-    When finding add runs with --input an array of two elements, one good and one with a blocker and no origin, a round of 0, both origins, or a line separator, in either order
-    Then each is exit 2 with the code of the fault (FINDING_INTRODUCED_REQUIRED, FINDING_ARGUMENT_INVALID) and a field pointed at the faulty element, and nothing is written, not even the good element; the same elements one at a time are refused the same way, and an array of good elements writes
+    When findings create runs with --input an array of two elements, one good and one with a blocker and no origin, a round of 0, both origins, or a line separator, in either order
+    Then each is exit 2 with the code of the fault (FINDING_INTRODUCED_REQUIRED, FINDING_ARGUMENT_INVALID, INPUT_INVALID with reason INVALID_VALUE for the round of 0 and the line separator) and a field pointed at the faulty element, and nothing is written, not even the good element; the same elements one at a time are refused the same way, and an array of good elements writes
 
   # canon: {"schema":1,"at":"2026-11-01T17:50:38Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r4"}}
   @subject:atip-schema
@@ -239,7 +239,7 @@ Feature: atip constraints: the relations, domains and validators of the command 
   Scenario: The calendar of a time option, the form of --surface-ref and --introduced-rev are validators of the stage and answer after the domains and constraints
     Given an empty directory
     When a call breaks a constraint and carries an impossible date, a finding add breaks exclusivity and carries --introduced-rev self, an evidence add breaks all-scenarios and carries --surface-ref /etc/passwd, and each of them alone
-    Then the constraint answers first; alone, the shape of a time, the calendar, the surface-ref form and `self` are USAGE naming the option; a batch with such an element is refused in preflight
+    Then the constraint answers first; alone, the shape of a time, the calendar, the surface-ref form and `self` are INPUT_INVALID naming the option; a batch with such an element is refused in preflight
 
   # canon: {"schema":1,"at":"2026-11-01T17:50:42Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r4"}}
   @subject:atip-schema
@@ -248,8 +248,8 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @atip.constraints.25
   Scenario: An integer refusal names the declared upper bound and clap's range sentence never contradicts a declared minimum
     Given an empty directory
-    When finding close runs with --round 0, --round -1 and --seq 4294967296, and query --limit 0
-    Then --round 0 is refused with FINDING_ARGUMENT_INVALID naming --round; --round -1 and --seq 4294967296 are refused with USAGE naming their option and writing nothing; the --round -1 and --seq refusals carry the declared upper bound 4294967295, the --limit refusal 9007199254740991, and clap's `0..=` never appears in the --round -1 refusal
+    When findings create runs with --round 0, --round -1 and --seq 4294967296, and query --limit 0
+    Then each is refused with INPUT_INVALID, reason INVALID_VALUE, at /round, /seq or /limit, and writes nothing; the --round -1 and --seq refusals carry the declared upper bound 4294967295, the --limit refusal 9007199254740991, and clap's `0..=` never appears in the --round -1 refusal
 
   # canon: {"schema":1,"at":"2026-11-01T19:04:04Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r5"}}
   @subject:atip-schema

@@ -9,11 +9,11 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @tier.local.01
   Scenario: canon migrate replaces the four old storage blocks with a storage block, writes nothing on the preview and can be reverted
     Given a repository whose canon.yaml holds tiers, routing, aging and artifact_store blocks with comments above them, among other keys
-    When canon migrate runs bare, then with --commit and the planDigest it printed, then bare again, then with --revert
+    When canon migrate runs bare, then with --commit and the planDigest it printed, then bare again, then canon migrate-revert runs
     Then the preview exits 0, prints a planDigest and writes nothing
     And the commit removes the four blocks and their comments, writes storage with mode local and attachments git where tiers was, and leaves every other byte of canon.yaml as it was
-    And status, query --kind evidence, gate check and init --check run again, and the second migrate reports nothing to do
-    And --revert returns canon.yaml byte for byte
+    And status, query --kind evidence, gate check and init-check run again, and the second migrate reports nothing to do
+    And migrate-revert returns canon.yaml byte for byte
 
   # canon: {"schema":1,"at":"2026-11-23T07:10:10Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
   @subject:tier-storage
@@ -23,9 +23,9 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @tier.local.02
   Scenario: A command that opens the record store refuses each old key with one CONFIG_INVALID, and canon migrate refuses a stale plan
     Given a default canon.yaml with one of tiers, routing, aging or artifact_store added, and a plan previewed by canon migrate and a canon.yaml edited after it
-    When status, query --kind evidence, gate check and init --check run on each repository, and the committed plan is run on the edited file
-    Then each command exits 2 with CONFIG_INVALID, the reason STORAGE and the found key as the field, not retryable, and the directory hash is unchanged
-    And format, brief check and schema do not refuse the same file
+    When status, query --kind evidence, gate check and init-check run on each repository, and the committed plan is run on the edited file
+    Then each command exits 2 with CONFIG_INVALID, the reason STORAGE, no field and the found key named in the message, not retryable, and the directory hash is unchanged
+    And format, briefs check and schema do not refuse the same file
     And the stale plan exits 2 with PLAN_STALE, and a canon.yaml that cannot be edited safely exits 2 and stays as it was
 
   # canon: {"schema":1,"at":"2026-11-23T07:10:20Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
@@ -50,7 +50,7 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   Scenario: A setting that would strand local rows or bytes is refused by canon migrate with the entry named, and canon.yaml is unchanged
     Given repositories with tiers.local.root other than .canon/ledger, tiers.hot.path other than .canon/hot.db, routing.evidence on a sqlite hot tier, aging.evidence to a sqlite hot tier, task routed to local, and an artifact_store on an object store
     When canon migrate runs bare and with --commit on each
-    Then each exits 2 with CONFIG_INVALID, the reason STORAGE and the entry as the field
+    Then each exits 2 with CONFIG_INVALID, the reason STORAGE, no field and the entry named in the message
     And canon.yaml has the same hash afterwards and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-23T07:10:40Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
@@ -61,10 +61,10 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @tier.local.05
   Scenario: canon init writes the storage block and records land in the ledger or in .canon/hot.db by kind, with no environment variable or service
     Given an empty git repository
-    When canon init runs, then subject new, evidence add and dispatch begin and end, then init --check
+    When canon init runs, then subjects create, evidence add and runs create and end, then init-check
     Then canon.yaml parses with storage.mode local and storage.attachments git and holds none of tiers, routing, aging and artifact_store, and the gitignore has no .canon/r2 line
     And the evidence file is under .canon/ledger/kind=evidence and query --kind run --json counts one run whose row is in .canon/hot.db
-    And init --check exits 0 and lists a storage line
+    And init-check exits 0 and lists a storage line
 
   # canon: {"schema":1,"at":"2026-11-23T07:10:50Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
   @subject:tier-storage
@@ -72,10 +72,10 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @case:failure
   @flow:canon-0-47-storage-local-mode.F3
   @tier.local.06
-  Scenario: A storage value outside the closed set, an unknown storage key and an unopenable hot database are refused with their field
+  Scenario: A storage value outside the closed set, an unknown storage key and an unopenable hot database are refused naming their key
     Given canon.yaml files with storage mode remote, with attachments s3 and with an unknown storage key, a repository with a directory where .canon/hot.db belongs, and an attachments lfs repository without the .gitattributes line
-    When canon status and canon init --check run on each
-    Then the first three exit 2 with CONFIG_INVALID, the reason STORAGE and the key as the field
+    When canon status and canon init-check run on each
+    Then the first three exit 2 with CONFIG_INVALID, the reason STORAGE, no field and the key named in the message
     And init --check on the directory exits 1, and on the lfs repository exits 1 with canon migrate as the fix
     And canon migrate --commit writes the line and init --check then exits 0
 
@@ -86,10 +86,10 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @flow:canon-0-47-storage-local-mode.F4
   @tier.local.07
   Scenario: Local mode gives the same records, exit values and report values, and a read of one kind opens only the store of that kind
-    Given the conformance repositories rewritten to the storage block and a repository with a session row in the ledger and in .canon/hot.db
-    When gate check, query, search, report snapshot, export and dispatch run, and purge --kind session runs bare and with --commit
+    Given the conformance repositories rewritten to the storage block and a repository with a run row in .canon/hot.db
+    When gate check, query, search, report snapshot, export and dispatch run, and purge --kind run runs bare and with --commit
     Then the exit values and data match those of 0.45, apart from the removed fields, and source_tier holds only git and hot
-    And purge reports stores with store ledger or hot, matched and deleted, and deletes the rows before the cutoff from both
+    And purge reports stores with store hot, matched and deleted, and deletes the rows before the cutoff
     And query --kind evidence opens no hot database
 
   # canon: {"schema":1,"at":"2026-11-23T07:11:10Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
@@ -114,7 +114,7 @@ Feature: local storage mode: one place per record kind, a storage block, old set
     Given a repository with storage.attachments lfs, git-lfs installed and its filter configured, and a scenario to attest
     When canon evidence add binds an artifact, then git add runs
     Then .canon/artifacts/.gitattributes holds the sha256 filter line before the bytes are written, and the blob under .canon/artifacts/sha256 holds the real bytes
-    And the index blob starts with the LFS pointer version line and artifacts verify --full exits 0
+    And the index blob starts with the LFS pointer version line and artifacts verify exits 0
 
   # canon: {"schema":1,"at":"2026-11-23T07:11:30Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
   @subject:tier-storage
@@ -138,7 +138,7 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   Scenario: The removed commands are unknown, and the schema and purge output carry the local shape
     Given a repository in local mode
     When canon tier age and canon artifacts move --tier cold run, then canon schema --json, --errors and --warnings, then purge --json
-    Then each removed command exits 2 with UNKNOWN_COMMAND, the unknown-command code, and writes nothing
+    Then each removed command exits 2 with OPERATION_NOT_FOUND, the unknown-operation code, and writes nothing
     And the schema has no tier group and no artifacts move, none of the removed error and warning codes, and the warning STORAGE_ROWS_NOT_CARRIED
     And purge data.stores lists store ledger and hot, and has no rungs
 
@@ -151,7 +151,7 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   Scenario: A removed option is a usage error and a removed environment variable changes nothing
     Given a repository in local mode, and CANON_PG_DSN, CANON_R2_BUCKET, CANON_S3_ENDPOINT and CANON_REQUIRE_LIVE set
     When canon query --kind evidence --tier cold is run, and status, query, gate check and export run with and without the variables
-    Then --tier exits 2 with USAGE
+    Then --tier exits 2 with INPUT_INVALID
     And every other command gives the same exit value and data in both runs
 
   # canon: {"schema":1,"at":"2026-11-23T07:12:00Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}

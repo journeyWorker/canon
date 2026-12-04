@@ -1,4 +1,4 @@
-//! `canon change` — the handlers of the group.
+//! `canon changes` — the handlers of the group.
 
 use crate::change_state::{Call, Leaf};
 use crate::cli::change::{ChangeCloseArgs, ChangeCommand, ChangeNewArgs, ChangeReopenArgs};
@@ -17,7 +17,7 @@ pub fn run(cmd: ChangeCommand) -> ExitCode {
     }
 }
 
-/// `canon change defer` and `canon change drop`: the same call with another state.
+/// `canon changes defer` and `canon changes drop`: the same call with another state.
 fn close(leaf: Leaf, args: &ChangeCloseArgs) -> ExitCode {
     let ChangeCloseArgs { change_id, reason, refs, approver, relayed_via, actor, repo, dry_run, json, .. } = args;
     ExitCode::from(crate::change_state::run(

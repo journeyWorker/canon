@@ -5,7 +5,7 @@
 //! `assets.lock` format, envelope-less `policy.yaml`, a one-way
 //! divergence back-ref) — every sample grounded in a real corresponding
 //! sample read from a donor project's `spec/**` (read-only), not
-//! invented. These tests exercise `canon fmt --check` against it end to
+//! invented. These tests exercise `canon format` against it end to
 //! end.
 
 use std::path::{Path, PathBuf};

@@ -1,9 +1,9 @@
-//! `canon context-pack` — the clap tree of the group.
+//! `canon context-packs` — the clap tree of the group.
 
 use clap::{Args, Subcommand};
 use std::path::PathBuf;
 
-/// The flags of `context-pack add`.
+/// The flags of `context-packs create`.
 #[derive(Debug, clap::Args)]
 pub struct ContextPackAddArgs {
     /// Repository-relative input manifest
@@ -11,18 +11,17 @@ pub struct ContextPackAddArgs {
     pub manifest: PathBuf,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output the complete pack manifest as JSON
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }
 
 #[derive(Debug, Subcommand)]
 pub enum ContextPackCommand {
     /// Create an immutable context pack from a repository-local JSON manifest
+    #[command(name = "create")]
     Add(ContextPackAddArgs),
     /// Show a context pack after verifying its manifest and content objects
+    #[command(name = "get")]
     Show(ContextPackShowArgs),
     /// Verify a context pack's manifest and immutable content objects
     Verify(ContextPackVerifyArgs),
@@ -31,23 +30,21 @@ pub enum ContextPackCommand {
 #[derive(Debug, Args)]
 pub struct ContextPackShowArgs {
     /// Context pack id (sha256:<64 hex digits>)
-    #[arg(value_name = "PACK_ID")]
+    #[arg(id = "id", value_name = "ID")]
     pub pack: String,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output the complete pack manifest as JSON
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct ContextPackVerifyArgs {
     /// Context pack id (sha256:<64 hex digits>)
-    #[arg(value_name = "PACK_ID")]
+    #[arg(id = "id", value_name = "ID")]
     pub pack: String,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output a JSON verification result
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
 }

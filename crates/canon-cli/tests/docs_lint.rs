@@ -413,7 +413,7 @@ fn markdown_commands(spec_root: &Path) -> Vec<Cmd> {
 
 fn registry_commands(spec: &Value, root: &clap::Command) -> Vec<Cmd> {
     let mut out = Vec::new();
-    for error in spec["errors"].as_array().expect("errors") {
+    for error in spec["errors"]["errors"].as_array().expect("errors") {
         let code = error["code"].as_str().expect("code");
         out.extend(extract(error["fix"].as_str().unwrap_or_default(), false, &format!("error registry {code} fix")));
     }
@@ -462,33 +462,35 @@ fn next_commands(spec: &Value) -> Vec<Cmd> {
     let base = TempDir::new().unwrap();
     let repo = base.path();
     ok(repo, home.path(), &["init", "--no-harness"]);
-    ok(repo, home.path(), &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, home.path(), &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
-    ok(repo, home.path(), &["feature", "new", "auth.login", "--title", "Login"]);
-    ok(repo, home.path(), &["scenario", "new", "auth.login.01", "--title", "Sign in", "--feature", ".canon/specs/kind=feature/area=auth/login.feature"]);
+    ok(repo, home.path(), &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, home.path(), &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(repo, home.path(), &["features", "create", "--id", "auth.login", "--title", "Login"]);
+    ok(repo, home.path(), &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--feature", ".canon/specs/kind=feature/area=auth/login.feature"]);
     ok(repo, home.path(), &["inventory", "sync"]);
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
-    for leaf in spec["commands"].as_array().expect("commands") {
-        let command = leaf["command"].as_str().expect("command");
+    for leaf in spec["operations"].as_object().expect("operations").values() {
+        let command = leaf["operation"].as_str().expect("operation");
         if matches!(command, "dashboard" | "init") {
             continue;
         }
         let scratch = TempDir::new().unwrap();
         let cwd = scratch.path().join("repo");
         copy_dir(base.path(), &cwd);
-        // The example already ends with `--json`, after the path.
-        let mut argv: Vec<String> = atip::split_argv(leaf["examples"][0].as_str().expect("example"));
-        argv.remove(0);
+        // The step the example is: its argv already ends with `--json`.
+        let argv = atip::Step::new(command, leaf["examples"][0].as_object().expect("an example").clone()).to_argv();
         let output = run(&cwd, home.path(), &argv);
         let Ok(doc) = serde_json::from_slice::<Value>(&output.stdout) else { continue };
         for step in doc["meta"]["next"].as_array().map_or_default(std::vec::Vec::as_slice) {
-            if step["x-canon"]["actor"] == "agent" && step["command"].as_str().is_some_and(|c| c.starts_with("canon ")) {
-                let text = step["command"].as_str().unwrap().to_string();
-                if seen.insert(text.clone()) {
-                    let mode = if placeholder_in(&text).is_some() { Mode::Syntax } else { Mode::Runnable };
-                    out.push(Cmd { source: format!("meta.next of `{command}`"), text, mode });
-                }
+            let (Some(operation), Some(arguments)) = (step["operation"].as_str(), step["arguments"].as_object()) else { continue };
+            if step["x-canon"]["actor"] != "agent" {
+                continue;
+            }
+            let words: Vec<String> = atip::Step::new(operation, arguments.clone()).to_argv().iter().map(|word| if word.contains([' ', '"', '\'']) { format!("'{}'", word.replace('\'', "'\\''")) } else { word.clone() }).collect();
+            let text = format!("canon {}", words.join(" "));
+            if seen.insert(text.clone()) {
+                let mode = if placeholder_in(&text).is_some() { Mode::Syntax } else { Mode::Runnable };
+                out.push(Cmd { source: format!("meta.next of `{command}`"), text, mode });
             }
         }
     }
@@ -574,7 +576,7 @@ fn the_extractor_reads_what_the_convention_says() {
 #[test]
 fn context_capability_58_a_skill_command_that_keeps_an_old_id_spelling_fails_the_parse_check() {
     let root = canon_cli::cli::command();
-    let old = "```bash\ncanon evidence add --actor-id impl-1 --scenario auth.login.01 --class test-run --ref r\n```\n```text\ncanon finding list --change-id <slug>\n```\nProse `canon scenario new <id> --project-id <root>`.\n";
+    let old = "```bash\ncanon evidence add --actor-id impl-1 --scenario auth.login.01 --class test-run --ref r\n```\n```text\ncanon findings list --change-id <slug>\n```\nProse `canon scenarios create --id <id> --project-id <root>`.\n";
     let cmds = extract(old, false, "reference/role-implementer.md");
     assert_eq!(cmds.len(), 3, "{cmds:?}");
     for cmd in &cmds {

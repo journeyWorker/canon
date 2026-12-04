@@ -55,7 +55,7 @@ fn fixture() -> tempfile::TempDir {
 }
 
 fn review(repo: &Path, ids: &[&str]) -> Value {
-    let mut args = vec!["review", "scenario"];
+    let mut args = vec!["reviews", "scenario"];
     args.extend_from_slice(ids);
     args.extend(["--upstream-ref", "r", "--actor", "rev", "--role", "reviewer", "--json"]);
     let out = canon(&args, repo);
@@ -83,7 +83,7 @@ fn archive(repo: &Path, kind: &str) -> Vec<(PathBuf, Value)> {
 }
 
 fn add_finding(repo: &Path, change: &str, seq: &str, severity: &str, extra: &[&str]) -> Output {
-    let mut args = vec!["finding", "add", "--change", change, "--round", "1", "--seq", seq, "--severity", severity, "--actor", "rev", "--summary", "s", "--promote"];
+    let mut args = vec!["findings", "create", "--change", change, "--round", "1", "--seq", seq, "--severity", severity, "--actor", "rev", "--summary", "s", "--promote"];
     args.extend_from_slice(extra);
     canon(&args, repo)
 }
@@ -288,13 +288,12 @@ fn finding_close_88_closing_a_finding_twice_copies_its_review_id_and_its_unknown
     let close = |disposition: &str| {
         canon(
             &[
-                "finding",
-                "close",
-                "kept",
-                "--round",
-                "1",
-                "--seq",
-                "1",
+                "findings", "close",
+                "kept_1_1",
+                
+                
+                
+                
                 "--disposition",
                 disposition,
                 "--reason",
@@ -362,7 +361,7 @@ fn finding_close_89_a_blocker_written_before_0_30_with_neither_field_still_close
     });
     GitTier::new(repo.join(".canon/ledger")).write(&RawWrite(RawRecord(body))).unwrap();
     for disposition in ["fixed", "rejected"] {
-        let out = canon(&["finding", "close", "kept", "--round", "1", "--seq", "1", "--disposition", disposition, "--reason", "closed in the follow-up", "--promote"], repo);
+        let out = canon(&["findings", "close", "kept_1_1", "--disposition", disposition, "--reason", "closed in the follow-up", "--promote"], repo);
         assert!(out.status.success(), "{}", text(&out));
     }
     let versions: Vec<Value> = ledger(repo, "finding").into_iter().chain(archive(repo, "finding")).map(|(_, v)| v).collect();
@@ -523,7 +522,7 @@ fn query_read_84_a_query_whose_references_all_resolve_marks_nothing_and_counts_z
     let out = canon(&["evidence", "add", "--task", "kept#1", "--scenario", "cart.add.01", "--class", "test-run", "--ref", "x", "--role", "implementer", "--actor", "a", "--promote"], repo);
     assert!(out.status.success(), "{}", text(&out));
     // subject.change_ids: a subject that adopted `kept`, imported from its plan.
-    for args in [&["ingest", "plans"][..], &["subject", "new", "demo", "--domain", "d", "--title", "T", "--actor", "a"], &["subject", "adopt", "demo", "--change", "kept"]] {
+    for args in [&["ingest-plans"][..], &["subjects", "create", "--id", "demo", "--domain", "d", "--title", "T", "--actor", "a"], &["subjects", "adopt", "demo", "--change", "kept"]] {
         let out = canon(args, repo);
         assert!(out.status.success(), "{args:?}: {}", text(&out));
     }
@@ -611,9 +610,8 @@ fn context_status_84_status_counts_references_to_missing_sources_per_kind_and_gi
     // subject.change_ids.
     let out = canon(
         &[
-            "subject",
-            "new",
-            "demo",
+            "subjects", "create",
+            "--id", "demo",
             "--domain",
             "d",
             "--title",
@@ -705,7 +703,7 @@ const WITH_HOT: &str = "storage:\n  mode: local\n  attachments: git\n";
 #[test]
 fn authoring_init_101_init_check_shows_where_the_hot_store_is() {
     let dir = init_repo(WITH_HOT);
-    let out = canon(&["init", "--check", "--json"], dir.path());
+    let out = canon(&["init-check", "--json"], dir.path());
     let shown = text(&out);
     assert!(shown.contains("hot-store: .canon/hot.db"), "{shown}");
     let doc = json(&out);
@@ -720,7 +718,7 @@ fn authoring_init_102_init_check_fails_a_hot_store_it_cannot_open() {
     let a_directory = init_repo(WITH_HOT);
     std::fs::create_dir_all(a_directory.path().join(".canon/hot.db")).unwrap();
     for broken in [&not_a_database, &a_directory] {
-        let out = canon(&["init", "--check"], broken.path());
+        let out = canon(&["init-check", ], broken.path());
         assert_eq!(out.status.code(), Some(1), "{}", text(&out));
         assert!(text(&out).contains("[FAIL] hot-store"), "{}", text(&out));
     }
@@ -730,18 +728,18 @@ fn authoring_init_102_init_check_fails_a_hot_store_it_cannot_open() {
 fn ingest_plans_14_the_other_hot_writers_print_the_hot_store_location_too() {
     let dir = init_repo(WITH_HOT);
     let repo = dir.path();
-    let plans = canon(&["ingest", "plans", "--json"], repo);
+    let plans = canon(&["ingest-plans", "--json"], repo);
     assert_eq!(json(&plans)["data"]["hotStore"], ".canon/hot.db", "{}", text(&plans));
-    let records = canon(&["ingest", "records"], repo);
+    let records = canon(&["ingest-records"], repo);
     assert!(text(&records).contains("hot store: .canon/hot.db"), "{}", text(&records));
-    let begin = canon(&["dispatch", "begin", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a", "--json"], repo);
+    let begin = canon(&["runs", "create", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a", "--json"], repo);
     assert!(text(&begin).contains(".canon/hot.db"), "{}", text(&begin));
 }
 
-/// Every `canon finding add` command written by hand in the skill guides (the generated blocks are checked by `docs_generated`)
-/// that raises a blocker or should-fix names the introducing commit, or says it is unknown: `finding add` refuses it otherwise.
+/// Every `canon findings create` command written by hand in the skill guides (the generated blocks are checked by `docs_generated`)
+/// that raises a blocker or should-fix names the introducing commit, or says it is unknown: `findings create` refuses it otherwise.
 #[test]
-fn hand_written_finding_add_blocker_and_should_fix_examples_name_the_introducing_commit() {
+fn hand_written_findings_create_blocker_and_should_fix_examples_name_the_introducing_commit() {
     fn markdown(dir: &Path, out: &mut Vec<PathBuf>) {
         for entry in std::fs::read_dir(dir).unwrap().flatten() {
             let path = entry.path();
@@ -761,8 +759,8 @@ fn hand_written_finding_add_blocker_and_should_fix_examples_name_the_introducing
         let mut lines = text.lines().enumerate();
         while let Some((number, line)) = lines.next() {
             let Some(start) = line
-                .find("canon finding add ")
-                .filter(|_| line.trim_start().starts_with("canon finding add "))
+                .find("canon findings create ")
+                .filter(|_| line.trim_start().starts_with("canon findings create "))
             else {
                 continue;
             };
@@ -797,7 +795,7 @@ fn hand_written_finding_add_blocker_and_should_fix_examples_name_the_introducing
             }
         }
     }
-    assert!(seen > 0, "found no `canon finding add` examples");
+    assert!(seen > 0, "found no `canon findings create` examples");
     assert!(problems.is_empty(), "these examples raise a blocker or should-fix without --introduced-rev or --introduced-unknown:\n{}", problems.join("\n"));
 }
 
@@ -808,9 +806,9 @@ fn ingest_plans_14_a_subject_write_goes_to_the_ledger_and_prints_no_hot_store_li
     let dir = init_repo(WITH_HOT);
     let repo = dir.path();
     git(repo, &["init", "-q", "-b", "main"]);
-    let new = canon(&["subject", "new", "demo", "--domain", "d", "--title", "T", "--actor", "a"], repo);
+    let new = canon(&["subjects", "create", "--id", "demo", "--domain", "d", "--title", "T", "--actor", "a"], repo);
     assert!(new.status.success(), "{}", text(&new));
     assert!(!text(&new).contains("hot store:"), "{}", text(&new));
-    let new_json = json(&canon(&["subject", "new", "other", "--domain", "d", "--title", "T", "--actor", "a", "--json"], repo));
+    let new_json = json(&canon(&["subjects", "create", "--id", "other", "--domain", "d", "--title", "T", "--actor", "a", "--json"], repo));
     assert!(new_json["meta"].get("hotStore").is_none() && new_json["meta"]["x-canon"].get("hotStore").is_none(), "{new_json}");
 }

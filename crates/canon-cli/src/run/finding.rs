@@ -1,4 +1,4 @@
-//! `canon finding` — the handlers of the group.
+//! `canon findings` — the handlers of the group.
 
 use crate::cli::finding::{FindingCommand, FindingAddArgs, FindingCloseArgs, FindingListArgs};
 use std::process::ExitCode;
@@ -53,7 +53,7 @@ pub fn run(cmd: FindingCommand) -> ExitCode {
             },
         ))
         }
-        FindingCommand::Close(FindingCloseArgs { change_id, round, seq, disposition, resolution_rev, reason, actor_id, role, session_id, promote, repo, json, .. }) => {
+        FindingCommand::Close(FindingCloseArgs { key: crate::finding::FindingKey { change_id, round, seq }, disposition, resolution_rev, reason, actor_id, role, session_id, promote, repo, json, .. }) => {
             if let Some(role) = &role {
                 crate::role::warn_if_unknown(role, &crate::context::resolve_repo_root(&repo));
             }
@@ -63,6 +63,7 @@ pub fn run(cmd: FindingCommand) -> ExitCode {
             ))
         }
         FindingCommand::List(FindingListArgs { change_id, open, json, repo, page, fields }) => {
+            let fields = crate::cli::fields_text(&fields);
             ExitCode::from(crate::finding::run_list(&repo, &crate::finding::FindingListArgs { change_id, open, json, page: page.page(), fields }))
         }
     }

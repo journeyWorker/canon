@@ -74,7 +74,7 @@ fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
 /// `error.retryable` the registry's, no `data`, and every file of `dir` as it was; returns the document.
 fn refused_with(dir: &Path, role: Option<&str>, path: Option<&Path>, args: &[&str], code: &str) -> Value {
     let info = registered(code);
-    assert_eq!(info.exit, 2, "{code}: the table's exit is 2");
+    assert_eq!(exit_of(info), 2, "{code}: the table's exit is 2");
     let before = snapshot(dir);
     let out = canon_with(dir, args, role, path);
     let b = body(&out);
@@ -152,14 +152,14 @@ fn repo_with_clean_brief() -> TempDir {
     let dir = git_repo();
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"], None);
-    ok(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"], Some("planner"));
-    ok(repo, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"], Some("planner"));
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"], Some("planner"));
+    ok(repo, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"], Some("planner"));
     std::fs::write(brief_path(repo), en_brief("")).unwrap();
     let tasks = repo.join(".canon/changes/add-login/tasks.md");
     let mut text = std::fs::read_to_string(&tasks).unwrap_or_else(|_| "# Tasks: Add login\n".to_string());
     text.push_str("\n- [ ] 1 Write the failure-path scenarios\n");
     std::fs::write(&tasks, text).unwrap();
-    ok(repo, &["ingest", "plans"], None);
+    ok(repo, &["ingest-plans"], None);
     dir
 }
 
@@ -169,7 +169,7 @@ const ATTEST: [&str; 12] = ["evidence", "add", "--task", "add-login#1", "--class
 fn repo_with_run() -> (TempDir, String) {
     let dir = git_repo();
     ok(dir.path(), &["init", "--no-harness"], None);
-    let begun = ok(dir.path(), &["dispatch", "begin", "--role", "dev", "--regime", "dev/canon/join-spine/9c93d024b1a2"], None);
+    let begun = ok(dir.path(), &["runs", "create", "--role", "dev", "--regime", "dev/canon/join-spine/9c93d024b1a2"], None);
     let run_id = begun["data"]["runId"].as_str().expect("a run id").to_string();
     (dir, run_id)
 }
@@ -208,10 +208,10 @@ fn atip_codeexit_01_the_brief_and_the_task_refusals_are_exit_2_and_write_nothing
     let dir = repo_with_clean_brief();
     let repo = dir.path();
     refused(repo, Some("implementer"), &ATTEST, "BRIEF_APPROVAL_REQUIRED");
-    refused(repo, None, &["task", "done", "add-login#1"], "TASK_EVIDENCE_REQUIRED");
+    refused(repo, None, &["tasks", "done", "1", "--parent", "add-login"], "TASK_EVIDENCE_REQUIRED");
 
     // The precondition fixed: the same call is taken; an edit after the approval is stale.
-    ok(repo, &["brief", "approve", "--approver", "Ana", "--note", "Go."], None);
+    ok(repo, &["briefs", "approve", "--approver", "Ana", "--note", "Go."], None);
     ok(repo, &ATTEST, Some("implementer"));
     let text = std::fs::read_to_string(brief_path(repo)).unwrap();
     std::fs::write(brief_path(repo), text.replace("Social sign-in.", "Social sign-in, later.")).unwrap();
@@ -246,11 +246,11 @@ fn atip_codeexit_01_the_task_evidence_refusals_are_exit_2_and_write_nothing() {
 
     // TASK_EVIDENCE_INVALID: the atom declares an `evidence.kind` outside the policy-derived domain.
     let dir = repo_with_atom("not-a-real-kind", "whatever");
-    refused(dir.path(), None, &["task", "done", "it-typed#1", "--repo", "."], "TASK_EVIDENCE_INVALID");
+    refused(dir.path(), None, &["tasks", "done", "1", "--parent", "it-typed", "--repo", "."], "TASK_EVIDENCE_INVALID");
 
     // EVIDENCE_CONTRACT_CONFLICT: the atom declares `test-run` / `cargo test -p it`; this record carries another kind.
     let dir = repo_with_atom("test-run", "cargo test -p it");
-    ok(dir.path(), &["ingest", "plans"], None);
+    ok(dir.path(), &["ingest-plans"], None);
     let conflicting = ["evidence", "add", "--task", "it-typed#1", "--class", "manual-review", "--ref", "reviewer sign-off", "--role", "implementer", "--repo", "."];
     refused(dir.path(), None, &conflicting, "EVIDENCE_CONTRACT_CONFLICT");
 }
@@ -282,7 +282,7 @@ fn atip_codeexit_01_gate_promote_with_a_refused_record_is_exit_2_and_leaves_it_s
     let dir = git_repo();
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"], None);
-    ok(repo, &["finding", "add", "--change", "c1", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "a1", "--summary", "first", "--promote"], Some("reviewer"));
+    ok(repo, &["findings", "create", "--change", "c1", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "a1", "--summary", "first", "--promote"], Some("reviewer"));
     let ledger = repo.join(".canon/ledger/kind=finding");
     let mut committed = std::fs::read_dir(&ledger).unwrap().map(|entry| entry.unwrap().path());
     let path = committed.next().expect("the promoted finding");
@@ -303,18 +303,18 @@ fn atip_codeexit_01_a_subject_move_without_its_approval_is_exit_2_and_changes_no
     let dir = git_repo();
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"], None);
-    ok(repo, &["subject", "new", "demo", "--domain", "d", "--title", "T"], Some("planner"));
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "d", "--title", "T"], Some("planner"));
     for to in ["specced", "building", "verifying"] {
-        ok(repo, &["subject", "move", "demo", "--to", to], Some("planner"));
+        ok(repo, &["subjects", "move", "demo", "--to", to], Some("planner"));
     }
-    refused(repo, Some("planner"), &["subject", "move", "demo", "--to", "shipped"], "SUBJECT_APPROVAL_REQUIRED");
+    refused(repo, Some("planner"), &["subjects", "move", "demo", "--to", "shipped"], "SUBJECT_APPROVAL_REQUIRED");
 }
 
 /// `SUBJECT_INVALID`: an open blocker finding on the subject's adopted change (conformance/cases/review-gate-open-blocker).
 #[test]
 fn atip_codeexit_01_a_subject_move_the_gate_refuses_for_another_rule_is_subject_invalid() {
     let dir = case_repo("review-gate-open-blocker");
-    refused(dir.path(), None, &["subject", "move", "cart", "--to", "verifying"], "SUBJECT_INVALID");
+    refused(dir.path(), None, &["subjects", "move", "cart", "--to", "verifying"], "SUBJECT_INVALID");
 }
 
 /// `POLICY_APPROVAL_STALE`: a policy edited after its approval refuses a ship (the `subject-ship-allowed` repo, as `policy_fail_closed`).
@@ -326,11 +326,11 @@ fn atip_codeexit_01_a_policy_edited_after_its_approval_refuses_the_ship_with_exi
     std::fs::write(repo.join(".canon/policy.yaml"), policy).unwrap();
     ok(repo, &["policy", "approve", "--approver", "human", "--note", "reviewed"], None);
     std::fs::write(repo.join(".canon/policy.yaml"), "spec_coverage:\n  require_cases: []\n").unwrap();
-    refused(repo, None, &["subject", "move", "checkout", "--to", "shipped"], "POLICY_APPROVAL_STALE");
+    refused(repo, None, &["subjects", "move", "checkout", "--to", "shipped"], "POLICY_APPROVAL_STALE");
 
     // The approved bytes restored: the policy no longer refuses (the review it requires does).
     std::fs::write(repo.join(".canon/policy.yaml"), policy).unwrap();
-    refused(repo, None, &["subject", "move", "checkout", "--to", "shipped"], "SUBJECT_APPROVAL_REQUIRED");
+    refused(repo, None, &["subjects", "move", "checkout", "--to", "shipped"], "SUBJECT_APPROVAL_REQUIRED");
 }
 
 // ── Divergence, strategy ──
@@ -344,7 +344,7 @@ fn atip_codeexit_01_a_divergence_the_gate_refuses_is_exit_2_and_writes_nothing()
     // A file where the committed ledger holds the kind's directory: the candidate stages, and its promotion is refused.
     std::fs::create_dir_all(repo.join(".canon/ledger")).unwrap();
     std::fs::write(repo.join(".canon/ledger/kind=divergence"), "not a directory\n").unwrap();
-    refused(repo, None, &["divergence", "resolve", "auth.login.01", "--project", "root", "--actor", "alice", "--role", "reviewer"], "DIVERGENCE_INVALID");
+    refused(repo, None, &["divergences", "resolve", "auth.login.01", "--project", "root", "--actor", "alice", "--role", "reviewer"], "DIVERGENCE_INVALID");
 }
 
 fn strategy_item(content: &str, quarantined: bool) -> canon_learn::StrategyItem {
@@ -376,7 +376,7 @@ fn atip_codeexit_01_the_strategy_refusals_are_exit_2_and_write_nothing() {
     let item = strategy_item("unproven insight", false);
     store_strategy(dir.path(), &item);
     let id = item.id.to_string();
-    refused(dir.path(), None, &["strategy", "promote", &id, "--repo", "."], "STRATEGY_PROMOTION_INVALID");
+    refused(dir.path(), None, &["strategies", "promote", &id, "--repo", "."], "STRATEGY_PROMOTION_INVALID");
 
     // `approval-payload` validates the evaluation against the candidate: this one was made for the candidate before its content changed.
     use canon_learn::{PromotionEvaluation, PromotionEvaluationFields};
@@ -407,7 +407,7 @@ fn atip_codeexit_01_the_strategy_refusals_are_exit_2_and_write_nothing() {
     refused(
         dir.path(),
         None,
-        &["strategy", "approval-payload", &id, "--evaluation", "evaluation.json", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z", "--repo", "."],
+        &["strategies", "approval-payload", &id, "--evaluation", "evaluation.json", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z", "--repo", "."],
         "STRATEGY_EVALUATION_INVALID",
     );
 }
@@ -423,8 +423,8 @@ fn atip_codeexit_01_context_git_required_is_exit_2_and_writes_nothing() {
     std::fs::write(p.join("doc.md"), "hi\n").unwrap();
     std::fs::write(p.join("m.json"), r#"{"manifestVersion":1,"capabilityVersion":1,"selectedDocs":["doc.md"],"examples":[],"toolSchemas":[],"injectedGuidance":[]}"#).unwrap();
     let no_git = TempDir::new().unwrap();
-    refused_with(p, None, Some(no_git.path()), &["context-pack", "add", "--manifest", "m.json"], "CONTEXT_GIT_REQUIRED");
-    ok(p, &["context-pack", "add", "--manifest", "m.json"], None);
+    refused_with(p, None, Some(no_git.path()), &["context-packs", "create", "--manifest", "m.json"], "CONTEXT_GIT_REQUIRED");
+    ok(p, &["context-packs", "create", "--manifest", "m.json"], None);
 }
 
 /// `CONTEXT_OBJECT_CONFLICT`: an immutable object of the store holds other bytes than the ones the call would store. The first `context-pack add`
@@ -439,23 +439,23 @@ fn atip_codeexit_01_context_object_conflict_is_exit_2_and_writes_nothing() {
     let objects = d.join(".canon/context-packs/objects");
     let stored = |dir: &Path| -> Vec<PathBuf> { std::fs::read_dir(dir).map_or_default(|entries| entries.map(|e| e.unwrap().path()).collect()) };
     let before: BTreeSet<PathBuf> = stored(&objects).into_iter().collect();
-    ok(d, &["context-pack", "add", "--manifest", "m.json"], None);
+    ok(d, &["context-packs", "create", "--manifest", "m.json"], None);
     let mut added: Vec<PathBuf> = stored(&objects).into_iter().filter(|path| !before.contains(path)).collect();
     added.sort();
     let victim = added.first().expect("the add stored objects");
     let mut bytes = std::fs::read(victim).unwrap();
     bytes.extend_from_slice(b"\n");
     std::fs::write(victim, bytes).unwrap();
-    refused(d, None, &["context-pack", "add", "--manifest", "m.json"], "CONTEXT_OBJECT_CONFLICT");
+    refused(d, None, &["context-packs", "create", "--manifest", "m.json"], "CONTEXT_OBJECT_CONFLICT");
 }
 
 /// `INGEST_SOURCE_INVALID`: `root:` one level above the `changes` directory; with the root right the same call takes the change.
 #[test]
 fn atip_codeexit_01_ingest_source_invalid_is_exit_2_and_writes_nothing() {
     let dir = repo_with_openspec("openspec");
-    refused(dir.path(), None, &["ingest", "plans"], "INGEST_SOURCE_INVALID");
+    refused(dir.path(), None, &["ingest-plans"], "INGEST_SOURCE_INVALID");
     let dir = repo_with_openspec("openspec/changes");
-    ok(dir.path(), &["ingest", "plans"], None);
+    ok(dir.path(), &["ingest-plans"], None);
 }
 
 /// `DASHBOARD_UNSUPPORTED` (a repo whose `packages/dashboard` is someone else's app) and `DASHBOARD_PORT_UNAVAILABLE` (the port is taken).
@@ -520,17 +520,17 @@ fn atip_codeexit_01_dispatch_run_unavailable_is_exit_2_retryable_and_writes_noth
     let lock = repo.join(".canon/dispatch").join(format!("{run_id}.json.lock"));
     let mut holder = spawn_holder(&lock);
     assert!(registered("DISPATCH_RUN_UNAVAILABLE").retryable);
-    refused(repo, None, &["dispatch", "end", &run_id, "--run-outcome", "succeeded"], "DISPATCH_RUN_UNAVAILABLE");
+    refused(repo, None, &["runs", "end", &run_id, "--run-outcome", "succeeded"], "DISPATCH_RUN_UNAVAILABLE");
     holder.kill().expect("stop the holder");
     holder.wait().expect("reap the holder");
-    ok(repo, &["dispatch", "end", &run_id, "--run-outcome", "succeeded"], None);
+    ok(repo, &["runs", "end", &run_id, "--run-outcome", "succeeded"], None);
 }
 
 /// `LAYOUT_MIGRATION_REQUIRED`: a spec root still on the pre-0.17 layout is refused, never read.
 #[test]
 fn atip_codeexit_01_a_pre_0_17_spec_root_is_exit_2_and_writes_nothing() {
     let dir = case_repo("gate-check-refused-pre-0-17-layout");
-    refused(dir.path(), None, &["scenario", "new", "cart.add.03", "--title", "Another add", "--case", "failure"], "LAYOUT_MIGRATION_REQUIRED");
+    refused(dir.path(), None, &["scenarios", "create", "--id", "cart.add.03", "--title", "Another add", "--case", "failure"], "LAYOUT_MIGRATION_REQUIRED");
 }
 
 // ── The table ──
@@ -596,7 +596,7 @@ const NOT_PROVOKABLE: &[&str] = &["EVIDENCE_STALE"];
 #[test]
 fn atip_codeexit_01_evidence_stale_is_the_registrys_exit_2() {
     let info = registered("EVIDENCE_STALE");
-    assert_eq!((info.exit, info.retryable), (2, false));
+    assert_eq!((exit_of(info), info.retryable), (2, false));
 }
 
 /// atip.codeexit.01: the codes run here and the code that cannot be run are the exit-2 codes of the brief's table, none missing, none extra, and
@@ -612,6 +612,15 @@ fn atip_codeexit_01_every_code_of_the_table_is_run_here() {
     assert_eq!(run.union(&skipped).copied().collect::<BTreeSet<_>>(), table);
     assert!(!run.is_empty(), "codes are run for real");
     for code in &table {
-        assert_eq!(registered(code).exit, 2, "{code}");
+        assert_eq!(exit_of(registered(code)), 2, "{code}");
+    }
+}
+
+/// The exit of a registry row: 2 when the code is a refusal, 1 when the command ran and stopped.
+fn exit_of(info: &canon_cli::cli_error::CodeInfo) -> u8 {
+    if info.refused {
+        atip::EXIT_REFUSED
+    } else {
+        atip::EXIT_FAILED
     }
 }

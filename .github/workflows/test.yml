@@ -172,33 +172,10 @@ jobs:
             echo "- ~/.cargo: $(size "$HOME/.cargo")"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # `canon-report` shells out to the `duckdb` CLI, and the S14
-      # capstone test `ingest_artifacts_drives_both_source_shapes_…`
-      # deliberately FAILS rather than skips when it is absent — the mart
-      # assertions are the only thing proving the ingest is wired to the
-      # report path, so a silent skip would retire the proof. The runner
-      # image does not ship duckdb, so this job had been red on that one
-      # test since the initial public history; it passed locally only
-      # because developers happen to have the CLI installed.
-      # Fetched straight from duckdb's own release assets rather than a
-      # third-party setup action: this repo publishes with npm provenance
-      # and gates releases on a workflow-safety checker, so pulling an
-      # unvetted action into the test path would be the weakest link in
-      # that chain. Pinned to an exact version, checked into the log. The
-      # version tracks the line `canon-report` is written against
-      # (`query.rs` documents v1.5): a stale 1.1.3 pin made `canon report`
-      # see zero result sets for a multi-statement batch and fail.
-      - name: Install duckdb CLI
+      # The report and ingest tests exercise real DuckDB queries; a missing CLI is a failure, not a skip.
+      - name: Install the pinned DuckDB CLI
         if: env.SEED != 'true'
-        run: |
-          set -euo pipefail
-          DUCKDB_SHA256=6e89deac1ebbc36eed0291caf8b567b030c7b86ac35998f71854e22b3c5d5e2f
-          curl -fsSL -o /tmp/duckdb.zip \
-            https://github.com/duckdb/duckdb/releases/download/v1.5.6/duckdb_cli-linux-amd64.zip
-          printf '%s  %s\n' "$DUCKDB_SHA256" /tmp/duckdb.zip | sha256sum -c -
-          unzip -q -o /tmp/duckdb.zip -d /usr/local/bin
-          chmod +x /usr/local/bin/duckdb
-          duckdb --version
+        uses: ./.github/actions/setup-duckdb
 
       # `--offline` keeps the TESTS off the network, but it can only
       # resolve crates already in the registry cache. On a cache miss
@@ -345,19 +322,11 @@ jobs:
             target/
           key: canon-test-clippy-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
 
-  # canon claims atip/1 1.6 at L2 (0.41, `canon-0-41-atip-1-6`; 1.5 in 0.37, `canon-0-37-claim-1-5`; 1.4 in 0.36, `canon-0-36-claim-1-4`; L2 since 0.35, `canon-0-35-claim-l2`), and the shared checker holds it to that
-  # (approaches/checker.md in https://github.com/journeyWorker/atip). The checker is not canon's since 0.36 (`canon-0-36-atip-dep`): since 0.43 (`canon-0-43-atip-0-3-2`)
-  # it is the pre-built npm package `@journeykit/atip-check`, pinned by `tools/atip-check/bun.lock`, and the `atip` crate canon links is the tag `atip-crate-v0.3.2`
-  # (`Cargo.toml`). It runs once, here: `atip check --level L2 --deep --jobs 4` (the contract is the fixture's) runs the built binary from outside (argv, stdout, stderr,
-  # exit status, files, a terminal): the L0, the L1 and the
-  # L2 checks, so its report holds every L0 and L1 row and one job judges them all; `--deep` runs every check of the level, each call in a fresh copy of the state
-  # (the declarations against the behaviour), where the default run is the interface checks only and says `interface checks passed`, never that a level is met.
-  # The fixture is `crates/canon-cli/tests/atip/canon.fixture.json`; its registry and warning list are generated from `canon schema --errors --json` and
-  # `--warnings --json` and a test of canon compares them. The fixture has `prepare` (a git repository with one commit, which findings and divergences need), `setup`,
-  # the `paged`, `fields` and `domainRejects` entries the L1 checks read, `commands` that list the writes it runs (`export` and `finding close`) with `batchFailsAt`
-  # and `batchFailsFirst`, the `preview` of the five destructive commands and the `allowedEffects` of the commands that write an audit line. The rows of a feature canon
-  # does not offer (`L2.stream`, `L2.async`, `L2.operation-key`, `L2.search`) are `unsupported`; every other MUST row passes, or the job is red and `--json` names the
-  # row in `findings[]`. The tree's `level` is `L2` and `meta.contractVersion` is `1.6`; this job is what proves that claim.
+  # Canon declares ATIP 2.0 CLI L2. This job runs the pre-built @journeykit/atip-check 0.5.3
+  # (pinned in tools/atip-check/bun.lock) against the binary linked with atip 0.4.2 from crates.io.
+  # --deep checks the declared interface and observed behavior through L2; the default checks only the interface.
+  # The fixture defines repo setup and operation witnesses. The job checks the binary's L2
+  # declaration and ATIP/2 responses against that fixture.
   atip:
     name: atip check --deep L2 (canon)
     runs-on: ubuntu-26.04
@@ -416,6 +385,11 @@ jobs:
         if: ${{ env.SEED != 'true' || steps.cache.outputs.cache-hit != 'true' }}
         id: build
         run: cargo build --locked --offline -p canon-cli
+
+      # The checker exercises report.build and report.snapshot, including their batch outputs.
+      - name: Install the pinned DuckDB CLI
+        if: env.SEED != 'true'
+        uses: ./.github/actions/setup-duckdb
 
       - name: atip check, canon at L2
         if: env.SEED != 'true'
@@ -572,7 +546,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       # Each platformer scenario's evidence binds its case in this junit
-      # report (`canon evidence add --report junit:… --all-scenarios`); a
+      # report (`canon evidence add-all --report junit:…`); a
       # red test here is a scenario whose evidence no longer holds.
       - name: bun run test:junit
         working-directory: examples/platformer

@@ -61,7 +61,7 @@ included) and any other key under `storage:` is refused with
 The keys `tiers:`, `routing:`, `aging:` and `artifact_store:` are gone. A
 command that opens the record store and finds one of them exits `2` with
 `CONFIG_INVALID`, reason `STORAGE`, and writes nothing. `canon migrate`,
-`canon format`, `canon brief check` and `canon schema` do not open the store
+`canon format`, `canon briefs check` and `canon schema` do not open the store
 and do not refuse.
 
 ```bash
@@ -74,7 +74,7 @@ canon migrate --commit --plan-digest 9f2c1d7a4be03856c1e9d0a7b3f48256e1d09c7a4b3
 
 The commit removes the four blocks and the comment right above each, writes
 `storage:` where `tiers:` was (at the end of the file when there was none) and
-keeps every other byte of `canon.yaml`. It moves no file. `--revert` restores
+keeps every other byte of `canon.yaml`. It moves no file. `canon migrate-revert` restores
 the file from `.canon/migrate-backup/`, and a second run finds nothing to do.
 
 Migrate reads the old values first:
@@ -105,7 +105,7 @@ create it.
 
 The directory `.canon/ledger` holds the **current** record of each key. A write
 that appends a new version of a record — a newer evidence record for a scenario
-and role, a finding closed, a scenario rewritten, a subject moved to its next
+and role, a findings closed, a scenario rewritten, a subject moved to its next
 status — moves the versions it supersedes to `.canon/archive`, which has the
 same `kind=<kind>/…` layout and file names and is tracked in git. The gate,
 `canon status`, the guards and `canon query` read the ledger only, so their cost
@@ -128,8 +128,8 @@ record of another role never supersedes this one. A record also stays
 while a rule reads it unfolded (a `flagged` overlay, a `reviewed`
 lifecycle tag, a brief override, an approval at the current evidence).
 The few rules that genuinely need history read the archive explicitly:
-`risk_routing` coverage, `canon divergence accept`'s independence check,
-the release trust check, and `canon task done`.
+`risk_routing` coverage, `canon divergences accept`'s independence check,
+the release trust check, and `canon tasks done`.
 
 The write lands first and the move follows, so a crash between the two
 leaves a readable ledger (every fold still picks the latest) that the
@@ -147,7 +147,7 @@ An evidence record keeps only digests; the bytes behind them live in
 
 With `lfs`, canon first writes `.canon/artifacts/.gitattributes` with the line
 `sha256/* filter=lfs diff=lfs merge=lfs -text` when it is missing, and
-`canon migrate` adds it too. `canon evidence add`, `canon review scenario
+`canon migrate` adds it too. `canon evidence add`, `canon reviews scenario
 --artifact` and `canon artifacts store` write bytes only when git-lfs is
 installed and its filter is configured; otherwise they exit `2` with
 `ARTIFACTS_STORE_REQUIRED` and write nothing. A blob file that is an LFS pointer
@@ -156,11 +156,11 @@ is bytes not received: `canon artifacts verify` reports it as `lfs_pointer`
 fixes it. Read commands need no git-lfs.
 
 ```bash
-canon artifacts verify --full
+canon artifacts verify
 ```
 
-The gate and `canon artifacts verify [--full]` read the files under
-`.canon/artifacts/sha256/`; `--full` hashes the bytes again.
+The gate and `canon artifacts verify` read the files under
+`.canon/artifacts/sha256/` and check their hashes.
 
 The store only grows: a report written anew on every run adds a blob per run.
 `canon artifacts prune` deletes the blobs no record binds any more:

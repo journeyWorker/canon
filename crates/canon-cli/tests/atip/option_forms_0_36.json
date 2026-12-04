@@ -207,8 +207,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -219,8 +219,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -231,8 +231,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -243,8 +243,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -255,8 +255,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -267,8 +267,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -279,8 +279,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -291,8 +291,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -303,8 +303,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -315,8 +315,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -327,8 +327,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -339,8 +339,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -351,8 +351,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -363,8 +363,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -375,8 +375,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -387,8 +387,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -399,8 +399,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -411,8 +411,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -423,8 +423,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -435,8 +435,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -445,7 +445,7 @@
    "class": "date-only",
    "value": "2030-01-01",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -454,7 +454,7 @@
    "class": "date-time",
    "value": "2030-01-01T10:00:00+09:00",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -463,7 +463,7 @@
    "class": "date-time",
    "value": "2030-01-01T10:00:00Z",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -472,7 +472,7 @@
    "class": "fraction",
    "value": "2030-01-01T10:00:00.123456789Z",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -481,7 +481,7 @@
    "class": "leading-space",
    "value": "\t2030-01-01",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -490,7 +490,7 @@
    "class": "leading-space",
    "value": " 2030-01-01",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -499,7 +499,7 @@
    "class": "leading-space",
    "value": "\u00a02030-01-01",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -508,7 +508,7 @@
    "class": "lowercase-t-z",
    "value": "2030-01-01t10:00:00z",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -517,7 +517,7 @@
    "class": "one-digit-day",
    "value": "2030-01-1",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -526,7 +526,7 @@
    "class": "one-digit-month",
    "value": "2030-1-01",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -535,7 +535,7 @@
    "class": "signed-year",
    "value": "+0001-01-01",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -544,7 +544,7 @@
    "class": "signed-year",
    "value": "+2030-01-01",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -553,7 +553,7 @@
    "class": "signed-year",
    "value": "-0001-01-01",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -562,7 +562,7 @@
    "class": "space-inside",
    "value": "2030-\t01-01",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -571,7 +571,7 @@
    "class": "space-inside",
    "value": "2030- 01-01",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -580,7 +580,7 @@
    "class": "space-inside",
    "value": "2030-01- 01",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -589,7 +589,7 @@
    "class": "space-separator",
    "value": "2030-01-01 10:00:00.5-02:00",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -598,7 +598,7 @@
    "class": "space-separator",
    "value": "2030-01-01 10:00:00Z",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -607,7 +607,7 @@
    "class": "unicode-minus",
    "value": "2030-01-01T10:00:00\u221202:00",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -616,7 +616,7 @@
    "class": "year-not-4-digits",
    "value": "230-01-01",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -825,9 +825,9 @@
    "class": "date-only",
    "value": "2030-01-01",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -836,9 +836,9 @@
    "class": "date-time",
    "value": "2030-01-01T10:00:00+09:00",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -847,9 +847,9 @@
    "class": "date-time",
    "value": "2030-01-01T10:00:00Z",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -858,9 +858,9 @@
    "class": "fraction",
    "value": "2030-01-01T10:00:00.123456789Z",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -869,9 +869,9 @@
    "class": "leading-space",
    "value": "\t2030-01-01",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -880,9 +880,9 @@
    "class": "leading-space",
    "value": " 2030-01-01",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -891,9 +891,9 @@
    "class": "leading-space",
    "value": "\u00a02030-01-01",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -902,9 +902,9 @@
    "class": "lowercase-t-z",
    "value": "2030-01-01t10:00:00z",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -913,9 +913,9 @@
    "class": "one-digit-day",
    "value": "2030-01-1",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -924,9 +924,9 @@
    "class": "one-digit-month",
    "value": "2030-1-01",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -935,9 +935,9 @@
    "class": "signed-year",
    "value": "+0001-01-01",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -946,9 +946,9 @@
    "class": "signed-year",
    "value": "+2030-01-01",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -957,9 +957,9 @@
    "class": "signed-year",
    "value": "-0001-01-01",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -968,9 +968,9 @@
    "class": "space-inside",
    "value": "2030-\t01-01",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -979,9 +979,9 @@
    "class": "space-inside",
    "value": "2030- 01-01",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -990,9 +990,9 @@
    "class": "space-inside",
    "value": "2030-01- 01",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -1001,9 +1001,9 @@
    "class": "space-separator",
    "value": "2030-01-01 10:00:00.5-02:00",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -1012,9 +1012,9 @@
    "class": "space-separator",
    "value": "2030-01-01 10:00:00Z",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -1023,9 +1023,9 @@
    "class": "unicode-minus",
    "value": "2030-01-01T10:00:00\u221202:00",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -1034,9 +1034,9 @@
    "class": "year-not-4-digits",
    "value": "230-01-01",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -1292,8 +1292,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -1304,8 +1304,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -1316,8 +1316,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -1328,8 +1328,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -1340,8 +1340,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -1352,8 +1352,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -1364,8 +1364,8 @@
    "commands": [
     "evidence add",
     "evidence approval-payload",
-    "strategy approval-payload",
-    "strategy rollback"
+    "strategies approval-payload",
+    "strategies rollback"
    ]
   },
   {
@@ -1374,7 +1374,7 @@
    "class": "leading-space",
    "value": " 2030-01-01T10:00:00Z",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -1383,7 +1383,7 @@
    "class": "no-offset",
    "value": "2030-01-01T10:00:00",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -1392,7 +1392,7 @@
    "class": "no-seconds",
    "value": "2030-01-01T10:00Z",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -1401,7 +1401,7 @@
    "class": "offset-without-colon",
    "value": "2030-01-01T10:00:00+0200",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -1410,7 +1410,7 @@
    "class": "trailing-space",
    "value": "2030-01-01 ",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -1419,7 +1419,7 @@
    "class": "trailing-space",
    "value": "2030-01-01T10:00:00Z ",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -1428,7 +1428,7 @@
    "class": "year-not-4-digits",
    "value": "20300-01-01",
    "commands": [
-    "divergence list"
+    "divergences list"
    ]
   },
   {
@@ -1507,9 +1507,9 @@
    "class": "leading-space",
    "value": " 2030-01-01T10:00:00Z",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -1518,9 +1518,9 @@
    "class": "no-offset",
    "value": "2030-01-01T10:00:00",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -1529,9 +1529,9 @@
    "class": "no-seconds",
    "value": "2030-01-01T10:00Z",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -1540,9 +1540,9 @@
    "class": "offset-without-colon",
    "value": "2030-01-01T10:00:00+0200",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -1551,9 +1551,9 @@
    "class": "trailing-space",
    "value": "2030-01-01 ",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -1562,9 +1562,9 @@
    "class": "trailing-space",
    "value": "2030-01-01T10:00:00Z ",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {
@@ -1573,9 +1573,9 @@
    "class": "year-not-4-digits",
    "value": "20300-01-01",
    "commands": [
-    "divergence accept",
-    "divergence add",
-    "divergence defer"
+    "divergences accept",
+    "divergences add",
+    "divergences defer"
    ]
   },
   {

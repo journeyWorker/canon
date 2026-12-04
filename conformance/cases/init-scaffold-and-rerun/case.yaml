@@ -2,7 +2,7 @@ description: "`canon init` in an empty repo writes canon.yaml, the plans home, t
 steps:
   - args: [init]
     exit: 0
-  - args: [ingest, plans]
+  - args: [ingest-plans]
     exit: 0
   - args: [init]
     exit: 0

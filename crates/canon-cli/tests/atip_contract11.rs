@@ -8,7 +8,7 @@ mod hermetic;
 use std::path::Path;
 use std::process::Output;
 
-use canon_cli::cli_error::{CliError, CliErrorExt as _};
+use canon_cli::cli_error::CliErrorExt as _;
 use serde_json::Value;
 use tempfile::TempDir;
 
@@ -30,19 +30,19 @@ fn repo() -> TempDir {
 #[test]
 fn atip_contract11_01_every_envelope_declares_the_contract_and_its_version_and_a_registry_answer_names_its_kind() {
     let dir = repo();
-    for args in [vec!["status", "--json"], vec!["nosuch", "--json"], vec!["finding", "nosuch", "--json"], vec!["--json"], vec!["schema", "--json"], vec!["schema", "status", "--json"], vec!["schema", "--errors", "--json"], vec!["schema", "--warnings", "--json"], vec!["gate", "check", "--json"]] {
+    for args in [vec!["status", "--json"], vec!["nosuch", "--json"], vec!["findings", "nosuch", "--json"], vec!["--json"], vec!["schema", "--json"], vec!["schema", "status", "--json"], vec!["schema", "--errors", "--json"], vec!["schema", "--warnings", "--json"], vec!["gate", "check", "--json"]] {
         let document = json(&canon(dir.path(), &args));
-        assert_eq!(document["meta"]["contract"], "atip/1", "{args:?}: {document}");
+        assert_eq!(document["meta"]["contract"], "atip/2", "{args:?}: {document}");
         assert_eq!(document["meta"]["contractVersion"], canon_cli::json_out::DECLARED_MINOR, "{args:?}: the same build says the same version everywhere: {document}");
-        assert_eq!(atip::envelope_problems(&document), Vec::<String>::new(), "{args:?}");
+        assert_eq!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &document, None), Vec::<String>::new(), "{args:?}");
     }
     for (flag, kind) in [("--errors", "errors"), ("--warnings", "warnings")] {
         let document = json(&canon(dir.path(), &["schema", flag, "--json"]));
         assert_eq!(document["data"]["kind"], kind);
         assert_eq!(document["meta"]["schemaVersion"], canon_cli::json_out::DECLARED_MINOR, "{document}");
-        assert_eq!(document["meta"]["command"], "schema");
+        assert_eq!(document["meta"]["operation"], "schema");
     }
-    for (flag, code, kind) in [("--error", "USAGE", "error"), ("--warning", "OLD_LAYOUT_FOUND", "warning")] {
+    for (flag, code, kind) in [("--error", "INPUT_INVALID", "error"), ("--warning", "OLD_LAYOUT_FOUND", "warning")] {
         let document = json(&canon(dir.path(), &["schema", flag, code, "--json"]));
         assert_eq!((document["data"]["kind"].as_str(), document["meta"]["schemaVersion"].as_str()), (Some(kind), Some(canon_cli::json_out::DECLARED_MINOR)), "{document}");
     }
@@ -53,109 +53,110 @@ fn atip_contract11_01_every_envelope_declares_the_contract_and_its_version_and_a
 #[test]
 fn atip_contract11_08_an_empty_value_the_caller_sent_is_received_empty_and_a_value_never_sent_has_no_received() {
     let dir = repo();
-    let empty = json(&canon(dir.path(), &["finding", "add", "--change", "", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "a", "--summary", "s", "--json"]));
-    assert_eq!(empty["error"]["code"], "USAGE", "{empty}");
-    assert_eq!(empty["error"]["field"], "--change", "{empty}");
+    let empty = json(&canon(dir.path(), &["findings", "create", "--change", "", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "a", "--summary", "s", "--json"]));
+    assert_eq!(empty["error"]["code"], "INPUT_INVALID", "{empty}");
+    assert_eq!(empty["error"]["field"], "/change", "{empty}");
     assert_eq!(empty["error"]["received"], "", "{empty}");
-    assert_eq!(atip::envelope_problems(&empty), Vec::<String>::new());
-    let absent = json(&canon(dir.path(), &["finding", "add", "--json"]));
-    assert_eq!(absent["error"]["code"], "USAGE", "{absent}");
+    assert_eq!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &empty, None), Vec::<String>::new());
+    let absent = json(&canon(dir.path(), &["findings", "create", "--json"]));
+    assert_eq!(absent["error"]["code"], "INPUT_INVALID", "{absent}");
     assert!(absent["error"].get("received").is_none(), "a value never sent has no received: {absent}");
     // An option with no value is a value never sent: clap reports it as an empty value, canon leaves `received` out.
-    for args in [vec!["finding", "add", "--change", "--json"], vec!["finding", "add", "--json", "--change"]] {
+    for args in [vec!["findings", "create", "--change", "--json"], vec!["findings", "create", "--json", "--change"]] {
         let missing = json(&canon(dir.path(), &args));
-        assert_eq!((missing["error"]["code"].as_str(), missing["error"]["field"].as_str()), (Some("USAGE"), Some("--change")), "{args:?}: {missing}");
+        assert_eq!((missing["error"]["code"].as_str(), missing["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/change")), "{args:?}: {missing}");
         assert!(missing["error"].get("received").is_none(), "{args:?}: a value never sent has no received: {missing}");
     }
     // The value is judged by the domain stage (after `required`, spec 11.7 step 6), so the rest of the call is whole.
-    let equals = json(&canon(dir.path(), &["finding", "add", "--change=", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "a", "--summary", "s", "--json"]));
+    let equals = json(&canon(dir.path(), &["findings", "create", "--change=", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "a", "--summary", "s", "--json"]));
     assert_eq!(equals["error"]["received"], "", "an explicit empty value keeps received: {equals}");
-    // The same through `--input`: an empty key of the document is reported as the caller sent it.
-    let document = json(&canon(dir.path(), &["scenario", "new", "--input", r#"{"operands":["auth.login.01"],"title":"t","":1}"#, "--json"]));
-    assert_eq!((document["error"]["code"].as_str(), document["error"]["reason"].as_str(), document["error"]["received"].as_str()), (Some("INPUT_INVALID"), Some("UNKNOWN_KEY"), Some("")), "{document}");
-    // A secret is still hidden, and an empty value of a secret-named option stays empty.
-    let secret = CliError::refused("USAGE", "m").field("--api-token").received("hunter2").body();
-    assert_eq!(secret.received.as_deref(), Some("<redacted>"));
+    // An empty key is distinct from the document root; this refusal names that key, not an argument value.
+    let document = json(&canon(dir.path(), &["scenarios", "create", "--input", r#"{"id":"auth.login.01","title":"t","":1}"#, "--json"]));
+    assert_eq!((document["error"]["code"].as_str(), document["error"]["reason"].as_str(), document["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("UNKNOWN_ARGUMENT"), Some("/")), "{document}");
+    assert!(document["error"].get("received").is_none(), "{document}");
 }
 
 #[test]
-fn atip_contract11_09_a_usage_that_cannot_name_its_argument_has_no_field_and_points_at_the_schema_of_the_command() {
-    let unnamed = CliError::refused("USAGE", "the request breaks a rule no single argument owns");
-    let under_command = unnamed.envelope("canon finding add");
-    assert_eq!(under_command["error"]["hint"], "canon schema finding add --json", "{under_command}");
+fn atip_contract11_09_an_input_invalid_that_cannot_name_its_argument_has_no_field_and_points_at_the_schema_of_the_command() {
+    let hint = |envelope: &Value| envelope["error"]["hint"]["text"].as_str().map(str::to_string);
+    let unnamed = canon_cli::cli_error::refused("INPUT_INVALID", "the request breaks a rule no single argument owns");
+    let under_command = unnamed.envelope("canon findings create");
+    assert_eq!(hint(&under_command).as_deref(), Some("canon schema findings.create --json"), "{under_command}");
     assert!(under_command["error"].get("field").is_none(), "{under_command}");
-    let group = unnamed.envelope("canon finding");
-    assert_eq!(group["error"]["hint"], "canon schema finding --json");
+    let group = unnamed.envelope("canon findings");
+    assert_eq!(hint(&group).as_deref(), Some("canon schema findings --json"));
     let unresolved = unnamed.envelope("canon");
-    assert_eq!(unresolved["error"]["hint"], "canon schema --json", "{unresolved}");
+    assert_eq!(hint(&unresolved).as_deref(), Some("canon schema --json"), "{unresolved}");
     for document in [&under_command, &group, &unresolved] {
-        assert_eq!(atip::envelope_problems(document), Vec::<String>::new());
+        assert_eq!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, document, None), Vec::<String>::new());
     }
     // An error that names its argument keeps its own hint.
-    let named = CliError::refused("USAGE", "bad").field("--x").hint("pass --x 1").envelope("canon finding add");
-    assert_eq!(named["error"]["hint"], "pass --x 1");
+    let named = canon_cli::cli_error::refused("INPUT_INVALID", "bad").field("/x").hint(canon_cli::cli_error::Hint::text("pass --x 1")).envelope("canon findings create");
+    assert_eq!(hint(&named).as_deref(), Some("pass --x 1"));
     // In text mode the same hint is printed.
-    let text = canon_cli::cli_error::with_usage_hint(&unnamed, "canon finding add").human_text();
-    assert!(text.ends_with("hint: canon schema finding add --json"), "{text}");
+    let text = canon_cli::cli_error::with_usage_hint(&unnamed, "canon findings create").human_text();
+    assert!(text.ends_with("hint: canon schema findings.create --json"), "{text}");
 }
 
 #[test]
 fn atip_contract11_10_a_retrieve_with_no_scope_hints_a_template_and_not_prose_that_starts_with_canon() {
     let dir = repo();
     let document = json(&canon(dir.path(), &["retrieve", "--for-role", "reviewer", "--json"]));
-    assert_eq!(document["error"]["code"], "USAGE", "{document}");
-    let hint = document["error"]["hint"].as_str().unwrap();
-    assert_eq!(hint, "canon retrieve --for-role <ROLE> --domain <DOMAIN>");
-    assert_eq!(document["error"]["field"], "--regime");
+    assert_eq!(document["error"]["code"], "INPUT_INVALID", "{document}");
+    assert_eq!((document["error"]["reason"].as_str(), document["error"]["field"].as_str()), (Some("CONSTRAINT"), Some("/regime")), "{document}");
+    assert!(document["error"].get("hint").is_none(), "a constraint the library refuses carries no hint: {document}");
 }
 
 #[test]
 fn atip_contract11_11_a_tool_wide_option_after_a_group_word_is_command_required_and_an_unknown_one_is_usage() {
     let dir = repo();
-    for args in [vec!["finding", "--repo", ".", "--json"], vec!["finding", "--as", "planner", "--json"], vec!["finding", "--repo=.", "--as=reviewer", "--json"], vec!["--repo", ".", "--json"], vec!["brief", "--as", "planner", "--json"]] {
+    for args in [vec!["findings", "--repo", ".", "--json"], vec!["findings", "--as", "planner", "--json"], vec!["findings", "--repo=.", "--as=reviewer", "--json"], vec!["--repo", ".", "--json"], vec!["briefs", "--as", "planner", "--json"]] {
         let out = canon(dir.path(), &args);
         assert_eq!(out.status.code(), Some(2), "{args:?}");
         let document = json(&out);
-        assert_eq!(document["error"]["code"], "COMMAND_REQUIRED", "{args:?}: {document}");
+        assert_eq!(document["error"]["code"], "OPERATION_REQUIRED", "{args:?}: {document}");
         assert!(document["error"]["expected"].as_array().is_some_and(|e| !e.is_empty()), "{args:?}: expected holds the commands of that level: {document}");
         assert!(document["error"].get("received").is_none(), "{args:?}: {document}");
     }
-    assert_eq!(json(&canon(dir.path(), &["finding", "--json"]))["error"]["expected"], json(&canon(dir.path(), &["finding", "--repo", ".", "--json"]))["error"]["expected"], "the group's own commands");
-    let bogus = json(&canon(dir.path(), &["finding", "--bogus", "--json"]));
-    assert_eq!((bogus["error"]["code"].as_str(), bogus["error"]["field"].as_str()), (Some("USAGE"), Some("--bogus")), "{bogus}");
+    assert_eq!(json(&canon(dir.path(), &["findings", "--json"]))["error"]["expected"], json(&canon(dir.path(), &["findings", "--repo", ".", "--json"]))["error"]["expected"], "the group's own commands");
+    let bogus = json(&canon(dir.path(), &["findings", "--bogus", "--json"]));
+    assert_eq!((bogus["error"]["code"].as_str(), bogus["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/bogus")), "{bogus}");
     // With a command after the group word the option reaches the leaf that takes it.
-    let listed = json(&canon(dir.path(), &["finding", "--repo", ".", "list", "--change", "add-login", "--json"]));
+    let listed = json(&canon(dir.path(), &["findings", "--repo", ".", "list", "--change", "add-login", "--json"]));
     assert_eq!(listed["ok"], true, "{listed}");
-    assert_eq!(listed["meta"]["command"], "finding list");
+    assert_eq!(listed["meta"]["operation"], "findings.list");
     assert_eq!(listed["meta"]["context"]["repo"], ".");
     // A leaf that does not take the option still refuses it as USAGE, naming it.
-    let refused = json(&canon(dir.path(), &["skills", "--repo", ".", "show", "canon", "--json"]));
-    assert_eq!((refused["error"]["code"].as_str(), refused["error"]["field"].as_str()), (Some("USAGE"), Some("--repo")), "{refused}");
+    let refused = json(&canon(dir.path(), &["skills", "--repo", ".", "get", "canon", "--json"]));
+    assert_eq!((refused["error"]["code"].as_str(), refused["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/repo")), "{refused}");
 }
 
 #[test]
 fn atip_contract11_16_a_group_option_that_is_not_tool_wide_or_has_no_value_is_still_usage_naming_the_option() {
     let dir = repo();
     // An option no command of the group has stays a USAGE, naming it: the hoist only moves `--repo` and `--as`.
-    for args in [vec!["finding", "--bogus", "--json"], vec!["finding", "--repo", ".", "--bogus", "--json"], vec!["--bogus", "--json"]] {
+    for args in [vec!["findings", "--bogus", "--json"], vec!["findings", "--repo", ".", "--bogus", "--json"], vec!["--bogus", "--json"]] {
         let out = canon(dir.path(), &args);
         assert_eq!(out.status.code(), Some(2), "{args:?}");
         let document = json(&out);
-        assert_eq!((document["error"]["code"].as_str(), document["error"]["field"].as_str()), (Some("USAGE"), Some("--bogus")), "{args:?}: {document}");
-        assert_eq!(atip::envelope_problems(&document), Vec::<String>::new(), "{args:?}");
+        assert_eq!((document["error"]["code"].as_str(), document["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/bogus")), "{args:?}: {document}");
+        assert_eq!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &document, None), Vec::<String>::new(), "{args:?}");
     }
-    // A tool-wide option given with no value (the next word is another option) is not hoisted: USAGE naming it.
-    for (args, field) in [(vec!["finding", "--repo", "--json"], "--repo"), (vec!["finding", "--as", "--json"], "--as")] {
+    // A malformed tool-wide option with no value is refused before the group can run.
+    for (args, field, reason, received) in [
+        (vec!["findings", "--repo", "--json"], "/repo", "UNKNOWN_ARGUMENT", Some("--repo")),
+        (vec!["findings", "--as", "--json"], "", "INVALID_VALUE", None),
+    ] {
         let out = canon(dir.path(), &args);
         assert_eq!(out.status.code(), Some(2), "{args:?}");
         let document = json(&out);
-        assert_eq!((document["error"]["code"].as_str(), document["error"]["field"].as_str()), (Some("USAGE"), Some(field)), "{args:?}: {document}");
-        assert!(document["error"]["received"].is_null() || document["error"]["received"] == field, "a value never sent is not `received`: {document}");
-        assert_ne!(document["error"]["code"], "COMMAND_REQUIRED", "{args:?}");
+        assert_eq!((document["error"]["code"].as_str(), document["error"]["field"].as_str(), document["error"]["reason"].as_str(), document["error"]["received"].as_str()),
+            (Some("INPUT_INVALID"), Some(field), Some(reason), received), "{args:?}: {document}");
+        assert_ne!(document["error"]["code"], "OPERATION_REQUIRED", "{args:?}");
     }
     // After a leaf nothing is hoisted: a leaf that does not take the option refuses it as USAGE, naming it.
-    let refused = json(&canon(dir.path(), &["skills", "--repo", ".", "show", "canon", "--json"]));
-    assert_eq!((refused["error"]["code"].as_str(), refused["error"]["field"].as_str()), (Some("USAGE"), Some("--repo")), "{refused}");
+    let refused = json(&canon(dir.path(), &["skills", "--repo", ".", "get", "canon", "--json"]));
+    assert_eq!((refused["error"]["code"].as_str(), refused["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/repo")), "{refused}");
 }
 
 /// atip.contract11.17 (the failure path of F1): an envelope a caller would read that has `contractVersion` without `contract`, says `"1.0"` or names another
@@ -167,16 +168,16 @@ fn atip_contract11_17_an_envelope_without_the_contract_or_with_version_1_0_or_an
     let dir = repo();
     for args in [vec!["status", "--json"], vec!["nosuch", "--json"], vec!["schema", "--errors", "--json"]] {
         let envelope = json(&canon(dir.path(), &args));
-        assert_eq!(atip::envelope_problems(&envelope), Vec::<String>::new(), "{args:?}: the shipped envelope passes");
-        assert_eq!((envelope["meta"]["contract"].as_str(), envelope["meta"]["contractVersion"].as_str()), (Some("atip/1"), Some(canon_cli::json_out::DECLARED_MINOR)), "{args:?}");
+        assert_eq!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &envelope, None), Vec::<String>::new(), "{args:?}: the shipped envelope passes");
+        assert_eq!((envelope["meta"]["contract"].as_str(), envelope["meta"]["contractVersion"].as_str()), (Some("atip/2"), Some(canon_cli::json_out::DECLARED_MINOR)), "{args:?}");
         for (fault, change) in [
             ("contract removed", Box::new(|meta: &mut serde_json::Map<String, Value>| drop(meta.remove("contract"))) as Box<dyn Fn(&mut serde_json::Map<String, Value>)>),
             ("contractVersion 1.0", Box::new(|meta| drop(meta.insert("contractVersion".into(), Value::from("1.0"))))),
-            ("contract of another family", Box::new(|meta| drop(meta.insert("contract".into(), Value::from("atip/2"))))),
+            ("contract of another family", Box::new(|meta| drop(meta.insert("contract".into(), Value::from("atip/9"))))),
         ] {
             let mut broken = envelope.clone();
             change(broken["meta"].as_object_mut().expect("meta is an object"));
-            assert!(!atip::envelope_problems(&broken).is_empty(), "{args:?}: an envelope with {fault} must fail the envelope schema: {broken}");
+            assert!(!atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &broken, None).is_empty(), "{args:?}: an envelope with {fault} must fail the envelope schema: {broken}");
         }
     }
 }

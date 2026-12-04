@@ -27,8 +27,8 @@
 //!    the old keys; [`revert`] restores the backup and reverts the moves.
 //! 8. A second run finds nothing to move: [`plan`] is empty.
 //!
-//! The stored rows and files of the record kinds canon 0.39 retired (`session`, `event`) are left alone (`canon purge`
-//! deletes them) and every step that walks the ledger or the database skips the two kinds.
+//! The stored rows and files of the record kinds canon 0.39 retired (`session`, `event`) are left alone here (`canon migrate` deletes
+//! them in a step of its own) and every step that walks the ledger or the database skips the two kinds.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -47,7 +47,7 @@ use crate::safety::Effect;
 /// The file in the backup directory that lets [`revert`] undo the renaming.
 pub const JOURNAL: &str = "names-journal.json";
 
-/// The manifest of the whole-tree snapshot `canon migrate --revert` restores (see [`snapshot`]).
+/// The manifest of the whole-tree snapshot `canon migrate-revert` restores (see [`snapshot`]).
 pub const MANIFEST: &str = "tree-manifest.json";
 
 /// The hashes of the scope as the migrate left it (see [`seal`]), which [`revert_plan`] compares the tree against.
@@ -238,7 +238,7 @@ impl OldWorld {
 // ---------------------------------------------------------------- planning
 
 /// The tier roots a 0.29 ledger can sit in, with the ledger first.
-fn roots(ledger: &Path) -> Vec<PathBuf> {
+pub(crate) fn roots(ledger: &Path) -> Vec<PathBuf> {
     let mut roots = vec![ledger.to_path_buf()];
     roots.extend(canon_store::archive::archive_root_of(ledger));
     roots.push(ledger.join("_staging"));
@@ -337,7 +337,7 @@ fn plan_files(repo: &Path, ledger: &Path, plan: &mut Plan) -> Result<(), String>
             let kind_dir = dir.file_name().to_string_lossy().trim_start_matches("kind=").to_string();
             let mut files = Vec::new();
             files_under(&dir.path(), &mut files);
-            // A retired kind's files are never renamed or refused: nothing reads them and `canon purge` deletes them.
+            // A retired kind's files are never renamed or refused: nothing reads them and `canon migrate` deletes them in a step of its own.
             if canon_store::tier::RetiredKind::parse(&kind_dir).is_some() {
                 continue;
             }
@@ -943,7 +943,7 @@ fn diff(repo: &Path, manifest: &Manifest) -> Result<Diff, String> {
     Ok(out)
 }
 
-/// What `canon migrate --revert` would do: restore the tree and the git index to the snapshot.
+/// What `canon migrate-revert` would do: restore the tree and the git index to the snapshot.
 #[derive(Debug)]
 pub struct RevertPlan {
     backup: PathBuf,
@@ -1118,13 +1118,13 @@ pub fn revert_apply(repo: &Path, plan: &RevertPlan) -> Result<(), String> {
     }
 }
 
-/// `canon migrate --revert [--backup <DIR>] [--commit --plan-digest D]`: preview, then act.
+/// `canon migrate-revert [--backup <DIR>] [--commit --plan-digest D]`: preview, then act.
 pub fn run_revert(repo_args: &crate::cli::RepoArgs, backup: Option<&Path>, mode: &crate::safety::Mode, json: bool) -> u8 {
-    use crate::cli_error::{CliError, CliErrorExt as _};
+    use crate::cli_error::CliErrorExt as _;
     use crate::migrate::MigrateReport;
     use crate::safety;
     let repo = crate::context::resolve_repo_root(repo_args);
-    let refused = |code: &'static str, message: String| CliError::refused(code, message).hint("run `canon migrate --revert` in a repo `canon migrate --commit` ran in, or name its backup with `--backup .canon/migrate-backup/<timestamp>`").emit("canon migrate", json);
+    let refused = |code: &'static str, message: String| crate::cli_error::refused(code, message).hint(atip::Hint::text("run `canon migrate-revert` in a repo `canon migrate --commit` ran in, or name its backup with `--backup .canon/migrate-backup/<timestamp>`")).emit("canon migrate-revert", json);
     let dir = match find_backup(&repo, backup) {
         Ok(dir) => dir,
         Err(e) => return refused("MIGRATION_INVALID", e),
@@ -1141,17 +1141,17 @@ pub fn run_revert(repo_args: &crate::cli::RepoArgs, backup: Option<&Path>, mode:
         .path(&repo, &format!("{relative}/{SEALED}"))
         .path(&repo, &format!("{relative}/{JOURNAL}"))
         .effect_paths(&repo, &effects);
-    let safe_plan = match safety::Plan::new("migrate", effects, reads) {
+    let safe_plan = match safety::Plan::new("migrate-revert", effects, reads) {
         Ok(plan) => plan,
-        Err(e) => return e.emit("canon migrate", json),
+        Err(e) => return e.emit("canon migrate-revert", json),
     };
     let commit = match safe_plan.gate(mode) {
         Ok(commit) => commit,
-        Err(e) => return e.emit("canon migrate", json),
+        Err(e) => return e.emit("canon migrate-revert", json),
     };
     let mut log = crate::json_out::Log::new(json);
     if !commit {
-        log.line(format!("canon migrate --revert: restores the repo to the state {relative}/ recorded before `canon migrate --commit`; anything written under those paths since is discarded"));
+        log.line(format!("canon migrate-revert: restores the repo to the state {relative}/ recorded before `canon migrate --commit`; anything written under those paths since is discarded"));
         for effect in safe_plan.effects().iter().take(50) {
             log.line(safety::effect_line(effect));
         }
@@ -1159,27 +1159,27 @@ pub fn run_revert(repo_args: &crate::cli::RepoArgs, backup: Option<&Path>, mode:
             log.line(format!("  ... and {} more (`--json` lists every effect)", safe_plan.effects().len() - 50));
         }
         if plan.is_empty() {
-            log.line("canon migrate --revert: the repo already is as the backup recorded it; nothing to restore");
+            log.line("canon migrate-revert: the repo already is as the backup recorded it; nothing to restore");
         }
         log.line(safe_plan.commit_hint());
         let report = MigrateReport { steps: log.into_lines(), backup_dir: Some(relative), index_records_written: None, index: None, plan: safe_plan.preview() };
         if json {
-            crate::json_out::data_with_next("migrate", &report, &safe_plan.next_step("the plan only lists what the revert would restore; applying it takes its planDigest"));
+            crate::json_out::data_with_next("migrate-revert", &report, &safe_plan.next_step("the plan only lists what the revert would restore; applying it takes its planDigest"));
         }
         return 0;
     }
     if plan.rebinds() {
-        if let Some(error) = crate::migrate_briefs::human_only("canon migrate --revert", &safe_plan.commit_command()) {
-            return error.emit("canon migrate", json);
+        if let Some(error) = crate::migrate_briefs::human_only("canon migrate-revert", &safe_plan.commit_command()) {
+            return error.emit("canon migrate-revert", json);
         }
     }
     let committed = safe_plan.committed();
     if let Err(e) = revert_apply(&repo, &plan) {
-        return crate::migrate::stopped("STOPPED", e, "the backup is intact: fix what the message names, then run `canon migrate --revert` again").emit("canon migrate", json);
+        return crate::migrate::stopped("STOPPED", e, "the backup is intact: fix what the message names, then run `canon migrate-revert` again").emit("canon migrate-revert", json);
     }
-    log.line(format!("canon migrate --revert: restored {} path(s) and removed {} from {relative}/", committed.effects.iter().filter(|e| e.action == "restore").count(), committed.effects.iter().filter(|e| e.action == "remove").count()));
+    log.line(format!("canon migrate-revert: restored {} path(s) and removed {} from {relative}/", committed.effects.iter().filter(|e| e.action == "restore").count(), committed.effects.iter().filter(|e| e.action == "remove").count()));
     if json {
-        crate::json_out::data("migrate", &MigrateReport { steps: log.into_lines(), backup_dir: Some(relative), index_records_written: None, index: None, plan: committed });
+        crate::json_out::data("migrate-revert", &MigrateReport { steps: log.into_lines(), backup_dir: Some(relative), index_records_written: None, index: None, plan: committed });
     }
     0
 }

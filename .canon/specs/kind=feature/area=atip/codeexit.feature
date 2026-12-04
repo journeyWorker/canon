@@ -46,10 +46,11 @@ Feature: atip: refusals are exit 2 and checks are exit 1
   @case:happy
   @flow:canon-0-36-codes-exit.F2
   @atip.codeexit.05
-  Scenario: The gate of every record of an evidence batch is judged before the first write, and a refused record is exit 2 with its code and field /<index>
-    Given an evidence batch whose second record the promotion gate refuses
-    When evidence add runs on the batch
-    Then it exits 2 with PROMOTION_INVALID and field /1, and nothing is staged, promoted or stored
+  Scenario: Evidence add-all distinguishes a preflight refusal from promotion that stops after staging
+    Given a report whose second evidence record the gate refuses and a report whose second staged record becomes unreadable during promotion
+    When evidence add-all runs on each report
+    Then the preflight refusal exits 2 with PROMOTION_INVALID and no field, names the second record and its scenario, and writes nothing
+    And the promotion stop exits 1 with EVIDENCE_INCOMPLETE and no field, reports EvidencePromotionPartialReport with the outcomes, and repeats the outer error in the stopped item
 
   # canon: {"schema":1,"at":"2026-11-04T02:36:13Z","actor":{"agent_id":"impl-codes-rename","role":"implementer","session_id":"s-0-36-codes-rename"}}
   @subject:atip-contract

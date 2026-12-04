@@ -40,15 +40,15 @@ fn fresh_repo_with_tasks() -> tempfile::TempDir {
         assert!(Command::new("git").args(args).current_dir(repo).status().unwrap().success());
     }
     ok(run_canon(&["init", "--no-agents-md", "--no-policy"], repo), "init");
-    ok(run_canon(&["subject", "new", "auth", "--domain", "dev", "--title", "Auth"], repo), "subject new");
-    ok(run_canon(&["change", "new", "add-login", "--subject", "auth", "--title", "Add login"], repo), "change new");
+    ok(run_canon(&["subjects", "create", "--id", "auth", "--domain", "dev", "--title", "Auth"], repo), "subjects create");
+    ok(run_canon(&["changes", "create", "--id", "add-login", "--subject", "auth", "--title", "Add login"], repo), "changes create");
     let tasks = repo.join(".canon/changes/add-login/tasks.md");
     fs::write(&tasks, "- [ ] 1 Write the login scenarios\n- [ ] 2 Implement login\n").unwrap();
     let brief = repo.join(".canon/changes/add-login/brief.md");
     let mut text = fs::read_to_string(&brief).unwrap();
     text.push_str("\nApproved: journey 2026-10-12 — \"go\"\n");
     fs::write(&brief, text).unwrap();
-    ok(run_canon(&["ingest", "plans"], repo), "ingest plans");
+    ok(run_canon(&["ingest-plans"], repo), "ingest-plans");
     dir
 }
 
@@ -69,7 +69,7 @@ fn report_generation_10_task_columns_fill_from_the_sqlite_hot_tier() {
         run_canon(&["evidence", "add", "--task", "add-login#1", "--class", "test-run", "--ref", "cargo test login", "--role", "implementer", "--summary", "login scenarios written"], repo),
         "evidence add",
     );
-    ok(run_canon(&["task", "done", "add-login#1"], repo), "task done");
+    ok(run_canon(&["tasks", "done", "1", "--parent", "add-login"], repo), "tasks done");
     assert!(repo.join(".canon/hot.db").is_file(), "tasks live in the sqlite hot tier");
     assert!(!repo.join(".canon/ledger/kind=task").exists(), "no task reached the git ledger, so the report can only have read sqlite");
 
@@ -127,7 +127,7 @@ fn report_generation_12_a_record_in_both_tiers_counts_once() {
         run_canon(&["evidence", "add", "--task", "add-login#1", "--class", "test-run", "--ref", "cargo test login", "--role", "implementer", "--summary", "login scenarios written"], repo),
         "evidence add",
     );
-    ok(run_canon(&["task", "done", "add-login#1"], repo), "task done");
+    ok(run_canon(&["tasks", "done", "1", "--parent", "add-login"], repo), "tasks done");
     let evidence_dir = repo.join(".canon/ledger/kind=evidence");
     let files: Vec<_> = fs::read_dir(&evidence_dir).unwrap().map(|e| e.unwrap().path()).collect();
     assert_eq!(files.len(), 1, "{files:?}");

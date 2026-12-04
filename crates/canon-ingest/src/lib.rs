@@ -1,5 +1,5 @@
-//! `canon-ingest`: the plan-dialect adapters behind `canon ingest plans`,
-//! the artifact adapters behind `canon ingest records`, and the brief
+//! `canon-ingest`: the plan-dialect adapters behind `canon ingest-plans`,
+//! the artifact adapters behind `canon ingest-records`, and the brief
 //! and markdown readers the workflow shares.
 //!
 //! [`artifact_adapter::ArtifactAdapter`] is a DISTINCT, verdict-deriving

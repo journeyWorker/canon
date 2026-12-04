@@ -67,9 +67,9 @@ fn repo() -> TempDir {
     git_seed(dir.path());
     let repo = dir.path();
     ok(repo, &["init", "--no-harness", "--no-agents-md"]);
-    ok(repo, &["subject", "new", "s", "--domain", "dev", "--title", "S"]);
+    ok(repo, &["subjects", "create", "--id", "s", "--domain", "dev", "--title", "S"]);
     for change in ["a", "b", "c"] {
-        ok(repo, &["change", "new", change, "--subject", "s", "--title", change]);
+        ok(repo, &["changes", "create", "--id", change, "--subject", "s", "--title", change]);
         std::fs::write(brief_path(repo, change), brief()).unwrap();
     }
     dir
@@ -104,11 +104,11 @@ const ANSWER: [&str; 4] = ["--approver", "Ana", "--note", "Go, all three."];
 fn skills_install_69_one_call_approves_several_changes_with_one_answer_and_one_time() {
     let many = repo();
     let each = repo();
-    let mut args = vec!["brief", "approve", "a", "b", "c"];
+    let mut args = vec!["briefs", "approve", "a", "b", "c"];
     args.extend(ANSWER);
     ok(many.path(), &args);
     for change in ["a", "b", "c"] {
-        let mut single = vec!["brief", "approve", change];
+        let mut single = vec!["briefs", "approve", change];
         single.extend(ANSWER);
         ok(each.path(), &single);
     }
@@ -121,12 +121,12 @@ fn skills_install_69_one_call_approves_several_changes_with_one_answer_and_one_t
     assert_eq!(policy_approval(many.path()), policy_approval(each.path()));
     let recorded: Value = serde_json::from_str(&std::fs::read_to_string(many.path().join(".canon/policy.approval.json")).unwrap()).unwrap();
     assert_eq!(recorded["approved_at"], times[0].as_str(), "the policy approval carries the call's one time");
-    let status: Value = serde_json::from_str(&stdout(&ok(many.path(), &["brief", "check", "a", "--json"]))).unwrap();
+    let status: Value = serde_json::from_str(&stdout(&ok(many.path(), &["briefs", "check", "a", "--json"]))).unwrap();
     assert_eq!(status["data"]["change"], "a");
 
     let before: Vec<String> = ["a", "b", "c"].iter().map(|c| std::fs::read_to_string(brief_path(many.path(), c)).unwrap()).collect();
     let policy_before = std::fs::read_to_string(many.path().join(".canon/policy.approval.json")).unwrap();
-    let again = ok(many.path(), &[&["brief", "approve", "a", "b", "c", "--json"][..], &ANSWER].concat());
+    let again = ok(many.path(), &[&["briefs", "approve", "a", "b", "c", "--json"][..], &ANSWER].concat());
     let doc: Value = serde_json::from_str(&stdout(&again)).unwrap();
     let outcomes: Vec<&str> = doc["data"]["approvals"].as_array().unwrap().iter().map(|a| a["outcome"].as_str().unwrap()).collect();
     assert_eq!(outcomes, ["unchanged"; 3], "{doc}");
@@ -145,11 +145,11 @@ fn skills_install_70_a_blocked_a_missing_and_an_unclosed_brief_refuse_all_and_wr
     let dir = repo();
     let repo = dir.path();
     // `d` keeps the skeleton `change new` wrote, whose blockers refuse an approval.
-    ok(repo, &["change", "new", "d", "--subject", "s", "--title", "d"]);
+    ok(repo, &["changes", "create", "--id", "d", "--subject", "s", "--title", "d"]);
     std::fs::write(brief_path(repo, "c"), format!("{}\n```\nunclosed\n", brief())).unwrap();
     let before: Vec<String> = ["a", "b", "c", "d"].iter().map(|c| std::fs::read_to_string(brief_path(repo, c)).unwrap()).collect();
 
-    let out = run(repo, &[&["brief", "approve", "d", "b", "ghost", "c", "--json"][..], &ANSWER].concat());
+    let out = run(repo, &[&["briefs", "approve", "d", "b", "ghost", "c", "--json"][..], &ANSWER].concat());
     assert_eq!(out.status.code(), Some(2), "{}", stdout(&out));
     let doc: Value = serde_json::from_str(&stdout(&out)).unwrap();
     assert!(doc.get("data").is_none(), "a refusal carries no data: {doc}");
@@ -165,7 +165,7 @@ fn skills_install_70_a_blocked_a_missing_and_an_unclosed_brief_refuse_all_and_wr
     assert!(!repo.join(".canon/policy.approval.json").exists(), "no policy approval was recorded");
 
     // The human text names them too.
-    let human = run(repo, &[&["brief", "approve", "d", "ghost", "c"][..], &ANSWER].concat());
+    let human = run(repo, &[&["briefs", "approve", "d", "ghost", "c"][..], &ANSWER].concat());
     assert_eq!(human.status.code(), Some(2));
     assert!(stderr(&human).contains("BRIEF_INVALID") && stderr(&human).contains("`ghost`"), "{}", stderr(&human));
 }
@@ -177,12 +177,12 @@ fn skills_install_71_several_ids_are_human_only_and_the_hint_names_them_all() {
     let dir = repo();
     let repo = dir.path();
     for role in ["planner", "implementer", "orchestrator"] {
-        let out = run_as(repo, Some(role), &[&["brief", "approve", "a", "b", "c", "--json"][..], &ANSWER].concat());
+        let out = run_as(repo, Some(role), &[&["briefs", "approve", "a", "b", "c", "--json"][..], &ANSWER].concat());
         assert_eq!(out.status.code(), Some(2), "{role}: {}", stdout(&out));
         let doc: Value = serde_json::from_str(&stdout(&out)).unwrap();
         assert_eq!(doc["error"]["code"], "ACTOR_DENIED", "{doc}");
-        let hint = doc["error"]["hint"].as_str().unwrap();
-        assert!(hint.contains("canon brief approve a b c --approver <their name> --note"), "{role}: {hint}");
+        let hint = doc["error"]["hint"]["text"].as_str().unwrap();
+        assert!(hint.contains("canon briefs approve a b c --approver <their name> --note"), "{role}: {hint}");
     }
     for change in ["a", "b", "c"] {
         assert!(!std::fs::read_to_string(brief_path(repo, change)).unwrap().contains("Approved:"), "{change} is untouched");
@@ -195,12 +195,12 @@ fn skills_install_71_several_ids_are_human_only_and_the_hint_names_them_all() {
 fn skills_install_72_repeated_ids_count_once_and_one_id_prints_as_before() {
     let dir = repo();
     let repo = dir.path();
-    let once = ok(repo, &[&["brief", "approve", "a", "a", "--json"][..], &ANSWER].concat());
+    let once = ok(repo, &[&["briefs", "approve", "a", "a", "--json"][..], &ANSWER].concat());
     let doc: Value = serde_json::from_str(&stdout(&once)).unwrap();
     assert_eq!(doc["data"]["change"], "a", "a repeated id is one id, so the single-id document: {doc}");
     assert!(doc["data"].get("approvals").is_none());
 
-    let two = ok(repo, &[&["brief", "approve", "b", "c", "--json"][..], &ANSWER].concat());
+    let two = ok(repo, &[&["briefs", "approve", "b", "c", "--json"][..], &ANSWER].concat());
     let doc: Value = serde_json::from_str(&stdout(&two)).unwrap();
     let entries = doc["data"]["approvals"].as_array().unwrap();
     assert_eq!(entries.iter().map(|e| (e["change"].as_str().unwrap(), e["outcome"].as_str().unwrap())).collect::<Vec<_>>(), [("b", "written"), ("c", "written")], "{doc}");
@@ -208,16 +208,32 @@ fn skills_install_72_repeated_ids_count_once_and_one_id_prints_as_before() {
 
     // `--input`: each element carries its own name and answer and the run stops at the first failure.
     let batch = serde_json::json!([
-        {"operands": ["a"], "approver": "Ana", "note": "first"},
-        {"operands": ["ghost"], "approver": "Ana", "note": "second"},
-        {"operands": ["b"], "approver": "Ana", "note": "third"}
+        {"changes": ["a"], "approver": "Ana", "note": "first"},
+        {"changes": ["ghost"], "approver": "Ana", "note": "second"},
+        {"changes": ["b"], "approver": "Ana", "note": "third"}
     ])
     .to_string();
-    let out = run(repo, &["brief", "approve", "--input", &batch, "--json"]);
+    let out = run(repo, &["briefs", "approve", "--input", &batch, "--json"]);
     assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
     let text = std::fs::read_to_string(brief_path(repo, "a")).unwrap();
     assert!(text.contains("\"first\""), "the approval before the failure stays: {text}");
     assert!(std::fs::read_to_string(brief_path(repo, "b")).unwrap().contains("\"Go, all three.\""), "b was not approved by the element after the failure");
+}
+
+#[test]
+fn a_human_batch_ignores_an_inherited_actor_for_relay_validation() {
+    let dir = repo();
+    let batch = serde_json::json!([
+        {"changes": ["a"], "approver": "Ana", "note": "Approve a"},
+        {"changes": ["b"], "approver": "Ana", "note": "Approve b"}
+    ]).to_string();
+    let out = hermetic::canon().current_dir(dir.path()).env_remove("CANON_ROLE").env("CANON_ACTOR", "ambient-actor")
+        .args(["briefs", "approve", "--input", &batch, "--json"]).output().expect("spawn canon");
+    assert!(out.status.success(), "{}{}", stdout(&out), stderr(&out));
+    for change in ["a", "b"] {
+        let brief = std::fs::read_to_string(brief_path(dir.path(), change)).unwrap();
+        assert!(brief.contains("Approved: Ana") && !brief.contains("ambient-actor"), "{brief}");
+    }
 }
 
 /// skills.install.72: a disk error while writing exits 1, leaves the ids written
@@ -239,7 +255,7 @@ fn skills_install_72_a_write_failure_keeps_earlier_ids_and_skips_the_rest() {
         return;
     }
     // No write bit at all: known before anything is written, so the whole call is refused.
-    let refused = run(repo, &[&["brief", "approve", "a", "b", "c", "--json"][..], &ANSWER].concat());
+    let refused = run(repo, &[&["briefs", "approve", "a", "b", "c", "--json"][..], &ANSWER].concat());
     assert_eq!(refused.status.code(), Some(2), "{}", stdout(&refused));
     let doc: Value = serde_json::from_str(&stdout(&refused)).unwrap();
     assert_eq!(doc["error"]["code"], "WRITE_DENIED", "{doc}");
@@ -251,15 +267,20 @@ fn skills_install_72_a_write_failure_keeps_earlier_ids_and_skips_the_rest() {
 
     // A group-writable bit passes that check; the owner still cannot write.
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o464)).unwrap();
-    let out = run(repo, &[&["brief", "approve", "a", "b", "c", "--json"][..], &ANSWER].concat());
+    let out = run(repo, &[&["briefs", "approve", "a", "b", "c", "--json"][..], &ANSWER].concat());
     assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
     let doc: Value = serde_json::from_str(&stdout(&out)).unwrap();
+    assert_eq!(doc["error"]["code"], "BRIEF_APPROVAL_INCOMPLETE", "{doc}");
+    assert_eq!(doc["error"]["reason"], "BRIEF_WRITE_FAILED", "{doc}");
+    assert_eq!(doc["error"]["refused"], false, "{doc}");
+    assert!(doc["error"].get("field").is_none(), "{doc}");
+    assert_eq!(doc["meta"]["next"][0]["operation"], "status", "{doc}");
     let outcomes: Vec<&str> = doc["data"]["approvals"].as_array().unwrap().iter().map(|a| a["outcome"].as_str().unwrap()).collect();
     assert_eq!(outcomes, ["written", "failed", "skipped"], "{doc}");
     assert!(std::fs::read_to_string(brief_path(repo, "a")).unwrap().contains("Approved: Ana "));
     assert!(!std::fs::read_to_string(brief_path(repo, "c")).unwrap().contains("Approved:"));
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o644)).unwrap();
-    let again = ok(repo, &[&["brief", "approve", "a", "b", "c", "--json"][..], &ANSWER].concat());
+    let again = ok(repo, &[&["briefs", "approve", "a", "b", "c", "--json"][..], &ANSWER].concat());
     let doc: Value = serde_json::from_str(&stdout(&again)).unwrap();
     let outcomes: Vec<&str> = doc["data"]["approvals"].as_array().unwrap().iter().map(|a| a["outcome"].as_str().unwrap()).collect();
     assert_eq!(outcomes, ["unchanged", "written", "written"], "{doc}");

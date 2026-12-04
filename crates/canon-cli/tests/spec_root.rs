@@ -99,12 +99,12 @@ fn refusal(out: &Output) -> Value {
     assert_eq!(out.status.code(), Some(2), "{}{}", stdout(out), stderr(out));
     let body: Value = serde_json::from_str(&stdout(out)).unwrap_or_else(|e| panic!("JSON on stdout ({e}): {}{}", stdout(out), stderr(out)));
     assert_eq!(body["error"]["code"], "SPEC_ROOT_NOT_FOUND", "{body}");
-    assert_eq!(body["error"]["field"], "--project", "{body}");
+    assert_eq!(body["error"]["field"], "/project", "{body}");
     body["error"].clone()
 }
 
 /// evidence.add.103: an `evidence add` whose `--project` is no
-/// configured root, for one scenario and with `--all-scenarios`, is
+/// configured root, for one scenario and as `evidence add-all`, is
 /// refused before anything is written, and the hint names the one root.
 #[test]
 fn evidence_add_103_an_unknown_project_id_is_refused_before_anything_is_written() {
@@ -113,15 +113,17 @@ fn evidence_add_103_an_unknown_project_id_is_refused_before_anything_is_written(
     let before = written(r);
 
     let single = refusal(&canon(r, &evidence_args("root", &["--scenario", "cart.add.01"])));
-    assert!(single["hint"].as_str().unwrap().contains("--project game"), "{single}");
+    assert!(single["hint"]["text"].as_str().unwrap().contains("--project game"), "{single}");
     assert_eq!(single["expected"], serde_json::json!(["game"]));
     assert!(single["message"].as_str().unwrap().contains("`--project root`"), "{single}");
 
-    let batch = refusal(&canon(r, &evidence_args("root", &["--all-scenarios", "--report", "junit:reports/junit.xml"])));
-    assert!(batch["hint"].as_str().unwrap().contains("--project game"), "{batch}");
+    let mut add_all = evidence_args("root", &["--report", "junit:reports/junit.xml"]);
+    add_all[1] = "add-all";
+    let batch = refusal(&canon(r, &add_all));
+    assert!(batch["hint"]["text"].as_str().unwrap().contains("--project game"), "{batch}");
 
     let task_only = refusal(&canon(r, &evidence_args("root", &["--task", "c-cart#1.1"])));
-    assert!(task_only["hint"].as_str().unwrap().contains("--project game"), "{task_only}");
+    assert!(task_only["hint"]["text"].as_str().unwrap().contains("--project game"), "{task_only}");
     assert_eq!(written(r), before, "a refused add stages, binds and writes nothing");
 
     let accepted = canon(r, &evidence_args("game", &["--scenario", "cart.add.01"]));
@@ -139,7 +141,7 @@ fn evidence_add_104_the_refusal_lists_every_configured_spec_root() {
 
     let error = refusal(&canon(r, &evidence_args("root", &["--scenario", "cart.add.01"])));
     assert_eq!(error["expected"], serde_json::json!(["game", "ui"]));
-    let hint = error["hint"].as_str().unwrap();
+    let hint = error["hint"]["text"].as_str().unwrap();
     assert!(hint.contains("`game`") && hint.contains("`ui`"), "{hint}");
     assert_eq!(written(r), before);
 
@@ -179,12 +181,12 @@ fn review_add_92_an_unknown_project_id_is_refused_and_writes_no_review() {
     let review = |project: &str| {
         canon(
             r,
-            &["review", "scenario", "cart.add.01", "--project", project, "--original-spec-ref", "specs/cart.md", "--actor", "reviewer-2", "--role", "reviewer", "--json"],
+            &["reviews", "scenario", "cart.add.01", "--project", project, "--original-spec-ref", "specs/cart.md", "--actor", "reviewer-2", "--role", "reviewer", "--json"],
         )
     };
 
     let error = refusal(&review("root"));
-    assert!(error["hint"].as_str().unwrap().contains("--project game"), "{error}");
+    assert!(error["hint"]["text"].as_str().unwrap().contains("--project game"), "{error}");
     assert_eq!(written(r), before);
 
     let out = review("game");
@@ -202,7 +204,7 @@ fn divergence_lifecycle_10_an_unknown_project_id_is_refused_by_every_writing_div
     let before = written(r);
     let common = ["cart.add.01", "--project", "root", "--actor", "reviewer-2", "--role", "reviewer", "--json"];
     let with = |verb: &str, extra: &[&str]| {
-        let mut args = vec!["divergence", verb];
+        let mut args = vec!["divergences", verb];
         args.extend_from_slice(&common);
         args.extend_from_slice(extra);
         canon(r, &args)
@@ -215,11 +217,11 @@ fn divergence_lifecycle_10_an_unknown_project_id_is_refused_by_every_writing_div
         ("accept", vec!["--reason", "known gap", "--tracking", "https://example.com/issues/1"]),
     ] {
         let error = refusal(&with(verb, &extra));
-        assert!(error["hint"].as_str().unwrap().contains("--project game"), "{verb}: {error}");
+        assert!(error["hint"]["text"].as_str().unwrap().contains("--project game"), "{verb}: {error}");
     }
     assert_eq!(written(r), before, "nothing staged or committed");
 
-    let status = canon(r, &["divergence", "list", "--json"]);
+    let status = canon(r, &["divergences", "list", "--json"]);
     assert!(status.status.success(), "{}{}", stdout(&status), stderr(&status));
 }
 
@@ -233,11 +235,11 @@ fn authoring_scaffold_14_an_explicit_feature_file_still_refuses_an_unknown_proje
     let feature = r.join("specs-game").join(FEATURE_REL);
     let before = std::fs::read(&feature).unwrap();
     let scaffold = |project: &str| {
-        canon(r, &["scenario", "new", "cart.add.09", "--title", "Another path", "--feature", &format!("specs-game/{FEATURE_REL}"), "--project", project, "--json"])
+        canon(r, &["scenarios", "create", "--id", "cart.add.09", "--title", "Another path", "--feature", &format!("specs-game/{FEATURE_REL}"), "--project", project, "--json"])
     };
 
     let error = refusal(&scaffold("root"));
-    assert!(error["hint"].as_str().unwrap().contains("--project game"), "{error}");
+    assert!(error["hint"]["text"].as_str().unwrap().contains("--project game"), "{error}");
     assert_eq!(std::fs::read(&feature).unwrap(), before, "a refused scenario new writes nothing");
 
     let out = scaffold("game");
@@ -250,7 +252,7 @@ fn authoring_scaffold_14_an_explicit_feature_file_still_refuses_an_unknown_proje
 #[test]
 fn project_id_is_optional_with_one_spec_root_and_required_with_several() {
     let review = |r: &Path| {
-        canon(r, &["review", "scenario", "cart.add.01", "--original-spec-ref", "specs/cart.md", "--actor", "reviewer-2", "--role", "reviewer", "--json"])
+        canon(r, &["reviews", "scenario", "cart.add.01", "--original-spec-ref", "specs/cart.md", "--actor", "reviewer-2", "--role", "reviewer", "--json"])
     };
     let audit = |r: &Path| {
         canon(
@@ -265,7 +267,7 @@ fn project_id_is_optional_with_one_spec_root_and_required_with_several() {
 
     let one = repo(&["game"]);
     let r = one.path();
-    for (name, run) in [("evidence add", &add as &dyn Fn(&Path) -> Output), ("evidence audit", &audit), ("review scenario", &review)] {
+    for (name, run) in [("evidence add", &add as &dyn Fn(&Path) -> Output), ("evidence audit", &audit), ("reviews scenario", &review)] {
         let before = written(r);
         let out = run(r);
         assert!(out.status.success(), "{name}: {}{}", stdout(&out), stderr(&out));
@@ -282,7 +284,7 @@ fn project_id_is_optional_with_one_spec_root_and_required_with_several() {
     let two = repo(&["game", "ui"]);
     let r = two.path();
     let before = written(r);
-    for (name, run) in [("evidence add", &add as &dyn Fn(&Path) -> Output), ("evidence audit", &audit), ("review scenario", &review)] {
+    for (name, run) in [("evidence add", &add as &dyn Fn(&Path) -> Output), ("evidence audit", &audit), ("reviews scenario", &review)] {
         let out = run(r);
         assert_eq!(out.status.code(), Some(2), "{name}: {}{}", stdout(&out), stderr(&out));
         assert_eq!(written(r), before, "{name} wrote nothing");

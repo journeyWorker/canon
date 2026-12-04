@@ -1,9 +1,5 @@
-//! T8 (0.28 D2): every JSON `conformance/cases/*/expected/N.out` is a correct
-//! report. The corpus freezes what consumers see; this holds each frozen JSON
-//! document to the contract: the envelope against the vendored atip/1 schema
-//! (`atip::envelope_problems`), then `data` against
-//! a report its leaf declares. An `.out` that is JSON but no envelope must be the
-//! bytes of an `artifact` leaf (`export`, `completion`).
+//! T8: frozen conformance JSON validates against the envelope and Canon's actual output schema. The corpus normalizes live
+//! values such as times and digests, so semantic request/response checks are made by the live integration tests and ATIP checker.
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
@@ -37,8 +33,24 @@ fn every_json_expectation_of_the_corpus_validates_against_its_leafs_schema() {
             let Ok(document) = serde_json::from_str::<Value>(&text) else { continue };
             if document.get("ok").is_some() && document.get("meta").is_some() {
                 envelopes += 1;
-                let problems_here = validate_document(&document);
-                problems.extend(problems_here.into_iter().map(|p| format!("{name} step {} (canon {}): {p}", i + 1, args.join(" "))));
+                let label = format!("{name} step {} (canon {})", i + 1, args.join(" "));
+                if let Some(problem) = atip::check::contract_problem(atip::schema::Shape::Envelope, &document) {
+                    problems.push(format!("{label}: {problem}"));
+                    continue;
+                }
+                let Some(data) = document.get("data") else { continue };
+                let id = document["meta"]["operation"].as_str().expect("a report names an operation");
+                let node = &spec()["operations"][id];
+                let declared = node["outputs"].as_array().expect("catalog output declarations");
+                let selected = document["meta"]["output"].as_str();
+                let output = declared.iter().find(|output| selected.is_none_or(|selected| report_of(output) == selected)).expect("declared report");
+                let report = report_of(output);
+                if let Err(problem) = schema_validator(node, &report).validate(data) {
+                    problems.push(format!("{label}, {report}: {problem}"));
+                }
+                if let Some(version) = output["schemaVersion"].as_str() {
+                    assert_eq!(document["meta"]["schemaVersion"], version, "{label}, {report}");
+                }
             } else {
                 artifacts += 1;
                 let artifact = leaf_of(&args).is_some_and(|l| l["outputs"].as_array().unwrap().iter().any(|o| o["kind"] == "artifact"));

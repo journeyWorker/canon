@@ -27,7 +27,7 @@ Every violation carries one of these stable, grep-able strings:
 | `stale-evidence` | A passing record degraded to stale: a path that changed since its `evidence_sha` matches its declared surface (`--surface-ref`, a path pattern read from the repository root; the detail names the declarations and paths that matched), or HEAD moved past `staleness.max_commits_behind`. Only degrades an already-green record. Also: a file bound to a latest evidence record whose bytes are gone — no intact blob in `.canon/artifacts/sha256/` and no working-tree copy with the recorded digest — or a file bound to an in-effect review with no intact blob (see Bound evidence stays provable below). |
 | `malformed-evidence` | A candidate record doesn't parse, is misfiled, or carries an unparseable interim tag. Malformed evidence is no evidence. |
 | `flagged` | The human-only `flagged` overlay is set — never green regardless of passing evidence. |
-| `unevidenced-flip` | `canon task done <task_id>` was asked to flip a checkbox with no matching, non-`Divergent` evidence record. |
+| `unevidenced-flip` | `canon tasks done <n> --parent <change>` was asked to flip a checkbox with no matching, non-`Divergent` evidence record. |
 | `fabricated-evidence` | An evidence note contains a blocklisted marker (`"would pass"`, `"TBD"`, `"n/a"`) standing as a whole word — never inside a path, a file name, a URL or a longer word, so `pack.json/atlas` is not `n/a` — or a bare `verified` claim with no attached command result. `canon evidence add` refuses such a note before writing (refused with `fabricated-evidence`, `EVIDENCE_NOTE_INVALID`, exit 2). |
 | `open-blocker` | With `spec_coverage.require_review` set (and `block_on_findings`, the default), a Finding whose latest version is severity `blocker`, disposition `open`, on a change an in-scope subject adopted — or closed `fixed` while an evidenced scenario of the subject has no evidence recorded after the close (re-verification). Subject string `<change_id>#<round>.<seq>`. See `canon-review`. |
 | `false-success` | The latest audit record (`canon evidence audit`) of a scenario says `refuted`: an external evaluator found a counterexample to the claimed success. Always on, regardless of policy or sampling, and takes precedence over any declared faithful verdict; only a newer audit (`confirmed` or `indeterminate`) clears it. The detail names the evaluator, its version, its sha256 and the counterexample paths. |
@@ -63,8 +63,7 @@ the gate fails closed: the violation is reported and the exit is `1` (see
 On a repository that still holds 0.27 canon state, `canon gate check` (like
 `canon status` and `canon context`) warns and puts `canon migrate --json`
 first in `meta.next`: run `canon migrate` (a preview), then `canon migrate
---commit --plan-digest <digest from the preview>`, then `canon skills
-install`. Read the whole result with `--json`: `data.violations` lists the
+--commit --plan-digest <digest from the preview>`, then `canon skills-install`. Read the whole result with `--json`: `data.violations` lists the
 failures by class and `meta.next` the steps.
 
 **Done when:** `canon gate check` exits `0` with no violation; `canon status`
@@ -75,7 +74,7 @@ stale (a `.feature` file added, edited or deleted since the last sync) is
 graded as the refresh would leave it, built in memory from the changed
 files with the code `canon inventory sync` runs; the index on disk is
 brought up to date by the next command that writes (`canon evidence add`,
-`canon review scenario`, `canon subject move`) or by `canon inventory sync`.
+`canon reviews scenario`, `canon subjects move`) or by `canon inventory sync`.
 It prints no refresh line.
 
 A root that fails to sync (format violations, a duplicate id) cannot be
@@ -153,12 +152,12 @@ A present section, even `require_evidence: false` or a malformed one
   case). This is the gap evidence presence cannot see: every scenario
   attested, none of them specifying a refusal. Untagged scenarios satisfy
   no case, so an unclassified corpus is reported, not passed. Works with
-  `require_evidence: false` too. `canon subject move <id> --to shipped`
+  `require_evidence: false` too. `canon subjects move <id> --to shipped`
   applies the same rule to the scenarios the subject owns.
 - **Independent review** (`require_review`) — scenarios whose subject is
   in `require_review.scope` (default `[verifying, shipped]`; `[]` = every
   scenario; independent of `scope` above) need a `Review` record
-  (`canon review scenario`) whose latest version per reviewer is `signed`,
+  (`canon reviews scenario`) whose latest version per reviewer is `signed`,
   still matches the scenario digest and latest evidence it pinned
   (a review written before 0.15 has no pins and skips this check), and,
   when `distinct_actor` (default `true`), is by a reviewer and actor
@@ -230,7 +229,7 @@ report such files.
 ### Accepted divergence and re-verification
 
 ```bash
-canon divergence accept cart.add.01 --project root --reason "known gap" --tracking "issue#12" --expiry 2026-12-31 --actor reviewer-2 --role reviewer --session review-session-1
+canon divergences accept cart.add.01 --project root --reason "known gap" --tracking "issue#12" --expiry 2026-12-31 --actor reviewer-2 --role reviewer --session review-session-1
 ```
 
 Accepting a scenario whose latest evidence is `divergent` as a known gap
@@ -252,18 +251,18 @@ Re-verification is one rule with two triggers: a blocker whose latest
 disposition is `fixed`, and a chore change once approved, keep the subject
 from shipping until every one of its evidenced scenarios has evidence
 recorded after the close or the approval. A blocker that names its
-scenarios (`finding add --scenario`) asks only those, and the refusal
+scenarios (`findings create --scenario`) asks only those, and the refusal
 names them with the per-scenario command (`canon evidence add --project
 <root-id> --scenario <id> --report <format>:<path>` plus `--class`, `--role` and `--ref`). Otherwise the
-refusal names the scenarios and the batch command: `canon evidence add --project <root-id>
---all-scenarios --report <format>:<path> --class test-run --role
+refusal names the scenarios and the batch command: `canon evidence add-all --project <root-id>
+--report <format>:<path> --class test-run --role
 implementer --ref "<test command>"`. Reviews pin what the evidence says
 (its verdict and the identity of its checks), not which record it is, so
 recording the suite again with the same verdicts from the same cases leaves
 every scenario review current. A chore instead needs one change-level
-review of the chore itself (`canon review change <slug>`) before
+review of the chore itself (`canon reviews change <slug>`) before
 `--to shipped`; a changed verdict or case set stales that scenario's
-review as before (and a new `divergence accept`, where the gap remains).
+review as before (and a new `divergences accept`, where the gap remains).
 
 A chore's approval records the code tree of the work tree at that moment, as
 `(code tree <id>)` in its `Approved:` line (outside the brief digest; none
@@ -295,7 +294,7 @@ belongs in the scope of every scenario that depends on it.
 A key none of whose patterns matches a file of the current code tree declares no
 scope (a misspelt `Core/**` never exempts; matching is byte-exact), and an empty
 list is malformed, so that scenario follows the rule above; both are warned.
-`canon brief approve` records the policy approval in its own call except when
+`canon briefs approve` records the policy approval in its own call except when
 the policy's `code_scopes` differs from the last approved policy's: then it
 approves the brief only, leaves the policy approval stale (the gate fails closed
 until a human reads the scopes and runs `canon policy approve`) and names the
@@ -330,7 +329,7 @@ canon evidence audit cart.add.01 --project root \
 - Audits fold apart: per `(project_id, scenario_id)` there is a latest
   declared record and a latest audit. An audit never becomes the
   scenario's latest declared verdict.
-- `canon subject move <id> --to shipped` refuses `false-success`, and an
+- `canon subjects move <id> --to shipped` refuses `false-success`, and an
   owed sampled audit when `require_audit.scope` covers `shipped`.
 - `canon status` shows an `audits` section (sampled / confirmed / owed /
   refuted) and suggests `canon evidence audit` in `next:`.
@@ -340,7 +339,7 @@ canon evidence audit cart.add.01 --project root \
 `canon evidence add` binds exactly the files the write names
 (`--artifact`, `--report`, `--report-case`). Nothing is carried forward
 from an earlier record, in a single add or in a suite batch
-(`--all-scenarios`), and no drop is recorded: history keeps the earlier
+(`canon evidence add-all`), and no drop is recorded: history keeps the earlier
 records, and a new record is reviewed on its own files. An audit
 (`canon evidence audit`) replaces a refutation the same way, so a counterexample
 never rides along into a confirming audit. `--drop-attachment` and
@@ -363,8 +362,8 @@ check `canon status` and the ship guard use; see
 `--task`:
 
 ```stderr
-stderr: canon evidence add: unreviewed-promotion demo-subject — evidence for world.demo.01: brief not approved — .canon/changes/c-demo/brief.md has no `Approved:` line, so the human has not answered it; once they do, record their words with `canon brief approve c-demo --approver <the human> --note "<their words>"`
-stderr: canon evidence add: refused — stop and get the human's answer to the brief: nothing is built or attested for a subject before its brief is approved. Show it (`canon brief show --body`), ask with the harness question tool, and on their explicit approval record it with `canon brief approve --approver <their name> --note "<their words>" --relayed-via <the question tool> --actor <your actor id> --digest <change>=<the digest shown>` (or they approve on `canon dashboard`); never unset your role to run it; to attest anyway, pass --override-reason <text>, which is recorded on the evidence record
+stderr: canon evidence add: unreviewed-promotion demo-subject — evidence for world.demo.01: brief not approved — .canon/changes/c-demo/brief.md has no `Approved:` line, so the human has not answered it; once they do, record their words with `canon briefs approve c-demo --approver <the human> --note "<their words>"`
+stderr: canon evidence add: refused — stop and get the human's answer to the brief: nothing is built or attested for a subject before its brief is approved. Show it (`canon briefs get <change> --body`), ask with the harness question tool, and on their explicit approval record it with `canon briefs approve --approver <their name> --note "<their words>" --relayed-via <the question tool> --actor <your actor id> --digest <change>=<the digest shown>` (or they approve on `canon dashboard`); never unset your role to run it; to attest anyway, pass --override-reason <text>, which is recorded on the evidence record
 ```
 
 For a change from an external plan with no canon brief yet, the first
@@ -374,13 +373,13 @@ openspec/changes/c-ext/proposal.md, which canon reads and never edits, so
 its approval lives in that canon file, so the human has not answered it;
 once they do, create .canon/changes/c-ext/brief.md holding a `Source:
 openspec/changes/c-ext/proposal.md` line, then record their words with
-`canon brief approve c-ext --approver <the human> --note "<their words>"` ``. An `Approved:` line in the
+`canon briefs approve c-ext --approver <the human> --note "<their words>"` ``. An `Approved:` line in the
 external `proposal.md` itself is never read.
 
 A subject with no brief to answer (no adopted change, or a newest change
 with neither a canon `brief.md` nor an external `proposal.md`) and a
 scenario no subject owns are unaffected.
-`canon review scenario` and `canon finding add` are never refused.
+`canon reviews scenario` and `canon findings create` are never refused.
 `--override-reason "<one line>"` attests anyway, prints the `waived …`
 lines and `override recorded by `<actor>` for the N brief refusal(s)
 above: <reason>`, and records on the evidence record:
@@ -397,7 +396,7 @@ Under `--json` the same waiver is `data.overrides[]` (`code` of the waived
 refusal, `reason` verbatim), so a caller sees what its `--override-reason`
 let through; a repeat of an identical record is `unchanged`
 (`data.unchanged`) and records no second override. `--override-reason`
-exists on `subject move` too (see `canon-subject`).
+exists on `subjects move` too (see `canon-subject`).
 
 A blank or multi-line reason exits 2; an override when nothing refused is
 not recorded. `canon status` lists each such record as a `warning:`, and
@@ -410,7 +409,7 @@ brief overrides: 1 evidence record(s) attested before their brief was approved �
 
 ### Review-waiver advisories
 
-A subject moved into a review-scoped status with `canon subject move <id> --to <state>
+A subject moved into a review-scoped status with `canon subjects move <id> --to <state>
 --override-reason` (see `canon-subject`) keeps the `unreviewed-promotion`
 and `open-blocker` gaps its waiver recorded visible without failing the
 gate. Only those exact `(class, subject)` pairs are waived; a gap that
@@ -424,14 +423,14 @@ review waivers: 1 advisory(ies) — not failing the gate:
 
 The waiver lasts only until the subject's next status write.
 
-`canon subject move <id> --to shipped` also refuses where a brief exists and
+`canon subjects move <id> --to shipped` also refuses where a brief exists and
 is not approved (a change the subject answers for, that is one a scenario of
 the subject is tagged `@flow:<change>.*` for, one with an `Approved:` line,
 or a chore, has a canon
 `brief.md` with no `Approved:` line or one the brief's text no longer
 matches, or an external `proposal.md` and no canon `brief.md` yet;
 see `canon-subject`), as an `unreviewed-promotion` naming
-the subject, and while `canon brief check` has structure blockers or a
+the subject, and while `canon briefs check` has structure blockers or a
 flow step has no scenario or no failure scenario (the coverage rules gate
 shipping, never approval). With no brief to answer it prints an advisory
 and does not refuse. Like the evidence refusal above, it is a backstop:
@@ -546,7 +545,7 @@ not close it.
 One test run proves many scenarios. Bind it once:
 
 ```bash
-canon evidence add --project root --all-scenarios \
+canon evidence add-all --project root \
   --report junit:target/nextest/default/junit.xml \
   --class test-run --ref "cargo nextest run" --role implementer
 ```
@@ -584,17 +583,17 @@ scenarios a brief holds (`heldScenarios`). Each record binds only what the
 batch names (nothing is carried forward).
 `--scenario`, `--task`,
 `--report-case`, `canon evidence audit` and the approval flags name one subject
-and are refused with `--all-scenarios`.
+and are refused with `canon evidence add-all`.
 
 A task's evidence with `--report` and no `--scenario` binds EVERY case
 in the report, so a `faithful` verdict needs all of them to pass.
 
 Many records at once without a report: `--input` takes inline JSON, a file
 or `-`; an array (or NDJSON) is a batch, validated element by element before
-the first write (a refusal writes nothing, exit 2). Keys are the option
-names in camelCase plus `operands`: one object per scenario, with
-`scenario`, `class`, `ref` and `role`. `canon schema evidence add --json`
-shows `input` (its limits and a complete `example`) and `canon schema evidence add --schemas --json`
+the first write (a refusal writes nothing, exit 2). Keys are the argument
+names in camelCase: one object per scenario, with
+`scenario`, `class`, `ref` and `role`. `canon schema evidence.add --json`
+shows `input` (its limits and a complete `example`) and `canon schema evidence.add --schemas --json`
 gives `Input`, the schema of one document. Each element reports `written`,
 `unchanged` or `failed` in `data.items[]`.
 
@@ -617,7 +616,7 @@ small number you can see. Nothing of this is recorded unless the batch is a
 CI run:
 
 ```bash
-canon evidence add --project root --all-scenarios --from-ci \
+canon evidence add-all --project root --from-ci \
   --ref "cargo nextest run --workspace --profile ci" \
   --report junit:target/nextest/ci/junit.xml --role implementer --promote
 ```
@@ -632,7 +631,7 @@ set) and gives every record of the batch the same `ci` block: `provider`
 canon bound), `workflow` and `job`, and `reports`: one entry per report file
 with its digest and counts, a report that matched no scenario included. It is
 never implied: without `--from-ci` a record names no run, in CI or not. It
-needs `--all-scenarios` and an explicit `--ref` (the command line that ran the
+needs `canon evidence add-all` and an explicit `--ref` (the command line that ran the
 suite: the default, the report path, names no suite) and refuses `--rev` and
 `--verdict` (`EVIDENCE_ARGUMENT_CONFLICT`). Outside GitHub Actions it is
 `CI_ENV_REQUIRED`, naming the variable (exit 2). On a work tree whose code
@@ -678,7 +677,7 @@ jobs:
       - if: always()
         run: |
           canon inventory sync
-          canon evidence add --project root --all-scenarios --from-ci \
+          canon evidence add-all --project root --from-ci \
             --ref "cargo nextest run --workspace --profile ci" \
             --report junit:target/nextest/ci/junit.xml \
             --role implementer --promote
@@ -712,7 +711,7 @@ current pinned review saw, `canon evidence add` prints one line per
 review it makes stale (its verdict or checks differ from what the review saw), with the command that re-pins it:
 
 ```stderr
-stderr: canon evidence add: review by `reviewer-2` of cart.add.01 is now stale (this record's verdict or checks differ from what it saw); re-pin it: canon review scenario cart.add.01 --project root --actor reviewer-2 --role reviewer --original-spec-ref specs/kind=feature/area=cart/add.feature
+stderr: canon evidence add: review by `reviewer-2` of cart.add.01 is now stale (this record's verdict or checks differ from what it saw); re-pin it: canon reviews scenario cart.add.01 --project root --actor reviewer-2 --role reviewer --original-spec-ref specs/kind=feature/area=cart/add.feature
 ```
 
 The decision is the gate's own (the same stale-review rule `canon gate
@@ -721,7 +720,7 @@ session, provenance ref, runtime labels and artifacts, at the default
 `--rev` (`HEAD`). A record that is only staged says
 the review "goes stale once this evidence is promoted": promote first,
 then re-review. The reviewer re-reviews before re-pinning; several
-scenarios re-review in one `canon review scenario` (see `canon-review`).
+scenarios re-review in one `canon reviews scenario` (see `canon-review`).
 
 **Done when:** `canon gate check` reports no stale review for the scenarios
 you recorded evidence for; the re-review's own output says `pinned`.
@@ -737,10 +736,10 @@ raise the limit with `--max-artifact-mib <N>`.
 
 Where those bytes live is `canon.yaml`'s `storage.attachments`: `git` (the
 default) keeps the directory above git-tracked, `lfs` has git LFS store the
-blobs. With `lfs`, `evidence add`, `review scenario --artifact` and `artifacts
+blobs. With `lfs`, `evidence add`, `reviews scenario --artifact` and `artifacts
 store` write bytes only when git-lfs is installed and exit 2 with
 `ARTIFACTS_STORE_REQUIRED` otherwise. `canon gate check` and `canon artifacts
-verify [--full]` read the directory (`--full` re-hashes every blob). A blob file
+verify` read the directory (`artifacts verify` re-hashes every blob). A blob file
 that is an LFS pointer is bytes not received: `artifacts verify` reports it as
 `lfs_pointer` and the gate counts the attachment as a violation; run `git lfs
 pull`. `canon artifacts prune` (a preview;
@@ -776,7 +775,7 @@ subject's status, and a repo with no `spec_coverage` would otherwise never
 have its bindings checked. A superseded record is not checked —
 re-attesting is the fix.
 
-Files bound to a review (`canon review scenario --artifact`, see
+Files bound to a review (`canon reviews scenario --artifact`, see
 `canon-review`) are checked by the same rule for every CURRENT in-effect
 review: the latest per `(project_id, scenario_id, reviewer)`, less any
 that went stale against its scenario (its spec or evidence pin moved). A stale review is
@@ -853,10 +852,10 @@ Malformed `risk_tiers` sections produce a stable `uncovered-cell` policy
 violation (`risk_tiers policy-invalid: ...`) instead of degrading to an
 empty clean map.
 
-## `canon task done <task_id> [--repo <dir>]`
+## `canon tasks done <n> --parent <change> [--repo <dir>]`
 
 For imported external plans, and for a `tasks.md` that already exists in
-a canon change. `canon change new` writes no `tasks.md` (0.19), and
+a canon change. `canon changes create` writes no `tasks.md` (0.19), and
 nothing gates on one: a canon-owned change is covered by its flow steps'
 scenarios (`canon status`).
 
@@ -871,8 +870,8 @@ default `[{ dialect: openspec, root: <repo> }]`; no source locating the
 task at all is a loud failure naming every source consulted. A repo with
 no `.canon/changes/` and `sources: []` is refused: "this repo configures
 no plan sources (no `.canon/changes` and no `plans.sources` entries in
-canon.yaml) … write the change with `canon change new`, or list your
-external plans under `plans.sources`" (`canon dispatch begin --task` says the
+canon.yaml) … write the change with `canon changes create`, or list your
+external plans under `plans.sources`" (`canon runs create --task` says the
 same).
 It requires
 a matching non-`Divergent` evidence record, and flips `- [ ]` → `- [x]`
@@ -885,8 +884,8 @@ note on any of the task's records — leaves the row byte-unchanged and
 exits `2` with the blocking violation on stderr. After a flip, the plan
 source is re-ingested so the record store's task status agrees with the
 checkbox (`canon query --kind task` reads `done`); a failed re-ingest is
-a stderr warning naming `canon ingest plans`, never a failed flip.
-The success line is `canon task done: <task_id> flipped — written
+a stderr warning naming `canon ingest-plans`, never a failed flip.
+The success line is `canon tasks done: <task_id> flipped — written
 directly; nothing to promote`. An already-`[x]` row is an idempotent no-op (exit `0`). An unknown
 `task_id` is reported (exit `1`).
 
@@ -899,14 +898,14 @@ proves the task (`canon evidence add --task <id> --artifact <path>` or
 records, so it is never the proof of a task.
 
 ```bash
-canon task done my-change#5.2 --repo .
+canon tasks done 5.2 --parent my-change --repo .
 ```
 
 This is canon's own authority for the checkbox grammar — always flip
-through `canon task done`, never by hand.
+through `canon tasks done`, never by hand.
 
 Canon only reads external plans, with this one exception: for a task
-from an external plan source, `canon task done` flips the checkbox in
+from an external plan source, `canon tasks done` flips the checkbox in
 that plan's own `tasks.md` (or plan document). It is the one place canon
 writes into an external plan; their briefs and approvals still live in
 `.canon/changes/<change>/brief.md`. (Open for the maintainer: record
@@ -930,7 +929,7 @@ canon gate promote --repo .
 canon gate promote --repo . --dry-run
 ```
 
-Which writes need this step: `evidence add`, `finding add` and `finding
+Which writes need this step: `evidence add`, `findings create` and `finding
 close` stage, and under `write: { promote: manual }` (or an absent
 `write:` key) their success line ends ``— run `canon gate promote` to
 commit it``. Under `write: { promote: auto }` (what `canon init` writes)
@@ -943,15 +942,15 @@ promote`, so no separate
 staged. A record another run staged is not touched: only `gate promote`
 commits everything staged. It stays safe to run anyway: with nothing
 staged it prints
-`nothing staged` and exits `0`. `divergence add` stages for `canon
+`nothing staged` and exits `0`. `divergences add` stages for `canon
 gate promote` and names it, under the same `write:` rule. Every
-other write — `review scenario`, `subject new|adopt|move`, `change new`, `scenario new`, `feature new`,
-`task done` (it edits the plan document and re-ingests it)
+other write — `reviews scenario`, `subjects create|adopt|move`, `changes create`, `scenarios create`, `features create`,
+`tasks done` (it edits the plan document and re-ingests it)
 — is final when it returns, and its success line ends `— written
 directly; nothing to promote`. Full promote-on-write contract:
-`canon-storage` (Staged writes and promotion). `divergence resolve|defer|accept` stage and promote their own record in the same run and end `— staged and promoted in this run; nothing to promote`.
+`canon-storage` (Staged writes and promotion). `divergences resolve|defer|accept` stage and promote their own record in the same run and end `— staged and promoted in this run; nothing to promote`.
 
-## `canon gate install-hooks [--repo] [--event] [--matcher] [--command] [--timeout]`
+## `canon gate install-hooks [--repo] [--event] [--matcher] [--command] [--hook-timeout]`
 
 Idempotent, diff-only hook-seam installation: merges one
 `{matcher?, hooks: [{type: "command", command, timeout}]}` entry into
@@ -966,7 +965,7 @@ gate`-invoking command, it ALSO emits
 ```bash
 canon gate install-hooks --repo .
 # non-default wiring:
-canon gate install-hooks --repo . --event PreToolUse --matcher Edit --command "canon gate check" --timeout 30
+canon gate install-hooks --repo . --event PreToolUse --matcher Edit --command "canon gate check" --hook-timeout 30
 ```
 
 It installs no git hook: copy the script into git's `pre-commit` hook

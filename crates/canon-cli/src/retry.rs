@@ -1,6 +1,6 @@
 //! Retry safety for the ledger-appending writes (0.21 D5).
 //!
-//! `evidence add` and `review add` append a record stamped with the current
+//! `evidence add` and `reviews scenario` append a record stamped with the current
 //! time, so a caller that repeats a call (a lost response, a timeout, an
 //! agent that is not sure the first one landed) used to write a second,
 //! identical record. [`repeats_latest`] finds that case: the newest record of

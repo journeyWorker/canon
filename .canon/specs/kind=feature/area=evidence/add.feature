@@ -248,7 +248,7 @@ Feature: evidence add
   @evidence.add.42
   Scenario: A batch binds only what it names and prints no carried list
     Given a scenario whose latest evidence binds screenshots and a test report that names the scenario
-    When the suite is recorded with --all-scenarios and that report
+    When the suite is recorded with evidence add-all and that report
     Then the new record binds the report alone and the batch output has no carried list
 
   # canon: {"schema":1,"at":"2026-10-10T19:35:33Z","actor":{"agent_id":"canon"}}
@@ -320,7 +320,7 @@ Feature: evidence add
     Given a canon.yaml whose write section says promote always
     When a staged write runs
     Then it is refused with exit 2 naming the write section and nothing is staged
-    And init --check exits 1 reporting the write section as failed
+    And init-check exits 1 reporting the write section as failed
     And --promote together with --no-promote is a usage error with exit 2
 
   # canon: {"schema":1,"at":"2026-10-11T15:01:53Z","actor":{"agent_id":"canon"}}
@@ -377,7 +377,7 @@ Feature: evidence add
     When evidence is added for the scenario, and then for the task
     Then each add exits 2 with a BRIEF_APPROVAL_REQUIRED unreviewed-promotion line naming the subject and the scenario or task
     And nothing is staged or committed
-    And canon review scenario and canon finding add for the same scenario and change are not refused
+    And canon reviews scenario and canon findings create for the same scenario and change are not refused
 
   # canon: {"schema":1,"at":"2026-10-12T07:30:41Z","actor":{"agent_id":"canon"}}
   @subject:evidence-attestation
@@ -420,7 +420,7 @@ Feature: evidence add
     Then each add exits 2 with a BRIEF_APPROVAL_REQUIRED unreviewed-promotion line naming the subject and the scenario or task
     And nothing is staged or committed
     And once that canon brief.md holds the "Source:" line and the "Approved:" line, both adds succeed
-    And the external proposal.md is never edited, and canon task done flips the external task row
+    And the external proposal.md is never edited, and canon tasks done flips the external task row
 
   # canon: {"schema":1,"at":"2026-10-12T15:00:00Z","actor":{"agent_id":"018-n1-impl"}}
   @subject:evidence-attestation
@@ -428,7 +428,7 @@ Feature: evidence add
   @evidence.add.80
   Scenario: One report attests every indexed scenario that owns a case in it, one record each
     Given three indexed scenarios and a JUnit report whose cases lead with their ids, one of them failing
-    When evidence is added with --report and --all-scenarios and no --verdict
+    When evidence add-all runs with --report and no --verdict
     Then three records are written, each binding only its own cases, with the failing scenario's verdict divergent and the others faithful
     And every record pins the same stored report blob, which is stored once
 
@@ -438,7 +438,7 @@ Feature: evidence add
   @evidence.add.81
   Scenario: A faithful claim over a batch with any failed case refuses the whole batch
     Given indexed scenarios and a report where one scenario's case failed and the others passed
-    When evidence is added with --all-scenarios --verdict faithful
+    When evidence add-all runs with --verdict faithful
     Then the add exits 2 with EVIDENCE_REPORT_CONFLICT naming the failed case and its scenario
     And no record is staged or committed and no blob is stored
 
@@ -448,7 +448,7 @@ Feature: evidence add
   @evidence.add.82
   Scenario: A case whose scenario id is not indexed is named and skipped
     Given a report with a case leading with an id no indexed scenario carries, and a case with no id at all
-    When evidence is added with --all-scenarios
+    When evidence add-all runs
     Then the indexed scenarios get their records and the output names the unindexed id
     And a report in which no case belongs to an indexed scenario is refused with exit 2 and nothing is written
 
@@ -458,10 +458,10 @@ Feature: evidence add
   @evidence.add.83
   Scenario: A batch with nothing to record, or a fabrication marker, is refused and writes nothing
     Given a batch whose every scenario belongs to a subject whose brief is not approved
-    When evidence is added with --all-scenarios
+    When evidence add-all runs
     Then the add exits 2 with the brief refusal and nothing is staged for any scenario
     And a summary carrying a fabrication marker refuses the batch the same way
-    And --all-scenarios with --scenario, --task, --report-case or an approval, or without --report, is refused with exit 2
+    And evidence add-all with --scenario, --task, --report-case or an approval, or without --report, is refused with exit 2
 
   # canon: {"schema":1,"at":"2026-10-12T15:00:00Z","actor":{"agent_id":"018-n1-impl"}}
   @subject:evidence-attestation
@@ -492,7 +492,7 @@ Feature: evidence add
   Scenario: A write that makes a pinned review stale names the review and its re-pin command
     Given a scenario with a current signed review that pinned what its latest evidence said
     When new evidence for the scenario with a different verdict or different checks is added, alone or in a batch
-    Then the add prints one line per review now stale naming the reviewer, the scenario and the `canon review scenario` command that re-pins it
+    Then the add prints one line per review now stale naming the reviewer, the scenario and the `canon reviews scenario` command that re-pins it
     And that command keeps the review's session when it recorded one
     And running that command makes the review current again
     And evidence that says the same, with the same verdict from the same checks, leaves the review current and prints no such line
@@ -524,7 +524,7 @@ Feature: evidence add
   @evidence.add.93
   Scenario: A batch binds each test's own attachments to that test's scenario and no other
     Given a JUnit report whose test cases each list their own screenshot in a system-out attachment line, with paths relative to the report's directory
-    When evidence is added with --report and --all-scenarios
+    When evidence add-all runs with --report
     Then each scenario's record binds the report and the files its own cases name, and no file named by another scenario's case
     And a file two of one scenario's cases name is bound once, and every file is stored by digest
 
@@ -534,7 +534,7 @@ Feature: evidence add
   @evidence.add.94
   Scenario: A Cucumber embedding is stored by digest and bound to the scenario it belongs to
     Given a Cucumber JSON report whose scenario steps embed base64 screenshots
-    When evidence is added with --report cucumber:<path> and --all-scenarios
+    When evidence add-all runs with --report cucumber:<path>
     Then each scenario's record binds a named attachment for each of its own embeddings, whose digest is the decoded bytes
     And the decoded bytes are in the artifact store
 
@@ -544,7 +544,7 @@ Feature: evidence add
   @evidence.add.95
   Scenario: A bare artifact is refused in a batch because it would bind to every scenario
     Given indexed scenarios and a report that owns a case for several of them
-    When evidence is added with --all-scenarios and --artifact <path>
+    When evidence add-all runs with --artifact <path>
     Then the add exits 2 with the code EVIDENCE_ARGUMENT_CONFLICT
     And nothing is staged, committed or stored
 
@@ -554,7 +554,7 @@ Feature: evidence add
   @evidence.add.96
   Scenario: An artifact scoped to a scenario binds to that scenario's record alone
     Given indexed scenarios and a report that owns a case for several of them
-    When evidence is added with --all-scenarios and --artifact <scenario-id>=<path>
+    When evidence add-all runs with --artifact <scenario-id>=<path>
     Then only that scenario's record binds the file
     And a scenario that has no record in the batch is refused with exit 2 and nothing is written
     And a single-scenario add accepts --artifact naming its own scenario and refuses one naming another
@@ -585,7 +585,7 @@ Feature: evidence add
   Scenario: A re-run with new screenshot bytes leaves a pinned review current
     Given a scenario with a current signed review that pinned its report evidence, the cases having screenshots
     When the suite runs again and evidence is added with the same cases and verdicts but new screenshot bytes
-    Then the new record binds the new bytes, prints no `canon review scenario` re-pin command, and the review stays current
+    Then the new record binds the new bytes, prints no `canon reviews scenario` re-pin command, and the review stays current
 
   # canon: {"schema":1,"at":"2026-10-21T11:58:32Z","actor":{"agent_id":"canon-impl-025"}}
   @subject:evidence-attestation
@@ -624,9 +624,9 @@ Feature: evidence add
   @evidence.add.103
   Scenario: A project id that names no configured spec root is refused before anything is written
     Given a repo whose canon.yaml configures one spec root, game, and a scenario indexed under it
-    When evidence add names a --project that is no configured root, for one scenario and with --all-scenarios
+    When evidence add names a --project that is no configured root, for one scenario with evidence add and for every scenario of a report with evidence add-all
     Then each add exits 2 with SPEC_ROOT_NOT_FOUND before anything is staged, bound or written
-    And the hint names the one root to use, `--project game`, and the same add under game is accepted
+    And the hint names the one root to use, the argument project game, and the same add under game is accepted
 
   # canon: {"schema":1,"at":"2026-10-21T16:35:10Z","actor":{"agent_id":"canon-impl-026"}}
   @subject:evidence-attestation
@@ -862,7 +862,7 @@ Feature: evidence add
   @evidence.add.126
   Scenario: A batch records the scenarios its briefs let through and names the skipped
     Given a building subject adopting an approved change and a change whose brief has no Approved: line, owning six scenarios of which two are tagged for the unapproved change
-    When evidence is added with --all-scenarios over a report holding all six
+    When evidence add-all runs over a report holding all six
     Then it exits 0, records the four that answer to the approved change and writes nothing for the two tagged ones
     And data.briefSkipped holds exactly the two with the change, the subject and BRIEF_APPROVAL_REQUIRED, and meta.warnings holds one BRIEF_SCENARIO_SKIPPED for each
     And the report is stored once and canon gate check still counts the two as without evidence
@@ -874,7 +874,7 @@ Feature: evidence add
   @evidence.add.127
   Scenario: A batch with every scenario skipped is refused and writes nothing
     Given the same subject and a report holding only the two scenarios tagged for the unapproved change
-    When evidence is added with --all-scenarios
+    When evidence add-all runs
     Then it exits 2 with BRIEF_APPROVAL_REQUIRED, the ledger, the staging area and the blob store are as they were, and there is no data.briefSkipped
     And with mixed reasons the code is BRIEF_MIGRATION_REQUIRED, then BRIEF_APPROVAL_STALE, then BRIEF_APPROVAL_REQUIRED
     And a repeat of a batch whose records already exist still reports briefSkipped and the warnings
@@ -886,7 +886,7 @@ Feature: evidence add
   @evidence.add.128
   Scenario: An override and the checks of the whole batch hold when scenarios are skipped
     Given the same subject and report
-    When evidence is added with --all-scenarios and --override-reason
+    When evidence add-all runs with --override-reason
     Then all six are recorded, each tagged one carries brief_override, data.overrides is not empty and data.briefSkipped is empty
     And a --verdict faithful claim over a failed case exits 2 with EVIDENCE_REPORT_CONFLICT and a fabrication marker in --summary is EVIDENCE_NOTE_INVALID, both writing nothing
     And a single evidence add for a tagged scenario is still refused, and with --override-reason is recorded with data.overrides[0].code
@@ -898,6 +898,6 @@ Feature: evidence add
   @evidence.add.129
   Scenario: The skip reason follows the brief and a rerun after approval records the rest
     Given the same subject whose unapproved brief is approved and then edited, reopened, or rewritten in the 0.30 format
-    When evidence is added with --all-scenarios
+    When evidence add-all runs
     Then the skip code is BRIEF_APPROVAL_STALE, BRIEF_APPROVAL_REQUIRED and BRIEF_MIGRATION_REQUIRED, and --override-reason does not waive the last
     And once the brief is approved the same batch records the skipped scenarios, the others are unchanged and briefSkipped is empty

@@ -114,14 +114,14 @@ fn atip_l0_23_no_call_site_overrides_an_exit_and_no_literal_exit_is_outside_0_1_
 fn atip_l0_23_every_registry_row_is_exit_1_or_2() {
     let rows = all_codes();
     assert!(!rows.is_empty(), "the registry holds no rows");
-    let wrong: Vec<String> = rows.iter().filter(|row| !matches!(row.exit, 1 | 2)).map(|row| format!("{} exits {}", row.code, row.exit)).collect();
+    let wrong: Vec<String> = rows.iter().filter(|row| !matches!(exit_of(row), 1 | 2)).map(|row| format!("{} exits {}", row.code, exit_of(row))).collect();
     assert!(wrong.is_empty(), "a registry exit is 1 or 2: {wrong:?}");
 }
 
 /// The exit and retryable of `code`'s registry row.
 fn row(code: &str) -> (u8, bool) {
     let info = code_info(code).unwrap_or_else(|| panic!("{code} is not in the registry"));
-    (info.exit, info.retryable)
+    (exit_of(info), info.retryable)
 }
 
 /// atip.l0.25: the thirteen exit-2 codes named for a failure during the work,
@@ -268,4 +268,13 @@ fn atip_l0_24_a_directory_that_cannot_be_written_refuses_with_exit_2_and_changes
     assert_eq!(document["error"]["retryable"], false, "{document}");
     assert_eq!(listing(repo), before, "a refused write leaves the directory as it was");
     assert!(!repo.join(".claude").exists() && !repo.join(".codex").exists(), "no hook file was started");
+}
+
+/// The exit of a registry row: 2 when the code is a refusal, 1 when the command ran and stopped.
+fn exit_of(info: &canon_cli::cli_error::CodeInfo) -> u8 {
+    if info.refused {
+        atip::EXIT_REFUSED
+    } else {
+        atip::EXIT_FAILED
+    }
 }

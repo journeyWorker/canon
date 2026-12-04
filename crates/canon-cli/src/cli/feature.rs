@@ -1,4 +1,4 @@
-//! `canon feature` — the clap tree of the group.
+//! `canon features` — the clap tree of the group.
 
 use canon_model::ProjectId;
 use clap::{Args, Subcommand};
@@ -7,13 +7,14 @@ use crate::scaffold::AreaSurface;
 #[derive(Debug, Subcommand)]
 pub enum FeatureCommand {
     /// Create a fresh .feature file for a new area.surface
+    #[command(name = "create")]
     New(FeatureNewArgs),
 }
 
 #[derive(Debug, Args)]
 pub struct FeatureNewArgs {
     /// <area>.<surface> the fresh .feature file scaffolds
-    #[arg(value_name = "SURFACE", value_parser = crate::scaffold::parse_area_surface)]
+    #[arg(long = "id", id = "id", value_name = "ID", value_parser = crate::scaffold::parse_area_surface)]
     pub surface: AreaSurface,
     /// The Feature: header label
     #[arg(long, value_name = "TEXT")]
@@ -28,9 +29,6 @@ pub struct FeatureNewArgs {
     pub project_id: Option<ProjectId>,
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
-    /// Output JSON instead of the human-readable form
-    #[arg(long)]
+    #[arg(from_global)]
     pub json: bool,
-    #[command(flatten)]
-    pub input: crate::cli::InputArgs,
 }

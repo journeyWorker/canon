@@ -7,10 +7,10 @@ Feature: atip claim 1.4: canon writes its schema answers in the 1.4 form (declar
   @case:failure
   @flow:canon-0-36-claim-1-4.F1
   @atip.claim14.02
-  Scenario: canon schema --json answers the same bytes outside a repository with an empty environment, and the form check finds a 1.3-form tree
-    Given canon schema --json run outside a repository with an empty environment from two different working directories, and seeded 1.3-form trees
+  Scenario: canon schema --json answers the same bytes outside a repository with an empty environment, and the form check finds a tree that is not the atip/2 form
+    Given canon schema --json run outside a repository with an empty environment from two different working directories, and seeded trees of the atip/1 form
     When the two answers are compared and the form check reads the seeded trees
-    Then the answers are the same bytes, and the form check finds a tree with kind command, with path and with a member at its default
+    Then the answers are the same bytes, and the form check finds a tree with commands, with an entry of kind group and with a member at its default
 
   # canon: {"schema":1,"at":"2026-11-04T15:58:21Z","actor":{"agent_id":"impl-claim-1-4","role":"implementer","session_id":"s-0-36-claim-1-4"}}
   @subject:atip-schema
@@ -21,7 +21,7 @@ Feature: atip claim 1.4: canon writes its schema answers in the 1.4 form (declar
   Scenario: A command document carries the call surface only: no schemas, path, schemaRef, option or rejects, no implied option or code, and the destructive commands list commit and plan-digest
     Given canon schema finding close --json and the documents of purge, artifacts prune, migrate and ledger compact
     When the documents are read
-    Then finding close has no schemas, path, input.schemaRef, input.option or rejects and lists no --json, --input or --fields and no USAGE, INTERNAL or INPUT_* code, and each destructive document lists commit and plan-digest by name
+    Then finding close has no schemas, path, input.schemaRef, input.option or rejects and lists no --json, --input or --fields and no INTERNAL or INPUT_* code, and each destructive document lists commit and plan-digest by name
 
   # canon: {"schema":1,"at":"2026-11-04T15:58:27Z","actor":{"agent_id":"impl-claim-1-4","role":"implementer","session_id":"s-0-36-claim-1-4"}}
   @subject:atip-schema
@@ -62,10 +62,10 @@ Feature: atip claim 1.4: canon writes its schema answers in the 1.4 form (declar
   @case:happy
   @flow:canon-0-36-claim-1-4.F3
   @atip.claim14.07
-  Scenario: schema finding close --schemas --json answers exactly the referenced schemas, the derived Input and one rejects list per validator, and every schema compiles and every ref resolves
-    Given canon schema finding close --schemas --json and the document of finding close
-    When the schemas, Input and rejects are compared with the refs of the document and the options
-    Then kind is schemas with exactly the schemas the refs name and those reach, Input equals the schema derived from the options (object, additionalProperties false, no required, operands and one property per non-flag-only option), every schema compiles in draft 2020-12 and every ref resolves, and rejects has one list per validator in order
+  Scenario: schema findings.close --schemas --json answers exactly the referenced schemas, the derived Input and one rejects list per validator, and every schema compiles and every ref resolves
+    Given canon schema findings.close --schemas --json and the document of findings.close
+    When the schemas, Input and rejects are compared with the refs of the document and its arguments
+    Then kind is schemas with exactly the schemas the refs name and those reach, Input equals the schema the catalog derives from the arguments (ATIP-0022 6.1), every schema compiles in draft 2020-12 and every ref resolves, and rejects has one list per validator in order
 
   # canon: {"schema":1,"at":"2026-11-04T15:58:53Z","actor":{"agent_id":"impl-claim-1-4","role":"implementer","session_id":"s-0-36-claim-1-4"}}
   @subject:atip-schema
@@ -73,10 +73,10 @@ Feature: atip claim 1.4: canon writes its schema answers in the 1.4 form (declar
   @case:failure
   @flow:canon-0-36-claim-1-4.F3
   @atip.claim14.08
-  Scenario: --schemas without a path, with a group, or with --errors, --error, --warnings or --warning is exit 2 USAGE with field --schemas, and an unknown path is UNKNOWN_COMMAND
-    Given --schemas with no path, with the group finding, with --errors, --error CODE, --warnings and --warning CODE, and an unknown path
+  Scenario: --schemas without an operation, or with --errors, --error, --warnings or --warning, is INPUT_INVALID CONSTRAINT at /operation, with a collection it is INPUT_INVALID INVALID_VALUE at /schemas, and an unknown operation is OPERATION_NOT_FOUND
+    Given --schemas with no operation, with the collection findings, with --errors, --error CODE, --warnings and --warning CODE, and an unknown operation id
     When each runs with --json
-    Then the first six are exit 2 USAGE with field --schemas and the unknown path is UNKNOWN_COMMAND
+    Then each exits 2: the five without an operation are INPUT_INVALID with reason CONSTRAINT and field /operation, the collection is INPUT_INVALID with reason INVALID_VALUE and field /schemas, and the unknown operation is OPERATION_NOT_FOUND with field /operation
 
   # canon: {"schema":1,"at":"2026-11-04T15:59:06Z","actor":{"agent_id":"impl-claim-1-4","role":"implementer","session_id":"s-0-36-claim-1-4"}}
   @subject:atip-contract
@@ -95,7 +95,7 @@ Feature: atip claim 1.4: canon writes its schema answers in the 1.4 form (declar
   @case:failure
   @flow:canon-0-36-claim-1-4.F4
   @atip.claim14.10
-  Scenario: The whitespace check finds a pretty-printed document, a space after a colon, a trailing space and a newline inside the document, and accepts whitespace inside a string
-    Given a pretty-printed document, a space after a colon, a trailing space, a newline inside the document, and a string that holds whitespace
-    When the whitespace check reads each
-    Then it finds the first four and accepts the last
+  Scenario: The deep checker rejects whitespace outside JSON strings
+    Given the Canon success and refusal requests in the checker fixture
+    When atip check runs its L0 compact check
+    Then whitespace outside a JSON string fails the check; whitespace inside a string is allowed

@@ -1,4 +1,4 @@
-//! `canon dispatch begin --role <r> --regime <k> [--repo <dir>]
+//! `canon runs create --role <r> --regime <k> [--repo <dir>]
 //! [--actor <id>] [--task <task_id>] [--parent-run <run_id>]
 //! [--provider <name>] [--model <name>] [--skill <id>]
 //! [--skill-digest <digest>] [--json]` (S8 `retrieve-before-task`, task 2.3):
@@ -82,7 +82,7 @@
 //! `--parent-run` deliberately does NOT — see
 //! [`DispatchBinding::parent_run_id`].
 //!
-//! # `canon dispatch diff` — the reader those two edges finally feed
+//! # `canon runs diff` — the reader those two edges finally feed
 //! [`run_diff`] is the surface s37 claimed and could not deliver: the
 //! DECLARED plan DAG (`Task.depends_on`) against the OBSERVED
 //! execution graph (`Run.task_id` + `Run.parent_run_id`), classified
@@ -143,7 +143,7 @@ pub enum DispatchError {
 
     /// A directory the run is written into cannot be written, known before
     /// anything was changed (`WRITE_DENIED` or `WRITE_INVALID`).
-    #[error("{}", .0.message)]
+    #[error("{}", .0.message())]
     Unavailable(CliError),
 
     /// The dispatch record could not be written to the side-channel.
@@ -176,7 +176,7 @@ pub enum DispatchError {
     /// collapsing them would send the caller hunting for a typo in a
     /// repo that has no plan sources to typo against.
     #[error(
-        "--task `{task_id}` cannot be resolved: this repo configures no plan sources (no `.canon/changes` and no `plans.sources` entries in canon.yaml), so no plan corpus exists for a task id to live in — write the change with `canon change new`, list your external plans under `plans.sources`, or dispatch without --task"
+        "--task `{task_id}` cannot be resolved: this repo configures no plan sources (no `.canon/changes` and no `plans.sources` entries in canon.yaml), so no plan corpus exists for a task id to live in — write the change with `canon changes create`, list your external plans under `plans.sources`, or dispatch without --task"
     )]
     NoPlanSources { task_id: String },
 
@@ -193,17 +193,17 @@ pub enum DispatchError {
 
     /// canon.yaml, where the plan corpus is configured, could not be read ([`crate::plans::PlansError::CanonYamlRead`]): the refusal is the
     /// plan corpus's own for every command that reads it (`PLAN_CORPUS_UNAVAILABLE`, `CONFIG_DENIED` or `CONFIG_INVALID` by the cause).
-    #[error("resolving --task `{task_id}` against the plan corpus: {}", .error.message)]
+    #[error("resolving --task `{task_id}` against the plan corpus: {}", .error.message())]
     PlanConfig { task_id: String, error: CliError },
 
-    /// `canon dispatch end <id>` found no manifest for `<id>`.
+    /// `canon runs end <id>` found no manifest for `<id>`.
     /// Names the id AND the path consulted, so the usual cause — a run
     /// begun against a DIFFERENT repo root — is readable straight off
     /// the error.
-    #[error("run `{run_id}` has no dispatch manifest at {path} — only a run begun by `canon dispatch begin` on this repo can be ended")]
+    #[error("run `{run_id}` has no dispatch manifest at {path} — only a run begun by `canon runs create` on this repo can be ended")]
     NoSuchRun { run_id: String, path: String },
 
-    /// `canon dispatch end` on a run that already carries `ended_at`.
+    /// `canon runs end` on a run that already carries `ended_at`.
     /// A LOUD failure, never a silent overwrite: `ended_at` and the
     /// terminal status are PROVENANCE — the observed close of a real
     /// run — so re-closing would rewrite that history in place, with a
@@ -214,7 +214,7 @@ pub enum DispatchError {
     )]
     AlreadyEnded { run_id: String, ended_at: String, status: &'static str },
 
-    /// `canon dispatch end` on a manifest that is not in the ONE
+    /// `canon runs end` on a manifest that is not in the ONE
     /// closeable lifecycle state ([`end`]'s transition predicate:
     /// `Running` with no `ended_at`). Distinct from
     /// [`DispatchError::AlreadyEnded`], which reports a close that
@@ -228,7 +228,7 @@ pub enum DispatchError {
     /// is precisely the provenance rewrite `AlreadyEnded` exists to
     /// refuse.
     #[error(
-        "run `{run_id}` records status `{status}`, which is not a run this command can close — `dispatch end` performs exactly one transition, `running` (with no ended_at) -> a terminal status; repair or remove the manifest deliberately"
+        "run `{run_id}` records status `{status}`, which is not a run this command can close — `runs end` performs exactly one transition, `running` (with no ended_at) -> a terminal status; repair or remove the manifest deliberately"
     )]
     NotRunning { run_id: String, status: &'static str },
 
@@ -242,7 +242,7 @@ pub enum DispatchError {
     )]
     RunIdMismatch { path: String, expected: String, found: String },
 
-    /// Another `canon dispatch end` holds this run's close lock. NOT a
+    /// Another `canon runs end` holds this run's close lock. NOT a
     /// usage error (exit `1`): the invocation is perfectly well-formed and
     /// the correct response is to retry once the other close finishes. The
     /// lock is the OS's ([`EndLock`]), so a holder that died has already
@@ -328,12 +328,12 @@ impl DispatchError {
             Self::SkillDigestWithoutId => "DISPATCH_ARGUMENT_INVALID",
             Self::Io(_) => "WRITE_FAILED",
             Self::Serialize(_) => "SERIALIZE_FAILED",
-            Self::Unavailable(inner) => inner.code,
-            Self::ContextPack(inner) => inner.to_cli_error().code,
+            Self::Unavailable(inner) => inner.code(),
+            Self::ContextPack(inner) => inner.to_cli_error().code(),
             Self::TaskNotFound { .. } => "TASK_NOT_FOUND",
             Self::NoPlanSources { .. } => "PLAN_SOURCES_REQUIRED",
             Self::PlanCorpus { detail, .. } => crate::read_cause::plan_corpus_code_of_text(detail),
-            Self::PlanConfig { error, .. } => error.code,
+            Self::PlanConfig { error, .. } => error.code(),
             Self::NoSuchRun { .. } => "DISPATCH_RUN_NOT_FOUND",
             Self::AlreadyEnded { .. } | Self::NotRunning { .. } => "DISPATCH_CONFLICT",
             Self::RunIdMismatch { .. } => "DISPATCH_MANIFEST_CORRUPT",
@@ -343,29 +343,29 @@ impl DispatchError {
             Self::ManifestUnavailable { .. } => "DISPATCH_MANIFEST_UNAVAILABLE",
         };
         let hint = match self {
-            Self::RoleRegimeMismatch { .. } => "pass --role equal to the leading segment of --regime (`canon regime show` prints a regime key)".to_string(),
+            Self::RoleRegimeMismatch { .. } => "pass --role equal to the leading segment of --regime (`canon regime-show` prints a regime key)".to_string(),
             Self::SkillDigestWithoutId => "pass --skill <id> with --skill-digest, or drop the digest".to_string(),
             Self::Io(_) => "check that the repository's .canon directory is writable, then run the command again".to_string(),
             Self::Serialize(_) => "this is a canon bug: report it together with the command line that produced it".to_string(),
-            Self::Unavailable(error) => error.hint_text().unwrap_or_default().to_string(),
-            Self::ContextPack(inner) => inner.to_cli_error().hint_text().unwrap_or_default().to_string(),
+            Self::Unavailable(error) => crate::cli_error::hint_text(error).unwrap_or_default().to_string(),
+            Self::ContextPack(inner) => crate::cli_error::hint_text(&inner.to_cli_error()).unwrap_or_default().to_string(),
             Self::TaskNotFound { .. } => "task ids look like <change_id>#<n>; open the change's plan document to find the right number".to_string(),
-            Self::NoPlanSources { .. } => "write the change's plan document, then run `canon ingest plans` so --task can resolve against it".to_string(),
+            Self::NoPlanSources { .. } => "write the change's plan document, then run `canon ingest-plans` so --task can resolve against it".to_string(),
             Self::PlanCorpus { detail, .. } if crate::read_cause::of_text(detail) == crate::read_cause::Cause::Unavailable => "the system failed the read of the plan document in a way a repeat can pass: wait a moment, then run the command again".to_string(),
             Self::PlanCorpus { .. } => "fix the plan document the message names, then run the command again".to_string(),
-            Self::PlanConfig { error, .. } => error.hint_text().unwrap_or_default().to_string(),
-            Self::NoSuchRun { .. } => "pass the run id `canon dispatch begin` printed for this repository".to_string(),
-            Self::AlreadyEnded { .. } => "the run is closed; start a new one with `canon dispatch begin`".to_string(),
-            Self::NotRunning { .. } => "only a run in the running state can be ended; start a new one with `canon dispatch begin`".to_string(),
-            Self::RunIdMismatch { .. } => "the manifest under .canon was edited or misplaced: restore it from version control, or start a new run with `canon dispatch begin`".to_string(),
-            Self::EndInProgress { .. } => "another process is closing this run; wait a moment, then run `canon dispatch end` again".to_string(),
-            Self::Unreadable { .. } => "restore the manifest from version control, or start a new run with `canon dispatch begin`".to_string(),
+            Self::PlanConfig { error, .. } => crate::cli_error::hint_text(error).unwrap_or_default().to_string(),
+            Self::NoSuchRun { .. } => "pass the run id `canon runs create` printed for this repository".to_string(),
+            Self::AlreadyEnded { .. } => "the run is closed; start a new one with `canon runs create`".to_string(),
+            Self::NotRunning { .. } => "only a run in the running state can be ended; start a new one with `canon runs create`".to_string(),
+            Self::RunIdMismatch { .. } => "the manifest under .canon was edited or misplaced: restore it from version control, or start a new run with `canon runs create`".to_string(),
+            Self::EndInProgress { .. } => "another process is closing this run; wait a moment, then run `canon runs end` again".to_string(),
+            Self::Unreadable { .. } => "restore the manifest from version control, or start a new run with `canon runs create`".to_string(),
             Self::Denied { .. } => "make the manifest readable by this user, then run the command again".to_string(),
             Self::ManifestUnavailable { .. } => "the system failed the read in a way a repeat can pass: wait a moment, then run the command again".to_string(),
             Self::Open(_) => String::new(),
             Self::Store(_) => "check that `.canon/hot.db` can be opened and written, then run the command again".to_string(),
         };
-        let mut error = if self.is_usage() { CliError::refused(code, self.to_string()).hint(hint) } else { CliError::failed(code, self.to_string()).hint(hint) };
+        let mut error = if self.is_usage() { crate::cli_error::refused(code, self.to_string()).hint(atip::Hint::text(hint)) } else { crate::cli_error::failed(code, self.to_string()).hint(atip::Hint::text(hint)) };
         if let Self::RoleRegimeMismatch { regime_role, .. } = self {
             error = error.field("--role").expected([regime_role.clone()]);
         }
@@ -454,7 +454,7 @@ pub struct DispatchBinding {
     /// first. The `RunId` grammar (a ULID) is the only check: a
     /// malformed value fails at clap parse time ([`parse_run_id`]), and
     /// a `parent_run_id` naming a run that never materializes simply
-    /// contributes no observed edge to `canon dispatch diff`, which
+    /// contributes no observed edge to `canon runs diff`, which
     /// reports and never gates.
     pub parent_run_id: Option<RunId>,
 }
@@ -473,7 +473,7 @@ pub struct DispatchMetadata {
     pub prompt_bundle: Option<PromptBundleSelection>,
 }
 
-/// A `canon dispatch` value that no parser accepts.
+/// A `canon runs` value that no parser accepts.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum DispatchArgError {
     /// `--prompt-bundle` without an `@`.
@@ -547,13 +547,13 @@ fn sha256_digest(bytes: &[u8]) -> String {
 
 /// Resolve `task_id` against the repo's configured plan corpus (s40
 /// task 1.2), through the SAME `canon.yaml` `plans:` sources and the
-/// SAME `canon_ingest::plan_registry` dialect lookup `canon task done`
+/// SAME `canon_ingest::plan_registry` dialect lookup `canon tasks done`
 /// resolves a flip through (`crate::gate::run_task`). Never a second
 /// source-resolution convention: both reach the operator's configured
 /// corpus through the one registry, so neither can consult a plan tree
 /// the other cannot see.
 ///
-/// Three deliberate departures from `canon task done`, all because
+/// Three deliberate departures from `canon tasks done`, all because
 /// this is a READ:
 ///
 /// 1. **No compat default.** `crate::plans::load_plan_sources_for_gate`
@@ -565,7 +565,7 @@ fn sha256_digest(bytes: &[u8]) -> String {
 ///    its own error, [`DispatchError::NoPlanSources`].
 /// 2. **The PARSED task set, never the write-back.** Membership is
 ///    `task_id ∈ PlanParseOutcome::tasks` — the very `Task` candidates
-///    `canon ingest plans` would persist for this source, so a
+///    `canon ingest-plans` would persist for this source, so a
 ///    bindable id is by construction an id the corpus actually
 ///    carries. The write-back trait cannot answer this question:
 ///    [`canon_ingest::PlanWriteBack::locate_task`] is FILE existence
@@ -585,7 +585,7 @@ fn sha256_digest(bytes: &[u8]) -> String {
 ///    predicate: design D8 gives the FIRST configured occurrence of a
 ///    `change_id` ownership for the pass and drops every `Task` under a
 ///    later duplicate, so a row only a later duplicate carries is a row
-///    `canon ingest plans` never persists. s41 (`review-hardening`):
+///    `canon ingest-plans` never persists. s41 (`review-hardening`):
 ///    that laxer rule accepted `shared-change#2.1` out of a second
 ///    source and wrote it into the dispatched `Run`, recreating exactly
 ///    the dangling binding this validation exists to prevent. The rule
@@ -596,7 +596,7 @@ fn sha256_digest(bytes: &[u8]) -> String {
 ///    `--task` is bindable IFF an import pass would persist it, and the
 ///    two cannot silently drift again.
 ///
-///    `canon task done` deliberately keeps its own, laxer rule here and
+///    `canon tasks done` deliberately keeps its own, laxer rule here and
 ///    flips the row in whichever source's document carries it: a flip
 ///    edits a plan DOCUMENT, which exists on disk regardless of which
 ///    source won the ownership contest, while a binding asserts a
@@ -621,13 +621,13 @@ fn sha256_digest(bytes: &[u8]) -> String {
 /// silently dangling `Run.task_id`.
 ///
 /// Read-only by construction: `PlanAdapter::parse` is the same pure
-/// scan+parse `canon ingest plans` runs before its persist step, and
+/// scan+parse `canon ingest-plans` runs before its persist step, and
 /// nothing here touches a tier or rewrites a plan document.
 ///
 /// s42 (`close-the-open-loops`) made it `pub(crate)` so `canon
 /// evidence add --task` refuses an unknown task through THIS one
 /// admission decision (s42 task 4.1's "the same plan-corpus admission
-/// `canon dispatch begin --task` uses") rather than a second copy
+/// `canon runs create --task` uses") rather than a second copy
 /// that could drift from the D8 ownership rule above. Body and
 /// signature are untouched by that change.
 pub(crate) fn validate_task_binding(repo: &Path, task_id: &TaskId) -> Result<(), DispatchError> {
@@ -757,11 +757,13 @@ pub fn begin(
     Ok(Begun { run_id, manifest_path, run })
 }
 
-/// `canon dispatch begin`: the run opened. Binding keys are absent when unset;
+/// `canon runs create`: the run opened. Binding keys are absent when unset;
 /// `lineage` only when the manifest records it.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DispatchBeginReport<'a> {
+    /// The created item's id: the run id.
+    pub id: String,
     pub run_id: String,
     /// The run manifest written.
     pub manifest: String,
@@ -778,9 +780,11 @@ pub struct DispatchBeginReport<'a> {
     pub hot_store: Option<String>,
 }
 
-impl crate::reports::Report for DispatchBeginReport<'_> {}
+impl crate::reports::Report for DispatchBeginReport<'_> {
+    const SCHEMA_VERSION: &'static str = "1.1";
+}
 
-/// `canon dispatch end`: the run closed.
+/// `canon runs end`: the run closed.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DispatchEndReport {
@@ -816,7 +820,7 @@ pub struct EdgeEntry<'a> {
     pub class: &'static str,
 }
 
-/// `canon dispatch diff`: the declared plan DAG against the observed execution graph.
+/// `canon runs diff`: the declared plan DAG against the observed execution graph.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DispatchDiffReport<'a> {
@@ -832,7 +836,7 @@ pub struct DispatchDiffReport<'a> {
 
 impl crate::reports::Report for DispatchDiffReport<'_> {}
 
-/// `canon dispatch begin`'s CLI wrapper: `0` on a written manifest, `2`
+/// `canon runs create`'s CLI wrapper: `0` on a written manifest, `2`
 /// on a usage failure (role/regime mismatch, a task naming no task /
 /// plan corpus, a skill digest without an id, a `canon.yaml` whose
 /// `storage:` setting cannot be used), `1` on a
@@ -866,6 +870,7 @@ pub fn run_begin(
                 println!("{}", hot.line());
             }
             let report = DispatchBeginReport {
+                id: begun.run_id.to_string(),
                 run_id: begun.run_id.to_string(),
                 manifest: begun.manifest_path.display().to_string(),
                 injected_guidance: &begun.run.injected_guidance,
@@ -874,11 +879,11 @@ pub fn run_begin(
                 parent_run_id: begun.run.parent_run_id.map(|parent| parent.to_string()),
                 hot_store: Some(hot.location()),
             };
-            crate::next::finish(repo, "dispatch begin", &crate::next::Scope::Repo, false, json, &report);
+            crate::next::finish(repo, "runs create", &crate::next::Scope::Repo, false, json, &report);
             ExitCode::SUCCESS
         }
         Err(err) => {
-            ExitCode::from(err.to_cli_error().emit("canon dispatch begin", json))
+            ExitCode::from(err.to_cli_error().emit("canon runs create", json))
         }
     }
 }
@@ -902,7 +907,7 @@ pub fn parse_run_id(s: &str) -> Result<RunId, canon_model::ids::JoinKeyError> {
     RunId::parse(s)
 }
 
-/// `canon dispatch end --status`'s clap `value_parser`. The domain is
+/// `canon runs end --status`'s clap `value_parser`. The domain is
 /// exactly the two TERMINAL outcomes a dispatcher can report about its
 /// own run: `pending`/`running` are not terminal, and `aborted` is
 /// not something a closing dispatcher observes about itself.
@@ -950,7 +955,7 @@ pub struct Ended {
 ///
 /// # Why a lock at all, and why THIS one
 /// Without it the close is a read/check/write TOCTOU: two concurrent
-/// `canon dispatch end` processes both observe `ended_at: None`, both
+/// `canon runs end` processes both observe `ended_at: None`, both
 /// pass the transition check, and both replace the manifest — the
 /// later writer silently overwriting the first close's status and
 /// timestamp. [`write_atomic`] cannot help: it makes ONE write
@@ -980,7 +985,7 @@ struct EndLock {
 impl EndLock {
     /// Take the lock for `manifest_path`, or report that another close holds it.
     /// Callers MUST already have established the manifest's directory
-    /// exists (a `dispatch end` that mints `.canon/dispatch/` for a run
+    /// exists (a `runs end` that mints `.canon/dispatch/` for a run
     /// that was never begun would be its own defect).
     fn acquire(manifest_path: &Path, run_id: RunId) -> Result<Self, DispatchError> {
         // `<run_id>.json` -> `<run_id>.json.lock`. Total by
@@ -1159,7 +1164,7 @@ fn close_version_at(recorded: DateTime<Utc>, observed: DateTime<Utc>) -> DateTim
 ///    clock was fast. Under any of those the fresh reading is `<=`
 ///    the stored one, and the fold then deterministically keeps the
 ///    `running` row: the exact failure this advance exists to remove.
-///    This is the same re-stamp `canon subject adopt`/`status` make
+///    This is the same re-stamp `canon subjects adopt`/`status` make
 ///    before re-persisting a subject at its existing key, with the
 ///    ordering made unconditional rather than clock-dependent.
 ///
@@ -1193,7 +1198,7 @@ fn close_version_at(recorded: DateTime<Utc>, observed: DateTime<Utc>) -> DateTim
 /// the version stamp. Every reader that reports run TIME reads a
 /// different field: `mart_run_observability` reads the run's own
 /// `started_at` and `ended_at`, `mart_flywheel_funnel` reads no
-/// timestamp at all, and `canon dispatch diff` compares the two homes
+/// timestamp at all, and `canon runs diff` compares the two homes
 /// of the SAME record, which carry an identical value
 /// ([`reconcile_runs`]).
 ///
@@ -1251,7 +1256,7 @@ pub fn end(repo: &Path, run_id: RunId, status: RunStatus) -> Result<Ended, Dispa
     // that has to establish a manifest really is the run it names. A
     // `NoSuchRun` here is still reachable under the lock: the manifest
     // can be removed between the probe and this read by something that
-    // is not another `dispatch end` (an operator deleting a wrongly-
+    // is not another `runs end` (an operator deleting a wrongly-
     // closed run, this module's documented remedy).
     let mut run = read_dispatched_manifest(&manifest_path, run_id)?;
     match (run.status, run.ended_at) {
@@ -1294,7 +1299,7 @@ pub fn end(repo: &Path, run_id: RunId, status: RunStatus) -> Result<Ended, Dispa
     Ok(Ended { run_id, manifest_path, run })
 }
 
-/// `canon dispatch end`'s CLI wrapper: `0` on a rewritten manifest, `2`
+/// `canon runs end`'s CLI wrapper: `0` on a rewritten manifest, `2`
 /// on a usage failure (unknown run id, an already-ended run, a
 /// manifest that is not in the one closeable state or is filed under
 /// the wrong run id, an unreadable manifest, a `canon.yaml` whose
@@ -1316,16 +1321,16 @@ pub fn run_end(repo: &Path, run_id: RunId, status: RunStatus, json: bool) -> Exi
                 ended_at: ended.run.ended_at,
                 hot_store: Some(hot.location()),
             };
-            crate::next::finish(repo, "dispatch end", &crate::next::Scope::Repo, false, json, &report);
+            crate::next::finish(repo, "runs end", &crate::next::Scope::Repo, false, json, &report);
             ExitCode::SUCCESS
         }
         Err(err) => {
-            ExitCode::from(err.to_cli_error().emit("canon dispatch end", json))
+            ExitCode::from(err.to_cli_error().emit("canon runs end", json))
         }
     }
 }
 
-// ─── s40 (`plan-vs-actual-diff`), task 2: `canon dispatch diff` ───
+// ─── s40 (`plan-vs-actual-diff`), task 2: `canon runs diff` ───
 
 /// One directed edge between two plan tasks: `from` is the antecedent,
 /// `to` the dependent — `from` is meant to precede `to` (s40
@@ -1529,7 +1534,7 @@ fn declared_edges(tasks: &[Value]) -> BTreeSet<TaskEdge> {
 /// on this repo today, is every one of its 5079 ingested runs
 /// (`task_id` on 0 of them). That is a legitimately EMPTY observed
 /// side and a normal zero-edge report, never an error: only
-/// `canon dispatch begin --task` binds a plan task to a run. A run missing
+/// `canon runs create --task` binds a plan task to a run. A run missing
 /// only `parent_run_id` is still usable as a PARENT — a root dispatch
 /// bound to a task is exactly the far end of the first edge.
 ///
@@ -1705,7 +1710,7 @@ fn read_dispatch_manifests(repo: &Path, notes: &mut Vec<crate::json_out::Warning
 /// (`canon query --kind run`, the DuckDB marts, the funnel) already
 /// resolves through, and its rows have been through
 /// `crate::query`'s supersession fold — so preferring it is what
-/// keeps `canon dispatch diff` agreeing with every other surface
+/// keeps `canon runs diff` agreeing with every other surface
 /// rather than being a fourth opinion.
 ///
 /// But preferring SILENTLY is what produced the funnel/burn-down
@@ -1763,7 +1768,7 @@ fn reconcile_runs(tier: Vec<Value>, manifests: Vec<Value>, notes: &mut Vec<crate
             if let Some(incumbent) = by_run.get(&run_id) {
                 if incumbent.record != record {
                     divergences.push(format!(
-                        "run `{run_id}` differs between its {} copy (used) and its {source} copy (ignored) on: {} — the two sources are out of sync; re-run `canon dispatch end` to bring them back together",
+                        "run `{run_id}` differs between its {} copy (used) and its {source} copy (ignored) on: {} — the two sources are out of sync; re-run `canon runs end` to bring them back together",
                         incumbent.source,
                         describe_divergence(&incumbent.record, &record)
                     ));
@@ -1836,7 +1841,7 @@ pub fn diff(repo: &Path) -> PlanActualDiff {
 /// the data). [`PlanActualDiff::notes`] are NOT in here — [`run_diff`]
 /// puts them on stderr, keeping stdout a clean report.
 fn format_human(diff: &PlanActualDiff) -> String {
-    let mut out = format!("canon dispatch diff: declared={} observed={}", diff.declared, diff.observed);
+    let mut out = format!("canon runs diff: declared={} observed={}", diff.declared, diff.observed);
     for class in EdgeClass::ALL {
         out.push_str(&format!(" {}={}", class.as_str(), diff.count(class)));
     }
@@ -1892,7 +1897,7 @@ fn diff_report(diff: &PlanActualDiff) -> DispatchDiffReport<'_> {
     }
 }
 
-/// `canon dispatch diff [--repo <dir>] [--json]` (task 2.3): render the
+/// `canon runs diff [--repo <dir>] [--json]` (task 2.3): render the
 /// DECLARED plan DAG against the OBSERVED execution graph.
 ///
 /// # This REPORTS; it never gates
@@ -1902,7 +1907,7 @@ fn diff_report(diff: &PlanActualDiff) -> DispatchDiffReport<'_> {
 /// an observed-not-declared edge is INFORMATION, not a violation.
 /// canon records topology; it still does not schedule or execute from
 /// it, so a run that took an undeclared path broke no rule canon
-/// enforces. This is the same posture `canon divergence list` holds
+/// enforces. This is the same posture `canon divergences list` holds
 /// — a read-only capability query over whatever is currently on the
 /// ledger. `canon gate check` is where evidence is enforced.
 ///
@@ -1918,12 +1923,12 @@ fn diff_report(diff: &PlanActualDiff) -> DispatchDiffReport<'_> {
 pub fn run_diff(repo: &Path, json: bool) -> ExitCode {
     let report = diff(repo);
     if json {
-        let coded: Vec<crate::json_out::Warning> = report.notes.iter().map(|note| crate::json_out::Warning::new(&note.code, format!("canon dispatch diff: {}", note.message))).collect();
-        crate::json_out::data_with_meta("dispatch diff", &diff_report(&report), crate::json_out::warnings_meta(&coded));
+        let coded: Vec<crate::json_out::Warning> = report.notes.iter().map(|note| crate::json_out::Warning::new(&note.code, format!("canon runs diff: {}", note.message))).collect();
+        crate::json_out::data_with_meta("runs diff", &diff_report(&report), crate::json_out::warnings_meta(&coded));
         return ExitCode::SUCCESS;
     }
     for note in &report.notes {
-        crate::human_err!("canon dispatch diff: {}", note.message);
+        crate::human_err!("canon runs diff: {}", note.message);
     }
     println!("{}", format_human(&report));
     ExitCode::SUCCESS
@@ -1942,16 +1947,16 @@ mod tests {
         let eio = std::io::Error::from_raw_os_error(5);
         let path = "run.json".to_string();
         let unavailable = DispatchError::ManifestUnavailable { path: path.clone(), detail: eio.to_string() }.to_cli_error();
-        assert_eq!((unavailable.code, unavailable.exit, unavailable.retryable), ("DISPATCH_MANIFEST_UNAVAILABLE", 2, true));
+        assert_eq!((unavailable.code(), unavailable.exit(), unavailable.retryable()), ("DISPATCH_MANIFEST_UNAVAILABLE", 2, true));
         let denied = DispatchError::Denied { path, detail: std::io::Error::from_raw_os_error(13).to_string() }.to_cli_error();
-        assert_eq!((denied.code, denied.exit, denied.retryable), ("DISPATCH_MANIFEST_DENIED", 2, false));
+        assert_eq!((denied.code(), denied.exit(), denied.retryable()), ("DISPATCH_MANIFEST_DENIED", 2, false));
         for (detail, code, retryable) in [
             (eio.to_string(), "PLAN_CORPUS_UNAVAILABLE", true),
             (std::io::Error::from_raw_os_error(13).to_string(), "PLAN_CORPUS_DENIED", false),
             ("the plan has no table".to_string(), "PLAN_CORPUS_INVALID", false),
         ] {
             let error = DispatchError::PlanCorpus { task_id: "c1#1".to_string(), detail }.to_cli_error();
-            assert_eq!((error.code, error.exit, error.retryable), (code, 2, retryable));
+            assert_eq!((error.code(), error.exit(), error.retryable()), (code, 2, retryable));
         }
     }
 
@@ -2127,7 +2132,7 @@ mod tests {
         assert!(report.notes.is_empty(), "nothing is unreadable, so nothing degrades: {:?}", report.notes);
         assert_eq!(
             format_human(&report),
-            "canon dispatch diff: declared=0 observed=0 satisfied=0 declared-not-observed=0 observed-not-declared=0\
+            "canon runs diff: declared=0 observed=0 satisfied=0 declared-not-observed=0 observed-not-declared=0\
              \n  satisfied (0):\
              \n    (none)\
              \n  declared-not-observed (0):\
@@ -2147,7 +2152,7 @@ mod tests {
     fn the_human_report_leads_with_counts_then_lists_every_class() {
         assert_eq!(
             format_human(&one_of_each_class()),
-            "canon dispatch diff: declared=2 observed=2 satisfied=1 declared-not-observed=1 observed-not-declared=1\
+            "canon runs diff: declared=2 observed=2 satisfied=1 declared-not-observed=1 observed-not-declared=1\
              \n  satisfied (1):\
              \n    c#1.1 -> c#1.2\
              \n  declared-not-observed (1):\
@@ -2205,7 +2210,7 @@ mod tests {
         );
     }
 
-    /// A live `canon dispatch begin` manifest lands in the private
+    /// A live `canon runs create` manifest lands in the private
     /// side-channel, NOT the canonical tier ([`begin`]'s own module
     /// doc), and no reconciliation step folds it in yet — so a diff
     /// that read only the tier would report zero observed edges no
@@ -2569,7 +2574,7 @@ mod begin_tests {
     }
 
     /// Resolution must not write: it is a pure `PlanAdapter::parse`,
-    /// the same scan `canon ingest plans` performs before its persist
+    /// the same scan `canon ingest-plans` performs before its persist
     /// step, and nothing here touches a plan document.
     #[test]
     fn validating_a_task_never_mutates_the_plan_document() {
@@ -2691,7 +2696,7 @@ mod begin_tests {
     /// configured source is the right shape for the NOT-FOUND message
     /// and the wrong rule for admission: design D8 gives the FIRST
     /// configured occurrence of `shared-change` ownership of the whole
-    /// pass, so a real `canon ingest plans` persists `shared-change#1.1`
+    /// pass, so a real `canon ingest-plans` persists `shared-change#1.1`
     /// and drops `shared-change#2.1` along with its disowned `Change`.
     /// Binding the dropped row wrote precisely the dangling
     /// `Run.task_id` this validation exists to refuse — a task edge
@@ -2720,7 +2725,7 @@ mod begin_tests {
     /// The other half of that inversion: mirroring the importer must
     /// not cost the FIRST-configured source its rows. `shared-change#1.1`
     /// is exactly what a real pass persists out of this corpus, so it
-    /// stays bindable — the predicate is "would `canon ingest plans`
+    /// stays bindable — the predicate is "would `canon ingest-plans`
     /// persist this task", never the blunter "is its change id
     /// duplicated".
     #[test]
@@ -2763,7 +2768,7 @@ mod begin_tests {
         let lineage_before = serde_json::to_vec(begun.run.lineage.as_ref().unwrap()).unwrap();
         let ended = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("the run closes");
         let lineage_after = serde_json::to_vec(ended.run.lineage.as_ref().unwrap()).unwrap();
-        assert_eq!(lineage_after, lineage_before, "dispatch end must only change lifecycle fields");
+        assert_eq!(lineage_after, lineage_before, "runs end must only change lifecycle fields");
         let round_tripped: Run = serde_json::from_str(&std::fs::read_to_string(&ended.manifest_path).unwrap()).unwrap();
         assert_eq!(round_tripped.lineage, ended.run.lineage);
     }
@@ -2862,7 +2867,7 @@ mod begin_tests {
     }
 
     /// BLOCKER regression (`ReviewDispatch`): the close was a
-    /// read/check/write TOCTOU, so two concurrent `dispatch end` runs
+    /// read/check/write TOCTOU, so two concurrent `runs end` runs
     /// could both observe `ended_at: None` and both write, the later
     /// silently replacing the first terminal status and timestamp.
     /// A close in flight is now visible to the second process, which
@@ -2908,7 +2913,7 @@ mod begin_tests {
     }
 
     /// A rejected close must release the lock too — otherwise one bad
-    /// `dispatch end` would wedge that run's manifest permanently.
+    /// `runs end` would wedge that run's manifest permanently.
     #[test]
     fn a_rejected_close_still_releases_the_lock() {
         let tmp = repo_without_plan_sources();

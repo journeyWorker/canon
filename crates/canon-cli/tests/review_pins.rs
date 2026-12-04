@@ -78,7 +78,7 @@ fn reviewed_repo() -> tempfile::TempDir {
         ok(
             repo,
             &[
-                "review", "scenario", id, "--project", "root", "--original-spec-ref", FEATURE, "--actor",
+                "reviews", "scenario", id, "--project", "root", "--original-spec-ref", FEATURE, "--actor",
                 "reviewer-2", "--role", "reviewer", "--session", "sess-review",
             ],
         );
@@ -133,7 +133,7 @@ fn record_suite(repo: &Path, report: &str) {
     ok(
         repo,
         &[
-            "evidence", "add", "--project", "root", "--all-scenarios", "--report", "junit:reports/junit.xml", "--class", "test-run", "--ref", "npm test", "--role", "implementer",
+            "evidence", "add-all", "--project", "root", "--report", "junit:reports/junit.xml", "--class", "test-run", "--ref", "npm test", "--role", "implementer",
             "--actor", "impl-agent",
         ],
     );
@@ -165,7 +165,7 @@ fn reviewed_against_a_report() -> tempfile::TempDir {
         ok(
             repo,
             &[
-                "review", "scenario", id, "--project", "root", "--original-spec-ref", FEATURE, "--actor", "reviewer-2",
+                "reviews", "scenario", id, "--project", "root", "--original-spec-ref", FEATURE, "--actor", "reviewer-2",
                 "--role", "reviewer", "--session", "sess-review",
             ],
         );

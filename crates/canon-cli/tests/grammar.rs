@@ -6,6 +6,7 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
+mod harness;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -57,7 +58,7 @@ fn repo_with_scenario() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     git(dir.path(), &["init", "-q"]);
     ok(dir.path(), &["init", "--repo", ".", "--no-policy", "--no-harness"]);
-    ok(dir.path(), &["scenario", "new", "game.run.01", "--title", "A run ends", "--case", "failure"]);
+    ok(dir.path(), &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends", "--case", "failure"]);
     git(dir.path(), &["add", "-A"]);
     git(dir.path(), &["commit", "-q", "-m", "seed"]);
     dir
@@ -92,65 +93,75 @@ fn the_removed_command_names_are_clap_usage_errors() {
         let out = canon(dir.path(), &argv);
         assert_eq!(out.status.code(), Some(2), "canon {args:?}: {}{}", stdout(&out), stderr(&out));
         let error = &json_of(&out)["error"];
-        assert_eq!(error["code"], "UNKNOWN_COMMAND", "canon {args:?}: {}", stdout(&out));
-        assert_eq!((error["field"].as_str(), error["received"].as_str()), (Some("command"), args.get(1).copied()), "canon {args:?}: {}", stdout(&out));
-        assert!(error["expected"].as_array().is_some_and(|valid| !valid.is_empty() && !valid.iter().any(|word| Some(word.as_str().unwrap_or_default()) == args.get(1).copied())), "canon {args:?}: `expected` lists the valid words: {}", stdout(&out));
+        assert_eq!(error["code"], "OPERATION_NOT_FOUND", "canon {args:?}: {}", stdout(&out));
+        assert!(error.get("field").is_none(), "canon {args:?}: a word no operation has is no argument: {}", stdout(&out));
+        assert!(error["expected"].as_array().is_some_and(|valid| !valid.is_empty() && !valid.iter().any(|word| word.as_str() == Some(args[0]))), "canon {args:?}: `expected` lists the valid words: {}", stdout(&out));
     }
 }
 
 #[test]
 fn the_new_forms_run_without_any_deprecation_marker() {
     let dir = repo_with_manifest();
-    let pack = ok(dir.path(), &["context-pack", "add", "--manifest", "manifest.json", "--json"]);
+    let pack = ok(dir.path(), &["context-packs", "create", "--manifest", "manifest.json", "--json"]);
     assert!(json_of(&pack)["data"]["id"].as_str().is_some_and(|id| id.starts_with("sha256:")), "{}", stdout(&pack));
     assert!(json_of(&pack)["meta"].get("deprecated").is_none(), "{}", stdout(&pack));
-    ok(dir.path(), &["prompt", "add", "reviewer@v2", "--manifest", "manifest.json", "--json"]);
+    ok(dir.path(), &["prompts", "create", "--id", "reviewer@v2", "--manifest", "manifest.json", "--json"]);
 
     let scenario = repo_with_scenario();
-    ok(scenario.path(), &["divergence", "add", "game.run.01", "--project", "root", "--round", "2", "--actor", "r", "--role", "reviewer", "--json"]);
+    ok(scenario.path(), &["divergences", "add", "game.run.01", "--project", "root", "--round", "2", "--actor", "r", "--role", "reviewer", "--json"]);
 
     let tmp = tempfile::tempdir().unwrap();
     let demo = tmp.path().join("demo");
-    ok(tmp.path(), &["demo", "init", "--repo", demo.to_str().unwrap()]);
-    ok(tmp.path(), &["demo", "review", "--repo", demo.to_str().unwrap(), "--json"]);
+    ok(tmp.path(), &["demo-init", "--repo", demo.to_str().unwrap()]);
+    ok(tmp.path(), &["demo-review", "--repo", demo.to_str().unwrap(), "--json"]);
 }
 
 fn listed(out: &Output) -> Vec<Value> {
-    json_of(out)["data"]["commands"].as_array().expect("a command listing").clone()
+    json_of(out)["data"]["operations"].as_array().expect("an operation listing").clone()
 }
 
-fn names(commands: &[Value]) -> Vec<&str> {
-    commands.iter().map(|c| c["command"].as_str().unwrap()).collect()
+/// The operation ids of a listing, as the commands a person types (`evidence add`, `init-check`).
+fn names(commands: &[Value]) -> Vec<String> {
+    commands.iter().map(harness::path_of).collect()
+}
+
+fn has(names: &[String], word: &str) -> bool {
+    names.iter().any(|name| name == word)
+}
+
+/// The `x-canon.roles` of the operation `path` in the checked-in spec: `all`, or the roles that use it.
+fn roles_of(path: &str) -> Value {
+    harness::leaf(path)["x-canon"]["roles"].clone()
 }
 
 #[test]
 fn schema_lists_neither_removed_commands_nor_deprecation_fields() {
     let dir = tempfile::tempdir().unwrap();
     let all = listed(&canon(dir.path(), &["schema", "--json"]));
-    for old in ["context-pack create", "prompt register", "divergence stage", "demo attest"] {
-        assert!(!names(&all).contains(&old), "the listing still lists removed `{old}`");
+    for old in ["context-pack.create", "prompt.register", "divergence.stage", "demo.attest"] {
+        assert!(!names(&all).contains(&old.replace('.', " ")), "the listing still lists removed `{old}`");
         let out = canon(dir.path(), &["schema", old, "--json"]);
         assert_eq!(out.status.code(), Some(2), "schema {old}: {}", stderr(&out));
     }
-    for new in ["context-pack add", "prompt add", "divergence add", "demo review"] {
-        assert!(names(&all).contains(&new), "the listing lacks `{new}`");
+    for new in ["context-packs create", "prompts create", "divergences add", "demo-review"] {
+        assert!(has(&names(&all), new), "the listing lacks `{new}`");
     }
     assert!(all.iter().all(|c| c.get("deprecated").is_none()));
-    let one = json_of(&canon(dir.path(), &["schema", "demo", "review", "--json"]));
+    let one = json_of(&canon(dir.path(), &["schema", "demo-review", "--json"]));
     assert!(one["data"].get("deprecated").is_none(), "{one}");
 }
 
 #[test]
 fn subject_move_is_a_write_and_subject_show_is_a_read() {
     let dir = tempfile::tempdir().unwrap();
-    let show = json_of(&canon(dir.path(), &["schema", "subject", "show", "--json"]));
+    let show = json_of(&canon(dir.path(), &["schema", "subjects.get", "--json"]));
     assert_eq!(show["data"]["effect"], "read");
-    let schema = json_of(&canon(dir.path(), &["schema", "subject", "move", "--json"]));
+    let schema = json_of(&canon(dir.path(), &["schema", "subjects.move", "--json"]));
     assert_eq!(schema["data"]["effect"], "write");
-    let options: Vec<&str> = schema["data"]["options"].as_array().unwrap().iter().map(|o| o.as_str().unwrap_or_else(|| o["name"].as_str().unwrap())).collect();
-    assert!(options.contains(&"to"), "{options:?}");
-    let arguments: Vec<&str> = schema["data"]["operands"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect();
-    assert_eq!(arguments, ["subject"], "the positional state is not advertised");
+    let arguments: Vec<(String, bool)> = harness::arguments(&schema["data"]).iter().map(|a| (a["name"].as_str().unwrap().to_string(), a["cli"]["position"].is_number())).collect();
+    assert!(arguments.contains(&("to".to_string(), false)), "{arguments:?}");
+    let operands: Vec<&str> = arguments.iter().filter(|(_, operand)| *operand).map(|(name, _)| name.as_str()).collect();
+    assert_eq!(operands, ["id"], "the positional state is not advertised");
 }
 
 // ── D1: subject show / move ──
@@ -158,32 +169,32 @@ fn subject_move_is_a_write_and_subject_show_is_a_read() {
 fn subject_repo() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     ok(dir.path(), &["init", "--repo", ".", "--no-policy", "--no-harness"]);
-    ok(dir.path(), &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(dir.path(), &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
     dir
 }
 
 #[test]
 fn subject_move_to_transitions_and_subject_show_shows() {
     let dir = subject_repo();
-    let shown = ok(dir.path(), &["subject", "show", "demo", "--json"]);
+    let shown = ok(dir.path(), &["subjects", "get", "demo", "--json"]);
     assert_eq!(json_of(&shown)["data"]["status"], "proposed", "{}", stdout(&shown));
 
-    ok(dir.path(), &["subject", "move", "demo", "--to", "specced"]);
+    ok(dir.path(), &["subjects", "move", "demo", "--to", "specced"]);
 
-    let shown = ok(dir.path(), &["subject", "show", "demo", "--json"]);
+    let shown = ok(dir.path(), &["subjects", "get", "demo", "--json"]);
     assert_eq!(json_of(&shown)["data"]["status"], "specced", "{}", stdout(&shown));
 
-    let reason_without_to = canon(dir.path(), &["subject", "move", "demo", "--reason", "why"]);
+    let reason_without_to = canon(dir.path(), &["subjects", "move", "demo", "--reason", "why"]);
     assert_eq!(reason_without_to.status.code(), Some(2), "{}", stderr(&reason_without_to));
 }
 
 #[test]
 fn the_two_positional_subject_move_form_is_a_usage_error_and_changes_nothing() {
     let dir = subject_repo();
-    let old = canon(dir.path(), &["subject", "move", "demo", "specced", "--json"]);
+    let old = canon(dir.path(), &["subjects", "move", "demo", "specced", "--json"]);
     assert_eq!(old.status.code(), Some(2), "{}", stderr(&old));
-    assert_eq!(json_of(&old)["error"]["code"], "USAGE", "{}", stdout(&old));
-    let shown = ok(dir.path(), &["subject", "show", "demo", "--json"]);
+    assert_eq!(json_of(&old)["error"]["code"], "INPUT_INVALID", "{}", stdout(&old));
+    let shown = ok(dir.path(), &["subjects", "get", "demo", "--json"]);
     assert_eq!(json_of(&shown)["data"]["status"], "proposed", "the refused form must not transition the subject: {}", stdout(&shown));
 }
 
@@ -192,9 +203,9 @@ fn the_two_positional_subject_move_form_is_a_usage_error_and_changes_nothing() {
 /// What the root of the tree says about the two forms of `x-canon.roles`.
 const ROLES_FORM: &str = "x-canon.roles of a command is the string all (every role) or an array of role names; an empty array is humans only";
 
-/// Whether the steps of `role` use the command of a tree entry: its `x-canon.roles` is `all` or names the role.
-fn holds_role(entry: &Value, role: &str) -> bool {
-    match &entry["x-canon"]["roles"] {
+/// Whether the steps of `role` use a command whose `x-canon.roles` is `roles`: `all` or a list that names the role.
+fn holds_role(roles: &Value, role: &str) -> bool {
+    match roles {
         Value::String(all) => all == "all",
         Value::Array(roles) => roles.iter().any(|name| name == role),
         other => panic!("`roles` is all or an array of role names, not {other}"),
@@ -216,10 +227,9 @@ fn as_reviewer_lists_the_reviewers_commands_only_and_canon_role_never_filters() 
     assert_eq!(json_of(&out)["data"]["kind"], "tree");
     assert_eq!(json_of(&out)["data"]["x-canon"], json!({ "as": "reviewer", "rolesForm": ROLES_FORM }), "a filtered tree says whose commands it lists and the two forms of roles");
     let listed = names(&commands);
-    assert!(listed.contains(&"review scenario") && listed.contains(&"finding add") && listed.contains(&"brief check"), "{listed:?}");
-    assert!(!listed.contains(&"evidence add") && !listed.contains(&"scenario new") && !listed.contains(&"gate promote"), "{listed:?}");
-    assert!(commands.iter().filter(|c| c["kind"] != "group").all(|c| holds_role(c, "reviewer")), "every listed command carries the role");
-    assert!(commands.iter().filter(|c| c["kind"] == "group").all(|g| commands.iter().any(|c| c["kind"] != "group" && c["command"].as_str().unwrap().starts_with(&format!("{} ", g["command"].as_str().unwrap())))), "a group is listed only for a command it holds");
+    assert!(has(&listed, "reviews scenario") && has(&listed, "findings create") && has(&listed, "briefs check"), "{listed:?}");
+    assert!(!has(&listed, "evidence add") && !has(&listed, "scenarios create") && !has(&listed, "gate promote"), "{listed:?}");
+    assert!(listed.iter().all(|path| ["schema", "skills get", "skills list"].contains(&path.as_str()) || holds_role(&roles_of(path), "reviewer")), "every listed operation is available to reviewers");
 
     let (_, everyone) = schema_listing(&[], &[]);
     assert!(everyone.len() > commands.len(), "no declared role lists every command");
@@ -232,20 +242,25 @@ fn as_reviewer_lists_the_reviewers_commands_only_and_canon_role_never_filters() 
 fn the_as_flag_filters_schema_regardless_of_canon_role() {
     let (out, commands) = schema_listing(&[("CANON_ROLE", "reviewer")], &["--as", "implementer"]);
     assert_eq!(json_of(&out)["data"]["x-canon"], json!({ "as": "implementer", "rolesForm": ROLES_FORM }));
-    assert!(names(&commands).contains(&"evidence add") && !names(&commands).contains(&"review scenario"));
+    assert!(has(&names(&commands), "evidence add") && !has(&names(&commands), "reviews scenario"));
 }
 
 #[test]
 fn every_command_declares_its_roles_and_humans_only_commands_declare_none() {
     let (_, all) = schema_listing(&[], &[]);
-    let by_name = |name: &str| all.iter().find(|c| c["command"] == name).unwrap_or_else(|| panic!("no `{name}`"));
-    assert_eq!(by_name("evidence add")["x-canon"]["roles"], json!(["implementer"]));
-    assert_eq!(by_name("review scenario")["x-canon"]["roles"], json!(["reviewer"]));
-    assert_eq!(by_name("brief approve")["x-canon"]["roles"], json!(["planner", "orchestrator"]), "0.46: a human's act that a delegation also gives the planner and the orchestrator");
-    assert_eq!(by_name("policy approve")["x-canon"]["roles"], json!([]));
-    assert_eq!(by_name("status")["x-canon"]["roles"], json!("all"), "a command all four roles use says all");
-    assert!(all.iter().filter(|c| c["kind"] != "group").all(|c| c["x-canon"]["roles"] == "all" || c["x-canon"]["roles"].is_array()));
-    assert!(all.iter().filter(|c| c["kind"] == "group").all(|c| c.get("x-canon").is_none()), "a group has no roles");
+    assert_eq!(roles_of("evidence add"), json!(["implementer"]));
+    assert_eq!(roles_of("reviews scenario"), json!(["reviewer"]));
+    assert_eq!(roles_of("briefs approve"), json!(["planner", "orchestrator"]), "0.46: a human's act that a delegation also gives the planner and the orchestrator");
+    assert_eq!(roles_of("policy approve"), json!([]));
+    assert_eq!(roles_of("status"), json!("all"), "a command all four roles use says all");
+    for path in names(&all) {
+        let declared = roles_of(&path);
+        if ["schema", "skills get", "skills list"].contains(&path.as_str()) {
+            assert!(declared.is_null(), "{path} belongs to ATIP");
+        } else {
+            assert!(declared == "all" || declared.is_array(), "{path}: {declared}");
+        }
+    }
 }
 
 #[test]
@@ -293,7 +308,7 @@ fn record_role_defaults_to_the_declared_implementer_or_reviewer() {
 
     let undeclared = evidence_without_role(repo, &[]);
     assert_eq!(undeclared.status.code(), Some(2), "{}", stderr(&undeclared));
-    assert_eq!(json_of(&undeclared)["error"]["code"], "USAGE");
+    assert_eq!(json_of(&undeclared)["error"]["code"], "INPUT_INVALID");
     assert!(json_of(&undeclared)["error"].to_string().contains("--role"), "{}", stdout(&undeclared));
 
     let implementer = evidence_without_role(repo, &[("CANON_ROLE", "implementer")]);

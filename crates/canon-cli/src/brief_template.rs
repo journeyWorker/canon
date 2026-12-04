@@ -1,12 +1,12 @@
-//! The PRD brief `canon change new` writes (0.19 D1, 0.31): Intent → Desired
+//! The PRD brief `canon changes create` writes (0.19 D1, 0.31): Intent → Desired
 //! outcome → User flow → Step detail → Acceptance → Questions and
 //! assumptions → Out of scope, each an empty `##` section.
 //!
 //! The file holds a title, the sections' English headings and nothing else
 //! (a chore brief starts with a frontmatter holding `kind: chore`): no HTML
 //! comment, no hint, no approval note. An empty section is a section not yet
-//! written, and `canon brief check` reports it with the section's guidance
-//! ([`guidance`]), which `canon brief show` and the brief-shape skill show
+//! written, and `canon briefs check` reports it with the section's guidance
+//! ([`guidance`]), which `canon briefs get` and the brief-shape skill show
 //! too, in the repo's `language:`. Headings are always English: readers find
 //! a section by its heading ([`canon_ingest::brief`]), and `language:` only
 //! picks the language of the prose rules, the guidance and this template's
@@ -75,7 +75,7 @@ pub const CHORE_CATEGORIES: [&str; 5] = ["refactor", "dependency", "build", "ci"
 /// a chore without reading its sections.
 pub const CHORE_FRONTMATTER: &str = "---\nkind: chore\n---\n\n";
 
-/// What goes in section `key`, in `language`: shown by `canon brief show`
+/// What goes in section `key`, in `language`: shown by `canon briefs get`
 /// and in the hint of the empty-section blocker; empty for a key canon does
 /// not know.
 pub fn guidance(language: &Language, key: &str) -> &'static str {
@@ -104,7 +104,7 @@ pub fn guidance(language: &Language, key: &str) -> &'static str {
     }
 }
 
-/// The brief `canon change new` writes for `title`: the PRD brief (0.19 D1)
+/// The brief `canon changes create` writes for `title`: the PRD brief (0.19 D1)
 /// or the chore brief (0.19 D5), as empty sections (module doc).
 pub fn brief(kind: ChangeKind, title: &str) -> String {
     let mut out = String::new();
@@ -121,7 +121,7 @@ pub fn brief(kind: ChangeKind, title: &str) -> String {
     out
 }
 
-/// The heading `canon brief check` and its hints name a section by.
+/// The heading `canon briefs check` and its hints name a section by.
 pub fn heading_of(key: &str) -> &'static str {
     FEATURE_SECTIONS.iter().chain(CHORE_SECTIONS.iter()).find(|s| s.key == key).map_or("", |s| s.heading)
 }

@@ -1,4 +1,4 @@
-//! `canon brief check` and `canon brief show` (0.19 D2): a read-only
+//! `canon briefs check` and `canon briefs get` (0.19 D2): a read-only
 //! checker for a change's PRD brief ([`crate::brief_template`]).
 //!
 //! # Findings
@@ -85,13 +85,13 @@
 //! # Flow coverage
 //! The flow rules read scenarios through [`flow_scenarios`], the one
 //! place that maps a flow step to its scenarios by their
-//! `@flow:<change>.<F-id>` tag (0.19 D4), written by `canon scenario new
+//! `@flow:<change>.<F-id>` tag (0.19 D4), written by `canon scenarios create
 //! --flow <F-id>`. It reads the spec roots' `.feature` files through the
 //! scan `canon inventory sync` uses (`canon_fmt::gherkin`), so a tag
 //! counts as soon as it is written. `canon status` joins the same index
 //! to each scenario's evidence and review state.
 //!
-//! # `canon brief show`
+//! # `canon briefs get`
 //! Prints the brief's state, the guidance of every empty section in the
 //! brief's language ([`crate::brief_template::guidance`]) and the next one to
 //! three steps (`shape`, `clarify`, `harden`, `align`, `polish`, `approve`,
@@ -168,7 +168,7 @@ pub const RULES: [(&str, Severity); 30] = [
 ];
 
 /// The blocker rules that grade the scenarios against the brief rather than
-/// the brief itself. They gate shipping; `canon brief approve` ignores them,
+/// the brief itself. They gate shipping; `canon briefs approve` ignores them,
 /// since a scope is approved before its scenarios exist (0.19 D3).
 pub const COVERAGE_RULES: [&str; 2] = ["brief.flow-uncovered", "brief.flow-no-failure"];
 
@@ -276,10 +276,10 @@ pub enum FlowError {
     #[error(transparent)]
     SpecRoots(#[from] crate::inventory::InventoryError),
     /// No operand named the change and the repo's only live change could not be picked.
-    #[error("{} — {}; name the change as the operand", .0.code, .0.message)]
+    #[error("{} — {}; name the change as the operand", .0.code(), .0.message())]
     ChangeUnresolved(#[source] CliError),
     /// The change has no `brief.md` to read flow steps from.
-    #[error("change `{change}` has no brief at {}/{change}/brief.md; write it with `canon change new`", paths::CHANGES_DIR)]
+    #[error("change `{change}` has no brief at {}/{change}/brief.md; write it with `canon changes create`", paths::CHANGES_DIR)]
     NoBrief { change: String },
     /// The brief is in the old format: its flow steps are not read.
     #[error("{}", crate::old_briefs::message(&[(change.as_str(), what.as_str())]))]
@@ -300,7 +300,7 @@ pub enum FlowError {
     #[error("no subject `{0}`")]
     NoSubject(String),
     /// The subject has adopted no change.
-    #[error("subject `{0}` has not adopted a change; run `canon change new <slug> --subject {0}`")]
+    #[error("subject `{0}` has not adopted a change; run `canon changes create --id <slug> --subject {0}`")]
     NoAdoptedChange(String),
 }
 
@@ -422,7 +422,7 @@ pub fn flow_ids(repo: &Path, change: &ChangeId) -> Vec<String> {
     flow_and_detail(&mut sink, &secs).into_iter().map(|(id, _)| id).collect()
 }
 
-/// The `<change>.<F-id>` value of the `@flow:` tag `canon scenario new
+/// The `<change>.<F-id>` value of the `@flow:` tag `canon scenarios create
 /// --flow <flow>` writes. The change is `change` when given, else the
 /// newest change `subject` adopted, else the repo's only live change.
 /// Refuses a flow id the change's brief does not define.
@@ -570,7 +570,7 @@ pub fn evaluate(text: &str, resolved: &Resolved, flows: Option<&FlowIndex>) -> E
             None,
             1,
             "fewer than two known section headings".to_string(),
-            "a pre-0.19 brief is read as before; the structure and prose rules do not apply to it. `canon change new` writes the PRD format".to_string(),
+            "a pre-0.19 brief is read as before; the structure and prose rules do not apply to it. `canon changes create` writes the PRD format".to_string(),
         );
         return Evaluation { findings: out.findings, waivers: Vec::new(), legacy: true, old_format: false, empty_sections: Vec::new(), open_questions: 0, approval, approved };
     }
@@ -653,7 +653,7 @@ fn chore_rules(out: &mut Out, secs: &[Section]) {
             Some(&section.key),
             section.marker_line,
             format!("a chore brief has no `{}` section", section.key),
-            "a chore adds no flow, detail or acceptance; work that changes behavior is a feature change (`canon change new` without `--change-kind chore`)".to_string(),
+            "a chore adds no flow, detail or acceptance; work that changes behavior is a feature change (`canon changes create` without `--change-kind chore`)".to_string(),
         );
     }
     if let Some(category) = secs.iter().find(|s| s.key == "category") {
@@ -775,7 +775,7 @@ fn coverage(out: &mut Out, secs: &[Section], ids: &[(String, usize)], index: &Fl
                 Some("flow"),
                 *line,
                 id.clone(),
-                format!("no scenario is tagged `@flow:<change>.{id}`; add one with `canon scenario new --flow {id}`"),
+                format!("no scenario is tagged `@flow:<change>.{id}`; add one with `canon scenarios create --flow {id}`"),
             ),
             Some(scenarios) if !scenarios.iter().any(|s| s.failure) => out.push(
                 "brief.flow-no-failure",
@@ -1761,9 +1761,9 @@ fn resolve_change(repo: &Path, requested: Option<&ChangeId>) -> Result<(ChangeId
                 let at = format!("{}/{}/brief.md", paths::CHANGES_DIR, change.as_str());
                 // Something stands where the brief belongs but it is no file (a directory), or the system refuses the path (a change directory this user may not enter): the person's to fix, not a missing brief.
                 match std::fs::metadata(repo.join(&at)) {
-                    Ok(_) => CliError::failed("BRIEF_INVALID", format!("`{at}` is not a file")).reason("UNREADABLE").hint("replace it with the change's brief.md, a UTF-8 text file, then run the command again"),
-                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => crate::read_cause::brief_read_error(&e, format!("cannot read `{at}`: {e}")).hint("make the change directory and its brief.md readable by this user, then run the command again"),
-                    Err(_) => CliError::failed("BRIEF_NOT_FOUND", format!("no brief at {at}")).hint("check the slug against the changes directory, or create the change with `canon change new <slug> --subject <id> --title <title>`"),
+                    Ok(_) => crate::cli_error::failed("BRIEF_INVALID", format!("`{at}` is not a file")).reason("UNREADABLE").hint(atip::Hint::text("replace it with the change's brief.md, a UTF-8 text file, then run the command again")),
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => crate::read_cause::brief_read_error(&e, format!("cannot read `{at}`: {e}")).hint(atip::Hint::text("make the change directory and its brief.md readable by this user, then run the command again")),
+                    Err(_) => crate::cli_error::failed("BRIEF_NOT_FOUND", format!("no brief at {at}")).hint(atip::Hint::text("check the slug against the changes directory, or create the change with `canon changes create --id <slug> --subject <id> --title <title>`")),
                 }
             });
     }
@@ -1776,12 +1776,12 @@ fn resolve_change(repo: &Path, requested: Option<&ChangeId>) -> Result<(ChangeId
         .collect();
     live.sort_by(|a, b| a.0.as_str().cmp(b.0.as_str()));
     match live.len() {
-        0 => Err(CliError::failed("BRIEF_REQUIRED", format!("no brief under {}/; write one with `canon change new`", paths::CHANGES_DIR)).hint("create one with `canon change new <slug> --subject <id> --title <title>`; it scaffolds brief.md")),
+        0 => Err(crate::cli_error::failed("BRIEF_REQUIRED", format!("no brief under {}/; write one with `canon changes create`", paths::CHANGES_DIR)).hint(atip::Hint::text("create one with `canon changes create --id <slug> --subject <id> --title <title>`; it scaffolds brief.md"))),
         1 => Ok(live.remove(0)),
-        _ => Err(CliError::failed(
+        _ => Err(crate::cli_error::failed(
             "CHANGE_REQUIRED",
             format!("{} live changes have a brief ({}); pass the change id as the operand", live.len(), live.iter().map(|(c, _)| c.as_str()).collect::<Vec<_>>().join(", ")),
-        ).hint("pass the change id of one of the listed changes as the operand")),
+        ).hint(atip::Hint::text("pass the change id of one of the listed changes as the operand"))),
     }
 }
 
@@ -1791,20 +1791,20 @@ fn resolve_change(repo: &Path, requested: Option<&ChangeId>) -> Result<(ChangeId
 /// `SPEC_ROOT_UNAVAILABLE` or `SPEC_ROOT_INVALID`, and the ledger is the repository's.
 fn flow_refusal(error: &FlowError) -> CliError {
     use crate::inventory::InventoryError;
-    let (message, hint) = (format!("cannot read the scenarios the flow steps point at: {error}"), "fix canon.yaml (`canon init --check` reports what is wrong), then run the command again");
+    let (message, hint) = (format!("cannot read the scenarios the flow steps point at: {error}"), "fix canon.yaml (`canon init-check` reports what is wrong), then run the command again");
     match error {
-        FlowError::SpecRoots(InventoryError::Config(_)) => CliError::refused("CONFIG_INVALID", message).reason("SPECS").hint("fix the `specs:` section of canon.yaml (`canon init --check` reports what is wrong), then run the command again"),
+        FlowError::SpecRoots(InventoryError::Config(_)) => crate::cli_error::refused("CONFIG_INVALID", message).reason("SPECS").hint(atip::Hint::text("fix the `specs:` section of canon.yaml (`canon init-check` reports what is wrong), then run the command again")),
         FlowError::SpecRoots(InventoryError::Storage(open)) => crate::read_cause::store_cli_error(open),
-        FlowError::SpecRootDir { source, .. } => CliError::refused(crate::read_cause::spec_root_dir_code(source), message).hint("make the spec root directory a readable directory (`specs.roots` in canon.yaml names it), then run the command again"),
+        FlowError::SpecRootDir { source, .. } => crate::cli_error::refused(crate::read_cause::spec_root_dir_code(source), message).hint(atip::Hint::text("make the spec root directory a readable directory (`specs.roots` in canon.yaml names it), then run the command again")),
         FlowError::SpecRoots(_) | FlowError::Ledger(_) => crate::read_cause::repo_error(message),
-        _ => CliError::refused("REPO_INVALID", message).hint(hint),
+        _ => crate::cli_error::refused("REPO_INVALID", message).hint(atip::Hint::text(hint)),
     }
 }
 
 /// Reads and judges the brief of `requested` (or the only live change).
 pub fn check(repo: &Path, requested: Option<&ChangeId>) -> Result<Checked, CliError> {
     let (change, path) = resolve_change(repo, requested)?;
-    let text = canon_store::eio::read_to_string(&path).map_err(|e| crate::read_cause::brief_read_error(&e, format!("cannot read `{}`: {e}", rel(repo, &path))).hint("check that brief.md is a readable UTF-8 file, then run the command again"))?;
+    let text = canon_store::eio::read_to_string(&path).map_err(|e| crate::read_cause::brief_read_error(&e, format!("cannot read `{}`: {e}", rel(repo, &path))).hint(atip::Hint::text("check that brief.md is a readable UTF-8 file, then run the command again")))?;
     check_text(repo, change, &path, &text)
 }
 
@@ -1818,7 +1818,7 @@ pub fn check_text(repo: &Path, change: ChangeId, path: &Path, text: &str) -> Res
         _ => None,
     };
     let mut evaluation = evaluate(text, &resolved, flows.as_ref());
-    // 0.42: an approval written no later than the change's reopening is void (`canon change reopen`).
+    // 0.42: an approval written no later than the change's reopening is void (`canon changes reopen`).
     let approval = crate::brief::approval_in(repo, &change, text);
     if matches!(approval, crate::brief::Approval::Reopened { .. }) {
         evaluation.approved = false;
@@ -1945,7 +1945,7 @@ fn fail(command: &str, json: bool, error: &CliError) -> u8 {
 
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-/// The `brief check` report: the verdict over one change brief.
+/// The `briefs check` report: the verdict over one change brief.
 pub struct BriefCheckReport<'a> {
     change: &'a str,
     brief: &'a str,
@@ -1965,12 +1965,12 @@ pub struct BriefCheckReport<'a> {
 
 impl Report for BriefCheckReport<'_> {}
 
-/// `canon brief check [--change <slug>] [--json]`.
+/// `canon briefs check [--change <slug>] [--json]`.
 pub fn run_check(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
     let repo = resolve_repo_root(repo);
     let checked = match check(&repo, change) {
         Ok(checked) => checked,
-        Err(e) => return fail("canon brief check", json, &e),
+        Err(e) => return fail("canon briefs check", json, &e),
     };
     let ev = &checked.evaluation;
     let counts = ev.counts();
@@ -1991,12 +1991,12 @@ pub fn run_check(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
         };
         if counts.blockers > 0 {
             // The failure keeps the report in `data`.
-            let error = CliError::refused("BRIEF_CHECK_FAILED", format!("{} blocker(s) in {}", counts.blockers, checked.brief)).reason("BLOCKERS").hint("fix each blocker in `findings`, then run `canon brief check` again");
-            return error.emit_with_data("canon brief check", true, &body);
+            let error = crate::cli_error::refused("BRIEF_CHECK_FAILED", format!("{} blocker(s) in {}", counts.blockers, checked.brief)).reason("BLOCKERS").hint(atip::Hint::text("fix each blocker in `findings`, then run `canon briefs check` again"));
+            return error.emit_with_data("canon briefs check", true, &body);
         }
-        crate::json_out::data("brief check", &body);
+        crate::json_out::data("briefs check", &body);
     } else {
-        println!("canon brief check: {} — {} blocker(s), {} advisory(ies)", checked.brief, counts.blockers, counts.advisories);
+        println!("canon briefs check: {} — {} blocker(s), {} advisory(ies)", checked.brief, counts.blockers, counts.advisories);
         println!("  language: {}", checked.resolved().describe());
         if checked.phase == Phase::Unknown {
             println!("  note: the ledger cannot be read, so the flow-coverage rules were skipped");
@@ -2020,7 +2020,7 @@ pub fn run_check(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
     }
 }
 
-/// One next step of `canon brief show`.
+/// One next step of `canon briefs get`.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct Step {
     step: &'static str,
@@ -2031,9 +2031,9 @@ pub struct Step {
 /// re-approval when its text changed after the approval (0.19 D3).
 fn approve_step(ev: &Evaluation, fresh: &str) -> Step {
     let why = if matches!(ev.approval, crate::brief::Approval::Changed { .. }) {
-        format!("the brief changed after its approval ({}); show the human the changed brief (`canon brief show --body`), ask them, and record their explicit approval with `canon brief approve --relayed-via <the question tool>` (or they approve on `canon dashboard`)", crate::brief::CHANGED_CODE)
+        format!("the brief changed after its approval ({}); show the human the changed brief (`canon briefs get --body`), ask them, and record their explicit approval with `canon briefs approve --relayed-via <the question tool>` (or they approve on `canon dashboard`)", crate::brief::CHANGED_CODE)
     } else {
-        format!("{fresh}; show the human the brief (`canon brief show --body`), ask them, and on their explicit approval record it with `canon brief approve --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id> --digest <change>=<the digest shown>` (or they approve on `canon dashboard`); never unset your role to run it")
+        format!("{fresh}; show the human the brief (`canon briefs get --body`), ask them, and on their explicit approval record it with `canon briefs approve --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id> --digest <change>=<the digest shown>` (or they approve on `canon dashboard`); never unset your role to run it")
     };
     Step { step: "approve", why }
 }
@@ -2092,8 +2092,10 @@ fn next_steps(ev: &Evaluation, delegated: Vec<Step>) -> Vec<Step> {
 
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-/// The `brief show` report: the brief's state and the next steps.
+/// The `briefs get` report: the brief's state and the next steps.
 pub struct BriefShowReport<'a> {
+    /// The item's id: the change's slug.
+    id: &'a str,
     change: &'a str,
     brief: &'a str,
     state: &'static str,
@@ -2135,8 +2137,8 @@ fn delegation_view(repo: &Path, checked: &Checked) -> (Vec<Step>, Vec<crate::del
         crate::delegation::steps(&ctx, &standing, &checked.change, &checked.brief)
             .into_iter()
             .map(|step| {
-                // By the step's role: the reviewer's step is the plan review (even when the entry delegates to the reviewer role, the approval itself is `brief approve`).
-                let approves = step.command.starts_with("canon brief approve");
+                // By the step's role: the reviewer's step is the plan review (even when the entry delegates to the reviewer role, the approval itself is `briefs approve`).
+                let approves = step.command.starts_with("canon briefs approve");
                 let kind = match step.role {
                     Some(crate::role::Role::Reviewer) if !approves => "review",
                     Some(crate::role::Role::Planner) if !approves => "revise",
@@ -2151,19 +2153,23 @@ fn delegation_view(repo: &Path, checked: &Checked) -> (Vec<Step>, Vec<crate::del
     (steps, entries)
 }
 
-/// The `brief show --body` report: the brief file as it is and the digest an approval of it records.
+/// The `briefs get --body` report: the brief file as it is and the digest an approval of it records.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BriefBodyReport<'a> {
+    /// The item's id: the change's slug.
+    id: &'a str,
     change: &'a str,
     brief: &'a str,
     /// The brief file's text, byte for byte.
     body: &'a str,
-    /// What `canon brief approve` records for this text (`sha256:<hex>`).
+    /// What `canon briefs approve` records for this text (`sha256:<hex>`).
     digest: &'a str,
 }
 
-impl Report for BriefBodyReport<'_> {}
+impl Report for BriefBodyReport<'_> {
+    const SCHEMA_VERSION: &'static str = "1.1";
+}
 
 /// A section not yet written and what goes in it.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -2174,30 +2180,32 @@ pub struct EmptySection {
     guidance: &'static str,
 }
 
-impl Report for BriefShowReport<'_> {}
+impl Report for BriefShowReport<'_> {
+    const SCHEMA_VERSION: &'static str = "1.1";
+}
 
-/// `canon brief show --body [<change>] [--json]` (0.32): the brief file's
+/// `canon briefs get --body [<change>] [--json]` (0.32): the brief file's
 /// bytes as they are, then a last line `digest: sha256:<hex>` (a newline is
 /// added first when the file does not end in one): what a human reads before
-/// answering, and the digest `canon brief approve` records for it. Read-only.
+/// answering, and the digest `canon briefs approve` records for it. Read-only.
 pub fn run_body(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
     use std::io::Write;
     let repo = resolve_repo_root(repo);
     let (change, path) = match resolve_change(&repo, change) {
         Ok(found) => found,
-        Err(e) => return fail("canon brief show", json, &e),
+        Err(e) => return fail("canon briefs get", json, &e),
     };
     let bytes = match canon_store::eio::read(&path) {
         Ok(bytes) => bytes,
-        Err(e) => return fail("canon brief show", json, &crate::read_cause::brief_read_error(&e, format!("cannot read `{}`: {e}", rel(&repo, &path))).hint("check that brief.md is a readable UTF-8 file, then run the command again")),
+        Err(e) => return fail("canon briefs get", json, &crate::read_cause::brief_read_error(&e, format!("cannot read `{}`: {e}", rel(&repo, &path))).hint(atip::Hint::text("check that brief.md is a readable UTF-8 file, then run the command again"))),
     };
     let Ok(text) = String::from_utf8(bytes) else {
-        return fail("canon brief show", json, &CliError::failed("BRIEF_INVALID", format!("cannot read `{}`: it is not UTF-8", rel(&repo, &path))).reason("UNREADABLE").hint("check that brief.md is a readable UTF-8 file, then run the command again"));
+        return fail("canon briefs get", json, &crate::cli_error::failed("BRIEF_INVALID", format!("cannot read `{}`: it is not UTF-8", rel(&repo, &path))).reason("UNREADABLE").hint(atip::Hint::text("check that brief.md is a readable UTF-8 file, then run the command again")));
     };
     let digest = crate::brief_approve::approval_digest(&text);
     if json {
         let brief = rel(&repo, &path);
-        crate::json_out::data("brief show", &BriefBodyReport { change: change.as_str(), brief: &brief, body: &text, digest: &digest });
+        crate::json_out::data("briefs get", &BriefBodyReport { id: change.as_str(), change: change.as_str(), brief: &brief, body: &text, digest: &digest });
         return 0;
     }
     let mut out = std::io::stdout().lock();
@@ -2206,13 +2214,13 @@ pub fn run_body(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
     0
 }
 
-/// `canon brief show [<change>] [--json]`: state and next steps.
+/// `canon briefs get [<change>] [--json]`: state and next steps.
 pub fn run_next(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
     let repo = resolve_repo_root(repo);
     crate::old_briefs::announce(&repo);
     let checked = match check(&repo, change) {
         Ok(checked) => checked,
-        Err(e) => return fail("canon brief show", json, &e),
+        Err(e) => return fail("canon briefs get", json, &e),
     };
     let ev = &checked.evaluation;
     let counts = ev.counts();
@@ -2236,10 +2244,10 @@ pub fn run_next(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
         };
         let relay = approval_line.and_then(crate::relay::parse_marker);
         let approval = approval_line.and_then(crate::delegation::parse_marker).map(|delegation| ApprovalView { delegation });
-        let body = BriefShowReport { change: checked.change.as_str(), brief: &checked.brief, state, counts, empty_sections, next, relay, approval, delegation };
-        crate::json_out::data("brief show", &body);
+        let body = BriefShowReport { id: checked.change.as_str(), change: checked.change.as_str(), brief: &checked.brief, state, counts, empty_sections, next, relay, approval, delegation };
+        crate::json_out::data("briefs get", &body);
     } else {
-        println!("canon brief show: {} — {state} ({} blocker(s), {} advisory(ies))", checked.brief, counts.blockers, counts.advisories);
+        println!("canon briefs get: {} — {state} ({} blocker(s), {} advisory(ies))", checked.brief, counts.blockers, counts.advisories);
         if let crate::brief::Approval::Bound { line } | crate::brief::Approval::Unbound { line } | crate::brief::Approval::Changed { line, .. } = &ev.approval {
             if let Some(relay) = crate::relay::parse_marker(line) {
                 println!("  approval: {}", crate::relay::describe(&relay));
@@ -2260,7 +2268,7 @@ pub fn run_next(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
         for (i, step) in next.iter().enumerate() {
             println!("  next {}: {} — {}", i + 1, step.step, step.why);
         }
-        println!("  `canon brief check` lists the findings");
+        println!("  `canon briefs check` lists the findings");
     }
     0
 }
@@ -2293,7 +2301,7 @@ mod tests {
             "The `Save` button and the `Save draft` label.",
             "Next.js로 만든 화면과 `iPhone` 이용자, src/dst 두 지점.",
             "The `저장` button and the `No calendar shared` label.",
-            "Pass `--project` to `canon brief check`.",
+            "Pass `--project` to `canon briefs check`.",
             "Read and/or write, yes/no, read/write access.",
             "On 2026/10/21 the 1/2 share opens.",
             "The /settings/profile route and https://example.com/a/b.html open.",

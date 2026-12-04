@@ -1,695 +1,4 @@
 {
-  "commands": {
-    "artifacts move": {
-      "preview": [
-        [
-          "artifacts",
-          "move",
-          "--tier",
-          "local",
-          "--json"
-        ]
-      ]
-    },
-    "artifacts prune": {
-      "preview": [
-        [
-          "artifacts",
-          "prune",
-          "--json"
-        ]
-      ]
-    },
-    "brief check": {
-      "domainRejects": {
-        "change": [
-          "Core",
-          "-core"
-        ]
-      }
-    },
-    "brief show": {
-      "domainRejects": {
-        "change": [
-          "Core",
-          "-core"
-        ]
-      }
-    },
-    "context": {
-      "fields": [
-        [
-          "capabilityVersion",
-          "kinds"
-        ]
-      ],
-      "ok": [
-        [
-          "context",
-          "--json"
-        ]
-      ]
-    },
-    "context-pack show": {
-      "domainRejects": {
-        "pack": [
-          "Core",
-          "-core"
-        ]
-      }
-    },
-    "context-pack verify": {
-      "domainRejects": {
-        "pack": [
-          "Core",
-          "-core"
-        ]
-      }
-    },
-    "dashboard": {
-      "ok": [
-        [
-          "dashboard",
-          "--port",
-          "0"
-        ]
-      ]
-    },
-    "dispatch begin": {
-      "domainRejects": {
-        "actor": [
-          "",
-          " ",
-          "a\tb"
-        ],
-        "regime": [
-          "a/b/c",
-          "a/b c/d/abcdef"
-        ]
-      }
-    },
-    "divergence accept": {
-      "domainRejects": {
-        "expiry": [
-          "2030-01-1",
-          "+2030-01-01"
-        ]
-      }
-    },
-    "divergence add": {
-      "domainRejects": {
-        "actor": [
-          "",
-          " ",
-          "a\tb"
-        ],
-        "expiry": [
-          "2030-1-1",
-          " 2030-01-01"
-        ],
-        "project": [
-          "Core",
-          "a--b"
-        ],
-        "reason": [
-          "",
-          " ",
-          "a\tb"
-        ],
-        "round": [
-          "0"
-        ]
-      }
-    },
-    "divergence defer": {
-      "domainRejects": {
-        "expiry": [
-          "2030-1-1",
-          "2030-01-01 10:00:00Z"
-        ]
-      }
-    },
-    "divergence list": {
-      "domainRejects": {
-        "as-of": [
-          "Core",
-          "-core",
-          "2030-1-1",
-          " 2030-01-01",
-          "2030-01-01 10:00:00Z"
-        ]
-      },
-      "fields": [
-        [
-          "state"
-        ]
-      ],
-      "ok": [
-        [
-          "divergence",
-          "list",
-          "--json"
-        ]
-      ],
-      "paged": [
-        [
-          "divergence",
-          "list",
-          "--limit",
-          "1",
-          "--json"
-        ]
-      ]
-    },
-    "evidence add": {
-      "domainRejects": {
-        "actor": [
-          "",
-          " ",
-          "a\tb"
-        ],
-        "approval-at": [
-          "2030-01-01",
-          " 2030-01-01T10:00:00Z",
-          "2030-01-01 10:00:00Z"
-        ],
-        "override-reason": [
-          "",
-          " ",
-          "a\tb"
-        ],
-        "summary": [
-          "",
-          " ",
-          "a\tb"
-        ]
-      }
-    },
-    "evidence approval-payload": {
-      "domainRejects": {
-        "approval-at": [
-          "Core",
-          "-core",
-          "2030-01-01",
-          " 2030-01-01T10:00:00Z",
-          "2030-01-01 10:00:00Z",
-          "2030-1-1T10:00:00Z"
-        ],
-        "approver": [
-          "",
-          " "
-        ],
-        "project": [
-          "Core",
-          "-core"
-        ],
-        "run": [
-          "Core",
-          "-core"
-        ],
-        "scenario": [
-          "Core",
-          "-core"
-        ],
-        "surface-ref": [
-          "",
-          " "
-        ],
-        "task": [
-          "Core",
-          "-core"
-        ]
-      }
-    },
-    "export": {
-      "allowedEffects": [
-        ".canon/audit/access.jsonl"
-      ],
-      "batchFailsAt": [
-        {
-          "index": 1,
-          "input": [
-            {
-              "kind": "subject"
-            },
-            {
-              "kind": "subject",
-              "output": "no-such-directory/out.json"
-            }
-          ]
-        }
-      ],
-      "batchFailsFirst": [
-        {
-          "index": 0,
-          "input": [
-            {
-              "kind": "subject",
-              "output": "no-such-directory/out.json"
-            }
-          ]
-        }
-      ],
-      "domainRejects": {
-        "after": [
-          "Core",
-          "-core",
-          "2030-1-1",
-          " 2030-01-01"
-        ],
-        "before": [
-          "Core",
-          "-core",
-          "2030-01-01 10:00:00Z",
-          "2030-01-01T10:00:00−02:00"
-        ]
-      },
-      "fields": [
-        [
-          "id",
-          "kind"
-        ]
-      ],
-      "ok": [
-        [
-          "export",
-          "--kind",
-          "subject",
-          "--json"
-        ]
-      ],
-      "paged": [
-        [
-          "export",
-          "--kind",
-          "subject",
-          "--limit",
-          "1",
-          "--json"
-        ]
-      ]
-    },
-    "finding add": {
-      "domainRejects": {
-        "actor": [
-          "",
-          " ",
-          "a\tb"
-        ],
-        "role": [
-          "Core",
-          "-core"
-        ],
-        "summary": [
-          "",
-          " ",
-          "a\tb"
-        ]
-      }
-    },
-    "finding close": {
-      "batchFailsAt": [
-        {
-          "index": 1,
-          "input": [
-            {
-              "disposition": "fixed",
-              "operands": [
-                "add-login"
-              ],
-              "round": 1,
-              "seq": 1
-            },
-            {
-              "disposition": "fixed",
-              "operands": [
-                "add-login"
-              ],
-              "round": 1,
-              "seq": 9
-            }
-          ]
-        }
-      ],
-      "batchFailsFirst": [
-        {
-          "index": 0,
-          "input": [
-            {
-              "disposition": "fixed",
-              "operands": [
-                "add-login"
-              ],
-              "round": 1,
-              "seq": 9
-            }
-          ]
-        }
-      ],
-      "domainRejects": {
-        "actor": [
-          "",
-          " ",
-          "a\tb"
-        ],
-        "change": [
-          "Core",
-          "-core"
-        ],
-        "reason": [
-          "",
-          " "
-        ],
-        "role": [
-          "Core",
-          "-core"
-        ],
-        "round": [
-          "0"
-        ],
-        "session": [
-          "",
-          " x"
-        ]
-      },
-      "missingValue": [
-        [
-          "finding",
-          "close",
-          "add-login",
-          "--round",
-          "1",
-          "--disposition",
-          "fixed",
-          "--json"
-        ]
-      ],
-      "ok": [
-        [
-          "finding",
-          "close",
-          "add-login",
-          "--round",
-          "1",
-          "--seq",
-          "1",
-          "--disposition",
-          "fixed",
-          "--json"
-        ]
-      ],
-      "refused": [
-        [
-          "finding",
-          "close",
-          "add-login",
-          "--round",
-          "1",
-          "--seq",
-          "9",
-          "--disposition",
-          "fixed",
-          "--json"
-        ]
-      ]
-    },
-    "finding list": {
-      "domainRejects": {
-        "change": [
-          "Core",
-          "-core"
-        ]
-      },
-      "fields": [
-        [
-          "reviewer",
-          "summary"
-        ]
-      ],
-      "ok": [
-        [
-          "finding",
-          "list",
-          "--change",
-          "add-login",
-          "--json"
-        ]
-      ],
-      "paged": [
-        [
-          "finding",
-          "list",
-          "--change",
-          "add-login",
-          "--limit",
-          "1",
-          "--json"
-        ]
-      ]
-    },
-    "ledger compact": {
-      "preview": [
-        [
-          "ledger",
-          "compact",
-          "--json"
-        ]
-      ]
-    },
-    "migrate": {
-      "preview": [
-        [
-          "migrate",
-          "--json"
-        ]
-      ]
-    },
-    "prompt show": {
-      "domainRejects": {
-        "bundle": [
-          "Core",
-          "-core"
-        ]
-      }
-    },
-    "purge": {
-      "domainRejects": {
-        "before": [
-          "2030-1-1",
-          " 2030-01-01",
-          "2030-01-01T10:00:00−02:00"
-        ]
-      },
-      "preview": [
-        [
-          "purge",
-          "--kind",
-          "session",
-          "--before",
-          "2030-01-01",
-          "--json"
-        ]
-      ]
-    },
-    "query": {
-      "allowedEffects": [
-        ".canon/audit/access.jsonl"
-      ],
-      "domainRejects": {
-        "change": [
-          "Core",
-          "-core"
-        ],
-        "domain": [
-          "Dev",
-          "a_b"
-        ],
-        "since": [
-          "Core",
-          "-core",
-          "2030-01-01 10:00:00Z",
-          "+2030-01-01"
-        ]
-      },
-      "fields": [
-        [
-          "domain",
-          "at"
-        ],
-        [
-          "actor",
-          "title"
-        ]
-      ],
-      "ok": [
-        [
-          "query",
-          "--kind",
-          "subject",
-          "--limit",
-          "1",
-          "--json"
-        ]
-      ],
-      "paged": [
-        [
-          "query",
-          "--kind",
-          "subject",
-          "--limit",
-          "1",
-          "--json"
-        ]
-      ]
-    },
-    "regime show": {
-      "domainRejects": {
-        "area": [
-          "",
-          " "
-        ],
-        "hash": [
-          "Core",
-          "-core"
-        ],
-        "repo-name": [
-          "",
-          " "
-        ],
-        "role-segment": [
-          "",
-          " "
-        ]
-      }
-    },
-    "retrieve": {
-      "domainRejects": {
-        "domain": [
-          "Dev",
-          "a_b"
-        ],
-        "for-role": [
-          "Core",
-          "-core"
-        ],
-        "limit": [
-          "0"
-        ],
-        "regime": [
-          "Core",
-          "-core"
-        ],
-        "subject": [
-          "Core",
-          "-core"
-        ]
-      }
-    },
-    "search": {
-      "domainRejects": {
-        "text": [
-          "",
-          " "
-        ]
-      }
-    },
-    "status": {
-      "fields": [
-        [
-          "statusVersion",
-          "canonVersion"
-        ]
-      ],
-      "ok": [
-        [
-          "status",
-          "--json"
-        ]
-      ]
-    },
-    "strategy approval-payload": {
-      "domainRejects": {
-        "approval-at": [
-          "Core",
-          "-core",
-          "2030-01-01",
-          " 2030-01-01T10:00:00Z",
-          "2030-01-01 10:00:00Z"
-        ],
-        "approver": [
-          "",
-          " ",
-          "a\tb"
-        ],
-        "strategy": [
-          "Core",
-          "-core"
-        ]
-      }
-    },
-    "strategy rollback": {
-      "domainRejects": {
-        "approval-at": [
-          "2030-01-01",
-          " 2030-01-01T10:00:00Z",
-          "2030-01-01T10:00:00−02:00"
-        ]
-      }
-    },
-    "subject new": {
-      "domainRejects": {
-        "actor": [
-          "",
-          " ",
-          "a\tb"
-        ],
-        "domain": [
-          "Dev",
-          "a--b"
-        ],
-        "summary": [
-          "",
-          " ",
-          "a\tb"
-        ]
-      }
-    },
-    "subject show": {
-      "domainRejects": {
-        "subject": [
-          "Core",
-          "-core"
-        ]
-      }
-    },
-    "tier age": {
-      "preview": [
-        [
-          "tier",
-          "age",
-          "--json"
-        ]
-      ]
-    },
-    "trace": {
-      "domainRejects": {
-        "trace": [
-          "Core",
-          "-core"
-        ]
-      }
-    }
-  },
-  "contractVersion": "1.6",
-  "globalOptions": [
-    [
-      "--repo",
-      "."
-    ]
-  ],
-  "notRun": [
-    "dashboard"
-  ],
   "prepare": [
     [
       "git",
@@ -715,1484 +24,926 @@
     [
       "sh",
       "-c",
-      "mkdir -p .canon/artifacts/sha256 && printf x > .canon/artifacts/sha256/2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+      "mkdir -p .canon/artifacts/sha256 && printf x > .canon/artifacts/sha256/2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881 && printf y > .canon/artifacts/sha256/a1fce4363854ff888cff4b8e7875d600c2682390412a8cf79b37d0b11148b0fa"
+    ],
+    [
+      "sh",
+      "-eu",
+      "-c",
+      "mkdir -p migrate-seed revert-seed/.canon/migrate-backup/fixture/.snapshot; printf 'storage: { mode: local, attachments: git }\n' > migrate-seed/canon.yaml; cp migrate-seed/canon.yaml revert-seed/canon.yaml; printf '# fixture user entries\n' > migrate-seed/.gitignore; b=revert-seed/.canon/migrate-backup/fixture; printf '# before migrate\n' > \"$b/.snapshot/.gitignore\"; printf '# after migrate\n' > revert-seed/.gitignore; printf '%s\n' '{\"scope\":[\".gitignore\"],\"files\":{\".gitignore\":{\"sha256\":\"38b9ccdbf2ff37d3f40cddf6d87db81e0b9758178cc088202bdbc36260995fec\",\"mode\":420}},\"dirs\":[],\"index\":null}' > \"$b/tree-manifest.json\"; printf '%s\n' '{\".gitignore\":\"276d8a7ed9207253b5c3bdae128551fd7f526e40c7511c06aa3e302f5230911f\"}' > \"$b/tree-after.json\""
+    ],
+    [
+      "sh",
+      "-eu",
+      "-c",
+      "d=.canon/ledger/kind=subject; mkdir -p \"$d\"; seed() { printf '{\"actor\":{\"agent_id\":\"fixture\",\"role\":\"implementer\"},\"at\":\"2020-01-0%sT00:00:00Z\",\"domain\":\"dev\",\"kind\":\"subject\",\"owner_role\":\"implementer\",\"schema\":1,\"status\":\"proposed\",\"subject_id\":\"compact-probe\",\"summary\":\"\",\"title\":\"Compact %s\"}' \"$1\" \"$1\" > \"$d/compact-probe_$2.json\"; }; seed 1 f936a42d; seed 2 989a8165"
+    ],
+    [
+      "sh",
+      "-eu",
+      "-c",
+      "printf 'Fixture context.\n' > fixture-doc.md; printf 'Review the fixture.\n' > fixture-prompt.md; printf '%s\n' '{\"manifestVersion\":1,\"capabilityVersion\":1,\"selectedDocs\":[\"fixture-doc.md\"],\"examples\":[],\"toolSchemas\":[],\"injectedGuidance\":[]}' > context-manifest.json; printf '%s\n' '{\"manifestVersion\":1,\"capabilityVersion\":1,\"selectedDocs\":[],\"prompt\":\"fixture-prompt.md\",\"examples\":[],\"toolSchemas\":[],\"injectedGuidance\":[]}' > prompt-manifest.json; printf '%s\n' '<testsuite><testcase classname=\"fixture\" name=\"fixture.probe.01 covers the fixture\"/></testsuite>' > fixture-report.xml"
+    ],
+    [
+      "sh",
+      "-eu",
+      "-c",
+      "mkdir -p .canon/plugins/porting .canon/dispatch .canon/specs/inventory/kind=inventory/area=auth/surface=login task-seed/openspec/changes/fixture-task; printf 'id: porting\nnamespace: porting\noverlays:\n  - kind: coverage\n    attaches_to:\n      core_kind: scenario\n      join_key: [project_id, scenario_id]\n    fields:\n      - name: covered\n        type: bool\n      - name: surface_ref\n        type: { list: string }\n' > .canon/plugins/porting/plugin.yaml; printf 'schema: 1\nkind: inventory\nat: \"2026-07-10T00:00:00Z\"\nactor:\n  agent_id: fixture\nauth.login.fixture:\n  upstream:\n    pin: a\n    file: f.tsx\n    symbol: S\n    lines: \"1-2\"\n  covered_by: [auth.login.01]\n' > .canon/specs/inventory/kind=inventory/area=auth/surface=login/login.yaml; printf '%s\n' '{\"schema\":1,\"kind\":\"run\",\"actor\":{\"agent_id\":\"fixture\",\"role\":\"implementer\"},\"at\":\"2026-07-10T00:00:00Z\",\"run_id\":\"01ARZ3NDEKTSV4RRFFQ69G5FAX\",\"status\":\"running\",\"started_at\":\"2026-07-10T00:00:00Z\"}' > .canon/dispatch/01ARZ3NDEKTSV4RRFFQ69G5FAX.json; printf 'plans:\n  sources:\n    - dialect: openspec\n      root: openspec/changes\n' > task-seed/canon.yaml; printf '# Fixture task\n' > task-seed/openspec/changes/fixture-task/proposal.md; printf '%s\n' '- [ ] 1 Do the fixture task' > task-seed/openspec/changes/fixture-task/tasks.md"
+    ],
+    [
+      "sh",
+      "-eu",
+      "-c",
+      "d=.canon/changes/fixture-approval; mkdir -p \"$d\"; printf '%s\\n' --- 'kind: chore' --- '' '# Fixture maintenance' '' '## Intent' '' 'Keep the fixture current.' '' '## Category' 'ci' '' '## Invariants' '' '- Nothing changes. ==**No behavior changes.**==' '' '## Checks' '' '- The suite runs again. ==**The suite is the check.**==' '' '## Out of scope' '' 'None.' > \"$d/brief.md\""
+    ],
+    [
+      "sh",
+      "-eu",
+      "-c",
+      "# Synthetic signed strategy fixture: config, public signer, two strategy rows, one trajectory, evaluation, detached rollback signature. No private key.\nprintf '%s' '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' | openssl base64 -d -A | tar -xzf -"
     ]
-  ],
-  "probe": "status",
-  "registry": [
-    {
-      "code": "ACTOR_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "ADAPTER_AUTHORIZATION_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "ADAPTER_FILE_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "ADAPTER_FILE_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "ADAPTER_FILE_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "ADAPTER_FILE_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "ADAPTER_VALIDATION_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "APPROVAL_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "ARTIFACTS_DIGEST_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "ARTIFACTS_PRUNE_INCOMPLETE",
-      "exit": 1,
-      "reasons": [
-        "WRITE_FAILED"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "ARTIFACTS_STORE_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "ARTIFACTS_STORE_FAILED",
-      "exit": 1,
-      "retryable": true
-    },
-    {
-      "code": "ARTIFACTS_STORE_INCOMPLETE",
-      "exit": 1,
-      "reasons": [
-        "ARTIFACTS_STORE_FAILED",
-        "ARTIFACTS_STORE_UNAVAILABLE"
-      ],
-      "retryable": true
-    },
-    {
-      "code": "ARTIFACTS_STORE_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "ARTIFACTS_STORE_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "ARTIFACTS_STORE_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "ARTIFACTS_VERIFY_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "BATCH_INCOMPLETE",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "BRIEF_APPROVAL_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "BRIEF_APPROVAL_STALE",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "BRIEF_CHECK_FAILED",
-      "exit": 1,
-      "reasons": [
-        "BLOCKERS"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "BRIEF_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "BRIEF_INVALID",
-      "exit": 2,
-      "reasons": [
-        "BLOCKERS",
-        "UNAPPROVABLE",
-        "UNREADABLE"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "BRIEF_MIGRATION_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "BRIEF_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "BRIEF_PAGE_STALE",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "BRIEF_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "BRIEF_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "BRIEF_WRITE_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "CHANGE_ADOPTION_INCOMPLETE",
-      "exit": 1,
-      "reasons": [
-        "WRITE_FAILED"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "CHANGE_ARGUMENT_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "CHANGE_CONFLICT",
-      "exit": 2,
-      "reasons": [
-        "CLOSED",
-        "DROPPED",
-        "NOT_DEFERRED",
-        "SHIPPED"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "CHANGE_EXISTS",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "CHANGE_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "CHANGE_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "CI_ENV_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "CI_WORKTREE_CONFLICT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "COMMAND_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "COMMIT_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "CONFIG_CHECK_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "CONFIG_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "CONFIG_EXISTS",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "CONFIG_INVALID",
-      "exit": 2,
-      "reasons": [
-        "CANON_YAML",
-        "DASHBOARD",
-        "POLICY",
-        "SKILLS",
-        "SPECS",
-        "STORAGE"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "CONFIG_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "CONFIG_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "CONTEXT_GIT_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "CONTEXT_INPUT_INVALID",
-      "exit": 2,
-      "reasons": [
-        "SECRET"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "CONTEXT_INPUT_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "CONTEXT_MANIFEST_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "CONTEXT_OBJECT_CONFLICT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "CONTEXT_PACK_CORRUPT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "CONTEXT_PACK_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "CONTEXT_PACK_VERIFY_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "CONTEXT_PATH_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "CURSOR_INVALID",
-      "exit": 2,
-      "reasons": [
-        "ARGUMENTS_CHANGED",
-        "EXPIRED",
-        "FOREIGN"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "DASHBOARD_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "DASHBOARD_PORT_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "DASHBOARD_REQUEST_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "DASHBOARD_REQUEST_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "DASHBOARD_UNSUPPORTED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "DELEGATION_REQUIRED",
-      "exit": 2,
-      "reasons": [
-        "NO_GRANT",
-        "NO_REVIEW",
-        "OPEN_BLOCKER",
-        "POLICY_UNAPPROVED",
-        "REVIEW_REVISE",
-        "SAME_ACTOR"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "DEMO_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "DISPATCH_ARGUMENT_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "DISPATCH_CONFLICT",
-      "exit": 2,
-      "reasons": [
-        "ALREADY_ENDED",
-        "NOT_RUNNING"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "DISPATCH_MANIFEST_CORRUPT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "DISPATCH_MANIFEST_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "DISPATCH_MANIFEST_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "DISPATCH_ROLE_CONFLICT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "DISPATCH_RUN_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "DISPATCH_RUN_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "DIVERGENCE_ARGUMENT_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "DIVERGENCE_CONFLICT",
-      "exit": 2,
-      "reasons": [
-        "NOT_DIVERGENT"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "DIVERGENCE_DENIED",
-      "exit": 2,
-      "reasons": [
-        "NOT_REVIEWER",
-        "SELF_ATTESTED"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "DIVERGENCE_INCOMPLETE",
-      "exit": 1,
-      "reasons": [
-        "PROMOTION_INVALID"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "DIVERGENCE_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "EVIDENCE_APPROVAL_INVALID",
-      "exit": 2,
-      "reasons": [
-        "MALFORMED",
-        "SIGNATURE_MISMATCH"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "EVIDENCE_APPROVAL_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "EVIDENCE_ARGUMENT_CONFLICT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "EVIDENCE_ARGUMENT_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "EVIDENCE_ARGUMENT_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "EVIDENCE_BINDING_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "EVIDENCE_BINDING_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "EVIDENCE_BINDING_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "EVIDENCE_BINDING_STALE",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "EVIDENCE_BINDING_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "EVIDENCE_CONTRACT_CONFLICT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "EVIDENCE_INCOMPLETE",
-      "exit": 1,
-      "reasons": [
-        "PROMOTION_INVALID"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "EVIDENCE_NOTE_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "EVIDENCE_REPORT_CONFLICT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "EVIDENCE_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "EVIDENCE_STALE",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "FEATURE_EXISTS",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "FEATURE_PATH_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "FINDING_ARGUMENT_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "FINDING_CONFLICT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "FINDING_EXISTS",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "FINDING_INCOMPLETE",
-      "exit": 1,
-      "reasons": [
-        "PROMOTION_INVALID"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "FINDING_INTRODUCED_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "FINDING_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "FINDING_REASON_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "FINDING_RESOLUTION_REV_CONFLICT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "FINDING_REVIEW_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "FINDING_ROLE_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "FORMAT_CHECK_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "GATE_CHECK_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "HOOKS_FILE_CONFLICT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "HOOKS_FILE_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "HOOKS_FILE_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "HOOKS_INSTALL_INCOMPLETE",
-      "exit": 1,
-      "reasons": [
-        "WRITE_FAILED"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "HOOKS_REPO_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "INGEST_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "INGEST_SOURCE_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "INIT_AGENTS_MD_CONFLICT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "INIT_ARGUMENT_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "INIT_INCOMPLETE",
-      "exit": 1,
-      "reasons": [
-        "CONFIG_INVALID",
-        "SKILLS_SOURCE_NOT_FOUND"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "INPUT_CONFLICT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "INPUT_INVALID",
-      "exit": 2,
-      "reasons": [
-        "BATCH_UNSUPPORTED",
-        "EMPTY",
-        "FLAG_ONLY_KEY",
-        "INVALID_VALUE",
-        "NOT_JSON",
-        "NOT_OBJECT",
-        "STDIN_TTY",
-        "UNKNOWN_KEY",
-        "UNREADABLE"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "INPUT_TOO_LARGE",
-      "exit": 2,
-      "reasons": [
-        "TOO_MANY_BYTES",
-        "TOO_MANY_ITEMS"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "INTERNAL",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "INVENTORY_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "INVENTORY_INCOMPLETE",
-      "exit": 1,
-      "reasons": [
-        "INVENTORY_FAILED",
-        "INVENTORY_INVALID"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "INVENTORY_INDEX_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "INVENTORY_INVALID",
-      "exit": 2,
-      "reasons": [
-        "DUPLICATE_SCENARIOS",
-        "VIOLATIONS"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "LAYOUT_MIGRATION_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "LEDGER_ARCHIVE_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "LEDGER_COMPACT_INCOMPLETE",
-      "exit": 1,
-      "reasons": [
-        "REPO_DENIED",
-        "REPO_INVALID",
-        "REPO_UNAVAILABLE",
-        "WRITE_FAILED"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "MIGRATION_CONFLICT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "MIGRATION_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "MIGRATION_INCOMPLETE",
-      "exit": 1,
-      "reasons": [
-        "INDEX",
-        "PINS",
-        "STOPPED"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "MIGRATION_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "MIGRATION_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "PLAN_CORPUS_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "PLAN_CORPUS_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "PLAN_CORPUS_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "PLAN_DOCUMENT_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "PLAN_SOURCES_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "PLAN_STALE",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "PLUGIN_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "PLUGIN_SYNC_INCOMPLETE",
-      "exit": 1,
-      "reasons": [
-        "WRITE_FAILED"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "POLICY_APPROVAL_CORRUPT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "POLICY_APPROVAL_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "POLICY_APPROVAL_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "POLICY_APPROVAL_STALE",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "POLICY_APPROVAL_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "POLICY_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "POLICY_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "POLICY_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "POLICY_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "PROMOTION_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "PROMOTION_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "PROMPT_BUNDLE_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "QUERY_ARGUMENT_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "QUERY_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "REGIME_KEY_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "RELAY_DIGEST_STALE",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "REPORT_CHECK_FAILED",
-      "exit": 1,
-      "reasons": [
-        "STALE"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "REPORT_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "REPO_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "REPO_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "REPO_LOCK_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "REPO_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "RETENTION_EXPORT_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "RETENTION_EXPORT_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "RETENTION_PURGE_INCOMPLETE",
-      "exit": 1,
-      "reasons": [
-        "WRITE_FAILED"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "RETENTION_STORE_CORRUPT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "RETENTION_STORE_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "RETENTION_STORE_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "RETENTION_STORE_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "RETRIEVE_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "REVIEW_ARGUMENT_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "REVIEW_ARTIFACT_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "REVIEW_ARTIFACT_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "REVIEW_ARTIFACT_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "REVIEW_ARTIFACT_STALE",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "REVIEW_ARTIFACT_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "ROLE_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SCAFFOLD_ARGUMENT_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SCENARIO_INDEX_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SCENARIO_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SCENARIO_TAG_EXISTS",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SEARCH_INDEX_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "SEARCH_QUERY_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SELFTEST_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "SERIALIZE_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "SKILLS_ARGUMENT_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SKILLS_CHECK_FAILED",
-      "exit": 1,
-      "reasons": [
-        "DRIFT"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "SKILLS_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "SKILLS_SOURCE_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SPEC_ROOT_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SPEC_ROOT_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SPEC_ROOT_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SPEC_ROOT_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SPEC_ROOT_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "STRATEGY_ARGUMENT_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "STRATEGY_DEMOTION_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "STRATEGY_EVALUATION_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "STRATEGY_FILE_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "STRATEGY_INCOMPLETE",
-      "exit": 1,
-      "reasons": [
-        "STRATEGY_PROMOTION_INVALID"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "STRATEGY_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "STRATEGY_PROMOTION_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "STRATEGY_PROMOTION_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "STRATEGY_ROLLBACK_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "STRATEGY_SIGNATURE_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "STRATEGY_SIGNATURE_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "STRATEGY_SIGNATURE_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "STRATEGY_SIGNATURE_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "STRATEGY_SIGNATURE_UNAVAILABLE",
-      "exit": 2,
-      "retryable": true
-    },
-    {
-      "code": "STRATEGY_SIGNER_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "STRATEGY_VERIFIER_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SUBJECT_APPROVAL_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SUBJECT_ARGUMENT_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SUBJECT_CONFLICT",
-      "exit": 2,
-      "reasons": [
-        "APPROVED_BRIEF",
-        "FLOW_TAGGED",
-        "TRANSITION"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "SUBJECT_EXISTS",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SUBJECT_INVALID",
-      "exit": 2,
-      "reasons": [
-        "FALSE_SUCCESS",
-        "MALFORMED_EVIDENCE",
-        "OPEN_BLOCKER"
-      ],
-      "retryable": false
-    },
-    {
-      "code": "SUBJECT_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "SUBJECT_REASON_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "TASK_EVIDENCE_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "TASK_EVIDENCE_REQUIRED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "TASK_ID_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "TASK_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "TASK_UNSUPPORTED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "TRACE_CONFLICT",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "TRACE_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "TRACE_OPERAND_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "TRAJECTORY_NOT_FOUND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "TYPED_ATOMS_INVALID",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "UNKNOWN_COMMAND",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "UNVERIFIABLE",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "USAGE",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "WRITE_DENIED",
-      "exit": 2,
-      "retryable": false
-    },
-    {
-      "code": "WRITE_FAILED",
-      "exit": 1,
-      "retryable": false
-    },
-    {
-      "code": "WRITE_INVALID",
-      "exit": 2,
-      "retryable": false
-    }
   ],
   "setup": [
-    [
-      "init"
-    ],
-    [
-      "subject",
-      "new",
-      "alpha",
-      "--domain",
-      "core",
-      "--title",
-      "Alpha"
-    ],
-    [
-      "subject",
-      "new",
-      "beta",
-      "--domain",
-      "core",
-      "--title",
-      "Beta"
-    ],
-    [
-      "change",
-      "new",
-      "add-login",
-      "--subject",
-      "alpha",
-      "--title",
-      "Add login"
-    ],
-    [
-      "finding",
-      "add",
-      "--change",
-      "add-login",
-      "--round",
-      "1",
-      "--seq",
-      "1",
-      "--severity",
-      "note",
-      "--actor",
-      "fixture",
-      "--summary",
-      "first"
-    ],
-    [
-      "finding",
-      "add",
-      "--change",
-      "add-login",
-      "--round",
-      "1",
-      "--seq",
-      "2",
-      "--severity",
-      "note",
-      "--actor",
-      "fixture",
-      "--summary",
-      "second"
-    ],
-    [
-      "scenario",
-      "new",
-      "auth.login.01",
-      "--title",
-      "First",
-      "--subject",
-      "alpha"
-    ],
-    [
-      "scenario",
-      "new",
-      "auth.login.02",
-      "--title",
-      "Second",
-      "--subject",
-      "alpha"
-    ],
-    [
-      "subject",
-      "show",
-      "alpha"
-    ],
-    [
-      "divergence",
-      "add",
-      "auth.login.01",
-      "--actor",
-      "fixture",
-      "--role",
-      "reviewer"
-    ],
-    [
-      "divergence",
-      "add",
-      "auth.login.02",
-      "--actor",
-      "fixture",
-      "--role",
-      "reviewer"
-    ],
-    [
-      "finding",
-      "close",
-      "add-login",
-      "--round",
-      "1",
-      "--seq",
-      "1",
-      "--disposition",
-      "fixed"
-    ]
+    {
+      "operation": "init",
+      "arguments": {}
+    },
+    {
+      "operation": "subjects.create",
+      "arguments": {
+        "id": "alpha",
+        "domain": "core",
+        "title": "Alpha"
+      }
+    },
+    {
+      "operation": "subjects.create",
+      "arguments": {
+        "id": "beta",
+        "domain": "core",
+        "title": "Beta"
+      }
+    },
+    {
+      "operation": "changes.create",
+      "arguments": {
+        "id": "add-login",
+        "subject": "alpha",
+        "title": "Add login"
+      }
+    },
+    {
+      "operation": "findings.create",
+      "arguments": {
+        "change": "add-login",
+        "round": 1,
+        "seq": 1,
+        "severity": "note",
+        "actor": "fixture",
+        "summary": "first"
+      }
+    },
+    {
+      "operation": "findings.create",
+      "arguments": {
+        "change": "add-login",
+        "round": 1,
+        "seq": 2,
+        "severity": "note",
+        "actor": "fixture",
+        "summary": "second"
+      }
+    },
+    {
+      "operation": "scenarios.create",
+      "arguments": {
+        "id": "auth.login.01",
+        "title": "First",
+        "subject": "alpha"
+      }
+    },
+    {
+      "operation": "scenarios.create",
+      "arguments": {
+        "id": "auth.login.02",
+        "title": "Second",
+        "subject": "alpha"
+      }
+    },
+    {
+      "operation": "subjects.get",
+      "arguments": {
+        "id": "alpha"
+      }
+    },
+    {
+      "operation": "divergences.add",
+      "arguments": {
+        "scenario": "auth.login.01",
+        "actor": "fixture",
+        "role": "reviewer"
+      }
+    },
+    {
+      "operation": "divergences.add",
+      "arguments": {
+        "scenario": "auth.login.02",
+        "actor": "fixture",
+        "role": "reviewer"
+      }
+    },
+    {
+      "operation": "findings.close",
+      "arguments": {
+        "id": "add-login_1_1",
+        "disposition": "fixed"
+      }
+    },
+    {"operation": "scenarios.create", "arguments": {"id": "fixture.probe.01", "title": "Exercise fixture behavior"}},
+    {"operation": "evidence.add", "arguments": {"scenario": "fixture.probe.01", "class": "test-run", "ref": "fixture failing test", "role": "implementer", "verdict": "divergent"}},
+    {"operation": "changes.create", "arguments": {"id": "fixture-deferred", "subject": "alpha", "title": "Deferred fixture change"}},
+    {"operation": "changes.defer", "arguments": {"id": "fixture-deferred", "reason": "Fixture setup", "ref": ["fixture decision"], "approver": "Fixture owner"}},
+    {"operation": "changes.create", "arguments": {"id": "fixture-chore", "subject": "alpha", "title": "Fixture chore", "changeKind": "chore"}},
+    {"operation": "demo-init", "arguments": {"repo": "fixture-review-demo"}},
+    {"operation": "inventory.sync", "arguments": {}},
+    {"operation": "evidence.add", "arguments": {"repo": "task-seed", "task": "fixture-task#1", "class": "test-run", "ref": "fixture evidence", "role": "implementer", "promote": true}}
   ],
   "timeoutSeconds": 120,
-  "warnings": [
-    "BRIEF_ADOPTION_UNAPPROVED",
-    "BRIEF_DRAFT_PENDING",
-    "BRIEF_OVERRIDE_ON_RECORD",
-    "BRIEF_SCENARIO_SKIPPED",
-    "BRIEF_UNAPPROVED_NOT_ENFORCED",
-    "CHANGE_HISTORY_MISSING",
-    "CHANGE_RECORDS_KEPT",
-    "CODE_SCOPES_UNMATCHED",
-    "CONFIG_MISSING",
-    "CONFIG_UNREADABLE",
-    "DASHBOARD_SNAPSHOT_UNAVAILABLE",
-    "DELEGATION_INVALID",
-    "DISPATCH_DIFF_RECORDS_UNAVAILABLE",
-    "DISPATCH_MANIFEST_MISMATCH",
-    "DISPATCH_MANIFEST_UNREADABLE",
-    "DISPATCH_RUN_COPIES_DIVERGE",
-    "LAYOUT_MIGRATION_REQUIRED",
-    "LEDGER_NO_SCENARIOS",
-    "LEDGER_RECORDS_UNREADABLE",
-    "LEDGER_ROLLBACK_NOT_RESTORED",
-    "LEDGER_UNREADABLE",
-    "LEGACY_GUIDE_STALE",
-    "LEGACY_STATE_FOUND",
-    "OLD_BRIEF_FORMAT_FOUND",
-    "OLD_LAYOUT_FOUND",
-    "OVERRIDE_REASON_UNUSED",
-    "OVERRIDE_RECORDED",
-    "OVERRIDE_REFUSAL_WAIVED",
-    "POLICY_APPROVAL_UNREADABLE",
-    "POLICY_CHANGED_SINCE_APPROVAL",
-    "POLICY_MISSING",
-    "POLICY_NOT_APPROVED",
-    "POLICY_SPEC_COVERAGE_ABSENT",
-    "POLICY_SPEC_COVERAGE_INVALID",
-    "POLICY_UNREADABLE",
-    "QUERY_PLUGIN_DIAGNOSTIC",
-    "REFERENCES_UNCHECKED",
-    "RETRIEVE_REGIME_FELL_BACK",
-    "REVIEW_RECORDS_UNMIGRATED",
-    "ROLE_UNKNOWN_RECORDED",
-    "SCENARIO_INDEX_CHECK_FAILED",
-    "SCENARIO_INDEX_NOT_REFRESHED",
-    "SCENARIO_INDEX_REFRESHED",
-    "SCENARIO_SUBJECT_UNKNOWN",
-    "SEARCH_GITIGNORE_MISSING",
-    "SEARCH_INDEX_IN_MEMORY",
-    "SEARCH_INDEX_REBUILT",
-    "STALENESS_UNRESOLVABLE",
-    "STORAGE_ROWS_NOT_CARRIED",
-    "STRATEGY_DEMOTED",
-    "SUBJECT_OVERRIDE_ON_RECORD",
-    "SUBJECT_REOPENED",
-    "SURFACE_REF_UNMATCHED",
-    "TASK_PROOF_IS_CANON_COMMAND",
-    "TASK_REIMPORT_INCOMPLETE",
-    "TASK_STATUS_NOT_REFRESHED",
-    "UNKNOWN_ROLE_IGNORED"
-  ]
+  "probe": {
+    "operation": "status",
+    "arguments": {}
+  },
+  "notRun": [
+    "dashboard"
+  ],
+  "registry": "from-schema",
+  "operations": {
+    "artifacts.store": {
+      "batchFailsAt": [{"input":[{},{"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "artifacts.store", "arguments": {}}]
+    },
+    "briefs.approve": {
+      "batchFailsAt": [{"input":[{"changes":["fixture-approval"],"approver":"Fixture owner","note":"Reviewed the fixture"},{"changes":["fixture-approval"],"approver":"Fixture owner","note":"Reviewed the fixture","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "briefs.approve", "arguments": {"changes": ["fixture-approval"], "approver": "Fixture owner", "note": "Reviewed the fixture"}}]
+    },
+    "changes.create": {
+      "batchFailsAt": [{"input":[{"id":"fixture-new-change","subject":"alpha","title":"Fixture change"},{"id":"fixture-new-change","subject":"alpha","title":"Fixture change","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "changes.create", "arguments": {"id": "fixture-new-change", "subject": "alpha", "title": "Fixture change"}}]
+    },
+    "changes.defer": {
+      "batchFailsAt": [{"input":[{"id":"add-login","reason":"Defer the fixture","ref":["fixture decision"],"approver":"Fixture owner"},{"id":"add-login","reason":"Defer the fixture","ref":["fixture decision"],"approver":"Fixture owner","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "changes.defer", "arguments": {"id": "add-login", "reason": "Defer the fixture", "ref": ["fixture decision"], "approver": "Fixture owner"}}]
+    },
+    "changes.drop": {
+      "batchFailsAt": [{"input":[{"id":"add-login","reason":"Close the fixture","ref":["fixture decision"],"approver":"Fixture owner"},{"id":"add-login","reason":"Close the fixture","ref":["fixture decision"],"approver":"Fixture owner","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "changes.drop", "arguments": {"id": "add-login", "reason": "Close the fixture", "ref": ["fixture decision"], "approver": "Fixture owner"}}]
+    },
+    "changes.reopen": {
+      "batchFailsAt": [{"input":[{"id":"fixture-deferred","reason":"Reopen the fixture","approver":"Fixture owner"},{"id":"fixture-deferred","reason":"Reopen the fixture","approver":"Fixture owner","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "changes.reopen", "arguments": {"id": "fixture-deferred", "reason": "Reopen the fixture", "approver": "Fixture owner"}}]
+    },
+    "features.create": {
+      "batchFailsAt": [{"input":[{"id":"fixture.feature","title":"Fixture feature"},{"id":"fixture.feature","title":"Fixture feature","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "features.create", "arguments": {"id": "fixture.feature", "title": "Fixture feature"}}]
+    },
+    "gate.install-hooks": {
+      "batchFailsAt": [{"input":[{},{"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "gate.install-hooks", "arguments": {}}]
+    },
+    "gate.promote": {
+      "batchFailsAt": [{"input":[{"kind":"evidence"},{"kind":"evidence","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "gate.promote", "arguments": {"kind": "evidence"}}]
+    },
+    "ingest-plans": {
+      "batchFailsAt": [{"input":[{},{"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "ingest-plans", "arguments": {}}]
+    },
+    "ingest-records": {
+      "batchFailsAt": [{"input":[{},{"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "ingest-records", "arguments": {}}]
+    },
+    "init": {
+      "batchFailsAt": [{"input":[{"repo":"fixture-init","noHarness":true},{"repo":"fixture-doc.md","noHarness":true}],"index":1}],
+      "ok": [{"operation": "init", "arguments": {"repo": "fixture-init", "noHarness": true}}]
+    },
+    "inventory.sync": {
+      "batchFailsAt": [{"input":[{},{"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "inventory.sync", "arguments": {}}]
+    },
+    "policy.approve": {
+      "batchFailsAt": [{"input":[{"approver":"Fixture owner","note":"Reviewed the starter policy"},{"approver":"Fixture owner","note":"Reviewed the starter policy","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "policy.approve", "arguments": {"approver": "Fixture owner", "note": "Reviewed the starter policy"}}]
+    },
+    "report.build": {
+      "batchFailsAt": [{"input":[{},{"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "report.build", "arguments": {}}]
+    },
+    "report.snapshot": {
+      "batchFailsAt": [{"input":[{"dir":"snapshot-out"},{"dir":"snapshot-out","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "report.snapshot", "arguments": {"dir": "snapshot-out"}}]
+    },
+    "scenarios.create": {
+      "batchFailsAt": [{"input":[{"id":"auth.login.03","subject":"alpha","title":"Third scenario"},{"id":"auth.login.03","subject":"alpha","title":"Third scenario","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "scenarios.create", "arguments": {"id": "auth.login.03", "subject": "alpha", "title": "Third scenario"}}]
+    },
+    "skills-install": {
+      "batchFailsAt": [{"input":[{"harness":["omp"]},{"harness":["omp"],"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "skills-install", "arguments": {"harness": ["omp"]}}]
+    },
+    "subjects.adopt": {
+      "batchFailsAt": [{"input":[{"id":"beta","change":"add-login"},{"id":"beta","change":"add-login","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "subjects.adopt", "arguments": {"id": "beta", "change": "add-login"}}]
+    },
+    "subjects.unadopt": {
+      "batchFailsAt": [{"input":[{"id":"alpha","change":"add-login"},{"id":"alpha","change":"add-login","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "subjects.unadopt", "arguments": {"id": "alpha", "change": "add-login"}}]
+    },
+    "context-packs.create": {
+      "batchFailsAt": [{"input":[{"manifest":"context-manifest.json"},{"manifest":"context-manifest.json","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "context-packs.create", "arguments": {"manifest": "context-manifest.json"}}]
+    },
+    "prompts.create": {
+      "batchFailsAt": [{"input":[{"id":"fixture@v1","manifest":"prompt-manifest.json"},{"id":"fixture@v1","manifest":"prompt-manifest.json","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "prompts.create", "arguments": {"id": "fixture@v1", "manifest": "prompt-manifest.json"}}]
+    },
+    "evidence.add-all": {
+      "batchFailsAt": [{"input":[{"report":["junit:fixture-report.xml"],"role":"implementer"},{"report":["junit:fixture-report.xml"],"role":"implementer","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "evidence.add-all", "arguments": {"report": ["junit:fixture-report.xml"], "role": "implementer"}}]
+    },
+    "evidence.audit": {
+      "batchFailsAt": [{"input":[{"scenario":"fixture.probe.01","auditResult":"confirmed","evaluator":"fixture","evaluatorVersion":"1.0","evaluatorDigest":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","ref":"fixture audit","role":"implementer"},{"scenario":"fixture.probe.01","auditResult":"confirmed","evaluator":"fixture","evaluatorVersion":"1.0","evaluatorDigest":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","ref":"fixture audit","role":"implementer","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "evidence.audit", "arguments": {"scenario": "fixture.probe.01", "auditResult": "confirmed", "evaluator": "fixture", "evaluatorVersion": "1.0", "evaluatorDigest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "ref": "fixture audit", "role": "implementer"}}]
+    },
+    "demo-init": {
+      "batchFailsAt": [{"input":[{"repo":"fixture-demo"},{"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "demo-init", "arguments": {"repo": "fixture-demo"}}]
+    },
+    "demo-review": {
+      "batchFailsAt": [{"input":[{"repo":"fixture-review-demo"},{"repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "demo-review", "arguments": {"repo": "fixture-review-demo"}}]
+    },
+    "divergences.resolve": {
+      "batchFailsAt": [{"input":[{"scenario":"auth.login.01","actor":"fixture","role":"reviewer"},{"scenario":"auth.login.01","actor":"fixture","role":"reviewer","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "divergences.resolve", "arguments": {"scenario": "auth.login.01", "actor": "fixture", "role": "reviewer"}}]
+    },
+    "reviews.scenario": {
+      "batchFailsAt": [{"input":[{"scenarios":["auth.login.01"],"actor":"fixture","role":"reviewer","originalSpecRef":"docs/prd.md"},{"scenarios":["auth.login.01"],"actor":"fixture","role":"reviewer","originalSpecRef":"docs/prd.md","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "reviews.scenario", "arguments": {"scenarios": ["auth.login.01"], "actor": "fixture", "role": "reviewer", "originalSpecRef": "docs/prd.md"}}]
+    },
+    "reviews.change": {
+      "batchFailsAt": [{"input":[{"change":"fixture-chore","actor":"fixture","role":"reviewer","originalSpecRef":".canon/changes/fixture-chore/brief.md"},{"change":"fixture-chore","actor":"fixture","role":"reviewer","originalSpecRef":".canon/changes/fixture-chore/brief.md","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "reviews.change", "arguments": {"change": "fixture-chore", "actor": "fixture", "role": "reviewer", "originalSpecRef": ".canon/changes/fixture-chore/brief.md"}}]
+    },
+    "reviews.brief": {
+      "batchFailsAt": [{"input":[{"change":"fixture-chore","actor":"fixture-reviewer","round":1,"verdict":"revise","digest":"fixture-chore=sha256:272caf25b1d4db9b7081741c4b2199499bb936ea08e6fadf4682cb527954fa07"},{"change":"fixture-chore","actor":"fixture-reviewer","round":1,"verdict":"revise","digest":"fixture-chore=sha256:272caf25b1d4db9b7081741c4b2199499bb936ea08e6fadf4682cb527954fa07","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "reviews.brief", "arguments": {"change": "fixture-chore", "actor": "fixture-reviewer", "round": 1, "verdict": "revise", "digest": "fixture-chore=sha256:272caf25b1d4db9b7081741c4b2199499bb936ea08e6fadf4682cb527954fa07"}}]
+    },
+    "plugins.sync": {
+      "batchFailsAt": [{"input":[{"id":"porting"},{"id":"porting","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "plugins.sync", "arguments": {"id": "porting"}}]
+    },
+    "runs.end": {
+      "batchFailsAt": [{"input":[{"id":"01ARZ3NDEKTSV4RRFFQ69G5FAX","runOutcome":"succeeded"},{"id":"01ARZ3NDEKTSV4RRFFQ69G5FAX","runOutcome":"succeeded","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "runs.end", "arguments": {"id": "01ARZ3NDEKTSV4RRFFQ69G5FAX", "runOutcome": "succeeded"}}]
+    },
+    "tasks.done": {
+      "batchFailsAt": [{"input":[{"repo":"task-seed","id":"1","parent":"fixture-task"},{"repo":"fixture-doc.md","id":"1","parent":"fixture-task"}],"index":1}],
+      "ok": [{"operation": "tasks.done", "arguments": {"repo": "task-seed", "id": "1", "parent": "fixture-task"}}]
+    },
+    "subjects.move": {
+      "batchFailsAt": [{"input":[{"id":"alpha","to":"specced"},{"id":"alpha","to":"specced","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "subjects.move", "arguments": {"id": "alpha", "to": "specced"}}]
+    },
+    "status": {
+      "ok": [
+        {
+          "operation": "status",
+          "arguments": {}
+        }
+      ],
+      "fields": [
+        [
+          "statusVersion",
+          "canonVersion"
+        ]
+      ]
+    },
+    "context": {
+      "ok": [
+        {
+          "operation": "context",
+          "arguments": {}
+        }
+      ],
+      "fields": [
+        [
+          "capabilityVersion",
+          "kinds"
+        ]
+      ]
+    },
+    "briefs.check": {
+      "domainRejects": {
+        "id": [
+          "Core",
+          "-core"
+        ]
+      }
+    },
+    "briefs.get": {
+      "domainRejects": {
+        "id": [
+          "Core",
+          "-core"
+        ]
+      }
+    },
+    "context-packs.get": {
+      "domainRejects": {
+        "id": [
+          "Core",
+          "-core"
+        ]
+      }
+    },
+    "context-packs.verify": {
+      "domainRejects": {
+        "id": [
+          "Core",
+          "-core"
+        ]
+      }
+    },
+    "divergences.list": {
+      "ok": [
+        {
+          "operation": "divergences.list",
+          "arguments": {}
+        }
+      ],
+      "paged": [
+        {
+          "operation": "divergences.list",
+          "arguments": {
+            "limit": 1
+          }
+        }
+      ],
+      "fields": [
+        [
+          "state"
+        ]
+      ],
+      "domainRejects": {
+        "asOf": [
+          "Core",
+          "-core",
+          "2030-1-1",
+          " 2030-01-01",
+          "2030-01-01 10:00:00Z"
+        ]
+      },
+      "allowedEffects": [
+        ".canon/audit/access.jsonl"
+      ]
+    },
+    "evidence.approval-payload": {
+      "domainRejects": {
+        "approvalAt": [
+          "Core",
+          "-core",
+          "2030-01-01",
+          " 2030-01-01T10:00:00Z",
+          "2030-01-01 10:00:00Z",
+          "2030-1-1T10:00:00Z"
+        ],
+        "approver": [
+          "",
+          " "
+        ],
+        "project": [
+          "Core",
+          "-core"
+        ],
+        "run": [
+          "Core",
+          "-core"
+        ],
+        "scenario": [
+          "Core",
+          "-core"
+        ],
+        "surfaceRef": [
+          "",
+          " "
+        ],
+        "task": [
+          "Core",
+          "-core"
+        ]
+      }
+    },
+    "artifacts.prune": {
+      "preview": [
+        {
+          "operation": "artifacts.prune",
+          "arguments": {"limit": 1}
+        }
+      ]
+    },
+    "ledger.compact": {
+      "preview": [
+        {
+          "operation": "ledger.compact",
+          "arguments": {}
+        }
+      ]
+    },
+    "migrate": {
+      "preview": [
+        {
+          "operation": "migrate",
+          "arguments": {"repo": "migrate-seed"}
+        }
+      ]
+    },
+    "migrate-revert": {
+      "preview": [
+        {
+          "operation": "migrate-revert",
+          "arguments": {
+            "repo": "revert-seed"
+          }
+        }
+      ]
+    },
+    "purge": {
+      "preview": [
+        {
+          "operation": "purge",
+          "arguments": {
+            "kind": "run",
+            "before": "2030-01-01"
+          }
+        }
+      ],
+      "domainRejects": {
+        "before": [
+          "2030-1-1",
+          " 2030-01-01",
+          "2030-01-01T10:00:00−02:00"
+        ]
+      }
+    },
+    "export": {
+      "ok": [
+        {
+          "operation": "export",
+          "arguments": {
+            "kind": "subject",
+            "dryRun": true
+          }
+        }
+      ],
+      "paged": [
+        {
+          "operation": "export",
+          "arguments": {
+            "kind": "subject",
+            "limit": 1
+          }
+        }
+      ],
+      "fields": [
+        [
+          "kind"
+        ],
+        [
+          "kind",
+          "recordCount"
+        ]
+      ],
+      "domainRejects": {
+        "after": [
+          "Core",
+          "-core",
+          "2030-1-1",
+          " 2030-01-01"
+        ],
+        "before": [
+          "Core",
+          "-core",
+          "2030-01-01 10:00:00Z",
+          "2030-01-01T10:00:00−02:00"
+        ]
+      },
+      "batchFailsAt": [
+        {
+          "input": [
+            {
+              "kind": "subject"
+            },
+            {
+              "kind": "subject",
+              "output": "no-such-directory/out.json"
+            }
+          ],
+          "index": 1
+        }
+      ]
+    },
+    "findings.close": {
+      "ok": [
+        {
+          "operation": "findings.close",
+          "arguments": {
+            "id": "add-login_1_1",
+            "disposition": "fixed"
+          }
+        }
+      ],
+      "missingValue": [
+        {
+          "operation": "findings.close",
+          "arguments": {
+            "disposition": "fixed"
+          }
+        }
+      ],
+      "domainRejects": {
+        "actor": [
+          "",
+          " ",
+          "a\tb"
+        ],
+        "reason": [
+          "",
+          " "
+        ],
+        "role": [
+          "Core",
+          "-core"
+        ],
+        "session": [
+          "",
+          " x"
+        ]
+      },
+      "batchFailsAt": [
+        {
+          "input": [
+            {
+              "id": "add-login_1_1",
+              "disposition": "fixed"
+            },
+            {
+              "id": "add-login_1_9",
+              "disposition": "fixed"
+            }
+          ],
+          "index": 1
+        }
+      ]
+    },
+    "findings.create": {
+      "batchFailsAt": [{"input":[{"actor":"fixture","change":"add-login","round":1,"seq":3,"severity":"note","summary":"Third"},{"actor":"fixture","change":"add-login","round":1,"seq":3,"severity":"note","summary":"Third","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "findings.create", "arguments": {"actor": "fixture", "change": "add-login", "round": 1, "seq": 3, "severity": "note", "summary": "Third"}}],
+      "domainRejects": {
+        "actor": [
+          "",
+          " ",
+          "a\tb"
+        ],
+        "role": [
+          "Core",
+          "-core"
+        ],
+        "summary": [
+          "",
+          " ",
+          "a\tb"
+        ]
+      }
+    },
+    "evidence.add": {
+      "batchFailsAt": [{"input":[{"scenario":"fixture.probe.01","class":"test-run","ref":"fixture passing test","role":"implementer"},{"scenario":"fixture.probe.01","class":"test-run","ref":"fixture passing test","role":"implementer","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "evidence.add", "arguments": {"scenario": "fixture.probe.01", "class": "test-run", "ref": "fixture passing test", "role": "implementer"}}],
+      "domainRejects": {
+        "actor": [
+          "",
+          " ",
+          "a\tb"
+        ],
+        "approvalAt": [
+          "2030-01-01",
+          " 2030-01-01T10:00:00Z",
+          "2030-01-01 10:00:00Z"
+        ],
+        "overrideReason": [
+          "",
+          " ",
+          "a\tb"
+        ],
+        "summary": [
+          "",
+          " ",
+          "a\tb"
+        ]
+      }
+    },
+    "divergences.add": {
+      "batchFailsAt": [{"input":[{"scenario":"auth.login.01","actor":"fixture","role":"reviewer"},{"scenario":"auth.login.01","actor":"fixture","role":"reviewer","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "divergences.add", "arguments": {"scenario": "auth.login.01", "actor": "fixture", "role": "reviewer"}}],
+      "domainRejects": {
+        "actor": [
+          "",
+          " ",
+          "a\tb"
+        ],
+        "expiry": [
+          "2030-1-1",
+          " 2030-01-01"
+        ],
+        "project": [
+          "Core",
+          "a--b"
+        ],
+        "reason": [
+          "",
+          " ",
+          "a\tb"
+        ],
+        "round": [
+          0
+        ]
+      }
+    },
+    "runs.create": {
+      "batchFailsAt": [{"input":[{"regime":"implementer/my-repo/api/abcdef012345","role":"implementer"},{"regime":"implementer/my-repo/api/abcdef012345","role":"implementer","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "runs.create", "arguments": {"regime": "implementer/my-repo/api/abcdef012345", "role": "implementer"}}],
+      "domainRejects": {
+        "actor": [
+          "",
+          " ",
+          "a\tb"
+        ],
+        "regime": [
+          "a/b/c",
+          "a/b c/d/abcdef"
+        ]
+      }
+    },
+    "subjects.create": {
+      "batchFailsAt": [{"input":[{"id":"gamma","domain":"core","title":"Gamma"},{"id":"gamma","domain":"core","title":"Gamma","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "subjects.create", "arguments": {"id": "gamma", "domain": "core", "title": "Gamma"}}],
+      "domainRejects": {
+        "actor": [
+          "",
+          " ",
+          "a\tb"
+        ],
+        "domain": [
+          "Dev",
+          "a--b"
+        ],
+        "summary": [
+          "",
+          " ",
+          "a\tb"
+        ]
+      }
+    },
+    "divergences.defer": {
+      "batchFailsAt": [{"input":[{"scenario":"auth.login.01","actor":"fixture","role":"reviewer","reason":"Fixture gap","expiry":"2030-01-01"},{"scenario":"auth.login.01","actor":"fixture","role":"reviewer","reason":"Fixture gap","expiry":"2030-01-01","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "divergences.defer", "arguments": {"scenario": "auth.login.01", "actor": "fixture", "role": "reviewer", "reason": "Fixture gap", "expiry": "2030-01-01"}}],
+      "domainRejects": {
+        "expiry": [
+          "2030-1-1",
+          "2030-01-01 10:00:00Z"
+        ]
+      }
+    },
+    "divergences.accept": {
+      "batchFailsAt": [{"input":[{"scenarios":["fixture.probe.01"],"actor":"fixture","role":"reviewer","reason":"Fixture gap","tracking":"fixture-ticket"},{"scenarios":["fixture.probe.01"],"actor":"fixture","role":"reviewer","reason":"Fixture gap","tracking":"fixture-ticket","repo":"fixture-doc.md"}],"index":1}],
+      "ok": [{"operation": "divergences.accept", "arguments": {"scenarios": ["fixture.probe.01"], "actor": "fixture", "role": "reviewer", "reason": "Fixture gap", "tracking": "fixture-ticket"}}],
+      "domainRejects": {
+        "expiry": [
+          "2030-01-1",
+          "+2030-01-01"
+        ]
+      }
+    },
+    "strategies.promote": {
+      "batchFailsAt": [{"input":[{"repo":"strategy-seed","id":"01ARZ3NDEKTSV4RRFFQ69G5FAV","evaluation":"strategy-seed/evaluation.json","approval":"strategy-seed/approval.json"},{"repo":"fixture-doc.md","id":"01ARZ3NDEKTSV4RRFFQ69G5FAV","evaluation":"strategy-seed/evaluation.json","approval":"strategy-seed/approval.json"}],"index":1}],
+      "ok": [{"operation": "strategies.promote", "arguments": {"repo": "strategy-seed", "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV", "evaluation": "strategy-seed/evaluation.json", "approval": "strategy-seed/approval.json"}}]
+    },
+    "strategies.rollback": {
+      "batchFailsAt": [{"input":[{"repo":"strategy-seed","id":"01ARZ3NDEKTSV4RRFFQ69G5FAW","reason":"The fixture found a regression","actor":"fixture-owner","signatureFile":"strategy-seed/rollback.sig","approvalAt":"2026-07-10T00:00:00Z"},{"repo":"fixture-doc.md","id":"01ARZ3NDEKTSV4RRFFQ69G5FAW","reason":"The fixture found a regression","actor":"fixture-owner","signatureFile":"strategy-seed/rollback.sig","approvalAt":"2026-07-10T00:00:00Z"}],"index":1}],
+      "ok": [{"operation": "strategies.rollback", "arguments": {"repo": "strategy-seed", "id": "01ARZ3NDEKTSV4RRFFQ69G5FAW", "reason": "The fixture found a regression", "actor": "fixture-owner", "signatureFile": "strategy-seed/rollback.sig", "approvalAt": "2026-07-10T00:00:00Z"}}],
+      "domainRejects": {
+        "approvalAt": [
+          "2030-01-01",
+          " 2030-01-01T10:00:00Z",
+          "2030-01-01T10:00:00−02:00"
+        ]
+      }
+    },
+    "findings.list": {
+      "ok": [
+        {
+          "operation": "findings.list",
+          "arguments": {
+            "change": "add-login"
+          }
+        }
+      ],
+      "paged": [
+        {
+          "operation": "findings.list",
+          "arguments": {
+            "change": "add-login",
+            "limit": 1
+          }
+        }
+      ],
+      "fields": [
+        [
+          "reviewer",
+          "summary"
+        ]
+      ],
+      "domainRejects": {
+        "change": [
+          "Core",
+          "-core"
+        ]
+      }
+    },
+    "prompts.get": {
+      "domainRejects": {
+        "id": [
+          "Core",
+          "-core"
+        ]
+      }
+    },
+    "query": {
+      "ok": [
+        {
+          "operation": "query",
+          "arguments": {
+            "kind": "subject",
+            "limit": 1
+          }
+        }
+      ],
+      "paged": [
+        {
+          "operation": "query",
+          "arguments": {
+            "kind": "subject",
+            "limit": 1
+          }
+        }
+      ],
+      "fields": [
+        [
+          "domain",
+          "at"
+        ],
+        [
+          "actor",
+          "title"
+        ]
+      ],
+      "domainRejects": {
+        "domain": [
+          "Dev",
+          "a_b"
+        ],
+        "change": [
+          "Core",
+          "-core"
+        ],
+        "since": [
+          "Core",
+          "-core",
+          "2030-01-01 10:00:00Z",
+          "+2030-01-01"
+        ]
+      },
+      "allowedEffects": [
+        ".canon/audit/access.jsonl"
+      ]
+    },
+    "regime-show": {
+      "domainRejects": {
+        "area": [
+          "",
+          " "
+        ],
+        "hash": [
+          "Core",
+          "-core"
+        ],
+        "repoName": [
+          "",
+          " "
+        ],
+        "roleSegment": [
+          "",
+          " "
+        ]
+      }
+    },
+    "retrieve": {
+      "domainRejects": {
+        "domain": [
+          "Dev",
+          "a_b"
+        ],
+        "forRole": [
+          "Core",
+          "-core"
+        ],
+        "regime": [
+          "Core",
+          "-core"
+        ],
+        "top": [
+          0
+        ],
+        "subject": [
+          "Core",
+          "-core"
+        ]
+      }
+    },
+    "search": {
+      "domainRejects": {
+        "text": [
+          "",
+          " "
+        ]
+      }
+    },
+    "skills.list": {
+      "ok": [
+        {
+          "operation": "skills.list",
+          "arguments": {}
+        }
+      ],
+      "paged": [
+        {
+          "operation": "skills.list",
+          "arguments": {
+            "limit": 1
+          }
+        }
+      ],
+      "fields": [
+        [
+          "description"
+        ]
+      ]
+    },
+    "strategies.approval-payload": {
+      "ok": [{"operation": "strategies.approval-payload", "arguments": {"repo": "strategy-seed", "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV", "evaluation": "strategy-seed/evaluation.json", "approver": "fixture-owner", "approvalAt": "2026-07-10T00:00:00Z"}}],
+      "domainRejects": {
+        "approvalAt": [
+          "Core",
+          "-core",
+          "2030-01-01",
+          " 2030-01-01T10:00:00Z",
+          "2030-01-01 10:00:00Z"
+        ],
+        "approver": [
+          "",
+          " ",
+          "a\tb"
+        ],
+        "id": [
+          "Core",
+          "-core"
+        ]
+      }
+    },
+    "subjects.get": {
+      "domainRejects": {
+        "id": [
+          "Core",
+          "-core"
+        ]
+      }
+    },
+    "trace": {
+      "domainRejects": {
+        "trace": [
+          "Core",
+          "-core"
+        ]
+      }
+    }
+  }
 }

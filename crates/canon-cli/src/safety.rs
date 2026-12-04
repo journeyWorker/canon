@@ -1,26 +1,27 @@
-//! Preview and commit for the four destructive leaves (0.28 D6; `atip::plan` since 0.35): `purge`,
-//! `artifacts prune`, `migrate` (and `migrate --revert`), `ledger compact`.
+//! Preview and commit for the destructive operations (0.28 D6; ATIP-0041): `purge`, `artifacts prune`, `migrate`,
+//! `migrate-revert` and `ledger compact`.
 //!
 //! A bare run computes the plan and prints it: `effects[]`, the `planDigest` over them and what they were computed from,
 //! `committed: false`, exit 0, nothing written (no audit line either). `--commit --plan-digest <PLAN_DIGEST>` computes the plan again
 //! and acts only when its digest is the one given; a plan that changed since is `PLAN_STALE` (exit 2) and nothing is written.
 //! The flags are [`SafetyArgs`](crate::cli::SafetyArgs), read as a [`Mode`].
 //!
-//! The plan, its digest, the gate, the preview and the commit call are the `atip` crate's ([`atip::plan`]); this module is canon's
-//! side of them: the effect kinds canon uses (`delete`, `skip`, `move`, `rewrite`, `append`, ...), the `inputs` of each plan
-//! ([`Reads`]) and how a handler reaches the crate's functions ([`Plan`]).
+//! The plan, its digest, the gate and the preview and commit steps are the `atip` crate's ([`atip::plan`]); this module is
+//! canon's side of them: the effect kinds canon uses (`delete`, `skip`, `move`, `rewrite`, `append`, ...), the `inputs` of
+//! each plan ([`Reads`]) and how a handler reaches the crate's functions ([`Plan`]).
 //!
-//! **The digest** (spec 12.6) is `sha256:` and the lower-case hex SHA-256 of the RFC 8785 JSON of
+//! **The digest** (ATIP-0041 1.2) is `sha256:` and the lower-case hex SHA-256 of the RFC 8785 JSON of
 //! `{"effects": [...], "inputs": {"arguments": {...}, "reads": {...}}}`:
 //!
 //! - `effects`: what the commit makes, in the order the handler lists them (a handler lists them in a deterministic order);
-//! - `inputs.arguments`: the normalised arguments of the call (spec 11.7 step 6: an integer as a number, a repeated option as an
-//!   array, the operands as `operands`), without the options that only say how to act on a plan: `--commit`, `--plan-digest`,
-//!   `--json`, `--input`, canon's own `--repo` and `--as` (which pick where and who, and what is read there is in `reads`), and
-//!   the relay options of `migrate`;
+//! - `inputs.arguments`: the arguments of the request as its step carries them ([`crate::call`]), by their catalog names,
+//!   without the control arguments (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`), `repo` and `as` (which pick
+//!   where and who, and what is read there is in `reads`), and the relay arguments of `migrate`;
 //! - `inputs.reads`: a digest of each state and file content the plan read ([`Reads`]), so that a change under the plan that
 //!   leaves its effects alone (a file edited in place) is still a changed plan. What each command reads is listed in the
 //!   CHANGELOG of 0.35.
+//!
+//! A preview leads `meta.next` with the step that commits its plan (ATIP-0041 1.1); a listing's next page follows it.
 //!
 //! A handler builds its `Vec<Effect>` and its [`Reads`], wraps them in [`Plan::new`], asks [`Plan::gate`] whether to act, does the
 //! work, and finishes with [`Plan::committed`] in the report.
@@ -30,37 +31,72 @@ use std::fs;
 use std::io::Read as _;
 use std::path::Path;
 
-use atip::plan::{self as contract, Next, PlanDigest};
-use atip::Given;
+use atip::plan::{self as contract, PlanDigest, DIGEST_PREFIX};
+use atip::Step;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::cli::SafetyArgs;
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 use crate::json_out::Report;
 use crate::next::After;
 use crate::role::Role;
 use crate::status::{NextStep, StepActor};
 
-pub use atip::plan::{Effect, Mode, Preview};
+pub use atip::plan::{Effect, Mode};
+
+/// The plan members of a destructive operation's report (ATIP-0041 1.1): `planDigest`, `effects`, `committed`, as
+/// `atip::plan::Preview` writes them and with the schema the crate gives them ([`atip::plan::preview_schema`]).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(transparent)]
+pub struct Preview(pub atip::plan::Preview);
+
+impl Preview {
+    /// The same report, marked as acted on.
+    #[must_use]
+    pub fn committed(self) -> Self {
+        Preview(self.0.committed())
+    }
+}
+
+impl std::ops::Deref for Preview {
+    type Target = atip::plan::Preview;
+
+    fn deref(&self) -> &atip::plan::Preview {
+        &self.0
+    }
+}
+
+impl schemars::JsonSchema for Preview {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "PlanPreview".into()
+    }
+
+    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::Schema::try_from(contract::preview_schema()).expect("the crate's preview schema is an object")
+    }
+}
 
 /// Effects a human preview lists before it says how many more there are.
 const PREVIEW_LINES: usize = 50;
 
-/// The options of `migrate` that record who relays the human's answer to a plan that re-binds `Approved:` lines: they act on a
-/// commit and are not part of the plan, so a preview without them and a commit with them are one plan.
-const RELAY_OPTIONS: [&str; 4] = ["relayed-via", "actor", "approver", "note"];
+/// The arguments of `migrate` that record who relays the human's answer to a plan that re-binds `Approved:` lines: they act on
+/// a commit and are not part of the plan, so a preview without them and a commit with them are one plan.
+const RELAY_ARGUMENTS: [&str; 4] = ["relayedVia", "actor", "approver", "note"];
 
 impl SafetyArgs {
-    /// The mode the flags select (clap guarantees `--commit` and `--plan-digest` come together).
+    /// The mode the flags select (`atip::input::read` refused one of the two without the other).
     pub fn mode(&self) -> Mode {
-        contract::mode(self.commit, self.plan_digest.as_deref()).unwrap_or(Mode::Preview)
+        match (self.commit, &self.plan_digest) {
+            (true, Some(digest)) => Mode::Commit(digest.clone()),
+            _ => Mode::Preview,
+        }
     }
 }
 
 /// The digest of `bytes` as the plans write it: `sha256:` and 64 lower-case hex digits.
 pub fn digest_of(bytes: &[u8]) -> String {
-    format!("{}{}", contract::DIGEST_PREFIX, hex(&Sha256::digest(bytes)))
+    format!("{DIGEST_PREFIX}{}", hex(&Sha256::digest(bytes)))
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -96,7 +132,7 @@ pub fn path_digest(repo: &Path, path: &Path) -> String {
             hasher.update(path_digest(repo, &child).as_bytes());
             hasher.update(*b"\n");
         }
-        return format!("dir:{}{}", contract::DIGEST_PREFIX, hex(&hasher.finalize()));
+        return format!("dir:{DIGEST_PREFIX}{}", hex(&hasher.finalize()));
     }
     let Ok(mut file) = fs::File::open(path) else { return "unreadable".to_string() };
     let mut hasher = Sha256::new();
@@ -108,7 +144,7 @@ pub fn path_digest(repo: &Path, path: &Path) -> String {
             Err(_) => return "unreadable".to_string(),
         }
     }
-    format!("{}{}", contract::DIGEST_PREFIX, hex(&hasher.finalize()))
+    format!("{DIGEST_PREFIX}{}", hex(&hasher.finalize()))
 }
 
 /// Paths a plan does not read: the three lock files, which a commit creates by holding them, and what `canon migrate` backs up
@@ -178,69 +214,67 @@ impl Reads {
     }
 }
 
-/// The plan of one destructive run: its effects, what it read and the digest over both, with the call it was computed in.
+/// The plan of one destructive run: its effects, what it read and the digest over both, with the request it was computed in.
 #[derive(Debug, Clone)]
 pub struct Plan {
     plan: contract::Plan,
     digest: PlanDigest,
-    /// The command words of the leaf (`["ledger", "compact"]`).
-    path: Vec<String>,
-    /// The call's arguments, normalised, as the preview's commit call is written from them.
-    given: Vec<Given>,
+    /// The operation id (`ledger.compact`).
+    operation: String,
+    /// The arguments the request carries ([`crate::call`]): what the preview and commit steps carry.
+    arguments: Map<String, Value>,
 }
 
-/// The leaf `leaf` (`ledger compact`) of this run: its words and arguments as `main` recorded them. A handler run without `main`
-/// (a test that calls it directly) has the words and no arguments.
-fn call_of(leaf: &str) -> (Vec<String>, Vec<Given>) {
-    match crate::paging::call() {
-        Some((path, given)) => (path.to_vec(), given.to_vec()),
-        None => (leaf.split_whitespace().map(str::to_string).collect(), Vec::new()),
+/// The request of this run for the leaf `leaf` (`ledger compact`): its operation and the arguments it carries. A handler run
+/// without `main` (a test that calls it directly) has the operation and no arguments.
+fn call_of(leaf: &str) -> (String, Map<String, Value>) {
+    match crate::call::get() {
+        Some(call) => (call.operation.clone(), call.carried.clone()),
+        None => (crate::spec::op_id(leaf), Map::new()),
     }
 }
 
-/// The preview call of this run as a display string, for the hint of a refusal made before a plan exists.
+/// The preview step of this run as a display string, for the hint of a refusal made before a plan exists.
 pub fn preview_command(leaf: &str) -> String {
-    let (path, given) = call_of(leaf);
-    let words: Vec<&str> = path.iter().map(String::as_str).collect();
-    contract::preview_next("canon", &words, &given, "").command
+    let (operation, arguments) = call_of(leaf);
+    crate::next::command_line(&contract::preview_step(&operation, &arguments))
 }
 
-/// The arguments of the call as the object `inputs.arguments` is: the arguments that make the plan, by option name.
-fn arguments_of(leaf: &str, given: &[Given]) -> Map<String, Value> {
-    // The flag-only options act on a call, never on a plan: `--commit`, `--plan-digest`, `--json`, `--input`, the paging options
-    // and canon's own `--repo` and `--as` (`crate::input::flags_only`).
-    given
+/// The arguments of the request as the object `inputs.arguments` is: the arguments that make the plan.
+fn arguments_of(operation: &str, arguments: &Map<String, Value>) -> Map<String, Value> {
+    arguments
         .iter()
-        .filter(|argument| !argument.flag_only && !argument.is_absent())
-        .filter(|argument| !crate::input::flags_only().contains(&argument.name.as_str()))
-        .filter(|argument| !(leaf == "migrate" && RELAY_OPTIONS.contains(&argument.name.as_str())))
-        .map(|argument| (argument.name.clone(), argument.value.clone()))
+        .filter(|(name, _)| !atip::step::is_control(name) && !matches!(name.as_str(), "repo" | "as"))
+        .filter(|(name, _)| !(operation == "migrate" && RELAY_ARGUMENTS.contains(&name.as_str())))
+        .map(|(name, value)| (name.clone(), value.clone()))
         .collect()
 }
 
+/// The arguments the steps of this plan carry (ATIP-0021 1.1: what the request gave, the environment's values included). A
+/// `migrate` that relays no answer carries none of the relay arguments: `CANON_ACTOR` fills `actor` from the environment, and
+/// `actor` without `relayedVia` is a request the operation's constraint refuses.
+fn step_arguments(operation: &str, mut arguments: Map<String, Value>) -> Map<String, Value> {
+    if operation == "migrate" && !arguments.contains_key("relayedVia") {
+        arguments.retain(|name, _| !RELAY_ARGUMENTS.contains(&name.as_str()));
+    }
+    arguments
+}
+
 impl Plan {
-    /// The plan of `leaf` (`purge`, `ledger compact`, `migrate`, …) with `effects` and what it `reads`, in the call of this run.
-    /// A number a digest cannot hold is `INTERNAL` (no argument of these leaves is one).
+    /// The plan of `leaf` (`purge`, `ledger compact`, `migrate`, …) with `effects` and what it `reads`, in the request of this
+    /// run. A number a digest cannot hold is `INTERNAL` (no argument of these operations is one).
     pub fn new(leaf: &str, effects: Vec<Effect>, reads: Reads) -> Result<Self, CliError> {
-        let (path, given) = call_of(leaf);
+        let (operation, arguments) = call_of(leaf);
         let mut inputs = Map::new();
-        inputs.insert("arguments".to_string(), Value::Object(arguments_of(leaf, &given)));
+        inputs.insert("arguments".to_string(), Value::Object(arguments_of(&operation, &arguments)));
         inputs.insert("reads".to_string(), Value::Object(reads.into_map()));
         let plan = contract::Plan::new(effects, inputs);
-        let digest = plan.digest().map_err(|error| CliError::failed("INTERNAL", format!("canon could not compute the digest of the plan: {error}")).hint("report it with the command line you ran"))?;
-        Ok(Self { plan, digest, path, given })
+        let digest = plan.digest().map_err(|error| crate::cli_error::failed("INTERNAL", format!("canon could not compute the digest of the plan: {error}")).hint(atip::Hint::text("report it with the command line you ran")))?;
+        Ok(Self { plan, digest, arguments: step_arguments(&operation, arguments), operation })
     }
 
     pub fn digest(&self) -> &str {
         self.digest.as_str()
-    }
-
-    /// The same plan whose preview and commit calls leave out the paging options (`--limit`, `--cursor`, `--all`): a listing of a
-    /// preview is paged, and what it commits is the whole plan, whichever page was read. The digest never covered them.
-    #[must_use]
-    pub fn unpaged(mut self) -> Self {
-        self.given.retain(|argument| !matches!(argument.name.as_str(), "limit" | "cursor" | "all"));
-        self
     }
 
     pub fn effects(&self) -> &[Effect] {
@@ -249,7 +283,7 @@ impl Plan {
 
     /// The report of the plan as a preview (`committed: false`).
     pub fn preview(&self) -> Preview {
-        Preview { plan_digest: self.digest().to_string(), effects: self.plan.effects.clone(), committed: false }
+        Preview(contract::Preview { plan_digest: self.digest().to_string(), effects: self.plan.effects.clone(), committed: false })
     }
 
     /// The same report, marked as acted on.
@@ -257,28 +291,34 @@ impl Plan {
         self.preview().committed()
     }
 
-    fn words(&self) -> Vec<&str> {
-        self.path.iter().map(String::as_str).collect()
+    /// The preview step that goes with this request: the same arguments without `commit` and `planDigest`.
+    fn preview_step(&self) -> Step {
+        contract::preview_step(&self.operation, &self.arguments)
     }
 
-    /// The preview call that goes with this one: the same arguments without `--commit` and `--plan-digest`.
-    pub fn preview_call(&self, why: &str) -> Next {
-        contract::preview_next("canon", &self.words(), &self.given, why)
+    /// The step that commits this plan (ATIP-0041 1.1): the arguments of the preview, `commit` and `planDigest`.
+    fn commit_step(&self) -> Step {
+        contract::commit_step(&self.operation, &self.arguments, &self.digest)
     }
 
-    /// The call that commits this plan (spec 12.5): the arguments of the preview, `--commit`, `--plan-digest=<digest>`, `--json`.
-    pub fn commit_call(&self, why: &str) -> Next {
-        contract::commit_next("canon", &self.words(), &self.given, &self.digest, why)
+    /// `step` as a `next` step of the orchestrator's, with `why`.
+    fn next_of(step: &Step, why: &str) -> NextStep {
+        NextStep { command: crate::next::command_line(step), why: why.to_string(), actor: StepActor::Agent, role: Some(Role::Orchestrator) }
     }
 
     /// Whether the run acts: `Ok(false)` for a preview, `Ok(true)` when `mode` commits this very plan, `PLAN_STALE` (exit 2,
-    /// nothing written) when it commits another, with the preview as the first `meta.next` entry and a hint that says to run it.
+    /// nothing written) when it commits another, with the preview step leading `meta.next` and as the hint.
     ///
     /// A commit that passes is under the repository write lock `main` took before the plan was computed ([`crate::write_lock`]), so
     /// nothing changes the plan between this check and the effects. A debug build pauses here for the milliseconds of
     /// `CANON_TEST_PAUSE_AFTER_GATE_MS`: the tests' way to keep a commit inside that window while another writer tries to enter it.
     pub fn gate(&self, mode: &Mode) -> Result<bool, CliError> {
-        let commit = self.check(mode)?;
+        let commit = contract::gate(mode, self.digest(), &self.operation, &self.arguments).map_err(|stale| {
+            for step in &stale.next {
+                crate::json_out::prepend_next(Self::next_of(step, "the plan changed or the digest is not this command's; plan it again, review it, then commit the digest it prints"));
+            }
+            stale.error
+        })?;
         #[cfg(debug_assertions)]
         if commit {
             if let Some(millis) = std::env::var("CANON_TEST_PAUSE_AFTER_GATE_MS").ok().and_then(|text| text.parse::<u64>().ok()) {
@@ -288,28 +328,14 @@ impl Plan {
         Ok(commit)
     }
 
-    fn check(&self, mode: &Mode) -> Result<bool, CliError> {
-        contract::gate(mode, self.digest(), self.preview_call("the plan changed or the digest is not this command's; plan it again, review it, then commit the digest it prints")).map_err(|stale| {
-            // The crate's refusal is canon's registered code: the row of `all_codes` has its meaning, exit and fix.
-            debug_assert!(stale.error.code == "PLAN_STALE" && crate::cli_error::code_info("PLAN_STALE").is_some_and(|row| row.exit == stale.error.exit));
-            for entry in stale.next {
-                crate::json_out::prepend_next(NextStep { command: entry.command, why: entry.reason.unwrap_or_default(), actor: StepActor::Agent, role: Some(Role::Orchestrator) });
-            }
-            stale.error
-        })
-    }
-
-    /// The step after a preview: the exact command that commits this plan.
+    /// The step after a preview: the step that commits this plan.
     pub fn next_step(&self, why: &str) -> After {
-        let call = self.commit_call(why);
-        After::fixed(vec![NextStep { command: call.command, why: why.to_string(), actor: StepActor::Agent, role: Some(Role::Orchestrator) }])
+        After::fixed(vec![Self::next_of(&self.commit_step(), why)])
     }
 
-    /// The commit command as a human types it: the same as [`Plan::commit_call`] without `--json`.
+    /// The commit as a person types it.
     pub fn commit_command(&self) -> String {
-        let call = self.commit_call("");
-        let argv: Vec<String> = call.argv.into_iter().filter(|word| word != "--json").collect();
-        Next::new("canon", argv, "").command
+        crate::next::command_line(&self.commit_step())
     }
 
     /// The human lines of a preview: each effect, then the commit command.
@@ -328,7 +354,7 @@ impl Plan {
         format!("planDigest {}; nothing written. To act: {}", self.digest(), self.commit_command())
     }
 
-    /// A preview's output: the report with the commit call as `meta.next[0]` (JSON), or the effects and that command as lines
+    /// A preview's output: the report with the commit step as `meta.next[0]` (JSON), or the effects and that command as lines
     /// (human). `command` is the `data` command id (`purge`, `artifacts prune`, ...).
     pub fn finish_preview<R: Report>(&self, command: &str, why: &str, json: bool, report: &R) {
         if json {
@@ -343,11 +369,10 @@ impl Plan {
 
 impl Plan {
     /// [`Plan::finish_preview`] for a plan a commit would refuse (something it needs is not usable): the same report, but the step after it
-    /// is the preview again with what to set (`blocked`), never the `--commit` command; the human closing line says the same.
+    /// is the preview again with what to set (`blocked`), never the commit; the human closing line says the same.
     pub fn finish_blocked_preview<R: Report>(&self, command: &str, blocked: &str, json: bool, report: &R) {
         if json {
-            let call = self.preview_call(blocked);
-            crate::json_out::data_with_next(command, report, &After::fixed(vec![NextStep { command: call.command, why: blocked.to_string(), actor: StepActor::Agent, role: Some(Role::Orchestrator) }]));
+            crate::json_out::data_with_next(command, report, &After::fixed(vec![Self::next_of(&self.preview_step(), blocked)]));
         } else {
             let effects = &self.plan.effects;
             for effect in effects.iter().take(PREVIEW_LINES) {
@@ -374,6 +399,7 @@ pub fn effect_line(effect: &Effect) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cli_error::CliErrorExt;
 
     fn plan(effects: Vec<Effect>, reads: Reads) -> Plan {
         Plan::new("purge", effects, reads).unwrap()
@@ -398,9 +424,9 @@ mod tests {
         assert!(!plan.gate(&Mode::Preview).unwrap());
         assert!(plan.gate(&Mode::Commit(plan.digest().to_string())).unwrap());
         let error = plan.gate(&Mode::Commit("0".into())).unwrap_err();
-        assert_eq!((error.code, error.exit), ("PLAN_STALE", 2));
+        assert_eq!((error.code(), error.exit()), ("PLAN_STALE", 2));
         let unprefixed = plan.digest().trim_start_matches("sha256:").to_string();
-        assert_eq!(plan.gate(&Mode::Commit(unprefixed)).unwrap_err().code, "PLAN_STALE", "the 0.34 form is another digest");
+        assert_eq!(plan.gate(&Mode::Commit(unprefixed)).unwrap_err().code(), "PLAN_STALE", "the 0.34 form is another digest");
     }
 
     #[test]
@@ -424,19 +450,18 @@ mod tests {
     }
 
     #[test]
-    fn the_arguments_leave_out_what_acts_on_a_plan_and_what_is_flag_only() {
-        let given = vec![
-            Given::option("kind", "run"),
-            Given::option("before", "2020-01-01"),
-            Given::switch("commit", true),
-            Given::option("plan-digest", "sha256:x"),
-            Given::switch("json", true),
-            Given::option("repo", "/tmp/x").tool_flag_only(),
-            Given::option("actor", "me"),
-        ];
-        let purge = arguments_of("purge", &given);
+    fn the_arguments_leave_out_what_acts_on_a_plan_and_where_and_who() {
+        let carried = Map::from_iter([
+            ("kind".to_string(), Value::from("run")),
+            ("before".to_string(), Value::from("2020-01-01")),
+            ("commit".to_string(), Value::Bool(true)),
+            ("planDigest".to_string(), Value::from("sha256:x")),
+            ("repo".to_string(), Value::from("/tmp/x")),
+            ("actor".to_string(), Value::from("me")),
+        ]);
+        let purge = arguments_of("purge", &carried);
         assert_eq!(serde_json::Value::Object(purge), serde_json::json!({"actor": "me", "before": "2020-01-01", "kind": "run"}));
-        let migrate = arguments_of("migrate", &given);
-        assert!(!migrate.contains_key("actor"), "a relay option is not part of the plan of `migrate`");
+        let migrate = arguments_of("migrate", &carried);
+        assert!(!migrate.contains_key("actor"), "a relay argument is not part of the plan of `migrate`");
     }
 }

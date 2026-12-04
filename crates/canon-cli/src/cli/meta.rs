@@ -1,7 +1,7 @@
 //! The metadata row of every command, by exhaustive `match`: adding a command
 //! (or a group's leaf) without saying which row it is fails to compile.
 
-use super::{Command, PolicyCommand, DemoCommand, ContextPackCommand, AdapterCommand, PromptCommand, FeatureCommand, ScenarioCommand, SubjectCommand, ChangeCommand, BriefCommand, InventoryCommand, GateCommand, TaskCommand, EvidenceCommand, ArtifactsCommand, FindingCommand, ReviewCommand, DivergenceCliCommand, IngestCommand, StrategyCommand, DispatchCommand, RegimeCommand, ReportCommand, PluginCommand, SkillsCommand, LedgerCommand};
+use super::{Command, PolicyCommand, ContextPackCommand, PromptCommand, FeatureCommand, ScenarioCommand, SubjectCommand, ChangeCommand, BriefCommand, InventoryCommand, GateCommand, TaskCommand, EvidenceCommand, ArtifactsCommand, FindingCommand, ReviewCommand, DivergenceCliCommand, StrategyCommand, DispatchCommand, ReportCommand, PluginCommand, LedgerCommand};
 use crate::schema::{meta_for, CommandMeta};
 
 /// The canonical command path of `cmd`, e.g. `evidence add`. No wildcard arm:
@@ -9,54 +9,52 @@ use crate::schema::{meta_for, CommandMeta};
 pub fn path(cmd: &Command) -> &'static str {
     match cmd {
         Command::Init(_) => "init",
+        Command::InitCheck(_) => "init-check",
         Command::Migrate(_) => "migrate",
+        Command::MigrateRevert(_) => "migrate-revert",
         Command::Policy { action } => match action {
             PolicyCommand::Approve(_) => "policy approve",
-            PolicyCommand::Show(_) => "policy show",
+            PolicyCommand::Show(_) => "policy get",
         },
-        Command::Demo { action } => match action {
-            DemoCommand::Init(_) => "demo init",
-            DemoCommand::Review(_) => "demo review",
-        },
+        Command::DemoInit(_) => "demo-init",
+        Command::DemoReview(_) => "demo-review",
         Command::Status(_) => "status",
         Command::Context(_) => "context",
         Command::ContextPack { action } => match action {
-            ContextPackCommand::Add(_) => "context-pack add",
-            ContextPackCommand::Show(_) => "context-pack show",
-            ContextPackCommand::Verify(_) => "context-pack verify",
+            ContextPackCommand::Add(_) => "context-packs create",
+            ContextPackCommand::Show(_) => "context-packs get",
+            ContextPackCommand::Verify(_) => "context-packs verify",
         },
-        Command::Adapter { action } => match action {
-            AdapterCommand::Validate(_) => "adapter validate",
-            AdapterCommand::Authorize(_) => "adapter authorize",
-        },
+        Command::AdapterValidate(_) => "adapter-validate",
+        Command::AdapterAuthorize(_) => "adapter-authorize",
         Command::Prompt { action } => match action {
-            PromptCommand::Add(_) => "prompt add",
-            PromptCommand::Show(_) => "prompt show",
+            PromptCommand::Add(_) => "prompts create",
+            PromptCommand::Show(_) => "prompts get",
         },
         Command::Format(_) => "format",
         Command::Feature { action } => match action {
-            FeatureCommand::New(_) => "feature new",
+            FeatureCommand::New(_) => "features create",
         },
         Command::Scenario { action } => match action {
-            ScenarioCommand::New(_) => "scenario new",
+            ScenarioCommand::New(_) => "scenarios create",
         },
         Command::Subject { action } => match action {
-            SubjectCommand::New(_) => "subject new",
-            SubjectCommand::Adopt(_) => "subject adopt",
-            SubjectCommand::Unadopt(_) => "subject unadopt",
-            SubjectCommand::Show(_) => "subject show",
-            SubjectCommand::Move(_) => "subject move",
+            SubjectCommand::New(_) => "subjects create",
+            SubjectCommand::Adopt(_) => "subjects adopt",
+            SubjectCommand::Unadopt(_) => "subjects unadopt",
+            SubjectCommand::Show(_) => "subjects get",
+            SubjectCommand::Move(_) => "subjects move",
         },
         Command::Change { action } => match action {
-            ChangeCommand::New(_) => "change new",
-            ChangeCommand::Defer(_) => "change defer",
-            ChangeCommand::Drop(_) => "change drop",
-            ChangeCommand::Reopen(_) => "change reopen",
+            ChangeCommand::New(_) => "changes create",
+            ChangeCommand::Defer(_) => "changes defer",
+            ChangeCommand::Drop(_) => "changes drop",
+            ChangeCommand::Reopen(_) => "changes reopen",
         },
         Command::Brief { action } => match action {
-            BriefCommand::Show(_) => "brief show",
-            BriefCommand::Check(_) => "brief check",
-            BriefCommand::Approve(_) => "brief approve",
+            BriefCommand::Show(_) => "briefs get",
+            BriefCommand::Check(_) => "briefs check",
+            BriefCommand::Approve(_) => "briefs approve",
         },
         Command::Inventory { action } => match action {
             InventoryCommand::Sync(_) => "inventory sync",
@@ -67,11 +65,12 @@ pub fn path(cmd: &Command) -> &'static str {
             GateCommand::InstallHooks(_) => "gate install-hooks",
         },
         Command::Task { action } => match action {
-            TaskCommand::Done(_) => "task done",
+            TaskCommand::Done(_) => "tasks done",
         },
         Command::Evidence { action } => match &**action {
             EvidenceCommand::ApprovalPayload(_) => "evidence approval-payload",
             EvidenceCommand::Add(_) => "evidence add",
+            EvidenceCommand::AddAll(_) => "evidence add-all",
             EvidenceCommand::Audit(_) => "evidence audit",
         },
         Command::Artifacts { action } => match action {
@@ -80,40 +79,36 @@ pub fn path(cmd: &Command) -> &'static str {
             ArtifactsCommand::Prune(_) => "artifacts prune",
         },
         Command::Finding { action } => match action {
-            FindingCommand::Add(_) => "finding add",
-            FindingCommand::Close(_) => "finding close",
-            FindingCommand::List(_) => "finding list",
+            FindingCommand::Add(_) => "findings create",
+            FindingCommand::Close(_) => "findings close",
+            FindingCommand::List(_) => "findings list",
         },
         Command::Review { action } => match action {
-            ReviewCommand::Scenario(_) => "review scenario",
-            ReviewCommand::Change(_) => "review change",
-            ReviewCommand::Brief(_) => "review brief",
+            ReviewCommand::Scenario(_) => "reviews scenario",
+            ReviewCommand::Change(_) => "reviews change",
+            ReviewCommand::Brief(_) => "reviews brief",
         },
         Command::Divergence { action } => match action {
-            DivergenceCliCommand::Add(_) => "divergence add",
-            DivergenceCliCommand::Resolve(_) => "divergence resolve",
-            DivergenceCliCommand::Defer(_) => "divergence defer",
-            DivergenceCliCommand::Accept(_) => "divergence accept",
-            DivergenceCliCommand::List(_) => "divergence list",
+            DivergenceCliCommand::Add(_) => "divergences add",
+            DivergenceCliCommand::Resolve(_) => "divergences resolve",
+            DivergenceCliCommand::Defer(_) => "divergences defer",
+            DivergenceCliCommand::Accept(_) => "divergences accept",
+            DivergenceCliCommand::List(_) => "divergences list",
         },
-        Command::Ingest { action } => match action {
-            IngestCommand::Records(_) => "ingest records",
-            IngestCommand::Plans(_) => "ingest plans",
-        },
+        Command::IngestRecords(_) => "ingest-records",
+        Command::IngestPlans(_) => "ingest-plans",
         Command::Retrieve(_) => "retrieve",
         Command::Strategy { action } => match action {
-            StrategyCommand::Promote(_) => "strategy promote",
-            StrategyCommand::ApprovalPayload(_) => "strategy approval-payload",
-            StrategyCommand::Rollback(_) => "strategy rollback",
+            StrategyCommand::Promote(_) => "strategies promote",
+            StrategyCommand::ApprovalPayload(_) => "strategies approval-payload",
+            StrategyCommand::Rollback(_) => "strategies rollback",
         },
         Command::Dispatch { action } => match action {
-            DispatchCommand::Begin(_) => "dispatch begin",
-            DispatchCommand::End(_) => "dispatch end",
-            DispatchCommand::Diff(_) => "dispatch diff",
+            DispatchCommand::Begin(_) => "runs create",
+            DispatchCommand::End(_) => "runs end",
+            DispatchCommand::Diff(_) => "runs diff",
         },
-        Command::Regime { action } => match action {
-            RegimeCommand::Show(_) => "regime show",
-        },
+        Command::RegimeShow(_) => "regime-show",
         Command::Query(_) => "query",
         Command::Search(_) => "search",
         Command::Trace(_) => "trace",
@@ -126,19 +121,15 @@ pub fn path(cmd: &Command) -> &'static str {
         },
         Command::Dashboard(_) => "dashboard",
         Command::Plugin { action } => match action {
-            PluginCommand::Sync(_) => "plugin sync",
+            PluginCommand::Sync(_) => "plugins sync",
         },
-        Command::Skills { action } => match action {
-            SkillsCommand::Install(_) => "skills install",
-            SkillsCommand::Check(_) => "skills check",
-            SkillsCommand::Doctor(_) => "skills doctor",
-            SkillsCommand::Show(_) => "skills show",
-        },
+        Command::SkillsInstall(_) => "skills-install",
+        Command::SkillsCheck(_) => "skills-check",
+        Command::SkillsDoctor(_) => "skills-doctor",
         Command::Ledger { action } => match action {
             LedgerCommand::Compact(_) => "ledger compact",
         },
         Command::Selftest(_) => "selftest",
-        Command::Schema(_) => "schema",
         Command::Completion(_) => "completion",
     }
 }

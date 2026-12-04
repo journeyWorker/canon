@@ -147,12 +147,11 @@ canon dashboard --snapshot /tmp/canon-snap --port 8080
 
 `/briefs.html` lists every live change whose brief awaits the human (no
 `Approved:` line, or edited since) with its intent, outcome, flow steps,
-acceptance, questions and assumptions, and its `canon brief check`
+acceptance, questions and assumptions, and its `canon briefs check`
 blockers and advisories. Each brief that has no blocker has a selection box
 and the page shows how many are selected. The human types their name and their
 answer once and clicks Approve: one request carries every selected brief with
-the sha256 of the file the page read, and records exactly what `canon brief
-approve <id>+ --approver <name> --note <text>` records, the `Approved:` line
+the sha256 of the file the page read, and records exactly what `canon briefs approve <id>+ --approver <name> --note <text>` records, the `Approved:` line
 bound to the brief digest and the policy approval, for each. A brief that
 changed after the page loaded (`BRIEF_PAGE_STALE`) or that has
 blockers refuses the whole request (409, the first refused brief's own code such as `BRIEF_INVALID`, with an
@@ -160,10 +159,10 @@ blockers refuses the whole request (409, the first refused brief's own code such
 naming one brief the old way (`changeId`, `sha256`) is still accepted. The server is localhost only and
 refuses requests from other origins (`DASHBOARD_REQUEST_DENIED`).
 
-For an agent: when clean briefs are waiting, show them (`canon brief show
+For an agent: when clean briefs are waiting, show them (`canon briefs get
 <slug> --body`), ask with the harness question tool, and tell the human they
 can approve them in `canon dashboard` (briefs page) instead. An agent never
-clicks Approve or fills the form; it runs `canon brief approve` only from the
+clicks Approve or fills the form; it runs `canon briefs approve` only from the
 human's explicit answer, with `--relayed-via`. The page lists the approvals an
 agent recorded for the human under "Approved through an agent" (`relayed` in
 `GET /api/briefs`), with the role, actor and tool of each.
@@ -224,7 +223,7 @@ computes it; nothing here is derived a second time.
   window down by `EvidenceRecord.verdict`. `divergence_open_running_total` is
   a running `opened - resolved` event count, NOT the number open now —
   the two differ whenever one `resolved` record closes several findings on a
-  scenario. For current state per scenario, run `canon divergence list`.
+  scenario. For current state per scenario, run `canon divergences list`.
 
 - **Scope status** (`mart_scope_status`) —
   Every specified scenario × evidence-verified × plan-carried × spec-covered (`mart_scope_status`). Driven by the spec corpus, so a scenario no plan task declares still appears — with a NULL `task_id`, which is the worklist entry.
@@ -249,7 +248,7 @@ computes it; nothing here is derived a second time.
   reporting; never a `canon gate` input. See `canon-subject`.
 
 - **Review rounds** (`mart_review_rounds`) — one row per `(change_id, round)`
-  over `Finding` records (`canon finding add`, then `canon finding close` to
+  over `Finding` records (`canon findings create`, then `canon findings close` to
   move a finding's disposition), folded to the latest version
   of each `(change_id, round, seq)` finding first, so a finding raised
   `open` and later closed is counted once and in one disposition bucket.

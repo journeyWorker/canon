@@ -42,7 +42,7 @@
 //! lessons must outlive it. On a subject's `shipped`/`retired`
 //! transition the s36 loop runs a CONSOLIDATION pass — an agent skill
 //! re-distills the still-valid `<domain>-<subject_id>` strategies up to
-//! the `<domain>` area through the EXISTING promote flow (`canon learn
+//! the `<domain>` area through the EXISTING promote flow (`canon strategies
 //! promote`, [`crate::promotion::promote_strategy`]) — the L3→L5
 //! promotion analog (proposal "on shipped/retired, a consolidation pass
 //! promotes still-valid subject-scoped strategies to the domain

@@ -8,8 +8,8 @@ Feature: atip codesplit
   @atip.codesplit.01
   Scenario: A call that gives no task or scenario, two arguments that contradict each other and an empty value each answer with their own condition
     Given an empty directory
-    When evidence add runs with neither --task nor --scenario, with --all-scenarios beside --scenario, and with an empty --ref, and evidence add and evidence approval-payload run with a --task that names no task
-    Then the three exit 2 with EVIDENCE_REQUIRED, EVIDENCE_ARGUMENT_CONFLICT and EVIDENCE_ARGUMENT_INVALID, none carries data, and nothing is written; the missing task is TASK_NOT_FOUND from both commands, a --surface-ref that gets past the argument validator is EVIDENCE_ARGUMENT_INVALID naming it, and EVIDENCE_INVALID is no code
+    When evidence add runs with neither --task nor --scenario, evidence add-all with --from-ci beside --rev, and with an empty --ref, and evidence add and evidence approval-payload run with a --task that names no task
+    Then the three exit 2 with EVIDENCE_REQUIRED, EVIDENCE_ARGUMENT_CONFLICT and INPUT_INVALID with reason INVALID_VALUE at /ref, none carries data, and nothing is written; the missing task is TASK_NOT_FOUND from both commands, a --surface-ref that gets past the argument validator is EVIDENCE_ARGUMENT_INVALID naming it, and EVIDENCE_INVALID is no code
 
   # canon: {"schema":1,"at":"2026-11-04T04:06:32Z","actor":{"agent_id":"impl-codes-refusals","role":"implementer","session_id":"s-0-36-codes-refusals"}}
   @subject:atip-contract
@@ -39,7 +39,7 @@ Feature: atip codesplit
   Scenario: A broken section of canon.yaml and a bad provider answer with CONFIG_INVALID and its reason, or with the argument's own code
     Given a repository whose canon.yaml has a malformed skills section and one whose specs section is malformed
     When skills install, inventory sync and plugin sync run, and skills install --harness bogus runs
-    Then the malformed sections exit 2 with CONFIG_INVALID and the reason SKILLS or SPECS, the unknown provider with USAGE (the enumeration of --harness refuses it), and nothing is written; with the section mended plugin sync goes on to its own check and is not refused for a scenario index another process holds
+    Then the malformed sections exit 2 with CONFIG_INVALID and the reason SKILLS or SPECS, the unknown provider with INPUT_INVALID (the enumeration of --harness refuses it), and nothing is written; with the section mended plugin sync goes on to its own check and is not refused for a scenario index another process holds
 
   # canon: {"schema":1,"at":"2026-11-04T04:06:52Z","actor":{"agent_id":"impl-codes-refusals","role":"implementer","session_id":"s-0-36-codes-refusals"}}
   @subject:atip-contract
@@ -48,7 +48,7 @@ Feature: atip codesplit
   @atip.codesplit.05
   Scenario: A repository with no brief, a change with no brief and a scenario the index does not hold each answer with their own code, and the fix lets the same call through
     Given a repository with no change that has a brief, a change with no brief, and a scenario the index does not hold
-    When brief show, brief show with the change name and evidence approval-payload for the scenario run, then canon change new, canon scenario new and canon inventory sync run
+    When briefs approve with no change operand, briefs get with the change name and evidence approval-payload for the scenario run, then canon changes create, canon scenarios create and canon inventory sync run
     Then they exit 2 with BRIEF_REQUIRED, BRIEF_NOT_FOUND and SCENARIO_INDEX_REQUIRED, and after the fix the same calls no longer refuse
 
   # canon: {"schema":1,"at":"2026-11-04T09:36:05Z","actor":{"agent_id":"impl-refusals-fix","role":"implementer","session_id":"s-0-36-refusals-fix"}}
@@ -59,7 +59,7 @@ Feature: atip codesplit
   Scenario: A rollback the signature check turns away says which condition failed, and only a signature that does not verify is STRATEGY_SIGNATURE_INVALID
     Given a quarantined strategy and a policy whose allowed_signers file lists the actor alice
     When strategy rollback runs with a blank reason, with an actor the file does not list, with an empty signature file, with a signature that does not verify, with an allowed_signers file that is unreadable or missing, with a policy that does not parse and with a policy that names no verifier
-    Then they exit 2 with STRATEGY_ARGUMENT_INVALID naming --reason, STRATEGY_SIGNER_DENIED, STRATEGY_SIGNATURE_REQUIRED, STRATEGY_SIGNATURE_INVALID, CONFIG_DENIED or CONFIG_INVALID with the reason POLICY, CONFIG_INVALID with the reason POLICY and STRATEGY_VERIFIER_REQUIRED, none carries data, and nothing is recorded
+    Then they exit 2 with INPUT_INVALID with reason INVALID_VALUE at /reason, STRATEGY_SIGNER_DENIED, STRATEGY_SIGNATURE_REQUIRED, STRATEGY_SIGNATURE_INVALID, CONFIG_DENIED or CONFIG_INVALID with the reason POLICY, CONFIG_INVALID with the reason POLICY and STRATEGY_VERIFIER_REQUIRED, none carries data, and nothing is recorded
 
   # canon: {"schema":1,"at":"2026-11-04T09:36:37Z","actor":{"agent_id":"impl-refusals-fix","role":"implementer","session_id":"s-0-36-refusals-fix"}}
   @subject:atip-contract

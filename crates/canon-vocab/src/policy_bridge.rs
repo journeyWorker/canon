@@ -18,9 +18,9 @@
 //! never edits `canon-gate`'s source (this change's own territory rule) and
 //! never re-parses `policy.yaml` itself.
 //!
-//! # No dependency cycle with a future `canon gate task` typed path
+//! # No dependency cycle with a future `canon tasks done` typed path
 //!
-//! Task 4.4 (S10 part2, deferred by this change) has `canon gate task`
+//! Task 4.4 (S10 part2, deferred by this change) has `canon tasks done`
 //! consume a typed atom's compiled `evidence.kind`/`ref`. That does NOT
 //! require `canon-gate` to depend on `canon-vocab` — a mediating layer
 //! (`canon-cli`, which can depend on both) can pass the compiled
@@ -47,7 +47,7 @@ use std::path::Path;
 /// The policy-recognized evidence-kind domain for `project_dir` — S5's
 /// `trust_required` key set (module doc), resolved fresh every call (never
 /// cached), so a repo's live policy is always the source of truth (design.md
-/// Risks section: "`canon gate task <task_id>` re-resolves the snapshot ...
+/// Risks section: "`canon tasks done <n> --parent <change>` re-resolves the snapshot ...
 /// at gate time, not authoring time"). Never panics — `PolicyResolution::
 /// resolve` is itself documented infallible.
 pub fn evidence_kind_domain(project_dir: &Path) -> Vec<String> {

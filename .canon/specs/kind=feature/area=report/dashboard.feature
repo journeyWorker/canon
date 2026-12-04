@@ -49,15 +49,15 @@ Feature: report dashboard
   Scenario: The briefs page lists the live briefs that await approval, read by the checker's own parser
     Given a repository with live changes whose briefs are approved, unapproved, and archived
     When GET /api/briefs is requested
-    Then it lists only the live unapproved briefs, each with its subjects, raw text, the sha256 of the file's bytes, its sections and flow steps read by canon brief check's own parser (found by their English headings, so a Korean-prose brief reads the same, and a shipped Korean heading is flagged old-format), and its findings with an approvable flag
+    Then it lists only the live unapproved briefs, each with its subjects, raw text, the sha256 of the file's bytes, its sections and flow steps read by canon briefs check's own parser (found by their English headings, so a Korean-prose brief reads the same, and a shipped Korean heading is flagged old-format), and its findings with an approvable flag
 
   # canon: {"schema":1,"at":"2026-10-21T11:57:34Z","actor":{"agent_id":"canon-impl-025"}}
   @subject:report-generation
   @case:happy
   @report.dashboard.06
-  Scenario: Approving from the page records exactly what canon brief approve records
+  Scenario: Approving from the page records exactly what canon briefs approve records
     Given two identical copies of a repository with an unapproved brief and a policy file
-    When one is approved through POST /api/briefs/approve and the other through canon brief approve
+    When one is approved through POST /api/briefs/approve and the other through canon briefs approve
     Then the brief bytes agree except for the timestamp, the policy approval records agree, and the response is the brief approve --json document with meta.next
     And the approved brief leaves the list
 
@@ -129,7 +129,7 @@ Feature: report dashboard
   Scenario: The briefs page approves several selected briefs in one request, recorded as the CLI records them
     Given a repository with three unapproved briefs without blockers, a policy file, and a copy of it
     When the briefs page selects all three, one name and answer are given, and one POST /api/briefs/approve carries the three change ids with the sha256 the page read
-    Then the three briefs and the policy approval carry that name and answer, and equal what canon brief approve with the three ids writes in the copy, up to the timestamp
+    Then the three briefs and the policy approval carry that name and answer, and equal what canon briefs approve with the three ids writes in the copy, up to the timestamp
     And the three leave GET /api/briefs, and a request naming one brief the old way is still accepted
 
   # canon: {"schema":1,"at":"2026-10-27T10:24:13Z","actor":{"agent_id":"impl-031-loop","role":"implementer","session_id":"loop-2026-10-27"}}

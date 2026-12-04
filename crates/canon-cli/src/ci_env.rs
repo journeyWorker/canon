@@ -1,4 +1,4 @@
-//! `canon evidence add --all-scenarios --from-ci` (0.40): the CI environment as a record's `ci` claim.
+//! `canon evidence add-all --from-ci` (0.40): the CI environment as a record's `ci` claim.
 //!
 //! The one supported provider is GitHub Actions. `--from-ci` reads its variables when it is given and never
 //! recognises CI by itself, so a record written by a person in a CI shell stays a person's. The values are
@@ -7,7 +7,7 @@
 
 use canon_model::{CiReport, CiRun};
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 
 /// The provider name written to `ci.provider`.
 pub const PROVIDER: &str = "github-actions";
@@ -66,10 +66,8 @@ pub fn read(get: impl Fn(&str) -> Option<String>) -> Result<CiEnv, CliError> {
 }
 
 fn missing(problems: &[String]) -> CliError {
-    let first = problems.first().and_then(|p| p.split([' ', '`']).next()).unwrap_or("GITHUB_ACTIONS").to_string();
-    CliError::refused("CI_ENV_REQUIRED", format!("--from-ci reads the GitHub Actions environment, and it is not there: {}; no record is written", problems.join("; ")))
-        .field(first)
-        .hint("run this command in a GitHub Actions job (it sets these variables); outside CI, record the batch without --from-ci")
+    crate::cli_error::refused("CI_ENV_REQUIRED", format!("--from-ci reads the GitHub Actions environment, and it is not there: {}; no record is written", problems.join("; ")))
+        .hint(atip::Hint::text("run this command in a GitHub Actions job (it sets these variables); outside CI, record the batch without --from-ci"))
 }
 
 impl CiEnv {
@@ -124,21 +122,23 @@ mod tests {
         for (name, _) in FULL {
             let rest: Vec<(&str, &str)> = FULL.iter().filter(|(k, _)| *k != name).copied().collect();
             let error = read(env(&rest)).unwrap_err();
-            assert_eq!(error.code, "CI_ENV_REQUIRED");
-            assert!(error.message.contains(name), "{name}: {}", error.message);
+            assert_eq!(error.code(), "CI_ENV_REQUIRED");
+            assert_eq!(error.field_pointer(), None);
+            assert!(error.message().contains(name), "{name}: {}", error.message());
         }
         let empty = [("GITHUB_ACTIONS", "true"), ("GITHUB_RUN_ID", ""), ("GITHUB_RUN_ATTEMPT", "1"), ("GITHUB_SERVER_URL", "x"), ("GITHUB_REPOSITORY", " "), ("GITHUB_SHA", "a")];
-        let message = read(env(&empty)).unwrap_err().message;
+        let error = read(env(&empty)).unwrap_err();
+        let message = error.message();
         assert!(message.contains("GITHUB_RUN_ID") && message.contains("GITHUB_REPOSITORY"), "{message}");
     }
 
     #[test]
     fn github_actions_must_be_true_and_the_attempt_a_positive_whole_number() {
         let false_ci: Vec<(&str, &str)> = FULL.iter().map(|&(k, v)| if k == "GITHUB_ACTIONS" { (k, "false") } else { (k, v) }).collect();
-        assert!(read(env(&false_ci)).unwrap_err().message.contains("GITHUB_ACTIONS"));
+        assert!(read(env(&false_ci)).unwrap_err().message().contains("GITHUB_ACTIONS"));
         for bad in ["0", "two", "-1", "1.5"] {
             let attempt: Vec<(&str, &str)> = FULL.iter().map(|&(k, v)| if k == "GITHUB_RUN_ATTEMPT" { (k, bad) } else { (k, v) }).collect();
-            assert!(read(env(&attempt)).unwrap_err().message.contains("GITHUB_RUN_ATTEMPT"), "{bad}");
+            assert!(read(env(&attempt)).unwrap_err().message().contains("GITHUB_RUN_ATTEMPT"), "{bad}");
         }
     }
 }

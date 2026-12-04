@@ -312,7 +312,7 @@ Feature: gate check
     Given require_review and a review written before 0.23, pinned to nothing or to evidence record files
     When `canon gate check` runs
     Then the gate exits 1 with unreviewed-promotion on that scenario, saying the review predates 0.23 review pinning and that `canon migrate` rewrites it
-    And one advisory line counts the scenarios whose review is not migrated, and `canon subject move` and `canon status` print the same advisory
+    And one advisory line counts the scenarios whose review is not migrated, and `canon subjects move` and `canon status` print the same advisory
 
   # canon: {"schema":1,"at":"2026-10-10T20:02:32Z","actor":{"agent_id":"canon"}}
   @subject:gate-trust-spine
@@ -403,7 +403,7 @@ Feature: gate check
   @gate.check.97
   Scenario: A fixed blocker that names its scenarios is re-verified by evidence for those scenarios alone
     Given a subject with scenarios A and B, both evidenced and reviewed, and a blocker naming only A closed fixed after that evidence
-    When the subject is moved to shipped with canon subject move, and gate check and status are read
+    When the subject is moved to shipped with canon subjects move, and gate check and status are read
     Then each refuses naming A only, and the remedy is the per-scenario canon evidence add --scenario, never the whole-suite batch
     And evidence for B recorded after the close does not clear it, and evidence for A recorded before the close does not either
     And evidence for A recorded after the close clears the move, while B's evidence stays older than the close
@@ -477,7 +477,7 @@ Feature: gate check
   Scenario: A chore that changed code asks for every evidenced scenario with one runnable batch command
     Given the same subject and an approved chore change that touches code
     When the subject is moved to shipped
-    Then the refusal names every evidenced scenario and leads its hint with one batch command built from the real report paths, such as `canon evidence add --all-scenarios --report junit:a.xml --report junit:b.xml --role implementer`, never a loop over scenarios
+    Then the refusal names every evidenced scenario and leads its hint with one batch command built from the real report paths, such as `canon evidence add-all --report junit:a.xml --report junit:b.xml --role implementer`, never a loop over scenarios
     And status leads its next steps with that same command, once
     And the command runs as written and clears the evidence gap, leaving the chore's change review
 
@@ -491,7 +491,7 @@ Feature: gate check
     Given a git work tree with a canon.yaml and no hook files
     When canon gate install-hooks is run, then run again
     Then the first run exits 0 with installed true and preCommitScriptWritten true
-    And .claude/settings.json and .codex/hooks.json each hold a PreToolUse command hook running canon task done with a 30 second timeout
+    And .claude/settings.json and .codex/hooks.json each hold a PreToolUse command hook running canon tasks done with a 30 second timeout
     And the pre-commit script is written under .canon/scripts
     And the second run exits 0 with installed false, marks the result unchanged and changes no file
     And the human-readable output names .claude/settings.json, .codex/hooks.json and the pre-commit script, says no git hook was installed, and says to copy the script into git's pre-commit hook or call it from a hook runner
@@ -518,10 +518,10 @@ Feature: gate check
   @gate.check.107
   Scenario: Gate install-hooks refuses a repo that is no directory and an unreadable timeout and writes nothing
     Given a git work tree with a canon.yaml and a plain file afile
-    When canon gate install-hooks is run with --repo afile, with --repo naming a directory that does not exist (also with --dry-run), with --timeout abc, or with an option it does not have
+    When canon gate install-hooks is run with --repo afile, with --repo naming a directory that does not exist (also with --dry-run), with --hook-timeout abc, or with an option it does not have
     Then --repo afile exits 2 with HOOKS_REPO_INVALID
     And the missing directory exits 2 with HOOKS_REPO_INVALID and is not created
-    And --timeout abc exits 2 with USAGE naming the --timeout field, and the unknown option exits 2
+    And --hook-timeout abc exits 2 with INPUT_INVALID and field /hookTimeout, and the unknown option exits 2
     And the tree is unchanged after each
 
   # canon: {"schema":1,"at":"2026-10-26T11:43:34Z","actor":{"agent_id":"impl-030-sb-f2","role":"implementer","session_id":"sb-f2-2026-10-26"}}

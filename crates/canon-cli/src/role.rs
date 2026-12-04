@@ -5,7 +5,7 @@
 //! `CANON_ROLE` environment variable or the global `--as <role>` flag (the
 //! flag wins). It is guidance, not enforcement: `schema` lists the role's
 //! commands, `status` and `meta.next` keep the role's steps, and `--role` on
-//! `evidence add` / `evidence audit` / `review scenario` / `review change` defaults to it. Unset, every command behaves
+//! `evidence add` / `evidence audit` / `reviews scenario` / `reviews change` defaults to it. Unset, every command behaves
 //! as before.
 //!
 //! [`declare`] runs once at startup: it resolves the declared role and remembers the result so [`Role::current`] can be called from
@@ -18,7 +18,7 @@ use clap::ValueEnum;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliError;
 
 /// The environment variable that declares the role.
 pub const ENV: &str = "CANON_ROLE";
@@ -64,6 +64,12 @@ impl Role {
             None => std::env::var(ENV).ok().and_then(|value| Role::parse(&value)),
         })
     }
+}
+
+/// The role this run declared ([`declare`] or [`init_flag_only`]), for `meta.context.as`; none before either ran or when no
+/// role was declared.
+pub fn declared() -> Option<Role> {
+    DECLARED.get().copied().flatten()
 }
 
 /// The attribution of a record a leaf writes without a `--role` option: the
@@ -170,10 +176,8 @@ pub fn unknown_env_role() -> Option<CliError> {
         return None;
     }
     Some(
-        CliError::refused("ROLE_INVALID", format!("{ENV}=`{value}` is not a role"))
-            .field(ENV)
-            .expected(["planner", "implementer", "reviewer", "orchestrator"])
-            .hint(format!("use one of: {}; or pass --as <role>", ALL.iter().map(|r| r.as_str()).collect::<Vec<_>>().join(", "))),
+        crate::cli_error::refused("ROLE_INVALID", format!("{ENV}=`{value}` is not a role"))
+            .expected(["planner", "implementer", "reviewer", "orchestrator"]).hint(atip::Hint::text(format!("use one of: {}; or pass --as <role>", ALL.iter().map(|r| r.as_str()).collect::<Vec<_>>().join(", ")))),
     )
 }
 

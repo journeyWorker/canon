@@ -62,7 +62,7 @@ Feature: skills install
   Scenario: Codex receives the skill where Codex discovers skills, as a stub with the source's frontmatter
     Given a canonical skill source whose frontmatter names the skill and describes it, with reference and script sidecars
     When the skill is installed for Codex
-    Then Codex's skill file is a stub in the canon skill directory under the agents skills root Codex scans, carrying the source's frontmatter, pointing at canon skills show canon and naming this canon's version
+    Then Codex's skill file is a stub in the canon skill directory under the agents skills root Codex scans, carrying the source's frontmatter, pointing at canon skills get canon and naming this canon's version
     And its frontmatter opens the file and carries the skill's name and a non-empty description
     And the script sidecars sit beside it and the reference files are not projected, because the guide comes from the binary
     And nothing is written under the Codex config directory
@@ -100,9 +100,9 @@ Feature: skills install
   @skills.install.20
   Scenario: One human answer approves each brief it names and the policy, and an edited brief needs a new answer
     Given a change whose brief has no blocker
-    When the human's answer is recorded with one call, canon brief approve <slug> --approver <the human> --note "<their words>"
+    When the human's answer is recorded with one call, canon briefs approve <slug> --approver <the human> --note "<their words>"
     Then the "Approved: <who> <when> — "<words>" (brief sha256:<digest>)" line is written into .canon/changes/<slug>/brief.md and the policy approval is recorded in that same call
-    And a brief edited after its approval counts as not approved: status and evidence add name the change and the canon brief approve command that records a new answer, and evidence add exits 1 until it is recorded
+    And a brief edited after its approval counts as not approved: status and evidence add name the change and the canon briefs approve command that records a new answer, and evidence add exits 1 until it is recorded
     And approving again replaces the one Approved line instead of adding a second
 
   # canon: {"schema":1,"at":"2026-10-11T14:44:50Z","actor":{"agent_id":"canon-scaffold"}}
@@ -121,7 +121,7 @@ Feature: skills install
   @skills.install.40
   Scenario: The install lock records the canon version and the source commit
     Given a canonical skill source inside a git checkout
-    When canon skills install writes the projections
+    When canon skills-install writes the projections
     Then the install lock records this canon's version and the checkout's HEAD commit
     And a rerun with nothing changed reports unchanged and leaves the lock byte-identical, even after a new commit that leaves the bundle as it was
     And a source outside any git checkout records no source commit
@@ -133,7 +133,7 @@ Feature: skills install
   Scenario: A lock another canon version wrote is reported with the install fix
     Given projections whose install lock records another canon version
     When the read-only check and the doctor inspect the target
-    Then both say "installed by canon <that version>, this canon is <this version>" and name `canon skills install` for the selected providers
+    Then both say "installed by canon <that version>, this canon is <this version>" and name `canon skills-install` for the selected providers
     And the check exits 1 while the doctor exits 0
     And after the install both are clean and the lock records this canon's version
 
@@ -153,7 +153,7 @@ Feature: skills install
   @skills.install.43
   Scenario: Doctor warns about co-installed skills that claim build work and never edits them
     Given a target with canon's projections and, in the provider skill roots, a skill whose description claims site, app or game work and a skill that claims none
-    When canon skills doctor runs
+    When canon skills-doctor runs
     Then it names the claiming skill, its directory and the build words its description holds, and warns that if an agent picks it for build work canon's loop will not run
     And it says nothing about canon's own skill or the skill that claims no build work
     And it exits 0 and still reports the projections as healthy
@@ -165,8 +165,8 @@ Feature: skills install
   @skills.install.22
   Scenario: The write commands do their own bookkeeping, so no extra format, import, index or promote step is needed
     Given a repo with a subject
-    When a scenario is written with canon scenario new, then canon format and canon gate check run, and evidence is added to the scenario
-    Then canon format finds the written corpus clean and canon gate check indexes the new scenario itself, naming it as having no evidence, with no canon inventory sync or canon ingest plans in between
+    When a scenario is written with canon scenarios create, then canon format and canon gate check run, and evidence is added to the scenario
+    Then canon format finds the written corpus clean and canon gate check indexes the new scenario itself, naming it as having no evidence, with no canon inventory sync or canon ingest-plans in between
     And canon evidence add promotes its record in the same run, so the gate no longer names the scenario
     And with --no-promote the record stays staged, the gate still names the scenario, and the next step is canon gate promote
 
@@ -178,7 +178,7 @@ Feature: skills install
     Given a verifying subject whose only adopted change has a brief with no Approved line, and whose scenarios are tagged for it or none of its changes is approved
     When canon evidence add runs for any of the subject's scenarios, with no override reason
     Then each call exits 2 with BRIEF_APPROVAL_REQUIRED naming the change's brief.md, so nothing is attested for that scope
-    And once the human's answer is recorded with canon brief approve, alone or with other ids in one call, the same call succeeds
+    And once the human's answer is recorded with canon briefs approve, alone or with other ids in one call, the same call succeeds
     And an approved brief edited afterwards refuses again with BRIEF_APPROVAL_STALE naming the brief
 
   # canon: {"schema":1,"at":"2026-10-12T10:31:30Z","actor":{"agent_id":"canon"}}
@@ -197,9 +197,9 @@ Feature: skills install
   @skills.install.51
   Scenario: A target with no harness directory gets nothing and is told how to choose
     Given a canonical skill source and a target with no .claude, .codex, .omp or .pi directory, no canon.yaml skills list and no install lock
-    When canon skills install runs with no provider named
+    When canon skills-install runs with no provider named
     Then it selects no provider, writes no projection and no install lock, and adds no undetected default
-    And it says nothing was installed and names `canon skills install --harness claude` and `--no-harness`
+    And it says nothing was installed and names `canon skills-install --harness claude` and `--no-harness`
     And the read-only check exits 0 naming the same flag, and the doctor reports no-providers instead of healthy
 
   # canon: {"schema":1,"at":"2026-10-12T10:31:30Z","actor":{"agent_id":"canon"}}
@@ -208,7 +208,7 @@ Feature: skills install
   @skills.install.52
   Scenario: An explicit provider list is written to canon.yaml and later runs follow it
     Given a target with a canon.yaml that has comments and no skills section, and a .claude directory
-    When canon skills install runs with --harness codex and --harness omp
+    When canon skills-install runs with --harness codex and --harness omp
     Then it projects Codex and OMP only and appends a skills section listing the providers codex and omp to canon.yaml, keeping every other byte
     And install and check with no provider named follow that list, install taking it from canon.yaml
     And a later --harness replaces the section in place, a flow-style section in the middle of the file included, and --no-harness records an empty list
@@ -220,7 +220,7 @@ Feature: skills install
   @skills.install.53
   Scenario: A repo set up before 0.17 keeps working from its install lock
     Given a target whose canon.yaml has no skills section and whose install lock records Claude and Codex, beside an .omp directory
-    When canon skills check, doctor and install run with no provider named
+    When canon skills-check, doctor and install run with no provider named
     Then each serves Claude and Codex, the providers of the install lock
     And the check exits 0, the doctor reports healthy and the install exits 0
     And the lock and canon.yaml are byte-identical afterwards, and nothing is projected for OMP
@@ -231,7 +231,7 @@ Feature: skills install
   @skills.install.54
   Scenario: Doctor names a canon projection left for a harness that is not selected
     Given a target whose canon.yaml selects Claude and that still holds canon's Codex projection from an earlier install
-    When canon skills check and canon skills doctor run
+    When canon skills-check and canon skills-doctor run
     Then the check exits 0 and does not mention the Codex projection
     And the doctor still reports healthy and adds a stray line naming the directory, saying codex is not a selected harness and canon no longer updates it, with `rm -r <dir>` to remove it and the install command that selects it
     And the projection is left on disk
@@ -242,11 +242,11 @@ Feature: skills install
   @skills.install.55
   Scenario: A malformed skills section in canon.yaml fails loud
     Given a canon.yaml whose skills section is a bare list, has a misspelled key, or names a provider canon does not know, and a clean canon.yaml
-    When canon skills install, check and doctor run with no harness named, and with --harness naming an unknown harness
+    When canon skills-install, check and doctor run with no harness named, and with --harness naming an unknown harness
     Then each canon.yaml section is refused with exit 2 as CONFIG_INVALID with the reason SKILLS (a provider canon.yaml names is the section's fault), and the unknown provider on the --harness option of the clean canon.yaml is USAGE naming the option and the four providers, refused by the enumeration of the option before any section is read
     And nothing is projected and canon.yaml is byte-identical
     And a --skills-source directory that does not exist is refused the same way, exit 2 naming the option
-    And canon init --check exits 1 reporting the skills section as FAIL
+    And canon init-check exits 1 reporting the skills section as FAIL
 
   # canon: {"schema":1,"at":"2026-10-12T14:00:00Z","actor":{"agent_id":"canon"}}
   @subject:skills-install
@@ -254,7 +254,7 @@ Feature: skills install
   @skills.install.56
   Scenario: Install and doctor print the paths canon owns for formatter and linter ignore lists
     Given a target whose canon.yaml selects Claude and Codex
-    When canon skills install and canon skills doctor run
+    When canon skills-install and canon skills-doctor run
     Then each ends with an owned-paths block of one glob per line
     And the block lists the selected providers' projections first, then every machine-written path under .canon sorted, including .canon/ledger/**, .canon/artifacts/** and the migration backups .canon/migrate-backup/**
     And an unchanged install prints the same block
@@ -266,7 +266,7 @@ Feature: skills install
   @skills.install.57
   Scenario: A projected file a formatter rewrote is named as a rewrite with the ignore entry to add
     Given an installed Claude projection whose SKILL.md a formatter rewrote with other line endings, spacing and blank lines
-    When canon skills check and canon skills doctor run
+    When canon skills-check and canon skills-doctor run
     Then the check still exits 1 and calls the file formatter-rewritten
     And the doctor reports formatter-rewritten for the file, names `.claude/skills/canon/**` as the ignore entry and the install command that restores it
     And the doctor does not report the file as stale and does not report healthy
@@ -277,7 +277,7 @@ Feature: skills install
   @skills.install.58
   Scenario: A projected file whose content changed stays drift
     Given installed Claude and Codex projections where the Claude SKILL.md gained a paragraph, the hook script's `rm -rf a b` became `rm -rfab` and its `\` continuation was joined, and an inline command in the Codex stub gained a space
-    When canon skills check and canon skills doctor run
+    When canon skills-check and canon skills-doctor run
     Then the check exits 1 and calls each file stale
     And the doctor reports each stale and never as formatter-rewritten, because whitespace between tokens and backslashes are never normalized away
 
@@ -324,9 +324,9 @@ Feature: skills install
   Scenario: Check and doctor name each orphan with the fix
     Given a target with canon's projection installed for Claude, then a canon whose bundle no longer ships two reference files
     And one dropped file whose bytes still match the lock, and another whose bytes were edited
-    When canon skills check and canon skills doctor run
+    When canon skills-check and canon skills-doctor run
     Then the check exits 1 and names each orphan path with its provider, whether its bytes match the lock, and the fix, in the output and in the JSON `orphans` list, instead of only a generic manifest mismatch
-    And for the unmodified orphan the fix is `canon skills install`, which removes it; for the modified one it says install keeps it and to remove it by hand
+    And for the unmodified orphan the fix is `canon skills-install`, which removes it; for the modified one it says install keeps it and to remove it by hand
     And the doctor reports an `orphan:` line for each, names the same fix, and does not report healthy
     And both commands are read-only: every file is where it was
     And after the install, which removes the unmodified orphan and keeps the edited one, the check is clean and the doctor reports healthy
@@ -337,7 +337,7 @@ Feature: skills install
   @skills.install.63
   Scenario: Install ignores a lock key that is not a plain relative path inside a canon projection
     Given a target with canon's projection installed for Claude, and an install lock edited to list keys with empty, `.` or `..` segments or a trailing `/` inside the Claude projection directory
-    When canon skills check, canon skills doctor and the install run
+    When canon skills-check, canon skills-doctor and the install run
     Then those keys are never treated as orphans, and nothing outside the projection is touched or removed
     And the doctor reports an `invalid-lock-entry:` line for each
     And the install exits 0 and rewrites the lock without them
@@ -348,7 +348,7 @@ Feature: skills install
   @skills.install.64
   Scenario: skills doctor reports a missing managed gitignore line with the fix
     Given a canon repo whose gitignore lacks a line canon init manages
-    When canon skills doctor runs
+    When canon skills-doctor runs
     Then it prints a gitignore line naming the missing entries and the fix, canon migrate, instead of status: healthy
 
   # canon: {"schema":1,"at":"2026-10-23T11:49:14Z","actor":{"agent_id":"canon-impl-028","role":"implementer"}}
@@ -357,7 +357,7 @@ Feature: skills install
   @skills.install.65
   Scenario: skills show prints the guide built into the binary, with no repo and for any role
     Given a directory that holds no canon repo
-    When canon skills show canon runs, and canon skills show role-implementer, and with --json
+    When canon skills get canon runs, and canon skills get role-implementer, and with --json
     Then stdout is the embedded guide byte for byte and stderr is empty, whatever role is declared, even one that is no role
     And --json envelopes name, this canon's version and the markdown
     And --full appends every reference after the core guide, and changes nothing on another name
@@ -368,7 +368,7 @@ Feature: skills install
   @skills.install.66
   Scenario: skills show refuses a name that is not a built-in guide
     Given the names canon schema skills show lists: canon and each reference
-    When canon skills show names anything else
+    When canon skills get names anything else
     Then it exits 2 with ok false
 
   # canon: {"schema":1,"at":"2026-10-23T11:49:27Z","actor":{"agent_id":"canon-impl-028","role":"implementer"}}
@@ -377,10 +377,10 @@ Feature: skills install
   @skills.install.67
   Scenario: Install writes a stub that points at the guide and no reference files
     Given an empty repository and no canon/skills tree
-    When canon init --harness claude --harness codex runs, and then canon skills install
-    Then each projected SKILL.md is a short stub with the skill's frontmatter, this canon's version, and pointers to canon skills show canon and canon schema
+    When canon init --harness claude --harness codex runs, and then canon skills-install
+    Then each projected SKILL.md is a short stub with the skill's frontmatter, this canon's version, and pointers to canon skills get canon and canon schema
     And no reference directory is projected and the install lock lists no reference file, while the retrieve script is projected from the binary
-    And the AGENTS.md block points at canon skills show canon, canon skills check exits 0 and a second install changes nothing
+    And the AGENTS.md block points at canon skills get canon, canon skills-check exits 0 and a second install changes nothing
 
   # canon: {"schema":1,"at":"2026-10-23T11:49:36Z","actor":{"agent_id":"canon-impl-028","role":"implementer"}}
   @subject:skills-install
@@ -399,7 +399,7 @@ Feature: skills install
   @skills.install.69
   Scenario: One brief approve call approves several changes with one name, one answer and one time
     Given three changes whose briefs have no blocker, no Approved line, and a repo with a policy file
-    When the human runs canon brief approve with the three change ids, one --approver and one --note
+    When the human runs canon briefs approve with the three change ids, one --approver and one --note
     Then each brief ends with one Approved line carrying that approver, that answer and the same timestamp, and the policy approval records them once
     And each brief and the policy approval read as if the three had been approved one at a time with the same answer
     And running the same call again changes nothing and reports every id as unchanged
@@ -411,7 +411,7 @@ Feature: skills install
   @skills.install.70
   Scenario: A brief approve call with a blocked, a missing and an unclosed brief refuses all of them and writes nothing
     Given three changes: one whose brief has a blocker finding, one id that has no brief, and one whose brief ends inside an open code fence
-    When the human runs canon brief approve with all three ids and one answer
+    When the human runs canon briefs approve with all three ids and one answer
     Then the command exits 2 with the first refused id's own code (BRIEF_INVALID with the reason BLOCKERS) and one error.details entry for each of the three ids with its own code and reason, and no data
     And no brief and no policy approval was written or changed, and the same call with the three fixed approves all of them
 
@@ -422,9 +422,9 @@ Feature: skills install
   @skills.install.71
   Scenario: A brief approve call with several ids is human-only and the hint carries every id
     Given three changes whose briefs have no blocker and the planner role declared
-    When canon brief approve runs with the three ids, by --as planner and by CANON_ROLE, with any flag
+    When canon briefs approve runs with the three ids, by --as planner and by CANON_ROLE, with any flag
     Then each exits 2 with ACTOR_DENIED and nothing is written
-    And the hint gives the human one canon brief approve line holding all three ids
+    And the hint gives the human one canon briefs approve line holding all three ids
 
   # canon: {"schema":1,"at":"2026-10-27T10:24:10Z","actor":{"agent_id":"impl-031-loop","role":"implementer","session_id":"loop-2026-10-27"}}
   @subject:skills-install
@@ -433,6 +433,6 @@ Feature: skills install
   @skills.install.72
   Scenario: A repeated id counts once, one id prints as before and several print one entry each
     Given two changes whose briefs have no blocker
-    When canon brief approve runs with one of them written twice, then with one id, then with both ids and --json
+    When canon briefs approve runs with one of them written twice, then with one id, then with both ids and --json
     Then the repeated id is approved once, a single id prints the document it always printed, and several ids print one entry per id with written, unchanged, failed or skipped
     And a --input array still stops at its first failure and keeps the approvals before it, one name and answer per element

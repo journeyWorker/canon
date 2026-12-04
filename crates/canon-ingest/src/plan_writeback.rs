@@ -3,7 +3,7 @@
 //! dialect-seam`, design D1).
 //!
 //! # Why a seam, not a hardcoded path
-//! Before s35, `canon gate task <task_id>` (`crates/canon-cli/src/
+//! Before s35, `canon tasks done <n> --parent <change>` (`crates/canon-cli/src/
 //! gate.rs`) hardcoded `<repo>/openspec/changes/<change_id>/tasks.md`
 //! (and its `tasks.vocab.yaml` sibling): the trust spine itself was
 //! coupled to ONE plan dialect's directory layout, so a consumer whose
@@ -108,7 +108,7 @@ pub enum WriteBackError {
     /// The located document carries no row for this `task_id` — the
     /// "unknown task_id" case, reported not silently ignored. The
     /// wording carries "no matching row" so the CLI's stderr stays
-    /// compatible with the pre-s35 `canon gate task` message.
+    /// compatible with the pre-s35 `canon tasks done` message.
     #[error("task {0} has no matching row in this plan document")]
     RowNotFound(TaskId),
     /// This dialect does not support evidence-gated write-back: its plan
@@ -127,7 +127,7 @@ pub enum WriteBackError {
     /// was rejected rather than "contains a newline".
     ///
     /// A malformed-evidence condition, not a usage one: it is reachable
-    /// from an already-committed ledger record, so `canon gate task` maps
+    /// from an already-committed ledger record, so `canon tasks done` maps
     /// it to the gate-red exit `1` it uses for every other "this evidence
     /// cannot support a flip" outcome.
     #[error("evidence note for task {task_id} carries the line separator {separator:?} at byte offset {offset} — a flipped row's evidence suffix must be a single line, since a separator there appends an unevidenced row instead (MultiLineEvidenceNote)")]
@@ -138,7 +138,7 @@ pub enum WriteBackError {
 /// Registered alongside its [`crate::plan_adapter::PlanAdapter`] in
 /// [`crate::plan_registry`] as `Option<&'static dyn PlanWriteBack>` — a
 /// dialect that cannot (or does not yet) support the evidence-gated flip
-/// simply registers `None` there, and `canon gate task` reports a loud
+/// simply registers `None` there, and `canon tasks done` reports a loud
 /// "this source's dialect has no write-back" rather than guessing.
 pub trait PlanWriteBack: Send + Sync {
     /// Which document (if any) under `root` carries `task_id`'s row —

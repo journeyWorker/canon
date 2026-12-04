@@ -18,7 +18,7 @@ use canon_model::envelope::{CanonRecord, RecordKind};
 use crate::git_tier::GitTier;
 use crate::sqlite_tier::SqliteTier;
 use crate::storage::{placement, Placement, HOT_DB, LEDGER_ROOT};
-use crate::tier::{is_purgeable_kind, PurgeCount, PurgeKind, RetiredKind, StoreError, StoredRecord, Tier, TierQuery, TierReadResult, WriteReceipt};
+use crate::tier::{is_purgeable_kind, PurgeCount, StoreError, StoredRecord, Tier, TierQuery, TierReadResult, WriteReceipt};
 
 /// What a purge matched and deleted in one store.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,7 +30,7 @@ pub struct StorePurgeReport {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PurgeOutcome {
-    pub kind: PurgeKind,
+    pub kind: RecordKind,
     pub before: chrono::DateTime<chrono::Utc>,
     pub dry_run: bool,
     pub stores: Vec<StorePurgeReport>,
@@ -48,18 +48,12 @@ impl<'a> RetentionService<'a> {
         Self { store }
     }
 
-    pub fn purge(&self, kind: PurgeKind, before: chrono::DateTime<chrono::Utc>, dry_run: bool) -> Result<PurgeOutcome, StoreError> {
-        match kind {
-            PurgeKind::Current(kind) => self.store.purge(kind, before, dry_run),
-            PurgeKind::Retired(kind) => self.store.purge_retired(kind, before, dry_run),
-        }
+    pub fn purge(&self, kind: RecordKind, before: chrono::DateTime<chrono::Utc>, dry_run: bool) -> Result<PurgeOutcome, StoreError> {
+        self.store.purge(kind, before, dry_run)
     }
 
-    pub fn purge_plan_keys(&self, kind: PurgeKind, before: chrono::DateTime<chrono::Utc>) -> Result<Vec<String>, StoreError> {
-        match kind {
-            PurgeKind::Current(kind) => self.store.purge_plan_keys(kind, before),
-            PurgeKind::Retired(kind) => self.store.purge_retired_plan_keys(kind, before),
-        }
+    pub fn purge_plan_keys(&self, kind: RecordKind, before: chrono::DateTime<chrono::Utc>) -> Result<Vec<String>, StoreError> {
+        self.store.purge_plan_keys(kind, before)
     }
 }
 
@@ -153,21 +147,11 @@ impl Store {
         if !is_purgeable_kind(kind) {
             return Err(StoreError::PurgeKindUnsupported { kind: kind.as_str().to_string() });
         }
-        self.purge_stores(PurgeKind::Current(kind), vec![placement(kind)], before, dry_run)
+        self.purge_stores(kind, vec![placement(kind)], before, dry_run)
     }
 
-    /// [`Self::purge`] for a [`RetiredKind`]: its rows may sit in either store, so both are searched.
-    pub fn purge_retired(&self, kind: RetiredKind, before: chrono::DateTime<chrono::Utc>, dry_run: bool) -> Result<PurgeOutcome, StoreError> {
-        self.purge_stores(PurgeKind::Retired(kind), vec![Placement::Ledger, Placement::Hot], before, dry_run)
-    }
-
-    fn purge_stores(&self, kind: PurgeKind, stores: Vec<Placement>, before: chrono::DateTime<chrono::Utc>, dry_run: bool) -> Result<PurgeOutcome, StoreError> {
-        let purge_one = |tier: &dyn Tier, dry_run: bool| -> Result<PurgeCount, StoreError> {
-            match kind {
-                PurgeKind::Current(kind) => tier.purge_before(kind, before, dry_run),
-                PurgeKind::Retired(kind) => tier.purge_retired_before(kind, before, dry_run),
-            }
-        };
+    fn purge_stores(&self, kind: RecordKind, stores: Vec<Placement>, before: chrono::DateTime<chrono::Utc>, dry_run: bool) -> Result<PurgeOutcome, StoreError> {
+        let purge_one = |tier: &dyn Tier, dry_run: bool| -> Result<PurgeCount, StoreError> { tier.purge_before(kind, before, dry_run) };
         let mut attached = Vec::with_capacity(stores.len());
         for store in stores {
             attached.push((store, self.tier(store)?));
@@ -200,11 +184,6 @@ impl Store {
             return Err(StoreError::PurgeKindUnsupported { kind: kind.as_str().to_string() });
         }
         self.purge_keys_in(&[placement(kind)], |tier| tier.purge_keys(kind, before))
-    }
-
-    /// [`Self::purge_plan_keys`] for a [`RetiredKind`] (both stores, as [`Self::purge_retired`]).
-    pub fn purge_retired_plan_keys(&self, kind: RetiredKind, before: chrono::DateTime<chrono::Utc>) -> Result<Vec<String>, StoreError> {
-        self.purge_keys_in(&[Placement::Ledger, Placement::Hot], |tier| tier.purge_retired_keys(kind, before))
     }
 
     fn purge_keys_in(&self, stores: &[Placement], keys_of: impl Fn(&dyn Tier) -> Result<Vec<String>, StoreError>) -> Result<Vec<String>, StoreError> {

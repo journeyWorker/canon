@@ -3,9 +3,9 @@ env: { CANON_ACTOR: canon }
 steps:
   - args: [init, --no-agents-md, --no-policy]
     exit: 0
-  - args: [subject, new, cart, --domain, dev, --title, Cart]
+  - args: [subjects, create, --id, cart, --domain, dev, --title, Cart]
     exit: 0
-  - args: [scenario, new, cart.add.01, --title, An empty cart refuses checkout, --case, failure, --subject, cart]
+  - args: [scenarios, create, --id, cart.add.01, --title, "An empty cart refuses checkout", --case, failure, --subject, cart]
     exit: 0
   - args: [status]
     exit: 0

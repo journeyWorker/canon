@@ -61,13 +61,13 @@ fn repo_with_briefs() -> TempDir {
     let dir = TempDir::new().unwrap();
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"]);
-    ok(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
     for change in ["ready", "blocked", "settled"] {
-        ok(repo, &["change", "new", change, "--subject", "demo", "--title", change]);
+        ok(repo, &["changes", "create", "--id", change, "--subject", "demo", "--title", change]);
     }
     std::fs::write(brief_path(repo, "ready"), clean_brief("Ready change")).unwrap();
     std::fs::write(brief_path(repo, "settled"), clean_brief("Settled change")).unwrap();
-    ok(repo, &["brief", "approve",
+    ok(repo, &["briefs", "approve",
                 "settled", "--approver", "Ana", "--note", "Go."]);
     let archived = repo.join(".canon/changes/archive/archived");
     std::fs::create_dir_all(&archived).unwrap();
@@ -215,7 +215,7 @@ fn without_timestamp(text: &str) -> String {
 fn report_dashboard_05_lists_only_live_unapproved_briefs_with_sections_and_findings() {
     let dir = repo_with_briefs();
     for change in ["korean", "oldheading"] {
-        ok(dir.path(), &["change", "new", change, "--subject", "demo", "--title", change]);
+        ok(dir.path(), &["changes", "create", "--id", change, "--subject", "demo", "--title", change]);
     }
     std::fs::write(brief_path(dir.path(), "korean"), clean_brief("Korean change").replace("The visitor sees the form", "방문자는 입력란을 본다").replace("Visitors lose their cart", "방문자는 장바구니를 잃는다")).unwrap();
     std::fs::write(brief_path(dir.path(), "oldheading"), clean_brief("Old heading change").replace("## User flow", "## 사용자 흐름")).unwrap();
@@ -329,10 +329,10 @@ fn report_dashboard_16_reads_sections_by_their_english_headings() {
 fn subject_lifecycle_52_the_briefs_list_carries_the_relayed_approvals() {
     let dir = repo_with_briefs();
     let repo = dir.path();
-    let shown = canon(repo, &["brief", "show", "ready", "--body"]);
+    let shown = canon(repo, &["briefs", "get", "ready", "--body"]);
     let digest = String::from_utf8(shown.stdout).unwrap().lines().last().unwrap().strip_prefix("digest: ").unwrap().to_string();
     let relayed = hermetic::canon()
-        .args(["brief", "approve", "ready", "--approver", "Ana", "--note", "Go.", "--relayed-via", "ask", "--actor", "plan-1", "--digest", &format!("ready={digest}")])
+        .args(["briefs", "approve", "ready", "--approver", "Ana", "--note", "Go.", "--relayed-via", "ask", "--actor", "plan-1", "--digest", &format!("ready={digest}")])
         .current_dir(repo)
         .env("CANON_ROLE", "planner")
         .output()
@@ -361,13 +361,13 @@ fn report_dashboard_06_approving_from_the_page_equals_canon_brief_approve() {
     assert_eq!(reply.code, 200, "{}", reply.body);
     let page = reply.json();
 
-    let cli = canon(twin.path(), &["brief", "approve",
+    let cli = canon(twin.path(), &["briefs", "approve",
                 "ready", "--approver", "Ana", "--note", "Ship it.", "--json"]);
     assert!(cli.status.success(), "{}", String::from_utf8_lossy(&cli.stderr));
     let cli: Value = serde_json::from_slice(&cli.stdout).unwrap();
 
     assert_eq!(page["data"], cli["data"], "the response is the `brief approve --json` data");
-    assert_eq!(page["meta"]["command"], "brief approve");
+    assert_eq!(page["meta"]["operation"], "briefs.approve");
     assert!(page["meta"]["next"].is_array(), "a write returns meta.next: {page}");
     let page_brief = std::fs::read_to_string(brief_path(dir.path(), "ready")).unwrap();
     let cli_brief = std::fs::read_to_string(brief_path(twin.path(), "ready")).unwrap();
@@ -423,7 +423,7 @@ fn repo_with_more_briefs() -> TempDir {
     let dir = repo_with_briefs();
     let repo = dir.path();
     for change in ["ready2", "ready3", "ready4"] {
-        ok(repo, &["change", "new", change, "--subject", "demo", "--title", change]);
+        ok(repo, &["changes", "create", "--id", change, "--subject", "demo", "--title", change]);
         std::fs::write(brief_path(repo, change), clean_brief(change)).unwrap();
     }
     dir
@@ -447,7 +447,7 @@ fn report_dashboard_13_several_selected_briefs_are_approved_as_the_cli_approves_
     let reply = post_approval(&live, &multi_request(&live, &["ready", "ready2", "ready3"]));
     assert_eq!(reply.code, 200, "{}", reply.body);
     let page = reply.json();
-    let cli = canon(twin.path(), &["brief", "approve", "ready", "ready2", "ready3", "--approver", "Ana", "--note", "Ship them.", "--json"]);
+    let cli = canon(twin.path(), &["briefs", "approve", "ready", "ready2", "ready3", "--approver", "Ana", "--note", "Ship them.", "--json"]);
     assert!(cli.status.success(), "{}", String::from_utf8_lossy(&cli.stderr));
     let cli: Value = serde_json::from_slice(&cli.stdout).unwrap();
     assert_eq!(page["data"], cli["data"], "the response is the several-id `brief approve --json` data");
@@ -494,11 +494,11 @@ fn gate_approval_tree_03_the_page_the_command_and_a_relay_record_the_tree_alike(
 
     let page = post_approval(&live, &approval_request(&live, "ready"));
     assert_eq!(page.code, 200, "{}", page.body);
-    ok(repo, &["brief", "approve", "ready2", "--approver", "Ana", "--note", "Go."]);
-    let shown = canon(repo, &["brief", "show", "ready3", "--body"]);
+    ok(repo, &["briefs", "approve", "ready2", "--approver", "Ana", "--note", "Go."]);
+    let shown = canon(repo, &["briefs", "get", "ready3", "--body"]);
     let digest = String::from_utf8(shown.stdout).unwrap().lines().last().unwrap().strip_prefix("digest: ").unwrap().to_string();
     let relayed = hermetic::canon()
-        .args(["brief", "approve", "ready3", "--approver", "Ana", "--note", "Go.", "--relayed-via", "ask", "--actor", "plan-1", "--digest", &format!("ready3={digest}")])
+        .args(["briefs", "approve", "ready3", "--approver", "Ana", "--note", "Go.", "--relayed-via", "ask", "--actor", "plan-1", "--digest", &format!("ready3={digest}")])
         .current_dir(repo)
         .env("CANON_ROLE", "planner")
         .output()
@@ -666,11 +666,11 @@ fn report_dashboard_10_leaves_the_brief_untouched_on_every_refusal() {
     let sha = brief_of(&live, "ready")["sha256"].clone();
     let post = |headers: Vec<(&'static str, String)>, body: &str| http(port, "POST", "/api/briefs/approve", &headers, body.as_bytes());
 
-    for (by, note, field) in [("", "Ship it.", "--approver"), ("Ana", "", "--note"), ("Ana\nBob", "Ship it.", "--approver"), ("Ana", "one\ntwo", "--note")] {
+    for (by, note, label) in [("", "Ship it.", "--approver"), ("Ana", "", "--note"), ("Ana\nBob", "Ship it.", "--approver"), ("Ana", "one\ntwo", "--note")] {
         let reply = post_approval(&live, &json!({ "changeId": "ready", "by": by, "note": note, "sha256": sha }));
         assert_eq!(reply.code, 400, "{by:?} {note:?}: {}", reply.body);
         assert_eq!(reply.json()["error"]["code"], "APPROVAL_INVALID");
-        assert!(reply.json()["error"]["message"].as_str().unwrap().contains(field));
+        assert!(reply.json()["error"]["message"].as_str().unwrap().contains(label), "{}", reply.body);
     }
     let unknown = post_approval(&live, &json!({ "changeId": "no-such-change", "by": "Ana", "note": "Go.", "sha256": sha }));
     assert_eq!((unknown.code, unknown.json()["error"]["code"].clone()), (404, json!("BRIEF_NOT_FOUND")));
@@ -778,7 +778,7 @@ fn report_dashboard_03_a_port_in_use_is_refused_with_the_flag_that_fixes_it() {
     assert_eq!(out.status.code(), Some(2));
     let error: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(error["error"]["code"], "DASHBOARD_PORT_UNAVAILABLE");
-    let hint = error["error"]["hint"].as_str().unwrap();
+    let hint = error["error"]["hint"]["text"].as_str().unwrap();
     assert!(hint.contains("--port <n>") && hint.contains("--port 0"), "{hint}");
     assert!(error["error"]["message"].as_str().unwrap().contains(&port));
 }
@@ -796,7 +796,7 @@ fn report_dashboard_02_no_app_is_refused_and_another_projects_dashboard_is_never
     assert_eq!(out.status.code(), Some(2));
     let error: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(error["error"]["code"], "DASHBOARD_UNSUPPORTED");
-    let hint = error["error"]["hint"].as_str().unwrap();
+    let hint = error["error"]["hint"]["text"].as_str().unwrap();
     assert!(hint.contains("bun add -g @journeykit/canon") && hint.contains("bun run --cwd packages/dashboard build"), "{hint}");
 }
 
@@ -809,6 +809,6 @@ fn report_dashboard_02_a_missing_repo_is_refused_and_not_created() {
     assert_eq!(out.status.code(), Some(2), "{}", String::from_utf8_lossy(&out.stdout));
     let error: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(error["error"]["code"], "REPO_INVALID");
-    assert!(error["error"]["hint"].as_str().unwrap().contains("--repo"));
+    assert!(error["error"]["hint"]["text"].as_str().unwrap().contains("--repo"));
     assert!(!missing.exists(), "the refused repo was created");
 }

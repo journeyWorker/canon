@@ -1,6 +1,6 @@
 ---
 name: repo-scaffold
-description: How to extend canon's Rust workspace and Bun packaging scaffold — adding a crate to the Cargo workspace, adding a CI matrix target / platform package, and running the skill materializer. Use when adding a new crates/canon-* member, a new packages/core-<platform> platform package, a new CI matrix row, or running `canon skills install`.
+description: How to extend canon's Rust workspace and Bun packaging scaffold — adding a crate to the Cargo workspace, adding a CI matrix target / platform package, and running the skill materializer. Use when adding a new crates/canon-* member, a new packages/core-<platform> platform package, a new CI matrix row, or running `canon skills-install`.
 ---
 
 # repo-scaffold
@@ -70,12 +70,12 @@ architecture, and only the aarch64 musl row has `lg_page: "16"` (jemalloc with
    no matrix. `scripts/check-release-workflow-safety.py` names every place
    that lacks the package.
 
-## Run `canon skills install` locally
+## Run `canon skills-install` locally
 
 ```bash
 cargo build --release -p canon-cli
-./target/release/canon skills install --source canon/skills --target .
-./target/release/canon skills install --source canon/skills-dev --target .
+./target/release/canon skills-install --source canon/skills --target .
+./target/release/canon skills-install --source canon/skills-dev --target .
 ```
 
 `--source` defaults to `canon/skills` (the user-facing companion-skill

@@ -3,8 +3,8 @@
 //! A brief is a markdown file: an optional YAML frontmatter, a `# title`,
 //! `##` sections and, at the end, the `Approved:` line. Every reader that
 //! needs the sections or the kind of a brief goes through [`parse`]:
-//! `canon brief check` and `show`, `canon status`, the dashboard page, the
-//! chore review and re-verify reads, the ship guard, `canon scenario new
+//! `canon briefs check` and `show`, `canon status`, the dashboard page, the
+//! chore review and re-verify reads, the ship guard, `canon scenarios create
 //! --flow`, language detection, and this crate's plan import (the Intent
 //! summary of [`crate::plan_adapters::openspec`]). A reader of its own would
 //! read a moved chore as a feature without a word.

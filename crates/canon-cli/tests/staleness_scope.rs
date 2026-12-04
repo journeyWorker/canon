@@ -72,7 +72,7 @@ fn project(scenarios: usize, files: &[&str]) -> TempDir {
     git(repo, &["init", "-q", "-b", "main"]);
     ok(repo, &["init", "--repo", ".", "--no-policy"]);
     for n in 1..=scenarios {
-        ok(repo, &["scenario", "new", &scenario(n), "--title", &format!("A run ends {n}"), "--case", "failure"]);
+        ok(repo, &["scenarios", "create", "--id", &scenario(n), "--title", &format!("A run ends {n}"), "--case", "failure"]);
     }
     ok(repo, &["inventory", "sync"]);
     for file in files {
@@ -232,7 +232,7 @@ fn gate_staleness_scope_05_a_surface_outside_the_repository_is_still_refused_as_
     let repo = dir.path();
     let out = add_evidence(repo, 1, "../x");
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
-    assert!(text(&out).contains("USAGE"), "{}", text(&out));
+    assert!(text(&out).contains("INPUT_INVALID"), "{}", text(&out));
     assert!(!repo.join(".canon/ledger/kind=evidence").exists() || std::fs::read_dir(repo.join(".canon/ledger/kind=evidence")).unwrap().next().is_none());
 }
 

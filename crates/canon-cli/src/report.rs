@@ -13,7 +13,7 @@
 //! # Roots resolution
 //! `--repo` resolves through the same
 //! [`crate::context::resolve_repo_root`] nearest-`canon.yaml`-ancestor
-//! walk `canon retrieve`/`canon context`/`canon fmt`/`canon gate`
+//! walk `canon retrieve`/`canon context`/`canon format`/`canon gate`
 //! already use (design D7) — never a second root-resolution
 //! convention. The DuckDB view-layer roots
 //! ([`canon_report::Roots`]) resolve off that repo root exactly like
@@ -123,7 +123,7 @@ pub fn build(inputs: &ReportInputs, report_path: &Path) -> Result<String, BuildE
 #[derive(Debug, thiserror::Error)]
 pub enum BuildError {
     /// The report file cannot be written, known before anything was changed (`WRITE_DENIED` or `WRITE_INVALID`).
-    #[error("{}", .0.message)]
+    #[error("{}", .0.message())]
     Unavailable(crate::cli_error::CliError),
     /// The report could not be built or written.
     #[error(transparent)]

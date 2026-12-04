@@ -1,10 +1,10 @@
 # Role: reviewer
 
 You are the independent second look. Declare the role with
-`CANON_ROLE=reviewer` (or `--as reviewer`); `--role` on `review scenario`,
-`review change` and `finding add` then defaults to `reviewer`. The human's
-acts refuse you (`ACTOR_DENIED`): `brief approve`, `policy approve`,
-`divergence accept`, `change drop`, `change defer` and `change reopen`, unless you record the answer the human gave you in the
+`CANON_ROLE=reviewer` (or `--as reviewer`); `--role` on `reviews scenario`,
+`reviews change` and `findings create` then defaults to `reviewer`. The human's
+acts refuse you (`ACTOR_DENIED`): `briefs approve`, `policy approve`,
+`divergences accept`, `changes drop`, `changes defer` and `changes reopen`, unless you record the answer the human gave you in the
 conversation with `--relayed-via <tool>` (the divergence acceptance below).
 Name what the human has to decide; never look for another flag that grants it.
 You never run them without that answer, and never remove or unset your role
@@ -12,29 +12,29 @@ You never run them without that answer, and never remove or unset your role
 
 ## Commands
 
-Every leaf of this role is below with its full syntax line (every option the leaf
-has) and an example generated from the CLI's own spec, which runs as written against
+Every operation of this role is below with its full syntax line (every argument the
+operation has) and an example, which runs as written against
 the example story (subject `demo`, change `add-login`, scenario `auth.login.01`): swap
-in your ids. Use only the options on a line; never guess one. Ask `canon schema
-<command> --json` only for a leaf this block does not list, or after a `USAGE` refusal.
+in your ids. Use only the arguments on a line; never guess one. Ask `canon schema
+<operation> --json` only for an operation this block does not list, or after an `INPUT_INVALID` refusal.
 
 <!-- canon:generated commands-reviewer begin -->
-Every leaf takes `--as <ROLE>` and `--json`; `--repo <DIR>` too, except `completion`, `schema`, `skills show`. `--input <JSON|FILE|->` runs a leaf from one JSON document (an array is a batch) and is only on the lines ending `[--input]`. Its document keys are the option names in camelCase, singular even when the option repeats (the value is then an array; none is the key left out, `[]` is refused), and `operands` holds the operands. `--fields <FIELDS>` is a comma list of the paths `canon schema <COMMAND> --json` declares under `outputs[].fields.paths`; a path is the record's own key, spelled as the answer spells it.
-A `usage:` line shows the syntax and is not itself a command to run (the runnable example under it is): `<X>` is a value, `[x]` optional, `a | b` a choice, `(a | b)` exactly one is required, `[--x <V>]*` may repeat, `<X>+` is one or more, `[--a --b <V>]` go together. An option that is not on the line does not exist: it is refused (`USAGE`).
+Every operation takes `--as <ROLE>` and `--json`; `--repo <DIR>` too, except `completion`, `schema`, `skills get`, `skills list`. `--input <JSON|FILE|->` runs an operation from one JSON document (an array is a batch) and is on every operation. Its keys are the argument names in camelCase, operands included (`id`), singular even when the argument repeats (the value is then an array; `[]` is equivalent to leaving the key out), and a number is a JSON number. An argv integer is `-?(0|[1-9][0-9]*)`: `+1` and `01` are refused. `--fields <FIELDS>` is a comma list of the paths `canon schema <OPERATION> --json` declares under `outputs[].fields.paths`; a path is the record's own key, spelled as the answer spells it.
+A `usage:` line shows the syntax and is not itself a command to run (the runnable example under it is): `<X>` is a value, `[x]` optional, `a | b` a choice, `(a | b)` exactly one is required, `[--x <V>]*` may repeat, `<X>+` is one or more, `[--a --b <V>]` go together. An argument that is not on the line does not exist: it is refused (`INPUT_INVALID`, reason `UNKNOWN_ARGUMENT`).
 
 ```text
 # Read the brief against the rules
-usage: canon brief check [<CHANGE_ID>]
+usage: canon briefs check <ID>
 ```
 ```bash
-canon brief check --json
+canon briefs check add-login --json
 ```
 ```text
 # Show where the change stands and the next one to three steps; never edits
-usage: canon brief show [<CHANGE_ID>] [--body]
+usage: canon briefs get <ID> [--body]
 ```
 ```bash
-canon brief show --json
+canon briefs get add-login --json
 ```
 ```text
 # Write the shell completion script for canon (bash, zsh or fish)
@@ -45,59 +45,59 @@ canon completion zsh --json
 ```
 ```text
 # Show what you can author here: record kinds, fields, enums, policies
-usage: canon context [--fields <FIELDS>]
+usage: canon context
 ```
 ```bash
 canon context --json
 ```
 ```text
 # Add a divergence candidate, staged with no run_seq yet
-usage: canon divergence add <SCENARIO_ID> --actor <ACTOR_ID> [--project <PROJECT_ID>] [--rev <REV>] [--state <open|still-divergent|resolved|deferred>] [--reason <TEXT>] [--expiry <TIMESTAMP>] [--round <N>] [--session <SESSION_ID>] [--detail <TEXT>] [--role <ROLE>] [--promote | --no-promote] [--input]
+usage: canon divergences add <SCENARIO_ID> --actor <ACTOR_ID> [--project <PROJECT_ID>] [--rev <REV>] [--state <open|still-divergent|resolved|deferred> (with --reason)] [--reason <TEXT>] [--expiry <TIMESTAMP>] [--round <N>] [--session <SESSION_ID>] [--detail <TEXT>] [--role <ROLE>] [--promote | --no-promote]
 ```
 ```bash
-canon divergence add auth.login.01 --actor alice --role reviewer --json
+canon divergences add auth.login.01 --actor alice --role reviewer --json
 ```
 ```text
 # Directly record a deferred divergence (requires --reason/--expiry)
-usage: canon divergence defer <SCENARIO_ID> --actor <ACTOR_ID> --reason <TEXT> --expiry <TIMESTAMP> [--project <PROJECT_ID>] [--rev <REV>] [--round <N>] [--session <SESSION_ID>] [--role <ROLE>] [--input]
+usage: canon divergences defer <SCENARIO_ID> --actor <ACTOR_ID> --reason <TEXT> --expiry <TIMESTAMP> [--project <PROJECT_ID>] [--rev <REV>] [--round <N>] [--session <SESSION_ID>] [--role <ROLE>]
 ```
 ```bash
-canon divergence defer auth.login.01 --actor alice --reason "waiting on the vendor" --expiry 2030-01-01T00:00:00Z --role reviewer --json
+canon divergences defer auth.login.01 --actor alice --reason "waiting on the vendor" --expiry 2030-01-01T00:00:00Z --role reviewer --json
 ```
 ```text
 # List the current divergence burn-down state
-usage: canon divergence list [--as-of <TIMESTAMP>] [--limit <N> | --all] [--cursor <CURSOR>] [--fields <FIELDS>]
+usage: canon divergences list [--as-of <TIMESTAMP>] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
-canon divergence list --as-of 2030-01-01 --json
+canon divergences list --as-of 2030-01-01 --json
 ```
 ```text
 # Directly record a resolved divergence
-usage: canon divergence resolve <SCENARIO_ID> --actor <ACTOR_ID> [--project <PROJECT_ID>] [--rev <REV>] [--round <N>] [--session <SESSION_ID>] [--detail <TEXT>] [--role <ROLE>] [--input]
+usage: canon divergences resolve <SCENARIO_ID> --actor <ACTOR_ID> [--project <PROJECT_ID>] [--rev <REV>] [--round <N>] [--session <SESSION_ID>] [--detail <TEXT>] [--role <ROLE>]
 ```
 ```bash
-canon divergence resolve auth.login.01 --actor alice --role reviewer --json
-```
-```text
-# Record one code-review finding
-usage: canon finding add --change <CHANGE_ID> --round <N> --seq <N> --severity <blocker|should-fix|note> --actor <ACTOR_ID> --summary <TEXT> [--disposition <open|fixed|rejected|deferred>] [--rev <REV>] [--resolution-rev <REV> (with --disposition)] [--introduced-rev <REV> | --introduced-unknown] [--review <REVIEW_ID>] [--file-ref <TEXT>] [--scenario <SCENARIO_ID>]* [--role <ROLE>] [--session <SESSION_ID>] [--promote | --no-promote] [--input]
-```
-```bash
-canon finding add --change add-login --round 1 --seq 2 --severity should-fix --introduced-unknown --actor alice --summary "Token is logged" --json
+canon divergences resolve auth.login.01 --actor alice --role reviewer --json
 ```
 ```text
 # Move an already-committed finding's disposition
-usage: canon finding close <CHANGE_ID> --round <N> --seq <N> --disposition <fixed|rejected|deferred> [--resolution-rev <REV>] [--reason <TEXT>] [--actor <ACTOR_ID>] [--role <ROLE>] [--session <SESSION_ID>] [--promote | --no-promote] [--input]
+usage: canon findings close <ID> --disposition <fixed|rejected|deferred> [--resolution-rev <REV>] [--reason <TEXT>] [--actor <ACTOR_ID>] [--role <ROLE>] [--session <SESSION_ID>] [--promote | --no-promote]
 ```
 ```bash
-canon finding close add-login --round 1 --seq 1 --disposition rejected --reason "works as designed" --json
+canon findings close add-login_1_1 --disposition rejected --reason "works as designed" --json
+```
+```text
+# Record one code-review finding
+usage: canon findings create --change <CHANGE_ID> --round <N> --seq <N> --severity <blocker|should-fix|note> --actor <ACTOR_ID> --summary <TEXT> [--disposition <open|fixed|rejected|deferred> | --resolution-rev <REV>] [--rev <REV>] [--introduced-rev <REV> | --introduced-unknown] [--review <REVIEW_ID>] [--file-ref <TEXT>] [--scenario <SCENARIO_ID>]* [--role <ROLE>] [--session <SESSION_ID>] [--promote | --no-promote]
+```
+```bash
+canon findings create --change add-login --round 1 --seq 2 --severity should-fix --actor alice --summary "Token is logged" --introduced-unknown --json
 ```
 ```text
 # List a change's committed findings at their latest version
-usage: canon finding list --change <CHANGE_ID> [--open] [--limit <N> | --all] [--cursor <CURSOR>] [--fields <FIELDS>]
+usage: canon findings list --change <CHANGE_ID> [--open] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
-canon finding list --change add-login --json
+canon findings list --change add-login --json
 ```
 ```text
 # Validate a spec/artifact corpus against canon's format
@@ -115,63 +115,70 @@ canon gate check --json
 ```
 ```text
 # Read stored records
-usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <N> | --all] [--cursor <CURSOR>] [--fields <FIELDS>]
+usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
 canon query --kind evidence --json
 ```
 ```text
 # Fetch role-scoped strategy guidance
-usage: canon retrieve --for-role <ROLE> (--regime <KEY> | --domain <NAME>) [--subject <SUBJECT_ID> (with --domain)] [--limit <N>]
+usage: canon retrieve --for-role <ROLE> (--regime <KEY> | --domain <NAME>) [--subject <SUBJECT_ID> (with --domain)] [--top <N>]
 ```
 ```bash
-canon retrieve --for-role reviewer --domain dev --limit 20 --json
+canon retrieve --for-role reviewer --domain dev --top 20 --json
 ```
 ```text
-# Record an independent reviewer's verdict on a change's brief (a plan review), bound to the brief's digest as the reviewer read it (`canon brief show --body`)
-usage: canon review brief <CHANGE_ID> --actor <ACTOR_ID> --round <N> --verdict <approve|revise> --digest <DIGEST> [--project <PROJECT_ID>] [--session <SESSION_ID>] [--reviewer-provider <NAME>] [--reviewer-model <NAME>] [--reviewer-harness <NAME>] [--input]
+# Record an independent reviewer's verdict on a change's brief (a plan review), bound to the brief's digest as the reviewer read it (`canon briefs get --body`)
+usage: canon reviews brief <CHANGE_ID> --actor <ACTOR_ID> --round <N> --verdict <approve|revise> --digest <DIGEST> [--project <PROJECT_ID>] [--session <SESSION_ID>] [--reviewer-provider <NAME>] [--reviewer-model <NAME>] [--reviewer-harness <NAME>]
 ```
 ```bash
-canon review brief add-login --actor alice --round 1 --verdict approve --digest add-login=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef --json
+canon reviews brief add-login --actor alice --round 1 --verdict approve --digest add-login=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef --json
 ```
 ```text
 # Write one attributed Review record for a chore change directly to the ledger (exactly one provenance ref required)
-usage: canon review change <CHANGE_ID> --actor <ACTOR_ID> (--upstream-ref <TEXT> | --original-spec-ref <TEXT>) [--project <PROJECT_ID>] [--rev <REV>] [--role <ROLE>] [--session <SESSION_ID>] [--review-outcome <signed|indeterminate|unavailable>] [--reviewer-provider <NAME>] [--reviewer-model <NAME>] [--reviewer-harness <NAME>] [--artifact <PATH>]* [--max-artifact-mib <N>] [--input]
+usage: canon reviews change <CHANGE_ID> --actor <ACTOR_ID> (--upstream-ref <TEXT> | --original-spec-ref <TEXT>) [--project <PROJECT_ID>] [--rev <REV>] [--role <ROLE>] [--session <SESSION_ID>] [--review-outcome <signed|indeterminate|unavailable>] [--reviewer-provider <NAME>] [--reviewer-model <NAME>] [--reviewer-harness <NAME>] [--artifact <PATH>]* [--max-artifact-mib <N>]
 ```
 ```bash
-canon review change add-login --actor alice --role reviewer --original-spec-ref docs/prd.md --json
+canon reviews change add-login --actor alice --original-spec-ref docs/prd.md --role reviewer --json
 ```
 ```text
 # Write one attributed Review record per scenario directly to the ledger, nothing to promote (exactly one provenance ref required)
-usage: canon review scenario <SCENARIO_ID>+ --actor <ACTOR_ID> (--upstream-ref <TEXT> | --original-spec-ref <TEXT>) [--project <PROJECT_ID>] [--rev <REV>] [--role <ROLE>] [--session <SESSION_ID>] [--review-outcome <signed|indeterminate|unavailable>] [--reviewer-provider <NAME>] [--reviewer-model <NAME>] [--reviewer-harness <NAME>] [--artifact <PATH>]* [--max-artifact-mib <N>] [--input]
+usage: canon reviews scenario <SCENARIO_ID>+ --actor <ACTOR_ID> (--upstream-ref <TEXT> | --original-spec-ref <TEXT>) [--project <PROJECT_ID>] [--rev <REV>] [--role <ROLE>] [--session <SESSION_ID>] [--review-outcome <signed|indeterminate|unavailable>] [--reviewer-provider <NAME>] [--reviewer-model <NAME>] [--reviewer-harness <NAME>] [--artifact <PATH>]* [--max-artifact-mib <N>]
 ```
 ```bash
-canon review scenario auth.login.01 --actor alice --role reviewer --original-spec-ref docs/prd.md --json
+canon reviews scenario auth.login.01 --actor alice --original-spec-ref docs/prd.md --role reviewer --json
 ```
 ```text
-# Describe canon's own commands
-usage: canon schema [<PATH>]* [--schemas | --error <CODE> | --errors | --warning <CODE> | --warnings]
+# Describe the tool: its collections, operations, arguments, schemas and errors
+usage: canon schema [<OPERATION>] [--collection <COLLECTION> | --errors | --error <CODE> | --warnings | --warning <CODE> | --search <TASK>] [--schemas (with --operation)]
 ```
 ```bash
-canon schema evidence add --json
+canon schema --json
 ```
 ```text
 # Search records, brief sections and scenario text, with each hit's neighbors in the record graph
-usage: canon search <TEXT> [--kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state|brief>]* [--expand <N>] [--limit <N>]
+usage: canon search <TEXT> [--node-kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state|brief>]* [--expand <N>] [--top <N>]
 ```
 ```bash
-canon search timeout --kind finding --json
+canon search timeout --node-kind finding --json
 ```
 ```text
-# Print a guide built into this binary (markdown on stdout); the installed SKILL.md is a stub that points here
-usage: canon skills show [<NAME>] [--full]
+# Show one guide for agents
+usage: canon skills get <ID> [--full]
 ```
 ```bash
-canon skills show canon --full --json
+canon skills get canon --json
+```
+```text
+# List the guides for agents
+usage: canon skills list [--limit <LIMIT>] [--cursor <CURSOR>] [--all]
+```
+```bash
+canon skills list --json
 ```
 ```text
 # Show where this repo stands: subjects by status, their gaps, and the next commands
-usage: canon status [--fields <FIELDS>]
+usage: canon status
 ```
 ```bash
 canon status --json
@@ -185,31 +192,31 @@ canon trace add-login_1_1 --json
 ```
 <!-- canon:generated commands-reviewer end -->
 
-`review scenario` needs exactly one of `--upstream-ref <ref>` or
+`reviews scenario` needs exactly one of `--upstream-ref <ref>` or
 `--original-spec-ref <path>`; add `--artifact <path>` (repeatable) for
 user-visible behavior. `--rev` is the commit you reviewed (default `HEAD`;
 any git revision, a short sha included). With `write.promote: manual`,
-follow `finding add` and `finding close` with `canon gate promote --as
-reviewer --json`. `review scenario` has no `--summary` or note option: what you
-found goes in `finding add --summary`.
+follow `findings create` and `findings close` with `canon gate promote --as
+reviewer --json`. `reviews scenario` has no `--summary` or note option: what you
+found goes in `findings create --summary`.
 
 The forms you reach for most (the story's ids; swap in yours):
 
 ```bash
-canon review scenario auth.login.01 auth.login.02 --actor reviewer-1 --session session-7 --original-spec-ref docs/prd.md
-canon review scenario auth.login.01 --actor reviewer-1 --session session-7 --review-outcome indeterminate --original-spec-ref docs/prd.md
-canon review change add-login --actor reviewer-1 --session session-7 --original-spec-ref docs/prd.md
-canon finding add --change add-login --round 1 --seq 2 --severity blocker --actor reviewer-1 --session session-7 --summary "No rate limit" --scenario auth.login.01 --scenario auth.login.02 --introduced-rev HEAD~3
-canon finding close add-login --round 1 --seq 2 --disposition fixed --resolution-rev HEAD
-canon finding close add-login --round 1 --seq 3 --disposition rejected --reason "works as designed"
-canon finding list --change add-login --open
+canon reviews scenario auth.login.01 auth.login.02 --actor reviewer-1 --session session-7 --original-spec-ref docs/prd.md
+canon reviews scenario auth.login.01 --actor reviewer-1 --session session-7 --review-outcome indeterminate --original-spec-ref docs/prd.md
+canon reviews change add-login --actor reviewer-1 --session session-7 --original-spec-ref docs/prd.md
+canon findings create --change add-login --round 1 --seq 2 --severity blocker --actor reviewer-1 --session session-7 --summary "No rate limit" --scenario auth.login.01 --scenario auth.login.02 --introduced-rev HEAD~3
+canon findings close add-login_1_2 --disposition fixed --resolution-rev HEAD
+canon findings close add-login_1_3 --disposition rejected --reason "works as designed"
+canon findings list --change add-login --open
 ```
 
 Several findings at once are one `--input` array (the keys are option names
 in camelCase):
 
 ```text
-canon finding add --input '[{"change":"add-login","round":1,"seq":3,"severity":"note","actor":"reviewer-1","summary":"Token is logged"},{"change":"add-login","round":1,"seq":4,"severity":"should-fix","introducedUnknown":true,"actor":"reviewer-1","summary":"Error text leaks the user name"}]'
+canon findings create --input '[{"change":"add-login","round":1,"seq":3,"severity":"note","actor":"reviewer-1","summary":"Token is logged"},{"change":"add-login","round":1,"seq":4,"severity":"should-fix","introducedUnknown":true,"actor":"reviewer-1","summary":"Error text leaks the user name"}]'
 ```
 
 A review pins what you saw: the scenario's digest plus the verdict
@@ -224,10 +231,10 @@ pins (above) make it stale, never the commit or the code tree. Reviews
 written before 0.23 do not count until `canon migrate` re-pins them (an
 advisory names it); that is the orchestrator's step, not yours.
 
-Run `gate check` once, before `review scenario`: its `unreviewed-promotion`
+Run `gate check` once, before `reviews scenario`: its `unreviewed-promotion`
 violations are the subjects and scenarios that need your review. Do not loop
-it. After `review scenario`, read its `meta.next` instead of calling `gate check`
-or `status` again. Each `meta.next` entry is runnable: run `canon` + its `argv`; guidance that needs a value you must fill in is in the error `hint` or the report text, not in `meta.next`.
+it. After `reviews scenario`, read its `meta.next` instead of calling `gate check`
+or `status` again. Each `meta.next` entry is runnable: `operation` is the operation id and `arguments` its arguments (camelCase), so the call is `canon <operation as words>` with them; guidance that needs a value you must fill in is in the error `hint` or the report text, not in `meta.next`.
 
 ## Separate session
 
@@ -239,7 +246,7 @@ everything you record. A harness with no subagent tool starts you (a new
 
 ## Read the PRD
 
-1. `brief check`: the brief must have no blockers (exit 1 means it has some).
+1. `briefs check`: the brief must have no blockers (exit 1 means it has some).
 2. Read the brief itself, `.canon/changes/<slug>/brief.md`: intent, the flow
    `F1`, `F2`, …, acceptance and failure path per step, out of scope. You do
    not refine the brief; a brief defect is a finding, not an edit.
@@ -292,7 +299,7 @@ sign.
 
 ## A known gap is the human's to accept
 
-`divergence accept` is for a scenario whose honest evidence is `divergent`
+`divergences accept` is for a scenario whose honest evidence is `divergent`
 and whose gap is limited by something outside this change (an upstream
 limit, a platform bug) and is tracked there. It records a human's decision,
 so it refuses every agent role (`ACTOR_DENIED`), you included, unless it records
@@ -304,7 +311,7 @@ Ask with the harness question tool (`ask` in omp, `AskUserQuestion` in Claude
 Code, otherwise in the chat): accept the gap, or not. Only an explicit
 approval counts; a question or a condition is not one, and no answer records
 nothing. Then record it from a session that did not attest the evidence
-(`DIVERGENCE_DENIED` otherwise): `canon divergence accept <ids> --actor
+(`DIVERGENCE_DENIED` otherwise): `canon divergences accept <ids> --actor
 <your actor id> --reason "<why>" --tracking <ref> --approver <their name> --note
 "<their answer>" --relayed-via <tool>`; the record carries the relay, the
 approver and their answer. When `canon.yaml` has `approval: { relay: deny }` the
@@ -318,15 +325,15 @@ covered for the ship guard and stays listed as `accepted-divergence` in
 
 ## Review a brief (a plan review)
 
-When `canon status` or `canon brief show <slug>` names a plan review (the owner delegated the approval of briefs), you read the
+When `canon status` or `canon briefs get <slug>` names a plan review (the owner delegated the approval of briefs), you read the
 brief as an independent reviewer, in a session of your own, never the planner's or the orchestrator's. Read it with
-`canon brief show <slug> --body`, which prints the text and, last, `digest: sha256:<hex>`, and record the verdict bound to that digest:
+`canon briefs get <slug> --body`, which prints the text and, last, `digest: sha256:<hex>`, and record the verdict bound to that digest:
 
 ```bash
-canon review brief add-login --actor reviewer-1 --session reviewer-session --round 1 --verdict revise --digest add-login=sha256:0123456789abcdef
+canon reviews brief add-login --actor reviewer-1 --session reviewer-session --round 1 --verdict revise --digest add-login=sha256:0123456789abcdef
 ```
 
-Record every defect with `canon finding add --change add-login --review <review id> --round 1 --seq <k> --severity <s>`
+Record every defect with `canon findings create --change add-login --review <review id> --round 1 --seq <k> --severity <s>`
 (`--introduced-unknown` for a new blocker or should-fix). The `review id` is in the output. Severity follows your priority:
 
 | Your priority | `--severity` |
@@ -338,42 +345,41 @@ Record every defect with `canon finding add --change add-login --review <review 
 `--verdict approve` is for a brief with no P0 or P1 left in your view; `revise` otherwise. The review counts only while the brief's
 digest is the one you read: when the planner edits the brief, record the next round (`--round 2`) on the new digest. A digest that is
 not the brief's now is `RELAY_DIGEST_STALE` and nothing is written. canon counts no rounds: after round 3 with P0 or P1 findings still open,
-the orchestrator stops and reports to the owner. A plan review is not a chore's sign-off (`review change`).
+the orchestrator stops and reports to the owner. A plan review is not a chore's sign-off (`reviews change`).
 
 ## Record
 
-- Every defect is a finding; `finding list` shows round, seq, severity and
+- Every defect is a finding; `findings list` shows round, seq, severity and
   disposition, so the next seq and the open blockers are one command away.
   `--rev` of a finding is the commit the round reviewed; `--introduced-rev`
   is the commit that introduced the defect and has no default: source it
   (`git log -S`, `git blame`) or leave it out, never guess it. Many findings
-  at once are one `finding add --input` with an array, validated before any
+  at once are one `findings create --input` with an array, validated before any
   write.
-- Close a finding once it is dealt with: `finding close <slug> --round <n>
+- Close a finding once it is dealt with: `findings close <slug> --round <n>
   --seq <n> --disposition fixed` records `--resolution-rev` (default
   `HEAD`). When you close it `rejected` or `deferred`, give the reason in
   one line with `--reason "<why>"`: the close is refused without it
-  (`FINDING_REASON_REQUIRED`), and `finding list` shows it as
+  (`FINDING_REASON_REQUIRED`), and `findings list` shows it as
   `[reason: …]` so the next reader sees why it was not fixed. Closing a
   finding that already has that disposition is `unchanged`.
   Only you close a finding `rejected` or `deferred`: another role is refused
   (`FINDING_ROLE_DENIED`), so declare `--as reviewer`; the close records
   that role.
-- Sign off in one batch with `review scenario <ids>`, all or nothing. It writes
+- Sign off in one batch with `reviews scenario <ids>`, all or nothing. It writes
   directly; nothing to promote. canon stores and re-checks attached bytes
   and never compares images.
 - Pass `--scenario` for each scenario a finding is about. A blocker you
   close `fixed` then stays blocking until the implementer records evidence
   again for those scenarios alone (`evidence add --scenario <id>`); the
   close inherits the list. A blocker naming no scenario asks for the whole
-  suite again (`evidence add --all-scenarios`), which on a big suite is
+  suite again (`evidence add-all`), which on a big suite is
   a long e2e run for a one-scenario fix, so name them. Your pinned review
   stays current when the new evidence says the same, otherwise look again.
 - Fixes you ask for return as a re-review of the same change. When new
   evidence changes a verdict or the checks and so stales your review, look
   again before you sign it again.
-  A chore has no scenarios: review it with one change-level review, `canon
-  review change <slug> --actor <me> --session <session>
+  A chore has no scenarios: review it with one change-level review, `canon reviews change <slug> --actor <me> --session <session>
   --upstream-ref <ref>` (or `--original-spec-ref <path>`). It signs the
   chore's invariants and checks against the diff and pins its brief, so
   editing the brief stales it. The chore also needs new evidence on every
@@ -382,17 +388,17 @@ the orchestrator stops and reports to the owner. A plan review is not a chore's 
 
 **Done when:** `canon gate check` lists no `unreviewed-promotion` violation
 and no open blocker for the change (read `data.violations[]` in `canon gate
-check --json`; `canon finding list --change add-login --open` shows the
+check --json`; `canon findings list --change add-login --open` shows the
 open findings), or each remaining one is a finding you recorded and the
 implementer owns. Your last write's `meta.next` names the next step.
 
 ## Retry safety
 
-`review scenario`, `review change` and `finding add` are content-keyed: an
+`reviews scenario`, `reviews change` and `findings create` are content-keyed: an
 identical repeat is reported `unchanged` (`data.unchanged: true`, or the
 element's `status` in a batch), so after a timeout run the same command
 again. A different finding under an occupied round and seq is refused
-(`FINDING_EXISTS`): take the next seq. `finding close` with the same
+(`FINDING_EXISTS`): take the next seq. `findings close` with the same
 disposition is a no-op too.
 
 ## Excuses that fail
@@ -406,4 +412,4 @@ disposition is a no-op too.
 | "I will edit the brief to fix it." | A brief defect is a finding, not an edit. |
 | "I will accept the gap myself, the limit is real." | The human accepts it: ask them, and record only their explicit answer with `--relayed-via`. |
 
-Reference: `canon skills show canon-review`.
+Reference: `canon skills get canon-review`.

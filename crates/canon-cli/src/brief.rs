@@ -1,16 +1,16 @@
 //! Whether a subject's brief is approved (0.16 D1, 0.17 D3): the one
 //! decision `canon status` reports, the `verifying → shipped` guard of
-//! `canon subject move` enforces, and `canon evidence add` refuses on
+//! `canon subjects move` enforces, and `canon evidence add` refuses on
 //! (0.16 M7). All call [`brief_of`], so status never says `ship` for a
 //! subject the guard would refuse on its brief, never suggests an
 //! attestation `evidence add` would refuse, and the guards never refuse
-//! a subject move reads as needing no brief.
+//! a subjects move reads as needing no brief.
 //!
 //! One human answer approves a change's brief and the policy. The human
 //! records it, from that answer only, as an `Approved:` line in canon's own
 //! file for the change, `.canon/changes/<change>/brief.md` (no record kind),
 //! read outside HTML comments and code fences
-//! ([`canon_ingest::markdown::field`]); `canon brief approve` takes several
+//! ([`canon_ingest::markdown::field`]); `canon briefs approve` takes several
 //! ids and records one answer for all (0.31). Fixes stay in the approved
 //! change.
 //!
@@ -27,13 +27,13 @@
 //! approved line; an unapproved chore never blocks evidence.
 //!
 //! # The approval is bound to the brief's bytes (0.19 D3, #46)
-//! `canon brief approve` records the line as
+//! `canon briefs approve` records the line as
 //! `Approved: <who> <when> — "<words>" (brief sha256:<digest>)`, the
 //! digest over the brief with every `Approved:` line removed
 //! ([`brief_digest`]). Every reader goes through [`approval_of`]: a digest
 //! that no longer matches means the brief changed after the human
 //! answered, so it is not approved ([`BriefStatus::changed`], code
-//! [`CHANGED_CODE`]) until `canon brief approve` runs again on a new
+//! [`CHANGED_CODE`]) until `canon briefs approve` runs again on a new
 //! answer. A line with no digest (written before 0.19) stays approved
 //! ([`BriefStatus::legacy_approval`]); status advises re-approving it.
 //!
@@ -44,7 +44,7 @@
 //! without the marker is the human's own.
 //!
 //! # The code tree of an approval (0.37)
-//! `canon brief approve` also records the code tree of the work tree at that
+//! `canon briefs approve` also records the code tree of the work tree at that
 //! moment ([`crate::git_rev::code_tree`], the tree an evidence record binds):
 //! `(code tree <git tree id>)` before the digest and after the relay marker,
 //! outside the digest. A chore whose recorded tree is the current tree asks
@@ -52,15 +52,15 @@
 //! or an approval with no git commit) reads as it always did.
 //!
 //! # A reopened change (0.42)
-//! A change a human deferred and then reopened (`canon change reopen`) comes back unapproved: an `Approved:` line
+//! A change a human deferred and then reopened (`canon changes reopen`) comes back unapproved: an `Approved:` line
 //! written no later than the second of the reopening is not an approval ([`approval_in`],
 //! [`crate::change_state::approval_predates`]). [`brief_of`] reads the brief that way, so `status`, the ship and
 //! reopen guards and `evidence add` all see the change as awaiting a new approval ([`BriefStatus::reopened`]), and
-//! `canon brief approve` writes a new line even for the same name, answer and code tree.
+//! `canon briefs approve` writes a new line even for the same name, answer and code tree.
 //!
 //! # Canon never writes into an external plan (0.17 D3)
 //! The approval is read only from that canon `brief.md`. A change
-//! `canon change new` wrote has its brief there already. A change
+//! `canon changes create` wrote has its brief there already. A change
 //! imported from an external plan (an openspec change) gets its brief as
 //! a canon file too: a `brief.md` whose `Source: <path>` line points at
 //! the external document and which, once the human answers, holds the
@@ -140,7 +140,7 @@ pub enum Approval {
     /// The line's digest does not match: the brief changed after it.
     Changed { line: String, recorded: String, current: String },
     /// The line is an approval of the brief's text, but it was written no later than the second of the reopening of
-    /// its change (`canon change reopen`): the approval is void and the human answers again.
+    /// its change (`canon changes reopen`): the approval is void and the human answers again.
     Reopened { line: String, reopened: DateTime<Utc> },
 }
 
@@ -209,7 +209,7 @@ pub fn approval_of(text: &str) -> Approval {
 }
 
 /// [`approval_of`] for the brief of `change` under `repo`: an approval written no later than the second the change was
-/// reopened at (`canon change reopen`) reads as [`Approval::Reopened`], not as an approval. The one reading of a
+/// reopened at (`canon changes reopen`) reads as [`Approval::Reopened`], not as an approval. The one reading of a
 /// brief's approval that knows the change's decisions; a caller with no repo or change reads [`approval_of`].
 pub fn approval_in(repo: &Path, change: &ChangeId, text: &str) -> Approval {
     let verdict = approval_of(text);
@@ -297,12 +297,12 @@ pub struct BriefStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delegation: Option<crate::delegation::ApprovalDelegation>,
     /// The brief changed after its approval (0.19 D3): the line's digest
-    /// no longer matches, so it is not approved and `canon brief approve`
+    /// no longer matches, so it is not approved and `canon briefs approve`
     /// must run again.
     #[serde(skip)]
     pub changed: bool,
     /// When the change was reopened (UTC, RFC 3339) while its `Approved:` line is older: the approval is stale, not
-    /// absent (`canon change reopen` voids it), and `canon brief approve` writes a new line.
+    /// absent (`canon changes reopen` voids it), and `canon briefs approve` writes a new line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reopened: Option<String>,
     /// The approval line has no digest (pre-0.19): approved, but status
@@ -319,7 +319,7 @@ pub struct BriefStatus {
     /// `canon status` for a chore entry.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scope_exempt: Option<ScopeExempt>,
-    /// What `canon brief check` found in the brief's text (0.19 D2):
+    /// What `canon briefs check` found in the brief's text (0.19 D2):
     /// filled by `canon status` only, for a brief in the PRD format.
     /// Omitted for a pre-0.19 brief, which is read as before.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -370,7 +370,7 @@ impl BriefStatus {
     /// The re-approval advice for a digest-less or changed approval: the human's call, never the agent's.
     pub fn record_digest_hint(&self) -> String {
         format!(
-            "show the human the brief (`canon brief show {0} --body`), ask them, and on their explicit approval record it with `canon brief approve {0} --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id> --digest {0}=<the digest shown>` (or the human approves on `canon dashboard`); never unset your role to run it",
+            "show the human the brief (`canon briefs get {0} --body`), ask them, and on their explicit approval record it with `canon briefs approve {0} --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id> --digest {0}=<the digest shown>` (or the human approves on `canon dashboard`); never unset your role to run it",
             self.change.as_deref().unwrap_or("<change>")
         )
     }
@@ -381,7 +381,7 @@ impl BriefStatus {
         if self.changed {
             return self.record_digest_hint();
         }
-        let call = format!("show the human the brief (`canon brief show {0} --body`), ask them, and on their explicit approval record it with `canon brief approve {0} --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id> --digest {0}=<the digest shown>` (or the human approves on `canon dashboard`); never unset your role to run it", self.change.as_deref().unwrap_or("<change>"));
+        let call = format!("show the human the brief (`canon briefs get {0} --body`), ask them, and on their explicit approval record it with `canon briefs approve {0} --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id> --digest {0}=<the digest shown>` (or the human approves on `canon dashboard`); never unset your role to run it", self.change.as_deref().unwrap_or("<change>"));
         match (self.brief_exists, &self.source) {
             (false, Some(source)) => format!("create {brief} holding a `Source: {source}` line; when they answer, {call}"),
             _ => format!("when they answer, {call}"),
@@ -390,7 +390,7 @@ impl BriefStatus {
 }
 
 /// The `openspec` plan source roots an external change's `proposal.md`
-/// is found under, resolved the way `canon task done` resolves plan
+/// is found under, resolved the way `canon tasks done` resolves plan
 /// sources (an absent `plans:` section falls back to the repo root).
 /// `Err` names why `canon.yaml`'s `plans:` section cannot be read; then
 /// no external proposal is found.
@@ -419,7 +419,7 @@ fn rel(repo: &Path, path: &Path) -> String {
 /// [`canon_gate::spec_coverage::subject_change_ids`], adoption order)
 /// carries an `Approved:` line in its canon `brief.md` (module doc). An
 /// external openspec `proposal.md` under `plan_roots` (the first root
-/// holding the change wins, as in `canon ingest plans`) is a brief to
+/// holding the change wins, as in `canon ingest-plans`) is a brief to
 /// answer only while no canon `brief.md` exists; its own lines are never
 /// read.
 pub fn brief_of(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes: &[ChangeId]) -> Option<BriefStatus> {
@@ -682,10 +682,10 @@ pub fn record_all(blockers: &[&BriefStatus]) -> String {
 }
 
 /// The human's call that answers every brief in `blockers` at once, as the
-/// hint of a refusal names it: one `canon brief approve <id>…` line.
+/// hint of a refusal names it: one `canon briefs approve <id>…` line.
 pub fn approve_all_call(blockers: &[&BriefStatus]) -> String {
     let ids = blockers.iter().filter_map(|b| b.change.as_deref()).collect::<Vec<_>>().join(" ");
-    format!("show the human each brief (`canon brief show <change> --body`), ask them, and on their explicit approval record it with `canon brief approve {ids} --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id>` and a `--digest <change>=<the digest shown>` for each (or the human approves on `canon dashboard`); never unset your role to run it")
+    format!("show the human each brief (`canon briefs get <change> --body`), ask them, and on their explicit approval record it with `canon briefs approve {ids} --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id>` and a `--digest <change>=<the digest shown>` for each (or the human approves on `canon dashboard`); never unset your role to run it")
 }
 
 /// When `subject` first adopted a change: the earliest of its own record
@@ -900,7 +900,7 @@ pub fn adoption_warning(repo: &Path, subject: &Subject, change: &ChangeId) -> Op
         .filter(|brief| brief.enforced)?;
     let (change, subject_id) = (change.as_str(), subject.subject_id.as_str());
     Some(crate::json_out::Warning::new("BRIEF_ADOPTION_UNAPPROVED", format!(
-        "subject `{subject_id}` is {} and change `{change}` is not approved ({}): the subject's existing scenarios keep accepting evidence, and while no scenario is tagged `@flow:{change}.*` it can still be reopened and shipped for its approved scope; once a scenario is tagged `@flow:{change}.*`, those scenarios wait for the approval and `{subject_id}` cannot ship until the brief is approved; to take the adoption back run `canon subject unadopt {subject_id} --change {change}`",
+        "subject `{subject_id}` is {} and change `{change}` is not approved ({}): the subject's existing scenarios keep accepting evidence, and while no scenario is tagged `@flow:{change}.*` it can still be reopened and shipped for its approved scope; once a scenario is tagged `@flow:{change}.*`, those scenarios wait for the approval and `{subject_id}` cannot ship until the brief is approved; to take the adoption back run `canon subjects unadopt {subject_id} --change {change}`",
         serde_json::to_value(subject.status).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default(),
         brief.unanswered()
     )))

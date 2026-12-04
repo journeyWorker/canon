@@ -23,7 +23,7 @@ const FEATURE: &str = ".canon/specs/kind=feature/area=shop/cart.feature";
 const REQUIRE_REVIEW: &str = "spec_coverage:\n  require_evidence: true\n  require_review: {}\n";
 const REPORT_A: &str = r#"<testsuite><testcase classname="cart" name="shop.cart.01 adds"/></testsuite>"#;
 const REPORT_B: &str = r#"<testsuite><testcase classname="cart" name="shop.cart.02 counts"/></testsuite>"#;
-const BATCH: &str = "canon evidence add --all-scenarios --report junit:a.xml --report junit:b.xml --role implementer";
+const BATCH: &str = "canon evidence add-all --report junit:a.xml --report junit:b.xml --role implementer";
 const CHORE: &str = "---\nkind: chore\n---\n\n# Bump the client\n\n## Intent\n\nBump the client\n\nThe client is two versions behind.\n\n## Category\n\ndependency\n\n## Invariants\n\n- Nothing changes. ==**No behavior changes.**==\n\n## Checks\n\n- The suite runs again. ==**The suite is the check.**==\n\n## Out of scope\n\nNone.\n";
 const CHORE_BRIEF: &str = ".canon/changes/bump-client/brief.md";
 
@@ -108,9 +108,9 @@ fn repo() -> TempDir {
     write(r, CHORE_BRIEF, CHORE);
     commit_all(r, "setup");
 
-    ok(r, &["evidence", "add", "--all-scenarios", "--report", "junit:a.xml", "--report", "junit:b.xml", "--role", "implementer"]);
+    ok(r, &["evidence", "add-all", "--report", "junit:a.xml", "--report", "junit:b.xml", "--role", "implementer"]);
     for scenario in ["shop.cart.01", "shop.cart.02"] {
-        ok(r, &["review", "scenario", scenario, "--actor", "reviewer-2", "--role", "reviewer", "--original-spec-ref", "docs/prd.md"]);
+        ok(r, &["reviews", "scenario", scenario, "--actor", "reviewer-2", "--role", "reviewer", "--original-spec-ref", "docs/prd.md"]);
     }
     commit_all(r, "baseline");
     dir
@@ -127,7 +127,7 @@ fn other_change_edits_code(repo: &Path) {
 /// after the evidence (an approval's time is to the second).
 fn approve(repo: &Path) {
     std::thread::sleep(Duration::from_millis(1100));
-    ok(repo, &["brief", "approve", "bump-client", "--approver", "Journey", "--note", "go"]);
+    ok(repo, &["briefs", "approve", "bump-client", "--approver", "Journey", "--note", "go"]);
 }
 
 /// A chore approval written as 0.36 wrote it: no recorded tree, no digest.
@@ -145,7 +145,7 @@ fn code_tree_now(repo: &Path) -> String {
 }
 
 fn ship(repo: &Path) -> Output {
-    canon(repo, &["subject", "move", "demo", "--to", "shipped"])
+    canon(repo, &["subjects", "move", "demo", "--to", "shipped"])
 }
 
 fn subject_status(repo: &Path) -> String {
@@ -209,7 +209,7 @@ fn chore_entry(status: &Value) -> Value {
     demo["briefs"].as_array().unwrap().iter().find(|b| b["change"] == "bump-client").unwrap_or_else(|| panic!("no brief of bump-client: {demo}")).clone()
 }
 
-const REVIEW_CMD: &str = "canon review change bump-client";
+const REVIEW_CMD: &str = "canon reviews change bump-client";
 const GAP_CMD: &str = "evidence add";
 
 /// gate.approval-tree.01: the approval records the code tree of its moment
@@ -234,12 +234,12 @@ fn gate_approval_tree_01_approving_records_the_code_tree_outside_the_digest_and_
 
     // The same approval over the same code writes nothing, a second later too.
     std::thread::sleep(Duration::from_millis(1100));
-    ok(r, &["brief", "approve", "bump-client", "--approver", "Journey", "--note", "go"]);
+    ok(r, &["briefs", "approve", "bump-client", "--approver", "Journey", "--note", "go"]);
     assert_eq!(read(r, CHORE_BRIEF), brief, "a repeat over the same code writes nothing");
 
     // Other code, not even committed: the approval records the tree it saw.
     write(r, "src/lib.rs", "pub fn cart() { /* edited, uncommitted */ }\n");
-    ok(r, &["brief", "approve", "bump-client", "--approver", "Journey", "--note", "go"]);
+    ok(r, &["briefs", "approve", "bump-client", "--approver", "Journey", "--note", "go"]);
     let again = read(r, CHORE_BRIEF);
     let second = code_tree_now(r);
     assert_ne!(first, second);
@@ -259,10 +259,10 @@ fn gate_approval_tree_02_an_approval_without_a_git_work_tree_or_a_commit_records
             git(r, &["init", "-q", "-b", "main"]);
         }
         ok(r, &["init", "--no-harness"]);
-        ok(r, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-        ok(r, &["change", "new", "bump-client", "--subject", "demo", "--title", "Bump the client", "--change-kind", "chore"]);
+        ok(r, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+        ok(r, &["changes", "create", "--id", "bump-client", "--subject", "demo", "--title", "Bump the client", "--change-kind", "chore"]);
         write(r, CHORE_BRIEF, CHORE);
-        let out = canon(r, &["brief", "approve", "bump-client", "--approver", "Journey", "--note", "go"]);
+        let out = canon(r, &["briefs", "approve", "bump-client", "--approver", "Journey", "--note", "go"]);
         assert!(out.status.success(), "git work tree: {init_git}: {}{}", text(&out.stdout), text(&out.stderr));
         let brief = read(r, CHORE_BRIEF);
         let line = approval_line(&brief);
@@ -287,10 +287,10 @@ fn gate_approval_tree_04_a_chore_over_unchanged_code_asks_for_no_evidence_only_i
     assert!(err.contains(REVIEW_CMD), "{err}");
     assert!(!err.contains(GAP_CMD) && !err.contains("shop.cart"), "no evidence is asked for, though it is on an older tree: {err}");
     let steps = status_steps(r);
-    assert!(steps[0]["command"].as_str().unwrap().starts_with("canon review change bump-client"), "{steps:?}");
+    assert!(steps[0]["command"].as_str().unwrap().starts_with("canon reviews change bump-client"), "{steps:?}");
     assert!(evidence_steps(&steps).is_empty(), "{steps:?}");
 
-    ok(r, &["review", "change", "bump-client", "--actor", "reviewer-3", "--role", "reviewer", "--original-spec-ref", ".canon/changes/bump-client/brief.md"]);
+    ok(r, &["reviews", "change", "bump-client", "--actor", "reviewer-3", "--role", "reviewer", "--original-spec-ref", ".canon/changes/bump-client/brief.md"]);
     let out = ship(r);
     assert!(out.status.success(), "{}", text(&out.stderr));
     assert_eq!(subject_status(r), "shipped");
@@ -311,10 +311,10 @@ fn gate_approval_tree_05_without_the_change_review_the_move_is_refused_with_exit
     assert!(err.contains(REVIEW_CMD), "the refusal carries the command that records the review: {err}");
     assert!(!err.contains("evidence add"), "{err}");
     let steps = status_steps(r);
-    assert!(steps[0]["command"].as_str().unwrap().starts_with("canon review change bump-client"), "{steps:?}");
+    assert!(steps[0]["command"].as_str().unwrap().starts_with("canon reviews change bump-client"), "{steps:?}");
 
     // A review of the brief as approved, then the brief is edited and approved again: that review is stale.
-    ok(r, &["review", "change", "bump-client", "--actor", "reviewer-3", "--role", "reviewer", "--original-spec-ref", ".canon/changes/bump-client/brief.md"]);
+    ok(r, &["reviews", "change", "bump-client", "--actor", "reviewer-3", "--role", "reviewer", "--original-spec-ref", ".canon/changes/bump-client/brief.md"]);
     write(r, CHORE_BRIEF, &read(r, CHORE_BRIEF).replace("The client is two versions behind.", "The client is three versions behind."));
     approve(r);
     let out = ship(r);
@@ -332,10 +332,10 @@ fn gate_approval_tree_14_a_chore_approved_again_over_code_that_came_after_its_re
     let dir = repo();
     let r = dir.path();
     approve(r);
-    let review = ["review", "change", "bump-client", "--actor", "reviewer-3", "--role", "reviewer", "--original-spec-ref", ".canon/changes/bump-client/brief.md"];
+    let review = ["reviews", "change", "bump-client", "--actor", "reviewer-3", "--role", "reviewer", "--original-spec-ref", ".canon/changes/bump-client/brief.md"];
     ok(r, &review);
     assert_eq!(chore_entry(&status_json(r))["treeUnchanged"], true);
-    assert!(status_steps(r).iter().all(|s| !s["command"].as_str().unwrap().starts_with("canon review change")), "a current review of this code: no review is asked for: {:?}", status_steps(r));
+    assert!(status_steps(r).iter().all(|s| !s["command"].as_str().unwrap().starts_with("canon reviews change")), "a current review of this code: no review is asked for: {:?}", status_steps(r));
 
     write(r, "src/lib.rs", "pub fn cart() { /* the chore's code, after its review */ }\n");
     commit_all(r, "the chore's code");
@@ -353,12 +353,12 @@ fn gate_approval_tree_14_a_chore_approved_again_over_code_that_came_after_its_re
     assert!(gate.len() == 1, "gate check names the same review: {gate:?}");
     assert!(gate_evidence_violations(r).is_empty());
     let steps = status_steps(r);
-    assert!(steps[0]["command"].as_str().unwrap().starts_with("canon review change bump-client"), "{steps:?}");
+    assert!(steps[0]["command"].as_str().unwrap().starts_with("canon reviews change bump-client"), "{steps:?}");
     assert_eq!(chore_entry(&status_json(r))["treeUnchanged"], true);
 
     ok(r, &review);
     assert_eq!(chore_entry(&status_json(r))["treeUnchanged"], true);
-    assert!(status_steps(r).iter().all(|s| !s["command"].as_str().unwrap().starts_with("canon review change")), "{:?}", status_steps(r));
+    assert!(status_steps(r).iter().all(|s| !s["command"].as_str().unwrap().starts_with("canon reviews change")), "{:?}", status_steps(r));
     let out = ship(r);
     assert!(out.status.success(), "a review of the new code stands: {}", text(&out.stderr));
     assert_eq!(subject_status(r), "shipped");
@@ -480,7 +480,7 @@ fn gate_approval_tree_10_ship_status_and_gate_check_state_the_same_requirement()
     assert!(evidence_steps(&status_steps(r)).is_empty(), "{:?}", status_steps(r));
     let status = status_json(r);
     let next: Vec<Value> = status["meta"].get("next").and_then(Value::as_array).cloned().unwrap_or_default();
-    assert!(next.iter().all(|n| !n["command"].as_str().unwrap().contains("evidence add")), "{status}");
+    assert!(next.iter().all(|n| n["operation"] != "evidence.add" && n["operation"] != "evidence.add-all"), "{status}");
     assert!(gate_evidence_violations(r).is_empty(), "{:?}", gate_evidence_violations(r));
     assert!(gate_review_violations(r).iter().any(|m| m.contains("bump-client")), "{:?}", gate_review_violations(r));
 
@@ -496,7 +496,7 @@ fn gate_approval_tree_10_ship_status_and_gate_check_state_the_same_requirement()
     let steps = status_steps(r);
     assert_eq!(steps[0]["command"], BATCH, "{steps:?}");
     assert_eq!(evidence_steps(&steps).len(), 1, "{steps:?}");
-    assert_eq!(status_json(r)["meta"]["next"][0]["command"], format!("{BATCH} --json"));
+    assert_batch_step(&status_json(r)["meta"]["next"][0]);
 }
 
 /// gate.approval-tree.11: status says why a chore asks for nothing, and says
@@ -514,5 +514,10 @@ fn gate_approval_tree_11_status_marks_a_chore_over_unchanged_code_and_not_over_c
     write(r, "src/lib.rs", "pub fn cart() { /* edited after the approval */ }\n");
     let status = status_json(r);
     assert!(chore_entry(&status).get("treeUnchanged").is_none(), "{status}");
-    assert_eq!(status["meta"]["next"][0]["command"], format!("{BATCH} --json"), "{status}");
+    assert_batch_step(&status["meta"]["next"][0]);
+}
+
+fn assert_batch_step(step: &Value) {
+    assert_eq!(step["operation"], "evidence.add-all", "{step}");
+    assert_eq!(step["arguments"], serde_json::json!({"report": ["junit:a.xml", "junit:b.xml"], "role": "implementer"}), "{step}");
 }

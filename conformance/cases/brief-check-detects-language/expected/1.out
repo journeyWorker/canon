@@ -1,4 +1,4 @@
-canon brief check: .canon/changes/add-login/brief.md — 0 blocker(s), 3 advisory(ies)
+canon briefs check: .canon/changes/add-login/brief.md — 0 blocker(s), 3 advisory(ies)
   language: ko (detected)
   advisory prose.decision-history [intent] line 5: 2026-09-14 회의에서 반납 직후 영수증을 보여 주기로 결정했다.
     hint: matched `2026-09-14`; a brief states behavior, not when it was decided; if the date is part of the behavior (an effective date), keep it and waive it with `match="2026-09-14"` and a reason

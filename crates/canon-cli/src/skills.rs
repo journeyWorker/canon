@@ -1,9 +1,9 @@
 //! Canon skill materialization.
 //!
 //! The guide lives in the binary (0.28 D10, [`crate::guide`]): `canon skills
-//! show` prints it. What `install` projects is a short stub `SKILL.md`
+//! get` prints it. What `install` projects is a short stub `SKILL.md`
 //! (frontmatter from `SKILL.src.md`, a body that carries the canon version and
-//! points at `canon skills show canon`) plus the `scripts/**` sidecar, as one
+//! points at `canon skills get canon`) plus the `scripts/**` sidecar, as one
 //! directory-shaped `canon` skill (`<root>/skills/canon/`) for Claude
 //! (`.claude`), Codex (`.agents`), OMP (`.omp`), and Pi (`.pi`). `reference/**`
 //! is never projected; a 0.27 projection's reference files are orphans the lock
@@ -213,7 +213,7 @@ const MARKER_LIST: &str = ".claude, .codex, .omp or .pi";
 
 /// How to choose providers when none is selected.
 pub const CHOOSE_PROVIDERS: &str =
-    "choose with `canon skills install --harness claude` (once for each of claude, codex, omp, pi) or `canon skills install --no-harness`";
+    "choose with `canon skills-install --harness claude` (once for each of claude, codex, omp, pi) or `canon skills-install --no-harness`";
 
 /// `claude,omp`, or `none` for an empty list.
 pub fn provider_names(providers: &[Provider]) -> String {
@@ -262,7 +262,7 @@ impl Orphan {
     /// What to do about it, as `check` and `doctor` say it.
     pub fn fix(&self, providers: &[Provider]) -> String {
         if self.modified {
-            format!("`canon skills install` keeps it; {}", self.by_hand())
+            format!("`canon skills-install` keeps it; {}", self.by_hand())
         } else {
             format!("run `{}`, which removes it", install_command(providers))
         }
@@ -332,7 +332,7 @@ pub struct OutdatedLock {
 }
 
 impl OutdatedLock {
-    /// "installed by X, this canon is Y — run `canon skills install …`".
+    /// "installed by X, this canon is Y — run `canon skills-install …`".
     pub fn describe(&self, providers: &[Provider]) -> String {
         let by = match &self.installed_by {
             Some(version) => format!("canon {version}"),
@@ -386,7 +386,7 @@ pub enum SkillsError {
     },
     /// A file or directory the install writes cannot be written, known before
     /// anything was changed (`WRITE_DENIED` or `WRITE_INVALID`).
-    #[error("{}", .0.message)]
+    #[error("{}", .0.message())]
     Unavailable(crate::cli_error::CliError),
 }
 
@@ -612,10 +612,10 @@ fn collect_bundle_files(
     Ok(())
 }
 
-/// The files `skills install` projects next to nothing else (0.28 D10): the stub
+/// The files `skills-install` projects next to nothing else (0.28 D10): the stub
 /// `SKILL.md` (written from `SKILL.src.md`, whose frontmatter it keeps, and
 /// this canon's version) and the `scripts/**` sidecar. The guide itself is not
-/// projected: `canon skills show` prints it from the binary. `source` is the
+/// projected: `canon skills get` prints it from the binary. `source` is the
 /// developer override directory; `None` reads the text embedded in the binary.
 fn canonical_bundle(source: Option<&Path>) -> Result<Vec<BundleFile>, SkillsError> {
     let mut files = Vec::new();
@@ -764,8 +764,8 @@ pub fn configured_providers(canon_yaml: &Path) -> Result<Option<Vec<Provider>>, 
 /// `skills:` section.
 pub const SKILLS_CONFIG_COMMENT: &str = "\
 # Harnesses the canon skill is installed for: any of claude, codex, omp, pi
-# (`[]` for none). `canon skills install|check|doctor` follow this list;
-# `canon skills install --harness <name>` (once per name) or `--no-harness` rewrites it.
+# (`[]` for none). `canon skills-install|check|doctor` follow this list;
+# `canon skills-install --harness <name>` (once per name) or `--no-harness` rewrites it.
 ";
 
 /// `skills:\n  providers: [claude, omp]\n`.
@@ -973,7 +973,7 @@ pub fn owned_path_globs(providers: &[Provider]) -> Vec<String> {
     providers.iter().map(|provider| projection_glob(*provider)).chain(canon).collect()
 }
 
-/// The lines `canon skills install` and `canon skills doctor` print for
+/// The lines `canon skills-install` and `canon skills-doctor` print for
 /// [`owned_path_globs`]: one header, then one indented glob per line.
 pub fn owned_paths_lines(providers: &[Provider]) -> Vec<String> {
     let mut lines = vec!["owned-paths: canon writes these; exclude them from formatters and linters:".to_string()];
@@ -1470,7 +1470,7 @@ fn legacy_codex_remnants(target_dir: &Path) -> Vec<PathBuf> {
 /// The install command for `providers`: what rewrites an outdated lock or
 /// migrates a legacy Codex projection.
 pub fn install_command(providers: &[Provider]) -> String {
-    format!("canon skills install {}", harness_flags_text(providers))
+    format!("canon skills-install {}", harness_flags_text(providers))
 }
 
 /// Build verbs, in every form [`build_claims`] matches.
@@ -1760,6 +1760,28 @@ pub fn has_full_projection(target_dir: &Path) -> bool {
 /// The first release whose installed `SKILL.md` is the stub.
 const STUB_SINCE: (u64, u64) = (0, 28);
 
+/// The first release whose installed stub and hook script speak atip/2 (0.49, `canon-0-49-atip-2`): a lock written by an
+/// older canon, or by one that recorded no version, holds the stub and the retrieve hook script of the old spellings.
+const ATIP2_SINCE: (u64, u64) = (0, 49);
+
+/// Whether the install lock lists projected files and was written by a canon older than 0.49 (or by one that recorded
+/// no version): `canon migrate` installs the stub again. The lock says only which canon wrote the files, so a caller
+/// that must know whether the install would change anything asks the install's preview.
+pub fn stub_outdated(target_dir: &Path) -> bool {
+    match load_manifest(target_dir) {
+        Ok(Some(lock)) => !lock.files.is_empty() && lock.canon_version.as_deref().is_none_or(|version| major_minor(version).is_some_and(|v| v < ATIP2_SINCE)),
+        _ => false,
+    }
+}
+
+/// The repo-relative files the install lock lists as projected (`/`-separated), sorted; empty without a readable lock.
+pub fn locked_files(target_dir: &Path) -> Vec<String> {
+    match load_manifest(target_dir) {
+        Ok(Some(lock)) => lock.files.keys().cloned().collect(),
+        _ => Vec::new(),
+    }
+}
+
 pub fn check(
     source_dir: Option<&Path>,
     target_dir: &Path,
@@ -2003,7 +2025,7 @@ pub struct BundleInstall {
     pub owned_paths: Vec<String>,
 }
 
-/// `canon skills install`'s report (`SkillsInstallReport`): the bundle install,
+/// `canon skills-install`'s report (`SkillsInstallReport`): the bundle install,
 /// or the legacy one for a source without `SKILL.src.md`.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[serde(untagged)]
@@ -2023,7 +2045,7 @@ pub struct SkillFileStatus {
     pub provider: &'static str,
 }
 
-/// An orphan `skills check` found.
+/// An orphan `skills-check` found.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OrphanEntry {
@@ -2043,7 +2065,7 @@ pub struct OutdatedEntry {
     pub message: String,
 }
 
-/// `canon skills check`'s report (`SkillsCheckReport`).
+/// `canon skills-check`'s report (`SkillsCheckReport`).
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SkillsCheckReport {
@@ -2059,7 +2081,7 @@ pub struct SkillsCheckReport {
 
 impl crate::json_out::Report for SkillsCheckReport {}
 
-/// `canon skills doctor`'s report (`SkillsDoctorReport`).
+/// `canon skills-doctor`'s report (`SkillsDoctorReport`).
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SkillsDoctorReport<'a> {
@@ -2068,45 +2090,58 @@ pub struct SkillsDoctorReport<'a> {
 
 impl crate::json_out::Report for SkillsDoctorReport<'_> {}
 
-/// `--json` of `canon skills show`: the guide `name` names, as this canon embeds it, in the shape of the contract's
-/// `guide.schema.json` (spec 14.3), which is this report's schema (`atip::GUIDE_SCHEMA`, referenced by its `$id`).
+/// `--json` of `canon skills get` (ATIP-0046 1.1): the guide `id` names, as this canon embeds it, in the shape of the contract's
+/// `guide.schema.json`, which is this report's schema (referenced by its `$id`).
 #[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SkillsShowReport {
-    /// The guide's name: the one asked for, `canon` (the default guide) when none was.
-    pub name: String,
-    /// The guide's Markdown, as `canon skills show` prints it.
+pub struct GuideReport {
+    /// The guide's id: `canon` or the stem of a reference file.
+    pub id: String,
+    /// What the guide covers and when to read it.
+    pub description: String,
+    /// The guide's Markdown, as `canon skills get` prints it.
     pub text: std::borrow::Cow<'static, str>,
-    /// The name of every guide this build embeds, this one included, in the order `crate::guide::names` gives.
-    pub guides: &'static [&'static str],
     /// Whether `--full` material (every reference after the core guide) is in `text`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub full: bool,
     /// The canon version the guide is embedded in (the contract's schema leaves `x-` members to the tool).
     #[serde(rename = "x-canon")]
     pub x_canon: GuideCanon,
 }
 
-/// `x-canon` of [`SkillsShowReport`].
+/// `x-canon` of [`GuideReport`].
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GuideCanon {
     pub version: &'static str,
 }
 
-impl schemars::JsonSchema for SkillsShowReport {
+impl schemars::JsonSchema for GuideReport {
     fn schema_name() -> std::borrow::Cow<'static, str> {
-        "SkillsShowReport".into()
+        "Guide".into()
     }
 
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        schemars::json_schema!({ "$ref": "https://atip.dev/1/guide.schema.json" })
+        schemars::json_schema!({ "$ref": "https://atip.chorok.dev/2/guide.schema.json" })
     }
 }
 
-impl crate::json_out::Report for SkillsShowReport {
-    /// 2.0: `markdown` became `text` and the top-level `version` became `x-canon.version` (0.35, atip/1 1.2 spec 14.3).
-    const SCHEMA_VERSION: &'static str = "2.0";
+/// At the version the crate's row of `skills.get` declares (ATIP-0046 1.1): the report is the contract's, not canon's.
+impl crate::json_out::Report for GuideReport {}
+
+/// `--json` of `canon skills list` (ATIP-0046 1.1): one item per guide this build embeds, with `meta.page`.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub struct GuideListReport {
+    pub items: Vec<GuideItem>,
 }
+
+/// One guide of [`GuideListReport`].
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub struct GuideItem {
+    pub id: String,
+    pub description: String,
+}
+
+impl crate::json_out::Report for GuideListReport {}
 
 #[cfg(test)]
 mod tests {

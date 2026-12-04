@@ -1,6 +1,6 @@
 # Brief pass: shape
 
-Make the brief's structure what `canon brief check` expects. Run it when the
+Make the brief's structure what `canon briefs check` expects. Run it when the
 check reports `brief.section-missing`, `brief.section-duplicate`,
 `brief.section-order`, `brief.placeholder`, `brief.flow-no-steps`,
 `brief.waiver-invalid`, or (chore) `brief.chore-section`,
@@ -30,14 +30,14 @@ guidance.
 | invariants (chore) | `## Invariants` | normative | What must not change: behavior, public interfaces, data, outputs. A change that alters any of them is a feature, not a chore. |
 | checks (chore) | `## Checks` | normative | How you show the invariants held: the suite that is run again at the chore commit, and anything else you compare. |
 
-`canon change new` writes the brief with these headings and nothing under
-them: an empty section is a section not yet written, and `canon brief show`
+`canon changes create` writes the brief with these headings and nothing under
+them: an empty section is a section not yet written, and `canon briefs get`
 prints the guidance of each empty one (in `language:`). A wrong heading
 (`## Intnet`, `## intent`) is reported with the nearest heading.
 
 ## Inspect
 
-- `canon brief check --json`: each finding names the rule, section key, line and hint.
+- `canon briefs check <change> --json`: each finding names the rule, section key, line and hint.
 - Every section present once, in order, with its exact English heading; no `TODO`/`TBD`; no empty section (write `None.` where nothing applies).
 - The flow is a numbered list with ids `F1`, `F2`, … each reading sees → does → becomes.
 - Intent describes what the product does today and Outcome what is true after; leftover implementation paths belong in a `Source:` line or nowhere.
@@ -63,18 +63,18 @@ prints the guidance of each empty one (in `language:`). A wrong heading
 
 ## Verify
 
-`canon brief check` reports none of the rules above. Report only the ones it no longer lists.
+`canon briefs check` reports none of the rules above. Report only the ones it no longer lists.
 
-**Done when:** `canon brief check <slug> --json` lists none of the rules above (read `data.findings[]`); report only the ones it no longer lists.
+**Done when:** `canon briefs check <slug> --json` lists none of the rules above (read `data.findings[]`); report only the ones it no longer lists.
 
 ## Next
 
-`clarify` if the Questions section still has open lines; `harden` if flow and detail disagree; otherwise show the brief to the human and ask; record an explicit approval with `brief approve` with `--relayed-via <tool>` (`canon skills show role-planner`).
+`clarify` if the Questions section still has open lines; `harden` if flow and detail disagree; otherwise show the brief to the human and ask; record an explicit approval with `briefs approve` with `--relayed-via <tool>` (`canon skills get role-planner`).
 
 ## Invariants (every brief pass)
 
 - Never invent policy. An edit that could change what the gate demands, who approves, or what ships goes to the brief's Questions and assumptions, not into the text as a decision.
 - Explaining writes nothing. Asked what a finding means or what a pass would do, answer in chat and leave the brief untouched.
 - No pass requires another as a prerequisite. Run the one the findings or the human point at, in any order.
-- A pass closes only the findings it rechecked: rerun `canon brief check` after the edit and report a finding as closed only when it is gone from that run. Never claim a rule you did not rerun.
-- Write in the brief's language (detected from the text; `language:` in `canon.yaml` overrides it). Edits touch `.canon/changes/<slug>/brief.md` only. A brief edited after approval is not approved: it needs a new human answer, shown and asked again, and a new `canon brief approve` (recorded with `--relayed-via` from that answer).
+- A pass closes only the findings it rechecked: rerun `canon briefs check` after the edit and report a finding as closed only when it is gone from that run. Never claim a rule you did not rerun.
+- Write in the brief's language (detected from the text; `language:` in `canon.yaml` overrides it). Edits touch `.canon/changes/<slug>/brief.md` only. A brief edited after approval is not approved: it needs a new human answer, shown and asked again, and a new `canon briefs approve` (recorded with `--relayed-via` from that answer).

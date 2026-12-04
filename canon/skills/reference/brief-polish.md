@@ -1,7 +1,7 @@
 # Brief pass: polish
 
 Make the brief something a human reads once and understands. Run it whenever
-`canon brief check` reports `prose.*` advisories; `canon status` and
+`canon briefs check` reports `prose.*` advisories; `canon status` and
 `meta.next` name it before the approval step. It never blocks approval, and it
 is not finished by silencing rules: it is finished when the brief reads
 plainly and each advisory is gone or waived with a reason.
@@ -29,14 +29,14 @@ Step detail, Acceptance; for a chore, Invariants and Checks). Out of scope
 is not judged. Headings, code spans, fenced code, URLs, code-like tokens and
 the `Source:` and `Approved:` lines are not counted as prose.
 
-`canon brief check` detects the language of the text from the script of its
+`canon briefs check` detects the language of the text from the script of its
 prose letters: Hangul is `ko`, Latin is `en`, kana or Han text is named
 (`ja`, `zh`) and gets the structure rules only. A section in another script
 than the rest is judged in its own language, and a section with too few
 letters to tell inherits the brief's. The output prints one line,
 `language: ko (detected)`; the JSON carries `language` and `languageSource`
 (`detected` or `configured`). `language:` in `canon.yaml` is an override: when
-set it decides, and `brief check` adds `languageNote` (one line in the human
+set it decides, and `briefs check` adds `languageNote` (one line in the human
 output) if the text looks like another language. Report that note to the
 human; do not translate the brief to fit the setting.
 
@@ -99,7 +99,7 @@ and the result.
 ### `prose.paragraph-length`
 
 Normative sections. Catches a paragraph of more than five sentences. Fix: the
-compression pass in `canon skills show role-planner`: keep the sentences that state a
+compression pass in `canon skills get role-planner`: keep the sentences that state a
 condition, an action, a result or a number; make three or more parallel
 items a list; delete or move the rest.
 
@@ -199,7 +199,7 @@ states the measured value and the budget. Section budgets (ko / en
 characters): Intent 400 / 700, Outcome 500 / 900, Flow 800 / 1500, Detail
 2500 / 3500, Acceptance 1000 / 1800, Questions 800 / 1200, Invariants and
 Checks 800 / 1500 each (Out of scope has none); whole brief 4000 / 6000. Fix: the
-compression pass in `canon skills show role-planner`: delete sentences that restate another
+compression pass in `canon skills get role-planner`: delete sentences that restate another
 section, turn parallel items into a list or table, move assumptions to
 Questions and assumptions and a not-doing list to Out of scope. A brief this
 long usually says several things twice. A waiver for the whole-brief budget
@@ -207,7 +207,7 @@ uses the section key `brief`.
 
 ## Inspect
 
-- `canon brief check --json`: read the `prose.*` findings, then the sections they sit in. Fix by section, not by rule.
+- `canon briefs check <change> --json`: read the `prose.*` findings, then the sections they sit in. Fix by section, not by rule.
 - A finding is a prompt to reread, not a verdict. When the flagged text is the precise term (a state name, a quoted label, a command), keep it and waive that rule in that section:
   an entry of the frontmatter `waive` list: `- rule: <rule-id>`, `section: <section-key>`, `reason: "<reason>"`.
   To waive one finding and keep the rest of the rule live in that section, add the text the finding names as `match: "<text>"` (an empty reason or match, an unknown rule id or an unknown key is a blocker).
@@ -216,9 +216,9 @@ uses the section key `brief`.
 ## The loop
 
 1. Fix the mode problems above, then the findings, section by section.
-2. Run `canon brief check <slug> --json`: the findings are in `data.findings[]`.
+2. Run `canon briefs check <slug> --json`: the findings are in `data.findings[]`.
 3. Repeat until no advisory remains, or each remaining one is waived with a reason.
-4. Stop polishing and show the brief to the human (`canon brief show <slug> --body`), in the brief's language, and ask. Do not loop further: a clean run says nothing about whether the brief is good, only that these counts are within budget.
+4. Stop polishing and show the brief to the human (`canon briefs get <slug> --body`), in the brief's language, and ask. Do not loop further: a clean run says nothing about whether the brief is good, only that these counts are within budget.
 
 ## NEVER
 
@@ -230,18 +230,18 @@ uses the section key `brief`.
 
 ## Verify
 
-`canon brief check` no longer lists the `prose.*` findings you rewrote, or lists them as waived with a reason; no blockers appeared.
+`canon briefs check` no longer lists the `prose.*` findings you rewrote, or lists them as waived with a reason; no blockers appeared.
 
-**Done when:** `canon brief check <slug> --json` lists no `prose.*` finding (read `data.findings[]`) except those waived with a reason (`data.waivers[]`), and `data.counts` shows no blocker.
+**Done when:** `canon briefs check <slug> --json` lists no `prose.*` finding (read `data.findings[]`) except those waived with a reason (`data.waivers[]`), and `data.counts` shows no blocker.
 
 ## Next
 
-Show the brief to the human and ask (`canon brief show <slug> --body`, then the harness question tool); record an explicit approval with `brief approve` with `--relayed-via <tool>` (`canon skills show role-planner`).
+Show the brief to the human and ask (`canon briefs get <slug> --body`, then the harness question tool); record an explicit approval with `briefs approve` with `--relayed-via <tool>` (`canon skills get role-planner`).
 
 ## Invariants (every brief pass)
 
 - Never invent policy. An edit that could change what the gate demands, who approves, or what ships goes to the brief's Questions and assumptions, not into the text as a decision.
 - Explaining writes nothing. Asked what a finding means or what a pass would do, answer in chat and leave the brief untouched.
 - No pass requires another as a prerequisite. Run the one the findings or the human point at, in any order.
-- A pass closes only the findings it rechecked: rerun `canon brief check` after the edit and report a finding as closed only when it is gone from that run. Never claim a rule you did not rerun.
-- Write in the brief's language (detected from the text, or `language:` in `canon.yaml` when set). Edits touch `.canon/changes/<slug>/brief.md` only. A brief edited after approval is not approved: it needs a new human answer, shown and asked again, and a new `canon brief approve` (recorded with `--relayed-via` from that answer).
+- A pass closes only the findings it rechecked: rerun `canon briefs check` after the edit and report a finding as closed only when it is gone from that run. Never claim a rule you did not rerun.
+- Write in the brief's language (detected from the text, or `language:` in `canon.yaml` when set). Edits touch `.canon/changes/<slug>/brief.md` only. A brief edited after approval is not approved: it needs a new human answer, shown and asked again, and a new `canon briefs approve` (recorded with `--relayed-via` from that answer).

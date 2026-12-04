@@ -9,7 +9,7 @@ Feature: ATIP L0 output contract
   Scenario: status --json names the tool, its version and the contract in meta and has no canonVersion
     Given a repo with canon.yaml
     When canon status runs with --json
-    Then meta holds tool canon, toolVersion equal to `canon --version`, contract atip/1 and schemaVersion, and no canonVersion
+    Then meta holds tool canon, toolVersion equal to `canon --version`, contract atip/2 and schemaVersion, and no canonVersion
 
   # canon: {"schema":1,"at":"2026-10-31T11:35:16Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -26,10 +26,10 @@ Feature: ATIP L0 output contract
   @case:edge
   @flow:canon-0-33-atip-l0.F1
   @atip.l0.03
-  Scenario: An unresolved command leaves meta.command out and a half-resolved one names the path so far
+  Scenario: An unresolved command leaves meta.operation out and a half-resolved one names the path so far
     Given no repo
-    When canon nosuch runs with --json, and canon finding nosuch runs with --json
-    Then the first envelope has no meta.command and schemaVersion 1.0, and the second has meta.command finding
+    When canon nosuch runs with --json, and canon findings nosuch runs with --json
+    Then the first envelope has no meta.operation and schemaVersion 1.0, and the second has meta.operation finding
 
   # canon: {"schema":1,"at":"2026-10-31T11:35:21Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -99,17 +99,17 @@ Feature: ATIP L0 output contract
   Scenario: A cursor canon did not issue is refused with CURSOR_INVALID and exit 2
     Given a listing
     When --cursor is given a value canon never issued, or one issued for another listing
-    Then it exits 2 with CURSOR_INVALID and field --cursor, and writes nothing
+    Then it exits 2 with CURSOR_INVALID and field /cursor, and writes nothing
 
   # canon: {"schema":1,"at":"2026-10-31T11:35:45Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
   @case:happy
   @flow:canon-0-33-atip-l0.F4
   @atip.l0.12
-  Scenario: Next entries carry reason and a runnable argv with --json in JSON mode
+  Scenario: Next entries are steps that carry reason and run as a command line in JSON mode
     Given a write whose next steps need no placeholder
     When it runs with --json
-    Then each meta.next entry has reason instead of why, an argv with no word holding <, --json in argv, x-canon with actor and role, and its command split like a shell equals canon followed by argv
+    Then each meta.next entry is a step with operation, arguments and reason instead of why, no argument value holding <, and x-canon with actor and role, and the step turned into a command line by ATIP-0034 4 runs
 
   # canon: {"schema":1,"at":"2026-10-31T11:35:48Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -136,30 +136,30 @@ Feature: ATIP L0 output contract
   @case:happy
   @flow:canon-0-33-atip-l0.F5
   @atip.l0.15
-  Scenario: An unknown command answers UNKNOWN_COMMAND with the valid words
+  Scenario: An unknown command answers OPERATION_NOT_FOUND with the valid words
     Given no repo
-    When canon nosuch runs with --json, and canon finding nosuch runs with --json
-    Then both exit 2 with UNKNOWN_COMMAND, expected holds the valid words of that level, received holds the word and suggestions the nearest ones
+    When canon nosuch runs with --json, and canon findings nosuch runs with --json
+    Then both exit 2 with OPERATION_NOT_FOUND, expected holds the operation ids of that place, received holds the word and suggestions the nearest ones
 
   # canon: {"schema":1,"at":"2026-10-31T11:35:57Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
   @case:happy
   @flow:canon-0-33-atip-l0.F5
   @atip.l0.16
-  Scenario: A bare tool or group answers COMMAND_REQUIRED with the commands of that level
+  Scenario: A bare tool or group answers OPERATION_REQUIRED with the commands of that level
     Given no repo
-    When canon runs with --json and no command, and canon finding runs with --json
-    Then both exit 2 with COMMAND_REQUIRED and expected holds the commands of that level
+    When canon runs with --json and no command, and canon findings runs with --json
+    Then both exit 2 with OPERATION_REQUIRED and expected holds the operation ids of that place
 
   # canon: {"schema":1,"at":"2026-10-31T11:36:00Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
   @case:failure
   @flow:canon-0-33-atip-l0.F5
   @atip.l0.17
-  Scenario: An unknown option, a missing value or an unknown --fields name answers USAGE naming the argument
+  Scenario: An unknown option, a missing value or an unknown --fields name answers INPUT_INVALID naming the argument
     Given a repo
     When canon status runs with --bogus, with an option missing its value, and with --fields naming an unknown field, each with --json
-    Then each exits 2 with USAGE, field names the argument, meta.command is status, and the --fields refusal's expected lists the selectable fields
+    Then each exits 2 with INPUT_INVALID, field is the pointer of the argument, the unknown option's expected lists every argument name of status, meta.operation is status, and the --fields refusal's expected lists the selectable fields
 
   # canon: {"schema":1,"at":"2026-10-31T11:36:03Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -179,7 +179,7 @@ Feature: ATIP L0 output contract
   Scenario: The registry holds the reserved codes with the contract's exits and none of the old names
     Given the error registry
     When the registry's rows are read
-    Then PLAN_STALE, BATCH_INCOMPLETE, CURSOR_INVALID, COMMAND_REQUIRED, UNKNOWN_COMMAND, INTERNAL and the three INPUT codes are there with the contract's exits, and no old code name is in the registry
+    Then PLAN_STALE, BATCH_INCOMPLETE, CURSOR_INVALID, OPERATION_REQUIRED, OPERATION_NOT_FOUND, INTERNAL and the three INPUT codes are there with the contract's exits, and no old code name is in the registry
 
   # canon: {"schema":1,"at":"2026-10-31T11:36:09Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -206,20 +206,20 @@ Feature: ATIP L0 output contract
   @case:failure
   @flow:canon-0-33-atip-l0.F6
   @atip.l0.22
-  Scenario: --input - with another stdin reader is USAGE and --input - on a terminal is INPUT_INVALID
-    Given --input - together with another option that reads stdin, and --input - on a terminal
-    When each runs
-    Then the first exits 2 with USAGE and field --input and the second exits 2 with INPUT_INVALID and field --input
+  Scenario: --input - on a terminal is refused with STDIN_TTY
+    Given a terminal on stdin
+    When canon scenarios create runs with --input -
+    Then it exits 2 with INPUT_INVALID, reason STDIN_TTY, and field ""
 
   # canon: {"schema":1,"at":"2026-10-31T11:36:18Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
   @case:happy
   @flow:canon-0-33-atip-l0.F7
   @atip.l0.23
-  Scenario: Every error code ends in the exit its registry row holds and no call site sets an exit
+  Scenario: Every error code ends in the exit its registry row's refused gives and no call site sets an exit
     Given every error code and every call site
     When the sources are scanned and the registry is read
-    Then no call site overrides an exit or a retryable value, no literal exit is outside 0, 1 and 2, and every registry exit is 1 or 2
+    Then no call site overrides refused or a retryable value, no literal exit is outside 0, 1 and 2, and every registry row exits 2 when refused and 1 when not
 
   # canon: {"schema":1,"at":"2026-10-31T11:36:21Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -246,10 +246,10 @@ Feature: ATIP L0 output contract
   @case:happy
   @flow:canon-0-33-atip-l0.F8
   @atip.l0.26
-  Scenario: The generated spec and the conformance cases agree with the new contract
-    Given the 0.33 contract change
-    When the spec canon generates and the conformance cases are read
-    Then the declared minor, the checker's fixture and the spec name the same contract minor, the spec holds the contract's 1.4 form, and every envelope the cases freeze passes the contract's envelope schema and names canon
+  Scenario: The generated spec and conformance envelopes name the same ATIP/2 contract
+    Given the Canon CLI and its conformance corpus
+    When the generated spec and frozen envelopes are read
+    Then the spec publishes ATIP/2 operation documents and schemas for an L2 CLI, and every frozen envelope names canon and the same contract version
 
   # canon: {"schema":1,"at":"2026-10-31T15:01:06Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -259,27 +259,27 @@ Feature: ATIP L0 output contract
   Scenario: A failure envelope names the tool, its version and the contract in meta, even when no command resolved
     Given a repo, and a call whose command does not resolve
     When canon status --bogus and canon nosuch run with --json
-    Then each failure envelope's meta holds tool canon, toolVersion, contract atip/1 and schemaVersion, and the failures keep error.retryable
+    Then each failure envelope's meta holds tool canon, toolVersion, contract atip/2 and schemaVersion, and the failures keep error.retryable
 
   # canon: {"schema":1,"at":"2026-10-31T15:01:10Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
   @case:failure
   @flow:canon-0-33-atip-l0.F6
   @atip.l0.29
-  Scenario: --input given twice or with no value is USAGE with field --input and changes nothing
+  Scenario: --input given twice or with no value is INPUT_INVALID with field /input and changes nothing
     Given a repo
-    When canon scenario new runs with --input given twice, and with --input and no value, each with --json
-    Then both exit 2 with USAGE and field --input, and nothing is written
+    When canon scenarios create runs with --input given twice, and with --input and no value, each with --json
+    Then both exit 2 with INPUT_INVALID and field /input, and nothing is written
 
   # canon: {"schema":1,"at":"2026-10-31T15:01:13Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
   @case:edge
   @flow:canon-0-33-atip-l0.F6
   @atip.l0.30
-  Scenario: The faults of the value of --input are INPUT_INVALID with field --input and the contract's reserved reason, and a fault in the document has a pointer field and its own reason
+  Scenario: The faults of the value of --input are INPUT_INVALID with field "" and the contract's reserved reason, and a fault in the document has a pointer field and its own reason
     Given a repo
     When --input names a file that cannot be read, `-` on a terminal, an empty value, text that is not JSON, and an array given to a command that takes one object
-    Then each is INPUT_INVALID with exit 2 and field --input, and error.reason is UNREADABLE, STDIN_TTY, EMPTY, NOT_JSON and BATCH_UNSUPPORTED in that order; a document that breaks its fragment schema is INPUT_INVALID with a pointer field and the reason UNKNOWN_KEY, FLAG_ONLY_KEY or INVALID_VALUE
+    Then each is INPUT_INVALID with exit 2 and field "" (the document as a whole), and error.reason is UNREADABLE, STDIN_TTY, EMPTY, NOT_JSON and BATCH_UNSUPPORTED in that order; a document that breaks its Input schema is INPUT_INVALID with a pointer field and the reason UNKNOWN_ARGUMENT, CONTROL_IN_DOCUMENT or INVALID_VALUE
 
   # canon: {"schema":1,"at":"2026-10-31T15:01:17Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -296,7 +296,7 @@ Feature: ATIP L0 output contract
   @case:failure
   @flow:canon-0-33-atip-l0.F2
   @atip.l0.32
-  Scenario: An envelope or error with a null or empty optional member fails the contract schema
-    Given a status answer and a failure answer that pass the contract's envelope schema
-    When a member with no value is planted in each: an empty warnings, fields, expected, suggestions or details list, a null or empty hint or field, a null command, output, page, coverage, reason or context value, and a null meta
-    Then the envelope schema and the error schema refuse each one, and the unchanged answers pass
+  Scenario: The deep checker rejects a Canon envelope with null in an optional member
+    Given the success and refusal requests in the Canon checker fixture
+    When atip check runs its L0 envelope and no-null checks
+    Then a null optional member fails the check; Canon omits optional members that have no value

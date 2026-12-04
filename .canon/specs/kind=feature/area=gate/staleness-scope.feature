@@ -43,7 +43,7 @@ Feature: gate staleness-scope
   @case:failure
   @flow:canon-0-39-staleness-scope.F2
   @gate.staleness-scope.05
-  Scenario: A surface outside the repository is still refused as USAGE
+  Scenario: A surface outside the repository is still refused as INPUT_INVALID with the reason INVALID_VALUE at /surfaceRef
     Given a step
 
   # canon: {"schema":1,"at":"2026-11-08T06:23:34Z","actor":{"agent_id":"spec-gitstale","role":"planner"}}

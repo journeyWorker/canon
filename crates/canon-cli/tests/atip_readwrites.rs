@@ -109,11 +109,11 @@ fn world() -> World {
     world.ok(&["init", "--no-harness"]);
     git(&["add", "-A"]);
     git(&["commit", "-q", "-m", "fixture"]);
-    world.ok(&["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    world.ok(&["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
-    world.ok(&["feature", "new", "auth.login", "--title", "Login"]);
-    world.ok(&["scenario", "new", "auth.login.01", "--title", "Sign in", "--feature", FEATURE]);
-    world.ok(&["scenario", "new", "auth.login.02", "--title", "Sign out", "--feature", FEATURE]);
+    world.ok(&["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    world.ok(&["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
+    world.ok(&["features", "create", "--id", "auth.login", "--title", "Login"]);
+    world.ok(&["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--feature", FEATURE]);
+    world.ok(&["scenarios", "create", "--id", "auth.login.02", "--title", "Sign out", "--feature", FEATURE]);
     std::fs::create_dir_all(repo.join("reports")).unwrap();
     std::fs::write(repo.join("reports/match.xml"), r#"<testsuite><testcase name="auth.login.01 signs in"/><testcase name="auth.login.02 signs out"/></testsuite>"#).unwrap();
     std::fs::write(repo.join("reports/nomatch.xml"), r#"<testsuite><testcase name="nosuch.x.01 nothing"/></testsuite>"#).unwrap();
@@ -127,15 +127,15 @@ const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789
 /// and by something only the (new) index can tell (a scenario no feature file declares).
 fn refused_calls() -> Vec<(&'static str, Vec<&'static str>, Option<&'static str>)> {
     vec![
-        ("subject show", vec!["subject", "show", "nosuch", "--json"], None),
-        ("subject move: no such subject", vec!["subject", "move", "nosuch", "--to", "specced", "--json"], None),
-        ("subject move: not a transition", vec!["subject", "move", "demo", "--to", "shipped", "--json"], Some("SUBJECT_CONFLICT")),
-        ("subject move: no reason", vec!["subject", "move", "demo", "--to", "specced", "--reason", "two\nlines", "--json"], Some("SUBJECT_ARGUMENT_INVALID")),
-        ("evidence add --all-scenarios: no case names a scenario", vec!["evidence", "add", "--project", "root", "--all-scenarios", "--class", "test-run", "--ref", "x", "--role", "implementer", "--report", "junit:reports/nomatch.xml", "--json"], Some("EVIDENCE_BINDING_INVALID")),
+        ("subjects get", vec!["subjects", "get", "nosuch", "--json"], None),
+        ("subject move: no such subject", vec!["subjects", "move", "nosuch", "--to", "specced", "--json"], None),
+        ("subject move: not a transition", vec!["subjects", "move", "demo", "--to", "shipped", "--json"], Some("SUBJECT_CONFLICT")),
+        ("subject move: malformed reason", vec!["subjects", "move", "demo", "--to", "specced", "--reason", "two\nlines", "--json"], Some("INPUT_INVALID")),
+        ("evidence add --all-scenarios: no case names a scenario", vec!["evidence", "add-all", "--project", "root", "--class", "test-run", "--ref", "x", "--role", "implementer", "--report", "junit:reports/nomatch.xml", "--json"], Some("EVIDENCE_BINDING_INVALID")),
         ("evidence add: a revision that is not one", vec!["evidence", "add", "--scenario", "auth.login.01", "--class", "test-run", "--ref", "x", "--role", "implementer", "--verdict", "faithful", "--rev", "no-such-revision", "--json"], Some("")),
-        ("evidence audit: bad digest", vec!["evidence", "audit", "auth.login.01", "--ref", "x", "--audit-result", "confirmed", "--evaluator", "e", "--evaluator-version", "1", "--evaluator-digest", "sha256:00", "--role", "reviewer", "--json"], Some("EVIDENCE_ARGUMENT_INVALID")),
-        ("review scenario: scenario no feature declares", vec!["review", "scenario", "nosuch.x.01", "--actor", "alice", "--role", "reviewer", "--original-spec-ref", "docs/p.md", "--rev", "HEAD", "--json"], Some("SCENARIO_INDEX_REQUIRED")),
-        ("divergence accept: scenario no feature declares", vec!["divergence", "accept", "nosuch.x.01", "--actor", "alice", "--reason", "r", "--tracking", "t", "--json"], Some("DIVERGENCE_ARGUMENT_INVALID")),
+        ("evidence audit: bad digest", vec!["evidence", "audit", "auth.login.01", "--ref", "x", "--audit-result", "confirmed", "--evaluator", "e", "--evaluator-version", "1", "--evaluator-digest", "sha256:00", "--role", "reviewer", "--json"], Some("INPUT_INVALID")),
+        ("review scenario: scenario no feature declares", vec!["reviews", "scenario", "nosuch.x.01", "--actor", "alice", "--role", "reviewer", "--original-spec-ref", "docs/p.md", "--rev", "HEAD", "--json"], Some("SCENARIO_INDEX_REQUIRED")),
+        ("divergence accept: scenario no feature declares", vec!["divergences", "accept", "nosuch.x.01", "--actor", "alice", "--reason", "r", "--tracking", "t", "--json"], Some("DIVERGENCE_ARGUMENT_INVALID")),
     ]
 }
 
@@ -155,7 +155,7 @@ fn atip_readwrites_01_a_refused_call_leaves_the_repository_home_and_temp_dir_as_
         assert!(!world.indexed(), "{what}: a refused call refreshed the scenario index");
     }
     // text mode refuses the same way and refreshes nothing
-    let out = world.canon(&["subject", "show", "nosuch"]);
+    let out = world.canon(&["subjects", "get", "nosuch"]);
     assert_eq!(out.status.code(), Some(2));
     assert!(!world.indexed(), "a refused call refreshed the scenario index");
     assert_eq!(world.snapshot(), before);
@@ -165,7 +165,7 @@ fn atip_readwrites_01_a_refused_call_leaves_the_repository_home_and_temp_dir_as_
 fn atip_readwrites_02_a_call_that_is_accepted_refreshes_the_index_it_owes() {
     // subject show, a read command: the cache refresh is its declared effect
     let world_show = world();
-    let out = world_show.canon(&["subject", "show", "demo", "--json"]);
+    let out = world_show.canon(&["subjects", "get", "demo", "--json"]);
     assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stdout));
     assert!(world_show.indexed(), "subject show refreshed nothing");
     assert!(out.stderr.is_empty(), "JSON mode writes no line to stderr: {}", String::from_utf8_lossy(&out.stderr));
@@ -173,13 +173,13 @@ fn atip_readwrites_02_a_call_that_is_accepted_refreshes_the_index_it_owes() {
 
     // subject move
     let world_move = world();
-    let out = world_move.canon(&["subject", "move", "demo", "--to", "specced", "--json"]);
+    let out = world_move.canon(&["subjects", "move", "demo", "--to", "specced", "--json"]);
     assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stdout));
     assert!(world_move.indexed(), "subject move refreshed nothing");
 
     // evidence add on a scenario only the feature file declares: the call knows it from the index it computes in memory
     let world_evidence = world();
-    let out = world_evidence.canon(&["evidence", "add", "--project", "root", "--all-scenarios", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--report", "junit:reports/match.xml", "--json"]);
+    let out = world_evidence.canon(&["evidence", "add-all", "--project", "root", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--report", "junit:reports/match.xml", "--json"]);
     assert_eq!(out.status.code(), Some(0), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert!(world_evidence.indexed(), "evidence add refreshed nothing");
 
@@ -189,16 +189,16 @@ fn atip_readwrites_02_a_call_that_is_accepted_refreshes_the_index_it_owes() {
     assert_eq!(out.status.code(), Some(0), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert!(world_audit.indexed(), "evidence audit refreshed nothing");
     let world_review = world();
-    let out = world_review.canon(&["review", "scenario", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--original-spec-ref", "docs/p.md", "--rev", "HEAD", "--json"]);
+    let out = world_review.canon(&["reviews", "scenario", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--original-spec-ref", "docs/p.md", "--rev", "HEAD", "--json"]);
     assert_eq!(out.status.code(), Some(0), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert!(world_review.indexed(), "review scenario refreshed nothing");
 
     // divergence accept: a divergent attestation by someone else, then a stale index again
     let world_accept = world();
     world_accept.ok(&["evidence", "add", "--scenario", "auth.login.01", "--class", "test-run", "--ref", "x", "--role", "implementer", "--verdict", "divergent", "--actor", "impl-1", "--session", "s-impl"]);
-    world_accept.ok(&["scenario", "new", "auth.login.03", "--title", "Reset", "--feature", FEATURE]);
+    world_accept.ok(&["scenarios", "create", "--id", "auth.login.03", "--title", "Reset", "--feature", FEATURE]);
     std::fs::remove_dir_all(world_accept.scenario_index()).unwrap();
-    let out = world_accept.canon(&["divergence", "accept", "auth.login.01", "--actor", "alice", "--session", "s-rev", "--reason", "known gap", "--tracking", "#1", "--json"]);
+    let out = world_accept.canon(&["divergences", "accept", "auth.login.01", "--actor", "alice", "--session", "s-rev", "--reason", "known gap", "--tracking", "#1", "--json"]);
     assert_eq!(out.status.code(), Some(0), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert!(world_accept.indexed(), "divergence accept refreshed nothing");
 
@@ -216,20 +216,20 @@ fn atip_readwrites_02_a_call_that_is_accepted_refreshes_the_index_it_owes() {
 fn atip_readwrites_03_subject_show_is_quiet_on_stderr_in_json() {
     let world = world();
     // JSON: the refresh is a warning in `meta`, never a line on stderr
-    let out = world.canon(&["subject", "show", "demo", "--json"]);
+    let out = world.canon(&["subjects", "get", "demo", "--json"]);
     assert!(out.stderr.is_empty(), "{}", String::from_utf8_lossy(&out.stderr));
     let warnings = json_of(&out)["meta"]["warnings"].clone();
     assert!(warnings.as_array().is_some_and(|all| all.iter().any(|w| w["code"] == "SCENARIO_INDEX_REFRESHED")), "{warnings}");
     // text: the progress line stays on stderr, once; a second call has nothing stale to say
     let text = world_stale_text();
     assert!(!text.is_empty(), "the refresh is told on stderr in text mode");
-    let again = world.canon(&["subject", "show", "demo"]);
+    let again = world.canon(&["subjects", "get", "demo"]);
     assert!(again.stderr.is_empty(), "{}", String::from_utf8_lossy(&again.stderr));
 }
 
 fn world_stale_text() -> String {
     let world = world();
-    String::from_utf8_lossy(&world.canon(&["subject", "show", "demo"]).stderr).to_string()
+    String::from_utf8_lossy(&world.canon(&["subjects", "get", "demo"]).stderr).to_string()
 }
 
 /// atip.readwrites.08 (the failure path of F2): `subject show` of a subject that does not exist is exit 2 `SUBJECT_NOT_FOUND` with one
@@ -238,13 +238,13 @@ fn world_stale_text() -> String {
 fn atip_readwrites_08_subject_show_of_a_missing_subject_writes_nothing() {
     let world = world();
     let before = world.snapshot();
-    let out = world.canon(&["subject", "show", "nosuch", "--json"]);
+    let out = world.canon(&["subjects", "get", "nosuch", "--json"]);
     let body = json_of(&out);
     assert!(body["meta"]["warnings"].as_array().is_none_or(|all| all.iter().all(|w| w["code"] != "SCENARIO_INDEX_REFRESHED")), "{body}");
     assert_eq!(world.snapshot(), before, "a refused call wrote");
     assert!(!world.indexed(), "a refused call refreshed the scenario index");
     // The subject that exists is not refused by the same stale repository: the refusal is about the subject, not the index.
-    let found = world.canon(&["subject", "show", "demo", "--json"]);
+    let found = world.canon(&["subjects", "get", "demo", "--json"]);
     assert_eq!(found.status.code(), Some(0), "{}", String::from_utf8_lossy(&found.stdout));
 }
 
@@ -258,14 +258,14 @@ fn atip_readwrites_04_every_dry_run_help_version_schema_and_skills_show_writes_n
         vec!["export", "--kind", "change"],
         vec!["gate", "install-hooks"],
         vec!["gate", "promote"],
-        vec!["ingest", "plans"],
-        vec!["ingest", "records"],
+        vec!["ingest-plans"],
+        vec!["ingest-records"],
         vec!["inventory", "sync"],
-        vec!["skills", "install"],
-        vec!["subject", "adopt", "demo", adopt[0], adopt[1]],
-        vec!["subject", "unadopt", "demo", adopt[0], adopt[1]],
-        vec!["plugin", "sync", "porting"],
-        vec!["strategy", "promote", "demo"],
+        vec!["skills-install"],
+        vec!["subjects", "adopt", "demo", adopt[0], adopt[1]],
+        vec!["subjects", "unadopt", "demo", adopt[0], adopt[1]],
+        vec!["plugins", "sync", "porting"],
+        vec!["strategies", "promote", "demo"],
     ];
     let mut previewed = 0;
     for preview in &previews {
@@ -286,27 +286,24 @@ fn atip_readwrites_04_every_dry_run_help_version_schema_and_skills_show_writes_n
     assert_eq!(std::fs::read_dir(empty.path()).unwrap().count(), 0, "init --dry-run wrote");
     assert_eq!(world.snapshot(), before);
 
-    // --help, --version, schema and skills show, for every command the contract names
-    let leaves: Vec<String> = {
-        let schema = json_of(&world.canon(&["schema", "--json"]));
-        schema["data"]["commands"].as_array().expect("schema lists the commands").iter().map(|c| c["command"].as_str().expect("a command name").to_string()).collect()
-    };
-    assert!(!leaves.is_empty(), "no commands");
-    for leaf in &leaves {
-        let words: Vec<&str> = leaf.split(' ').collect();
-        let mut help = words.clone();
+    // --help, --version, schema and skills get, for every catalog operation.
+    let schema = json_of(&world.canon(&["schema", "--json"]));
+    let leaves = schema["data"]["operations"].as_array().expect("schema lists operations");
+    assert!(!leaves.is_empty(), "no operations");
+    for row in leaves {
+        let leaf = row["operation"].as_str().expect("operation id");
+        let mut help: Vec<&str> = leaf.split('.').collect();
         help.push("--help");
-        world.canon(&help);
-        let mut schema = vec!["schema"];
-        schema.extend(&words);
-        schema.push("--json");
-        world.canon(&schema);
+        let out = world.canon(&help);
+        assert!(out.status.success(), "{help:?}: {}", String::from_utf8_lossy(&out.stderr));
+        let out = world.canon(&["schema", leaf, "--json"]);
+        assert!(out.status.success(), "schema {leaf}: {}", String::from_utf8_lossy(&out.stdout));
     }
     world.canon(&["--version"]);
     world.canon(&["--help"]);
     for topic in ["canon", "role-implementer", "role-reviewer", "role-planner", "role-orchestrator"] {
-        world.canon(&["skills", "show", topic]);
-        world.canon(&["skills", "show", topic, "--json"]);
+        world.canon(&["skills", "get", topic]);
+        world.canon(&["skills", "get", topic, "--json"]);
     }
     assert_eq!(world.snapshot(), before, "a help, version, schema or skills show call wrote");
 }
@@ -345,9 +342,9 @@ fn atip_readwrites_05_report_check_and_selftest_leave_no_file_in_the_temp_dir() 
 fn atip_readwrites_09_a_refused_dashboard_call_is_one_envelope_and_serves_nothing() {
     let world = world();
     let before = world.snapshot();
-    for (argv, field) in [(&["dashboard", "--port", "notaport", "--json"][..], "--port"), (&["dashboard", "--bogus", "--json"][..], "--bogus")] {
+    for (argv, field) in [(&["dashboard", "--port", "notaport", "--json"][..], "/port"), (&["dashboard", "--bogus", "--json"][..], "/bogus")] {
         let out = world.canon(argv);
-        assert_eq!(code_of(&out), (Some(2), "USAGE".to_string()), "{argv:?}: {}", String::from_utf8_lossy(&out.stdout));
+        assert_eq!(code_of(&out), (Some(2), "INPUT_INVALID".to_string()), "{argv:?}: {}", String::from_utf8_lossy(&out.stdout));
         let body = json_of(&out);
         assert_eq!(body["error"]["field"], field, "{argv:?}: {body}");
         assert!(out.stderr.is_empty(), "{argv:?}: {}", String::from_utf8_lossy(&out.stderr));
@@ -364,7 +361,7 @@ fn atip_readwrites_07_artifacts_store_refused_for_an_unwritable_store_leaves_a_s
     world.ok(&["evidence", "add", "--scenario", "auth.login.01", "--class", "test-run", "--ref", "x", "--role", "implementer", "--verdict", "faithful", "--artifact", "out.txt"]);
     // the blob is gone and the index stale again: the pass has a file to store, and the store cannot take it
     std::fs::remove_dir_all(world.repo().join(".canon/artifacts")).unwrap();
-    world.ok(&["scenario", "new", "auth.login.03", "--title", "Reset", "--feature", FEATURE]);
+    world.ok(&["scenarios", "create", "--id", "auth.login.03", "--title", "Reset", "--feature", FEATURE]);
     let ledger_scenarios = world.scenario_index();
     let index_before: Vec<_> = std::fs::read_dir(&ledger_scenarios).map_or_default(|entries| entries.flatten().map(|e| e.file_name()).collect());
     let canon_dir = world.repo().join(".canon");

@@ -7,11 +7,11 @@ Feature: ingest removal
   @case:happy
   @flow:canon-0-39-session-ingest-removal.F1
   @ingest.removal.01
-  Scenario: canon ingest sessions is refused as an unknown subcommand and the help names plans and records
+  Scenario: canon ingest sessions is refused as an unknown operation and the schema lists ingest-plans and ingest-records only
     Given a repo and the command `canon ingest sessions`, bare, with --watch and with --home and --all-workspaces
-    When each is run with --json, and `canon ingest --help` is read
-    Then each exits 2 with the code UNKNOWN_COMMAND, received `sessions` and expected `plans` and `records`
-    And the help names `canon ingest records` and `canon ingest plans` as the only examples and never `sessions`
+    When each is run with --json, and `canon schema --json` is read
+    Then each exits 2 with the code OPERATION_NOT_FOUND, and expected lists ingest-plans and ingest-records and no operation of sessions
+    And the listing names `ingest-records` and `ingest-plans` as the only ingest operations and never `sessions`
 
   # canon: {"schema":1,"at":"2026-11-08T06:20:00Z","actor":{"agent_id":"spec-ingest","role":"planner"}}
   @subject:ingest-pipelines
@@ -42,9 +42,9 @@ Feature: ingest removal
   @case:happy
   @flow:canon-0-39-session-ingest-removal.F3
   @ingest.removal.04
-  Scenario: canon dispatch begin and end write the Run to the hot database
+  Scenario: canon runs create and end write the Run to the hot database
     Given a repo made by canon init and a role, a regime and an actor
-    When canon dispatch begin and then canon dispatch end run
+    When canon runs create and then canon runs end run
     Then begin writes the Run to .canon/hot.db and query --kind run finds one record
     And end exits 0 on the same Run
 
@@ -92,7 +92,7 @@ Feature: ingest removal
   @ingest.removal.08
   Scenario: The skills bundle no longer carries the session ingest guide
     Given the skills source tree, its index, the knowledge index and the artifact ingest guide
-    When they are read and `canon skills show canon-session-ingest` is run
+    When they are read and `canon skills get canon-session-ingest` is run
     Then the guide file does not exist and no index names it or the `session-reference` entry
     And the show command exits nonzero
 
@@ -104,7 +104,7 @@ Feature: ingest removal
   @ingest.removal.09
   Scenario: An old install's copy of the guide is an orphan that skills check names and skills install removes
     Given a repo that installed the new bundle and then holds the guide again, with its hash in the install lock
-    When canon skills check runs, then canon skills install, then check again
+    When canon skills-check runs, then canon skills-install, then check again
     Then the first check exits 1 and names `canon-session-ingest` as an orphan
     And the install removes the file while its bytes match the lock, and the next check exits 0
 
@@ -140,7 +140,7 @@ Feature: ingest removal
   @ingest.removal.14
   Scenario: A fresh canon init store takes a Run-writing command with no environment variable and no service
     Given a repo made by canon init whose hot database is the sqlite file `.canon/hot.db`
-    When canon dispatch begin runs there
+    When canon runs create runs there
     Then it exits 0 and the sqlite file exists
     And no service and no environment variable was needed
 
@@ -152,7 +152,7 @@ Feature: ingest removal
   @ingest.removal.15
   Scenario: A plans source that yields no record is refused as before and writes neither a record nor a cursor file
     Given a plans source whose root is one level above the change directories, so it holds no readable change
-    When canon ingest plans runs on it
+    When canon ingest-plans runs on it
     Then it exits 2 with INGEST_SOURCE_INVALID and no data, as 0.38 did
     And no change or task record is written and no plan cursor file exists under .canon/ingest/cursors
 

@@ -1,4 +1,4 @@
-//! `canon review` — the handlers of the group.
+//! `canon reviews` — the handlers of the group.
 
 use crate::cli::review::{ReviewBriefArgs, ReviewChangeArgs, ReviewCommand, ReviewOptions, ReviewScenarioArgs};
 use canon_model::{ChangeId, ScenarioId};
@@ -7,8 +7,8 @@ use super::record_role;
 
 pub fn run(cmd: ReviewCommand) -> ExitCode {
     match cmd {
-        ReviewCommand::Scenario(ReviewScenarioArgs { scenario_ids, review, .. }) => run_review("canon review scenario", scenario_ids, None, review),
-        ReviewCommand::Change(ReviewChangeArgs { change_id, review, .. }) => run_review("canon review change", Vec::new(), Some(change_id), review),
+        ReviewCommand::Scenario(ReviewScenarioArgs { scenario_ids, review, .. }) => run_review("canon reviews scenario", scenario_ids, None, review),
+        ReviewCommand::Change(ReviewChangeArgs { change_id, review, .. }) => run_review("canon reviews change", Vec::new(), Some(change_id), review),
         ReviewCommand::Brief(ReviewBriefArgs { change_id, project_id, actor_id, round, verdict, digest, session_id, reviewer_provider, reviewer_model, reviewer_harness, repo, json, .. }) => ExitCode::from(crate::review::run_brief(
             &repo,
             &crate::review::PlanArgs { project_id, change: change_id, actor_id, round, verdict, digest, session_id, reviewer_provider, reviewer_model, reviewer_harness, json },

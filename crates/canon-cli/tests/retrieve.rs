@@ -87,7 +87,7 @@ fn retrieve_respects_a_k_cap_over_the_real_binary() {
         seed_strategy(dir.path(), &regime, &RoleId::parse("dev").unwrap(), &format!("strategy {i}"));
     }
 
-    let output = run_canon(&["retrieve", "--for-role", "dev", "--regime", regime.as_str(), "--repo", ".", "--limit", "2", "--json"], dir.path());
+    let output = run_canon(&["retrieve", "--for-role", "dev", "--regime", regime.as_str(), "--repo", ".", "--top", "2", "--json"], dir.path());
     assert!(output.status.success());
     let guidance: Vec<serde_json::Value> = serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()["data"].as_array().unwrap().clone();
     assert_eq!(guidance.len(), 2);
@@ -183,6 +183,6 @@ fn retrieve_rejects_regime_and_domain_together_with_exit_two() {
     let regime = dev_regime();
     let output = run_canon(&["retrieve", "--for-role", "dev", "--regime", regime.as_str(), "--domain", "planning", "--repo", "."], dir.path());
     assert_eq!(output.status.code(), Some(2), "a scope conflict must exit 2; stderr: {}", stderr(&output));
-    assert!(stderr(&output).contains("--regime") && stderr(&output).contains("--domain"), "stderr names the conflict: {}", stderr(&output));
+    assert!(stderr(&output).contains("INPUT_INVALID") && stderr(&output).contains("field: /domain"), "stderr names the conflict: {}", stderr(&output));
 }
 

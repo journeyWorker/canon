@@ -18,6 +18,7 @@
 //! `tests/docs_generated.rs` rewrites (`CANON_BLESS_DOCS=1`) or drift-checks
 //! every file; `tests/docs_lint.rs` lints the result.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -63,25 +64,106 @@ pub fn marker(name: &str, edge: &str, mdx: bool) -> String {
     }
 }
 
-/// The group a leaf belongs to: its first path word, or `top` for a top-level leaf.
+/// The command words of an operation (`evidence add`, `migrate-revert`): its id with the dots spaces.
+fn words_of(leaf: &Value) -> String {
+    canon_cli::spec::path_of(leaf["operation"].as_str().expect("operation"))
+}
+
+/// The group an operation belongs to: its collection, or `top` for an operation with none.
 fn group_of(leaf: &Value) -> String {
-    let path = leaf["path"].as_array().expect("path");
-    if path.len() == 1 { "top".to_string() } else { path[0].as_str().expect("word").to_string() }
+    leaf["operation"].as_str().expect("operation").split_once('.').map_or_else(|| "top".to_string(), |(collection, _)| collection.to_string())
 }
 
-fn leaves(spec: &Value) -> impl Iterator<Item = &Value> {
-    spec["commands"].as_array().expect("commands").iter()
+/// Every operation, in the order of its command words.
+fn leaves(spec: &Value) -> Vec<&Value> {
+    let mut all: Vec<&Value> = spec["operations"].as_object().expect("operations").values().collect();
+    all.sort_by_key(|leaf| words_of(leaf));
+    all
 }
 
-/// What the document of `leaf` says about how its arguments go together: the guides write it as `a | b` and `[--a --b <V>]`.
-/// It is the `constraints` of the command document, so a guide and `canon schema` say one thing.
-fn relations(leaf: &Value) -> atip::project::Relations {
-    atip::project::Relations::from_json(&leaf["constraints"])
+/// The name an argument has as an option: `planDigest` is `plan-digest`.
+fn kebab(name: &str) -> String {
+    name.chars().flat_map(|c| if c.is_ascii_uppercase() { vec!['-', c.to_ascii_lowercase()] } else { vec![c] }).collect()
+}
+
+/// The value name of an argument: the one its `cli` gives, else the upper-cased name (`planDigest` is `PLAN_DIGEST`).
+fn value_name(argument: &Value) -> String {
+    argument["cli"]["valueName"].as_str().map_or_else(|| argument["name"].as_str().expect("argument name").chars().flat_map(|c| if c.is_ascii_uppercase() { vec!['_', c] } else { vec![c.to_ascii_uppercase()] }).collect(), str::to_string)
+}
+
+/// The arguments of an operation as objects, in its own order: an own argument as it stands, a name as the tree's shared argument or the
+/// reserved one (ATIP-0019 4.1) it stands for.
+fn arguments_of(leaf: &Value) -> Vec<Value> {
+    let operation = leaf["operation"].as_str().expect("the operation id");
+    let input = canon_cli::spec::input_spec(operation).expect("the operation input specification");
+    leaf["arguments"]
+        .as_array()
+        .expect("arguments")
+        .iter()
+        .map(|argument| match argument.as_str() {
+            Some(name) => serde_json::to_value(input.arguments.iter().find(|arg| arg.name == name).unwrap_or_else(|| panic!("`{name}` is neither shared nor reserved"))).expect("serializable argument"),
+            None => argument.clone(),
+        })
+        .collect()
+}
+
+fn is_positional(argument: &Value) -> bool {
+    !argument["cli"]["position"].is_null()
+}
+
+/// How the arguments of an operation go together: the `constraints` of its document, as the guides write them (`a | b` and `[--a --b <V>]`).
+#[derive(Default)]
+struct Relations {
+    required_one_of: Vec<Vec<String>>,
+    conflicts_with: BTreeMap<String, Vec<String>>,
+    requires: BTreeMap<String, Vec<String>>,
+}
+
+fn relations(leaf: &Value) -> Relations {
+    let mut found = Relations::default();
+    let names = |value: &Value| -> Vec<String> { value.as_array().map_or_default(std::vec::Vec::as_slice).iter().filter_map(|n| n.as_str().map(str::to_string)).collect() };
+    let conflict = |found: &mut Relations, a: &str, b: &str| {
+        found.conflicts_with.entry(a.to_string()).or_default().push(b.to_string());
+        found.conflicts_with.entry(b.to_string()).or_default().push(a.to_string());
+    };
+    for constraint in leaf["constraints"].as_array().map_or_default(std::vec::Vec::as_slice) {
+        let group = names(&constraint["names"]);
+        match constraint["rule"].as_str().expect("a constraint has a rule") {
+            "atLeastOne" => found.required_one_of.push(group),
+            "exactlyOne" => {
+                for (at, a) in group.iter().enumerate() {
+                    for b in &group[at + 1..] {
+                        conflict(&mut found, a, b);
+                    }
+                }
+                found.required_one_of.push(group);
+            }
+            "atMostOne" => {
+                for (at, a) in group.iter().enumerate() {
+                    for b in &group[at + 1..] {
+                        conflict(&mut found, a, b);
+                    }
+                }
+            }
+            "requires" => {
+                let given = constraint["if"]["name"].as_str().expect("if.name").to_string();
+                found.requires.entry(given).or_default().extend(names(&constraint["require"]));
+            }
+            "forbids" => {
+                let given = constraint["if"]["name"].as_str().expect("if.name").to_string();
+                for other in names(&constraint["forbid"]) {
+                    conflict(&mut found, &given, &other);
+                }
+            }
+            other => panic!("a rule canon does not draw: {other}"),
+        }
+    }
+    found
 }
 
 /// Every group name that has a table, sorted (`top` first).
 pub fn groups(spec: &Value) -> Vec<String> {
-    let mut out: Vec<String> = leaves(spec).map(group_of).collect();
+    let mut out: Vec<String> = leaves(spec).into_iter().map(group_of).collect();
     out.sort_by(|a, b| (a != "top", a).cmp(&(b != "top", b)));
     out.dedup();
     out
@@ -124,18 +206,30 @@ fn kind_word(kind: &str) -> String {
     format!("<{}>", kind.to_ascii_lowercase().replace('_', "-"))
 }
 
+/// The operands of an operation, in the order of their positions.
+fn operands_of(leaf: &Value) -> Vec<Value> {
+    let mut operands: Vec<Value> = arguments_of(leaf).into_iter().filter(is_positional).collect();
+    operands.sort_by_key(|operand| operand["cli"]["position"].as_u64());
+    operands
+}
+
+/// The arguments the guides name by their flag: not the ones every operation takes (`--repo`, `--as`) nor the controls the intro states once.
+const SHARED: [&str; 4] = ["repo", "as", "commit", "planDigest"];
+
+fn options_of(leaf: &Value) -> Vec<Value> {
+    arguments_of(leaf).into_iter().filter(|argument| !is_positional(argument) && argument["name"] != "fields").collect()
+}
+
 fn operand_cell(leaf: &Value) -> String {
-    let parts: Vec<String> = leaf["operands"]
-        .as_array()
-        .map_or_default(std::vec::Vec::as_slice)
+    let parts: Vec<String> = operands_of(leaf)
         .iter()
         .map(|o| {
-            let word = kind_word(o["valueName"].as_str().unwrap_or("value"));
+            let word = kind_word(&value_name(o));
             let mut text = format!("`{word}`");
             if o["required"] != true {
                 text.push_str(" (optional)");
             }
-            if o["variadic"] == true {
+            if o["cli"]["variadic"] == true {
                 text.push_str(" (repeatable)");
             }
             text
@@ -145,24 +239,65 @@ fn operand_cell(leaf: &Value) -> String {
 }
 
 fn option_syntax(o: &Value) -> String {
-    let name = o["name"].as_str().expect("option name");
-    match o["valueName"].as_str() {
-        Some(v) => format!("`--{name} <{v}>`"),
-        None => format!("`--{name}`"),
-    }
+    let name = kebab(o["name"].as_str().expect("option name"));
+    if o["valueType"] == "boolean" { format!("`--{name}`") } else { format!("`--{name} <{}>`", value_name(o)) }
 }
 
 fn required_cell(leaf: &Value) -> String {
-    let mut parts: Vec<String> = leaf["options"].as_array().map_or_default(std::vec::Vec::as_slice).iter().filter(|o| o["required"] == true).map(option_syntax).collect();
+    let mut parts: Vec<String> = options_of(leaf).iter().filter(|o| o["required"] == true && !SHARED.contains(&o["name"].as_str().unwrap_or_default())).map(option_syntax).collect();
     for group in relations(leaf).required_one_of {
-        let names: Vec<String> = group.iter().map(|n| format!("`--{n}`")).collect();
+        let names: Vec<String> = group.iter().map(|n| format!("`--{}`", kebab(n))).collect();
         parts.push(format!("one of {}", names.join(" or ")));
     }
     if parts.is_empty() { "none".into() } else { parts.join(", ") }
 }
 
+/// One word of a command line: bare when a shell would read it as one word, else in double quotes.
+fn word(text: &str) -> String {
+    if !text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:=@,+".contains(c)) {
+        text.to_string()
+    } else {
+        format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+    }
+}
+
+/// The first example of an operation as a command line: its operands, then its arguments as options in the order the operation declares them, then `--json`.
 fn example(leaf: &Value) -> String {
-    leaf["examples"][0].as_str().unwrap_or_else(|| panic!("{} has no example", leaf["command"])).to_string()
+    let document = leaf["examples"][0].as_object().unwrap_or_else(|| panic!("{} has no example", leaf["operation"]));
+    let text = |value: &Value| value.as_str().map_or_else(|| value.to_string(), str::to_string);
+    let mut line = vec!["canon".to_string()];
+    line.extend(words_of(leaf).split(' ').map(str::to_string));
+    for operand in operands_of(leaf) {
+        let Some(value) = document.get(operand["name"].as_str().expect("name")) else { continue };
+        match value.as_array() {
+            Some(items) => line.extend(items.iter().map(|item| word(&text(item)))),
+            None => line.push(word(&text(value))),
+        }
+    }
+    for option in options_of(leaf) {
+        let name = option["name"].as_str().expect("option name");
+        let Some(value) = document.get(name) else { continue };
+        if name == "repo" {
+            continue;
+        }
+        let flag = format!("--{}", kebab(name));
+        match value {
+            Value::Bool(true) => line.push(flag),
+            Value::Bool(false) => {}
+            Value::Array(items) => {
+                for item in items {
+                    line.push(flag.clone());
+                    line.push(word(&text(item)));
+                }
+            }
+            other => {
+                line.push(flag);
+                line.push(word(&text(other)));
+            }
+        }
+    }
+    line.push("--json".to_string());
+    line.join(" ")
 }
 
 fn effect_label(leaf: &Value, ko: bool) -> &'static str {
@@ -177,55 +312,45 @@ fn effect_label(leaf: &Value, ko: bool) -> &'static str {
     }
 }
 
-/// One table of the command reference: a group's leaves.
+/// One table of the command reference: a group's operations.
 pub fn cli_table(spec: &Value, group: &str, ko: bool) -> String {
     let header = if ko { "| 명령 | 피연산자 | 필수 옵션 | 효과 | 예시 |" } else { "| Command | Operands | Required options | Effect | Example |" };
-    let about = spec["tree"]["commands"].as_array().expect("the tree").iter().find(|n| n["kind"] == "group" && n["command"] == group).and_then(|n| n["summary"].as_str()).unwrap_or("Commands without a group word");
+    let about = spec["collections"][group]["summary"].as_str().unwrap_or("Commands without a group word");
     let mut out = format!("{}.\n\n{header}\n|---|---|---|---|---|\n", mdx_safe(short(about)));
-    for leaf in leaves(spec).filter(|l| group_of(l) == group) {
-        let command = leaf["command"].as_str().expect("command");
+    for leaf in leaves(spec).into_iter().filter(|l| group_of(l) == group) {
+        let command = words_of(leaf);
         let _ = writeln!(out, "| `canon {command}` | {} | {} | {}: {} | `{}` |", operand_cell(leaf), required_cell(leaf), effect_label(leaf, ko), cell(&mdx_safe(short(leaf["summary"].as_str().expect("summary")))), cell(&example(leaf)));
     }
     out
 }
 
-/// Options every leaf lists (or most do) and the role block states once at its top.
-const SHARED: [&str; 4] = ["repo", "json", "input", "as"];
-
-fn options_of(leaf: &Value) -> &[Value] {
-    leaf["options"].as_array().map_or_default(std::vec::Vec::as_slice)
-}
-
-fn find_option<'a>(leaf: &'a Value, name: &str) -> Option<&'a Value> {
-    options_of(leaf).iter().find(|o| o["name"] == name)
-}
-
 /// `--name <VALUE>` (a closed set shows its members), or `--name` for a flag.
 fn atom(o: &Value) -> String {
-    let name = o["name"].as_str().expect("option name");
-    if matches!(o["valueType"].as_str(), Some("switch" | "count")) {
+    let name = kebab(o["name"].as_str().expect("option name"));
+    if o["valueType"] == "boolean" {
         return format!("--{name}");
     }
     let set: Vec<&str> = o["possibleValues"].as_array().map_or_default(std::vec::Vec::as_slice).iter().filter_map(Value::as_str).collect();
-    if set.is_empty() { format!("--{name} <{}>", o["valueName"].as_str().unwrap_or("VALUE")) } else { format!("--{name} <{}>", set.join("|")) }
+    if set.is_empty() { format!("--{name} <{}>", value_name(o)) } else { format!("--{name} <{}>", set.join("|")) }
 }
 
-fn is_required(relations: &atip::project::Relations, o: &Value) -> bool {
+fn is_required(relations: &Relations, o: &Value) -> bool {
     let name = o["name"].as_str().unwrap_or_default();
     o["required"] == true || relations.required_one_of.iter().any(|group| group.iter().any(|n| n == name))
 }
 
-/// The syntax line of a leaf: operands, required options, then the optional ones with
-/// their value names and closed sets; the shared `--repo/--json/--input` are left to the
-/// block's header (`--input` is flagged on the lines that take it).
+/// The syntax line of an operation: operands, required options, then the optional ones with their value names and closed sets; the arguments
+/// every operation takes are left to the block's header.
 fn syntax_line(leaf: &Value) -> String {
     let relations = relations(leaf);
+    let all = options_of(leaf);
+    let find_option = |name: &str| all.iter().find(|o| o["name"] == name);
     let conflicts = |name: &str| -> Vec<&str> { relations.conflicts_with.get(name).map_or_default(|names| names.iter().map(String::as_str).collect()) };
     let needs = |name: &str| -> Vec<&str> { relations.requires.get(name).map_or_default(|names| names.iter().map(String::as_str).collect()) };
-    let mut parts: Vec<String> = vec![format!("canon {}", leaf["command"].as_str().expect("command"))];
-    for o in leaf["operands"].as_array().map_or_default(std::vec::Vec::as_slice) {
-        let word = format!("<{}>", o["valueName"].as_str().unwrap_or("VALUE"));
-        let (required, repeatable) = (o["required"] == true, o["variadic"] == true);
+    let mut parts: Vec<String> = vec![format!("canon {}", words_of(leaf))];
+    for o in operands_of(leaf) {
+        let word = format!("<{}>", value_name(&o));
+        let (required, repeatable) = (o["required"] == true, o["cli"]["variadic"] == true);
         parts.push(match (required, repeatable) {
             (true, false) => word,
             (true, true) => format!("{word}+"),
@@ -233,12 +358,12 @@ fn syntax_line(leaf: &Value) -> String {
             (false, true) => format!("[{word}]*"),
         });
     }
-    let opts: Vec<&Value> = options_of(leaf).iter().filter(|o| !SHARED.contains(&o["name"].as_str().unwrap_or_default())).collect();
+    let opts: Vec<&Value> = all.iter().filter(|o| !SHARED.contains(&o["name"].as_str().unwrap_or_default())).collect();
     for o in opts.iter().filter(|o| o["required"] == true) {
         parts.push(atom(o));
     }
     for group in &relations.required_one_of {
-        let alts: Vec<String> = group.iter().filter_map(|n| find_option(leaf, n)).map(atom).collect();
+        let alts: Vec<String> = group.iter().filter_map(|n| find_option(n)).map(atom).collect();
         parts.push(format!("({})", alts.join(" | ")));
     }
     let mut used: Vec<&str> = Vec::new();
@@ -247,30 +372,27 @@ fn syntax_line(leaf: &Value) -> String {
         if used.contains(&name) {
             continue;
         }
-        let follows = |a: &str, b: &str| find_option(leaf, a).is_some() && conflicts(a).contains(&b);
-        let rivals: Vec<&str> = conflicts(name).into_iter().filter(|r| follows(r, name) && find_option(leaf, r).is_some_and(|x| !is_required(&relations, x))).collect();
+        let follows = |a: &str, b: &str| find_option(a).is_some() && conflicts(a).contains(&b);
+        let rivals: Vec<&str> = conflicts(name).into_iter().filter(|r| follows(r, name) && find_option(r).is_some_and(|x| !is_required(&relations, x))).collect();
         let clique = !rivals.is_empty() && rivals.iter().all(|a| rivals.iter().all(|b| a == b || follows(a, b)));
-        let partners: Vec<&str> = needs(name).into_iter().filter(|r| find_option(leaf, r).is_some_and(|x| !is_required(&relations, x) && needs(r).contains(&name))).collect();
+        let partners: Vec<&str> = needs(name).into_iter().filter(|r| find_option(r).is_some_and(|x| !is_required(&relations, x) && needs(r).contains(&name))).collect();
         let repeat = if o["repeatable"] == true { "*" } else { "" };
         if clique {
             let mut members = vec![atom(o)];
-            members.extend(rivals.iter().filter_map(|r| find_option(leaf, r)).map(atom));
+            members.extend(rivals.iter().filter_map(|r| find_option(r)).map(atom));
             used.extend(rivals.iter().copied());
             parts.push(format!("[{}]{repeat}", members.join(" | ")));
         } else if !partners.is_empty() {
             let mut members = vec![atom(o)];
-            members.extend(partners.iter().filter_map(|r| find_option(leaf, r)).map(atom));
+            members.extend(partners.iter().filter_map(|r| find_option(r)).map(atom));
             used.extend(partners.iter().copied());
             parts.push(format!("[{}]{repeat}", members.join(" ")));
         } else if let Some(needs) = needs(name).first() {
-            parts.push(format!("[{} (with --{needs})]{repeat}", atom(o)));
+            parts.push(format!("[{} (with --{})]{repeat}", atom(o), kebab(needs)));
         } else {
             parts.push(format!("[{}]{repeat}", atom(o)));
         }
         used.push(name);
-    }
-    if find_option(leaf, "input").is_some() {
-        parts.push("[--input]".into());
     }
     parts.join(" ")
 }
@@ -281,24 +403,27 @@ fn gist(about: &str) -> &str {
     if s.matches('`').count() % 2 == 1 || s.matches('(').count() != s.matches(')').count() { s.rfind(" (").map_or(s, |at| &s[..at]) } else { s }
 }
 
-/// The **Commands** block of a role's reference: every leaf of the role with its full
-/// syntax (each option, value names, closed sets) and one runnable example.
+/// The **Commands** block of a role's reference: every operation of the role with its full syntax (each option, value names, closed sets) and one
+/// runnable example.
 pub fn role_commands(spec: &Value, role: &str) -> String {
-    let mut mine: Vec<&Value> = leaves(spec).filter(|l| match &l["x-canon"]["roles"] {
-        Value::String(all) => all == "all",
-        Value::Array(roles) => roles.iter().any(|x| x == role),
-        other => panic!("`roles` is `all` or an array of role names, not {other}"),
-    }).collect();
-    mine.sort_by_key(|l| l["command"].as_str().unwrap_or_default());
-    let no_repo: Vec<String> = mine.iter().filter(|l| find_option(l, "repo").is_none()).map(|l| format!("`{}`", l["command"].as_str().unwrap_or_default())).collect();
-    let mut out = String::from("Every leaf takes `--as <ROLE>` and `--json`");
+    let mine: Vec<&Value> = leaves(spec)
+        .into_iter()
+        .filter(|l| match &l["x-canon"]["roles"] {
+            Value::Null => true,
+            Value::String(all) => all == "all",
+            Value::Array(roles) => roles.iter().any(|x| x == role),
+            other => panic!("`roles` is `all` or an array of role names, not {other}"),
+        })
+        .collect();
+    let no_repo: Vec<String> = mine.iter().filter(|l| !l["arguments"].as_array().expect("arguments").iter().any(|a| a == "repo" || a["name"] == "repo")).map(|l| format!("`{}`", words_of(l))).collect();
+    let mut out = String::from("Every operation takes `--as <ROLE>` and `--json`");
     if no_repo.is_empty() {
         out.push_str(" and `--repo <DIR>`");
     } else {
         let _ = write!(out, "; `--repo <DIR>` too, except {}", no_repo.join(", "));
     }
-    out.push_str(". `--input <JSON|FILE|->` runs a leaf from one JSON document (an array is a batch) and is only on the lines ending `[--input]`. Its document keys are the option names in camelCase, singular even when the option repeats (the value is then an array; none is the key left out, `[]` is refused), and `operands` holds the operands. `--fields <FIELDS>` is a comma list of the paths `canon schema <COMMAND> --json` declares under `outputs[].fields.paths`; a path is the record's own key, spelled as the answer spells it.\n");
-    out.push_str("A `usage:` line shows the syntax and is not itself a command to run (the runnable example under it is): `<X>` is a value, `[x]` optional, `a | b` a choice, `(a | b)` exactly one is required, `[--x <V>]*` may repeat, `<X>+` is one or more, `[--a --b <V>]` go together. An option that is not on the line does not exist: it is refused (`USAGE`).\n\n");
+    out.push_str(". `--input <JSON|FILE|->` runs an operation from one JSON document (an array is a batch) and is on every operation. Its keys are the argument names in camelCase, operands included (`id`), singular even when the argument repeats (the value is then an array; `[]` is equivalent to leaving the key out), and a number is a JSON number. An argv integer is `-?(0|[1-9][0-9]*)`: `+1` and `01` are refused. `--fields <FIELDS>` is a comma list of the paths `canon schema <OPERATION> --json` declares under `outputs[].fields.paths`; a path is the record's own key, spelled as the answer spells it.\n");
+    out.push_str("A `usage:` line shows the syntax and is not itself a command to run (the runnable example under it is): `<X>` is a value, `[x]` optional, `a | b` a choice, `(a | b)` exactly one is required, `[--x <V>]*` may repeat, `<X>+` is one or more, `[--a --b <V>]` go together. An argument that is not on the line does not exist: it is refused (`INPUT_INVALID`, reason `UNKNOWN_ARGUMENT`).\n\n");
     for leaf in mine {
         let about = gist(leaf["summary"].as_str().expect("summary"));
         let _ = writeln!(out, "```text\n# {about}\nusage: {}", syntax_line(leaf));

@@ -55,11 +55,10 @@ fn paging_with_next_cursor_yields_exactly_the_all_set_in_order() {
         paged.extend(rewards(&page));
         match page["meta"]["page"]["nextCursor"].as_str() {
             Some(next) => {
-                // The next page is the same call plus `--cursor <nextCursor>`.
-                let step = page["meta"]["next"].as_array().and_then(|steps| steps.iter().find(|s| s["argv"].as_array().is_some_and(|a| a.iter().any(|w| w.as_str().is_some_and(|w| w.starts_with("--cursor=")))))).unwrap_or_else(|| panic!("a next page is a next step: {page}"));
-                let argv: Vec<&str> = step["argv"].as_array().unwrap().iter().map(|w| w.as_str().unwrap()).collect();
-                assert_eq!(argv.iter().find_map(|w| w.strip_prefix("--cursor=")), Some(next), "{step}");
-                assert_eq!(argv[0], "query", "{step}");
+                // The next page is the same call plus the cursor `nextCursor`.
+                let step = page["meta"]["next"].as_array().and_then(|steps| steps.iter().find(|s| s["arguments"].get("cursor").is_some())).unwrap_or_else(|| panic!("a next page is a next step: {page}"));
+                assert_eq!(step["arguments"]["cursor"].as_str(), Some(next), "{step}");
+                assert_eq!(step["operation"], "query", "{step}");
                 cursor = Some(next.to_string());
             }
             None => break,
@@ -115,8 +114,8 @@ fn fields_projects_records_and_an_unknown_field_is_refused() {
 
     let bad = fixture.run_canon(&["query", "--kind", "trajectory", "--json", "--fields", "reward,nope"]);
     assert_eq!(bad.status.code(), Some(2));
-    assert_eq!(error_code(&bad), "USAGE");
-    assert_eq!(json(&bad)["error"]["field"], "--fields");
+    assert_eq!(error_code(&bad), "INPUT_INVALID");
+    assert_eq!(json(&bad)["error"]["field"], "/fields/1");
     assert!(json(&bad)["error"]["message"].as_str().unwrap().contains("nope"));
 }
 
@@ -131,8 +130,8 @@ fn a_field_path_is_the_records_own_key_and_an_unknown_one_gets_suggestions() {
     for wrong in ["Reward", "REWARD", camel.as_str()] {
         let refused = fixture.run_canon(&["query", "--kind", "trajectory", "--json", "--limit", "1", "--fields", wrong]);
         assert_eq!(refused.status.code(), Some(2), "{wrong}");
-        assert_eq!(json(&refused)["error"]["code"], "USAGE", "{wrong}");
-        assert_eq!(json(&refused)["error"]["field"], "--fields", "{wrong}");
+        assert_eq!(json(&refused)["error"]["code"], "INPUT_INVALID", "{wrong}");
+        assert_eq!(json(&refused)["error"]["field"], "/fields/0", "{wrong}");
     }
     let by_key = fixture.run_canon(&["query", "--kind", "trajectory", "--json", "--limit", "1", "--fields", &key]);
     assert!(by_key.status.success(), "{}", stderr(&by_key));
@@ -142,8 +141,8 @@ fn a_field_path_is_the_records_own_key_and_an_unknown_one_gets_suggestions() {
     let bad = fixture.run_canon(&["query", "--kind", "trajectory", "--json", "--fields", "rewrd"]);
     assert_eq!(bad.status.code(), Some(2));
     let body = json(&bad);
-    assert_eq!(body["error"]["code"], "USAGE");
-    assert_eq!(body["error"]["field"], "--fields");
+    assert_eq!(body["error"]["code"], "INPUT_INVALID");
+    assert_eq!(body["error"]["field"], "/fields/0");
     assert!(body["error"]["suggestions"].as_array().unwrap().iter().any(|s| s == "reward"), "{body}");
 }
 
@@ -173,11 +172,11 @@ fn purge_preview_then_commit_deletes_and_a_stale_digest_deletes_nothing() {
     assert_eq!(preview_body["data"]["committed"], false, "{preview_body}");
     assert_eq!(preview_body["data"]["effects"].as_array().unwrap().len(), 3, "one effect per record the plan removes, and the audit line the commit appends: {preview_body}");
     // The one step after a preview is the exact commit, digest filled in.
-    assert_eq!(preview_body["meta"]["command"], "purge", "{preview_body}");
+    assert_eq!(preview_body["meta"]["operation"], "purge", "{preview_body}");
     let repo = fixture.root.path().display().to_string();
-    let (kind, before_arg, repo_arg, digest_arg) = ("--kind=trajectory".to_string(), format!("--before={before}"), format!("--repo={repo}"), format!("--plan-digest={digest}"));
-    let expected = ["purge", kind.as_str(), before_arg.as_str(), repo_arg.as_str(), "--commit", digest_arg.as_str(), "--json"];
-    assert_eq!(preview_body["meta"]["next"][0]["argv"], serde_json::json!(expected), "{preview_body}");
+    let expected = serde_json::json!({"kind": "trajectory", "before": before, "repo": repo, "commit": true, "planDigest": digest});
+    let step = &preview_body["meta"]["next"][0];
+    assert_eq!((&step["operation"], &step["arguments"]), (&serde_json::json!("purge"), &expected), "{preview_body}");
     assert_eq!(fixture.git_file_count(), 2, "a preview deletes nothing");
     assert!(!fixture.root.path().join(canon_model::paths::ACCESS_AUDIT_FILE).exists(), "a preview writes no audit line");
 
@@ -208,8 +207,8 @@ fn the_old_purge_spellings_are_usage_errors_that_name_the_new_form() {
     for old in [&["--plan"][..], &["--confirm", "abc"], &["--dry-run"]] {
         let out = fixture.run_canon(&purge_args(&before, old));
         assert_eq!(out.status.code(), Some(2), "{old:?}");
-        assert_eq!(error_code(&out), "USAGE", "{old:?}");
-        assert!(json(&out)["error"]["hint"].as_str().unwrap().contains("--commit --plan-digest"), "{old:?}: {}", json(&out));
+        assert_eq!(error_code(&out), "INPUT_INVALID", "{old:?}");
+        assert!(json(&out)["error"]["hint"]["text"].as_str().unwrap().contains("--commit --plan-digest"), "{old:?}: {}", json(&out));
     }
     // --commit and --plan-digest come together.
     for half in [&["--commit"][..], &["--plan-digest", "abc"]] {

@@ -681,10 +681,10 @@ mod tests {
 
     #[test]
     fn round_trips_a_flipped_checkbox_with_evidence_suffix() {
-        let line = "- [x] 3.2 Implement canon gate task — ✅ cargo test -p canon-gate: 40 passed";
+        let line = "- [x] 3.2 Implement canon tasks done — ✅ cargo test -p canon-gate: 40 passed";
         let row = parse_line(line).expect("recognized done row");
         assert!(row.checked);
-        assert_eq!(row.title, "Implement canon gate task");
+        assert_eq!(row.title, "Implement canon tasks done");
         assert_eq!(row.evidence.as_deref(), Some("cargo test -p canon-gate: 40 passed"));
         assert_eq!(format_line(&row), line);
     }

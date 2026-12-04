@@ -10,15 +10,14 @@ domain agent follows.
 - **"feature docs" / ".feature files" = Gherkin behavior specs** — the
   `.feature` corpus `canon format`/`canon inventory sync` validate. "Read
   the feature docs" ALWAYS means the Gherkin files, never a Subject.
-- **"subject" = the management record** authored by `canon subject new`.
+- **"subject" = the management record** authored by `canon subjects create`.
   A Subject is the product unit; its `.feature` files are its behavior
   specs. Never the same word.
 
 A Subject links, but does not contain, its work. Two joins, each
 authored in one place:
 
-- **Changes**: `change_ids` on the Subject, appended by `canon subject
-  adopt`.
+- **Changes**: `change_ids` on the Subject, appended by `canon subjects adopt`.
 - **Scenarios**: the `@subject:<id>` tag on each Gherkin scenario,
   indexed onto `Scenario.subject_id` by the scenario index (rebuilt by
   `canon inventory sync`, and refreshed on disk by the commands that write
@@ -42,7 +41,7 @@ downstream artifact has a `subject_id` to pin to.
 ```bash
 # record kinds, enum domains, policy requirements
 canon context --repo .
-canon subject new subject-domain-loop \
+canon subjects create --id subject-domain-loop \
   --domain dev --title "Subject domain loop" \
   --summary "The durable product unit + its per-domain loop" \
   --owner-role implementer
@@ -69,16 +68,15 @@ canon subject new subject-domain-loop \
   adopted changes and no tagged scenarios is a valid minimal record and
   starts at status `proposed`. `--json` prints the written record. Several
   subjects at once: `--input` takes inline JSON, a file or `-`; an array (or
-  NDJSON) is a batch validated before any write, with `operands` holding the
-  id and the other keys the option names in camelCase (`canon schema subject
-  new --json` shows `input`, its limits and a complete `example`; `canon schema subject new --schemas --json`
+  NDJSON) is a batch validated before any write, with `id` holding the
+  id and the other keys the argument names in camelCase (`canon schema subjects.create --json` shows `input`, its limits and a complete `example`; `canon schema subjects.create --schemas --json`
   gives `Input`, the schema of one document). Writing an identical subject
   again is a no-op reported `unchanged` (`data.unchanged`).
 
 ### 2. Retrieve subject-scoped strategy memory BEFORE working
 
 ```bash
-canon retrieve --for-role dev --domain dev --subject subject-domain-loop --limit 5
+canon retrieve --for-role dev --domain dev --subject subject-domain-loop --top 5
 ```
 
 - `--regime <key>` XOR the derived pair `--domain <d> [--subject <id>]`:
@@ -91,15 +89,14 @@ canon retrieve --for-role dev --domain dev --subject subject-domain-loop --limit
 
 ### 3. Work → pin every artifact to `subject_id`
 
-- **Scenarios**: `canon scenario new <tag> --subject <subject-id>` emits
+- **Scenarios**: `canon scenarios create --id <tag> --subject <subject-id>` emits
   the `@subject:<subject-id>` tag; the scenario index maps the tag onto
   the scenario's `subject_id` the next time a command reads it (no sync
   step; see `canon-inventory`). A malformed/absent tag leaves it unset
   (fail-soft), never an error. See `canon-authoring`.
 - **Changes**: adopt imported plan changes under the Subject (see
   [Adopt flow](#adopt-flow)).
-- **Reviews / evidence / divergences**: authored as usual (`canon review
-  scenario`, `canon finding add`, `canon gate check`, the `canon divergence` leaves) against
+- **Reviews / evidence / divergences**: authored as usual (`canon reviews scenario`, `canon findings create`, `canon gate check`, the `canon divergences` leaves) against
   the Subject's scenarios and adopted changes — the join spine carries
   them back through `scenario_id` and `change_id`. See `canon-review`
   for the finish-a-subject order.
@@ -107,15 +104,15 @@ canon retrieve --for-role dev --domain dev --subject subject-domain-loop --limit
 ### 4. Verdicts / trajectories → learn (knowledge out)
 
 As work is reviewed, verdicts ingest under the subject-scoped regime
-(`canon ingest records`), so `canon strategy` distills strategies keyed to
+(`canon ingest-records`), so `canon strategies` distills strategies keyed to
 this subject and domain — the exact memory step 2 retrieves next time.
 
-**Done when:** `canon subject show <id>` reports the status you moved it to
+**Done when:** `canon subjects get <id>` reports the status you moved it to
 (`shipped` is the end of the loop) and `canon gate check` exits `0`.
 
 ## Status lifecycle + the shipped evidence gate
 
-`canon subject move <id> --to <state> [--override-reason <text>] [--reason <text>] [--actor <id>]`
+`canon subjects move <id> --to <state> [--override-reason <text>] [--reason <text>] [--actor <id>]`
 performs a policy-gated transition.
 The legal chain:
 
@@ -129,11 +126,11 @@ from anywhere). Any other transition is rejected by failure class, exits
 1, and leaves the record UNCHANGED (fail closed).
 
 ```bash
-canon subject move subject-domain-loop --to specced
-canon subject move subject-domain-loop --to building
-canon subject move subject-domain-loop --to verifying
+canon subjects move subject-domain-loop --to specced
+canon subjects move subject-domain-loop --to building
+canon subjects move subject-domain-loop --to verifying
 # gated — see below
-canon subject move subject-domain-loop --to shipped
+canon subjects move subject-domain-loop --to shipped
 ```
 
 On success the status updates in place; `--json` prints the updated
@@ -160,12 +157,12 @@ owns must also carry a scenario of each required `@case:` (e.g. one
 Subject with no tagged scenario is refused rather than shipped on an
 empty set; so is one whose `scenario` records route away from the
 gate's rung. A `Divergent` latest verdict is refused as `uncovered-cell`
-unless a reviewer accepted it (`canon divergence accept`, see
+unless a reviewer accepted it (`canon divergences accept`, see
 `canon-gate`): the hint names both ways out. Re-verification: a blocker
 closed `fixed` keeps blocking, and a chore's approval keeps the subject
 from shipping, until every evidenced scenario has evidence recorded after
 the close or the approval; the refusal names the scenarios and the
-`canon evidence add --all-scenarios` command. Each refusal prints by
+`canon evidence add-all` command. Each refusal prints by
 failure class (`uncovered-cell`), carries a `hint`,
 exits 2, and the status stays `verifying`. `retired` is not gated.
 
@@ -178,15 +175,15 @@ with no `Approved:` line outside HTML comments and code fences, whose
 (`BRIEF_APPROVAL_STALE`; the brief was edited after the human
 answered), or has no canon `brief.md` yet but comes from an external
 openspec plan with a `proposal.md` under the plan sources. It also
-refuses while `canon brief check` has blocker findings for that change,
+refuses while `canon briefs check` has blocker findings for that change,
 which include a flow step with no scenario or no failure scenario (the
 coverage rules gate shipping, never approval). It runs with or without
 a policy. The refusal is an `unreviewed-promotion` naming the subject, and
 says what to do:
 
 ```output
-output: canon subject move: SUBJECT_INVALID — unreviewed-promotion demo-subject — verifying → shipped: brief not approved — .canon/changes/c-demo/brief.md has no `Approved:` line; a human must answer the brief, and only from that answer the agent will record their words with `canon brief approve c-demo --approver <the human> --note "<their words>"`
-output: canon subject move: refused — get the human's answer to the brief and record it with `canon brief approve`, or pass --override-reason <text> to move anyway; the waiver is recorded on the subject
+output: canon subjects move: SUBJECT_INVALID — unreviewed-promotion demo-subject — verifying → shipped: brief not approved — .canon/changes/c-demo/brief.md has no `Approved:` line; a human must answer the brief, and only from that answer the agent will record their words with `canon briefs approve c-demo --approver <the human> --note "<their words>"`
+output: canon subjects move: refused — get the human's answer to the brief and record it with `canon briefs approve`, or pass --override-reason <text> to move anyway; the waiver is recorded on the subject
 ```
 
 For an external change with no canon brief yet, the reason reads
@@ -194,12 +191,12 @@ For an external change with no canon brief yet, the reason reads
 the external plan <proposal>, which canon reads and never edits, so its
 approval lives in that canon file`` and the agent will ``create
 .canon/changes/<c>/brief.md holding a `Source: <proposal>` line, then
-record their words with `canon brief approve <c> --approver <the human> --note "<their words>"` ``.
+record their words with `canon briefs approve <c> --approver <the human> --note "<their words>"` ``.
 
 Never record the approval without the human's answer. When there is no brief to
 answer (no adopted change, or a newest change with neither a canon
 `brief.md` nor an external `proposal.md`), the move is not refused: it
-prints ``canon subject move: advisory: <id>'s brief is not approved —
+prints ``canon subjects move: advisory: <id>'s brief is not approved —
 its newest adopted change `<c>` has no brief (no
 .canon/changes/<c>/brief.md, no openspec proposal.md), so there is no
 brief to answer and shipping is not refused`` (or `— <id> adopts no
@@ -210,7 +207,7 @@ the transition, not the check.
 
 This refusal is a backstop, and so is the evidence one: shipping is not
 the first thing an unapproved brief stops. The agent writes the brief,
-runs `canon brief check` until it has no blockers, then shows it to the
+runs `canon briefs check` until it has no blockers, then shows it to the
 human and asks, and nothing is built or attested for the subject until the human
 answers. `canon evidence add` refuses (exit 2, nothing staged) a
 scenario whose `@subject` owner, or a task whose change
@@ -228,7 +225,7 @@ edited after its approval (`BRIEF_APPROVAL_STALE`) are named for
 different reasons, and the answer does not depend on the order the changes
 were adopted or approved. The ship guard's brief-structure check runs over
 all of them. When several block, the hint is one
-``canon brief approve <id>+ --approver <the human> --note "<their words>"``
+``canon briefs approve <id>+ --approver <the human> --note "<their words>"``
 line naming every blocking change; a reopen refusal cannot be passed with
 `--override-reason`, a ship brief refusal can. A change never approved, not a
 chore and tagged by no scenario is a *pending draft* and blocks nothing: the
@@ -253,7 +250,7 @@ a scenario with evidence recorded before the subject first adopted a change
 newest adopted change. A task answers to its own change. So planning the next
 change for a `building`, `verifying` or `shipped` subject does not freeze
 re-verification of its existing scenarios; scenarios written for the new
-change (`canon scenario new --flow <F-id>` tags them) wait for its approval.
+change (`canon scenarios create --flow <F-id>` tags them) wait for its approval.
 
 ### The review guard (`spec_coverage.require_review`, opt-in)
 
@@ -262,7 +259,7 @@ When `.canon/policy.yaml` sets `spec_coverage.require_review` (see
 prints on stderr which it ran or skipped:
 
 ```output
-output: canon subject move: review guard for building → verifying (spec_coverage.require_review, scope: verifying, shipped)
+output: canon subjects move: review guard for building → verifying (spec_coverage.require_review, scope: verifying, shipped)
   ran unreviewed-promotion — every owned scenario needs a review by an actor, and from a session, other than its evidence's
   ran open-blocker — 1 adopted change(s) checked for open blocker findings
 ```
@@ -277,7 +274,7 @@ also refuses a `false-success` (a scenario whose latest audit is
 `refuted`) and, when `require_audit.scope` covers `shipped`, an owed
 sampled audit; see `canon-gate`. With `spec_coverage.require_ci_run` covering
 `shipped` (the default scope) it also refuses a scenario whose newest evidence
-is not a CI record (`canon evidence add --all-scenarios --from-ci`) of the
+is not a CI record (`canon evidence add-all --from-ci`) of the
 code as it stands now from a run of at least `min_cases` cases: one
 `uncovered-cell` or `stale-evidence` per scenario with its reason
 (`no_ci_run`, `other_code_tree`, `dirty_worktree`, `short_run`,
@@ -285,7 +282,7 @@ code as it stands now from a run of at least `min_cases` cases: one
 `canon-policy`. `canon status` flags a shipped subject red for the same reason.
 
 ```bash
-canon subject move demo-subject --to verifying \
+canon subjects move demo-subject --to verifying \
   --override-reason "reviewer out until Monday" --actor lead
 ```
 
@@ -321,13 +318,13 @@ gate now misses) reopens it: reopen, add tasks to the approved change,
 scenario, evidence, review, ship.
 
 ```bash
-canon subject move demo-subject --to verifying \
+canon subjects move demo-subject --to verifying \
   --reason "follow-up: the retry path leaks a file handle" --actor impl
 ```
 
 ```output
-output: canon subject move: reopened `demo-subject` from shipped, recorded by `impl`: follow-up: the retry path leaks a file handle; keep the follow-up in its approved change `c-demo`, then scenario, evidence and review; shipping again runs every guard
-output: canon subject move: demo-subject → verifying — written directly; nothing to promote
+output: canon subjects move: reopened `demo-subject` from shipped, recorded by `impl`: follow-up: the retry path leaks a file handle; keep the follow-up in its approved change `c-demo`, then scenario, evidence and review; shipping again runs every guard
+output: canon subjects move: demo-subject → verifying — written directly; nothing to promote
 ```
 
 - `--reason "<one line>"` is required for `shipped → verifying` (exit 2
@@ -349,8 +346,8 @@ output: canon subject move: demo-subject → verifying — written directly; not
 - A policy that fails closed (`POLICY_APPROVAL_STALE`,
   `POLICY_APPROVAL_CORRUPT`, `POLICY_APPROVAL_DENIED`: see `canon-policy`) refuses the reopen and
   the ship, and `--override-reason` does not waive it.
-- `canon change new` on a shipped subject prints the reopen command
-  (`canon subject move <id> --to verifying --reason "<why it reopens>"`)
+- `canon changes create` on a shipped subject prints the reopen command
+  (`canon subjects move <id> --to verifying --reason "<why it reopens>"`)
   in its output and `meta.next`.
 - `canon status` flags a shipped subject whose gate went red (whatever
   `verifying → shipped` would now refuse it on) and its only step is
@@ -359,22 +356,22 @@ output: canon subject move: demo-subject → verifying — written directly; not
 ## Adopt flow
 
 Planning docs written outside canon become change/task records via
-`canon ingest plans` (see `canon-plan-import`), but that stops at import.
-`canon subject adopt` lifts an imported change into a managed Subject:
+`canon ingest-plans` (see `canon-plan-import`), but that stops at import.
+`canon subjects adopt` lifts an imported change into a managed Subject:
 
 ```bash
 # import → change/task rows
-canon ingest plans --repo .
+canon ingest-plans --repo .
 # link change → subject
-canon subject adopt subject-domain-loop \
+canon subjects adopt subject-domain-loop \
   --change subject-domain-loop-plan
 ```
 
-A change made with `canon change new` (below) is recorded and adopted
+A change made with `canon changes create` (below) is recorded and adopted
 already. A `tasks.md` in it is an optional work note nothing gates on
-(`canon change new` no longer writes one); an existing one is still read:
-`canon evidence add --task` and `canon task done` read the file as it is,
-and a flip re-imports that change itself. Run `canon ingest plans` for a
+(`canon changes create` no longer writes one); an existing one is still read:
+`canon evidence add --task` and `canon tasks done` read the file as it is,
+and a flip re-imports that change itself. Run `canon ingest-plans` for a
 plan written outside canon, or when `canon query --kind task` must list
 rows nobody has flipped yet.
 
@@ -389,7 +386,7 @@ second subject adds that subject, never re-points the change, and says
 so:
 
 ```output
-output: canon subject adopt: linked change `refactor-core` to subject `editing` as well; the change now belongs to `perception` and `editing` — written directly; nothing to promote
+output: canon subjects adopt: linked change `refactor-core` to subject `editing` as well; the change now belongs to `perception` and `editing` — written directly; nothing to promote
 ```
 
 Every reader joins a subject to its changes from both sides (the
@@ -403,10 +400,10 @@ as a one-element `subject_ids`.
 The two records cannot be written atomically, so the subject is written
 first: a half-done adoption still has that change's open blockers
 counted. If the change write then fails, `adopt` exits `2`, names the
-subject that now lists the change, and prints `canon subject adopt
+subject that now lists the change, and prints `canon subjects adopt
 <subject_id> --change <change_id>` to complete it.
 
-`canon change new <slug> --subject <S>` and `canon subject adopt
+`canon changes create --id <slug> --subject <S>` and `canon subjects adopt
 <S> --change <change>` print a warning on stderr, and in JSON
 `meta.warnings`, when `<S>` is `building`, `verifying` or `shipped` and the
 change's brief is not approved. The warning says the subject's existing
@@ -418,14 +415,14 @@ subject answers for (tagged, approved or chore), so a shipped subject can
 reopen, re-verify and ship again while the draft waits; `canon status` still
 lists it.
 
-**Done when:** `canon subject show <id>` lists the change in the subject's
+**Done when:** `canon subjects get <id>` lists the change in the subject's
 `change_ids` and `canon query --kind change --change <change>` lists the
 subject in the change's `subject_ids`.
 
-### Taking a draft change back out: `canon subject unadopt`
+### Taking a draft change back out: `canon subjects unadopt`
 
 ```text
-canon subject unadopt <S> --change <change> --json
+canon subjects unadopt <S> --change <change> --json
 ```
 
 Removes the link on both records and keeps the change and its brief, so the
@@ -436,31 +433,30 @@ the subject owns carries a `@flow:<change>.*` tag (it would fall back to an
 older approval; remove or retag those scenarios first, the hint names them);
 an unlinked pair is a no-op.
 The refusal for an approved brief (`APPROVED_BRIEF`) is not a dead end: its
-hint names `canon change defer` and `canon change drop`, the human's way to take
+hint names `canon changes defer` and `canon changes drop`, the human's way to take
 an approved change out of the work (next section).
 
-### Closing a change: `canon change defer`, `canon change drop`, `canon change reopen`
+### Closing a change: `canon changes defer`, `canon changes drop`, `canon changes reopen`
 
-Three leaves are the human's, with `brief approve`, `policy approve` and
-`divergence accept`: the human-only leaves are six, and each refuses every
+Three leaves are the human's, with `briefs approve`, `policy approve` and
+`divergences accept`: the human-only leaves are six, and each refuses every
 agent role (`ACTOR_DENIED`) unless it records the answer the human gave you
 (`--relayed-via`). When the human says a change is not wanted or not in this
 release, ask with the harness question tool, count only an explicit answer, then
 record it:
 
 ```text
-canon change defer <change> --reason "<their words>" --ref <link or date> --approver <their name> --relayed-via <the question tool> --actor <your actor id>
+canon changes defer <change> --reason "<their words>" --ref <link or date> --approver <their name> --relayed-via <the question tool> --actor <your actor id>
 ```
 
-`canon change drop <change>` takes the same options (`canon skills show
-role-planner` has the steps). **Defer** is for "not this release": `canon
-change reopen <change>` brings it back, and the reopened change needs a new
-`brief approve` (the earlier `Approved:` line no longer counts). **Drop** is the
+`canon changes drop <change>` takes the same options (`canon skills get
+role-planner` has the steps). **Defer** is for "not this release": `canon changes reopen <change>` brings it back, and the reopened change needs a new
+`briefs approve` (the earlier `Approved:` line no longer counts). **Drop** is the
 end: a dropped change cannot be reopened (`CHANGE_CONFLICT`, reason `DROPPED`).
 A shipped change cannot be closed (reason `SHIPPED`), a closed one cannot be
 closed again (`CLOSED`) and a change that is not deferred cannot be reopened
 (`NOT_DEFERRED`). The change's evidence, reviews and findings stay as they are
-(`CHANGE_RECORDS_KEPT`). `brief approve` and `scenario new --flow <F-id> --change
+(`CHANGE_RECORDS_KEPT`). `briefs approve` and `scenarios create --flow <F-id> --change
 <change>` on a closed change are refused (reason `CLOSED`).
 
 A closed change drops out of the requirements: the subject no longer answers
@@ -474,37 +470,36 @@ for it and the scenarios only closed changes made are not asked for.
 - `canon query --kind change_state --change <change>` reads the current state;
   `--history` adds the records before a reopen.
 
-### Starting a new change: `canon change new`
+### Starting a new change: `canon changes create`
 
 For a change that does not exist yet, one command writes it and records
 it adopted:
 
 ```bash
-canon change new add-login --subject auth --title "Add login"
+canon changes create --id add-login --subject auth --title "Add login"
 ```
 
 ```output
-output: canon change new: wrote .canon/changes/add-login/brief.md
-output: canon change new: recorded change `add-login` adopted into subject `auth` — written directly; nothing to promote
+output: canon changes create: wrote .canon/changes/add-login/brief.md
+output: canon changes create: recorded change `add-login` adopted into subject `auth` — written directly; nothing to promote
 ```
 
 - **Writes** canon's own change dir, `.canon/changes/<slug>/`, holding
   `brief.md` only: the PRD skeleton (`# <title>`, then the sections intent,
   desired outcome, user flow, step detail, acceptance, questions and
   assumptions, out of scope, each an empty `##` section under its English
-  heading; no comment, no hint: `canon brief show` and the brief-shape skill
+  heading; no comment, no hint: `canon briefs get` and the brief-shape skill
   carry each section's guidance, in the repo's `language:`), so the file
   starts unapproved. The intent section's first paragraph holds the
   title, which imports as the change summary. `--change-kind chore` writes the
   short chore brief instead (intent, category, invariants, checks, out of
-  scope; see `canon brief` below). No `tasks.md` is written:
+  scope; see brief workflow below). No `tasks.md` is written:
   `canon status` lists each flow step's scenarios instead.
   `.canon/changes/` is canon's native plan source: every plan reader
   reads it with no `plans:` entry, so `canon.yaml` needs no edit and no
   external plans source is needed (see `canon-plan-import`).
-- **Reads** the files with the native `canon` plan adapter `canon ingest
-  plans` uses, then **records** the change already adopted, through the
-  same write as `canon subject adopt`. Its records carry the actor
+- **Reads** the files with the native `canon` plan adapter `canon ingest-plans` uses, then **records** the change already adopted, through the
+  same write as `canon subjects adopt`. Its records carry the actor
   `canon-plan-import-canon` (canon-written); an external openspec
   change's carry `canon-plan-import-openspec`.
 - **What a failure leaves behind.** The files are staged under `.canon/`
@@ -514,8 +509,7 @@ output: canon change new: recorded change `add-login` adopted into subject `auth
   directory created for them: nothing is left behind. The two records
   cannot be written atomically. If the change record fails after the
   subject record was written, the command exits `2`, keeps the change
-  dir and that one subject record, and prints the repair, `canon ingest
-  plans && canon subject adopt <id> --change <slug>`, which completes
+  dir and that one subject record, and prints the repair, `canon ingest-plans && canon subjects adopt <id> --change <slug>`, which completes
   the link and is safe to rerun.
 - **Refuses** with exit `2`, writing nothing, when the subject does not
   exist, or when the slug already has a `.canon/changes/<slug>` dir
@@ -523,34 +517,34 @@ output: canon change new: recorded change `add-login` adopted into subject `auth
 
 A `tasks.md` is an optional work note canon never writes and nothing
 gates on. If one exists, rows added as `- [ ] <n> <title>` are flipped with
-`canon task done <slug>#<n>` once evidence exists; `canon evidence add
+`canon tasks done <n> --parent <change>` once evidence exists; `canon evidence add
 --task` and the flip read the file as it is, so a new row needs no
-`canon ingest plans` run.
+`canon ingest-plans` run.
 
 A change from an external plan (an openspec change listed under
-`plans.sources`, imported by `canon ingest plans` and adopted with
-`canon subject adopt`) gets its brief as a canon file too:
+`plans.sources`, imported by `canon ingest-plans` and adopted with
+`canon subjects adopt`) gets its brief as a canon file too:
 `.canon/changes/<change>/brief.md` holding a `Source: <path>` line that
 points at the external document and, once the human answers, the
-`Approved:` line that `canon brief approve` writes. Canon never edits the external document. Such a
+`Approved:` line that `canon briefs approve` writes. Canon never edits the external document. Such a
 pointer `brief.md` is not a change of its own: the native reader skips
 it, so the external source keeps the change, its summary and its tasks.
 
-**Done when:** `canon subject show <id>` lists the new change in its
-`change_ids`, and `canon brief show <slug>` names the next step on its
+**Done when:** `canon subjects get <id>` lists the new change in its
+`change_ids`, and `canon briefs get <slug>` names the next step on its
 brief (`data.next`, `meta.next`).
 
-### The brief: `canon brief show`, `canon brief check`, `canon brief approve`
+### The brief: `canon briefs get`, `canon briefs check`, `canon briefs approve`
 
 ```text
 # state and the next one to three steps; never edits
-canon brief show [<slug>]
+canon briefs get [<slug>]
 # findings; exit 0 clean, 2 blockers, 1 error
-canon brief check [<slug>] [--json]
-canon brief approve <slug> <slug> --approver <the human> --note "<their words>"
+canon briefs check [<slug>] [--json]
+canon briefs approve <slug> <slug> --approver <the human> --note "<their words>"
 ```
 
-`canon brief approve` takes one or more slugs and records the same name, the
+`canon briefs approve` takes one or more slugs and records the same name, the
 same answer and one timestamp on every brief and on the policy approval
 (0.31). Every slug is checked before anything is written (a brief that
 exists and reads, no blocker, a one-line name and answer, a body that does not
@@ -563,12 +557,12 @@ leaves the slugs already written approved. The call is human-only for every
 slug; the `ACTOR_DENIED` hint gives the human one line with all the slugs.
 
 Without the change operand, the repo's only live change is read. The brief is the
-PRD `canon change new` writes; sections are found by their English `##`
+PRD `canon changes create` writes; sections are found by their English `##`
 heading, never by a comment. A brief with fewer than two known headings
 (written before 0.19) checks as `brief.legacy`, an advisory, and is read as
 before. A brief with `<!-- canon:… -->` comments or Korean headings is in the
-0.30 format: `brief check` gives it one blocker (`brief.old-format`) and
-`canon migrate` rewrites it; `status`, `gate check`, `context` and `brief show`
+0.30 format: `briefs check` gives it one blocker (`brief.old-format`) and
+`canon migrate` rewrites it; `status`, `gate check`, `context` and `briefs get`
 warn, and a command that writes and judges it is refused
 (`BRIEF_MIGRATION_REQUIRED`).
 
@@ -587,7 +581,7 @@ warn, and a command that writes and judges it is refused
   asides, dates and decision notes, stock vocabulary, Korean endings and
   length budgets, in the normative sections plus Intent and Questions;
   sentence, paragraph and key-sentence rules in normative sections.
-  Never an authorship verdict. `canon skills show brief-polish` has each rule.
+  Never an authorship verdict. `canon skills get brief-polish` has each rule.
 - **Waivers**: entries of the frontmatter `waive` list (`rule`, `section`,
   `reason`), one rule in one section, reason required; add `match` to waive
   only the findings whose matched text contains it. Listed in the output.
@@ -603,18 +597,18 @@ warn, and a command that writes and judges it is refused
 The optional refinement passes that fix findings before the approval step are
 listed in `role-planner.md` in this directory.
 
-A **chore** (`canon change new --change-kind chore`) changes how the subject is
+A **chore** (`canon changes create --change-kind chore`) changes how the subject is
 built or kept, never what it does. Its brief is intent, category,
 invariants, checks, out of scope; it adds no scenarios, and its evidence
 is the subject's suite run again at the chore commit with
-`canon evidence add --all-scenarios --report <kind>:<path>`. That
+`canon evidence add-all --report <kind>:<path>`. That
 supersedes the old evidence; the pinned reviews stay current while the
 verdicts and checks are the same, so the chore itself is reviewed once with
-`canon review change <slug>` before it ships. Work that changes
+`canon reviews change <slug>` before it ships. Work that changes
 behavior is a feature change, never a chore.
 
-**Done when:** `canon brief show <slug>` reports the brief approved and
-unchanged since its approval; the human's `canon brief approve` is the only
+**Done when:** `canon briefs get <slug>` reports the brief approved and
+unchanged since its approval; the human's `canon briefs approve` is the only
 step that writes it.
 
 ## Where are we: `canon status`
@@ -648,7 +642,7 @@ uses, so status and the gate cannot disagree about a gap:
   the next transition will require; `N stale review(s)` and `N unsigned
   review(s)` (printed when non-zero) count scenarios whose review went
   stale or whose latest reviews are all `indeterminate`/`unavailable`
-  (see `canon-review`), and the `canon review scenario` step names both. With
+  (see `canon-review`), and the `canon reviews scenario` step names both. With
   `require_review` on, a `warning:` line counts the in-effect reviews that
   predate 0.23 review pinning and wait for `canon migrate`.
 - **Brief** (0.16, 0.17, 0.19) — for each `building`, `verifying` or `shipped`
@@ -662,7 +656,7 @@ uses, so status and the gate cannot disagree about a gap:
   archived one), and only there: a line that starts with `Approved:` (indent allowed), says
   something after it, and sits outside HTML comments (`<!-- … -->`,
   multi-line included) and fenced code blocks (```` ``` ```` or `~~~`).
-  `canon brief approve` writes it from the human's answer, as
+  `canon briefs approve` writes it from the human's answer, as
   `Approved: <who> <when> — "<the human's words>" (code tree <id>) (brief sha256:<digest>)`,
   the digest covering the brief without its `Approved:` lines (the tree marker is outside it; a line without one is read as before). A brief
   edited after that reads `brief: not approved (<brief> changed after its
@@ -677,7 +671,7 @@ uses, so status and the gate cannot disagree about a gap:
   line inside an external `proposal.md` is not read. Before that canon
   file exists, an external openspec `proposal.md` under the plan sources
   (the first source holding the change; with no `plans:` section, the
-  `openspec` source rooted at the repo that `canon task done` also falls
+  `openspec` source rooted at the repo that `canon tasks done` also falls
   back to) still makes the brief one to answer, and the line reads
   ``brief: not approved (.canon/changes/<c>/brief.md does not exist yet:
   change `<c>` comes from the external plan <proposal>, which canon reads
@@ -685,8 +679,8 @@ uses, so status and the gate cannot disagree about a gap:
   canon brief and no line it reads
   ``brief: not approved (<brief> has no `Approved:` line)``.
   There is no record kind for it; the file is the record. For a brief in
-  the PRD format, `brief check: <n> blocker(s), <n> advisory(ies)` follows
-  (`canon brief` names the next step), then, per flow step of the
+  the PRD format, `briefs check: <n> blocker(s), <n> advisory(ies)` follows
+  (`canon status` names the next step), then, per flow step of the
   change, `flow F1` (with ` — <gaps>` when it has no scenario or no
   failure scenario) and under it each scenario that carries
   `@flow:<change>.F1` with its title, `[failure]` when it is, its
@@ -696,7 +690,7 @@ uses, so status and the gate cannot disagree about a gap:
   (owned scenarios, verdicts, required cases, audits, and, where
   `require_review` covers `shipped`, reviews and open blockers under
   `block_on_findings`; a gap its waiver recorded is not counted), prints
-  ``gate: red — <n> <class> (first: <subject>), …; reopen with `canon subject move <id> --to verifying --reason "<why it reopens>" --actor <unit>` ``,
+  ``gate: red — <n> <class> (first: <subject>), …; reopen with `canon subjects move <id> --to verifying --reason "<why it reopens>" --actor <unit>` ``,
   carries `red: [...]` in `--json`, and that reopen is its only `next:`
   step. Open blockers count against every subject a change belongs to.
 - **Unowned** — scenarios with no `@subject:` tag.
@@ -712,33 +706,33 @@ uses, so status and the gate cannot disagree about a gap:
   reason (see `canon-gate`).
 - **`next:`** — at most five steps, each with a one-line reason; the
   rest are counted. Rules, in order: no `canon.yaml` → `canon init`; an
-  unreadable one → `canon init --check`; a scenario tagged with a
-  subject that has no record → `canon subject new <that id>`; no subject
-  at all → `canon subject new`; subjects and `.feature` scenarios but no
+  unreadable one → `canon init-check`; a scenario tagged with a
+  subject that has no record → `canon subjects create --id <that id>`; no subject
+  at all → `canon subjects create`; subjects and `.feature` scenarios but no
   scenario records → `canon inventory sync` (status reads the index as a
   refresh would leave it, so this means the refresh would be refused on a
   format violation or a duplicate id, which the sync names). Then per subject, verifying
   first, then building, specced, proposed, shipped: an unapproved brief
   (building and later, and proposed once its change has a brief)
   → the human step below, which is then the subject's
-  only step; no scenario → `canon scenario new --subject <id>` (and, when no
-  `.feature` file holds a scenario yet, `canon feature new` first, unless
-  every subject waits on its brief); a missing case → `canon scenario new
+  only step; no scenario → `canon scenarios create --subject <id>` (and, when no
+  `.feature` file holds a scenario yet, `canon features create` first, unless
+  every subject waits on its brief); a missing case → `canon scenarios create
   <surface>.<nn> --title "<what happens on this path>" --subject <id> --case <case>`; (building and later) an
   unevidenced or divergent scenario → `canon evidence add --scenario <id>
   --project <root> --class test-run --role implementer --ref "<test command>"` (its reason adds "then `canon gate promote`" only under
-  `write.promote: manual`); an open blocker → `canon finding close <change>`; a
-  due, unreviewed, evidenced scenario → `canon review scenario <id>` from another
-  session; none of these → `canon subject move <id> --to <next status>`.
+  `write.promote: manual`); an open blocker → `canon findings close <change>`; a
+  due, unreviewed, evidenced scenario → `canon reviews scenario <id>` from another
+  session; none of these → `canon subjects move <id> --to <next status>`.
   Last, unowned scenarios → `canon status`, after tagging them in their
   `.feature` files (status re-indexes the edit; no sync step). With more
-  than one `specs.roots[]` entry, every suggested `canon scenario new`
+  than one `specs.roots[]` entry, every suggested `canon scenarios create`
   carries `--project`: the owning root for a missing case, `<root-id>`
   (the reason lists the roots) for a subject that owns no scenario yet.
 - **The one human step.** Every step is the agent's to run except one,
-  and it comes only once the brief is clean: while `canon brief check
+  and it comes only once the brief is clean: while `canon briefs check
   <slug>` has blockers, the subject gets the planner step
-  `write the brief: canon brief check <slug> lists N blockers`
+  `write the brief: canon briefs check <slug> lists N blockers`
   (`role: planner`) instead. A subject whose brief is enforced (its
   newest change's canon
   `brief.md` has no `Approved:` line, or it has no canon `brief.md` yet
@@ -750,16 +744,16 @@ uses, so status and the gate cannot disagree about a gap:
   and the approval is never assumed: `canon evidence add` refuses <id>'s
   scenarios and tasks until it is recorded; once the human answers,
   <record> (one call records the brief and the policy approval)``, where
-  `<record>` is ``record their words with `canon brief approve
+  `<record>` is ``record their words with `canon briefs approve
   <c> --approver <the human> --note "<their words>"` ``, or, for an external
   change, ``create <brief> holding a `Source: <proposal>` line, then
-  record their words with `canon brief approve <c> --approver <the
+  record their words with `canon briefs approve <c> --approver <the
   human> --note "<their words>"` ``; for a brief edited after its
-  approval, ``re-approve with `canon brief approve <c>` ``.
+  approval, ``re-approve with `canon briefs approve <c>` ``.
   It is the subject's only step, whatever its status: nothing suggests
-  `canon feature new`, `canon scenario new`, `canon evidence add`, a
+  `canon features create`, `canon scenarios create`, `canon evidence add`, a
   review or a move-on for it before the human answers, and
-  `canon subject move <id> --to shipped` refuses on the same check. The
+  `canon subjects move <id> --to shipped` refuses on the same check. The
   approval is never assumed. A subject with no brief to answer gets no human step;
   its `brief:` line says
   `not approved (no adopted change; advisory, nothing to approve yet)` or
@@ -767,7 +761,7 @@ uses, so status and the gate cannot disagree about a gap:
   approve yet)`` and nothing is withheld (a `proposed` subject with no
   brief, and a `specced` subject, show no `brief:` line at all). Once nothing blocks, a
   ship-ready verifying subject gets the agent's own
-  `canon subject move <id> --to shipped`; status never asks a human to ship.
+  `canon subjects move <id> --to shipped`; status never asks a human to ship.
 
 Status fails closed rather than suggest progress the gate would refuse:
 
@@ -802,21 +796,21 @@ first, with `data.nextOmitted` counting what was cut and `data.waitingOn`
 
 ```json
 "next": [
-  { "command": "canon brief show c-promo --json", "argv": ["brief", "show", "c-promo", "--json"], "reason": "promo: the brief is not approved; build and attest nothing for promo until the human answers", "x-canon": { "actor": "human" } },
-  { "command": "canon gate check --json", "argv": ["gate", "check", "--json"], "reason": "cart: 1 open blocker finding(s); fix it, commit, then close it with `canon finding close`", "x-canon": { "actor": "agent", "role": "implementer" } },
-  { "command": "canon status --json", "argv": ["status", "--json"], "reason": "1 scenario(s) carry no @subject tag (first: cart.promo.01); add `@subject:<id>` above each in its .feature file, then check again", "x-canon": { "actor": "agent", "role": "planner" } }
+  { "operation": "briefs.get", "arguments": { "id": "c-promo" }, "reason": "promo: the brief is not approved; build and attest nothing for promo until the human answers", "x-canon": { "actor": "human" } },
+  { "operation": "gate.check", "reason": "cart: 1 open blocker finding(s); fix it, commit, then close it with `canon findings close`", "x-canon": { "actor": "agent", "role": "implementer" } },
+  { "operation": "status", "reason": "1 scenario(s) carry no @subject tag (first: cart.promo.01); add `@subject:<id>` above each in its .feature file, then check again", "x-canon": { "actor": "agent", "role": "planner" } }
 ]
 ```
 
-`argv` is the command without the executable (`canon` + `argv` is the call),
-and carries `--json` when you called in JSON mode. Every next entry is
+`operation` is the operation id (`briefs.get` is `canon briefs get`) and `arguments` the argument
+names in camelCase with their values, operands included (`id`); an entry with none is the bare call.
+The call carries `--json` when you called in JSON mode. Every next entry is
 runnable as it stands: guidance that needs a value only you know (an actor id,
 a session, the human's words) is not a next entry, it is in the error `hint`
 or the report text. On a repository that still holds 0.27 canon state,
 `canon status` warns (`data.warnings`, `meta.warnings` as `[{code, message}]`) and puts `canon
 migrate --json` first in `meta.next`: run `canon migrate`, then `canon
-migrate --commit --plan-digest <digest from the preview>`, then `canon
-skills install`.
+migrate --commit --plan-digest <digest from the preview>`, then `canon skills-install`.
 
 Each `missingCases` entry is `{ "projectId", "surface", "case" }`: the
 spec root, the `<area>.<surface>`, and the required case it lacks.
@@ -837,7 +831,7 @@ line, or, before that file exists, the external `proposal.md`; omitted for a
 canon-written change); `approval` the text after `Approved:`; `enforced`
 whether the missing approval blocks (a brief exists to answer);
 `legacyApproval` that the `Approved:` line carries no digest; and `findings`,
-`{ "blockers", "advisories" }` from `canon brief check` (PRD briefs only).
+`{ "blockers", "advisories" }` from `canon briefs check` (PRD briefs only).
 A subject with no such change has one entry, its newest adopted change, with no
 `reason` (or, adopting none, an entry with no `change`). `pendingDrafts` lists
 only the pending drafts, and `flow` lists each flow step of every tagged
@@ -845,8 +839,7 @@ change as `{ "id", "change", "scenarios": [{ id, title, failure, evidenced,
 review }], "gaps" }`.
 
 `setAsideChanges` and `setAsideScenarios` (0.42) are present only for a subject
-that has them: the changes a human closed with `canon change defer` or `canon
-change drop` that the subject adopted (`change`, `state` `deferred` or
+that has them: the changes a human closed with `canon changes defer` or `canon changes drop` that the subject adopted (`change`, `state` `deferred` or
 `dropped`, `reason`, `refs`, `approver`, `at`), and the scenarios only closed
 changes made (`scenario`, `project`, `changes`). No check asks for either.
 
@@ -863,7 +856,7 @@ in 0.16, when `next[].command` stopped always being a command line
 `brief` object became the `briefs` list.
 The two set-aside fields are additions: `statusVersion` stays `4`.
 
-`subject new`, `adopt`, `unadopt` and `move` write their records directly; the
+`subjects create`, `adopt`, `unadopt` and `move` write their records directly; the
 human-readable success line ends `— written directly; nothing to
 promote` (`--json` prints the record and nothing else).
 

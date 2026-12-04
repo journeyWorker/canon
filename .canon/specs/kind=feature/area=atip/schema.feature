@@ -36,20 +36,20 @@ Feature: atip schema: the L1 self-description documents
   @case:failure
   @flow:canon-0-34-atip-schema-doc.F2
   @atip.schemadoc.04
-  Scenario: An unknown path is UNKNOWN_COMMAND with the valid words, overlapping selectors are USAGE and a bare group is COMMAND_REQUIRED
+  Scenario: An unknown path is OPERATION_NOT_FOUND with the valid words, overlapping selectors are INPUT_INVALID and a bare group is OPERATION_REQUIRED
     Given a built canon
     When canon schema finding nosuch, schema finding clos, schema finding --errors, schema --errors --warnings and finding --json run
-    Then the unknown path is exit 2 UNKNOWN_COMMAND with expected the commands of finding and close suggested for the misspelling; the overlapping selectors are USAGE; the bare group is COMMAND_REQUIRED
+    Then the unknown path is exit 2 OPERATION_NOT_FOUND with expected the commands of finding and close suggested for the misspelling; the overlapping selectors are INPUT_INVALID; the bare group is OPERATION_REQUIRED
 
   # canon: {"schema":1,"at":"2026-11-01T09:33:21Z","actor":{"agent_id":"impl-schema-doc","role":"implementer","session_id":"s-0-34-schema-doc"}}
   @subject:atip-schema
   @case:happy
   @flow:canon-0-34-atip-schema-doc.F3
   @atip.schemadoc.05
-  Scenario: Every option has a valueType, a typed default, flagOnly and env where they apply, and --help prints the defaults the document holds
-    Given the command documents of every command
-    When each option and operand is read, and every [default: X] of every --help is compared with the document
-    Then every option has a valueType, a typed default (round is integer, --max-artifact-mib defaults to 25, --limit to 100), flagOnly on json and input, env CANON_ACTOR on --actor, and no name ends in -id; the help defaults equal the document defaults and one option name keeps one valueName and valueType
+  Scenario: Every argument has a valueType, a typed default and cli.env where they apply, and --help prints the defaults the document holds
+    Given the operation documents of every operation
+    When each argument is read, and every [default: X] of every --help is compared with the document
+    Then every argument has a valueType, a typed default (round is integer, --max-artifact-mib defaults to 25, --limit to 100) and cli.env CANON_ACTOR on actor, and no name ends in Id; the help defaults equal the document defaults and one argument name keeps one valueType
 
   # canon: {"schema":1,"at":"2026-11-01T09:33:25Z","actor":{"agent_id":"impl-schema-doc","role":"implementer","session_id":"s-0-34-schema-doc"}}
   @subject:atip-schema
@@ -66,10 +66,10 @@ Feature: atip schema: the L1 self-description documents
   @case:happy
   @flow:canon-0-34-atip-schema-doc.F4
   @atip.schemadoc.07
-  Scenario: Every command document lists the codes of its features, names outputs that resolve in its schemas, and brief approve has three distinct outputs
+  Scenario: Every command document lists the codes of its features, names outputs that resolve in its schemas, and briefs.approve has three distinct outputs
     Given the command documents of every command
-    When their errors, outputs and schemas are read and each document is checked against the contract schema and the rules of spec 10.13
-    Then the declaration lists INPUT_INVALID, INPUT_CONFLICT and INPUT_TOO_LARGE for the input commands, CURSOR_INVALID for the paging ones and PLAN_STALE for the committing ones, and the 1.4 document omits those implied codes; every schemaRef resolves in the --schemas answer and compiles; brief approve has three outputs with distinct refs, one of them the batch
+    When their errors, outputs and schemas are read and each document is checked against the contract schema and the rules of ATIP-0022 5 and 7
+    Then the declaration lists INPUT_INVALID, INPUT_CONFLICT and INPUT_TOO_LARGE for the input commands, CURSOR_INVALID for the paging ones and PLAN_STALE for the committing ones, and the operation document omits those implied codes; every schemaRef resolves in the --schemas answer and compiles; briefs.approve has three outputs with distinct refs, one of them the batch
 
   # canon: {"schema":1,"at":"2026-11-01T09:33:31Z","actor":{"agent_id":"impl-schema-doc","role":"implementer","session_id":"s-0-34-schema-doc"}}
   @subject:atip-schema
@@ -86,10 +86,10 @@ Feature: atip schema: the L1 self-description documents
   @case:happy
   @flow:canon-0-34-atip-schema-doc.F5
   @atip.schemadoc.09
-  Scenario: The input declarations hold a fragment schema without required or flag-only keys and an example that passes it, and every example parses with the real parser
-    Given the commands that take --input
-    When the fragment, the arguments schema, the example and every example line are read
-    Then no fragment has a root required or a flag-only property, additionalProperties is false, the example passes both Input of the --schemas answer and the arguments schema, every one that has required publishes it as argumentsRef, and every examples line parses with the real parser, ends with --json after the path and holds no placeholder or --input
+  Scenario: The Input schema of every operation has no transport flag and each example is an input document that passes it
+    Given the operations of the catalog
+    When the Input schema of each --schemas answer and every example are read
+    Then additionalProperties is false, no property is json or input, and every example is an input document that passes Input and the operation's constraints and holds no placeholder
 
   # canon: {"schema":1,"at":"2026-11-01T09:33:38Z","actor":{"agent_id":"impl-schema-doc","role":"implementer","session_id":"s-0-34-schema-doc"}}
   @subject:atip-schema
@@ -99,7 +99,7 @@ Feature: atip schema: the L1 self-description documents
   Scenario: An example that does not parse, one with a placeholder, a fragment with required and an example the fragment refuses are each found
     Given examples that do not parse, that hold a placeholder, a fragment with required, an open fragment and an example the fragment refuses
     When the checks are applied to each
-    Then each is reported, and an integer written as a number or a numeric string is accepted
+    Then each is reported, an integer written as a JSON number is accepted, and an integer written as a numeric string is reported
 
   # canon: {"schema":1,"at":"2026-11-01T09:33:41Z","actor":{"agent_id":"impl-schema-doc","role":"implementer","session_id":"s-0-34-schema-doc"}}
   @subject:atip-schema
@@ -111,15 +111,15 @@ Feature: atip schema: the L1 self-description documents
     When the --help of the root, of finding, of finding close and of schema, and help finding run
     Then the first line of each names "canon schema --json"
 
-  # canon: {"schema":1,"at":"2026-11-01T09:33:44Z","actor":{"agent_id":"impl-schema-doc","role":"implementer","session_id":"s-0-34-schema-doc"}}
+  # canon: {"schema":1,"at":"2026-11-01T09:33:44Z","actor":{"agent_id":"impl-schema-doc","role":"implementer","session_id":"s-0-34-atip-schema-doc"}}
   @subject:atip-schema
   @case:failure
   @flow:canon-0-34-atip-schema-doc.F6
   @atip.schemadoc.12
-  Scenario: A command whose help lacks the pointer line is found by the same check
-    Given a command tree whose commands were not given the line
-    When the help of each node is read
-    Then the nodes without the line are named, and none is left once the line is applied
+  Scenario: The deep checker rejects help without the schema pointer
+    Given the built Canon binary
+    When atip check runs its L1 help-line check
+    Then help is conformant only if its first line points to canon schema --json
 
   # canon: {"schema":1,"at":"2026-11-01T09:33:47Z","actor":{"agent_id":"impl-schema-doc","role":"implementer","session_id":"s-0-34-schema-doc"}}
   @subject:atip-schema

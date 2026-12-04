@@ -21,7 +21,7 @@ Feature: atip option forms: the time options take RFC 3339 and nothing else, and
   Scenario: A date alone, or a padded, one-digit, signed, space-separated or unicode-minus time, is refused for --approval-at with exit 2 and no bytes
     Given --approval-at with a date alone, white space around, a one-digit month or day, a sign on the year, a year of three digits, a space for the T, the minus sign of Unicode in an offset, a time with no seconds or no offset, an impossible date or hour, and nothing
     When evidence approval-payload, strategy approval-payload, strategy rollback and evidence add run with it, with and without --json
-    Then each exits 2 with USAGE naming --approval-at, no payload bytes reach stdout, and nothing is written
+    Then each exits 2 with INPUT_INVALID at /approvalAt, no payload bytes reach stdout, and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-05T15:55:29Z","actor":{"agent_id":"impl-option-forms","role":"implementer","session_id":"s-0-37-option-forms"}}
   @subject:atip-schema
@@ -43,7 +43,7 @@ Feature: atip option forms: the time options take RFC 3339 and nothing else, and
   Scenario: evidence add with another instant or a refused spelling records nothing
     Given the same repository and signature, and another instant, an offset that makes another instant, and the spellings that --approval-at refuses
     When evidence add runs with each
-    Then another instant is EVIDENCE_APPROVAL_INVALID with the reason SIGNATURE_MISMATCH, a refused spelling is USAGE naming --approval-at, a call without --approval-at is EVIDENCE_APPROVAL_REQUIRED, and nothing is recorded
+    Then another instant is EVIDENCE_APPROVAL_INVALID with the reason SIGNATURE_MISMATCH, a refused spelling is INPUT_INVALID at /approvalAt, a call without --approval-at is EVIDENCE_APPROVAL_REQUIRED, and nothing is recorded
 
   # canon: {"schema":1,"at":"2026-11-05T15:55:40Z","actor":{"agent_id":"impl-option-forms","role":"implementer","session_id":"s-0-37-option-forms"}}
   @subject:atip-schema
@@ -65,7 +65,7 @@ Feature: atip option forms: the time options take RFC 3339 and nothing else, and
   Scenario: strategy rollback with another instant or a refused spelling records nothing
     Given the same strategy and signature, another instant of a nanosecond, a second and a day, and the spellings that --approval-at refuses
     When strategy rollback runs with each
-    Then another instant is STRATEGY_SIGNATURE_INVALID, a refused spelling is USAGE naming --approval-at, nothing is written and the strategy is still active
+    Then another instant is STRATEGY_SIGNATURE_INVALID, a refused spelling is INPUT_INVALID at /approvalAt, nothing is written and the strategy is still active
 
   # canon: {"schema":1,"at":"2026-11-05T15:55:51Z","actor":{"agent_id":"impl-option-forms","role":"implementer","session_id":"s-0-37-option-forms"}}
   @subject:atip-schema
@@ -87,7 +87,7 @@ Feature: atip option forms: the time options take RFC 3339 and nothing else, and
   Scenario: A padded, one-digit, signed, space-separated or impossible time is refused for each date option and nothing is recorded
     Given each date option in each command that takes it, and a one-digit month or day, white space before, after or inside, a sign on the year, a year of three or five digits, a space for the T, the minus sign of Unicode, a time with no seconds or offset, an impossible date, a word and nothing
     When each call runs with --json
-    Then each exits 2 with USAGE naming the option and writes nothing, and an --after later than --before is still refused naming --after
+    Then each exits 2 with INPUT_INVALID naming the option and writes nothing, and an --after later than --before is still refused at /after
 
   # canon: {"schema":1,"at":"2026-11-05T15:56:02Z","actor":{"agent_id":"impl-option-forms","role":"implementer","session_id":"s-0-37-option-forms"}}
   @subject:atip-schema
@@ -109,7 +109,7 @@ Feature: atip option forms: the time options take RFC 3339 and nothing else, and
   Scenario: A provider name that is not exact is refused by the four commands and nothing is written
     Given as the value of --harness: Claude, NONE, None, none, white space after or before a name, two names in one value, an empty value, white space only and an unknown name
     When init and the three skills commands run with each, with --json
-    Then each command exits 2 with USAGE naming --harness and the four names as `expected`, and nothing is written, canon.yaml included
+    Then each command exits 2 with INPUT_INVALID at /harness and the four names as `expected`, and nothing is written, canon.yaml included
 
   # canon: {"schema":1,"at":"2026-11-05T15:56:13Z","actor":{"agent_id":"impl-option-forms","role":"implementer","session_id":"s-0-37-option-forms"}}
   @subject:atip-schema
@@ -120,7 +120,7 @@ Feature: atip option forms: the time options take RFC 3339 and nothing else, and
   Scenario: Each of the six time options declares one domain in every command that has it, as a pattern of characters
     Given every command document of canon schema, the four commands that take --approval-at and the five date options in their eight places
     When the declarations are read
-    Then the places of --approval-at declare one pattern and those of the date options another, and each is a pattern of characters with no white-space class that the 1.5 profile reads
+    Then the places of --approval-at declare one pattern and those of the date options another, and each is a pattern of characters with no white-space class, as atip/2 reads a pattern
 
   # canon: {"schema":1,"at":"2026-11-05T15:56:19Z","actor":{"agent_id":"impl-option-forms","role":"implementer","session_id":"s-0-37-option-forms"}}
   @subject:atip-schema

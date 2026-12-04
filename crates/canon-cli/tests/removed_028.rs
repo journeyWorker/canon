@@ -1,6 +1,6 @@
 //! The removed-spellings table (0.27 → 0.28 and the 0.31 id options), run row by row against the built `canon`
 //! binary: every old spelling the clap tree no longer parses exits 2 with an
-//! `error.hint` that names the replacement, and lists it in `error.expected`.
+//! `error.hint` that names the replacement; `error.expected` is the current catalog vocabulary.
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
@@ -58,7 +58,7 @@ fn invocations(root: &clap::Command, row: &Row) -> Vec<Vec<String>> {
 }
 
 #[test]
-fn every_removed_spelling_exits_2_with_a_hint_naming_its_replacement() {
+fn atip_claim20_02_every_removed_spelling_exits_2_with_a_hint_naming_its_replacement() {
     let root = tree();
     let dir = tempfile::tempdir().unwrap();
     let mut exercised = 0;
@@ -70,26 +70,34 @@ fn every_removed_spelling_exits_2_with_a_hint_naming_its_replacement() {
             assert!(out.stderr.is_empty(), "canon {shown}: JSON mode writes nothing on stderr");
             let body: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("canon {shown}: stdout is not JSON ({e})"));
             assert_eq!(body["ok"], Value::Bool(false), "canon {shown}: {body}");
-            let hint = body["error"]["hint"].as_str().unwrap_or_default();
+            let hint = body["error"]["hint"]["text"].as_str().unwrap_or_default();
             let expected: Vec<&str> = body["error"]["expected"].as_array().map_or_default(|a| a.iter().filter_map(Value::as_str).collect());
-            // A group that once ran bare is the contract's COMMAND_REQUIRED, with the replacement in its hint.
+            // A group that once ran bare is the contract's OPERATION_REQUIRED, with the replacement in its hint.
             if row.kind == Kind::Bare {
-                assert_eq!(body["error"]["code"], "COMMAND_REQUIRED", "canon {shown}: {body}");
+                assert_eq!(body["error"]["code"], "OPERATION_REQUIRED", "canon {shown}: {body}");
                 assert!(hint.contains(row.new), "canon {shown}: hint lacks {:?}: {hint}", row.new);
                 exercised += 1;
                 continue;
             }
-            assert_eq!(body["error"]["code"], "USAGE", "canon {shown}: {body}");
-            if row.operand {
-                // The typed leaf when it is one the row applies to, else the row's replacement.
-                let typed = argv[..argv.len() - 2].join(" ");
-                let leaf = if row.scope.contains(&row.new) { typed.as_str() } else { row.new };
-                assert!(hint.contains(&format!("canon {leaf}")), "canon {shown}: hint lacks `canon {leaf}`: {hint}");
-                assert!(expected.iter().any(|line| line.starts_with(leaf)), "canon {shown}: expected lacks {leaf:?}: {expected:?}");
-            } else {
-                assert!(hint.contains(row.new), "canon {shown}: hint lacks {:?}: {hint}", row.new);
-                assert!(expected.contains(&row.new), "canon {shown}: expected lacks {:?}: {expected:?}", row.new);
+            if row.kind == Kind::Command {
+                assert_eq!(body["error"]["code"], "OPERATION_NOT_FOUND", "canon {shown}: {body}");
+                let catalog = &canon_cli::spec::projection().catalog;
+                assert!(!expected.is_empty() && expected.iter().all(|id| catalog.operations.contains_key(*id) || catalog.collections.contains_key(*id)), "canon {shown}: {expected:?}");
+                if let Some(target) = body["error"]["hint"]["operation"].as_str() {
+                    assert!(catalog.operations.contains_key(target), "canon {shown}: {body}");
+                } else {
+                    assert!(hint.contains(row.new), "canon {shown}: {hint}");
+                }
+                exercised += 1;
+                continue;
             }
+            assert_eq!(body["error"]["code"], "INPUT_INVALID", "canon {shown}: {body}");
+            let spec = canon_cli::spec::input_spec(&canon_cli::spec::op_id(&argv[..argv.len() - 2].join(" ")));
+            if let Some(spec) = spec.filter(|_| body["error"]["reason"] == "UNKNOWN_ARGUMENT") {
+                assert_eq!(expected, spec.arguments.iter().map(|argument| argument.name.as_str()).collect::<Vec<_>>(), "canon {shown}: {body}");
+            }
+            let step = &body["error"]["hint"];
+            assert!(step["operation"].is_string() || hint.contains(row.new), "canon {shown}: {body}");
             exercised += 1;
         }
     }
@@ -133,7 +141,7 @@ fn an_unknown_spelling_is_an_ordinary_usage_error() {
     let out = hermetic::canon().args(["gate", "check", "--no-such-option", "--json"]).current_dir(dir.path()).output().expect("spawn canon");
     assert_eq!(out.status.code(), Some(2));
     let body: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(body["error"]["code"], "USAGE", "{body}");
+    assert_eq!(body["error"]["code"], "INPUT_INVALID", "{body}");
 }
 
 /// The spec's `removed` section is the table, row for row.
@@ -148,50 +156,41 @@ fn the_spec_carries_the_whole_table() {
     }
 }
 
-/// A removed option whose value became an operand: the hint is the line the
-/// caller typed, on the leaf it typed, with the value filled in, and that line
-/// parses against the CLI.
+/// Old command words and options retain the caller's values in the replacement's named arguments.
 #[test]
-fn an_operand_hint_names_the_typed_leaf_with_the_typed_values() {
-    let cases: &[(&str, &str)] = &[
-        ("brief show --change-id pause-menu", "brief show pause-menu"),
-        ("brief check --change-id pause-menu", "brief check pause-menu"),
-        ("brief check --change=pause-menu", "brief check pause-menu"),
-        ("brief approve --change-id pause-menu --approver alice --note ok", "brief approve pause-menu --approver alice --note ok"),
-        ("brief approve --change pause-menu --approver alice --note ok", "brief approve pause-menu --approver alice --note ok"),
-        ("subject adopt --subject-id cart --change-id add-cart", "subject adopt cart --change add-cart"),
-        ("subject unadopt --subject-id cart --change-id add-cart", "subject unadopt cart --change add-cart"),
-        ("dispatch end --run-id 01ARZ3NDEKTSV4RRFFQ69G5FAV --run-outcome succeeded", "dispatch end 01ARZ3NDEKTSV4RRFFQ69G5FAV --run-outcome succeeded"),
-        ("prompt show --name p --version 1", "prompt show p@1"),
-        ("prompt show --version 1 --name p", "prompt show p@1"),
-        ("prompt add --name p --version 1 --manifest m.json", "prompt add p@1 --manifest m.json"),
-        ("divergence add --scenario-id a.b.01 --actor-id x", "divergence add a.b.01 --actor x"),
-        ("divergence defer --scenario-id a.b.01 --actor-id x --reason r --expiry 2030-01-01", "divergence defer a.b.01 --actor x --reason r --expiry 2030-01-01"),
-        ("divergence resolve --scenario-id a.b.01 --actor-id x", "divergence resolve a.b.01 --actor x"),
-        ("divergence accept --scenario-id a.b.01 --reason r --tracking t --actor-id x", "divergence accept a.b.01 --reason r --tracking t --actor x"),
-        ("finding close --change-id c1 --round 1 --seq 1 --disposition fixed", "finding close c1 --round 1 --seq 1 --disposition fixed"),
-        ("review scenario --scenario-id a.b.01 --actor-id x --upstream-ref u", "review scenario a.b.01 --actor x --upstream-ref u"),
-        ("review change --change-id c1 --actor-id x --upstream-ref u", "review change c1 --actor x --upstream-ref u"),
-        ("review scenario --change-id c1 --actor-id x --upstream-ref u", "review change c1 --actor x --upstream-ref u"),
-        ("review change --scenario-id a.b.01 --actor-id x --upstream-ref u", "review scenario a.b.01 --actor x --upstream-ref u"),
-        ("report --snapshot out", "report snapshot out"),
+fn an_operand_hint_names_the_current_operation_with_the_typed_values() {
+    let cases = [
+        ("brief show --change-id pause-menu", "briefs.get", serde_json::json!({"id":"pause-menu"})),
+        ("brief check --change-id pause-menu", "briefs.check", serde_json::json!({"id":"pause-menu"})),
+        ("brief check --change=pause-menu", "briefs.check", serde_json::json!({"id":"pause-menu"})),
+        ("brief approve --change-id pause-menu --approver alice --note ok", "briefs.approve", serde_json::json!({"changes":["pause-menu"],"approver":"alice","note":"ok"})),
+        ("brief approve --change pause-menu --approver alice --note ok", "briefs.approve", serde_json::json!({"changes":["pause-menu"],"approver":"alice","note":"ok"})),
+        ("subject adopt --subject-id cart --change-id add-cart", "subjects.adopt", serde_json::json!({"id":"cart","change":"add-cart"})),
+        ("subject unadopt --subject-id cart --change-id add-cart", "subjects.unadopt", serde_json::json!({"id":"cart","change":"add-cart"})),
+        ("dispatch end --run-id 01ARZ3NDEKTSV4RRFFQ69G5FAV --run-outcome succeeded", "runs.end", serde_json::json!({"id":"01ARZ3NDEKTSV4RRFFQ69G5FAV","runOutcome":"succeeded"})),
+        ("prompt show --name p --version 1", "prompts.get", serde_json::json!({"id":"p@1"})),
+        ("prompt show --version 1 --name p", "prompts.get", serde_json::json!({"id":"p@1"})),
+        ("prompt add --name p --version 1 --manifest m.json", "prompts.create", serde_json::json!({"id":"p@1","manifest":"m.json"})),
+        ("divergence add --scenario-id a.b.01 --actor-id x", "divergences.add", serde_json::json!({"scenario":"a.b.01","actor":"x"})),
+        ("divergence defer --scenario-id a.b.01 --actor-id x --reason r --expiry 2030-01-01", "divergences.defer", serde_json::json!({"scenario":"a.b.01","actor":"x","reason":"r","expiry":"2030-01-01"})),
+        ("divergence resolve --scenario-id a.b.01 --actor-id x", "divergences.resolve", serde_json::json!({"scenario":"a.b.01","actor":"x"})),
+        ("divergence accept --scenario-id a.b.01 --reason r --tracking t --actor-id x", "divergences.accept", serde_json::json!({"scenarios":["a.b.01"],"reason":"r","tracking":"t","actor":"x"})),
+        ("finding close --change-id c1 --round 1 --seq 1 --disposition fixed", "findings.close", serde_json::json!({"id":"c1_1_1","disposition":"fixed"})),
+        ("review scenario --scenario-id a.b.01 --actor-id x --upstream-ref u", "reviews.scenario", serde_json::json!({"scenarios":["a.b.01"],"actor":"x","upstreamRef":"u"})),
+        ("review change --change-id c1 --actor-id x --upstream-ref u", "reviews.change", serde_json::json!({"change":"c1","actor":"x","upstreamRef":"u"})),
+        ("review scenario --change-id c1 --actor-id x --upstream-ref u", "reviews.change", serde_json::json!({"change":"c1","actor":"x","upstreamRef":"u"})),
+        ("review change --scenario-id a.b.01 --actor-id x --upstream-ref u", "reviews.scenario", serde_json::json!({"scenarios":["a.b.01"],"actor":"x","upstreamRef":"u"})),
+        ("report --snapshot out", "report.snapshot", serde_json::json!({"dir":"out"})),
     ];
     let dir = tempfile::tempdir().unwrap();
-    for (typed, runnable) in cases {
+    for (typed, operation, arguments) in cases {
         let argv: Vec<&str> = typed.split(' ').collect();
         let out = hermetic::canon().args(&argv).arg("--json").current_dir(dir.path()).output().expect("spawn canon");
         assert_eq!(out.status.code(), Some(2), "canon {typed}: {}", String::from_utf8_lossy(&out.stdout));
         let body: Value = serde_json::from_slice(&out.stdout).unwrap();
-        let expected: Vec<&str> = body["error"]["expected"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
-        let first = expected.first().copied().unwrap_or_default();
-        // `--json` was typed after the leaf, so it rides along; the runnable line is the typed line less the removed spelling.
-        assert_eq!(first, format!("{runnable} --json"), "canon {typed}: {body}");
-        let hint = body["error"]["hint"].as_str().unwrap();
-        assert!(hint.contains(&format!("canon {first}")), "canon {typed}: {hint}");
-        let words: Vec<&str> = std::iter::once("canon").chain(first.split(' ')).collect();
-        if let Err(e) = tree().try_get_matches_from(words) {
-            panic!("`canon {first}` does not parse: {e}");
-        }
+        let hint = &body["error"]["hint"];
+        assert_eq!(hint["operation"], operation, "canon {typed}: {body}");
+        assert_eq!(hint["arguments"], arguments, "canon {typed}: {body}");
     }
 }
 
@@ -234,27 +233,25 @@ fn no_option_of_the_tree_ends_in_id() {
 /// replaced: it parses against the tree, one 0.28 operand move included.
 #[test]
 fn the_hint_of_a_line_with_several_removed_spellings_parses() {
-    let cases: &[(&str, &str)] = &[
-        ("evidence add --scenario-id a.b.01 --project-id root --actor-id x --session-id s --class test-run --ref r", "--scenario-id"),
-        ("finding add --change-id c --round 1 --seq 1 --severity note --actor-id x --scenario-id a.b.01 --scenario-id a.b.02 --review-id 01ARZ3NDEKTSV4RRFFQ69G5FAV --summary s --introduced-unknown", "--change-id"),
-        ("scenario new a.b.01 --title T --subject-id s --change-id=c --flow F1 --actor-id x", "--subject-id"),
-        ("review scenario --scenario-id a.b.01 --project-id root --actor-id x --session-id s --upstream-ref u", "--scenario-id"),
-        ("subject adopt --subject-id cart --change-id add-cart", "--subject-id"),
-        ("evidence audit a.b.01 --ref r --evaluator-id e --evaluator-version 1 --evaluator-digest 0000000000000000000000000000000000000000000000000000000000000000 --audit-result confirmed --run-id 01ARZ3NDEKTSV4RRFFQ69G5FAV", "--evaluator-id"),
+    let cases = [
+        ("evidence add --scenario-id a.b.01 --project-id root --actor-id x --session-id s --class test-run --ref r", Some("/scenarioId"), "evidence.add"),
+        ("finding add --change-id c --round 1 --seq 1 --severity note --actor-id x --scenario-id a.b.01 --scenario-id a.b.02 --review-id 01ARZ3NDEKTSV4RRFFQ69G5FAV --summary s --introduced-unknown", None, "findings.create"),
+        ("scenario new a.b.01 --title T --subject-id s --change-id=c --flow F1 --actor-id x", None, "scenarios.create"),
+        ("review scenario --scenario-id a.b.01 --project-id root --actor-id x --session-id s --upstream-ref u", None, "reviews.scenario"),
+        ("subject adopt --subject-id cart --change-id add-cart", None, "subjects.adopt"),
+        ("evidence audit a.b.01 --ref r --evaluator-id e --evaluator-version 1 --evaluator-digest 0000000000000000000000000000000000000000000000000000000000000000 --audit-result confirmed --run-id 01ARZ3NDEKTSV4RRFFQ69G5FAV", Some("/evaluatorId"), "evidence.audit"),
     ];
     let dir = tempfile::tempdir().unwrap();
-    for (typed, first) in cases {
+    for (typed, first, operation) in cases {
         let argv: Vec<&str> = typed.split(' ').collect();
         let out = hermetic::canon().args(&argv).arg("--json").current_dir(dir.path()).output().expect("spawn canon");
         assert_eq!(out.status.code(), Some(2), "canon {typed}: {}", String::from_utf8_lossy(&out.stdout));
         let body: Value = serde_json::from_slice(&out.stdout).unwrap();
-        assert_eq!(body["error"]["field"], *first, "{body}");
-        let hint = body["error"]["hint"].as_str().unwrap();
-        let line = hint.split('`').nth(1).unwrap_or_else(|| panic!("no command line in {hint}"));
-        assert!(!line.split(' ').any(|w| w.starts_with("--") && w.split('=').next().is_some_and(|name| name.ends_with("-id"))), "an old spelling is left in {line}");
-        let words: Vec<&str> = line.split(' ').collect();
-        if let Err(e) = tree().try_get_matches_from(words) {
-            panic!("`{line}` does not parse: {e}");
-        }
+        assert_eq!(body["error"]["field"].as_str(), first, "{body}");
+        let hint = &body["error"]["hint"];
+        assert_eq!(hint["operation"], operation, "{body}");
+        let arguments = hint["arguments"].as_object().expect("named arguments");
+        let input = canon_cli::spec::input_spec(operation).expect("current operation");
+        assert!(arguments.keys().all(|name| input.arguments.iter().any(|arg| &arg.name == name)), "{body}");
     }
 }

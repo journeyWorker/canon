@@ -13,10 +13,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atip::constraint::Given;
-use atip::doc::{ConditionDoc, ConstraintDoc, RuleKind};
+use atip::doc::{Constraint, Rule as RuleKind, When};
 use serde_json::{json, Value};
 
+use super::{harness, violated, Given};
 use super::{samples_authoring, samples_evidence, samples_reads};
 
 // ------------------------------------------------------------------------------------------------ the documents
@@ -30,13 +30,13 @@ pub fn argument<'a>(doc: &'a Value, name: &str) -> Option<&'a Value> {
     arguments(doc).into_iter().find(|argument| argument["name"] == name)
 }
 
-pub fn constraints(doc: &Value) -> Vec<ConstraintDoc> {
+pub fn constraints(doc: &Value) -> Vec<Constraint> {
     doc["constraints"].as_array().into_iter().flatten().map(constraint_of).collect()
 }
 
 /// A `constraints` member read back as the typed rule.
-pub fn constraint_of(value: &Value) -> ConstraintDoc {
-    let strings = |member: &Value| member.as_array().map(|items| items.iter().filter_map(|item| item.as_str().map(str::to_string)).collect::<Vec<_>>());
+pub fn constraint_of(value: &Value) -> Constraint {
+    let strings = |member: &Value| member.as_array().map_or_default(|items| items.iter().filter_map(|item| item.as_str().map(str::to_string)).collect::<Vec<_>>());
     let rule = match value["rule"].as_str().unwrap_or_default() {
         "atLeastOne" => RuleKind::AtLeastOne,
         "exactlyOne" => RuleKind::ExactlyOne,
@@ -45,11 +45,11 @@ pub fn constraint_of(value: &Value) -> ConstraintDoc {
         "forbids" => RuleKind::Forbids,
         other => panic!("unknown rule {other}"),
     };
-    ConstraintDoc {
+    Constraint {
         rule,
         names: strings(&value["names"]),
-        when: value.get("if").map(|when| ConditionDoc { name: when["name"].as_str().unwrap_or_default().to_string(), values: when.get("in").and_then(Value::as_array).cloned() }),
-        then: strings(&value["then"]),
+        when: value.get("if").map(|when| When { name: when["name"].as_str().unwrap_or_default().to_string(), values: when.get("in").and_then(Value::as_array).cloned().unwrap_or_default() }),
+        targets: strings(&value["then"]),
         code: value["code"].as_str().map(str::to_string),
         help: value["help"].as_str().map(str::to_string),
         extensions: BTreeMap::new(),
@@ -57,14 +57,14 @@ pub fn constraint_of(value: &Value) -> ConstraintDoc {
 }
 
 /// The code a violation of `rule` produces.
-pub fn code_of(rule: &ConstraintDoc) -> String {
-    rule.code.clone().unwrap_or_else(|| "USAGE".to_string())
+pub fn code_of(rule: &Constraint) -> String {
+    rule.code.clone().unwrap_or_else(|| "INPUT_INVALID".to_string())
 }
 
 /// The example of a command a search starts from: the invocation that passes (without `canon` and `--json`).
 pub fn doc_example(doc: &Value) -> Vec<String> {
     let line = doc["examples"][0].as_str().unwrap_or_else(|| panic!("`{}` has an example", doc["command"]));
-    let mut words = atip::split_argv(line);
+    let mut words = harness::words(line);
     assert_eq!(words.remove(0), "canon", "{line}");
     words.retain(|word| word != "--json");
     words
@@ -83,7 +83,7 @@ pub struct Parsed {
 
 pub fn normal(argument: &Value, text: &str) -> Value {
     match argument["valueType"].as_str() {
-        Some("integer" | "count") => text.parse::<i64>().map_or_else(|_| json!(text), |number| json!(number)),
+        Some("integer") => text.parse::<i64>().map_or_else(|_| json!(text), |number| json!(number)),
         _ => json!(text),
     }
 }
@@ -199,13 +199,13 @@ pub fn sample(doc: &Value, example: &[String], argument: &Value) -> String {
 
 /// Values a command needs that neither its example nor its value name give: `(command, argument, value)`.
 const SAMPLES: &[(&str, &str, &str)] = &[
-    ("divergence accept", "role", "reviewer"),
-    ("review scenario", "upstream-ref", "HEAD"),
-    ("review scenario", "original-spec-ref", "HEAD"),
-    ("review change", "upstream-ref", "HEAD"),
-    ("review change", "original-spec-ref", "HEAD"),
-    ("schema", "error", "USAGE"),
-    ("brief approve", "digest", "add-login=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+    ("divergences accept", "role", "reviewer"),
+    ("reviews scenario", "upstream-ref", "HEAD"),
+    ("reviews scenario", "original-spec-ref", "HEAD"),
+    ("reviews change", "upstream-ref", "HEAD"),
+    ("reviews change", "original-spec-ref", "HEAD"),
+    ("schema", "error", "INPUT_INVALID"),
+    ("briefs approve", "digest", "add-login=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
     ("schema", "warning", "OLD_LAYOUT_FOUND"),
 ];
 
@@ -251,17 +251,17 @@ pub struct Found {
     pub also_breaks: Vec<usize>,
 }
 
-pub fn names_of(rules: &[ConstraintDoc]) -> BTreeSet<String> {
-    rules.iter().flat_map(atip::constraint::members).collect()
+pub fn names_of(rules: &[Constraint]) -> BTreeSet<String> {
+    rules.iter().flat_map(|rule| rule.members().into_iter().map(str::to_string)).collect()
 }
 
 /// The values a name may take in a search: each value an `in` list names, and one value no list names.
-pub fn candidates(doc: &Value, example: &[String], rules: &[ConstraintDoc], name: &str) -> Vec<String> {
+pub fn candidates(doc: &Value, example: &[String], rules: &[Constraint], name: &str) -> Vec<String> {
     let Some(argument) = argument(doc, name) else { return vec![] };
     if matches!(argument["valueType"].as_str(), Some("switch")) {
         return vec!["true".to_string()];
     }
-    let listed: BTreeSet<String> = rules.iter().filter_map(|rule| rule.when.as_ref()).filter(|when| when.name == name).flat_map(|when| when.values.iter().flatten()).map(|value| value.as_str().map_or_else(|| value.to_string(), str::to_string)).collect();
+    let listed: BTreeSet<String> = rules.iter().filter_map(|rule| rule.when.as_ref()).filter(|when| when.name == name).flat_map(|when| when.values.iter()).map(|value| value.as_str().map_or_else(|| value.to_string(), str::to_string)).collect();
     if listed.is_empty() {
         return vec![sample(doc, example, argument)];
     }
@@ -286,16 +286,16 @@ fn given_of(doc: &Value, chosen: &BTreeMap<String, State>) -> Given {
 }
 
 /// Whether `given` exercises the rule: it holds its `if`, or names enough of its `names`.
-pub fn exercised(rule: &ConstraintDoc, given: &Given) -> bool {
-    let named = rule.names.iter().flatten().filter(|name| given.contains_key(*name)).count();
+pub fn exercised(rule: &Constraint, given: &Given) -> bool {
+    let named = rule.names.iter().filter(|name| given.contains_key(*name)).count();
     match rule.rule {
         RuleKind::AtLeastOne | RuleKind::ExactlyOne | RuleKind::AtMostOne => named >= 1,
         RuleKind::Requires | RuleKind::Forbids => {
             let Some(when) = &rule.when else { return false };
             match (given.get(&when.name), &when.values) {
                 (None, _) => false,
-                (Some(_), None) => true,
-                (Some(values), Some(wanted)) => values.iter().any(|value| wanted.iter().any(|candidate| candidate == value || candidate.as_str().zip(value.as_str()).is_some_and(|(a, b)| a == b))),
+                (Some(_), wanted) if wanted.is_empty() => true,
+                (Some(values), wanted) => values.iter().any(|value| wanted.iter().any(|candidate| candidate == value || candidate.as_str().zip(value.as_str()).is_some_and(|(a, b)| a == b))),
             }
         }
     }
@@ -303,7 +303,7 @@ pub fn exercised(rule: &ConstraintDoc, given: &Given) -> bool {
 
 /// Finds a call for `goal` among every set of the arguments the rules name (each with every value an `in` list needs),
 /// together with the arguments the command cannot do without (`required`). The smallest wins.
-pub fn solve(doc: &Value, example: &[String], rules: &[ConstraintDoc], goal: Goal) -> Option<Found> {
+pub fn solve(doc: &Value, example: &[String], rules: &[Constraint], goal: Goal) -> Option<Found> {
     let names: Vec<String> = names_of(rules).into_iter().collect();
     let forced: Vec<String> = arguments(doc).into_iter().filter(|argument| argument["required"] == true).filter_map(|argument| argument["name"].as_str().map(str::to_string)).collect();
     let options: Vec<Vec<State>> = names
@@ -326,7 +326,7 @@ pub fn solve(doc: &Value, example: &[String], rules: &[ConstraintDoc], goal: Goa
             chosen.insert(name.clone(), options[at][counter[at]].clone());
         }
         let given = given_of(doc, &chosen);
-        let broken: Vec<usize> = atip::constraint::violations(rules, &given).into_iter().map(|(at, _)| at).collect();
+        let broken: Vec<usize> = violated(rules, &given);
         let size = given.len();
         let fits = match goal {
             Goal::Violate(target) => broken.contains(&target),
@@ -375,7 +375,7 @@ pub const MOST_PAIRS: usize = 8;
 /// The pairs of rules the sweep of `atip.checkorder.07` visits in one command, in the document's order: each rule against the later ones of
 /// another code, until [`MOST_PAIRS`] of them have a call. `ask` answers the call of a pair (`None`: no call breaks both); the result lists
 /// every pair visited with its answer.
-pub fn walk_pairs<T>(rules: &[ConstraintDoc], mut ask: impl FnMut(usize, usize) -> Option<T>) -> Vec<((usize, usize), Option<T>)> {
+pub fn walk_pairs<T>(rules: &[Constraint], mut ask: impl FnMut(usize, usize) -> Option<T>) -> Vec<((usize, usize), Option<T>)> {
     let mut visited = Vec::new();
     let mut chosen = 0;
     for first in 0..rules.len() {

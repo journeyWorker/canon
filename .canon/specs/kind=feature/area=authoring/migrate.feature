@@ -190,7 +190,7 @@ Feature: canon migrate
     Given a repo set up by canon 0.27: the skill with its reference files in the Claude and Codex projections, canon gate task hook entries in both settings files, a retrieve hook script copy and the install lock
     When canon migrate previews, then is committed with the digest
     Then the preview lists each settings file, the script copy, the skill files, the reference files to remove and the lock as effects, and writes nothing
-    And the commit replaces canon gate task with canon task done in each settings file, keeps the other hook entries, regenerates the scripts, projects the stub in place of the skill and drops the reference files
+    And the commit replaces canon gate task with canon tasks done in each settings file, keeps the other hook entries, regenerates the scripts, projects the stub in place of the skill and drops the reference files
     And every rewritten or removed file is kept with its original bytes in one directory under .canon/migrate-backup
     And a second run lists no effect, makes no new backup and leaves the tree untouched
 

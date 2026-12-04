@@ -1,6 +1,6 @@
 //! The 12-hex-character content digest that names plan cursor files
 //! (`.canon/ingest/cursors/plan-<dialect>-<digest>.json`) and keys the
-//! regime hash and trajectory identity of `canon ingest records`.
+//! regime hash and trajectory identity of `canon ingest-records`.
 //!
 //! Stored `regime_key`s and cursor files embed these values, so the
 //! output of [`content_digest`] MUST NOT change; the fixed vectors in

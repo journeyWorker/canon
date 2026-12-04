@@ -18,7 +18,7 @@ use canon_model::family::refs::{LineRange, Ref};
 
 /// One ref string's parse outcome: every segment that resolved to a
 /// structured [`Ref`], plus every segment that didn't (in source
-/// order) — the un-parsed segments are exactly what `canon fmt
+/// order) — the un-parsed segments are exactly what `canon format
 /// --check` reports as `free-text-ref` (S11 design D4/D8).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RefParseOutcome {

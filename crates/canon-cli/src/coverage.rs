@@ -6,7 +6,6 @@
 //! false, `data.unverifiable` true) and the exit is 1.
 
 use serde_json::{json, Map, Value};
-use crate::cli_error::CliErrorExt as _;
 
 /// One spec root a check looked at.
 #[derive(Debug)]
@@ -90,5 +89,5 @@ pub fn mark_unverifiable(data: &mut Value) {
 
 /// The refusal-shaped failure every unverifiable check returns.
 pub fn unverifiable_error(command: &str, what: &str, hint: impl Into<String>) -> crate::cli_error::CliError {
-    crate::cli_error::CliError::failed("UNVERIFIABLE", format!("`{command}` examined {what}, so it cannot report clean")).hint(hint)
+    crate::cli_error::failed("UNVERIFIABLE", format!("`{command}` examined {what}, so it cannot report clean")).hint(atip::Hint::text(hint))
 }

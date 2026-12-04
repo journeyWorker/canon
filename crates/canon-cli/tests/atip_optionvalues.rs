@@ -12,6 +12,7 @@
 #[path = "support/hermetic.rs"]
 mod hermetic;
 mod harness;
+mod rule_support;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -130,7 +131,7 @@ const FEATURE: &str = ".canon/specs/kind=feature/area=auth/login.feature";
 // The documents.
 
 fn docs() -> Vec<&'static Value> {
-    harness::leaves()
+    rule_support::docs()
 }
 
 fn option_of<'a>(doc: &'a Value, name: &str) -> Option<&'a Value> {
@@ -212,13 +213,13 @@ fn atip_optionvalues_01_project_role_and_domain_take_a_kebab_slug_and_nothing_el
             }
         }
     }
-    assert_eq!(seen, BTreeMap::from([("domain", 3), ("project", 12), ("role", 11)]), "every command that has an id option was read");
+    assert_eq!(seen, BTreeMap::from([("domain", 3), ("project", 13), ("role", 12)]), "every command that has an id option was read");
     // The reviewer-only refusal of `divergence accept --role` is a validator beside the domain, not a second domain.
-    assert!(doc_of("divergence accept")["validators"].as_array().expect("validators").iter().any(|validator| validator["code"] == "DIVERGENCE_DENIED" && validator["arguments"] == json!(["role"])));
+    assert!(doc_of("divergences accept")["validators"].as_array().expect("validators").iter().any(|validator| validator["code"] == "DIVERGENCE_DENIED" && validator["arguments"] == json!(["role"])));
     // Values inside the grammar are taken where the call can run.
-    assert_ok(&["feature", "new", "billing.invoice", "--title", "Invoices", "--project", "root", "--actor", "alice"]);
+    assert_ok(&["features", "create", "--id", "billing.invoice", "--title", "Invoices", "--project", "root", "--actor", "alice"]);
     assert_ok(&["query", "--kind", "subject", "--domain", "dev"]);
-    assert_ok(&["finding", "add", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--actor", "alice", "--summary", "ok", "--role", "reviewer"]);
+    assert_ok(&["findings", "create", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--actor", "alice", "--summary", "ok", "--role", "reviewer"]);
 }
 
 #[test]
@@ -226,21 +227,21 @@ fn atip_optionvalues_02_a_value_that_is_no_kebab_slug_is_refused_with_exit_2_and
     // `--project a-` and `--project a--b` were taken in 0.36.0.
     for value in ["a-", "a--b", "-a", "A", "a_b", "a b", ""] {
         let project = format!("--project={value}");
-        assert_refused(&["divergence", "add", "auth.login.01", "--actor", "alice", "--role", "reviewer", &project], "USAGE", "--project");
-        assert_refused(&["feature", "new", "billing.invoice", "--title", "Invoices", &project], "USAGE", "--project");
+        assert_refused(&["divergences", "add", "auth.login.01", "--actor", "alice", "--role", "reviewer", &project], "INPUT_INVALID", "/project");
+        assert_refused(&["features", "create", "--id", "billing.invoice", "--title", "Invoices", &project], "INPUT_INVALID", "/project");
         let role = format!("--role={value}");
-        assert_refused(&["finding", "add", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--actor", "alice", "--summary", "ok", &role], "USAGE", "--role");
+        assert_refused(&["findings", "create", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--actor", "alice", "--summary", "ok", &role], "INPUT_INVALID", "/role");
     }
     // `--domain` was checked by `subject new` alone.
     for value in ["Dev", "a_b", "a-", "a--b", "a b"] {
         let domain = format!("--domain={value}");
-        assert_refused(&["query", "--kind", "subject", &domain], "QUERY_ARGUMENT_INVALID", "--domain");
-        assert_refused(&["retrieve", "--for-role", "reviewer", &domain], "USAGE", "--domain");
-        assert_refused(&["subject", "new", "s2", "--title", "t", &domain], "SUBJECT_ARGUMENT_INVALID", "--domain");
+        assert_refused(&["query", "--kind", "subject", &domain], "INPUT_INVALID", "/domain");
+        assert_refused(&["retrieve", "--for-role", "reviewer", &domain], "INPUT_INVALID", "/domain");
+        assert_refused(&["subjects", "create", "--id", "s2", "--title", "t", &domain], "INPUT_INVALID", "/domain");
     }
     // The permission of `divergence accept --role` is answered after the id rule, with its own code: the role must be the reviewer step.
-    assert_refused(&["divergence", "accept", "auth.login.01", "--actor", "alice", "--reason", "r", "--tracking", "T-1", "--role", "implementer"], "DIVERGENCE_DENIED", "--role");
-    assert_refused(&["divergence", "accept", "auth.login.01", "--actor", "alice", "--reason", "r", "--tracking", "T-1", "--role", "Reviewer"], "USAGE", "--role");
+    assert_refused(&["divergences", "accept", "auth.login.01", "--actor", "alice", "--reason", "r", "--tracking", "T-1", "--role", "implementer"], "DIVERGENCE_DENIED", "/role");
+    assert_refused(&["divergences", "accept", "auth.login.01", "--actor", "alice", "--reason", "r", "--tracking", "T-1", "--role", "Reviewer"], "INPUT_INVALID", "/role");
 }
 
 // ---------------------------------------------------------------------------
@@ -263,12 +264,12 @@ fn recorded_actor(repo: &Path) -> Vec<String> {
 #[test]
 fn atip_optionvalues_03_a_name_is_trimmed_and_the_trimmed_value_is_what_is_recorded_and_signed() {
     // The actor of a scaffold and of a finding.
-    let (_guard, repo, output) = run_kept(&["scenario", "new", "auth.login.03", "--title", "Sign in twice", "--feature", FEATURE, "--actor", " alice "]);
+    let (_guard, repo, output) = run_kept(&["scenarios", "create", "--id", "auth.login.03", "--title", "Sign in twice", "--feature", FEATURE, "--actor", " alice "]);
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
     let feature = std::fs::read_to_string(repo.join(FEATURE)).expect("the feature");
     assert!(feature.contains("\"agent_id\":\"alice\""), "{feature}");
     assert!(!feature.contains("\"agent_id\":\" alice"), "{feature}");
-    let (_guard, repo, output) = run_kept(&["finding", "add", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--actor", "\talice\n", "--summary", "ok"]);
+    let (_guard, repo, output) = run_kept(&["findings", "create", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--actor", "\talice\n", "--summary", "ok"]);
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
     let actors = recorded_actor(&repo);
     assert!(actors.iter().any(|actor| actor == "alice"), "{actors:?}");
@@ -301,7 +302,7 @@ fn atip_optionvalues_03_every_name_and_sentence_option_declares_one_domain_in_ev
     assert!(read > 0, "the declarations of the six options were read");
     let pattern = patterns.into_iter().next().expect("one");
     assert!(pattern.contains("[^\\p{Cc}\\p{Zl}\\p{Zp}]"), "the class of a name and a sentence is written `[^\\p{{Cc}}\\p{{Zl}}\\p{{Zp}}]`: {pattern}");
-    assert_eq!(atip::domain::pattern_problem(&pattern, atip::Minor::parse("1.5").expect("1.5")), None);
+    assert_eq!(atip::domain::pattern_problem(&pattern), None);
 }
 
 /// The values every name and sentence option takes and refuses, by the domain, over a table of values.
@@ -327,31 +328,31 @@ fn atip_optionvalues_04_a_blank_name_or_one_with_a_control_character_or_a_line_b
         }
     }
     assert!(cells > 0, "the declarations of the six options were read");
-    // Through the binary, in four commands that took everything or nearly: nothing is written and the command's own code answers.
+    // The argument domain refuses the value before the handler runs; nothing is written.
     for (value, label) in [("a\nb", "a line break"), ("a\tb", "a tab"), ("a\u{1b}b", "an escape"), (" ", "white space only")] {
         let actor = format!("--actor={value}");
-        assert_refused(&["divergence", "add", "auth.login.01", "--role", "reviewer", &actor], "DIVERGENCE_ARGUMENT_INVALID", "--actor");
-        assert_refused(&["scenario", "new", "auth.login.04", "--title", "t", "--feature", FEATURE, &actor], "SCAFFOLD_ARGUMENT_INVALID", "--actor");
-        assert_refused(&["subject", "new", "s2", "--domain", "dev", "--title", "t", &actor], "SUBJECT_ARGUMENT_INVALID", "--actor");
-        assert_refused(&["finding", "add", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--summary", "ok", &actor], "FINDING_ARGUMENT_INVALID", "--actor");
-        assert_refused(&["evidence", "add", "--project", "root", "--scenario", "auth.login.02", "--class", "test-run", "--ref", "npm test", "--role", "implementer", &actor], "EVIDENCE_ARGUMENT_INVALID", "--actor");
+        assert_refused(&["divergences", "add", "auth.login.01", "--role", "reviewer", &actor], "INPUT_INVALID", "/actor");
+        assert_refused(&["scenarios", "create", "--id", "auth.login.04", "--title", "t", "--feature", FEATURE, &actor], "INPUT_INVALID", "/actor");
+        assert_refused(&["subjects", "create", "--id", "s2", "--domain", "dev", "--title", "t", &actor], "INPUT_INVALID", "/actor");
+        assert_refused(&["findings", "create", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--summary", "ok", &actor], "INPUT_INVALID", "/actor");
+        assert_refused(&["evidence", "add", "--project", "root", "--scenario", "auth.login.02", "--class", "test-run", "--ref", "npm test", "--role", "implementer", &actor], "INPUT_INVALID", "/actor");
         let approver = format!("--approver={value}");
-        assert_refused(&["evidence", "approval-payload", "--scenario", "auth.login.01", "--project", "root", "--approval-at", "2030-01-01T00:00:00Z", &approver], "EVIDENCE_ARGUMENT_INVALID", "--approver");
+        assert_refused(&["evidence", "approval-payload", "--scenario", "auth.login.01", "--project", "root", "--approval-at", "2030-01-01T00:00:00Z", &approver], "INPUT_INVALID", "/approver");
         let got = call(&["policy", "approve", &approver]);
-        assert_eq!((got.exit, got.code(), got.field()), (2, "APPROVAL_INVALID", "--approver"), "{label}: {}", got.envelope);
+        assert_eq!((got.exit, got.code(), got.field()), (2, "INPUT_INVALID", "/approver"), "{label}: {}", got.envelope);
         assert!(got.changed.is_empty(), "{label}: {:?}", got.changed);
     }
 }
 
 /// The seven commands that take `--relayed-via` check the tool the same way, and declare it the same way.
 const RELAYED: &[(&str, &[&str])] = &[
-    ("brief approve", &["brief", "approve", "add-login", "--approver", "Ana", "--note", "ok", "--actor", "impl", "--digest", "add-login=sha256:0123456789abcdef"]),
+    ("briefs approve", &["briefs", "approve", "add-login", "--approver", "Ana", "--note", "ok", "--actor", "impl", "--digest", "add-login=sha256:0123456789abcdef"]),
     ("policy approve", &["policy", "approve", "--approver", "Ana", "--note", "ok", "--actor", "impl"]),
-    ("divergence accept", &["divergence", "accept", "auth.login.01", "--actor", "alice", "--reason", "r", "--tracking", "T-1", "--role", "reviewer", "--approver", "Ana", "--note", "ok"]),
+    ("divergences accept", &["divergences", "accept", "auth.login.01", "--actor", "alice", "--reason", "r", "--tracking", "T-1", "--role", "reviewer", "--approver", "Ana", "--note", "ok"]),
     ("migrate", &["migrate", "--commit", "--plan-digest", "abc", "--actor", "impl", "--approver", "Ana", "--note", "ok"]),
-    ("change defer", &["change", "defer", "add-login", "--reason", "ok", "--ref", "r1", "--approver", "Ana", "--actor", "impl"]),
-    ("change drop", &["change", "drop", "add-login", "--reason", "ok", "--ref", "r1", "--approver", "Ana", "--actor", "impl"]),
-    ("change reopen", &["change", "reopen", "add-login", "--reason", "ok", "--approver", "Ana", "--actor", "impl"]),
+    ("changes defer", &["changes", "defer", "add-login", "--reason", "ok", "--ref", "r1", "--approver", "Ana", "--actor", "impl"]),
+    ("changes drop", &["changes", "drop", "add-login", "--reason", "ok", "--ref", "r1", "--approver", "Ana", "--actor", "impl"]),
+    ("changes reopen", &["changes", "reopen", "add-login", "--reason", "ok", "--approver", "Ana", "--actor", "impl"]),
 ];
 
 #[test]
@@ -359,21 +360,21 @@ fn atip_optionvalues_05_the_tool_of_a_relayed_approval_is_one_word_the_same_on_t
     let mut descriptions = BTreeSet::new();
     for (command, args) in RELAYED {
         let doc = doc_of(command);
-        assert_eq!(option_of(doc, "relayed-via").expect("--relayed-via")["domain"]["pattern"], option_of(doc_of("brief approve"), "relayed-via").expect("--relayed-via")["domain"]["pattern"], "{command}");
+        assert_eq!(option_of(doc, "relayed-via").expect("--relayed-via")["domain"]["pattern"], option_of(doc_of("briefs approve"), "relayed-via").expect("--relayed-via")["domain"]["pattern"], "{command}");
         let validator = doc["validators"].as_array().expect("validators").iter().find(|validator| validator["arguments"] == json!(["relayed-via"])).unwrap_or_else(|| panic!("`{command}` declares the one-word validator of --relayed-via"));
         descriptions.insert(validator["description"].as_str().expect("a description").to_string());
-        assert_eq!(validator["code"], "USAGE", "{command}");
+        assert_eq!(validator["code"], "INPUT_INVALID", "{command}");
         for tool in ["ask", "AskUserQuestion", "chat"] {
             let mut argv: Vec<&str> = args.to_vec();
             argv.extend(["--relayed-via", tool, "--as", "implementer"]);
             let got = call(&argv);
-            assert_ne!(got.field(), "--relayed-via", "`{command}` takes {tool} as a tool: {}", got.envelope);
+            assert_ne!(got.field(), "/relayedVia", "`{command}` takes {tool} as a tool: {}", got.envelope);
         }
         for tool in ["a b", "a(b", "a)b", "a\"b", "a'b", "a\u{a0}b", "a\u{3000}b"] {
             let mut argv: Vec<&str> = args.to_vec();
             argv.extend(["--relayed-via", tool, "--as", "implementer"]);
             let got = call(&argv);
-            assert_eq!((got.exit, got.code(), got.field()), (2, "USAGE", "--relayed-via"), "`{command} --relayed-via {tool:?}`: {}", got.envelope);
+            assert_eq!((got.exit, got.code(), got.field()), (2, "INPUT_INVALID", "/relayedVia"), "`{command} --relayed-via {tool:?}`: {}", got.envelope);
             assert!(got.changed.is_empty(), "`{command}`: {:?}", got.changed);
         }
         // A tab or a line break inside the tool is the domain's, and the same word is refused, as is an empty one.
@@ -382,7 +383,7 @@ fn atip_optionvalues_05_the_tool_of_a_relayed_approval_is_one_word_the_same_on_t
             let value = format!("--relayed-via={tool}");
             argv.extend([value.as_str(), "--as", "implementer"]);
             let got = call(&argv);
-            assert_eq!((got.exit, got.code(), got.field()), (2, "USAGE", "--relayed-via"), "`{command} --relayed-via {tool:?}`: {}", got.envelope);
+            assert_eq!((got.exit, got.code(), got.field()), (2, "INPUT_INVALID", "/relayedVia"), "`{command} --relayed-via {tool:?}`: {}", got.envelope);
         }
     }
     assert_eq!(descriptions.len(), 1, "the seven commands say it in the same words: {descriptions:?}");
@@ -394,67 +395,69 @@ fn atip_optionvalues_05_the_tool_of_a_relayed_approval_is_one_word_the_same_on_t
 #[test]
 fn atip_optionvalues_06_a_sentence_is_trimmed_and_the_trimmed_value_is_what_is_recorded_and_hashed() {
     // `finding close --reason` recorded the trimmed text in 0.36.0; the others recorded what they were given.
-    let (_guard, repo, output) = run_kept(&["finding", "close", "add-login", "--round", "1", "--seq", "1", "--disposition", "rejected", "--reason", "  works as designed \t"]);
+    let (_guard, repo, output) = run_kept(&["findings", "close", "add-login_1_1", "--disposition", "rejected", "--reason", "  works as designed \t"]);
     assert!(output.status.success(), "{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     let ledger: String = files_under(&repo.join(".canon/ledger/kind=finding"), "json").iter().map(|path| std::fs::read_to_string(path).unwrap_or_default()).collect();
     assert!(ledger.contains("works as designed") && !ledger.contains("  works as designed"), "{ledger}");
-    let (_guard, repo, output) = run_kept(&["finding", "add", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--actor", "alice", "--summary", "\t Token is logged \n"]);
+    let (_guard, repo, output) = run_kept(&["findings", "create", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--actor", "alice", "--summary", "\t Token is logged \n"]);
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
     let ledger: String = files_under(&repo.join(".canon/ledger/kind=finding"), "json").iter().map(|path| std::fs::read_to_string(path).unwrap_or_default()).collect();
     assert!(ledger.contains("\"summary\": \"Token is logged\"") || ledger.contains("\"summary\":\"Token is logged\""), "{ledger}");
-    let (_guard, repo, output) = run_kept(&["divergence", "add", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--state", "deferred", "--reason", " waiting on the vendor ", "--expiry", "2030-01-01T00:00:00Z"]);
+    let (_guard, repo, output) = run_kept(&["divergences", "add", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--state", "deferred", "--reason", " waiting on the vendor ", "--expiry", "2030-01-01T00:00:00Z"]);
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
     let staged: String = files_under(&repo.join(".canon/ledger"), "json").iter().map(|path| std::fs::read_to_string(path).unwrap_or_default()).collect();
     assert!(staged.contains("waiting on the vendor") && !staged.contains(" waiting on the vendor"), "{staged}");
     // What a signature is made of (the rollback's reason hash, the approver of a payload) is read by the same parser: `strategy rollback --reason` is trimmed.
     let mut command = canon_cli::cli::command();
     command.build();
-    let matches = command.try_get_matches_from(["canon", "strategy", "rollback", "01ARZ3NDEKTSV4RRFFQ69G5FAV", "--reason", "  regressed in production \n", "--actor", " alice ", "--signature-file", "s.sig", "--approval-at", "2030-01-01"]).expect("the call parses");
-    let (_, rollback) = matches.subcommand().expect("strategy");
+    let matches = command.try_get_matches_from(["canon", "strategies", "rollback", "01ARZ3NDEKTSV4RRFFQ69G5FAV", "--reason", "  regressed in production \n", "--actor", " alice ", "--signature-file", "s.sig", "--approval-at", "2030-01-01"]).expect("the call parses");
+    let (_, rollback) = matches.subcommand().expect("strategies");
     let (_, leaf) = rollback.subcommand().expect("rollback");
     assert_eq!(leaf.get_one::<String>("reason").map(String::as_str), Some("regressed in production"));
     assert_eq!(leaf.get_one::<String>("actor_id").map(String::as_str), Some("alice"));
 }
 
 #[test]
-fn atip_optionvalues_07_a_blank_sentence_or_one_with_a_control_character_or_a_line_break_inside_is_refused_with_the_commands_own_code() {
-    let cases: &[(&str, &[&str], &str, &str)] = &[
-        ("divergence add --reason", &["divergence", "add", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--state", "deferred", "--expiry", "2030-01-01T00:00:00Z"], "--reason", "DIVERGENCE_ARGUMENT_INVALID"),
-        ("divergence defer --reason", &["divergence", "defer", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--expiry", "2030-01-01T00:00:00Z"], "--reason", "DIVERGENCE_ARGUMENT_INVALID"),
-        ("change defer --reason", &["change", "defer", "add-login", "--ref", "r1", "--approver", "Ana"], "--reason", "CHANGE_ARGUMENT_INVALID"),
-        ("change drop --reason", &["change", "drop", "add-login", "--ref", "r1", "--approver", "Ana"], "--reason", "CHANGE_ARGUMENT_INVALID"),
-        ("change reopen --reason", &["change", "reopen", "add-login", "--approver", "Ana"], "--reason", "CHANGE_ARGUMENT_INVALID"),
-        ("divergence accept --reason", &["divergence", "accept", "auth.login.01", "--actor", "alice", "--tracking", "T-1", "--role", "reviewer"], "--reason", "DIVERGENCE_ARGUMENT_INVALID"),
-        ("finding close --reason", &["finding", "close", "add-login", "--round", "1", "--seq", "1", "--disposition", "rejected"], "--reason", "FINDING_REASON_REQUIRED"),
-        ("subject move --reason", &["subject", "move", "demo", "--to", "specced"], "--reason", "SUBJECT_ARGUMENT_INVALID"),
-        ("subject move --override-reason", &["subject", "move", "demo", "--to", "specced"], "--override-reason", "SUBJECT_ARGUMENT_INVALID"),
-        ("subject new --summary", &["subject", "new", "s2", "--domain", "dev", "--title", "t"], "--summary", "SUBJECT_ARGUMENT_INVALID"),
-        ("finding add --summary", &["finding", "add", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--actor", "alice"], "--summary", "FINDING_ARGUMENT_INVALID"),
-        ("evidence add --summary", &["evidence", "add", "--project", "root", "--scenario", "auth.login.02", "--class", "test-run", "--ref", "npm test", "--role", "implementer"], "--summary", "EVIDENCE_ARGUMENT_INVALID"),
-        ("evidence add --override-reason", &["evidence", "add", "--project", "root", "--scenario", "auth.login.02", "--class", "test-run", "--ref", "npm test", "--role", "implementer"], "--override-reason", "EVIDENCE_ARGUMENT_INVALID"),
+fn atip_optionvalues_07_a_blank_sentence_or_one_with_a_control_character_or_a_line_break_is_outside_its_domain() {
+    let cases: &[(&[&str], &str)] = &[
+        (&["divergences", "add", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--state", "deferred", "--expiry", "2030-01-01T00:00:00Z"], "--reason"),
+        (&["divergences", "defer", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--expiry", "2030-01-01T00:00:00Z"], "--reason"),
+        (&["changes", "defer", "add-login", "--ref", "r1", "--approver", "Ana"], "--reason"),
+        (&["changes", "drop", "add-login", "--ref", "r1", "--approver", "Ana"], "--reason"),
+        (&["changes", "reopen", "add-login", "--approver", "Ana"], "--reason"),
+        (&["divergences", "accept", "auth.login.01", "--actor", "alice", "--tracking", "T-1", "--role", "reviewer"], "--reason"),
+        (&["findings", "close", "add-login_1_1", "--disposition", "rejected"], "--reason"),
+        (&["subjects", "move", "demo", "--to", "specced"], "--reason"),
+        (&["subjects", "move", "demo", "--to", "specced"], "--override-reason"),
+        (&["subjects", "create", "--id", "s2", "--domain", "dev", "--title", "t"], "--summary"),
+        (&["findings", "create", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--actor", "alice"], "--summary"),
+        (&["evidence", "add", "--project", "root", "--scenario", "auth.login.02", "--class", "test-run", "--ref", "npm test", "--role", "implementer"], "--summary"),
+        (&["evidence", "add", "--project", "root", "--scenario", "auth.login.02", "--class", "test-run", "--ref", "npm test", "--role", "implementer"], "--override-reason"),
     ];
-    for (label, args, option, code) in cases {
+    for (args, option) in cases {
+        let field = format!("/{}", atip::id::camel_case(option.trim_start_matches('-')));
         for value in ["a\nb", "a\tb", "a\u{1b}b", "   ", ""] {
             let given = format!("{option}={value}");
             let mut argv: Vec<&str> = args.to_vec();
             argv.push(&given);
             let got = call(&argv);
-            assert_eq!((got.exit, got.code(), got.field()), (2, *code, *option), "`{label}` {value:?}: {}", got.envelope);
-            assert!(got.changed.is_empty(), "`{label}` {value:?} was refused and wrote {:?}", got.changed);
+            assert_eq!((got.exit, got.code(), got.field()), (2, "INPUT_INVALID", field.as_str()), "{argv:?}: {}", got.envelope);
+            assert_eq!(got.envelope["error"]["reason"], "INVALID_VALUE", "{argv:?}: {}", got.envelope);
+            assert!(got.changed.is_empty(), "{argv:?} was refused and wrote {:?}", got.changed);
         }
     }
     // The signed reason: a blank or a multi-line reason never reaches the hash.
-    let got = call(&["strategy", "rollback", "01ARZ3NDEKTSV4RRFFQ69G5FAV", "--reason=a\nb", "--actor", "alice", "--signature-file", "s.sig", "--approval-at", "2030-01-01T00:00:00Z"]);
-    assert_eq!((got.exit, got.code(), got.field()), (2, "STRATEGY_ARGUMENT_INVALID", "--reason"), "{}", got.envelope);
+    let got = call(&["strategies", "rollback", "01ARZ3NDEKTSV4RRFFQ69G5FAV", "--reason=a\nb", "--actor", "alice", "--signature-file", "s.sig", "--approval-at", "2030-01-01T00:00:00Z"]);
+    assert_eq!((got.exit, got.code(), got.field()), (2, "INPUT_INVALID", "/reason"), "{}", got.envelope);
 }
 
-/// change.drop.04 (failure path): a reference of the three closing leaves is not blank (the domain `evidence add --ref` has); a blank one is refused with the command's own code and writes nothing.
+/// change.drop.04 (failure path): a blank reference falls outside the array item's domain and writes nothing.
 #[test]
-fn atip_optionvalues_07_a_blank_reference_of_a_closing_leaf_is_refused_with_the_commands_own_code() {
+fn atip_optionvalues_07_a_blank_reference_of_a_closing_leaf_is_outside_the_item_domain() {
     let cases: &[(&str, &[&str])] = &[
-        ("change defer --ref", &["change", "defer", "add-login", "--reason", "ok", "--approver", "Ana"]),
-        ("change drop --ref", &["change", "drop", "add-login", "--reason", "ok", "--approver", "Ana"]),
-        ("change reopen --ref", &["change", "reopen", "add-login", "--reason", "ok", "--approver", "Ana"]),
+        ("change defer --ref", &["changes", "defer", "add-login", "--reason", "ok", "--approver", "Ana"]),
+        ("change drop --ref", &["changes", "drop", "add-login", "--reason", "ok", "--approver", "Ana"]),
+        ("change reopen --ref", &["changes", "reopen", "add-login", "--reason", "ok", "--approver", "Ana"]),
     ];
     for (label, args) in cases {
         for value in ["   ", ""] {
@@ -462,7 +465,7 @@ fn atip_optionvalues_07_a_blank_reference_of_a_closing_leaf_is_refused_with_the_
             let mut argv: Vec<&str> = args.to_vec();
             argv.push(&given);
             let got = call(&argv);
-            assert_eq!((got.exit, got.code(), got.field()), (2, "CHANGE_ARGUMENT_INVALID", "--ref"), "`{label}` {value:?}: {}", got.envelope);
+            assert_eq!((got.exit, got.code(), got.field()), (2, "INPUT_INVALID", "/ref/0"), "`{label}` {value:?}: {}", got.envelope);
             assert!(got.changed.is_empty(), "`{label}` {value:?} was refused and wrote {:?}", got.changed);
         }
     }
@@ -474,32 +477,32 @@ fn atip_optionvalues_07_a_blank_reference_of_a_closing_leaf_is_refused_with_the_
 #[test]
 fn atip_optionvalues_08_retrieve_and_dispatch_begin_declare_the_same_regime_key_and_take_the_same_keys() {
     let retrieve = option_of(doc_of("retrieve"), "regime").expect("retrieve --regime");
-    let begin = option_of(doc_of("dispatch begin"), "regime").expect("dispatch begin --regime");
+    let begin = option_of(doc_of("runs create"), "regime").expect("dispatch begin --regime");
     assert_eq!(retrieve["domain"], begin["domain"], "one domain for the two commands");
     assert!(retrieve["domain"]["pattern"].as_str().is_some_and(|pattern| pattern.contains("{6,64}")), "{retrieve}");
     for key in ["reviewer/canon/join-spine/9c93d024b1a2", "dev/my-repo/api/abcdef", "reviewer/b/c/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"] {
-        for command in ["retrieve", "dispatch begin"] {
+        for command in ["retrieve", "runs create"] {
             assert!(admits(command, "regime", &json!(key)), "`{command}` takes {key}");
         }
     }
     // A valid key is taken by both at the stateless stage: the next answer is not about it.
-    let got = call(&["dispatch", "begin", "--role", "reviewer", "--regime", "reviewer/canon/join-spine/9c93d024b1a2"]);
-    assert_ne!(got.field(), "--regime", "{}", got.envelope);
+    let got = call(&["runs", "create", "--role", "reviewer", "--regime", "reviewer/canon/join-spine/9c93d024b1a2"]);
+    assert_ne!(got.field(), "/regime", "{}", got.envelope);
     let got = call(&["retrieve", "--for-role", "reviewer", "--regime", "reviewer/canon/join-spine/9c93d024b1a2"]);
-    assert_ne!(got.field(), "--regime", "{}", got.envelope);
+    assert_ne!(got.field(), "/regime", "{}", got.envelope);
 }
 
 #[test]
 fn atip_optionvalues_09_a_key_of_three_parts_or_with_a_space_is_refused_by_dispatch_begin_as_retrieve_refuses_it() {
     for key in ["reviewer/canon/join-spine", "reviewer/can on/join-spine/9c93d024b1a2", "reviewer/canon/join-spine/9C93D024B1A2", "reviewer/canon/join-spine/9c93d", "reviewer//join-spine/9c93d024b1a2", "reviewer/canon/join-spine/9c93d024b1a2/extra"] {
-        let begin = call(&["dispatch", "begin", "--role", "reviewer", &format!("--regime={key}")]);
+        let begin = call(&["runs", "create", "--role", "reviewer", &format!("--regime={key}")]);
         let retrieve = call(&["retrieve", "--for-role", "reviewer", &format!("--regime={key}")]);
-        assert_eq!((begin.exit, begin.code(), begin.field()), (2, "USAGE", "--regime"), "{key}: {}", begin.envelope);
-        assert_eq!((retrieve.exit, retrieve.code(), retrieve.field()), (2, "USAGE", "--regime"), "{key}: {}", retrieve.envelope);
+        assert_eq!((begin.exit, begin.code(), begin.field()), (2, "INPUT_INVALID", "/regime"), "{key}: {}", begin.envelope);
+        assert_eq!((retrieve.exit, retrieve.code(), retrieve.field()), (2, "INPUT_INVALID", "/regime"), "{key}: {}", retrieve.envelope);
         assert!(begin.changed.is_empty() && retrieve.changed.is_empty());
     }
     // The role of the key is still held to `--role`.
-    let got = call(&["dispatch", "begin", "--role", "reviewer", "--regime", "implementer/canon/join-spine/9c93d024b1a2"]);
+    let got = call(&["runs", "create", "--role", "reviewer", "--regime", "implementer/canon/join-spine/9c93d024b1a2"]);
     assert_eq!((got.exit, got.code()), (2, "DISPATCH_ROLE_CONFLICT"), "{}", got.envelope);
 }
 
@@ -515,38 +518,38 @@ fn atip_optionvalues_10_round_and_limit_start_at_1_and_a_finding_is_closed_by_fi
             }
         }
     }
-    for command in ["divergence add", "divergence defer", "divergence resolve"] {
+    for command in ["divergences add", "divergences defer", "divergences resolve"] {
         assert_eq!(option_of(doc_of(command), "round").expect("round")["domain"], json!({ "maximum": 4_294_967_295_u64, "minimum": 1 }), "{command}");
     }
-    assert_eq!(option_of(doc_of("retrieve"), "limit").expect("limit")["domain"], json!({ "minimum": 1 }));
-    assert_eq!(option_of(doc_of("finding close"), "disposition").expect("disposition")["possibleValues"], json!(["fixed", "rejected", "deferred"]));
-    assert_eq!(option_of(doc_of("finding add"), "disposition").expect("disposition")["possibleValues"], json!(["open", "fixed", "rejected", "deferred"]));
+    assert_eq!(option_of(doc_of("retrieve"), "top").expect("top")["domain"], json!({ "minimum": 1 }));
+    assert_eq!(option_of(doc_of("findings close"), "disposition").expect("disposition")["possibleValues"], json!(["fixed", "rejected", "deferred"]));
+    assert_eq!(option_of(doc_of("findings create"), "disposition").expect("disposition")["possibleValues"], json!(["open", "fixed", "rejected", "deferred"]));
     // The values inside are taken.
-    assert_ok(&["divergence", "add", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--round", "1"]);
-    assert_ok(&["divergence", "resolve", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--round", "1"]);
-    assert_ne!(call(&["retrieve", "--for-role", "reviewer", "--domain", "dev", "--limit", "1"]).field(), "--limit");
-    assert_ok(&["finding", "close", "add-login", "--round", "1", "--seq", "1", "--disposition", "fixed"]);
-    assert_ok(&["finding", "add", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--actor", "alice", "--summary", "x", "--disposition", "open"]);
+    assert_ok(&["divergences", "add", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--round", "1"]);
+    assert_ok(&["divergences", "resolve", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--round", "1"]);
+    assert_ne!(call(&["retrieve", "--for-role", "reviewer", "--domain", "dev", "--top", "1"]).field(), "/top");
+    assert_ok(&["findings", "close", "add-login_1_1", "--disposition", "fixed"]);
+    assert_ok(&["findings", "create", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--actor", "alice", "--summary", "x", "--disposition", "open"]);
 }
 
 #[test]
 fn atip_optionvalues_11_round_0_limit_0_and_closing_a_finding_to_open_are_refused_with_exit_2_and_nothing_is_recorded() {
     for command in ["add", "defer", "resolve"] {
-        let mut argv = vec!["divergence", command, "auth.login.01", "--actor", "alice", "--role", "reviewer", "--round", "0"];
+        let mut argv = vec!["divergences", command, "auth.login.01", "--actor", "alice", "--role", "reviewer", "--round", "0"];
         if command == "defer" {
             argv.extend(["--reason", "later", "--expiry", "2030-01-01T00:00:00Z"]);
         }
-        assert_refused(&argv, "DIVERGENCE_ARGUMENT_INVALID", "--round");
+        assert_refused(&argv, "INPUT_INVALID", "/round");
     }
-    assert_refused(&["finding", "close", "add-login", "--round", "0", "--seq", "1", "--disposition", "fixed"], "FINDING_ARGUMENT_INVALID", "--round");
-    assert_refused(&["retrieve", "--for-role", "reviewer", "--domain", "dev", "--limit", "0"], "USAGE", "--limit");
+    assert_refused(&["findings", "close", "add-login_0_1", "--disposition", "fixed"], "INPUT_INVALID", "/id");
+    assert_refused(&["retrieve", "--for-role", "reviewer", "--domain", "dev", "--top", "0"], "INPUT_INVALID", "/top");
     // 0.36.0 reopened a finding; a defect that came back is a new finding now.
-    let got = call(&["finding", "close", "add-login", "--round", "1", "--seq", "1", "--disposition", "open"]);
-    assert_eq!((got.exit, got.code(), got.field()), (2, "USAGE", "--disposition"), "{}", got.envelope);
+    let got = call(&["findings", "close", "add-login_1_1", "--disposition", "open"]);
+    assert_eq!((got.exit, got.code(), got.field()), (2, "INPUT_INVALID", "/disposition"), "{}", got.envelope);
     assert!(got.changed.is_empty(), "{:?}", got.changed);
     assert_eq!(got.envelope["error"]["expected"], json!(["fixed", "rejected", "deferred"]), "{}", got.envelope);
     // Nor is a reopening reachable by a document of `--input`.
-    let (changed, output) = harness::run_on_copy(base(), home(), &harness::strs(&["finding", "close", "--input", "{\"operands\":[\"add-login\"],\"round\":1,\"seq\":1,\"disposition\":\"open\"}", "--json"]));
+    let (changed, output) = harness::run_on_copy(base(), home(), &harness::strs(&["findings", "close", "--input", r#"{"id":"add-login_1_1","disposition":"open"}"#, "--json"]));
     assert_eq!(output.status.code(), Some(2), "{}", String::from_utf8_lossy(&output.stdout));
     assert!(changed.is_empty(), "{changed:?}");
 }
@@ -578,7 +581,7 @@ fn atip_optionvalues_13_a_command_that_declares_another_domain_for_the_same_name
     let real: Vec<Value> = docs().into_iter().cloned().collect();
     // One command gives `--actor` the pattern of a bare id: the sweep finds it.
     let mut seeded = real.clone();
-    let doc = seeded.iter_mut().find(|doc| doc["command"] == "finding add").expect("finding add");
+    let doc = seeded.iter_mut().find(|doc| doc["command"] == "findings create").expect("findings create");
     let option = doc["options"].as_array_mut().expect("options").iter_mut().find(|option| option["name"] == "actor").expect("actor");
     option["domain"] = json!({ "pattern": "^[a-z0-9]+$" });
     let refs: Vec<&Value> = seeded.iter().collect();
@@ -586,25 +589,24 @@ fn atip_optionvalues_13_a_command_that_declares_another_domain_for_the_same_name
     assert!(!found.is_empty(), "{found:?}");
     // One command takes away the domain of `--reason`.
     let mut seeded = real.clone();
-    let doc = seeded.iter_mut().find(|doc| doc["command"] == "subject move").expect("subject move");
+    let doc = seeded.iter_mut().find(|doc| doc["command"] == "subjects move").expect("subjects move");
     let option = doc["options"].as_array_mut().expect("options").iter_mut().find(|option| option["name"] == "reason").expect("reason");
     option.as_object_mut().expect("an object").remove("domain");
     let refs: Vec<&Value> = seeded.iter().collect();
     assert!(!sweep_problems(&refs, &["kind"]).is_empty());
     // A closed set that is not a subset of the widest one is found, one that is a subset is not.
     let mut seeded = real.clone();
-    let doc = seeded.iter_mut().find(|doc| doc["command"] == "finding close").expect("finding close");
+    let doc = seeded.iter_mut().find(|doc| doc["command"] == "findings close").expect("findings close");
     let option = doc["options"].as_array_mut().expect("options").iter_mut().find(|option| option["name"] == "disposition").expect("disposition");
     option["possibleValues"] = json!(["fixed", "reopened"]);
     let refs: Vec<&Value> = seeded.iter().collect();
     assert!(!sweep_problems(&refs, &["kind"]).is_empty());
     // The allowed names are the allowed ones: every name has one domain in the real documents (`--harness` too, since `canon-0-38-provider-option`), and a seeded fault is found by name.
     let refs: Vec<&Value> = real.iter().collect();
-    // 0.39: `purge --kind` keeps the retired `session` and `event` for one release and no other command reads them, so `--kind` is the one name whose closed
-    // sets are not nested (ALLOWED says so); every other name is. The release that removes the retired values nests it again.
-    let problems = sweep_problems(&refs, &[]);
-    assert!(!problems.is_empty(), "{problems:?}");
-    // `--kind` has closed sets that are nested but for the retired values; a set that is not nested is found, and the allowed name skips it.
+    // Evidence and brief reviews use independent verdict vocabularies; the other closed sets are nested.
+    let problems = sweep_problems(&refs, &["verdict"]);
+    assert!(problems.is_empty(), "{problems:?}");
+    // A set that is not nested is found, and the allowed name skips it.
     let mut seeded = real.clone();
     let doc = seeded.iter_mut().find(|doc| doc["command"] == "query").expect("query");
     let option = doc["options"].as_array_mut().expect("options").iter_mut().find(|option| option["name"] == "kind").expect("kind");
@@ -620,22 +622,25 @@ fn atip_optionvalues_13_a_command_that_declares_another_domain_for_the_same_name
 #[test]
 fn atip_optionvalues_16_the_checker_fixture_lists_values_the_new_domains_refuse() {
     let fixture: Value = serde_json::from_str(&read("crates/canon-cli/tests/atip/canon.fixture.json")).expect("the fixture is JSON");
-    assert_eq!(fixture["contractVersion"], canon_cli::json_out::DECLARED_MINOR);
-    let commands = fixture["commands"].as_object().expect("commands");
+    let commands = fixture["operations"].as_object().expect("operations");
     let mut listed = BTreeSet::new();
-    for (command, entry) in commands {
-        for (argument, values) in entry["domainRejects"].as_object().into_iter().flatten() {
+    for (id, entry) in commands {
+        let command = &id.replace('.', " ");
+        for (key, values) in entry["domainRejects"].as_object().into_iter().flatten() {
+            let argument = &harness::kebab(key);
             for value in values.as_array().expect("values") {
                 let option = option_of(doc_of(command), argument);
                 if let Some(option) = option {
-                    let value = if option["valueType"] == "integer" { json!(value.as_str().and_then(|text| text.parse::<i64>().ok()).expect("an integer")) } else { value.clone() };
-                    assert!(!admits(command, argument, &value), "`{command} --{argument}` refuses {value}");
+                    if option["valueType"] == "integer" {
+                        assert!(value.is_i64() || value.is_u64(), "`{command} --{argument}` needs an integer fixture value: {value}");
+                    }
+                    assert!(!admits(command, argument, value), "`{command} --{argument}` refuses {value}");
                     listed.insert((command.clone(), argument.clone()));
                 }
             }
         }
     }
-    for cell in [("finding add", "actor"), ("evidence add", "summary"), ("divergence add", "round"), ("query", "domain"), ("retrieve", "limit"), ("dispatch begin", "regime")] {
+    for cell in [("findings create", "actor"), ("evidence add", "summary"), ("divergences add", "round"), ("query", "domain"), ("retrieve", "top"), ("runs create", "regime")] {
         assert!(listed.contains(&(cell.0.to_string(), cell.1.to_string())), "the fixture lists values `{} --{}` refuses", cell.0, cell.1);
     }
 }

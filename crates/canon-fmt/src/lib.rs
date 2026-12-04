@@ -1,12 +1,12 @@
 //! `canon-fmt`: the artifact-family format authority (S11
-//! `s11-format-authority-migration`) — `canon fmt --check` validates
+//! `s11-format-authority-migration`) — `canon format` validates
 //! an EXTERNAL consumer-repo corpus shape (ledger/divergences/
 //! kind=feature/inventory/policy.yaml) against `canon-model`'s family
 //! schemas + layout descriptors (`canon_model::family`). This crate
 //! never touches canon's OWN storage tiers (`canon-store`'s job, S2),
 //! and never reads a live consumer-repo checkout on its own — every
 //! test exercises a corpus root callers pass in (a fixture tmpdir, or
-//! whatever path `canon fmt --check <root>` is invoked with).
+//! whatever path `canon format <root>` is invoked with).
 //!
 //! `canon migrate` — a one-shot rewrite of an existing corpus onto this
 //! format — is explicitly OUT of scope for this crate (operator
@@ -29,7 +29,7 @@ pub use report::{FmtFailureClass, FmtReport, Violation, PROVENANCE_FIX};
 
 /// canon-fmt's shared-contract selftest entry point (Wave-2 `canon
 /// selftest` aggregator, per-crate registration, S11 task 8.3): runs
-/// `canon fmt --check` against this crate's checked-in consumer-repo
+/// `canon format` against this crate's checked-in consumer-repo
 /// fixture corpus and asserts every audited drift category the corpus
 /// was built to exercise is detected — the SAME check
 /// `tests/fixtures_check.rs` exercises, now the one source of truth for

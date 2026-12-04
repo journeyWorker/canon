@@ -150,7 +150,7 @@
 //! the `staging_id` companion key, and recovers an interrupted commit
 //! the way evidence does ([`StagedAssignment::RunSeqPerProjectRoleSurface`]).
 //! There is one staging directory, one promote path and one recovery
-//! rule for every staged kind; `canon divergence resolve`/`defer`/`accept`
+//! rule for every staged kind; `canon divergences resolve`/`defer`/`accept`
 //! stage and promote like every other authoring command.
 //!
 //! # Promote on write: one candidate, never the batch (0.16)
@@ -160,7 +160,7 @@
 //! the batch path's own per-kind code over a one-candidate set, so the
 //! validation and assignment are identical; what they never do is drain
 //! a record some other author staged and has not chosen to commit.
-//! `canon gate promote` (and `canon divergence promote`, which drains
+//! `canon gate promote` (and `canon gate promote --kind divergence`, which drains
 //! only the staged divergences) remain the only commands that drain
 //! everything.
 
@@ -456,7 +456,7 @@ pub enum NaturalKeyRule {
     ///
     /// # The one exemption, and why it is not a weaker rule
     /// A finding is raised `open` and closed later, so its DISPOSITION
-    /// must be able to move; `canon finding close` appends that second
+    /// must be able to move; `canon findings close` appends that second
     /// version. [`promote_verbatim`] admits it only when
     /// `Finding::is_disposition_transition_of` holds against the
     /// CURRENT committed version — every identity/content field
@@ -674,7 +674,7 @@ fn staged_in_scope(staging: &GitTier, kind: RecordKind, scope: Scope<'_>) -> Res
 /// # One natural key, one committed record
 /// For a [`NaturalKeyRule::Unique`] kind, promotion is also where that
 /// rule is ENFORCED, because it is the only place it can be. The
-/// authoring command's preflight scan (`canon finding add`) refuses an
+/// authoring command's preflight scan (`canon findings create`) refuses an
 /// occupied key and gives the good sequential diagnostic, but it cannot
 /// be the defence: its occupancy scan and its staged write are separate
 /// steps, and two concurrent adds that both observe a free key write
@@ -1308,8 +1308,8 @@ fn promote_divergences(staging: &GitTier, committed: &GitTier, scope: Scope<'_>,
     Ok(())
 }
 
-/// Promote only the staged `kind` candidates: what `canon divergence
-/// promote` runs, the batch of [`promote`] narrowed to one family.
+/// Promote only the staged `kind` candidates: what `canon gate
+/// promote --kind divergence` runs, the batch of [`promote`] narrowed to one family.
 pub fn promote_only(kind: RecordKind, staging: &GitTier, committed: &GitTier, dry_run: bool) -> Result<PromoteReport, StoreError> {
     let mut report = PromoteReport::default();
     if let Some(staged_kind) = STAGED_KINDS.into_iter().find(|staged| staged.kind == kind) {
@@ -1357,7 +1357,7 @@ mod tests {
     /// drained by the SAME `canon gate promote` call, in the same
     /// report. The regression this pins is the one that made the whole
     /// registry necessary: before it, `promote` read one hardcoded
-    /// kind, so a staged `Finding` was invisible — `canon finding add`
+    /// kind, so a staged `Finding` was invisible — `canon findings create`
     /// printed "run `canon gate promote`", promote printed "nothing
     /// staged", and the record sat in `_staging/` unreadable by every
     /// committed-tier query, forever.
@@ -1501,7 +1501,7 @@ mod tests {
     /// s43 round 1, blocker 1 — the race the required-`--seq` rationale
     /// CLAIMED to prevent and did not.
     ///
-    /// `canon finding add`'s occupancy scan and its staged write are two
+    /// `canon findings create`'s occupancy scan and its staged write are two
     /// steps, so two concurrent adds for one `(change_id, round, seq)`
     /// both observe a free key and both stage. Their bodies differ, so
     /// the content digest in the filename differs, so the paths differ

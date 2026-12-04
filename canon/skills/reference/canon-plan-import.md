@@ -1,6 +1,6 @@
 # canon-plan-import
 
-`canon ingest plans` imports plan state into canon's `change`/`task`
+`canon ingest-plans` imports plan state into canon's `change`/`task`
 records, through the same validated path every other ingest family uses:
 canon's own changes under `.canon/changes/`, and any FOREIGN plan dialect
 listed in `canon.yaml`. Imported rows carry no special marker — once
@@ -12,9 +12,9 @@ one, and neither can `canon gate`.
 `.canon/changes/` is canon's native plan source (dialect id `canon`):
 one `<slug>/` directory per change holding `brief.md` (and a `tasks.md`
 only when someone adds one: an optional work note), written by
-`canon change new` (see `canon-subject`). Every plan reader —
-`canon ingest plans`, `canon task done`, `canon evidence add --task`,
-`canon dispatch begin --task`, `canon status` and the brief check — reads it
+`canon changes create` (see `canon-subject`). Every plan reader —
+`canon ingest-plans`, `canon tasks done`, `canon evidence add --task`,
+`canon runs create --task`, `canon status` and the brief check — reads it
 first whenever the directory exists, with no `plans:` entry. Being first,
 it owns a change id an external source also carries (the external copy
 is the later duplicate, skipped and counted under `duplicate_change_id`).
@@ -23,11 +23,11 @@ openspec change's carry `canon-plan-import-openspec`. A `brief.md` with a
 `Source: <path>` line is not a change of its own: it is the canon brief
 of a change imported from an external plan (it points at the external
 document and holds the human's `Approved:` line, written by
-`canon brief approve`), so the native reader
+`canon briefs approve`), so the native reader
 skips that directory and the external source keeps the change id.
 
 `plans.sources` lists only EXTERNAL plans — documents you prepare outside
-canon, which canon only reads. The one exception: `canon task done`
+canon, which canon only reads. The one exception: `canon tasks done`
 flips the task's checkbox in an external plan's `tasks.md` (see
 `canon-gate`). Their briefs and approvals live in
 `.canon/changes/<change>/brief.md`, never in the external document.
@@ -58,18 +58,18 @@ single ad hoc import, reading only the source it names; either flag alone
 fails loud):
 
 ```bash
-canon ingest plans --dialect openspec --plan-source ../other-repo
+canon ingest-plans --dialect openspec --plan-source ../other-repo
 ```
 
 ## 2. Run the import
 
 ```bash
 # .canon/changes/ + every configured source
-canon ingest plans
+canon ingest-plans
 # machine-readable outcome
-canon ingest plans --json
+canon ingest-plans --json
 # a specific repo root
-canon ingest plans --repo ../svc
+canon ingest-plans --repo ../svc
 ```
 
 Per source the summary reports `changes_parsed`/`tasks_parsed`,
@@ -81,7 +81,7 @@ the adapter's `unmapped` drop counts, and `malformed` (structurally
 broken constructs). A source whose content is byte-identical to its last
 successful run is `skipped_unchanged` — re-importing writes zero records.
 
-**Done when:** `canon ingest plans` exits `0` with `malformed` and
+**Done when:** `canon ingest-plans` exits `0` with `malformed` and
 `changes_unwritten` at `0` for every source; step 3 lists the imported rows.
 
 ## 3. Read the imported rows
@@ -176,18 +176,18 @@ yields zero records, never an error.
 An imported `Task.task_id` is byte-identical to the join key of the
 openspec-task verdict events canon's artifact ingest derives from the same
 checkbox tree — so `canon report`'s trust matrix joins the two sides on
-`task_id` for its coverage columns, and `canon ingest plans` is that
-join's bulk producer. `canon ingest plans` itself performs no join and
+`task_id` for its coverage columns, and `canon ingest-plans` is that
+join's bulk producer. `canon ingest-plans` itself performs no join and
 writes no verdict/evidence — joining plan state against evidence is a
 downstream reader's job.
 
 ## What this skill does NOT cover
 
-- **Authoring a change** — `canon change new` writes
+- **Authoring a change** — `canon changes create` writes
   `.canon/changes/<slug>/brief.md` (no `tasks.md`) and adopts the change
   into a subject (see `canon-subject`); it never scaffolds an openspec
   change dir. This skill covers IMPORTING plans.
-- **`canon gate check`/`canon task done`** (the hand-authored one-task-at-
+- **`canon gate check`/`canon tasks done`** (the hand-authored one-task-at-
   a-time path this complements at bulk) — see `canon-gate`.
 - **Wiring an imported `Task`/`Change` into a `canon gate` decision** —
   out of scope; needs its own reviewed change.

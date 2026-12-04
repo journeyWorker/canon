@@ -19,7 +19,7 @@ use std::process::ExitCode;
 
 use canon_store::partition::{is_old_stem, LEGACY_KIND_DIR};
 
-use crate::cli_error::{CliError, CliErrorExt as _};
+use crate::cli_error::CliErrorExt as _;
 use crate::status::{NextStep, StepActor};
 
 /// The leaves that write but touch no ledger record, so a 0.29 repo may run
@@ -28,20 +28,21 @@ use crate::status::{NextStep, StepActor};
 /// files.
 const WRITES_NO_RECORDS: &[&str] = &[
     "migrate",
+    "migrate-revert",
     "init",
-    "skills install",
+    "skills-install",
     "gate install-hooks",
     "policy approve",
-    "brief approve",
-    "demo init",
-    "demo review",
+    "briefs approve",
+    "demo-init",
+    "demo-review",
     "dashboard",
     "report build",
     "report snapshot",
-    "context-pack add",
-    "prompt add",
+    "context-packs create",
+    "prompts create",
     "export",
-    "task done",
+    "tasks done",
 ];
 
 /// What a 0.29 repo holds.
@@ -189,8 +190,7 @@ pub fn refuse_write(command_tree: &clap::Command, parsed: &clap::ArgMatches) -> 
     }
     let found = detect(&root)?;
     let json = leaf.try_get_one::<bool>("json").ok().flatten().copied().unwrap_or(false);
-    let error = CliError::refused("LAYOUT_MIGRATION_REQUIRED", found.message())
-        .hint("run `canon migrate --json` to preview the move, then `canon migrate --commit --plan-digest <digest>`; nothing was written");
+    let error = crate::cli_error::refused("LAYOUT_MIGRATION_REQUIRED", found.message()).hint(atip::Hint::text("run `canon migrate --json` to preview the move, then `canon migrate --commit --plan-digest <digest>`; nothing was written"));
     Some(ExitCode::from(error.emit(&format!("canon {command}"), json)))
 }
 

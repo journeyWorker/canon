@@ -49,21 +49,21 @@ fn repo_with_clean_brief() -> TempDir {
     git_seed(dir.path());
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"]);
-    ok(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
     std::fs::write(brief_path(repo), en_brief("")).unwrap();
     let tasks = repo.join(".canon/changes/add-login/tasks.md");
     let mut text = std::fs::read_to_string(&tasks).unwrap_or_else(|_| "# Tasks: Add login\n".to_string());
     text.push_str("\n- [ ] 1 Write the failure-path scenarios\n");
     std::fs::write(&tasks, text).unwrap();
-    ok(repo, &["ingest", "plans"]);
+    ok(repo, &["ingest-plans"]);
     dir
 }
 
 const ATTEST: [&str; 12] = ["evidence", "add", "--task", "add-login#1", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--actor", "impl"];
 
 fn approve(repo: &Path, who: &str, words: &str) -> Output {
-    run(repo, &["brief", "approve", "--approver", who, "--note", words])
+    run(repo, &["briefs", "approve", "--approver", who, "--note", words])
 }
 
 fn status_text(repo: &Path) -> String {
@@ -91,11 +91,11 @@ fn a_scope_changed_mid_build_is_reapproved_before_its_scenarios_exist() {
     let repo = dir.path();
     assert!(approve(repo, "Ana", "Go.").status.success());
     for to in ["specced", "building"] {
-        ok(repo, &["subject", "move", "demo", "--to", to]);
+        ok(repo, &["subjects", "move", "demo", "--to", to]);
     }
     let text = std::fs::read_to_string(brief_path(repo)).unwrap();
     std::fs::write(brief_path(repo), text.replace("thirty seconds", "sixty seconds")).unwrap();
-    let check: Value = serde_json::from_slice(&run(repo, &["brief", "check", "--json"]).stdout).unwrap();
+    let check: Value = serde_json::from_slice(&run(repo, &["briefs", "check", "add-login", "--json"]).stdout).unwrap();
     let rules: Vec<&str> = check["data"]["findings"].as_array().unwrap().iter().filter_map(|f| f["rule"].as_str()).collect();
     assert!(rules.contains(&"brief.flow-uncovered"), "building with no tagged scenario: {rules:?}");
 
@@ -118,21 +118,21 @@ fn approving_binds_the_brief_and_any_later_edit_is_refused_until_reapproved() {
     assert!(repo.join(".canon/policy.approval.json").is_file(), "the policy approval is recorded in the same call");
     let attest = run(repo, &ATTEST);
     assert!(attest.status.success(), "{}", stderr(&attest));
-    let json: Value = serde_json::from_str(&stdout(&run(repo, &["brief", "show", "--json"]))).unwrap();
+    let json: Value = serde_json::from_str(&stdout(&run(repo, &["briefs", "get", "add-login", "--json"]))).unwrap();
     assert_eq!((json["data"]["state"].as_str(), json["data"]["next"].as_array().unwrap().len()), (Some("approved"), 0), "{json}");
 
     // One word changes: the approval no longer covers this text.
     std::fs::write(brief_path(repo), brief.replace("Social sign-in.", "Social sign-in, later.")).unwrap();
     let status = status_text(repo);
-    assert!(status.contains("BRIEF_APPROVAL_STALE") && status.contains("canon brief approve add-login"), "{status}");
+    assert!(status.contains("BRIEF_APPROVAL_STALE") && status.contains("canon briefs approve add-login"), "{status}");
     let attest = run(repo, &ATTEST);
     assert_eq!(attest.status.code(), Some(2), "{}", stderr(&attest));
-    assert!(stderr(&attest).contains("BRIEF_APPROVAL_STALE") && stderr(&attest).contains("canon brief approve add-login"), "{}", stderr(&attest));
-    let json: Value = serde_json::from_str(&stdout(&run(repo, &["brief", "show", "--json"]))).unwrap();
+    assert!(stderr(&attest).contains("BRIEF_APPROVAL_STALE") && stderr(&attest).contains("canon briefs approve add-login"), "{}", stderr(&attest));
+    let json: Value = serde_json::from_str(&stdout(&run(repo, &["briefs", "get", "add-login", "--json"]))).unwrap();
     assert_eq!((json["data"]["state"].as_str(), json["data"]["next"][0]["step"].as_str()), (Some("changed-since-approval"), Some("approve")), "{json}");
 
     // A new human answer re-approves; the old line is replaced, not stacked.
-    ok(repo, &["brief", "approve", "--approver", "Ana", "--note", "Fine with the later note"]);
+    ok(repo, &["briefs", "approve", "--approver", "Ana", "--note", "Fine with the later note"]);
     let brief = std::fs::read_to_string(brief_path(repo)).unwrap();
     assert_eq!(brief.matches("Approved:").count(), 1, "{brief}");
     assert!(!status_text(repo).contains("BRIEF_APPROVAL_STALE"), "{}", status_text(repo));
@@ -144,7 +144,7 @@ fn the_same_approval_repeated_is_unchanged_and_a_different_one_is_written() {
     let dir = repo_with_clean_brief();
     let repo = dir.path();
     let approve_json = |note: &str| {
-        let out = run(repo, &["brief", "approve", "--approver", "Ana", "--note", note, "--json"]);
+        let out = run(repo, &["briefs", "approve", "--approver", "Ana", "--note", note, "--json"]);
         assert!(out.status.success(), "{}", stderr(&out));
         serde_json::from_slice::<Value>(&out.stdout).unwrap()
     };
@@ -169,7 +169,7 @@ fn a_digestless_approval_stays_approved_with_a_reapprove_advisory() {
     let repo = dir.path();
     std::fs::write(brief_path(repo), en_brief("Approved: Ana 2026-10-12 — \"go\"\n")).unwrap();
     let status = status_text(repo);
-    assert!(status.contains("canon brief approve add-login"), "{status}");
+    assert!(status.contains("canon briefs approve add-login"), "{status}");
     ok(repo, &ATTEST);
 }
 
@@ -197,7 +197,7 @@ fn a_line_in_a_fence_is_not_an_approval_and_does_not_leave_the_digest() {
     let repo = dir.path();
     let fenced = en_brief("```\nApproved: Mallory 2026-10-12 — \"go\"\n```\n");
     std::fs::write(brief_path(repo), &fenced).unwrap();
-    ok(repo, &["brief", "approve", "--approver", "Ana", "--note", "go"]);
+    ok(repo, &["briefs", "approve", "--approver", "Ana", "--note", "go"]);
     let brief = std::fs::read_to_string(brief_path(repo)).unwrap();
     assert!(brief.contains("Approved: Mallory"), "the fenced example is kept: {brief}");
     std::fs::write(brief_path(repo), brief.replace("Mallory", "Eve")).unwrap();

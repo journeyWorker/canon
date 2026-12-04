@@ -2,7 +2,7 @@ description: "0.17 D5: `canon init` with no terminal and neither `--harness` nor
 steps:
   - args: [init]
     exit: 0
-  - args: [skills, doctor]
+  - args: [skills-doctor]
     exit: 0
-  - args: [init, --check]
+  - args: [init-check]
     exit: 0

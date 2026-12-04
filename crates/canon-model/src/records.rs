@@ -46,7 +46,7 @@ pub enum ChangeStatus {
 /// durable [`Subject`] it was adopted under (0.18 D4: a change may belong
 /// to several subjects; per-task subjects are out of scope). It is a
 /// plain `pub` field left empty by [`Change::new`] and appended to by
-/// `canon-cli`'s `subject adopt` at adoption time (a plain field set
+/// `canon-cli`'s `subjects adopt` at adoption time (a plain field set
 /// outside this crate), never derived
 /// here. Skipped when empty, so an unadopted change carries no key.
 ///
@@ -198,24 +198,24 @@ pub struct Subject {
     pub change_ids: Vec<ChangeId>,
     /// The accountable waiver this record's status transition was let
     /// through under, when `spec_coverage.require_review` refused it and
-    /// the operator passed `canon subject move --override-reason`.
+    /// the operator passed `canon subjects move --override-reason`.
     /// Skipped when absent, so every subject written without one stays
-    /// byte-identical on the wire. Each `canon subject move` write
+    /// byte-identical on the wire. Each `canon subjects move` write
     /// clears it and sets it again only when it waives something, so a
     /// waiver never outlives the status it was granted for.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
     pub status_override: Option<StatusOverride>,
     /// Who reopened this subject from `shipped` to `verifying`, and why
-    /// (0.18 D3, `canon subject move <id> --to verifying --reason`). Set
-    /// only on the record that reopens; every other `canon subject
+    /// (0.18 D3, `canon subjects move <id> --to verifying --reason`). Set
+    /// only on the record that reopens; every other `canon subjects
     /// move` write clears it, like [`Self::status_override`]. Skipped
     /// when absent, so every other subject stays byte-identical.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
     pub reopen: Option<Reopen>,
     /// The note an operator gave the transition that wrote this record
-    /// (`canon subject move <id> --to <state> --reason`, 0.21.1), on
+    /// (`canon subjects move <id> --to <state> --reason`, 0.21.1), on
     /// any transition; a reopen records it here too, next to
-    /// [`Self::reopen`]. Every `canon subject move` write clears it
+    /// [`Self::reopen`]. Every `canon subjects move` write clears it
     /// and sets it again only when given a `--reason`. Skipped when
     /// absent, so every other subject stays byte-identical.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present_value")]
@@ -498,7 +498,7 @@ pub struct Scenario {
     /// "Option::is_none")]`, so a pre-s36 `Scenario` is byte-identical
     /// on the wire), mapped from a `.feature` scenario's
     /// `@subject:<subject-id>` Gherkin tag by `canon inventory sync`
-    /// (mirrors `Change.subject_ids`, which `subject adopt` appends to). A
+    /// (mirrors `Change.subject_ids`, which `subjects adopt` appends to). A
     /// plain `pub` field left `None` by [`Scenario::new`] and populated
     /// outside this crate; a malformed or absent tag simply leaves it
     /// `None` (fail-soft), never a hard parse error here.
@@ -784,7 +784,7 @@ pub enum ProvenanceRef {
 /// optional and absent when unset, so a review written before 0.15
 /// reserializes byte-identically:
 /// - `pins` (D1): the scenario's source digest and its latest evidence
-///   records at review time. `canon review scenario` computes them; a pinned
+///   records at review time. `canon reviews scenario` computes them; a pinned
 ///   review only counts while both still match the corpus.
 /// - `outcome` (D4): `signed` (the default, and what every pre-0.15
 ///   review is), `indeterminate` or `unavailable`. Only `signed` is an
@@ -805,7 +805,7 @@ pub struct Review {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scenario_id: Option<ScenarioId>,
     /// The change reviewed, on a change-level review (0.23): a chore's
-    /// sign-off, recorded by `canon review change`. Absent on a
+    /// sign-off, recorded by `canon reviews change`. Absent on a
     /// scenario review.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub change_id: Option<ChangeId>,
@@ -843,14 +843,14 @@ pub struct Review {
     /// written (0.28 D7b). Absent on a record written before 0.28.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree_dirty: Option<bool>,
-    /// The id of the `canon review` run that wrote this review (0.30
+    /// The id of the `canon reviews` run that wrote this review (0.30
     /// `record-links`): one ULID per run, shared by every review the run
     /// wrote, kept in the body so a rename, a rewrite or the move to the
     /// archive never changes it. A finding's `review_id` points at it. Absent
     /// on a review written before 0.30; such a review stays valid.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_id: Option<ReviewId>,
-    /// Set on a plan review (0.46, `canon review brief`): the independent reviewer's verdict on a change's brief, bound to the digest of the brief as the
+    /// Set on a plan review (0.46, `canon reviews brief`): the independent reviewer's verdict on a change's brief, bound to the digest of the brief as the
     /// reviewer read it. A review with `plan` is not a chore's sign-off: it has no `pins`, `code_tree` or `worktree_dirty`, and every reader that
     /// folds or counts reviews by change tells the two apart. Absent on every other review, so those reserialize byte-identically.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -900,7 +900,7 @@ pub struct PlanVerdictError {
     pub value: String,
 }
 
-/// What a plan review (0.46) says: the round, the verdict and the digest of the brief it read (`sha256:<64 lowercase hex>`, the digest `canon brief show
+/// What a plan review (0.46) says: the round, the verdict and the digest of the brief it read (`sha256:<64 lowercase hex>`, the digest `canon briefs get
 /// --body` prints). The review counts only while that digest is the brief's current one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PlanReview {
@@ -913,7 +913,7 @@ pub struct PlanReview {
 }
 
 impl Review {
-    /// Name the `canon review` run that wrote this review (0.30).
+    /// Name the `canon reviews` run that wrote this review (0.30).
     pub fn with_review_id(mut self, review_id: ReviewId) -> Self {
         self.review_id = Some(review_id);
         self
@@ -1484,8 +1484,8 @@ where
     Ok(s)
 }
 
-/// The CI run that produced a batch of evidence (`canon evidence add
-/// --all-scenarios --from-ci`, 0.40): the identity the CI environment
+/// The CI run that produced a batch of evidence (`canon evidence add-all
+/// --from-ci`, 0.40): the identity the CI environment
 /// variables claim, and what each bound report held. A CLAIM, not proof:
 /// canon reads environment variables, and nothing signs them. `provider`
 /// is a string so a later version's provider is readable here (a closed
@@ -1997,14 +1997,14 @@ pub struct Finding {
     pub introduced_by: Option<Sha>,
     /// The reviewer SAYS the introducing commit is not known (0.30
     /// `record-links`): a defect finding (`blocker`, `should_fix`) that
-    /// `canon finding add` writes names its introducing commit in
+    /// `canon findings create` writes names its introducing commit in
     /// `introduced_by` or sets this mark, never both and never neither. It
     /// is its own field so "not known" is never mixed into the commit slot
     /// and a derived count still reads an unsourced finding as UNKNOWN.
     /// Absent unless `true`; a finding written before 0.30 has neither.
     #[serde(default, skip_serializing_if = "is_false")]
     pub introduced_unknown: bool,
-    /// The `canon review` run this finding came out of (0.30
+    /// The `canon reviews` run this finding came out of (0.30
     /// `record-links`): the `review_id` its reviews carry. Absent when the
     /// finding was not raised in a recorded review, and on every finding
     /// written before 0.30.
@@ -2292,7 +2292,7 @@ impl Finding {
         self
     }
 
-    /// Name the `canon review` run this finding came out of (0.30).
+    /// Name the `canon reviews` run this finding came out of (0.30).
     pub fn raised_in_review(mut self, review_id: ReviewId) -> Self {
         self.review_id = Some(review_id);
         self
@@ -2459,7 +2459,7 @@ impl ChangeDecision {
     }
 }
 
-/// One human decision about a change (0.42 `change-drop`): `canon change
+/// One human decision about a change (0.42 `change-drop`): `canon changes
 /// defer|drop|reopen` appends it. It is its own kind, not a field of
 /// [`Change`]: a `Change` record is rewritten by every import of its brief
 /// (its `at` is the brief file's modification time), so a decision kept there

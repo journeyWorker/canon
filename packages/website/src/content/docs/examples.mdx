@@ -44,11 +44,11 @@ Scaffold `canon.yaml`, then validate and index a spec corpus.
 
    `canon init` refuses to overwrite an existing `canon.yaml`. Re-validate
    it any time (chains the strict loaders `inventory sync` and
-   `ingest plans` use, and checks that `storage:` is valid and `.canon/hot.db`
+   `ingest-plans` use, and checks that `storage:` is valid and `.canon/hot.db`
    opens):
 
    ```bash
-   bunx @journeykit/canon init --check
+   bunx @journeykit/canon init-check
    ```
 
 2. **Validate the spec corpus.** `.feature` files live at
@@ -93,13 +93,13 @@ the status report.
 1. **Scaffold a scenario stub.**
 
    ```bash
-   bunx @journeykit/canon scenario new auth.login.01 \
+   bunx @journeykit/canon scenarios create --id auth.login.01 \
      --title "Login rejects bad password" \
      --subject auth-core --lane behavior --actor alice
    ```
 
-   To scaffold many at once, pass `--input` an array: `canon scenario new
-   --input scenarios.json`, with one object per scenario (`operands`, `title`,
+   To scaffold many at once, pass `--input` an array: `canon scenarios create
+   --input scenarios.json`, with one object per scenario (`id`, `title`,
    `lane`, …). The batch is validated before any file is touched.
 
    Appends a `.feature` stub — creating the file if it doesn't exist —
@@ -112,14 +112,14 @@ the status report.
    hand-type or move a `# canon:` line — the scaffold is the one place
    it comes from. Writes no ledger record; you still fill in the Gherkin
    body, then run `format` and `inventory sync` from walkthrough 1
-   to index it. `canon skills show canon-authoring`
+   to index it. `canon skills get canon-authoring`
    prints the organizing rule: one surface per file, one observable
    behavior per scenario, `process` rules in their own lane.
 
 2. **Attest a review.**
 
    ```bash
-   bunx @journeykit/canon review scenario auth.login.01 \
+   bunx @journeykit/canon reviews scenario auth.login.01 \
      --project root \
      --actor alice \
      --original-spec-ref .canon/specs/kind=feature/area=auth/login.feature \
@@ -183,13 +183,13 @@ records — no hand-authoring required.
    Or bypass `canon.yaml` for a one-shot import:
 
    ```bash
-   bunx @journeykit/canon ingest plans --dialect superpowers --plan-source docs/superpowers/plans
+   bunx @journeykit/canon ingest-plans --dialect superpowers --plan-source docs/superpowers/plans
    ```
 
 2. **Run the import.**
 
    ```bash
-   bunx @journeykit/canon ingest plans
+   bunx @journeykit/canon ingest-plans
    ```
 
    Each `*.md` plan doc under the root becomes one `Change`: `change_id`
@@ -209,7 +209,7 @@ records — no hand-authoring required.
 
    Imported rows are ordinary core records — `canon query` cannot tell
    (and must not be able to tell) them apart from a hand-authored
-   `canon task done`. This mirror is queryable, never authoritative:
+   `canon tasks done`. This mirror is queryable, never authoritative:
    `canon gate check` reads evidence (`Review`/`EvidenceRecord`), never
    plan-imported `Change`/`Task` rows — flipping a plan checkbox alone
    can never turn the gate red or green.
@@ -228,7 +228,7 @@ guidance, then drive it through its evidence-gated lifecycle.
 1. **Author the subject FIRST.**
 
    ```bash
-   bunx @journeykit/canon subject new checkout-revamp \
+   bunx @journeykit/canon subjects create checkout-revamp \
      --domain dev --title "Checkout revamp" --owner-role implementer
    ```
 
@@ -239,7 +239,7 @@ guidance, then drive it through its evidence-gated lifecycle.
 2. **Adopt an imported plan change under it.**
 
    ```bash
-   bunx @journeykit/canon subject adopt checkout-revamp --change checkout-revamp-plan
+   bunx @journeykit/canon subjects adopt checkout-revamp --change checkout-revamp-plan
    ```
 
    This appends the subject to `Change.subject_ids` and the change to the
@@ -255,7 +255,7 @@ guidance, then drive it through its evidence-gated lifecycle.
    the tag lands on the `Scenario` record:
 
    ```bash
-   bunx @journeykit/canon scenario new checkout.cart.01 \
+   bunx @journeykit/canon scenarios create --id checkout.cart.01 \
      --title "Adding an item raises the count" --subject checkout-revamp
    bunx @journeykit/canon inventory sync
    ```
@@ -273,10 +273,10 @@ guidance, then drive it through its evidence-gated lifecycle.
 4. **Drive the lifecycle.**
 
    ```bash
-   bunx @journeykit/canon subject move checkout-revamp --to specced
-   bunx @journeykit/canon subject move checkout-revamp --to building
-   bunx @journeykit/canon subject move checkout-revamp --to verifying
-   bunx @journeykit/canon subject move checkout-revamp --to shipped
+   bunx @journeykit/canon subjects move checkout-revamp --to specced
+   bunx @journeykit/canon subjects move checkout-revamp --to building
+   bunx @journeykit/canon subjects move checkout-revamp --to verifying
+   bunx @journeykit/canon subjects move checkout-revamp --to shipped
    ```
 
    The `verifying → shipped` step is evidence-gated: it succeeds only
@@ -293,7 +293,7 @@ guidance, then drive it through its evidence-gated lifecycle.
    names this command:
 
    ```bash
-   bunx @journeykit/canon subject move checkout-revamp --to verifying \
+   bunx @journeykit/canon subjects move checkout-revamp --to verifying \
      --reason "follow-up: totals round per line" --actor impl
    ```
 
@@ -309,7 +309,7 @@ guidance, then drive it through its evidence-gated lifecycle.
 
 </Steps>
 
-**Done when:** `canon subject show checkout-revamp` reports the subject `shipped` with a green gate, and `canon status` has no step left for it.
+**Done when:** `canon subjects get checkout-revamp` reports the subject `shipped` with a green gate, and `canon status` has no step left for it.
 
 ## Next
 
@@ -326,21 +326,21 @@ canon voice, each using the real CLI:
 
 | Voice | What they did | canon surface |
 |---|---|---|
-| planning | wrote the implementation plan (superpowers `writing-plans` format) | plan doc → mirrored by `canon ingest plans --dialect superpowers` |
-| design | authored the 8 new behavior scenarios | `canon context` → `canon scenario new` × 8 → `canon format` (0 violations) |
+| planning | wrote the implementation plan (superpowers `writing-plans` format) | plan doc → mirrored by `canon ingest-plans --dialect superpowers` |
+| design | authored the 8 new behavior scenarios | `canon context` → `canon scenarios create` × 8 → `canon format` (0 violations) |
 | dev | implemented against the 16-scenario ledger, flipped plan checkboxes | `canon query --kind scenario`, `canon retrieve --for-role dev` |
-| test | independently verified all 16 scenarios, fixed 2 provable defects | `canon review scenario` × 16 (attested, bound to the verified revision) |
-| review | filed 8 confirmed ship-blockers as divergences | `canon divergence add`/`canon gate promote --kind divergence` × 8 → `resolve` × 6 |
+| test | independently verified all 16 scenarios, fixed 2 provable defects | `canon reviews scenario` × 16 (attested, bound to the verified revision) |
+| review | filed 8 confirmed ship-blockers as divergences | `canon divergences add`/`canon gate promote --kind divergence` × 8 → `resolve` × 6 |
 
 The plan doc is a roadmap; the 16-scenario `.feature` corpus
 (materialized by `canon inventory sync`) is the acceptance authority
 dev and test actually worked against — the two never merge:
 
 ```
-dev claims done   → plan checkboxes → canon ingest plans   (mirror, never trusted)
-test proves done  → canon review scenario per scenario           (evidence)
-review disagrees  → canon divergence add/promote          (tracked, run_seq-ordered)
-fix lands         → re-verify → attest → divergence resolve (burndown to zero)
+dev claims done   → plan checkboxes → canon ingest-plans   (mirror, never trusted)
+test proves done  → canon reviews scenario per scenario           (evidence)
+review disagrees  → canon divergences add/promote          (tracked, run_seq-ordered)
+fix lands         → re-verify → attest → divergences resolve (burndown to zero)
                   → canon gate check: clean (0 violations)
 ```
 

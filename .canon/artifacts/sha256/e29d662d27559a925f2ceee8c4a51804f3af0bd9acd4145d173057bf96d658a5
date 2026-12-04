@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="2" skipped="0" failures="0" errors="0" uuid="2fcc637b-cb07-4344-b3dc-5c77b9d3b656" timestamp="2026-12-04T13:27:19.572+00:00" time="7.364">
+    <testsuite name="canon-cli::tier_local_storage" tests="2" skipped="0" errors="0" failures="0">
+        <testcase name="tier_local_08_a_corrupt_hot_database_only_stops_queries_that_need_it" classname="canon-cli::tier_local_storage" timestamp="2026-12-04T13:27:19.573+00:00" time="2.268"/>
+        <testcase name="tier_local_07_local_reads_and_run_purge_use_the_expected_stores" classname="canon-cli::tier_local_storage" timestamp="2026-12-04T13:27:19.573+00:00" time="7.362"/>
+    </testsuite>
+</testsuites>

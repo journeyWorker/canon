@@ -206,7 +206,7 @@ fn prune_case() -> Case {
         let out = canon_in(&root, &words(args), &[]);
         assert!(out.status.success(), "{args:?}: {}", text(&out));
     };
-    setup(&["scenario", "new", "auth.login.01", "--title", "A user signs in", "--case", "happy"]);
+    setup(&["scenarios", "create", "--id", "auth.login.01", "--title", "A user signs in", "--case", "happy"]);
     setup(&["inventory", "sync"]);
     let bytes: &[u8] = br#"{"checks":15}"#;
     let blobs = root.join(".canon/artifacts/sha256");
@@ -255,7 +255,7 @@ fn revert_case() -> Case {
     let digest = json_of(&previewed)["data"]["planDigest"].as_str().unwrap().to_string();
     let committed = canon_in(&root, &words(&["migrate", "--commit", &format!("--plan-digest={digest}"), "--json"]), &[]);
     assert!(committed.status.success(), "{}", text(&committed));
-    Case { leaf: "migrate", root, args: words(&["migrate", "--revert"]), env: Vec::new(), change: None, _keep: vec![Box::new(dir)] }
+    Case { leaf: "migrate-revert", root, args: words(&["migrate-revert"]), env: Vec::new(), change: None, _keep: vec![Box::new(dir)] }
 }
 
 fn cases() -> Vec<Case> {
@@ -267,7 +267,9 @@ fn is_digest(text: &str) -> bool {
 }
 
 fn next_argv(body: &Value) -> Vec<String> {
-    body["meta"]["next"][0]["argv"].as_array().unwrap_or_else(|| panic!("no meta.next[0].argv: {body}")).iter().map(|word| word.as_str().unwrap().to_string()).collect()
+    let step = &body["meta"]["next"][0];
+    let arguments = step["arguments"].as_object().unwrap_or_else(|| panic!("no meta.next[0]: {body}"));
+    atip::Step::new(step["operation"].as_str().expect("operation"), arguments.clone()).to_argv()
 }
 
 /// atip.planjcs.01: the preview gives `sha256:` and 64 lower-case hex digits, the same plan the same digest; the call in
@@ -307,7 +309,7 @@ fn atip_planjcs_02_an_unprefixed_digest_and_a_changed_character_are_plan_stale_a
             assert_eq!(out.status.code(), Some(2), "{} {what}: {}", case.leaf, text(&out));
             let body = json_of(&out);
             assert_eq!(body["error"]["code"], "PLAN_STALE", "{body}");
-            assert_eq!(body["error"]["field"], "--plan-digest", "{body}");
+            assert_eq!(body["error"]["field"], "/planDigest", "{body}");
             assert_eq!(tree(&case.root), before, "{} {what}: nothing was changed", case.leaf);
             let next = next_argv(&body);
             assert!(next.iter().all(|word| word != "--commit" && !word.starts_with("--plan-digest")), "{}: meta.next[0] is the preview: {next:?}", case.leaf);
@@ -430,7 +432,7 @@ fn spawn(root: &Path, args: &[String], env: &[(&str, &str)]) -> Child {
 fn lock_repo() -> (tempfile::TempDir, Vec<String>, String) {
     let dir = tempfile::tempdir().unwrap();
     init_repo(dir.path(), true);
-    let args = words(&["purge", "--kind", "session", "--before", "2020-01-01"]);
+    let args = words(&["purge", "--kind", "run", "--before", "2020-01-01"]);
     let mut preview = args.clone();
     preview.push("--json".to_string());
     let body = json_of(&canon_in(dir.path(), &preview, &[]));
@@ -460,7 +462,7 @@ fn atip_planjcs_06_a_writer_waits_for_a_commit_and_a_preview_does_not() {
     assert_eq!(seen.status.code(), Some(0), "{}", text(&seen));
     assert!(commit.try_wait().unwrap().is_none(), "the preview did not wait for the commit: it was done while the commit still ran ({:?})", started.elapsed());
 
-    let writer = canon_in(root, &words(&["subject", "new", "demo", "--domain", "dev", "--title", "Demo", "--json"]), &[]);
+    let writer = canon_in(root, &words(&["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo", "--json"]), &[]);
     assert_eq!(writer.status.code(), Some(0), "{}", text(&writer));
     let ended = commit.try_wait().unwrap();
     assert!(ended.is_some_and(|status| status.success()), "the writer waited for the commit: the commit had ended when the writer did");
@@ -504,21 +506,21 @@ fn atip_planjcs_08_only_a_run_that_writes_takes_the_lock() {
     let short = [("CANON_TEST_REPO_LOCK_WAIT_MS".to_string(), "200".to_string())];
     let mut preview = args.clone();
     preview.push("--json".to_string());
-    for (what, call) in [("a read", words(&["status", "--json"])), ("a preview", preview), ("a dry run", words(&["inventory", "sync", "--dry-run", "--json"])), ("init --check", words(&["init", "--check", "--json"]))] {
+    for (what, call) in [("a read", words(&["status", "--json"])), ("a preview", preview), ("a dry run", words(&["inventory", "sync", "--dry-run", "--json"])), ("init --check", words(&["init-check", "--json"]))] {
         let out = canon_in(root, &call, &short);
         assert_ne!(json_of(&out)["error"]["code"], "REPO_LOCK_UNAVAILABLE", "{what} does not wait for the lock: {}", text(&out));
     }
-    let writer = canon_in(root, &words(&["subject", "new", "demo", "--domain", "dev", "--title", "Demo", "--json"]), &short);
+    let writer = canon_in(root, &words(&["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo", "--json"]), &short);
     assert_eq!(json_of(&writer)["error"]["code"], "REPO_LOCK_UNAVAILABLE", "a writer waits for the lock: {}", text(&writer));
     assert_eq!(writer.status.code(), Some(2));
     assert!(!root.join(".canon/ledger/kind=subject").exists(), "and wrote nothing");
     drop(_held);
 
     // A run that polls holds the lock for each pass, not for the polling: a writer is not blocked by a watcher that is running.
-    let mut watcher = spawn(root, &words(&["ingest", "records", "--watch", "--interval-secs", "1", "--json"]), &[]);
+    let mut watcher = spawn(root, &words(&["ingest-records", "--watch", "--interval-secs", "1", "--json"]), &[]);
     std::thread::sleep(Duration::from_millis(2500));
     assert!(watcher.try_wait().unwrap().is_none(), "the watcher is still polling");
-    let writer = canon_in(root, &words(&["subject", "new", "demo", "--domain", "dev", "--title", "Demo", "--json"]), &[]);
+    let writer = canon_in(root, &words(&["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo", "--json"]), &[]);
     let still_polling = watcher.try_wait().unwrap().is_none();
     watcher.kill().unwrap();
     watcher.wait().unwrap();
@@ -536,7 +538,7 @@ fn audit_lines(root: &Path) -> Vec<Value> {
 fn writer_during_the_span(root: &Path, args: &[String], digest: &str) -> (std::process::ExitStatus, bool, Output) {
     let mut commit = spawn(root, &commit_args(args, digest), &[("CANON_TEST_PAUSE_AFTER_GATE_MS", "3000")]);
     wait_until_held(root, &mut commit);
-    let writer = canon_in(root, &words(&["subject", "new", "demo", "--domain", "dev", "--title", "Demo", "--json"]), &[]);
+    let writer = canon_in(root, &words(&["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo", "--json"]), &[]);
     let ended = commit.try_wait().unwrap();
     let status = ended.unwrap_or_else(|| commit.wait().unwrap());
     (status, ended.is_some(), writer)
@@ -569,7 +571,7 @@ fn atip_planjcs_15_a_repository_without_the_lock_file_is_locked_from_its_first_c
     std::fs::write(root.join(".gitignore"), &ignore).unwrap();
     git(root, &["add", "-A"]);
     git(root, &["commit", "-q", "-m", "a 0.34 repository"]);
-    let args = words(&["purge", "--kind", "session", "--before", "2020-01-01"]);
+    let args = words(&["purge", "--kind", "run", "--before", "2020-01-01"]);
     let mut preview = args.clone();
     preview.push("--json".to_string());
     let digest = json_of(&canon_in(root, &preview, &[]))["data"]["planDigest"].as_str().unwrap().to_string();
@@ -623,7 +625,7 @@ fn repo_of_0_34() -> tempfile::TempDir {
 /// tree, `.git/info/exclude` and the rest of `.git` included, is byte for byte what it was.
 #[test]
 fn atip_planjcs_10_a_refused_commit_without_the_lock_file_leaves_the_tree_byte_identical() {
-    let stale = words(&["purge", "--kind", "session", "--before", "2020-01-01", "--commit", "--plan-digest=sha256:00", "--json"]);
+    let stale = words(&["purge", "--kind", "run", "--before", "2020-01-01", "--commit", "--plan-digest=sha256:00", "--json"]);
     // The exclude file as the checkout has it, with no final line break, and with the directory `.canon` gone.
     for (what, exclude, canon_dir) in [("an exclude file with a final line break", None, true), ("an exclude file without one", Some("# local\n*.swp"), true), ("no exclude file", Some(""), true), ("no .canon directory", None, false)] {
         let dir = repo_of_0_34();
@@ -741,10 +743,8 @@ fn atip_planjcs_11_a_digest_of_0_34_is_plan_stale_on_the_six_commands() {
 /// atip.planjcs.13: the report schemas take their preview members from the contract's Effect and raise the minor.
 #[test]
 fn atip_planjcs_13_the_report_schemas_hold_the_preview_and_their_minor_is_raised() {
-    for command in ["purge", "artifacts prune", "migrate", "ledger compact"] {
-        let mut args = words(&["schema"]);
-        args.extend(command.split(' ').map(ToString::to_string));
-        args.push("--json".to_string());
+    for command in ["purge", "artifacts.prune", "migrate", "migrate-revert", "ledger.compact"] {
+        let args = words(&["schema", command, "--json"]);
         let out = canon_in(Path::new("."), &args, &[]);
         let body = json_of(&out);
         let doc = &body["data"];
@@ -760,8 +760,9 @@ fn atip_planjcs_13_the_report_schemas_hold_the_preview_and_their_minor_is_raised
         for member in ["planDigest", "effects", "committed"] {
             assert!(schema["properties"].get(member).is_some(), "{command} has {member}: {schema}");
         }
-        assert_eq!(schema["properties"]["effects"]["items"]["$ref"], "#/schemas/Effect", "{command}");
-        let effect = &schemas["Effect"]["properties"];
+        let items = &schema["properties"]["effects"]["items"];
+        assert_eq!(items["type"], "object", "{command}");
+        let effect = &items["properties"];
         assert!(["action", "path", "record", "detail"].iter().all(|key| effect.get(key).is_some()), "{command}: {effect}");
     }
 }
@@ -815,19 +816,15 @@ fn atip_planjcs_17_the_commit_call_of_a_preview_carries_a_document_as_argv_optio
         assert_eq!(preview["data"]["planDigest"], digest.as_str(), "{way}: a call and its document are one plan");
         let commit = next_argv(&preview);
         assert_eq!(commit, next_argv(&reference), "{way}: the same commit call whichever way the call was given");
-        assert!(commit.iter().all(|word| word != "--input" && !word.starts_with("--input=") && word != "-" && !word.contains('{')), "{way}: no --input and no document in the commit call: {commit:?}");
-        let mut want: Vec<String> = ["purge".to_string(), "--kind=trajectory".to_string(), format!("--before={cutoff}"), "--commit".to_string(), format!("--plan-digest={digest}"), "--json".to_string()].to_vec();
-        want.extend(repo_args.iter().cloned());
-        let (mut got, mut expected) = (commit.clone(), want);
-        got.sort();
-        expected.sort();
-        assert_eq!(got, expected, "{way}: the call on the line plus --commit and --plan-digest");
-        assert!(commit.last().is_some_and(|word| word == "--json"), "{way}: {commit:?}");
-        let mut line = vec!["canon".to_string()];
-        line.extend(commit.iter().cloned());
-        assert_eq!(atip::split_argv(preview["meta"]["next"][0]["command"].as_str().expect("a command")), line, "{way}: the command is the tool and the argv");
+        let step = &preview["meta"]["next"][0];
+        assert_eq!(step, &reference["meta"]["next"][0], "{way}: the same step whichever way the document came");
+        let mut arguments = step["arguments"].clone();
+        arguments.as_object_mut().unwrap().remove("repo");
+        assert_eq!(step["operation"], "purge", "{way}");
+        assert_eq!(arguments, json!({ "kind": "trajectory", "before": cutoff, "commit": true, "planDigest": digest }), "{way}: the call on the line plus commit and planDigest, no input and no document");
+        assert!(commit.contains(&"--commit".to_string()) && commit.contains(&format!("--plan-digest={digest}")) && commit.last().is_some_and(|word| word == "--json"), "{way}: {commit:?}");
         if repo_word.is_some() {
-            assert!(commit[1..].iter().all(|word| word.starts_with("--")), "{way}: every word after the command is an option with its value inside, none is a bare value: {commit:?}");
+            assert_eq!(step["arguments"]["repo"], "-dash", "{way}: a value that starts with a dash stays one word");
         }
         // The commit call the preview names, run as it is, commits that plan and makes its effects.
         let before = tree(&case.root);
@@ -871,12 +868,12 @@ fn atip_planjcs_18_a_commit_without_a_digest_and_a_digest_without_a_commit_are_r
     for case in cases() {
         let digest = case.preview()["data"]["planDigest"].as_str().unwrap().to_string();
         let before = tree(&case.root);
-        for (what, extra, missing) in [("--commit alone", vec!["--commit".to_string()], "--plan-digest"), ("--plan-digest alone", vec![format!("--plan-digest={digest}")], "--commit")] {
+        for (what, extra, missing) in [("--commit alone", vec!["--commit".to_string()], "/planDigest"), ("--plan-digest alone", vec![format!("--plan-digest={digest}")], "/commit")] {
             let words: Vec<&str> = extra.iter().map(String::as_str).collect();
             let out = case.run(&words);
             assert_eq!(out.status.code(), Some(2), "{} {what}: {}", case.leaf, text(&out));
             let body = json_of(&out);
-            assert_eq!((body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some("USAGE"), Some(missing)), "{} {what}: {body}", case.leaf);
+            assert_eq!((body["error"]["code"].as_str(), body["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some(missing)), "{} {what}: {body}", case.leaf);
             assert!(body.get("data").is_none(), "{} {what}: a refusal has no data", case.leaf);
             assert_eq!(tree(&case.root), before, "{} {what}: nothing was written", case.leaf);
         }

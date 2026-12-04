@@ -3,8 +3,8 @@
 You run the loop across agents and move the subject. You write no brief,
 code or review yourself. Declare the role with `CANON_ROLE=orchestrator` (or
 `--as orchestrator`); your `canon status` also lists the human's steps. The
-human's acts (`brief approve`, `policy approve`, `divergence accept`, `change drop`,
-`change defer`, `change reopen`: six leaves) refuse
+human's acts (`briefs approve`, `policy approve`, `divergences accept`, `changes drop`,
+`changes defer`, `changes reopen`: six leaves) refuse
 every agent role, you included (`ACTOR_DENIED`), unless you record the answer the
 human gave you in the conversation with `--relayed-via <tool>` (below). You never
 run them without that answer, and never remove or unset your role (`env -u CANON_ROLE`,
@@ -12,33 +12,33 @@ dropping `--as`) to get past the refusal.
 
 ## Commands
 
-Every leaf of this role is below with its full syntax line (every option the leaf
-has) and an example generated from the CLI's own spec, which runs as written against
+Every operation of this role is below with its full syntax line (every argument the
+operation has) and an example, which runs as written against
 the example story (subject `demo`, change `add-login`, scenario `auth.login.01`): swap
-in your ids. Use only the options on a line; never guess one. Ask `canon schema
-<command> --json` only for a leaf this block does not list, or after a `USAGE` refusal.
+in your ids. Use only the arguments on a line; never guess one. Ask `canon schema
+<operation> --json` only for an operation this block does not list, or after an `INPUT_INVALID` refusal.
 
 <!-- canon:generated commands-orchestrator begin -->
-Every leaf takes `--as <ROLE>` and `--json`; `--repo <DIR>` too, except `completion`, `regime show`, `schema`, `selftest`, `skills show`. `--input <JSON|FILE|->` runs a leaf from one JSON document (an array is a batch) and is only on the lines ending `[--input]`. Its document keys are the option names in camelCase, singular even when the option repeats (the value is then an array; none is the key left out, `[]` is refused), and `operands` holds the operands. `--fields <FIELDS>` is a comma list of the paths `canon schema <COMMAND> --json` declares under `outputs[].fields.paths`; a path is the record's own key, spelled as the answer spells it.
-A `usage:` line shows the syntax and is not itself a command to run (the runnable example under it is): `<X>` is a value, `[x]` optional, `a | b` a choice, `(a | b)` exactly one is required, `[--x <V>]*` may repeat, `<X>+` is one or more, `[--a --b <V>]` go together. An option that is not on the line does not exist: it is refused (`USAGE`).
+Every operation takes `--as <ROLE>` and `--json`; `--repo <DIR>` too, except `completion`, `regime-show`, `schema`, `selftest`, `skills get`, `skills list`. `--input <JSON|FILE|->` runs an operation from one JSON document (an array is a batch) and is on every operation. Its keys are the argument names in camelCase, operands included (`id`), singular even when the argument repeats (the value is then an array; `[]` is equivalent to leaving the key out), and a number is a JSON number. An argv integer is `-?(0|[1-9][0-9]*)`: `+1` and `01` are refused. `--fields <FIELDS>` is a comma list of the paths `canon schema <OPERATION> --json` declares under `outputs[].fields.paths`; a path is the record's own key, spelled as the answer spells it.
+A `usage:` line shows the syntax and is not itself a command to run (the runnable example under it is): `<X>` is a value, `[x]` optional, `a | b` a choice, `(a | b)` exactly one is required, `[--x <V>]*` may repeat, `<X>+` is one or more, `[--a --b <V>]` go together. An argument that is not on the line does not exist: it is refused (`INPUT_INVALID`, reason `UNKNOWN_ARGUMENT`).
 
 ```text
-# Authorize declared capabilities against repository policy (preflight only)
-usage: canon adapter authorize --response <FILE>
+# Authorize an adapter response's declared capabilities against repository policy (preflight only)
+usage: canon adapter-authorize --response <FILE>
 ```
 ```bash
-canon adapter authorize --response adapter-response.json --repo . --json
+canon adapter-authorize --response adapter-response.json --json
 ```
 ```text
-# Read and validate one provider-neutral response envelope
-usage: canon adapter validate --response <FILE>
+# Read and validate one provider-neutral adapter response envelope without executing a provider
+usage: canon adapter-validate --response <FILE>
 ```
 ```bash
-canon adapter validate --response adapter-response.json --json
+canon adapter-validate --response adapter-response.json --json
 ```
 ```text
 # Delete the artifact blobs no record binds any more (the bare run previews; --commit --plan-digest deletes)
-usage: canon artifacts prune [--keep-days <N>] [--limit <N> | --all] [--cursor <CURSOR>] [--commit --plan-digest <PLAN_DIGEST>] [--input]
+usage: canon artifacts prune [--keep-days <N>] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 # a bare run previews and prints planDigest; `--commit --plan-digest <PLAN_DIGEST>` with that digest acts
 ```
 ```bash
@@ -46,24 +46,24 @@ canon artifacts prune --keep-days 30 --json
 ```
 ```text
 # Store the bound files of existing evidence records and current reviews in the artifact store (.canon/artifacts/sha256/)
-usage: canon artifacts store [--max-artifact-mib <N>] [--dry-run] [--input]
+usage: canon artifacts store [--max-artifact-mib <N>] [--dry-run]
 ```
 ```bash
 canon artifacts store --json
 ```
 ```text
 # Check that the artifact store holds every file the latest evidence and current reviews bind
-usage: canon artifacts verify [--full]
+usage: canon artifacts verify
 ```
 ```bash
 canon artifacts verify --json
 ```
 ```text
-# Record the human's approval of the brief, bound to its text; refused while `brief check` has blockers
-usage: canon brief approve [<CHANGE_ID>]* [--approver <NAME> | --delegated] [--note <TEXT> | --delegated] [--relayed-via <NAME> | --delegated] [--actor <ACTOR_ID>] [--digest <DIGEST> | --delegated]* [--input]
+# Record the human's approval of the brief, bound to its text; refused while `briefs check` has blockers
+usage: canon briefs approve [<CHANGE_ID>]* (--approver <NAME> | --delegated) (--note <TEXT> | --delegated) [--relayed-via <NAME>] [--actor <ACTOR_ID>] [--digest <DIGEST> (with --relayed-via)]*
 ```
 ```bash
-canon brief approve add-search --approver alice --note "approved as written" --json
+canon briefs approve add-search --approver alice --note "approved as written" --json
 ```
 ```text
 # Write the shell completion script for canon (bash, zsh or fish)
@@ -74,101 +74,80 @@ canon completion zsh --json
 ```
 ```text
 # Show what you can author here: record kinds, fields, enums, policies
-usage: canon context [--fields <FIELDS>]
+usage: canon context
 ```
 ```bash
 canon context --json
 ```
 ```text
 # Create an immutable context pack from a repository-local JSON manifest
-usage: canon context-pack add --manifest <FILE> [--input]
+usage: canon context-packs create --manifest <FILE>
 ```
 ```bash
-canon context-pack add --manifest .canon/context-manifest.json --json
+canon context-packs create --manifest .canon/context-manifest.json --json
 ```
 ```text
 # Show a context pack after verifying its manifest and content objects
-usage: canon context-pack show <PACK_ID>
+usage: canon context-packs get <ID>
 ```
 ```bash
-canon context-pack show sha256:0000000000000000000000000000000000000000000000000000000000000000 --json
+canon context-packs get sha256:0000000000000000000000000000000000000000000000000000000000000000 --json
 ```
 ```text
 # Verify a context pack's manifest and immutable content objects
-usage: canon context-pack verify <PACK_ID>
+usage: canon context-packs verify <ID>
 ```
 ```bash
-canon context-pack verify sha256:0000000000000000000000000000000000000000000000000000000000000000 --json
+canon context-packs verify sha256:0000000000000000000000000000000000000000000000000000000000000000 --json
 ```
 ```text
 # Serve the local status dashboard
-usage: canon dashboard [--snapshot <DIR>] [--port <N>] [--input]
+usage: canon dashboard [--snapshot <DIR>] [--port <N>]
 ```
 ```bash
 canon dashboard --json
 ```
 ```text
-# Scaffold the demo repo (gate starts RED)
-usage: canon demo init [--input]
+# Try the evidence loop end-to-end: scaffold the demo repo (gate starts RED)
+usage: canon demo-init
 ```
 ```bash
-canon demo init --repo canon-demo --json
+canon demo-init --json
 ```
 ```text
-# Record the missing reviewer evidence (gate turns GREEN)
-usage: canon demo review [--input]
+# Record the demo repo's missing reviewer evidence (gate turns GREEN)
+usage: canon demo-review
 ```
 ```bash
-canon demo review --json
-```
-```text
-# Mint a Run manifest with retrieved guidance and context/policy lineage
-usage: canon dispatch begin --regime <KEY> [--role <ROLE>] [--actor <ACTOR_ID>] [--session <SESSION_ID>] [--provider <NAME>] [--model <NAME>] [--skill <SKILL_ID>] [--skill-digest <DIGEST> (with --skill)] [--manifest <FILE>] [--prompt-bundle <NAME@VERSION>] [--task <TASK_ID>] [--parent-run <RUN_ID>] [--input]
-```
-```bash
-canon dispatch begin --regime implementer/my-repo/api/abcdef012345 --role implementer --json
-```
-```text
-# Diff the declared plan DAG against the observed execution graph
-usage: canon dispatch diff
-```
-```bash
-canon dispatch diff --json
-```
-```text
-# Close a dispatched run with a terminal status and an ended_at
-usage: canon dispatch end <RUN_ID> --run-outcome <succeeded|failed> [--input]
-```
-```bash
-canon dispatch end 01ARZ3NDEKTSV4RRFFQ69G5FAV --run-outcome succeeded --json
+canon demo-review --json
 ```
 ```text
 # List the current divergence burn-down state
-usage: canon divergence list [--as-of <TIMESTAMP>] [--limit <N> | --all] [--cursor <CURSOR>] [--fields <FIELDS>]
+usage: canon divergences list [--as-of <TIMESTAMP>] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
-canon divergence list --as-of 2030-01-01 --json
+canon divergences list --as-of 2030-01-01 --json
 ```
 ```text
 # Emit exact bytes for external `ssh-keygen -Y sign -n canon-approval-v1`
-usage: canon evidence approval-payload --approver <NAME> --approval-at <TIMESTAMP> [--task <TASK_ID>] [--project <PROJECT_ID>] [--scenario <SCENARIO_ID>] [--run <RUN_ID>] [--rev <REV>] [--surface-ref <PATH_OR_EFFECT>]*
+usage: canon evidence approval-payload --approver <NAME> --approval-at <TIMESTAMP> (--task <TASK_ID> | --scenario <SCENARIO_ID>) [--project <PROJECT_ID>] [--run <RUN_ID>] [--rev <REV>] [--surface-ref <PATH_OR_EFFECT>]*
 ```
 ```bash
-canon evidence approval-payload --scenario auth.login.01 --project root --approver alice --approval-at 2030-01-01T00:00:00Z --json
+canon evidence approval-payload --project root --scenario auth.login.01 --approver alice --approval-at 2030-01-01T00:00:00Z --json
 ```
 ```text
 # Export a redacted retention manifest without deleting records
-usage: canon export --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--before <TIMESTAMP>] [--after <TIMESTAMP>] [--output <FILE>] [--include-sensitive] [--limit <N> | --all] [--cursor <CURSOR>] [--fields <FIELDS>] [--dry-run] [--input]
+usage: canon export --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--before <TIMESTAMP>] [--after <TIMESTAMP>] [--output <FILE>] [--include-sensitive] [--limit <LIMIT> | --all] [--cursor <CURSOR>] [--dry-run]
 ```
 ```bash
 canon export --kind evidence --output evidence.json --json
 ```
 ```text
 # List a change's committed findings at their latest version
-usage: canon finding list --change <CHANGE_ID> [--open] [--limit <N> | --all] [--cursor <CURSOR>] [--fields <FIELDS>]
+usage: canon findings list --change <CHANGE_ID> [--open] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
-canon finding list --change add-login --json
+canon findings list --change add-login --json
 ```
 ```text
 # Validate a spec/artifact corpus against canon's format
@@ -186,42 +165,49 @@ canon gate check --json
 ```
 ```text
 # Install the gate hook into .claude/settings.json / .codex/hooks.json
-usage: canon gate install-hooks [--event <NAME>] [--matcher <TEXT>] [--command <TEXT>] [--timeout <N>] [--dry-run] [--input]
+usage: canon gate install-hooks [--event <NAME>] [--matcher <TEXT>] [--command <TEXT>] [--hook-timeout <N>] [--dry-run]
 ```
 ```bash
 canon gate install-hooks --json
 ```
 ```text
 # Import plans as Change/Task records
-usage: canon ingest plans [--dialect <NAME> --plan-source <DIR>] [--dry-run] [--input]
+usage: canon ingest-plans [--dialect <NAME> --plan-source <DIR>] [--dry-run]
 ```
 ```bash
-canon ingest plans --json
+canon ingest-plans --json
 ```
 ```text
-# Import review/divergence/task/handoff records and derive verdicts
-usage: canon ingest records [--watch] [--interval-secs <N>] [--dry-run] [--run <RUN_ID>] [--input]
+# Import review/divergence/task/handoff records into canon's store and derive verdicts
+usage: canon ingest-records [--watch] [--interval-secs <N>] [--dry-run] [--run <RUN_ID>]
 ```
 ```bash
-canon ingest records --json
+canon ingest-records --json
 ```
 ```text
 # Set up canon in a repo (canon.yaml, a starter policy, the AGENTS.md block, a plans home)
-usage: canon init [--check] [--no-agents-md | --check] [--policy <light|standard|strict> | --check | --no-policy] [--harness <claude|codex|omp|pi> | --check | --no-harness]* [--language <TAG> | --check] [--dry-run | --check] [--input]
+usage: canon init [--no-agents-md] [--policy <light|standard|strict> | --no-policy] [--harness <claude|codex|omp|pi> | --no-harness]* [--language <TAG>] [--dry-run]
 ```
 ```bash
 canon init --json
 ```
 ```text
+# Validate an existing canon.yaml instead of writing one
+usage: canon init-check
+```
+```bash
+canon init-check --json
+```
+```text
 # Validate each spec root, then materialize scenario index records
-usage: canon inventory sync [--spec-root <DIR>] [--dry-run] [--input]
+usage: canon inventory sync [--spec-root <DIR>] [--dry-run]
 ```
 ```bash
 canon inventory sync --json
 ```
 ```text
 # Move superseded versions of every record out of the ledger into the archive
-usage: canon ledger compact [--commit --plan-digest <PLAN_DIGEST>] [--input]
+usage: canon ledger compact
 # a bare run previews and prints planDigest; `--commit --plan-digest <PLAN_DIGEST>` with that digest acts
 ```
 ```bash
@@ -229,43 +215,51 @@ canon ledger compact --json
 ```
 ```text
 # Bring a repo from an earlier canon up to date
-usage: canon migrate [--commit --plan-digest <PLAN_DIGEST>] [--revert | --relayed-via <NAME>] [--backup <DIR> (with --revert)] [--actor <ACTOR_ID> (with --relayed-via)] [--approver <NAME> (with --relayed-via)] [--note <TEXT> (with --relayed-via)] [--input]
+usage: canon migrate [--relayed-via <NAME> (with --commit)] [--actor <ACTOR_ID> (with --relayed-via)] [--approver <NAME> (with --relayed-via)] [--note <TEXT> (with --relayed-via)]
 # a bare run previews and prints planDigest; `--commit --plan-digest <PLAN_DIGEST>` with that digest acts
 ```
 ```bash
 canon migrate --json
 ```
 ```text
-# Validate and write a plugin's overlay records
-usage: canon plugin sync <PLUGIN_ID> [--spec-root <DIR>] [--dry-run] [--input]
+# Undo the last committed migrate (restores what it backed up, undoes its moves)
+usage: canon migrate-revert [--backup <DIR>]
+# a bare run previews and prints planDigest; `--commit --plan-digest <PLAN_DIGEST>` with that digest acts
 ```
 ```bash
-canon plugin sync my-plugin --json
+canon migrate-revert --json
+```
+```text
+# Validate and write a plugin's overlay records
+usage: canon plugins sync <ID> [--spec-root <DIR>] [--dry-run]
+```
+```bash
+canon plugins sync my-plugin --json
 ```
 ```text
 # Show the policy's digest and its approval (who, when, which bytes)
-usage: canon policy show
+usage: canon policy get
 ```
 ```bash
-canon policy show --json
+canon policy get --json
 ```
 ```text
 # Add a prompt bundle from a repository-local JSON manifest
-usage: canon prompt add <NAME@VERSION> --manifest <FILE> [--input]
+usage: canon prompts create --id <ID> --manifest <FILE>
 ```
 ```bash
-canon prompt add reviewer@v1 --manifest .canon/prompt-manifest.json --json
+canon prompts create --id reviewer@v1 --manifest .canon/prompt-manifest.json --json
 ```
 ```text
 # Select a registered prompt bundle version
-usage: canon prompt show <NAME@VERSION>
+usage: canon prompts get <ID>
 ```
 ```bash
-canon prompt show reviewer@v1 --json
+canon prompts get reviewer@v1 --json
 ```
 ```text
 # Remove allowlisted records older than a cutoff
-usage: canon purge --kind <run|trajectory|session|event> --before <TIMESTAMP> [--commit --plan-digest <PLAN_DIGEST>] [--input]
+usage: canon purge --kind <run|trajectory> --before <TIMESTAMP>
 # a bare run previews and prints planDigest; `--commit --plan-digest <PLAN_DIGEST>` with that digest acts
 ```
 ```bash
@@ -273,21 +267,21 @@ canon purge --kind run --before 2020-01-01T00:00:00Z --json
 ```
 ```text
 # Read stored records
-usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <N> | --all] [--cursor <CURSOR>] [--fields <FIELDS>]
+usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
 canon query --kind evidence --json
 ```
 ```text
 # Build a canonical regime key for hook scripts
-usage: canon regime show --role-segment <NAME> --repo-name <NAME> --area <NAME> --hash <HASH>
+usage: canon regime-show --role-segment <NAME> --repo-name <NAME> --area <NAME> --hash <HASH>
 ```
 ```bash
-canon regime show --role-segment reviewer --repo-name my-repo --area api --hash abcdef012345 --json
+canon regime-show --role-segment reviewer --repo-name my-repo --area api --hash abcdef012345 --json
 ```
 ```text
 # Write the status report (.canon/REPORT.md)
-usage: canon report build [--input]
+usage: canon report build
 ```
 ```bash
 canon report build --json
@@ -301,31 +295,52 @@ canon report check --json
 ```
 ```text
 # Export the panel marts to <DIR>/*.parquet plus manifest.json
-usage: canon report snapshot <DIR> [--input]
+usage: canon report snapshot <DIR>
 ```
 ```bash
 canon report snapshot snapshot-out --json
 ```
 ```text
 # Fetch role-scoped strategy guidance
-usage: canon retrieve --for-role <ROLE> (--regime <KEY> | --domain <NAME>) [--subject <SUBJECT_ID> (with --domain)] [--limit <N>]
+usage: canon retrieve --for-role <ROLE> (--regime <KEY> | --domain <NAME>) [--subject <SUBJECT_ID> (with --domain)] [--top <N>]
 ```
 ```bash
-canon retrieve --for-role reviewer --domain dev --limit 20 --json
+canon retrieve --for-role reviewer --domain dev --top 20 --json
 ```
 ```text
-# Describe canon's own commands
-usage: canon schema [<PATH>]* [--schemas | --error <CODE> | --errors | --warning <CODE> | --warnings]
+# Mint a Run manifest with retrieved guidance and context/policy lineage
+usage: canon runs create --regime <KEY> [--role <ROLE>] [--actor <ACTOR_ID>] [--session <SESSION_ID>] [--provider <NAME>] [--model <NAME>] [--skill <SKILL_ID>] [--skill-digest <DIGEST> (with --skill)] [--manifest <FILE>] [--prompt-bundle <NAME@VERSION>] [--task <TASK_ID>] [--parent-run <RUN_ID>]
 ```
 ```bash
-canon schema evidence add --json
+canon runs create --role implementer --regime implementer/my-repo/api/abcdef012345 --json
+```
+```text
+# Diff the declared plan DAG against the observed execution graph
+usage: canon runs diff
+```
+```bash
+canon runs diff --json
+```
+```text
+# Close a dispatched run with a terminal status and an ended_at
+usage: canon runs end <ID> --run-outcome <succeeded|failed>
+```
+```bash
+canon runs end 01ARZ3NDEKTSV4RRFFQ69G5FAV --run-outcome succeeded --json
+```
+```text
+# Describe the tool: its collections, operations, arguments, schemas and errors
+usage: canon schema [<OPERATION>] [--collection <COLLECTION> | --errors | --error <CODE> | --warnings | --warning <CODE> | --search <TASK>] [--schemas (with --operation)]
+```
+```bash
+canon schema --json
 ```
 ```text
 # Search records, brief sections and scenario text, with each hit's neighbors in the record graph
-usage: canon search <TEXT> [--kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state|brief>]* [--expand <N>] [--limit <N>]
+usage: canon search <TEXT> [--node-kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state|brief>]* [--expand <N>] [--top <N>]
 ```
 ```bash
-canon search timeout --kind finding --json
+canon search timeout --node-kind finding --json
 ```
 ```text
 # Run canon's built-in fixture self-tests
@@ -335,95 +350,102 @@ usage: canon selftest [--suite <trust-spine-gate|tiered-storage|typed-authoring-
 canon selftest --suite trust-spine-gate --json
 ```
 ```text
-# Check canonical projections without writing; exit 1 on drift, a legacy remnant, or a lock another canon version wrote
-usage: canon skills check [--skills-source <DIR>] [--harness <claude|codex|omp|pi> | --no-harness]*
+# Show one guide for agents
+usage: canon skills get <ID> [--full]
 ```
 ```bash
-canon skills check --json
+canon skills get canon --json
+```
+```text
+# List the guides for agents
+usage: canon skills list [--limit <LIMIT>] [--cursor <CURSOR>] [--all]
+```
+```bash
+canon skills list --json
+```
+```text
+# Check canonical projections without writing; exit 1 on drift, a legacy remnant, or a lock another canon version wrote
+usage: canon skills-check [--skills-source <DIR>] [--harness <claude|codex|omp|pi> | --no-harness]*
+```
+```bash
+canon skills-check --json
 ```
 ```text
 # Print diagnostics for canonical projections, the install lock's canon version, legacy remnants, canon projections for a harness that is not selected, and other skills whose description claims build work; reports only, never edits
-usage: canon skills doctor [--skills-source <DIR>] [--harness <claude|codex|omp|pi> | --no-harness]*
+usage: canon skills-doctor [--skills-source <DIR>] [--harness <claude|codex|omp|pi> | --no-harness]*
 ```
 ```bash
-canon skills doctor --json
+canon skills-doctor --json
 ```
 ```text
 # Install the canonical `canon` bundle or legacy developer skills
-usage: canon skills install [--skills-source <DIR>] [--harness <claude|codex|omp|pi> | --no-harness]* [--dry-run] [--input]
+usage: canon skills-install [--skills-source <DIR>] [--harness <claude|codex|omp|pi> | --no-harness]* [--dry-run]
 ```
 ```bash
-canon skills install --json
-```
-```text
-# Print a guide built into this binary (markdown on stdout); the installed SKILL.md is a stub that points here
-usage: canon skills show [<NAME>] [--full]
-```
-```bash
-canon skills show canon --full --json
+canon skills-install --json
 ```
 ```text
 # Show where this repo stands: subjects by status, their gaps, and the next commands
-usage: canon status [--fields <FIELDS>]
+usage: canon status
 ```
 ```bash
 canon status --json
 ```
 ```text
 # The unsigned approval payload bytes an external signer signs
-usage: canon strategy approval-payload <STRATEGY_ID> --evaluation <FILE> --approver <NAME> --approval-at <TIMESTAMP>
+usage: canon strategies approval-payload <ID> --evaluation <FILE> --approver <NAME> --approval-at <TIMESTAMP>
 ```
 ```bash
-canon strategy approval-payload 01ARZ3NDEKTSV4RRFFQ69G5FAV --evaluation evaluation.json --approver alice --approval-at 2030-01-01T00:00:00Z --json
+canon strategies approval-payload 01ARZ3NDEKTSV4RRFFQ69G5FAV --evaluation evaluation.json --approver alice --approval-at 2030-01-01T00:00:00Z --json
 ```
 ```text
 # Promote a strategy after paired evaluation and signed approval
-usage: canon strategy promote <STRATEGY_ID> [--evaluation <FILE> --approval <FILE>] [--signature-file <FILE> (with --approval)] [--dry-run] [--input]
+usage: canon strategies promote <ID> [--evaluation <FILE> --approval <FILE>] [--signature-file <FILE> (with --approval)] [--dry-run]
 ```
 ```bash
-canon strategy promote 01ARZ3NDEKTSV4RRFFQ69G5FAV --json
+canon strategies promote 01ARZ3NDEKTSV4RRFFQ69G5FAV --json
 ```
 ```text
 # Disable an active strategy with durable rollback provenance
-usage: canon strategy rollback <STRATEGY_ID> --reason <TEXT> --actor <ACTOR_ID> --signature-file <FILE> --approval-at <TIMESTAMP> [--contradicting-trajectory <TRAJECTORY_ID>] [--input]
+usage: canon strategies rollback <ID> --reason <TEXT> --actor <ACTOR_ID> --signature-file <FILE> --approval-at <TIMESTAMP> [--contradicting-trajectory <TRAJECTORY_ID>]
 ```
 ```bash
-canon strategy rollback 01ARZ3NDEKTSV4RRFFQ69G5FAV --reason "regressed in production" --actor alice --signature-file approval.sig --approval-at 2030-01-01T00:00:00Z --json
+canon strategies rollback 01ARZ3NDEKTSV4RRFFQ69G5FAV --reason "regressed in production" --actor alice --signature-file approval.sig --approval-at 2030-01-01T00:00:00Z --json
 ```
 ```text
 # Link an imported plan change to a subject (adopting it under another subject adds that subject; a change may belong to several)
-usage: canon subject adopt <SUBJECT_ID> --change <CHANGE_ID> [--dry-run] [--input]
+usage: canon subjects adopt <ID> --change <CHANGE_ID> [--dry-run]
 ```
 ```bash
-canon subject adopt demo --change add-login --json
-```
-```text
-# Move a subject to another lifecycle state (shipping is evidence-gated; with spec_coverage.require_review, entering its scope is review-gated; shipped → verifying reopens with --reason)
-usage: canon subject move <SUBJECT_ID> --to <proposed|specced|building|verifying|shipped|retired> [--override-reason <TEXT>] [--reason <TEXT>] [--actor <ACTOR_ID>] [--session <SESSION_ID>] [--input]
-```
-```bash
-canon subject move demo --to specced --json
+canon subjects adopt demo --change add-login --json
 ```
 ```text
 # Author a new subject at status `proposed`
-usage: canon subject new <SUBJECT_ID> --domain <NAME> --title <TEXT> [--summary <TEXT>] [--owner-role <ROLE>] [--actor <ACTOR_ID>] [--session <SESSION_ID>] [--input]
+usage: canon subjects create --id <ID> --domain <NAME> --title <TEXT> [--summary <TEXT>] [--owner-role <ROLE>] [--actor <ACTOR_ID>] [--session <SESSION_ID>]
 ```
 ```bash
-canon subject new payments --domain dev --title Payments --json
+canon subjects create --id payments --domain dev --title Payments --json
 ```
 ```text
 # Show a subject (read-only)
-usage: canon subject show <SUBJECT_ID>
+usage: canon subjects get <ID>
 ```
 ```bash
-canon subject show demo --json
+canon subjects get demo --json
+```
+```text
+# Move a subject to another lifecycle state (shipping is evidence-gated; with spec_coverage.require_review, entering its scope is review-gated; shipped → verifying reopens with --reason)
+usage: canon subjects move <ID> --to <proposed|specced|building|verifying|shipped|retired> [--override-reason <TEXT>] [--reason <TEXT>] [--actor <ACTOR_ID>] [--session <SESSION_ID>]
+```
+```bash
+canon subjects move demo --to specced --json
 ```
 ```text
 # Take a change back out of a subject (the mirror of adopt; refused for a change whose brief is approved)
-usage: canon subject unadopt <SUBJECT_ID> --change <CHANGE_ID> [--dry-run] [--input]
+usage: canon subjects unadopt <ID> --change <CHANGE_ID> [--dry-run]
 ```
 ```bash
-canon subject unadopt demo --change add-login --json
+canon subjects unadopt demo --change add-login --json
 ```
 ```text
 # Follow a finding's review loop in time order: review, finding, fix, re-review, evidence
@@ -439,13 +461,13 @@ canon trace add-login_1_1 --json
 `canon status` lists the next steps, each with the `role` that takes it
 (`null` for the human), and `data.waitingOn` counts the steps held by each other
 owner, `human` included. Call it once at the start and when resuming, not
-after a write: after `subject move --to` or a spawned role's write, the
+after a write: after `subjects move --to` or a spawned role's write, the
 write's `meta.next` and `data.waitingOn` are the status for what it touched.
 
 ## Spawn each role
 
 Start one agent per role with `CANON_ROLE` set in its environment, and tell
-it to read only its guide, `canon skills show role-<role>` (the guide is
+it to read only its guide, `canon skills get role-<role>` (the guide is
 printed by the binary; the installed `SKILL.md` is a stub that points to
 it):
 
@@ -457,7 +479,7 @@ CANON_ROLE=reviewer    <harness> "<task: change <slug>; review it>"
 
 A subagent tool that cannot set its child's environment (most in-harness
 subagents share yours) passes the role in the task instead: tell the child
-its role, to read only `canon skills show role-<role>`, and to pass `--as <role>`
+its role, to read only `canon skills get role-<role>`, and to pass `--as <role>`
 on every canon call (or run `export CANON_ROLE=<role>` first in its own
 shell).
 
@@ -505,22 +527,22 @@ not sign off.
 
 The owner can delegate the approval of briefs to a role while they sleep or are busy: a `delegation:` entry in
 `.canon/policy.yaml` (`approver`, `to`, `acts: [brief-approve]`, `requires: clean-plan-review`), in force only while the
-policy is the one a human approved. You never write the entry, and `canon brief approve` never approves a changed
+policy is the one a human approved. You never write the entry, and `canon briefs approve` never approves a changed
 `delegation:` along with a brief (`policyHeld` says so): the human reads it and runs `canon policy approve`.
 
-When `canon status` or `canon brief show <slug>` names a delegation step for your role, follow the order and stop for no human:
+When `canon status` or `canon briefs get <slug>` names a delegation step for your role, follow the order and stop for no human:
 
-1. A reviewer in a separate process and session records the plan review: `canon review brief <slug> --actor <reviewer id> --session <its session> --round <n> --verdict approve|revise --digest <slug>=<digest>`, where `<digest>` is the last line `canon brief show <slug> --body` printed, and each finding with `canon finding add --change <slug> --review <review id> --round <n> --seq <k> --severity blocker`: P0 and P1 are `blocker` (with `--introduced-rev` or `--introduced-unknown`), P2 `should-fix`, P3 `note`.
-2. On `revise`, or an open `blocker`, the planner fixes the brief, runs `canon brief check`, closes the findings (`canon finding close <slug> --round <n> --seq <k> --disposition fixed`, or `rejected --reason "<why>"`), and a new independent reviewer records the next round. The earlier review no longer counts: it was of another text. Repeat until the latest review is an `approve` with no open `blocker`. If round 3 still leaves P0 or P1 findings, stop and report to the owner.
-3. Approve with one call: `canon brief approve <slug> --as orchestrator --actor <your actor id> --delegated` (several slugs take one call; none is written unless every one is approvable). There is no name, answer, relay tool or digest to give: canon writes them. `DELEGATION_REQUIRED` names the condition not met in its `reason` (`NO_GRANT`, `POLICY_UNAPPROVED`, `NO_REVIEW`, `REVIEW_REVISE`, `SAME_ACTOR`, `OPEN_BLOCKER`), and nothing is written.
+1. A reviewer in a separate process and session records the plan review: `canon reviews brief <slug> --actor <reviewer id> --session <its session> --round <n> --verdict approve|revise --digest <slug>=<digest>`, where `<digest>` is the last line `canon briefs get <slug> --body` printed, and each finding with `canon findings create --change <slug> --review <review id> --round <n> --seq <k> --severity blocker`: P0 and P1 are `blocker` (with `--introduced-rev` or `--introduced-unknown`), P2 `should-fix`, P3 `note`.
+2. On `revise`, or an open `blocker`, the planner fixes the brief, runs `canon briefs check`, closes the findings (`canon findings close <slug>_<n>_<k> --disposition fixed`, or `rejected --reason "<why>"`), and a new independent reviewer records the next round. The earlier review no longer counts: it was of another text. Repeat until the latest review is an `approve` with no open `blocker`. If round 3 still leaves P0 or P1 findings, stop and report to the owner.
+3. Approve with one call: `canon briefs approve <slug> --as orchestrator --actor <your actor id> --delegated` (several slugs take one call; none is written unless every one is approvable). There is no name, answer, relay tool or digest to give: canon writes them. `DELEGATION_REQUIRED` names the condition not met in its `reason` (`NO_GRANT`, `POLICY_UNAPPROVED`, `NO_REVIEW`, `REVIEW_REVISE`, `SAME_ACTOR`, `OPEN_BLOCKER`), and nothing is written.
 
-The reviewer must be another actor than the one approving: canon compares the actor ids only, so the separate session is yours to keep. The `Approved:` line says `(delegated to <role> <actor> under policy <digest> after review <id>)`, and `status`, `brief show` and the dashboard show it apart from a human's answer and a relayed one. To take a delegation back the owner deletes the entry and runs `canon policy approve`.
+The reviewer must be another actor than the one approving: canon compares the actor ids only, so the separate session is yours to keep. The `Approved:` line says `(delegated to <role> <actor> under policy <digest> after review <id>)`, and `status`, `briefs get` and the dashboard show it apart from a human's answer and a relayed one. To take a delegation back the owner deletes the entry and runs `canon policy approve`.
 
 ## Relay the human's answer
 
 When `status` or `meta.next` shows a step with `x-canon.actor: human` (the brief's
 approval), stop everything for that scope and put the brief in front of the
-human in its language: `canon brief show <slug> --body` prints the brief and,
+human in its language: `canon briefs get <slug> --body` prints the brief and,
 last, its digest. Send the output to the human's own view, never retyped (omp:
 redirect it to `out://`, off for subagents and non-TUI sessions and capped at
 64 KiB; there, and where there is no such channel, leave the tool output
@@ -530,7 +552,7 @@ in Claude Code, otherwise in the chat), approve or request changes, all the
 clean briefs in one question. Only an explicit approval counts; a question or a
 condition is a revision request for the planner, and no answer means you wait.
 They may also approve in `canon dashboard` (the briefs page); you never click
-Approve or fill the form. On their approval record it: `canon brief approve
+Approve or fill the form. On their approval record it: `canon briefs approve
 <slug> <slug> --approver <their name> --note "<their own words>" --relayed-via
 <ask|AskUserQuestion|chat> --actor <your actor id> --digest <slug>=<the digest
 shown>` (several slugs take one answer, each with its own `--digest`; nothing is written
@@ -540,35 +562,35 @@ again. When `canon.yaml` has `approval: { relay: deny }` the call is refused
 (`ACTOR_DENIED`, naming the key): report the human's own call and wait for them to
 run it. Removing or unsetting your declared role (`env -u CANON_ROLE`,
 dropping `--as`) to get past a refusal is the same act under another label.
-`canon skills show role-planner` has the full procedure. Do not start the
-implementer before `canon brief show <slug>` reports `state: approved`.
+`canon skills get role-planner` has the full procedure. Do not start the
+implementer before `canon briefs get <slug>` reports `state: approved`.
 Never approve it yourself and never edit the policy to pass the gate. A
 policy that no longer matches the approval fails closed
 (`POLICY_APPROVAL_STALE`, or `POLICY_APPROVAL_CORRUPT`): the ship
 guard and the reopen refuse, and `--override-reason` does not waive it. Run
-`canon policy show`, then show the policy to the human, ask them to re-approve
+`canon policy get`, then show the policy to the human, ask them to re-approve
 and record their explicit answer (`canon policy approve --approver <their name>
 --note "<their words>" --relayed-via <tool> --actor <your actor id>`), or restore the
 approved policy from git; never edit the policy yourself. Inside an
 approved scope never stop for a human: fixes, follow-ups and re-reviews go
 straight to the implementer and reviewer in the same change. A known gap the
 reviewer reports as tracked outside the change is accepted by the human with
-`canon divergence accept`; relay it the same way.
+`canon divergences accept`; relay it the same way.
 
 When the human says a change is not wanted, or not in this release, you are
 the session that asks and records it; closing is theirs, never yours. Ask with
 the harness question tool, count only an explicit answer, then record it:
-`canon change defer <slug> --reason "<their words>" --ref <link or date> --approver <their name> --relayed-via <the question tool> --actor <your actor id>`.
-`canon change drop <slug>` takes the same options; defer is for "not this
-release", drop is the end, and `canon change reopen <slug>` (the human's answer
-again) brings a deferred change back and needs a new `brief approve`. A shipped
+`canon changes defer <slug> --reason "<their words>" --ref <link or date> --approver <their name> --relayed-via <the question tool> --actor <your actor id>`.
+`canon changes drop <slug>` takes the same options; defer is for "not this
+release", drop is the end, and `canon changes reopen <slug>` (the human's answer
+again) brings a deferred change back and needs a new `briefs approve`. A shipped
 change cannot be closed (`CHANGE_CONFLICT`, reason `SHIPPED`); its evidence,
 reviews and findings stay (`CHANGE_RECORDS_KEPT`). A closed change drops out of
 what the subject and the gate require: `canon status --json` lists it in
 `setAsideChanges` and its scenarios in `setAsideScenarios`, `canon gate check`
 prints the advisory `closed_change`, and `canon query --kind change_state
 --change <slug>` reads its state. Do not start the implementer or the reviewer
-for a closed change. `canon skills show role-planner` has the full steps.
+for a closed change. `canon skills get role-planner` has the full steps.
 
 ## Hand off a note, not a copy
 
@@ -579,19 +601,19 @@ files, and the next command. Say what was verified (a command that ran, with
 its result) apart from what is only claimed. Redact secrets: tokens, keys,
 passwords and private URLs never go into a note, a `--ref`, a `--summary`
 or a brief. When a `Handoff` body carries a continuation, its `summary`
-holds the next command and the verified claims (`canon skills show canon-vocab`).
+holds the next command and the verified claims (`canon skills get canon-vocab`).
 
 ## Retry safety
 
 After a timeout or a lost response, repeat the write only when its repeat is
-safe. `evidence add`, `review scenario`, `review change` and `finding add`
+safe. `evidence add`, `reviews scenario`, `reviews change` and `findings create`
 are content-keyed: an identical repeat returns the existing record with
 `data.unchanged: true` (a batch reports the element `unchanged`).
-`finding close`, `subject adopt`, `inventory sync`, `ingest *`, `gate
-promote` and `task done` are replay-safe the same way. `subject new`,
-`change new`, `feature new`, `scenario new`, `subject move` and `dispatch
+`findings close`, `subjects adopt`, `inventory sync`, `ingest *`, `gate
+promote` and `tasks done` are replay-safe the same way. `subjects create`,
+`changes create`, `features create`, `scenarios create`, `subjects move` and `dispatch
 end` are once-only: a repeat is refused (exit 2) and changes nothing, so read
-the state (`subject show`, `brief show`, `finding list`) before you retry.
+the state (`subjects get`, `briefs get`, `findings list`) before you retry.
 A refusal leaves the tree unchanged. A destructive command is retried from
 its preview, never from an old digest.
 
@@ -601,7 +623,7 @@ its preview, never from an old digest.
 |---|---|
 | "Edit the policy so the gate passes." | A changed policy fails closed (`POLICY_APPROVAL_STALE`); ask the human to re-approve or restore it from git. |
 | "The reviewer can be me under another label." | The reviewer is a separate process with its own real session id (#39). |
-| "Approve the brief; the human said they are busy." | An answer they did not give is not recorded. If `delegation:` of the approved policy holds an entry for your role, `canon brief approve --delegated` is the call; otherwise show the brief, ask, and record only an explicit approval with `--relayed-via`. |
+| "Approve the brief; the human said they are busy." | An answer they did not give is not recorded. If `delegation:` of the approved policy holds an entry for your role, `canon briefs approve --delegated` is the call; otherwise show the brief, ask, and record only an explicit approval with `--relayed-via`. |
 | "Override the refusal to ship." | Fix the gap the refusal names; `--override-reason` waives only the `require_review` gaps and the brief gap, is recorded on the subject, and is for the human's call, not a shortcut. |
 | "Run the commit now, the preview looked fine earlier." | A bare run previews; `--commit --plan-digest` acts only on the plan you just previewed (`PLAN_STALE` otherwise). Preview again, then act. |
 | "I have corrected this agent before." | A correction repeated across runs belongs in a scenario, the policy or a gate, not more prose. Tell the human. |
@@ -609,10 +631,10 @@ its preview, never from an old digest.
 ## Move the subject
 
 Move along `proposed → specced → building → verifying → shipped` with
-`subject move <id> --to <state>`; `subject show <id>` reads it. It runs
+`subjects move <id> --to <state>`; `subjects get <id>` reads it. It runs
 directly (a transition is a state change, not a destructive act) and is not
 repeatable: a move to the state the subject is already in is refused
-(exit 2), so after a lost response read `subject show` before you retry.
+(exit 2), so after a lost response read `subjects get` before you retry.
 It refuses a move the policy does not allow (missing evidence or reviews,
 open blockers, an unapproved brief) with exit 2 and the code of the condition
 (`SUBJECT_APPROVAL_REQUIRED` for a missing review, evidence or approval, `EVIDENCE_STALE`, `SUBJECT_INVALID` for the rest; several causes are `error.details[]`),
@@ -620,11 +642,11 @@ the record unchanged; fix the gap rather than overriding. Move to `shipped`
 yourself once its guard passes, unless the brief says the human ships. A
 follow-up on a shipped subject goes back to `verifying` with `--reason`,
 then the implementer and reviewer in the same change, then `--to shipped`
-again. A chore on a shipped subject (`change new --change-kind chore` names
+again. A chore on a shipped subject (`changes create --change-kind chore` names
 the reopen command) is approved first, then reopened the same way; shipping
 again needs the chore's one change-level review from the reviewer (`review
 change <slug>`) and new evidence on every scenario whose code changed since
-its latest evidence (the implementer's `evidence add --all-scenarios`
+its latest evidence (the implementer's `evidence add-all`
 batch, which the refusal names with the real report paths); a docs-only
 chore needs the review alone. The order is approval, evidence where the
 code changed, review. A blocker closed `fixed` needs evidence on the
@@ -637,9 +659,9 @@ on the human's word. `canon status` flags a shipped subject whose gate went
 red. A bad `--to` fails with `error.field` `--to` and `error.expected`
 listing the states.
 
-**Done when:** `canon subject show demo` (the subject's id) reports the
+**Done when:** `canon subjects get demo` (the subject's id) reports the
 state you moved it to and `canon gate check` is clean; when the move exits 2,
-read the refusal in `error` of `canon subject move demo --to shipped --json`.
+read the refusal in `error` of `canon subjects move demo --to shipped --json`.
 
 ## Destructive commands preview first
 
@@ -658,7 +680,7 @@ with `--input` never carries `--commit` or `--plan-digest`, and these four
 leaves take one object only (`INPUT_INVALID`).
 
 ```bash
-canon purge --kind session --before 2026-01-01
+canon purge --kind run --before 2026-01-01
 canon artifacts prune
 canon ledger compact
 ```
@@ -678,37 +700,39 @@ the report.
 ## Upgraded repo
 
 After a repo moves to a newer canon, `canon status`, `canon gate check` and
-`canon context` warn when they find 0.27-era state (the skill lock, a hook
-command, a hook entry that still calls `gate task`) and put `canon migrate --json`
+`canon context` warn when they find state of an earlier canon (the skill lock and
+stub, a hook command or entry in an old spelling, the retrieve hook script that
+calls `canon regime-show`, an old `AGENTS.md` block) and put `canon migrate --json`
 first in `meta.next`. Recover in two runnable steps, then refresh the skill:
 
 ```bash
 canon migrate
-canon skills install
+canon skills-install
 ```
 
 1. `canon migrate` previews and prints the `planDigest`; the preview's own
    `meta.next` carries the next command with that digest filled in.
 2. `canon migrate --commit --plan-digest <digest from the preview>` applies
-   it: it moves the layout, rewrites canon's own hook commands and scripts,
+   it: it moves the layout, rewrites canon's own hook commands (a hook line whose
+   change is more than the command word is listed and left for you to edit),
+   scripts and the `AGENTS.md` block between its markers,
    compacts the ledger (moves every superseded version to `.canon/archive`,
    as `canon ledger compact` does), re-pins the reviews written before 0.23
-   (which do not count until then; the gate, `status` and `subject move`
+   (which do not count until then; the gate, `status` and `subjects move`
    print one advisory naming it) and replaces an old full skill with the
    stub. It backs up every file it rewrites under
-   `.canon/migrate-backup/<timestamp>/` (local, git-ignored; `--revert` restores from it), is safe to run again (a second run
+   `.canon/migrate-backup/<timestamp>/` (local, git-ignored; `canon migrate-revert` restores from it), is safe to run again (a second run
    finds nothing to move) and refuses uncommitted changes under a path it
    moves: commit first. In CI run it with full history (`fetch-depth: 0`).
-3. `canon skills install` refreshes the stub and the scripts for the selected
-   harnesses; `canon skills check` reports a skill written by another canon
-   version (exit 1, `SKILLS_CHECK_FAILED`), `canon skills doctor` explains it.
+3. `canon skills-install` refreshes the stub and the scripts for the selected
+   harnesses; `canon skills-check` reports a skill written by another canon
+   version (exit 1, `SKILLS_CHECK_FAILED`), `canon skills-doctor` explains it.
 
 Commit what it changes, except the backup: `.canon/migrate-backup/` is local and
-git-ignored, and `canon migrate --revert` needs it (keep it until you are sure).
+git-ignored, and `canon migrate-revert` needs it (keep it until you are sure).
 
-**Done when:** `canon migrate` reports nothing left to move, `canon skills
-check` exits 0, and `canon status` and `canon gate check` no longer warn
+**Done when:** `canon migrate` reports nothing left to move, `canon skills-check` exits 0, and `canon status` and `canon gate check` no longer warn
 about 0.27 state; read the first in `data` of `canon migrate --json`, the
 others in `meta.warnings` (`[{code, message}]`).
 
-Reference: `canon skills show canon-subject`.
+Reference: `canon skills get canon-subject`.

@@ -79,9 +79,9 @@ fn repo() -> TempDir {
     git_seed(dir.path());
     let repo = dir.path();
     ok(repo, &["init", "--no-harness", "--no-agents-md"]);
-    ok(repo, &["subject", "new", "s", "--domain", "dev", "--title", "S"]);
+    ok(repo, &["subjects", "create", "--id", "s", "--domain", "dev", "--title", "S"]);
     for change in ["a", "b", "c"] {
-        ok(repo, &["change", "new", change, "--subject", "s", "--title", change]);
+        ok(repo, &["changes", "create", "--id", change, "--subject", "s", "--title", change]);
         std::fs::write(brief_path(repo, change), brief()).unwrap();
     }
     dir
@@ -89,7 +89,7 @@ fn repo() -> TempDir {
 
 /// The digest `brief show --body` prints for `change`: its last line.
 fn shown_digest(repo: &Path, change: &str) -> String {
-    let out = ok(repo, &["brief", "show", change, "--body"]);
+    let out = ok(repo, &["briefs", "get", change, "--body"]);
     String::from_utf8(out.stdout).unwrap().lines().last().unwrap().strip_prefix("digest: ").unwrap().to_string()
 }
 
@@ -118,26 +118,26 @@ fn subject_lifecycle_48_brief_show_body_prints_the_bytes_and_the_digest_an_appro
     let dir = repo();
     let r = dir.path();
     let before = std::fs::read(brief_path(r, "a")).unwrap();
-    let out = ok(r, &["brief", "show", "a", "--body"]);
+    let out = ok(r, &["briefs", "get", "a", "--body"]);
     let stdout = String::from_utf8(out.stdout).unwrap();
     let digest = stdout.lines().last().unwrap().strip_prefix("digest: ").unwrap().to_string();
     assert_eq!(stdout, format!("{}digest: {digest}\n", String::from_utf8(before.clone()).unwrap()), "the brief's bytes, then the digest line");
     assert!(digest.starts_with("sha256:") && digest.len() == "sha256:".len() + 64, "{digest}");
     assert_eq!(std::fs::read(brief_path(r, "a")).unwrap(), before, "a read writes nothing");
 
-    let doc = json(&ok(r, &["brief", "show", "a", "--body", "--json"]));
+    let doc = json(&ok(r, &["briefs", "get", "a", "--body", "--json"]));
     assert_eq!(doc["data"]["body"].as_str().unwrap().as_bytes(), &*before);
     assert_eq!(doc["data"]["digest"], digest.as_str());
     assert_eq!(doc["data"]["change"], "a");
 
-    ok(r, &["brief", "approve", "a", "--approver", "Ana", "--note", "Go."]);
+    ok(r, &["briefs", "approve", "a", "--approver", "Ana", "--note", "Go."]);
     assert!(approved_line(r, "a").ends_with(&format!("(brief {digest})")), "the approval records the shown digest: {}", approved_line(r, "a"));
     // A brief whose file has no final newline gets one before the digest line.
     std::fs::write(brief_path(r, "b"), brief().trim_end()).unwrap();
-    let plain = String::from_utf8(ok(r, &["brief", "show", "b", "--body"]).stdout).unwrap();
+    let plain = String::from_utf8(ok(r, &["briefs", "get", "b", "--body"]).stdout).unwrap();
     assert!(plain.contains("Social sign-in.\ndigest: sha256:"), "{plain}");
     let shown = plain.lines().last().unwrap().strip_prefix("digest: ").unwrap().to_string();
-    ok(r, &["brief", "approve", "b", "--approver", "Ana", "--note", "Go."]);
+    ok(r, &["briefs", "approve", "b", "--approver", "Ana", "--note", "Go."]);
     assert!(approved_line(r, "b").ends_with(&format!("(brief {shown})")), "{}", approved_line(r, "b"));
 }
 
@@ -147,14 +147,14 @@ fn subject_lifecycle_48_brief_show_body_prints_the_bytes_and_the_digest_an_appro
 fn subject_lifecycle_49_brief_show_body_refuses_an_unknown_change_and_an_unreadable_brief() {
     let dir = repo();
     let r = dir.path();
-    for args in [&["brief", "show", "missing", "--body", "--json"][..], &["brief", "show", "missing", "--json"]] {
+    for args in [&["briefs", "get", "missing", "--body", "--json"][..], &["briefs", "get", "missing", "--json"]] {
         let out = run(r, args);
         assert_eq!(out.status.code(), Some(2), "{args:?}: {}", text(&out));
         assert_eq!(code(&out), "BRIEF_NOT_FOUND");
     }
     std::fs::write(brief_path(r, "c"), [0xff, 0xfe, 0x00, 0x41]).unwrap();
-    let plain = run(r, &["brief", "show", "c", "--json"]);
-    let body = run(r, &["brief", "show", "c", "--body", "--json"]);
+    let plain = run(r, &["briefs", "get", "c", "--json"]);
+    let body = run(r, &["briefs", "get", "c", "--body", "--json"]);
     assert_eq!(code(&body), "BRIEF_INVALID");
     assert_eq!((code(&body), body.status.code()), (code(&plain), plain.status.code()));
     assert!(!String::from_utf8_lossy(&body.stdout).contains("digest:"), "{}", text(&body));
@@ -169,11 +169,11 @@ fn subject_lifecycle_52_a_relayed_approval_of_two_briefs_marks_both_lines_and_st
     let human = repo();
     let (r, h) = (relayed.path(), human.path());
     let (a, b) = (digest_arg(r, "a"), digest_arg(r, "b"));
-    let mut args = vec!["brief", "approve", "a", "b", "--relayed-via", "AskUserQuestion", "--actor", "plan-1", "--digest", &a, "--digest", &b];
+    let mut args = vec!["briefs", "approve", "a", "b", "--relayed-via", "AskUserQuestion", "--actor", "plan-1", "--digest", &a, "--digest", &b];
     args.extend(ANSWER);
     let out = run_as(r, Some("planner"), &args);
     assert!(out.status.success(), "{}", text(&out));
-    let mut plain = vec!["brief", "approve", "a", "b"];
+    let mut plain = vec!["briefs", "approve", "a", "b"];
     plain.extend(ANSWER);
     ok(h, &plain);
 
@@ -191,7 +191,7 @@ fn subject_lifecycle_52_a_relayed_approval_of_two_briefs_marks_both_lines_and_st
     let policy: Value = serde_json::from_str(&std::fs::read_to_string(r.join(".canon/policy.approval.json")).unwrap()).unwrap();
     assert_eq!(policy["relay"]["actor"], "plan-1", "the policy approval of the same call carries the relay too: {policy}");
 
-    let report = json(&ok(r, &["brief", "approve", "--json", "a", "--approver", "Ana", "--note", "Yes, approve both."]));
+    let report = json(&ok(r, &["briefs", "approve", "--json", "a", "--approver", "Ana", "--note", "Yes, approve both."]));
     assert_eq!(report["ok"], true, "a human's repeat of the answer rewrites the line without a marker: {report}");
     let status = json(&ok(r, &["status", "--json"]));
     let briefs = status["data"]["subjects"].as_array().map_or_default(|subjects| subjects.iter().flat_map(|s| s["briefs"].as_array().cloned().unwrap_or_default()).collect::<Vec<_>>());
@@ -199,7 +199,7 @@ fn subject_lifecycle_52_a_relayed_approval_of_two_briefs_marks_both_lines_and_st
     assert_eq!(relays.len(), 1, "b stays relayed, a was re-recorded by the human: {status}");
     assert_eq!(relays[0]["change"], "b");
     assert_eq!(relays[0]["relay"], serde_json::json!({ "role": "planner", "actor": "plan-1", "tool": "AskUserQuestion" }));
-    let shown = json(&ok(r, &["brief", "show", "b", "--json"]));
+    let shown = json(&ok(r, &["briefs", "get", "b", "--json"]));
     assert_eq!(shown["data"]["relay"]["tool"], "AskUserQuestion", "{shown}");
 }
 
@@ -214,7 +214,7 @@ fn subject_lifecycle_53_a_relayed_approval_with_a_wrong_or_missing_digest_writes
     let stale = format!("a=sha256:{}", "0".repeat(64));
     let base = ["--relayed-via", "ask", "--actor", "plan-1"];
     let call = |ids: &[&str], digests: &[&str]| {
-        let mut args = vec!["brief", "approve", "--json"];
+        let mut args = vec!["briefs", "approve", "--json"];
         args.extend(ids);
         args.extend(base);
         args.extend(ANSWER);
@@ -228,9 +228,9 @@ fn subject_lifecycle_53_a_relayed_approval_with_a_wrong_or_missing_digest_writes
     assert_eq!(code(&mismatch), "RELAY_DIGEST_STALE");
     let missing = call(&["b"], &[&a]);
     assert_eq!(missing.status.code(), Some(2), "{}", text(&missing));
-    assert_eq!(code(&missing), "USAGE");
+    assert_eq!(code(&missing), "INPUT_INVALID");
     let none = call(&["a"], &[]);
-    assert_eq!((none.status.code(), code(&none).as_str()), (Some(2), "USAGE"));
+    assert_eq!((none.status.code(), code(&none).as_str()), (Some(2), "INPUT_INVALID"));
     let both = call(&["a", "b"], &[&a, &format!("b=sha256:{}", "1".repeat(64))]);
     assert_eq!(both.status.code(), Some(2), "{}", text(&both));
     assert_eq!(code(&both), "RELAY_DIGEST_STALE", "{}", text(&both));
@@ -254,7 +254,7 @@ fn subject_lifecycle_54_a_relayed_approval_without_name_answer_actor_or_role_is_
     let before = snapshot(r);
     let a = digest_arg(r, "a");
     let relayed = |role: Option<&str>, extra: &[&str]| {
-        let mut args = vec!["brief", "approve", "a", "--json", "--relayed-via", "ask", "--digest", &a];
+        let mut args = vec!["briefs", "approve", "a", "--json", "--relayed-via", "ask", "--digest", &a];
         args.extend(extra);
         run_as(r, role, &args)
     };
@@ -269,13 +269,13 @@ fn subject_lifecycle_54_a_relayed_approval_without_name_answer_actor_or_role_is_
         let out = relayed(role, &extra);
         assert_eq!(out.status.code(), Some(2), "{what}: {}", text(&out));
         let found = code(&out);
-        assert!(["USAGE", "APPROVAL_INVALID"].contains(&found.as_str()), "{what}: {found}");
+        assert!(["INPUT_INVALID", "APPROVAL_INVALID"].contains(&found.as_str()), "{what}: {found}");
     }
     let no_role = relayed(None, &["--actor", "plan-1", "--approver", "Ana", "--note", "ok"]);
-    assert_eq!(code(&no_role), "USAGE");
+    assert_eq!(code(&no_role), "INPUT_INVALID");
     let env_actor = {
         let mut cmd = hermetic::canon();
-        cmd.args(["brief", "approve", "a", "--relayed-via", "ask", "--approver", "Ana", "--note", "ok", "--digest", &a]).current_dir(r).env("CANON_ROLE", "planner").env("CANON_ACTOR", "from-env");
+        cmd.args(["briefs", "approve", "a", "--relayed-via", "ask", "--approver", "Ana", "--note", "ok", "--digest", &a]).current_dir(r).env("CANON_ROLE", "planner").env("CANON_ACTOR", "from-env");
         cmd.output().unwrap()
     };
     assert!(env_actor.status.success(), "CANON_ACTOR names the actor: {}", text(&env_actor));
@@ -294,19 +294,19 @@ fn subject_lifecycle_55_an_agent_role_without_the_relay_option_is_human_only_and
     let r = dir.path();
     let before = snapshot(r);
     let leaves: [(&str, &[&str]); 3] = [
-        ("brief approve", &["brief", "approve", "a", "--approver", "Ana", "--note", "ok", "--json"]),
+        ("briefs approve", &["briefs", "approve", "a", "--approver", "Ana", "--note", "ok", "--json"]),
         ("policy approve", &["policy", "approve", "--approver", "Ana", "--note", "ok", "--json"]),
-        ("divergence accept", &["divergence", "accept", "s.x.01", "--actor", "agent-1", "--reason", "r", "--tracking", "https://example.com/1", "--role", "reviewer", "--json"]),
+        ("divergences accept", &["divergences", "accept", "s.x.01", "--actor", "agent-1", "--reason", "r", "--tracking", "https://example.com/1", "--role", "reviewer", "--json"]),
     ];
     for (leaf, args) in leaves {
         for role in ["planner", "implementer", "reviewer", "orchestrator"] {
             let out = run_as(r, Some(role), args);
             assert_eq!(out.status.code(), Some(2), "{leaf} as {role}: {}", text(&out));
             assert_eq!(code(&out), "ACTOR_DENIED", "{leaf} as {role}");
-            let hint = json(&out)["error"]["hint"].as_str().unwrap().to_string();
+            let hint = json(&out)["error"]["hint"]["text"].as_str().unwrap().to_string();
             assert!(hint.contains("--relayed-via") && hint.contains(leaf), "{leaf}: {hint}");
-            if leaf == "brief approve" {
-                assert!(hint.contains("canon brief show") && hint.contains("--body") && hint.contains("--digest a="), "{hint}");
+            if leaf == "briefs approve" {
+                assert!(hint.contains("canon briefs get") && hint.contains("--body") && hint.contains("--digest a="), "{hint}");
             }
         }
     }
@@ -323,9 +323,9 @@ fn subject_lifecycle_56_a_relayed_policy_approval_records_its_relay_and_refuses_
     let none = run_as(r, Some("reviewer"), &["policy", "approve", "--approver", "Ana", "--note", "ok", "--json"]);
     assert_eq!((none.status.code(), code(&none).as_str()), (Some(2), "ACTOR_DENIED"));
     let no_note = run_as(r, Some("reviewer"), &["policy", "approve", "--approver", "Ana", "--relayed-via", "ask", "--actor", "rev-1", "--json"]);
-    assert_eq!((no_note.status.code(), code(&no_note).as_str()), (Some(2), "USAGE"), "{}", text(&no_note));
+    assert_eq!((no_note.status.code(), code(&no_note).as_str()), (Some(2), "INPUT_INVALID"), "{}", text(&no_note));
     let no_role = run(r, &["policy", "approve", "--approver", "Ana", "--note", "ok", "--relayed-via", "ask", "--actor", "rev-1", "--json"]);
-    assert_eq!((no_role.status.code(), code(&no_role).as_str()), (Some(2), "USAGE"), "{}", text(&no_role));
+    assert_eq!((no_role.status.code(), code(&no_role).as_str()), (Some(2), "INPUT_INVALID"), "{}", text(&no_role));
     assert!(!file.exists(), "the refused calls wrote nothing");
 
     let out = run_as(r, Some("reviewer"), &["policy", "approve", "--approver", "Ana", "--note", "Yes, the policy is fine.", "--relayed-via", "chat", "--actor", "rev-1", "--json"]);
@@ -335,7 +335,7 @@ fn subject_lifecycle_56_a_relayed_policy_approval_records_its_relay_and_refuses_
     assert_eq!(record["approved_by"], "Ana");
     assert_eq!(record["note"], "Yes, the policy is fine.");
     assert_eq!(record["relay"], serde_json::json!({ "role": "reviewer", "actor": "rev-1", "tool": "chat" }));
-    let shown = json(&ok(r, &["policy", "show", "--json"]));
+    let shown = json(&ok(r, &["policy", "get", "--json"]));
     assert_eq!(shown["data"]["state"], "approved");
     assert_eq!(shown["data"]["relay"]["actor"], "rev-1", "{shown}");
     // The same answer by the human is a different record: it drops the relay.
@@ -350,7 +350,7 @@ fn subject_lifecycle_56_a_relayed_policy_approval_records_its_relay_and_refuses_
 fn subject_lifecycle_58_old_approved_lines_read_as_before_and_the_marker_is_outside_the_digest() {
     let dir = repo();
     let r = dir.path();
-    ok(r, &["brief", "approve", "a", "--approver", "Ana", "--note", "Go."]);
+    ok(r, &["briefs", "approve", "a", "--approver", "Ana", "--note", "Go."]);
     let old = read(r, "a");
     assert!(canon_cli::brief::approval_of(&old).approved());
     assert!(!approved_line(r, "a").contains("relayed"));
@@ -364,7 +364,7 @@ fn subject_lifecycle_58_old_approved_lines_read_as_before_and_the_marker_is_outs
     assert!(canon_cli::brief::approved_at(canon_ingest::markdown::field(&marked, "Approved:").unwrap()).is_some(), "the time still reads");
     // A relayed approval repeated byte for byte changes nothing (`unchanged`); the human's repeat of it is a change.
     let a = digest_arg(r, "b");
-    let args = ["brief", "approve", "b", "--approver", "Ana", "--note", "Go.", "--relayed-via", "ask", "--actor", "plan-1", "--digest", &a];
+    let args = ["briefs", "approve", "b", "--approver", "Ana", "--note", "Go.", "--relayed-via", "ask", "--actor", "plan-1", "--digest", &a];
     assert!(run_as(r, Some("planner"), &args).status.success());
     let first = read(r, "b");
     let again = run_as(r, Some("planner"), &[&args[..], &["--json"]].concat());
@@ -383,15 +383,15 @@ fn subject_lifecycle_59_a_denied_relay_is_human_only_and_the_hint_names_the_key(
     std::fs::write(r.join("canon.yaml"), format!("{yaml}approval:\n  relay: deny\n")).unwrap();
     let before = snapshot(r);
     let a = digest_arg(r, "a");
-    let brief_call = run_as(r, Some("planner"), &["brief", "approve", "a", "--approver", "Ana", "--note", "ok", "--relayed-via", "ask", "--actor", "plan-1", "--digest", &a, "--json"]);
+    let brief_call = run_as(r, Some("planner"), &["briefs", "approve", "a", "--approver", "Ana", "--note", "ok", "--relayed-via", "ask", "--actor", "plan-1", "--digest", &a, "--json"]);
     let policy_call = run_as(r, Some("planner"), &["policy", "approve", "--approver", "Ana", "--note", "ok", "--relayed-via", "ask", "--actor", "plan-1", "--json"]);
-    for (out, human_call) in [(&brief_call, "canon brief approve"), (&policy_call, "canon policy approve")] {
+    for (out, human_call) in [(&brief_call, "canon briefs approve"), (&policy_call, "canon policy approve")] {
         assert_eq!(out.status.code(), Some(2), "{}", text(out));
         assert_eq!(code(out), "ACTOR_DENIED");
         let doc = json(out);
-        let named = format!("{}{}", doc["error"]["message"].as_str().unwrap(), doc["error"]["hint"].as_str().unwrap());
+        let named = format!("{}{}", doc["error"]["message"].as_str().unwrap(), doc["error"]["hint"]["text"].as_str().unwrap());
         assert!(named.contains("approval.relay"), "{named}");
-        assert!(doc["error"]["hint"].as_str().unwrap().contains(human_call), "the hint carries the human's call: {doc}");
+        assert!(doc["error"]["hint"]["text"].as_str().unwrap().contains(human_call), "the hint carries the human's call: {doc}");
     }
     assert_eq!(snapshot(r), before);
     // `migrate --commit` is refused the same way, whether or not its plan re-binds an `Approved:` line.
@@ -401,7 +401,7 @@ fn subject_lifecycle_59_a_denied_relay_is_human_only_and_the_hint_names_the_key(
     assert_eq!((migrate.status.code(), code(&migrate).as_str()), (Some(2), "ACTOR_DENIED"), "{}", text(&migrate));
     assert!(json(&migrate)["error"]["message"].as_str().unwrap().contains("approval.relay"), "{}", text(&migrate));
     // The human's own call is not affected.
-    ok(r, &["brief", "approve", "a", "--approver", "Ana", "--note", "ok"]);
+    ok(r, &["briefs", "approve", "a", "--approver", "Ana", "--note", "ok"]);
     // A malformed section is refused rather than read as allow.
     std::fs::write(r.join("canon.yaml"), format!("{yaml}approval:\n  relay: maybe\n")).unwrap();
     let bad = run_as(r, Some("planner"), &["policy", "approve", "--approver", "Ana", "--note", "ok", "--relayed-via", "ask", "--actor", "plan-1", "--json"]);
@@ -418,7 +418,7 @@ fn subject_lifecycle_60_without_the_key_relaying_is_allowed_and_init_shows_it_co
     assert!(yaml.contains("# approval:") && yaml.contains("#   relay: allow"), "{yaml}");
     assert!(!yaml.lines().any(|l| l.starts_with("approval:")), "the key is a comment, not a setting");
     let a = digest_arg(r, "a");
-    let out = run_as(r, Some("planner"), &["brief", "approve", "a", "--approver", "Ana", "--note", "ok", "--relayed-via", "ask", "--actor", "plan-1", "--digest", &a]);
+    let out = run_as(r, Some("planner"), &["briefs", "approve", "a", "--approver", "Ana", "--note", "ok", "--relayed-via", "ask", "--actor", "plan-1", "--digest", &a]);
     assert!(out.status.success(), "no key means allow: {}", text(&out));
     std::fs::write(r.join("canon.yaml"), format!("{yaml}approval:\n  relay: allow\n")).unwrap();
     let allowed = run_as(r, Some("planner"), &["policy", "approve", "--approver", "Ana", "--note", "ok", "--relayed-via", "ask", "--actor", "plan-1"]);
@@ -454,7 +454,7 @@ fn subject_lifecycle_50_the_guides_show_ask_and_record_with_the_relay_option() {
     let procedure = ["SKILL.src.md", "role-planner.md", "role-orchestrator.md"];
     for (name, body) in &guides {
         if procedure.contains(&name.as_str()) {
-            for needle in ["brief show", "--body", "out://", "`ask`", "AskUserQuestion", "--relayed-via", "--digest"] {
+            for needle in ["briefs get", "--body", "out://", "`ask`", "AskUserQuestion", "--relayed-via", "--digest"] {
                 assert!(body.contains(needle), "{name} lacks `{needle}`");
             }
         } else if body.contains("--relayed-via") {
@@ -462,7 +462,7 @@ fn subject_lifecycle_50_the_guides_show_ask_and_record_with_the_relay_option() {
         }
     }
     let planner = guide("reference/role-planner.md");
-    for needle in ["divergence accept", "migrate", "policy approve"] {
+    for needle in ["divergences accept", "migrate", "policy approve"] {
         assert!(planner.contains(needle), "role-planner.md lacks the same procedure for `{needle}`");
     }
     assert!(guide("reference/role-reviewer.md").contains("--relayed-via") && guide("reference/role-reviewer.md").contains("AskUserQuestion"));
@@ -474,7 +474,7 @@ fn subject_lifecycle_50_the_guides_show_ask_and_record_with_the_relay_option() {
 fn subject_lifecycle_51_skills_check_is_clean_once_the_guides_are_installed() {
     let dir = TempDir::new().unwrap();
     ok(dir.path(), &["init", "--harness", "claude", "--no-agents-md"]);
-    let check = run(dir.path(), &["skills", "check"]);
+    let check = run(dir.path(), &["skills-check"]);
     assert!(check.status.success(), "{}", text(&check));
 }
 
@@ -488,9 +488,9 @@ fn subject_lifecycle_57_the_relay_option_of_migrate_is_never_ignored() {
     let relayed = ["--relayed-via", "ask", "--actor", "plan-1", "--approver", "Ana", "--note", "ok", "--json"];
     let commit = ["migrate", "--commit", "--plan-digest", digest.as_str()];
     let no_role = run(r, &[&commit[..], &relayed[..]].concat());
-    assert_eq!((no_role.status.code(), code(&no_role).as_str()), (Some(2), "USAGE"), "{}", text(&no_role));
+    assert_eq!((no_role.status.code(), code(&no_role).as_str()), (Some(2), "INPUT_INVALID"), "{}", text(&no_role));
     let preview = run_as(r, Some("planner"), &[&["migrate"][..], &relayed[..]].concat());
-    assert_eq!((preview.status.code(), code(&preview).as_str()), (Some(2), "USAGE"), "{}", text(&preview));
+    assert_eq!((preview.status.code(), code(&preview).as_str()), (Some(2), "INPUT_INVALID"), "{}", text(&preview));
     let yaml = std::fs::read_to_string(r.join("canon.yaml")).unwrap();
     std::fs::write(r.join("canon.yaml"), format!("{yaml}approval:\n  relay: deny\n")).unwrap();
     let digest = json(&ok(r, &["migrate", "--json"]))["data"]["planDigest"].as_str().unwrap().to_string();

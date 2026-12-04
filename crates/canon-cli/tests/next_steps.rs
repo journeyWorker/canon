@@ -8,6 +8,8 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
+#[path = "support/step.rs"]
+mod step;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -122,8 +124,8 @@ fn repo_with_change() -> (TempDir, Value) {
     let repo = dir.path();
     git_seed(repo);
     ok(repo, &["init", "--no-harness", "--json"]);
-    ok(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo", "--json"]);
-    let created = ok(repo, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login", "--json"]);
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo", "--json"]);
+    let created = ok(repo, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login", "--json"]);
     std::fs::write(repo.join(".canon/changes/add-login/brief.md"), brief()).unwrap();
     (dir, created)
 }
@@ -187,8 +189,8 @@ fn writes_name_the_step_status_names_for_the_subject_they_touched() {
     // executable and with `--json`, `reason`, and who takes it in `x-canon`.
     let steps = meta_next(&created);
     assert_eq!(steps[0]["x-canon"], serde_json::json!({"actor": "agent", "role": "planner"}), "{}", steps[0]);
-    assert_eq!(steps[0]["command"], "canon brief check add-login --json");
-    assert_eq!(steps[0]["argv"], serde_json::json!(["brief", "check", "add-login", "--json"]));
+    assert_eq!(steps[0]["operation"], "briefs.check");
+    assert_eq!(steps[0]["arguments"], serde_json::json!({"id":"add-login"}));
     assert!(steps[0].get("why").is_none() && steps[0].get("actor").is_none() && steps[0].get("role").is_none(), "{}", steps[0]);
 
     // Once the brief is written clean, the one human stop is the subject's only step:
@@ -201,18 +203,18 @@ fn writes_name_the_step_status_names_for_the_subject_they_touched() {
     assert!(json_of(&canon(repo, &["status", "--json"], None), "status")["meta"].get("next").is_none(), "no entry, no member");
     assert_eq!(status_report(repo, Some("planner"))["waitingOn"], serde_json::json!({"human": 1}));
 
-    let approved = ok(repo, &["brief", "approve", "--approver", "Ana", "--note", "Go.", "--json"]);
-    assert_eq!(meta_next_of(&approved), meta_next_of(&json_of(&canon(repo, &["status", "--json"], None), "status")), "brief approve");
-    assert_eq!(status_first(repo, "demo").0.split(' ').take(3).collect::<Vec<_>>(), ["canon", "scenario", "new"]);
+    let approved = ok(repo, &["briefs", "approve", "--approver", "Ana", "--note", "Go.", "--json"]);
+    assert_eq!(meta_next_of(&approved), meta_next_of(&json_of(&canon(repo, &["status", "--json"], None), "status")), "briefs approve");
+    assert_eq!(status_first(repo, "demo").0.split(' ').take(3).collect::<Vec<_>>(), ["canon", "scenarios", "create"]);
     assert!(approved["meta"].get("next").is_none(), "the scenario step holds placeholders, so it is not an entry: {approved}");
 
     // Every later write ends its human output with the step `status` names.
-    let args = ["scenario", "new", "auth.login.01", "--title", "Sign in", "--subject", "demo", "--case", "happy", "--flow", "F1"];
-    text_write_names_status_step(repo, &args, "demo", "scenario new");
+    let args = ["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--subject", "demo", "--case", "happy", "--flow", "F1"];
+    text_write_names_status_step(repo, &args, "demo", "scenarios create");
 
-    text_write_names_status_step(repo, &["subject", "move", "demo", "--to", "specced"], "demo", "subject status");
+    text_write_names_status_step(repo, &["subjects", "move", "demo", "--to", "specced"], "demo", "subject status");
 
-    ok(repo, &["subject", "move", "demo", "--to", "building", "--json"]);
+    ok(repo, &["subjects", "move", "demo", "--to", "building", "--json"]);
     text_write_names_status_step(
         repo,
         &["evidence", "add", "--scenario", "auth.login.01", "--project", "root", "--class", "test-run", "--role", "implementer", "--actor", "agent-a", "--session", "s1", "--verdict", "faithful", "--ref", "cargo test", "--promote"],
@@ -222,7 +224,7 @@ fn writes_name_the_step_status_names_for_the_subject_they_touched() {
 
     text_write_names_status_step(
         repo,
-        &["review", "scenario", "auth.login.01", "--project", "root", "--actor", "rev", "--session", "s2", "--role", "reviewer", "--original-spec-ref", "login.feature"],
+        &["reviews", "scenario", "auth.login.01", "--project", "root", "--actor", "rev", "--session", "s2", "--role", "reviewer", "--original-spec-ref", "login.feature"],
         "demo",
         "review add",
     );
@@ -232,16 +234,15 @@ fn writes_name_the_step_status_names_for_the_subject_they_touched() {
 fn a_staged_write_names_the_promote_that_makes_it_count() {
     let (dir, _) = repo_with_change();
     let repo = dir.path();
-    ok(repo, &["brief", "approve", "--approver", "Ana", "--note", "Go.", "--json"]);
-    ok(repo, &["scenario", "new", "auth.login.01", "--title", "Sign in", "--subject", "demo", "--case", "happy", "--flow", "F1", "--json"]);
+    ok(repo, &["briefs", "approve", "--approver", "Ana", "--note", "Go.", "--json"]);
+    ok(repo, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--subject", "demo", "--case", "happy", "--flow", "F1", "--json"]);
     let staged = ok(
         repo,
         &["evidence", "add", "--scenario", "auth.login.01", "--project", "root", "--class", "test-run", "--role", "implementer", "--actor", "agent-a", "--session", "s1", "--verdict", "faithful", "--ref", "cargo test", "--no-promote", "--json"],
     );
     let steps = meta_next(&staged);
     assert_eq!(steps.len(), 1, "{steps:?}");
-    assert_eq!(steps[0]["command"], "canon gate promote --json");
-    assert_eq!(steps[0]["argv"], serde_json::json!(["gate", "promote", "--json"]));
+    assert_eq!(serde_json::json!(step::argv(&steps[0])), serde_json::json!(["gate", "promote", "--json"]));
     assert_eq!(steps[0]["x-canon"], serde_json::json!({"actor": "agent", "role": "implementer"}), "{}", steps[0]);
 }
 
@@ -249,11 +250,11 @@ fn a_staged_write_names_the_promote_that_makes_it_count() {
 fn human_mode_ends_with_one_next_line_and_a_count_of_the_rest() {
     let (dir, _) = repo_with_change();
     let repo = dir.path();
-    let out = canon(repo, &["brief", "approve", "--approver", "Ana", "--note", "Go."], None);
+    let out = canon(repo, &["briefs", "approve", "--approver", "Ana", "--note", "Go."], None);
     assert!(out.status.success());
     let text = String::from_utf8_lossy(&out.stdout);
     let last = text.lines().last().unwrap();
-    assert!(last.starts_with("next: canon scenario new "), "{text}");
+    assert!(last.starts_with("next: canon scenarios create --id "), "{text}");
 }
 
 /// Runs `args` in human mode and returns its output.
@@ -271,8 +272,8 @@ fn one_scenario_goes_from_its_brief_to_shipped_on_meta_next_alone() {
     let (dir, _) = repo_with_change();
     let repo = dir.path();
     // The human answers; everything after that is the next step each write names.
-    let mut last = text(repo, &["brief", "approve", "--approver", "Ana", "--note", "Go."]);
-    let mut ran = vec!["canon brief approve --by Ana --note Go.".to_string()];
+    let mut last = text(repo, &["briefs", "approve", "--approver", "Ana", "--note", "Go."]);
+    let mut ran = vec!["canon briefs approve --approver Ana --note Go.".to_string()];
     for _ in 0..24 {
         let Some((command, why)) = next_line(&last) else { break };
         assert!(!command.starts_with("human:"), "a human step ends the walk: {command} — {why}");
@@ -280,7 +281,7 @@ fn one_scenario_goes_from_its_brief_to_shipped_on_meta_next_alone() {
         assert_eq!(args.remove(0), "canon", "{command}");
         // The record steps carry what only the run knows: the spec root and the flow.
         let mut args: Vec<String> = args.into_iter().map(|a| if a == "<root-id>" { "root".to_string() } else { a }).collect();
-        if args.starts_with(&["scenario".to_string(), "new".to_string()]) && !args.iter().any(|a| a == "--flow") {
+        if args.starts_with(&["scenarios".to_string(), "create".to_string()]) && !args.iter().any(|a| a == "--flow") {
             args.extend(["--flow".to_string(), "F1".to_string()]);
         }
         if args[0] == "evidence" {
@@ -304,11 +305,11 @@ fn one_scenario_goes_from_its_brief_to_shipped_on_meta_next_alone() {
 fn two_roles_waiting() -> TempDir {
     let (dir, _) = repo_with_change();
     let repo = dir.path();
-    ok(repo, &["brief", "approve", "--approver", "Ana", "--note", "Go.", "--json"]);
-    ok(repo, &["scenario", "new", "auth.login.01", "--title", "Sign in", "--subject", "demo", "--case", "happy", "--flow", "F1", "--json"]);
-    ok(repo, &["scenario", "new", "auth.login.02", "--title", "Wrong password", "--subject", "demo", "--case", "failure", "--flow", "F1", "--json"]);
-    ok(repo, &["subject", "move", "demo", "--to", "specced", "--json"]);
-    ok(repo, &["subject", "move", "demo", "--to", "building", "--json"]);
+    ok(repo, &["briefs", "approve", "--approver", "Ana", "--note", "Go.", "--json"]);
+    ok(repo, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--subject", "demo", "--case", "happy", "--flow", "F1", "--json"]);
+    ok(repo, &["scenarios", "create", "--id", "auth.login.02", "--title", "Wrong password", "--subject", "demo", "--case", "failure", "--flow", "F1", "--json"]);
+    ok(repo, &["subjects", "move", "demo", "--to", "specced", "--json"]);
+    ok(repo, &["subjects", "move", "demo", "--to", "building", "--json"]);
     ok(
         repo,
         &["evidence", "add", "--scenario", "auth.login.01", "--project", "root", "--class", "test-run", "--role", "implementer", "--actor", "agent-a", "--session", "s1", "--verdict", "faithful", "--ref", "cargo test", "--promote", "--json"],
@@ -327,11 +328,11 @@ fn a_declared_role_keeps_its_steps_and_counts_the_rest() {
     assert!(unset.get("waitingOn").is_none(), "no role, no counts");
     assert_eq!(unset["next"], serde_json::json!([]), "{unset}");
     let commands: Vec<String> = status_text(repo, None).iter().map(|s| s["command"].as_str().unwrap().to_string()).collect();
-    assert!(commands.iter().any(|c| c.starts_with("canon review scenario")) && commands.iter().any(|c| c.starts_with("canon evidence add")), "{commands:?}");
+    assert!(commands.iter().any(|c| c.starts_with("canon reviews scenario")) && commands.iter().any(|c| c.starts_with("canon evidence add")), "{commands:?}");
 
     let reviewer = status_report(repo, Some("reviewer"));
     let steps = status_text(repo, Some("reviewer"));
-    assert!(!steps.is_empty() && steps.iter().all(|s| s["command"].as_str().unwrap().starts_with("canon review scenario")), "{steps:?}");
+    assert!(!steps.is_empty() && steps.iter().all(|s| s["command"].as_str().unwrap().starts_with("canon reviews scenario")), "{steps:?}");
     assert_eq!(reviewer["waitingOn"], serde_json::json!({"implementer": 1}), "{reviewer}");
     let implementer = status_report(repo, Some("implementer"));
     let steps = status_text(repo, Some("implementer"));
@@ -340,14 +341,14 @@ fn a_declared_role_keeps_its_steps_and_counts_the_rest() {
 
     // A write under a role gets the same filter: the count is in the report's `data`
     // (never in `meta`), the human form ends with the role's `next:` line and the count.
-    let wrote = json_of(&canon(repo, &["scenario", "new", "auth.login.03", "--title", "Edge", "--subject", "demo", "--case", "edge", "--flow", "F1", "--json"], Some("reviewer")), "scenario new as reviewer");
+    let wrote = json_of(&canon(repo, &["scenarios", "create", "--id", "auth.login.03", "--title", "Edge", "--subject", "demo", "--case", "edge", "--flow", "F1", "--json"], Some("reviewer")), "scenario new as reviewer");
     assert_eq!(wrote["data"]["waitingOn"], serde_json::json!({"implementer": 1}), "{wrote}");
     assert!(wrote["meta"].get("waitingOn").is_none() && wrote["meta"].get("next").is_none(), "{wrote}");
-    let out = canon(repo, &["scenario", "new", "auth.login.04", "--title", "Edge two", "--subject", "demo", "--case", "edge", "--flow", "F1"], Some("reviewer"));
+    let out = canon(repo, &["scenarios", "create", "--id", "auth.login.04", "--title", "Edge two", "--subject", "demo", "--case", "edge", "--flow", "F1"], Some("reviewer"));
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     let lines: Vec<&str> = text.lines().collect();
-    assert!(lines[lines.len() - 2].starts_with("next: canon review scenario "), "{text}");
+    assert!(lines[lines.len() - 2].starts_with("next: canon reviews scenario "), "{text}");
 }
 
 /// [`brief`] with a second flow step, `F2`.
@@ -375,29 +376,29 @@ fn a_flow_step_with_only_a_happy_scenario_is_asked_for_its_failure_case_with_its
     let (dir, _) = repo_with_change();
     let repo = dir.path();
     std::fs::write(repo.join(".canon/changes/add-login/brief.md"), brief_with_two_flows()).unwrap();
-    ok(repo, &["brief", "approve", "--approver", "Ana", "--note", "Go.", "--json"]);
-    ok(repo, &["scenario", "new", "auth.login.01", "--title", "Sign in", "--subject", "demo", "--case", "happy", "--flow", "F1", "--json"]);
-    ok(repo, &["scenario", "new", "auth.login.02", "--title", "Wrong password", "--subject", "demo", "--case", "failure", "--flow", "F1", "--json"]);
+    ok(repo, &["briefs", "approve", "--approver", "Ana", "--note", "Go.", "--json"]);
+    ok(repo, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--subject", "demo", "--case", "happy", "--flow", "F1", "--json"]);
+    ok(repo, &["scenarios", "create", "--id", "auth.login.02", "--title", "Wrong password", "--subject", "demo", "--case", "failure", "--flow", "F1", "--json"]);
 
     // F2 has no scenario yet: the step is the happy case. Scenarios are the
     // implementer's (the planner reference writes none).
     let none = flow_step_of(repo, "F2", None).expect("a step for F2");
     let command = none["command"].as_str().unwrap();
-    assert!(command.starts_with("canon scenario new auth.login.03 --subject demo --case happy --flow F2 --title "), "{none}");
+    assert!(command.starts_with("canon scenarios create --id auth.login.03 --subject demo --case happy --flow F2 --title"), "{none}");
     assert_eq!(roles_of(repo, "F2"), ["implementer"], "{none}");
     // Placeholders keep the step out of `meta.next`.
-    assert!(status_report(repo, None)["next"].as_array().unwrap().iter().all(|entry| !entry["command"].as_str().unwrap().contains("--flow F2 ")));
+    assert!(status_report(repo, None)["next"].as_array().unwrap().iter().all(|entry| entry["arguments"]["flow"] != "F2"));
 
     // F2 gains only its happy scenario: the same step now asks for the failure case,
     // and the write's own `next:` line is the step status names first.
-    text_write_names_status_step(repo, &["scenario", "new", "auth.login.03", "--title", "Sign out", "--subject", "demo", "--case", "happy", "--flow", "F2"], "demo", "scenario new");
+    text_write_names_status_step(repo, &["scenarios", "create", "--id", "auth.login.03", "--title", "Sign out", "--subject", "demo", "--case", "happy", "--flow", "F2"], "demo", "scenarios create");
     let step = flow_step_of(repo, "F2", None).expect("status names F2's failure case");
     let command = step["command"].as_str().unwrap();
-    assert!(command.starts_with("canon scenario new auth.login.04 --subject demo --case failure --flow F2 --title "), "{step}");
+    assert!(command.starts_with("canon scenarios create --id auth.login.04 --subject demo --case failure --flow F2 --title"), "{step}");
     assert_eq!(roles_of(repo, "F2"), ["implementer"], "{step}");
 
     // Once F2 has a failure scenario, no step asks for it again.
-    ok(repo, &["scenario", "new", "auth.login.04", "--title", "Sign out twice", "--subject", "demo", "--case", "failure", "--flow", "F2", "--json"]);
+    ok(repo, &["scenarios", "create", "--id", "auth.login.04", "--title", "Sign out twice", "--subject", "demo", "--case", "failure", "--flow", "F2", "--json"]);
     assert!(flow_step_of(repo, "F2", None).is_none(), "F2 is covered");
 }
 
@@ -426,7 +427,7 @@ fn context_status_81_the_polish_step_comes_before_the_human_stop() {
     assert_eq!(steps.len(), 2, "{steps:?}");
     assert_eq!(steps[0]["actor"], "agent", "{}", steps[0]);
     let command = steps[0]["command"].as_str().unwrap();
-    assert!(command.contains("canon skills show brief-polish") && command.contains("`canon brief check add-login`"), "{command}");
+    assert!(command.contains("canon skills get brief-polish") && command.contains("`canon briefs check add-login`"), "{command}");
     let why = steps[0]["why"].as_str().unwrap();
     assert!(why.contains("prose.key-sentence"), "{why}");
     assert_eq!(steps[1]["actor"], "human", "{}", steps[1]);
@@ -434,7 +435,7 @@ fn context_status_81_the_polish_step_comes_before_the_human_stop() {
     assert_eq!(status_steps_under(repo, "planner"), [steps[0].clone()]);
     assert_eq!(status_report(repo, Some("planner"))["waitingOn"], serde_json::json!({"human": 1}));
 
-    let out = canon(repo, &["scenario", "new", "auth.login.01", "--title", "Sign in", "--subject", "demo", "--case", "happy", "--flow", "F1"], None);
+    let out = canon(repo, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--subject", "demo", "--case", "happy", "--flow", "F1"], None);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     assert_eq!(next_line(&text), Some((command.to_string(), why.to_string())), "the write names the polish step first");
@@ -443,11 +444,12 @@ fn context_status_81_the_polish_step_comes_before_the_human_stop() {
     std::fs::write(repo.join(".canon/changes/add-login/brief.md"), brief_with_an_advisory().replace("## Out of scope\n\nSocial sign-in.", "## Out of scope\n\nTBD")).unwrap();
     let blocked = status_steps(repo, "demo");
     assert_eq!(blocked.len(), 1, "{blocked:?}");
-    assert_eq!(blocked[0]["command"], "canon brief check add-login");
+    assert_eq!(blocked[0]["command"], "canon briefs check add-login");
     // That step is a runnable command: the JSON form carries it as an entry.
     let entries = status_entries(repo, "demo");
     assert_eq!(entries.len(), 1, "{entries:?}");
-    assert_eq!(entries[0]["command"], "canon brief check add-login --json");
+    assert_eq!(entries[0]["operation"], "briefs.check");
+    assert_eq!(entries[0]["arguments"], serde_json::json!({"id": "add-login"}));
 }
 
 /// `status_steps` under a declared `role`.
@@ -467,8 +469,9 @@ fn context_status_83_no_advisories_keeps_the_human_stop_and_approve_ignores_advi
 
     std::fs::write(repo.join(".canon/changes/add-login/brief.md"), brief_with_an_advisory()).unwrap();
     assert_eq!(status_steps(repo, "demo").len(), 2);
-    let approved = ok(repo, &["brief", "approve", "--approver", "Ana", "--note", "Go.", "--json"]);
+    let approved = ok(repo, &["briefs", "approve", "--approver", "Ana", "--note", "Go.", "--json"]);
     assert_eq!(approved["data"]["policyApproved"], true, "{approved}");
     let after = status_steps(repo, "demo");
     assert!(after.iter().all(|s| s["actor"] == "agent" && !s["command"].as_str().unwrap().contains("brief-polish")), "an approved brief is not polished: {after:?}");
 }
+

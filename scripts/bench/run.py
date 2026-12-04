@@ -11,7 +11,7 @@ a synthetic corpus (gen_corpus.py) under $TMPDIR and measures
     each run (the cost of the first search after a write: the whole index is
     rebuilt when any input changed), `search (reuse)` runs on a current index
     and only reads and hashes the inputs (axis `scenarios`),
-  * batch `evidence add --all-scenarios --report junit:...` of B records into a
+  * batch `evidence add-all --report junit:...` of B records into a
     ledger that already holds 10*B scenarios' evidence (axis `batch`, size = B).
     The ledger grows with the batch on purpose: when each record rescans the
     ledger, 10x the batch into 10x the ledger is 100x the work, and when the
@@ -52,7 +52,7 @@ GRIDS = {
     "full": {"scenarios": [300, 1000, 3000], "batch": [10, 30, 100, 300]},
 }
 
-BATCH_ARGS = ["--project", "root", "--all-scenarios", "--class", "test-run", "--ref", "bench", "--role", "implementer", "--actor", "bench-batch"]
+BATCH_ARGS = ["--project", "root", "--class", "test-run", "--ref", "bench", "--role", "implementer", "--actor", "bench-batch"]
 
 # Runs in a fresh interpreter: resource.getrusage(RUSAGE_CHILDREN) then covers exactly one command.
 CHILD = (
@@ -160,8 +160,8 @@ def measure_batch(canon, work, batch, runs, rows):
         shutil.copytree(ledger, target, symlinks=True)
         return target
 
-    argv = [canon, "evidence", "add", *BATCH_ARGS, "--report", f"junit:bench/batch-{batch}.xml"]
-    report(rows, row("evidence add --all-scenarios", "batch", batch, best_of(runs, argv, ledger, fresh=fresh)))
+    argv = [canon, "evidence", "add-all", *BATCH_ARGS, "--report", f"junit:bench/batch-{batch}.xml"]
+    report(rows, row("evidence add-all", "batch", batch, best_of(runs, argv, ledger, fresh=fresh)))
     shutil.rmtree(ledger)
 
 

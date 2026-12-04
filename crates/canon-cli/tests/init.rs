@@ -47,7 +47,7 @@ fn init_scaffolds_a_working_config_in_a_fresh_repo() {
     let dir = tempfile::tempdir().unwrap();
     let out = run_canon(&["init", "--repo", "."], dir.path());
     assert!(out.status.success(), "canon init failed: {}", stderr(&out));
-    assert!(stdout(&out).contains("canon skills install"), "init must name the skills install next step: {}", stdout(&out));
+    assert!(stdout(&out).contains("canon skills-install"), "init must name the skills install next step: {}", stdout(&out));
 
     let text = std::fs::read_to_string(dir.path().join("canon.yaml")).unwrap();
     assert!(text.contains("storage:\n  mode: local\n  attachments: git\n"), "{text}");
@@ -243,7 +243,7 @@ fn init_starter_policy_makes_the_gate_report_an_unevidenced_scenario() {
     let empty = run_canon(&["gate", "check"], dir.path());
     assert_eq!(empty.status.code(), Some(1), "{}{}", stdout(&empty), stderr(&empty));
 
-    let scenario = run_canon(&["scenario", "new", "cart.add.01", "--title", "An out-of-stock item is refused", "--case", "failure"], dir.path());
+    let scenario = run_canon(&["scenarios", "create", "--id", "cart.add.01", "--title", "An out-of-stock item is refused", "--case", "failure"], dir.path());
     assert!(scenario.status.success(), "{}", stderr(&scenario));
     assert!(run_canon(&["inventory", "sync"], dir.path()).status.success());
     let red = run_canon(&["gate", "check"], dir.path());
@@ -303,7 +303,7 @@ fn authoring_init_31_light_starter_requires_evidence_only() {
         assert!(policy.contains(line), "the light starter is missing `{line}`: {policy}");
     }
 
-    let scenario = run_canon(&["scenario", "new", "cart.add.01", "--title", "An item is added", "--case", "happy"], dir.path());
+    let scenario = run_canon(&["scenarios", "create", "--id", "cart.add.01", "--title", "An item is added", "--case", "happy"], dir.path());
     assert!(scenario.status.success(), "{}", stderr(&scenario));
     assert!(run_canon(&["inventory", "sync"], dir.path()).status.success());
     let gate = stdout(&run_canon(&["gate", "check"], dir.path()));
@@ -353,7 +353,7 @@ fn authoring_init_34_a_policy_level_with_no_policy_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let out = run_canon(&["init", "--policy", "light", "--no-policy"], dir.path());
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
-    assert!(stderr(&out).contains("--no-policy"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("field: /noPolicy"), "{}", stderr(&out));
     assert!(!dir.path().join("canon.yaml").exists());
     assert!(!dir.path().join(".canon").exists());
 }
@@ -381,11 +381,11 @@ fn init_then_ingest_plans_exits_0_as_a_clean_no_op() {
     write(dir.path(), "specs/README.md", "specs\n");
     write(dir.path(), "src/main.rs", "fn main() {}\n");
 
-    let out = run_canon(&["ingest", "plans", "--repo", ".", "--json"], dir.path());
-    assert!(out.status.success(), "canon ingest plans right after init must be a clean no-op: {}", stderr(&out));
+    let out = run_canon(&["ingest-plans", "--repo", ".", "--json"], dir.path());
+    assert!(out.status.success(), "canon ingest-plans right after init must be a clean no-op: {}", stderr(&out));
     let body: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
     let payload = &body["data"];
-    assert_eq!(body["meta"]["command"], "ingest plans", "{body}");
+    assert_eq!(body["meta"]["operation"], "ingest-plans", "{body}");
     assert_eq!(payload["unchanged"], true, "a clean no-op says so in data, and names no next step: {body}");
     assert!(body["meta"].get("next").is_none(), "{body}");
     assert_eq!(payload["sources"].as_array().map(Vec::len), Some(0), "no external source and no .canon/changes yet: {payload}");
@@ -399,7 +399,7 @@ fn check_config_on_the_freshly_scaffolded_config_reports_all_sections_pass() {
     let dir = tempfile::tempdir().unwrap();
     assert!(run_canon(&["init", "--repo", "."], dir.path()).status.success());
 
-    let out = run_canon(&["init", "--check", "--repo", "."], dir.path());
+    let out = run_canon(&["init-check", "--repo", "."], dir.path());
     assert!(out.status.success(), "check-config on the fresh skeleton must exit 0: {}", stderr(&out));
     let report = stdout(&out);
     assert!(report.contains("[PASS] storage") && report.contains("[PASS] hot-store"), "{report}");
@@ -410,7 +410,7 @@ fn check_config_on_the_freshly_scaffolded_config_reports_all_sections_pass() {
 #[test]
 fn check_config_on_a_missing_canon_yaml_fails_loud() {
     let dir = tempfile::tempdir().unwrap();
-    let out = run_canon(&["init", "--check", "--repo", "."], dir.path());
+    let out = run_canon(&["init-check", "--repo", "."], dir.path());
     assert!(!out.status.success());
     assert_eq!(out.status.code(), Some(2));
     assert!(stderr(&out).contains("canon.yaml"), "{}", stderr(&out));
@@ -426,7 +426,7 @@ fn check_config_surfaces_a_malformed_section_without_hiding_the_others() {
         "storage:\n  mode: local\nspecs:\n  roots:\n    - id: root\n      root: specs\nplans:\n  sources:\n    - dialect: not-a-real-dialect\n      root: plans-src\n",
     );
 
-    let out = run_canon(&["init", "--check", "--repo", "."], dir.path());
+    let out = run_canon(&["init-check", "--repo", "."], dir.path());
     assert!(!out.status.success(), "a malformed plans section must fail the whole check nonzero");
     let report = stdout(&out);
     assert!(report.contains("[PASS] storage"), "{report}");
@@ -444,7 +444,7 @@ fn check_config_treats_an_absent_plans_key_as_not_configured_not_a_failure() {
         "storage:\n  mode: local\nspecs:\n  roots:\n    - id: root\n      root: specs\n",
     );
 
-    let out = run_canon(&["init", "--check", "--repo", "."], dir.path());
+    let out = run_canon(&["init-check", "--repo", "."], dir.path());
     assert!(out.status.success(), "an absent `plans:` key must not fail the check: {}", stderr(&out));
     let report = stdout(&out);
     assert!(report.contains("[not configured] plans"), "{report}");
@@ -461,12 +461,12 @@ fn ingest_removal_14_init_then_dispatch_begin_writes_the_sqlite_hot_tier_with_ze
     assert!(!dir.path().join(".canon/hot.db").exists(), "canon init itself must not eagerly create the hot tier's db file");
 
     let out = hermetic::canon()
-        .args(["dispatch", "begin", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a"])
+        .args(["runs", "create", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a"])
         .current_dir(dir.path())
         .output()
         .expect("spawn canon binary");
 
-    assert!(out.status.success(), "canon dispatch begin against a fresh sqlite-hot init must exit 0 with zero services: {}", stderr(&out));
+    assert!(out.status.success(), "canon runs create against a fresh sqlite-hot init must exit 0 with zero services: {}", stderr(&out));
     assert!(dir.path().join(".canon/hot.db").exists(), "expected the sqlite hot tier's db file to be written by the dispatch pass");
 }
 
@@ -511,9 +511,9 @@ fn authoring_init_90_non_tty_init_installs_only_the_detected_harness_and_records
     let lock = std::fs::read_to_string(repo.join(".canon/skills/.install-lock.json")).unwrap();
     assert!(lock.contains("\"omp\"") && !lock.contains("\"codex\""), "{lock}");
 
-    let check = run_canon(&["init", "--check"], &repo);
+    let check = run_canon(&["init-check", ], &repo);
     assert!(stdout(&check).contains("[PASS] skills (providers: omp)\n"), "{}", stdout(&check));
-    let doctor = hermetic::canon().args(["skills", "doctor"]).current_dir(&repo).env("CANON_SKILLS_SOURCE", &source).output().unwrap();
+    let doctor = hermetic::canon().args(["skills-doctor"]).current_dir(&repo).env("CANON_SKILLS_SOURCE", &source).output().unwrap();
     let doctor_out = stdout(&doctor);
     assert!(doctor_out.starts_with("providers: omp") && doctor_out.contains("\nstatus: healthy\n"), "{doctor_out}");
     assert!(doctor_out.ends_with(&format!("{}\n", canon_cli::skills::owned_paths_lines(&[canon_cli::skills::Provider::Omp]).join("\n"))), "{doctor_out}");
@@ -536,7 +536,7 @@ fn authoring_init_96_on_a_terminal_init_asks_nothing_and_takes_the_detected_harn
     if cfg!(target_os = "macos") {
         command.args(["-q", "/dev/null", exe, "init"]);
     } else {
-        command.args(["-qec", &format!("{} init", atip::quote(exe)), "/dev/null"]);
+        command.args(["-qec", &format!("'{}' init", exe.replace('\'', r"'\''")), "/dev/null"]);
     }
     // `script` copies its own stdin to the pty: with a pipe that stays open, a prompt would wait for an answer, and the test would time out, not pass.
     let mut child = command.current_dir(&repo).env("CANON_SKILLS_SOURCE", &source).env_remove("CANON_ROLE").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("`script` gives canon a terminal; install it to run this case");
@@ -582,12 +582,12 @@ fn authoring_init_92_a_bare_repo_installs_nothing_and_names_the_flag() {
 
     let out = init_with_source(&[], &repo, &source);
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    assert!(stdout(&out).contains("canon skills install --no-harness"), "{}", stdout(&out));
+    assert!(stdout(&out).contains("canon skills-install --no-harness"), "{}", stdout(&out));
     assert!(projected(&repo).is_empty());
     assert!(!repo.join(".canon/skills").exists(), "no install lock");
     let config = std::fs::read_to_string(repo.join("canon.yaml")).unwrap();
     assert!(config.ends_with("# skills:\n#   providers: [claude, codex]\n"), "only a commented example: {config}");
-    let check = run_canon(&["init", "--check"], &repo);
+    let check = run_canon(&["init-check", ], &repo);
     assert!(stdout(&check).contains("[not configured] skills"), "{}", stdout(&check));
 }
 
@@ -603,10 +603,10 @@ fn authoring_init_93_an_explicit_empty_choice_is_recorded() {
 
     let out = init_with_source(&["--no-harness"], &repo, &source);
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    assert!(stdout(&out).contains("canon skills install --no-harness"), "{}", stdout(&out));
+    assert!(stdout(&out).contains("canon skills-install --no-harness"), "{}", stdout(&out));
     assert!(projected(&repo).is_empty());
     assert!(std::fs::read_to_string(repo.join("canon.yaml")).unwrap().ends_with("skills:\n  providers: []\n"));
-    let check = hermetic::canon().args(["skills", "check"]).current_dir(&repo).env("CANON_SKILLS_SOURCE", &source).output().unwrap();
+    let check = hermetic::canon().args(["skills-check"]).current_dir(&repo).env("CANON_SKILLS_SOURCE", &source).output().unwrap();
     assert_eq!(check.status.code(), Some(0), "{}", stdout(&check));
     assert!(stdout(&check).starts_with("providers: none"), "{}", stdout(&check));
 
@@ -630,11 +630,11 @@ fn authoring_init_94_an_unknown_provider_is_refused_and_nothing_is_written() {
     let out = init_with_source(&["--harness", "claude", "--harness", "gemini"], &repo, &source);
     assert_eq!(out.status.code(), Some(2), "{}", stdout(&out));
     let refusal = stderr(&out);
-    assert!(refusal.starts_with("canon: USAGE: "), "{refusal}");
-    assert!(refusal.lines().any(|line| line == "  field: --harness") && refusal.lines().any(|line| line == "  expected: claude, codex, omp, pi"), "{refusal}");
+    assert!(refusal.starts_with("canon: INPUT_INVALID: "), "{refusal}");
+    assert!(refusal.lines().any(|line| line == "  field: /harness") && refusal.lines().any(|line| line == "  expected: claude, codex, omp, pi"), "{refusal}");
     let json = init_with_source(&["--harness", "claude", "--harness", "gemini", "--json"], &repo, &source);
     let document: serde_json::Value = serde_json::from_slice(&json.stdout).expect("one JSON document");
-    assert_eq!((document["error"]["code"].as_str(), document["error"]["field"].as_str(), document["error"]["received"].as_str()), (Some("USAGE"), Some("--harness"), Some("gemini")), "{document}");
+    assert_eq!((document["error"]["code"].as_str(), document["error"]["field"].as_str(), document["error"]["received"].as_str()), (Some("INPUT_INVALID"), Some("/harness"), Some("gemini")), "{document}");
     assert_eq!(document["error"]["expected"], serde_json::json!(["claude", "codex", "omp", "pi"]), "{document}");
     assert_eq!(std::fs::read_dir(&repo).unwrap().count(), 0, "nothing is written");
 }
@@ -656,7 +656,7 @@ fn authoring_init_95_a_missing_skill_source_override_is_reported_with_the_retry(
     assert!(projected(&repo).is_empty());
 
     // Without the override directory the retry installs the stub the binary carries.
-    let retry = hermetic::canon().args(["skills", "install"]).current_dir(&repo).env_remove("CANON_SKILLS_SOURCE").output().unwrap();
+    let retry = hermetic::canon().args(["skills-install"]).current_dir(&repo).env_remove("CANON_SKILLS_SOURCE").output().unwrap();
     assert_eq!(retry.status.code(), Some(0), "{}", stderr(&retry));
     assert_eq!(projected(&repo), vec![".pi/skills/canon"]);
 }
@@ -710,18 +710,18 @@ fn authoring_init_99_check_config_warns_about_a_missing_gitignore_line_and_names
     let repo = dir.path();
     git(repo, &["init", "-q"]);
     assert!(run_canon(&["init", "--repo", ".", "--no-policy"], repo).status.success());
-    let clean = run_canon(&["init", "--check", "--repo", "."], repo);
+    let clean = run_canon(&["init-check", "--repo", "."], repo);
     assert!(clean.status.success() && !stdout(&clean).contains("[WARN]"), "{}", stdout(&clean));
 
     let gitignore = std::fs::read_to_string(repo.join(".gitignore")).unwrap();
     std::fs::write(repo.join(".gitignore"), gitignore.replace(".canon/index/\n", "")).unwrap();
-    let out = run_canon(&["init", "--check", "--repo", "."], repo);
+    let out = run_canon(&["init-check", "--repo", "."], repo);
     assert_eq!(out.status.code(), Some(0), "a missing ignore line is advice, not a config failure: {}{}", stdout(&out), stderr(&out));
     let warn = stdout(&out).lines().find(|line| line.starts_with("[WARN] gitignore")).unwrap_or_else(|| panic!("{}", stdout(&out))).to_string();
     assert!(warn.contains(".canon/index/") && warn.contains("`canon migrate`"), "{warn}");
     assert!(!warn.contains(".canon/learn/"), "only the missing line is named: {warn}");
 
-    let json = run_canon(&["init", "--check", "--repo", ".", "--json"], repo);
+    let json = run_canon(&["init-check", "--repo", ".", "--json"], repo);
     let body: serde_json::Value = serde_json::from_str(&stdout(&json)).unwrap();
     assert!(body["data"]["sections"].as_array().unwrap().iter().any(|s| s["section"] == "gitignore" && s["status"] == "warn"), "{body}");
 
@@ -729,11 +729,11 @@ fn authoring_init_99_check_config_warns_about_a_missing_gitignore_line_and_names
     let digest = stdout(&preview).lines().find_map(|line| line.strip_prefix("planDigest ")).and_then(|rest| rest.split(';').next()).expect("a preview prints its planDigest").to_string();
     let migrated = run_canon(&["migrate", "--repo", ".", "--commit", "--plan-digest", &digest], repo);
     assert!(migrated.status.success(), "{}{}", stdout(&migrated), stderr(&migrated));
-    assert!(!stdout(&run_canon(&["init", "--check", "--repo", "."], repo)).contains("[WARN]"));
+    assert!(!stdout(&run_canon(&["init-check", "--repo", "."], repo)).contains("[WARN]"));
 
     let plain = tempfile::tempdir().unwrap();
     write(plain.path(), "canon.yaml", "storage:\n  mode: local\n");
-    let out = run_canon(&["init", "--check", "--repo", "."], plain.path());
+    let out = run_canon(&["init-check", "--repo", "."], plain.path());
     assert!(!stdout(&out).contains("[WARN]"), "no git checkout and no .gitignore: {}", stdout(&out));
 }
 

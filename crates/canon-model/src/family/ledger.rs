@@ -98,7 +98,7 @@ pub struct LedgerRunRecord {
 /// `upstream_ref`, `;`/`,`-joined `port_ref` strings (design §5 S11 table)
 /// — both raw source strings are KEPT (never destroyed) alongside the
 /// new structured `refs` array, since a free-text ref that fails to
-/// parse must still be readable on the record `canon fmt --check` flags it on.
+/// parse must still be readable on the record `canon format` flags it on.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct LedgerReviewRecord {
     #[serde(flatten)]
@@ -115,7 +115,7 @@ pub struct LedgerReviewRecord {
     /// The structured replacement for `upstream_ref`/`port_ref` (design
     /// D4) — every successfully-parsed `<file>#<symbol>[:<a>-<b>]`
     /// segment, in source order. Empty when nothing parsed (fully
-    /// free-text ref, flagged as `free-text-ref` by `canon fmt --check`)
+    /// free-text ref, flagged as `free-text-ref` by `canon format`)
     /// or when the record predates this migration.
     #[serde(default)]
     pub refs: Vec<Ref>,

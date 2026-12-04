@@ -7,10 +7,10 @@ Feature: atip claim 1.6: canon declares atip/1 1.6 and uses neither optional mem
   @case:failure
   @flow:canon-0-41-atip-1-6.F1
   @atip.claim16.02
-  Scenario: A declaration of 1.5 fails the declaration check: an envelope, a schema answer or a refusal that says 1.5 is found and named by its member
-    Given the declaration check seeded with an envelope and a schema answer that say 1.5, a refusal that says 1.5, and one with no declaration
+  Scenario: A declaration of atip/1 fails the declaration check: an envelope, a schema answer or a refusal that says atip/1 or a 1.x contractVersion is found and named by its member
+    Given the declaration check seeded with an envelope and a schema answer that say atip/1 1.6, a refusal that says contractVersion 1.6, and one with no declaration
     When the check reads each seeded answer
-    Then it finds each by the member that is wrong, and finds nothing in an answer that says 1.6
+    Then it finds each by the member that is wrong, and finds nothing in an answer that says atip/2 and 2.0
 
   # canon: {"schema":1,"at":"2026-11-13T18:20:00Z","actor":{"agent_id":"impl-atip-1-6","role":"planner"}}
   @subject:atip-contract
@@ -40,10 +40,10 @@ Feature: atip claim 1.6: canon declares atip/1 1.6 and uses neither optional mem
   @case:happy
   @flow:canon-0-41-atip-1-6.F3
   @atip.claim16.05
-  Scenario: A comma list for --harness or --kind is refused as a whole with USAGE, an --input list entry with a comma is INPUT_INVALID at its pointer, and one option per value passes
+  Scenario: A comma list for --harness or --kind is refused as a whole with INPUT_INVALID, an --input list entry with a comma is INPUT_INVALID at its pointer, and one option per value passes
     Given init --harness claude,omp, search x --kind change,task, an --input document with harness claude,omp, and init with --harness claude --harness omp
     When each is run with --json
-    Then the first two are USAGE with received the comma string and expected the allowed values, the input is INPUT_INVALID with field /harness/0, and the call with one option per value succeeds
+    Then the first two are INPUT_INVALID with received the comma string and expected the allowed values, the input is INPUT_INVALID with field /harness/0, and the call with one option per value succeeds
 
   # canon: {"schema":1,"at":"2026-11-13T18:20:00Z","actor":{"agent_id":"impl-atip-1-6","role":"planner"}}
   @subject:atip-contract
@@ -54,7 +54,7 @@ Feature: atip claim 1.6: canon declares atip/1 1.6 and uses neither optional mem
   Scenario: A declared commaList on an option whose parser does not split is found, and the real parser refuses the comma string
     Given the document of init with commaList seeded on --harness, the repeatable options of every command, and init --harness claude,omp
     When the scan reads the seeded document and init is run with the comma string
-    Then the scan finds the declared commaList, the sweep sees the repeatable options, and the parser still refuses the comma string with USAGE
+    Then the scan finds the declared commaList, the sweep sees the repeatable options, and the parser still refuses the comma string with INPUT_INVALID
 
   # canon: {"schema":1,"at":"2026-11-13T18:20:00Z","actor":{"agent_id":"impl-atip-1-6","role":"planner"}}
   @subject:atip-contract

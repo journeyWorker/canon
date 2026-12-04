@@ -65,13 +65,13 @@ fn compact_ctx(ctx: canon_gate::GateCtx, dry_run: bool) -> Result<Vec<KindCompac
                 // The move failed: versions of this kind already moved when a recount finds fewer left than the scan did.
                 let left = tier.compact_kind(kind, true).map(|report| report.superseded).ok();
                 let partial = if left.is_some_and(|left| left < scanned.superseded) { moved + 1 } else { moved };
-                return Err(compact_stop(CliError::failed("WRITE_FAILED", e.to_string()).hint(MOVE_HINT), partial));
+                return Err(compact_stop(crate::cli_error::failed("WRITE_FAILED", e.to_string()).hint(atip::Hint::text(MOVE_HINT)), partial));
             }
         }
     }
     // `ledger-compact-after-move` (a debug build's test seam, `incomplete::injected_stop`): the compaction stops once the versions are moved.
     match crate::incomplete::injected_stop("ledger-compact-after-move").filter(|_| !dry_run && moved > 0) {
-        Some(stop) => Err(compact_stop(CliError::failed("WRITE_FAILED", stop.to_string()).hint(MOVE_HINT), moved)),
+        Some(stop) => Err(compact_stop(crate::cli_error::failed("WRITE_FAILED", stop.to_string()).hint(atip::Hint::text(MOVE_HINT)), moved)),
         None => Ok(kinds),
     }
 }
@@ -85,13 +85,12 @@ fn compact_stop(cause: CliError, moved: usize) -> CliError {
     if moved == 0 {
         return cause;
     }
-    let reason = match cause.code {
-        "REPO_DENIED" | "REPO_UNAVAILABLE" | "WRITE_FAILED" => cause.code,
+    let reason = match cause.code() {
+        "REPO_DENIED" | "REPO_UNAVAILABLE" | "WRITE_FAILED" => cause.code(),
         _ => "REPO_INVALID",
     };
-    CliError::failed("LEDGER_COMPACT_INCOMPLETE", cause.message)
-        .reason(reason)
-        .hint("fix what the message names (a read-only ledger or archive, a full disk), then preview with `canon ledger compact` and move the rest with `--commit --plan-digest <PLAN_DIGEST>`; versions already moved stay in the archive")
+    crate::cli_error::failed("LEDGER_COMPACT_INCOMPLETE", cause.message())
+        .reason(reason).hint(atip::Hint::text("fix what the message names (a read-only ledger or archive, a full disk), then preview with `canon ledger compact` and move the rest with `--commit --plan-digest <PLAN_DIGEST>`; versions already moved stay in the archive"))
 }
 
 fn kib(bytes: u64) -> String {
@@ -241,7 +240,7 @@ pub fn run_compact(repo: &crate::cli::RepoArgs, mode: &Mode, json: bool) -> u8 {
     let kinds = match compact(&repo_dir, false) {
         Ok(kinds) => kinds,
         Err(e) => {
-            if e.code == "LEDGER_COMPACT_INCOMPLETE" {
+            if e.code() == "LEDGER_COMPACT_INCOMPLETE" {
                 crate::incomplete::read_status("read what the compaction moved before it stopped: versions already moved stay in the archive, the rest are still in the ledger");
             }
             return e.emit(CMD, json);
@@ -267,7 +266,7 @@ pub fn migrate_lines(repo: &Path, dry_run: bool) -> Result<Vec<String>, CliError
     match compact_unchecked(repo, dry_run) {
         Ok(kinds) if kinds.iter().all(|k| k.superseded == 0) => Ok(Vec::new()),
         Ok(kinds) => Ok(lines(repo, dry_run, &kinds)),
-        Err(e) if e.code == "LEDGER_ARCHIVE_INVALID" => Ok(Vec::new()),
+        Err(e) if e.code() == "LEDGER_ARCHIVE_INVALID" => Ok(Vec::new()),
         Err(e) => Err(e),
     }
 }

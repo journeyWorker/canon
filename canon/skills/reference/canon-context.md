@@ -38,12 +38,12 @@ and what to run next. `--json` prints the `{ok, data, meta}` envelope: the
 header adds no field, and `policy.spec_coverage`/`policy.diagnostics`
 already carry the same fact. `--fields <list>` keeps only the named
 top-level fields (`kinds`, `enums`, `policy`, `review`, …), spelled as the report spells them; an unknown name is
-`USAGE` (exit 2; `field` is `--fields`, `expected` lists the selectable fields), and `meta.fields` lists the kept ones.
+`INPUT_INVALID` (exit 2; `reason` `INVALID_VALUE`, `field` `/fields`, `expected` lists the selectable fields), and `meta.fields` lists the kept ones.
 
 On a repository that still holds 0.27 canon state, `canon context` warns
 and puts `canon migrate --json` first in `meta.next`: run `canon migrate`
 (a preview), then `canon migrate --commit --plan-digest <digest from the
-preview>`, then `canon skills install`.
+preview>`, then `canon skills-install`.
 
 ## Reproducible context packs and prompt bundles
 
@@ -53,10 +53,10 @@ an immutable content-addressed registry and records only metadata and digests
 in the pack manifest.
 
 ```bash
-canon context-pack add --manifest .canon/context-manifest.json
-canon context-pack add --manifest .canon/context-manifest.json --repo ../my-repo --json
-canon context-pack show sha256:<pack-digest> --repo . --json
-canon context-pack verify sha256:<pack-digest>
+canon context-packs create --manifest .canon/context-manifest.json
+canon context-packs create --manifest .canon/context-manifest.json --repo ../my-repo --json
+canon context-packs get sha256:<pack-digest> --repo . --json
+canon context-packs verify sha256:<pack-digest>
 ```
 
 `add` prints only the pack id by default, so captured content is never
@@ -67,8 +67,8 @@ nonzero when the pack is missing, stale, or tampered. Manifest paths must be
 relative to the resolved repo, remain inside it, and contain no symlink;
 missing or unsafe paths are rejected by the context-pack module.
 
-**Done when:** `canon context-pack verify sha256:<pack-digest>` exits `0`;
-`canon context-pack show` returns the manifest you recorded.
+**Done when:** `canon context-packs verify sha256:<pack-digest>` exits `0`;
+`canon context-packs get` returns the manifest you recorded.
 
 ## Provider-neutral adapter responses
 
@@ -77,8 +77,8 @@ validate. Validation is read-only: `canon` never starts a provider, interprets
 provider-specific extension payloads, or enforces declared capabilities.
 
 ```bash
-canon adapter validate --response response.json
-canon adapter validate --response response.json --repo . --json
+canon adapter-validate --response response.json
+canon adapter-validate --response response.json --repo . --json
 ```
 
 The envelope has `protocol_version: 1`, required `run_id`, `provider`,
@@ -100,12 +100,12 @@ Version prompt inputs separately when several runs should share the same
 prompt files:
 
 ```bash
-canon prompt add reviewer@v1 \
+canon prompts create --id reviewer@v1 \
   --manifest .canon/reviewer-prompt.json
-canon prompt show reviewer@v1 --json
+canon prompts get reviewer@v1 --json
 ```
 
-Prompt registration uses the same immutable content registry. `prompt show`
+Prompt registration uses the same immutable content registry. `prompts get`
 verifies the selected bundle and returns its metadata/digests; neither concise
 output form includes captured prompt bytes.
 

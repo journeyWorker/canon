@@ -45,7 +45,7 @@
       ]
     },
     "introduced_unknown": {
-      "description": "The reviewer SAYS the introducing commit is not known (0.30\n`record-links`): a defect finding (`blocker`, `should_fix`) that\n`canon finding add` writes names its introducing commit in\n`introduced_by` or sets this mark, never both and never neither. It\nis its own field so \"not known\" is never mixed into the commit slot\nand a derived count still reads an unsourced finding as UNKNOWN.\nAbsent unless `true`; a finding written before 0.30 has neither.",
+      "description": "The reviewer SAYS the introducing commit is not known (0.30\n`record-links`): a defect finding (`blocker`, `should_fix`) that\n`canon findings create` writes names its introducing commit in\n`introduced_by` or sets this mark, never both and never neither. It\nis its own field so \"not known\" is never mixed into the commit slot\nand a derived count still reads an unsourced finding as UNKNOWN.\nAbsent unless `true`; a finding written before 0.30 has neither.",
       "type": "boolean"
     },
     "kind": {
@@ -84,7 +84,7 @@
       ]
     },
     "review_id": {
-      "description": "The `canon review` run this finding came out of (0.30\n`record-links`): the `review_id` its reviews carry. Absent when the\nfinding was not raised in a recorded review, and on every finding\nwritten before 0.30.",
+      "description": "The `canon reviews` run this finding came out of (0.30\n`record-links`): the `review_id` its reviews carry. Absent when the\nfinding was not raised in a recorded review, and on every finding\nwritten before 0.30.",
       "anyOf": [
         {
           "$ref": "#/$defs/ReviewId"
@@ -123,7 +123,7 @@
       }
     },
     "schema": {
-      "description": "Per-kind FORMAT GENERATION — the value\n[`RecordKind::schema_version`] defines and every writer stamps\nvia [`Envelope::current`] (design D2; `canon fmt`/`canon\nmigrate`, S11, key off it; `canon_store::fold::fold_latest_by_key`\norders an equal-`at` supersession tie by it,\n`s38-evidence-bearing-memory`). See\n[`RecordKind::schema_version`] for the bump rule — it is \"bump\nwhen two generations of one record can tie on `at`\", not \"bump on\nevery field addition\".",
+      "description": "Per-kind FORMAT GENERATION — the value\n[`RecordKind::schema_version`] defines and every writer stamps\nvia [`Envelope::current`] (design D2; `canon format`/`canon\nmigrate`, S11, key off it; `canon_store::fold::fold_latest_by_key`\norders an equal-`at` supersession tie by it,\n`s38-evidence-bearing-memory`). See\n[`RecordKind::schema_version`] for the bump rule — it is \"bump\nwhen two generations of one record can tie on `at`\", not \"bump on\nevery field addition\".",
       "type": "integer",
       "format": "uint32",
       "minimum": 0

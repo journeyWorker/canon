@@ -77,9 +77,9 @@ fn fixture() -> Fixture {
     std::fs::write(f.path().join("lib.rs"), "pub fn login() {}\n").unwrap();
     git(f.path(), &["add", "-A"]);
     git(f.path(), &["commit", "-q", "-m", "setup"]);
-    f.ok(&["feature", "new", "auth.login", "--title", "Login"]);
+    f.ok(&["features", "create", "--id", "auth.login", "--title", "Login"]);
     for (id, title) in [("auth.login.01", "Sign in"), ("auth.login.02", "Sign out")] {
-        f.ok(&["scenario", "new", id, "--title", title, "--feature", FEATURE]);
+        f.ok(&["scenarios", "create", "--id", id, "--title", title, "--feature", FEATURE]);
     }
     f.ok(&["inventory", "sync"]);
     git(f.path(), &["add", "-A"]);
@@ -157,7 +157,7 @@ fn finding_doc(seq: u32, severity: &str) -> Value {
 }
 
 fn review_doc(scenarios: &[&str]) -> Value {
-    json!({"operands": scenarios, "actor": "reviewer-2", "role": "reviewer", "originalSpecRef": "docs/prd.md"})
+    json!({"scenarios": scenarios, "actor": "reviewer-2", "role": "reviewer", "originalSpecRef": "docs/prd.md"})
 }
 
 fn statuses(body: &Value) -> Vec<String> {
@@ -173,14 +173,14 @@ fn evidence_add_106_an_object_is_one_report_and_an_array_or_ndjson_is_a_batch() 
 
     let one = f.ok(&["evidence", "add", "--input", &evidence_doc("auth.login.01", "npm test").to_string(), "--json"]);
     let body = json_of(&one);
-    assert_eq!(body["meta"]["command"], "evidence add");
+    assert_eq!(body["meta"]["operation"], "evidence.add");
     assert!(body["data"]["records"].is_array() && body["data"].get("items").is_none(), "an object returns the ordinary report: {body}");
     assert_eq!(committed(r, "evidence").len(), 1);
 
     let array = json!([evidence_doc("auth.login.02", "npm test"), evidence_doc("auth.login.01", "npm test again")]);
     let batch = f.ok(&["evidence", "add", "--input", &array.to_string(), "--json"]);
     let body = json_of(&batch);
-    assert_eq!(body["meta"]["command"], "evidence add", "the batch keeps the leaf id");
+    assert_eq!(body["meta"]["operation"], "evidence.add", "the batch keeps the leaf id");
     assert_eq!(statuses(&body), ["written", "written"]);
     assert_eq!(body["data"]["items"][0]["index"], 0);
     assert_eq!(body["data"]["items"][1]["index"], 1);
@@ -280,13 +280,13 @@ fn finding_add_34_an_object_is_one_report_and_an_array_is_a_batch() {
     let f = fixture();
     let r = f.path();
 
-    let one = f.ok(&["finding", "add", "--input", &finding_doc(1, "note").to_string(), "--json"]);
+    let one = f.ok(&["findings", "create", "--input", &finding_doc(1, "note").to_string(), "--json"]);
     let body = json_of(&one);
-    assert_eq!(body["meta"]["command"], "finding add");
+    assert_eq!(body["meta"]["operation"], "findings.create");
     assert_eq!(body["data"]["changeId"], CHANGE);
     assert!(body["data"].get("items").is_none(), "an object returns the ordinary report: {body}");
 
-    let batch = f.ok(&["finding", "add", "--input", &json!([finding_doc(2, "should-fix"), finding_doc(3, "blocker")]).to_string(), "--json"]);
+    let batch = f.ok(&["findings", "create", "--input", &json!([finding_doc(2, "should-fix"), finding_doc(3, "blocker")]).to_string(), "--json"]);
     let body = json_of(&batch);
     assert_eq!(statuses(&body), ["written", "written"]);
     assert_eq!(body["data"]["items"][1]["data"]["seq"], 3);
@@ -300,7 +300,7 @@ fn finding_add_09_a_finding_is_a_recorded_observation_never_checked_against_the_
     let f = fixture();
     let r = f.path();
     f.ok(&[
-        "finding", "add", "--change", CHANGE, "--round", "2", "--seq", "3", "--severity", "blocker", "--introduced-unknown", "--actor", "reviewer-2", "--summary", "the retry loop never ends", "--file-ref",
+        "findings", "create", "--change", CHANGE, "--round", "2", "--seq", "3", "--severity", "blocker", "--introduced-unknown", "--actor", "reviewer-2", "--summary", "the retry loop never ends", "--file-ref",
         "no/such/file.rs:1-2",
     ]);
     let findings = committed(r, "finding");
@@ -322,7 +322,7 @@ fn finding_add_35_one_invalid_element_writes_nothing_and_points_at_it() {
     let before = tree(r);
 
     let doc = json!([finding_doc(1, "note"), finding_doc(2, "urgent")]).to_string();
-    let out = f.run(&["finding", "add", "--input", &doc, "--json"]);
+    let out = f.run(&["findings", "create", "--input", &doc, "--json"]);
     let body = json_of(&out);
     assert_eq!(out.status.code(), Some(2), "{body}");
     assert_eq!(body["error"]["field"], "/1/severity", "{body}");
@@ -330,7 +330,7 @@ fn finding_add_35_one_invalid_element_writes_nothing_and_points_at_it() {
 
     let mut no_summary = finding_doc(2, "note");
     no_summary.as_object_mut().unwrap().remove("summary");
-    let out = f.run(&["finding", "add", "--input", &json!([finding_doc(1, "note"), no_summary]).to_string(), "--json"]);
+    let out = f.run(&["findings", "create", "--input", &json!([finding_doc(1, "note"), no_summary]).to_string(), "--json"]);
     let body = json_of(&out);
     assert_eq!(out.status.code(), Some(2), "{body}");
     assert_eq!(body["error"]["field"], "/1/summary", "{body}");
@@ -348,7 +348,7 @@ fn finding_add_06_an_annotated_tag_resolves_to_the_commit_it_names() {
 
     for (seq, rev) in [(1, "v1"), (2, tag_object.as_str())] {
         let out = f.run(&[
-            "finding", "add", "--change", CHANGE, "--round", "1", "--seq", &seq.to_string(), "--severity", "note", "--actor", "reviewer-2", "--summary", "tagged", "--rev", rev,
+            "findings", "create", "--change", CHANGE, "--round", "1", "--seq", &seq.to_string(), "--severity", "note", "--actor", "reviewer-2", "--summary", "tagged", "--rev", rev,
             "--introduced-rev", rev, "--json",
         ]);
         assert!(out.status.success(), "{rev}: {}{}", text(&out.stdout), text(&out.stderr));
@@ -367,7 +367,7 @@ fn finding_add_31_a_short_revision_that_names_no_commit_is_refused_and_nothing_i
     let r = f.path();
     let before = tree(r);
     for flag in ["--rev", "--introduced-rev", "--resolution-rev"] {
-        let mut args = vec!["finding", "add", "--change", CHANGE, "--round", "1", "--seq", "1", "--severity", "note", "--actor", "reviewer-2", "--summary", "s", "--json"];
+        let mut args = vec!["findings", "create", "--change", CHANGE, "--round", "1", "--seq", "1", "--severity", "note", "--actor", "reviewer-2", "--summary", "s", "--json"];
         if flag == "--resolution-rev" {
             args.extend(["--disposition", "fixed"]);
         }
@@ -386,18 +386,18 @@ fn finding_close_08_a_fixed_close_records_head_by_default_and_refuses_a_revision
     let r = f.path();
     let head = git(r, &["rev-parse", "HEAD"]);
     for seq in 1..=3u32 {
-        f.ok(&["finding", "add", "--change", CHANGE, "--round", "1", "--seq", &seq.to_string(), "--severity", "note", "--actor", "reviewer-2", "--summary", "s"]);
+        f.ok(&["findings", "create", "--change", CHANGE, "--round", "1", "--seq", &seq.to_string(), "--severity", "note", "--actor", "reviewer-2", "--summary", "s"]);
     }
 
     let before = tree(r);
-    let unheld = f.run(&["finding", "close", CHANGE, "--round", "1", "--seq", "1", "--disposition", "fixed", "--resolution-rev", &"b".repeat(40), "--json"]);
+    let unheld = f.run(&["findings", "close", &format!("{CHANGE}_1_1"), "--disposition", "fixed", "--resolution-rev", &"b".repeat(40), "--json"]);
     assert_eq!(unheld.status.code(), Some(2), "{}", text(&unheld.stdout));
     assert_eq!(json_of(&unheld)["error"]["code"], "COMMIT_REQUIRED");
-    let wrong_disposition = f.run(&["finding", "close", CHANGE, "--round", "1", "--seq", "1", "--disposition", "rejected", "--reason", "by design", "--resolution-rev", "HEAD", "--json"]);
+    let wrong_disposition = f.run(&["findings", "close", &format!("{CHANGE}_1_1"), "--disposition", "rejected", "--reason", "by design", "--resolution-rev", "HEAD", "--json"]);
     assert_eq!(wrong_disposition.status.code(), Some(2), "{}", text(&wrong_disposition.stdout));
     assert_eq!(tree(r), before, "a refused close writes nothing");
 
-    f.ok(&["finding", "close", CHANGE, "--round", "1", "--seq", "1", "--disposition", "fixed"]);
+    f.ok(&["findings", "close", &format!("{CHANGE}_1_1"), "--disposition", "fixed"]);
     let closed = committed(r, "finding").into_iter().filter(|f| f["seq"] == 1 && f["disposition"] == "fixed").collect::<Vec<_>>();
     assert_eq!(closed.len(), 1);
     assert_eq!(closed[0]["resolution_sha"], head.as_str(), "no --resolution-rev records HEAD: {}", closed[0]);
@@ -412,9 +412,9 @@ fn review_scenario_93_an_object_is_one_report_and_an_array_is_a_batch() {
     let r = f.path();
 
     // An object naming two operands writes one review per operand and returns the ordinary report.
-    let one = f.ok(&["review", "scenario", "--input", &review_doc(&["auth.login.01", "auth.login.02"]).to_string(), "--json"]);
+    let one = f.ok(&["reviews", "scenario", "--input", &review_doc(&["auth.login.01", "auth.login.02"]).to_string(), "--json"]);
     let body = json_of(&one);
-    assert_eq!(body["meta"]["command"], "review scenario");
+    assert_eq!(body["meta"]["operation"], "reviews.scenario");
     assert_eq!(body["data"]["reviews"].as_array().unwrap().len(), 2, "{body}");
     assert!(body["data"].get("items").is_none(), "an object returns the ordinary report: {body}");
     let mut reviewed: Vec<String> = committed(r, "review").iter().map(|review| review["scenario_id"].as_str().unwrap().to_string()).collect();
@@ -422,11 +422,11 @@ fn review_scenario_93_an_object_is_one_report_and_an_array_is_a_batch() {
     assert_eq!(reviewed, ["auth.login.01", "auth.login.02"], "one review per operand");
 
     // An array is a batch of such documents: one item per element, in order, each written.
-    let doc = |scenarios: &[&str], reviewer: &str| json!({"operands": scenarios, "actor": reviewer, "role": "reviewer", "originalSpecRef": "docs/prd.md"});
-    let two = f.ok(&["review", "scenario", "--input", &json!([doc(&["auth.login.02"], "reviewer-3"), doc(&["auth.login.01", "auth.login.02"], "reviewer-4")]).to_string(), "--json"]);
+    let doc = |scenarios: &[&str], reviewer: &str| json!({"scenarios": scenarios, "actor": reviewer, "role": "reviewer", "originalSpecRef": "docs/prd.md"});
+    let two = f.ok(&["reviews", "scenario", "--input", &json!([doc(&["auth.login.02"], "reviewer-3"), doc(&["auth.login.01", "auth.login.02"], "reviewer-4")]).to_string(), "--json"]);
     let body = json_of(&two);
     assert_eq!(statuses(&body), ["written", "written"]);
-    assert_eq!(body["meta"]["command"], "review scenario");
+    assert_eq!(body["meta"]["operation"], "reviews.scenario");
     let items = body["data"]["items"].as_array().unwrap();
     assert_eq!(items.iter().map(|item| item["index"].as_u64().unwrap()).collect::<Vec<_>>(), [0, 1], "in order: {body}");
     let written: Vec<Vec<&str>> = items.iter().map(|item| item["data"]["reviews"].as_array().unwrap().iter().map(|review| review["location"].as_str().unwrap()).collect()).collect();
@@ -443,15 +443,15 @@ fn review_scenario_94_one_invalid_or_unindexed_element_writes_nothing() {
     let r = f.path();
     let before = tree(r);
 
-    let bad_outcome = json!([review_doc(&["auth.login.01"]), {"operands": ["auth.login.02"], "actor": "reviewer-2", "role": "reviewer", "originalSpecRef": "docs/prd.md", "reviewOutcome": "approved"}]);
-    let out = f.run(&["review", "scenario", "--input", &bad_outcome.to_string(), "--json"]);
+    let bad_outcome = json!([review_doc(&["auth.login.01"]), {"scenarios": ["auth.login.02"], "actor": "reviewer-2", "role": "reviewer", "originalSpecRef": "docs/prd.md", "reviewOutcome": "approved"}]);
+    let out = f.run(&["reviews", "scenario", "--input", &bad_outcome.to_string(), "--json"]);
     let body = json_of(&out);
     assert_eq!(out.status.code(), Some(2), "{body}");
     assert_eq!(body["error"]["field"], "/1/reviewOutcome", "{body}");
     assert_eq!(tree(r), before, "the valid first element was not written either");
 
     // A scenario no record carries is refused for the whole call.
-    let unindexed = f.run(&["review", "scenario", "--input", &review_doc(&["auth.login.01", "auth.login.77"]).to_string(), "--json"]);
+    let unindexed = f.run(&["reviews", "scenario", "--input", &review_doc(&["auth.login.01", "auth.login.77"]).to_string(), "--json"]);
     assert_eq!(unindexed.status.code(), Some(2), "{}", text(&unindexed.stdout));
     assert_eq!(json_of(&unindexed)["error"]["code"], "SCENARIO_INDEX_REQUIRED");
     assert!(committed(r, "review").is_empty(), "no review is written for any of them");
@@ -462,11 +462,11 @@ fn review_scenario_95_a_repeat_writes_nothing_and_is_reported_unchanged() {
     let f = fixture();
     let r = f.path();
     let doc = review_doc(&["auth.login.01"]).to_string();
-    let first = f.ok(&["review", "scenario", "--input", &doc, "--json"]);
+    let first = f.ok(&["reviews", "scenario", "--input", &doc, "--json"]);
     assert!(json_of(&first)["data"].get("unchanged").is_none() && json_of(&first)["meta"].get("unchanged").is_none(), "the first review writes");
     let before = tree(r);
 
-    let again = f.ok(&["review", "scenario", "--input", &doc, "--json"]);
+    let again = f.ok(&["reviews", "scenario", "--input", &doc, "--json"]);
     let body = json_of(&again);
     assert_eq!(body["data"]["unchanged"], true, "{body}");
     assert!(body["meta"].get("unchanged").is_none(), "unchanged is the report's, not meta's: {body}");
@@ -474,7 +474,7 @@ fn review_scenario_95_a_repeat_writes_nothing_and_is_reported_unchanged() {
     assert_eq!(committed(r, "review").len(), 1);
 
     let batch = json!([review_doc(&["auth.login.01"])]).to_string();
-    let again = f.ok(&["review", "scenario", "--input", &batch, "--json"]);
+    let again = f.ok(&["reviews", "scenario", "--input", &batch, "--json"]);
     assert_eq!(statuses(&json_of(&again)), ["unchanged"]);
     assert_eq!(tree(r), before);
 }
@@ -501,7 +501,7 @@ fn gate_check_102_nothing_examined_is_unverifiable_until_something_is() {
     assert_eq!(body["data"]["clean"], false, "{body}");
     assert_eq!(body["meta"]["coverage"]["scenarios"], 0, "{body}");
 
-    for args in [vec!["feature", "new", "auth.login", "--title", "Login"], vec!["scenario", "new", "auth.login.01", "--title", "Sign in", "--feature", FEATURE], vec!["inventory", "sync"]] {
+    for args in [vec!["features", "create", "--id", "auth.login", "--title", "Login"], vec!["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--feature", FEATURE], vec!["inventory", "sync"]] {
         let out = run(r, home.path(), &args);
         assert!(out.status.success(), "{args:?}: {}{}", text(&out.stdout), text(&out.stderr));
     }

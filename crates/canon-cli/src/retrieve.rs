@@ -53,7 +53,7 @@
 //!
 //! # Store resolution
 //! `--repo` resolves through the same [`crate::context::resolve_repo_root`]
-//! nearest-`canon.yaml`-ancestor walk `canon context`/`canon fmt`/`canon
+//! nearest-`canon.yaml`-ancestor walk `canon context`/`canon format`/`canon
 //! gate` already use (design D7) — never a second root-resolution
 //! convention. The resolved repo's `canon.yaml` `learn:` section
 //! (`canon_learn::LearnConfig`) names the operator-local store root
@@ -151,7 +151,7 @@ fn open_strategy_store(repo: &Path) -> ParquetStrategyStore {
 /// from the `<area>` value itself, exactly as the shipped pre-dispatch
 /// hook does — so a Rust-assembled candidate lands on the IDENTICAL
 /// `<role>/<repo>/<area>/<hash>` directory a shell-assembled `canon
-/// regime show --area <a> --hash "$(printf %s <a> | sha256sum | cut
+/// regime-show --area <a> --hash "$(printf %s <a> | sha256sum | cut
 /// -c1-12)"` would. `<area>` here is already a kebab slug (a `<domain>`
 /// and `<subject_id>`, both kebab) — a fixed point of `regime_key`'s own
 /// segment canonicalizer — so hashing the raw `<area>` and the
@@ -359,7 +359,7 @@ impl crate::json_out::Report for RetrieveReport<'_> {
     const STATE_IN_DATA: bool = false;
 }
 
-/// `canon regime-key`: the validated key (`RegimeShowReport`).
+/// `canon regime-show`: the validated key (`RegimeShowReport`).
 #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RegimeShowReport<'a> {

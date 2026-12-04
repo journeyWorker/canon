@@ -1,8 +1,8 @@
 //! The `PlanAdapter` for canon's own plan source, `.canon/changes/`
 //! (0.17 D2): one `<slug>/` directory per change, holding `brief.md`
 //! (the openspec proposal's sections; the human's `Approved:` line
-//! lives there) and `tasks.md` (the openspec row grammar). `canon change
-//! new` writes it, and every plan reader reads it with no `plans:`
+//! lives there) and `tasks.md` (the openspec row grammar). `canon changes
+//! create` writes it, and every plan reader reads it with no `plans:`
 //! entry ([`crate::plan_registry::native`]).
 //!
 //! The change-dir grammar is the openspec dialect's
@@ -17,7 +17,7 @@
 //!
 //! Every record this dialect emits carries the actor
 //! `canon-plan-import-canon`: a `Change` with that actor was written by
-//! canon (`canon change new`), never by an external plan.
+//! canon (`canon changes create`), never by an external plan.
 
 use std::path::{Path, PathBuf};
 
@@ -69,7 +69,7 @@ impl PlanAdapter for CanonPlanAdapter {
     }
 }
 
-/// `canon gate task` flips a row of `.canon/changes/<change>/tasks.md`
+/// `canon tasks done` flips a row of `.canon/changes/<change>/tasks.md`
 /// exactly as it flips an openspec `tasks.md` row.
 impl PlanWriteBack for CanonPlanAdapter {
     fn locate_task(&self, root: &Path, task_id: &TaskId) -> Option<PlanTaskLocation> {

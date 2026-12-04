@@ -30,18 +30,18 @@ fn canon_in(dir: &Path, args: &[&str]) -> Value {
 }
 
 #[test]
-fn atip_claiml2_06_input_too_large_names_the_field_input() {
+fn atip_claiml2_06_input_too_large_names_the_document_root() {
     let dir = tempfile::tempdir().expect("tempdir");
     let init = hermetic::canon().args(["init", "--no-harness"]).current_dir(dir.path()).env_remove("CANON_ROLE").output().expect("init");
     assert!(init.status.success(), "{}", String::from_utf8_lossy(&init.stderr));
     let big = dir.path().join("big.json");
     std::fs::write(&big, vec![b' '; 8 * 1024 * 1024 + 1]).expect("write");
-    let (bytes_exit, bytes) = canon_out(dir.path(), &["scenario", "new", "--input", big.to_str().expect("utf8"), "--json"]);
+    let (bytes_exit, bytes) = canon_out(dir.path(), &["scenarios", "create", "--input", big.to_str().expect("utf8"), "--json"]);
     let items = format!("[{}]", vec!["{}"; 10_001].join(","));
-    let (many_exit, many) = canon_out(dir.path(), &["scenario", "new", "--input", &items, "--json"]);
+    let (many_exit, many) = canon_out(dir.path(), &["scenarios", "create", "--input", &items, "--json"]);
     for (exit, document, reason) in [(bytes_exit, &bytes, "TOO_MANY_BYTES"), (many_exit, &many, "TOO_MANY_ITEMS")] {
         assert_eq!(exit, Some(2), "a refusal: {document}");
-        assert_eq!((document["error"]["code"].as_str(), document["error"]["reason"].as_str(), document["error"]["field"].as_str()), (Some("INPUT_TOO_LARGE"), Some(reason), Some("--input")), "{document}");
+        assert_eq!((document["error"]["code"].as_str(), document["error"]["reason"].as_str(), document["error"]["field"].as_str()), (Some("INPUT_TOO_LARGE"), Some(reason), Some("")), "{document}");
     }
 }
 
@@ -53,9 +53,9 @@ fn repo_with_a_finding() -> tempfile::TempDir {
     git(&["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-qm", "fixture"]);
     for args in [
         &["init", "--no-harness", "--json"][..],
-        &["subject", "new", "alpha", "--domain", "core", "--title", "Alpha", "--json"],
-        &["change", "new", "add-login", "--subject", "alpha", "--title", "Add login", "--json"],
-        &["finding", "add", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "fixture", "--summary", "first", "--json"],
+        &["subjects", "create", "--id", "alpha", "--domain", "core", "--title", "Alpha", "--json"],
+        &["changes", "create", "--id", "add-login", "--subject", "alpha", "--title", "Add login", "--json"],
+        &["findings", "create", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "fixture", "--summary", "first", "--json"],
     ] {
         let document = canon_in(dir.path(), args);
         assert_eq!(document["ok"], true, "{args:?}: {document}");
@@ -66,12 +66,12 @@ fn repo_with_a_finding() -> tempfile::TempDir {
 #[test]
 fn atip_claiml2_15_a_batch_of_unchanged_elements_has_only_items_in_data() {
     let dir = repo_with_a_finding();
-    let close = json!({"operands": ["add-login"], "round": 1, "seq": 1, "disposition": "fixed"});
-    let (first_exit, first) = canon_out(dir.path(), &["finding", "close", "add-login", "--round", "1", "--seq", "1", "--disposition", "fixed", "--json"]);
+    let close = json!({"id": "add-login_1_1", "disposition": "fixed"});
+    let (first_exit, first) = canon_out(dir.path(), &["findings", "close", "add-login_1_1", "--disposition", "fixed", "--json"]);
     assert_eq!((first_exit, first["ok"].clone()), (Some(0), json!(true)), "{first}");
     for count in [1, 2] {
         let batch = Value::Array(vec![close.clone(); count]).to_string();
-        let (exit, document) = canon_out(dir.path(), &["finding", "close", "--input", &batch, "--json"]);
+        let (exit, document) = canon_out(dir.path(), &["findings", "close", "--input", &batch, "--json"]);
         assert_eq!(exit, Some(0), "{document}");
         assert_eq!(document["ok"], true, "{document}");
         let data = document["data"].as_object().expect("data is an object");
@@ -82,7 +82,7 @@ fn atip_claiml2_15_a_batch_of_unchanged_elements_has_only_items_in_data() {
             assert_eq!(item["status"], "unchanged", "{document}");
             assert_eq!(item["data"]["unchanged"], true, "an element carries its ordinary report: {document}");
         }
-        assert_eq!(atip::envelope_problems(&document), Vec::<String>::new());
+        assert_eq!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &document, None), Vec::<String>::new());
     }
 }
 
@@ -116,17 +116,14 @@ fn atip_claiml2_18_no_command_of_canon_reads_a_terminal_for_input_and_init_asks_
         }
     }
     assert_eq!(offenders, Vec::<String>::new(), "a source opens the controlling terminal or uses a prompt library");
-    // Every read of the process's stdin, a path to it and every inherited stdio of a child: `--input -` alone, which refuses a terminal (`STDIN_TTY`)
-    // instead of waiting. A new reader is a new prompt until the contract's 5.5 is met by it and it is named here.
+    // Canon hands input framing to atip. Canon's own source must not read stdin a second time.
     let mut readers: Vec<String> = found
         .iter()
         .filter(|(_, text)| text.lines().any(|line| !line.trim_start().starts_with("//") && (line.contains("io::stdin()") || line.contains("/dev/stdin") || line.contains("Stdio::inherit"))))
         .map(|(path, _)| path.strip_prefix(repo_root().join("crates")).unwrap_or(path).display().to_string().replace("/../", "/"))
         .collect();
     readers.sort();
-    assert_eq!(readers, ["canon-cli/src/input.rs"], "a read of stdin that is not `--input -`");
-    let input = read(&repo_root().join("crates/canon-cli/src/input.rs"));
-    assert!(input.contains("STDIN_TTY") && input.contains("is_terminal()"), "`--input -` on a terminal is a refusal");
+    assert!(readers.is_empty(), "Canon source reads stdin outside the atip input reader: {readers:?}");
     // And running it: `canon init`, the one command that once asked, run with a terminal on stdin and stderr (a pty from `script`) prints no question and
     // installs for the detected harness. `init.rs` holds no prompt and nothing else reads a line.
     let init = read(&repo_root().join("crates/canon-cli/src/init.rs"));
@@ -138,7 +135,7 @@ fn atip_claiml2_18_no_command_of_canon_reads_a_terminal_for_input_and_init_asks_
     if cfg!(target_os = "macos") {
         command.args(["-q", "/dev/null", CANON, "init"]);
     } else {
-        command.args(["-qec", &format!("{} init", atip::quote(CANON)), "/dev/null"]);
+        command.args(["-qec", &format!("'{}' init", CANON.replace('\'', r"'\''")), "/dev/null"]);
     }
     // The pipe stays open while canon runs: a prompt would wait on it, and this test would not end.
     let mut child = command.current_dir(dir.path()).env_remove("CANON_ROLE").stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().expect("`script` gives canon a terminal; install it to run this case");

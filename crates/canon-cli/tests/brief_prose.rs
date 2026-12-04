@@ -42,8 +42,8 @@ fn repo_with_change(lang: Option<&str>) -> TempDir {
         init.extend(["--language", lang]);
     }
     ok(dir.path(), &init);
-    ok(dir.path(), &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(dir.path(), &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(dir.path(), &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(dir.path(), &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
     dir
 }
 
@@ -52,7 +52,7 @@ fn write_brief(repo: &Path, text: &str) {
 }
 
 fn check(repo: &Path) -> (i32, Value) {
-    let out = run(repo, &["brief", "check", "--json"]);
+    let out = run(repo, &["briefs", "check", "add-login", "--json"]);
     let json: Value = serde_json::from_str(&stdout(&out)).unwrap_or_else(|e| panic!("not json ({e}): {}", stdout(&out)));
     // The report rides in `data`, also when blockers fail the envelope.
     (out.status.code().unwrap(), json["data"].clone())
@@ -107,14 +107,14 @@ fn authoring_brief_check_01_a_brief_is_judged_in_the_language_it_is_written_in()
     assert_eq!((code, report["language"].as_str(), report["languageSource"].as_str()), (0, Some("ko"), Some("detected")), "{report}");
     assert!(report.get("languageNote").is_none(), "{report}");
     assert_eq!(rules(&report), Vec::<String>::new(), "{report}");
-    let human = stdout(&run(dir.path(), &["brief", "check"]));
+    let human = stdout(&run(dir.path(), &["briefs", "check", "add-login"]));
     assert_eq!(human.lines().filter(|l| l.trim_start().starts_with("language:")).count(), 1, "{human}");
     assert!(human.contains("language: ko (detected)"), "{human}");
 
     write_brief(dir.path(), &fixture("good-en-cobalt.md"));
     let (_, report) = check(dir.path());
     assert_eq!((report["language"].as_str(), report["languageSource"].as_str()), (Some("en"), Some("detected")), "{report}");
-    assert!(stdout(&run(dir.path(), &["brief", "check"])).contains("language: en (detected)"));
+    assert!(stdout(&run(dir.path(), &["briefs", "check", "add-login"])).contains("language: en (detected)"));
 
     // The same Korean that the `en` rules would have waved through is judged by the `ko` rules.
     write_brief(dir.path(), &fixture("bad-ko-tidepool.md"));
@@ -123,7 +123,7 @@ fn authoring_brief_check_01_a_brief_is_judged_in_the_language_it_is_written_in()
     assert!(!hits(&report, "prose.ko-ending").is_empty() && !hits(&report, "prose.colloquial").is_empty(), "{report}");
 
     // `canon brief show` reads the same resolution.
-    assert!(stdout(&run(dir.path(), &["brief", "show"])).contains("polish"));
+    assert!(stdout(&run(dir.path(), &["briefs", "get", "add-login"])).contains("polish"));
 }
 
 /// authoring.brief-check.02: a configured `language:` decides; when the
@@ -136,7 +136,7 @@ fn authoring_brief_check_02_a_configured_language_overrides_and_a_disagreeing_te
     assert_eq!(code, 0, "{report}");
     assert_eq!((report["language"].as_str(), report["languageSource"].as_str()), (Some("en"), Some("configured")), "{report}");
     assert!(report["languageNote"].is_string(), "{report}");
-    let human = stdout(&run(dir.path(), &["brief", "check"]));
+    let human = stdout(&run(dir.path(), &["briefs", "check", "add-login"]));
     assert_eq!(human.lines().filter(|l| l.trim_start().starts_with("language:")).count(), 1, "{human}");
     // Judged in `en`: no Korean-only rule fires, the language-free ones still do.
     let found = rules(&report);
@@ -159,7 +159,7 @@ fn authoring_brief_check_02_a_configured_language_overrides_and_a_disagreeing_te
     write_brief(ko.path(), &fixture("good-ko-lantern.md"));
     let (_, report) = check(ko.path());
     assert!(report.get("languageNote").is_none() && report["languageSource"] == "configured", "{report}");
-    assert!(stdout(&run(ko.path(), &["brief", "check"])).contains("language: ko (configured)"));
+    assert!(stdout(&run(ko.path(), &["briefs", "check", "add-login"])).contains("language: ko (configured)"));
 }
 
 /// authoring.brief-check.03: a section whose own script differs from the
@@ -250,7 +250,7 @@ fn authoring_brief_check_04_other_cjk_scripts_are_named_and_get_no_prose_rules()
     assert_eq!(code, 1, "{report}");
     assert_eq!(report["language"], "ja");
     assert!(rules(&report).contains(&"brief.section-missing".to_string()), "{report}");
-    assert!(stdout(&run(dir.path(), &["brief", "check"])).contains("language: ja (detected)"));
+    assert!(stdout(&run(dir.path(), &["briefs", "check", "add-login"])).contains("language: ja (detected)"));
 
     let zh = cjk_brief(
         "团队成员在选择会议时间时看不到谁有空，因此很难找到合适的时间。按照 2026-10-01 会议上定下的方案，组织者选择时段时显示每位受邀者的忙碌时段。",

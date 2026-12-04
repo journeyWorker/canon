@@ -12,7 +12,7 @@ artifact	PATH	file bound to a record by its sha256
 as	ROLE	the role the invoker acts as
 as-of	TIMESTAMP	point in time a deferral's expiry is judged at
 audit-result	RESULT	outcome of an external audit
-backup	DIR	with migrate --revert: the backup directory to restore
+backup	DIR	with migrate-revert: the backup directory to restore
 before	TIMESTAMP	upper time bound, exclusive
 body	-	mode: print the brief file as it is, then its digest
 case	NAME	case tag of a scenario

@@ -42,7 +42,7 @@ impl FeatureProvenance {
     /// Parse a `# canon: {...}` comment line back into its payload —
     /// `None` for any line that isn't one (a normal narrative comment,
     /// or a line that happens to start with `# canon:` but carries
-    /// malformed JSON, which `canon fmt --check` reports as a
+    /// malformed JSON, which `canon format` reports as a
     /// `missing-provenance` gap rather than a parse panic).
     pub fn parse_comment_line(line: &str) -> Option<Self> {
         let trimmed = line.trim_start();

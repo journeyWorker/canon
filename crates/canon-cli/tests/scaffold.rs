@@ -69,15 +69,15 @@ fn files_under(dir: &Path) -> Vec<std::path::PathBuf> {
 }
 
 fn feature_new(dir: &Path, surface: &str, title: &str) -> Output {
-    run_canon(&["feature", "new", surface, "--title", title], dir)
+    run_canon(&["features", "create", "--id", surface, "--title", title], dir)
 }
 
 fn scenario_new(dir: &Path, tag: &str, title: &str, feature: &str) -> Output {
-    run_canon(&["scenario", "new", tag, "--title", title, "--feature", feature], dir)
+    run_canon(&["scenarios", "create", "--id", tag, "--title", title, "--feature", feature], dir)
 }
 
 fn scenario_new_no_feature(dir: &Path, tag: &str, title: &str) -> Output {
-    run_canon(&["scenario", "new", tag, "--title", title], dir)
+    run_canon(&["scenarios", "create", "--id", tag, "--title", title], dir)
 }
 
 const HOTDEAL_FEATURE_PATH: &str = ".canon/specs/kind=feature/area=world/hotdeal.feature";
@@ -90,10 +90,10 @@ fn a_scaffolded_feature_round_trips_through_canon_fmt_check_clean() {
     write_canon_yaml(dir.path());
 
     let out = feature_new(dir.path(), "world.hotdeal", "Hotdeal");
-    assert!(out.status.success(), "canon feature new failed: {}", stderr(&out));
+    assert!(out.status.success(), "canon features create --id failed: {}", stderr(&out));
 
     let out = scenario_new(dir.path(), "world.hotdeal.42", "Apply a hotdeal coupon", HOTDEAL_FEATURE_PATH);
-    assert!(out.status.success(), "canon scenario new failed: {}", stderr(&out));
+    assert!(out.status.success(), "canon scenarios create --id failed: {}", stderr(&out));
 
     let out = run_canon(&["format", ".canon/specs"], dir.path());
     assert!(out.status.success(), "canon format must be clean over the scaffolded corpus: {}\n{}", stdout(&out), stderr(&out));
@@ -105,7 +105,7 @@ fn a_bare_feature_new_file_has_the_provenance_comment_and_zero_scenarios() {
     write_canon_yaml(dir.path());
 
     let out = feature_new(dir.path(), "world.checkout", "Checkout flow");
-    assert!(out.status.success(), "canon feature new failed: {}", stderr(&out));
+    assert!(out.status.success(), "canon features create --id failed: {}", stderr(&out));
 
     let path = dir.path().join(".canon/specs/kind=feature/area=world/checkout.feature");
     let content = std::fs::read_to_string(&path).unwrap();
@@ -120,9 +120,8 @@ fn scenario_new_emits_leading_provenance_subject_lane_and_actor() {
     write_canon_yaml(dir.path());
     let out = run_canon(
         &[
-            "scenario",
-            "new",
-            "world.checkout.01",
+            "scenarios", "create",
+            "--id", "world.checkout.01",
             "--title",
             "Start checkout",
             "--subject",
@@ -156,7 +155,7 @@ fn scenario_new_uses_canon_actor_environment_when_flag_is_absent() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(dir.path());
     let out = hermetic::canon()
-        .args(["scenario", "new", "world.checkout.01", "--title", "Start checkout"])
+        .args(["scenarios", "create", "--id", "world.checkout.01", "--title", "Start checkout"])
         .env("CANON_ACTOR", "env-agent")
         .current_dir(dir.path())
         .output()
@@ -170,7 +169,7 @@ fn scenario_new_uses_canon_actor_environment_when_flag_is_absent() {
     let bare = tempfile::tempdir().unwrap();
     write_canon_yaml(bare.path());
     let out = hermetic::canon()
-        .args(["scenario", "new", "world.checkout.01", "--title", "Start checkout"])
+        .args(["scenarios", "create", "--id", "world.checkout.01", "--title", "Start checkout"])
         .env_remove("CANON_ACTOR")
         .current_dir(bare.path())
         .output()
@@ -186,7 +185,7 @@ fn scenario_new_rejects_a_malformed_lane_before_writing() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(dir.path());
     let out = run_canon(
-        &["scenario", "new", "world.checkout.01", "--title", "Start checkout", "--lane", "Not_A_Lane"],
+        &["scenarios", "create", "--id", "world.checkout.01", "--title", "Start checkout", "--lane", "Not_A_Lane"],
         dir.path(),
     );
     assert_eq!(out.status.code(), Some(2), "bad lane must exit 2: {}", stderr(&out));
@@ -205,7 +204,7 @@ fn a_bare_feature_new_stub_is_fmt_dirty_until_scenario_new_adds_a_tagged_scenari
     write_canon_yaml(dir.path());
 
     let out = feature_new(dir.path(), "world.checkout", "Checkout flow");
-    assert!(out.status.success(), "canon feature new failed: {}", stderr(&out));
+    assert!(out.status.success(), "canon features create --id failed: {}", stderr(&out));
 
     // Bare stub: `format` flags the tagless feature (not yet valid corpus).
     let out = run_canon(&["format", ".canon/specs"], dir.path());
@@ -213,7 +212,7 @@ fn a_bare_feature_new_stub_is_fmt_dirty_until_scenario_new_adds_a_tagged_scenari
 
     // Adding the first tagged scenario makes the same file fmt-clean.
     let out = scenario_new(dir.path(), "world.checkout.01", "Start checkout", ".canon/specs/kind=feature/area=world/checkout.feature");
-    assert!(out.status.success(), "canon scenario new failed: {}", stderr(&out));
+    assert!(out.status.success(), "canon scenarios create --id failed: {}", stderr(&out));
     let out = run_canon(&["format", ".canon/specs"], dir.path());
     assert!(out.status.success(), "after `scenario new` the stub must be fmt-clean: {}\n{}", stdout(&out), stderr(&out));
 }
@@ -277,7 +276,7 @@ fn scenario_new_says_to_keep_the_provenance_lines() {
     write_canon_yaml(dir.path());
     assert!(scenario_new_no_feature(dir.path(), "world.checkout.01", "Start checkout").status.success());
 
-    let json = run_canon(&["scenario", "new", "world.checkout.02", "--title", "Pay", "--json"], dir.path());
+    let json = run_canon(&["scenarios", "create", "--id", "world.checkout.02", "--title", "Pay", "--json"], dir.path());
     let envelope: Value = serde_json::from_str(&stdout(&json)).unwrap();
     assert!(envelope["data"]["note"].is_string(), "{envelope}");
     assert!(envelope["meta"].get("note").is_none(), "`note` is a report member, not a flat `meta` one: {envelope}");
@@ -299,7 +298,7 @@ fn inventory_sync_on_a_dropped_provenance_line_names_the_line_to_restore() {
     let envelope: Value = serde_json::from_str(stdout(&out).lines().last().unwrap()).unwrap();
     assert_eq!(envelope["error"]["code"], "INVENTORY_INVALID", "{envelope}");
     assert_eq!(envelope["error"]["reason"], "VIOLATIONS", "{envelope}");
-    let hint = envelope["error"]["hint"].as_str().unwrap();
+    let hint = envelope["error"]["hint"]["text"].as_str().unwrap();
     assert!(hint.contains("`# canon: {...}`"), "{hint}");
     assert!(envelope.get("data").is_none(), "a refusal carries no data: {envelope}");
     let message = envelope["error"]["details"][1]["message"].as_str().unwrap();
@@ -381,7 +380,7 @@ fn omitting_feature_derives_the_identical_path_feature_new_would_scaffold() {
     write_canon_yaml(dir.path());
 
     let out = scenario_new_no_feature(dir.path(), "world.hotdeal.42", "Apply a hotdeal coupon");
-    assert!(out.status.success(), "canon scenario new (no --feature) failed: {}", stderr(&out));
+    assert!(out.status.success(), "canon scenarios create --id (no --feature) failed: {}", stderr(&out));
 
     let path = dir.path().join(HOTDEAL_FEATURE_PATH);
     assert!(path.exists(), "expected the tag-derived path `{}` to exist", path.display());
@@ -469,18 +468,18 @@ fn feature_new_prints_a_next_step_hint_and_fmt_check_reports_the_wip_stub_wordin
     write_canon_yaml(dir.path());
 
     let out = feature_new(dir.path(), "world.hotdeal", "Hotdeal");
-    assert!(out.status.success(), "canon feature new failed: {}", stderr(&out));
+    assert!(out.status.success(), "canon features create --id failed: {}", stderr(&out));
     let hint = stdout(&out);
     assert!(
-        hint.contains("next: `canon scenario new world.hotdeal.01 --title '<label>' [--feature <path>]`"),
-        "expected a next-step hint naming the derived `canon scenario new` invocation: {hint}"
+        hint.contains("next: `canon scenarios create --id world.hotdeal.01 --title '<label>' [--feature <path>]`"),
+        "expected a next-step hint naming the derived `canon scenarios create` invocation: {hint}"
     );
 
     let check_out = run_canon(&["format", ".canon/specs"], dir.path());
     assert!(!check_out.status.success(), "a bare stub must still be fmt-dirty (unchanged exit-code contract)");
 
     // Running the printed invocation (its tag taken from the hint, the `<label>` placeholder filled) turns the stub clean.
-    let printed = hint.split("`canon scenario new ").nth(1).and_then(|rest| rest.split_whitespace().next()).expect("the hint carries the first derived tag");
+    let printed = hint.split("`canon scenarios create --id ").nth(1).and_then(|rest| rest.split_whitespace().next()).expect("the hint carries the first derived tag");
     assert_eq!(printed, "world.hotdeal.01");
     let run = scenario_new_no_feature(dir.path(), printed, "First hotdeal scenario");
     assert!(run.status.success(), "the printed invocation must run: {}", stderr(&run));
@@ -517,7 +516,7 @@ fn an_explicit_feature_path_under_a_sibling_directory_sharing_a_string_prefix_is
 // ── s26 `repo-flag-uniformity` D3: `@`-prefixed tag == bare form ──
 
 fn scenario_new_no_feature_with_repo(dir: &Path, tag: &str, title: &str) -> Output {
-    run_canon(&["scenario", "new", tag, "--title", title, "--repo", "."], dir)
+    run_canon(&["scenarios", "create", "--id", tag, "--title", title, "--repo", "."], dir)
 }
 
 /// Provenance comments carry a fresh `Utc::now()` per invocation
