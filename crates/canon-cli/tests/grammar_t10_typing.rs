@@ -167,14 +167,17 @@ fn untyped(schema: &Value, at: &str, def: Option<&str>, out: &mut Vec<String>) {
 #[test]
 fn no_report_schema_holds_an_untyped_value() {
     let mut problems = Vec::new();
-    for node in leaves() {
-        for (name, schema) in node["schemas"].as_object().expect("schemas") {
-            untyped(schema, &format!("{} {name}", path_of(node)), Some(name), &mut problems);
+    let groups = spec()["schemas"].as_object().expect("operation schemas");
+    for (operation, group) in groups {
+        for (name, schema) in group["schemas"].as_object().expect("schemas") {
+            if name != "Input" {
+                untyped(schema, &format!("{operation} {name}"), Some(name), &mut problems);
+            }
         }
     }
     for (def, reason) in OPAQUE {
         assert!(!reason.is_empty());
-        let used = leaves().iter().any(|node| node["schemas"].get(*def).is_some());
+        let used = groups.values().any(|group| group["schemas"].get(*def).is_some());
         assert!(used, "OPAQUE names {def}, which no schema defines: drop the entry");
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));

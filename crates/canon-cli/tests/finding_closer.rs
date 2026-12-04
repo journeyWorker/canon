@@ -95,7 +95,7 @@ fn listed(repo: &Path, extra: &[&str]) -> Vec<Value> {
     args.extend_from_slice(extra);
     let out = canon(repo, None, &args);
     assert!(out.status.success(), "{}", stderr(&out));
-    json(&out)["data"]["findings"].as_array().expect("findings").clone()
+    json(&out)["data"]["items"].as_array().expect("findings").clone()
 }
 
 /// Every committed version of every finding, the latest by `at` per seq.
@@ -341,7 +341,7 @@ fn finding_closer_10_a_finding_closed_by_0_37_lists_without_an_error_as_written(
 
     let out = canon(dir.path(), None, &["findings", "list", "--change", CHANGE, "--json"]);
     assert!(out.status.success(), "{}", stderr(&out));
-    let row = json(&out)["data"]["findings"][0].clone();
+    let row = json(&out)["data"]["items"][0].clone();
     assert_eq!((row["closedBy"].clone(), row["closedRole"].clone()), ("canon".into(), "reviewer".into()), "{row}");
     assert_eq!(versions(dir.path()), before, "reading rewrites nothing");
 }

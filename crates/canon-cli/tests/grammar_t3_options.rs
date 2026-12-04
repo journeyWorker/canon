@@ -21,18 +21,17 @@ use harness::*;
 use serde_json::Value;
 
 /// D1's placeholders and the names the per-leaf table adds (`docs/design/cli-commands-0.28.md`, "Value names");
-/// the table's rows also use `STATUS` and `HASH`, the typed forms `JSON|FILE|-` and `FORMAT:PATH`, and the concept ids (`*_ID`; 0.38 removed the bare `ID`).
+/// the table's rows also use `STATUS`, `HASH`, `ID`, `LIMIT`, the typed forms `JSON|FILE|-` and `FORMAT:PATH`, and the concept ids (`*_ID`).
 const PLACEHOLDERS: &[&str] = &[
     "DIR", "FILE", "PATH", "SHA", "N", "TIMESTAMP", "NAME", "TEXT", "URL", "KIND", "FIELDS", // D1
     "REV", "DIGEST", "PLAN_DIGEST", "LIST", "TAG", "LEVEL", "TIER", "STATE", "SHELL", "KEY", "CURSOR", "CLASS", "CODE", "SEVERITY", "DISPOSITION", "RUN_OUTCOME", "REVIEW_OUTCOME", "RESULT", "VERDICT", "ROLE", "CHANGE_KIND", "FLOW_ID", "PATH_OR_EFFECT", "NAME@VERSION", // the table
-    "STATUS", "HASH", "JSON|FILE|-", "FORMAT:PATH", // used by table rows
+    "STATUS", "HASH", "ID", "LIMIT", "JSON|FILE|-", "FORMAT:PATH", // used by table rows
 ];
 
 /// A leaf that takes an option's value from a subset of the shared set: (option, leaf).
 /// `finding close --disposition` takes the three that close a finding, not `open` (0.37 `canon-0-37-option-values`: a finding is not reopened).
-/// `search --kind` also takes `brief`, the node kind of a brief section or flow step (0.31 `canon-0-31-search`: a node is a
-/// record of any kind or a brief), so `query` and `export` take a subset of it.
-const DECLARED_SUBSETS: &[(&str, &str)] = &[("kind", "purge"), ("kind", "gate promote"), ("kind", "query"), ("kind", "export"), ("disposition", "findings close")];
+/// `purge` and `gate promote` accept subsets of the record kinds `query` and `export` read.
+const DECLARED_SUBSETS: &[(&str, &str)] = &[("kind", "purge"), ("kind", "gate promote"), ("disposition", "findings close")];
 
 /// Options that name an act, not a mode; a mode is a flag, never a valued option.
 const VERBS: &[&str] = &["add", "new", "list", "show", "check", "verify", "validate", "approve", "accept", "move", "update", "get", "delete", "remove", "create", "set"];

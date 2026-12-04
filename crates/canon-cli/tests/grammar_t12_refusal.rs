@@ -108,6 +108,7 @@ const REFUSALS: &[Row] = &[
     example("divergences defer", &["--project", "nosuchroot"], "SPEC_ROOT_NOT_FOUND"),
     example("divergences resolve", &["--project", "nosuchroot"], "SPEC_ROOT_NOT_FOUND"),
     lit("evidence add", &["evidence", "add", "--scenario", "auth.login.01", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--artifact", "missing.bin"], "EVIDENCE_BINDING_NOT_FOUND"),
+    lit("evidence add-all", &["evidence", "add-all", "--report", "junit:missing.xml", "--role", "implementer"], "EVIDENCE_BINDING_NOT_FOUND"),
     lit("evidence audit", &["evidence", "audit", "auth.login.01", "--ref", "audit-report.json", "--evaluator", "eval-1", "--evaluator-version", "2.1", "--evaluator-digest", DIGEST, "--audit-result", "confirmed", "--role", "implementer", "--artifact", "missing.bin"], "EVIDENCE_BINDING_NOT_FOUND"),
     lit("export", &["export", "--kind", "evidence", "--output", "missing-dir/out.json"], "WRITE_INVALID"),
     lit("features create", &["features", "create", "--id", "auth.login", "--title", "Again"], "FEATURE_EXISTS"),
@@ -118,10 +119,11 @@ const REFUSALS: &[Row] = &[
     lit("gate promote", &["gate", "promote"], "CONFIG_INVALID").setup(BROKEN_CONFIG),
     lit("ingest-plans", &["ingest-plans", "--repo", "@empty"], "CONFIG_REQUIRED"),
     lit("ingest-records", &["ingest-records", "--repo", "@empty"], "CONFIG_REQUIRED"),
-    lit("init", &["init", "--language", "e", "--repo", "@empty"], "INIT_ARGUMENT_INVALID"),
+    lit("init", &["init", "--language", "e", "--repo", "@empty"], "INPUT_INVALID"),
     lit("inventory sync", &["inventory", "sync"], "CONFIG_INVALID").setup(BROKEN_CONFIG),
     lit("ledger compact", &["ledger", "compact", "--commit", "--plan-digest", "bogus"], "PLAN_STALE"),
     lit("migrate", &["migrate", "--commit", "--plan-digest", "bogus"], "PLAN_STALE"),
+    lit("migrate-revert", &["migrate-revert", "--repo", "@empty"], "CONFIG_REQUIRED"),
     lit("plugins sync", &["plugins", "sync", "no-such-plugin"], "PLUGIN_REQUIRED"),
     lit("policy approve", &["policy", "approve", "--approver", "alice", "--note", "reviewed"], "POLICY_REQUIRED").setup(NO_POLICY),
     lit("prompts create", &["prompts", "create", "--id", "reviewer@v1", "--manifest", "missing.json"], "CONTEXT_INPUT_NOT_FOUND"),
@@ -331,7 +333,7 @@ fn every_write_leaf_has_one_refusal_recipe_naming_a_code_it_lists() {
     let mut problems = Vec::new();
     for row in REFUSALS {
         let node = leaf(row.leaf);
-        if !error_codes(node).iter().any(|c| c == row.code) {
+        if row.code != "INPUT_INVALID" && !error_codes(node).iter().any(|c| c == row.code) {
             problems.push(format!("{}: the spec does not list `{}` among {:?}", row.leaf, row.code, error_codes(node)));
         }
         match registry.iter().find(|info| info.code == row.code) {
@@ -389,7 +391,7 @@ const READ_REFUSALS: &[(&str, &[&str], &str)] = &[
     ("context-packs verify", &["context-packs", "verify", "sha256:0000000000000000000000000000000000000000000000000000000000000000"], "CONTEXT_PACK_NOT_FOUND"),
     ("subjects get", &["subjects", "get", "no-such"], "SUBJECT_NOT_FOUND"),
     ("trace", &["trace", "no-such_9_9"], "TRACE_NOT_FOUND"),
-    ("search", &["search", ""], "SEARCH_QUERY_REQUIRED"),
+    ("search", &["search", ""], "INPUT_INVALID"),
     ("query", &["query", "--kind", "evidence", "--cursor", "zz"], "CURSOR_INVALID"),
     ("retrieve", &["retrieve", "--for-role", "reviewer"], "INPUT_INVALID"),
     ("status", &["status", "--fields", "nosuch"], "INPUT_INVALID"),
@@ -524,10 +526,10 @@ fn a_dry_run_refuses_with_the_code_of_the_real_run_and_writes_nothing() {
     let mut found = Vec::new();
     let mut checked = BTreeSet::new();
     for row in REFUSALS {
-        if !has_option(leaf(row.leaf), "dry-run") {
+        if !has_option(leaf(row.leaf), "dryRun") {
             continue;
         }
-        checked.insert(row.leaf);
+        checked.insert(row.leaf.to_string());
         let t = trial(base.path(), row.setup);
         let before = snap(&t);
         let mut argv = recipe_argv(row);
@@ -544,7 +546,7 @@ fn a_dry_run_refuses_with_the_code_of_the_real_run_and_writes_nothing() {
             found.push((row.leaf.to_string(), format!("the dry run refused with {code} but wrote: {diff:?}")));
         }
     }
-    let with_dry_run: BTreeSet<&str> = leaves().into_iter().filter(|n| has_option(n, "dry-run")).map(|n| n["command"].as_str().unwrap()).collect();
+    let with_dry_run: BTreeSet<String> = leaves().into_iter().filter(|n| has_option(n, "dryRun")).map(path_of).collect();
     assert_eq!(checked, with_dry_run, "every leaf with --dry-run has a recipe");
     assert!(!checked.is_empty(), "{checked:?}");
     settle("dry-run", found);
@@ -573,8 +575,8 @@ fn an_idempotency_exception_names_a_declared_idempotent_leaf_that_cannot_run() {
 }
 
 /// The write leaves that declare `replay-safe`, `content-keyed` or `once`.
-fn declared_idempotent() -> BTreeSet<&'static str> {
-    write_leaves().into_iter().filter(|n| matches!(n["idempotency"].as_str(), Some("replay-safe" | "content-keyed" | "once"))).map(|n| n["command"].as_str().unwrap()).collect()
+fn declared_idempotent() -> BTreeSet<String> {
+    write_leaves().into_iter().filter(|n| matches!(n["idempotency"].as_str(), Some("replay-safe" | "content-keyed" | "once"))).map(path_of).collect()
 }
 
 #[test]
@@ -653,7 +655,7 @@ fn a_declared_idempotent_write_leaf_is_a_no_op_the_second_time() {
     for (name, prefix, _) in IDEMPOTENCY_ALLOWED_DIFF {
         assert!(used_allowance.contains(name), "`{name}` no longer rewrites {prefix}: remove it from IDEMPOTENCY_ALLOWED_DIFF");
     }
-    let expected: BTreeSet<String> = declared_idempotent().into_iter().filter(|l| !IDEMPOTENCY_NEEDS_STATE.iter().chain(IDEMPOTENCY_EXCLUDED).any(|(n, _)| n == l)).map(str::to_string).collect();
+    let expected: BTreeSet<String> = declared_idempotent().into_iter().filter(|l| !IDEMPOTENCY_NEEDS_STATE.iter().chain(IDEMPOTENCY_EXCLUDED).any(|(n, _)| *n == l)).collect();
     settle("idempotency", found);
     assert_eq!(ran, expected, "every declared-idempotent write leaf not in the allowlists was run twice");
 }

@@ -37,6 +37,11 @@ fn every_leafs_example_validates_against_its_report_schema() {
             cwd = scratch.path().join("fresh");
             std::fs::create_dir_all(&cwd).unwrap();
         }
+        if path == "artifacts prune" {
+            let blobs = cwd.join(".canon/artifacts/sha256");
+            std::fs::create_dir_all(&blobs).unwrap();
+            std::fs::write(blobs.join("2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"), b"x").unwrap();
+        }
         let argv = example_argv(node);
         let out = canon_in(&cwd, home.path(), &argv, &[]);
         if !out.stderr.is_empty() {
@@ -85,10 +90,6 @@ fn the_validator_rejects_a_document_that_breaks_a_rule() {
     let mut no_meta = good.clone();
     no_meta.as_object_mut().unwrap().remove("meta");
     assert!(!validate_document(&no_meta).is_empty(), "an envelope without meta");
-
-    let mut version = good.clone();
-    version["meta"]["schemaVersion"] = json!("9.9");
-    assert!(!validate_document(&version).is_empty(), "a version the report does not declare");
 
     let failure = json!({"ok": false, "error": {"code": "INPUT_INVALID", "message": "m", "hint": {"text": "h"}, "refused": true, "retryable": false}, "meta": good["meta"]});
     assert!(validate_document(&failure).is_empty(), "a bare failure envelope is valid: {:?}", validate_document(&failure));

@@ -449,7 +449,10 @@ pub fn step_hint(root: &Command, removed: &Removed, args: &[String]) -> Option<a
             arguments.insert(catalog, Value::Bool(true));
             continue;
         }
-        let Some(text) = value(&mut i) else { continue };
+        let Some(mut text) = value(&mut i) else { continue };
+        if typed == "kind" && removed.field == "--kind" {
+            if let Some(kind) = kind_replacement(&text) { text = kind.to_string(); }
+        }
         let typed_value = if crate::input::is_integer(arg) { text.parse::<i64>().map_or_else(|_| Value::String(text.clone()), Value::from) } else { Value::String(text) };
         let repeatable = matches!(arg.get_action(), clap::ArgAction::Append) || arg.get_num_args().is_some_and(|range| range.max_values() > 1);
         if repeatable {

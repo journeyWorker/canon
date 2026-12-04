@@ -552,7 +552,7 @@ pub struct EvidenceArgs {
 impl EvidenceArgs {
     /// The command path this invocation is, for `meta.command` and next steps: an audit is `evidence audit`.
     fn command(&self) -> &'static str {
-        if self.kind == AUDIT_KIND { "evidence audit" } else { "evidence add" }
+        if self.all_scenarios { "evidence add-all" } else if self.kind == AUDIT_KIND { "evidence audit" } else { "evidence add" }
     }
 
     /// [`Self::command`] as the human lines name it.

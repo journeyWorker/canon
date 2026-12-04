@@ -178,7 +178,7 @@ fn finding_add_refuses_a_session_id_outside_the_grammar() {
     let dir = repo();
     let out = add(dir.path(), &["--round", "1", "--seq", "1", "--actor", "r", "--summary", "s", "--session", " padded"]);
     assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr(&out));
-    assert!(stderr(&out).contains("--session"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("field: /session"), "{}", stderr(&out));
     assert!(staged_findings(dir.path()).is_empty(), "a refused add writes nothing");
 }
 
@@ -392,7 +392,7 @@ fn finding_add_refuses_a_unicode_line_separator_from_the_shared_set() {
 
     let output = add(repo, &["--round", "1", "--seq", "1", "--actor", "r", "--summary", "ok\u{2028}| forged | row |"]);
     assert_eq!(output.status.code(), Some(2), "stdout: {}", stdout(&output));
-    assert!(stderr(&output).contains("--summary"), "{}", stderr(&output));
+    assert!(stderr(&output).contains("field: /summary"), "{}", stderr(&output));
     assert!(staged_findings(repo).is_empty());
 }
 
@@ -669,9 +669,9 @@ fn finding_list_json_carries_the_same_rows() {
         json["data"],
         serde_json::json!({
             "changeId": "s43-findings-are-records",
-            "findings": [
-                {"round": 1, "seq": 1, "severity": "blocker", "disposition": "rejected", "reviewer": "rev-a", "summary": "teardown races HMR", "resolutionSha": null, "fileRef": null, "reason": "by design", "closedBy": "canon", "closedRole": null},
-                {"round": 1, "seq": 2, "severity": "should-fix", "disposition": "open", "reviewer": "rev-b", "summary": "the count was typed by hand", "resolutionSha": null, "fileRef": null, "reason": null, "closedBy": null, "closedRole": null},
+            "items": [
+                {"id": "s43-findings-are-records_1_1", "round": 1, "seq": 1, "severity": "blocker", "disposition": "rejected", "reviewer": "rev-a", "summary": "teardown races HMR", "resolutionSha": null, "fileRef": null, "reason": "by design", "closedBy": "canon", "closedRole": null},
+                {"id": "s43-findings-are-records_1_2", "round": 1, "seq": 2, "severity": "should-fix", "disposition": "open", "reviewer": "rev-b", "summary": "the count was typed by hand", "resolutionSha": null, "fileRef": null, "reason": null, "closedBy": null, "closedRole": null},
             ]
         })
     );

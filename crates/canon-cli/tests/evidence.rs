@@ -189,8 +189,8 @@ fn gate_task_warns_on_a_canon_command_cited_as_proof_with_nothing_bound() {
     let warning = stderr(&circular);
     assert!(warning.contains("warning") && warning.contains("`canon gate check`") && warning.contains("--artifact <path>"), "{warning}");
 
-    for task in ["it-evidence-circular#1.2", "it-evidence-circular#1.3"] {
-        let flipped = run_canon(&["tasks", "done", task], repo);
+    for task in ["1.2", "1.3"] {
+        let flipped = run_canon(&["tasks", "done", task, "--parent", change_id], repo);
         assert_eq!(flipped.status.code(), Some(0), "{task}: {}", stderr(&flipped));
         assert!(!stderr(&flipped).contains("warning"), "{task}: {}", stderr(&flipped));
     }

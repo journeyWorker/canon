@@ -229,7 +229,7 @@ fn as_reviewer_lists_the_reviewers_commands_only_and_canon_role_never_filters() 
     let listed = names(&commands);
     assert!(has(&listed, "reviews scenario") && has(&listed, "findings create") && has(&listed, "briefs check"), "{listed:?}");
     assert!(!has(&listed, "evidence add") && !has(&listed, "scenarios create") && !has(&listed, "gate promote"), "{listed:?}");
-    assert!(listed.iter().all(|path| holds_role(&roles_of(path), "reviewer")), "every listed command carries the role");
+    assert!(listed.iter().all(|path| ["schema", "skills get", "skills list"].contains(&path.as_str()) || holds_role(&roles_of(path), "reviewer")), "every listed operation is available to reviewers");
 
     let (_, everyone) = schema_listing(&[], &[]);
     assert!(everyone.len() > commands.len(), "no declared role lists every command");
@@ -253,7 +253,14 @@ fn every_command_declares_its_roles_and_humans_only_commands_declare_none() {
     assert_eq!(roles_of("briefs approve"), json!(["planner", "orchestrator"]), "0.46: a human's act that a delegation also gives the planner and the orchestrator");
     assert_eq!(roles_of("policy approve"), json!([]));
     assert_eq!(roles_of("status"), json!("all"), "a command all four roles use says all");
-    assert!(names(&all).iter().all(|path| roles_of(path) == "all" || roles_of(path).is_array()));
+    for path in names(&all) {
+        let declared = roles_of(&path);
+        if ["schema", "skills get", "skills list"].contains(&path.as_str()) {
+            assert!(declared.is_null(), "{path} belongs to ATIP");
+        } else {
+            assert!(declared == "all" || declared.is_array(), "{path}: {declared}");
+        }
+    }
 }
 
 #[test]

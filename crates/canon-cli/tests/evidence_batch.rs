@@ -227,7 +227,7 @@ fn evidence_add_83_a_batch_with_nothing_to_record_or_a_marker_is_refused() {
     ] {
         let out = attest_all(repo, "junit:reports/junit.xml", &extra);
         assert_eq!(out.status.code(), Some(2), "{flag}: {}", stderr(&out));
-        assert!(stderr(&out).contains("EVIDENCE_ARGUMENT_CONFLICT") && stderr(&out).contains(flag.split(", ").next().unwrap()), "{flag}: {}", stderr(&out));
+        assert!(stderr(&out).contains("INPUT_INVALID") && stderr(&out).contains(flag.split(", ").next().unwrap()), "{flag}: {}", stderr(&out));
     }
     let bare = canon(repo, &["evidence", "add-all", "--project", "root", "--class", "test-run", "--ref", "x", "--role", "implementer"]);
     assert_eq!(bare.status.code(), Some(2));

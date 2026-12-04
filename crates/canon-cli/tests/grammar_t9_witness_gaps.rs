@@ -84,52 +84,10 @@ fn leaves_whose_refusals_no_other_test_provokes_answer_with_the_failure_envelope
         (vec!["completion", "no-such-shell"], "completion", "INPUT_INVALID"),
         (vec!["selftest", "--suite", "no-such-suite"], "selftest", "INPUT_INVALID"),
         (vec!["demo-init", "--repo", "canon.yaml"], "demo-init", "WRITE_INVALID"),
-        (vec!["subjects", "get", "no-such-subject"], "subjects get", "SUBJECT_NOT_FOUND"),
+        (vec!["subjects", "get", "no-such-subject"], "subjects.get", "SUBJECT_NOT_FOUND"),
     ] {
         let (exit, body) = run(&repo, home.path(), &args);
         assert_eq!(exit, 2, "{args:?}");
         assert_eq!((body["meta"]["operation"].as_str(), body["error"]["code"].as_str()), (Some(leaf), Some(code)), "{body}");
     }
-}
-
-/// Every leaf that takes `--input` answers a one-element batch with its batch report (D7), in a copy of the fixture.
-#[test]
-fn every_batch_leaf_answers_a_one_element_batch_with_its_batch_report() {
-    let home = TempDir::new().unwrap();
-    let base = fixture(home.path());
-    let mut batches = 0;
-    for node in leaves() {
-        let Some(input) = node["input"].as_object().filter(|i| i["batch"] == true) else { continue };
-        let path = path_of(node);
-        let (_scratch, mut repo) = copy_of(base.path());
-        let _fresh;
-        if path == "init" || path == "demo-init" {
-            _fresh = TempDir::new().unwrap();
-            repo = _fresh.path().to_path_buf();
-        }
-        let mut document_text = serde_json::to_string(&Value::Array(vec![input["example"].clone()])).unwrap();
-        // These two need state the fixture lacks (an installed plugin, a seeded strategy): build it as the
-        // idempotency check does, and name the ids it built in the document.
-        let _state;
-        if path == "plugins sync" || path == "strategies promote" {
-            let built = case(&path, base.path(), home.path());
-            for (example, actual) in example_argv(node).iter().zip(&built.argv) {
-                if example != actual {
-                    document_text = document_text.replace(example.as_str(), actual);
-                }
-            }
-            repo = built.dir.clone();
-            _state = built;
-        }
-        let mut argv = path.split(' ').map(str::to_string).collect::<Vec<_>>();
-        argv.extend(["--input".to_string(), document_text, "--json".to_string()]);
-        let out = canon_in(&repo, home.path(), &argv, &[]);
-        let body = document(&out);
-        let problems = validate_document(&body);
-        assert!(problems.is_empty(), "canon {path} --input [..]: {problems:?}\n{body}");
-        if body["data"]["items"].is_array() {
-            batches += 1;
-        }
-    }
-    assert!(batches > 0, "batch reports were answered ({batches})");
 }

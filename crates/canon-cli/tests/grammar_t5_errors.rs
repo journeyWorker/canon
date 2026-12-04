@@ -21,14 +21,14 @@ use harness::*;
 
 #[test]
 fn the_specs_error_list_is_the_registry() {
-    let listed = spec()["errors"].as_array().expect("errors");
+    let listed = spec()["errors"]["errors"].as_array().expect("errors");
     assert_eq!(listed.len(), all_codes().len());
     for (row, info) in listed.iter().zip(all_codes()) {
         assert_eq!(row["code"], info.code);
         assert_eq!(row["refused"], info.refused);
         assert_eq!(row["retryable"], info.retryable);
     }
-    let warnings = spec()["warnings"].as_array().expect("warnings");
+    let warnings = spec()["warnings"]["warnings"].as_array().expect("warnings");
     assert_eq!(warnings.len(), canon_cli::cli_error::all_warnings().len());
     for (row, info) in warnings.iter().zip(canon_cli::cli_error::all_warnings()) {
         assert_eq!(row["code"].as_str(), Some(info.code));
@@ -96,7 +96,7 @@ fn not_found_unreadable_and_invalid_argument_exit_2() {
 #[test]
 fn a_leaf_lists_only_registered_codes_and_the_exits_of_the_table() {
     let registry: BTreeSet<&str> = all_codes().iter().map(|i| i.code).collect();
-    let table: BTreeSet<u64> = spec()["exitTable"].as_array().unwrap().iter().map(|r| r["code"].as_u64().unwrap()).collect();
+    let table = [0, u64::from(atip::EXIT_FAILED), u64::from(atip::EXIT_REFUSED)];
     for node in leaves() {
         let path = path_of(node);
         // A command's exits are 0 and the exit of each code it lists (spec 8): the document says no more.
@@ -129,7 +129,7 @@ fn schema_explains_every_code_and_lists_them_all() {
     assert_eq!(unknown.status.code(), Some(2));
     let refused = document(&unknown);
     assert_eq!((refused["error"]["code"].as_str(), refused["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/error")), "an unknown code is a usage error naming `--error`: {refused}");
-    assert_eq!(refused["error"]["hint"]["text"], "canon schema --errors --json");
+    assert_eq!(refused["error"]["received"], "NO_SUCH_CODE");
 }
 
 /// The warning registry answers like the error registry: the same entries from the list and from `--warning <CODE>`.
@@ -173,7 +173,7 @@ fn atip_contract11_06_a_registry_option_the_other_registry_owns_or_does_not_know
     assert_eq!((unknown["error"]["code"].as_str(), unknown["error"]["field"].as_str(), unknown["error"]["received"].as_str()), (Some("INPUT_INVALID"), Some("/warning"), Some("NOSUCH")), "{unknown}");
     let warning_only = run(&["schema", "--error", "OLD_LAYOUT_FOUND", "--json"]);
     assert_eq!((warning_only["error"]["code"].as_str(), warning_only["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/error")), "{warning_only}");
-    assert_eq!(warning_only["error"]["hint"]["text"], "canon schema --warning OLD_LAYOUT_FOUND --json");
+    assert_eq!(warning_only["error"]["received"], "OLD_LAYOUT_FOUND");
     let nothing = run(&["schema", "--error", "NOSUCH", "--json"]);
     assert_eq!((nothing["error"]["code"].as_str(), nothing["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/error")), "{nothing}");
     for exclusive in [vec!["schema", "--errors", "--warnings"], vec!["schema", "--error", "INPUT_INVALID", "--warning", "OLD_LAYOUT_FOUND"], vec!["schema", "--warnings", "--warning", "OLD_LAYOUT_FOUND"], vec!["schema", "status", "--warnings"], vec!["schema", "status", "--warning", "OLD_LAYOUT_FOUND"], vec!["schema", "--errors", "--warning", "OLD_LAYOUT_FOUND"]] {
