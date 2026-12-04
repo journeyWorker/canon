@@ -46,7 +46,7 @@ These lines are the input and answers part of `canon-0-49-atip-2`; the release n
 
 ### Changed
 
-- The checker CI runs is `@journeykit/atip-check` 0.5.2 (CI tooling, pinned by `tools/atip-check/bun.lock`).
+- The checker CI runs is `@journeykit/atip-check` 0.5.3 (CI tooling, pinned by `tools/atip-check/bun.lock`).
 
 ## 0.48.1 — 2026-12-03
 
