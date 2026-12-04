@@ -333,6 +333,29 @@ fn atip_input13_09_the_next_page_is_the_next_arguments_as_given_and_only_the_pag
 }
 
 #[test]
+fn atip_claim20_08_findings_keep_their_ids_across_output_pages() {
+    let dir = fixture();
+    let repo = dir.path();
+    let full = json_of(&canon(repo, &["findings", "list", "--change", "add-login", "--json"]));
+    let page = json_of(&canon(repo, &["findings", "list", "--change", "add-login", "--limit", "1", "--json"]));
+    assert_eq!(full["data"]["items"].as_array().unwrap().iter().map(|item| item["id"].as_str().unwrap()).collect::<Vec<_>>(), ["add-login_1_1", "add-login_1_2", "add-login_1_3"]);
+    assert_eq!(page["data"]["items"][0]["id"], "add-login_1_1");
+    assert!(page["meta"]["page"]["nextCursor"].is_string(), "{page}");
+}
+
+#[test]
+fn atip_claim20_09_a_cursor_for_different_filters_is_refused_without_writes() {
+    let dir = fixture();
+    let repo = dir.path();
+    let mut next = first_page(repo, &[], &[]);
+    let before = tree(repo);
+    next.push("--open".to_string());
+    let (exit, code, reason, field, body) = refusal(&run_argv(repo, &next, &[]));
+    assert_eq!((exit, code.as_str(), reason.as_deref(), field.as_deref()), (Some(2), "CURSOR_INVALID", Some("ARGUMENTS_CHANGED"), Some("/cursor")), "{body}");
+    assert_eq!(tree(repo), before);
+}
+
+#[test]
 fn atip_input13_10_a_changed_filter_an_explicit_default_or_a_changed_environment_is_cursor_invalid_at_the_cursor() {
     let dir = fixture();
     let repo = dir.path();
@@ -342,10 +365,6 @@ fn atip_input13_10_a_changed_filter_an_explicit_default_or_a_changed_environment
         let (exit, code, reason, field, body) = refusal(&run_argv(repo, &argv, env));
         assert_eq!((exit, code.as_str(), reason.as_deref(), field.as_deref()), (Some(2), "CURSOR_INVALID", Some("ARGUMENTS_CHANGED"), Some("/cursor")), "{what}: {body}");
     };
-    // The filter changed.
-    let mut filtered = next.clone();
-    filtered.push("--open".to_string());
-    refused("--open added", filtered, &[]);
     refused("another change", next.iter().map(|word| word.replace("add-login", "add-logout")).collect(), &[]);
     // An explicit default is an argument the cursor was not issued for: canon's choice (the contract leaves it to the tool) is to refuse it.
     let mut explicit = next.clone();

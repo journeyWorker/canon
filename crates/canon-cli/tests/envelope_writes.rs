@@ -128,7 +128,7 @@ fn strategy_approval_payload_json_is_the_payload_as_data_and_the_signing_is_a_hu
     assert!(shown["data"]["payloadHex"].as_str().is_some_and(|hex| !hex.is_empty()), "{shown}");
     let step = &shown["meta"]["next"][0];
     assert_eq!(step["x-canon"]["actor"], "human", "signing is the human's: {shown}");
-    assert!(step_command(step).contains("canon strategies promote"), "{shown}");
+    assert_eq!(step["operation"], "strategies.promote", "{shown}");
     assert_eq!(step::argv(&step)[0], "strategies", "{shown}");
     assert!(shown.get("payloadHex").is_none(), "the old top-level keys are gone: {shown}");
 
@@ -170,7 +170,3 @@ fn strategy_rollback_json_is_the_record_as_data_with_a_next_step() {
     assert!(shown.get("strategy_id").is_none() && shown.get("reason").is_none(), "the old top-level keys are gone: {shown}");
 }
 
-/// The command line that runs the `meta.next` step `step`, as a person types it.
-fn step_command(step: &Value) -> String {
-    step::line(step)
-}

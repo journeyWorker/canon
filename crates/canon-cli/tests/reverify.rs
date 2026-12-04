@@ -7,8 +7,6 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
-#[path = "support/step.rs"]
-mod step;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -290,7 +288,7 @@ fn an_approved_chore_on_a_shipped_subject_needs_the_suite_again_then_a_change_re
     // The evidence step holds placeholders (`<unit>`, `<session>`, `<test command>`), so it is a
     // `next:` line of the human form and no `meta.next` entry.
     let next = reopened["meta"].get("next").map_or_default(|n| n.as_array().unwrap().clone());
-    assert!(next.iter().all(|s| !step_command(s).contains("evidence add") && !step_command(s).contains("--to shipped")), "not ship: {next:?}");
+    assert!(next.iter().all(|s| s["operation"] != "evidence.add" && s["operation"] != "evidence.add-all" && s["arguments"]["to"] != "shipped"), "not ship: {next:?}");
     let steps = status_steps(r);
     assert!(steps[0]["command"].as_str().unwrap().starts_with("canon evidence add-all --project demo"), "after the reopen: {steps:?}");
     assert!(steps.iter().all(|s| !s["command"].as_str().unwrap().contains("--to shipped")), "not ship: {steps:?}");
@@ -437,8 +435,12 @@ fn change_new_on_a_shipped_subject_names_the_reopen() {
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let value: Value = serde_json::from_str(&stdout(&out)).unwrap();
     let next = value["meta"]["next"].as_array().unwrap();
-    assert!(next.iter().all(|s| !step_command(s).starts_with(reopen)), "a step with a placeholder is no entry: {next:?}");
-    assert_eq!(next.iter().map(step_command).collect::<Vec<_>>(), ["canon briefs check bump-client --json", "canon briefs check bump-again --json"], "{next:?}");
+    assert!(next.iter().all(|s| s["operation"] != "subjects.move" || s["arguments"]["id"] != "demo-subject" || s["arguments"]["to"] != "verifying"), "a step with a placeholder is no entry: {next:?}");
+    assert_eq!(next.len(), 2, "{next:?}");
+    for (step, id) in next.iter().zip(["bump-client", "bump-again"]) {
+        assert_eq!(step["operation"], "briefs.check", "{step}");
+        assert_eq!(step["arguments"], serde_json::json!({"id": id}), "{step}");
+    }
     assert!(next.iter().all(|s| s["x-canon"]["actor"] == "agent" && s.get("why").is_none()), "{next:?}");
     // The human form counts it among the steps after the first one.
     let human = stdout(&run(r, &["changes", "create", "--id", "bump-third", "--subject", "demo-subject", "--change-kind", "chore", "--title", "Bump third"]));
@@ -654,7 +656,3 @@ fn gate_check_99_a_scoped_refusal_names_a_command_for_each_spec_root() {
     assert!(out.status.success(), "stderr: {}", stderr(&out));
 }
 
-/// The command line that runs the `meta.next` step `step`, as a person types it.
-fn step_command(step: &Value) -> String {
-    step::line(step)
-}

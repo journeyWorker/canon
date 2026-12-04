@@ -4,8 +4,6 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
-#[path = "support/step.rs"]
-mod step;
 use std::path::Path;
 use std::process::Output;
 
@@ -142,16 +140,15 @@ fn a_fresh_change_is_the_planners_step_until_its_brief_is_clean() {
     let created: Value = serde_json::from_slice(&created.stdout).unwrap();
     let step = &created["meta"]["next"][0];
     assert_eq!((step["x-canon"]["actor"].as_str(), step["x-canon"]["role"].as_str()), (Some("agent"), Some("planner")), "{step}");
-    assert_eq!(step_command(step), "canon briefs check add-login --json");
+    assert!(checks_brief(step), "{step}");
 
     // The planner sees it under its own role; nothing waits on the human yet.
     let out = hermetic::canon().args(["status", "--json"]).current_dir(repo).env("CANON_ROLE", "planner").env("CANON_ACTOR", "p").output().unwrap();
     let report: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert!(report["meta"]["next"].as_array().unwrap().iter().any(|s| step_command(s) == "canon briefs check add-login --json"), "{report}");
+    assert!(report["meta"]["next"].as_array().unwrap().iter().any(checks_brief), "{report}");
     assert!(report["meta"]["waitingOn"].get("human").is_none(), "{report}");
 }
 
-/// The command line that runs the `meta.next` step `step`, as a person types it.
-fn step_command(step: &Value) -> String {
-    step::line(step)
+fn checks_brief(step: &Value) -> bool {
+    step["operation"] == "briefs.check" && step["arguments"] == serde_json::json!({"id": "add-login"})
 }

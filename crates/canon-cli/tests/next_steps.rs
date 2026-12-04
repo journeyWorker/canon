@@ -189,7 +189,6 @@ fn writes_name_the_step_status_names_for_the_subject_they_touched() {
     // executable and with `--json`, `reason`, and who takes it in `x-canon`.
     let steps = meta_next(&created);
     assert_eq!(steps[0]["x-canon"], serde_json::json!({"actor": "agent", "role": "planner"}), "{}", steps[0]);
-    assert_eq!(step_command(&steps[0]), "canon briefs check add-login --json");
     assert_eq!(steps[0]["operation"], "briefs.check");
     assert_eq!(steps[0]["arguments"], serde_json::json!({"id":"add-login"}));
     assert!(steps[0].get("why").is_none() && steps[0].get("actor").is_none() && steps[0].get("role").is_none(), "{}", steps[0]);
@@ -243,7 +242,6 @@ fn a_staged_write_names_the_promote_that_makes_it_count() {
     );
     let steps = meta_next(&staged);
     assert_eq!(steps.len(), 1, "{steps:?}");
-    assert_eq!(step_command(&steps[0]), "canon gate promote --json");
     assert_eq!(serde_json::json!(step::argv(&steps[0])), serde_json::json!(["gate", "promote", "--json"]));
     assert_eq!(steps[0]["x-canon"], serde_json::json!({"actor": "agent", "role": "implementer"}), "{}", steps[0]);
 }
@@ -389,7 +387,7 @@ fn a_flow_step_with_only_a_happy_scenario_is_asked_for_its_failure_case_with_its
     assert!(command.starts_with("canon scenarios create --id auth.login.03 --subject demo --case happy --flow F2 --title"), "{none}");
     assert_eq!(roles_of(repo, "F2"), ["implementer"], "{none}");
     // Placeholders keep the step out of `meta.next`.
-    assert!(status_report(repo, None)["next"].as_array().unwrap().iter().all(|entry| !step_command(entry).contains("--flow F2 ")));
+    assert!(status_report(repo, None)["next"].as_array().unwrap().iter().all(|entry| entry["arguments"]["flow"] != "F2"));
 
     // F2 gains only its happy scenario: the same step now asks for the failure case,
     // and the write's own `next:` line is the step status names first.
@@ -450,7 +448,8 @@ fn context_status_81_the_polish_step_comes_before_the_human_stop() {
     // That step is a runnable command: the JSON form carries it as an entry.
     let entries = status_entries(repo, "demo");
     assert_eq!(entries.len(), 1, "{entries:?}");
-    assert_eq!(step_command(&entries[0]), "canon briefs check add-login --json");
+    assert_eq!(entries[0]["operation"], "briefs.check");
+    assert_eq!(entries[0]["arguments"], serde_json::json!({"id": "add-login"}));
 }
 
 /// `status_steps` under a declared `role`.
@@ -476,7 +475,3 @@ fn context_status_83_no_advisories_keeps_the_human_stop_and_approve_ignores_advi
     assert!(after.iter().all(|s| s["actor"] == "agent" && !s["command"].as_str().unwrap().contains("brief-polish")), "an approved brief is not polished: {after:?}");
 }
 
-/// The command line that runs the `meta.next` step `step`, as a person types it.
-fn step_command(step: &Value) -> String {
-    step::line(step)
-}

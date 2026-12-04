@@ -5,8 +5,6 @@
 //! `canon gate check` share the rule; a scenario without a scope, without a recorded tree or
 //! whose old tree cannot be had keeps the 0.37 rule.
 
-#[path = "support/step.rs"]
-mod step;
 use std::path::Path;
 use std::process::{Command, Output};
 use std::time::Duration;
@@ -369,7 +367,10 @@ fn gate_code_scopes_06_ship_status_and_gate_check_state_the_same_requirement() {
     }
     assert!(err.contains(&format!("`{BATCH}`")) && violations[0].contains(&format!("`{BATCH}`")), "{err} / {violations:?}");
     assert_eq!(steps[0]["command"], BATCH, "{steps:?}");
-    assert_eq!(step_command(&status_json(r)["meta"]["next"][0]), format!("{BATCH} --json"));
+    let status = status_json(r);
+    let step = &status["meta"]["next"][0];
+    assert_eq!(step["operation"], "evidence.add-all", "{step}");
+    assert_eq!(step["arguments"], serde_json::json!({"report": ["junit:b.xml"], "role": "implementer"}), "{step}");
 }
 
 /// gate.code-scopes.07: a chore whose changes lie outside every scope asks for no evidence, and
@@ -619,7 +620,3 @@ fn gate_code_scopes_17_over_a_core_change_ship_status_and_gate_check_ask_for_eve
     assert!(chore_entry(&status_json(r)).get("scopeExempt").is_none());
 }
 
-/// The command line that runs the `meta.next` step `step`, as a person types it.
-fn step_command(step: &Value) -> String {
-    step::line(step)
-}

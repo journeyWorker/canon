@@ -117,10 +117,10 @@ fn atip_claim20_06_legacy_input_names_and_invalid_numbers_are_refused() {
 fn atip_claim20_12_the_envelope_schema_rejects_data_on_a_refusal() {
     let dir = tempfile::tempdir().unwrap();
     let mut reply = call(dir.path(), &["nosuch"], 2);
-    let problem = |answer: &Value| atip::check::contract_problem(atip::schema::Shape::Envelope, answer);
-    assert!(problem(&reply).is_none());
+    let problems = |answer: &Value| atip::check::envelope_problems(&canon_cli::spec::projection().catalog, answer, None);
+    assert!(problems(&reply).is_empty());
     reply["data"] = serde_json::json!({"items": []});
-    assert!(problem(&reply).unwrap().contains("data"));
+    assert!(problems(&reply).iter().any(|problem| problem.contains("a refusal carries no data")));
 }
 
 #[test]
@@ -219,4 +219,71 @@ fn atip_claim20_20_a_leftover_atip_one_declaration_is_rejected() {
     assert_eq!(check_declaration("atip/2", &fixture, CI), Err("fixture"));
     let ci = CI.replace("ATIP 2.0 CLI L2", "atip/1");
     assert_eq!(check_declaration("atip/2", FIXTURE, &ci), Err("CI"));
+}
+
+#[test]
+fn atip_claim20_04_the_input_document_can_supply_repo_role_and_operands() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    call(repo, &["init"], 0);
+    let path = repo.to_str().unwrap();
+    call(repo, &["subjects", "create", "--id", "example", "--domain", "core", "--title", "Example"], 0);
+    let document = serde_json::json!({"id": "example", "repo": path, "as": "planner"}).to_string();
+    let argv = call(repo, &["subjects", "get", "example", "--repo", path, "--as", "planner"], 0);
+    let input = call(repo, &["subjects", "get", "--input", &document], 0);
+    assert_eq!(input["data"], argv["data"]);
+    assert_eq!(input["meta"]["context"]["as"], "planner");
+    assert_eq!(input["meta"]["operation"], "subjects.get");
+    assert!(input["meta"].get("command").is_none());
+}
+
+#[test]
+fn atip_claim20_07_a_successful_listing_returns_a_runnable_next_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    let first = call(repo, &["skills", "list", "--limit", "1"], 0);
+    assert_eq!(first["meta"]["operation"], "skills.list");
+    assert!(first["meta"].get("command").is_none());
+    let step = &first["meta"]["next"][0];
+    assert!(atip::check::contract_problem(atip::schema::Shape::Step, step).is_none(), "{step}");
+    let argv = atip::Step::new(step["operation"].as_str().unwrap(), step["arguments"].as_object().unwrap().clone()).to_argv();
+    let args: Vec<_> = argv.iter().map(String::as_str).filter(|arg| *arg != "--json").collect();
+    let second = call(repo, &args, 0);
+    assert_ne!(first["data"]["items"][0]["id"], second["data"]["items"][0]["id"]);
+}
+
+#[test]
+fn atip_claim20_11_registry_declares_outcomes_without_exit_codes() {
+    let dir = tempfile::tempdir().unwrap();
+    let registry = call(dir.path(), &["schema", "--errors"], 0);
+    let mut verdicts = BTreeSet::new();
+    for row in registry["data"]["errors"].as_array().unwrap() {
+        let code = row["code"].as_str().unwrap();
+        assert!(!["USAGE", "UNKNOWN_COMMAND", "COMMAND_REQUIRED"].contains(&code), "{row}");
+        assert!(row.get("exit").is_none(), "{row}");
+        assert!(row["refused"].is_boolean(), "{row}");
+        if row["verdict"] == true {
+            verdicts.insert(code);
+        }
+    }
+    assert_eq!(verdicts, BTreeSet::from(["ADAPTER_AUTHORIZATION_FAILED", "ADAPTER_VALIDATION_FAILED", "ARTIFACTS_VERIFY_FAILED", "BRIEF_CHECK_FAILED", "CONFIG_CHECK_FAILED", "CONTEXT_PACK_VERIFY_FAILED", "FORMAT_CHECK_FAILED", "GATE_CHECK_FAILED", "REPORT_CHECK_FAILED", "SELFTEST_FAILED", "SKILLS_CHECK_FAILED"]));
+    assert_eq!(call(dir.path(), &["briefs"], 2)["meta"]["operation"], "briefs");
+    assert!(call(dir.path(), &["nosuch"], 2)["meta"].get("operation").is_none());
+}
+
+#[test]
+fn atip_claim20_13_the_live_catalog_matches_the_generated_spec_and_filters_roles() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    let spec = canon_cli::spec::generate();
+    assert_eq!(call(repo, &["schema"], 0)["data"], spec["tree"]);
+    assert_eq!(call(repo, &["schema", "--errors"], 0)["data"], spec["errors"]);
+    assert_eq!(call(repo, &["schema", "changes.create"], 0)["data"], spec["operations"]["changes.create"]);
+    let reviewer = call(repo, &["schema", "--as", "reviewer"], 0);
+    let ids: BTreeSet<_> = reviewer["data"]["operations"].as_array().unwrap().iter().map(|op| op["operation"].as_str().unwrap()).collect();
+    let expected: BTreeSet<_> = spec["operations"].as_object().unwrap().iter().filter_map(|(id, doc)| {
+        let roles = &doc["x-canon"]["roles"];
+        (matches!(id.as_str(), "schema" | "skills.list" | "skills.get") || roles == "all" || roles.as_array().is_some_and(|roles| roles.iter().any(|role| role == "reviewer"))).then_some(id.as_str())
+    }).collect();
+    assert_eq!(ids, expected);
 }

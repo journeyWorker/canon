@@ -8,8 +8,6 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
-#[path = "support/step.rs"]
-mod step;
 use std::path::Path;
 use std::process::{Command, Output};
 use std::time::Duration;
@@ -482,7 +480,7 @@ fn gate_approval_tree_10_ship_status_and_gate_check_state_the_same_requirement()
     assert!(evidence_steps(&status_steps(r)).is_empty(), "{:?}", status_steps(r));
     let status = status_json(r);
     let next: Vec<Value> = status["meta"].get("next").and_then(Value::as_array).cloned().unwrap_or_default();
-    assert!(next.iter().all(|n| !step_command(n).contains("evidence add")), "{status}");
+    assert!(next.iter().all(|n| n["operation"] != "evidence.add" && n["operation"] != "evidence.add-all"), "{status}");
     assert!(gate_evidence_violations(r).is_empty(), "{:?}", gate_evidence_violations(r));
     assert!(gate_review_violations(r).iter().any(|m| m.contains("bump-client")), "{:?}", gate_review_violations(r));
 
@@ -498,7 +496,7 @@ fn gate_approval_tree_10_ship_status_and_gate_check_state_the_same_requirement()
     let steps = status_steps(r);
     assert_eq!(steps[0]["command"], BATCH, "{steps:?}");
     assert_eq!(evidence_steps(&steps).len(), 1, "{steps:?}");
-    assert_eq!(step_command(&status_json(r)["meta"]["next"][0]), format!("{BATCH} --json"));
+    assert_batch_step(&status_json(r)["meta"]["next"][0]);
 }
 
 /// gate.approval-tree.11: status says why a chore asks for nothing, and says
@@ -516,10 +514,10 @@ fn gate_approval_tree_11_status_marks_a_chore_over_unchanged_code_and_not_over_c
     write(r, "src/lib.rs", "pub fn cart() { /* edited after the approval */ }\n");
     let status = status_json(r);
     assert!(chore_entry(&status).get("treeUnchanged").is_none(), "{status}");
-    assert_eq!(step_command(&status["meta"]["next"][0]), format!("{BATCH} --json"), "{status}");
+    assert_batch_step(&status["meta"]["next"][0]);
 }
 
-/// The command line that runs the `meta.next` step `step`, as a person types it.
-fn step_command(step: &Value) -> String {
-    step::line(step)
+fn assert_batch_step(step: &Value) {
+    assert_eq!(step["operation"], "evidence.add-all", "{step}");
+    assert_eq!(step["arguments"], serde_json::json!({"report": ["junit:a.xml", "junit:b.xml"], "role": "implementer"}), "{step}");
 }

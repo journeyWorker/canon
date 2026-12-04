@@ -6,8 +6,6 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
-#[path = "support/step.rs"]
-mod step;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -772,7 +770,7 @@ fn subject_lifecycle_38_a_pending_drafts_next_step_follows_its_brief_check() {
     assert!(has(&blocked, "canon subjects move s --to shipped"), "{blocked:?}");
     let entries = status_entries(repo);
     assert_eq!(entries.len(), 1, "only the check is runnable as printed: {entries:?}");
-    assert_eq!(step_command(&entries[0]), "canon briefs check b --json");
+    assert_eq!(entries[0]["operation"], "briefs.check");
     assert_eq!(entries[0]["arguments"], serde_json::json!({"id": "b"}));
     assert_eq!(entries[0]["x-canon"], serde_json::json!({"actor": "agent", "role": "planner"}));
 
@@ -926,7 +924,3 @@ fn context_status_82_a_pending_draft_with_advisories_is_polished_before_it_is_re
     assert!(steps.len() > 2, "the subject's own steps stay: {steps:?}");
 }
 
-/// The command line that runs the `meta.next` step `step`, as a person types it.
-fn step_command(step: &Value) -> String {
-    step::line(step)
-}
