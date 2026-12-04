@@ -2,7 +2,7 @@
 
 The full release notes before 0.32 are readable with `git show e304d13b:README.md`.
 
-## 0.49.0
+## 0.49.0 — 2026-12-04
 
 ### Breaking
 
