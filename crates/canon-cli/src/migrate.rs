@@ -36,6 +36,13 @@
 //! - **Retired kinds.** The files under `kind=session/` and `kind=event/` (ledger, archive, `_staging`) and the rows of those
 //!   two kinds in `.canon/hot.db` are deleted ([`crate::migrate_retired`], 0.49): the preview lists each file and counts the
 //!   rows per kind, the plan digest covers both, and a repo without them has nothing to do for this step.
+//! - **Hooks, scripts, stubs and the `AGENTS.md` block** ([`crate::legacy`], 0.28 and 0.49): the hook commands of
+//!   `.claude/settings.json` and `.codex/hooks.json` whose command word alone changed get the 0.49 spelling; a line a word
+//!   change would not mend (`create` with its `--id`, `task done`, `finding close`, an operand-less `brief show`, `brief check`
+//!   or `skills show`, a removed option) is listed and left; the skill stub and the retrieve hook script of a canon older than
+//!   0.49 are installed again; the canon block of `AGENTS.md` is replaced between its markers (markers that are not one pair
+//!   leave it and the preview says why). `status`, `gate check` and `context` name the old retrieve hook in a warning and put
+//!   `migrate` first in `meta.next` until then.
 //! - **Gitignore.** The canon `.gitignore` lines the repo lacks are added
 //!   ([`crate::init::scaffold_gitignore`]), and with `attachments: lfs` the LFS filter line of `.canon/artifacts/.gitattributes`.
 //! - **Index.** The scenario index is rebuilt last with a full
@@ -179,7 +186,7 @@ struct Plan {
     left: Vec<String>,
     /// Paths it moves, checked for uncommitted changes.
     moved_paths: Vec<PathBuf>,
-    /// The 0.27-era hooks, scripts and skill projection it rewrites (0.28 D9).
+    /// The hooks, scripts, skill stubs and `AGENTS.md` block of an earlier canon it rewrites (0.28 D9, 0.49 F6).
     legacy: crate::legacy::Plan,
 }
 

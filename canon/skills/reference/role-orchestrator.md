@@ -700,8 +700,9 @@ the report.
 ## Upgraded repo
 
 After a repo moves to a newer canon, `canon status`, `canon gate check` and
-`canon context` warn when they find 0.27-era state (the skill lock, a hook
-command, a hook entry that still calls `gate task`) and put `canon migrate --json`
+`canon context` warn when they find state of an earlier canon (the skill lock and
+stub, a hook command or entry in an old spelling, the retrieve hook script that
+calls `canon regime show`, an old `AGENTS.md` block) and put `canon migrate --json`
 first in `meta.next`. Recover in two runnable steps, then refresh the skill:
 
 ```bash
@@ -712,13 +713,15 @@ canon skills-install
 1. `canon migrate` previews and prints the `planDigest`; the preview's own
    `meta.next` carries the next command with that digest filled in.
 2. `canon migrate --commit --plan-digest <digest from the preview>` applies
-   it: it moves the layout, rewrites canon's own hook commands and scripts,
+   it: it moves the layout, rewrites canon's own hook commands (a hook line whose
+   change is more than the command word is listed and left for you to edit),
+   scripts and the `AGENTS.md` block between its markers,
    compacts the ledger (moves every superseded version to `.canon/archive`,
    as `canon ledger compact` does), re-pins the reviews written before 0.23
    (which do not count until then; the gate, `status` and `subjects move`
    print one advisory naming it) and replaces an old full skill with the
    stub. It backs up every file it rewrites under
-   `.canon/migrate-backup/<timestamp>/` (local, git-ignored; `--revert` restores from it), is safe to run again (a second run
+   `.canon/migrate-backup/<timestamp>/` (local, git-ignored; `canon migrate-revert` restores from it), is safe to run again (a second run
    finds nothing to move) and refuses uncommitted changes under a path it
    moves: commit first. In CI run it with full history (`fetch-depth: 0`).
 3. `canon skills-install` refreshes the stub and the scripts for the selected

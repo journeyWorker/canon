@@ -1,7 +1,7 @@
-//! What a 0.27-era install leaves in a repo, and how `canon migrate` brings it
-//! to 0.28 (D9): hook entries whose command is a spelling 0.28 removed, canon-owned
-//! scripts that call removed spellings, and the full skill projection the stub
-//! replaces.
+//! What an install of an earlier canon leaves in a repo, and how `canon migrate` brings it
+//! to the current spellings (0.28 D9; 0.49 `canon-0-49-atip-2`, F6): hook entries whose command is a
+//! spelling a release removed, canon-owned scripts that call removed spellings, the full skill
+//! projection the stub replaces, and the stub, retrieve hook script and `AGENTS.md` block of a canon older than 0.49.
 //!
 //! One detection feeds two consumers. [`announce`] is the cheap check
 //! `status`, `gate check` and `context` run: when it finds anything it adds a
@@ -10,25 +10,30 @@
 //! after [`backup`] copied every file about to change.
 //!
 //! # Detection rule
-//! A repo holds 0.27-era state when any of these holds:
+//! A repo holds state of an earlier canon when any of these holds:
 //! - a hook command in `.claude/settings.json` or `.codex/hooks.json` starts with
 //!   `canon` and a command spelling [`crate::removed_028::ROWS`] lists as removed
-//!   whose replacement is a bare command (`canon gate task` becomes `canon tasks
-//!   done`), see [`rewrite_command`];
+//!   whose replacement is a word change alone (`canon skills install` becomes `canon
+//!   skills-install`), see [`classify_command`]. A line that is more than a word
+//!   change (a `create` that takes `--id`, `task done`, `finding close`, `brief show`,
+//!   `brief check` or `skills show` without its operand, a removed option of 0.49) is
+//!   listed in the preview and left as written;
 //! - the canon-owned pre-commit script (`.canon/scripts/canon-gate-pre-commit.sh`),
-//!   or a retrieve hook script a hook command names, differs from the one this
+//!   or a retrieve hook script (a hook command names it, or the install lock lists it), differs from the one this
 //!   canon ships and calls a removed spelling;
 //! - `AGENTS.md` holds the canon block (one begin and one end marker) and the block differs from
-//!   the one this canon's `init` writes; user text outside the markers is never touched;
+//!   the one this canon's `init` writes; user text outside the markers is never touched, and markers that are
+//!   not one ordered pair leave the block as it is and the preview says why;
 //! - the skill install lock records a canon older than 0.28 (or none), or lists a
-//!   `reference/**` file ([`crate::skills::has_full_projection`]).
+//!   `reference/**` file ([`crate::skills::has_full_projection`]), or records a canon older than 0.49
+//!   ([`crate::skills::stub_outdated`]) and the install would write something.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::removed_028::{Kind, ROWS, V31};
+use crate::removed_028::{Kind, ROWS, V31, V49};
 use crate::safety::Effect;
 use crate::skills;
 use crate::status::{NextStep, StepActor};
@@ -49,17 +54,85 @@ fn retrieve_script() -> &'static str {
 /// never rewritten from them.
 const NOT_A_RENAME: [&str; 2] = ["review add", "subject status"];
 
-/// `command` with a removed command spelling replaced by its 0.28 spelling, or `None`
-/// when it is not a `canon ...` command line that starts with one. Only the prefix
-/// changes; every word after it is kept as written. The longest removed spelling wins.
-pub fn rewrite_command(command: &str) -> Option<String> {
+/// Removed commands whose replacement is more than a word: a `create` takes the id as `--id`, a task is the
+/// operand `<n>` and `--parent <change>`, a finding is one operand `<change>_<round>_<seq>`. A hook line that
+/// calls one with an operand is listed and never rewritten.
+const NOT_WORD_ONLY: [&str; 8] = ["change new", "feature new", "prompt add", "scenario new", "subject new", "task done", "gate task", "finding close"];
+
+/// Removed commands whose replacement needs the operand the old command defaulted: called without one, the line is listed.
+const NEEDS_OPERAND: [&str; 3] = ["brief show", "brief check", "skills show"];
+
+/// What a hook command line becomes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Rewrite {
+    /// The line with the removed command word replaced and every word after it kept.
+    To(String),
+    /// A line a word change would not mend, and why; it is listed in the preview and left as written.
+    Listed(String),
+}
+
+/// The 0.49 option rows: the removed options of the commands they were typed on.
+fn removed_options() -> impl Iterator<Item = &'static crate::removed_028::Row> {
+    ROWS.iter().filter(|row| row.kind == Kind::Option && row.since == V49)
+}
+
+/// The removed 0.49 option `words` (the command without `canon`, already in the 0.49 command spelling) carries, if any.
+fn removed_option_in(words: &[&str]) -> Option<&'static crate::removed_028::Row> {
+    removed_options().find(|row| {
+        row.scope.iter().any(|scope| {
+            let path: Vec<&str> = scope.split_whitespace().collect();
+            words.len() >= path.len() && words[..path.len()] == path[..] && words[path.len()..].iter().any(|word| word.trim_matches(|c| c == '"' || c == '\'').split('=').next() == Some(row.old))
+        })
+    })
+}
+
+/// The disposition of `command`: `None` when it is not a `canon ...` command line that calls a removed
+/// spelling (a removed command word, or a removed 0.49 option of a command), else the line with the command
+/// word replaced (only the prefix changes; every word after it is kept as written, the longest removed
+/// spelling wins) or, when a word change would not make it a valid call, the reason it is left.
+pub fn classify_command(command: &str) -> Option<Rewrite> {
     let rest = command.strip_prefix("canon ")?;
-    let (row, tail) = ROWS
+    let found = ROWS
         .iter()
         .filter(|row| row.kind == Kind::Command && !row.new.contains("--") && !NOT_A_RENAME.contains(&row.old))
         .filter_map(|row| rest.strip_prefix(row.old).filter(|tail| tail.is_empty() || tail.starts_with(char::is_whitespace)).map(|tail| (row, tail)))
-        .max_by_key(|(row, _)| row.old.len())?;
-    Some(format!("canon {}{tail}", row.new))
+        .max_by_key(|(row, _)| row.old.len());
+    let Some((row, tail)) = found else {
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        return removed_option_in(&words).map(|option| Rewrite::Listed(format!("`{}` is gone from `{}`: {}", option.old, option.scope.join("`, `"), option_fix(option))));
+    };
+    // A line with no operand has none to move: `canon task done`, the entry `gate install-hooks` wrote, is a word change.
+    let operand = tail.split_whitespace().next().is_some_and(|word| !word.starts_with('-'));
+    if NOT_WORD_ONLY.contains(&row.old) && operand {
+        return Some(Rewrite::Listed(format!("`{}` is `{}` now and {}", row.old, row.new, not_word_only(row.old))));
+    }
+    if NEEDS_OPERAND.contains(&row.old) && !operand {
+        return Some(Rewrite::Listed(format!("`{}` is `{}` now and takes the {} as a required operand it did not take before", row.old, row.new, if row.old == "skills show" { "guide" } else { "change" })));
+    }
+    let renamed = format!("{}{tail}", row.new);
+    let words: Vec<&str> = renamed.split_whitespace().collect();
+    if let Some(option) = removed_option_in(&words) {
+        return Some(Rewrite::Listed(format!("`{}` is `{}` now and `{}` is gone from it: {}", row.old, row.new, option.old, option_fix(option))));
+    }
+    Some(Rewrite::To(format!("canon {renamed}")))
+}
+
+/// What a line that calls one of [`NOT_WORD_ONLY`] needs besides the new word.
+fn not_word_only(old: &str) -> &'static str {
+    match old {
+        "task done" | "gate task" => "the task `<change>#<n>` is the operand `<n>` and `--parent <change>`",
+        "finding close" => "the finding is one operand, `<change>_<round>_<seq>`",
+        _ => "the id is `--id`",
+    }
+}
+
+/// What replaces a removed 0.49 option, as the table says it.
+fn option_fix(row: &crate::removed_028::Row) -> String {
+    if row.note.is_empty() {
+        format!("use `{}`", row.new)
+    } else {
+        format!("use `{}`; {}", row.new, row.note)
+    }
 }
 
 /// Whether a line of a script runs a removed spelling: `canon <old command>`, or a
@@ -130,7 +203,7 @@ fn map_commands(value: &mut Value, f: &impl Fn(&str) -> Option<String>) -> bool 
     }
 }
 
-/// One settings file whose hook commands move to their 0.28 spelling.
+/// One settings file whose hook commands move to their current spelling.
 #[derive(Debug, Clone)]
 pub struct HookFile {
     /// Repo-relative path (`/`-separated).
@@ -153,7 +226,7 @@ fn hook_file(repo: &Path, path: &'static str) -> Option<HookFile> {
     commands(&parsed, &mut found);
     let mut edits: Vec<(String, String)> = Vec::new();
     for command in found {
-        if let Some(new) = rewrite_command(&command) {
+        if let Some(Rewrite::To(new)) = classify_command(&command) {
             if !edits.iter().any(|(from, _)| *from == command) {
                 edits.push((command, new));
             }
@@ -163,7 +236,10 @@ fn hook_file(repo: &Path, path: &'static str) -> Option<HookFile> {
         return None;
     }
     let mut expected = parsed;
-    map_commands(&mut expected, &|command| rewrite_command(command));
+    map_commands(&mut expected, &|command| match classify_command(command) {
+        Some(Rewrite::To(new)) => Some(new),
+        _ => None,
+    });
     // Replace the string literals in place so the file keeps its layout and key order; a file
     // whose literals are spelled another way (escapes) is written back whole.
     let literal = |text: &str| serde_json::to_string(text).expect("a string serializes");
@@ -175,6 +251,26 @@ fn hook_file(repo: &Path, path: &'static str) -> Option<HookFile> {
         text = format!("{}\n", serde_json::to_string_pretty(&expected).expect("settings serialize"));
     }
     Some(HookFile { path, edits, text })
+}
+
+/// The hook commands a word change would not mend, one note each: the file, the line and why it is left as written.
+pub fn listed_hook_lines(repo: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    for path in HOOK_FILES {
+        let Some(parsed) = fs::read_to_string(repo.join(path)).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok()) else { continue };
+        let mut found = Vec::new();
+        commands(&parsed, &mut found);
+        let mut seen: Vec<String> = Vec::new();
+        for command in found {
+            if let Some(Rewrite::Listed(reason)) = classify_command(&command) {
+                if !seen.contains(&command) {
+                    out.push(format!("{path}: hook command `{command}` is left as written: {reason}; edit it by hand"));
+                    seen.push(command);
+                }
+            }
+        }
+    }
+    out
 }
 
 /// A canon-owned script that calls a removed spelling, and the bytes that replace it.
@@ -212,6 +308,24 @@ pub fn script_files(repo: &Path) -> Vec<ScriptFile> {
     out
 }
 
+/// The retrieve hook scripts of this repo that call a removed spelling and differ from the one this canon ships, repo-relative:
+/// the ones a hook command names and the ones the skill install lock lists (`canon skills-install` projects one per harness).
+/// Until they are replaced the hook finds no guidance (`canon regime show` is refused and the hook ignores a failure).
+pub fn old_retrieve_scripts(repo: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    for file in HOOK_FILES {
+        if let Some(parsed) = fs::read_to_string(repo.join(file)).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok()) {
+            commands(&parsed, &mut found);
+        }
+    }
+    let mut paths: Vec<String> = found.iter().flat_map(|command| command.split_whitespace()).filter_map(retrieve_script_path).collect();
+    paths.extend(skills::locked_files(repo).into_iter().filter(|path| path.ends_with(RETRIEVE_SCRIPT)));
+    paths.sort();
+    paths.dedup();
+    paths.retain(|path| fs::read_to_string(repo.join(path)).is_ok_and(|current| current != retrieve_script() && uses_removed_spelling(&current)));
+    paths
+}
+
 /// The repo-relative path of a retrieve hook script a command word names: a relative path, or one
 /// under `$CLAUDE_PROJECT_DIR`; `None` for any other word.
 fn retrieve_script_path(word: &str) -> Option<String> {
@@ -230,6 +344,9 @@ pub struct Plan {
     pub skill: Option<SkillStub>,
     /// `AGENTS.md` as it will be written: only its canon block changes.
     pub agents: Option<AgentsFile>,
+    /// What the plan leaves as it is, one note each: hook lines a word change would not mend, and an `AGENTS.md` whose markers are
+    /// not one ordered pair.
+    pub left: Vec<String>,
 }
 
 /// The `AGENTS.md` whose canon block is out of date.
@@ -249,6 +366,16 @@ pub fn agents_file(repo: &Path) -> Option<AgentsFile> {
     }
     let merged = crate::init::merge_agents_md(Some(&current)).ok()?;
     (merged != current).then_some(AgentsFile { text: merged })
+}
+
+/// Why the canon block of `AGENTS.md` is left as it is, when the file holds a marker but not one ordered begin and end pair.
+fn agents_left(repo: &Path) -> Option<String> {
+    let current = fs::read_to_string(repo.join("AGENTS.md")).ok()?;
+    match crate::init::marker_lines(&current) {
+        Ok((begins, ends)) if begins.is_empty() && ends.is_empty() => None,
+        Ok(_) => crate::init::merge_agents_md(Some(&current)).err().map(|why| format!("AGENTS.md: the canon block is left as it is: {why}")),
+        Err(why) => Some(format!("AGENTS.md: the canon block is left as it is: {why}")),
+    }
 }
 
 /// The full skill projection and what replaces it: the files an install writes and prunes.
@@ -312,9 +439,10 @@ impl Plan {
         out
     }
 
-    /// What the plan leaves alone, one note each: modified files of the old projection the install keeps.
+    /// What the plan leaves alone, one note each: modified files of the old projection the install keeps, the hook lines a
+    /// word change would not mend and an `AGENTS.md` block it did not touch.
     pub fn notes(&self) -> Vec<String> {
-        self.skill.iter().flat_map(|skill| skill.kept.iter().map(|path| format!("{path} kept: its bytes differ from the install lock; remove it by hand if you do not need it"))).collect()
+        self.skill.iter().flat_map(|skill| skill.kept.iter().map(|path| format!("{path} kept: its bytes differ from the install lock; remove it by hand if you do not need it"))).chain(self.left.iter().cloned()).collect()
     }
 
     /// Writes the plan.
@@ -401,7 +529,7 @@ fn relative(repo: &Path, path: &Path) -> String {
 
 /// The plan for `repo`: empty when nothing is 0.27-era.
 pub fn plan(repo: &Path) -> Result<Plan, LegacyError> {
-    let skill = if skills::has_full_projection(repo) {
+    let skill = if skills::has_full_projection(repo) || skills::stub_outdated(repo) {
         let preview = skills::install_canonical(skills::resolve_source(None).as_deref(), repo, None, true).map_err(LegacyError::PlanStub)?;
         let mut rewritten: Vec<(String, bool)> = preview.rewritten.iter().map(|path| (relative(repo, path), path.exists())).collect();
         rewritten.sort();
@@ -418,7 +546,9 @@ pub fn plan(repo: &Path) -> Result<Plan, LegacyError> {
     if let Some(skill) = &skill {
         scripts.retain(|script| !skill.rewritten.iter().any(|(path, _)| *path == script.path));
     }
-    Ok(Plan { hooks: hook_files(repo), scripts, skill, agents: agents_file(repo) })
+    let mut left = listed_hook_lines(repo);
+    left.extend(agents_left(repo));
+    Ok(Plan { hooks: hook_files(repo), scripts, skill, agents: agents_file(repo), left })
 }
 
 /// Copies each of `paths` (repo-relative, regular files that exist) to
@@ -466,7 +596,12 @@ pub fn ensure_backup_ignored(base: &Path) -> std::io::Result<()> {
 pub struct Detected {
     pub hooks: bool,
     pub scripts: bool,
+    /// The full projection of the 0.27 guide.
     pub skill: bool,
+    /// The stub and hook scripts of a canon older than 0.49, which the install would write again.
+    pub stub: bool,
+    /// A retrieve hook script that calls a removed spelling: it finds no guidance until it is replaced.
+    pub retrieve: bool,
     pub agents: bool,
 }
 
@@ -474,26 +609,34 @@ impl Detected {
     fn what(&self) -> String {
         let mut parts = Vec::new();
         if self.hooks {
-            parts.push("a hook command canon 0.28 removed (`canon gate task`, now `canon tasks done`)");
+            parts.push("a hook command whose spelling a later canon removed (`canon task done`, now `canon tasks done`)");
         }
         if self.scripts {
             parts.push("a canon script that calls a removed command spelling");
         }
         if self.agents {
-            parts.push("an AGENTS.md canon block from an earlier canon (it may name removed commands; `canon migrate` refreshes it)");
+            parts.push("an AGENTS.md canon block from an earlier canon (it names commands 0.49 spells differently; `canon migrate` refreshes it)");
+        }
+        if self.retrieve {
+            parts.push("a retrieve hook script that calls `canon regime show`, which 0.49 spells `canon regime-show`: the hook finds no guidance until `canon migrate` replaces it");
         }
         if self.skill {
             parts.push("a full skill projection (0.28 installs a stub that points to `canon skills get canon`)");
+        } else if self.stub {
+            parts.push("a skill stub installed by a canon older than 0.49");
         }
         parts.join("; ")
     }
 }
 
-/// Whether `repo` holds 0.27-era state (module doc, "Detection rule"). Reads two small JSON files, up to
+/// Whether `repo` holds state of an earlier canon (module doc, "Detection rule"). Reads two small JSON files, up to
 /// three scripts and the skill lock.
 pub fn detect(repo: &Path) -> Option<Detected> {
-    let found = Detected { hooks: !hook_files(repo).is_empty(), scripts: !script_files(repo).is_empty(), skill: skills::has_full_projection(repo), agents: agents_file(repo).is_some() };
-    (found.hooks || found.scripts || found.skill || found.agents).then_some(found)
+    let skill = skills::has_full_projection(repo);
+    // A stub of a canon older than 0.49 counts only when the install would write something: the lock names the canon that wrote it.
+    let stub = !skill && skills::stub_outdated(repo) && plan(repo).is_ok_and(|plan| plan.skill.is_some());
+    let found = Detected { hooks: !hook_files(repo).is_empty(), scripts: !script_files(repo).is_empty(), skill, stub, retrieve: !old_retrieve_scripts(repo).is_empty(), agents: agents_file(repo).is_some() };
+    (found.hooks || found.scripts || found.skill || found.stub || found.retrieve || found.agents).then_some(found)
 }
 
 /// Said whenever the full 0.27 skill projection is on disk: those files are the old guide and still name removed
@@ -505,13 +648,13 @@ fn migrate_step(found: &Detected) -> NextStep {
     let stale = if found.skill { format!("; {STALE_GUIDE}") } else { String::new() };
     NextStep {
         command: "canon migrate --json".into(),
-        why: format!("this repo holds 0.27-era canon state ({}); the preview lists what it rewrites and the exact command that applies it{stale}", found.what()),
+        why: format!("this repo holds canon state from before 0.49 ({}); the preview lists what it rewrites and the exact command that applies it{stale}", found.what()),
         actor: StepActor::Agent,
         role: Some(crate::role::Role::Orchestrator),
     }
 }
 
-/// For `status`, `gate check` and `context`: when `repo` holds 0.27-era state, says so as a warning and
+/// For `status`, `gate check` and `context`: when `repo` holds state of an earlier canon, says so as a warning and
 /// puts `canon migrate --json` first in `meta.next` ([`crate::json_out::prepend_next`]).
 pub fn announce(repo: &Path) {
     let legacy = detect(repo);
@@ -521,7 +664,7 @@ pub fn announce(repo: &Path) {
     crate::old_briefs::announce(repo);
     if let Some(found) = legacy {
         let stale = if found.skill { format!("; {STALE_GUIDE}") } else { "; run `canon migrate --json` to preview the upgrade".to_string() };
-        crate::json_out::warn("LEGACY_STATE_FOUND", format!("this repo holds 0.27-era canon state ({}){stale}", found.what()));
+        crate::json_out::warn("LEGACY_STATE_FOUND", format!("this repo holds canon state from before 0.49 ({}){stale}", found.what()));
         crate::json_out::prepend_next(migrate_step(&found));
     }
 }
@@ -548,13 +691,60 @@ mod tests {
         assert!(std::error::Error::source(&write).is_some());
     }
 
+    fn to(command: &str) -> Option<String> {
+        match classify_command(command) {
+            Some(Rewrite::To(new)) => Some(new),
+            _ => None,
+        }
+    }
+
+    fn listed(command: &str) -> bool {
+        matches!(classify_command(command), Some(Rewrite::Listed(_)))
+    }
+
     #[test]
     fn a_removed_command_prefix_is_rewritten_and_its_arguments_kept() {
-        assert_eq!(rewrite_command("canon gate task").as_deref(), Some("canon tasks done"));
-        assert_eq!(rewrite_command("canon gate task my-change#3 --repo .").as_deref(), Some("canon tasks done my-change#3 --repo ."));
-        assert_eq!(rewrite_command("canon gate check"), None);
-        assert_eq!(rewrite_command("canon gate taskfoo"), None);
-        assert_eq!(rewrite_command("other gate task"), None);
+        assert_eq!(to("canon skills install").as_deref(), Some("canon skills-install"));
+        assert_eq!(to("canon skills install --harness claude --repo .").as_deref(), Some("canon skills-install --harness claude --repo ."));
+        assert_eq!(to("canon regime show --hash abc").as_deref(), Some("canon regime-show --hash abc"));
+        assert_eq!(to("canon subject move alpha --to verifying").as_deref(), Some("canon subjects move alpha --to verifying"));
+        assert_eq!(to("canon brief show add-login --body").as_deref(), Some("canon briefs get add-login --body"));
+        assert_eq!(to("canon skills show canon").as_deref(), Some("canon skills get canon"));
+        assert_eq!(classify_command("canon gate check"), None);
+        assert_eq!(classify_command("canon skills installer"), None);
+        assert_eq!(classify_command("other skills install"), None);
+    }
+
+    #[test]
+    fn a_line_a_word_change_would_not_mend_is_listed_and_not_rewritten() {
+        // The id is `--id`, the task is `<n>` and `--parent`, the finding is one operand.
+        for command in ["canon change new add-login", "canon feature new auth", "canon prompt add reviewer@v1 --manifest m.json", "canon scenario new a.b.01 --title T", "canon subject new alpha --domain d --title T"] {
+            assert!(listed(command), "{command}");
+        }
+        for command in ["canon task done add-login#2", "canon gate task add-login#2 --repo .", "canon finding close add-login --round 1 --seq 2 --disposition fixed"] {
+            assert!(listed(command), "{command}");
+        }
+        // The operand the old command defaulted is required now.
+        for command in ["canon brief show", "canon brief show --body", "canon brief check --json", "canon skills show"] {
+            assert!(listed(command), "{command}");
+        }
+        // A removed option of 0.49, on a command that kept its word or on one that changed it.
+        for command in ["canon init --check", "canon migrate --revert", "canon evidence add --all-scenarios --project root", "canon evidence add --from-ci --task t", "canon artifacts verify --full", "canon search x --limit 3", "canon retrieve --for-role dev --limit 3", "canon gate install-hooks --timeout 30"] {
+            assert!(listed(command), "{command}");
+        }
+        assert!(listed("canon search x --kind finding"));
+        assert_eq!(to("canon task done add-login#2"), None);
+        // The entry `canon gate install-hooks` wrote has no operand to move.
+        assert_eq!(to("canon task done").as_deref(), Some("canon tasks done"));
+        assert_eq!(to("canon task done --repo .").as_deref(), Some("canon tasks done --repo ."));
+    }
+
+    #[test]
+    fn an_option_of_another_command_is_not_a_removed_option() {
+        assert_eq!(classify_command("canon query --kind task --limit 3"), None);
+        assert_eq!(classify_command("canon search x --top 3 --node-kind finding"), None);
+        assert_eq!(classify_command("canon gate install-hooks --hook-timeout 30"), None);
+        assert_eq!(classify_command("canon init"), None);
     }
 
     #[test]

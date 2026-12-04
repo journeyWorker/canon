@@ -1760,6 +1760,28 @@ pub fn has_full_projection(target_dir: &Path) -> bool {
 /// The first release whose installed `SKILL.md` is the stub.
 const STUB_SINCE: (u64, u64) = (0, 28);
 
+/// The first release whose installed stub and hook script speak atip/2 (0.49, `canon-0-49-atip-2`): a lock written by an
+/// older canon, or by one that recorded no version, holds the stub and the retrieve hook script of the old spellings.
+const ATIP2_SINCE: (u64, u64) = (0, 49);
+
+/// Whether the install lock lists projected files and was written by a canon older than 0.49 (or by one that recorded
+/// no version): `canon migrate` installs the stub again. The lock says only which canon wrote the files, so a caller
+/// that must know whether the install would change anything asks the install's preview.
+pub fn stub_outdated(target_dir: &Path) -> bool {
+    match load_manifest(target_dir) {
+        Ok(Some(lock)) => !lock.files.is_empty() && lock.canon_version.as_deref().is_none_or(|version| major_minor(version).is_some_and(|v| v < ATIP2_SINCE)),
+        _ => false,
+    }
+}
+
+/// The repo-relative files the install lock lists as projected (`/`-separated), sorted; empty without a readable lock.
+pub fn locked_files(target_dir: &Path) -> Vec<String> {
+    match load_manifest(target_dir) {
+        Ok(Some(lock)) => lock.files.keys().cloned().collect(),
+        _ => Vec::new(),
+    }
+}
+
 pub fn check(
     source_dir: Option<&Path>,
     target_dir: &Path,

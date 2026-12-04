@@ -231,3 +231,25 @@ Feature: atip claim 2.0: canon declares atip/2 2.0 CLI L2: the command spellings
     Given a repository with three blobs no record binds, and the order test with a preview answer whose two steps are swapped
     When canon artifacts prune --limit 1 --json runs and the order test reads its answer and the swapped one
     Then meta.next[0] is artifacts.prune with commit true and the planDigest of the preview and meta.next[1] is artifacts.prune with the cursor of meta.page.nextCursor and limit 1; the test passes the preview and fails the swapped answer, naming meta.next[0]
+
+  # canon: {"schema":1,"at":"2026-12-04T11:02:10Z","actor":{"agent_id":"impl-0-49","role":"implementer","session_id":"s-0-49-impl"}}
+  @subject:atip-contract
+  @lane:behavior
+  @case:failure
+  @flow:canon-0-49-atip-2.F6
+  @atip.claim20.22
+  Scenario: A file the migrate preview named changes before the commit, and the commit with the old plan digest is PLAN_STALE with nothing written
+    Given a 0.48 repository and the plan digest of its migrate preview
+    When AGENTS.md gains a line and migrate --commit runs with that digest
+    Then it exits 2 with PLAN_STALE and every file is as it was before the commit
+
+  # canon: {"schema":1,"at":"2026-12-04T11:02:18Z","actor":{"agent_id":"impl-0-49","role":"implementer","session_id":"s-0-49-impl"}}
+  @subject:atip-contract
+  @lane:behavior
+  @case:failure
+  @flow:canon-0-49-atip-2.F6
+  @atip.claim20.23
+  Scenario: AGENTS.md markers that are not one ordered pair keep the canon block as it is, the preview says why, and the rest of the repository still moves
+    Given a 0.48 repository whose AGENTS.md holds a second begin marker
+    When migrate previews and commits with its plan digest
+    Then the preview names the markers it found and says the block is left as it is, and after the commit AGENTS.md is byte-identical while the retrieve hook script is the 0.49 one

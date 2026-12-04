@@ -369,23 +369,35 @@ preview helps elsewhere (`init`, `skills-install`, `export`, `inventory sync`,
 canon purge --kind run --before 2026-01-01
 ```
 
-## Upgrading a repo from 0.27
+## Upgrading a repo from an earlier canon
 
-0.28 changed the CLI grammar with no aliases: an old spelling fails with exit 2
-and an `error.hint` naming the replacement. `canon status`, `canon gate check`
-and `canon context` warn when the repo holds 0.27-era state and put
+0.28 and 0.49 changed the CLI grammar with no aliases: an old spelling fails with
+exit 2 (`OPERATION_NOT_FOUND` for a command word, `INPUT_INVALID` for an option) and an
+`error.hint` naming the replacement. `canon status`, `canon gate check`
+and `canon context` warn (`LEGACY_STATE_FOUND`) when the repo holds state of an earlier canon: a hook command in an old
+spelling, an `AGENTS.md` canon block, the skill stub or the retrieve hook script of a canon older than 0.49 (that
+script calls `canon regime show`, which 0.49 refuses; the hook ignores a failed call and exits 0 printing
+nothing, so it gives no guidance until `canon migrate` replaces it; it never blocks a dispatch). They put
 `canon migrate --json` first in `meta.next`. Then:
 
 1. `canon migrate` previews and prints the `planDigest`.
 2. `canon migrate --commit --plan-digest <digest>` with that digest applies it.
    It moves the layout, rewrites canon's own hooks and scripts, compacts the
-   ledger, replaces an old full skill with the stub, and backs up every file it
-   rewrites under `.canon/migrate-backup/` (local and git-ignored; `--revert` needs it). It refuses uncommitted changes
-   under a path it moves.
+   ledger, replaces an old full skill with the stub, installs the 0.49 stub and
+   retrieve hook script again, rewrites the canon block of `AGENTS.md` between its
+   markers (text outside them stays as it is; markers that are not one pair leave the block
+   as it is and the preview says why), puts the 0.49 spelling in the hook commands of
+   `.claude/settings.json` and `.codex/hooks.json` where the command word alone changes
+   (`canon skills install` becomes `canon skills-install`), and backs up every file it
+   rewrites under `.canon/migrate-backup/` (local and git-ignored; `canon migrate-revert` needs it). A hook line
+   a word change would not mend (a `create` that now takes `--id`, `task done <change>#<n>`, `finding close`,
+   `brief show`, `brief check` or `skills show` without its operand, a removed option such as
+   `init --check`, `search --limit`) is listed in the preview and left as written: edit it by hand. It refuses uncommitted changes
+   under a path it moves; a file that changed after the preview makes the commit `PLAN_STALE`.
 3. `canon skills-install` refreshes the stub and the scripts; `canon skills-check`
    confirms them.
 
-**Done when:** `canon migrate` reports nothing left to move, `canon skills-check` exits 0, and `canon status` and `canon gate check` no longer warn about 0.27 state.
+**Done when:** `canon migrate` reports nothing left to move, `canon skills-check` exits 0, and `canon status` and `canon gate check` no longer warn about old state.
 
 ## Setup and provider projection
 
