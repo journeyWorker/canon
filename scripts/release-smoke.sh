@@ -7,7 +7,7 @@
 # built anywhere for the container's architecture:
 #
 #   scripts/release-smoke.sh binary  --binary PATH --image IMAGE --version X.Y.Z [--repo DIR]
-#       The binary in the container: `--version` (must be X.Y.Z), `skills show canon`,
+#       The binary in the container: `--version` (must be X.Y.Z), `skills get canon`,
 #       and `search` and `gate check` on the checkout DIR (SQLite FTS, the allocator,
 #       git). debian:12 (glibc 2.36, where 0.41 died) and alpine (musl) both.
 #
@@ -108,10 +108,10 @@ echo "+ canon --version"
 out=$("$canon" --version)
 echo "$out"
 [ "$out" = "canon $EXPECTED_VERSION" ] || fail "--version is '$out', the workspace version is $EXPECTED_VERSION"
-echo "+ canon skills show canon"
-size=$("$canon" skills show canon | wc -c)
+echo "+ canon skills get canon"
+size=$("$canon" skills get canon | wc -c)
 echo "$size bytes"
-[ "$size" -gt 1000 ] || fail "skills show canon printed almost nothing"
+[ "$size" -gt 1000 ] || fail "skills get canon printed almost nothing"
 echo "+ canon search approval --json"
 "$canon" search approval --json >/tmp/search.json || { head -c 2000 /tmp/search.json; fail "canon search exited non-zero"; }
 echo "$(wc -c </tmp/search.json) bytes"

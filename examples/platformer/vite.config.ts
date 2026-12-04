@@ -24,7 +24,7 @@ export default defineConfig({
   plugins: [react(), copyAssetsOnBuild()],
   base: './',
   // One test per scenario in specs/, named with the scenario id, so
-  // `canon evidence add --report junit:reports/junit.xml --all-scenarios`
+  // `canon evidence add-all --report junit:reports/junit.xml`
   // binds each scenario to its own cases. jsdom hosts the React HUD and
   // screens. It has no WebGL, so tests stub PixiStage where they mount
   // <App/>, and enemy.test stubs pixi.js's Sprite class.
