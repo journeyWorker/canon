@@ -1,4 +1,4 @@
-//! `tier.local.01` to `tier.local.06`, `.11` and `.12` (0.46 `storage-local-mode`): a `canon.yaml` that still holds a removed placement key is refused
+//! `tier.local.01` to `tier.local.08`, `.11` and `.12` (`storage-local-mode`): a `canon.yaml` that still holds a removed placement key is refused
 //! by every command that opens a record store and rewritten by `canon migrate`; a Postgres or S3 setting is dropped with a warning or refused when
 //! its records would be left where nothing reads them; a new repository gets the `storage:` block; the removed commands and codes are gone.
 //!
@@ -368,6 +368,80 @@ fn tier_local_06_an_unusable_storage_setting_or_hot_store_is_refused() {
             assert!(doc["error"]["message"].as_str().is_some_and(|m| m.contains(field)), "{edit} {args:?}: the message names the key: {doc}");
         }
     }
+}
+
+fn local_evidence_repo() -> tempfile::TempDir {
+    let (dir, _) = fresh();
+    let repo = dir.path();
+    for args in [&["init", "-q"][..], &["-c", "user.name=Storage Tests", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "fixture"]] {
+        let out = std::process::Command::new("git").args(args).current_dir(repo).output().unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", text(&out));
+    }
+    local_ok(repo, &["scenarios", "create", "--id", "fixture.probe.01", "--title", "Fixture probe"]);
+    local_ok(repo, &["evidence", "add", "--scenario", "fixture.probe.01", "--class", "test-run", "--ref", "fixture", "--role", "implementer", "--promote"]);
+    dir
+}
+
+fn local_ok(repo: &Path, args: &[&str]) -> Value {
+    let (out, doc) = canon(repo, args);
+    assert_eq!(out.status.code(), Some(0), "{args:?}: {}", text(&out));
+    doc["data"].clone()
+}
+
+#[test]
+fn tier_local_07_local_reads_and_run_purge_use_the_expected_stores() {
+    use serde_json::json;
+
+    let dir = local_evidence_repo();
+    let repo = dir.path();
+    assert_eq!(local_ok(repo, &["query", "--kind", "evidence"])["records"][0]["scenario_id"], "fixture.probe.01");
+    let hot = repo.join(".canon/hot.db");
+    assert!(!hot.exists(), "the ledger-only read must not create a hot database");
+
+    let started = local_ok(repo, &["runs", "create", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345"]);
+    let run = started["id"].as_str().unwrap();
+    assert_eq!(local_ok(repo, &["query", "--kind", "run"])["records"][0]["run_id"], run);
+    assert_eq!(local_ok(repo, &["gate", "check"])["clean"], true);
+    let search = local_ok(repo, &["search", "fixture"]);
+    assert!(search["hits"].as_array().unwrap().iter().any(|hit| hit["kind"] == "evidence"), "{search}");
+    let snapshot = local_ok(repo, &["report", "snapshot", "snapshot-out"]);
+    assert!(snapshot["tables"].as_array().unwrap().iter().any(|table| table["table"] == "mart_run_observability"), "{snapshot}");
+    let exported = local_ok(repo, &["export", "--kind", "run"]);
+    assert_eq!(exported["recordCount"], 1);
+    assert_eq!(exported["records"][0]["id"], run.to_ascii_lowercase());
+    assert_eq!(local_ok(repo, &["runs", "diff"])["counts"]["observed-not-declared"], 0);
+
+    let roots = canon_report::roots::Roots::new(repo.join(".canon/ledger"), repo.join(".canon/learn")).with_hot_db(Some(hot));
+    let rows = canon_report::query::run_query(&roots, "SELECT kind, source_tier, n FROM mart_records_by_kind WHERE kind IN ('evidence', 'run') ORDER BY kind").unwrap();
+    assert_eq!(json!(rows), json!([{ "kind": "evidence", "source_tier": "git", "n": 1 }, { "kind": "run", "source_tier": "hot", "n": 1 }]));
+
+    let args = ["purge", "--kind", "run", "--before", "2099-01-01"];
+    let preview = local_ok(repo, &args);
+    assert_eq!(preview["stores"], json!([{ "store": "hot", "matched": 1, "deleted": 0 }]));
+    assert_eq!(local_ok(repo, &["query", "--kind", "run"])["count"], 1);
+    let mut apply = args.to_vec();
+    apply.extend(["--commit", "--plan-digest", preview["planDigest"].as_str().unwrap()]);
+    let result = local_ok(repo, &apply);
+    assert_eq!(result["stores"], json!([{ "store": "hot", "matched": 1, "deleted": 1 }]));
+    assert_eq!(local_ok(repo, &["query", "--kind", "run"])["count"], 0);
+    assert_eq!(local_ok(repo, &["query", "--kind", "evidence"])["count"], 1);
+}
+
+#[test]
+fn tier_local_08_a_corrupt_hot_database_only_stops_queries_that_need_it() {
+    let dir = local_evidence_repo();
+    let repo = dir.path();
+    write(repo, ".canon/hot.db", "this is not a database");
+    let evidence = local_ok(repo, &["query", "--kind", "evidence"]);
+    assert_eq!(evidence["count"], 1);
+    assert_eq!(evidence["records"][0]["scenario_id"], "fixture.probe.01");
+    let before = tree(repo);
+    let (out, doc) = canon(repo, &["query", "--kind", "task"]);
+    assert_eq!(out.status.code(), Some(1), "{doc}");
+    assert_eq!(doc["error"]["code"], "QUERY_FAILED", "{doc}");
+    let message = doc["error"]["message"].as_str().unwrap();
+    assert!(message.contains("hot store") && message.contains("hot.db"), "{doc}");
+    assert_eq!(tree(repo), before, "the failed query writes nothing");
 }
 
 const REMOVED_CODES: [&str; 6] = ["TIER_FAILED", "TIER_INCOMPLETE", "TIER_UNAVAILABLE", "ARTIFACTS_MOVE_INCOMPLETE", "ARTIFACTS_TIER_INVALID", "RETENTION_TIERS_REQUIRED"];
