@@ -353,8 +353,8 @@ const matrix: MatrixRow[] = [
         source: "Trust spine",
         href: "/concepts/trust-spine/",
         note: {
-          en: "Scaffolds and checks a PRD brief (canon brief check); imports openspec and superpowers plans and gates each task row",
-          ko: "PRD 브리프를 만들고 검사(canon brief check)하며, openspec·superpowers 플랜을 가져와 태스크 행마다 게이트",
+          en: "Scaffolds and checks a PRD brief (canon briefs check <ID>); imports openspec and superpowers plans and gates each task row",
+          ko: "PRD 브리프를 만들고 검사(canon briefs check <ID>)하며, openspec·superpowers 플랜을 가져와 태스크 행마다 게이트",
         },
       },
       {
@@ -545,13 +545,13 @@ const en = {
     heading: "See it in 60 seconds",
     demo: [
       "mkdir canon-demo && cd canon-demo",
-      "bunx @journeykit/canon demo init      # scaffolds a throwaway evidence loop",
+      "bunx @journeykit/canon demo-init      # scaffolds a throwaway evidence loop",
       "bunx @journeykit/canon gate check     # RED",
       "# canon gate check: 1 violation(s)",
       "#",
       "# uncovered-cell (1):",
       "#   uncovered-cell auth.login.01 — policy-required cell 'reviewer' has no matching-role evidence record",
-      "bunx @journeykit/canon demo add    # records the reviewer's evidence",
+      "bunx @journeykit/canon demo-review    # records the reviewer's evidence",
       "bunx @journeykit/canon gate check     # GREEN",
       "# canon gate check: clean (0 violations)",
     ],
@@ -560,9 +560,9 @@ const en = {
     anyRepo: "In any repo",
     repo: [
       "# one Rust core, distributed through npm",
-      "bunx @journeykit/canon report          # where does this repo stand?",
+      "bunx @journeykit/canon report build    # where does this repo stand?",
       "bunx @journeykit/canon gate check      # is \"done\" actually done?",
-      "bunx @journeykit/canon ingest plans    # import change plans into the ledger",
+      "bunx @journeykit/canon ingest-plans    # import change plans into the ledger",
     ],
   },
 
@@ -707,9 +707,9 @@ const ko: Strings = {
     anyRepo: "어느 레포에서든",
     repo: [
       "# 하나의 Rust 코어, npm으로 배포",
-      "bunx @journeykit/canon report          # 이 레포는 지금 어디까지 왔나?",
+      "bunx @journeykit/canon report build    # 이 레포는 지금 어디까지 왔나?",
       "bunx @journeykit/canon gate check      # \"done\"이 진짜 done인가?",
-      "bunx @journeykit/canon ingest plans    # 변경 플랜을 레저로 가져오기",
+      "bunx @journeykit/canon ingest-plans    # 변경 플랜을 레저로 가져오기",
     ],
   },
 

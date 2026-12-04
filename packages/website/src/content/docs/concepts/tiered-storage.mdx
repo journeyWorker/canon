@@ -74,7 +74,7 @@ canon migrate --commit --plan-digest 9f2c1d7a4be03856c1e9d0a7b3f48256e1d09c7a4b3
 
 The commit removes the four blocks and the comment right above each, writes
 `storage:` where `tiers:` was (at the end of the file when there was none) and
-keeps every other byte of `canon.yaml`. It moves no file. `--revert` restores
+keeps every other byte of `canon.yaml`. It moves no file. `canon migrate-revert` restores
 the file from `.canon/migrate-backup/`, and a second run finds nothing to do.
 
 Migrate reads the old values first:
@@ -105,7 +105,7 @@ create it.
 
 The directory `.canon/ledger` holds the **current** record of each key. A write
 that appends a new version of a record — a newer evidence record for a scenario
-and role, a finding closed, a scenario rewritten, a subject moved to its next
+and role, a findings closed, a scenario rewritten, a subject moved to its next
 status — moves the versions it supersedes to `.canon/archive`, which has the
 same `kind=<kind>/…` layout and file names and is tracked in git. The gate,
 `canon status`, the guards and `canon query` read the ledger only, so their cost

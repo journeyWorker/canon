@@ -73,7 +73,7 @@ canon migrate --commit --plan-digest 9f2c1d7a4be03856c1e9d0a7b3f48256e1d09c7a4b3
 
 적용하면 네 블록과 각 블록 바로 위의 주석을 지우고, `tiers:`가 있던 자리(없으면
 파일 끝)에 `storage:`를 쓰고, `canon.yaml`의 나머지 바이트는 그대로 둡니다.
-파일은 옮기지 않습니다. `--revert`는 `.canon/migrate-backup/`에서 파일을 되돌리고,
+파일은 옮기지 않습니다. `canon migrate-revert`는 `.canon/migrate-backup/`에서 파일을 되돌리고,
 두 번째 실행은 할 일이 없다고 답합니다.
 
 migrate는 옛 값을 먼저 읽습니다:

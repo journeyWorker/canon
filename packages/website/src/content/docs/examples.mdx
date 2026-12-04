@@ -44,7 +44,7 @@ Scaffold `canon.yaml`, then validate and index a spec corpus.
 
    `canon init` refuses to overwrite an existing `canon.yaml`. Re-validate
    it any time (chains the strict loaders `inventory sync` and
-   `ingest plans` use, and checks that `storage:` is valid and `.canon/hot.db`
+   `ingest-plans` use, and checks that `storage:` is valid and `.canon/hot.db`
    opens):
 
    ```bash
@@ -99,7 +99,7 @@ the status report.
    ```
 
    To scaffold many at once, pass `--input` an array: `canon scenarios create
-   --input scenarios.json`, with one object per scenario (`operands`, `title`,
+   --input scenarios.json`, with one object per scenario (`id`, `title`,
    `lane`, …). The batch is validated before any file is touched.
 
    Appends a `.feature` stub — creating the file if it doesn't exist —
@@ -340,7 +340,7 @@ dev and test actually worked against — the two never merge:
 dev claims done   → plan checkboxes → canon ingest-plans   (mirror, never trusted)
 test proves done  → canon reviews scenario per scenario           (evidence)
 review disagrees  → canon divergences add/promote          (tracked, run_seq-ordered)
-fix lands         → re-verify → attest → divergence resolve (burndown to zero)
+fix lands         → re-verify → attest → divergences resolve (burndown to zero)
                   → canon gate check: clean (0 violations)
 ```
 

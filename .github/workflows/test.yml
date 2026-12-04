@@ -345,19 +345,11 @@ jobs:
             target/
           key: canon-test-clippy-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
 
-  # canon claims atip/1 1.6 at L2 (0.41, `canon-0-41-atip-1-6`; 1.5 in 0.37, `canon-0-37-claim-1-5`; 1.4 in 0.36, `canon-0-36-claim-1-4`; L2 since 0.35, `canon-0-35-claim-l2`), and the shared checker holds it to that
-  # (approaches/checker.md in https://github.com/journeyWorker/atip). The checker is not canon's since 0.36 (`canon-0-36-atip-dep`): since 0.43 (`canon-0-43-atip-0-3-2`)
-  # it is the pre-built npm package `@journeykit/atip-check`, pinned by `tools/atip-check/bun.lock`, and the `atip` crate canon links is the tag `atip-crate-v0.3.2`
-  # (`Cargo.toml`). It runs once, here: `atip check --level L2 --deep --jobs 4` (the contract is the fixture's) runs the built binary from outside (argv, stdout, stderr,
-  # exit status, files, a terminal): the L0, the L1 and the
-  # L2 checks, so its report holds every L0 and L1 row and one job judges them all; `--deep` runs every check of the level, each call in a fresh copy of the state
-  # (the declarations against the behaviour), where the default run is the interface checks only and says `interface checks passed`, never that a level is met.
-  # The fixture is `crates/canon-cli/tests/atip/canon.fixture.json`; its registry and warning list are generated from `canon schema --errors --json` and
-  # `--warnings --json` and a test of canon compares them. The fixture has `prepare` (a git repository with one commit, which findings and divergences need), `setup`,
-  # the `paged`, `fields` and `domainRejects` entries the L1 checks read, `commands` that list the writes it runs (`export` and `finding close`) with `batchFailsAt`
-  # and `batchFailsFirst`, the `preview` of the five destructive commands and the `allowedEffects` of the commands that write an audit line. The rows of a feature canon
-  # does not offer (`L2.stream`, `L2.async`, `L2.operation-key`, `L2.search`) are `unsupported`; every other MUST row passes, or the job is red and `--json` names the
-  # row in `findings[]`. The tree's `level` is `L2` and `meta.contractVersion` is `1.6`; this job is what proves that claim.
+  # Canon declares ATIP 2.0 CLI L2. This job runs the pre-built @journeykit/atip-check 0.5.3
+  # (pinned in tools/atip-check/bun.lock) against the binary linked with atip 0.4.2 from crates.io.
+  # --deep checks the declared interface and observed behavior through L2; the default checks only the interface.
+  # The fixture defines repo setup and operation witnesses. The job checks the binary's L2
+  # declaration and ATIP/2 responses against that fixture.
   atip:
     name: atip check --deep L2 (canon)
     runs-on: ubuntu-26.04

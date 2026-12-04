@@ -15,7 +15,7 @@ Use the canonical bundle for agents using the CLI:
 From the repository root:
 
 ```bash
-canon skills install --source canon/skills-dev --target .
+canon skills-install --source canon/skills-dev --target .
 ```
 
 The legacy materializer produces `.claude/skills/<name>/SKILL.md` and

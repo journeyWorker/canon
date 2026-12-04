@@ -39764,7 +39764,7 @@
       {
         "code": "LEGACY_STATE_FOUND",
         "fix": "Run `canon migrate --json` to preview the upgrade, then apply it as the preview says.",
-        "meaning": "the repo holds 0.27-era canon state that later versions do not read"
+        "meaning": "the repo still has canon-managed files from before 0.49 that migration can update or report"
       },
       {
         "code": "OLD_BRIEF_FORMAT_FOUND",

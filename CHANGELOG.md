@@ -2,24 +2,130 @@
 
 The full release notes before 0.32 are readable with `git show e304d13b:README.md`.
 
-## Unreleased
+## 0.49.0
 
 ### Breaking
 
-These lines are the input and answers part of `canon-0-49-atip-2`; the release notes of 0.49 are written with the release.
+Upgrade with `canon migrate`. Run it without arguments to preview, then apply with `canon migrate --commit --plan-digest <digest>`. The apply step backs up changed files under `.canon/migrate-backup/`; use `canon migrate-revert` to preview an undo.
 
-- `artifacts prune` preview: the commit step is now `meta.next[0]`, the next page `[1]`.
-- The `artifacts prune` commit and stale-plan preview steps retain `limit`, `cursor`, and `all` when supplied. Paging changes only the preview listing; a commit still acts on the whole plan.
-- An argv integer is `-?(0|[1-9][0-9]*)` (ATIP-0033 2.3): `--round +1` and `--round 01` are refused as `INPUT_INVALID`/`INVALID_VALUE`. In an input document an integer is a JSON number without a fraction, so `1.0` and `1e3` are read as 1 and 1000 and `"1"` is refused.
-- `--input '{"harness": []}'` is no longer refused: an empty list is the argument not given (ATIP-0019 1.1). Use `{"noHarness": true}` to select no harnesses.
-- `findings list` and `divergences list` answer their rows in `data.items` (was `findings` and `scenarios`); each row, each `create` answer and each `get` answer of an item carries a string `id` (`findings.list` and `findings.create` `<change>_<round>_<seq>`, `divergences.list` `<project>:<scenario>`, `prompts.create`/`prompts.get` `NAME@VERSION`). The two list reports are schema version 2.0.
-- A batch answer's `data` holds `items` only; `unchanged`, `waitingOn` and `nextOmitted` are in `meta.x-canon`. Every `Batch<Name>Report` is schema version 2.0.
-- `meta.next[]` holds steps `{operation, arguments, reason}` with no shell command line (was `{command, argv, reason}`), and `meta.operation` (`evidence.add`) replaces `meta.command`. A `migrate` step carries `actor`, `approver` and `note` only with `relayedVia`.
-- `meta.warnings[].field` is a JSON Pointer into the input document; a warning about a setting (`STORAGE_ROWS_NOT_CARRIED`, `DELEGATION_INVALID`) has no `field` and names the setting in its message.
-- `CONFIG_INVALID` with the reason `STORAGE` has no `error.field`: the `canon.yaml` key it is about (`tiers.hot.path`, `storage.mode`) is named in `message`. It was the `field` before, and no input document holds that key (ATIP-0002 1.1).
-- A non-object batch item is a framing failure: `INPUT_INVALID` with reason `NOT_OBJECT` names the entire input with `error.field` set to `""`, not the item's index (ATIP-0002 4.3).
-- An unselectable `--fields` path is refused as `INPUT_INVALID` with `error.field` set to `/fields/<index>` for the offending element. In 0.48, the code was `USAGE` and the field was `--fields`.
-- `meta.fields` lists kept paths first, then selected paths in the output's declared path order, not the order requested on `--fields` (ATIP-0030 4).
+Canon declares **ATIP 2.0 CLI L2**. There are no aliases: removed commands exit 2 with `OPERATION_NOT_FOUND`; removed options are refused with `INPUT_INVALID` and reason `UNKNOWN_ARGUMENT`. Check `error.hint` for the replacement.
+
+#### Command and option changes
+
+| 0.48 | 0.49 |
+|---|---|
+| `canon adapter authorize` | `canon adapter-authorize` |
+| `canon adapter validate` | `canon adapter-validate` |
+| `canon brief approve [<CHANGE_ID>…]` | `canon briefs approve [<CHANGE_ID>…]` |
+| `canon brief check [<CHANGE_ID>]` | `canon briefs check <ID>` |
+| `canon brief show [<CHANGE_ID>]` | `canon briefs get <ID>` |
+| `canon change defer <CHANGE_ID>` | `canon changes defer <ID>` |
+| `canon change drop <CHANGE_ID>` | `canon changes drop <ID>` |
+| `canon change new <CHANGE_ID>` | `canon changes create --id <ID>` |
+| `canon change reopen <CHANGE_ID>` | `canon changes reopen <ID>` |
+| `canon context-pack add` | `canon context-packs create` |
+| `canon context-pack show <PACK_ID>` | `canon context-packs get <ID>` |
+| `canon context-pack verify <PACK_ID>` | `canon context-packs verify <ID>` |
+| `canon demo init` | `canon demo-init` |
+| `canon demo review` | `canon demo-review` |
+| `canon dispatch begin` | `canon runs create` |
+| `canon dispatch diff` | `canon runs diff` |
+| `canon dispatch end <RUN_ID>` | `canon runs end <ID>` |
+| `canon divergence accept <SCENARIO_ID>…` | `canon divergences accept <SCENARIO_ID>…` |
+| `canon divergence add <SCENARIO_ID>` | `canon divergences add <SCENARIO_ID>` |
+| `canon divergence defer <SCENARIO_ID>` | `canon divergences defer <SCENARIO_ID>` |
+| `canon divergence list` | `canon divergences list` |
+| `canon divergence resolve <SCENARIO_ID>` | `canon divergences resolve <SCENARIO_ID>` |
+| `canon feature new <SURFACE>` | `canon features create --id <ID>` |
+| `canon finding add` | `canon findings create` |
+| `canon finding close <CHANGE_ID>` | `canon findings close <ID>` |
+| `canon finding list` | `canon findings list` |
+| `canon ingest plans` | `canon ingest-plans` |
+| `canon ingest records` | `canon ingest-records` |
+| `canon plugin sync <PLUGIN_ID>` | `canon plugins sync <ID>` |
+| `canon policy show` | `canon policy get` |
+| `canon prompt add <NAME@VERSION>` | `canon prompts create --id <ID>` |
+| `canon prompt show <NAME@VERSION>` | `canon prompts get <ID>` |
+| `canon regime show` | `canon regime-show` |
+| `canon review brief <CHANGE_ID>` | `canon reviews brief <CHANGE_ID>` |
+| `canon review change <CHANGE_ID>` | `canon reviews change <CHANGE_ID>` |
+| `canon review scenario <SCENARIO_ID>…` | `canon reviews scenario <SCENARIO_ID>…` |
+| `canon scenario new <SCENARIO_ID>` | `canon scenarios create --id <ID>` |
+| `canon schema [<PATH>…]` | `canon schema [<OPERATION_OR_COLLECTION>]` |
+| `canon skills check` | `canon skills-check` |
+| `canon skills doctor` | `canon skills-doctor` |
+| `canon skills install` | `canon skills-install` |
+| `canon skills show [<NAME>]` | `canon skills get <ID>` |
+| `canon strategy approval-payload <STRATEGY_ID>` | `canon strategies approval-payload <ID>` |
+| `canon strategy promote <STRATEGY_ID>` | `canon strategies promote <ID>` |
+| `canon strategy rollback <STRATEGY_ID>` | `canon strategies rollback <ID>` |
+| `canon subject adopt <SUBJECT_ID>` | `canon subjects adopt <ID>` |
+| `canon subject move <SUBJECT_ID>` | `canon subjects move <ID>` |
+| `canon subject new <SUBJECT_ID>` | `canon subjects create --id <ID>` |
+| `canon subject show <SUBJECT_ID>` | `canon subjects get <ID>` |
+| `canon subject unadopt <SUBJECT_ID>` | `canon subjects unadopt <ID>` |
+| `canon task done <TASK_ID>` | `canon tasks done <ID> --parent <ID>` |
+| `canon artifacts verify --full` | `canon artifacts verify` always rehashes; `data.full` is gone. |
+| `canon gate install-hooks --timeout <N>` | `canon gate install-hooks --hook-timeout <N>` |
+| `canon search --limit <N>` / `canon retrieve --limit <N>` | Use `--top <N>`; neither command pages. |
+| `canon search --kind` | `canon search --node-kind` |
+| `canon init --check` | `canon init-check` |
+| `canon migrate --revert [--backup <DIR>]` | `canon migrate-revert [--backup <DIR>]` |
+| `canon evidence add --all-scenarios [--from-ci]` | `canon evidence add-all --report <FORMAT:PATH>` |
+| `canon purge --kind session` / `canon purge --kind event` | Removed; see migration below. |
+| No equivalent | `canon skills list` |
+
+#### Successful responses
+
+| Member | 0.48 | 0.49 |
+|---|---|---|
+| `meta.contract`, `meta.contractVersion` | `atip/1`, `1.6` | `atip/2`, `2.0` |
+| Operation | `meta.command`: `evidence add` | `meta.operation`: `evidence.add` |
+| `meta.context` | `repo` | Effective `repo` and `as`, when present. |
+| `meta.next[]` | `{command, argv, reason}` | `{operation, arguments, reason?}`; callers construct the next invocation. |
+| `meta.warnings[].field` | Option name or setting key | JSON Pointer into input only; `DELEGATION_INVALID` and `STORAGE_ROWS_NOT_CARRIED` name the setting in the message. |
+| `meta.x-canon` | Extras for reports without room for them | Also carries batch extras. |
+| `meta.output` | Name when there are multiple outputs | Same rule; `init-check` declares one output so has no `meta.output`. |
+| List `data` | `findings`, `scenarios` | `items` with paging in `meta.page`; other report members remain. The findings and divergences list reports are schema 2.0. |
+| Get, list and create items | Some lacked an `id` | A string `id` alongside existing members. Findings use `<change>_<round>_<seq>`, divergence list items use `<project>:<scenario>`, and prompts use `NAME@VERSION`. |
+| Guide data | `{name, text, guides, full?}` | `skills.get`: `{id, description, text, full?}`; `skills.list`: `{items: [{id, description}]}`. |
+
+#### Errors and exit status
+
+| Member | 0.48 | 0.49 |
+|---|---|---|
+| `error.refused` | Absent | Required; `true` for refusal before execution. |
+| `error.field` | Option name or pointer | Always a JSON Pointer into the input, including argv arguments (`/round`, `/planDigest`, `/cursor`); `""` points to the entire input. |
+| `error.hint` | String | `{text}` or `{operation, arguments?, missing?, text?}`. |
+| `error.expected` | Allowed values | Also lists the operation’s arguments for `UNKNOWN_ARGUMENT` and `MISSING_ARGUMENT`, and operation IDs and collection names for `OPERATION_NOT_FOUND` and `OPERATION_REQUIRED`. |
+| `error.received` | String | The received JSON value, including numbers, booleans, arrays or objects. |
+| Failed call’s `meta.operation` | `meta.command` up to the words resolved | Collection ID for `OPERATION_REQUIRED` if a collection was named; absent for `OPERATION_NOT_FOUND` except an unknown target to `schema`, where it is `schema`. |
+| Registry | `exit` | `refused`; eleven negative verdict codes also declare `verdict: true`. |
+| Removed codes and reasons | `USAGE`, `UNKNOWN_COMMAND`, `COMMAND_REQUIRED`, `UNKNOWN_KEY`, `FLAG_ONLY_KEY` | `INPUT_INVALID` with reasons, `OPERATION_NOT_FOUND`, `OPERATION_REQUIRED`, `UNKNOWN_ARGUMENT`, `CONTROL_IN_DOCUMENT`. |
+| Process exit | `0` success, `1` failure after execution, `2` refusal | Unchanged; errors map to `1` for `refused: false` and `2` for `refused: true`. |
+
+- `CONFIG_INVALID` with reason `STORAGE` omits `error.field`; `message` names the `canon.yaml` key.
+- `CI_ENV_REQUIRED` omits `field`; `message` lists the missing environment variables.
+- `DELEGATION_REQUIRED` omits `field` for `POLICY_UNAPPROVED`, `NO_REVIEW`, `REVIEW_REVISE`, and `OPEN_BLOCKER`. `NO_GRANT` still points to `/as` and `SAME_ACTOR` to `/actor`. Each `OPEN_BLOCKER` detail names its `<change>_<round>_<seq>` finding ID in `message`, not in `field`.
+- An `evidence add-all` preflight `PROMOTION_INVALID` refusal names the report record number and scenario in its message and omits `field`.
+- `BATCH_INCOMPLETE` is for a stopped `--input` batch item and points to `/<index>`. When `evidence add-all` stops during promotion, it returns `EVIDENCE_INCOMPLETE` with reason `PROMOTION_INVALID`. When `briefs approve` stops midway through several changes, it returns `BRIEF_APPROVAL_INCOMPLETE` with the stopping refusal code as its reason. Both exit 1, omit `field`, keep prior work and put a read step first in `meta.next`.
+- `divergences accept` points to `/scenarios` for a scenario outside the index; `findings close` points to `/id` for an invalid finding identity.
+- An unselectable `--fields` path is refused as `INPUT_INVALID` at `/fields/<index>` for the offending element. `meta.fields` lists kept paths first, then selected paths in the output’s declared order.
+
+#### Input, batching and previews
+
+- Every operation accepts `--input <JSON|FILE|->`. Use camelCase argument names for both options and positional arguments; the `operands` array is gone. JSON numbers replace numeric strings. `repo`, `as`, and `top` may be in documents; `commit`, `planDigest`, `limit`, `cursor`, `all`, and `fields` are command-line controls.
+- An argv integer must match `-?(0|[1-9][0-9]*)`: `+1` and `01` are refused as `INPUT_INVALID` with reason `INVALID_VALUE`. An input document accepts the integer-valued JSON numbers `1.0` and `1e3`, but not `"1"`.
+- `{"harness": []}` behaves as if `harness` were absent. Use `{"noHarness": true}` to select no harnesses.
+- A batch response has only `items` in `data`. `unchanged`, `waitingOn`, and `nextOmitted` move to `meta.x-canon`; they stay in `data` on single-item responses where applicable. A non-object element is refused with `INPUT_INVALID`, reason `NOT_OBJECT`, and field `""`.
+- Input-batch reports are schema 2.1. `BatchItem.error` references `https://atip.chorok.dev/2/error.schema.json`. The `subjects.move` batch schema declares `SubjectMoveReport` for each item payload.
+- A partial `evidence add-all` promotion declares `EvidencePromotionPartialReport` in `meta.output` (schema 1.2). The stopped item’s `error` mirrors the outer error.
+- Paging help labels the values `--limit <LIMIT>` and `--cursor <CURSOR>`.
+- `artifacts prune` previews first. The commit step comes before the next-page step; both the commit step and the preview step in a `PLAN_STALE` error carry the normalized arguments, including `limit`, `cursor`, and `all` when supplied. Paging affects only the preview listing; a commit acts on the whole plan.
+- A `migrate` step carries `actor`, `approver`, and `note` only with `relayedVia`.
+
+#### Argument-domain refusals
+
 - A value outside an argument's own domain is refused as `INPUT_INVALID`/`INVALID_VALUE` at the argument's pointer instead of `<code>`:
   - `TASK_ID_INVALID`: `id` of `tasks done` (the form of a task number, now a validator of `id`)
   - `EVIDENCE_ARGUMENT_INVALID`: `--class` of `evidence add`; `--ref` of `evidence add`, `evidence audit`; `--evaluator`, `--evaluator-version`, `--evaluator-digest` of `evidence audit`; `--actor` of `evidence add`, `evidence audit`; `--approver` of `evidence approval-payload`; `--summary` and `--override-reason` of `evidence add`, `evidence audit`
@@ -40,16 +146,22 @@ These lines are the input and answers part of `canon-0-49-atip-2`; the release n
   - `EVIDENCE_APPROVAL_INVALID`: `--approver` of `evidence add`
   - `FINDING_REASON_REQUIRED`: `--reason` of `findings close`
 - `TASK_ID_INVALID`, `TRACE_OPERAND_INVALID`, `SEARCH_QUERY_REQUIRED`, `INIT_ARGUMENT_INVALID` and `REGIME_KEY_INVALID` leave the registry: nothing raises them any more. The other thirteen codes above stay for the constraints, validators and conditions that still raise them.
-- `purge --kind`: the values `session` and `event` are removed; `canon migrate` deletes their records (단두대 #159). The step deletes the files under `kind=session/` and `kind=event/` of the ledger, the archive and the staging area, and the rows of those kinds in `.canon/hot.db`; the preview lists each file and counts the rows per kind, and only `--commit --plan-digest` deletes. `canon migrate-revert` restores them from the backup the run takes first; a row deleted by a run that has no backup cannot come back.
-- `BATCH_INCOMPLETE` now identifies only failures of `--input` batch items. If `evidence add-all` stops during promotion it returns `EVIDENCE_INCOMPLETE`; if approval of several changes stops during a write, `briefs approve` returns `BRIEF_APPROVAL_INCOMPLETE`. Both keep prior work, name the stopping code in `reason`, omit `field`, and lead with a read step in `meta.next`.
-- A partial `evidence add-all` promotion now reports `meta.output: "EvidencePromotionPartialReport"` (schema 1.2); the stopped item's `error` mirrors the new outer error.
-- The `subjects.move` batch output now declares `SubjectMoveReport` for each item, matching the existing report data.
-- Input-batch report schemas are now 2.1. Each `BatchItem.error` declares the ATIP/2 error schema; the item payloads are unchanged.
-- CI and delegation refusals name missing settings and records in their messages rather than in `field`; open blocker details name the finding as `<change>_<round>_<seq>`. `evidence add-all` preflight names the report record in its message, `divergences accept` points to `/scenarios`, and an invalid finding identity in `findings close` points to `/id`.
+
+#### What migration changes
+
+- Migration refreshes the managed block in `AGENTS.md` without touching text outside its markers, reinstalls older skill stubs and the install lock, rewrites supported command-word changes in `.claude/settings.json` and `.codex/hooks.json`, and replaces stale managed pre-commit and retrieve scripts.
+- Hook lines that need more than a command-word change are listed in the preview and left alone: creates that need `--id`, task and finding identity changes, reads without a now-required ID, and removed options or modes. Migration does not search your workflows, justfiles, unrelated scripts or other tools’ skills. Update JSON consumers yourself.
+- Migration previews deletion of retired session and event records, listing affected ledger, archive and staging files and counting rows in `.canon/hot.db` by kind. Only apply deletes them. `canon migrate-revert` restores files and rows from the backup; rows without a backup cannot be restored.
+- Before migration, a retrieve hook still calling `canon regime show` exits 0 silently without adding guidance. Dispatch is not blocked. `status`, `gate check`, and `context` warn and put `migrate` first in `meta.next`; they already return the new envelope.
 
 ### Changed
 
-- The checker CI runs is `@journeykit/atip-check` 0.5.3 (CI tooling, pinned by `tools/atip-check/bun.lock`).
+- Canon links the crates.io `atip` crate at 0.4.2. CI runs `@journeykit/atip-check` 0.5.3, pinned by `tools/atip-check/bun.lock`.
+
+### Known gaps
+
+- The inherited 0.33 flow `canon-0-33-atip-l0.F8` still has no failure scenario.
+
 
 ## 0.48.1 — 2026-12-03
 

@@ -15,7 +15,7 @@ strategy memory.
 ```bash
 bunx @journeykit/canon --help    # or: cargo install --path crates/canon-cli
 canon init                       # write a starter canon.yaml in your repo
-canon demo init --repo /tmp/canon-demo   # or try the evidence loop in a sandbox
+canon demo-init --repo /tmp/canon-demo   # or try the evidence loop in a sandbox
 canon format spec                # validate a spec corpus
 canon gate check                 # run the evidence gate
 ```
@@ -26,10 +26,10 @@ harnesses (or the `--harness` names, or `--no-harness`), records the choice in `
 installs it. Afterwards:
 
 ```bash
-canon skills install                         # follows canon.yaml skills.providers
-canon skills install --harness claude --harness codex --harness omp --harness pi   # any subset; rewrites skills.providers
-canon skills check                           # read-only drift check
-canon skills doctor                          # diagnostics, never deletes
+canon skills-install                         # follows canon.yaml skills.providers
+canon skills-install --harness claude --harness codex --harness omp --harness pi   # any subset; rewrites skills.providers
+canon skills-check                           # read-only drift check
+canon skills-doctor                          # diagnostics, never deletes
 ```
 
 The canonical projection is one directory-shaped `canon` skill per selected
@@ -46,24 +46,24 @@ the command says how to choose. OMP/Pi are project-local passive bundles; the
 retrieve pre-dispatch script is a sidecar, not a native hook.
 
 Canon 0.13.0 and earlier wrote Codex to `.codex/skills/canon.md` and
-`.codex/skills/canon/**`, which Codex never reads. `canon skills install`
+`.codex/skills/canon/**`, which Codex never reads. `canon skills-install`
 removes the legacy files whose bytes still match the hash in
 `.canon/skills/.install-lock.json`, keeps everything else (including your own
 files under `.codex/skills`), and drops `.codex/skills` only if it ends up
-empty. `skills check` and `skills doctor` report any leftover legacy Codex
+empty. `skills-check` and `skills-doctor` report any leftover legacy Codex
 projection as a remnant with the command that migrates it.
 
 `canon/skills-dev/` is contributor-only legacy tooling. It is not part of the
 user-facing install; maintainers may materialize it explicitly when developing
-Canon with `canon skills install --source canon/skills-dev`.
+Canon with `canon skills-install --source canon/skills-dev`.
 
 Contributors: run `just` to list the recipes for the build, the tests, the lint,
-canon's own gate and the other CI checks (`just ci` runs every check). The atip/1 contract crate and its checker are the
-[atip repository](https://github.com/journeyWorker/atip)'s, not this workspace's: `canon-cli` links the
-`atip` crate at the tag `atip-crate-v0.3.2` (a git dependency, pinned by `Cargo.lock`), and the
-tests of the crate and the checker run there. Canon proves its own conformance by running the
-checker once, on the canon binary: `just atip-install` installs the pre-built `@journeykit/atip-check` from the lockfile in `tools/atip-check/` (`bun install --frozen-lockfile`)
-and `just atip-deep` runs `atip check --level L2 --deep --jobs 4` (the CI job `atip`); `just atip` runs the same check without `--deep`, in seconds.
+canon's own gate and the other CI checks (`just ci` runs every check). Canon
+declares ATIP 2.0 CLI L2 and links the crates.io `atip` crate at 0.4.2, pinned
+by `Cargo.lock`. `just atip-install` installs `@journeykit/atip-check` 0.5.3
+from the lockfile in `tools/atip-check/`. `just atip-deep` runs the L2 check
+against the built canon binary, as CI does; `just atip` omits `--deep` and
+checks only the interface.
 
 ## Safety boundaries
 
@@ -82,8 +82,8 @@ retrieved guidance improves outcomes.
 
 Approvals are a human's answer, an agent's record of that answer (`--relayed-via`), or, since 0.46, a delegation:
 the owner writes a `delegation:` entry in `.canon/policy.yaml` (valid only while a human has approved the policy), an
-independent reviewer records a plan review of the brief (`canon review brief`), and the agent role the entry names approves
-with `canon brief approve --delegated` once the latest review is an `approve` with no open blocker finding. The `Approved:`
+independent reviewer records a plan review of the brief (`canon reviews brief <ID>`), and the agent role the entry names approves
+with `canon briefs approve --delegated` once the latest review is an `approve` with no open blocker finding. The `Approved:`
 line says it was delegated, to which role and actor, under which policy and after which review; canon cannot tell that the
 reviewer was a separate session, only that the actor ids differ.
 
@@ -127,4 +127,4 @@ for storage and starts no service.
 
 A `canon.yaml` of canon 0.45 or older that holds `tiers:`, `routing:`, `aging:` or
 `artifact_store:` is refused until `canon migrate` rewrites it. The CHANGELOG lists
-what 0.47 removed. `canon skills show canon-storage` has the details.
+what 0.47 removed. `canon skills get canon-storage` has the details.

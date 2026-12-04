@@ -38,10 +38,10 @@ produced and decides what counts.
 - Installed per repository from npm: `bunx @journeykit/canon …` (one Rust
   binary behind a Bun launcher; macOS arm64, Linux x64 and arm64, Windows x64).
 - One user-facing agent skill, projected for Claude Code, Codex, OMP, and
-  Pi by `canon skills install`.
+  Pi by `canon skills-install`.
 - Day-to-day loop: Gherkin scenarios with `@subject`/`@case` tags →
   `canon inventory sync` → `canon evidence add` → `canon gate check` in CI
-  and hooks → `canon report` / dashboard.
+  and hooks → `canon report build` / dashboard.
 - Docs are read in English and Korean.
 
 ## Capabilities and Constraints

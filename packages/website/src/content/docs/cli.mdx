@@ -10,16 +10,15 @@ authoritative flag list at any time — this page mirrors that output.
 Most subcommands accept `--repo <dir>`. Absent or `.`, it is the nearest
 ancestor of `cwd` with a `canon.yaml`; any other explicit path is that
 directory as given, no walk. A command that needs canon state and finds no
-`canon.yaml` there refuses with `CONFIG_REQUIRED` (exit `2`, `--repo` named,
-the hint naming `canon init` and the directory searched) instead of reporting
-an empty repo as clean. `init`, `migrate`, `demo`, `context`, `regime show`,
-`schema`, `skills show`, `adapter`, `context-pack` and `prompt` run without one. Every command accepts `--json` for one
+`canon.yaml` there refuses with `CONFIG_REQUIRED` (exit `2`) instead of treating
+an empty repo as clean. Commands such as `schema`, `skills list`, `skills get`,
+and `regime-show` do not need a repo. Use `--json` for one
 machine-readable document on stdout instead of the default human-readable
 table/summary; see [Driving canon from an agent](#driving-canon-from-an-agent).
 
 ## Command reference
 
-The tables below are generated from canon's command spec (`docs/cli/canon.cli.json`), one per command group. `canon schema <command> --json` prints the same facts for one command.
+The tables below come from the generated CLI spec (`docs/cli/canon.cli.json`). `canon schema <OPERATION> --json` describes one operation.
 
 ### Top-level commands
 
@@ -314,60 +313,21 @@ Flip a plan task's checkbox once committed evidence supports it.
 
 ## Driving canon from an agent
 
-Every command shares one machine contract, so an agent never has to scrape
-`--help` or human text. The grammar is one spec, `docs/cli/canon.cli.json`;
-the parser, `canon schema`, the tables above and the guide are generated from
-it.
-
-**Discover with `canon schema`.** The first line of every `--help` points at it. One call describes the whole CLI, a group or one command:
+Use `canon schema` instead of parsing `--help`. It describes the CLI tree, a collection, or one operation. The same spec generates the reference tables above.
 
 ```bash
-canon schema --json               # the tree: every group and command, its effect, the shared options, and the level canon claims
-canon schema finding --json       # one group: its commands
-canon schema purge --json         # one command: its call surface
+canon schema --json               # the CLI tree, including the claimed level
+canon schema findings --json      # one collection
+canon schema purge --json         # one operation
 canon schema evidence.add --schemas --json  # its JSON Schemas, the --input document schema (Input) and the validators' rejects
 canon schema --as reviewer --json # the tree of one role's commands (`x-canon.as` names the role)
 canon schema --errors --json      # every stable error code, its meaning and its reasons
 canon schema --warnings --json    # every warning code (meta.warnings) and its meaning
 ```
 
-`data.kind` says which document came back. The `tree` has `level` (`L2`), `options`
-and `commands`. `options` defines once every option that two or more commands
-define identically (`--repo`, `--as`, `--actor`, `--session`, `--role`, …); a command
-names such an option instead of repeating it. `commands` lists every group and command
-once, a group before its commands, each with `command`, `summary` and, for a command,
-`effect` and `x-canon.roles`, for a group `kind: "group"`; there is no `path`. `x-canon.roles`
-is the string `"all"` for a command all four roles use, and otherwise an array of role names
-(the empty array is a command only a human runs); the root of the tree says so in
-`x-canon.rolesForm`. A `group`
-has `command`, `summary` and its direct `commands`. A `command` document is the call
-surface and nothing more: `summary`, `effect` (`read`, `write` or `destructive`),
-`idempotency` (not for a read), `effectNote`, `operands`, `options` (a name that
-points to a tree option, or an option object with `name`, `valueName`, `valueType`,
-`required`, `repeatable`, a typed `default`, `possibleValues` and, where they apply,
-`defaultNote`, `env`, `flagOnly`, `short`), `constraints`, `validators`, `errors`,
-`outputs`, `input` and `examples`. A member equal to its default is absent: `required`,
-`repeatable`, `flagOnly` false, a null `default`, `valueType` `string`, an empty list.
-The `valueType` is `switch`, `count`, `string`, `integer`, `number`, `path`, `enum` or
-`json`; an option that cannot be given in an `--input` document has `flagOnly: true`.
-What every command accepts is not listed: `--json`; `--input` when the command has
-`input`; `--fields` when an output has `fields`. The codes `USAGE` (with canon's finer
-`*_INVALID` and `*_REQUIRED` argument codes), `INTERNAL`, `INPUT_INVALID`,
-`INPUT_CONFLICT`, `INPUT_TOO_LARGE`, `BATCH_INCOMPLETE`, `PLAN_STALE` (with `--commit`)
-and `CURSOR_INVALID` (with `--cursor`) are implied and not in `errors`. `--commit` and
-`--plan-digest` are listed, by name, on exactly the commands that offer them (`purge`,
-`artifacts prune`, `migrate`, `ledger compact`), so the document says
-whether a bare run previews. Each output names its JSON Schema (`schemaRef`,
-`#/schemas/<Name>`) and says `batch: true` for the report of an array or NDJSON
-`--input`; `input` has `argumentsRef`, the schema of the arguments after the merge,
-and one complete `example`. `examples` are complete calls that end with `--json` and
-run as written. The schemas are not in the command document: `canon schema <command>
---schemas --json` answers `kind: "schemas"` with `command`, `schemas` (every schema the
-document's refs name, and `Input`, the schema of one `--input` document: the keys it
-accepts, no `required`) and `rejects` (one list per validator, in order, what that
-validator refuses). `--schemas` needs a command path: without one, with a group, or
-with `--errors`, `--error`, `--warnings` or `--warning` it is `USAGE` with `field`
-`--schemas`.
+`data.kind` identifies the catalog document. The tree declares `binding` (`cli`), `level` (`L2`), `surface` (`v1`), shared `arguments`, `collections`, and `operations`. Use dot-separated operation IDs such as `evidence.add` or a collection ID such as `findings`.
+
+An operation document shows its `effect`, `arguments`, `constraints`, `validators`, `errors`, `outputs`, and `input`. Arguments shared with the tree can be referenced by name. CLI spellings such as `valueName`, `short`, and `env` are under `cli`. Examples are input documents. Add `--schemas` to an operation lookup for its schemas and validator rejects. A collection lookup with `--schemas` is refused with `INPUT_INVALID` at `/schemas`.
 
 **Read the guide from the binary.** `canon skills get canon` prints the
 core guide; `canon skills get canon --full` adds every reference;
@@ -376,82 +336,25 @@ core guide; `canon skills get canon --full` adds every reference;
 writes into a repo is only a stub that sends the agent here, so the guide
 always matches the installed binary.
 
-**`--json` envelope.** stdout is exactly one JSON document, nothing goes to
-stderr: `{"ok": true, "data": …, "meta": …}` on success and
-`{"ok": false, "error": …, "meta": …}` on failure (an exit 1 partial report
-also carries `data`). The envelope follows atip/1. `meta` carries
-`schemaVersion`, `tool` (`canon`), `toolVersion`, `contract` (`atip/1`),
-`contractVersion` (`1.6`, on every envelope) and the
-resolved `command`, plus `output` (the report name, for a command that
-declares several), `context` (`{repo}`), `next`, `warnings`, `coverage`, `page`
-and `x-canon` (canon-only extras) where they apply. A member with no value is
-absent, never `null` and never `[]`. `--json` is accepted anywhere before `--`,
-including at the root and on a group (`canon --json`, `canon findings list --json`);
-`--repo` and `--as` are accepted there too and do nothing on a group:
-a group with only those options answers `COMMAND_REQUIRED`, not `USAGE`.
-A reader keeps the members it knows and ignores the rest: a later canon adds
-members, and a value of a closed set it has not seen is one item to leave out.
+**JSON responses.** `--json` writes one ATIP/2 envelope to stdout: `{ok, data, meta}` on success and `{ok, error, meta}` on failure. A failure after execution can also carry partial `data`. `meta.contract` is `atip/2` and `meta.contractVersion` is `2.0`. `meta.operation` identifies the resolved operation, such as `evidence.add`. `meta.context` records the effective `repo` and `as`, when present. Output variants are named in `meta.output` when the operation declares more than one.
+
+Follow `meta.next` by reading the operation and its arguments. A step has this shape:
 
 ```json
 {
-  "ok": true,
-  "data": { "unchanged": true, "…": "…" },
-  "meta": {
-    "schemaVersion": "1.0",
-    "tool": "canon",
-    "toolVersion": "0.34.0",
-    "contract": "atip/1",
-    "contractVersion": "1.6",
-    "command": "evidence add",
-    "context": { "repo": "." },
-    "next": [
-      {
-        "command": "canon gate check --json",
-        "argv": ["gate", "check", "--json"],
-        "reason": "check the gate once every scenario has evidence",
-        "x-canon": { "actor": "agent", "role": "reviewer" }
-      }
-    ]
-  }
+  "operation": "gate.check",
+  "arguments": {},
+  "reason": "Check the gate after recording evidence"
 }
 ```
 
-**Errors.** Every failure prints `canon: CODE: message` as the first stderr
-line, then indented `field:`, `expected:` and `hint:` lines; in text mode
-stdout stays empty. With `--json`, `error` is `{code, message, retryable}`,
-plus `reason` (which of the situations registered under the code this is),
-`hint` (one command line that starts with `canon`, the same with
-`<PLACEHOLDER>`s, or one sentence), `field` (the option at fault), `expected` (its valid values),
-`received` (what was given, `""` for an empty value) and `suggestions` when
-canon can name them; `retryable` is always present, the rest are absent
-otherwise. A `USAGE` that cannot name an argument has no `field` and its `hint` is
-`canon schema <command> --json`. Codes are stable strings; `canon schema
---error <CODE>` explains one with its reasons, and a code that is only a
-warning is explained by `canon schema --warning <CODE>`. A
-command-line parse error is `USAGE`, an unknown command is `UNKNOWN_COMMAND`
-(`expected` lists the valid words at that level), a call with no command at all
-(`canon --json`, `canon findings list --json`) is `COMMAND_REQUIRED`, and a panic in
-JSON mode is `INTERNAL`. An old 0.27 spelling is a usage error whose hint names
-the replacement. Only exits `0`, `1` and `2` exist, and each code's exit is the
-one in its row of `canon schema --errors --json`: `2` means canon refused to
-run because the invocation or its inputs are wrong and fixable (nothing was
-written); `1` means it ran and the answer is negative or incomplete (an
-operational failure, a blocking finding, an unverifiable check).
+**Errors.** `error` always has `code`, `message`, `retryable`, and `refused`. When present, `field` is a JSON Pointer into the input document (`/round`, or `""` for the whole document). `received` preserves the JSON value. A `hint` is an object: either `{text}` or an operation with optional `arguments`, `missing`, and `text`. Query a stable code with `canon schema --error <CODE>`, or a warning with `canon schema --warning <CODE>`.
 
-**`--input` for writes.** Every write command takes `--input`: its arguments
-as one JSON object, inline, as a file path, or `-` for stdin. Keys are the
-option names in camelCase, and `operands` is an array. A JSON array or NDJSON
-is a batch: it is validated whole before anything is written, and the report
-has one entry per element in `data.items[]` (`written`, `unchanged`, `failed`
-or `skipped`); a batch where an element failed is `BATCH_INCOMPLETE` (exit 1).
-An input canon cannot use is `INPUT_INVALID` with a `reason`:
-`UNREADABLE` (a file that cannot be read), `STDIN_TTY` (`-` on a terminal), `EMPTY`,
-`NOT_JSON`, `NOT_OBJECT`, `BATCH_UNSUPPORTED` (a batch the command does not
-take), and for a document that breaks its schema (`field` is a pointer) `UNKNOWN_KEY`,
-`FLAG_ONLY_KEY` or `INVALID_VALUE`; a source over the limits is `INPUT_TOO_LARGE`
-with `TOO_MANY_BYTES` or `TOO_MANY_ITEMS`; `-` together with another stdin
-reader is `USAGE` with `field` `--input`. `canon schema <command> --json` shows
-the input example, and `canon schema <command> --schemas --json` the input schema (`Input`).
+Exit `0` means success, `1` means the operation ran but failed or returned a negative verdict (`refused: false`), and `2` means it was refused before execution (`refused: true`). Malformed arguments return `INPUT_INVALID`; an unknown operation returns `OPERATION_NOT_FOUND`, and a collection without an operation returns `OPERATION_REQUIRED`. Removed spellings are refused; read `error.hint` for the replacement.
+
+**Input documents.** Every operation accepts `--input <JSON|FILE|->`. Use one JSON object inline, from a file, or from stdin. Name options and positional arguments by their camelCase argument keys. Give numbers as JSON numbers. Control arguments such as `fields` and `limit` stay on the command line. Use `canon schema <OPERATION> --json` for examples and add `--schemas` for the input schema.
+
+Operations that support batches accept an array or NDJSON. Canon validates the entire batch before writing. The answer has one entry per element in `data.items` (`written`, `unchanged`, `failed`, or `skipped`); batch summaries `unchanged`, `waitingOn`, and `nextOmitted` are under `meta.x-canon`. When execution stops on an item, `BATCH_INCOMPLETE` points to `/<index>`. A non-object element is rejected before execution with `INPUT_INVALID`, reason `NOT_OBJECT`, and field `""`.
 
 ```text
 canon evidence add --input <JSON|FILE|->
@@ -469,14 +372,13 @@ same. Outside git, or with no commit, the command refuses with `COMMIT_REQUIRED`
 `canon divergences list` and `canon export` return at most `--limit`
 records (default 100). `--all` returns everything; `--cursor <nextCursor>`
 continues. `--json` adds `meta.page` = `{returned, total, nextCursor}`: a
-`nextCursor` means more records follow, and `meta.next`
-holds the call's explicit arguments plus `--cursor=<nextCursor>`. A cursor holds only for the
+`nextCursor` means more records follow. The `meta.next` step carries the explicit arguments and adds `cursor` to its `arguments` object. A cursor holds only for the
 call that issued it, the value `CANON_ROLE` gave `--as` included: change `--limit`, `--all`, `--fields` or `--json` and nothing else,
 or the call is `CURSOR_INVALID` with `error.reason` `ARGUMENTS_CHANGED`
 (`FOREIGN`: not a cursor of this command, or one an older canon issued; `EXPIRED`: the record it points after
 is gone). `--limit`, `--cursor`, `--all` and `--fields` are flags. In an `--input` document they produce `INPUT_INVALID` with reason `CONTROL_IN_DOCUMENT`. `canon query`, `canon findings list`, `canon divergences list`,
 `canon export`, `canon status` and `canon context` also take `--fields a,b,c`
-to project records: the paths `canon schema <command> --json` lists under
+to project records: the paths `canon schema <OPERATION> --json` lists under
 `outputs[].fields`, each spelled as the answer spells it (a path into a list is
 `name[]`, a key that is not an identifier is `["the-key"]`). The answer's
 `meta.fields` lists what was kept. An unknown path is `INPUT_INVALID`;
@@ -515,9 +417,9 @@ An agent can declare a role: `planner`, `implementer`, `reviewer` or
 an unknown value is `ROLE_INVALID`. A role is guidance, not enforcement:
 `canon schema` lists the role's commands, `canon status` and `meta.next` keep
 only the role's steps and count the rest in `data.waitingOn` (the orchestrator also
-sees the human's steps), and `--role` on `evidence add` and `review scenario`
+sees the human's steps), and `--role` on `evidence add` and `reviews scenario`
 defaults to it. Unset, every command behaves as before. `CANON_ROLE` never
-filters or fails `schema`, `context` or `skills show` (a bad value is only a
+filters or fails `schema`, `context` or `skills get` (a bad value is only a
 warning).
 
 The guide is split the same way: a short shared core (`canon skills get
@@ -527,10 +429,10 @@ with a role loads only its role reference; one agent doing everything follows
 `canon status` and loads each role reference as its phase starts. The
 orchestrator starts each role with `CANON_ROLE` set and runs the reviewer as a
 separate process with its own session id. `--fields` (on `status`, `export`,
-`divergence list`, `context`, `query`, `finding list`) keeps an agent's context
+`divergences list`, `context`, `query`, `findings list`) keeps an agent's context
 small.
 
-`brief approve`, `policy approve`, `divergence accept` and `migrate --commit`,
+`briefs approve`, `policy approve`, `divergences accept` and `migrate --commit`,
 which binds the `Approved:` line again, are a human's decision: an agent role is
 refused with `retryable: false` unless it passes `--relayed-via <tool>`, and the
 hint names the relay steps first (show the brief with `canon briefs get <change>
@@ -560,28 +462,24 @@ canon purge --kind run --before 2026-01-01T00:00:00Z --commit --plan-digest 0123
 **Done when:** the committed run reports `committed: true`; a following bare
 run shows no remaining effects.
 
-### Upgrading from 0.27
+### Upgrading to 0.49
 
-0.28 is a clean cutover of the grammar: no aliases, every write leaf takes
-`--input`, commit options are `--rev`, and destructive leaves preview first.
-The CHANGELOG's removed-spellings table (0.28.0 Upgrading) lists every old spelling with its
-replacement, and canon prints the same replacement as the hint of the usage
-error. To upgrade a repo:
+Run `canon migrate` to preview updates to the managed `AGENTS.md` block,
+skill stubs, and hooks. Apply the preview with its digest:
 
-```bash
+```text
 canon migrate
-canon migrate --commit --plan-digest 0123456789abcdef
-canon skills-install
+canon migrate --commit --plan-digest <digest>
 ```
 
-The first command previews, the second applies the previewed plan (use the
-digest it printed) and backs up each rewritten file under
-`.canon/migrate-backup/`, and the third writes the stub guide.
-`canon status`, `canon gate check` and `canon context` warn on a 0.27 repo and
-put `canon migrate --json` first in `meta.next`.
+The apply step backs up changed files under `.canon/migrate-backup/`. Check
+the preview for hook lines you need to edit yourself. Update your own scripts
+and JSON consumers using the 0.49 command and response tables in the CHANGELOG.
+Canon refuses removed spellings and names the replacement in `error.hint`.
 
-**Done when:** `canon status` no longer warns and `canon gate check` runs
-without a migration warning.
+Before migration, an old retrieve hook can exit successfully without adding
+guidance. `canon status`, `canon gate check`, and `canon context` warn when
+they detect stale managed files and put `migrate` first in `meta.next`.
 
 ## Next
 
