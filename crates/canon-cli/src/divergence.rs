@@ -446,7 +446,7 @@ pub fn run_accept(repo: &Path, args: &AcceptArgs) -> u8 {
     }
     if !missing.is_empty() {
         return crate::cli_error::refused("DIVERGENCE_ARGUMENT_INVALID", format!("no scenario record for {} in spec root `{}`; an acceptance pins the evidence of a scenario the index knows", missing.join(", "), args.project_id.as_str()))
-            .field("--scenario").hint(atip::Hint::text("run `canon inventory sync`, then accept again"))
+            .field("/scenarios").hint(atip::Hint::text("run `canon inventory sync`, then accept again"))
             .emit(CMD, args.json);
     }
     let refusals: Vec<canon_gate::acceptance::Refusal> = scenarios

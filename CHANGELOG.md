@@ -41,6 +41,8 @@ These lines are the input and answers part of `canon-0-49-atip-2`; the release n
   - `FINDING_REASON_REQUIRED`: `--reason` of `findings close`
 - `TASK_ID_INVALID`, `TRACE_OPERAND_INVALID`, `SEARCH_QUERY_REQUIRED`, `INIT_ARGUMENT_INVALID` and `REGIME_KEY_INVALID` leave the registry: nothing raises them any more. The other thirteen codes above stay for the constraints, validators and conditions that still raise them.
 - `purge --kind`: the values `session` and `event` are removed; `canon migrate` deletes their records (단두대 #159). The step deletes the files under `kind=session/` and `kind=event/` of the ledger, the archive and the staging area, and the rows of those kinds in `.canon/hot.db`; the preview lists each file and counts the rows per kind, and only `--commit --plan-digest` deletes. `canon migrate-revert` restores them from the backup the run takes first; a row deleted by a run that has no backup cannot come back.
+- `BATCH_INCOMPLETE` now identifies only failures of `--input` batch items. If `evidence add-all` stops during promotion it returns `EVIDENCE_INCOMPLETE`; if approval of several changes stops during a write, `briefs approve` returns `BRIEF_APPROVAL_INCOMPLETE`. Both keep prior work, name the stopping code in `reason`, omit `field`, and lead with a read step in `meta.next`.
+- CI and delegation refusals name missing settings and records in their messages rather than in `field`; open blocker details name the finding as `<change>_<round>_<seq>`. `evidence add-all` preflight names the report record in its message, `divergences accept` points to `/scenarios`, and an invalid finding identity in `findings close` points to `/id`.
 
 ### Changed
 

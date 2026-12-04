@@ -618,14 +618,9 @@ pub fn run_approve(repo: &Path, changes: &[ChangeId], by: &str, note: &str, opts
     }
     if let Some(e) = many.failure {
         let named = report.approvals.iter().map(|entry| format!("`{}` {}", entry.change, match entry.outcome { Outcome::Written => "written", Outcome::Unchanged => "unchanged", Outcome::Failed => "failed", Outcome::Skipped => "skipped" })).collect::<Vec<_>>().join(", ");
-        let message = format!("{}; {named}; the ids written stay approved and the rest were skipped", e.message());
-        // A stop after some ids were written is a stopped batch (exit 1, the report in `data`), whatever the stopping id's own code: a refusal carries no `data`.
-        let error = if crate::cli_error::code_info(e.code()).is_some_and(|info| info.refused) {
-            let at = report.approvals.iter().position(|entry| entry.outcome == Outcome::Failed).unwrap_or(0);
-            crate::cli_error::failed("BATCH_INCOMPLETE", format!("the batch stopped at element {at}: {}: {message}", e.code())).hint(atip::Hint::text("`data.approvals` says what each id did: fix the failed one, then run the command again (the written ones report `unchanged`)")).field(format!("/{at}"))
-        } else {
-            refuse(e.code(), &message)
-        };
+        crate::incomplete::read_status("read the current brief approvals before retrying the changes that did not finish");
+        let error = crate::cli_error::failed("BRIEF_APPROVAL_INCOMPLETE", format!("{}; {named}", e.message()))
+            .reason(e.code()).hint(atip::Hint::text("`data.approvals` says what each change did: fix the failed one, then run the command again (the written ones report `unchanged`)"));
         return if json { error.emit_with_data("canon briefs approve", true, &report) } else { error.emit("canon briefs approve", false) };
     }
     crate::next::finish(&repo, "briefs approve", &crate::next::Scope::Repo, false, json, &report);

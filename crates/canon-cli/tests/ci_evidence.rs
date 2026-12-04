@@ -361,6 +361,7 @@ fn evidence_ci_run_06_from_ci_outside_github_actions_is_ci_env_required() {
     assert_eq!(none.status.code(), Some(2), "{}", text(&none));
     assert_eq!(error_code(&none), "CI_ENV_REQUIRED");
     assert!(json_of(&none)["error"]["message"].as_str().unwrap().contains("GITHUB_ACTIONS"), "{}", text(&none));
+    assert!(json_of(&none)["error"].get("field").is_none(), "{}", text(&none));
 
     let mut empty_run = ci_env("1");
     empty_run.iter_mut().find(|(name, _)| *name == "GITHUB_RUN_ID").unwrap().1.clear();

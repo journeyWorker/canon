@@ -953,9 +953,8 @@ fn run_close_as(repo: &Path, args: &FindingCloseArgs, declared: Option<crate::ro
     };
 
     if args.round == 0 || args.seq == 0 {
-        return crate::cli_error::refused("FINDING_ARGUMENT_INVALID", format!("--round and --seq are 1-based (got --round {} --seq {}); no finding was ever authored under a 0",
-            args.round, args.seq
-        )).hint(atip::Hint::text("--round and --seq start at 1; pass --round 1 --seq 1 for the first finding")).field(if args.round == 0 { "--round" } else { "--seq" }).emit("canon findings close", args.json);
+        return crate::cli_error::refused("FINDING_ARGUMENT_INVALID", format!("finding id `{}_{}_{}` has a zero round or sequence; both parts start at 1", args.change_id.as_str(), args.round, args.seq))
+            .hint(atip::Hint::text("use `<change>_<round>_<seq>`, starting both numbers at 1")).field("/id").emit("canon findings close", args.json);
     }
 
     // The role the record will carry, and who may close what (0.38): refused before anything is read or written.

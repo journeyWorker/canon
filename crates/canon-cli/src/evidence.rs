@@ -1766,9 +1766,10 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     let bodies_len = bodies.len();
     let landed = match land_batch(repo, &ledger_root, crate::evidence_attach::Attached { files: &batch.files, attachments }, bodies, promote, &mut |tier, write| tier.write(write)) {
         Ok(landed) => landed,
-        Err((error, None)) => return error.emit("canon evidence add", args.json),
-        // The batch stopped after it wrote: `data.items` says which records were written, which one stopped it and which were skipped (spec 11.11).
+        Err((error, None)) => return error.emit("canon evidence add-all", args.json),
+        // `data.items` records how far promotion got; the report records were already staged.
         Err((error, Some(stopped))) => {
+            crate::incomplete::read_status("read the repository status before completing evidence promotion");
             let mut items: Vec<crate::input::BatchItem<serde_json::Value>> = stopped
                 .done
                 .iter()
@@ -1777,7 +1778,7 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
                 .collect();
             items.push(crate::input::BatchItem { index: stopped.index, status: crate::input::ItemStatus::Failed, data: None, error: Some(serde_json::to_value(error.body()).expect("an error body serializes")) });
             items.extend((stopped.index + 1..bodies_len).map(|index| crate::input::BatchItem { index, status: crate::input::ItemStatus::Skipped, data: None, error: None }));
-            return error.emit_with_data("canon evidence add", args.json, &crate::input::BatchReport { items });
+            return error.emit_with_data("canon evidence add-all", args.json, &crate::input::BatchReport { items });
         }
     };
     let json = args.json;
@@ -1863,7 +1864,7 @@ struct LandedBatch {
 /// of the writing itself removes every record this call staged or promoted and every blob it newly stored (the lock is held
 /// throughout, so no other writer's blob is touched), and is returned as the error. A gate refusal while the records are
 /// promoted is not expected, since the gate was judged first; when it happens the records written so far stay, and the stop
-/// is `BATCH_INCOMPLETE` (exit 1). `write` is the staging write, `GitTier::write` outside tests.
+/// is `EVIDENCE_INCOMPLETE` (exit 1). `write` is the staging write, `GitTier::write` outside tests.
 /// Where a batch stopped after it had written: the index of the record that stopped it and the locations of the ones before it.
 #[derive(Debug)]
 struct Stopped {
@@ -1871,7 +1872,7 @@ struct Stopped {
     done: Vec<BatchLocation>,
 }
 
-/// [`land_batch_inner`], with the place the batch stopped after it had written (`BATCH_INCOMPLETE`, the only stop with an effect).
+/// [`land_batch_inner`], with the record that stopped promotion (`EVIDENCE_INCOMPLETE`, the only stop with an effect).
 fn land_batch(
     repo: &Path,
     ledger_root: &Path,
@@ -1897,8 +1898,8 @@ fn land_batch_inner(
     if promote {
         for (index, body) in bodies.iter().enumerate() {
             if let Err(refused) = canon_gate::promote::judge_evidence_body(body) {
-                return Err(crate::cli_error::refused("PROMOTION_INVALID", format!("record {} of the batch cannot be promoted: {}", index + 1, refused.violation.line()))
-                    .field(format!("/{index}")).hint(atip::Hint::text("fix that record (its `actor.role` and its scenario or task) or run the batch with `--no-promote`; nothing was written")));
+                return Err(crate::cli_error::refused("PROMOTION_INVALID", format!("report record {} cannot be promoted: {}", index + 1, refused.violation.line()))
+                    .hint(atip::Hint::text("fix the named record (its `actor.role` and its scenario or task) or run `canon evidence add-all` with `--no-promote`; nothing was written")));
             }
         }
     }
@@ -1961,7 +1962,7 @@ fn land_batch_inner(
                     let error = format!("promoting record {} of the batch ({}) was refused after the gate had passed it: {why}; the {} record(s) before it are promoted and the others stay staged", index + 1, location.staged, index);
                     let _ = held.stored();
                     *stopped = Some(Stopped { index, done: locations[..index].to_vec() });
-                    return Err(crate::cli_error::failed("BATCH_INCOMPLETE", error).hint(atip::Hint::text("read what was done (`canon gate check`, `canon query --kind evidence`), then run `canon gate promote` to finish")).field(format!("/{index}")));
+                    return Err(crate::cli_error::failed("EVIDENCE_INCOMPLETE", error).reason(refusal.error.code()).hint(atip::Hint::text("read what was done (`canon gate promote --dry-run`), then run `canon gate promote` to finish")));
                 }
             }
         }
@@ -2628,7 +2629,7 @@ mod tests {
 
     /// evidence.add.115 and atip.codeexit.05: a batch that fails partway — its second record's staging write fails — leaves no committed
     /// record, no staged record and no new blob; a batch whose second record the promotion gate would refuse is refused before the first
-    /// write (exit 2, `PROMOTION_INVALID`, `field` `/1`), so nothing at all is written. The same run is `atip_codeexit_05_*` below.
+    /// write (exit 2, `PROMOTION_INVALID`, no input field), so nothing at all is written.
     #[test]
     fn evidence_add_115_a_batch_that_fails_partway_leaves_nothing_behind() {
         let tmp = repo_with_plan_corpus();
@@ -2655,12 +2656,11 @@ mod tests {
         assert_eq!((error.code(), error.exit()), ("WRITE_FAILED", 1), "{}", error.message());
         assert_eq!((staged_count(repo), committed(repo).len(), blobs()), (0, 0, 0), "nothing staged, committed or stored");
 
-        // The gate judges every record before the first write: the second has no role, so the batch is refused with that record's code,
-        // `field` `/1`, and nothing is staged, committed or stored (atip.codeexit.05).
+        // The gate judges every record before the first write; the report-derived second record has no role.
         let refused = vec![batch_body("cart.add.01", implementer()), batch_body("cart.add.02", Actor::new_unattributed("legacy-writer"))];
         let Err((error, _)) = land_batch(repo, &ledger_root, crate::evidence_attach::Attached { files: &files, attachments: Attachments::Git }, refused, true, &mut |tier, write| tier.write(write)) else { panic!("the second record is refused") };
         assert_eq!((error.code(), error.exit()), ("PROMOTION_INVALID", 2), "{}", error.message());
-        assert_eq!(error.field_pointer(), Some("/1"), "the refused record is named by its index");
+        assert_eq!(error.field_pointer(), None);
         assert_eq!((staged_count(repo), committed(repo).len(), blobs()), (0, 0, 0), "nothing was written, not even the first record");
 
         // A read-only destination is refused before anything is written.
@@ -2689,7 +2689,7 @@ mod tests {
     }
 
     /// atip.codeexit.05: a real batch run (`land_batch` over the real tiers) whose second record the gate refuses is refused before the first
-    /// write, whatever the records before it: exit 2, `PROMOTION_INVALID`, `field` `/1`, and not one staged file, committed record or blob.
+    /// write: exit 2, `PROMOTION_INVALID`, no input field, and not one staged file, committed record or blob.
     #[test]
     fn atip_codeexit_05_a_batch_whose_second_record_the_gate_refuses_writes_nothing() {
         let (tmp, ledger_root, files) = batch_fixture();
@@ -2704,17 +2704,17 @@ mod tests {
         }) else {
             panic!("the second record is refused")
         };
-        assert_eq!((error.code(), error.exit(), error.field_pointer()), ("PROMOTION_INVALID", 2, Some("/1")), "{}", error.message());
+        assert_eq!((error.code(), error.exit(), error.field_pointer()), ("PROMOTION_INVALID", 2, None), "{}", error.message());
+        assert!(error.message().contains("report record 2") && error.message().contains("cart.add.02"), "{}", error.message());
         assert!(stopped.is_none(), "a refusal before the first write has no place it stopped at");
         assert_eq!(writes, 0, "the write closure was never called");
         assert_eq!((staged_count(repo), committed(repo).len()), before);
         assert!(!canon_gate::artifact_store::store_dir(repo).exists() || std::fs::read_dir(canon_gate::artifact_store::store_dir(repo)).unwrap().next().is_none(), "no blob was stored");
     }
 
-    /// atip.codeexit.05 (the stop after a write): a record the gate passed that is refused while promoted is `BATCH_INCOMPLETE` (exit 1) and
-    /// the place it stopped at is reported, so `data.items` says which records were written, which one stopped it and which were skipped.
+    /// A report-derived record the gate passed but refuses while promoting yields `EVIDENCE_INCOMPLETE`, not an input batch error.
     #[test]
-    fn atip_codeexit_05_a_refusal_found_while_promoting_is_batch_incomplete_with_the_place_it_stopped() {
+    fn atip_codeexit_05_a_refusal_found_while_promoting_is_evidence_incomplete_without_an_input_pointer() {
         let (tmp, ledger_root, files) = batch_fixture();
         let repo = tmp.path();
         let implementer = || Actor::new("impl", RoleId::parse("implementer").unwrap());
@@ -2732,7 +2732,8 @@ mod tests {
         }) else {
             panic!("the second record is refused when promoted")
         };
-        assert_eq!((error.code(), error.exit(), error.field_pointer()), ("BATCH_INCOMPLETE", 1, Some("/1")), "{}", error.message());
+        assert_eq!((error.code(), error.exit(), error.field_pointer()), ("EVIDENCE_INCOMPLETE", 1, None), "{}", error.message());
+        assert_eq!(error.reason_name(), Some("PROMOTION_INVALID"));
         let stopped = stopped.expect("the batch wrote before it stopped");
         assert_eq!((stopped.index, stopped.done.len()), (1, 1), "the first record was promoted, the second stopped it");
         assert_eq!(committed(repo).len(), 1, "the record before the stop stays committed");

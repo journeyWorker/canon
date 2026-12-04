@@ -90,6 +90,18 @@ fn close(repo: &Path, role: Option<&str>, seq: &str, disposition: &str, extra: &
     canon(repo, role, &args)
 }
 
+#[test]
+fn a_zero_round_or_sequence_names_the_finding_id_operand() {
+    let dir = repo();
+    for id in ["c-demo_0_1", "c-demo_1_0"] {
+        let out = canon(dir.path(), None, &["findings", "close", id, "--disposition", "fixed", "--json"]);
+        assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+        let body = json(&out);
+        assert_eq!(body["error"]["field"], "/id", "{body}");
+        assert!(body["error"]["message"].as_str().unwrap().contains(id), "{body}");
+    }
+}
+
 fn listed(repo: &Path, extra: &[&str]) -> Vec<Value> {
     let mut args = vec!["findings", "list", "--change", CHANGE, "--json"];
     args.extend_from_slice(extra);

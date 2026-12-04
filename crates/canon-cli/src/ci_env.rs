@@ -66,9 +66,8 @@ pub fn read(get: impl Fn(&str) -> Option<String>) -> Result<CiEnv, CliError> {
 }
 
 fn missing(problems: &[String]) -> CliError {
-    let first = problems.first().and_then(|p| p.split([' ', '`']).next()).unwrap_or("GITHUB_ACTIONS").to_string();
     crate::cli_error::refused("CI_ENV_REQUIRED", format!("--from-ci reads the GitHub Actions environment, and it is not there: {}; no record is written", problems.join("; ")))
-        .field(first).hint(atip::Hint::text("run this command in a GitHub Actions job (it sets these variables); outside CI, record the batch without --from-ci"))
+        .hint(atip::Hint::text("run this command in a GitHub Actions job (it sets these variables); outside CI, record the batch without --from-ci"))
 }
 
 impl CiEnv {
@@ -124,6 +123,7 @@ mod tests {
             let rest: Vec<(&str, &str)> = FULL.iter().filter(|(k, _)| *k != name).copied().collect();
             let error = read(env(&rest)).unwrap_err();
             assert_eq!(error.code(), "CI_ENV_REQUIRED");
+            assert_eq!(error.field_pointer(), None);
             assert!(error.message().contains(name), "{name}: {}", error.message());
         }
         let empty = [("GITHUB_ACTIONS", "true"), ("GITHUB_RUN_ID", ""), ("GITHUB_RUN_ATTEMPT", "1"), ("GITHUB_SERVER_URL", "x"), ("GITHUB_REPOSITORY", " "), ("GITHUB_SHA", "a")];

@@ -270,6 +270,11 @@ fn skills_install_72_a_write_failure_keeps_earlier_ids_and_skips_the_rest() {
     let out = run(repo, &[&["briefs", "approve", "a", "b", "c", "--json"][..], &ANSWER].concat());
     assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
     let doc: Value = serde_json::from_str(&stdout(&out)).unwrap();
+    assert_eq!(doc["error"]["code"], "BRIEF_APPROVAL_INCOMPLETE", "{doc}");
+    assert_eq!(doc["error"]["reason"], "BRIEF_WRITE_FAILED", "{doc}");
+    assert_eq!(doc["error"]["refused"], false, "{doc}");
+    assert!(doc["error"].get("field").is_none(), "{doc}");
+    assert_eq!(doc["meta"]["next"][0]["operation"], "status", "{doc}");
     let outcomes: Vec<&str> = doc["data"]["approvals"].as_array().unwrap().iter().map(|a| a["outcome"].as_str().unwrap()).collect();
     assert_eq!(outcomes, ["written", "failed", "skipped"], "{doc}");
     assert!(std::fs::read_to_string(brief_path(repo, "a")).unwrap().contains("Approved: Ana "));

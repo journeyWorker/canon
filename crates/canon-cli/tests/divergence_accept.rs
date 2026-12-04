@@ -233,7 +233,7 @@ fn refusals_name_the_missing_condition_and_a_batch_writes_nothing() {
 
     let unknown = accept(repo, &[("--scenario", "world.demo.99")]);
     assert_eq!(unknown.status.code(), Some(2), "{}", out(&unknown));
-    assert!(out(&unknown).contains("world.demo.99"), "{}", out(&unknown));
+    assert!(out(&unknown).contains("world.demo.99") && out(&unknown).contains("field: /scenarios"), "{}", out(&unknown));
     assert!(out(&canon(repo, &["divergences", "list"])).contains("accepted=0"), "the unknown scenario refused the whole batch");
 
     attest(repo, EvidenceVerdict::Faithful);

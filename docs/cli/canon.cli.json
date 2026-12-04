@@ -660,8 +660,32 @@
       },
       {
         "code": "BATCH_INCOMPLETE",
-        "fix": "Read data.items to see which elements were written, fix the failed element, then run the batch again; elements already written are reported `unchanged`.",
-        "meaning": "a batch stopped during execution: an element failed after the batch passed its preflight; data.items gives each element's status and the failed one's error, and the elements after it were skipped",
+        "fix": "Read `data.items` to see which items were written, fix the failed item, then run the batch again; items already written are reported `unchanged`.",
+        "meaning": "an `--input` batch stopped during execution: an item failed after preflight; `field` identifies its index, `data.items` gives the items' statuses and the failure, and later items were skipped",
+        "refused": false,
+        "retryable": false
+      },
+      {
+        "code": "BRIEF_APPROVAL_INCOMPLETE",
+        "fix": "Read the first `meta.next` step, fix the failed approval, then retry; previously written approvals are reported `unchanged`.",
+        "meaning": "`briefs approve` stopped while approving several changes; `data.approvals` records each change's outcome, and `reason` names the error that stopped it",
+        "reasons": [
+          {
+            "fix": "Correct the brief before retrying the approval.",
+            "meaning": "the named brief could not take an approval line",
+            "reason": "BRIEF_INVALID"
+          },
+          {
+            "fix": "Make the brief writable before retrying the approval.",
+            "meaning": "the named brief could not be written",
+            "reason": "BRIEF_WRITE_FAILED"
+          },
+          {
+            "fix": "Fix the policy write failure before retrying the approval.",
+            "meaning": "the policy approval could not be recorded",
+            "reason": "POLICY_APPROVAL_FAILED"
+          }
+        ],
         "refused": false,
         "retryable": false
       },
@@ -840,8 +864,8 @@
       },
       {
         "code": "CI_ENV_REQUIRED",
-        "fix": "Run the command in a GitHub Actions job that sets the variable the message names; outside CI, drop `--from-ci` (the record then names no CI run).",
-        "meaning": "`evidence add --from-ci` found no GitHub Actions environment: `GITHUB_ACTIONS` is not `true`, or `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT` (a whole number), `GITHUB_SERVER_URL`, `GITHUB_REPOSITORY` or `GITHUB_SHA` is empty (`field` and the message name the variable)",
+        "fix": "Run the command in a GitHub Actions job that sets the variables the message names; outside CI, drop `--from-ci` (the record then names no CI run).",
+        "meaning": "`evidence add --from-ci` found no GitHub Actions environment: `GITHUB_ACTIONS` is not `true`, or `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT` (a whole number), `GITHUB_SERVER_URL`, `GITHUB_REPOSITORY` or `GITHUB_SHA` is empty; the message names every missing or invalid variable",
         "refused": true,
         "retryable": false
       },
@@ -1081,7 +1105,7 @@
           },
           {
             "fix": "Fix and close each blocker finding (`canon findings close`), or have the reviewer close it as rejected with a reason, then run the call again.",
-            "meaning": "the latest plan review is an approve, but a finding of that review is still an open `blocker` (its latest version is not `fixed` or `rejected`; `deferred` counts as open); `error.details` names each as <change>#<round>.<seq>",
+            "meaning": "the latest plan review is an approve, but a finding of that review is still an open `blocker` (its latest version is not `fixed` or `rejected`; `deferred` counts as open); each `error.details[].message` names the finding as `<change>_<round>_<seq>`",
             "reason": "OPEN_BLOCKER"
           },
           {
@@ -1330,13 +1354,18 @@
       },
       {
         "code": "EVIDENCE_INCOMPLETE",
-        "fix": "Read what was done first (the first `meta.next` step), fix the record the message names, then run `canon gate promote`; do not add the evidence again.",
-        "meaning": "`evidence add` or `evidence audit` staged the evidence record and then the gate refused to promote it; the record stays staged and was not committed; `reason` is the gate's refusal",
+        "fix": "Follow the first `meta.next` step, fix the named record or promotion error, then run `canon gate promote` to finish; do not add the evidence again.",
+        "meaning": "promotion stopped after evidence was staged; `evidence add-all` leaves earlier promotions committed and the remaining records staged, and `reason` names the error that stopped promotion",
         "reasons": [
           {
-            "fix": "Read what was done (`canon status`), fix the record the message names, then run `canon gate promote`; the refused record is still staged, so do not add it again.",
-            "meaning": "`canon evidence add` staged the evidence record and the gate then refused to promote it, so the record stays staged and was not committed",
+            "fix": "Follow the first `meta.next` step, fix the named record, then run `canon gate promote`; do not add the evidence again.",
+            "meaning": "the gate refused to promote staged evidence; with `canon evidence add-all`, records promoted before the refusal are already committed",
             "reason": "PROMOTION_INVALID"
+          },
+          {
+            "fix": "Follow the first `meta.next` step, fix the promotion error, then run `canon gate promote`; do not add the evidence again.",
+            "meaning": "`canon evidence add-all` could not finish promoting staged evidence; earlier promotions remain committed",
+            "reason": "PROMOTION_FAILED"
           }
         ],
         "refused": false,
@@ -3067,6 +3096,7 @@
       "errors": [
         "ACTOR_DENIED",
         "APPROVAL_INVALID",
+        "BRIEF_APPROVAL_INCOMPLETE",
         "BRIEF_DENIED",
         "BRIEF_INVALID",
         "BRIEF_NOT_FOUND",

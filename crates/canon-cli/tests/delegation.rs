@@ -161,6 +161,12 @@ fn refused_with(r: &Path, changes: &[&str], role: &str, actor: &str, want: &str)
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
     assert_eq!(code(&out), "DELEGATION_REQUIRED", "{}", text(&out));
     assert_eq!(reason(&out), want, "{}", text(&out));
+    let document = json(&out);
+    match want {
+        "NO_GRANT" => assert_eq!(document["error"]["field"], "/as", "{document}"),
+        "SAME_ACTOR" => assert_eq!(document["error"]["field"], "/actor", "{document}"),
+        _ => assert!(document["error"].get("field").is_none(), "{document}"),
+    }
     assert_eq!(state(r), before, "a refused call writes nothing");
 }
 
@@ -387,9 +393,14 @@ fn subject_lifecycle_62_each_unmet_condition_is_its_own_reason_and_writes_nothin
     let before = state(r);
     let out = approve_delegated(r, &["c"], "orchestrator", "orch-1");
     assert_eq!((out.status.code(), reason(&out)), (Some(2), "OPEN_BLOCKER".to_string()), "{}", text(&out));
-    let details = json(&out)["error"]["details"].as_array().unwrap().clone();
-    let fields: Vec<&str> = details.iter().map(|d| d["field"].as_str().unwrap()).collect();
-    assert_eq!(fields, vec!["c#1.1", "c#1.2"]);
+    let document = json(&out);
+    assert!(document["error"].get("field").is_none(), "{document}");
+    let details = document["error"]["details"].as_array().unwrap();
+    assert_eq!(details.len(), 2, "{document}");
+    for (detail, id) in details.iter().zip(["c_1_1", "c_1_2"]) {
+        assert!(detail.get("field").is_none(), "{detail}");
+        assert!(detail["message"].as_str().unwrap().contains(id), "{detail}");
+    }
     assert_eq!(state(r), before);
 }
 
@@ -444,7 +455,7 @@ fn f6_status_names_the_delegated_steps_only_with_an_entry_and_the_denied_hint_na
     let plain = repo_with(None);
     for role in ["orchestrator", "reviewer", "planner"] {
         let steps = next_steps(plain.path(), role);
-        assert!(!mentions(&steps, "orchestrator", "briefs.approve", true) && !mentions(&steps, "reviewer", "reviews.brief", false), "{role}");
+        assert!(!mentions(&steps, "orchestrator", "briefs.approve", true) && !mentions(&steps, "reviewer", "briefs.get", false), "{role}: {steps:?}");
     }
     let denied = run(plain.path(), &["briefs", "approve", "a", "--as", "orchestrator", "--approver", "Ana", "--note", "x", "--json"]);
     assert_eq!(code(&denied), "ACTOR_DENIED");
@@ -452,7 +463,8 @@ fn f6_status_names_the_delegated_steps_only_with_an_entry_and_the_denied_hint_na
 
     let dir = repo_with(Some(ENTRY));
     let r = dir.path();
-    assert!(mentions(&next_steps(r, "reviewer"), "reviewer", "reviews.brief", false), "no review yet");
+    let steps = next_steps(r, "reviewer");
+    assert!(steps.iter().any(|step| step["operation"] == "briefs.get" && step["arguments"]["body"] == true && step["reason"].as_str().is_some_and(|reason| reason.contains("canon reviews brief"))), "no review yet: {steps:?}");
     review_id(&plan_review(r, "a", "rev-1", "1", "approve"));
     assert!(mentions(&next_steps(r, "orchestrator"), "orchestrator", "briefs.approve", true));
     let denied = run(r, &["briefs", "approve", "a", "--as", "orchestrator", "--approver", "Ana", "--note", "x", "--json"]);
