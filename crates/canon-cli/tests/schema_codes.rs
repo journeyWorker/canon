@@ -81,7 +81,7 @@ const CALL_SITES: &[(&str, &[&str], &[&str])] = &[
     // `query_error`: a query whose store could not be opened (a removed placement key, an unreadable canon.yaml) answers the store refusal.
     ("QueryError::Open(open) => crate::read_cause::store_cli_error(open)", &["CONFIG_DENIED", "CONFIG_INVALID", "CONFIG_UNAVAILABLE", "REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE"], &["query"]),
     // `gate::checked_ctx`: every command that builds the gate context first checks canon.yaml's `storage:` setting.
-    ("crate::stores::read_storage(&canon_yaml).map_err(|e| crate::read_cause::store_cli_error(&e))?", &["CONFIG_DENIED", "CONFIG_INVALID", "CONFIG_UNAVAILABLE", "REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE"], &["gate check", "gate promote", "tasks done", "divergence", "finding", "ledger compact"]),
+    ("crate::stores::read_storage(&canon_yaml).map_err(|e| crate::read_cause::store_cli_error(&e))?", &["CONFIG_DENIED", "CONFIG_INVALID", "CONFIG_UNAVAILABLE", "REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE"], &["gate check", "gate promote", "tasks done", "divergences", "findings", "ledger compact"]),
     // `change_state::closed_refusal`: a deferred or dropped change takes no approval and no new flow-tagged scenario (`CHANGE_CONFLICT`, reason `CLOSED`).
     ("change_state::closed_refusal(", &["CHANGE_CONFLICT"], &["briefs approve", "scenarios create", "dashboard"]),
 ];
@@ -115,15 +115,15 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     ("ci_env.rs", &["evidence add"]),
     // `unverifiable_error`: the failure of a check that examined nothing, emitted by each check.
     ("coverage.rs", &["gate check", "format", "status"]),
-    ("context_pack.rs", &["context-pack", "prompt"]),
+    ("context_pack.rs", &["context-packs", "prompts"]),
     // The server's refusals (`to_cli_error`, the request guards) and the briefs page's.
     ("dashboard.rs", &["dashboard"]),
     ("dashboard_briefs.rs", &["dashboard"]),
-    ("demo.rs", &["demo"]),
+    ("demo.rs", &["demo-init", "demo-review"]),
     // `Unmet::error`, emitted by `brief approve --delegated`.
     ("delegation.rs", &["briefs approve"]),
     ("dispatch.rs", &["runs create", "runs end"]),
-    ("divergence.rs", &["divergence"]),
+    ("divergence.rs", &["divergences"]),
     ("evidence.rs", &["evidence add", "evidence audit"]),
     ("finding.rs", &["findings create", "findings close"]),
     // `COMMIT_REQUIRED`: `git_rev::bind` refuses the leaves that take a commit option (`--rev`, `--resolution-rev`, `--introduced-rev`).
@@ -136,7 +136,7 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     ("init.rs", &["init"]),
     // `require_spec_root`: the refusal of a `--project` no configured spec root carries, made by every write command that takes one.
     ("inventory.rs", &["evidence add", "evidence audit", "evidence approval-payload", "reviews scenario", "reviews change", "divergences add", "divergences resolve", "divergences defer", "divergences accept", "scenarios create"]),
-    ("learn.rs", &["strategy"]),
+    ("learn.rs", &["strategies"]),
     ("ledger.rs", &["ledger compact"]),
     // `relay::authorize`: the refusals of a relayed approval, made for the human-only leaf that calls it.
     ("relay.rs", &["briefs approve", "policy approve", "divergences accept", "migrate", "changes defer", "changes drop", "changes reopen"]),
@@ -193,12 +193,12 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     ("selftest.rs", &[]),
     // The shared scenario validation (`Planner`) builds its errors for its caller, `scenario new`.
     ("scaffold.rs", &["scenarios create"]),
-    // `UNKNOWN_COMMAND` is next to its `emit("canon schema", …)`.
+    // The schema operation is owned by atip.
     ("schema.rs", &[]),
     ("status.rs", &["status"]),
-    ("subject.rs", &["subject"]),
+    ("subject.rs", &["subjects"]),
     // `unavailable`: the up-front refusal of a target that cannot be written, made by every command that checks it before its first write.
-    ("write_mode.rs", &["changes create", "changes defer", "changes drop", "changes reopen", "features create", "scenarios create", "demo", "divergence", "evidence add", "evidence audit", "finding", "tasks done", "gate install-hooks", "init", "migrate", "artifacts prune", "briefs approve", "policy approve", "export", "reviews scenario", "reviews change"]),
+    ("write_mode.rs", &["changes create", "changes defer", "changes drop", "changes reopen", "features create", "scenarios create", "demo-init", "demo-review", "divergences", "evidence add", "evidence audit", "findings", "tasks done", "gate install-hooks", "init", "migrate", "artifacts prune", "briefs approve", "policy approve", "export", "reviews scenario", "reviews change"]),
 ];
 
 /// An `emit(&format!("canon <prefix> {verb}"), …)` shared by several commands:
@@ -229,9 +229,8 @@ const HUMAN_ONLY_LEAVES: &[&str] = &["briefs approve", "policy approve", "diverg
 /// in the registry but belongs to no command's error list.
 const WARNING_SITES: &[&str] = &["warn_err!(", "json_out::warn(", "warn_at(", "Warning::new(", "warnings.push((", "warning("];
 
-/// Codes of the parse: the command word is wrong, or missing. No leaf ends with them (the parse fails
-/// before any leaf is known); `canon schema` has its own `UNKNOWN_COMMAND` for a path it is asked about.
-const PARSER_CODES: &[&str] = &["UNKNOWN_COMMAND", "COMMAND_REQUIRED"];
+/// Codes of the parse: the operation is wrong or missing. The parse can fail before any leaf is known.
+const PARSER_CODES: &[&str] = &["OPERATION_NOT_FOUND", "OPERATION_REQUIRED"];
 
 const GLOBAL: &[&str] = &["INTERNAL", "INPUT_INVALID", "ROLE_INVALID"];
 

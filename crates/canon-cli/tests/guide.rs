@@ -63,7 +63,7 @@ fn skills_show_json_carries_name_text_guides_and_the_version_under_x_canon() {
     assert_eq!(out.status.code(), Some(0));
     let document = json(&out);
     assert_eq!(document["ok"], true);
-    assert_eq!(document["data"]["name"], "canon");
+    assert_eq!(document["data"]["id"], "canon");
     assert_eq!(document["data"]["x-canon"]["version"], env!("CARGO_PKG_VERSION"));
     assert!(document["data"].get("version").is_none() && document["data"].get("markdown").is_none());
     assert_eq!(document["data"]["text"].as_str().unwrap().as_bytes(), source("SKILL.src.md"));
@@ -82,6 +82,16 @@ fn the_guide_names_are_the_schema_possible_values() {
     let unknown = canon(empty.path(), &["skills", "get", "not-a-guide", "--json"]);
     assert_eq!(unknown.status.code(), Some(2));
     assert_eq!(json(&unknown)["ok"], false);
+}
+
+#[test]
+fn atip_skillsshow_11_skills_list_refuses_an_invalid_cursor() {
+    let empty = tempfile::tempdir().unwrap();
+    let out = canon(empty.path(), &["skills", "list", "--cursor", "not-a-cursor", "--json"]);
+    assert_eq!(out.status.code(), Some(2));
+    let error = &json(&out)["error"];
+    assert_eq!(error["code"], "CURSOR_INVALID");
+    assert_eq!(error["field"], "/cursor");
 }
 
 /// A role that is not a role neither filters nor fails `skills show`; every real role reads it.

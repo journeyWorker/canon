@@ -85,6 +85,15 @@ fn context_capability_39_every_kind_option_value_is_a_context_kind_and_purge_tak
 fn commands_are_the_spec_leaves_each_role_uses() {
     let leaves: Vec<(String, &Value)> = canon_cli::spec::projection().catalog.operations.iter().map(|(id, doc)| (canon_cli::spec::path_of(id), doc)).collect();
     let command_set = |doc: &Value| -> BTreeSet<String> { doc["commands"].as_array().unwrap().iter().map(|c| c["command"].as_str().unwrap().to_string()).collect() };
+    let roles = |leaf: &Value| -> Vec<String> {
+        let listed = &leaf["x-canon"]["roles"];
+        if let Some(values) = listed.as_array() {
+            values.iter().map(|value| value.as_str().expect("a role name").to_string()).collect()
+        } else {
+            assert!(listed.is_null() || listed == "all", "{listed}");
+            canon_cli::role::ALL.iter().map(|role| role.as_str().to_string()).collect()
+        }
+    };
 
     let all = data(&context(&[], &[]));
     assert_eq!(command_set(&all), leaves.iter().map(|(command, _)| command.clone()).collect::<BTreeSet<_>>());
@@ -92,15 +101,14 @@ fn commands_are_the_spec_leaves_each_role_uses() {
         let name = c["command"].as_str().unwrap();
         let (_, leaf) = leaves.iter().find(|(command, _)| command == name).unwrap_or_else(|| panic!("no leaf `{name}`"));
         assert_eq!(c["effect"], leaf["effect"], "`{name}` effect");
-        let roles: Vec<&str> = canon_cli::schema::meta_for(name).expect("a metadata row").roles.iter().map(|r| r.as_str()).collect();
-        assert_eq!(c["roles"].as_array().unwrap().iter().map(|r| r.as_str().unwrap()).collect::<Vec<_>>(), roles, "`{name}` roles");
+        assert_eq!(c["roles"].as_array().unwrap().iter().map(|r| r.as_str().unwrap()).collect::<Vec<_>>(), roles(leaf), "`{name}` roles");
     }
     let with_roles = all["commands"].as_array().unwrap().iter().filter(|c| !c["roles"].as_array().unwrap().is_empty()).count();
     assert!(with_roles > 0, "{with_roles} commands name their roles");
 
     for role in canon_cli::role::ALL {
         let doc = data(&context(&["--as", role.as_str()], &[]));
-        let expected: BTreeSet<String> = leaves.iter().filter(|(command, _)| canon_cli::schema::meta_for(command).is_some_and(|m| m.roles.contains(role))).map(|(command, _)| command.clone()).collect();
+        let expected: BTreeSet<String> = leaves.iter().filter(|(_, leaf)| roles(leaf).iter().any(|name| name == role.as_str())).map(|(command, _)| command.clone()).collect();
         assert!(!expected.is_empty(), "{role} has commands");
         assert_eq!(command_set(&doc), expected, "--as {role}");
     }

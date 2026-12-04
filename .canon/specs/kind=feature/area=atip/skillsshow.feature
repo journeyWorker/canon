@@ -70,3 +70,13 @@ Feature: ATIP: skills show, the guides and their command lines
     Given the first line of every real help and the line below it
     When each is judged as the pointer to both entrances
     Then every real help has the pointer on its first line, and the line below it is the introduction and not a second pointer
+
+  # canon: {"schema":1,"at":"2026-12-04T07:05:57Z","actor":{"agent_id":"impl-0-49","role":"implementer","session_id":"s-0-49-impl"}}
+  @subject:atip-schema
+  @case:failure
+  @flow:canon-0-49-atip-2.F5
+  @atip.skillsshow.11
+  Scenario: skills list refuses an invalid cursor
+    Given an empty directory
+    When canon skills list --cursor not-a-cursor --json runs
+    Then it exits 2 with CURSOR_INVALID at /cursor

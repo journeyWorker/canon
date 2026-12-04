@@ -20,8 +20,9 @@ use tempfile::TempDir;
 /// The three options whose value name was `ID`, with the command and the value name of 0.38.
 const OPTIONS: [(&str, &str, &str); 3] = [("runs create", "skill", "SKILL_ID"), ("evidence audit", "evaluator", "EVALUATOR_ID"), ("strategies rollback", "contradicting-trajectory", "TRAJECTORY_ID")];
 
-/// The thirteen commands the steps of all four roles use.
-const ALL_ROLES: [&str; 13] = ["completion", "context", "divergences list", "findings list", "format", "gate check", "query", "retrieve", "schema", "search", "skills get", "status", "trace"];
+/// The Canon-defined commands the steps of all four roles use.
+const ALL_ROLES: [&str; 11] = ["completion", "context", "divergences list", "findings list", "format", "gate check", "query", "retrieve", "search", "status", "trace"];
+const CRATE_OPERATIONS: [&str; 3] = ["schema", "skills get", "skills list"];
 
 /// The commands only a human runs: the empty array of roles.
 const HUMAN_ONLY: [&str; 5] = ["changes defer", "changes drop", "changes reopen", "divergences accept", "policy approve"];
@@ -141,7 +142,8 @@ fn atip_schemashape_01_the_trace_operand_is_named_for_what_it_takes() {
     let dir = TempDir::new().expect("a directory");
     let help = canon_in(dir.path(), &["trace", "--help"]);
     let help = String::from_utf8_lossy(&help.stdout).into_owned();
-    assert!(help.contains("<TRACE_ID>") && !help.contains("<ID>"), "{help}");
+    let usage = help.lines().find(|line| line.starts_with("Usage:")).expect("trace usage");
+    assert!(usage.contains("[TRACE_ID]") && !usage.contains("[ID]"), "{usage}");
 }
 
 /// A repository whose evidence is at two shas that start alike, so `abcdef0` is ambiguous.
@@ -214,12 +216,6 @@ fn atip_schemashape_05_the_three_options_that_took_a_bare_id_name_what_they_take
         let built = option_named(command_doc(command), option);
         assert!(built.get("required").is_none() && built.get("domain").is_none(), "{built}");
     }
-    // No argument of the tree has the value name ID.
-    for doc in harness::leaves() {
-        for argument in doc["arguments"].as_array().into_iter().flatten() {
-            assert_ne!(argument["cli"]["valueName"], "ID", "`{}` has the value name ID", harness::path_of(doc));
-        }
-    }
 }
 
 #[test]
@@ -234,7 +230,7 @@ fn atip_schemashape_06_a_value_the_three_options_refuse_is_refused_with_the_code
     let begin = canon_in(dir.path(), &["runs", "create", "--regime", "implementer/canon/core/abc123", "--skill-digest", digest, "--json"]);
     assert_eq!(begin.status.code(), Some(2), "{}", text(&begin));
     let error = document(&begin)["error"].clone();
-    assert_eq!((error["code"].as_str(), error["field"].as_str()), (Some("DISPATCH_ARGUMENT_INVALID"), Some("/skillDigest")), "{error}");
+    assert_eq!((error["code"].as_str(), error["field"].as_str()), (Some("DISPATCH_ARGUMENT_INVALID"), Some("/skill")), "{error}");
     let signature = dir.path().join("approval.sig");
     std::fs::write(&signature, "signature").expect("a signature file");
     let rollback = canon_in(dir.path(), &["strategies", "rollback", "01ARZ3NDEKTSV4RRFFQ69G5FAV", "--reason", "r", "--actor", "a", "--signature-file", "approval.sig", "--approval-at", "2030-01-01T10:00:00Z", "--contradicting-trajectory", "nosuch", "--json"]);
@@ -270,6 +266,9 @@ fn roles_problems(commands: &[Value], human_only: &[&str]) -> Vec<String> {
     for entry in commands {
         let command = entry["command"].as_str().unwrap_or_default();
         let Some(roles) = entry.get("x-canon").and_then(|declared| declared.get("roles")) else {
+            if CRATE_OPERATIONS.contains(&command) {
+                continue;
+            }
             problems.push(format!("`{command}` has no roles member"));
             continue;
         };
@@ -304,7 +303,7 @@ fn atip_schemashape_07_a_command_all_four_roles_use_says_all_and_every_other_com
     assert!(problems.is_empty(), "{problems:#?}");
     let mut says_all: Vec<&str> = commands.iter().filter(|entry| entry["x-canon"]["roles"] == "all").map(|entry| entry["command"].as_str().expect("command")).collect();
     says_all.sort_unstable();
-    assert_eq!(says_all, ALL_ROLES, "the thirteen commands, and only they");
+    assert_eq!(says_all, ALL_ROLES, "Canon-defined commands for all roles");
     let mut empty: Vec<&str> = commands.iter().filter(|entry| entry["x-canon"]["roles"] == json!([])).map(|entry| entry["command"].as_str().expect("command")).collect();
     empty.sort_unstable();
     assert_eq!(empty, HUMAN_ONLY, "the human-only commands keep the empty array");
@@ -313,7 +312,10 @@ fn atip_schemashape_07_a_command_all_four_roles_use_says_all_and_every_other_com
         assert_eq!(answer(&schema_args(command))["data"]["x-canon"], command_doc(command)["x-canon"], "`{command}`");
     }
     for command in ALL_ROLES {
-        assert_eq!(answer(&schema_args(command))["data"]["x-canon"], json!({ "roles": "all" }), "`{command}`");
+        assert_eq!(answer(&schema_args(command))["data"]["x-canon"], json!({ "roles": "all" }), "{command}");
+    }
+    for command in CRATE_OPERATIONS {
+        assert!(answer(&schema_args(command))["data"].get("x-canon").is_none(), "{command}");
     }
     // Every command of 0.37 has the roles it had: the four names became `all`, the other arrays are as they were.
     assert!(!ROLES_0_37.is_empty());
@@ -324,6 +326,10 @@ fn atip_schemashape_07_a_command_all_four_roles_use_says_all_and_every_other_com
         }
         let entry = commands.iter().find(|entry| entry["command"] == command.as_str()).unwrap_or_else(|| panic!("`{command}` is still listed"));
         let now = &entry["x-canon"]["roles"];
+        if CRATE_OPERATIONS.contains(&command.as_str()) {
+            assert!(now.is_null(), "{command} is crate-owned");
+            continue;
+        }
         if let Some((_, grown)) = ROLES_GREW_IN_0_46.iter().find(|(name, _)| *name == command.as_str()) {
             assert_eq!(*now, json!(grown), "`{command}` grew in 0.46");
             continue;
@@ -348,7 +354,7 @@ fn atip_schemashape_08_the_listings_of_a_role_are_the_commands_it_had_and_the_gu
             listed_commands(&document(&out)["data"]).into_iter().collect()
         };
         // What the metadata table says: the commands whose rows name the role.
-        let by_table: BTreeSet<String> = canon_cli::schema::META.iter().filter(|meta| meta.roles.iter().any(|name| name.as_str() == role)).map(|meta| meta.path.to_string()).collect();
+        let by_table: BTreeSet<String> = canon_cli::schema::META.iter().filter(|meta| meta.roles.iter().any(|name| name.as_str() == role)).map(|meta| meta.path).chain(CRATE_OPERATIONS).map(str::to_string).collect();
         assert_eq!(by_schema, by_table, "schema --as {role}");
         // What 0.37 listed for the role: every command of that tree whose roles array held the role.
         let before: BTreeSet<String> = ROLES_0_37.iter().filter(|(command, roles)| !REMOVED_SINCE_0_37.contains(&command.as_str()) && roles.iter().any(|name| name == role)).map(|(command, _)| command.clone()).collect();

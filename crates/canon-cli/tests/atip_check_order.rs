@@ -753,7 +753,7 @@ fn atip_checkorder_15_the_document_lists_the_rules_the_stateless_stage_enforces(
     let mut checked = 0;
     for doc in rule_support::docs() {
         let path = doc["command"].as_str().unwrap_or_default();
-        if path == "schema" { continue; }
+        if canon_cli::schema::meta_for(path).is_none() { continue; }
         let node = path.split(' ').fold(&root, |command, word| command.find_subcommand(word).expect("a command of the tree"));
         let enforced: Vec<serde_json::Value> = canon_cli::arg_rules::rules_of(node, path).iter().map(rule_json).collect();
         let listed: Vec<Value> = doc["constraints"].as_array().cloned().unwrap_or_default();

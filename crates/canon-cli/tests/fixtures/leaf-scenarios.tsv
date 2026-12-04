@@ -28,6 +28,7 @@ divergences.defer	divergence.lifecycle.03	divergence.lifecycle.10
 divergences.list	divergence.lifecycle.04	divergence.lifecycle.13
 divergences.resolve	divergence.lifecycle.03	divergence.lifecycle.10
 evidence.add	evidence.add.01,evidence.add.03	evidence.add.04,evidence.add.06
+evidence.add-all	evidence.add.80	evidence.add.81
 evidence.approval-payload	evidence.add.121	evidence.add.105,evidence.add.122
 evidence.audit	evidence.add.45	evidence.add.44
 export	tier.storage.14	tier.storage.15
@@ -42,9 +43,11 @@ gate.promote	gate.promote.01,gate.promote.05	gate.promote.03,gate.promote.04
 ingest-plans	ingest.plans.02,ingest.plans.11	ingest.plans.04,ingest.plans.05
 ingest-records	ingest.artifacts.02	ingest.artifacts.08
 init	authoring.init.01,authoring.init.31	authoring.init.33,authoring.init.94
+init-check	authoring.init.101	authoring.init.102
 inventory.sync	inventory.sync.01,inventory.sync.51	inventory.sync.02,inventory.sync.48
 ledger.compact	tier.storage.12	tier.storage.13
 migrate	authoring.migrate.01,authoring.migrate.15	authoring.migrate.03,authoring.migrate.16
+migrate-revert	atip.claim20.17	authoring.migrate.25
 plugins.sync	plugin.overlay.09,plugin.overlay.04	plugin.overlay.10
 policy.approve	policy.expressions.30	policy.expressions.31
 policy.get	policy.expressions.33	policy.expressions.34
@@ -71,6 +74,7 @@ skills-check	skills.install.53,skills.install.57	skills.install.54,skills.instal
 skills-doctor	skills.install.43,skills.install.56	skills.install.58,skills.install.64
 skills-install	skills.install.01,skills.install.52	skills.install.07,skills.install.51
 skills.get	skills.install.65	skills.install.66
+skills.list	atip.claim20.14	atip.skillsshow.11
 status	context.status.01,context.status.02	context.capability.44
 strategies.approval-payload	learn.promotion.10	learn.promotion.11
 strategies.promote	learn.promotion.01,learn.promotion.03	learn.promotion.04
