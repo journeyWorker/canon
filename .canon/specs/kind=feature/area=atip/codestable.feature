@@ -16,7 +16,7 @@ Feature: atip: the replacement table and the upgrade note of the 0.36 error code
   @case:failure
   @flow:canon-0-36-codes-table.F2
   @atip.codestable.06
-  Scenario: A code that breaks the name rule is found by the registry check
-    Given a registry row whose name has no condition, one whose refused is not its condition's, and one whose retryable is not its condition's
-    When the registry check runs on them
-    Then each is named as breaking the rule
+  Scenario: The shipped registry identifies Canon verdicts separately from write and execution failures
+    Given the current Canon CLI
+    When schema --errors answers in JSON
+    Then the 229 registered codes have no exit member, and the eleven negative verdicts are marked verdict

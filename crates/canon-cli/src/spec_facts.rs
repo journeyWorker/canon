@@ -125,7 +125,10 @@ pub const FACTS: &[LeafFacts] = &[
     leaf("divergences resolve").idem(Appends).out(&[report("DivergenceResolveReport")]),
     leaf("divergences list").out(&[report("DivergenceListReport")]),
     leaf("evidence add").idem(ContentKeyed).out(&[report("EvidenceAddReport")]),
-    leaf("evidence add-all").idem(ContentKeyed).out(&[report("EvidenceAddReport")]),
+    leaf("evidence add-all").idem(ContentKeyed).out(&[
+        when(report("EvidenceAddReport"), "evidence is recorded without a promotion failure"),
+        when(report("EvidencePromotionPartialReport"), "evidence was staged but promotion stopped with EVIDENCE_INCOMPLETE"),
+    ]),
     leaf("evidence audit").idem(ContentKeyed).out(&[report("EvidenceAuditReport")]),
     leaf("evidence approval-payload").out(&[artifact("application/octet-stream", "EvidenceApprovalPayloadReport")]),
     leaf("artifacts store").idem(ReplaySafe).out(&[report("ArtifactsStoreReport")]),

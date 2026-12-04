@@ -474,22 +474,22 @@ holds the call's explicit arguments plus `--cursor=<nextCursor>`. A cursor holds
 call that issued it, the value `CANON_ROLE` gave `--as` included: change `--limit`, `--all`, `--fields` or `--json` and nothing else,
 or the call is `CURSOR_INVALID` with `error.reason` `ARGUMENTS_CHANGED`
 (`FOREIGN`: not a cursor of this command, or one an older canon issued; `EXPIRED`: the record it points after
-is gone). `--limit`, `--cursor`, `--all` and `--fields` are flags, never `--input` document keys (`FLAG_ONLY_KEY`). `canon query`, `canon findings list`, `canon divergences list`,
+is gone). `--limit`, `--cursor`, `--all` and `--fields` are flags. In an `--input` document they produce `INPUT_INVALID` with reason `CONTROL_IN_DOCUMENT`. `canon query`, `canon findings list`, `canon divergences list`,
 `canon export`, `canon status` and `canon context` also take `--fields a,b,c`
 to project records: the paths `canon schema <command> --json` lists under
 `outputs[].fields`, each spelled as the answer spells it (a path into a list is
 `name[]`, a key that is not an identifier is `["the-key"]`). The answer's
-`meta.fields` lists what was kept; an unknown path is `USAGE` with `field`
-`--fields` and `expected` listing the selectable paths.
+`meta.fields` lists what was kept. An unknown path is `INPUT_INVALID`;
+`field` points to `/fields/<index>` and `expected` lists the selectable paths.
 
 **Search and trace.** `canon search "<text>"` finds records, brief sections and
 flow steps, and scenario text, and lists each hit with its neighbors in the
 record graph (`data.hits[]`, `data.neighbors[]`, `data.edges[]`, `data.counts`,
-`data.index`). `--kind` (repeatable) keeps hits of those kinds, `--expand <N>`
-sets the hops (default 1) and `--limit <N>` the hits (default 20, no next page).
+`data.index`). Repeat `--node-kind` to keep hits of the requested kinds.
+`--expand <N>` sets the hops (default 1); `--top <N>` caps hits (default 20, no next page).
 Korean is found from three characters; a shorter text is found as a part of a
 node's text, in id order. The text is read as typed. An empty text is exit 2
-(`SEARCH_QUERY_REQUIRED`); no match is exit 0 with empty `hits`. A reference no
+(`INPUT_INVALID` at `/text`); no match is exit 0 with empty `hits`. A reference no
 committed source holds is a neighbor with `placeholder: true`, never an error.
 `canon trace <finding key|review id|sha>` follows the review → finding → fix →
 re-review → evidence chain of one loop in time order (`data.chain[]`: time, id,
@@ -502,17 +502,9 @@ this worktree's sqlite hot store, briefs, `.feature` files). It is gitignored
 records, and deleting it changes nothing but `data.index.rebuilt`. Staged
 records are not read.
 
-**`meta.next` after a write.** A write that succeeds names the next step
-itself, so an agent does not call `canon status` just to find it: `--json`
-adds `meta.next` (`[{command, argv, reason, x-canon}]`, at most five;
-`data.nextOmitted` counts the rest). `argv` is the command without the
-executable and carries `--json` when the call was in JSON mode; the `actor` and
-`role` of a step sit in `x-canon`. Human output ends with one
-`next: <command> — <reason>` line. These are `canon status`'s own steps,
-narrowed to the subject the write touched; `x-canon.actor: human` marks a step
-only a human takes. canon never runs a step.
+**`meta.next` after a write.** In JSON, a runnable step gives `operation`, `arguments`, and `reason`. Pass the arguments to that operation, using flags for controls such as `--cursor`. Canon adds the actor and role in `x-canon` when applicable. At most five steps are shown; look for `nextOmitted` in `data`, or in `meta.x-canon` for an input batch. Human output can also show steps that need human action or values you must fill in. Canon never runs a step for you.
 
-**Retry safety.** Repeating `evidence add` or `review scenario` with identical
+**Retry safety.** Repeating `evidence add` or `reviews scenario` with identical
 input returns the existing record with `data.unchanged: true` (a report that
 is a stored record verbatim carries it as `meta.x-canon.unchanged`).
 

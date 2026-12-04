@@ -225,20 +225,13 @@ fn atip_schemadoc_05_an_argument_that_an_environment_variable_fills_declares_it(
             let env = argument["cli"]["env"].as_str();
             if let Some(env) = env {
                 declared.entry(env.to_string()).or_default().insert(format!("{operation} {name}"));
-            }
-            if let Some(env) = env {
                 assert!(env.starts_with("CANON_"), "`{operation}` {name}: {env}");
             }
             if operation == "schema" && name == "as" {
                 assert_eq!(env, None, "schema's --as reads no variable");
             }
-            // A variable the help names as filling the argument is declared on it (the shared `--as` text names CANON_ROLE
-            // as what it overrides, which `schema` does not read).
-            let help = argument["help"].as_str().unwrap_or_default();
-            for variable in ["CANON_ACTOR"] {
-                if help.contains(variable) && env != Some(variable) {
-                    problems.push(format!("`{operation}` {name}: the help names {variable} and the argument does not declare it"));
-                }
+            if argument["help"].as_str().is_some_and(|help| help.contains("CANON_ACTOR")) && env != Some("CANON_ACTOR") {
+                problems.push(format!("`{operation}` {name}: the help names CANON_ACTOR and the argument does not declare it"));
             }
         }
     }

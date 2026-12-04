@@ -1770,15 +1770,7 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
         // `data.items` records how far promotion got; the report records were already staged.
         Err((error, Some(stopped))) => {
             crate::incomplete::read_status("read the repository status before completing evidence promotion");
-            let mut items: Vec<crate::input::BatchItem<serde_json::Value>> = stopped
-                .done
-                .iter()
-                .enumerate()
-                .map(|(index, location)| crate::input::BatchItem { index, status: crate::input::ItemStatus::Written, data: Some(serde_json::json!({ "staged": location.staged, "promoted": location.promoted })), error: None })
-                .collect();
-            items.push(crate::input::BatchItem { index: stopped.index, status: crate::input::ItemStatus::Failed, data: None, error: Some(serde_json::to_value(error.body()).expect("an error body serializes")) });
-            items.extend((stopped.index + 1..bodies_len).map(|index| crate::input::BatchItem { index, status: crate::input::ItemStatus::Skipped, data: None, error: None }));
-            return error.emit_with_data("canon evidence add-all", args.json, &crate::input::BatchReport { items });
+            return error.emit_with_data("canon evidence add-all", args.json, &stopped.report(&error, bodies_len));
         }
     };
     let json = args.json;
@@ -1844,7 +1836,7 @@ fn unzip3<A, B, C>(rows: impl Iterator<Item = (A, B, C)>) -> (Vec<A>, Vec<B>, Ve
 
 /// Where one record of a batch landed: its staging location, and its
 /// committed path when it was promoted.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
 struct BatchLocation {
     staged: String,
     promoted: Option<String>,
@@ -1870,6 +1862,37 @@ struct LandedBatch {
 struct Stopped {
     index: usize,
     done: Vec<BatchLocation>,
+}
+
+/// What became of each report record when promotion stopped. These indices
+/// are positions in the report-derived records, not pointers into `--input`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub(crate) struct EvidencePromotionPartialReport {
+    items: Vec<PromotionProgress>,
+}
+
+impl crate::reports::Report for EvidencePromotionPartialReport {
+    // 1.2: the failed item's diagnostic now matches the ATIP/2 outer error.
+    const SCHEMA_VERSION: &'static str = "1.2";
+    const STATE_IN_DATA: bool = false;
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(tag = "status", rename_all = "lowercase")]
+enum PromotionProgress {
+    Written { index: usize, data: BatchLocation },
+    Failed { index: usize, error: serde_json::Value },
+    Skipped { index: usize },
+}
+
+impl Stopped {
+    fn report(self, error: &CliError, total: usize) -> EvidencePromotionPartialReport {
+        let mut items = Vec::with_capacity(total);
+        items.extend(self.done.into_iter().enumerate().map(|(index, data)| PromotionProgress::Written { index, data }));
+        items.push(PromotionProgress::Failed { index: self.index, error: serde_json::to_value(error.body()).expect("an error body serializes") });
+        items.extend((self.index + 1..total).map(|index| PromotionProgress::Skipped { index }));
+        EvidencePromotionPartialReport { items }
+    }
 }
 
 /// [`land_batch_inner`], with the record that stopped promotion (`EVIDENCE_INCOMPLETE`, the only stop with an effect).
@@ -2622,7 +2645,8 @@ mod tests {
 
     /// A scenario-keyed evidence body by `actor`, as a batch stages it.
     fn batch_body(scenario: &str, actor: Actor) -> serde_json::Value {
-        let record = EvidenceRecord::new(Envelope::current(RecordKind::Evidence, Utc::now(), actor), None, Some(ScenarioId::parse(scenario).unwrap()), None, EvidenceVerdict::Faithful)
+        let at = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let record = EvidenceRecord::new(Envelope::current(RecordKind::Evidence, at, actor), None, Some(ScenarioId::parse(scenario).unwrap()), None, EvidenceVerdict::Faithful)
             .with_project_id(ProjectId::parse("root").unwrap());
         serde_json::to_value(&record).unwrap()
     }
@@ -2737,6 +2761,17 @@ mod tests {
         let stopped = stopped.expect("the batch wrote before it stopped");
         assert_eq!((stopped.index, stopped.done.len()), (1, 1), "the first record was promoted, the second stopped it");
         assert_eq!(committed(repo).len(), 1, "the record before the stop stays committed");
+        let where_stopped = stopped.index;
+        let mut answer = crate::json_out::failure_value("canon evidence add-all", &error, Some(&stopped.report(&error, 3)));
+        assert_eq!(answer["meta"]["output"], "EvidencePromotionPartialReport");
+        assert_eq!(answer["meta"]["schemaVersion"], "1.2");
+        assert_eq!(answer["data"]["items"][where_stopped]["error"], answer["error"]);
+        // Captured from tag v0.48.1's second-record corruption test, with the
+        // same input clock and its production partial-report serializer.
+        let mut prior: serde_json::Value = serde_json::from_str(include_str!("../tests/fixtures/evidence-add-all-partial-0.48.1.json")).unwrap();
+        prior["items"][where_stopped].as_object_mut().unwrap().remove("error").unwrap();
+        answer["data"]["items"][where_stopped].as_object_mut().unwrap().remove("error").unwrap();
+        assert_eq!(atip::line(&answer["data"]), atip::line(&prior));
     }
 
 }

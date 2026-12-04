@@ -118,11 +118,15 @@ fn an_operation_lists_the_codes_it_can_emit_and_a_read_lists_no_writes_codes() {
 }
 
 #[test]
-fn errors_lists_the_whole_registry() {
+fn atip_codestable_06_the_schema_registry_distinguishes_verdicts_from_execution_failures() {
     let v = json(&["schema", "--errors", "--json"]);
     let listed: Vec<&str> = v["errors"].as_array().unwrap().iter().map(|e| e["code"].as_str().unwrap()).collect();
     let registry: Vec<&str> = canon_cli::cli_error::all_codes().iter().map(|info| info.code).collect();
     assert_eq!(listed, registry);
+    assert_eq!(listed.len(), 229);
+    assert!(v["errors"].as_array().unwrap().iter().all(|entry| entry.get("exit").is_none()));
+    let verdicts: Vec<&str> = v["errors"].as_array().unwrap().iter().filter(|entry| entry["verdict"] == true).map(|entry| entry["code"].as_str().unwrap()).collect();
+    assert_eq!(verdicts, ["ADAPTER_AUTHORIZATION_FAILED", "ADAPTER_VALIDATION_FAILED", "ARTIFACTS_VERIFY_FAILED", "BRIEF_CHECK_FAILED", "CONFIG_CHECK_FAILED", "CONTEXT_PACK_VERIFY_FAILED", "FORMAT_CHECK_FAILED", "GATE_CHECK_FAILED", "REPORT_CHECK_FAILED", "SELFTEST_FAILED", "SKILLS_CHECK_FAILED"]);
     assert!(v["errors"].as_array().unwrap().iter().all(|e| !e["meaning"].as_str().unwrap().is_empty()));
     let human = canon(&["schema", "--errors"]);
     assert!(human.status.success() && String::from_utf8_lossy(&human.stdout).contains("BRIEF_APPROVAL_STALE"));

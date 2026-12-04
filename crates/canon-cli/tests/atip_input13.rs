@@ -385,9 +385,9 @@ fn atip_input13_11_an_empty_repeatable_argument_is_equivalent_to_omission() {
     let repo = dir.path();
     let before = tree(repo);
 
-    // Use an unknown scenario to exercise both request forms without recording evidence.
+    // Both requests use an unknown spec root, so neither can record evidence.
     let leaf = ["evidence", "add"];
-    let omitted = json!({"scenario": "missing.case.01", "class": "test-run", "ref": "fixture", "role": "implementer"});
+    let omitted = json!({"scenario": "missing.case.01", "project": "unknown-root", "class": "test-run", "ref": "fixture", "role": "implementer"});
     let mut empty = omitted.clone();
     empty["artifact"] = json!([]);
     let call = |doc: &Value| {

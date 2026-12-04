@@ -464,21 +464,21 @@ canon scenarios create --input '[{"operands":["auth.login.02"],"title":"Sign out
 `--limit`, `--all`, `--fields`, `--json`만 바꿀 수 있고(`CANON_ROLE`이 `--as`에 준 값도 묶입니다), 다른 인수가 바뀌면 `CURSOR_INVALID`이며
 `error.reason`이 `ARGUMENTS_CHANGED`입니다(`FOREIGN`: 이 명령이 발급한 커서가 아니거나 이전 canon이 낸 커서,
 `EXPIRED`: 커서가 가리키던 레코드가 없어짐). `--limit`, `--cursor`, `--all`, `--fields`는 플래그이고
-`--input` 문서 키로는 쓸 수 없습니다(`FLAG_ONLY_KEY`). `canon query`, `canon findings list`,
+`--input` 문서에 쓰면 `INPUT_INVALID`로 거절되며, `reason`은 `CONTROL_IN_DOCUMENT`입니다. `canon query`, `canon findings list`,
 `canon divergences list`, `canon export`, `canon status`, `canon context`는
 `--fields a,b,c`로 투영할 수 있습니다. 고를 수 있는 경로는
 `canon schema <command> --json`의 `outputs[].fields`에 있고, 답이 쓰는 철자 그대로 씁니다
 (목록 안은 `name[]`, 식별자가 아닌 키는 `["the-key"]`). 답의 `meta.fields`가 남긴 경로를
-나열하며, 없는 경로는 `field`가 `--fields`인 `USAGE`이고 `expected`가 고를 수 있는
-경로를 나열합니다.
+나열합니다. 선택할 수 없는 경로는 `INPUT_INVALID`로 거절합니다. `field`에는 `/fields/<index>`,
+`expected`에는 선택 가능한 경로가 표시됩니다.
 
 **검색과 추적.** `canon search "<텍스트>"`는 레코드, brief 섹션과 flow 단계, 시나리오
 본문에서 텍스트를 찾고 걸린 노드마다 레코드 그래프의 이웃을 함께 냅니다
 (`data.hits[]`, `data.neighbors[]`, `data.edges[]`, `data.counts`, `data.index`).
-`--kind`(반복)는 그 종류의 hit만 남기고, `--expand <N>`은 홉 수(기본 1), `--limit <N>`은
-hit 수(기본 20, 다음 페이지 없음)입니다. 한국어는 세 글자부터 찾고, 그보다 짧은 질의는
+`--node-kind`를 반복해 원하는 종류의 hit만 남길 수 있습니다. `--expand <N>`은 홉 수(기본 1),
+`--top <N>`은 hit 수의 상한(기본 20, 다음 페이지 없음)입니다. 한국어는 세 글자부터 찾고, 그보다 짧은 질의는
 노드 본문의 부분 문자열로 id순으로 찾습니다. 질의는 쓴 그대로 읽습니다. 빈 질의는
-exit 2(`SEARCH_QUERY_REQUIRED`), 일치가 없으면 exit 0과 빈 `hits`입니다. 원본이 없는 참조는
+종료 코드 2(`/text`의 `INPUT_INVALID`), 일치가 없으면 종료 코드 0과 빈 `hits`를 반환합니다. 원본이 없는 참조는
 `placeholder: true`인 이웃이며 오류가 아닙니다.
 `canon trace <finding 키|리뷰 id|sha>`는 한 고리의 리뷰 → finding → 수정 → 재리뷰 →
 evidence 사슬을 시간순으로 냅니다(`data.chain[]`: 시각, id, kind, 역할, sha, 엣지). archive의
@@ -489,17 +489,13 @@ exit 2이고 메시지가 받는 모양 셋을 적습니다. 둘 다 파생 색�
 경고합니다) 레코드의 원본이 아니며, 지워도 `data.index.rebuilt`만 달라집니다. staged 레코드는
 읽지 않습니다.
 
-**쓰기 뒤의 `meta.next`.** 성공한 쓰기 명령은 다음 단계를 직접 알려 주므로,
-에이전트가 그것만 알아내려고 `canon status`를 부를 필요가 없습니다. `--json`은
-`meta.next`(`[{command, argv, reason, x-canon}]`, 최대 다섯 개, 나머지 수는
-`data.nextOmitted`)를 더합니다. `argv`는 실행 파일을 뺀 인자이고 JSON 모드였으면
-`--json`이 붙어 있으며, 단계의 `actor`와 `role`은 `x-canon`에 있습니다. 사람용
-출력은 `next: <command> — <reason>` 한 줄로
-끝납니다. 이 단계들은 `canon status`의 단계와 같고 쓰기가 건드린 subject로
-좁혀집니다. `x-canon.actor: human`은 사람만 할 수 있는 단계입니다. canon은 단계를 직접
-실행하지 않습니다.
+**쓰기 뒤의 `meta.next`.** 명령이 성공하면 변경한 subject에서 바로 실행할 수 있는 다음 단계가 표시됩니다.
+JSON의 각 단계에는 `operation`, `arguments`, `reason`이 있습니다. actor와 역할이 정해져 있으면
+`x-canon`에서 확인할 수 있습니다. 해당 operation에 `arguments`를 넘기되, `--cursor` 같은 제어 인자는
+옵션으로 넘기세요. 최대 다섯 단계가 표시됩니다. 나머지 단계 수는 `data.nextOmitted`에 있으며, 입력 batch에서는 `meta.x-canon.nextOmitted`에 있습니다.
+텍스트 출력의 `next:` 줄에는 사람이 해야 할 일이나 값을 채워 실행할 명령도 표시됩니다. 단계는 자동으로 실행되지 않습니다.
 
-**재시도 안전(`data.unchanged`).** `evidence add`나 `review scenario`를 같은 입력으로
+**재시도 안전(`data.unchanged`).** `evidence add`나 `reviews scenario`를 같은 입력으로
 반복하면 기존 레코드를 `data.unchanged: true`와 함께 돌려줍니다(저장된 레코드를 그대로
 돌려주는 보고서는 `meta.x-canon.unchanged`입니다). `finding close`도
 이미 닫힌 finding에 대해 같고, 쓰기 명령마다 명세가 멱등성을 선언합니다.
@@ -513,9 +509,9 @@ exit 2이고 메시지가 받는 모양 셋을 적습니다. 둘 다 파생 색�
 역할의 단계만 남기며 나머지는 `data.waitingOn`에 개수로 셉니다(orchestrator는 사람의
 단계도 봅니다). `evidence add`와 `review scenario`의 `--role` 기본값도 이 역할입니다.
 설정하지 않으면 모든 명령이 전과 같이 동작합니다. `CANON_ROLE`은 `schema`, `context`,
-`skills show`를 거르거나 실패시키지 않습니다(잘못된 값은 경고일 뿐입니다).
+`skills get`, `skills list`의 결과를 필터링하지 않습니다.
 
-`brief approve`, `policy approve`, `divergence accept`와 `Approved:` 줄을 다시 묶는
+`briefs approve`, `policy approve`, `divergences accept`와 `Approved:` 줄을 다시 묶는
 `migrate --commit`은 사람의 결정입니다: 에이전트 역할은 `--relayed-via <도구>` 없이는
 `retryable: false`로 거부되고, hint가 먼저 대리 절차(`canon briefs get <change> --body`로
 보여 주기, 하네스의 질문 도구로 묻기, 명시적 승인만 세기, `--relayed-via`로 기록하기)를,

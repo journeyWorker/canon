@@ -174,9 +174,10 @@ fn first_step_problems(envelope: &Value, command: &str, root: &Path, source: &Pa
 const INCOMPLETE: &[(&str, bool, &[&str])] = &[
     ("ARTIFACTS_PRUNE_INCOMPLETE", false, &["WRITE_FAILED"]),
     ("ARTIFACTS_STORE_INCOMPLETE", true, &["ARTIFACTS_STORE_FAILED", "ARTIFACTS_STORE_UNAVAILABLE"]),
+    ("BRIEF_APPROVAL_INCOMPLETE", false, &["BRIEF_INVALID", "BRIEF_WRITE_FAILED", "POLICY_APPROVAL_FAILED"]),
     ("CHANGE_ADOPTION_INCOMPLETE", false, &["WRITE_FAILED"]),
     ("DIVERGENCE_INCOMPLETE", false, &["PROMOTION_INVALID"]),
-    ("EVIDENCE_INCOMPLETE", false, &["PROMOTION_INVALID"]),
+    ("EVIDENCE_INCOMPLETE", false, &["PROMOTION_FAILED", "PROMOTION_INVALID"]),
     ("FINDING_INCOMPLETE", false, &["PROMOTION_INVALID"]),
     ("HOOKS_INSTALL_INCOMPLETE", false, &["WRITE_FAILED"]),
     (
@@ -202,10 +203,15 @@ const INCOMPLETE: &[(&str, bool, &[&str])] = &[
 /// The codes whose reasons are the codes of the refusals the later step met (the others name where the work stopped).
 const REFUSAL_REASONS: &[&str] = &[
     "DIVERGENCE_INCOMPLETE",
-    "EVIDENCE_INCOMPLETE",
     "FINDING_INCOMPLETE",
     "INIT_INCOMPLETE",
     "STRATEGY_INCOMPLETE",
+];
+
+/// These stops can report a refusal or a failure encountered after an earlier write.
+const STOPPING_CODES: &[(&str, &[&str])] = &[
+    ("BRIEF_APPROVAL_INCOMPLETE", &["BRIEF_WRITE_FAILED", "POLICY_APPROVAL_FAILED"]),
+    ("EVIDENCE_INCOMPLETE", &["PROMOTION_FAILED"]),
 ];
 
 /// What is wrong with `rows` as the registry of the `_INCOMPLETE` codes (spec 7.2.1, 8.3.2, 7.6, the checker's `L1.registry`): the reserved midway
@@ -253,6 +259,11 @@ fn registry_problems(rows: &[CodeInfo]) -> Vec<String> {
                     None => problems.push(format!("{code}: the reason {} is not a registered code", reason.reason)),
                     Some(other) if exit_of(other) != EXIT_REFUSED => problems.push(format!("{code}: the reason {} is exit {}, a reason is the code of an exit-2 refusal", reason.reason, exit_of(other))),
                     Some(_) => {}
+                }
+            } else if let Some((_, failures)) = STOPPING_CODES.iter().find(|(owner, _)| owner == code) {
+                let want = if failures.contains(&reason.reason) { EXIT_FAILED } else { EXIT_REFUSED };
+                if rows.iter().find(|other| other.code == reason.reason).map(exit_of) != Some(want) {
+                    problems.push(format!("{code}: {} must be registered at exit {want}", reason.reason));
                 }
             }
         }

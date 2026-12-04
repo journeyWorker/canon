@@ -336,7 +336,6 @@ static SHARED: Tables = Tables {
         DomainRow::new(Scope::ValueName("TASK_ID"), Domain::matching(TASK_ID)).inside(&["add-login#1", "add-login#1.2.3", "a#007"]).outside(&["Add#1", "add-login", "add-login#", "add-login#1.", "add-login#a"]),
         DomainRow::new(Scope::ValueName("RUN_ID"), Domain::matching(ULID)).inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV", "01arz3ndektsv4rrffq69g5fav"]).outside(&["01ARZ3NDEKTSV4RRFFQ69G5FA", "01ARZ3NDEKTSV4RRFFQ69G5FAI", "01ARZ3NDEKTSV4RRFFQ69G5FAVV"]),
         DomainRow::new(Scope::ValueName("REVIEW_ID"), Domain::matching(ULID)).inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV"]).outside(&["not-a-ulid", "01ARZ3NDEKTSV4RRFFQ69G5FAL"]),
-        DomainRow::new(Scope::ValueName("STRATEGY_ID"), Domain::matching(ULID)).inside(&["01ARZ3NDEKTSV4RRFFQ69G5FAV"]).outside(&["not-a-ulid", "01ARZ3NDEKTSV4RRFFQ69G5FAO"]),
         DomainRow::new(Scope::ValueName("SESSION_ID"), Domain::matching(SESSION_ID)).inside(&["s-1", "a b", "a\u{a0}b", "a\u{feff}"]).outside(&[" s", "s ", "a\tb", "\u{a0}s", "s\u{3000}", "\u{2003}s"]),
         DomainRow::new(Scope::ValueName("TIMESTAMP"), Domain::matching(TIMESTAMP))
             .inside(&["2030-01-01", "2030-01-01T00:00:00Z", "2030-01-01t10:00:00z", "2030-01-01T10:00:00.5+09:00", "2030-01-01T10:00:00-02:00"])

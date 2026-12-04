@@ -162,6 +162,7 @@ fn build_rows() -> Vec<ReportRow> {
         entry::<evidence::EvidenceApprovalPayloadReport>("evidence approval-payload", "EvidenceApprovalPayloadReport"),
         entry::<evidence::EvidenceAddReport>("evidence add", "EvidenceAddReport"),
         entry::<evidence::EvidenceAddReport>("evidence add-all", "EvidenceAddReport"),
+        entry::<evidence::EvidencePromotionPartialReport>("evidence add-all", "EvidencePromotionPartialReport"),
         entry::<evidence::EvidenceAddReport>("evidence audit", "EvidenceAuditReport"),
         entry::<scaffold::FeatureNewReport<'static>>("features create", "FeatureNewReport"),
         entry::<finding::FindingAddReport<'static>>("findings create", "FindingAddReport"),

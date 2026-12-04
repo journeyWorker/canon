@@ -303,9 +303,9 @@ canon evidence add --input '[{"scenario":"auth.login.01","class":"test-run","ref
    `--ref` what the closest check is and why.
 4. **Evidence.** With at least one `--report`, `--class` defaults to
    `test-run` and `--ref` to the report paths; without a report, pass both.
-   One test run that proves several scenarios is bound once with
-   `--all-scenarios`: one record per indexed scenario owning a case, each
-   with the verdict its own cases show; any refusal writes none. It needs
+   Bind a test run that proves several scenarios with `canon evidence add-all`.
+   It writes one record per indexed scenario with a matching case, using each
+   scenario's own verdict. A preflight refusal writes nothing. Pass
    `--project` only when the repo has several spec roots. For one scenario
    use `--scenario <id>` with `--report` or `--artifact`; for many
    records with different values, one `evidence add --input` with an array

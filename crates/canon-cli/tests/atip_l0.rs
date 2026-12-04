@@ -531,15 +531,15 @@ fn atip_l0_26_the_spec_and_the_conformance_corpus_are_the_new_contract() {
     // The spec holds the atip/2 form: the operation documents are the call surface (`arguments`, `effect`, `outputs`) with no `path` or `schemas`; the schemas answers are beside them.
     assert!(spec["operations"].as_object().is_some_and(|docs| !docs.is_empty() && docs.values().all(|doc| doc["kind"] == "operation" && doc.get("path").is_none() && doc.get("schemas").is_none() && doc["arguments"].is_array())), "operation documents are the call surface only");
     assert!(spec["schemas"].as_object().is_some_and(|schemas| !schemas.is_empty()), "the schemas answers are the top-level `schemas` map");
-    // Every JSON envelope a conformance case freezes passes the contract's envelope schema and names the tool.
+    // The frozen corpus uses this same contract. T8 validates its shapes, and the live checker validates exchanges.
     let mut envelopes = 0;
     let mut cases = Vec::new();
     collect(&root.join("conformance/cases"), "out", &mut cases);
     for file in cases {
         for line in std::fs::read_to_string(&file).unwrap().lines().filter(|line| line.starts_with("{\"ok\":")) {
             let document: Value = serde_json::from_str(line).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-            let problems = atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &document, None);
-            assert!(problems.is_empty(), "{} breaks the contract envelope schema: {problems:?}\n{line}", file.display());
+            assert_eq!(document["meta"]["contract"], "atip/2", "{}", file.display());
+            assert_eq!(document["meta"]["contractVersion"], declared, "{}", file.display());
             assert_eq!(document["meta"]["tool"], "canon");
             envelopes += 1;
         }

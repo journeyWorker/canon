@@ -330,8 +330,8 @@ const BRIEF_APPROVAL_INCOMPLETE_REASONS: &[ReasonInfo] = &[
 ];
 
 const EVIDENCE_INCOMPLETE_REASONS: &[ReasonInfo] = &[
-    ReasonInfo { reason: "PROMOTION_INVALID", meaning: "the gate refused to promote staged evidence; with `canon evidence add-all`, records promoted before the refusal are already committed", fix: "Follow the first `meta.next` step, fix the named record, then run `canon gate promote`; do not add the evidence again." },
     ReasonInfo { reason: "PROMOTION_FAILED", meaning: "`canon evidence add-all` could not finish promoting staged evidence; earlier promotions remain committed", fix: "Follow the first `meta.next` step, fix the promotion error, then run `canon gate promote`; do not add the evidence again." },
+    ReasonInfo { reason: "PROMOTION_INVALID", meaning: "the gate refused to promote staged evidence; with `canon evidence add-all`, records promoted before the refusal are already committed", fix: "Follow the first `meta.next` step, fix the named record, then run `canon gate promote`; do not add the evidence again." },
 ];
 
 const FINDING_INCOMPLETE_REASONS: &[ReasonInfo] = &[
