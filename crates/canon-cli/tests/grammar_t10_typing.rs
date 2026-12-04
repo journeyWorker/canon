@@ -24,9 +24,6 @@ const PRINTS: &[(&str, &str, &str)] = &[
 
 /// Schemas that are deliberately opaque, as (definition name, why).
 const OPAQUE: &[(&str, &str)] = &[
-    ("Effect", "`atip::plan::Effect`, the contract's (spec 12.4): its `detail` is \"a sentence, or a JSON value the tool structures\", so it names no type, and a tool's own members ride beside the fixed ones; the five destructive commands' reports reference it, they do not define it"),
-    ("EmbeddedSchema", "an embedded JSON Schema of the `--schemas` answer: its shape is JSON Schema's own, published by the draft"),
-    ("InputExample", "an example `--input` document: its keys are the command's option names, so its shape is that command's `Input` schema, published beside it in the `--schemas` answer"),
     ("LedgerRecord", "a ledger record embedded verbatim keeps its own snake_case schema (crates/canon-model/schemas)"),
     ("QueryRecord", "a ledger record of any kind: each kind keeps its own snake_case schema (crates/canon-model/schemas), and `--fields` selects the members they declare"),
 ];
@@ -129,7 +126,11 @@ fn has_shape(schema: &Value) -> bool {
 }
 
 /// Walks one schema document; `defs` names the definition being walked.
-fn untyped(schema: &Value, at: &str, def: Option<&str>, out: &mut Vec<String>) {
+fn untyped(schema: &Value, at: &str, def: Option<&str>, destructive: bool, out: &mut Vec<String>) {
+    // ATIP-0041 lets a plan effect carry arbitrary tool-specific detail.
+    if destructive && at.ends_with("/effects/items/detail") {
+        return;
+    }
     match schema {
         Value::Bool(true) => out.push(format!("{at}: the schema `true` accepts anything")),
         Value::Object(map) if map.is_empty() => out.push(format!("{at}: the empty schema accepts anything")),
@@ -147,13 +148,13 @@ fn untyped(schema: &Value, at: &str, def: Option<&str>, out: &mut Vec<String>) {
                     "properties" | "$defs" => {
                         for (name, member) in child.as_object().into_iter().flatten() {
                             let def = if key == "$defs" { Some(name.as_str()) } else { def };
-                            untyped(member, &format!("{at}/{name}"), def, out);
+                            untyped(member, &format!("{at}/{name}"), def, destructive, out);
                         }
                     }
-                    "items" | "additionalProperties" if !child.is_boolean() || *child == Value::Bool(true) => untyped(child, &format!("{at}/{key}"), def, out),
+                    "items" | "additionalProperties" if !child.is_boolean() || *child == Value::Bool(true) => untyped(child, &format!("{at}/{key}"), def, destructive, out),
                     "anyOf" | "oneOf" | "allOf" | "prefixItems" => {
                         for (i, member) in child.as_array().into_iter().flatten().enumerate() {
-                            untyped(member, &format!("{at}/{key}[{i}]"), def, out);
+                            untyped(member, &format!("{at}/{key}[{i}]"), def, destructive, out);
                         }
                     }
                     _ => {}
@@ -169,9 +170,10 @@ fn no_report_schema_holds_an_untyped_value() {
     let mut problems = Vec::new();
     let groups = spec()["schemas"].as_object().expect("operation schemas");
     for (operation, group) in groups {
+        let destructive = spec()["operations"][operation]["effect"] == "destructive";
         for (name, schema) in group["schemas"].as_object().expect("schemas") {
             if name != "Input" {
-                untyped(schema, &format!("{operation} {name}"), Some(name), &mut problems);
+                untyped(schema, &format!("{operation} {name}"), Some(name), destructive, &mut problems);
             }
         }
     }

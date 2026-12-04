@@ -44,6 +44,7 @@ These lines are the input and answers part of `canon-0-49-atip-2`; the release n
 - `BATCH_INCOMPLETE` now identifies only failures of `--input` batch items. If `evidence add-all` stops during promotion it returns `EVIDENCE_INCOMPLETE`; if approval of several changes stops during a write, `briefs approve` returns `BRIEF_APPROVAL_INCOMPLETE`. Both keep prior work, name the stopping code in `reason`, omit `field`, and lead with a read step in `meta.next`.
 - A partial `evidence add-all` promotion now reports `meta.output: "EvidencePromotionPartialReport"` (schema 1.2); the stopped item's `error` mirrors the new outer error.
 - The `subjects.move` batch output now declares `SubjectMoveReport` for each item, matching the existing report data.
+- Input-batch report schemas are now 2.1. Each `BatchItem.error` declares the ATIP/2 error schema; the item payloads are unchanged.
 - CI and delegation refusals name missing settings and records in their messages rather than in `field`; open blocker details name the finding as `<change>_<round>_<seq>`. `evidence add-all` preflight names the report record in its message, `divergences accept` points to `/scenarios`, and an invalid finding identity in `findings close` points to `/id`.
 
 ### Changed

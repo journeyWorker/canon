@@ -85,6 +85,11 @@ pub fn hint_text(error: &CliError) -> Option<&str> {
     error.hint_value().and_then(|hint| hint.text.as_deref())
 }
 
+/// Schema of the same ATIP error object when it appears inside a report.
+pub(crate) fn error_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({"$ref": format!("{}error.schema.json", atip::schema::ID_BASE)})
+}
+
 /// The renderings of a [`CliError`] that print canon's envelope.
 pub trait CliErrorExt {
     /// The error as the envelope carries it: `field` a pointer into the input document and the close matches of

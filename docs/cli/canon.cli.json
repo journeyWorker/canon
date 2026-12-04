@@ -2911,7 +2911,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchArtifactsStoreReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -3155,7 +3155,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchBriefApproveReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -3484,7 +3484,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchChangeNewReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -3638,7 +3638,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchChangeDeferReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -3815,7 +3815,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchChangeDropReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -3988,7 +3988,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchChangeReopenReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -4179,7 +4179,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchContextPackAddReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -4461,7 +4461,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchDemoInitReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -4512,7 +4512,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchDemoReviewReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -4719,7 +4719,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchDivergenceAcceptReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -4970,7 +4970,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchDivergenceAddReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -5143,7 +5143,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchDivergenceDeferReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -5411,7 +5411,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchDivergenceResolveReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -5853,7 +5853,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchEvidenceAddReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -6204,7 +6204,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchEvidenceAddAllReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -6714,7 +6714,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchEvidenceAuditReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -6926,7 +6926,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchExportReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -7053,7 +7053,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchFeatureNewReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -7255,7 +7255,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchFindingCloseReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -7546,7 +7546,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchFindingAddReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -7876,7 +7876,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchGateInstallHooksReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -7959,7 +7959,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchGatePromoteReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -8060,7 +8060,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchIngestPlansReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -8151,7 +8151,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchIngestRecordsReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -8290,7 +8290,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchInitReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -8420,7 +8420,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchInventorySyncReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -8854,7 +8854,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchPluginSyncReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -8979,7 +8979,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchPolicyApproveReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -9132,7 +9132,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchPromptAddReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -9817,7 +9817,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchReportBuildReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -9933,7 +9933,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchReportSnapshotReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -10242,7 +10242,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchReviewBriefReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -10479,7 +10479,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchReviewChangeReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -10709,7 +10709,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchReviewScenarioReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -10903,7 +10903,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchDispatchBeginReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -11049,7 +11049,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchDispatchEndReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -11235,7 +11235,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchScenarioNewReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -11770,7 +11770,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchSkillsInstallReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -12162,7 +12162,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchStrategyPromoteReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -12298,7 +12298,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchStrategyRollbackReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -12398,7 +12398,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchSubjectAdoptReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -12536,7 +12536,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchSubjectNewReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -12750,7 +12750,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchSubjectMoveReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -12841,7 +12841,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchSubjectUnadoptReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -12936,7 +12936,7 @@
         {
           "batch": true,
           "schemaRef": "#/schemas/BatchTaskDoneReport",
-          "schemaVersion": "2.0",
+          "schemaVersion": "2.1",
           "when": "--input is an array or NDJSON"
         }
       ],
@@ -15570,6 +15570,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -16177,6 +16178,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -17050,6 +17052,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -17337,6 +17340,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -17804,6 +17808,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -18256,6 +18261,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -19657,6 +19663,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -20729,6 +20736,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -20907,6 +20915,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -21174,6 +21183,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -21432,6 +21442,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -21674,6 +21685,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -22069,6 +22081,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -22406,6 +22419,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -23036,6 +23050,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -23501,7 +23516,9 @@
             },
             {
               "properties": {
-                "error": true,
+                "error": {
+                  "$ref": "https://atip.chorok.dev/2/error.schema.json"
+                },
                 "index": {
                   "format": "uint",
                   "minimum": 0,
@@ -23817,6 +23834,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -24437,6 +24455,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -25008,6 +25027,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -25241,6 +25261,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -25564,6 +25585,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -26250,6 +26272,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -26466,6 +26489,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -26726,6 +26750,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -27409,6 +27434,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -27728,6 +27754,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -28042,6 +28069,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -28980,6 +29008,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -29343,6 +29372,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -29732,6 +29762,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -31016,6 +31047,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -31222,6 +31254,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -31521,6 +31554,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -31859,6 +31893,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -32171,6 +32206,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -32587,6 +32623,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -33114,6 +33151,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -33281,6 +33319,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -34213,6 +34252,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -35694,6 +35734,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -35922,6 +35963,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -36230,6 +36272,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -36735,6 +36778,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -37572,6 +37616,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -38144,6 +38189,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {
@@ -38623,6 +38669,7 @@
               "description": "The element's ordinary report: a `written` or `unchanged` element has one, a `failed` or `skipped` one has none."
             },
             "error": {
+              "$ref": "https://atip.chorok.dev/2/error.schema.json",
               "description": "The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`)."
             },
             "index": {

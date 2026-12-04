@@ -264,7 +264,8 @@ fn every_writing_leaf_takes_input_and_batch_where_a_batch_is_accepted() {
         for variant in batch {
             let report = report_of(variant);
             assert!(report.starts_with("Batch") && report.ends_with("Report"), "{report}");
-            assert_eq!(variant["schemaVersion"], "2.0");
+            assert_eq!(variant["schemaVersion"], "2.1");
+            assert_eq!(answer["schemas"]["BatchItem"]["properties"]["error"]["$ref"], "https://atip.chorok.dev/2/error.schema.json", "{leaf}: failed items use the ATIP error schema");
             assert!(answer["schemas"].get(&report).is_some(), "{report} is published");
         }
     }

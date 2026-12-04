@@ -64,6 +64,7 @@ pub struct BatchItem<R> {
     pub data: Option<R>,
     /// The element's ordinary error, its `field` a pointer into the batch (`/2/scenario`).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(schema_with = "crate::cli_error::error_schema")]
     pub error: Option<Value>,
 }
 
@@ -76,8 +77,9 @@ pub struct BatchReport<R> {
 }
 
 impl<R: Serialize + JsonSchema> Report for BatchReport<R> {
+    /// 2.1: failed items declare the ATIP error object already used on the wire.
     /// 2.0: `unchanged`, `waitingOn` and `nextOmitted` left `data` in 0.49.
-    const SCHEMA_VERSION: &'static str = "2.0";
+    const SCHEMA_VERSION: &'static str = "2.1";
     /// A batch answer's `data` holds `items` alone: what a run adds goes to `meta.x-canon`.
     const STATE_IN_DATA: bool = false;
 }

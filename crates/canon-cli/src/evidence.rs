@@ -1882,7 +1882,11 @@ impl crate::reports::Report for EvidencePromotionPartialReport {
 #[serde(tag = "status", rename_all = "lowercase")]
 enum PromotionProgress {
     Written { index: usize, data: BatchLocation },
-    Failed { index: usize, error: serde_json::Value },
+    Failed {
+        index: usize,
+        #[schemars(schema_with = "crate::cli_error::error_schema")]
+        error: serde_json::Value,
+    },
     Skipped { index: usize },
 }
 
