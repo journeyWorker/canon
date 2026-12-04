@@ -152,8 +152,10 @@ fn enum_arguments_list_their_values_and_defaults() {
     let answered_policy = v["arguments"].as_array().unwrap().iter().find(|o| o["name"] == "policy").unwrap();
     assert!(answered_policy["possibleValues"].as_array().unwrap().iter().any(|p| p == "strict") && answered_policy["default"] == "strict");
     let tree = json(&["schema", "--json"]);
-    assert!(!argument_names(&tree).contains(&"repo".to_string()), "not every operation discovers a repository");
+    assert!(argument_names(&tree).contains(&"repo".to_string()), "the discovery form is shared in the tree");
+    assert!(!argument_names(&json(&["schema", "skills.list", "--json"])).contains(&"repo".to_string()), "sharing does not add --repo to operations that do not take it");
     let declared = json(&["schema", "gate.check", "--json"]);
+    assert!(declared["arguments"].as_array().unwrap().iter().any(|argument| argument == "repo"));
     assert!(argument_of(&declared, "repo")["defaultNote"].as_str().unwrap().contains("canon.yaml"));
 }
 

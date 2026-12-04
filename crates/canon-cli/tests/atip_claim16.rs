@@ -179,9 +179,8 @@ fn atip_claim16_03_no_document_has_comma_list_or_path_shape() {
 /// atip.claim16.04: a document with one of the members, and an expectation that differs beyond the declaration strings, are found.
 #[test]
 fn atip_claim16_04_a_document_with_a_member_of_1_6_or_an_expectation_that_differs_beyond_the_declaration_is_found() {
-    let mut option = SURFACE.docs["init"].clone();
-    option["data"]["arguments"].as_array_mut().unwrap().iter_mut().find(|o| o["name"] == "harness").expect("--harness").as_object_mut().unwrap().insert("commaList".into(), json!(true));
-    assert_found("a commaList on --harness", &forbidden_member_problems("`init`", &option), "/data/arguments/");
+    let seeded = shared_harness_with_comma_list();
+    assert_found("a commaList on --harness", &forbidden_member_problems("the tree", &seeded), "/data/arguments/");
     let mut tree = SURFACE.tree.clone();
     tree["data"].as_object_mut().unwrap().insert("pathShape".into(), json!(["noun", "verb"]));
     assert_found("a pathShape on the tree", &forbidden_member_problems("the tree", &tree), "/data/pathShape");
@@ -230,6 +229,12 @@ fn atip_claim16_05_a_comma_list_is_refused_whole_and_one_option_per_value_passes
     assert_eq!(json_of(&ok)["ok"], true);
 }
 
+fn shared_harness_with_comma_list() -> Value {
+    let mut tree = SURFACE.tree.clone();
+    tree["data"]["arguments"].as_array_mut().unwrap().iter_mut().find(|argument| argument["name"] == "harness").expect("shared --harness")["commaList"] = json!(true);
+    tree
+}
+
 /// atip.claim16.06: an option that declares `commaList` while the parser refuses the comma string is found, and the real parser refuses it.
 #[test]
 fn atip_claim16_06_a_declared_comma_list_the_parser_does_not_split_is_found() {
@@ -239,9 +244,8 @@ fn atip_claim16_06_a_declared_comma_list_the_parser_does_not_split_is_found() {
         .flat_map(|(name, doc)| arguments_of(doc).into_iter().filter(|option| option["repeatable"] == true).map(move |option| format!("{name} --{}", option["name"].as_str().unwrap_or("?"))).collect::<Vec<_>>())
         .collect();
     assert!(repeatable.iter().any(|place| place == "init --harness"), "the sweep sees the repeatable options: {repeatable:?}");
-    let mut seeded = SURFACE.docs["init"].clone();
-    seeded["data"]["arguments"].as_array_mut().unwrap().iter_mut().find(|o| o["name"] == "harness").unwrap().as_object_mut().unwrap().insert("commaList".into(), json!(true));
-    assert_found("a declared comma list", &forbidden_member_problems("`init`", &seeded), "commaList");
+    let seeded = shared_harness_with_comma_list();
+    assert_found("a declared comma list", &forbidden_member_problems("the tree", &seeded), "commaList");
     let dir = TempDir::new().unwrap();
     let refused = refusal(dir.path(), &["init", "--harness", "claude,omp", "--json"]);
     assert_eq!(refused["error"]["code"], "INPUT_INVALID", "the parser does not split what the seeded document declares: {refused}");
