@@ -101,12 +101,19 @@ fn declared_patterns(surface: &Surface) -> BTreeMap<String, String> {
             assert!(previous.is_none(), "`{place}` is declared once");
         }
     };
-    for argument in surface.tree.data["arguments"].as_array().expect("the tree has arguments") {
+    let shared = surface.tree.data["arguments"].as_array().expect("the tree has arguments");
+    for argument in shared {
         take("tree", argument);
     }
     for (operation, doc) in &surface.docs {
-        for argument in doc.data["arguments"].as_array().into_iter().flatten().filter(|argument| argument.is_object()) {
-            take(operation, argument);
+        for entry in doc.data["arguments"].as_array().into_iter().flatten() {
+            if let Some(name) = entry.as_str() {
+                if let Some(argument) = shared.iter().find(|argument| argument["name"] == name) {
+                    take(operation, argument);
+                }
+            } else {
+                take(operation, entry);
+            }
         }
     }
     found

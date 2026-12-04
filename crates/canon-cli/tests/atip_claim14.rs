@@ -13,11 +13,11 @@
 #[path = "support/hermetic.rs"]
 mod hermetic;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::sync::LazyLock;
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use tempfile::TempDir;
 
 // ---------------------------------------------------------------------------
@@ -39,10 +39,6 @@ fn stderr(output: &Output) -> String {
 fn json_of(output: &Output) -> Value {
     assert!(output.stderr.is_empty(), "stderr is empty in JSON mode: {}", stderr(output));
     serde_json::from_slice(&output.stdout).unwrap_or_else(|e| panic!("stdout is one JSON document ({e}): {}", stdout(output)))
-}
-
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 /// A git repo with canon's config, a subject and a change, to run the commands that need state in.
@@ -240,23 +236,28 @@ fn atip_claim14_03_an_operation_document_carries_the_call_surface_only() {
         }
     }
 
-    // Every document: no `schemas`, `path`, `rejects`, and the arguments the operations share are defined once, in the tree, and used by two or more.
+    // A shared name is used by multiple operations. Variants such as an operation-specific default can be defined inline.
     assert!(!surface.docs.is_empty(), "the sweep covered the operations");
     let with_validators = surface.docs.values().filter(|doc| doc.data["validators"].as_array().is_some_and(|list| !list.is_empty())).count();
     assert!(with_validators > 0, "the sweep saw validators");
-    let mut uses: BTreeMap<String, usize> = BTreeMap::new();
+    let mut uses: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     for (id, doc) in &surface.docs {
         assert!(doc.data.get("schemas").is_none() && doc.data.get("path").is_none() && doc.data.get("rejects").is_none(), "`{id}` has no `schemas`, `path` or `rejects`");
         for argument in doc.data["arguments"].as_array().map_or_default(Vec::as_slice) {
-            if let Some(shared) = argument.as_str() {
-                *uses.entry(shared.to_string()).or_default() += 1;
+            if let Some(reference) = argument.as_str() {
+                let (named, total) = uses.entry(reference).or_default();
+                *named += 1;
+                *total += 1;
+            } else if let Some(name) = argument["name"].as_str() {
+                uses.entry(name).or_default().1 += 1;
             }
         }
     }
     let shared: Vec<&str> = surface.tree.data["arguments"].as_array().expect("the tree has shared arguments").iter().map(|argument| argument["name"].as_str().unwrap()).collect();
     assert!(!shared.is_empty(), "the tree shares arguments");
     for name in shared {
-        assert!(uses.get(name).copied().unwrap_or(0) >= 2, "the tree argument `{name}` is named by two or more operations, not defined for one: {:?}", uses.get(name));
+        let (named, total) = uses.get(name).copied().unwrap_or_default();
+        assert!(named > 0 && total >= 2, "the tree argument `{name}` has {named} references among {total} uses");
     }
 }
 

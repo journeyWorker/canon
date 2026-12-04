@@ -8,7 +8,7 @@ mod hermetic;
 use std::path::Path;
 use std::process::Output;
 
-use canon_cli::cli_error::{CliError, CliErrorExt as _};
+use canon_cli::cli_error::CliErrorExt as _;
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
