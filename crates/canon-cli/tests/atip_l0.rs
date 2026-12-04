@@ -209,7 +209,7 @@ fn atip_l0_08_a_page_is_in_meta_page_with_a_next_step_for_the_next_one() {
     }
     let steps = meta["next"].as_array().expect("the next page is a step");
     let step = steps.iter().find(|s| step::argv(s).iter().any(|w| w.starts_with("--cursor="))).expect("a step with --cursor");
-    let argv_words = step::argv(&step);
+    let argv_words = step::argv(step);
     let argv: Vec<&str> = argv_words.iter().map(String::as_str).collect();
     assert_eq!(argv.iter().find_map(|w| w.strip_prefix("--cursor=")), Some(cursor));
     assert!(argv.contains(&"query") && argv.contains(&"--json") && argv.contains(&"--limit=1"));

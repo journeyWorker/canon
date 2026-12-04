@@ -190,7 +190,7 @@ fn first_line(args: &[&str]) -> String {
 fn nodes(command: &clap::Command, words: &str, out: &mut Vec<(String, clap::Command)>) {
     out.push((words.to_string(), command.clone()));
     for child in command.get_subcommands().filter(|child| child.get_name() != "help") {
-        nodes(child, &format!("{words} {}", child.get_name()).trim().to_string(), out);
+        nodes(child, format!("{words} {}", child.get_name()).trim(), out);
     }
 }
 

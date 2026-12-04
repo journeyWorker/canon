@@ -1936,7 +1936,7 @@ fn atip_incomplete_05_a_purge_that_fails_before_it_deleted_anything_is_not_incom
     let body = document(&out);
     assert_eq!(out.status.code(), Some(2), "{body}");
     assert_eq!(body["error"]["code"], "RETENTION_STORE_INVALID", "{body}");
-    assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(&step)) != serde_json::json!(["status", "--json"]))), "{body}");
+    assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(step)) != serde_json::json!(["status", "--json"]))), "{body}");
     assert_eq!(trajectories_in_ledger(&fixture), 2, "nothing was deleted");
 }
 
@@ -1971,7 +1971,7 @@ fn atip_incomplete_06_a_compaction_that_cannot_read_the_ledger_before_it_moved_a
         let body = document(&out);
         assert_eq!(out.status.code(), Some(2), "{what}: {body}");
         assert_eq!(body["error"]["code"], "REPO_DENIED", "{what}: {body}");
-        assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(&step)) != serde_json::json!(["status", "--json"]))), "{what}: {body}");
+        assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(step)) != serde_json::json!(["status", "--json"]))), "{what}: {body}");
     }
     assert_eq!(archived(&fixture), 0, "nothing moved");
 }
@@ -2070,7 +2070,7 @@ fn atip_incomplete_09_a_sync_that_indexed_nothing_answers_the_corpus_refusal_and
     assert_eq!((body["error"]["code"].as_str(), body["error"]["reason"].as_str(), body["error"]["retryable"].as_bool()), (Some("INVENTORY_INVALID"), Some("VIOLATIONS"), Some(false)), "{body}");
     assert!(body.get("data").is_none(), "a refusal carries no data: {body}");
     assert!(body["error"]["details"].as_array().is_some_and(|details| details.len() >= 2 && details[1]["reason"] == "VIOLATIONS"), "each violation is in error.details: {body}");
-    assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(&step)) != serde_json::json!(["status", "--json"]))), "no read of what was indexed: {body}");
+    assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(step)) != serde_json::json!(["status", "--json"]))), "no read of what was indexed: {body}");
     assert!(!repo.join(".canon/ledger").exists(), "nothing was written");
 
     // A preview over two roots (the second duplicates a scenario): never `_INCOMPLETE`, writes nothing.
@@ -2079,7 +2079,7 @@ fn atip_incomplete_09_a_sync_that_indexed_nothing_answers_the_corpus_refusal_and
     let preview_body = document(&preview);
     assert_eq!(preview.status.code(), Some(2), "{preview_body}");
     assert_eq!((preview_body["error"]["code"].as_str(), preview_body["error"]["reason"].as_str()), (Some("INVENTORY_INVALID"), Some("DUPLICATE_SCENARIOS")), "{preview_body}");
-    assert!(preview_body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(&step)) != serde_json::json!(["status", "--json"]))), "{preview_body}");
+    assert!(preview_body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(step)) != serde_json::json!(["status", "--json"]))), "{preview_body}");
     assert!(!ledger_has_scenarios(two.path()), "a preview writes nothing");
 }
 

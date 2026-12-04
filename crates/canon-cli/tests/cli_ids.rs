@@ -6,8 +6,7 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
-#[path = "support/step.rs"]
-mod step;
+use harness::step;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

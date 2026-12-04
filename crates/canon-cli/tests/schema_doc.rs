@@ -358,8 +358,8 @@ fn atip_schemadoc_06_a_custom_parser_missing_from_the_table_fails_the_generation
     }
     assert!(canon_cli::spec::table(&canon_cli::spec::built_root()).is_ok(), "the real tree builds");
     let root = canon_cli::spec::built_root().mut_subcommand("status", |status| status.arg(clap::Arg::new("thing").long("thing").value_name("THING_ID").value_parser(parse_thing).help("A thing")));
-    let failure = canon_cli::spec::table(&root).err().expect("a parser with no table entry is refused");
-    assert!(failure.to_string().contains("THING_ID"), "{failure}");
+    let failure = canon_cli::spec::table(&root).expect_err("a parser with no table entry is refused");
+    assert!(failure.contains("THING_ID"), "{failure}");
     // Every value name in the table is used by a parser of canon's own: no entry stands for nothing.
     let mut used = BTreeSet::new();
     let mut all = Vec::new();
@@ -509,7 +509,7 @@ fn first_line(args: &[&str]) -> String {
 fn nodes(command: &clap::Command, words: &str, out: &mut Vec<(String, clap::Command)>) {
     out.push((words.to_string(), command.clone()));
     for child in command.get_subcommands().filter(|child| child.get_name() != "help") {
-        nodes(child, &format!("{words} {}", child.get_name()).trim().to_string(), out);
+        nodes(child, format!("{words} {}", child.get_name()).trim(), out);
     }
 }
 

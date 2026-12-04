@@ -390,14 +390,14 @@ fn finding_close_08_a_fixed_close_records_head_by_default_and_refuses_a_revision
     }
 
     let before = tree(r);
-    let unheld = f.run(&["findings", "close", &format!("{}_1_1", CHANGE), "--disposition", "fixed", "--resolution-rev", &"b".repeat(40), "--json"]);
+    let unheld = f.run(&["findings", "close", &format!("{CHANGE}_1_1"), "--disposition", "fixed", "--resolution-rev", &"b".repeat(40), "--json"]);
     assert_eq!(unheld.status.code(), Some(2), "{}", text(&unheld.stdout));
     assert_eq!(json_of(&unheld)["error"]["code"], "COMMIT_REQUIRED");
-    let wrong_disposition = f.run(&["findings", "close", &format!("{}_1_1", CHANGE), "--disposition", "rejected", "--reason", "by design", "--resolution-rev", "HEAD", "--json"]);
+    let wrong_disposition = f.run(&["findings", "close", &format!("{CHANGE}_1_1"), "--disposition", "rejected", "--reason", "by design", "--resolution-rev", "HEAD", "--json"]);
     assert_eq!(wrong_disposition.status.code(), Some(2), "{}", text(&wrong_disposition.stdout));
     assert_eq!(tree(r), before, "a refused close writes nothing");
 
-    f.ok(&["findings", "close", &format!("{}_1_1", CHANGE), "--disposition", "fixed"]);
+    f.ok(&["findings", "close", &format!("{CHANGE}_1_1"), "--disposition", "fixed"]);
     let closed = committed(r, "finding").into_iter().filter(|f| f["seq"] == 1 && f["disposition"] == "fixed").collect::<Vec<_>>();
     assert_eq!(closed.len(), 1);
     assert_eq!(closed[0]["resolution_sha"], head.as_str(), "no --resolution-rev records HEAD: {}", closed[0]);

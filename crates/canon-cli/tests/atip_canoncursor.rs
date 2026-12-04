@@ -181,7 +181,7 @@ fn typed(args: &[&str]) -> Call {
         }
         let (name, value) = match name.split_once('=') {
             Some((name, value)) => (name, Some(value.to_string())),
-            None if words.peek().is_some_and(|next| !next.starts_with("--")) => (name, words.next().map(|value| value.to_string())),
+            None if words.peek().is_some_and(|next| !next.starts_with("--")) => (name, words.next().map(ToString::to_string)),
             None => (name, None),
         };
         match (name, value) {

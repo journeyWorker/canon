@@ -193,7 +193,7 @@ fn artifacts_prune_01_the_preview_names_what_goes_and_what_stays_and_writes_noth
     assert_eq!(body["meta"]["page"]["total"], 2);
 
     let first = &body["meta"]["next"][0];
-    let argv_words = step::argv(&first);
+    let argv_words = step::argv(first);
     let argv: Vec<&str> = argv_words.iter().map(String::as_str).collect();
     assert_eq!(&argv[..3], ["artifacts", "prune", "--commit"], "{body}");
     assert!(argv.iter().any(|word| *word == format!("--plan-digest={}", data["planDigest"].as_str().unwrap())), "{body}");

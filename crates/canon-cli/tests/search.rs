@@ -148,7 +148,7 @@ fn review(repo: &Path, ids: &[&str], extra: &[&str]) -> String {
 }
 
 fn close_fixed(repo: &Path, round: &str, seq: &str, sha: &str) {
-    let out = canon(&["findings", "close", &format!("loop-change_{}_{}", round, seq), "--disposition", "fixed", "--resolution-rev", sha], repo);
+    let out = canon(&["findings", "close", &format!("loop-change_{round}_{seq}"), "--disposition", "fixed", "--resolution-rev", sha], repo);
     assert!(out.status.success(), "{}", text(&out));
 }
 

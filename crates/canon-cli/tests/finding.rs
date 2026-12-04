@@ -491,7 +491,7 @@ fn closing_a_finding_to_its_current_disposition_is_unchanged() {
     for (round, disposition, reason) in [("5", "rejected", Some("works as designed")), ("6", "fixed", None)] {
         assert!(add(repo, &["--round", round, "--seq", "1", "--actor", "r", "--summary", "to close"]).status.success());
         assert!(run_canon(&["gate", "promote", "--repo", "."], repo).status.success());
-        let id = format!("s43-findings-are-records_{}_1", round);
+        let id = format!("s43-findings-are-records_{round}_1");
         let mut close = vec!["findings", "close", &id, "--disposition", disposition, "--repo", ".", "--json"];
         if let Some(reason) = reason {
             close.extend(["--reason", reason]);
@@ -702,7 +702,7 @@ fn committed_open(repo: &Path) {
 }
 
 fn close(repo: &Path, extra: &[&str]) -> Output {
-    let id = format!("{}_1_1", CHANGE);
+    let id = format!("{CHANGE}_1_1");
     let mut args = vec!["findings", "close", &id];
     args.extend_from_slice(extra);
     run_canon(&args, repo)
@@ -766,7 +766,7 @@ fn finding_list_05_shows_the_reason_in_the_table_and_in_json() {
     }
     assert!(run_canon(&["gate", "promote"], repo).status.success());
     assert!(close(repo, &["--disposition", "rejected", "--reason", "works as designed"]).status.success());
-    let fixed = run_canon(&["findings", "close", &format!("{}_1_2", CHANGE), "--disposition", "fixed", "--resolution-rev", &head], repo);
+    let fixed = run_canon(&["findings", "close", &format!("{CHANGE}_1_2"), "--disposition", "fixed", "--resolution-rev", &head], repo);
     assert!(fixed.status.success(), "{}", stderr(&fixed));
     assert!(run_canon(&["gate", "promote"], repo).status.success());
 
@@ -788,7 +788,7 @@ fn finding_close_84_fixed_takes_a_reason_but_does_not_need_one() {
     assert!(run_canon(&["gate", "promote"], repo).status.success());
     let bare = close(repo, &["--disposition", "fixed", "--resolution-rev", &head]);
     assert!(bare.status.success(), "{}", stderr(&bare));
-    let with = run_canon(&["findings", "close", &format!("{}_1_2", CHANGE), "--disposition", "fixed", "--resolution-rev", &head, "--reason", "guard added"], repo);
+    let with = run_canon(&["findings", "close", &format!("{CHANGE}_1_2"), "--disposition", "fixed", "--resolution-rev", &head, "--reason", "guard added"], repo);
     assert!(with.status.success(), "{}", stderr(&with));
     let mut staged: Vec<_> = staged_findings(repo).iter().map(|p| body_at(p)).collect();
     staged.sort_by_key(|b| b["seq"].as_u64());

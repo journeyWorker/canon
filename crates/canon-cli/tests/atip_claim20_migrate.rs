@@ -132,13 +132,11 @@ fn seed_guidance(repo: &Path) {
 
 /// The installed retrieve hook on a `Task` dispatch, the way a harness runs it (hook JSON on stdin).
 fn run_hook(repo: &Path) -> Output {
+    use std::io::Write;
     let bin_dir = Path::new(env!("CARGO_BIN_EXE_canon")).parent().unwrap().to_path_buf();
     let path = format!("{}:{}", bin_dir.display(), std::env::var("PATH").unwrap_or_default());
     let mut child = hermetic::scrub(Command::new("sh").arg(repo.join(HOOK)).current_dir(repo).env("PATH", path)).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("spawn the hook");
-    {
-        use std::io::Write;
-        child.stdin.take().unwrap().write_all(br#"{"tool_name":"Task","tool_input":{"subagent_type":"code-reviewer","description":"review the diff"}}"#).unwrap();
-    }
+    child.stdin.take().unwrap().write_all(br#"{"tool_name":"Task","tool_input":{"subagent_type":"code-reviewer","description":"review the diff"}}"#).unwrap();
     child.wait_with_output().expect("wait for the hook")
 }
 

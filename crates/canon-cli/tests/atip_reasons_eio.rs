@@ -150,7 +150,7 @@ fn atip_reasons_11_a_query_whose_ledger_read_fails_for_a_repeat_to_pass_is_repo_
     let out = run(d, Some("*/.canon/ledger*"), &[], &["query", "--kind", "evidence"]);
     unavailable(&out, "REPO_UNAVAILABLE", &["query"]);
     // The registry has QUERY_FAILED as exit 1 still, for a failure that is not a read a repeat can pass.
-    assert_eq!(code_info("QUERY_FAILED").map(|row| exit_of(row)), Some(1));
+    assert_eq!(code_info("QUERY_FAILED").map(exit_of), Some(1));
     // Nothing the call read changed.
     assert_eq!(body(&run(d, None, &[], &["query", "--kind", "evidence"]))["data"]["count"], 1);
 }

@@ -79,7 +79,7 @@ fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
 }
 
 fn argv_of(step: &Value) -> Vec<String> {
-    step::argv(&step)
+    step::argv(step)
 }
 
 fn run_argv(dir: &Path, argv: &[String]) -> Output {

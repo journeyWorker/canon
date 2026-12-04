@@ -231,6 +231,7 @@ fn tier_retired_21_migrate_deletes_the_retired_kinds_and_a_second_run_has_nothin
 /// tier.retired.22: a change after the preview is `PLAN_STALE` and nothing is deleted.
 #[test]
 fn tier_retired_22_a_change_after_the_preview_makes_the_commit_stale_and_deletes_nothing() {
+    type RepoChange = (&'static str, fn(&Repo));
     let repo = Repo::init();
     let (first, out) = repo.json(&["migrate"]);
     assert!(out.status.success(), "{first}");
@@ -248,15 +249,15 @@ fn tier_retired_22_a_change_after_the_preview_makes_the_commit_stale_and_deletes
     assert_eq!(repo.rows(), rows_before);
 
     // Each change lands after the preview, and the preview's digest then deletes nothing.
-    let changes: [(&str, Box<dyn Fn(&Repo)>); 3] = [
-        ("a new kind=session file", Box::new(|r: &Repo| r.write(".canon/ledger/kind=session/late.json", "{}"))),
-        ("a changed kind=event file", Box::new(|r: &Repo| r.write(".canon/ledger/kind=event/e-one.json", "{\"changed\":true}"))),
+    let changes: [RepoChange; 3] = [
+        ("a new kind=session file", |r| r.write(".canon/ledger/kind=session/late.json", "{}")),
+        ("a changed kind=event file", |r| r.write(".canon/ledger/kind=event/e-one.json", "{\"changed\":true}")),
         (
             "a new session row",
-            Box::new(|r: &Repo| {
+            |r| {
                 let db = rusqlite::Connection::open(r.path().join(".canon/hot.db")).unwrap();
                 db.execute("INSERT INTO records_history (kind, id, at, digest, body) VALUES ('session', 'late', '2026-02-01T00:00:00+00:00', 'd0000002', '{}')", []).unwrap();
-            }),
+            },
         ),
     ];
     for (what, change) in changes {

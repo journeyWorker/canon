@@ -81,7 +81,7 @@ fn open_finding(repo: &Path, seq: &str) {
 }
 
 fn close(repo: &Path, role: Option<&str>, seq: &str, disposition: &str, extra: &[&str]) -> Output {
-    let id = format!("{}_1_{}", CHANGE, seq);
+    let id = format!("{CHANGE}_1_{seq}");
     let mut args = vec!["findings", "close", &id, "--disposition", disposition, "--actor", "closer-1", "--json"];
     if disposition != "fixed" {
         args.extend(["--reason", "because"]);
@@ -278,7 +278,7 @@ fn finding_closer_05_a_reviewer_closes_with_any_disposition_and_the_record_says_
 fn finding_closer_06_a_reviewer_closing_rejected_without_a_reason_is_refused() {
     let dir = repo();
     open_finding(dir.path(), "1");
-    let out = canon(dir.path(), Some("reviewer"), &["findings", "close", &format!("{}_1_1", CHANGE), "--disposition", "rejected", "--json"]);
+    let out = canon(dir.path(), Some("reviewer"), &["findings", "close", &format!("{CHANGE}_1_1"), "--disposition", "rejected", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     assert_eq!(json(&out)["error"]["code"], "FINDING_REASON_REQUIRED");
     assert_eq!(staged(dir.path()), 0);

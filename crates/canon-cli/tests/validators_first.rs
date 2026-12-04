@@ -26,7 +26,7 @@ fn refused_in_an_empty_directory(command: &str, arguments: &[&str], code: &str) 
     assert_eq!(outcome.exit, 2, "`{call}`: {:?} {:?}", outcome.code, outcome.message);
     assert_eq!(outcome.code.as_deref(), Some(code), "`{call}`: {:?}", outcome.message);
     let field = outcome.field.as_deref().unwrap_or_default();
-    assert!(arguments.iter().any(|name| pointer(&doc, name) == field), "`{call}`: field {:?} is none of {arguments:?}", outcome.field);
+    assert!(arguments.iter().any(|name| pointer(doc, name) == field), "`{call}`: field {:?} is none of {arguments:?}", outcome.field);
     assert!(outcome.changed.is_empty(), "`{call}` wrote {:?}", outcome.changed);
 }
 

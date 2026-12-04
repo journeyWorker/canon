@@ -188,7 +188,9 @@ fn check_declaration(contract: &str, fixture: &str, ci: &str) -> Result<(), &'st
     if contract != "atip/2" {
         return Err("constant");
     }
-    let document: Value = serde_json::from_str(fixture).map_err(|_| "fixture")?;
+    let Ok(document) = serde_json::from_str::<Value>(fixture) else {
+        return Err("fixture");
+    };
     if fixture.contains("atip/1") || document["registry"] != "from-schema" || document["probe"]["operation"] != "status" || !document["operations"].is_object() {
         return Err("fixture");
     }

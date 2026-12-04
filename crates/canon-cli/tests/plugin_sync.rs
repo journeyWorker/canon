@@ -432,7 +432,7 @@ fn atip_incomplete_08_a_plugin_sync_that_wrote_nothing_is_not_incomplete_and_a_p
     assert_eq!(failed.status.code(), Some(1), "{body}");
     assert_eq!((body["error"]["code"].as_str(), body["data"]["written"].as_u64()), (Some("WRITE_FAILED"), Some(0)), "{body}");
     assert!(body["data"]["roots"][0]["errors"].as_array().is_some_and(|errors| !errors.is_empty()), "{body}");
-    assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(&step)) != serde_json::json!(["status", "--json"]))), "{body}");
+    assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(step)) != serde_json::json!(["status", "--json"]))), "{body}");
     assert_eq!(query_scenarios_with_plugin(dir.path()).iter().filter(|record| record["overlay"]["porting.coverage"].is_object()).count(), 0, "nothing was written");
 
     let preview = run(&["--dry-run"], "plugin-every-candidate");
