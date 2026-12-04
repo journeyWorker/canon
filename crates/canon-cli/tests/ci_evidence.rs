@@ -339,10 +339,10 @@ fn evidence_ci_run_05_from_ci_needs_all_scenarios_and_an_explicit_ref() {
     let report = format!("junit:{REPORT}");
     let one_scenario = ["evidence", "add", "--project", "root", "--scenario", "shop.cart.01", "--from-ci", "--ref", "npm test", "--report", &report, "--role", "implementer", "--json"];
     let no_ref = ["evidence", "add-all", "--project", "root", "--from-ci", "--report", &report, "--role", "implementer", "--json"];
-    for (what, args) in [("a single scenario", &one_scenario[..]), ("no --ref", &no_ref[..])] {
+    for (what, args, code) in [("a single scenario", &one_scenario[..], "INPUT_INVALID"), ("no --ref", &no_ref[..], "EVIDENCE_ARGUMENT_REQUIRED")] {
         let out = canon_env(repo, args, &ci_env("1"));
         assert_eq!(out.status.code(), Some(2), "{what}: {}", text(&out));
-        assert_eq!(error_code(&out), "EVIDENCE_ARGUMENT_REQUIRED", "{what}: {}", text(&out));
+        assert_eq!(error_code(&out), code, "{what}: {}", text(&out));
         assert_eq!(evidence_files(repo), before, "{what}: nothing is written");
     }
 }

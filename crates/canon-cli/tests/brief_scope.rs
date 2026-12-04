@@ -773,7 +773,7 @@ fn subject_lifecycle_38_a_pending_drafts_next_step_follows_its_brief_check() {
     let entries = status_entries(repo);
     assert_eq!(entries.len(), 1, "only the check is runnable as printed: {entries:?}");
     assert_eq!(step_command(&entries[0]), "canon briefs check b --json");
-    assert_eq!(serde_json::json!(step::argv(&entries[0])), serde_json::json!(["briefs", "check", "b", "--json"]));
+    assert_eq!(entries[0]["arguments"], serde_json::json!({"id": "b"}));
     assert_eq!(entries[0]["x-canon"], serde_json::json!({"actor": "agent", "role": "planner"}));
 
     std::fs::write(brief_path(repo, "b"), brief("")).unwrap();

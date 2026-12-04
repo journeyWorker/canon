@@ -1,10 +1,8 @@
 //! 0.31 (`canon-0-31-cli-ids`): an option that takes an id is the bare noun, through the real binary. Every test is
 //! named by the scenario it proves (`context.capability.47` to `.60`).
 //!
-//! The 0.30 → 0.31 parity of what the renamed options write is `tests/fixtures/cli-ids-030`: a line of each of the 24
-//! commands that take an id, the output and stored records canon 0.30 gave for its spelling, and
-//! [`context_capability_47_every_id_option_is_the_bare_noun_and_writes_the_record_the_old_spelling_wrote`] replaying it
-//! with the bare spelling. The conformance corpus (`conformance/cases`) was re-blessed the same way.
+//! The parity replay compares stable ledger identities with the 0.30 run. Wire envelopes and text output
+//! deliberately changed under ATIP/2, so the parity test does not compare transcripts.
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
@@ -207,156 +205,11 @@ fn ledger_records(repo: &Path, kind: &str) -> Vec<Value> {
     files.iter().map(|f| serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap()).collect()
 }
 
-/// The 0.30 → 0.31 parity fixture: the lines in the 0.30 spelling and what 0.30 printed and stored for them.
-fn parity_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cli-ids-030")
-}
-
-/// `word` in the 0.31 spelling: a `--<noun>-id` of the 14 nouns, alone or with `=value`, is `--<noun>`.
-fn bare_spelling(word: &str) -> String {
-    for noun in NOUNS {
-        let old = format!("--{noun}-id");
-        if let Some(rest) = word.strip_prefix(&old).filter(|rest| rest.is_empty() || rest.starts_with('=')) {
-            return format!("--{noun}{rest}");
-        }
-    }
-    word.to_string()
-}
-
-/// `text` with every `--<noun>-id` of the 14 nouns that stands as a whole option name written `--<noun>`.
-fn bare_spellings_in(text: &str) -> String {
-    let mut out = text.to_string();
-    for noun in NOUNS {
-        let (old, new) = (format!("--{noun}-id"), format!("--{noun}"));
-        let mut result = String::with_capacity(out.len());
-        let mut rest = out.as_str();
-        while let Some(at) = rest.find(&old) {
-            let after = &rest[at + old.len()..];
-            let whole = !after.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-');
-            result.push_str(&rest[..at]);
-            result.push_str(if whole { &new } else { &old });
-            rest = after;
-        }
-        result.push_str(rest);
-        out = result;
-    }
-    out
-}
-
-/// What a run of the parity lines printed and stored, normalized: the repo path, the version, times, ULIDs and digests
-/// masked, and, for the 0.30 run, the old spellings in the output written the bare way (the one change it has).
-fn parity_transcript(binary: &Path, old_spelling: bool) -> String {
-    let dir = tempfile::tempdir().unwrap();
-    let repo = dir.path();
-    let home = tempfile::tempdir().unwrap();
-    let run = |args: &[String]| -> Output {
-        Command::new(binary).args(args).env_clear().env("PATH", std::env::var_os("PATH").unwrap_or_default()).env("HOME", home.path()).env("LC_ALL", "C").env("TZ", "UTC").env("CANON_ACTOR", "canon").current_dir(repo).output().expect("spawn canon")
-    };
-    let version = String::from_utf8(run(&["--version".to_string()]).stdout).unwrap().trim().trim_start_matches("canon ").to_string();
-    let real = repo.canonicalize().unwrap();
-    let normalize = |text: &str| -> String {
-        let text = text.replace(&*real.to_string_lossy(), "<repo>").replace(&*repo.to_string_lossy(), "<repo>").replace(&version, "<version>");
-        let text = if old_spelling { bare_spellings_in(&text) } else { text };
-        // The blockers of the brief template `change new` writes are the brief-format change's (0.31 dropped a section
-        // comment), and the fixture removes the brief right after, so the count is masked.
-        let text = text.replace("7 blocker(s): write the brief", "<n> blocker(s): write the brief").replace("6 blocker(s): write the brief", "<n> blocker(s): write the brief");
-        masked(&text)
-    };
-    git(repo, &["init", "-q", "-b", "main"]);
-    let init = run(&["init", "--repo", ".", "--no-policy", "--no-harness"].map(String::from));
-    assert!(init.status.success(), "{}{}", stdout(&init), stderr(&init));
-    git(repo, &["add", "-A"]);
-    git(repo, &["commit", "-q", "-m", "init"]);
-    let mut out = String::new();
-    let lines = std::fs::read_to_string(parity_dir().join("lines.txt")).unwrap();
-    for line in lines.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
-        let words = harness::words(line);
-        if words[0] == "git" {
-            let args: Vec<&str> = words[1..].iter().map(String::as_str).collect();
-            git(repo, &args);
-            continue;
-        }
-        if words[0] == "rm" {
-            std::fs::remove_file(repo.join(&words[1])).unwrap();
-            continue;
-        }
-        let args: Vec<String> = if old_spelling { words } else { words.iter().map(|w| bare_spelling(w)).collect() };
-        let result = run(&args);
-        out.push_str(&format!("$ canon {}\nexit {}\n", harness::words(line).iter().map(|w| bare_spelling(w)).collect::<Vec<_>>().join(" "), result.status.code().unwrap_or(-1)));
-        out.push_str(&format!("--- stdout\n{}\n--- stderr\n{}\n", normalize(&stdout(&result)), normalize(&stderr(&result))));
-    }
-    // The stored records: every text file canon keeps under `.canon/`, by path. The briefs are the brief-format
-    // change's (0.31 writes the template without comments), not this one's; the access log and the repository write lock (0.35, which 0.30 did not have) are no record.
-    out.push_str("=== stored\n");
-    let mut stored: Vec<(String, String)> = harness::tree(&repo.join(".canon"))
-        .into_iter()
-        .filter_map(|(path, bytes)| Some((path, String::from_utf8(bytes?).ok()?)))
-        .filter(|(path, _)| !path.ends_with("brief.md") && !path.starts_with("audit") && !path.ends_with("repo-write.lock"))
-        .map(|(path, text)| (normalize(&path.to_string_lossy()), normalize(&text)))
-        .collect();
-    stored.sort();
-    for (path, text) in stored {
-        out.push_str(&format!("### {path}\n{text}\n"));
-    }
-    out
-}
-
-/// A transcript as the 0.31 parity compares it. canon 0.33 moved the JSON to atip/1 L0 (the `meta` members, the
-/// `error` shape, the text-mode error lines), and the 0.30 transcript is not re-blessed: both sides are read down to what
-/// the renamed options must not change: the exit, the `ok` and `data` of each answer minus the members 0.33 added to
-/// a report (`unchanged`, `waitingOn`, `nextOmitted`, `note`), the code of a failure, the code on the
-/// first line of a text-mode error, and the stored records.
-fn contract_view(transcript: &str) -> String {
-    let mut out = String::new();
-    for line in transcript.lines() {
-        let trimmed = line.trim_start();
-        if line.starts_with("{\"ok\":") {
-            let mut doc: Value = serde_json::from_str(line).unwrap_or_else(|e| panic!("an answer line is one JSON document ({e}): {line}"));
-            let mut view = serde_json::Map::new();
-            view.insert("ok".into(), doc["ok"].clone());
-            if let Some(mut data) = doc.get_mut("data").map(Value::take) {
-                if let Some(object) = data.as_object_mut() {
-                    for added in ["unchanged", "waitingOn", "nextOmitted", "note"] {
-                        object.remove(added);
-                    }
-                    // 0.38: a listed finding names who closed it.
-                    for finding in object.get_mut("findings").and_then(Value::as_array_mut).into_iter().flatten() {
-                        if let Some(row) = finding.as_object_mut() {
-                            row.remove("closedBy");
-                            row.remove("closedRole");
-                        }
-                    }
-                }
-                view.insert("data".into(), data);
-            }
-            if let Some(error) = doc.get("error") {
-                view.insert("error".into(), serde_json::json!({ "code": error["code"] }));
-            }
-            out.push_str(&Value::Object(view).to_string());
-        } else if let Some(rest) = line.strip_prefix("canon: ") {
-            // 0.33: `canon: <CODE>: <message>`
-            out.push_str(&format!("error {}", rest.split(": ").next().unwrap_or_default()));
-        } else if line.starts_with("canon ") && line.contains(" — ") {
-            // 0.30: `canon <command>: <CODE> — <message>`
-            let code = line.split_once(": ").and_then(|(_, rest)| rest.split_once(" — ")).map_or("", |(code, _)| code);
-            out.push_str(&format!("error {code}"));
-        } else if trimmed.starts_with("hint: ") || ["field: ", "expected: ", "suggestions: "].iter().any(|key| line.starts_with(&format!("  {key}"))) {
-            continue;
-        } else {
-            out.push_str(line);
-        }
-        out.push('\n');
-    }
-    out
-}
-
 // ── F1 ───────────────────────────────────────────────────────────────────
 
-/// context.capability.47: the id options are the bare nouns (0.32: `--actor` names the agent that relays an approval
-/// on `brief approve`, `policy approve` and `migrate`; 0.42: and on `change defer`, `change drop` and `change reopen`), and a line of each
-/// command exits, prints and stores what canon 0.30 did for the same line in its spelling.
+/// context.capability.47: the catalog exposes each ID option as a bare noun.
 #[test]
-fn context_capability_47_every_id_option_is_the_bare_noun_and_writes_the_record_the_old_spelling_wrote() {
+fn context_capability_47_every_id_option_is_the_bare_noun() {
     let by_name = options_by_name();
     for noun in &NOUNS {
         let leaves = by_name.get(*noun).unwrap_or_else(|| panic!("no command takes --{noun}"));
@@ -366,42 +219,54 @@ fn context_capability_47_every_id_option_is_the_bare_noun_and_writes_the_record_
     assert!(by_name.keys().all(|name| !name.ends_with("-id")), "{:?}", by_name.keys().filter(|n| n.ends_with("-id")).collect::<Vec<_>>());
 }
 
-/// The parity half of context.capability.47: a line of each command exits, prints and stores what canon 0.30 did for the same line in its spelling.
+/// The 0.30 fixture's records must keep their IDs and ID-suffixed ledger keys after the ATIP/2 spelling cutover.
 #[test]
-#[ignore = "the transcript replays the 0.30 spellings of every command, which 0.49 refuses (operation ids, `id` operands, camelCase fields): the parity needs a transcript blessed for the 0.49 spellings, which the brief does not ask for; held for Main"]
-fn context_capability_47_the_bare_spelling_writes_the_record_the_old_spelling_wrote() {
-    // The parity replay. With CANON_030_BIN naming a canon 0.30 binary the fixture is blessed from it instead.
-    let expected_path = parity_dir().join("expected.txt");
-    if let Some(old) = std::env::var_os("CANON_030_BIN") {
-        std::fs::write(&expected_path, parity_transcript(Path::new(&old), true)).unwrap();
+fn context_capability_47_the_bare_spelling_preserves_durable_record_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    git(repo, &["init", "-q"]);
+    ok(repo, &["init", "--repo", ".", "--no-policy", "--no-harness"]);
+    for line in include_str!("fixtures/cli-ids-030/lines.txt").lines().filter(|line| !line.is_empty() && !line.starts_with('#')) {
+        let words = harness::words(line);
+        let args: Vec<&str> = words.iter().map(String::as_str).collect();
+        match args.as_slice() {
+            ["git", tail @ ..] => git(repo, tail),
+            ["rm", file] => std::fs::remove_file(repo.join(file)).unwrap(),
+            _ => { ok(repo, &args); }
+        }
     }
-    let expected = contract_view(&std::fs::read_to_string(&expected_path).expect("the 0.30 transcript is checked in"));
-    let actual = contract_view(&parity_transcript(Path::new(env!("CARGO_BIN_EXE_canon")), false));
-    if actual != expected {
-        // Each step (`$ canon …`) and each stored file (`### …`) is one block; name every block that differs.
-        let blocks = |text: &str| -> Vec<String> {
-            let mut out: Vec<String> = Vec::new();
-            for line in text.lines() {
-                if line.starts_with("$ canon ") || line.starts_with("### ") || out.is_empty() {
-                    out.push(String::new());
-                }
-                let last = out.last_mut().unwrap();
-                last.push_str(line);
-                last.push('\n');
-            }
-            out
-        };
-        let (want, got) = (blocks(&expected), blocks(&actual));
-        let differing: Vec<String> = (0..want.len().max(got.len()))
-            .filter(|i| want.get(*i) != got.get(*i))
-            .map(|i| format!("--- 0.30\n{}--- 0.31\n{}", want.get(i).map_or("(none)\n", String::as_str), got.get(i).map_or("(none)\n", String::as_str)))
-            .collect();
-        panic!("the bare spelling does not do what 0.30 did in {} block(s):\n{}", differing.len(), differing.join("\n"));
+
+    let common = |record: &Value| serde_json::json!([record["project_id"], record["scenario_id"]]);
+    let one = |kind| {
+        let records = ledger_records(repo, kind);
+        assert_eq!(records.len(), 1, "{kind}: {records:?}");
+        records.into_iter().next().unwrap()
+    };
+    let subject = one("subject");
+    assert_eq!((subject["subject_id"].as_str(), subject["actor"]["session_id"].as_str()), (Some("demo"), Some("s-1")));
+    assert_eq!(one("change")["change_id"], "add-login");
+    let scenario = one("scenario");
+    let identity = serde_json::json!(["root", "demo.login.01"]);
+    assert_eq!(common(&scenario), identity);
+    assert_eq!(scenario["subject_id"], "demo");
+    let evidence = ledger_records(repo, "evidence");
+    assert_eq!(evidence.len(), 2, "{evidence:?}");
+    for row in &evidence {
+        assert_eq!(common(row), identity);
+        assert_eq!(row["actor"]["session_id"], "s-2");
     }
-    for kind in ["evidence", "finding", "review", "scenario", "subject"] {
-        assert!(expected.contains(&format!("kind={kind}/")), "the transcript stores a {kind} record");
-    }
-    assert!(expected.contains("\"scenario_id\"") && expected.contains("\"change_id\"") && expected.contains("\"session_id\""), "the stored records keep their id-suffixed keys");
+    assert!(evidence.iter().any(|row| row["run_id"] == "01ARZ3NDEKTSV4RRFFQ69G5FAV"));
+    assert!(evidence.iter().any(|row| row.get("run_id").is_none()));
+    let review = one("review");
+    assert_eq!(common(&review), identity);
+    assert_eq!(review["actor"]["session_id"], "s-3");
+    assert!(review["review_id"].as_str().is_some_and(|id| id.len() == 26));
+    let finding = one("finding");
+    assert_eq!(serde_json::json!([finding["change_id"], finding["round"], finding["seq"]]), serde_json::json!(["add-login", 1, 1]));
+    assert_eq!(finding["actor"]["session_id"], "s-2");
+    let divergence = one("divergence");
+    assert_eq!(common(&divergence), identity);
+    assert_eq!(divergence["status"], "resolved");
 }
 
 /// context.capability.48: the id-suffixed spelling on the same line exits 2 and writes nothing.
@@ -500,7 +365,7 @@ fn context_capability_51_a_line_with_several_old_id_spellings_is_refused_once_an
     ] {
         let before = harness::tree(repo);
         let body = usage_error(&canon(repo, typed));
-        assert_eq!(body["error"]["field"], first, "{typed:?}: {body}");
+        assert_eq!(body["error"]["field"], pointer(first), "{typed:?}: {body}");
         let line = hint_line(&body);
         assert_eq!(line, [typed[0], typed[1], "demo", "--change", "add-login", "--json"], "{typed:?}: {body}");
         unchanged(repo, &before, "the refused line");

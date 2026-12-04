@@ -296,11 +296,11 @@ fn change_drop_04_an_agent_without_the_humans_answer_and_bad_relays_and_argument
     assert_eq!((exit, code(&body).0), (2, "INPUT_INVALID"), "a relay needs a declared role: {body}");
 
     let (exit, body) = call(repo, None, &closing("defer", CHANGE, " "));
-    assert_eq!((exit, code(&body).0, body["error"]["field"].as_str()), (2, "CHANGE_ARGUMENT_INVALID", Some("/reason")), "{body}");
+    assert_eq!((exit, code(&body), body["error"]["field"].as_str()), (2, ("INPUT_INVALID", "INVALID_VALUE"), Some("/reason")), "{body}");
     let (exit, body) = call(repo, None, &["changes", "defer", CHANGE, "--reason", REASON, "--ref", " ", "--approver", "Ana"]);
-    assert_eq!((exit, code(&body).0, body["error"]["field"].as_str()), (2, "CHANGE_ARGUMENT_INVALID", Some("/ref")), "{body}");
+    assert_eq!((exit, code(&body), body["error"]["field"].as_str()), (2, ("INPUT_INVALID", "INVALID_VALUE"), Some("/ref/0")), "{body}");
     let (exit, body) = call(repo, None, &["changes", "defer", CHANGE, "--reason", REASON, "--ref", "chat", "--approver", " "]);
-    assert_eq!((exit, code(&body).0, body["error"]["field"].as_str()), (2, "APPROVAL_INVALID", Some("/approver")), "{body}");
+    assert_eq!((exit, code(&body), body["error"]["field"].as_str()), (2, ("INPUT_INVALID", "INVALID_VALUE"), Some("/approver")), "{body}");
     let (exit, body) = call(repo, None, &["changes", "defer", CHANGE, "--reason", REASON, "--approver", "Ana"]);
     assert_eq!((exit, code(&body).0), (2, "INPUT_INVALID"), "--ref is required: {body}");
     assert!(states(repo).is_empty(), "no refusal wrote a record");
@@ -348,7 +348,7 @@ fn change_drop_06_a_shipped_change_is_refused_and_one_that_never_shipped_is_clos
     commit_all(repo);
     let (exit, body) = call(repo, None, &closing("defer", CHANGE, REASON));
     assert_eq!((exit, code(&body)), (2, ("CHANGE_CONFLICT", "SHIPPED")), "{body}");
-    assert!(body["error"]["hint"]["text"].as_str().unwrap().contains("canon change new"), "the hint says to write a new change: {body}");
+    assert!(body["error"]["hint"]["text"].as_str().unwrap().contains("canon changes create"), "the hint says to write a new change: {body}");
     assert!(states(repo).is_empty());
     let (exit, body) = call(repo, None, &closing("drop", CHANGE, REASON));
     assert_eq!((exit, code(&body)), (2, ("CHANGE_CONFLICT", "SHIPPED")), "{body}");
@@ -425,7 +425,7 @@ fn change_drop_07_a_human_drops_an_approved_change_a_deferred_change_and_a_draft
     let dir = repo_with_approved_change();
     let repo = dir.path();
     let said = text(&ok(repo, &closing("drop", CHANGE, "not building it")));
-    assert!(said.contains("canon change new") && said.contains("`add-login`"), "the report names the way: {said}");
+    assert!(said.contains("canon changes create") && said.contains("`add-login`"), "the report names the way: {said}");
     assert_eq!(states(repo)[0]["state"], "dropped");
 
     let dir = crate::repo();
@@ -461,7 +461,7 @@ fn change_drop_08_a_dropped_change_takes_no_other_state_and_a_dry_run_writes_not
     let (exit, body) = call(repo, None, &reopening(CHANGE));
     assert_eq!((exit, code(&body)), (2, ("CHANGE_CONFLICT", "DROPPED")), "{body}");
     let hint = body["error"]["hint"]["text"].as_str().unwrap();
-    assert!(hint.contains("canon change new"), "{hint}");
+    assert!(hint.contains("canon changes create"), "{hint}");
     assert_eq!(states(repo), recorded);
     // The same values again are a repeat.
     let (exit, body) = call(repo, None, &closing("drop", CHANGE, "not building it"));
@@ -544,7 +544,7 @@ fn change_drop_20_unadopt_keeps_refusing_and_its_hint_names_change_defer_and_cha
     let (exit, body) = call(repo, None, &["subjects", "unadopt", "demo", "--change", CHANGE]);
     assert_eq!((exit, code(&body)), (2, ("SUBJECT_CONFLICT", "APPROVED_BRIEF")), "{body}");
     let hint = body["error"]["hint"]["text"].as_str().unwrap();
-    assert!(hint.contains("canon change defer") && hint.contains("canon change drop"), "{hint}");
+    assert!(hint.contains("canon changes defer") && hint.contains("canon changes drop"), "{hint}");
 
     // A change with a flow-tagged scenario: unadopt refuses too, and its hint names the same two decisions.
     ok(repo, &["changes", "create", "--id", "second", "--subject", "demo", "--title", "Second"]);
@@ -556,7 +556,7 @@ fn change_drop_20_unadopt_keeps_refusing_and_its_hint_names_change_defer_and_cha
     let (exit, body) = call(repo, None, &["subjects", "unadopt", "demo", "--change", "second"]);
     assert_eq!((exit, code(&body)), (2, ("SUBJECT_CONFLICT", "FLOW_TAGGED")), "{body}");
     let hint = body["error"]["hint"]["text"].as_str().unwrap();
-    assert!(hint.contains("canon change defer") && hint.contains("canon change drop"), "{hint}");
+    assert!(hint.contains("canon changes defer") && hint.contains("canon changes drop"), "{hint}");
 }
 
 /// change.drop.21: a brief approval (one id or several), the dashboard's approval and a flow-tagged scenario for a closed change are
@@ -618,7 +618,7 @@ fn change_drop_29_input_dry_run_held_lock_and_repeat() {
     drop(held);
 
     // One JSON document is read.
-    let input = json!({"operands": [CHANGE], "reason": REASON, "ref": ["chat 2026-11-16"], "approver": "Ana"}).to_string();
+    let input = json!({"id": CHANGE, "reason": REASON, "ref": ["chat 2026-11-16"], "approver": "Ana"}).to_string();
     let (exit, body) = call(repo, None, &["changes", "defer", "--input", &input]);
     assert_eq!((exit, body["data"]["state"].as_str()), (0, Some("deferred")), "{body}");
     // A repeat is safe, for each of the leaves that repeat.

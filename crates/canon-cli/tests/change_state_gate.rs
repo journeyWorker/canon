@@ -278,7 +278,7 @@ fn change_drop_10_the_scenarios_only_a_closed_change_made_are_set_aside_and_its_
     assert_eq!(subject["scenarios"], 1, "only the live scenario is counted: {subject}");
     assert_eq!(subject["openBlockers"], 0, "{subject}");
     let findings = json_of(&run(r, &["findings", "list", "--change", "c-gone", "--json"]));
-    assert_eq!(findings["data"]["findings"].as_array().map(Vec::len).or_else(|| findings["data"]["records"].as_array().map(Vec::len)), Some(1), "the finding stays on record: {findings}");
+    assert_eq!(findings["data"]["items"].as_array().map(Vec::len), Some(1), "the finding stays on record: {findings}");
 
     let body = json_of(&run(r, &["status", "--json"]));
     assert_eq!(body["data"]["statusVersion"].as_u64().or(body["data"]["status_version"].as_u64()), Some(4), "statusVersion stays 4");

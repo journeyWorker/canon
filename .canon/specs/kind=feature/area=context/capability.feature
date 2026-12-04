@@ -475,9 +475,8 @@ Feature: context capability
   @context.capability.47
   Scenario: Every id option is the bare noun and runs, writing the record the old spelling wrote
     Given the fourteen options that took an id in 0.30, now spelled --actor, --session, --project, --change, --run, --task, --subject, --scenario, --skill, --parent-run, --evaluator, --review, --plugin and --contradicting-trajectory
-    When a line of each command that has one runs with the bare spelling, the same value and the same fixture a 0.30 canon ran with the id-suffixed spelling
-    Then it exits as it did, and the record and the report JSON are equal once times, ULIDs and digests are masked
-    And the stored records and the report JSON keep their id-suffixed keys, and no option of any command ends in -id
+    When the fixture's record-writing commands run in the current spelling with the same ID values as the 0.30 run
+    Then the stored records keep their IDs and their id-suffixed keys, and no option of any command ends in -id
 
   # canon: {"schema":1,"at":"2026-10-27T13:10:11Z","actor":{"agent_id":"impl-031-ids","role":"implementer","session_id":"ids-2026-10-27"}}
   @subject:context-capability

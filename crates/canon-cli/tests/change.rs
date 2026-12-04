@@ -276,7 +276,7 @@ fn change_new_failing_between_record_writes_prints_a_repair_that_completes_the_l
     std::fs::remove_file(&ledger_change).unwrap();
     assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
     assert!(stderr(&out).starts_with("canon: CHANGE_ADOPTION_INCOMPLETE"), "{}", stderr(&out));
-    assert!(stderr(&out).contains("`canon ingest plans && canon subject adopt auth --change add-login`"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("`canon ingest-plans && canon subjects adopt auth --change add-login`"), "{}", stderr(&out));
     assert!(dir.path().join(".canon/changes/add-login/brief.md").is_file(), "the change dir stays for the repair to import");
     assert!(staging_leftovers(dir.path()).is_empty(), "{:?}", staging_leftovers(dir.path()));
     assert!(query(dir.path(), "change").is_empty());
