@@ -271,7 +271,7 @@ fn build_rows() -> Vec<ReportRow> {
         batch_entry::<context_pack::PromptReport<'static>>("prompts create", "BatchPromptAddReport"),
         batch_entry::<subject::SubjectReport<'static>>("subjects adopt", "BatchSubjectAdoptReport"),
         batch_entry::<subject::SubjectReport<'static>>("subjects create", "BatchSubjectNewReport"),
-        batch_entry::<subject::SubjectReport<'static>>("subjects move", "BatchSubjectMoveReport"),
+        batch_entry::<subject::SubjectMoveReport<'static>>("subjects move", "BatchSubjectMoveReport"),
         batch_entry::<subject::SubjectReport<'static>>("subjects unadopt", "BatchSubjectUnadoptReport"),
         batch_entry::<crate::retention::ExportAnswer>("export", "BatchExportReport"),
         batch_entry::<crate::init::InitReport>("init", "BatchInitReport"),

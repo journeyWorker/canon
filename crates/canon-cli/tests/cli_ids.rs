@@ -198,8 +198,8 @@ fn masked(text: &str) -> String {
     out
 }
 
-fn ledger_records(repo: &Path, kind: &str) -> Vec<Value> {
-    let dir = repo.join(format!(".canon/ledger/kind={kind}"));
+fn stored_records(repo: &Path, tier: &str, kind: &str) -> Vec<Value> {
+    let dir = repo.join(format!(".canon/{tier}/kind={kind}"));
     let mut files: Vec<PathBuf> = std::fs::read_dir(&dir).map_or_default(|d| d.flatten().map(|e| e.path()).collect());
     files.sort();
     files.iter().map(|f| serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap()).collect()
@@ -238,7 +238,7 @@ fn context_capability_47_the_bare_spelling_preserves_durable_record_identity() {
 
     let common = |record: &Value| serde_json::json!([record["project_id"], record["scenario_id"]]);
     let one = |kind| {
-        let records = ledger_records(repo, kind);
+        let records = stored_records(repo, "ledger", kind);
         assert_eq!(records.len(), 1, "{kind}: {records:?}");
         records.into_iter().next().unwrap()
     };
@@ -249,14 +249,16 @@ fn context_capability_47_the_bare_spelling_preserves_durable_record_identity() {
     let identity = serde_json::json!(["root", "demo.login.01"]);
     assert_eq!(common(&scenario), identity);
     assert_eq!(scenario["subject_id"], "demo");
-    let evidence = ledger_records(repo, "evidence");
-    assert_eq!(evidence.len(), 2, "{evidence:?}");
-    for row in &evidence {
+    let current = stored_records(repo, "ledger", "evidence");
+    let superseded = stored_records(repo, "archive", "evidence");
+    assert_eq!(current.len(), 1, "{current:?}");
+    assert_eq!(superseded.len(), 1, "{superseded:?}");
+    for row in [&current[0], &superseded[0]] {
         assert_eq!(common(row), identity);
         assert_eq!(row["actor"]["session_id"], "s-2");
     }
-    assert!(evidence.iter().any(|row| row["run_id"] == "01ARZ3NDEKTSV4RRFFQ69G5FAV"));
-    assert!(evidence.iter().any(|row| row.get("run_id").is_none()));
+    assert_eq!(current[0]["run_id"], "01ARZ3NDEKTSV4RRFFQ69G5FAV");
+    assert!(superseded[0].get("run_id").is_none());
     let review = one("review");
     assert_eq!(common(&review), identity);
     assert_eq!(review["actor"]["session_id"], "s-3");
@@ -282,7 +284,7 @@ fn context_capability_48_the_old_change_spelling_on_the_same_line_exits_2_and_th
     assert_eq!(hint_line(&body), args.to_vec(), "{body}");
     unchanged(repo, &before, "the refused line");
     ok(repo, &args);
-    assert_eq!(ledger_records(repo, "finding").len(), 1);
+    assert_eq!(stored_records(repo, "ledger", "finding").len(), 1);
 }
 
 // ── F2 ───────────────────────────────────────────────────────────────────
@@ -400,9 +402,9 @@ fn context_capability_52_an_input_document_keyed_by_the_bare_option_names_writes
     assert_eq!(norm(&out_a, a), norm(&out_b, b));
     ok(a, &["gate", "promote"]);
     ok(b, &["gate", "promote"]);
-    let record = |repo: &Path| masked(&serde_json::to_string(&ledger_records(repo, "evidence")[0]).unwrap());
+    let record = |repo: &Path| masked(&serde_json::to_string(&stored_records(repo, "ledger", "evidence")[0]).unwrap());
     assert_eq!(record(a), record(b));
-    let keys: Vec<String> = ledger_records(a, "evidence")[0].as_object().unwrap().keys().cloned().collect();
+    let keys: Vec<String> = stored_records(a, "ledger", "evidence")[0].as_object().unwrap().keys().cloned().collect();
     assert!(keys.contains(&"scenario_id".to_string()) && keys.contains(&"project_id".to_string()), "{keys:?}");
     let data_keys: Vec<String> = json(&out_a)["data"].as_object().map_or_default(|o| o.keys().cloned().collect());
     assert!(data_keys.iter().all(|k| !NOUNS.contains(&k.as_str()) || k == "actor"), "the report JSON keeps the keys it had: {data_keys:?}");

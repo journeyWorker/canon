@@ -237,8 +237,9 @@ fn atip_schemadoc_05_an_argument_that_an_environment_variable_fills_declares_it(
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     let on = |variable: &str| declared.get(variable).cloned().unwrap_or_default();
-    assert!(on("CANON_ROLE").contains("status as") && !on("CANON_ROLE").contains("schema as"), "{:?}", on("CANON_ROLE"));
-    assert!(on("CANON_ROLE").iter().any(|place| place.ends_with(" role")), "attribution --role declares CANON_ROLE: {:?}", on("CANON_ROLE"));
+    assert!(on("CANON_ROLE").is_empty(), "the ambient role is resolved by Canon, not by a CLI argument binding");
+    let attribution = harness::arguments(harness::leaf("evidence add")).into_iter().find(|argument| argument["name"] == "role").expect("--role");
+    assert!(attribution["defaultNote"].as_str().unwrap().contains("CANON_ROLE"), "{attribution}");
     for operation in ["skills-check", "skills-doctor", "skills-install"] {
         let arg = harness::arguments(harness::leaf(operation)).into_iter().find(|argument| argument["name"] == "skillsSource").expect("--skills-source");
         assert!(arg["defaultNote"].as_str().unwrap().contains("CANON_SKILLS_SOURCE"), "{operation}: {arg}");

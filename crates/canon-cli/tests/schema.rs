@@ -99,7 +99,7 @@ fn one_operation_shows_its_arguments_with_their_shape() {
 
 #[test]
 fn an_operation_lists_the_codes_it_can_emit_and_a_read_lists_no_writes_codes() {
-    let errors = |id: &str| operation(id)["errors"].as_array().unwrap().iter().map(|c| c.as_str().unwrap().to_string()).collect::<Vec<_>>();
+    let errors = |id: &str| operation(id)["errors"].as_array().map_or_default(|list| list.iter().map(|c| c.as_str().unwrap().to_string()).collect::<Vec<_>>());
     let answered = |id: &str| json(&["schema", id, "--json"])["errors"].as_array().map_or_default(|list| list.iter().map(|c| c.as_str().unwrap().to_string()).collect::<Vec<_>>());
     let context = errors("context");
     let finding_list = errors("skills.list");
@@ -108,7 +108,8 @@ fn an_operation_lists_the_codes_it_can_emit_and_a_read_lists_no_writes_codes() {
     // `PROMOTION_FAILED` and `FINDING_INCOMPLETE` (exit 1) are codes `findings create` lists.
     assert!(errors("findings.create").contains(&"PROMOTION_FAILED".to_string()));
     assert!(errors("findings.create").contains(&"FINDING_INCOMPLETE".to_string()));
-    assert!(errors("purge").contains(&"PLAN_STALE".to_string()));
+    assert!(errors("purge").contains(&"RETENTION_PURGE_INCOMPLETE".to_string()));
+    assert!(!errors("purge").contains(&"PLAN_STALE".to_string()), "the plan digest implies PLAN_STALE");
     // The answer lists what the operation emits besides the implied codes.
     assert!(answered("findings.create").contains(&"PROMOTION_FAILED".to_string()));
     assert!(answered("findings.create").contains(&"FINDING_INCOMPLETE".to_string()));

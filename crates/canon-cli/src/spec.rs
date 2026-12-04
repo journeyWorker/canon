@@ -109,7 +109,6 @@ pub const CUSTOM_PARSERS: &[(&str, ValueType)] = &[
     ("SCENARIO_ID", ValueType::String),
     ("SESSION_ID", ValueType::String),
     ("SUBJECT_ID", ValueType::String),
-    ("SURFACE", ValueType::String),
     ("TASK_ID", ValueType::String),
     ("TEXT", ValueType::String),
     ("TIMESTAMP", ValueType::String),

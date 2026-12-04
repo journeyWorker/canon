@@ -246,10 +246,10 @@ Feature: ATIP L0 output contract
   @case:happy
   @flow:canon-0-33-atip-l0.F8
   @atip.l0.26
-  Scenario: The generated spec and the conformance cases agree with the new contract
-    Given the 0.33 contract change
-    When the spec canon generates and the conformance cases are read
-    Then the declared minor, the checker's fixture and the spec name the same contract minor, the spec holds the contract's 1.4 form, and every envelope the cases freeze passes the contract's envelope schema and names canon
+  Scenario: The generated spec and conformance envelopes name the same ATIP/2 contract
+    Given the Canon CLI and its conformance corpus
+    When the generated spec and frozen envelopes are read
+    Then the spec publishes ATIP/2 operation documents and schemas for an L2 CLI, and every frozen envelope names canon and the same contract version
 
   # canon: {"schema":1,"at":"2026-10-31T15:01:06Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
