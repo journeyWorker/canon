@@ -553,12 +553,11 @@ fn atip_provideroption_12_the_four_commands_declare_one_repeatable_enumeration_a
         argv.extend(["--schemas", "--json"]);
         let schemas = document(&run(base(), &argv));
         let input = &schemas["data"]["schemas"]["Input"];
-        if command.starts_with("skills c") || command == "skills-doctor" {
-            assert!(input.is_null(), "{command} is a read and takes no document: {input}");
-            continue;
-        }
-        assert_eq!(input["properties"]["harness"], json!({ "type": "array", "items": { "enum": NAMES } }), "{command}: {input}");
-        assert_eq!(input["properties"]["noHarness"], json!({ "type": "boolean" }), "{command}: {input}");
+        let harness = &input["properties"]["harness"];
+        assert_eq!(harness["type"], "array", "{command}: {input}");
+        assert_eq!(harness["items"]["type"], "string", "{command}: {input}");
+        assert_eq!(harness["items"]["enum"], json!(NAMES), "{command}: {input}");
+        assert_eq!(input["properties"]["noHarness"]["type"], "boolean", "{command}: {input}");
         assert!(input["properties"].get("providers").is_none() && input["additionalProperties"] == false, "{command}: {input}");
     }
     // Every value of a table is judged the way the declaration says: a name of `possibleValues` is taken by the parser, any other is refused for `--harness`.

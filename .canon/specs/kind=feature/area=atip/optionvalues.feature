@@ -142,7 +142,7 @@ Feature: atip option values: an option of the same name takes the same value in 
   Scenario: A command that declares another domain for the same name fails the sweep
     Given the real documents with one command given the pattern of a bare id for --actor, one without a domain for --reason and one with a closed set that is not nested for --disposition
     When the sweep reads each seeded set of documents
-    Then it finds each seeded fault, finds --kind when it is not allowed, and passes the real documents with the one allowed
+    Then it finds each seeded fault, finds the incompatible verdict choices of brief reviews and evidence, and passes the real documents when that distinction is allowed
 
   # canon: {"schema":1,"at":"2026-11-05T14:14:56Z","actor":{"agent_id":"impl-option-values","role":"implementer","session_id":"s-0-37-option-values"}}
   @subject:atip-schema

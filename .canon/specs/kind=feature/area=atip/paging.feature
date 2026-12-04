@@ -79,7 +79,8 @@ Feature: atip paging: a cursor bound to its call, and field selection as the con
   Scenario: --fields keeps the selected and the always-kept members only, and meta.fields lists them
     Given a repo with three subjects and a change with three findings
     When canon query --kind subject --fields subject_id,status and canon findings list --fields summary run
-    Then each record holds exactly the selected and the kept members, at any depth, each equal to the unprojected one; meta.fields lists the kept paths; without --fields there is no meta.fields
+    Then each record holds exactly the selected and the kept members, at any depth, each equal to the unprojected one
+    And meta.fields lists the kept paths first, then the selected paths in the output's declared order; without --fields there is no meta.fields
 
   # canon: {"schema":1,"at":"2026-11-01T10:53:13Z","actor":{"agent_id":"impl-paging-fields","role":"implementer","session_id":"s-0-34-paging-fields"}}
   @subject:atip-contract
@@ -159,7 +160,7 @@ Feature: atip paging: a cursor bound to its call, and field selection as the con
   Scenario: A batch takes no --fields: a fields key of a document is CONTROL_IN_DOCUMENT, --fields on the command line of a batch is UNKNOWN_ARGUMENT, both at plan time with nothing written
     Given a repo with three subjects
     When canon export --json --input runs a batch whose second element has a fields key, a single document with a fields key, and a batch with --fields on the command line; then the same batch without --fields
-    Then each of the first three is exit 2 before anything is written (INPUT_INVALID CONTROL_IN_DOCUMENT at /1/fields and /fields, INPUT_INVALID UNKNOWN_ARGUMENT at /fields), never BATCH_INCOMPLETE; the plain batch runs; the export operation document has no flagOnly member, the batch output declares no fields and its Input schema has no fields key
+    Then each of the first three is exit 2 before anything is written (INPUT_INVALID CONTROL_IN_DOCUMENT at /1/fields and /fields, INPUT_INVALID UNKNOWN_ARGUMENT at /fields), never BATCH_INCOMPLETE; the plain batch runs and the batch output declares no fields
 
   # canon: {"schema":1,"at":"2026-11-01T12:59:14Z","actor":{"agent_id":"impl-paging-fields","role":"implementer","session_id":"s-0-34-paging-fields"}}
   @subject:atip-contract

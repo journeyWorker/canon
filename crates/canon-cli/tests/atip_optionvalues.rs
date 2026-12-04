@@ -328,18 +328,18 @@ fn atip_optionvalues_04_a_blank_name_or_one_with_a_control_character_or_a_line_b
         }
     }
     assert!(cells > 0, "the declarations of the six options were read");
-    // Through the binary, in four commands that took everything or nearly: nothing is written and the command's own code answers.
+    // The argument domain refuses the value before the handler runs; nothing is written.
     for (value, label) in [("a\nb", "a line break"), ("a\tb", "a tab"), ("a\u{1b}b", "an escape"), (" ", "white space only")] {
         let actor = format!("--actor={value}");
-        assert_refused(&["divergences", "add", "auth.login.01", "--role", "reviewer", &actor], "DIVERGENCE_ARGUMENT_INVALID", "/actor");
-        assert_refused(&["scenarios", "create", "--id", "auth.login.04", "--title", "t", "--feature", FEATURE, &actor], "SCAFFOLD_ARGUMENT_INVALID", "/actor");
-        assert_refused(&["subjects", "create", "--id", "s2", "--domain", "dev", "--title", "t", &actor], "SUBJECT_ARGUMENT_INVALID", "/actor");
-        assert_refused(&["findings", "create", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--summary", "ok", &actor], "FINDING_ARGUMENT_INVALID", "/actor");
-        assert_refused(&["evidence", "add", "--project", "root", "--scenario", "auth.login.02", "--class", "test-run", "--ref", "npm test", "--role", "implementer", &actor], "EVIDENCE_ARGUMENT_INVALID", "/actor");
+        assert_refused(&["divergences", "add", "auth.login.01", "--role", "reviewer", &actor], "INPUT_INVALID", "/actor");
+        assert_refused(&["scenarios", "create", "--id", "auth.login.04", "--title", "t", "--feature", FEATURE, &actor], "INPUT_INVALID", "/actor");
+        assert_refused(&["subjects", "create", "--id", "s2", "--domain", "dev", "--title", "t", &actor], "INPUT_INVALID", "/actor");
+        assert_refused(&["findings", "create", "--change", "add-login", "--round", "1", "--seq", "2", "--severity", "note", "--summary", "ok", &actor], "INPUT_INVALID", "/actor");
+        assert_refused(&["evidence", "add", "--project", "root", "--scenario", "auth.login.02", "--class", "test-run", "--ref", "npm test", "--role", "implementer", &actor], "INPUT_INVALID", "/actor");
         let approver = format!("--approver={value}");
-        assert_refused(&["evidence", "approval-payload", "--scenario", "auth.login.01", "--project", "root", "--approval-at", "2030-01-01T00:00:00Z", &approver], "EVIDENCE_ARGUMENT_INVALID", "/approver");
+        assert_refused(&["evidence", "approval-payload", "--scenario", "auth.login.01", "--project", "root", "--approval-at", "2030-01-01T00:00:00Z", &approver], "INPUT_INVALID", "/approver");
         let got = call(&["policy", "approve", &approver]);
-        assert_eq!((got.exit, got.code(), got.field()), (2, "APPROVAL_INVALID", "/approver"), "{label}: {}", got.envelope);
+        assert_eq!((got.exit, got.code(), got.field()), (2, "INPUT_INVALID", "/approver"), "{label}: {}", got.envelope);
         assert!(got.changed.is_empty(), "{label}: {:?}", got.changed);
     }
 }
@@ -603,8 +603,8 @@ fn atip_optionvalues_13_a_command_that_declares_another_domain_for_the_same_name
     assert!(!sweep_problems(&refs, &["kind"]).is_empty());
     // The allowed names are the allowed ones: every name has one domain in the real documents (`--harness` too, since `canon-0-38-provider-option`), and a seeded fault is found by name.
     let refs: Vec<&Value> = real.iter().collect();
-    // `--kind` closed sets are nested now that `purge --kind` takes only `run` and `trajectory`: no name needs an allowance.
-    let problems = sweep_problems(&refs, &[]);
+    // Evidence and brief reviews use independent verdict vocabularies; the other closed sets are nested.
+    let problems = sweep_problems(&refs, &["verdict"]);
     assert!(problems.is_empty(), "{problems:?}");
     // A set that is not nested is found, and the allowed name skips it.
     let mut seeded = real.clone();

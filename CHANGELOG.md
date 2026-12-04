@@ -19,6 +19,7 @@ These lines are the input and answers part of `canon-0-49-atip-2`; the release n
 - `CONFIG_INVALID` with the reason `STORAGE` has no `error.field`: the `canon.yaml` key it is about (`tiers.hot.path`, `storage.mode`) is named in `message`. It was the `field` before, and no input document holds that key (ATIP-0002 1.1).
 - A non-object batch item is a framing failure: `INPUT_INVALID` with reason `NOT_OBJECT` names the entire input with `error.field` set to `""`, not the item's index (ATIP-0002 4.3).
 - An unselectable `--fields` path is refused as `INPUT_INVALID` with `error.field` set to `/fields/<index>` for the offending element. In 0.48, the code was `USAGE` and the field was `--fields`.
+- `meta.fields` lists kept paths first, then selected paths in the output's declared path order, not the order requested on `--fields` (ATIP-0030 4).
 - A value outside an argument's own domain is refused as `INPUT_INVALID`/`INVALID_VALUE` at the argument's pointer instead of `<code>`:
   - `TASK_ID_INVALID`: `id` of `tasks done` (the form of a task number, now a validator of `id`)
   - `EVIDENCE_ARGUMENT_INVALID`: `--class` of `evidence add`; `--ref` of `evidence add`, `evidence audit`; `--evaluator`, `--evaluator-version`, `--evaluator-digest` of `evidence audit`; `--actor` of `evidence add`, `evidence audit`; `--approver` of `evidence approval-payload`; `--summary` and `--override-reason` of `evidence add`, `evidence audit`

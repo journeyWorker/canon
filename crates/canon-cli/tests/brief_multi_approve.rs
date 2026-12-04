@@ -182,7 +182,7 @@ fn skills_install_71_several_ids_are_human_only_and_the_hint_names_them_all() {
         let doc: Value = serde_json::from_str(&stdout(&out)).unwrap();
         assert_eq!(doc["error"]["code"], "ACTOR_DENIED", "{doc}");
         let hint = doc["error"]["hint"]["text"].as_str().unwrap();
-        assert!(hint.contains("canon brief approve a b c --approver <their name> --note"), "{role}: {hint}");
+        assert!(hint.contains("canon briefs approve a b c --approver <their name> --note"), "{role}: {hint}");
     }
     for change in ["a", "b", "c"] {
         assert!(!std::fs::read_to_string(brief_path(repo, change)).unwrap().contains("Approved:"), "{change} is untouched");
@@ -208,9 +208,9 @@ fn skills_install_72_repeated_ids_count_once_and_one_id_prints_as_before() {
 
     // `--input`: each element carries its own name and answer and the run stops at the first failure.
     let batch = serde_json::json!([
-        {"operands": ["a"], "approver": "Ana", "note": "first"},
-        {"operands": ["ghost"], "approver": "Ana", "note": "second"},
-        {"operands": ["b"], "approver": "Ana", "note": "third"}
+        {"changes": ["a"], "approver": "Ana", "note": "first"},
+        {"changes": ["ghost"], "approver": "Ana", "note": "second"},
+        {"changes": ["b"], "approver": "Ana", "note": "third"}
     ])
     .to_string();
     let out = run(repo, &["briefs", "approve", "--input", &batch, "--json"]);

@@ -760,8 +760,9 @@ fn atip_planjcs_13_the_report_schemas_hold_the_preview_and_their_minor_is_raised
         for member in ["planDigest", "effects", "committed"] {
             assert!(schema["properties"].get(member).is_some(), "{command} has {member}: {schema}");
         }
-        assert_eq!(schema["properties"]["effects"]["items"]["$ref"], "#/schemas/Effect", "{command}");
-        let effect = &schemas["Effect"]["properties"];
+        let items = &schema["properties"]["effects"]["items"];
+        assert_eq!(items["type"], "object", "{command}");
+        let effect = &items["properties"];
         assert!(["action", "path", "record", "detail"].iter().all(|key| effect.get(key).is_some()), "{command}: {effect}");
     }
 }

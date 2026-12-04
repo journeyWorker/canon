@@ -130,10 +130,10 @@ fn refused_calls() -> Vec<(&'static str, Vec<&'static str>, Option<&'static str>
         ("subjects get", vec!["subjects", "get", "nosuch", "--json"], None),
         ("subject move: no such subject", vec!["subjects", "move", "nosuch", "--to", "specced", "--json"], None),
         ("subject move: not a transition", vec!["subjects", "move", "demo", "--to", "shipped", "--json"], Some("SUBJECT_CONFLICT")),
-        ("subject move: no reason", vec!["subjects", "move", "demo", "--to", "specced", "--reason", "two\nlines", "--json"], Some("SUBJECT_ARGUMENT_INVALID")),
+        ("subject move: malformed reason", vec!["subjects", "move", "demo", "--to", "specced", "--reason", "two\nlines", "--json"], Some("INPUT_INVALID")),
         ("evidence add --all-scenarios: no case names a scenario", vec!["evidence", "add-all", "--project", "root", "--class", "test-run", "--ref", "x", "--role", "implementer", "--report", "junit:reports/nomatch.xml", "--json"], Some("EVIDENCE_BINDING_INVALID")),
         ("evidence add: a revision that is not one", vec!["evidence", "add", "--scenario", "auth.login.01", "--class", "test-run", "--ref", "x", "--role", "implementer", "--verdict", "faithful", "--rev", "no-such-revision", "--json"], Some("")),
-        ("evidence audit: bad digest", vec!["evidence", "audit", "auth.login.01", "--ref", "x", "--audit-result", "confirmed", "--evaluator", "e", "--evaluator-version", "1", "--evaluator-digest", "sha256:00", "--role", "reviewer", "--json"], Some("EVIDENCE_ARGUMENT_INVALID")),
+        ("evidence audit: bad digest", vec!["evidence", "audit", "auth.login.01", "--ref", "x", "--audit-result", "confirmed", "--evaluator", "e", "--evaluator-version", "1", "--evaluator-digest", "sha256:00", "--role", "reviewer", "--json"], Some("INPUT_INVALID")),
         ("review scenario: scenario no feature declares", vec!["reviews", "scenario", "nosuch.x.01", "--actor", "alice", "--role", "reviewer", "--original-spec-ref", "docs/p.md", "--rev", "HEAD", "--json"], Some("SCENARIO_INDEX_REQUIRED")),
         ("divergence accept: scenario no feature declares", vec!["divergences", "accept", "nosuch.x.01", "--actor", "alice", "--reason", "r", "--tracking", "t", "--json"], Some("DIVERGENCE_ARGUMENT_INVALID")),
     ]
@@ -286,21 +286,18 @@ fn atip_readwrites_04_every_dry_run_help_version_schema_and_skills_show_writes_n
     assert_eq!(std::fs::read_dir(empty.path()).unwrap().count(), 0, "init --dry-run wrote");
     assert_eq!(world.snapshot(), before);
 
-    // --help, --version, schema and skills show, for every command the contract names
-    let leaves: Vec<String> = {
-        let schema = json_of(&world.canon(&["schema", "--json"]));
-        schema["data"]["commands"].as_array().expect("schema lists the commands").iter().map(|c| c["command"].as_str().expect("a command name").to_string()).collect()
-    };
-    assert!(!leaves.is_empty(), "no commands");
-    for leaf in &leaves {
-        let words: Vec<&str> = leaf.split(' ').collect();
-        let mut help = words.clone();
+    // --help, --version, schema and skills get, for every catalog operation.
+    let schema = json_of(&world.canon(&["schema", "--json"]));
+    let leaves = schema["data"]["operations"].as_array().expect("schema lists operations");
+    assert!(!leaves.is_empty(), "no operations");
+    for row in leaves {
+        let leaf = row["operation"].as_str().expect("operation id");
+        let mut help: Vec<&str> = leaf.split('.').collect();
         help.push("--help");
-        world.canon(&help);
-        let mut schema = vec!["schema"];
-        schema.extend(&words);
-        schema.push("--json");
-        world.canon(&schema);
+        let out = world.canon(&help);
+        assert!(out.status.success(), "{help:?}: {}", String::from_utf8_lossy(&out.stderr));
+        let out = world.canon(&["schema", leaf, "--json"]);
+        assert!(out.status.success(), "schema {leaf}: {}", String::from_utf8_lossy(&out.stdout));
     }
     world.canon(&["--version"]);
     world.canon(&["--help"]);

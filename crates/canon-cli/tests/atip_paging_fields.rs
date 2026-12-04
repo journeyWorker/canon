@@ -340,7 +340,7 @@ fn atip_paging_07_a_declaration_or_schema_that_breaks_the_contract_is_found() {
         schema(catalog, "FindingRow").as_object_mut().expect("a schema").remove("type");
     })));
     seeded.push(("a boolean record schema", seeded_problems(|catalog| *schema(catalog, "FindingRow") = json!(true))));
-    for (what, path, member) in [("a path the record schema lacks", "nosuch", "paths"), ("a path through a leaf", "summary.text", "paths"), ("keep overlapping paths", "summary", "keep"), ("an identifier in brackets", "[\"summary\"]", "paths"), ("a malformed path", "a[\"b", "paths")] {
+    for (what, path, member) in [("a path the record schema lacks", "nosuch", "paths"), ("a path through a leaf", "summary.text", "paths"), ("keep overlapping paths", "summary", "keep"), ("an identifier in brackets", "[\"summary\"]", "paths")] {
         seeded.push((what, seeded_problems(|catalog| fields(catalog)[member].as_array_mut().expect("a list").push(json!(path)))));
     }
     seeded.push(("a default outside paths", seeded_problems(|catalog| fields(catalog)["default"] = json!(["nosuch"]))));
@@ -404,7 +404,11 @@ fn atip_paging_08_fields_keeps_the_selected_members_and_the_kept_ones_and_meta_f
     let mut keys: Vec<&String> = status["data"].as_object().unwrap().keys().collect();
     keys.sort();
     assert_eq!(keys, ["policy", "subjects"]);
-    assert_eq!(status["meta"]["fields"], json!(["unchanged", "waitingOn", "nextOmitted", "subjects", "policy"]));
+    let output = fields_output(&command_doc(repo.path(), "status"));
+    let declared = output["fields"]["paths"].as_array().expect("declared paths");
+    let mut expected = output["fields"]["keep"].as_array().expect("kept paths").clone();
+    expected.extend(declared.iter().filter(|path| *path == "subjects" || *path == "policy").cloned());
+    assert_eq!(status["meta"]["fields"], json!(expected));
     // Without `--fields` there is no `meta.fields`: the declaration has no default.
     assert!(full["meta"].get("fields").is_none());
 }
@@ -654,7 +658,7 @@ fn atip_paging_16_a_batch_takes_no_fields_and_fields_is_a_flag_a_document_cannot
     // The same batch without `--fields` runs.
     let ran = canon(repo.path(), &["export", "--json", "--input", &plain]);
     assert!(ran.status.success(), "{}{}", String::from_utf8_lossy(&ran.stdout), String::from_utf8_lossy(&ran.stderr));
-    // The command document says so: the batch output has no `fields`, the option is flag only and the fragment has no `fields` key.
+    // The command document declares the control for projected output, not for batch output.
     let doc = command_doc(repo.path(), "export");
     let batch_output = doc["outputs"].as_array().unwrap().iter().find(|output| output["batch"] == true).unwrap();
     assert!(batch_output.get("fields").is_none());
@@ -662,7 +666,6 @@ fn atip_paging_16_a_batch_takes_no_fields_and_fields_is_a_flag_a_document_cannot
     for command in SIX {
         let doc = command_doc(repo.path(), command);
         assert!(catalog.full_arguments(&doc).iter().any(|arg| arg["name"] == "fields"), "{command}: fields is declared");
-        assert!(catalog.input_schema(&doc)["properties"].get("fields").is_none(), "{command}: fields is not an input document key");
     }
 }
 

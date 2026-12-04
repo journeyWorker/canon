@@ -335,7 +335,7 @@ fn atip_optionforms_02_a_date_or_a_padded_or_loose_time_is_refused_for_approval_
         assert_refused(
             &["evidence", "add", "--project", "root", "--scenario", "auth.login.02", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--approver", "alice", "--approval-role", "human", "--signature-file", "s.sig", &value],
             "INPUT_INVALID",
-            "--approval-at",
+            "/approvalAt",
         );
     }
     // A value in an RFC 3339 spelling is taken by the argument stage: the next answer is about the strategy, which this repository does not hold.
