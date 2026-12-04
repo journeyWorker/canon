@@ -9,7 +9,7 @@ use std::path::Path;
 use std::process::Output;
 
 use canon_cli::cli_error::CliErrorExt as _;
-use serde_json::{json, Value};
+use serde_json::Value;
 use tempfile::TempDir;
 
 fn canon(dir: &Path, args: &[&str]) -> Output {
