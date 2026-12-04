@@ -1,7 +1,7 @@
 # canon-authoring
 
 A `.feature` corpus is the join spine everything else in canon hangs
-off: `canon inventory sync` indexes it, `canon review`/`canon evidence`
+off: `canon inventory sync` indexes it, `canon reviews scenario`/`canon evidence`
 attest against it, `canon gate check` measures coverage over it. A
 corpus that is organized badly does not fail `canon format` — it
 produces a green gate that measures the wrong thing. This skill is the

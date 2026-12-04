@@ -254,8 +254,8 @@ recorded after the close or the approval. A blocker that names its
 scenarios (`findings create --scenario`) asks only those, and the refusal
 names them with the per-scenario command (`canon evidence add --project
 <root-id> --scenario <id> --report <format>:<path>` plus `--class`, `--role` and `--ref`). Otherwise the
-refusal names the scenarios and the batch command: `canon evidence add --project <root-id>
---all-scenarios --report <format>:<path> --class test-run --role
+refusal names the scenarios and the batch command: `canon evidence add-all --project <root-id>
+--report <format>:<path> --class test-run --role
 implementer --ref "<test command>"`. Reviews pin what the evidence says
 (its verdict and the identity of its checks), not which record it is, so
 recording the suite again with the same verdicts from the same cases leaves
@@ -339,7 +339,7 @@ canon evidence audit cart.add.01 --project root \
 `canon evidence add` binds exactly the files the write names
 (`--artifact`, `--report`, `--report-case`). Nothing is carried forward
 from an earlier record, in a single add or in a suite batch
-(`--all-scenarios`), and no drop is recorded: history keeps the earlier
+(`canon evidence add-all`), and no drop is recorded: history keeps the earlier
 records, and a new record is reviewed on its own files. An audit
 (`canon evidence audit`) replaces a refutation the same way, so a counterexample
 never rides along into a confirming audit. `--drop-attachment` and
@@ -545,7 +545,7 @@ not close it.
 One test run proves many scenarios. Bind it once:
 
 ```bash
-canon evidence add --project root --all-scenarios \
+canon evidence add-all --project root \
   --report junit:target/nextest/default/junit.xml \
   --class test-run --ref "cargo nextest run" --role implementer
 ```
@@ -583,7 +583,7 @@ scenarios a brief holds (`heldScenarios`). Each record binds only what the
 batch names (nothing is carried forward).
 `--scenario`, `--task`,
 `--report-case`, `canon evidence audit` and the approval flags name one subject
-and are refused with `--all-scenarios`.
+and are refused with `canon evidence add-all`.
 
 A task's evidence with `--report` and no `--scenario` binds EVERY case
 in the report, so a `faithful` verdict needs all of them to pass.
@@ -616,7 +616,7 @@ small number you can see. Nothing of this is recorded unless the batch is a
 CI run:
 
 ```bash
-canon evidence add --project root --all-scenarios --from-ci \
+canon evidence add-all --project root --from-ci \
   --ref "cargo nextest run --workspace --profile ci" \
   --report junit:target/nextest/ci/junit.xml --role implementer --promote
 ```
@@ -631,7 +631,7 @@ set) and gives every record of the batch the same `ci` block: `provider`
 canon bound), `workflow` and `job`, and `reports`: one entry per report file
 with its digest and counts, a report that matched no scenario included. It is
 never implied: without `--from-ci` a record names no run, in CI or not. It
-needs `--all-scenarios` and an explicit `--ref` (the command line that ran the
+needs `canon evidence add-all` and an explicit `--ref` (the command line that ran the
 suite: the default, the report path, names no suite) and refuses `--rev` and
 `--verdict` (`EVIDENCE_ARGUMENT_CONFLICT`). Outside GitHub Actions it is
 `CI_ENV_REQUIRED`, naming the variable (exit 2). On a work tree whose code
@@ -677,7 +677,7 @@ jobs:
       - if: always()
         run: |
           canon inventory sync
-          canon evidence add --project root --all-scenarios --from-ci \
+          canon evidence add-all --project root --from-ci \
             --ref "cargo nextest run --workspace --profile ci" \
             --report junit:target/nextest/ci/junit.xml \
             --role implementer --promote
@@ -950,7 +950,7 @@ other write — `reviews scenario`, `subjects create|adopt|move`, `changes creat
 directly; nothing to promote`. Full promote-on-write contract:
 `canon-storage` (Staged writes and promotion). `divergences resolve|defer|accept` stage and promote their own record in the same run and end `— staged and promoted in this run; nothing to promote`.
 
-## `canon gate install-hooks [--repo] [--event] [--matcher] [--command] [--timeout]`
+## `canon gate install-hooks [--repo] [--event] [--matcher] [--command] [--hook-timeout]`
 
 Idempotent, diff-only hook-seam installation: merges one
 `{matcher?, hooks: [{type: "command", command, timeout}]}` entry into

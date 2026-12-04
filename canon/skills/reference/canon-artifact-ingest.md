@@ -65,7 +65,7 @@ new trajectories (reported as `trajectories_skipped_duplicate`).
 
 Verdicts persist regime-keyed (`<role>/<repo>/<area>/<hash>`), so a
 role-scoped agent reads only its own lane — the same regime namespacing
-`canon retrieve --for-role <r> --regime <k>` and `canon strategy` query. This
+`canon retrieve --for-role <r> --regime <k>` and `canon strategies` query. This
 verdict stream is the evidence the reward gate scores when deciding
 promotion/demotion.
 

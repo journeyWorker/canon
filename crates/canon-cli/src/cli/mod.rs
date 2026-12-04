@@ -87,7 +87,10 @@ pub fn command() -> clap::Command {
 }
 
 fn command_without_negatives() -> clap::Command {
-    let root = Cli::command().subcommand(atip::project::schema_command()).subcommand(atip::project::skills_command());
+    let skills = atip::project::skills_command().mut_subcommand("get", |get| {
+        get.mut_arg("id", |id| id.help("The guide id; `canon skills list` lists the guides"))
+    });
+    let root = Cli::command().subcommand(atip::project::schema_command()).subcommand(skills);
     atip::project::point_help_at_schema(root, "canon", atip::doc::Level::L2)
 }
 

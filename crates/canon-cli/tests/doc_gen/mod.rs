@@ -93,14 +93,15 @@ fn value_name(argument: &Value) -> String {
 
 /// The arguments of an operation as objects, in its own order: an own argument as it stands, a name as the tree's shared argument or the
 /// reserved one (ATIP-0019 4.1) it stands for.
-fn arguments_of(spec: &Value, leaf: &Value) -> Vec<Value> {
-    let shared = spec["tree"]["arguments"].as_array().expect("the tree's arguments");
+fn arguments_of(leaf: &Value) -> Vec<Value> {
+    let operation = leaf["operation"].as_str().expect("the operation id");
+    let input = canon_cli::spec::input_spec(operation).expect("the operation input specification");
     leaf["arguments"]
         .as_array()
         .expect("arguments")
         .iter()
         .map(|argument| match argument.as_str() {
-            Some(name) => shared.iter().find(|s| s["name"] == name).cloned().or_else(|| atip::catalog::reserved_argument(name).map(atip::catalog::ReservedArgument::to_value)).unwrap_or_else(|| panic!("`{name}` is neither shared nor reserved")),
+            Some(name) => serde_json::to_value(input.arguments.iter().find(|arg| arg.name == name).unwrap_or_else(|| panic!("`{name}` is neither shared nor reserved"))).expect("serializable argument"),
             None => argument.clone(),
         })
         .collect()
@@ -206,8 +207,8 @@ fn kind_word(kind: &str) -> String {
 }
 
 /// The operands of an operation, in the order of their positions.
-fn operands_of(spec: &Value, leaf: &Value) -> Vec<Value> {
-    let mut operands: Vec<Value> = arguments_of(spec, leaf).into_iter().filter(is_positional).collect();
+fn operands_of(leaf: &Value) -> Vec<Value> {
+    let mut operands: Vec<Value> = arguments_of(leaf).into_iter().filter(is_positional).collect();
     operands.sort_by_key(|operand| operand["cli"]["position"].as_u64());
     operands
 }
@@ -215,12 +216,12 @@ fn operands_of(spec: &Value, leaf: &Value) -> Vec<Value> {
 /// The arguments the guides name by their flag: not the ones every operation takes (`--repo`, `--as`) nor the controls the intro states once.
 const SHARED: [&str; 4] = ["repo", "as", "commit", "planDigest"];
 
-fn options_of(spec: &Value, leaf: &Value) -> Vec<Value> {
-    arguments_of(spec, leaf).into_iter().filter(|argument| !is_positional(argument) && argument["name"] != "fields").collect()
+fn options_of(leaf: &Value) -> Vec<Value> {
+    arguments_of(leaf).into_iter().filter(|argument| !is_positional(argument) && argument["name"] != "fields").collect()
 }
 
-fn operand_cell(spec: &Value, leaf: &Value) -> String {
-    let parts: Vec<String> = operands_of(spec, leaf)
+fn operand_cell(leaf: &Value) -> String {
+    let parts: Vec<String> = operands_of(leaf)
         .iter()
         .map(|o| {
             let word = kind_word(&value_name(o));
@@ -242,8 +243,8 @@ fn option_syntax(o: &Value) -> String {
     if o["valueType"] == "boolean" { format!("`--{name}`") } else { format!("`--{name} <{}>`", value_name(o)) }
 }
 
-fn required_cell(spec: &Value, leaf: &Value) -> String {
-    let mut parts: Vec<String> = options_of(spec, leaf).iter().filter(|o| o["required"] == true && !SHARED.contains(&o["name"].as_str().unwrap_or_default())).map(option_syntax).collect();
+fn required_cell(leaf: &Value) -> String {
+    let mut parts: Vec<String> = options_of(leaf).iter().filter(|o| o["required"] == true && !SHARED.contains(&o["name"].as_str().unwrap_or_default())).map(option_syntax).collect();
     for group in relations(leaf).required_one_of {
         let names: Vec<String> = group.iter().map(|n| format!("`--{}`", kebab(n))).collect();
         parts.push(format!("one of {}", names.join(" or ")));
@@ -261,19 +262,19 @@ fn word(text: &str) -> String {
 }
 
 /// The first example of an operation as a command line: its operands, then its arguments as options in the order the operation declares them, then `--json`.
-fn example(spec: &Value, leaf: &Value) -> String {
+fn example(leaf: &Value) -> String {
     let document = leaf["examples"][0].as_object().unwrap_or_else(|| panic!("{} has no example", leaf["operation"]));
     let text = |value: &Value| value.as_str().map_or_else(|| value.to_string(), str::to_string);
     let mut line = vec!["canon".to_string()];
     line.extend(words_of(leaf).split(' ').map(str::to_string));
-    for operand in operands_of(spec, leaf) {
+    for operand in operands_of(leaf) {
         let Some(value) = document.get(operand["name"].as_str().expect("name")) else { continue };
         match value.as_array() {
             Some(items) => line.extend(items.iter().map(|item| word(&text(item)))),
             None => line.push(word(&text(value))),
         }
     }
-    for option in options_of(spec, leaf) {
+    for option in options_of(leaf) {
         let name = option["name"].as_str().expect("option name");
         let Some(value) = document.get(name) else { continue };
         if name == "repo" {
@@ -318,7 +319,7 @@ pub fn cli_table(spec: &Value, group: &str, ko: bool) -> String {
     let mut out = format!("{}.\n\n{header}\n|---|---|---|---|---|\n", mdx_safe(short(about)));
     for leaf in leaves(spec).into_iter().filter(|l| group_of(l) == group) {
         let command = words_of(leaf);
-        let _ = writeln!(out, "| `canon {command}` | {} | {} | {}: {} | `{}` |", operand_cell(spec, leaf), required_cell(spec, leaf), effect_label(leaf, ko), cell(&mdx_safe(short(leaf["summary"].as_str().expect("summary")))), cell(&example(spec, leaf)));
+        let _ = writeln!(out, "| `canon {command}` | {} | {} | {}: {} | `{}` |", operand_cell(leaf), required_cell(leaf), effect_label(leaf, ko), cell(&mdx_safe(short(leaf["summary"].as_str().expect("summary")))), cell(&example(leaf)));
     }
     out
 }
@@ -340,14 +341,14 @@ fn is_required(relations: &Relations, o: &Value) -> bool {
 
 /// The syntax line of an operation: operands, required options, then the optional ones with their value names and closed sets; the arguments
 /// every operation takes are left to the block's header.
-fn syntax_line(spec: &Value, leaf: &Value) -> String {
+fn syntax_line(leaf: &Value) -> String {
     let relations = relations(leaf);
-    let all = options_of(spec, leaf);
+    let all = options_of(leaf);
     let find_option = |name: &str| all.iter().find(|o| o["name"] == name);
     let conflicts = |name: &str| -> Vec<&str> { relations.conflicts_with.get(name).map_or_default(|names| names.iter().map(String::as_str).collect()) };
     let needs = |name: &str| -> Vec<&str> { relations.requires.get(name).map_or_default(|names| names.iter().map(String::as_str).collect()) };
     let mut parts: Vec<String> = vec![format!("canon {}", words_of(leaf))];
-    for o in operands_of(spec, leaf) {
+    for o in operands_of(leaf) {
         let word = format!("<{}>", value_name(&o));
         let (required, repeatable) = (o["required"] == true, o["cli"]["variadic"] == true);
         parts.push(match (required, repeatable) {
@@ -425,11 +426,11 @@ pub fn role_commands(spec: &Value, role: &str) -> String {
     out.push_str("A `usage:` line shows the syntax and is not itself a command to run (the runnable example under it is): `<X>` is a value, `[x]` optional, `a | b` a choice, `(a | b)` exactly one is required, `[--x <V>]*` may repeat, `<X>+` is one or more, `[--a --b <V>]` go together. An argument that is not on the line does not exist: it is refused (`INPUT_INVALID`, reason `UNKNOWN_ARGUMENT`).\n\n");
     for leaf in mine {
         let about = gist(leaf["summary"].as_str().expect("summary"));
-        let _ = writeln!(out, "```text\n# {about}\nusage: {}", syntax_line(spec, leaf));
+        let _ = writeln!(out, "```text\n# {about}\nusage: {}", syntax_line(leaf));
         if leaf["effect"] == "destructive" {
             out.push_str("# a bare run previews and prints planDigest; `--commit --plan-digest <PLAN_DIGEST>` with that digest acts\n");
         }
-        let _ = writeln!(out, "```\n```bash\n{}\n```", example(spec, leaf));
+        let _ = writeln!(out, "```\n```bash\n{}\n```", example(leaf));
     }
     out
 }

@@ -68,6 +68,12 @@ fn skills_show_json_carries_name_text_guides_and_the_version_under_x_canon() {
     assert!(document["data"].get("version").is_none() && document["data"].get("markdown").is_none());
     assert_eq!(document["data"]["text"].as_str().unwrap().as_bytes(), source("SKILL.src.md"));
     assert_eq!(document["meta"]["operation"], "skills.get");
+    let schema = json(&canon(empty.path(), &["schema", "skills.get", "--json"]));
+    let id = schema["data"]["arguments"].as_array().expect("guide operation arguments").iter().find(|argument| argument["name"] == "id").expect("guide id argument");
+    assert_eq!(id["cli"]["position"], 0);
+    let flags = canon(empty.path(), &["skills", "get", "--id", "canon", "--json"]);
+    assert_eq!(flags.status.code(), Some(2));
+    assert_eq!(json(&flags)["error"]["reason"], "UNKNOWN_ARGUMENT");
 }
 
 /// The names are `canon` and each reference stem; `canon skills list` lists them.

@@ -135,8 +135,8 @@ one envelope, `{ok, data, meta}` (or `{ok: false, error, meta}`) under
 repeated write. Write commands take `--input` (an object, or an array/NDJSON
 batch) and destructive ones preview unless given `--commit --plan-digest`.
 
-The guide an agent follows lives in the binary too: `canon skills show canon`
-prints the version-matched text, and the `SKILL.md` that `canon skills install`
+The guide an agent follows lives in the binary too: `canon skills get canon`
+prints the version-matched text, and the `SKILL.md` that `canon skills-install`
 writes into a repo is only a stub that points there.
 
 ## Packaging
@@ -164,8 +164,7 @@ Every repo canon operates on carries its own config at the repo root:
 <repo>/.canon/plugins/      # <id>/plugin.yaml ledger-overlay manifests
 ```
 
-`canon init` scaffolds a working `canon.yaml` skeleton; `canon init
---check` validates one that already exists. See
+`canon init` scaffolds a working `canon.yaml` skeleton; `canon init-check` validates one that already exists. See
 [CLI reference](/cli/) for the full command surface, or
 [The canon concept](/concepts/canon/) for why the repo, not the process, is
 the unit of state.

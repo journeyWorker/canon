@@ -238,7 +238,7 @@ A role is guidance, not enforcement: `--role` on `evidence add` and
   steps `status` would give, narrowed to what the write touched. Each entry is
   runnable: `operation` is the operation id (`findings.close`, `status`) and `arguments` the argument
   names (camelCase, the `--input` document's keys) with their values; the call is
-  `canon <operation as words> --<name> <value>`, operands in place. Guidance that needs a value you must fill in is not a
+  the command words followed by the options, with operands in their declared positions. Guidance that needs a value you must fill in is not a
   next entry; it is in the error `hint` or the report text. `x-canon.actor: human`
   marks a step only the human takes.
 - Your role guide's **Commands** block (`canon skills get role-<role>`) is
@@ -376,7 +376,7 @@ exit 2 (`OPERATION_NOT_FOUND` for a command word, `INPUT_INVALID` for an option)
 `error.hint` naming the replacement. `canon status`, `canon gate check`
 and `canon context` warn (`LEGACY_STATE_FOUND`) when the repo holds state of an earlier canon: a hook command in an old
 spelling, an `AGENTS.md` canon block, the skill stub or the retrieve hook script of a canon older than 0.49 (that
-script calls `canon regime show`, which 0.49 refuses; the hook ignores a failed call and exits 0 printing
+script calls `canon regime-show`, which 0.49 refuses; the hook ignores a failed call and exits 0 printing
 nothing, so it gives no guidance until `canon migrate` replaces it; it never blocks a dispatch). They put
 `canon migrate --json` first in `meta.next`. Then:
 
@@ -388,7 +388,7 @@ nothing, so it gives no guidance until `canon migrate` replaces it; it never blo
    markers (text outside them stays as it is; markers that are not one pair leave the block
    as it is and the preview says why), puts the 0.49 spelling in the hook commands of
    `.claude/settings.json` and `.codex/hooks.json` where the command word alone changes
-   (`canon skills install` becomes `canon skills-install`), and backs up every file it
+   (`canon skills-install` becomes `canon skills-install`), and backs up every file it
    rewrites under `.canon/migrate-backup/` (local and git-ignored; `canon migrate-revert` needs it). A hook line
    a word change would not mend (a `create` that now takes `--id`, `task done <change>#<n>`, `finding close`,
    `brief show`, `brief check` or `skills show` without its operand, a removed option such as

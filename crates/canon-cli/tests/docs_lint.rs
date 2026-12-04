@@ -576,7 +576,7 @@ fn the_extractor_reads_what_the_convention_says() {
 #[test]
 fn context_capability_58_a_skill_command_that_keeps_an_old_id_spelling_fails_the_parse_check() {
     let root = canon_cli::cli::command();
-    let old = "```bash\ncanon evidence add --actor-id impl-1 --scenario auth.login.01 --class test-run --ref r\n```\n```text\ncanon finding list --change-id <slug>\n```\nProse `canon scenario new <id> --project-id <root>`.\n";
+    let old = "```bash\ncanon evidence add --actor-id impl-1 --scenario auth.login.01 --class test-run --ref r\n```\n```text\ncanon findings list --change-id <slug>\n```\nProse `canon scenarios create --id <id> --project-id <root>`.\n";
     let cmds = extract(old, false, "reference/role-implementer.md");
     assert_eq!(cmds.len(), 3, "{cmds:?}");
     for cmd in &cmds {

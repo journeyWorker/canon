@@ -164,10 +164,10 @@ canon search timeout --node-kind finding --json
 ```
 ```text
 # Show one guide for agents
-usage: canon skills get [--id <ID>] [--full]
+usage: canon skills get <ID> [--full]
 ```
 ```bash
-canon skills get --id canon --json
+canon skills get canon --json
 ```
 ```text
 # List the guides for agents

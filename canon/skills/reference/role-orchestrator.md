@@ -351,10 +351,10 @@ canon selftest --suite trust-spine-gate --json
 ```
 ```text
 # Show one guide for agents
-usage: canon skills get [--id <ID>] [--full]
+usage: canon skills get <ID> [--full]
 ```
 ```bash
-canon skills get --id canon --json
+canon skills get canon --json
 ```
 ```text
 # List the guides for agents
@@ -680,7 +680,7 @@ with `--input` never carries `--commit` or `--plan-digest`, and these four
 leaves take one object only (`INPUT_INVALID`).
 
 ```bash
-canon purge --kind session --before 2026-01-01
+canon purge --kind run --before 2026-01-01
 canon artifacts prune
 canon ledger compact
 ```
@@ -702,7 +702,7 @@ the report.
 After a repo moves to a newer canon, `canon status`, `canon gate check` and
 `canon context` warn when they find state of an earlier canon (the skill lock and
 stub, a hook command or entry in an old spelling, the retrieve hook script that
-calls `canon regime show`, an old `AGENTS.md` block) and put `canon migrate --json`
+calls `canon regime-show`, an old `AGENTS.md` block) and put `canon migrate --json`
 first in `meta.next`. Recover in two runnable steps, then refresh the skill:
 
 ```bash

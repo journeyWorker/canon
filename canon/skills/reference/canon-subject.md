@@ -96,7 +96,7 @@ canon retrieve --for-role dev --domain dev --subject subject-domain-loop --top 5
   (fail-soft), never an error. See `canon-authoring`.
 - **Changes**: adopt imported plan changes under the Subject (see
   [Adopt flow](#adopt-flow)).
-- **Reviews / evidence / divergences**: authored as usual (`canon reviews scenario`, `canon findings create`, `canon gate check`, the `canon divergence` leaves) against
+- **Reviews / evidence / divergences**: authored as usual (`canon reviews scenario`, `canon findings create`, `canon gate check`, the `canon divergences` leaves) against
   the Subject's scenarios and adopted changes — the join spine carries
   them back through `scenario_id` and `change_id`. See `canon-review`
   for the finish-a-subject order.
@@ -104,7 +104,7 @@ canon retrieve --for-role dev --domain dev --subject subject-domain-loop --top 5
 ### 4. Verdicts / trajectories → learn (knowledge out)
 
 As work is reviewed, verdicts ingest under the subject-scoped regime
-(`canon ingest-records`), so `canon strategy` distills strategies keyed to
+(`canon ingest-records`), so `canon strategies` distills strategies keyed to
 this subject and domain — the exact memory step 2 retrieves next time.
 
 **Done when:** `canon subjects get <id>` reports the status you moved it to
@@ -493,7 +493,7 @@ output: canon changes create: recorded change `add-login` adopted into subject `
   starts unapproved. The intent section's first paragraph holds the
   title, which imports as the change summary. `--change-kind chore` writes the
   short chore brief instead (intent, category, invariants, checks, out of
-  scope; see `canon brief` below). No `tasks.md` is written:
+  scope; see brief workflow below). No `tasks.md` is written:
   `canon status` lists each flow step's scenarios instead.
   `.canon/changes/` is canon's native plan source: every plan reader
   reads it with no `plans:` entry, so `canon.yaml` needs no edit and no
@@ -680,7 +680,7 @@ uses, so status and the gate cannot disagree about a gap:
   ``brief: not approved (<brief> has no `Approved:` line)``.
   There is no record kind for it; the file is the record. For a brief in
   the PRD format, `briefs check: <n> blocker(s), <n> advisory(ies)` follows
-  (`canon brief` names the next step), then, per flow step of the
+  (`canon status` names the next step), then, per flow step of the
   change, `flow F1` (with ` — <gaps>` when it has no scenario or no
   failure scenario) and under it each scenario that carries
   `@flow:<change>.F1` with its title, `[failure]` when it is, its

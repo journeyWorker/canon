@@ -17,7 +17,7 @@ Strategy memory is re-derived from the current trajectory set as part of
 persists a repo's verdict trajectories, it re-derives the distilled
 strategies. This is NON-DESTRUCTIVE — a rebuild never drops a
 hand-promoted strategy the trajectory rows don't touch. There is no
-standalone rebuild command under `canon strategy`; its subcommands are
+standalone rebuild command under `canon strategies`; its subcommands are
 `promote`, `approval-payload` and `rollback`.
 
 # `canon strategies promote <strategy_id> [--repo <dir>] [--evaluation <path> --approval <path>] [--signature-file <path>] [--dry-run]`

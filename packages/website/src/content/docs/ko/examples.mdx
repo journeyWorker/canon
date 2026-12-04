@@ -48,7 +48,7 @@ import { Steps } from "@astrojs/starlight/components";
    `.canon/hot.db`가 열리는지도 확인합니다):
 
    ```bash
-   bunx @journeykit/canon init --check
+   bunx @journeykit/canon init-check
    ```
 
 2. **스펙 코퍼스 검증.** `.feature` 파일은 `specs.roots[]`가
@@ -97,7 +97,7 @@ import { Steps } from "@astrojs/starlight/components";
 1. **시나리오 스텁 스캐폴드.**
 
    ```bash
-   bunx @journeykit/canon scenario new auth.login.01 \
+   bunx @journeykit/canon scenarios create --id auth.login.01 \
      --title "Login rejects bad password" \
      --subject auth-core --lane behavior --actor alice
    ```
@@ -116,14 +116,14 @@ import { Steps } from "@astrojs/starlight/components";
    쓰거나 옮기지 마세요 — 스캐폴드가 그 줄의 유일한 출처입니다. 레저
    레코드는 쓰지 않습니다. Gherkin 본문은 직접 채워 넣은 다음, 인덱싱을
    위해 1번 워크스루의 `format`와 `inventory sync`를 실행하세요.
-   `canon skills show canon-authoring`이 구성 규칙입니다:
+   `canon skills get canon-authoring`이 구성 규칙입니다:
    파일 하나에 surface 하나, 시나리오 하나에 관찰 가능한 행동 하나,
    `process` 규칙은 자기 lane에.
 
 2. **리뷰 부착.**
 
    ```bash
-   bunx @journeykit/canon review scenario auth.login.01 \
+   bunx @journeykit/canon reviews scenario auth.login.01 \
      --project root \
      --actor alice \
      --original-spec-ref .canon/specs/kind=feature/area=auth/login.feature \
@@ -191,13 +191,13 @@ superpowers `writing-plans` 플랜 문서를 `Change`/`Task` 코어
    또는 `canon.yaml`을 우회하는 일회성 가져오기:
 
    ```bash
-   bunx @journeykit/canon ingest plans --dialect superpowers --plan-source docs/superpowers/plans
+   bunx @journeykit/canon ingest-plans --dialect superpowers --plan-source docs/superpowers/plans
    ```
 
 2. **가져오기 실행.**
 
    ```bash
-   bunx @journeykit/canon ingest plans
+   bunx @journeykit/canon ingest-plans
    ```
 
    root 아래의 각 `*.md` 플랜 문서가 하나의 `Change`가 됩니다:
@@ -217,7 +217,7 @@ superpowers `writing-plans` 플랜 문서를 `Change`/`Task` 코어
    ```
 
    가져온 레코드는 평범한 코어 레코드입니다 — `canon query`는
-   손으로 작성한 `canon task done`와 구별할 수 없으며(구별할 수
+   손으로 작성한 `canon tasks done`와 구별할 수 없으며(구별할 수
    없어야 합니다). 이 미러는 조회 가능할 뿐 절대 권위 있는
    소스가 아닙니다: `canon gate check`는 증거(`Review`/
    `EvidenceRecord`)만 읽을 뿐, 플랜에서 가져온 `Change`/`Task`
@@ -241,7 +241,7 @@ superpowers `writing-plans` 플랜 문서를 `Change`/`Task` 코어
 1. **서브젝트를 먼저 저작.**
 
    ```bash
-   bunx @journeykit/canon subject new checkout-revamp \
+   bunx @journeykit/canon subjects create checkout-revamp \
      --domain dev --title "Checkout revamp" --owner-role implementer
    ```
 
@@ -252,7 +252,7 @@ superpowers `writing-plans` 플랜 문서를 `Change`/`Task` 코어
 2. **import된 plan change를 그 아래로 adopt.**
 
    ```bash
-   bunx @journeykit/canon subject adopt checkout-revamp --change checkout-revamp-plan
+   bunx @journeykit/canon subjects adopt checkout-revamp --change checkout-revamp-plan
    ```
 
    subject를 `Change.subject_ids`에, change를 서브젝트의 `change_ids`에
@@ -268,7 +268,7 @@ superpowers `writing-plans` 플랜 문서를 `Change`/`Task` 코어
    태그가 `Scenario` 레코드에 기록되게 합니다:
 
    ```bash
-   bunx @journeykit/canon scenario new checkout.cart.01 \
+   bunx @journeykit/canon scenarios create --id checkout.cart.01 \
      --title "Adding an item raises the count" --subject checkout-revamp
    bunx @journeykit/canon inventory sync
    ```
@@ -286,10 +286,10 @@ superpowers `writing-plans` 플랜 문서를 `Change`/`Task` 코어
 4. **라이프사이클 구동.**
 
    ```bash
-   bunx @journeykit/canon subject move checkout-revamp --to specced
-   bunx @journeykit/canon subject move checkout-revamp --to building
-   bunx @journeykit/canon subject move checkout-revamp --to verifying
-   bunx @journeykit/canon subject move checkout-revamp --to shipped
+   bunx @journeykit/canon subjects move checkout-revamp --to specced
+   bunx @journeykit/canon subjects move checkout-revamp --to building
+   bunx @journeykit/canon subjects move checkout-revamp --to verifying
+   bunx @journeykit/canon subjects move checkout-revamp --to shipped
    ```
 
    `verifying → shipped` 단계는 증거 게이팅됩니다: 서브젝트가 시나리오를
@@ -305,7 +305,7 @@ superpowers `writing-plans` 플랜 문서를 `Change`/`Task` 코어
    제시합니다:
 
    ```bash
-   bunx @journeykit/canon subject move checkout-revamp --to verifying \
+   bunx @journeykit/canon subjects move checkout-revamp --to verifying \
      --reason "follow-up: totals round per line" --actor impl
    ```
 
@@ -321,7 +321,7 @@ superpowers `writing-plans` 플랜 문서를 `Change`/`Task` 코어
 
 </Steps>
 
-**Done when:** `canon subject show checkout-revamp`이 `shipped`를 보여 주고
+**Done when:** `canon subjects get checkout-revamp`이 `shipped`를 보여 주고
 `canon gate check`가 exit `0`이면 끝입니다. 진행 상황은 `canon status`가 서브젝트별로
 보여 줍니다.
 
@@ -340,11 +340,11 @@ superpowers `writing-plans` 플랜 문서를 `Change`/`Task` 코어
 
 | Voice | 한 일 | canon 표면 |
 |---|---|---|
-| planning | 구현 플랜 작성 (superpowers `writing-plans` 포맷) | 플랜 문서 → `canon ingest plans --dialect superpowers`로 미러링 |
-| design | 새 behavior 시나리오 8개 작성 | `canon context` → `canon scenario new` × 8 → `canon format` (위반 0건) |
+| planning | 구현 플랜 작성 (superpowers `writing-plans` 포맷) | 플랜 문서 → `canon ingest-plans --dialect superpowers`로 미러링 |
+| design | 새 behavior 시나리오 8개 작성 | `canon context` → `canon scenarios create` × 8 → `canon format` (위반 0건) |
 | dev | 16개 시나리오 레저를 대상으로 구현, 플랜 체크박스 반영 | `canon query --kind scenario`, `canon retrieve --for-role dev` |
-| test | 16개 시나리오 전부 독립적으로 검증, 증명 가능한 결함 2건 수정 | `canon review scenario` × 16 (attested, 검증된 revision에 고정) |
-| review | 확인된 ship-blocker 8건을 divergence로 기록 | `canon divergence add` × 8 → `canon gate promote --kind divergence` → `canon divergence resolve` × 6 |
+| test | 16개 시나리오 전부 독립적으로 검증, 증명 가능한 결함 2건 수정 | `canon reviews scenario` × 16 (attested, 검증된 revision에 고정) |
+| review | 확인된 ship-blocker 8건을 divergence로 기록 | `canon divergences add` × 8 → `canon gate promote --kind divergence` → `canon divergences resolve` × 6 |
 
 플랜 문서는 로드맵이고, (`canon inventory sync`로 구체화된)
 16개 시나리오 `.feature` 코퍼스가 dev와 test가 실제로 작업한
@@ -352,9 +352,9 @@ superpowers `writing-plans` 플랜 문서를 `Change`/`Task` 코어
 않습니다:
 
 ```
-dev claims done   → plan checkboxes → canon ingest plans   (mirror, never trusted)
-test proves done  → canon review scenario per scenario           (evidence)
-review disagrees  → canon divergence add + gate promote --kind divergence   (tracked, run_seq-ordered)
+dev claims done   → plan checkboxes → canon ingest-plans   (mirror, never trusted)
+test proves done  → canon reviews scenario per scenario           (evidence)
+review disagrees  → canon divergences add + gate promote --kind divergence   (tracked, run_seq-ordered)
 fix lands         → re-verify → attest → divergence resolve (burndown to zero)
                   → canon gate check: clean (0 violations)
 ```

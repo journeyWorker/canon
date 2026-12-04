@@ -11747,11 +11747,21 @@
     },
     "skills.get": {
       "arguments": [
-        "id",
         {
           "help": "Include the full material",
           "name": "full",
           "valueType": "boolean"
+        },
+        {
+          "cli": {
+            "position": 0
+          },
+          "domain": {
+            "pattern": "^[A-Za-z0-9._~:@-]+$"
+          },
+          "help": "The guide id; `canon skills list` lists the guides",
+          "name": "id",
+          "required": true
         },
         "as"
       ],
@@ -34381,6 +34391,7 @@
               "type": "boolean"
             },
             "id": {
+              "description": "The guide id; `canon skills list` lists the guides",
               "pattern": "^[A-Za-z0-9._~:@-]+$",
               "type": "string"
             }

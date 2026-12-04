@@ -83,15 +83,15 @@ platformer.session.04: resolved divergence — Idle and resize sessions stay err
   deterministic.
 </Aside>
 
-Strategy memory is **rebuilt, not recomputed once**: `canon ingest
-records` re-derives distilled strategies from the current trajectory
+Strategy memory is **rebuilt, not recomputed once**: `canon ingest-records`
+re-derives distilled strategies from the current trajectory
 set (`rebuild_namespace`) every time it runs. That re-derivation is
 deterministic — a second ingest pass over the same artifacts derives
 byte-identical trajectory content, so the duplicate skip the rebuild
 rests on still fires and repeated runs don't churn. The rebuild is
 non-destructive — it never deletes a strategy the raw trajectory rows
 don't touch, so a rebuild can't silently drop a hand-promoted strategy.
-There is no standalone rebuild command under `canon strategy`; its
+There is no standalone rebuild command under `canon strategies`; its
 subcommands are `approval-payload`, `promote` and `rollback`.
 
 ## Rewarding a trajectory
@@ -144,16 +144,16 @@ outside that policy).
 
 A role without an explicit `promotion.<role>` entry resolves to
 `occurrence`, `n_min: 5`, `window_days: 30`. Both modes read resolved
-trajectory outcomes, not raw verdict rows; run `canon ingest records` first.
+trajectory outcomes, not raw verdict rows; run `canon ingest-records` first.
 Neither mode alone proves a quality uplift.
 
 ## Promoting, approving, and rolling back
 
 ```bash
-canon ingest records
-canon strategy approval-payload 01ARZ3NDEKTSV4RRFFQ69G5FAV --evaluation evaluation.json \
+canon ingest-records
+canon strategies approval-payload 01ARZ3NDEKTSV4RRFFQ69G5FAV --evaluation evaluation.json \
   --approver alice --approval-at 2026-10-02T12:00:00Z --repo .
-canon strategy promote 01ARZ3NDEKTSV4RRFFQ69G5FAV --repo . \
+canon strategies promote 01ARZ3NDEKTSV4RRFFQ69G5FAV --repo . \
   --evaluation evaluation.json --approval approval.json
 ```
 
@@ -167,7 +167,7 @@ metrics, duplicate/shared result digests, a mismatched integrity digest, or a
 non-passing decision is rejected. Canon does not run the evaluator, and this
 repository currently publishes **no measured uplift result**.
 
-`canon strategy approval-payload` prints an unsigned payload: namespace
+`canon strategies approval-payload` prints an unsigned payload: namespace
 `canon-learning-approval-v1`, subject `strategy:<id>`, evaluation digest,
 RFC3339 `approved_at`, and `payload_hex`. It never reads a private key or
 sets `verified`. Decode those exact bytes and sign them externally with
@@ -176,7 +176,7 @@ signature in `PromotionApproval.signature`, set `signer_key` equal to the
 principal, and use `approver_role: human`. `--approval-at` is an RFC 3339
 date-time (`2026-10-02T12:00:00Z`; a date alone is refused): canon never stamps
 it, so fix it once and give the same value to the signature and to
-`canon strategy rollback`.
+`canon strategies rollback`.
 
 The signed canonical JSON is equivalent to:
 
@@ -207,7 +207,7 @@ rollback and does not produce a rollback record. An explicit rollback is
 separate:
 
 ```bash
-canon strategy rollback 01ARZ3NDEKTSV4RRFFQ69G5FAV --reason "regression" --actor alice \
+canon strategies rollback 01ARZ3NDEKTSV4RRFFQ69G5FAV --reason "regression" --actor alice \
   --signature-file rollback.sig --approval-at 2026-10-02T12:00:00Z \
   --contradicting-trajectory 01ARZ3NDEKTSV4RRFFQ69G5FAW --repo .
 ```
@@ -222,7 +222,7 @@ rollback records provenance and sets lifecycle `rolled_back`.
 
 ```bash
 canon retrieve --for-role dev --regime dev/canon/join-spine/9c93d024b1a2
-canon retrieve --for-role dev --regime dev/canon/join-spine/9c93d024b1a2 --limit 3 --json
+canon retrieve --for-role dev --regime dev/canon/join-spine/9c93d024b1a2 --top 3 --json
 ```
 
 `--regime` is the full `regime_key` string,
@@ -231,7 +231,7 @@ write side produces. Assemble it through the one serializer instead of
 a second, drifting derivation:
 
 ```bash
-canon regime show --role-segment dev --repo-name canon --area join-spine --hash abc123
+canon regime-show --role-segment dev --repo-name canon --area join-spine --hash abc123
 ```
 
 `--for-role` must equal `--regime`'s own leading segment; a mismatch is a
@@ -254,4 +254,4 @@ exit a caller must handle.
   promoted strategies actually live
 - [Trust spine](/concepts/trust-spine/) — the verdicts strategy memory
   distills from
-- [CLI reference](/cli/) — the full `canon strategy` / `canon retrieve` surface
+- [CLI reference](/cli/) — the full `canon strategies` / `canon retrieve` surface

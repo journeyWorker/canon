@@ -272,7 +272,7 @@ Guides for agents: get, list.
 
 | Command | Operands | Required options | Effect | Example |
 |---|---|---|---|---|
-| `canon skills get` | none | none | read: Show one guide for agents | `canon skills get --id canon --json` |
+| `canon skills get` | `<id>` | none | read: Show one guide for agents | `canon skills get canon --json` |
 | `canon skills list` | none | none | read: List the guides for agents | `canon skills list --json` |
 {/* canon:generated cli-skills end */}
 
@@ -325,7 +325,7 @@ it.
 canon schema --json               # the tree: every group and command, its effect, the shared options, and the level canon claims
 canon schema finding --json       # one group: its commands
 canon schema purge --json         # one command: its call surface
-canon schema evidence add --schemas --json  # its JSON Schemas, the --input document schema (Input) and the validators' rejects
+canon schema evidence.add --schemas --json  # its JSON Schemas, the --input document schema (Input) and the validators' rejects
 canon schema --as reviewer --json # the tree of one role's commands (`x-canon.as` names the role)
 canon schema --errors --json      # every stable error code, its meaning and its reasons
 canon schema --warnings --json    # every warning code (meta.warnings) and its meaning
@@ -369,10 +369,10 @@ validator refuses). `--schemas` needs a command path: without one, with a group,
 with `--errors`, `--error`, `--warnings` or `--warning` it is `USAGE` with `field`
 `--schemas`.
 
-**Read the guide from the binary.** `canon skills show canon` prints the
-core guide; `canon skills show canon --full` adds every reference;
-`canon skills show <name>` prints one reference (`role-reviewer`,
-`canon-gate`, `brief-polish`, …). The `SKILL.md` that `canon skills install`
+**Read the guide from the binary.** `canon skills get canon` prints the
+core guide; `canon skills get canon --full` adds every reference;
+`canon skills get <name>` prints one reference (`role-reviewer`,
+`canon-gate`, `brief-polish`, …). The `SKILL.md` that `canon skills-install`
 writes into a repo is only a stub that sends the agent here, so the guide
 always matches the installed binary.
 
@@ -386,7 +386,7 @@ resolved `command`, plus `output` (the report name, for a command that
 declares several), `context` (`{repo}`), `next`, `warnings`, `coverage`, `page`
 and `x-canon` (canon-only extras) where they apply. A member with no value is
 absent, never `null` and never `[]`. `--json` is accepted anywhere before `--`,
-including at the root and on a group (`canon --json`, `canon finding --json`);
+including at the root and on a group (`canon --json`, `canon findings list --json`);
 `--repo` and `--as` are accepted there too and do nothing on a group:
 a group with only those options answers `COMMAND_REQUIRED`, not `USAGE`.
 A reader keeps the members it knows and ignores the rest: a later canon adds
@@ -430,7 +430,7 @@ otherwise. A `USAGE` that cannot name an argument has no `field` and its `hint` 
 warning is explained by `canon schema --warning <CODE>`. A
 command-line parse error is `USAGE`, an unknown command is `UNKNOWN_COMMAND`
 (`expected` lists the valid words at that level), a call with no command at all
-(`canon --json`, `canon finding --json`) is `COMMAND_REQUIRED`, and a panic in
+(`canon --json`, `canon findings list --json`) is `COMMAND_REQUIRED`, and a panic in
 JSON mode is `INTERNAL`. An old 0.27 spelling is a usage error whose hint names
 the replacement. Only exits `0`, `1` and `2` exist, and each code's exit is the
 one in its row of `canon schema --errors --json`: `2` means canon refused to
@@ -455,8 +455,8 @@ the input example, and `canon schema <command> --schemas --json` the input schem
 
 ```text
 canon evidence add --input <JSON|FILE|->
-canon scenario new --input <JSON|FILE|->
-canon finding add --input <JSON|FILE|->
+canon scenarios create --input <JSON|FILE|->
+canon findings create --input <JSON|FILE|->
 ```
 
 **Revisions.** A command that records code takes `--rev` (any git revision,
@@ -465,8 +465,8 @@ default `HEAD`); the finding commands add `--resolution-rev` and
 `worktreeDirty`, and a review survives the commit when the code tree is the
 same. Outside git, or with no commit, the command refuses with `COMMIT_REQUIRED`.
 
-**Paging and fields.** `canon query`, `canon finding list`,
-`canon divergence list` and `canon export` return at most `--limit`
+**Paging and fields.** `canon query`, `canon findings list`,
+`canon divergences list` and `canon export` return at most `--limit`
 records (default 100). `--all` returns everything; `--cursor <nextCursor>`
 continues. `--json` adds `meta.page` = `{returned, total, nextCursor}`: a
 `nextCursor` means more records follow, and `meta.next`
@@ -474,7 +474,7 @@ holds the call's explicit arguments plus `--cursor=<nextCursor>`. A cursor holds
 call that issued it, the value `CANON_ROLE` gave `--as` included: change `--limit`, `--all`, `--fields` or `--json` and nothing else,
 or the call is `CURSOR_INVALID` with `error.reason` `ARGUMENTS_CHANGED`
 (`FOREIGN`: not a cursor of this command, or one an older canon issued; `EXPIRED`: the record it points after
-is gone). `--limit`, `--cursor`, `--all` and `--fields` are flags, never `--input` document keys (`FLAG_ONLY_KEY`). `canon query`, `canon finding list`, `canon divergence list`,
+is gone). `--limit`, `--cursor`, `--all` and `--fields` are flags, never `--input` document keys (`FLAG_ONLY_KEY`). `canon query`, `canon findings list`, `canon divergences list`,
 `canon export`, `canon status` and `canon context` also take `--fields a,b,c`
 to project records: the paths `canon schema <command> --json` lists under
 `outputs[].fields`, each spelled as the answer spells it (a path into a list is
@@ -528,8 +528,8 @@ defaults to it. Unset, every command behaves as before. `CANON_ROLE` never
 filters or fails `schema`, `context` or `skills show` (a bad value is only a
 warning).
 
-The guide is split the same way: a short shared core (`canon skills show
-canon`) plus one reference per role (`canon skills show role-implementer`, and
+The guide is split the same way: a short shared core (`canon skills get
+canon`) plus one reference per role (`canon skills get role-implementer`, and
 likewise `role-planner`, `role-reviewer`, `role-orchestrator`). A spawned agent
 with a role loads only its role reference; one agent doing everything follows
 `canon status` and loads each role reference as its phase starts. The
@@ -541,7 +541,7 @@ small.
 `brief approve`, `policy approve`, `divergence accept` and `migrate --commit`,
 which binds the `Approved:` line again, are a human's decision: an agent role is
 refused with `retryable: false` unless it passes `--relayed-via <tool>`, and the
-hint names the relay steps first (show the brief with `canon brief show <change>
+hint names the relay steps first (show the brief with `canon briefs get <change>
 --body`, ask through the harness's question tool, count only an explicit
 approval, record it with `--relayed-via`) and then the command for the human to
 type. A relayed record keeps the human's name and answer, the relaying agent's
@@ -579,7 +579,7 @@ error. To upgrade a repo:
 ```bash
 canon migrate
 canon migrate --commit --plan-digest 0123456789abcdef
-canon skills install
+canon skills-install
 ```
 
 The first command previews, the second applies the previewed plan (use the
