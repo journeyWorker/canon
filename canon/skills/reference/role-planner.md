@@ -32,7 +32,7 @@ usage: canon briefs approve [<CHANGE_ID>]* (--approver <NAME> | --delegated) (--
 canon briefs approve add-search --approver alice --note "approved as written" --json
 ```
 ```text
-# Read the brief against the rules: blocker and advisory findings (exit 0 clean, 1 blockers, 2 refused)
+# Read the brief against the rules
 usage: canon briefs check <ID>
 ```
 ```bash
@@ -68,7 +68,7 @@ canon context --json
 ```
 ```text
 # List the current divergence burn-down state
-usage: canon divergences list [--as-of <TIMESTAMP>] [--limit <N> | --all] [--cursor <CURSOR>]
+usage: canon divergences list [--as-of <TIMESTAMP>] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
 canon divergences list --as-of 2030-01-01 --json
@@ -81,8 +81,8 @@ usage: canon features create --id <ID> --title <TEXT> [--actor <ACTOR_ID>] [--se
 canon features create --id billing.invoice --title Invoices --json
 ```
 ```text
-# List a change's committed findings at their latest version: round, seq, severity, disposition, reviewer and summary
-usage: canon findings list --change <CHANGE_ID> [--open] [--limit <N> | --all] [--cursor <CURSOR>]
+# List a change's committed findings at their latest version
+usage: canon findings list --change <CHANGE_ID> [--open] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
 canon findings list --change add-login --json
@@ -103,7 +103,7 @@ canon gate check --json
 ```
 ```text
 # Read stored records
-usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <N> | --all] [--cursor <CURSOR>]
+usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
 canon query --kind evidence --json
@@ -124,10 +124,10 @@ canon scenarios create --id auth.login.02 --title "Sign out" --feature .canon/sp
 ```
 ```text
 # Describe the tool: its collections, operations, arguments, schemas and errors
-usage: canon schema [<OPERATION>] [--operation <OPERATION> | --collection <COLLECTION> | --errors | --error <CODE> | --warnings | --warning <CODE> | --search <TASK>] [--schemas (with --operation)]
+usage: canon schema [<OPERATION>] [--collection <COLLECTION> | --errors | --error <CODE> | --warnings | --warning <CODE> | --search <TASK>] [--schemas (with --operation)]
 ```
 ```bash
-canon schema findings.close --json
+canon schema --json
 ```
 ```text
 # Search records, brief sections and scenario text, with each hit's neighbors in the record graph
@@ -138,17 +138,17 @@ canon search timeout --node-kind finding --json
 ```
 ```text
 # Show one guide for agents
-usage: canon skills get [--full]
+usage: canon skills get [--id <ID>] [--full]
 ```
 ```bash
-canon skills get canon --json
+canon skills get --id canon --json
 ```
 ```text
 # List the guides for agents
-usage: canon skills list
+usage: canon skills list [--limit <LIMIT>] [--cursor <CURSOR>] [--all]
 ```
 ```bash
-canon skills list --limit 5 --json
+canon skills list --json
 ```
 ```text
 # Show where this repo stands: subjects by status, their gaps, and the next commands

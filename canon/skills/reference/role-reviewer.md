@@ -23,7 +23,7 @@ Every operation takes `--as <ROLE>` and `--json`; `--repo <DIR>` too, except `co
 A `usage:` line shows the syntax and is not itself a command to run (the runnable example under it is): `<X>` is a value, `[x]` optional, `a | b` a choice, `(a | b)` exactly one is required, `[--x <V>]*` may repeat, `<X>+` is one or more, `[--a --b <V>]` go together. An argument that is not on the line does not exist: it is refused (`INPUT_INVALID`, reason `UNKNOWN_ARGUMENT`).
 
 ```text
-# Read the brief against the rules: blocker and advisory findings (exit 0 clean, 1 blockers, 2 refused)
+# Read the brief against the rules
 usage: canon briefs check <ID>
 ```
 ```bash
@@ -51,8 +51,8 @@ usage: canon context
 canon context --json
 ```
 ```text
-# Add a divergence candidate, staged with no run_seq yet (commit it with `canon gate promote --kind divergence`, or in the same run with --promote / `write: { promote: auto }`)
-usage: canon divergences add <SCENARIO_ID> --actor <ACTOR_ID> [--project <PROJECT_ID>] [--rev <REV>] [--state <open|still-divergent|resolved|deferred>] [--reason <TEXT>] [--expiry <TIMESTAMP>] [--round <N>] [--session <SESSION_ID>] [--detail <TEXT>] [--role <ROLE>] [--promote | --no-promote]
+# Add a divergence candidate, staged with no run_seq yet
+usage: canon divergences add <SCENARIO_ID> --actor <ACTOR_ID> [--project <PROJECT_ID>] [--rev <REV>] [--state <open|still-divergent|resolved|deferred> (with --reason)] [--reason <TEXT>] [--expiry <TIMESTAMP>] [--round <N>] [--session <SESSION_ID>] [--detail <TEXT>] [--role <ROLE>] [--promote | --no-promote]
 ```
 ```bash
 canon divergences add auth.login.01 --actor alice --role reviewer --json
@@ -66,7 +66,7 @@ canon divergences defer auth.login.01 --actor alice --reason "waiting on the ven
 ```
 ```text
 # List the current divergence burn-down state
-usage: canon divergences list [--as-of <TIMESTAMP>] [--limit <N> | --all] [--cursor <CURSOR>]
+usage: canon divergences list [--as-of <TIMESTAMP>] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
 canon divergences list --as-of 2030-01-01 --json
@@ -79,22 +79,22 @@ usage: canon divergences resolve <SCENARIO_ID> --actor <ACTOR_ID> [--project <PR
 canon divergences resolve auth.login.01 --actor alice --role reviewer --json
 ```
 ```text
-# Move an already-committed finding's disposition (promoted in the same run under `write: { promote: auto }` or with --promote; under `write.promote: manual`, commit it with `canon gate promote`)
+# Move an already-committed finding's disposition
 usage: canon findings close <ID> --disposition <fixed|rejected|deferred> [--resolution-rev <REV>] [--reason <TEXT>] [--actor <ACTOR_ID>] [--role <ROLE>] [--session <SESSION_ID>] [--promote | --no-promote]
 ```
 ```bash
 canon findings close add-login_1_1 --disposition rejected --reason "works as designed" --json
 ```
 ```text
-# Record one code-review finding (promoted in the same run under `write: { promote: auto }` or with --promote; under `write.promote: manual`, commit it with `canon gate promote`)
-usage: canon findings create --change <CHANGE_ID> --round <N> --seq <N> --severity <blocker|should-fix|note> --actor <ACTOR_ID> --summary <TEXT> [--disposition <open|fixed|rejected|deferred>] [--rev <REV>] [--resolution-rev <REV> (with --disposition)] [--introduced-rev <REV> | --introduced-unknown] [--review <REVIEW_ID>] [--file-ref <TEXT>] [--scenario <SCENARIO_ID>]* [--role <ROLE>] [--session <SESSION_ID>] [--promote | --no-promote]
+# Record one code-review finding
+usage: canon findings create --change <CHANGE_ID> --round <N> --seq <N> --severity <blocker|should-fix|note> --actor <ACTOR_ID> --summary <TEXT> [--disposition <open|fixed|rejected|deferred> | --resolution-rev <REV>] [--rev <REV>] [--introduced-rev <REV> | --introduced-unknown] [--review <REVIEW_ID>] [--file-ref <TEXT>] [--scenario <SCENARIO_ID>]* [--role <ROLE>] [--session <SESSION_ID>] [--promote | --no-promote]
 ```
 ```bash
-canon findings create --change add-login --round 1 --seq 2 --severity should-fix --introduced-unknown --actor alice --summary "Token is logged" --json
+canon findings create --change add-login --round 1 --seq 2 --severity should-fix --actor alice --summary "Token is logged" --introduced-unknown --json
 ```
 ```text
-# List a change's committed findings at their latest version: round, seq, severity, disposition, reviewer and summary
-usage: canon findings list --change <CHANGE_ID> [--open] [--limit <N> | --all] [--cursor <CURSOR>]
+# List a change's committed findings at their latest version
+usage: canon findings list --change <CHANGE_ID> [--open] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
 canon findings list --change add-login --json
@@ -115,7 +115,7 @@ canon gate check --json
 ```
 ```text
 # Read stored records
-usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <N> | --all] [--cursor <CURSOR>]
+usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
 canon query --kind evidence --json
@@ -128,7 +128,7 @@ usage: canon retrieve --for-role <ROLE> (--regime <KEY> | --domain <NAME>) [--su
 canon retrieve --for-role reviewer --domain dev --top 20 --json
 ```
 ```text
-# Record an independent reviewer's verdict on a change's brief (a plan review), bound to the brief's digest as the reviewer read it (`canon briefs get --body`): `approve` or `revise`, in a round
+# Record an independent reviewer's verdict on a change's brief (a plan review), bound to the brief's digest as the reviewer read it (`canon briefs get --body`)
 usage: canon reviews brief <CHANGE_ID> --actor <ACTOR_ID> --round <N> --verdict <approve|revise> --digest <DIGEST> [--project <PROJECT_ID>] [--session <SESSION_ID>] [--reviewer-provider <NAME>] [--reviewer-model <NAME>] [--reviewer-harness <NAME>]
 ```
 ```bash
@@ -139,21 +139,21 @@ canon reviews brief add-login --actor alice --round 1 --verdict approve --digest
 usage: canon reviews change <CHANGE_ID> --actor <ACTOR_ID> (--upstream-ref <TEXT> | --original-spec-ref <TEXT>) [--project <PROJECT_ID>] [--rev <REV>] [--role <ROLE>] [--session <SESSION_ID>] [--review-outcome <signed|indeterminate|unavailable>] [--reviewer-provider <NAME>] [--reviewer-model <NAME>] [--reviewer-harness <NAME>] [--artifact <PATH>]* [--max-artifact-mib <N>]
 ```
 ```bash
-canon reviews change add-login --actor alice --role reviewer --original-spec-ref docs/prd.md --json
+canon reviews change add-login --actor alice --original-spec-ref docs/prd.md --role reviewer --json
 ```
 ```text
 # Write one attributed Review record per scenario directly to the ledger, nothing to promote (exactly one provenance ref required)
 usage: canon reviews scenario <SCENARIO_ID>+ --actor <ACTOR_ID> (--upstream-ref <TEXT> | --original-spec-ref <TEXT>) [--project <PROJECT_ID>] [--rev <REV>] [--role <ROLE>] [--session <SESSION_ID>] [--review-outcome <signed|indeterminate|unavailable>] [--reviewer-provider <NAME>] [--reviewer-model <NAME>] [--reviewer-harness <NAME>] [--artifact <PATH>]* [--max-artifact-mib <N>]
 ```
 ```bash
-canon reviews scenario auth.login.01 --actor alice --role reviewer --original-spec-ref docs/prd.md --json
+canon reviews scenario auth.login.01 --actor alice --original-spec-ref docs/prd.md --role reviewer --json
 ```
 ```text
 # Describe the tool: its collections, operations, arguments, schemas and errors
-usage: canon schema [<OPERATION>] [--operation <OPERATION> | --collection <COLLECTION> | --errors | --error <CODE> | --warnings | --warning <CODE> | --search <TASK>] [--schemas (with --operation)]
+usage: canon schema [<OPERATION>] [--collection <COLLECTION> | --errors | --error <CODE> | --warnings | --warning <CODE> | --search <TASK>] [--schemas (with --operation)]
 ```
 ```bash
-canon schema findings.close --json
+canon schema --json
 ```
 ```text
 # Search records, brief sections and scenario text, with each hit's neighbors in the record graph
@@ -164,17 +164,17 @@ canon search timeout --node-kind finding --json
 ```
 ```text
 # Show one guide for agents
-usage: canon skills get [--full]
+usage: canon skills get [--id <ID>] [--full]
 ```
 ```bash
-canon skills get canon --json
+canon skills get --id canon --json
 ```
 ```text
 # List the guides for agents
-usage: canon skills list
+usage: canon skills list [--limit <LIMIT>] [--cursor <CURSOR>] [--all]
 ```
 ```bash
-canon skills list --limit 5 --json
+canon skills list --json
 ```
 ```text
 # Show where this repo stands: subjects by status, their gaps, and the next commands

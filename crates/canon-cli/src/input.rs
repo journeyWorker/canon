@@ -145,7 +145,10 @@ pub fn read(root: &Command, relaxed: &Command, first: &ArgMatches, program: OsSt
     let json = atip::argv_wants_json();
     let leaf = atip::help::leaf(relaxed, first);
     let label = std::iter::once("canon").chain(leaf.words.iter().map(String::as_str)).collect::<Vec<_>>().join(" ");
-    let fail = |error: CliError, label: &str| Read::Exit(ExitCode::from(error.emit(label, json)));
+    let fail = |error: CliError, label: &str| {
+        crate::run::entry::record_context(root, first);
+        Read::Exit(ExitCode::from(error.emit(label, json)))
+    };
     let operation = match atip::help::require_operation(&crate::spec::projection().catalog, &leaf.words) {
         Ok(operation) => operation,
         Err((_, error)) => return fail(error, &label),
@@ -165,6 +168,7 @@ pub fn read(root: &Command, relaxed: &Command, first: &ArgMatches, program: OsSt
             Read::One(std::iter::once(program).chain(render(real, &leaf.words, &request.carried(), wants_json).into_iter().map(OsString::from)).collect())
         }
         Ok(atip::Received::Batch(requests)) => {
+            crate::run::entry::record_context(root, first);
             crate::json_out::set_batch_input(true);
             Read::Exit(run_batch(root, real, &leaf.words, &label, &requests, wants_json, json))
         }

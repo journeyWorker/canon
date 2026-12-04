@@ -47,9 +47,8 @@ pub struct Removed {
     pub field: String,
     /// The release that removed the spelling.
     pub since: &'static str,
-    /// The typed line with every removed option on it replaced (without `canon`), when the removal is one of an
-    /// option the line can be corrected for as a whole; the hint shows it, and it runs as it stands.
-    pub line: Option<String>,
+    /// The corrected argv without `canon`, when the removed arguments can be translated without asking for values.
+    pub line: Option<Vec<String>>,
     /// Set when the spelling is a record kind that no longer exists (`--kind session`), not a renamed one: the
     /// refusal says so, lists the thirteen kinds that remain, and points at `canon migrate` for the rows already stored.
     pub retired_kind: bool,
@@ -89,7 +88,7 @@ impl Removed {
             return "rows of the retired kinds that are already stored stay in the store and nothing reads them; `canon migrate` deletes them".to_string();
         }
         let shown = match &self.line {
-            Some(line) => format!("canon {line}"),
+            Some(line) => format!("canon {}", line.iter().map(|word| shell_word(word)).collect::<Vec<_>>().join(" ")),
             None if self.replacement.starts_with('-') => self.replacement.clone(),
             None => format!("canon {}", self.replacement),
         };
@@ -142,10 +141,10 @@ impl Removed {
             return Removed { command: command.clone(), used: used.clone(), replacement: leaf.to_string(), note: row.note, field: used, since: row.since, line: None, retired_kind: false };
         };
         let mut words: Vec<String> = leaf.split(' ').map(str::to_string).collect();
-        words.push(shell_word(&operand));
-        words.extend(args.iter().zip(&taken).filter(|(_, taken)| !**taken).map(|(arg, _)| shell_word(arg)));
-        let line = words.join(" ");
-        Removed { command, used: used.clone(), replacement: line.clone(), note: row.note, field: used, since: row.since, line: Some(line), retired_kind: false }
+        words.push(operand);
+        words.extend(args.iter().zip(&taken).filter(|(_, taken)| !**taken).map(|(arg, _)| arg.clone()));
+        let replacement = leaf.to_string();
+        Removed { command, used: used.clone(), replacement, note: row.note, field: used, since: row.since, line: Some(words), retired_kind: false }
     }
 
     /// A removed option that is renamed in place: the whole typed line with every removed option replaced. A `--providers` list
@@ -155,19 +154,19 @@ impl Removed {
         let mut i = 0;
         while i < args.len() {
             if let Some((_, span, with)) = expanded.iter().find(|(at, _, _)| *at == i) {
-                words.extend(with.iter().map(|word| shell_word(word)));
+                words.extend_from_slice(with);
                 i += span;
                 continue;
             }
             words.push(match renamed.iter().find(|(at, _)| *at == i) {
-                Some((_, token)) => shell_word(token),
-                None => shell_word(&args[i]),
+                Some((_, token)) => token.clone(),
+                None => args[i].clone(),
             });
             i += 1;
         }
         // The note of a `--providers` row says what the corrected line already shows.
         let note = if row.old == "--providers" { "" } else { row.note };
-        Removed { command, used: used.clone(), replacement: row.new.to_string(), note, field: used, since: row.since, line: Some(words.join(" ")), retired_kind: false }
+        Removed { command, used: used.clone(), replacement: row.new.to_string(), note, field: used, since: row.since, line: Some(words), retired_kind: false }
     }
 }
 
@@ -380,24 +379,29 @@ pub fn find(root: &Command, args: &[String]) -> Option<Removed> {
 
 /// The step a 0.49 refusal hints (ATIP-0021 2.1): the operation that replaced what `args` (argv without the program name)
 /// typed, with the arguments the line already gives it by their catalog names, and the required ones it does not give in
-/// `missing`. `None` for a spelling an earlier release removed, whose hint stays a sentence.
+/// `missing`. `None` when the replacement does not name a current operation.
 pub fn step_hint(root: &Command, removed: &Removed, args: &[String]) -> Option<atip::Hint> {
-    if removed.since != V49 {
+    if removed.used == "--providers" && removed.line.is_none() {
         return None;
     }
-    let (typed_command, target) = if removed.used.starts_with('-') {
-        let target = if removed.replacement.starts_with('-') { removed.command.clone() } else { removed.replacement.clone() };
-        (removed.command.clone(), target)
-    } else {
-        (removed.used.clone(), removed.replacement.clone())
-    };
+    let typed_command = if removed.used.starts_with('-') || removed.is_bare() { removed.command.as_str() } else { removed.used.as_str() };
+    let replacement = if removed.replacement.starts_with('-') { removed.command.as_str() } else { removed.replacement.as_str() };
+    let (path, prescribed) = replacement.split_once(" --").map_or((replacement, None), |(path, tail)| (path, Some(tail)));
+    let renamed = ROWS.iter().find(|row| row.since == V49 && row.kind == Kind::Command && row.old == path).map_or(path, |row| row.new);
+    let target = args.iter().take_while(|word| word.as_str() != "--")
+        .filter_map(|word| option_row(word.split('=').next().unwrap_or(word), renamed))
+        .find(|row| row.operand && !row.scope.contains(&row.new)).map_or(renamed, |row| row.new);
+    let operation = crate::spec::op_id(target);
+    crate::spec::projection().catalog.operations.get(&operation)?;
     let mut root = root.clone();
     root.build();
     let leaf = target.split(' ').try_fold(&root, |cmd, word| cmd.find_subcommand(word))?;
+    let (args, typed_command) = removed.line.as_deref().map_or((args, typed_command), |argv| (argv, path));
     let mut words = typed_command.split(' ').peekable();
     let mut operands: Vec<String> = Vec::new();
     let mut arguments = Map::new();
     let mut finding: (Option<String>, Option<String>) = (None, None);
+    let mut prompt: (Option<String>, Option<String>) = (None, None);
     let mut i = 0;
     while i < args.len() {
         let token = args[i].as_str();
@@ -418,11 +422,23 @@ pub fn step_hint(root: &Command, removed: &Removed, args: &[String]) -> Option<a
             Some((name, value)) => (name, Some(value.to_string())),
             None => (rest, None),
         };
-        let name = ROWS.iter().find(|row| row.since == V49 && row.kind == Kind::Option && row.old == format!("--{typed}") && row.new.starts_with("--") && row.scope.contains(&typed_command.as_str())).map_or(typed, |row| &row.new[2..]);
+        let spelling = format!("--{typed}");
+        let row = option_row(&spelling, typed_command).or_else(|| option_row(&spelling, renamed));
+        let name = row.filter(|row| row.new.starts_with("--")).map_or(typed, |row| &row.new[2..]);
         let value = |i: &mut usize| inline.clone().or_else(|| args.get(*i).filter(|value| !value.starts_with("--")).inspect(|_| *i += 1).cloned());
         if matches!(typed, "round" | "seq") && target == "findings close" {
             let held = value(&mut i);
             if typed == "round" { finding.0 = held } else { finding.1 = held }
+            continue;
+        }
+        if row.is_some_and(|row| row.operand) {
+            if let Some(text) = value(&mut i) {
+                match (target, typed) {
+                    ("prompts create" | "prompts get", "name") => prompt.0 = Some(text),
+                    ("prompts create" | "prompts get", "version") => prompt.1 = Some(text),
+                    _ => operands.push(text),
+                }
+            }
             continue;
         }
         let Some(arg) = leaf.get_arguments().find(|arg| arg.get_long() == Some(name) && !matches!(name, "json" | "input")) else {
@@ -444,15 +460,34 @@ pub fn step_hint(root: &Command, removed: &Removed, args: &[String]) -> Option<a
             arguments.insert(catalog, typed_value);
         }
     }
+    if let Some(prescribed) = prescribed {
+        for option in prescribed.split(" --") {
+            let Some((name, value)) = option.split_once(' ') else { continue };
+            if let Some(arg) = leaf.get_arguments().find(|arg| arg.get_long() == Some(name)) {
+                arguments.entry(atip::id::clap_argument_name(arg)).or_insert_with(|| Value::String(value.to_string()));
+            }
+        }
+    }
+    if let (Some(name), Some(version)) = prompt {
+        operands.push(format!("{name}@{version}"));
+    }
     let mut operands = operands.into_iter();
     if target == "tasks done" {
-        if let Some((parent, number)) = operands.next().as_deref().and_then(|operand| operand.split_once('#')) {
-            arguments.insert("id".into(), Value::String(number.to_string()));
-            arguments.insert("parent".into(), Value::String(parent.to_string()));
+        if let Some(operand) = operands.next() {
+            if let Some((parent, number)) = operand.split_once('#') {
+                arguments.insert("id".into(), Value::String(number.to_string()));
+                arguments.insert("parent".into(), Value::String(parent.to_string()));
+            } else {
+                arguments.insert("id".into(), Value::String(operand));
+            }
         }
     } else if target == "findings close" {
-        if let (Some(change), (Some(round), Some(seq))) = (operands.next(), &finding) {
-            arguments.insert("id".into(), Value::String(format!("{change}_{round}_{seq}")));
+        if let Some(operand) = operands.next() {
+            match &finding {
+                (Some(round), Some(seq)) => { arguments.insert("id".into(), Value::String(format!("{operand}_{round}_{seq}"))); }
+                _ if operand.split('_').count() == 3 => { arguments.insert("id".into(), Value::String(operand)); }
+                _ => {}
+            }
         }
     } else {
         let mut positionals: Vec<&clap::Arg> = leaf.get_positionals().collect();
@@ -476,7 +511,8 @@ pub fn step_hint(root: &Command, removed: &Removed, args: &[String]) -> Option<a
     }
     let required: &[&str] = crate::spec::REQUIRED.iter().find(|(command, _)| *command == target).map_or(&[], |(_, names)| names);
     let missing: Vec<String> = required.iter().filter(|name| !arguments.contains_key(**name)).map(|name| (*name).to_string()).collect();
-    Some(atip::Hint::operation(crate::spec::op_id(&target), arguments).missing(missing).with_text(removed.hint()))
+    let hint = atip::Hint::operation(operation, arguments).missing(missing);
+    Some(if path == target { hint.with_text(removed.hint()) } else { hint.with_text(format!("{}; use `canon {target}`", removed.message())) })
 }
 
 /// `canon schema` with more than one word (`canon schema evidence add`): the 0.48 path of a command, which 0.49 names by one
@@ -560,14 +596,14 @@ mod tests {
         assert_eq!(find(&tree, &args(&["query", "--kind", "evidence"])), None);
     }
 
-    /// A tree shaped like the real one: `change new` renamed `--subject`, and
+    /// A tree shaped like the real one: `changes create` renamed `--subject`, and
     /// `--title` takes a value that may look like an option.
     fn tree() -> Command {
         use clap::Arg;
         Command::new("canon").subcommand(
-            Command::new("change").subcommand(
-                Command::new("new")
-                    .arg(Arg::new("slug"))
+            Command::new("changes").subcommand(
+                Command::new("create")
+                    .arg(Arg::new("id").long("id"))
                     .arg(Arg::new("subject").long("subject"))
                     .arg(Arg::new("title").long("title").allow_hyphen_values(true))
                     .arg(Arg::new("json").long("json").action(clap::ArgAction::SetTrue)),
@@ -581,26 +617,26 @@ mod tests {
 
     #[test]
     fn a_removed_option_is_found_in_both_value_forms() {
-        let found = find_in(&["change", "new", "x", "--subject-id", "demo"]).expect("removed");
+        let found = find_in(&["changes", "create", "--id", "x", "--subject-id", "demo"]).expect("removed");
         assert_eq!((found.used.as_str(), found.replacement.as_str(), found.since), ("--subject-id", "--subject", "0.31.0"));
-        assert_eq!(found.line.as_deref(), Some("change new x --subject demo"));
-        let joined = find_in(&["change", "new", "x", "--subject-id=demo", "--json"]).expect("removed");
-        assert_eq!(joined.line.as_deref(), Some("change new x --subject=demo --json"));
-        assert_eq!(find_in(&["change", "new", "x", "--subject", "demo"]), None);
+        assert_eq!(found.line.as_ref().map(|words| words.join(" ")).as_deref(), Some("changes create --id x --subject demo"));
+        let joined = find_in(&["changes", "create", "--id", "x", "--subject-id=demo", "--json"]).expect("removed");
+        assert_eq!(joined.line.as_ref().map(|words| words.join(" ")).as_deref(), Some("changes create --id x --subject=demo --json"));
+        assert_eq!(find_in(&["changes", "create", "--id", "x", "--subject", "demo"]), None);
     }
 
     #[test]
     fn a_missing_value_is_refused_the_same_way() {
-        let found = find_in(&["change", "new", "x", "--subject-id", "--json"]).expect("removed");
+        let found = find_in(&["changes", "create", "--id", "x", "--subject-id", "--json"]).expect("removed");
         assert_eq!((found.used.as_str(), found.field.as_str()), ("--subject-id", "--subject-id"));
-        assert_eq!(found.line.as_deref(), Some("change new x --subject --json"));
+        assert_eq!(found.line.as_ref().map(|words| words.join(" ")).as_deref(), Some("changes create --id x --subject --json"));
     }
 
     #[test]
     fn a_value_or_a_token_after_the_separator_is_never_an_option() {
-        assert_eq!(find_in(&["change", "new", "x", "--title", "--subject-id", "--subject", "demo"]), None);
-        assert_eq!(find_in(&["change", "new", "x", "--title=--subject-id"]), None);
-        assert_eq!(find_in(&["change", "new", "x", "--", "--subject-id", "demo"]), None);
+        assert_eq!(find_in(&["changes", "create", "--id", "x", "--title", "--subject-id", "--subject", "demo"]), None);
+        assert_eq!(find_in(&["changes", "create", "--id", "x", "--title=--subject-id"]), None);
+        assert_eq!(find_in(&["changes", "create", "--id", "x", "--", "--subject-id", "demo"]), None);
     }
 
     #[test]
@@ -611,17 +647,17 @@ mod tests {
 
     #[test]
     fn the_hint_is_the_typed_line_with_every_removed_spelling_replaced() {
-        let removed = find_in(&["change", "new", "x", "--subject-id", "demo", "--title", "Add search"]).unwrap();
-        assert!(removed.hint().contains("`canon change new x --subject demo --title 'Add search'`"), "{}", removed.hint());
+        let removed = find_in(&["changes", "create", "--id", "x", "--subject-id", "demo", "--title", "Add search"]).unwrap();
+        assert!(removed.hint().contains("`canon changes create --id x --subject demo --title 'Add search'`"), "{}", removed.hint());
         assert_eq!(removed.expected(), "--subject");
     }
 
-    /// A tree with `init` (a leaf that once took `--providers`) and `skills install`, which also renamed `--source`.
+    /// A tree with `init` (a leaf that once took `--providers`) and `skills-install`, which also renamed `--source`.
     fn init_tree() -> Command {
         use clap::Arg;
         Command::new("canon")
             .subcommand(Command::new("init").arg(Arg::new("repo").long("repo")).arg(Arg::new("json").long("json").action(clap::ArgAction::SetTrue)))
-            .subcommand(Command::new("skills").subcommand(Command::new("install").arg(Arg::new("skills-source").long("skills-source")).arg(Arg::new("json").long("json").action(clap::ArgAction::SetTrue))))
+            .subcommand(Command::new("skills-install").arg(Arg::new("skills-source").long("skills-source")).arg(Arg::new("json").long("json").action(clap::ArgAction::SetTrue)))
     }
 
     fn find_init(args: &[&str]) -> Option<Removed> {
@@ -632,12 +668,12 @@ mod tests {
     fn a_providers_list_becomes_one_harness_option_for_each_name() {
         let found = find_init(&["init", "--providers", "claude,omp", "--json"]).expect("removed");
         assert_eq!((found.used.as_str(), found.since), ("--providers", "0.38.0"));
-        assert_eq!(found.line.as_deref(), Some("init --harness claude --harness omp --json"));
+        assert_eq!(found.line.as_ref().map(|words| words.join(" ")).as_deref(), Some("init --harness claude --harness omp --json"));
         assert!(found.hint().contains("`canon init --harness claude --harness omp --json`"), "{}", found.hint());
         let joined = find_init(&["init", "--providers=pi,pi", "--repo", "r"]).expect("removed");
-        assert_eq!(joined.line.as_deref(), Some("init --harness pi --harness pi --repo r"));
+        assert_eq!(joined.line.as_ref().map(|words| words.join(" ")).as_deref(), Some("init --harness pi --harness pi --repo r"));
         let none = find_init(&["init", "--providers", "none"]).expect("removed");
-        assert_eq!(none.line.as_deref(), Some("init --no-harness"));
+        assert_eq!(none.line.as_ref().map(|words| words.join(" ")).as_deref(), Some("init --no-harness"));
     }
 
     #[test]
@@ -653,7 +689,7 @@ mod tests {
 
     #[test]
     fn a_providers_list_is_corrected_beside_another_renamed_option() {
-        let found = find_init(&["skills", "install", "--providers", "codex,pi", "--source", "dir"]).expect("removed");
-        assert_eq!(found.line.as_deref(), Some("skills install --harness codex --harness pi --skills-source dir"));
+        let found = find_init(&["skills-install", "--providers", "codex,pi", "--source", "dir"]).expect("removed");
+        assert_eq!(found.line.as_ref().map(|words| words.join(" ")).as_deref(), Some("skills-install --harness codex --harness pi --skills-source dir"));
     }
 }

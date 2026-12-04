@@ -413,7 +413,7 @@ pub struct InitCheckSection {
     pub detail: String,
 }
 
-/// `canon init-check-config`'s report (`InitCheckReport`).
+/// `canon init-check`'s report (`InitCheckReport`).
 #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct InitCheckReport {
@@ -940,7 +940,7 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
     let data = InitCheckReport { ok: all_ok, sections };
     if all_ok {
         if json {
-            crate::json_out::data("init", &data);
+            crate::json_out::data("init-check", &data);
         }
         0
     } else {

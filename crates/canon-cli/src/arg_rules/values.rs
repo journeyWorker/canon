@@ -42,7 +42,7 @@ pub(crate) static TABLES: Tables = Tables {
         DomainRow::new(Scope::Arguments(&["briefs approve", "policy approve", "migrate", "changes defer", "changes drop", "changes reopen"], "actor"), Domain::matching(LINE_TEXT)).inside(&["impl", " impl ", "impl\n", "\timpl"]).outside(TEXT_OUTSIDE),
         name(&["runs create"], "actor"),
         name(&["divergences add", "divergences defer", "divergences resolve", "divergences accept"], "actor"),
-        name(&["evidence add", "evidence audit"], "actor"),
+        name(&["evidence add", "evidence add-all", "evidence audit"], "actor"),
         name(&["features create", "scenarios create"], "actor"),
         name(&["findings create", "findings close"], "actor"),
         name(&["reviews brief", "reviews change", "reviews scenario"], "actor"),
@@ -67,11 +67,11 @@ pub(crate) static TABLES: Tables = Tables {
         sentence(&["strategies rollback"], "reason"),
         sentence(&["subjects move"], "reason"),
         // ---------------------------------------------------------------------------------------- a sentence: --summary
-        sentence(&["evidence add", "evidence audit"], "summary"),
+        sentence(&["evidence add", "evidence add-all", "evidence audit"], "summary"),
         sentence(&["findings create"], "summary"),
         sentence(&["subjects create"], "summary"),
         // ------------------------------------------------------------------------------------ a sentence: --override-reason
-        sentence(&["evidence add", "evidence audit"], "override-reason"),
+        sentence(&["evidence add", "evidence add-all", "evidence audit"], "override-reason"),
         sentence(&["subjects move"], "override-reason"),
         // ---------------------------------------------------------------------------------------------- an id: --domain
         // The subject's domain is a kebab slug wherever it is given; whether it is in the repo's vocabulary is state.

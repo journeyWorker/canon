@@ -75,7 +75,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 /// A shipped approval note comment, in any of its forms.
 fn is_approval_note(body: &str) -> bool {
-    body.contains("canon briefs approve") && (body.contains("--approver") || body.contains("--by")) && !body.starts_with("canon:")
+    body.contains("canon brief approve") && (body.contains("--approver") || body.contains("--by")) && !body.starts_with("canon:")
 }
 
 /// One waiver comment, as the old format read it.
@@ -816,7 +816,7 @@ pub fn journal_paths(backup: &Path) -> BTreeSet<String> {
 mod tests {
     use super::*;
 
-    const OLD: &str = "# 로그인\n\n<!-- canon:section intent role=context -->\n## 의도\n\n로그인을 추가한다.\n\n<!-- canon:hint what -->\n\n<!-- canon:section outcome role=normative -->\n## 원하는 결과\n\n- 사용자가 로그인한다. ==**세션이 열린다.**==\n\n<!-- canon:waive prose.length outcome \"길다\" -->\n<!-- canon:waive prose.length outcome \"길다\" -->\n<!-- canon:waive prose.code-citation brief \"코드 이름\" match=\"X_Y\" -->\n\n<!-- 사람이 답한 뒤, 그 답에서만, 다음으로 기록한다: canon briefs approve --approver <누가> --note \"<그 사람의 말>\" -->\n";
+    const OLD: &str = "# 로그인\n\n<!-- canon:section intent role=context -->\n## 의도\n\n로그인을 추가한다.\n\n<!-- canon:hint what -->\n\n<!-- canon:section outcome role=normative -->\n## 원하는 결과\n\n- 사용자가 로그인한다. ==**세션이 열린다.**==\n\n<!-- canon:waive prose.length outcome \"길다\" -->\n<!-- canon:waive prose.length outcome \"길다\" -->\n<!-- canon:waive prose.code-citation brief \"코드 이름\" match=\"X_Y\" -->\n\n<!-- 사람이 답한 뒤, 그 답에서만, 다음으로 기록한다: canon brief approve --approver <누가> --note \"<그 사람의 말>\" -->\n";
 
     fn migrated(old: &str) -> Rewrite {
         rewrite(old, &reader::parse(old)).unwrap()
@@ -877,7 +877,7 @@ mod tests {
 
     #[test]
     fn the_old_by_form_of_the_approval_note_is_removed() {
-        let old = "# t\n\n## Intent\n\nx\n\n## Out of scope\n\ny\n\n<!-- canon:section x -->\n<!-- The human records the answer: canon briefs approve --by <who> -->\n";
+        let old = "# t\n\n## Intent\n\nx\n\n## Out of scope\n\ny\n\n<!-- canon:section x -->\n<!-- The human records the answer: canon brief approve --by <who> -->\n";
         let out = migrated(old);
         assert!(!out.text.contains("<!--") && out.text.ends_with("y\n"), "{:?}", out.text);
     }

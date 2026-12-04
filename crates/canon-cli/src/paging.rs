@@ -7,7 +7,7 @@
 //! (`--fields`) is [`crate::fields`].
 //!
 //! A cursor is the `atip` crate's to write and read ([`atip::cursor`]); a caller hands it back unchanged and never reads it. It
-//! names the operation, a binding to every argument of the request but the control ones (`limit`, `cursor`, `all`, `fields`),
+//! names the operation, a binding to every argument of the request but the controls (`commit`, `planDigest`, `limit`, `cursor`, `all`, `fields`),
 //! defaults and environment values included, with the context it resolved (`meta.context`), and the key of the last record it
 //! returned. A request with another cursor is refused (`CURSOR_INVALID`, `field` `/cursor`, exit 2, nothing written) with the
 //! reason that says why: `FOREIGN` (not a cursor this operation issued), `ARGUMENTS_CHANGED` (issued for other arguments, so a
@@ -29,7 +29,7 @@ pub const DEFAULT_LIMIT: usize = 100;
 #[derive(Args, Debug, Clone, Default)]
 pub struct PageFlags {
     /// Return at most this many records per page
-    #[arg(long, value_parser = crate::cli::safe_min1, value_name = "N", default_value = "100")]
+    #[arg(long, value_parser = crate::cli::safe_min1, value_name = "LIMIT", default_value = "100")]
     pub limit: Option<u64>,
     /// Resume after the last record of the previous page (the `nextCursor` it reported)
     #[arg(long, value_name = "CURSOR")]

@@ -68,7 +68,7 @@ hook-seam entry with `canon gate install-hooks`:
 ```bash
 canon gate install-hooks --repo . --event PreToolUse \
   --matcher Task --command "sh .claude/hooks/canon-retrieve-pre-dispatch.sh" \
-  --timeout 15
+  --hook-timeout 15
 ```
 
 This merges the standard `{matcher, hooks: [{type: "command", command,

@@ -64,8 +64,8 @@ usage: canon context-packs verify <ID>
 canon context-packs verify sha256:0000000000000000000000000000000000000000000000000000000000000000 --json
 ```
 ```text
-# Add a divergence candidate, staged with no run_seq yet (commit it with `canon gate promote --kind divergence`, or in the same run with --promote / `write: { promote: auto }`)
-usage: canon divergences add <SCENARIO_ID> --actor <ACTOR_ID> [--project <PROJECT_ID>] [--rev <REV>] [--state <open|still-divergent|resolved|deferred>] [--reason <TEXT>] [--expiry <TIMESTAMP>] [--round <N>] [--session <SESSION_ID>] [--detail <TEXT>] [--role <ROLE>] [--promote | --no-promote]
+# Add a divergence candidate, staged with no run_seq yet
+usage: canon divergences add <SCENARIO_ID> --actor <ACTOR_ID> [--project <PROJECT_ID>] [--rev <REV>] [--state <open|still-divergent|resolved|deferred> (with --reason)] [--reason <TEXT>] [--expiry <TIMESTAMP>] [--round <N>] [--session <SESSION_ID>] [--detail <TEXT>] [--role <ROLE>] [--promote | --no-promote]
 ```
 ```bash
 canon divergences add auth.login.01 --actor alice --role reviewer --json
@@ -79,7 +79,7 @@ canon divergences defer auth.login.01 --actor alice --reason "waiting on the ven
 ```
 ```text
 # List the current divergence burn-down state
-usage: canon divergences list [--as-of <TIMESTAMP>] [--limit <N> | --all] [--cursor <CURSOR>]
+usage: canon divergences list [--as-of <TIMESTAMP>] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
 canon divergences list --as-of 2030-01-01 --json
@@ -92,32 +92,32 @@ usage: canon divergences resolve <SCENARIO_ID> --actor <ACTOR_ID> [--project <PR
 canon divergences resolve auth.login.01 --actor alice --role reviewer --json
 ```
 ```text
-# Record one attributed EvidenceRecord for a task or scenario (promoted in the same run under `write: { promote: auto }` or with --promote; under `write.promote: manual`, commit it with `canon gate promote`)
-usage: canon evidence add (--class <CLASS> | --report <FORMAT:PATH>) (--ref <TEXT> | --report <FORMAT:PATH>) (--task <TASK_ID> | --scenario <SCENARIO_ID>) [--project <PROJECT_ID>] [--verdict <faithful|not-applicable|divergent>] [--summary <TEXT>] [--command-result <TEXT> (with --summary)] [--run <RUN_ID>] [--surface-ref <PATH_OR_EFFECT>]* [--actor <ACTOR_ID>] [--role <ROLE>] [--session <SESSION_ID>] [--approver <NAME> (with --approval-role)] [--approval-role <human> (with --approver)] [--signature-file <FILE> (with --approver)] [--approval-at <TIMESTAMP> (with --approver)] [--rev <REV>] [--artifact <PATH>]* [--report-case <NAME> (with --report)]* [--max-artifact-mib <N>] [--override-reason <TEXT>] [--promote | --no-promote]
+# Record one attributed EvidenceRecord for a task or scenario
+usage: canon evidence add (--class <CLASS> | --report <FORMAT:PATH>) (--ref <TEXT> | --report <FORMAT:PATH>) (--task <TASK_ID> | --scenario <SCENARIO_ID>) [--project <PROJECT_ID>] [--verdict <faithful|not-applicable|divergent>] [--summary <TEXT>] [--command-result <TEXT> (with --summary)] [--run <RUN_ID>] [--surface-ref <PATH_OR_EFFECT>]* [--actor <ACTOR_ID>] [--role <ROLE>] [--session <SESSION_ID>] [--approver <NAME> --approval-role <human> --signature-file <FILE> --approval-at <TIMESTAMP>] [--rev <REV>] [--artifact <PATH>]* [--report-case <NAME> (with --report)]* [--max-artifact-mib <N>] [--override-reason <TEXT>] [--promote | --no-promote]
 ```
 ```bash
-canon evidence add --scenario auth.login.01 --class test-run --ref "npm test" --role implementer --json
+canon evidence add --class test-run --ref "npm test" --scenario auth.login.01 --role implementer --json
 ```
 ```text
 # Record one attributed EvidenceRecord per indexed scenario of --project that owns a case in the --report(s), all or nothing (promoted like `evidence add`)
-usage: canon evidence add-all --report <FORMAT:PATH> [--project <PROJECT_ID>] [--class <CLASS>] [--ref <TEXT>] [--verdict <faithful|not-applicable|divergent>] [--summary <TEXT>] [--command-result <TEXT> (with --summary)] [--run <RUN_ID>] [--surface-ref <PATH_OR_EFFECT>]* [--actor <ACTOR_ID>] [--role <ROLE>] [--session <SESSION_ID>] [--rev <REV>] [--artifact <PATH>]* [--from-ci (with --ref)] [--max-artifact-mib <N>] [--override-reason <TEXT>] [--promote | --no-promote]
+usage: canon evidence add-all --report <FORMAT:PATH> [--project <PROJECT_ID>] [--class <CLASS>] [--ref <TEXT>] [--verdict <faithful|not-applicable|divergent> | --from-ci] [--summary <TEXT>] [--command-result <TEXT> (with --summary)] [--run <RUN_ID>] [--surface-ref <PATH_OR_EFFECT>]* [--actor <ACTOR_ID>] [--role <ROLE>] [--session <SESSION_ID>] [--rev <REV> | --from-ci] [--artifact <PATH>]* [--max-artifact-mib <N>] [--override-reason <TEXT>] [--promote | --no-promote]
 ```
 ```bash
-canon evidence add-all --report junit:test-results.xml --role implementer --json
+canon evidence add-all --role implementer --report junit:test-results.xml --json
 ```
 ```text
 # Emit exact bytes for external `ssh-keygen -Y sign -n canon-approval-v1`
 usage: canon evidence approval-payload --approver <NAME> --approval-at <TIMESTAMP> (--task <TASK_ID> | --scenario <SCENARIO_ID>) [--project <PROJECT_ID>] [--run <RUN_ID>] [--rev <REV>] [--surface-ref <PATH_OR_EFFECT>]*
 ```
 ```bash
-canon evidence approval-payload --scenario auth.login.01 --project root --approver alice --approval-at 2030-01-01T00:00:00Z --json
+canon evidence approval-payload --project root --scenario auth.login.01 --approver alice --approval-at 2030-01-01T00:00:00Z --json
 ```
 ```text
 # Record an external evaluator's re-audit of one scenario (class `audit`; the verdict follows --audit-result; canon never runs the evaluator)
 usage: canon evidence audit <SCENARIO_ID> --ref <TEXT> --evaluator <EVALUATOR_ID> --evaluator-version <TEXT> --evaluator-digest <DIGEST> --audit-result <confirmed|refuted|indeterminate> [--project <PROJECT_ID>] [--summary <TEXT>] [--command-result <TEXT> (with --summary)] [--run <RUN_ID>] [--actor <ACTOR_ID>] [--role <ROLE>] [--session <SESSION_ID>] [--rev <REV>] [--artifact <PATH>]* [--report <FORMAT:PATH>]* [--report-case <NAME> (with --report)]* [--max-artifact-mib <N>] [--override-reason <TEXT>] [--promote | --no-promote]
 ```
 ```bash
-canon evidence audit auth.login.01 --ref audit-report.json --evaluator eval-1 --evaluator-version 2.1 --evaluator-digest 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef --audit-result confirmed --role implementer --json
+canon evidence audit auth.login.01 --ref audit-report.json --role implementer --evaluator eval-1 --evaluator-version 2.1 --evaluator-digest 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef --audit-result confirmed --json
 ```
 ```text
 # Create a fresh .feature file for a new area.surface
@@ -127,8 +127,8 @@ usage: canon features create --id <ID> --title <TEXT> [--actor <ACTOR_ID>] [--se
 canon features create --id billing.invoice --title Invoices --json
 ```
 ```text
-# List a change's committed findings at their latest version: round, seq, severity, disposition, reviewer and summary
-usage: canon findings list --change <CHANGE_ID> [--open] [--limit <N> | --all] [--cursor <CURSOR>]
+# List a change's committed findings at their latest version
+usage: canon findings list --change <CHANGE_ID> [--open] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
 canon findings list --change add-login --json
@@ -163,7 +163,7 @@ canon inventory sync --json
 ```
 ```text
 # Read stored records
-usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <N> | --all] [--cursor <CURSOR>]
+usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
 canon query --kind evidence --json
@@ -184,10 +184,10 @@ canon scenarios create --id auth.login.02 --title "Sign out" --feature .canon/sp
 ```
 ```text
 # Describe the tool: its collections, operations, arguments, schemas and errors
-usage: canon schema [<OPERATION>] [--operation <OPERATION> | --collection <COLLECTION> | --errors | --error <CODE> | --warnings | --warning <CODE> | --search <TASK>] [--schemas (with --operation)]
+usage: canon schema [<OPERATION>] [--collection <COLLECTION> | --errors | --error <CODE> | --warnings | --warning <CODE> | --search <TASK>] [--schemas (with --operation)]
 ```
 ```bash
-canon schema findings.close --json
+canon schema --json
 ```
 ```text
 # Search records, brief sections and scenario text, with each hit's neighbors in the record graph
@@ -198,17 +198,17 @@ canon search timeout --node-kind finding --json
 ```
 ```text
 # Show one guide for agents
-usage: canon skills get [--full]
+usage: canon skills get [--id <ID>] [--full]
 ```
 ```bash
-canon skills get canon --json
+canon skills get --id canon --json
 ```
 ```text
 # List the guides for agents
-usage: canon skills list
+usage: canon skills list [--limit <LIMIT>] [--cursor <CURSOR>] [--all]
 ```
 ```bash
-canon skills list --limit 5 --json
+canon skills list --json
 ```
 ```text
 # Show where this repo stands: subjects by status, their gaps, and the next commands

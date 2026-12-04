@@ -427,7 +427,7 @@ fn handle_connection(stream: TcpStream, server: &Server) {
     match (head.method.as_str(), head.path.as_str()) {
         ("GET", "/api/status") => {
             let source = if matches!(server.app, AppSource::Embedded(_)) { "embedded" } else { "directory" };
-            let body = crate::json_out::envelope("dashboard status", &DashboardStatusReport { snapshot: server.snapshot.status(), app: AppStatus { source } });
+            let body = crate::json_out::envelope("dashboard", &DashboardStatusReport { snapshot: server.snapshot.status(), app: AppStatus { source } });
             write_reply(&mut stream, &Reply { status: 200, body });
         }
         ("GET", "/api/briefs") => write_reply(&mut stream, &crate::dashboard_briefs::list(&server.repo)),

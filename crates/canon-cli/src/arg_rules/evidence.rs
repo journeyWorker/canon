@@ -232,15 +232,15 @@ pub(crate) static TABLES: Tables = Tables {
     ],
     domains: &[
         // evidence add / audit: the checks run_add makes on the strings it records.
-        DomainRow::new(Scope::Arguments(&["evidence add"], "class"), Domain::matching(NOT_BLANK)).inside(&["test-run", " a "]).outside(&["", " ", "\t"]),
-        DomainRow::new(Scope::Arguments(&["evidence add", "evidence audit"], "ref"), Domain::matching(NOT_BLANK)).inside(&["npm test", " a "]).outside(&["", " ", "\t"]),
+        DomainRow::new(Scope::Arguments(&["evidence add", "evidence add-all"], "class"), Domain::matching(NOT_BLANK)).inside(&["test-run", " a "]).outside(&["", " ", "\t"]),
+        DomainRow::new(Scope::Arguments(&["evidence add", "evidence add-all", "evidence audit"], "ref"), Domain::matching(NOT_BLANK)).inside(&["npm test", " a "]).outside(&["", " ", "\t"]),
         DomainRow::new(Scope::Arguments(&["evidence audit"], "evaluator"), Domain::matching(TRIMMED_ONE_LINE)).inside(&["eval-1", "a b"]).outside(&["", " a", "a ", "a\nb"]),
         DomainRow::new(Scope::Arguments(&["evidence audit"], "evaluator-version"), Domain::matching(TRIMMED_ONE_LINE)).inside(&["2.1", "a b"]).outside(&["", " 1", "1 ", "1\n2"]),
         DomainRow::new(Scope::Arguments(&["evidence audit"], "evaluator-digest"), Domain::matching(SHA256_HEX))
             .inside(&["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"])
             .outside(&["", "0123456789abcdef", "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0"]),
-        DomainRow::new(Scope::Arguments(&["evidence add", "evidence approval-payload"], "surface-ref"), Domain::matching(SURFACE_REF)).inside(&["src/lib.rs", "effect:payments", "a b"]).outside(&["", " a", "a ", "a\nb", "a\rb"]),
-        DomainRow::new(Scope::Arguments(&["evidence add", "evidence audit"], "report"), Domain::matching(REPORT)).inside(&["junit:r.xml", "cucumber:r.json", "swift-testing:e.jsonl", "junit:a:b"]).outside(&["r.xml", "junit:", "mocha:r.xml", ":r.xml", "JUnit:r.xml"]),
+        DomainRow::new(Scope::Arguments(&["evidence add", "evidence add-all", "evidence approval-payload"], "surface-ref"), Domain::matching(SURFACE_REF)).inside(&["src/lib.rs", "effect:payments", "a b"]).outside(&["", " a", "a ", "a\nb", "a\rb"]),
+        DomainRow::new(Scope::Arguments(&["evidence add", "evidence add-all", "evidence audit"], "report"), Domain::matching(REPORT)).inside(&["junit:r.xml", "cucumber:r.json", "swift-testing:e.jsonl", "junit:a:b"]).outside(&["r.xml", "junit:", "mocha:r.xml", ":r.xml", "JUnit:r.xml"]),
         // review: the runtime labels clap's value parser reads.
         DomainRow::new(Scope::Arguments(&["reviews scenario", "reviews change", "reviews brief"], "reviewer-provider"), Domain::matching(RUNTIME_LABEL)).inside(&["anthropic", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),
         DomainRow::new(Scope::Arguments(&["reviews scenario", "reviews change", "reviews brief"], "reviewer-model"), Domain::matching(RUNTIME_LABEL)).inside(&["claude-sonnet-5", "a b"]).outside(&["", " a", "a ", "a\tb", "a\nb"]),

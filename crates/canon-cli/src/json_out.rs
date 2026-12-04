@@ -538,7 +538,11 @@ fn failure_text<R: Report>(command: &str, error: &CliError, data: Option<&R>, ex
         Some(_) => (schema_version_of::<R>(&id), output_of::<R>(&id)),
         None => (crate::reports::declared_version(&id, BATCH_INPUT.load(std::sync::atomic::Ordering::Relaxed)).unwrap_or_else(|| DEFAULT_SCHEMA_VERSION.to_string()), None),
     };
-    let document = Failure { ok: false, error: crate::cli_error::with_usage_hint(error, command).body(), data, meta: build_meta(command, schema_version, output, None, extra_meta).0 };
+    let mut meta = build_meta(command, schema_version, output, None, extra_meta).0;
+    if error.code() != "OPERATION_REQUIRED" && meta.operation.as_ref().is_some_and(|id| crate::spec::projection().catalog.collections.contains_key(id)) {
+        meta.operation = None;
+    }
+    let document = Failure { ok: false, error: crate::cli_error::with_usage_hint(error, command).body(), data, meta };
     let text = atip::line(&document);
     #[cfg(debug_assertions)]
     validate::<R>(&id, &text);

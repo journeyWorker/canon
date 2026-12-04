@@ -514,12 +514,13 @@ fn verify_bytes(brief: &str, bytes: Option<&[u8]>, expected: &str) -> Result<(),
 /// `canon briefs approve`: the `--digest` entries are `<change>=sha256:<digest>` and name a change
 /// once; a relayed approval names, for every change it approves, the digest the human was shown,
 /// and no digest of another change. A delegated approval (0.46) is an agent's under a role, with no answer of a human's:
-/// [`crate::delegation::check_arguments`]; `--actor` belongs to a relayed or a delegated approval only.
-pub(crate) fn check_approve(args: &crate::cli::brief::BriefApproveArgs) -> Result<(), CliError> {
+/// [`crate::delegation::check_arguments`]; `--actor` belongs to a relayed or a delegated approval only. `given` is what the request gave:
+/// an actor the `CANON_ACTOR` variable filled is no `--actor` of the caller's (ATIP-0023 1.1), so a human's shell that exports it still approves.
+pub(crate) fn check_approve(args: &crate::cli::brief::BriefApproveArgs, given: &serde_json::Map<String, serde_json::Value>) -> Result<(), CliError> {
     if args.delegated {
         return crate::delegation::check_arguments(args.actor.as_deref());
     }
-    if args.actor.is_some() && args.relayed_via.is_none() {
+    if given.contains_key("actor") && args.relayed_via.is_none() {
         return Err(crate::cli_error::refused("INPUT_INVALID", "--actor names the agent that records a relayed or a delegated approval: pass it with --relayed-via or --delegated").reason("VALIDATOR").field("--relayed-via").hint(atip::Hint::text("drop --actor in the human's own shell, or add --relayed-via <the question tool> (a human's answer) or --delegated (the policy's delegation)")));
     }
     let (approver, note) = (args.approver.as_deref().unwrap_or_default(), args.note.as_deref().unwrap_or_default());

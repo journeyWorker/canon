@@ -26,17 +26,12 @@ use crate::cli_error::{CliError, CliErrorExt as _};
 /// The first parse of `args`: on the relaxed tree (built), which requires nothing and reads a value with a domain as text
 /// ([`crate::arg_rules::relaxed`]), so what is left for `atip::input::read` to judge is judged there, in its order (ATIP-0034
 /// 3.2). A failure to parse (an unknown option or command word, a missing option value, a value that is no integer or not one
-/// of its `possibleValues`; the earliest on the line) answers here. `command` is the built real tree. `Err` is the exit code,
-/// the refusal already printed.
-pub fn parse(command: &clap::Command, args: Vec<std::ffi::OsString>) -> Result<(clap::Command, clap::ArgMatches), ExitCode> {
+/// of its `possibleValues`; the earliest on the line) answers here. `Err` is the exit code, the refusal already printed.
+pub fn parse(args: Vec<std::ffi::OsString>) -> Result<(clap::Command, clap::ArgMatches), ExitCode> {
     let mut relaxed = crate::arg_rules::relaxed::tree(crate::cli::command());
     relaxed.build();
     match relaxed.clone().try_get_matches_from(args.clone()) {
-        Ok(matches) => {
-            // The refusals of `input::read` carry the repository the call named (`meta.context`).
-            crate::run::entry::record_context(command, &matches);
-            Ok((relaxed, matches))
-        }
+        Ok(matches) => Ok((relaxed, matches)),
         Err(error) => {
             // `--help --json` and `--version --json` answer a refusal, after the path is resolved (ATIP-0035 1.2).
             if let Some(code) = crate::run::entry::help_json_refusal(&relaxed, &args, &error) {
@@ -84,7 +79,7 @@ pub fn refusal(cli: &Cli, root: &clap::Command, matches: &clap::ArgMatches, give
         return Some(found);
     }
     let (label, result): (&str, Result<(), CliError>) = match &cli.command {
-        Command::Brief { action: BriefCommand::Approve(args) } => ("canon briefs approve", crate::brief_approve::check_approve(args)),
+        Command::Brief { action: BriefCommand::Approve(args) } => ("canon briefs approve", crate::brief_approve::check_approve(args, given)),
         Command::Policy { action: PolicyCommand::Approve(args) } => ("canon policy approve", crate::relay::check_arguments("canon policy approve", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(&args.approver), note: args.note.as_deref() })),
         Command::Divergence { action: DivergenceCliCommand::Accept(args) } => (
             "canon divergences accept",
@@ -99,6 +94,7 @@ pub fn refusal(cli: &Cli, root: &clap::Command, matches: &clap::ArgMatches, give
         },
         Command::Evidence { action } => match &**action {
             EvidenceCommand::Add(args) => ("canon evidence add", crate::evidence::check_add(args)),
+            EvidenceCommand::AddAll(args) => ("canon evidence add-all", crate::evidence::check_add_all(args)),
             EvidenceCommand::Audit(args) => ("canon evidence audit", crate::evidence::check_audit(args)),
             _ => return None,
         },

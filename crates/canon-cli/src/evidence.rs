@@ -1529,6 +1529,11 @@ pub(crate) fn check_add(args: &crate::cli::evidence::EvidenceAddArgs) -> Result<
     check_approval(args)
 }
 
+/// `canon evidence add-all`: every explicit attachment must name its scenario.
+pub(crate) fn check_add_all(args: &crate::cli::evidence::EvidenceAddAllArgs) -> Result<(), CliError> {
+    check_artifact_scopes(&args.artifacts, true, None)
+}
+
 const APPROVAL_HINT: &str = "pass --approver, --approval-role human, --signature-file and --approval-at together (--rev names the commit it binds); `canon evidence approval-payload` prints the bytes to sign";
 
 /// The authenticated approval's arguments alone (spec 10.8.3, the validator of `EVIDENCE_APPROVAL_INVALID`, reason `MALFORMED`): the four

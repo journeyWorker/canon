@@ -319,7 +319,7 @@ fn run_commit(verb: &str, status: DivergenceStatus, args: CommitArgs<'_>) -> u8 
         Ok(target) => {
             crate::say!(json, "canon divergences {verb}: committed {} — {}", target.display(), crate::write_mode::PROMOTED);
             if json {
-                crate::json_out::data(&format!("divergence {verb}"), &DivergenceCommitReport { committed: target.display().to_string() });
+                crate::json_out::data(&format!("divergences {verb}"), &DivergenceCommitReport { committed: target.display().to_string() });
             }
             0
         }

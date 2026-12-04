@@ -108,7 +108,7 @@ pub(crate) fn repo_error(message: impl Into<String>) -> CliError {
 }
 
 /// A `canon.yaml` whose `storage:` setting cannot be used, or that still holds a key of the removed placement settings: `CONFIG_INVALID` with
-/// the reason `STORAGE` and the key as `field` (the message is one line and names `canon migrate`); a file that does not parse is
+/// the reason `STORAGE` and no `field` (the message is one line and names the key, and `canon migrate` for a removed one); a file that does not parse is
 /// [`config_error`]'s `CANON_YAML`. Nothing is written.
 pub(crate) fn storage_error(error: &StorageError, message: impl Into<String>) -> CliError {
     let message = message.into();
@@ -117,7 +117,7 @@ pub(crate) fn storage_error(error: &StorageError, message: impl Into<String>) ->
         StorageError::OldKey { .. } => "run `canon migrate` to preview the rewrite, then `canon migrate --commit --plan-digest <digest>`".to_string(),
         _ => format!("fix `{field}` in canon.yaml (`storage: {{ mode: local, attachments: git }}`; `attachments` is `git` or `lfs`), then run the command again"),
     };
-    crate::cli_error::refused("CONFIG_INVALID", message).reason("STORAGE").field(field).hint(atip::Hint::text(hint))
+    crate::cli_error::refused("CONFIG_INVALID", message).reason("STORAGE").hint(atip::Hint::text(hint))
 }
 
 /// The refusal for a failure of [`crate::stores`]: the `storage:` setting ([`storage_error`]), a canon.yaml the system could not read

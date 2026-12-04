@@ -55,7 +55,7 @@ impl Reply {
     }
 
     pub fn error(status: u16, error: &CliError) -> Self {
-        Reply { status, body: error.envelope("dashboard briefs") }
+        Reply { status, body: error.envelope("briefs") }
     }
 }
 
@@ -179,7 +179,7 @@ pub fn list(repo: &Path) -> Reply {
             text,
         });
     }
-    Reply::ok(crate::json_out::envelope("dashboard briefs", &DashboardBriefsReport { briefs, relayed, delegated, unreadable }))
+    Reply::ok(crate::json_out::envelope("briefs", &DashboardBriefsReport { briefs, relayed, delegated, unreadable }))
 }
 
 /// A brief the page could not read.
@@ -354,7 +354,7 @@ fn approve_many(repo: &Path, briefs: &[ApproveBrief], request: &ApproveRequest) 
             }
             let report = crate::brief_approve::ApprovedMany { approved_by: many.approved_by, policy_approved: many.policy_approved, policy_held: many.policy_held, relay: None, approvals: many.entries.into_iter().map(|(entry, _)| entry).collect() };
             if let Some(e) = many.failure {
-                return Reply { status: 500, body: crate::json_out::failure_value("dashboard briefs", &e, Some(&report)) };
+                return Reply { status: 500, body: crate::json_out::failure_value("briefs", &e, Some(&report)) };
             }
             let after = crate::next::after_with(repo, &crate::next::Scope::Repo, false, Vec::new());
             Reply::ok(crate::json_out::envelope_with_next("briefs approve", &report, &after, Value::Null))

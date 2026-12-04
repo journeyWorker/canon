@@ -138,7 +138,7 @@ pub const ROWS: &[Row] = &[
     operand("--scenario-id", &["reviews change"], "reviews scenario", "scenarios are reviewed with `review scenario`", "D1 Renames"),
     option("--scenario-ids-from", &["reviews change"], "reviews scenario", "scenarios are reviewed with `review scenario`", "D1 Renames"),
     operand("--change-id", &["reviews change"], "reviews change", "the change is the operand", "D1 r2"),
-    option("--from", &["scenarios create"], "--input", "a batch is an `--input` array with `operands` per element", "D7"),
+    option("--from", &["scenarios create"], "--input", "a batch is an `--input` array with an `id` per element", "D7"),
     option("--all", &["schema"], "schema", "the listing is unfiltered; `--as` filters it by role", "D3"),
     // ── Attribution and approval options ──
     option("--agent-id", &["runs create"], "--actor", "", "D1 Renames"),

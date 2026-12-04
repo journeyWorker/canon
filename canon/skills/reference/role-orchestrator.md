@@ -27,7 +27,7 @@ A `usage:` line shows the syntax and is not itself a command to run (the runnabl
 usage: canon adapter-authorize --response <FILE>
 ```
 ```bash
-canon adapter-authorize --response adapter-response.json --repo . --json
+canon adapter-authorize --response adapter-response.json --json
 ```
 ```text
 # Read and validate one provider-neutral adapter response envelope without executing a provider
@@ -38,7 +38,7 @@ canon adapter-validate --response adapter-response.json --json
 ```
 ```text
 # Delete the artifact blobs no record binds any more (the bare run previews; --commit --plan-digest deletes)
-usage: canon artifacts prune [--keep-days <N>] [--limit <N> | --all] [--cursor <CURSOR>]
+usage: canon artifacts prune [--keep-days <N>] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 # a bare run previews and prints planDigest; `--commit --plan-digest <PLAN_DIGEST>` with that digest acts
 ```
 ```bash
@@ -112,7 +112,7 @@ canon dashboard --json
 usage: canon demo-init
 ```
 ```bash
-canon demo-init --repo canon-demo --json
+canon demo-init --json
 ```
 ```text
 # Record the demo repo's missing reviewer evidence (gate turns GREEN)
@@ -123,7 +123,7 @@ canon demo-review --json
 ```
 ```text
 # List the current divergence burn-down state
-usage: canon divergences list [--as-of <TIMESTAMP>] [--limit <N> | --all] [--cursor <CURSOR>]
+usage: canon divergences list [--as-of <TIMESTAMP>] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
 canon divergences list --as-of 2030-01-01 --json
@@ -133,18 +133,18 @@ canon divergences list --as-of 2030-01-01 --json
 usage: canon evidence approval-payload --approver <NAME> --approval-at <TIMESTAMP> (--task <TASK_ID> | --scenario <SCENARIO_ID>) [--project <PROJECT_ID>] [--run <RUN_ID>] [--rev <REV>] [--surface-ref <PATH_OR_EFFECT>]*
 ```
 ```bash
-canon evidence approval-payload --scenario auth.login.01 --project root --approver alice --approval-at 2030-01-01T00:00:00Z --json
+canon evidence approval-payload --project root --scenario auth.login.01 --approver alice --approval-at 2030-01-01T00:00:00Z --json
 ```
 ```text
 # Export a redacted retention manifest without deleting records
-usage: canon export --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--before <TIMESTAMP>] [--after <TIMESTAMP>] [--output <FILE>] [--include-sensitive] [--limit <N> | --all] [--cursor <CURSOR>] [--dry-run]
+usage: canon export --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--before <TIMESTAMP>] [--after <TIMESTAMP>] [--output <FILE>] [--include-sensitive] [--limit <LIMIT> | --all] [--cursor <CURSOR>] [--dry-run]
 ```
 ```bash
 canon export --kind evidence --output evidence.json --json
 ```
 ```text
-# List a change's committed findings at their latest version: round, seq, severity, disposition, reviewer and summary
-usage: canon findings list --change <CHANGE_ID> [--open] [--limit <N> | --all] [--cursor <CURSOR>]
+# List a change's committed findings at their latest version
+usage: canon findings list --change <CHANGE_ID> [--open] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
 canon findings list --change add-login --json
@@ -171,8 +171,8 @@ usage: canon gate install-hooks [--event <NAME>] [--matcher <TEXT>] [--command <
 canon gate install-hooks --json
 ```
 ```text
-# Import plans as Change/Task records: canon's own .canon/changes, then the configured external sources (openspec, superpowers)
-usage: canon ingest-plans [--dialect <NAME> (with --plan-source)] [--plan-source <DIR> (with --dialect)] [--dry-run]
+# Import plans as Change/Task records
+usage: canon ingest-plans [--dialect <NAME> --plan-source <DIR>] [--dry-run]
 ```
 ```bash
 canon ingest-plans --json
@@ -192,7 +192,7 @@ usage: canon init [--no-agents-md] [--policy <light|standard|strict> | --no-poli
 canon init --json
 ```
 ```text
-# Validate an existing canon.yaml instead of writing one: what `canon init` would refuse, and nothing written
+# Validate an existing canon.yaml instead of writing one
 usage: canon init-check
 ```
 ```bash
@@ -214,7 +214,7 @@ usage: canon ledger compact
 canon ledger compact --json
 ```
 ```text
-# Bring a repo from an earlier canon up to date: the 0.17 layout (specs, changes, approvals, skills, .gitignore), the 0.28 hooks, scripts and skill stub (backed up under .canon/migrate-backup/), the 0.23 latest-only ledger (superseded versions to .canon/archive) and 0.23 review pins
+# Bring a repo from an earlier canon up to date
 usage: canon migrate [--relayed-via <NAME> (with --commit)] [--actor <ACTOR_ID> (with --relayed-via)] [--approver <NAME> (with --relayed-via)] [--note <TEXT> (with --relayed-via)]
 # a bare run previews and prints planDigest; `--commit --plan-digest <PLAN_DIGEST>` with that digest acts
 ```
@@ -222,7 +222,7 @@ usage: canon migrate [--relayed-via <NAME> (with --commit)] [--actor <ACTOR_ID> 
 canon migrate --json
 ```
 ```text
-# Undo the last committed migrate (restores what it backed up, undoes its moves): the bare run previews and prints its planDigest, `--commit --plan-digest <PLAN_DIGEST>` acts
+# Undo the last committed migrate (restores what it backed up, undoes its moves)
 usage: canon migrate-revert [--backup <DIR>]
 # a bare run previews and prints planDigest; `--commit --plan-digest <PLAN_DIGEST>` with that digest acts
 ```
@@ -258,7 +258,7 @@ usage: canon prompts get <ID>
 canon prompts get reviewer@v1 --json
 ```
 ```text
-# Remove allowlisted records older than a cutoff: the bare run previews the removal set and its planDigest, `--commit --plan-digest <PLAN_DIGEST>` deletes it
+# Remove allowlisted records older than a cutoff
 usage: canon purge --kind <run|trajectory> --before <TIMESTAMP>
 # a bare run previews and prints planDigest; `--commit --plan-digest <PLAN_DIGEST>` with that digest acts
 ```
@@ -267,7 +267,7 @@ canon purge --kind run --before 2020-01-01T00:00:00Z --json
 ```
 ```text
 # Read stored records
-usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <N> | --all] [--cursor <CURSOR>]
+usage: canon query --kind <change|task|scenario|run|handoff|review|divergence|trajectory|strategy_item|evidence|subject|finding|change_state> [--since <TIMESTAMP>] [--plugin <PLUGIN_ID> | --history] [--change <CHANGE_ID>] [--status <STATUS>] [--domain <NAME>] [--include-sensitive] [--limit <LIMIT> | --all] [--cursor <CURSOR>]
 ```
 ```bash
 canon query --kind evidence --json
@@ -312,7 +312,7 @@ canon retrieve --for-role reviewer --domain dev --top 20 --json
 usage: canon runs create --regime <KEY> [--role <ROLE>] [--actor <ACTOR_ID>] [--session <SESSION_ID>] [--provider <NAME>] [--model <NAME>] [--skill <SKILL_ID>] [--skill-digest <DIGEST> (with --skill)] [--manifest <FILE>] [--prompt-bundle <NAME@VERSION>] [--task <TASK_ID>] [--parent-run <RUN_ID>]
 ```
 ```bash
-canon runs create --regime implementer/my-repo/api/abcdef012345 --role implementer --json
+canon runs create --role implementer --regime implementer/my-repo/api/abcdef012345 --json
 ```
 ```text
 # Diff the declared plan DAG against the observed execution graph
@@ -330,10 +330,10 @@ canon runs end 01ARZ3NDEKTSV4RRFFQ69G5FAV --run-outcome succeeded --json
 ```
 ```text
 # Describe the tool: its collections, operations, arguments, schemas and errors
-usage: canon schema [<OPERATION>] [--operation <OPERATION> | --collection <COLLECTION> | --errors | --error <CODE> | --warnings | --warning <CODE> | --search <TASK>] [--schemas (with --operation)]
+usage: canon schema [<OPERATION>] [--collection <COLLECTION> | --errors | --error <CODE> | --warnings | --warning <CODE> | --search <TASK>] [--schemas (with --operation)]
 ```
 ```bash
-canon schema findings.close --json
+canon schema --json
 ```
 ```text
 # Search records, brief sections and scenario text, with each hit's neighbors in the record graph
@@ -351,17 +351,17 @@ canon selftest --suite trust-spine-gate --json
 ```
 ```text
 # Show one guide for agents
-usage: canon skills get [--full]
+usage: canon skills get [--id <ID>] [--full]
 ```
 ```bash
-canon skills get canon --json
+canon skills get --id canon --json
 ```
 ```text
 # List the guides for agents
-usage: canon skills list
+usage: canon skills list [--limit <LIMIT>] [--cursor <CURSOR>] [--all]
 ```
 ```bash
-canon skills list --limit 5 --json
+canon skills list --json
 ```
 ```text
 # Check canonical projections without writing; exit 1 on drift, a legacy remnant, or a lock another canon version wrote
@@ -392,7 +392,7 @@ usage: canon status
 canon status --json
 ```
 ```text
-# The unsigned approval payload bytes an external signer signs (a read: identical arguments give identical bytes)
+# The unsigned approval payload bytes an external signer signs
 usage: canon strategies approval-payload <ID> --evaluation <FILE> --approver <NAME> --approval-at <TIMESTAMP>
 ```
 ```bash
@@ -400,7 +400,7 @@ canon strategies approval-payload 01ARZ3NDEKTSV4RRFFQ69G5FAV --evaluation evalua
 ```
 ```text
 # Promote a strategy after paired evaluation and signed approval
-usage: canon strategies promote <ID> [--evaluation <FILE> (with --approval)] [--approval <FILE> (with --evaluation)] [--signature-file <FILE> (with --approval)] [--dry-run]
+usage: canon strategies promote <ID> [--evaluation <FILE> --approval <FILE>] [--signature-file <FILE> (with --approval)] [--dry-run]
 ```
 ```bash
 canon strategies promote 01ARZ3NDEKTSV4RRFFQ69G5FAV --json

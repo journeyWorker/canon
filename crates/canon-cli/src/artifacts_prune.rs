@@ -415,7 +415,7 @@ pub fn run_prune(repo: &crate::cli::RepoArgs, keep_days: Option<u64>, page: &Pag
         .set("stale-temps", temps.iter().map(|temp| format!("{} {}", temp.name, temp.bytes)))
         .set("records", bindings.state.iter());
     let plan = match Plan::new(LEAF, effects, reads) {
-        Ok(plan) => plan.unpaged(),
+        Ok(plan) => plan,
         Err(e) => return e.emit("canon artifacts prune", json),
     };
 

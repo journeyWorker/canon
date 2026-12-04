@@ -48,6 +48,7 @@ pub const OUTPUTS: &[Output] = &[
     Output { command: "export", report: "ExportPreviewReport", records: "", keep: STATE },
     Output { command: "findings list", report: "FindingListReport", records: "/items", keep: &["id", "round", "seq"] },
     Output { command: "query", report: "QueryReport", records: "/records", keep: &[] },
+    Output { command: "skills list", report: "GuideList", records: "/items", keep: &["id"] },
     // `status` is its own record, so the members every write adds to its report stay whatever is selected.
     Output { command: "status", report: "StatusReport", records: "", keep: STATE },
 ];

@@ -277,14 +277,6 @@ impl Plan {
         self.digest.as_str()
     }
 
-    /// The same plan whose preview and commit steps leave out the paging arguments (`limit`, `cursor`, `all`): a listing of a
-    /// preview is paged, and what it commits is the whole plan, whichever page was read. The digest never covered them.
-    #[must_use]
-    pub fn unpaged(mut self) -> Self {
-        self.arguments.retain(|name, _| !matches!(name.as_str(), "limit" | "cursor" | "all"));
-        self
-    }
-
     pub fn effects(&self) -> &[Effect] {
         &self.plan.effects
     }

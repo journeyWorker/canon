@@ -78,8 +78,8 @@ impl Step {
 /// Why the step refuses; nothing is written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
-    /// The `storage:` setting or an entry of a removed key cannot be carried over; `field` names it.
-    Storage { field: String, message: String },
+    /// The `storage:` setting or an entry of a removed key cannot be carried over; the message names the `canon.yaml` key.
+    Storage { message: String },
     /// `canon.yaml` does not parse or cannot be edited safely.
     Edit(String),
 }
@@ -87,7 +87,7 @@ pub enum Refusal {
 impl Refusal {
     pub fn into_error(self) -> CliError {
         match self {
-            Refusal::Storage { field, message } => crate::cli_error::refused("CONFIG_INVALID", message).reason("STORAGE").field(field).hint(atip::Hint::text("fix what the field names in canon.yaml, then run `canon migrate` again; canon.yaml was not changed")),
+            Refusal::Storage { message } => crate::cli_error::refused("CONFIG_INVALID", message).reason("STORAGE").hint(atip::Hint::text("fix the key the message names in canon.yaml, then run `canon migrate` again; canon.yaml was not changed")),
             Refusal::Edit(message) => crate::cli_error::refused("CONFIG_INVALID", message).reason("CANON_YAML").hint(atip::Hint::text("fix what the message names, then run `canon migrate` again; canon.yaml was not changed")),
         }
     }
@@ -95,7 +95,7 @@ impl Refusal {
 
 fn from_storage_error(error: StorageError) -> Refusal {
     match error.field() {
-        Some(field) => Refusal::Storage { field: field.to_string(), message: error.to_string() },
+        Some(_) => Refusal::Storage { message: error.to_string() },
         None => Refusal::Edit(error.to_string()),
     }
 }
@@ -117,8 +117,8 @@ fn text_of<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Value::as_str)
 }
 
-fn refuse(field: impl Into<String>, why: String) -> Refusal {
-    Refusal::Storage { field: field.into(), message: why }
+fn refuse(why: String) -> Refusal {
+    Refusal::Storage { message: why }
 }
 
 /// The step for `text`, the `canon.yaml` that was read.
@@ -149,13 +149,13 @@ fn read_entries(doc: &Value) -> Result<Vec<NotCarried>, Refusal> {
         let kind = match text_of(config, "backend") {
             Some("git") => {
                 if let Some(root) = text_of(config, "root").filter(|root| normalized(root) != FIXED_LEDGER) {
-                    return Err(refuse(format!("tiers.{rung}.root"), format!("canon.yaml `tiers.{rung}.root` is `{root}`: canon keeps the ledger at `{FIXED_LEDGER}`; move the directory there, delete the key, then run `canon migrate` again")));
+                    return Err(refuse(format!("canon.yaml `tiers.{rung}.root` is `{root}`: canon keeps the ledger at `{FIXED_LEDGER}`; move the directory there, delete the key, then run `canon migrate` again")));
                 }
                 Backend::Git
             }
             Some("sqlite") => {
                 if let Some(path) = text_of(config, "path").filter(|path| normalized(path) != FIXED_HOT) {
-                    return Err(refuse(format!("tiers.{rung}.path"), format!("canon.yaml `tiers.{rung}.path` is `{path}`: canon keeps the sqlite file at `{FIXED_HOT}`; move it there, delete the key, then run `canon migrate` again")));
+                    return Err(refuse(format!("canon.yaml `tiers.{rung}.path` is `{path}`: canon keeps the sqlite file at `{FIXED_HOT}`; move it there, delete the key, then run `canon migrate` again")));
                 }
                 Backend::Sqlite
             }
@@ -187,17 +187,17 @@ fn read_entries(doc: &Value) -> Result<Vec<NotCarried>, Refusal> {
             match backends.get(rung) {
                 Some(Backend::Remote) => warn(field.clone(), format!("`{field}` sends `{kind_name}` records to `{rung}`, which canon no longer reads: the records stored there are not copied")),
                 Some(Backend::Git) if placement(kind) != Placement::Ledger => {
-                    return Err(refuse(field.clone(), format!("canon.yaml `{field}` sends `{kind_name}` records to a git ledger, but canon keeps them in `{FIXED_HOT}`; move the records there, delete the entry, then run `canon migrate` again")));
+                    return Err(refuse(format!("canon.yaml `{field}` sends `{kind_name}` records to a git ledger, but canon keeps them in `{FIXED_HOT}`; move the records there, delete the entry, then run `canon migrate` again")));
                 }
                 Some(Backend::Sqlite) if placement(kind) != Placement::Hot => {
-                    return Err(refuse(field.clone(), format!("canon.yaml `{field}` sends `{kind_name}` records to a sqlite file, but canon keeps them in `{FIXED_LEDGER}`; move the records there, delete the entry, then run `canon migrate` again")));
+                    return Err(refuse(format!("canon.yaml `{field}` sends `{kind_name}` records to a sqlite file, but canon keeps them in `{FIXED_LEDGER}`; move the records there, delete the entry, then run `canon migrate` again")));
                 }
                 _ => {}
             }
         }
     }
     if let Some(backend) = doc.get("artifact_store").and_then(|store| text_of(store, "backend")).filter(|backend| *backend != "local") {
-        return Err(refuse("artifact_store", format!("canon.yaml `artifact_store.backend` is `{backend}`: the bytes the gate reads would not be in `.canon/artifacts`; download them there, delete the key, then run `canon migrate` again")));
+        return Err(refuse(format!("canon.yaml `artifact_store.backend` is `{backend}`: the bytes the gate reads would not be in `.canon/artifacts`; download them there, delete the key, then run `canon migrate` again")));
     }
     Ok(warnings)
 }

@@ -83,7 +83,7 @@ fn run() -> ExitCode {
     let args = canon_cli::run::entry::hoist_tool_wide_options(&command, relocate_json(std::env::args_os().collect()));
     // ATIP-0034 3.2: the command line parses, then `atip::input::read` merges it with `--input`, fills the environment and the
     // defaults, and validates the document (required, types, domains, constraints).
-    let (relaxed, first) = match canon_cli::validators::parse(&command, args.clone()) {
+    let (relaxed, first) = match canon_cli::validators::parse(args.clone()) {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };
@@ -94,8 +94,12 @@ fn run() -> ExitCode {
     // The request, written back as a command line, parses on the real tree for the typed arguments the handlers read.
     let mut matches = match command.clone().try_get_matches_from(argv) {
         Ok(matches) => matches,
-        Err(error) => return usage_error(&error),
+        Err(error) => {
+            canon_cli::run::entry::record_context(&command, &first);
+            return usage_error(&error);
+        }
     };
+    canon_cli::run::entry::record_context(&command, &matches);
     let parsed = matches.clone();
     let given = canon_cli::call::get().map_or_default(|call| call.given.clone());
     // The crate's commands (`schema`, `skills list`, `skills get`) are no variant of canon's derived tree: they answer from the matches.

@@ -50,14 +50,21 @@ pub fn usage_error(error: &clap::Error) -> ExitCode {
     if let Some(removed) = removed.as_ref().filter(|removed| !removed.is_bare()) {
         // A removed command word is no operation of the tree: the answer names none (ATIP-0001 1.5). A removed option is an
         // argument the operation does not take, and a retired value of `--kind` one outside its set.
-        let (refusal, label) = match removed.field.strip_prefix("--") {
+        let (refusal, label) = match removed.field.strip_prefix('-') {
             Some(_) if removed.retired_kind || removed.field == "--kind" => (crate::cli_error::refused("INPUT_INVALID", removed.message()).reason("INVALID_VALUE").field(removed.field.clone()).expected(removed.expected_values()), format!("canon {}", removed.command)),
             Some(_) => {
                 // `expected` is every argument of the operation (ATIP-0002 1.1); the hint names the replacement.
                 let arguments: Vec<String> = crate::spec::input_spec(&crate::spec::op_id(&removed.command)).map_or_else(Vec::new, |spec| spec.arguments.iter().map(|argument| argument.name.clone()).collect());
-                (crate::cli_error::refused("INPUT_INVALID", removed.message()).reason("UNKNOWN_ARGUMENT").field(removed.field.clone()).expected(arguments), format!("canon {}", removed.command))
+                // A short option (`-k`) is the pointer of the letter it was typed with.
+                let field = if removed.field.starts_with("--") { removed.field.clone() } else { format!("/{}", removed.field.trim_start_matches('-')) };
+                (crate::cli_error::refused("INPUT_INVALID", removed.message()).reason("UNKNOWN_ARGUMENT").field(field).expected(arguments), format!("canon {}", removed.command))
             }
-            None => (crate::cli_error::refused("OPERATION_NOT_FOUND", removed.message()).expected(removed.expected_values()), "canon".to_string()),
+            None => {
+                let path = command_path(error, &root);
+                let collection = (!path.is_empty()).then(|| path.join("."));
+                let expected = crate::spec::projection().catalog.expected_at(collection.as_deref());
+                (crate::cli_error::refused("OPERATION_NOT_FOUND", removed.message()).expected(expected), "canon".to_string())
+            }
         };
         let hint = crate::removed::step_hint(&root, removed, &args).unwrap_or_else(|| atip::Hint::text(removed.hint()));
         return ExitCode::from(refusal.hint(hint).emit(label.trim(), json));
@@ -66,7 +73,7 @@ pub fn usage_error(error: &clap::Error) -> ExitCode {
     // A group that once ran bare (`canon brief`): still the contract's OPERATION_REQUIRED, and the hint names what replaced it.
     if let Some(removed) = removed {
         if usage.code() == "OPERATION_REQUIRED" {
-            usage = usage.hint(atip::Hint::text(removed.hint()));
+            usage = usage.hint(crate::removed::step_hint(&root, &removed, &args).unwrap_or_else(|| atip::Hint::text(removed.hint())));
         }
     }
     // An unknown command word resolved no operation: the answer names none (ATIP-0001 1.5).
@@ -118,7 +125,7 @@ pub(crate) fn help_json_refusal(root: &clap::Command, args: &[std::ffi::OsString
         atip::Hint::text(hint_of(&id))
     };
     // The input document as a whole is at fault (ATIP-0035 1.2): `field` is `""`.
-    Some(ExitCode::from(crate::cli_error::refused("INPUT_INVALID", message).field("").hint(hint).emit(&at, true)))
+    Some(ExitCode::from(crate::cli_error::refused("INPUT_INVALID", message).reason("SYNTAX").field("").hint(hint).emit(&at, true)))
 }
 
 /// The reason of `INPUT_INVALID` a clap parse failure of `kind` is (ATIP-0002 4.3): an option the command does not take, a
@@ -465,11 +472,11 @@ mod tests {
     #[test]
     fn atip_contract11_08_an_option_with_no_value_is_not_an_empty_value_the_caller_sent() {
         let args = |words: &[&str]| words.iter().map(|w| (*w).to_string()).collect::<Vec<_>>();
-        assert!(sent_empty_value("--change", &args(&["canon", "finding", "add", "--change", "", "--json"])));
-        assert!(sent_empty_value("--change", &args(&["canon", "finding", "add", "--change=", "--json"])));
-        assert!(!sent_empty_value("--change", &args(&["canon", "finding", "add", "--change", "--json"])));
-        assert!(!sent_empty_value("--change", &args(&["canon", "finding", "add", "--json", "--change"])));
-        assert!(!sent_empty_value("--change", &args(&["canon", "finding", "add", "--", "--change", ""])));
+        assert!(sent_empty_value("--change", &args(&["canon", "findings", "create", "--change", "", "--json"])));
+        assert!(sent_empty_value("--change", &args(&["canon", "findings", "create", "--change=", "--json"])));
+        assert!(!sent_empty_value("--change", &args(&["canon", "findings", "create", "--change", "--json"])));
+        assert!(!sent_empty_value("--change", &args(&["canon", "findings", "create", "--json", "--change"])));
+        assert!(!sent_empty_value("--change", &args(&["canon", "findings", "create", "--", "--change", ""])));
     }
 
     fn hoisted(args: &[&str]) -> Vec<String> {
@@ -479,15 +486,15 @@ mod tests {
 
     #[test]
     fn atip_contract11_11_tool_wide_options_after_a_group_word_move_to_the_leaf_or_are_dropped() {
-        assert_eq!(hoisted(&["canon", "finding", "--repo", ".", "--json"]), ["canon", "finding", "--json"]);
-        assert_eq!(hoisted(&["canon", "finding", "--as", "planner", "--json"]), ["canon", "finding", "--json"]);
-        assert_eq!(hoisted(&["canon", "finding", "--repo=.", "list", "--change", "c"]), ["canon", "finding", "list", "--change", "c", "--repo=."]);
-        assert_eq!(hoisted(&["canon", "--as", "planner", "finding", "list"]), ["canon", "finding", "list", "--as", "planner"]);
-        assert_eq!(hoisted(&["canon", "finding", "--repo", "--json"]), ["canon", "finding", "--repo", "--json"], "an option with no value stays for the parser to refuse");
-        assert_eq!(hoisted(&["canon", "finding", "--repo", "-", "list"]), ["canon", "finding", "list", "--repo", "-"], "`-` is a value");
-        assert_eq!(hoisted(&["canon", "finding", "--bogus", "--json"]), ["canon", "finding", "--bogus", "--json"], "an option the group does not know stays an INPUT_INVALID");
+        assert_eq!(hoisted(&["canon", "findings", "--repo", ".", "--json"]), ["canon", "findings", "--json"]);
+        assert_eq!(hoisted(&["canon", "findings", "--as", "planner", "--json"]), ["canon", "findings", "--json"]);
+        assert_eq!(hoisted(&["canon", "findings", "--repo=.", "list", "--change", "c"]), ["canon", "findings", "list", "--change", "c", "--repo=."]);
+        assert_eq!(hoisted(&["canon", "--as", "planner", "findings", "list"]), ["canon", "findings", "list", "--as", "planner"]);
+        assert_eq!(hoisted(&["canon", "findings", "--repo", "--json"]), ["canon", "findings", "--repo", "--json"], "an option with no value stays for the parser to refuse");
+        assert_eq!(hoisted(&["canon", "findings", "--repo", "-", "list"]), ["canon", "findings", "list", "--repo", "-"], "`-` is a value");
+        assert_eq!(hoisted(&["canon", "findings", "--bogus", "--json"]), ["canon", "findings", "--bogus", "--json"], "an option the group does not know stays an INPUT_INVALID");
         assert_eq!(hoisted(&["canon", "status", "--repo", "x"]), ["canon", "status", "--repo", "x"], "after a leaf nothing moves");
-        assert_eq!(hoisted(&["canon", "finding", "list", "--repo", "x", "--", "--repo"]), ["canon", "finding", "list", "--repo", "x", "--", "--repo"]);
+        assert_eq!(hoisted(&["canon", "findings", "list", "--repo", "x", "--", "--repo"]), ["canon", "findings", "list", "--repo", "x", "--", "--repo"]);
     }
 
     /// The context check reads `--repo` from the command tree: a leaf that declares none (`schema`) is never
@@ -496,7 +503,7 @@ mod tests {
     fn only_leaves_that_declare_repo_are_judged_against_a_canon_yaml() {
         let tree = crate::cli::command();
         assert!(!leaf_takes_repo(&tree, &["schema"]));
-        assert!(!leaf_takes_repo(&tree, &["skills", "show"]));
+        assert!(!leaf_takes_repo(&tree, &["skills", "get"]));
         assert!(leaf_takes_repo(&tree, &["gate", "check"]));
         assert!(leaf_takes_repo(&tree, &["evidence", "add"]));
         assert!(!leaf_takes_repo(&tree, &["no-such-command"]));
