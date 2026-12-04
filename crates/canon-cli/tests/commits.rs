@@ -102,11 +102,11 @@ fn head(repo: &Path) -> String {
 /// `setup` records.
 fn leaves() -> Vec<(&'static str, Vec<&'static str>)> {
     vec![
-        ("review scenario", vec!["review", "scenario", SCENARIO, "--actor", "rev-1", "--role", "reviewer", "--original-spec-ref", "docs/prd.md"]),
-        ("review change", vec!["review", "change", "bump-client", "--actor", "rev-2", "--role", "reviewer", "--original-spec-ref", "docs/prd.md"]),
-        ("divergence add", vec!["divergence", "add", SCENARIO, "--actor", "rev-1", "--role", "reviewer"]),
-        ("divergence defer", vec!["divergence", "defer", SCENARIO, "--actor", "rev-1", "--role", "reviewer", "--reason", "later", "--expiry", "2099-01-01"]),
-        ("divergence resolve", vec!["divergence", "resolve", SCENARIO, "--actor", "rev-1", "--role", "reviewer"]),
+        ("reviews scenario", vec!["reviews", "scenario", SCENARIO, "--actor", "rev-1", "--role", "reviewer", "--original-spec-ref", "docs/prd.md"]),
+        ("reviews change", vec!["reviews", "change", "bump-client", "--actor", "rev-2", "--role", "reviewer", "--original-spec-ref", "docs/prd.md"]),
+        ("divergences add", vec!["divergences", "add", SCENARIO, "--actor", "rev-1", "--role", "reviewer"]),
+        ("divergences defer", vec!["divergences", "defer", SCENARIO, "--actor", "rev-1", "--role", "reviewer", "--reason", "later", "--expiry", "2099-01-01"]),
+        ("divergences resolve", vec!["divergences", "resolve", SCENARIO, "--actor", "rev-1", "--role", "reviewer"]),
         ("evidence add", vec!["evidence", "add", "--scenario", SCENARIO, "--class", "test-run", "--ref", "cargo test", "--role", "implementer"]),
         (
             "evidence audit",
@@ -115,8 +115,8 @@ fn leaves() -> Vec<(&'static str, Vec<&'static str>)> {
                 "0000000000000000000000000000000000000000000000000000000000000000", "--audit-result", "confirmed", "--role", "reviewer",
             ],
         ),
-        ("finding add", vec!["finding", "add", "--change", "bump-client", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "rev-1", "--summary", "nit", "--disposition", "fixed"]),
-        ("finding close", vec!["finding", "close", "bump-client", "--round", "2", "--seq", "1", "--disposition", "fixed"]),
+        ("findings create", vec!["findings", "create", "--change", "bump-client", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "rev-1", "--summary", "nit", "--disposition", "fixed"]),
+        ("findings close", vec!["findings", "close", "bump-client_2_1", "--disposition", "fixed"]),
     ]
 }
 
@@ -129,7 +129,7 @@ fn run_leaf(repo: &Path, argv: &[&str], extra: &[&str]) -> Output {
 
 /// `finding close` closes a finding that is open and committed.
 fn open_finding_for_close(repo: &Path) {
-    ok(repo, &["finding", "add", "--change", "bump-client", "--round", "2", "--seq", "1", "--severity", "note", "--actor", "rev-1", "--summary", "open one"]);
+    ok(repo, &["findings", "create", "--change", "bump-client", "--round", "2", "--seq", "1", "--severity", "note", "--actor", "rev-1", "--summary", "open one"]);
 }
 
 fn error_of(out: &Output) -> Value {
@@ -195,14 +195,14 @@ fn an_explicit_short_sha_branch_and_head_tilde_one_record_the_full_sha() {
     let second = head(r);
     assert_ne!(first, second);
     for (reviewer, rev, expected) in [("a-short", &first[..8], &first), ("a-branch", "main", &second), ("a-tilde", "HEAD~1", &first), ("a-full", second.as_str(), &second)] {
-        let out = canon(r, &["review", "scenario", SCENARIO, "--actor", reviewer, "--role", "reviewer", "--original-spec-ref", "docs/prd.md", "--rev", rev]);
+        let out = canon(r, &["reviews", "scenario", SCENARIO, "--actor", reviewer, "--role", "reviewer", "--original-spec-ref", "docs/prd.md", "--rev", rev]);
         assert!(out.status.success(), "{rev}: {}", text(&out.stderr));
         let record = records(r, "review").into_iter().find(|rec| rec["reviewer"] == reviewer).unwrap();
         assert_eq!(record["pin"], expected.as_str(), "--rev {rev}");
         assert_eq!(record["worktree_dirty"], false, "a named commit is not a dirty working tree");
         assert_eq!(record["code_tree"], code_tree(r, Some(expected)).unwrap().tree, "--rev {rev} records the code of that commit");
     }
-    let unknown = canon(r, &["divergence", "add", SCENARIO, "--actor", "x", "--role", "reviewer", "--rev", "no-such-rev", "--json"]);
+    let unknown = canon(r, &["divergences", "add", SCENARIO, "--actor", "x", "--role", "reviewer", "--rev", "no-such-rev", "--json"]);
     assert_eq!(unknown.status.code(), Some(2));
     assert_eq!(error_of(&unknown)["code"], "COMMIT_REQUIRED");
 }
@@ -213,7 +213,7 @@ fn a_dirty_working_tree_is_recorded_with_the_code_tree_of_the_commit_made_from_i
     let r = dir.path();
     write(r, "src/main.rs", "fn main() { println!(\"changed\"); }\n");
     write(r, "src/new.rs", "pub fn untracked() {}\n");
-    for (name, argv) in leaves().into_iter().filter(|(name, _)| matches!(*name, "review scenario" | "divergence add" | "evidence add")) {
+    for (name, argv) in leaves().into_iter().filter(|(name, _)| matches!(*name, "reviews scenario" | "divergences add" | "evidence add")) {
         let out = run_leaf(r, &argv, &[]);
         assert!(out.status.success(), "{name} refuses nothing on uncommitted code: {}{}", text(&out.stdout), text(&out.stderr));
     }

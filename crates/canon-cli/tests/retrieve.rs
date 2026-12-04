@@ -87,7 +87,7 @@ fn retrieve_respects_a_k_cap_over_the_real_binary() {
         seed_strategy(dir.path(), &regime, &RoleId::parse("dev").unwrap(), &format!("strategy {i}"));
     }
 
-    let output = run_canon(&["retrieve", "--for-role", "dev", "--regime", regime.as_str(), "--repo", ".", "--limit", "2", "--json"], dir.path());
+    let output = run_canon(&["retrieve", "--for-role", "dev", "--regime", regime.as_str(), "--repo", ".", "--top", "2", "--json"], dir.path());
     assert!(output.status.success());
     let guidance: Vec<serde_json::Value> = serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()["data"].as_array().unwrap().clone();
     assert_eq!(guidance.len(), 2);

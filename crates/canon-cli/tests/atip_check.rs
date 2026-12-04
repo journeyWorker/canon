@@ -1,17 +1,19 @@
-//! The fixture `atip check` reads for canon (0.34, `canon-0-34-atip-check-1-1` F6; 0.33 `canon-0-33-atip-check`; 0.36 `canon-0-36-atip-dep`).
+//! The fixture `atip check` reads for canon (0.34, `canon-0-34-atip-check-1-1` F6; 0.33 `canon-0-33-atip-check`; 0.36 `canon-0-36-atip-dep`; 0.49 `canon-0-49-atip-2`).
 //!
-//! `tests/atip/canon.fixture.json` is the fixture the checker reads for canon: it claims 1.6 (0.41: `canon-0-41-atip-1-6`; 1.5 in 0.37: `canon-0-37-claim-1-5`; 1.4 in 0.36: `canon-0-36-claim-1-4`; 0.35: `canon-0-35-claim-l2`); `setup` is `init`, two
-//! subjects (so a listing has a second page) and what the findings, scenarios and divergences of the entries need; `probe` is `status`; `globalOptions` is `--repo .`; `commands` holds a paging call
-//! that also emits a next step (`query`) and the refusal of a missing value (`finding close` without `--seq`); `registry`
-//! and `warnings` are generated from `canon schema --errors --json` and `--warnings --json`, never written by hand.
-//! `CANON_BLESS_ATIP_FIXTURE=1 cargo test -p canon-cli --test atip_check` rewrites it; the test fails when the
-//! committed file differs from what the binary says.
+//! `tests/atip/canon.fixture.json` is the fixture the checker (`@journeykit/atip-check` 0.5.2) reads for canon: `prepare` makes a git repository with one commit and the
+//! files the dashboard and the artifact store need; `setup` is `init`, two subjects (so a listing has a second page) and what the findings, scenarios and divergences of the
+//! entries need, each a request `{operation, arguments}`; `probe` is `status`; `registry` is `"from-schema"` (the checker reads canon's own registry, so no copy of it can drift);
+//! `operations` holds, per operation id, the requests the checks send (`ok`, `paged`, `preview`, `missingValue`, `fields`, `domainRejects`, `allowedEffects`, `batchFailsAt`).
+//! The fixture is written by hand; this test holds it to the catalog it is a fixture for.
 //!
 //! The checker is not canon's: it lives in the atip repository (https://github.com/journeyWorker/atip) and canon runs it once, in the
 //! CI job `atip` and in `just atip-deep`, on the canon binary and this fixture (`just atip` runs it without `--deep`); the version it runs is pinned in `tools/atip-check/`. No test of canon runs the checker.
 
+mod harness;
 #[path = "support/hermetic.rs"]
 mod hermetic;
+
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
@@ -20,109 +22,136 @@ fn fixture_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/atip/canon.fixture.json")
 }
 
-/// The registry rows of a `canon schema --errors --json` answer as a fixture lists them: the code, the exit, `retryable` and
-/// the names of the reasons (when it has any), no prose.
-fn registry_rows(answer: &Value) -> Vec<Value> {
-    let errors = answer["data"]["errors"].as_array().expect("data.errors of the --errors answer");
-    errors
-        .iter()
-        .map(|row| {
-            let mut kept = serde_json::Map::new();
-            for key in ["code", "exit", "retryable"] {
-                kept.insert(key.to_string(), row[key].clone());
+const KEYS: [&str; 7] = ["prepare", "setup", "timeoutSeconds", "probe", "notRun", "registry", "operations"];
+const ENTRY_KEYS: [&str; 8] = ["ok", "paged", "preview", "missingValue", "fields", "domainRejects", "allowedEffects", "batchFailsAt"];
+
+/// The name of the input schema of an operation: the one `schemas` has that ends in `Input`.
+fn input_schema(operation: &str) -> Option<String> {
+    harness::spec()["schemas"][operation]["schemas"].as_object()?.keys().find(|name| name.ends_with("Input")).cloned()
+}
+
+/// What is wrong with `fixture` as a fixture for canon's catalog: a key the checker does not read, a request that names no operation of the catalog or sits under another
+/// operation, arguments the operation's input schema refuses, a `domainRejects` for an argument the operation lacks.
+fn problems(fixture: &Value) -> Vec<String> {
+    let mut found = Vec::new();
+    let Some(object) = fixture.as_object() else { return vec!["the fixture is not an object".to_string()] };
+    for key in object.keys() {
+        if !KEYS.contains(&key.as_str()) {
+            found.push(format!("`{key}` is no member canon's fixture uses"));
+        }
+    }
+    if fixture["registry"] != "from-schema" {
+        found.push("`registry` is `from-schema`: the checker reads canon's own registry".to_string());
+    }
+    let known = |operation: &str| harness::spec()["operations"].get(operation).is_some();
+    let request_problems = |at: &str, request: &Value, under: Option<&str>, found: &mut Vec<String>| {
+        let Some(operation) = request["operation"].as_str() else {
+            found.push(format!("{at}: a request names no operation"));
+            return;
+        };
+        if !known(operation) {
+            found.push(format!("{at}: `{operation}` is no operation of the catalog"));
+            return;
+        }
+        if under.is_some_and(|key| key != operation) {
+            found.push(format!("{at}: the request is for `{operation}`, under `{}`", under.unwrap_or_default()));
+        }
+        if let Some(name) = input_schema(operation) {
+            if !harness::schema_validator(harness::leaf(&operation.replace('.', " ")), &name).is_valid(&request["arguments"]) {
+                found.push(format!("{at}: the arguments {} are no input of `{operation}`", request["arguments"]));
             }
-            let reasons: Vec<Value> = row["reasons"].as_array().into_iter().flatten().map(|reason| reason["reason"].clone()).collect();
-            if !reasons.is_empty() {
-                kept.insert("reasons".to_string(), Value::Array(reasons));
+        }
+    };
+    for (at, request) in fixture["setup"].as_array().into_iter().flatten().enumerate() {
+        request_problems(&format!("setup[{at}]"), request, None, &mut found);
+    }
+    request_problems("probe", &fixture["probe"], None, &mut found);
+    for operation in fixture["notRun"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        if !known(operation) {
+            found.push(format!("notRun: `{operation}` is no operation of the catalog"));
+        }
+    }
+    for (operation, entry) in fixture["operations"].as_object().into_iter().flatten() {
+        if !known(operation) {
+            found.push(format!("operations.{operation}: no operation of the catalog"));
+            continue;
+        }
+        for (key, value) in entry.as_object().into_iter().flatten() {
+            if !ENTRY_KEYS.contains(&key.as_str()) {
+                found.push(format!("operations.{operation}.{key}: no member the checker reads"));
+                continue;
             }
-            Value::Object(kept)
-        })
-        .collect()
+            let at = format!("operations.{operation}.{key}");
+            match key.as_str() {
+                "ok" | "paged" | "preview" => {
+                    for request in value.as_array().into_iter().flatten() {
+                        request_problems(&at, request, Some(operation), &mut found);
+                    }
+                }
+                "missingValue" => {
+                    for request in value.as_array().into_iter().flatten() {
+                        if request["operation"] != operation.as_str() {
+                            found.push(format!("{at}: the request is not for `{operation}`"));
+                        }
+                    }
+                }
+                "domainRejects" => {
+                    let arguments: BTreeSet<String> = harness::arguments(&harness::spec()["operations"][operation]).iter().filter_map(|argument| argument["name"].as_str().map(str::to_string)).collect();
+                    for name in value.as_object().into_iter().flatten().map(|(name, _)| name) {
+                        if !arguments.contains(name) {
+                            found.push(format!("{at}: `{name}` is no argument of `{operation}`"));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    found
 }
 
-/// The warning codes of a `canon schema --warnings --json` answer.
-fn warning_codes(answer: &Value) -> Vec<Value> {
-    let warnings = answer["data"]["warnings"].as_array().expect("data.warnings of the --warnings answer");
-    warnings.iter().map(|row| row["code"].clone()).collect()
-}
-
-/// The answer of `canon <args> --json` in an empty directory.
-fn answer(args: &[&str]) -> Value {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let output = hermetic::canon().args(args).arg("--json").current_dir(dir.path()).output().expect("run canon");
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    serde_json::from_slice(&output.stdout).expect("the answer is JSON")
-}
-
-/// The hand-written part of the fixture: `prepare`, `setup`, `probe`, the commands and what the L0 and L1 checks read of them (`paged`, `fields`, `domainRejects`).
-fn source_path() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/atip/canon.fixture.src.json")
-}
-
-/// The fixture as the binary says it should be: the registry and the warnings from `canon schema`, the rest as written in `canon.fixture.src.json`.
-fn generate() -> Value {
-    let mut fixture: Value = serde_json::from_str(&std::fs::read_to_string(source_path()).expect("tests/atip/canon.fixture.src.json")).expect("the source is JSON");
-    fixture["registry"] = Value::Array(registry_rows(&answer(&["schema", "--errors"])));
-    fixture["warnings"] = Value::Array(warning_codes(&answer(&["schema", "--warnings"])));
-    fixture
-}
-
-fn rendered(fixture: &Value) -> String {
-    serde_json::to_string_pretty(fixture).expect("json") + "\n"
-}
-
-/// Why `committed` is not `generated`, when it is not.
-fn drift(committed: &str, generated: &Value) -> Option<String> {
-    let want = rendered(generated);
-    (committed != want).then(|| "the committed canon fixture differs from the one generated from `canon schema --errors --json`".to_string())
+fn committed() -> Value {
+    serde_json::from_str(&std::fs::read_to_string(fixture_path()).expect("tests/atip/canon.fixture.json")).expect("the fixture is JSON")
 }
 
 #[test]
-fn atip_check_39_the_canon_fixtures_registry_and_warnings_equal_the_ones_generated_from_canon_schema() {
-    let generated = generate();
-    if std::env::var_os("CANON_BLESS_ATIP_FIXTURE").is_some() {
-        std::fs::write(fixture_path(), rendered(&generated)).expect("write the fixture");
-    }
-    let committed = std::fs::read_to_string(fixture_path()).expect("tests/atip/canon.fixture.json");
-    assert_eq!(drift(&committed, &generated), None, "run CANON_BLESS_ATIP_FIXTURE=1 cargo test -p canon-cli --test atip_check and commit the fixture");
-    let fixture: Value = serde_json::from_str(&committed).expect("the fixture is JSON");
-    assert_eq!((fixture["contractVersion"].clone(), fixture["probe"].clone(), fixture["globalOptions"].clone()), (json!(canon_cli::json_out::DECLARED_MINOR), json!("status"), json!([["--repo", "."]])));
+fn atip_check_39_the_canon_fixture_is_a_fixture_for_the_catalog() {
+    let fixture = committed();
+    assert_eq!(problems(&fixture), Vec::<String>::new());
+    assert_eq!((fixture["probe"]["operation"].clone(), fixture["registry"].clone(), fixture.get("warnings").cloned()), (json!("status"), json!("from-schema"), None));
     let mut keys: Vec<&String> = fixture.as_object().expect("object").keys().collect();
     keys.sort();
-    assert_eq!(keys, ["commands", "contractVersion", "globalOptions", "notRun", "prepare", "probe", "registry", "setup", "timeoutSeconds", "warnings"], "the L2 keys are `commands` members (`preview`, `batchFailsAt`, `batchFailsFirst`, `allowedEffects`), not top-level ones");
-    for row in fixture["registry"].as_array().expect("registry") {
-        let mut members: Vec<&str> = row.as_object().expect("row").keys().map(String::as_str).collect();
-        members.sort_unstable();
-        assert!(members == ["code", "exit", "retryable"] || members == ["code", "exit", "reasons", "retryable"], "a registry row names codes and reasons and carries no prose: {members:?}");
+    assert_eq!(keys, ["notRun", "operations", "prepare", "probe", "registry", "setup", "timeoutSeconds"]);
+    // The calls the L0 and L1 checks need: a page and a next step, and a refusal of a missing value.
+    assert!(fixture["operations"]["query"]["ok"].as_array().is_some_and(|calls| !calls.is_empty()));
+    assert!(fixture["operations"]["query"]["paged"].as_array().is_some_and(|calls| !calls.is_empty()));
+    assert!(fixture["operations"]["findings.close"]["missingValue"].as_array().is_some_and(|calls| !calls.is_empty()));
+    for operation in ["artifacts.prune", "ledger.compact", "migrate", "purge"] {
+        assert!(fixture["operations"][operation]["preview"].as_array().is_some_and(|calls| !calls.is_empty()), "{operation} has a preview");
     }
-    assert!(!fixture["warnings"].as_array().expect("warnings").is_empty(), "canon has warnings to list");
-    // The calls the L0 checks need: a page and a next step, and a refusal of a missing value.
-    assert!(fixture["commands"]["query"]["ok"].as_array().is_some_and(|calls| !calls.is_empty()));
-    assert!(fixture["commands"]["finding close"]["missingValue"].as_array().is_some_and(|calls| !calls.is_empty()));
+    for operation in harness::leaves_with_effect(&["destructive"]).iter().map(|node| node["operation"].as_str().expect("operation")) {
+        assert!(fixture["operations"][operation]["preview"].is_array(), "the destructive operation {operation} has a preview");
+    }
 }
 
 #[test]
-fn atip_check_40_a_stale_registry_in_the_canon_fixture_fails_the_generation_test() {
-    let generated = generate();
-    let committed: Value = serde_json::from_str(&std::fs::read_to_string(fixture_path()).expect("fixture")).expect("json");
+fn atip_check_40_a_fixture_that_is_not_one_for_the_catalog_is_found() {
     let stale = |change: &dyn Fn(&mut Value)| {
-        let mut fixture = committed.clone();
+        let mut fixture = committed();
         change(&mut fixture);
-        rendered(&fixture)
+        problems(&fixture)
     };
-    for (name, text) in [
-        ("a row dropped", stale(&|f| drop(f["registry"].as_array_mut().expect("registry").pop()))),
-        ("an exit changed", stale(&|f| f["registry"][0]["exit"] = json!(if f["registry"][0]["exit"] == 1 { 2 } else { 1 }))),
-        ("a retryable flipped", stale(&|f| f["registry"][0]["retryable"] = json!(!f["registry"][0]["retryable"].as_bool().unwrap_or(false)))),
-        ("a member added", stale(&|f| f["registry"][0]["meaning"] = json!("by hand"))),
-        ("a warning dropped", stale(&|f| drop(f["warnings"].as_array_mut().expect("warnings").pop()))),
-        ("a call changed", stale(&|f| f["commands"]["query"]["ok"] = json!([["query"]]))),
-        ("a key added", stale(&|f| f["env"] = json!({}))),
+    for (name, found) in [
+        ("an operation the catalog lacks", stale(&|f| f["operations"]["finding.close"] = json!({}))),
+        ("a request under another operation", stale(&|f| f["operations"]["query"]["ok"] = json!([{ "operation": "status", "arguments": {} }]))),
+        ("an argument the operation does not take", stale(&|f| f["operations"]["query"]["ok"][0]["arguments"]["nosuch"] = json!(1))),
+        ("an entry member the checker does not read", stale(&|f| f["operations"]["query"]["rejects"] = json!([]))),
+        ("a key the fixture does not use", stale(&|f| f["env"] = json!({}))),
+        ("a registry copied by hand", stale(&|f| f["registry"] = json!([{ "code": "INTERNAL", "refused": false, "retryable": false }]))),
+        ("domainRejects for an argument that is not there", stale(&|f| f["operations"]["query"]["domainRejects"]["nosuch"] = json!(["x"]))),
+        ("a setup request for an operation the catalog lacks", stale(&|f| f["setup"][1]["operation"] = json!("subject.new"))),
     ] {
-        assert!(drift(&text, &generated).is_some(), "{name} must be noticed");
+        assert!(!found.is_empty(), "{name} must be noticed");
     }
-    assert_eq!(drift(&rendered(&committed), &generated), None);
-    // The prose of the answer, and any member outside a fixture row, is dropped by the generator; reasons are kept by name.
-    let answer = json!({"data": {"errors": [{"code": "X", "exit": 2, "retryable": false, "meaning": "m", "fix": "f", "surplus": 1, "x-canon": {}, "reasons": [{"reason": "R", "meaning": "m", "fix": "f"}]}]}});
-    assert_eq!(registry_rows(&answer), [json!({"code": "X", "exit": 2, "retryable": false, "reasons": ["R"]})]);
+    assert_eq!(problems(&committed()), Vec::<String>::new());
 }

@@ -17,7 +17,7 @@ use serde_json::Value;
 /// `data` of an `ingest plans --json` document (`{ "data", "meta" }`; a failed pass adds `error`).
 fn data_of(stdout: &str) -> Value {
     let body: Value = serde_json::from_str(stdout).unwrap_or_else(|e| panic!("invalid JSON: {e}\nstdout: {stdout}"));
-    assert_eq!(body["meta"]["command"], "ingest plans", "{body}");
+    assert_eq!(body["meta"]["operation"], "ingest-plans", "{body}");
     body["data"].clone()
 }
 
@@ -89,10 +89,10 @@ fn write_plan_doc(plans_root: &Path, filename: &str, goal: &str, task_sections: 
 }
 
 fn ingest_json(dir: &Path, args: &[&str]) -> Value {
-    let mut full = vec!["ingest", "plans", "--json"];
+    let mut full = vec!["ingest-plans", "--json"];
     full.extend_from_slice(args);
     let output = run_canon(&full, dir);
-    assert!(output.status.success(), "canon ingest plans --json failed: stderr={} stdout={}", stderr(&output), stdout(&output));
+    assert!(output.status.success(), "canon ingest-plans --json failed: stderr={} stdout={}", stderr(&output), stdout(&output));
     data_of(&stdout(&output))
 }
 
@@ -103,7 +103,7 @@ fn absent_plans_section_is_a_clean_noop() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\n");
 
-    let output = run_canon(&["ingest", "plans"], dir.path());
+    let output = run_canon(&["ingest-plans"], dir.path());
     assert!(output.status.success(), "stderr: {}", stderr(&output));
 
     let json = ingest_json(dir.path(), &[]);
@@ -115,7 +115,7 @@ fn a_typod_plans_key_fails_loud() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\nplans:\n  source: []\n");
 
-    let output = run_canon(&["ingest", "plans"], dir.path());
+    let output = run_canon(&["ingest-plans"], dir.path());
     assert!(!output.status.success(), "a typo'd `plans:` key must fail loud, never silently scan zero sources");
     let err = stderr(&output);
     assert!(err.contains("plans"), "error should name the malformed section: {err}");
@@ -129,7 +129,7 @@ fn an_unregistered_dialect_in_config_fails_loud_naming_registered_ids() {
         "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: no-such-dialect\n      root: .\n",
     );
 
-    let output = run_canon(&["ingest", "plans"], dir.path());
+    let output = run_canon(&["ingest-plans"], dir.path());
     assert!(!output.status.success(), "an unregistered dialect id must fail loud, never a silent zero-source pass");
     let err = stderr(&output);
     assert!(err.contains("no-such-dialect"), "error should name the unknown id: {err}");
@@ -144,7 +144,7 @@ fn a_nonexistent_configured_source_root_fails_loud_naming_the_source() {
         "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: does-not-exist\n",
     );
 
-    let output = run_canon(&["ingest", "plans"], dir.path());
+    let output = run_canon(&["ingest-plans"], dir.path());
     assert!(!output.status.success(), "a nonexistent source root must fail loud before any scan");
     let err = stderr(&output);
     assert!(err.contains("does-not-exist"), "error should name the missing root: {err}");
@@ -158,7 +158,7 @@ fn one_shot_override_requires_both_flags_dialect_alone_fails() {
     write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\n");
 
     let before = std::fs::read_dir(dir.path()).unwrap().count();
-    let output = run_canon(&["ingest", "plans", "--dialect", "openspec"], dir.path());
+    let output = run_canon(&["ingest-plans", "--dialect", "openspec"], dir.path());
     assert_eq!(output.status.code(), Some(2), "`--dialect` without `--plan-source` is a usage error");
     let err = stderr(&output);
     assert!(err.contains("--plan-source"), "the error names the missing half: {err}");
@@ -170,7 +170,7 @@ fn one_shot_override_requires_both_flags_source_alone_fails() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\n");
 
-    let output = run_canon(&["ingest", "plans", "--plan-source", "."], dir.path());
+    let output = run_canon(&["ingest-plans", "--plan-source", "."], dir.path());
     assert_eq!(output.status.code(), Some(2), "`--plan-source` without `--dialect` is a usage error");
     assert!(stderr(&output).contains("--dialect"), "the error names the missing half: {}", stderr(&output));
 }
@@ -180,7 +180,7 @@ fn one_shot_override_with_an_unknown_dialect_fails_loud() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(dir.path(), "storage:\n  mode: local\n  attachments: git\n");
 
-    let output = run_canon(&["ingest", "plans", "--dialect", "no-such-dialect", "--plan-source", "."], dir.path());
+    let output = run_canon(&["ingest-plans", "--dialect", "no-such-dialect", "--plan-source", "."], dir.path());
     assert!(!output.status.success());
     let err = stderr(&output);
     assert!(err.contains("no-such-dialect") && err.contains("openspec"), "stderr: {err}");
@@ -405,7 +405,7 @@ fn canon_gate_check_verdicts_are_byte_identical_with_and_without_a_prior_plan_im
     assert!(before.status.success(), "stderr: {}", stderr(&before));
     let before_text = stdout(&before);
 
-    let ingest = run_canon(&["ingest", "plans"], dir.path());
+    let ingest = run_canon(&["ingest-plans"], dir.path());
     assert!(ingest.status.success(), "stderr: {}", stderr(&ingest));
 
     let after = run_canon(&["gate", "check", "--repo", "."], dir.path());
@@ -420,7 +420,7 @@ fn canon_gate_check_verdicts_are_byte_identical_with_and_without_a_prior_plan_im
 #[test]
 fn ingest_plans_help_smoke() {
     let dir = tempfile::tempdir().unwrap();
-    let output = run_canon(&["ingest", "plans", "--help"], dir.path());
+    let output = run_canon(&["ingest-plans", "--help"], dir.path());
     assert!(output.status.success());
     let text = stdout(&output);
     assert!(text.contains("--dialect"));
@@ -451,7 +451,7 @@ fn root_pointed_one_level_above_openspec_changes_exits_non_zero_with_named_diagn
     // pass, so `source_unchanged` has nothing to compare against and
     // the full parse + diagnostic path re-runs from scratch each time.
     for run_number in 1..=3 {
-        let output = run_canon(&["ingest", "plans", "--json"], dir.path());
+        let output = run_canon(&["ingest-plans", "--json"], dir.path());
         assert!(!output.status.success(), "run #{run_number}: the near-miss must exit non-zero, never the silent 0 the SYNTHESIS reproduces");
 
         let failure: Value = serde_json::from_slice(&output.stdout).expect("--json failure prints one JSON document");
@@ -480,7 +480,7 @@ fn a_malformed_only_source_becomes_quiet_once_the_config_is_fixed() {
 
     // Run #1: `root: openspec` (one level too high) -- malformed-only,
     // zero-persisted, loud, no cursor written (s23).
-    let first = run_canon(&["ingest", "plans", "--json"], dir.path());
+    let first = run_canon(&["ingest-plans", "--json"], dir.path());
     assert!(!first.status.success(), "run #1 must fail loud: stdout={}", stdout(&first));
     assert_eq!(first.status.code(), Some(2), "run #1: {}", stdout(&first));
     let first_json: Value = serde_json::from_slice(&first.stdout).unwrap();
@@ -505,7 +505,7 @@ fn a_malformed_only_source_becomes_quiet_once_the_config_is_fixed() {
     assert_eq!(second["sources"][0]["cursorAdvanced"], true, "a clean pass must finally earn a cursor: {second}");
 
     // Run #3: the fixed config is now unchanged -- quiet, exit 0.
-    let third_output = run_canon(&["ingest", "plans", "--json"], dir.path());
+    let third_output = run_canon(&["ingest-plans", "--json"], dir.path());
     assert!(third_output.status.success(), "run #3 must be a quiet no-op once fixed: stderr={}", stderr(&third_output));
     assert!(warnings_of(&third_output).is_empty(), "a clean pass carries no meta.warnings: {}", stdout(&third_output));
     let third = data_of(&stdout(&third_output));
@@ -524,7 +524,7 @@ fn a_legitimately_empty_source_stays_a_clean_silent_no_op() {
     // but has zero change dirs yet -- `malformed == 0`.
     std::fs::create_dir_all(dir.path().join("openspec/changes")).unwrap();
 
-    let first_output = run_canon(&["ingest", "plans", "--json"], dir.path());
+    let first_output = run_canon(&["ingest-plans", "--json"], dir.path());
     assert!(first_output.status.success(), "a legitimately empty source must stay a clean 0-exit no-op: stderr={}", stderr(&first_output));
     assert!(warnings_of(&first_output).is_empty(), "a clean pass carries no meta.warnings: {}", stdout(&first_output));
     let first = data_of(&stdout(&first_output));
@@ -536,7 +536,7 @@ fn a_legitimately_empty_source_stays_a_clean_silent_no_op() {
     // Run #2: unchanged and still empty -- must be a silent skip, not
     // a re-scan on every run (s23's exclusion is scoped to `malformed
     // > 0`, never a bare empty source).
-    let second_output = run_canon(&["ingest", "plans", "--json"], dir.path());
+    let second_output = run_canon(&["ingest-plans", "--json"], dir.path());
     assert!(second_output.status.success(), "run #2 must stay a clean 0-exit no-op: stderr={}", stderr(&second_output));
     assert!(warnings_of(&second_output).is_empty(), "a clean pass carries no meta.warnings: {}", stdout(&second_output));
     let second = data_of(&stdout(&second_output));
@@ -557,7 +557,7 @@ fn a_source_with_some_malformed_dirs_but_at_least_one_persisted_record_stays_cle
     std::fs::create_dir_all(dir.path().join("openspec/changes/Bad_Slug!")).unwrap();
     std::fs::write(dir.path().join("openspec/changes/Bad_Slug!/proposal.md"), "## Why\n\nirrelevant\n").unwrap();
 
-    let first_output = run_canon(&["ingest", "plans", "--json"], dir.path());
+    let first_output = run_canon(&["ingest-plans", "--json"], dir.path());
     assert!(first_output.status.success(), "a source with SOME malformed dirs but at least one persisted record must stay clean: stderr={}", stderr(&first_output));
     assert!(warnings_of(&first_output).is_empty(), "a clean pass carries no meta.warnings: {}", stdout(&first_output));
     let first = data_of(&stdout(&first_output));
@@ -569,7 +569,7 @@ fn a_source_with_some_malformed_dirs_but_at_least_one_persisted_record_stays_cle
     // Run #2: unchanged partial-success source -- s23's exclusion must
     // NOT widen to "any malformed entry blocks the cursor" -- the
     // cursor written on run #1 gates the whole re-scan away.
-    let second_output = run_canon(&["ingest", "plans", "--json"], dir.path());
+    let second_output = run_canon(&["ingest-plans", "--json"], dir.path());
     assert!(second_output.status.success(), "run #2 must stay a clean, silent no-op: stderr={}", stderr(&second_output));
     assert!(warnings_of(&second_output).is_empty(), "a clean pass carries no meta.warnings: {}", stdout(&second_output));
     let second = data_of(&stdout(&second_output));
@@ -589,7 +589,7 @@ fn one_flagged_source_among_several_makes_the_whole_pass_non_zero() {
     write_change_dir(&dir.path().join("good"), "add-widget", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done"]);
     write_change_dir(&dir.path().join("bad"), "widget-feature", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done"]);
 
-    let output = run_canon(&["ingest", "plans", "--json"], dir.path());
+    let output = run_canon(&["ingest-plans", "--json"], dir.path());
     assert!(!output.status.success(), "one flagged source among several must make the whole pass non-zero");
 
     assert_eq!(output.status.code(), Some(2), "{}", stdout(&output));
@@ -660,7 +660,7 @@ fn superpowers_dialect_resolves_through_the_canon_yaml_plans_config_path() {
     );
     write_plan_doc(&dir.path().join("plans"), "2026-07-14-config-path.md", "Config-path goal.", &[("Task 1: Only", &["- [x] step one"])]);
 
-    let output = run_canon(&["ingest", "plans"], dir.path());
+    let output = run_canon(&["ingest-plans"], dir.path());
     assert!(output.status.success(), "stderr: {}", stderr(&output));
 
     let change_output = run_canon(&["query", "--kind", "change", "--json"], dir.path());
@@ -722,7 +722,7 @@ fn ingest_plans_11_canon_changes_are_read_first_with_no_plans_entry() {
 fn ingest_plans_12_a_plans_source_naming_canon_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     write_canon_yaml(dir.path(), "plans:\n  sources:\n    - { dialect: canon, root: .canon/changes }\n");
-    let out = run_canon(&["ingest", "plans"], dir.path());
+    let out = run_canon(&["ingest-plans"], dir.path());
     assert!(!out.status.success());
     assert!(stderr(&out).contains(".canon/changes"), "{}", stderr(&out));
     assert!(!dir.path().join(".canon/ledger").exists(), "nothing is imported");
@@ -738,7 +738,7 @@ fn ingest_removal_15_a_source_with_no_readable_change_is_refused_and_writes_no_r
         "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec\n",
     );
     write_change_dir(dir.path(), "widget-feature", "Adds a widget.", &["- [x] 1.1 wire it — ✅ done"]);
-    let out = run_canon(&["ingest", "plans", "--json"], dir.path());
+    let out = run_canon(&["ingest-plans", "--json"], dir.path());
     assert_eq!(out.status.code(), Some(2), "{}", stdout(&out));
     let body: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(body["error"]["code"], "INGEST_SOURCE_INVALID", "{body}");

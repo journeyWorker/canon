@@ -26,10 +26,10 @@ Feature: atip input order: the --input document is processed in the order of spe
   @case:failure
   @flow:canon-0-35-input-order.F2
   @atip.inputorder.03
-  Scenario: A document with two wrong keys reports both in details in the document's key order, and the first is the error's field
-    Given findings close documents {"disposition":"x","reasonn":1}, {"zeta":1,"alpha":2,"id":"add-login_1_1"} and the batch [{"id":"add-login_1_1","bogus":1,"disposition":"x"}], and {"reasonn":1,"disposition":"x"} in the text form
+  Scenario: A document with wrong keys reports every one in details, the unknown keys first, and the first is the error's field
+    Given findings close documents {"id":"add-login_1_1","disposition":"x","reasonn":1} and {"zeta":1,"alpha":2,"id":"add-login_1_1","disposition":"fixed"}, the batch [{"id":"add-login_1_1","bogus":1,"disposition":"x"}], and the first in the text form
     When canon findings close runs with each as --input
-    Then the first is INPUT_INVALID with reason INVALID_VALUE and field /disposition, and details holds the wrong keys in the document's order: /disposition then /reasonn, /zeta then /alpha, and /0/bogus then /0/disposition in the batch, whose field is /0/bogus
+    Then the first is INPUT_INVALID with reason UNKNOWN_ARGUMENT and field /reasonn, and details holds /reasonn then /disposition, /alpha then /zeta, and /0/bogus then /0/disposition in the batch, whose field is /0/bogus
     And the text form lists a problem line for /reasonn and for /disposition
 
   # canon: {"schema":1,"at":"2026-11-02T07:07:38Z","actor":{"agent_id":"impl-canon-input","role":"implementer","session_id":"s-0-35-canon-input"}}
@@ -110,4 +110,4 @@ Feature: atip input order: the --input document is processed in the order of spe
   Scenario: An environment value the document cannot give, an unknown CANON_ROLE, still refuses the call although the document gives every key it can
     Given CANON_ROLE set to a value that is no role and a document that gives every key scenario new accepts
     When scenario new runs with the document
-    Then it is exit 2 ROLE_INVALID at the field CANON_ROLE and nothing is written, and the same document with a valid CANON_ROLE is exit 0
+    Then it is exit 2 ROLE_INVALID with no field (the variable is no key of a document) and CANON_ROLE in its message, nothing is written, and the same document with a valid CANON_ROLE is exit 0

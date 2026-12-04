@@ -134,7 +134,7 @@ fn the_three_command_loop_flips_a_checkbox_on_authored_evidence() {
     // The gate refuses while the evidence is only staged — this is what
     // makes the flip below attributable to the promotion rather than to
     // the gate quietly reading the staging directory.
-    let premature = run_canon(&["task", "done", "it-evidence-loop#1.1", "--repo", "."], repo);
+    let premature = run_canon(&["tasks", "done", "1.1", "--parent", "it-evidence-loop", "--repo", "."], repo);
     assert_eq!(premature.status.code(), Some(2), "an unpromoted record must not satisfy the gate; stdout: {}", stdout(&premature));
     assert!(tasks_md(repo, change_id).contains("- [ ] 1.1"), "a refused flip must leave the document untouched");
 
@@ -143,7 +143,7 @@ fn the_three_command_loop_flips_a_checkbox_on_authored_evidence() {
     assert!(staging_is_empty(repo), "promotion drains staging");
     assert_eq!(committed_evidence_files(repo).len(), 1, "the record is now committed");
 
-    let flip = run_canon(&["task", "done", "it-evidence-loop#1.1", "--repo", "."], repo);
+    let flip = run_canon(&["tasks", "done", "1.1", "--parent", "it-evidence-loop", "--repo", "."], repo);
     assert!(flip.status.success(), "the promoted record must satisfy the gate; stdout: {} stderr: {}", stdout(&flip), stderr(&flip));
 
     let document = tasks_md(repo, change_id);
@@ -183,14 +183,14 @@ fn gate_task_warns_on_a_canon_command_cited_as_proof_with_nothing_bound() {
     }
     assert!(run_canon(&["gate", "promote"], repo).status.success());
 
-    let circular = run_canon(&["task", "done", "it-evidence-circular#1.1"], repo);
+    let circular = run_canon(&["tasks", "done", "1.1", "--parent", "it-evidence-circular"], repo);
     assert_eq!(circular.status.code(), Some(0), "a warning never refuses: {}", stderr(&circular));
     assert!(tasks_md(repo, change_id).contains("- [x] 1.1"), "the row still flips");
     let warning = stderr(&circular);
     assert!(warning.contains("warning") && warning.contains("`canon gate check`") && warning.contains("--artifact <path>"), "{warning}");
 
     for task in ["it-evidence-circular#1.2", "it-evidence-circular#1.3"] {
-        let flipped = run_canon(&["task", "done", task], repo);
+        let flipped = run_canon(&["tasks", "done", task], repo);
         assert_eq!(flipped.status.code(), Some(0), "{task}: {}", stderr(&flipped));
         assert!(!stderr(&flipped).contains("warning"), "{task}: {}", stderr(&flipped));
     }

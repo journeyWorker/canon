@@ -55,7 +55,7 @@ fn setup(plan: bool) -> tempfile::TempDir {
 }
 
 fn scenario(repo: &Path, id: &str, subject: Option<&str>) {
-    let mut args = vec!["scenario", "new", id, "--title", "A run ends at zero health", "--case", "failure"];
+    let mut args = vec!["scenarios", "create", "--id", id, "--title", "A run ends at zero health", "--case", "failure"];
     if let Some(subject) = subject {
         args.extend(["--subject", subject]);
     }
@@ -68,7 +68,7 @@ fn scenario(repo: &Path, id: &str, subject: Option<&str>) {
 /// `.canon/changes/<change>/brief.md` carries an `Approved:` line.
 fn approve_brief(repo: &Path, subject: &str) {
     let change = format!("c-{subject}");
-    ok(repo, &["change", "new", &change, "--subject", subject, "--title", "The brief"]);
+    ok(repo, &["changes", "create", "--id", &change, "--subject", subject, "--title", "The brief"]);
     let brief = repo.join(".canon/changes").join(&change).join("brief.md");
     // These tests are about evidence, not the brief's format: a pre-0.19 brief is read as before.
     std::fs::write(brief, "# The brief\n\n## Why\n\nThe brief.\n\nApproved: Journey 2026-10-12 — \"승인\"\n").unwrap();
@@ -353,7 +353,7 @@ fn task_records(repo: &Path) -> serde_json::Value {
 fn a_flipped_row_aggregates_every_record_and_the_task_store_agrees() {
     let dir = setup(true);
     let repo = dir.path();
-    ok(repo, &["ingest", "plans"]);
+    ok(repo, &["ingest-plans"]);
     assert_eq!(task_records(repo)["data"]["records"][0]["status"], "open");
 
     for (verdict, summary) in [("faithful", "1 vitest case"), ("not-applicable", "9 vitest cases and 2 smoke checks")] {
@@ -361,7 +361,7 @@ fn a_flipped_row_aggregates_every_record_and_the_task_store_agrees() {
         ok(repo, &["gate", "promote"]);
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    ok(repo, &["task", "done", "cats#1"]);
+    ok(repo, &["tasks", "done", "1", "--parent", "cats"]);
     let tasks = std::fs::read_to_string(repo.join(".canon/changes/cats/tasks.md")).unwrap();
     assert!(tasks.contains("- [x] 1 Ship the run") && tasks.contains("9 vitest cases and 2 smoke checks"), "{tasks}");
     assert_eq!(task_records(repo)["data"]["records"][0]["status"], "done", "`canon query --kind task` agrees with the flipped checkbox");
@@ -374,18 +374,18 @@ fn a_flipped_row_aggregates_every_record_and_the_task_store_agrees() {
 fn a_task_and_scenario_keyed_record_ships_its_scenario_and_still_flips_its_task() {
     let dir = setup(true);
     let repo = dir.path();
-    ok(repo, &["subject", "new", "cat-run", "--domain", "game", "--title", "Cat run"]);
+    ok(repo, &["subjects", "create", "--id", "cat-run", "--domain", "game", "--title", "Cat run"]);
     scenario(repo, "game.run.01", Some("cat-run"));
     for state in ["specced", "building", "verifying"] {
-        ok(repo, &["subject", "move", "cat-run", "--to", state]);
+        ok(repo, &["subjects", "move", "cat-run", "--to", state]);
     }
     ok(repo, &["evidence", "add", "--task", "cats#1", "--scenario", "game.run.01", "--project", "root", "--class", "test-run", "--ref", "npm test", "--role", "implementer"]);
     ok(repo, &["gate", "promote"]);
 
     approve_brief(repo, "cat-run");
-    let shipped = canon(repo, &["subject", "move", "cat-run", "--to", "shipped"]);
+    let shipped = canon(repo, &["subjects", "move", "cat-run", "--to", "shipped"]);
     assert!(shipped.status.success(), "the scenario cell has the record's faithful verdict: {}", text(&shipped));
-    ok(repo, &["task", "done", "cats#1"]);
+    ok(repo, &["tasks", "done", "1", "--parent", "cats"]);
     assert!(std::fs::read_to_string(repo.join(".canon/changes/cats/tasks.md")).unwrap().contains("- [x] 1 Ship the run"));
 }
 

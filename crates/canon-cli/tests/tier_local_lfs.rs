@@ -88,7 +88,7 @@ fn new_repo(with_filter: bool) -> tempfile::TempDir {
     ok(repo, &["init", "--repo", ".", "--no-policy"]);
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "x"]);
-    ok(repo, &["scenario", "new", "game.run.01", "--title", "A run ends at zero health", "--case", "failure"]);
+    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends at zero health", "--case", "failure"]);
     ok(repo, &["inventory", "sync"]);
     std::fs::create_dir_all(repo.join("reports")).unwrap();
     std::fs::write(repo.join("reports/smoke.json"), SMOKE).unwrap();
@@ -150,7 +150,7 @@ fn tier_local_09_lfs_attachments_get_the_filter_file_and_a_pointer_is_bytes_not_
     let indexed = git(repo, &["cat-file", "-p", &format!(":.canon/artifacts/sha256/{}", sha(SMOKE))]);
     assert!(String::from_utf8_lossy(&indexed.stdout).starts_with(POINTER_VERSION), "the index holds an LFS pointer: {}", text(&indexed));
 
-    let full = canon(repo, &["artifacts", "verify", "--full", "--json"]);
+    let full = canon(repo, &["artifacts", "verify", "--json"]);
     assert_eq!(full.status.code(), Some(0), "{}", text(&full));
     assert_eq!(canon(repo, &["gate", "check", "--json"]).status.code(), Some(0));
 
@@ -165,7 +165,7 @@ fn tier_local_09_lfs_attachments_get_the_filter_file_and_a_pointer_is_bytes_not_
     assert_eq!(violation_classes(&gate), vec!["stale-evidence"], "{}", text(&gate));
 
     std::fs::write(blob(repo, SMOKE), SMOKE).unwrap();
-    assert_eq!(canon(repo, &["artifacts", "verify", "--full", "--json"]).status.code(), Some(0));
+    assert_eq!(canon(repo, &["artifacts", "verify", "--json"]).status.code(), Some(0));
     assert_eq!(canon(repo, &["gate", "check", "--json"]).status.code(), Some(0));
 }
 
@@ -184,8 +184,8 @@ fn tier_local_10_without_git_lfs_every_attachment_writer_refuses_and_writes_noth
     std::fs::write(repo.join("reports/shot.png"), b"a screenshot").unwrap();
     std::fs::write(repo.join("reports/audit.json"), b"an audit report").unwrap();
     std::fs::write(repo.join("reports/change.png"), b"a change screenshot").unwrap();
-    ok(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
     std::fs::write(repo.join(".canon/changes/add-login/brief.md"), "---\nkind: chore\n---\n\n# Bump the client\n\n## Intent\n\nBump the client\n\n## Category\n\ndependency\n\n## Invariants\n\n- Nothing changes. ==**No behavior changes.**==\n\n## Checks\n\n- The suite runs again. ==**The suite is the check.**==\n\n## Out of scope\n\nNone.\n").unwrap();
 
     let hidden = path_without_git_lfs(dir.path());
@@ -193,8 +193,8 @@ fn tier_local_10_without_git_lfs_every_attachment_writer_refuses_and_writes_noth
     let attempts: [(&str, Vec<&str>); 5] = [
         ("evidence add", vec!["evidence", "add", "--scenario", "game.run.01", "--project", "root", "--class", "test-run", "--ref", "npm run smoke", "--role", "implementer", "--artifact", "reports/other.json", "--json"]),
         (
-            "review scenario",
-            vec!["review", "scenario", "game.run.01", "--project", "root", "--original-spec-ref", "specs/run.feature", "--actor", "reviewer-2", "--role", "reviewer", "--artifact", "reports/shot.png", "--json"],
+            "reviews scenario",
+            vec!["reviews", "scenario", "game.run.01", "--project", "root", "--original-spec-ref", "specs/run.feature", "--actor", "reviewer-2", "--role", "reviewer", "--artifact", "reports/shot.png", "--json"],
         ),
         (
             "evidence audit",
@@ -204,8 +204,8 @@ fn tier_local_10_without_git_lfs_every_attachment_writer_refuses_and_writes_noth
             ],
         ),
         (
-            "review change",
-            vec!["review", "change", "add-login", "--actor", "reviewer-2", "--role", "reviewer", "--original-spec-ref", ".canon/changes/add-login/brief.md", "--artifact", "reports/change.png", "--json"],
+            "reviews change",
+            vec!["reviews", "change", "add-login", "--actor", "reviewer-2", "--role", "reviewer", "--original-spec-ref", ".canon/changes/add-login/brief.md", "--artifact", "reports/change.png", "--json"],
         ),
         ("artifacts store", vec!["artifacts", "store", "--json"]),
     ];

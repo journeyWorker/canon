@@ -1,4 +1,4 @@
-//! 0.48, through the real binary: a batch (`canon evidence add --all-scenarios`) skips only the scenarios whose own
+//! 0.48, through the real binary: a batch (`canon evidence add-all`) skips only the scenarios whose own
 //! brief refuses them and records the rest; `canon status` counts the scenarios a brief holds.
 //!
 //! The repository: subject `s` (building) adopts `current` (approved) and `old` (its brief is edited per test).
@@ -103,21 +103,21 @@ fn repo() -> TempDir {
         assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     }
     ok(repo, &["init", "--no-harness", "--no-agents-md", "--no-policy"]);
-    ok(repo, &["subject", "new", "s", "--domain", "dev", "--title", "S"]);
-    ok(repo, &["feature", "new", "shop.cart", "--title", "Cart", "--actor", "u"]);
+    ok(repo, &["subjects", "create", "--id", "s", "--domain", "dev", "--title", "S"]);
+    ok(repo, &["features", "create", "--id", "shop.cart", "--title", "Cart", "--actor", "u"]);
     for step in ["specced", "building"] {
-        ok(repo, &["subject", "move", "s", "--to", step]);
+        ok(repo, &["subjects", "move", "s", "--to", step]);
     }
     for change in ["current", "old"] {
-        ok(repo, &["change", "new", change, "--subject", "s", "--title", change]);
+        ok(repo, &["changes", "create", "--id", change, "--subject", "s", "--title", change]);
         write(repo, &format!(".canon/changes/{change}/brief.md"), &brief());
     }
-    ok(repo, &["brief", "approve", "current", "--approver", "Ana", "--note", "Go"]);
+    ok(repo, &["briefs", "approve", "current", "--approver", "Ana", "--note", "Go"]);
     for n in 1..=6 {
         let id = format!("shop.cart.0{n}");
-        ok(repo, &["scenario", "new", &id, "--title", &id, "--subject", "s", "--case", "happy"]);
+        ok(repo, &["scenarios", "create", "--id", &id, "--title", &id, "--subject", "s", "--case", "happy"]);
     }
-    ok(repo, &["scenario", "new", "shop.cart.07", "--title", "unowned", "--case", "happy"]);
+    ok(repo, &["scenarios", "create", "--id", "shop.cart.07", "--title", "unowned", "--case", "happy"]);
     let path = repo.join(".canon/specs/kind=feature/area=shop/cart.feature");
     let mut text = std::fs::read_to_string(&path).unwrap();
     for id in TAGGED {
@@ -140,7 +140,7 @@ fn all_six(repo: &Path) {
 
 fn batch(repo: &Path, extra: &[&str]) -> Output {
     let mut args =
-        vec!["evidence", "add", "--project", "root", "--all-scenarios", "--report", "junit:reports/junit.xml", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--actor", "impl", "--promote", "--json"];
+        vec!["evidence", "add-all", "--project", "root", "--report", "junit:reports/junit.xml", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--actor", "impl", "--promote", "--json"];
     args.extend_from_slice(extra);
     run(repo, &args)
 }
@@ -154,7 +154,7 @@ fn skipped(doc: &Value) -> Vec<Value> {
 }
 
 fn approve_old(repo: &Path) {
-    ok(repo, &["brief", "approve", "old", "--approver", "Ana", "--note", "Go"]);
+    ok(repo, &["briefs", "approve", "old", "--approver", "Ana", "--note", "Go"]);
 }
 
 /// evidence.add.126: a batch records the scenarios whose briefs let them through and names the ones a brief stops.
@@ -275,8 +275,8 @@ fn evidence_add_129_the_reason_follows_the_brief_and_a_rerun_after_approval_reco
 
     // Reopened: the approval is void.
     std::fs::write(&path, &approved).unwrap();
-    ok(repo, &["change", "defer", "old", "--reason", "later", "--ref", "r1", "--approver", "Ana"]);
-    ok(repo, &["change", "reopen", "old", "--reason", "scope grew", "--approver", "Ana"]);
+    ok(repo, &["changes", "defer", "old", "--reason", "later", "--ref", "r1", "--approver", "Ana"]);
+    ok(repo, &["changes", "reopen", "old", "--reason", "scope grew", "--approver", "Ana"]);
     assert_eq!(codes(&batch(repo, &[])), only("BRIEF_APPROVAL_REQUIRED", &every));
 
     // In the 0.30 format and with no approval line, only the tagged scenarios answer to it: an override does not waive it,
@@ -347,7 +347,7 @@ fn evidence_add_126_a_ci_record_never_names_a_report_that_is_not_stored() {
     write(repo, "target/ci/b.xml", &case(UNTAGGED[0]));
     let mut command = hermetic::canon();
     command
-        .args(["evidence", "add", "--project", "root", "--all-scenarios", "--report", "junit:target/ci/a.xml", "--report", "junit:target/ci/b.xml", "--class", "test-run", "--ref", "ci", "--role", "implementer", "--actor", "ci-bot", "--from-ci", "--json"])
+        .args(["evidence", "add-all", "--project", "root", "--report", "junit:target/ci/a.xml", "--report", "junit:target/ci/b.xml", "--class", "test-run", "--ref", "ci", "--role", "implementer", "--actor", "ci-bot", "--from-ci", "--json"])
         .current_dir(repo)
         .env_remove("CANON_ROLE")
         .env("GITHUB_ACTIONS", "true")

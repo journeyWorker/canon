@@ -76,7 +76,7 @@ fn project() -> TempDir {
     let repo = dir.path();
     git(repo, &["init", "-q", "-b", "main"]);
     ok(repo, &["init", "--repo", ".", "--no-policy"]);
-    ok(repo, &["scenario", "new", SCENARIO, "--title", "A run ends at zero health", "--case", "failure"]);
+    ok(repo, &["scenarios", "create", "--id", SCENARIO, "--title", "A run ends at zero health", "--case", "failure"]);
     ok(repo, &["inventory", "sync"]);
     write(repo, "src/main.rs", "fn main() {}\n");
     commit_all(repo, "project");
@@ -181,13 +181,13 @@ fn gate_git_boundary_02_a_git_index_file_in_the_shell_does_not_change_the_state_
     // A tracked file changed and not committed, so the state digest holds a diff.
     write(repo, "src/main.rs", "fn main() { println!(\"changed\"); }\n");
 
-    let plain = ok(repo, &["context-pack", "add", "--manifest", "m.json"]);
+    let plain = ok(repo, &["context-packs", "create", "--manifest", "m.json"]);
     let id = plain["data"]["id"].as_str().unwrap().to_string();
     let env = [("GIT_INDEX_FILE", other.path().join(".git/index").display().to_string())];
-    let held = canon_env(repo, &["context-pack", "add", "--manifest", "m.json"], &env, None);
+    let held = canon_env(repo, &["context-packs", "create", "--manifest", "m.json"], &env, None);
     assert_eq!(held.status.code(), Some(0), "{}{}", String::from_utf8_lossy(&held.stdout), String::from_utf8_lossy(&held.stderr));
     assert_eq!(body(&held)["data"]["id"], id.as_str(), "the same state is the same pack");
-    let shown = canon_env(repo, &["context-pack", "show", &id], &env, None);
+    let shown = canon_env(repo, &["context-packs", "get", &id], &env, None);
     assert_eq!(shown.status.code(), Some(0), "{}", String::from_utf8_lossy(&shown.stderr));
     assert_eq!(body(&shown)["data"]["id"], id.as_str());
 }
@@ -248,7 +248,7 @@ fn gate_git_boundary_04_git_dir_does_not_make_a_directory_that_is_not_a_work_tre
     let dir = TempDir::new().unwrap();
     let repo = dir.path();
     ok(repo, &["init", "--repo", ".", "--no-policy"]);
-    ok(repo, &["scenario", "new", SCENARIO, "--title", "A run ends at zero health", "--case", "failure"]);
+    ok(repo, &["scenarios", "create", "--id", SCENARIO, "--title", "A run ends at zero health", "--case", "failure"]);
     ok(repo, &["inventory", "sync"]);
     let other = other_repo();
 
@@ -403,7 +403,7 @@ fn gate_git_boundary_11_context_pack_add_is_refused_with_context_git_required_wh
     let bin = TempDir::new().unwrap();
     let log = bin.path().join("calls.log");
     let path = stuck_git(bin.path(), "*\" diff \"*", &log);
-    let out = canon_env(repo, &["context-pack", "add", "--manifest", "m.json"], &short_deadline(), Some(&path));
+    let out = canon_env(repo, &["context-packs", "create", "--manifest", "m.json"], &short_deadline(), Some(&path));
     let b = body(&out);
     assert_eq!(out.status.code(), Some(2), "{b}");
     assert_eq!(b["error"]["code"], "CONTEXT_GIT_REQUIRED", "{b}");

@@ -126,13 +126,13 @@ fn meta_reaches_the_row_of_every_leaf() {
     }
 }
 
-/// Bare `canon brief` ran in 0.27; it is now `COMMAND_REQUIRED` (a group is never runnable) whose hint names `brief show`.
+/// Bare `canon briefs` ran in 0.27 as `canon brief`; it is now `OPERATION_REQUIRED` (a group is never runnable) whose hint names `briefs get`.
 #[test]
 fn bare_brief_is_a_usage_error_naming_brief_show() {
-    let out = hermetic::canon().args(["brief", "--json"]).output().expect("spawn canon");
+    let out = hermetic::canon().args(["briefs", "--json"]).output().expect("spawn canon");
     assert_eq!(out.status.code(), Some(2));
     let body: serde_json::Value = serde_json::from_slice(&out.stdout).expect("a JSON error");
-    assert_eq!(body["error"]["code"], "COMMAND_REQUIRED");
-    assert_eq!(body["error"]["expected"], serde_json::json!(["show", "check", "approve"]));
-    assert!(body["error"]["hint"].as_str().is_some_and(|hint| hint.contains("canon brief show")), "{body}");
+    assert_eq!(body["error"]["code"], "OPERATION_REQUIRED");
+    assert_eq!(body["error"]["expected"], serde_json::json!(["briefs.approve", "briefs.check", "briefs.get"]));
+    assert!(body["error"]["hint"]["text"].as_str().is_some_and(|hint| hint.contains("canon briefs get")), "{body}");
 }

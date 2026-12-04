@@ -91,57 +91,57 @@ const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789
 const REFUSALS: &[Row] = &[
     lit("artifacts prune", &["artifacts", "prune", "--commit", "--plan-digest", "bogus"], "PLAN_STALE"),
     lit("artifacts store", &["artifacts", "store"], "CONFIG_INVALID").setup(BROKEN_CONFIG),
-    lit("brief approve", &["brief", "approve", "no-such-change", "--approver", "alice", "--note", "ok"], "BRIEF_NOT_FOUND"),
-    lit("change defer", &["change", "defer", "no-such-change", "--reason", "later", "--ref", "chat", "--approver", "alice"], "CHANGE_NOT_FOUND"),
-    lit("change drop", &["change", "drop", "no-such-change", "--reason", "never", "--ref", "chat", "--approver", "alice"], "CHANGE_NOT_FOUND"),
-    lit("change new", &["change", "new", "add-login", "--subject", "demo", "--title", "Again"], "CHANGE_EXISTS"),
-    lit("change reopen", &["change", "reopen", "no-such-change", "--reason", "now", "--approver", "alice"], "CHANGE_NOT_FOUND"),
-    lit("context-pack add", &["context-pack", "add", "--manifest", "missing.json"], "CONTEXT_INPUT_NOT_FOUND"),
+    lit("briefs approve", &["briefs", "approve", "no-such-change", "--approver", "alice", "--note", "ok"], "BRIEF_NOT_FOUND"),
+    lit("changes defer", &["changes", "defer", "no-such-change", "--reason", "later", "--ref", "chat", "--approver", "alice"], "CHANGE_NOT_FOUND"),
+    lit("changes drop", &["changes", "drop", "no-such-change", "--reason", "never", "--ref", "chat", "--approver", "alice"], "CHANGE_NOT_FOUND"),
+    lit("changes create", &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Again"], "CHANGE_EXISTS"),
+    lit("changes reopen", &["changes", "reopen", "no-such-change", "--reason", "now", "--approver", "alice"], "CHANGE_NOT_FOUND"),
+    lit("context-packs create", &["context-packs", "create", "--manifest", "missing.json"], "CONTEXT_INPUT_NOT_FOUND"),
     lit("dashboard", &["dashboard", "--repo", "@missing"], "REPO_INVALID"),
-    lit("demo init", &["demo", "init", "--repo", "canon.yaml"], "WRITE_INVALID"),
-    lit("demo review", &["demo", "review", "--repo", "@empty"], "DEMO_REQUIRED"),
-    lit("dispatch begin", &["dispatch", "begin", "--regime", "implementer/my-repo/api/abcdef012345", "--role", "implementer", "--task", "add-login#1"], "TASK_NOT_FOUND"),
-    lit("dispatch end", &["dispatch", "end", "01ARZ3NDEKTSV4RRFFQ69G5FAV", "--run-outcome", "succeeded"], "DISPATCH_RUN_NOT_FOUND"),
+    lit("demo-init", &["demo-init", "--repo", "canon.yaml"], "WRITE_INVALID"),
+    lit("demo-review", &["demo-review", "--repo", "@empty"], "DEMO_REQUIRED"),
+    lit("runs create", &["runs", "create", "--regime", "implementer/my-repo/api/abcdef012345", "--role", "implementer", "--task", "add-login#1"], "TASK_NOT_FOUND"),
+    lit("runs end", &["runs", "end", "01ARZ3NDEKTSV4RRFFQ69G5FAV", "--run-outcome", "succeeded"], "DISPATCH_RUN_NOT_FOUND"),
     // The divergence leaves and `review scenario` take the commit option under whichever name the spec gives it: their recipe is the spec's example plus a spec root that does not exist.
-    example("divergence accept", &["--project", "nosuchroot"], "SPEC_ROOT_NOT_FOUND"),
-    example("divergence add", &["--project", "nosuchroot"], "SPEC_ROOT_NOT_FOUND"),
-    example("divergence defer", &["--project", "nosuchroot"], "SPEC_ROOT_NOT_FOUND"),
-    example("divergence resolve", &["--project", "nosuchroot"], "SPEC_ROOT_NOT_FOUND"),
+    example("divergences accept", &["--project", "nosuchroot"], "SPEC_ROOT_NOT_FOUND"),
+    example("divergences add", &["--project", "nosuchroot"], "SPEC_ROOT_NOT_FOUND"),
+    example("divergences defer", &["--project", "nosuchroot"], "SPEC_ROOT_NOT_FOUND"),
+    example("divergences resolve", &["--project", "nosuchroot"], "SPEC_ROOT_NOT_FOUND"),
     lit("evidence add", &["evidence", "add", "--scenario", "auth.login.01", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--artifact", "missing.bin"], "EVIDENCE_BINDING_NOT_FOUND"),
     lit("evidence audit", &["evidence", "audit", "auth.login.01", "--ref", "audit-report.json", "--evaluator", "eval-1", "--evaluator-version", "2.1", "--evaluator-digest", DIGEST, "--audit-result", "confirmed", "--role", "implementer", "--artifact", "missing.bin"], "EVIDENCE_BINDING_NOT_FOUND"),
     lit("export", &["export", "--kind", "evidence", "--output", "missing-dir/out.json"], "WRITE_INVALID"),
-    lit("feature new", &["feature", "new", "auth.login", "--title", "Again"], "FEATURE_EXISTS"),
-    lit("finding add", &["finding", "add", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "alice", "--summary", "Again"], "FINDING_EXISTS"),
-    lit("finding close", &["finding", "close", "add-login", "--round", "9", "--seq", "9", "--disposition", "rejected", "--reason", "no such finding"], "FINDING_NOT_FOUND"),
+    lit("features create", &["features", "create", "--id", "auth.login", "--title", "Again"], "FEATURE_EXISTS"),
+    lit("findings create", &["findings", "create", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "alice", "--summary", "Again"], "FINDING_EXISTS"),
+    lit("findings close", &["findings", "close", "add-login_9_9", "--disposition", "rejected", "--reason", "no such finding"], "FINDING_NOT_FOUND"),
     // `.claude/settings.json` is written first: a refusal on the second file must leave the first alone.
     lit("gate install-hooks", &["gate", "install-hooks"], "HOOKS_FILE_CONFLICT").setup(HOOKS_JSON_IS_A_DIRECTORY),
     lit("gate promote", &["gate", "promote"], "CONFIG_INVALID").setup(BROKEN_CONFIG),
-    lit("ingest plans", &["ingest", "plans", "--repo", "@empty"], "CONFIG_REQUIRED"),
-    lit("ingest records", &["ingest", "records", "--repo", "@empty"], "CONFIG_REQUIRED"),
+    lit("ingest-plans", &["ingest-plans", "--repo", "@empty"], "CONFIG_REQUIRED"),
+    lit("ingest-records", &["ingest-records", "--repo", "@empty"], "CONFIG_REQUIRED"),
     lit("init", &["init", "--language", "e", "--repo", "@empty"], "INIT_ARGUMENT_INVALID"),
     lit("inventory sync", &["inventory", "sync"], "CONFIG_INVALID").setup(BROKEN_CONFIG),
     lit("ledger compact", &["ledger", "compact", "--commit", "--plan-digest", "bogus"], "PLAN_STALE"),
     lit("migrate", &["migrate", "--commit", "--plan-digest", "bogus"], "PLAN_STALE"),
-    lit("plugin sync", &["plugin", "sync", "no-such-plugin"], "PLUGIN_REQUIRED"),
+    lit("plugins sync", &["plugins", "sync", "no-such-plugin"], "PLUGIN_REQUIRED"),
     lit("policy approve", &["policy", "approve", "--approver", "alice", "--note", "reviewed"], "POLICY_REQUIRED").setup(NO_POLICY),
-    lit("prompt add", &["prompt", "add", "reviewer@v1", "--manifest", "missing.json"], "CONTEXT_INPUT_NOT_FOUND"),
+    lit("prompts create", &["prompts", "create", "--id", "reviewer@v1", "--manifest", "missing.json"], "CONTEXT_INPUT_NOT_FOUND"),
     lit("purge", &["purge", "--kind", "run", "--before", "2020-01-01T00:00:00Z", "--commit", "--plan-digest", "bogus"], "PLAN_STALE"),
     lit("report build", &["report", "build"], "CONFIG_INVALID").setup(BROKEN_CONFIG),
     lit("report snapshot", &["report", "snapshot", "snapshot-out"], "CONFIG_INVALID").setup(BROKEN_CONFIG),
     // The spec's example: the digest it names is not the brief's now.
-    example("review brief", &[], "RELAY_DIGEST_STALE"),
+    example("reviews brief", &[], "RELAY_DIGEST_STALE"),
     // The spec's example: `add-login` is a feature, and only a chore change is reviewed whole.
-    example("review change", &[], "REVIEW_ARGUMENT_INVALID"),
-    example("review scenario", &["--project", "nosuchroot"], "SPEC_ROOT_NOT_FOUND"),
-    lit("scenario new", &["scenario", "new", "auth.login.02", "--title", "Again", "--feature", FEATURE], "SCENARIO_TAG_EXISTS"),
-    lit("skills install", &["skills", "install", "--skills-source", "no-such-dir"], "SKILLS_SOURCE_NOT_FOUND"),
-    lit("strategy promote", &["strategy", "promote", "01ARZ3NDEKTSV4RRFFQ69G5FAV"], "CONFIG_INVALID").setup(BROKEN_CONFIG),
-    lit("strategy rollback", &["strategy", "rollback", "01ARZ3NDEKTSV4RRFFQ69G5FAV", "--reason", "regressed", "--actor", "alice", "--signature-file", "missing.sig", "--approval-at", "2030-01-01T00:00:00Z"], "STRATEGY_NOT_FOUND"),
-    lit("subject adopt", &["subject", "adopt", "no-such", "--change", "add-login"], "SUBJECT_NOT_FOUND"),
-    lit("subject move", &["subject", "move", "demo", "--to", "shipped"], "SUBJECT_CONFLICT"),
-    lit("subject new", &["subject", "new", "demo", "--domain", "dev", "--title", "Again"], "SUBJECT_EXISTS"),
-    lit("subject unadopt", &["subject", "unadopt", "no-such", "--change", "add-login"], "SUBJECT_NOT_FOUND"),
-    lit("task done", &["task", "done", "add-login#1"], "TASK_NOT_FOUND"),
+    example("reviews change", &[], "REVIEW_ARGUMENT_INVALID"),
+    example("reviews scenario", &["--project", "nosuchroot"], "SPEC_ROOT_NOT_FOUND"),
+    lit("scenarios create", &["scenarios", "create", "--id", "auth.login.02", "--title", "Again", "--feature", FEATURE], "SCENARIO_TAG_EXISTS"),
+    lit("skills-install", &["skills-install", "--skills-source", "no-such-dir"], "SKILLS_SOURCE_NOT_FOUND"),
+    lit("strategies promote", &["strategies", "promote", "01ARZ3NDEKTSV4RRFFQ69G5FAV"], "CONFIG_INVALID").setup(BROKEN_CONFIG),
+    lit("strategies rollback", &["strategies", "rollback", "01ARZ3NDEKTSV4RRFFQ69G5FAV", "--reason", "regressed", "--actor", "alice", "--signature-file", "missing.sig", "--approval-at", "2030-01-01T00:00:00Z"], "STRATEGY_NOT_FOUND"),
+    lit("subjects adopt", &["subjects", "adopt", "no-such", "--change", "add-login"], "SUBJECT_NOT_FOUND"),
+    lit("subjects move", &["subjects", "move", "demo", "--to", "shipped"], "SUBJECT_CONFLICT"),
+    lit("subjects create", &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Again"], "SUBJECT_EXISTS"),
+    lit("subjects unadopt", &["subjects", "unadopt", "no-such", "--change", "add-login"], "SUBJECT_NOT_FOUND"),
+    lit("tasks done", &["tasks", "done", "1", "--parent", "add-login"], "TASK_NOT_FOUND"),
 ];
 
 /// Cases the checks catch that are not fixed: (leaf, check, what is wrong).
@@ -151,10 +151,10 @@ const KNOWN_BUGS: &[(&str, &str, &str)] = &[];
 /// Replay-safe, content-keyed or once leaves whose example cannot run to
 /// success in the fixture, and the state they need.
 const IDEMPOTENCY_NEEDS_STATE: &[(&str, &str)] = &[
-    ("review brief", "the digest `canon brief show <change> --body` prints for the brief as it is now: the example's is a stale one (RELAY_DIGEST_STALE)"),
-    ("change reopen", "a deferred change: the scratch repo's add-login was never closed, so the reopen is refused (CHANGE_CONFLICT, NOT_DEFERRED)"),
+    ("reviews brief", "the digest `canon brief show <change> --body` prints for the brief as it is now: the example's is a stale one (RELAY_DIGEST_STALE)"),
+    ("changes reopen", "a deferred change: the scratch repo's add-login was never closed, so the reopen is refused (CHANGE_CONFLICT, NOT_DEFERRED)"),
     (
-        "strategy rollback",
+        "strategies rollback",
         "a human's signed approval: an ssh key pinned as an allowed signer in .canon/policy.yaml, and a signature over the rollback payload, which needs ssh-keygen",
     ),
 ];
@@ -335,8 +335,8 @@ fn every_write_leaf_has_one_refusal_recipe_naming_a_code_it_lists() {
             problems.push(format!("{}: the spec does not list `{}` among {:?}", row.leaf, row.code, error_codes(node)));
         }
         match registry.iter().find(|info| info.code == row.code) {
-            Some(info) if i32::from(info.exit) == row.exit => {}
-            Some(info) => problems.push(format!("{}: `{}` exits {} in the registry, the row says {}", row.leaf, row.code, info.exit, row.exit)),
+            Some(info) if i32::from(exit_of(info)) == row.exit => {}
+            Some(info) => problems.push(format!("{}: `{}` exits {} in the registry, the row says {}", row.leaf, row.code, exit_of(info), row.exit)),
             None => problems.push(format!("{}: `{}` is not a registered code", row.leaf, row.code)),
         }
         let argv = recipe_argv(row);
@@ -382,19 +382,19 @@ fn a_refused_write_leaves_the_tree_and_git_status_unchanged() {
 const READ_REFUSALS: &[(&str, &[&str], &str)] = &[
     ("evidence approval-payload", &["evidence", "approval-payload", "--project", "root", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z"], "EVIDENCE_REQUIRED"),
     ("evidence approval-payload", &["evidence", "approval-payload", "--scenario", "nosuch.scenario.01", "--project", "root", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z"], "SCENARIO_INDEX_REQUIRED"),
-    ("evidence approval-payload", &["evidence", "approval-payload", "--scenario", "auth.login.01", "--approver", "alice", "--approval-at", "yesterday"], "USAGE"),
-    ("brief show", &["brief", "show", "no-such-change"], "BRIEF_NOT_FOUND"),
-    ("brief check", &["brief", "check", "no-such-change"], "BRIEF_NOT_FOUND"),
-    ("context-pack show", &["context-pack", "show", "sha256:0000000000000000000000000000000000000000000000000000000000000000"], "CONTEXT_PACK_NOT_FOUND"),
-    ("context-pack verify", &["context-pack", "verify", "sha256:0000000000000000000000000000000000000000000000000000000000000000"], "CONTEXT_PACK_NOT_FOUND"),
-    ("subject show", &["subject", "show", "no-such"], "SUBJECT_NOT_FOUND"),
+    ("evidence approval-payload", &["evidence", "approval-payload", "--scenario", "auth.login.01", "--approver", "alice", "--approval-at", "yesterday"], "INPUT_INVALID"),
+    ("briefs get", &["briefs", "get", "no-such-change"], "BRIEF_NOT_FOUND"),
+    ("briefs check", &["briefs", "check", "no-such-change"], "BRIEF_NOT_FOUND"),
+    ("context-packs get", &["context-packs", "get", "sha256:0000000000000000000000000000000000000000000000000000000000000000"], "CONTEXT_PACK_NOT_FOUND"),
+    ("context-packs verify", &["context-packs", "verify", "sha256:0000000000000000000000000000000000000000000000000000000000000000"], "CONTEXT_PACK_NOT_FOUND"),
+    ("subjects get", &["subjects", "get", "no-such"], "SUBJECT_NOT_FOUND"),
     ("trace", &["trace", "no-such_9_9"], "TRACE_NOT_FOUND"),
     ("search", &["search", ""], "SEARCH_QUERY_REQUIRED"),
     ("query", &["query", "--kind", "evidence", "--cursor", "zz"], "CURSOR_INVALID"),
-    ("retrieve", &["retrieve", "--for-role", "reviewer"], "USAGE"),
-    ("status", &["status", "--fields", "nosuch"], "USAGE"),
+    ("retrieve", &["retrieve", "--for-role", "reviewer"], "INPUT_INVALID"),
+    ("status", &["status", "--fields", "nosuch"], "INPUT_INVALID"),
     ("gate check", &["gate", "check", "--repo", "@missing"], "CONFIG_REQUIRED"),
-    ("adapter validate", &["adapter", "validate", "--response", "missing.json"], "ADAPTER_FILE_NOT_FOUND"),
+    ("adapter-validate", &["adapter-validate", "--response", "missing.json"], "ADAPTER_FILE_NOT_FOUND"),
 ];
 
 /// A refusal of a leaf that only reads leaves the repository as it was, `.git` included: the code tree of the
@@ -456,7 +456,7 @@ fn a_refusal_never_refreshes_the_scenario_index() {
     // the fixture's index is stale: a call that is accepted refreshes it (so that what follows is not vacuous)
     let t = trial(base.path(), &[]);
     let before = snap(&t);
-    let accepted = run(&t, home.path(), &["subject".to_string(), "show".to_string(), "demo".to_string(), "--json".to_string()], &[]);
+    let accepted = run(&t, home.path(), &["subjects".to_string(), "get".to_string(), "demo".to_string(), "--json".to_string()], &[]);
     assert_eq!(accepted.status.code(), Some(0), "{}", String::from_utf8_lossy(&accepted.stdout));
     let refreshed = changed(&before.repo, &snap(&t).repo);
     assert!(!refreshed.is_empty() && refreshed.iter().all(|p| p.starts_with(".canon/ledger/kind=scenario") || p.starts_with(".canon/archive/kind=scenario")), "the fixture's index is not stale any more: {refreshed:?}");
@@ -656,4 +656,13 @@ fn a_declared_idempotent_write_leaf_is_a_no_op_the_second_time() {
     let expected: BTreeSet<String> = declared_idempotent().into_iter().filter(|l| !IDEMPOTENCY_NEEDS_STATE.iter().chain(IDEMPOTENCY_EXCLUDED).any(|(n, _)| n == l)).map(str::to_string).collect();
     settle("idempotency", found);
     assert_eq!(ran, expected, "every declared-idempotent write leaf not in the allowlists was run twice");
+}
+
+/// The exit of a registry row: 2 when the code is a refusal, 1 when the command ran and stopped.
+fn exit_of(info: &canon_cli::cli_error::CodeInfo) -> u8 {
+    if info.refused {
+        atip::EXIT_REFUSED
+    } else {
+        atip::EXIT_FAILED
+    }
 }

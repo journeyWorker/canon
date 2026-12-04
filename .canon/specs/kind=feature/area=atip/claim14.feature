@@ -95,7 +95,7 @@ Feature: atip claim 1.4: canon writes its schema answers in the 1.4 form (declar
   @case:failure
   @flow:canon-0-36-claim-1-4.F4
   @atip.claim14.10
-  Scenario: The whitespace check finds a pretty-printed document, a space after a colon, a trailing space and a newline inside the document, and accepts whitespace inside a string
-    Given a pretty-printed document, a space after a colon, a trailing space, a newline inside the document, and a string that holds whitespace
-    When the whitespace check reads each
-    Then it finds the first four and accepts the last
+  Scenario: The deep checker rejects whitespace outside JSON strings
+    Given the Canon success and refusal requests in the checker fixture
+    When atip check runs its L0 compact check
+    Then whitespace outside a JSON string fails the check; whitespace inside a string is allowed

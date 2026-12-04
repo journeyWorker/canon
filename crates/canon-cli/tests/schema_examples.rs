@@ -16,27 +16,27 @@ use tempfile::TempDir;
 /// need. Each must refuse with a code the command documents; one that exits 0
 /// must leave this list.
 const NEEDS_STATE: &[(&str, &str)] = &[
-    ("adapter authorize", "a provider's adapter response file"),
-    ("adapter validate", "a provider's adapter response file"),
-    ("brief approve", "a brief with no blockers (the scaffolded one is a template to fill in)"),
-    ("brief check", "a finished brief: the scaffolded one has blocker findings, which exit 2 by contract"),
-    ("change reopen", "a deferred change: the scratch repo's add-login was never closed, so the reopen is refused (CHANGE_CONFLICT, NOT_DEFERRED)"),
-    ("context-pack add", "a context manifest file"),
-    ("context-pack show", "a context pack made by `context-pack add`"),
-    ("context-pack verify", "a context pack made by `context-pack add`"),
-    ("divergence accept", "a scenario whose latest evidence is divergent, attested by another actor and session"),
-    ("dispatch end", "a run opened by `dispatch begin`, whose run id this one closes"),
-    ("gate check", "a repo that passes the gate: the scratch repo has unattested scenarios, which exit 1 by contract"),
-    ("task done", "a plan corpus with the task row"),
-    ("strategy approval-payload", "a strategy and its evaluation file"),
-    ("strategy promote", "a strategy in the strategy store"),
-    ("strategy rollback", "a strategy, and a human's signed approval"),
-    ("plugin sync", "an installed plugin"),
-    ("prompt add", "a prompt bundle manifest file"),
-    ("prompt show", "a registered prompt bundle"),
-    ("report check", "a written report: `canon report build` creates .canon/REPORT.md, and a missing one is stale"),
-    ("review brief", "the digest `canon brief show <change> --body` prints for the brief as it is now: the example's is a stale one (RELAY_DIGEST_STALE)"),
-    ("review change", "a chore change: the scratch repo's add-login is a feature, and a feature is reviewed per scenario"),
+    ("adapter-authorize", "a provider's adapter response file"),
+    ("adapter-validate", "a provider's adapter response file"),
+    ("briefs.approve", "a brief with no blockers (the scaffolded one is a template to fill in)"),
+    ("briefs.check", "a finished brief: the scaffolded one has blocker findings, which exit 2 by contract"),
+    ("changes.reopen", "a deferred change: the scratch repo's add-login was never closed, so the reopen is refused (CHANGE_CONFLICT, NOT_DEFERRED)"),
+    ("context-packs.create", "a context manifest file"),
+    ("context-packs.get", "a context pack made by `context-pack add`"),
+    ("context-packs.verify", "a context pack made by `context-pack add`"),
+    ("divergences.accept", "a scenario whose latest evidence is divergent, attested by another actor and session"),
+    ("runs.end", "a run opened by `dispatch begin`, whose run id this one closes"),
+    ("gate.check", "a repo that passes the gate: the scratch repo has unattested scenarios, which exit 1 by contract"),
+    ("tasks.done", "a plan corpus with the task row"),
+    ("strategies.approval-payload", "a strategy and its evaluation file"),
+    ("strategies.promote", "a strategy in the strategy store"),
+    ("strategies.rollback", "a strategy, and a human's signed approval"),
+    ("plugins.sync", "an installed plugin"),
+    ("prompts.create", "a prompt bundle manifest file"),
+    ("prompts.get", "a registered prompt bundle"),
+    ("report.check", "a written report: `canon report build` creates .canon/REPORT.md, and a missing one is stale"),
+    ("reviews.brief", "the digest `canon brief show <change> --body` prints for the brief as it is now: the example's is a stale one (RELAY_DIGEST_STALE)"),
+    ("reviews.change", "a chore change: the scratch repo's add-login is a feature, and a feature is reviewed per scenario"),
 ];
 
 /// Examples that are not run at all.
@@ -61,12 +61,12 @@ fn fixture(home: &Path) -> TempDir {
         assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     }
     ok(repo, home, &["init", "--no-harness"]);
-    ok(repo, home, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, home, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
-    ok(repo, home, &["feature", "new", "auth.login", "--title", "Login"]);
-    ok(repo, home, &["scenario", "new", "auth.login.01", "--title", "Sign in", "--feature", ".canon/specs/kind=feature/area=auth/login.feature"]);
+    ok(repo, home, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, home, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(repo, home, &["features", "create", "--id", "auth.login", "--title", "Login"]);
+    ok(repo, home, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--feature", ".canon/specs/kind=feature/area=auth/login.feature"]);
     ok(repo, home, &["inventory", "sync"]);
-    ok(repo, home, &["finding", "add", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "Naming nit"]);
+    ok(repo, home, &["findings", "create", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "Naming nit"]);
     dir
 }
 
@@ -83,34 +83,6 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
-/// Splits a shell-like example into arguments: whitespace separates, double
-/// quotes group.
-fn words(line: &str) -> Vec<String> {
-    let (mut out, mut current, mut quoted, mut any) = (Vec::new(), String::new(), false, false);
-    for c in line.chars() {
-        match c {
-            '"' => {
-                quoted = !quoted;
-                any = true;
-            }
-            c if c.is_whitespace() && !quoted => {
-                if any {
-                    out.push(std::mem::take(&mut current));
-                    any = false;
-                }
-            }
-            c => {
-                current.push(c);
-                any = true;
-            }
-        }
-    }
-    if any {
-        out.push(current);
-    }
-    out
-}
-
 fn schema(dir: &Path, home: &Path, args: &[&str]) -> Value {
     let mut argv: Vec<String> = vec!["schema".into()];
     argv.extend(args.iter().map(std::string::ToString::to_string));
@@ -124,25 +96,21 @@ fn every_leaf_has_an_example_and_it_runs_in_a_scratch_repo() {
     let home = TempDir::new().unwrap();
     let base = fixture(home.path());
     let listing = schema(base.path(), home.path(), &[]);
-    let leaves: Vec<String> = listing["commands"].as_array().unwrap().iter().filter(|c| c["kind"] != "group").map(|c| c["command"].as_str().unwrap().to_string()).collect();
+    let leaves: Vec<String> = listing["operations"].as_array().unwrap().iter().map(|c| c["operation"].as_str().unwrap().to_string()).collect();
     assert!(leaves.len() > 60, "{leaves:?}");
     for (name, _) in NEEDS_STATE.iter().chain(SKIPPED) {
-        assert!(leaves.iter().any(|l| l == name), "`{name}` is not a command");
+        assert!(leaves.iter().any(|l| l == name), "`{name}` is not an operation");
     }
 
-    let model = canon_cli::spec::model()["commands"].as_array().expect("the model's commands").clone();
+    let catalog = &canon_cli::spec::projection().catalog;
     let mut problems = Vec::new();
     for leaf in &leaves {
-        let path: Vec<&str> = leaf.split(' ').collect();
-        let detail = schema(base.path(), home.path(), &path);
-        let Some(example) = detail["examples"][0].as_str() else {
+        let detail = schema(base.path(), home.path(), &[leaf.as_str()]);
+        let Some(arguments) = detail["examples"][0].as_object() else {
             problems.push(format!("{leaf}: `canon schema {leaf}` has no example"));
             continue;
         };
-        if !example.starts_with(&format!("canon {leaf}")) {
-            problems.push(format!("{leaf}: the example does not invoke it: {example}"));
-            continue;
-        }
+        let example = atip::Step::new(leaf.as_str(), arguments.clone()).to_argv().join(" ");
         if SKIPPED.iter().any(|(name, _)| name == leaf) {
             continue;
         }
@@ -155,9 +123,7 @@ fn every_leaf_has_an_example_and_it_runs_in_a_scratch_repo() {
             cwd = scratch.path().join("fresh");
             std::fs::create_dir_all(&cwd).unwrap();
         }
-        let mut argv = words(example);
-        argv.remove(0);
-        assert_eq!(argv.last().map(String::as_str), Some("--json"), "{leaf}: an example ends with --json");
+        let argv = atip::Step::new(leaf.as_str(), arguments.clone()).to_argv();
         let out = canon(&cwd, home.path(), &argv);
         let code = out.status.code();
         // D3: every leaf's `--json` stdout is one envelope naming the leaf, and stderr stays empty.
@@ -166,8 +132,8 @@ fn every_leaf_has_an_example_and_it_runs_in_a_scratch_repo() {
                 if !document["ok"].is_boolean() {
                     problems.push(format!("{leaf}: the document has no boolean `ok`: {document}"));
                 }
-                if document["meta"]["command"].as_str() != Some(leaf.as_str()) {
-                    problems.push(format!("{leaf}: meta.command is {}", document["meta"]["command"]));
+                if document["meta"]["operation"].as_str() != Some(leaf.as_str()) {
+                    problems.push(format!("{leaf}: meta.operation is {}", document["meta"]["operation"]));
                 }
                 if document["ok"].as_bool() == Some(true) && code != Some(0) || document["ok"].as_bool() == Some(false) && code == Some(0) {
                     problems.push(format!("{leaf}: ok={} but exit {code:?}", document["ok"]));
@@ -185,11 +151,11 @@ fn every_leaf_has_an_example_and_it_runs_in_a_scratch_repo() {
             (Some(code), Some(_)) => {
                 let body: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
                 let error = body["error"]["code"].as_str().unwrap_or_default();
-                // The command's declared codes: the model lists every one, the 1.4 document omits the implied ones.
-                let declared = model.iter().find(|doc| doc["command"] == leaf.as_str()).expect("the model has the command");
+                // The operation's declared codes: the document leaves out the codes every operation has.
+                let declared = catalog.operation(leaf).expect("the catalog has the operation");
                 let codes: Vec<&str> = declared["errors"].as_array().unwrap().iter().map(|c| c.as_str().unwrap()).collect();
-                let exit_of_error = canon_cli::cli_error::all_codes().iter().find(|info| info.code == error).map(|info| i64::from(info.exit));
-                if error == "USAGE" || !codes.contains(&error) || exit_of_error != Some(i64::from(code)) {
+                let exit_of_error = canon_cli::cli_error::all_codes().iter().find(|info| info.code == error).map(|info| i64::from(exit_of(info)));
+                if error == "INPUT_INVALID" || !codes.contains(&error) || exit_of_error != Some(i64::from(code)) {
                     problems.push(format!("{leaf}: exit {code} with `{error}` is not a documented refusal (codes {codes:?}): {example}"));
                 }
             }
@@ -197,4 +163,13 @@ fn every_leaf_has_an_example_and_it_runs_in_a_scratch_repo() {
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The exit of a registry row: 2 when the code is a refusal, 1 when the command ran and stopped.
+fn exit_of(info: &canon_cli::cli_error::CodeInfo) -> u8 {
+    if info.refused {
+        atip::EXIT_REFUSED
+    } else {
+        atip::EXIT_FAILED
+    }
 }

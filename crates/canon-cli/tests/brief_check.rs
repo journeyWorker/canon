@@ -36,8 +36,8 @@ fn repo_with_change(lang: Option<&str>) -> TempDir {
         init.extend(["--language", lang]);
     }
     ok(dir.path(), &init);
-    ok(dir.path(), &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(dir.path(), &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(dir.path(), &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(dir.path(), &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
     dir
 }
 
@@ -46,7 +46,11 @@ fn brief_path(repo: &Path) -> std::path::PathBuf {
 }
 
 fn check(repo: &Path, extra: &[&str]) -> (i32, Value) {
-    let mut args = vec!["brief", "check", "--json"];
+    let mut args = vec!["briefs", "check"];
+    if extra.is_empty() {
+        args.push("add-login");
+    }
+    args.push("--json");
     args.extend(extra);
     let out = run(repo, &args);
     let json: Value = serde_json::from_str(&stdout(&out)).unwrap_or_else(|e| panic!("not json ({e}): {}\n{}", stdout(&out), stderr(&out)));
@@ -247,8 +251,8 @@ fn flow_coverage_blocks_once_the_brief_is_approved_and_the_subject_is_building()
     std::fs::write(brief_path(dir.path()), en_brief("")).unwrap();
     assert_eq!(check(dir.path(), &[]).0, 0, "before building, no coverage rule applies");
 
-    ok(dir.path(), &["subject", "move", "demo", "--to", "specced"]);
-    ok(dir.path(), &["subject", "move", "demo", "--to", "building"]);
+    ok(dir.path(), &["subjects", "move", "demo", "--to", "specced"]);
+    ok(dir.path(), &["subjects", "move", "demo", "--to", "building"]);
     // A new scope on a subject already past `building` (dogfood eval 7):
     // its scenarios come after the approval, so none is due yet.
     let (code, report) = check(dir.path(), &[]);
@@ -289,16 +293,16 @@ fn scenario_new_flow_tags_the_step_and_status_lists_per_step_coverage() {
     let repo = dir.path();
     std::fs::write(brief_path(repo), en_brief(APPROVED)).unwrap();
     assert!(!repo.join(".canon/changes/add-login/tasks.md").exists(), "change new writes no tasks.md");
-    ok(repo, &["subject", "move", "demo", "--to", "specced"]);
-    ok(repo, &["subject", "move", "demo", "--to", "building"]);
+    ok(repo, &["subjects", "move", "demo", "--to", "specced"]);
+    ok(repo, &["subjects", "move", "demo", "--to", "building"]);
 
-    let refused = run(repo, &["scenario", "new", "world.login.01", "--title", "x", "--subject", "demo", "--flow", "F9"]);
+    let refused = run(repo, &["scenarios", "create", "--id", "world.login.01", "--title", "x", "--subject", "demo", "--flow", "F9"]);
     assert_eq!(refused.status.code(), Some(2), "{}", stderr(&refused));
     assert!(stderr(&refused).contains("`F9`"), "{}", stderr(&refused));
     assert!(!repo.join(".canon/specs/kind=feature/area=world/login.feature").exists(), "a refused flow writes nothing");
 
-    ok(repo, &["scenario", "new", "world.login.01", "--title", "Valid sign-in", "--subject", "demo", "--flow", "F1"]);
-    ok(repo, &["scenario", "new", "world.login.02", "--title", "Wrong password", "--subject", "demo", "--flow", "F1", "--case", "failure"]);
+    ok(repo, &["scenarios", "create", "--id", "world.login.01", "--title", "Valid sign-in", "--subject", "demo", "--flow", "F1"]);
+    ok(repo, &["scenarios", "create", "--id", "world.login.02", "--title", "Wrong password", "--subject", "demo", "--flow", "F1", "--case", "failure"]);
     let feature = std::fs::read_to_string(repo.join(".canon/specs/kind=feature/area=world/login.feature")).unwrap();
     assert!(feature.contains("  @flow:add-login.F1\n  @world.login.01\n"), "{feature}");
 
@@ -312,7 +316,7 @@ fn scenario_new_flow_tags_the_step_and_status_lists_per_step_coverage() {
     let flow = &json["data"]["subjects"][0]["flow"];
     assert_eq!((flow[0]["id"].as_str(), flow[1]["gaps"][0].as_str()), (Some("F1"), Some("no scenario")), "{flow}");
 
-    ok(repo, &["scenario", "new", "world.login.03", "--title", "Retry", "--subject", "demo", "--flow", "F2"]);
+    ok(repo, &["scenarios", "create", "--id", "world.login.03", "--title", "Retry", "--subject", "demo", "--flow", "F2"]);
     let json: Value = serde_json::from_str(&stdout(&run(repo, &["status", "--json"]))).unwrap();
     assert_eq!(json["data"]["subjects"][0]["flow"][1]["gaps"][0].as_str(), Some("no failure case"), "{json}");
 }
@@ -322,15 +326,13 @@ fn operational_errors_carry_a_string_code_and_the_registry_exit() {
     let dir = TempDir::new().unwrap();
     ok(dir.path(), &["init", "--no-harness"]);
     let (code, report) = check(dir.path(), &[]);
-    assert_eq!((code, report["error"]["code"].as_str()), (2, Some("BRIEF_REQUIRED")));
+    assert_eq!((code, report["error"]["code"].as_str()), (2, Some("BRIEF_NOT_FOUND")), "the change is the operand now: a repo with no change has none to find");
 
-    ok(dir.path(), &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(dir.path(), &["change", "new", "one", "--subject", "demo", "--title", "One"]);
-    ok(dir.path(), &["change", "new", "two", "--subject", "demo", "--title", "Two"]);
-    let (code, report) = check(dir.path(), &[]);
-    assert_eq!((code, report["error"]["code"].as_str()), (2, Some("CHANGE_REQUIRED")));
+    ok(dir.path(), &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(dir.path(), &["changes", "create", "--id", "one", "--subject", "demo", "--title", "One"]);
+    ok(dir.path(), &["changes", "create", "--id", "two", "--subject", "demo", "--title", "Two"]);
     let (code, report) = check(dir.path(), &["one"]);
-    assert_eq!((code, report["findings"].is_array()), (1, true), "naming the change resolves the ambiguity");
+    assert_eq!((code, report["findings"].is_array()), (1, true), "the operand names the change among several");
     let (code, report) = check(dir.path(), &["missing"]);
     assert_eq!((code, report["error"]["code"].as_str()), (2, Some("BRIEF_NOT_FOUND")));
 
@@ -343,19 +345,19 @@ fn operational_errors_carry_a_string_code_and_the_registry_exit() {
 fn brief_show_names_the_next_steps_from_the_findings_and_never_edits() {
     let dir = repo_with_change(None);
     let before = std::fs::read(brief_path(dir.path())).unwrap();
-    let out = run(dir.path(), &["brief", "show"]);
+    let out = run(dir.path(), &["briefs", "get", "add-login"]);
     assert!(out.status.success(), "{}", stderr(&out));
     assert!(stdout(&out).contains("next 1: shape"), "{}", stdout(&out));
     assert_eq!(std::fs::read(brief_path(dir.path())).unwrap(), before, "`canon brief show` never edits");
 
     let questions = en_brief("").replace("None.\n", "Should guests keep their cart?\n");
     std::fs::write(brief_path(dir.path()), questions).unwrap();
-    let json: Value = serde_json::from_str(&stdout(&run(dir.path(), &["brief", "show", "--json"]))).unwrap();
+    let json: Value = serde_json::from_str(&stdout(&run(dir.path(), &["briefs", "get", "add-login", "--json"]))).unwrap();
     let steps: Vec<&str> = json["data"]["next"].as_array().unwrap().iter().map(|s| s["step"].as_str().unwrap()).collect();
     assert_eq!(steps, vec!["clarify", "approve"], "{json}");
 
     std::fs::write(brief_path(dir.path()), en_brief("Approved: Ana 2026-10-14 — \"go\"\n")).unwrap();
-    let json: Value = serde_json::from_str(&stdout(&run(dir.path(), &["brief", "show", "--json"]))).unwrap();
+    let json: Value = serde_json::from_str(&stdout(&run(dir.path(), &["briefs", "get", "add-login", "--json"]))).unwrap();
     assert_eq!((json["data"]["state"].as_str(), json["data"]["next"].as_array().unwrap().len()), (Some("approved"), 0), "{json}");
 }
 
@@ -367,11 +369,11 @@ fn init_language_is_validated_recorded_and_checked() {
     assert!(!dir.path().join("canon.yaml").exists(), "nothing is written on a refused tag");
 
     ok(dir.path(), &["init", "--no-harness", "--language", "ko"]);
-    let out = run(dir.path(), &["init", "--check"]);
+    let out = run(dir.path(), &["init-check", ]);
     assert!(stdout(&out).contains("[PASS] language (ko)"), "{}", stdout(&out));
 
     std::fs::write(dir.path().join("canon.yaml"), std::fs::read_to_string(dir.path().join("canon.yaml")).unwrap().replace("language: ko", "language: 한국어")).unwrap();
-    let out = run(dir.path(), &["init", "--check"]);
+    let out = run(dir.path(), &["init-check", ]);
     assert_eq!(out.status.code(), Some(1));
     assert!(stdout(&out).contains("[FAIL] language"), "{}", stdout(&out));
 }
@@ -396,7 +398,7 @@ fn chore_brief(category: &str) -> String {
 #[test]
 fn a_chore_brief_is_written_and_judged_by_the_chore_rule_set() {
     let dir = repo_with_change(Some("ko"));
-    ok(dir.path(), &["change", "new", "bump-client", "--subject", "demo", "--change-kind", "chore", "--title", "클라이언트 올리기"]);
+    ok(dir.path(), &["changes", "create", "--id", "bump-client", "--subject", "demo", "--change-kind", "chore", "--title", "클라이언트 올리기"]);
     let path = dir.path().join(".canon/changes/bump-client/brief.md");
     let brief = std::fs::read_to_string(&path).unwrap();
     assert!(brief.starts_with("---\nkind: chore\n---\n\n") && brief.contains("## Invariants") && brief.contains("## Category"), "{brief}");
@@ -426,12 +428,12 @@ fn a_chore_brief_is_written_and_judged_by_the_chore_rule_set() {
     assert!(code == 1 && rules(&report).contains(&"brief.chore-empty".to_string()), "{report}");
 
     std::fs::write(&path, format!("{}\n{APPROVED}", chore_brief("infra"))).unwrap();
-    ok(dir.path(), &["subject", "move", "demo", "--to", "specced"]);
-    ok(dir.path(), &["subject", "move", "demo", "--to", "building"]);
+    ok(dir.path(), &["subjects", "move", "demo", "--to", "specced"]);
+    ok(dir.path(), &["subjects", "move", "demo", "--to", "building"]);
     let (code, report) = check(dir.path(), &["bump-client"]);
     assert_eq!((code, report["phase"].as_str(), rules(&report)), (0, Some("building"), Vec::<String>::new()), "a chore has no flow to cover: {report}");
 
-    let out = run(dir.path(), &["change", "new", "x", "--subject", "demo", "--change-kind", "epic", "--title", "x"]);
+    let out = run(dir.path(), &["changes", "create", "--id", "x", "--subject", "demo", "--change-kind", "epic", "--title", "x"]);
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
 }
 

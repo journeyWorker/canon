@@ -84,10 +84,11 @@ Feature: atip harness option: the harnesses are chosen by a repeatable --harness
   @case:failure
   @flow:canon-0-38-provider-option.F4
   @atip.provideroption.08
-  Scenario: An --input document with no name, none as a name, an unknown name, the old key or a clash is refused and nothing is recorded
-    Given {"harness":[]}, {"harness":["none"]}, {"harness":["Claude"]}, {"harness":"claude"}, {"providers":"claude"}, {"noHarness":"yes"}, a document that has both keys and a flag that differs from its key
-    When init and skills install run with each
-    Then each exits 2 (INPUT_INVALID for both keys, INPUT_CONFLICT for the differing flag) naming the pointer of the fault, the old key is an unknown key and `expected` names the keys the command takes (harness and noHarness among them), and nothing is written
+  Scenario: An empty harness list is omitted and an invalid harness choice is refused
+    Given an empty harness list, a document with no harness key, and documents with an invalid name, a non-list harness, an old or invalid key, or conflicting values
+    When init and skills-install run with each document
+    Then the empty list and the omitted key write the same tree
+    And the invalid documents exit 2 and write nothing; each refusal names the pointer of the fault, and the unknown-key refusal lists harness and noHarness among the expected keys
 
   # canon: {"schema":1,"at":"2026-11-06T11:03:00Z","actor":{"agent_id":"impl-provider-option","role":"implementer","session_id":"s-0-38-provider-option"}}
   @subject:atip-schema

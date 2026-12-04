@@ -538,7 +538,7 @@ fn gate_task_flip_is_blocked_with_no_evidence_record() {
     let dir = tempfile::tempdir().unwrap();
     let tasks_path = write_tasks_md(dir.path(), "it-task-flip", "- [ ] 1 Do the thing\n");
 
-    let output = run_canon(&["task", "done", "it-task-flip#1", "--repo", "."], dir.path());
+    let output = run_canon(&["tasks", "done", "1", "--parent", "it-task-flip", "--repo", "."], dir.path());
     assert_eq!(output.status.code(), Some(2), "no evidence must block the flip; stdout: {}", stdout(&output));
     assert!(stderr(&output).contains("unevidenced-flip"), "{}", stderr(&output));
     assert_eq!(std::fs::read_to_string(&tasks_path).unwrap(), "- [ ] 1 Do the thing\n", "the row must stay byte-unchanged when the flip is blocked");
@@ -550,13 +550,13 @@ fn gate_task_flip_succeeds_with_clean_evidence() {
     let tasks_path = write_tasks_md(dir.path(), "it-task-flip-ok", "- [ ] 1 Do the thing\n");
     write_evidence(&dir.path().join(".canon/ledger"), "it-task-flip-ok#1", "implementer", EvidenceVerdict::Faithful);
 
-    let output = run_canon(&["task", "done", "it-task-flip-ok#1", "--repo", "."], dir.path());
+    let output = run_canon(&["tasks", "done", "1", "--parent", "it-task-flip-ok", "--repo", "."], dir.path());
     assert!(output.status.success(), "clean evidence must flip the row; stderr: {}", stderr(&output));
     let flipped = std::fs::read_to_string(&tasks_path).unwrap();
     assert!(flipped.starts_with("- [x] 1 Do the thing"), "{flipped}");
 
     // Idempotent on a second run.
-    let second = run_canon(&["task", "done", "it-task-flip-ok#1", "--repo", ".", "--json"], dir.path());
+    let second = run_canon(&["tasks", "done", "1", "--parent", "it-task-flip-ok", "--repo", ".", "--json"], dir.path());
     assert!(second.status.success());
     let shown: serde_json::Value = serde_json::from_slice(&second.stdout).unwrap();
     assert_eq!(shown["data"]["unchanged"], true, "{shown}");
@@ -569,7 +569,7 @@ fn gate_task_flip_is_blocked_on_a_divergent_verdict() {
     let tasks_path = write_tasks_md(dir.path(), "it-task-flip-divergent", "- [ ] 1 Do the thing\n");
     write_evidence(&dir.path().join(".canon/ledger"), "it-task-flip-divergent#1", "implementer", EvidenceVerdict::Divergent);
 
-    let output = run_canon(&["task", "done", "it-task-flip-divergent#1", "--repo", "."], dir.path());
+    let output = run_canon(&["tasks", "done", "1", "--parent", "it-task-flip-divergent", "--repo", "."], dir.path());
     assert_eq!(output.status.code(), Some(2), "a Divergent verdict is no evidence; stdout: {}", stdout(&output));
     assert_eq!(std::fs::read_to_string(&tasks_path).unwrap(), "- [ ] 1 Do the thing\n");
 }
@@ -579,7 +579,7 @@ fn gate_task_reports_an_unknown_task_id_as_a_usage_failure() {
     let dir = tempfile::tempdir().unwrap();
     write_tasks_md(dir.path(), "it-task-unknown", "- [ ] 1 Do the thing\n");
 
-    let output = run_canon(&["task", "done", "it-task-unknown#99", "--repo", "."], dir.path());
+    let output = run_canon(&["tasks", "done", "99", "--parent", "it-task-unknown", "--repo", "."], dir.path());
     assert_eq!(output.status.code(), Some(2));
     assert!(stderr(&output).contains("PLAN_DOCUMENT_INVALID"), "{}", stderr(&output));
 }
@@ -605,7 +605,7 @@ fn gate_task_compat_default_resolves_openspec_at_repo_when_plans_is_absent() {
     let tasks_path = write_tasks_md(dir.path(), "it-compat-default", "- [ ] 1 Do the thing\n");
     write_evidence(&dir.path().join(".canon/ledger"), "it-compat-default#1", "implementer", EvidenceVerdict::Faithful);
 
-    let output = run_canon(&["task", "done", "it-compat-default#1", "--repo", "."], dir.path());
+    let output = run_canon(&["tasks", "done", "1", "--parent", "it-compat-default", "--repo", "."], dir.path());
     assert!(output.status.success(), "compat default must flip via openspec@repo; stderr: {}", stderr(&output));
     assert!(std::fs::read_to_string(&tasks_path).unwrap().starts_with("- [x] 1 Do the thing"));
 }
@@ -624,7 +624,7 @@ fn gate_task_resolves_the_task_in_a_later_configured_source() {
     let tasks_b = write_tasks_under(&dir.path().join("plansB"), "it-multi", "- [ ] 1 Do the thing\n");
     write_evidence(&dir.path().join(".canon/ledger"), "it-multi#1", "implementer", EvidenceVerdict::Faithful);
 
-    let output = run_canon(&["task", "done", "it-multi#1", "--repo", "."], dir.path());
+    let output = run_canon(&["tasks", "done", "1", "--parent", "it-multi", "--repo", "."], dir.path());
     assert!(output.status.success(), "the second source must be consulted; stderr: {}", stderr(&output));
     assert!(std::fs::read_to_string(&tasks_b).unwrap().starts_with("- [x] 1 Do the thing"), "the plansB copy must flip");
 }
@@ -643,7 +643,7 @@ fn gate_task_first_configured_source_wins_when_both_locate_the_task() {
     let tasks_b = write_tasks_under(&dir.path().join("plansB"), "it-both", "- [ ] 1 Do the thing\n");
     write_evidence(&dir.path().join(".canon/ledger"), "it-both#1", "implementer", EvidenceVerdict::Faithful);
 
-    let output = run_canon(&["task", "done", "it-both#1", "--repo", "."], dir.path());
+    let output = run_canon(&["tasks", "done", "1", "--parent", "it-both", "--repo", "."], dir.path());
     assert!(output.status.success(), "stderr: {}", stderr(&output));
     assert!(std::fs::read_to_string(&tasks_a).unwrap().starts_with("- [x] 1 Do the thing"), "the first source must flip");
     assert_eq!(std::fs::read_to_string(&tasks_b).unwrap(), "- [ ] 1 Do the thing\n", "the later source must stay untouched");
@@ -661,7 +661,7 @@ fn gate_task_reports_when_no_plan_source_locates_the_task() {
     )
     .unwrap();
 
-    let output = run_canon(&["task", "done", "it-ghost#1", "--repo", "."], dir.path());
+    let output = run_canon(&["tasks", "done", "1", "--parent", "it-ghost", "--repo", "."], dir.path());
     assert_eq!(output.status.code(), Some(2), "no source located it — a usage failure; stdout: {}", stdout(&output));
     assert!(stderr(&output).contains("TASK_NOT_FOUND"), "{}", stderr(&output));
 }
@@ -682,7 +682,7 @@ fn gate_task_refuses_without_naming_openspec_when_plan_sources_is_explicitly_emp
     let tasks_path = write_tasks_md(dir.path(), "it-empty-sources", "- [ ] 1 Do the thing\n");
     write_evidence(&dir.path().join(".canon/ledger"), "it-empty-sources#1", "implementer", EvidenceVerdict::Faithful);
 
-    let output = run_canon(&["task", "done", "it-empty-sources#1", "--repo", "."], dir.path());
+    let output = run_canon(&["tasks", "done", "1", "--parent", "it-empty-sources", "--repo", "."], dir.path());
     assert_eq!(output.status.code(), Some(2), "an explicitly empty plan corpus is a usage failure; stdout: {}", stdout(&output));
     let err = stderr(&output);
     assert!(err.contains("TASK_NOT_FOUND"), "must name the real cause: {err}");
@@ -758,7 +758,7 @@ fn gate_task_typed_path_passes_with_a_matching_typed_evidence_record() {
     write_tasks_vocab(dir.path(), "it-typed-gate", &task_atom_yaml("it-typed-gate#1", "test-run", "cargo test -p it"));
     write_typed_evidence(&dir.path().join(".canon/ledger"), "it-typed-gate#1", "implementer", EvidenceVerdict::Faithful, "test-run", "cargo test -p it");
 
-    let output = run_canon(&["task", "done", "it-typed-gate#1", "--repo", "."], dir.path());
+    let output = run_canon(&["tasks", "done", "1", "--parent", "it-typed-gate", "--repo", "."], dir.path());
     assert!(output.status.success(), "a matching typed evidence.kind/ref must flip the row; stderr: {}", stderr(&output));
     assert!(std::fs::read_to_string(&tasks_path).unwrap().starts_with("- [x] 1 Do the typed thing"));
 }
@@ -781,7 +781,7 @@ fn gate_task_typed_path_blocks_on_a_wrong_kind_evidence_record() {
     // Wrong kind: the atom declared `test-run`, this record is `manual-review`.
     write_typed_evidence(&dir.path().join(".canon/ledger"), "it-typed-gate-wrong-kind#1", "implementer", EvidenceVerdict::Faithful, "manual-review", "reviewer sign-off");
 
-    let output = run_canon(&["task", "done", "it-typed-gate-wrong-kind#1", "--repo", "."], dir.path());
+    let output = run_canon(&["tasks", "done", "1", "--parent", "it-typed-gate-wrong-kind", "--repo", "."], dir.path());
     assert_eq!(output.status.code(), Some(2), "a wrong-kind evidence record must not satisfy the typed requirement; stdout: {}", stdout(&output));
     assert!(stderr(&output).contains("unevidenced-flip"), "{}", stderr(&output));
     assert_eq!(std::fs::read_to_string(&tasks_path).unwrap(), "- [ ] 1 Do the typed thing\n", "the row must stay byte-unchanged when the typed flip is blocked");
@@ -826,7 +826,7 @@ fn gate_task_typed_path_pairs_notes_with_only_the_matching_typed_record() {
         "cargo test -p it: 12 passed",
     );
 
-    let output = run_canon(&["task", "done", "it-typed-gate-note-pairing#1", "--repo", "."], dir.path());
+    let output = run_canon(&["tasks", "done", "1", "--parent", "it-typed-gate-note-pairing", "--repo", "."], dir.path());
     assert!(output.status.success(), "the matching typed record must flip the row; stderr: {}", stderr(&output));
     let flipped = std::fs::read_to_string(&tasks_path).unwrap();
     assert!(flipped.contains("cargo test -p it: 12 passed"), "the matching record's own note must supply the evidence text: {flipped}");
@@ -848,7 +848,7 @@ fn gate_task_typed_path_rejects_an_evidence_kind_outside_the_policy_domain() {
     write_tasks_vocab(dir.path(), "it-typed-gate-bad-kind", &task_atom_yaml("it-typed-gate-bad-kind#1", "not-a-real-kind", "whatever"));
     write_typed_evidence(&dir.path().join(".canon/ledger"), "it-typed-gate-bad-kind#1", "implementer", EvidenceVerdict::Faithful, "not-a-real-kind", "whatever");
 
-    let output = run_canon(&["task", "done", "it-typed-gate-bad-kind#1", "--repo", "."], dir.path());
+    let output = run_canon(&["tasks", "done", "1", "--parent", "it-typed-gate-bad-kind", "--repo", "."], dir.path());
     assert_eq!(output.status.code(), Some(2), "an out-of-domain evidence kind must fail closed; stdout: {}", stdout(&output));
     assert!(stderr(&output).contains("E-BAD-EVIDENCE-KIND"), "{}", stderr(&output));
     assert_eq!(std::fs::read_to_string(&tasks_path).unwrap(), "- [ ] 1 Do the typed thing\n");
@@ -869,7 +869,7 @@ fn gate_task_falls_back_to_the_free_path_with_no_typed_atom_for_this_task_id() {
     write_tasks_vocab(dir.path(), "it-typed-gate-fallback", &task_atom_yaml("it-typed-gate-fallback#2", "test-run", "n/a"));
     write_evidence(&dir.path().join(".canon/ledger"), "it-typed-gate-fallback#1", "implementer", EvidenceVerdict::Faithful);
 
-    let output = run_canon(&["task", "done", "it-typed-gate-fallback#1", "--repo", "."], dir.path());
+    let output = run_canon(&["tasks", "done", "1", "--parent", "it-typed-gate-fallback", "--repo", "."], dir.path());
     assert!(output.status.success(), "an untyped task_id must still flip via the free path; stderr: {}", stderr(&output));
     assert!(std::fs::read_to_string(&tasks_path).unwrap().starts_with("- [x] 1 Do the untyped thing"));
 }
@@ -918,7 +918,7 @@ fn gate_install_hooks_is_idempotent_and_seeds_a_pre_commit_script_for_a_fresh_re
     let first = run_canon(&["gate", "install-hooks", "--repo", "."], dir.path());
     assert!(first.status.success(), "stderr: {}", stderr(&first));
     let settings: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.path().join(".claude/settings.json")).unwrap()).unwrap();
-    assert_eq!(settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"], serde_json::json!("canon task done"), "the default install-hooks command must be the evidence-gated task-flip entry point, not the read-only check");
+    assert_eq!(settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"], serde_json::json!("canon tasks done"), "the default install-hooks command must be the evidence-gated task-flip entry point, not the read-only check");
     let script_path = dir.path().join(".canon/scripts/canon-gate-pre-commit.sh");
     assert!(script_path.is_file(), "a fresh repo with no canon-gate hook entries must get the generic pre-commit script");
 
@@ -944,7 +944,7 @@ fn gate_install_hooks_with_no_command_flag_wires_the_evidence_gated_task_flip() 
 
     let settings: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.path().join(".claude/settings.json")).unwrap()).unwrap();
     let command = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"].as_str().unwrap();
-    assert_eq!(command, "canon task done", "the documented install path must wire the evidence-gated flip, not check-only");
+    assert_eq!(command, "canon tasks done", "the documented install path must wire the evidence-gated flip, not check-only");
 }
 
 // ── canon gate selftest ──
@@ -1221,7 +1221,7 @@ fn evidence_add_with_an_artifact_binds_path_and_digest_and_refuses_an_outside_fi
     let refused = run_canon(&scenario_add_args(&["--artifact", outside_path.to_str().unwrap(), "--json"]), dir.path());
     let error: serde_json::Value = serde_json::from_str(stdout(&refused).lines().last().unwrap()).unwrap();
     assert_eq!(error["error"]["code"], "EVIDENCE_BINDING_DENIED", "{error}");
-    assert_eq!(error["error"]["field"], "--artifact", "{error}");
+    assert_eq!(error["error"]["field"], "/artifact", "{error}");
 
     std::fs::create_dir_all(dir.path().join("traces")).unwrap();
     std::fs::write(dir.path().join("traces/run.zip"), b"trace-bytes").unwrap();

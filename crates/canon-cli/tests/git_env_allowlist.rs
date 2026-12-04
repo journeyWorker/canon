@@ -71,7 +71,7 @@ fn project() -> TempDir {
     let repo = dir.path();
     git(repo, &["init", "-q", "-b", "main"]);
     ok(repo, &["init", "--repo", ".", "--no-policy"]);
-    ok(repo, &["scenario", "new", SCENARIO, "--title", "A run ends at zero health", "--case", "failure"]);
+    ok(repo, &["scenarios", "create", "--id", SCENARIO, "--title", "A run ends at zero health", "--case", "failure"]);
     ok(repo, &["inventory", "sync"]);
     write(repo, "src/main.rs", "fn main() {}\n");
     commit_all(repo, "project");
@@ -123,9 +123,9 @@ const SLIDER_NEW: &str = "\n}\n    }\n}\n    b();\n}\n    }\n    }\n    }\n    i
 
 /// `context-pack add` of the dirty project: the pack id and the state digest it holds.
 fn pack(repo: &Path, env: &[(&str, String)]) -> (String, String) {
-    let added = ok_env(repo, &["context-pack", "add", "--manifest", "m.json"], env);
+    let added = ok_env(repo, &["context-packs", "create", "--manifest", "m.json"], env);
     let id = added["data"]["id"].as_str().unwrap_or_else(|| panic!("no id: {added}")).to_string();
-    let shown = ok_env(repo, &["context-pack", "show", &id], env);
+    let shown = ok_env(repo, &["context-packs", "get", &id], env);
     let digest = shown["data"]["repo"]["stateDigest"].as_str().unwrap_or_else(|| panic!("no state digest: {shown}")).to_string();
     (id, digest)
 }

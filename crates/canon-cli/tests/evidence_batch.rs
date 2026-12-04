@@ -1,5 +1,5 @@
 //! 0.18 D1/D2 through the real binary: one report attests many
-//! scenarios (`canon evidence add --all-scenarios`), a task's report with
+//! scenarios (`canon evidence add-all`), a task's report with
 //! no scenario id binds every case, a Swift Testing event stream binds,
 //! one `canon review scenario` signs off many scenarios, and a write that
 //! makes a pinned review stale names the review and its re-pin command.
@@ -105,9 +105,9 @@ fn stored_blobs(repo: &Path) -> usize {
     std::fs::read_dir(repo.join(".canon/artifacts/sha256")).map_or(0, std::iter::Iterator::count)
 }
 
-/// `canon evidence add --all-scenarios` over `report`, plus `extra`.
+/// `canon evidence add-all` over `report`, plus `extra`.
 fn attest_all(repo: &Path, report: &str, extra: &[&str]) -> Output {
-    let mut args = vec!["evidence", "add", "--project", "root", "--all-scenarios", "--report", report, "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--actor", "impl-agent"];
+    let mut args = vec!["evidence", "add-all", "--project", "root", "--report", report, "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--actor", "impl-agent"];
     args.extend_from_slice(extra);
     canon(repo, &args)
 }
@@ -190,7 +190,7 @@ fn evidence_add_82_unindexed_ids_are_named_and_skipped() {
 
 /// evidence.add.83: a batch whose every scenario a brief stops is refused,
 /// and so is one with a fabrication marker; the flags that name one subject
-/// do not combine with `--all-scenarios`. (A batch with only some scenarios
+/// do not combine with `evidence add-all`. (A batch with only some scenarios
 /// stopped by a brief records the others: evidence.add.126.)
 #[test]
 fn evidence_add_83_a_batch_with_nothing_to_record_or_a_marker_is_refused() {
@@ -229,7 +229,7 @@ fn evidence_add_83_a_batch_with_nothing_to_record_or_a_marker_is_refused() {
         assert_eq!(out.status.code(), Some(2), "{flag}: {}", stderr(&out));
         assert!(stderr(&out).contains("EVIDENCE_ARGUMENT_CONFLICT") && stderr(&out).contains(flag.split(", ").next().unwrap()), "{flag}: {}", stderr(&out));
     }
-    let bare = canon(repo, &["evidence", "add", "--project", "root", "--all-scenarios", "--class", "test-run", "--ref", "x", "--role", "implementer"]);
+    let bare = canon(repo, &["evidence", "add-all", "--project", "root", "--class", "test-run", "--ref", "x", "--role", "implementer"]);
     assert_eq!(bare.status.code(), Some(2));
     assert!(stderr(&bare).contains("EVIDENCE_ARGUMENT_REQUIRED"), "{}", stderr(&bare));
     assert_eq!(evidence_files(repo), before);
@@ -519,7 +519,7 @@ fn evidence_add_99_new_screenshot_bytes_keep_a_review_current() {
     assert!(attest_all(repo, "junit:reports/junit.xml", &[]).status.success());
     ok(
         repo,
-        &["review", "scenario", "shop.cart.01", "--project", "root", "--actor", "reviewer-2", "--role", "reviewer", "--session", "sess-review", "--upstream-ref", "tests/cart.rs#shop_cart_01"],
+        &["reviews", "scenario", "shop.cart.01", "--project", "root", "--actor", "reviewer-2", "--role", "reviewer", "--session", "sess-review", "--upstream-ref", "tests/cart.rs#shop_cart_01"],
     );
     let git = |args: &[&str]| {
         let out = Command::new("git").args(args).current_dir(repo).env("GIT_AUTHOR_NAME", "t").env("GIT_AUTHOR_EMAIL", "t@t").env("GIT_COMMITTER_NAME", "t").env("GIT_COMMITTER_EMAIL", "t@t").output().unwrap();
@@ -534,7 +534,7 @@ fn evidence_add_99_new_screenshot_bytes_keep_a_review_current() {
     write(repo, "test-results/c1/shot.png", "screenshot of case 1, rerun");
     let out = attest_all(repo, "junit:reports/junit.xml", &[]);
     assert_eq!(out.status.code(), Some(0), "{}{}", stdout(&out), stderr(&out));
-    assert!(!stdout(&out).contains("canon review scenario"), "no re-pin command: {}", stdout(&out));
+    assert!(!stdout(&out).contains("canon reviews scenario"), "no re-pin command: {}", stdout(&out));
     let latest = latest_of(repo, "shop.cart.01");
     assert_ne!(latest["attachments"], first["attachments"], "the record binds the new bytes");
     assert!(!gate().contains("unreviewed-promotion shop.cart.01"), "the review is still current: {}", gate());
@@ -565,7 +565,7 @@ fn evidence_add_84_a_task_report_without_a_scenario_binds_every_case() {
 }
 
 /// evidence.add.85: the checked-in stream of a real `swift test` run
-/// binds through `--all-scenarios`, by display name then function name.
+/// binds through `evidence add-all`, by display name then function name.
 #[test]
 fn evidence_add_85_a_swift_testing_stream_binds_every_scenario() {
     let dir = shop_repo("");
@@ -640,7 +640,7 @@ fn evidence_add_86_a_write_that_stales_a_pinned_review_names_the_re_pin() {
     assert!(attest("shop.cart.01").status.success());
     ok(
         repo,
-        &["review", "scenario", "shop.cart.01", "--project", "root", "--actor", "reviewer-2", "--role", "reviewer", "--session", "sess-review", "--upstream-ref", "tests/cart.rs#shop_cart_01"],
+        &["reviews", "scenario", "shop.cart.01", "--project", "root", "--actor", "reviewer-2", "--role", "reviewer", "--session", "sess-review", "--upstream-ref", "tests/cart.rs#shop_cart_01"],
     );
     let git = |args: &[&str]| {
         let out = Command::new("git").args(args).current_dir(repo).env("GIT_AUTHOR_NAME", "t").env("GIT_AUTHOR_EMAIL", "t@t").env("GIT_COMMITTER_NAME", "t").env("GIT_COMMITTER_EMAIL", "t@t").output().unwrap();
@@ -655,19 +655,19 @@ fn evidence_add_86_a_write_that_stales_a_pinned_review_names_the_re_pin() {
     // The same verdict from the same checks says what the review saw (0.23 D5).
     let same = attest("shop.cart.01");
     assert!(same.status.success(), "{}", stderr(&same));
-    assert!(!stdout(&same).contains("canon review scenario"), "no notice for evidence that says the same: {}", stdout(&same));
+    assert!(!stdout(&same).contains("canon reviews scenario"), "no notice for evidence that says the same: {}", stdout(&same));
     assert!(!gate(repo).contains("unreviewed-promotion shop.cart.01"), "the review is still current");
 
     let out = canon(repo, &["evidence", "add", "--project", "root", "--scenario", "shop.cart.01", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--actor", "impl-agent", "--verdict", "not-applicable", "--summary", "skipped in this run"]);
     assert!(out.status.success(), "{}", stderr(&out));
     let text = stdout(&out);
-    let line = text.lines().find(|l| l.contains("canon review scenario")).unwrap_or_else(|| panic!("no re-pin command: {text}"));
+    let line = text.lines().find(|l| l.contains("canon reviews scenario")).unwrap_or_else(|| panic!("no re-pin command: {text}"));
     assert!(line.contains("`reviewer-2`") && line.contains("shop.cart.01"), "{line}");
     assert!(gate(repo).contains("unreviewed-promotion shop.cart.01"), "the gate agrees");
 
-    let mut command = vec!["review".to_string(), "scenario".to_string()];
-    command.extend(shell_words(line.split_once("canon review scenario").unwrap().1));
-    assert_eq!(command, ["review", "scenario", "shop.cart.01", "--project", "root", "--actor", "reviewer-2", "--role", "reviewer", "--session", "sess-review", "--upstream-ref", "tests/cart.rs#shop_cart_01"]);
+    let mut command = vec!["reviews".to_string(), "scenario".to_string()];
+    command.extend(shell_words(line.split_once("canon reviews scenario").unwrap().1));
+    assert_eq!(command, ["reviews", "scenario", "shop.cart.01", "--project", "root", "--actor", "reviewer-2", "--role", "reviewer", "--session", "sess-review", "--upstream-ref", "tests/cart.rs#shop_cart_01"]);
     ok(repo, &command.iter().map(String::as_str).collect::<Vec<_>>());
     assert!(!gate(repo).contains("unreviewed-promotion shop.cart.01"), "the re-pin makes the review current again");
 
@@ -675,15 +675,15 @@ fn evidence_add_86_a_write_that_stales_a_pinned_review_names_the_re_pin() {
     let out = attest_all(repo, "junit:reports/junit.xml", &[]);
     assert!(out.status.success(), "{}", stderr(&out));
     let text = stdout(&out);
-    assert_eq!(text.lines().filter(|l| l.contains("canon review scenario")).count(), 1, "one re-pin command per stale review, none for shop.cart.02: {text}");
+    assert_eq!(text.lines().filter(|l| l.contains("canon reviews scenario")).count(), 1, "one re-pin command per stale review, none for shop.cart.02: {text}");
     assert!(text.contains("`reviewer-2`"), "{text}");
 
     let out = attest("shop.cart.02");
-    assert!(!stdout(&out).contains("canon review scenario"), "no review, no re-pin command: {}", stdout(&out));
+    assert!(!stdout(&out).contains("canon reviews scenario"), "no review, no re-pin command: {}", stdout(&out));
 }
 
 fn review_args<'a>(ids: &[&'a str], extra: &[&'a str]) -> Vec<&'a str> {
-    let mut args = vec!["review", "scenario"];
+    let mut args = vec!["reviews", "scenario"];
     args.extend_from_slice(ids);
     args.extend(["--project", "root", "--actor", "reviewer-2", "--role", "reviewer", "--original-spec-ref", FEATURE]);
     args.extend_from_slice(extra);

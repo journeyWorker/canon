@@ -135,7 +135,7 @@ fn change_drop_16_search_finds_the_record_by_reason_and_refs_with_its_change_and
     let r = dir.path();
 
     for word in ["revivalword", "refword"] {
-        let out = canon(&["search", word, "--kind", "change_state", "--json"], r);
+        let out = canon(&["search", word, "--node-kind", "change_state", "--json"], r);
         let doc = data(&out);
         let hits: Vec<&str> = doc["hits"].as_array().unwrap().iter().map(|h| h["id"].as_str().unwrap()).collect();
         assert_eq!(hits, ["change_state:alpha-change"], "{word}: {doc}");
@@ -147,11 +147,11 @@ fn change_drop_16_search_finds_the_record_by_reason_and_refs_with_its_change_and
         assert!(edges.iter().any(|e| e["from"] == "change_state:alpha-change" && e["to"] == "subject:alpha-subject"), "{edges:?}");
     }
 
-    let dropped = data(&canon(&["search", "cancelled", "--kind", "change_state", "--json"], r));
+    let dropped = data(&canon(&["search", "cancelled", "--node-kind", "change_state", "--json"], r));
     assert_eq!(dropped["hits"][0]["id"], "change_state:beta-change", "{dropped}");
 
     // Failure path: the reason of the record the reopen replaced is history, not a hit.
-    let old = data(&canon(&["search", "budgetword", "--kind", "change_state", "--json"], r));
+    let old = data(&canon(&["search", "budgetword", "--node-kind", "change_state", "--json"], r));
     assert!(old["hits"].as_array().unwrap().is_empty(), "{old}");
 }
 
@@ -165,8 +165,8 @@ fn change_drop_17_an_unknown_status_is_a_usage_error_listing_the_three_states() 
         assert_eq!(out.status.code(), Some(2), "{value}: {}", text(&out));
         let doc = json_of(&out);
         assert_eq!(doc["ok"], false, "{doc}");
-        assert_eq!(doc["error"]["code"], "USAGE", "{value}: {doc}");
-        assert_eq!(doc["error"]["field"], "--status", "{doc}");
+        assert_eq!(doc["error"]["code"], "INPUT_INVALID", "{value}: {doc}");
+        assert_eq!(doc["error"]["field"], "/status", "{doc}");
         assert_eq!(doc["error"]["expected"], json!(["deferred", "dropped", "reopened"]), "{doc}");
     }
     // The other kinds keep their own code for a status outside their domain.

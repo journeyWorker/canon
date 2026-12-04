@@ -6,6 +6,8 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
+#[path = "support/step.rs"]
+mod step;
 mod support;
 
 use std::path::{Path, PathBuf};
@@ -140,17 +142,13 @@ fn first_step_problems(envelope: &Value, command: &str, root: &Path, source: &Pa
     else {
         return vec!["meta.next is missing or empty".to_string()];
     };
-    let argv: Vec<&str> = next[0]["argv"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect();
+    let argv_words = step::argv(&next[0]);
+    let argv: Vec<&str> = argv_words.iter().map(String::as_str).collect();
     let mut problems = Vec::new();
     if argv.first().copied() == Some(command) {
         problems.push(format!(
             "the first step `{}` repeats the command that stopped",
-            next[0]["command"]
+            step_command(&next[0])
         ));
     }
     let leaf: Vec<&str> = argv
@@ -158,14 +156,12 @@ fn first_step_problems(envelope: &Value, command: &str, root: &Path, source: &Pa
         .copied()
         .take_while(|word| !word.starts_with('-'))
         .collect();
-    let mut schema_args = vec!["schema"];
-    schema_args.extend(&leaf);
-    schema_args.push("--json");
-    let described = document(&canon(root, &schema_args, source));
+    let id = leaf.join(".");
+    let described = document(&canon(root, &["schema", id.as_str(), "--json"], source));
     if described["data"]["effect"] != "read" && !argv.contains(&"--dry-run") {
         problems.push(format!(
             "the first step `{}` has effect {}, not read",
-            next[0]["command"], described["data"]["effect"]
+            step_command(&next[0]), described["data"]["effect"]
         ));
     }
     problems
@@ -225,10 +221,10 @@ fn registry_problems(rows: &[CodeInfo]) -> Vec<String> {
             problems.push(format!("{code} is not registered"));
             continue;
         };
-        if (row.exit, row.retryable) != (EXIT_FAILED, *retryable) {
+        if (exit_of(row), row.retryable) != (EXIT_FAILED, *retryable) {
             problems.push(format!(
                 "{code} is exit {} retryable {}, not exit 1 retryable {retryable}",
-                row.exit, row.retryable
+                exit_of(row), row.retryable
             ));
         }
         let names: Vec<&str> = row.reasons.iter().map(|reason| reason.reason).collect();
@@ -255,7 +251,7 @@ fn registry_problems(rows: &[CodeInfo]) -> Vec<String> {
             if REFUSAL_REASONS.contains(code) {
                 match rows.iter().find(|other| other.code == reason.reason) {
                     None => problems.push(format!("{code}: the reason {} is not a registered code", reason.reason)),
-                    Some(other) if other.exit != EXIT_REFUSED => problems.push(format!("{code}: the reason {} is exit {}, a reason is the code of an exit-2 refusal", reason.reason, other.exit)),
+                    Some(other) if exit_of(other) != EXIT_REFUSED => problems.push(format!("{code}: the reason {} is exit {}, a reason is the code of an exit-2 refusal", reason.reason, exit_of(other))),
                     Some(_) => {}
                 }
             }
@@ -337,7 +333,7 @@ fn atip_midway_01_the_reserved_code_is_gone_and_each_incomplete_code_is_register
     );
     for (code, retryable, reasons) in INCOMPLETE {
         let row = code_info(code).expect("registered");
-        assert_eq!((row.exit, row.retryable), (1, *retryable), "{code}");
+        assert_eq!((exit_of(row), row.retryable), (1, *retryable), "{code}");
         let names: Vec<&str> = row.reasons.iter().map(|reason| reason.reason).collect();
         assert_eq!(names, *reasons, "{code}");
     }
@@ -349,7 +345,7 @@ fn atip_midway_01_the_reserved_code_is_gone_and_each_incomplete_code_is_register
             assert!(
                 reason.fix.contains("canon status")
                     || reason.fix.contains("canon artifacts verify")
-                    || reason.fix.contains("canon strategy promote"),
+                    || reason.fix.contains("canon strategies promote"),
                 "{code}/{}: the fix names the command that reads what was done: {}",
                 reason.reason,
                 reason.fix
@@ -376,8 +372,8 @@ fn atip_midway_01_the_reserved_code_is_gone_and_each_incomplete_code_is_register
             "{code}: the registry and the one-code view are the same row"
         );
         assert_eq!(
-            (from_all["exit"].clone(), from_all["retryable"].clone()),
-            (Value::from(1), Value::Bool(*retryable)),
+            (from_all["refused"].clone(), from_all["retryable"].clone()),
+            (Value::Bool(false), Value::Bool(*retryable)),
             "{code}"
         );
         let listed: Vec<&str> = from_all["reasons"]
@@ -389,13 +385,13 @@ fn atip_midway_01_the_reserved_code_is_gone_and_each_incomplete_code_is_register
             });
         assert_eq!(listed, *reasons, "{code}");
         assert!(
-            atip::registry_entry_problems(&from_all).is_empty(),
+            atip::check::contract_problem(atip::schema::Shape::RegistryEntry, &from_all).into_iter().collect::<Vec<String>>().is_empty(),
             "{code} validates against the contract's registry-entry schema"
         );
     }
     // A sync that indexed nothing refuses before its work (spec 7.2.2, 8.3): exit 2 with details and the reasons of what it met.
     let invalid = code_info("INVENTORY_INVALID").expect("registered");
-    assert_eq!((invalid.exit, invalid.retryable), (2, false));
+    assert_eq!((exit_of(invalid), invalid.retryable), (2, false));
     assert_eq!(invalid.reasons.iter().map(|reason| reason.reason).collect::<Vec<_>>(), ["DUPLICATE_SCENARIOS", "VIOLATIONS"]);
     let gone = plain(
         dir.path(),
@@ -454,7 +450,7 @@ fn atip_midway_02_a_registry_that_registers_the_reserved_code_or_breaks_a_row_fa
         .map(|row| {
             if row.code == "RETENTION_PURGE_INCOMPLETE" {
                 CodeInfo {
-                    exit: EXIT_REFUSED,
+                    refused: true,
                     ..*row
                 }
             } else {
@@ -488,8 +484,9 @@ fn atip_midway_02_a_registry_that_registers_the_reserved_code_or_breaks_a_row_fa
     revived.push(CodeInfo {
         code: "STOPPED_MIDWAY",
         meaning: "m",
-        exit: 1,
+        refused: false,
         retryable: false,
+        verdict: false,
         fix: "f",
         reasons: &[],
     });
@@ -500,8 +497,9 @@ fn atip_midway_02_a_registry_that_registers_the_reserved_code_or_breaks_a_row_fa
     grown.push(CodeInfo {
         code: "SOMETHING_NEW_INCOMPLETE",
         meaning: "m",
-        exit: 1,
+        refused: false,
         retryable: false,
+        verdict: false,
         fix: "f",
         reasons: &[],
     });
@@ -511,17 +509,17 @@ fn atip_midway_02_a_registry_that_registers_the_reserved_code_or_breaks_a_row_fa
             && problem.contains("not in the table")));
 
     // A reason the registry does not hold under the code fails where the error is rendered (a debug build asserts it).
-    let held = CliError::failed("INIT_INCOMPLETE", "m").reason("SKILLS_SOURCE_NOT_FOUND");
+    let held = canon_cli::cli_error::failed("INIT_INCOMPLETE", "m").reason("SKILLS_SOURCE_NOT_FOUND");
     assert_eq!(
-        held.body().reason.as_deref(),
+        held.body().reason_name(),
         Some("SKILLS_SOURCE_NOT_FOUND")
     );
     assert_eq!(
-        (held.exit, held.retryable),
+        (canon_cli::cli_error::CliErrorExt::exit(&held), held.retryable()),
         (1, false),
         "the exit and retryability come from the row"
     );
-    let made_up = CliError::failed("INIT_INCOMPLETE", "m").reason("MADE_UP");
+    let made_up = canon_cli::cli_error::failed("INIT_INCOMPLETE", "m").reason("MADE_UP");
     assert!(code_info("INIT_INCOMPLETE")
         .expect("row")
         .find_reason("MADE_UP")
@@ -530,13 +528,13 @@ fn atip_midway_02_a_registry_that_registers_the_reserved_code_or_breaks_a_row_fa
         std::panic::catch_unwind(|| made_up.emit("canon init", true)).is_err(),
         "emitting a reason the registry does not hold fails"
     );
-    let exit_one_reason = CliError::failed("INIT_INCOMPLETE", "m").reason("WRITE_FAILED");
+    let exit_one_reason = canon_cli::cli_error::failed("INIT_INCOMPLETE", "m").reason("WRITE_FAILED");
     assert!(
         std::panic::catch_unwind(|| exit_one_reason.emit("canon init", true)).is_err(),
         "an exit-1 code is not a reason"
     );
     // The reason of one code is not the reason of another: each code keeps its own list.
-    let borrowed = CliError::failed("EVIDENCE_INCOMPLETE", "m").reason("SKILLS_SOURCE_NOT_FOUND");
+    let borrowed = canon_cli::cli_error::failed("EVIDENCE_INCOMPLETE", "m").reason("SKILLS_SOURCE_NOT_FOUND");
     assert!(
         std::panic::catch_unwind(|| borrowed.emit("canon evidence add", true)).is_err(),
         "a reason of another code is not registered here"
@@ -571,16 +569,16 @@ fn atip_incomplete_11_a_leaf_lists_one_incomplete_code_of_its_own_and_two_fail_t
         ("init", "INIT_INCOMPLETE"),
         ("evidence add", "EVIDENCE_INCOMPLETE"),
         ("evidence audit", "EVIDENCE_INCOMPLETE"),
-        ("finding add", "FINDING_INCOMPLETE"),
-        ("finding close", "FINDING_INCOMPLETE"),
-        ("divergence add", "DIVERGENCE_INCOMPLETE"),
-        ("strategy promote", "STRATEGY_INCOMPLETE"),
+        ("findings create", "FINDING_INCOMPLETE"),
+        ("findings close", "FINDING_INCOMPLETE"),
+        ("divergences add", "DIVERGENCE_INCOMPLETE"),
+        ("strategies promote", "STRATEGY_INCOMPLETE"),
         ("artifacts prune", "ARTIFACTS_PRUNE_INCOMPLETE"),
         ("artifacts store", "ARTIFACTS_STORE_INCOMPLETE"),
         ("gate install-hooks", "HOOKS_INSTALL_INCOMPLETE"),
         ("purge", "RETENTION_PURGE_INCOMPLETE"),
         ("ledger compact", "LEDGER_COMPACT_INCOMPLETE"),
-        ("plugin sync", "PLUGIN_SYNC_INCOMPLETE"),
+        ("plugins sync", "PLUGIN_SYNC_INCOMPLETE"),
         ("inventory sync", "INVENTORY_INCOMPLETE"),
         ("migrate", "MIGRATION_INCOMPLETE"),
     ] {
@@ -646,7 +644,7 @@ fn atip_midway_03_init_is_incomplete_when_the_skill_install_meets_a_refusal_afte
         ),
         "{envelope}"
     );
-    assert!(atip::envelope_problems(&envelope).is_empty(), "{envelope}");
+    assert!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &envelope, None).is_empty(), "{envelope}");
     assert!(std::fs::read_to_string(repo.join("canon.yaml"))
         .expect("canon.yaml stays")
         .ends_with("skills:\n  providers: [pi]\n"));
@@ -766,7 +764,7 @@ fn atip_midway_06_a_refusal_with_no_effect_is_exit_2_with_the_refusals_own_code(
         &dir.path().join("missing"),
     );
     assert_eq!(refused.status.code(), Some(2));
-    assert_eq!(document(&refused)["error"]["code"], "USAGE");
+    assert_eq!(document(&refused)["error"]["code"], "INPUT_INVALID");
     assert!(!unknown.join("canon.yaml").exists());
 }
 
@@ -785,13 +783,13 @@ fn atip_midway_07_the_first_next_step_of_a_stopped_command_reads_what_was_done()
         "{envelope}"
     );
     let next = envelope["meta"]["next"].as_array().expect("next");
-    assert_eq!(next[0]["argv"], serde_json::json!(["status", "--json"]));
+    assert_eq!(serde_json::json!(step::argv(&next[0])), serde_json::json!(["status", "--json"]));
     assert_eq!(
-        next[1]["argv"],
-        serde_json::json!(["skills", "install", "--json"]),
+        serde_json::json!(step::argv(&next[1])),
+        serde_json::json!(["skills-install", "--json"]),
         "the repeat of the install comes after the read"
     );
-    assert_ne!(next[0]["argv"][0], "init");
+    assert_ne!(step::argv(&next[0])[0], "init");
     let read = canon(&repo, &["status", "--json"], &source);
     assert_eq!(
         read.status.code(),
@@ -813,7 +811,7 @@ fn atip_midway_07_the_first_next_step_of_a_stopped_command_reads_what_was_done()
         first_step_problems(&empty, "init", &repo, &source),
         ["meta.next is missing or empty"]
     );
-    let repeats = serde_json::json!({"ok": false, "meta": {"next": [{"command": "canon init --json", "argv": ["init", "--json"], "reason": "again"}]}});
+    let repeats = serde_json::json!({"ok": false, "meta": {"next": [{"operation": "init", "arguments": {}, "reason": "again"}]}});
     let problems = first_step_problems(&repeats, "init", &repo, &source);
     assert!(
         problems
@@ -822,7 +820,7 @@ fn atip_midway_07_the_first_next_step_of_a_stopped_command_reads_what_was_done()
             && problems.iter().any(|problem| problem.contains("not read")),
         "{problems:?}"
     );
-    let writes = serde_json::json!({"ok": false, "meta": {"next": [{"command": "canon skills install --json", "argv": ["skills", "install", "--json"], "reason": "install"}]}});
+    let writes = serde_json::json!({"ok": false, "meta": {"next": [{"operation": "skills-install", "arguments": {}, "reason": "install"}]}});
     assert!(first_step_problems(&writes, "init", &repo, &source)
         .iter()
         .any(|problem| problem.contains("not read")));
@@ -895,10 +893,10 @@ fn io_problems(rows: &[CodeInfo]) -> Vec<String> {
             problems.push(format!("{code} is not registered"));
             continue;
         };
-        if (row.exit, row.retryable) != (EXIT_FAILED, retryable) {
+        if (exit_of(row), row.retryable) != (EXIT_FAILED, retryable) {
             problems.push(format!(
                 "{code} is exit {} retryable {}, not exit 1 retryable {retryable}",
-                row.exit, row.retryable
+                exit_of(row), row.retryable
             ));
         }
         if !row.reasons.is_empty() {
@@ -915,7 +913,7 @@ fn atip_midway_10_the_io_failure_codes_keep_their_names_exits_and_retryability()
     let problems = io_problems(all_codes());
     assert!(problems.is_empty(), "{problems:?}");
     for (code, _) in IO_CODES {
-        assert_eq!(code_info(code).expect("registered").exit, 1, "{code}");
+        assert_eq!(exit_of(code_info(code).expect("registered")), 1, "{code}");
     }
     // `EVIDENCE_STORE_FAILED` merged into `ARTIFACTS_STORE_FAILED`: one code, retryable, rolled back.
     assert!(code_info("EVIDENCE_STORE_FAILED").is_none());
@@ -959,7 +957,7 @@ fn atip_midway_13_an_io_failure_code_that_moves_or_is_absorbed_fails_the_check()
         .collect();
     assert_eq!(io_problems(&absent), ["WRITE_FAILED is not registered"]);
     let refusal = changed("RETENTION_EXPORT_FAILED", &|row| CodeInfo {
-        exit: EXIT_REFUSED,
+        refused: true,
         ..*row
     });
     assert_eq!(
@@ -1035,9 +1033,8 @@ fn atip_midway_12_a_half_written_adoption_keeps_change_adoption_incomplete_and_i
             .expect("spawn canon")
     };
     assert!(run(&[
-        "subject",
-        "new",
-        "demo-subject",
+        "subjects", "create",
+        "--id", "demo-subject",
         "--domain",
         "dev",
         "--title",
@@ -1046,14 +1043,13 @@ fn atip_midway_12_a_half_written_adoption_keeps_change_adoption_incomplete_and_i
     .status
     .success());
     assert!(
-        run(&["subject", "new", "other", "--domain", "dev", "--title", "Other"])
+        run(&["subjects", "create", "--id", "other", "--domain", "dev", "--title", "Other"])
             .status
             .success()
     );
     assert!(run(&[
-        "change",
-        "new",
-        "s36-demo",
+        "changes", "create",
+        "--id", "s36-demo",
         "--subject",
         "other",
         "--title",
@@ -1072,8 +1068,7 @@ fn atip_midway_12_a_half_written_adoption_keeps_change_adoption_incomplete_and_i
         return;
     }
     let out = run(&[
-        "subject",
-        "adopt",
+        "subjects", "adopt",
         "demo-subject",
         "--change",
         "s36-demo",
@@ -1093,19 +1088,19 @@ fn atip_midway_12_a_half_written_adoption_keeps_change_adoption_incomplete_and_i
         "{envelope}"
     );
     assert_eq!(envelope["error"]["reason"], "WRITE_FAILED", "{envelope}");
-    assert!(envelope["error"]["hint"].as_str().is_some_and(|hint| hint.contains("canon subject adopt demo-subject --change s36-demo")), "{envelope}");
+    assert!(envelope["error"]["hint"]["text"].as_str().is_some_and(|hint| hint.contains("canon subjects adopt demo-subject --change s36-demo")), "{envelope}");
     assert_eq!(
-        code_info("CHANGE_ADOPTION_INCOMPLETE").map(|row| (row.exit, row.retryable)),
+        code_info("CHANGE_ADOPTION_INCOMPLETE").map(|row| (exit_of(row), row.retryable)),
         Some((1, false))
     );
-    let repair = run(&["subject", "adopt", "demo-subject", "--change", "s36-demo"]);
+    let repair = run(&["subjects", "adopt", "demo-subject", "--change", "s36-demo"]);
     assert_eq!(
         repair.status.code(),
         Some(0),
         "{}",
         String::from_utf8_lossy(&repair.stderr)
     );
-    let again = run(&["subject", "adopt", "demo-subject", "--change", "s36-demo"]);
+    let again = run(&["subjects", "adopt", "demo-subject", "--change", "s36-demo"]);
     assert_eq!(
         again.status.code(),
         Some(0),
@@ -1124,8 +1119,8 @@ fn repo_with_scenario() -> tempfile::TempDir {
     git(repo, &["commit", "-q", "--allow-empty", "-m", "seed"]);
     for args in [
         &["init", "--no-harness"][..],
-        &["feature", "new", "world.a", "--title", "A"],
-        &["scenario", "new", "world.a.01", "--title", "one"],
+        &["features", "create", "--id", "world.a", "--title", "A"],
+        &["scenarios", "create", "--id", "world.a.01", "--title", "one"],
         &["inventory", "sync"],
     ] {
         let out = plain(repo, args);
@@ -1180,8 +1175,7 @@ fn atip_incomplete_01_a_record_the_gate_refuses_after_it_was_staged_is_its_subje
     // A committed finding for `finding close` to move, made without the damage.
     let seeded = run(
         &[
-            "finding",
-            "add",
+            "findings", "create",
             "--change",
             "c2",
             "--round",
@@ -1205,10 +1199,9 @@ fn atip_incomplete_01_a_record_the_gate_refuses_after_it_was_staged_is_its_subje
 
     let cases: [(&str, &[&str], &str, &str, &str); 4] = [
         (
-            "finding add",
+            "findings create",
             &[
-                "finding",
-                "add",
+                "findings", "create",
                 "--change",
                 "c1",
                 "--round",
@@ -1229,15 +1222,14 @@ fn atip_incomplete_01_a_record_the_gate_refuses_after_it_was_staged_is_its_subje
             "FINDING_INCOMPLETE",
         ),
         (
-            "finding close",
+            "findings close",
             &[
-                "finding",
-                "close",
-                "c2",
-                "--round",
-                "1",
-                "--seq",
-                "1",
+                "findings", "close",
+                "c2_1_1",
+                
+                
+                
+                
                 "--disposition",
                 "rejected",
                 "--reason",
@@ -1274,10 +1266,9 @@ fn atip_incomplete_01_a_record_the_gate_refuses_after_it_was_staged_is_its_subje
             "EVIDENCE_INCOMPLETE",
         ),
         (
-            "divergence add",
+            "divergences add",
             &[
-                "divergence",
-                "add",
+                "divergences", "add",
                 "world.a.01",
                 "--actor",
                 "a1",
@@ -1311,10 +1302,10 @@ fn atip_incomplete_01_a_record_the_gate_refuses_after_it_was_staged_is_its_subje
             body.get("data").is_none(),
             "{leaf}: the stop carries no data: {body}"
         );
-        assert!(atip::envelope_problems(&body).is_empty(), "{leaf}: {body}");
+        assert!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &body, None).is_empty(), "{leaf}: {body}");
         assert_eq!(
-            body["meta"]["next"][0]["argv"],
-            serde_json::json!(["gate", "promote", "--dry-run", "--json"]),
+            serde_json::json!(step::argv(&body["meta"]["next"][0])),
+            serde_json::json!(["gate", "promote", "--input={\"dryRun\":true}", "--json"]),
             "{leaf}: the first step reads what is staged: {body}"
         );
         assert_eq!(
@@ -1337,7 +1328,7 @@ fn atip_incomplete_01_a_record_the_gate_refuses_after_it_was_staged_is_its_subje
     ])
     .to_string();
     let out = run(
-        &["finding", "add", "--input", &batch, "--json"],
+        &["findings", "create", "--input", &batch, "--json"],
         "reviewer",
         &seam,
     );
@@ -1376,8 +1367,7 @@ fn atip_incomplete_01_a_record_the_gate_refuses_after_it_was_staged_is_its_subje
     // Without the damage the same call passes and commits.
     let fresh = run(
         &[
-            "finding",
-            "add",
+            "findings", "create",
             "--change",
             "c9",
             "--round",
@@ -1466,7 +1456,7 @@ fn atip_incomplete_03_an_artifact_store_that_stops_after_a_blob_is_incomplete_an
     );
     assert_eq!(body["error"]["reason"], "ARTIFACTS_STORE_FAILED", "{body}");
     assert_eq!(
-        body["meta"]["next"][0]["argv"],
+        serde_json::json!(step::argv(&body["meta"]["next"][0])),
         serde_json::json!(["artifacts", "verify", "--json"]),
         "{body}"
     );
@@ -1531,7 +1521,7 @@ fn atip_incomplete_04_a_hook_install_that_stops_after_the_first_file_is_incomple
     );
     assert_eq!(body["error"]["reason"], "WRITE_FAILED", "{body}");
     assert_eq!(
-        body["meta"]["next"][0]["argv"],
+        serde_json::json!(step::argv(&body["meta"]["next"][0])),
         serde_json::json!(["status", "--json"]),
         "{body}"
     );
@@ -1539,7 +1529,7 @@ fn atip_incomplete_04_a_hook_install_that_stops_after_the_first_file_is_incomple
         claude.is_file()
             && std::fs::read_to_string(&claude)
                 .unwrap()
-                .contains("canon task done"),
+                .contains("canon tasks done"),
         "the first hook file stays installed"
     );
     assert!(!codex.exists(), "the second was not written");
@@ -1588,7 +1578,7 @@ fn atip_incomplete_04_a_script_write_that_fails_after_both_hook_files_is_incompl
     let body = document(&out);
     assert_eq!(out.status.code(), Some(1), "{body}");
     assert_eq!((body["error"]["code"].as_str(), body["error"]["reason"].as_str(), body["error"]["retryable"].as_bool()), (Some("HOOKS_INSTALL_INCOMPLETE"), Some("WRITE_FAILED"), Some(false)), "{body}");
-    assert_eq!(body["meta"]["next"][0]["argv"], serde_json::json!(["status", "--json"]), "{body}");
+    assert_eq!(serde_json::json!(step::argv(&body["meta"]["next"][0])), serde_json::json!(["status", "--json"]), "{body}");
     assert!(repo.join(".claude/settings.json").is_file() && repo.join(".codex/hooks.json").is_file(), "both hook files stay installed");
 
     // The rerun without the seam writes the script and exits 0.
@@ -1690,7 +1680,7 @@ fn atip_incomplete_05_a_purge_that_stops_after_it_deleted_is_incomplete_and_its_
         "`data` names what was deleted: {body}"
     );
     assert_eq!(
-        body["meta"]["next"][0]["argv"],
+        serde_json::json!(step::argv(&body["meta"]["next"][0])),
         serde_json::json!(["status", "--json"]),
         "{body}"
     );
@@ -1867,7 +1857,7 @@ fn atip_incomplete_06_a_compaction_that_stops_after_it_moved_is_incomplete_and_i
         "{body}"
     );
     assert_eq!(
-        body["meta"]["next"][0]["argv"],
+        serde_json::json!(step::argv(&body["meta"]["next"][0])),
         serde_json::json!(["status", "--json"]),
         "{body}"
     );
@@ -1935,7 +1925,7 @@ fn atip_incomplete_05_a_purge_that_fails_before_it_deleted_anything_is_not_incom
     let body = document(&out);
     assert_eq!(out.status.code(), Some(2), "{body}");
     assert_eq!(body["error"]["code"], "RETENTION_STORE_INVALID", "{body}");
-    assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| step["argv"] != serde_json::json!(["status", "--json"]))), "{body}");
+    assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(&step)) != serde_json::json!(["status", "--json"]))), "{body}");
     assert_eq!(trajectories_in_ledger(&fixture), 2, "nothing was deleted");
 }
 
@@ -1970,7 +1960,7 @@ fn atip_incomplete_06_a_compaction_that_cannot_read_the_ledger_before_it_moved_a
         let body = document(&out);
         assert_eq!(out.status.code(), Some(2), "{what}: {body}");
         assert_eq!(body["error"]["code"], "REPO_DENIED", "{what}: {body}");
-        assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| step["argv"] != serde_json::json!(["status", "--json"]))), "{what}: {body}");
+        assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(&step)) != serde_json::json!(["status", "--json"]))), "{what}: {body}");
     }
     assert_eq!(archived(&fixture), 0, "nothing moved");
 }
@@ -2027,7 +2017,7 @@ fn atip_incomplete_09_a_spec_root_left_unindexed_after_an_earlier_one_was_indexe
     assert_eq!(roots.len(), 2, "{body}");
     assert!(roots[0]["written"].as_u64().is_some_and(|written| written > 0), "the first root was indexed: {body}");
     assert_eq!(roots[1]["written"].as_u64(), Some(0), "the second was not: {body}");
-    assert_eq!(body["meta"]["next"][0]["argv"], serde_json::json!(["status", "--json"]), "{body}");
+    assert_eq!(serde_json::json!(step::argv(&body["meta"]["next"][0])), serde_json::json!(["status", "--json"]), "{body}");
     assert!(ledger_has_scenarios(repo), "the earlier root's records stay");
 
     // The first root is indexed now: a rerun writes nothing before it meets the second root again, so the answer is the corpus's refusal.
@@ -2069,7 +2059,7 @@ fn atip_incomplete_09_a_sync_that_indexed_nothing_answers_the_corpus_refusal_and
     assert_eq!((body["error"]["code"].as_str(), body["error"]["reason"].as_str(), body["error"]["retryable"].as_bool()), (Some("INVENTORY_INVALID"), Some("VIOLATIONS"), Some(false)), "{body}");
     assert!(body.get("data").is_none(), "a refusal carries no data: {body}");
     assert!(body["error"]["details"].as_array().is_some_and(|details| details.len() >= 2 && details[1]["reason"] == "VIOLATIONS"), "each violation is in error.details: {body}");
-    assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| step["argv"] != serde_json::json!(["status", "--json"]))), "no read of what was indexed: {body}");
+    assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(&step)) != serde_json::json!(["status", "--json"]))), "no read of what was indexed: {body}");
     assert!(!repo.join(".canon/ledger").exists(), "nothing was written");
 
     // A preview over two roots (the second duplicates a scenario): never `_INCOMPLETE`, writes nothing.
@@ -2078,7 +2068,7 @@ fn atip_incomplete_09_a_sync_that_indexed_nothing_answers_the_corpus_refusal_and
     let preview_body = document(&preview);
     assert_eq!(preview.status.code(), Some(2), "{preview_body}");
     assert_eq!((preview_body["error"]["code"].as_str(), preview_body["error"]["reason"].as_str()), (Some("INVENTORY_INVALID"), Some("DUPLICATE_SCENARIOS")), "{preview_body}");
-    assert!(preview_body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| step["argv"] != serde_json::json!(["status", "--json"]))), "{preview_body}");
+    assert!(preview_body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(&step)) != serde_json::json!(["status", "--json"]))), "{preview_body}");
     assert!(!ledger_has_scenarios(two.path()), "a preview writes nothing");
 }
 
@@ -2094,7 +2084,7 @@ fn atip_incomplete_09_a_store_failure_after_an_earlier_root_was_indexed_is_incom
     let body = document(&out);
     assert_eq!(out.status.code(), Some(1), "{body}");
     assert_eq!((body["error"]["code"].as_str(), body["error"]["reason"].as_str(), body["error"]["retryable"].as_bool()), (Some("INVENTORY_INCOMPLETE"), Some("INVENTORY_FAILED"), Some(false)), "{body}");
-    assert_eq!(body["meta"]["next"][0]["argv"], serde_json::json!(["status", "--json"]), "{body}");
+    assert_eq!(serde_json::json!(step::argv(&body["meta"]["next"][0])), serde_json::json!(["status", "--json"]), "{body}");
     assert!(ledger_has_scenarios(repo), "the earlier root's records stay");
 
     // The first root is indexed by the run before: the same failure indexed nothing in this run.
@@ -2107,4 +2097,18 @@ fn atip_incomplete_09_a_store_failure_after_an_earlier_root_was_indexed_is_incom
     // Without the seam the sync finishes.
     let done = canon_env(repo, &["inventory", "sync", "--json"], None, &[]);
     assert_eq!(done.status.code(), Some(0), "{}", text(&done));
+}
+
+/// The exit of a registry row: 2 when the code is a refusal, 1 when the command ran and stopped.
+fn exit_of(info: &canon_cli::cli_error::CodeInfo) -> u8 {
+    if info.refused {
+        atip::EXIT_REFUSED
+    } else {
+        atip::EXIT_FAILED
+    }
+}
+
+/// The command line that runs the `meta.next` step `step`, as a person types it.
+fn step_command(step: &Value) -> String {
+    format!("canon {}", step::argv(step).join(" "))
 }

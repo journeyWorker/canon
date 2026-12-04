@@ -50,17 +50,17 @@ fn role_of(actor: &Value) -> Option<&str> {
 fn subject_new_is_attributed_to_the_declared_role_and_owned_by_the_owner_role() {
     let dir = repo();
     let repo = dir.path();
-    ok(repo, &["subject", "new", "pause-menu", "--domain", "dev", "--title", "X", "--actor", "planner-1", "--json"], Some("planner"), None);
+    ok(repo, &["subjects", "create", "--id", "pause-menu", "--domain", "dev", "--title", "X", "--actor", "planner-1", "--json"], Some("planner"), None);
     let planned = subject(repo, "pause-menu");
     assert_eq!(role_of(&planned["actor"]), Some("planner"), "{planned}");
     assert_eq!(planned["actor"]["agent_id"], "planner-1");
     assert_eq!(planned["owner_role"], "implementer", "the owner is another field: {planned}");
 
-    ok(repo, &["subject", "new", "by-env", "--domain", "dev", "--title", "X", "--json"], None, Some("reviewer"));
+    ok(repo, &["subjects", "create", "--id", "by-env", "--domain", "dev", "--title", "X", "--json"], None, Some("reviewer"));
     assert_eq!(role_of(&subject(repo, "by-env")["actor"]), Some("reviewer"));
 
     // The flag wins over the variable.
-    ok(repo, &["subject", "new", "by-flag", "--domain", "dev", "--title", "X", "--json"], Some("orchestrator"), Some("reviewer"));
+    ok(repo, &["subjects", "create", "--id", "by-flag", "--domain", "dev", "--title", "X", "--json"], Some("orchestrator"), Some("reviewer"));
     assert_eq!(role_of(&subject(repo, "by-flag")["actor"]), Some("orchestrator"));
 }
 
@@ -68,10 +68,10 @@ fn subject_new_is_attributed_to_the_declared_role_and_owned_by_the_owner_role() 
 fn without_a_declared_role_a_subject_is_attributed_as_before() {
     let dir = repo();
     let repo = dir.path();
-    ok(repo, &["subject", "new", "plain", "--domain", "dev", "--title", "X", "--json"], None, None);
+    ok(repo, &["subjects", "create", "--id", "plain", "--domain", "dev", "--title", "X", "--json"], None, None);
     let plain = subject(repo, "plain");
     assert_eq!(role_of(&plain["actor"]), Some("implementer"), "the owner role is the default: {plain}");
-    ok(repo, &["subject", "new", "owned", "--domain", "dev", "--title", "X", "--owner-role", "reviewer", "--json"], None, None);
+    ok(repo, &["subjects", "create", "--id", "owned", "--domain", "dev", "--title", "X", "--owner-role", "reviewer", "--json"], None, None);
     assert_eq!(role_of(&subject(repo, "owned")["actor"]), Some("reviewer"));
 }
 
@@ -79,13 +79,13 @@ fn without_a_declared_role_a_subject_is_attributed_as_before() {
 fn subject_move_records_the_declared_role_with_its_reason() {
     let dir = repo();
     let repo = dir.path();
-    ok(repo, &["subject", "new", "mover", "--domain", "dev", "--title", "X", "--json"], None, None);
-    ok(repo, &["subject", "move", "mover", "--to", "specced", "--reason", "scoped", "--actor", "plan-1", "--json"], Some("planner"), None);
+    ok(repo, &["subjects", "create", "--id", "mover", "--domain", "dev", "--title", "X", "--json"], None, None);
+    ok(repo, &["subjects", "move", "mover", "--to", "specced", "--reason", "scoped", "--actor", "plan-1", "--json"], Some("planner"), None);
     let moved = subject(repo, "mover");
     assert_eq!(moved["status_reason"]["actor"]["agent_id"], "plan-1", "{moved}");
     assert_eq!(role_of(&moved["status_reason"]["actor"]), Some("planner"), "{moved}");
 
-    ok(repo, &["subject", "move", "mover", "--to", "building", "--reason", "started", "--actor", "plan-2", "--json"], None, None);
+    ok(repo, &["subjects", "move", "mover", "--to", "building", "--reason", "started", "--actor", "plan-2", "--json"], None, None);
     let moved = subject(repo, "mover");
     assert_eq!(moved["status_reason"]["actor"]["agent_id"], "plan-2", "{moved}");
     assert_eq!(role_of(&moved["status_reason"]["actor"]), None, "no declared role, no role recorded: {moved}");
@@ -113,8 +113,8 @@ fn provenance(repo: &Path) -> Vec<Value> {
 fn feature_new_and_scenario_new_stamp_the_declared_role() {
     let dir = repo();
     let repo = dir.path();
-    ok(repo, &["feature", "new", "cart.add", "--title", "Add to cart", "--actor", "plan-1"], Some("planner"), None);
-    ok(repo, &["scenario", "new", "cart.add.01", "--title", "Adds an item", "--case", "happy", "--actor", "plan-1"], Some("planner"), None);
+    ok(repo, &["features", "create", "--id", "cart.add", "--title", "Add to cart", "--actor", "plan-1"], Some("planner"), None);
+    ok(repo, &["scenarios", "create", "--id", "cart.add.01", "--title", "Adds an item", "--case", "happy", "--actor", "plan-1"], Some("planner"), None);
     let stamped = provenance(repo);
     assert!(stamped.len() >= 2, "{stamped:?}");
     assert!(stamped.iter().all(|p| p["actor"]["agent_id"] == "plan-1" && p["actor"]["role"] == "planner"), "{stamped:?}");
@@ -127,7 +127,7 @@ fn feature_new_and_scenario_new_stamp_the_declared_role() {
 
 fn repo_with_scaffold() -> tempfile::TempDir {
     let dir = repo();
-    ok(dir.path(), &["feature", "new", "cart.add", "--title", "Add to cart"], None, None);
-    ok(dir.path(), &["scenario", "new", "cart.add.01", "--title", "Adds an item", "--case", "happy"], None, None);
+    ok(dir.path(), &["features", "create", "--id", "cart.add", "--title", "Add to cart"], None, None);
+    ok(dir.path(), &["scenarios", "create", "--id", "cart.add.01", "--title", "Adds an item", "--case", "happy"], None, None);
     dir
 }

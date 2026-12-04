@@ -71,9 +71,9 @@ const CALL_SITES: &[(&str, &[&str], &[&str])] = &[
     ("dispatch::validate_task_binding(", &["TASK_NOT_FOUND", "PLAN_SOURCES_REQUIRED", "PLAN_CORPUS_DENIED", "PLAN_CORPUS_INVALID", "PLAN_CORPUS_UNAVAILABLE", "CONFIG_DENIED", "CONFIG_INVALID"], &["evidence add", "evidence approval-payload"]),
     // `PlansError::cli_error`: the refusal for a canon.yaml the plan corpus could not read, for the commands that read the corpus and do not go
     // through `validate_task_binding`.
-    ("Self::PlanConfig { error, .. } => error.code", &["PLAN_CORPUS_UNAVAILABLE", "CONFIG_DENIED", "CONFIG_INVALID"], &["dispatch begin"]),
-    ("|plans_err| match plans_err.cli_error()", &["PLAN_CORPUS_UNAVAILABLE", "CONFIG_DENIED", "CONFIG_INVALID"], &["task done"]),
-    ("err.cli_error().expect(", &["PLAN_CORPUS_UNAVAILABLE", "CONFIG_DENIED", "CONFIG_INVALID"], &["ingest plans"]),
+    ("Self::PlanConfig { error, .. } => error.code", &["PLAN_CORPUS_UNAVAILABLE", "CONFIG_DENIED", "CONFIG_INVALID"], &["runs create"]),
+    ("|plans_err| match plans_err.cli_error()", &["PLAN_CORPUS_UNAVAILABLE", "CONFIG_DENIED", "CONFIG_INVALID"], &["tasks done"]),
+    ("err.cli_error().expect(", &["PLAN_CORPUS_UNAVAILABLE", "CONFIG_DENIED", "CONFIG_INVALID"], &["ingest-plans"]),
     // `query_failure`: a read of the ledger the system failed, before the query had anything to leave half done.
     ("read_cause::unavailable_before_work(", &["REPO_UNAVAILABLE"], &["query"]),
     // `query_failure`: a store that cannot be read is refused as the repository, the same way every read of the repository is.
@@ -81,9 +81,9 @@ const CALL_SITES: &[(&str, &[&str], &[&str])] = &[
     // `query_error`: a query whose store could not be opened (a removed placement key, an unreadable canon.yaml) answers the store refusal.
     ("QueryError::Open(open) => crate::read_cause::store_cli_error(open)", &["CONFIG_DENIED", "CONFIG_INVALID", "CONFIG_UNAVAILABLE", "REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE"], &["query"]),
     // `gate::checked_ctx`: every command that builds the gate context first checks canon.yaml's `storage:` setting.
-    ("crate::stores::read_storage(&canon_yaml).map_err(|e| crate::read_cause::store_cli_error(&e))?", &["CONFIG_DENIED", "CONFIG_INVALID", "CONFIG_UNAVAILABLE", "REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE"], &["gate check", "gate promote", "task done", "divergence", "finding", "ledger compact"]),
+    ("crate::stores::read_storage(&canon_yaml).map_err(|e| crate::read_cause::store_cli_error(&e))?", &["CONFIG_DENIED", "CONFIG_INVALID", "CONFIG_UNAVAILABLE", "REPO_DENIED", "REPO_INVALID", "REPO_UNAVAILABLE"], &["gate check", "gate promote", "tasks done", "divergence", "finding", "ledger compact"]),
     // `change_state::closed_refusal`: a deferred or dropped change takes no approval and no new flow-tagged scenario (`CHANGE_CONFLICT`, reason `CLOSED`).
-    ("change_state::closed_refusal(", &["CHANGE_CONFLICT"], &["brief approve", "scenario new", "dashboard"]),
+    ("change_state::closed_refusal(", &["CHANGE_CONFLICT"], &["briefs approve", "scenarios create", "dashboard"]),
 ];
 
 /// Whether `line` calls a helper that can answer `code`.
@@ -105,12 +105,12 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     ("artifacts_prune.rs", &["artifacts prune"]),
     // `CHANGED_CODE`, picked by `evidence add`'s brief refusal.
     ("brief.rs", &["evidence add", "evidence audit"]),
-    ("brief_approve.rs", &["brief approve"]),
+    ("brief_approve.rs", &["briefs approve"]),
     // `check` is shared by `brief check` and `brief approve`.
-    ("brief_check.rs", &["brief check", "brief approve", "brief show"]),
-    ("change.rs", &["change new"]),
+    ("brief_check.rs", &["briefs check", "briefs approve", "briefs get"]),
+    ("change.rs", &["changes create"]),
     // The three decisions share one file: `CHANGE_CONFLICT`, `CHANGE_NOT_FOUND` and the refusals of a repo the file cannot read.
-    ("change_state.rs", &["change defer", "change drop", "change reopen"]),
+    ("change_state.rs", &["changes defer", "changes drop", "changes reopen"]),
     // `missing`: `CI_ENV_REQUIRED`, built here and emitted by `evidence add --from-ci`.
     ("ci_env.rs", &["evidence add"]),
     // `unverifiable_error`: the failure of a check that examined nothing, emitted by each check.
@@ -121,37 +121,37 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     ("dashboard_briefs.rs", &["dashboard"]),
     ("demo.rs", &["demo"]),
     // `Unmet::error`, emitted by `brief approve --delegated`.
-    ("delegation.rs", &["brief approve"]),
-    ("dispatch.rs", &["dispatch begin", "dispatch end"]),
+    ("delegation.rs", &["briefs approve"]),
+    ("dispatch.rs", &["runs create", "runs end"]),
     ("divergence.rs", &["divergence"]),
     ("evidence.rs", &["evidence add", "evidence audit"]),
-    ("finding.rs", &["finding add", "finding close"]),
+    ("finding.rs", &["findings create", "findings close"]),
     // `COMMIT_REQUIRED`: `git_rev::bind` refuses the leaves that take a commit option (`--rev`, `--resolution-rev`, `--introduced-rev`).
-    ("git_rev.rs", &["review scenario", "review change", "divergence add", "divergence resolve", "divergence defer", "evidence add", "evidence audit", "evidence approval-payload", "finding add", "finding close"]),
+    ("git_rev.rs", &["reviews scenario", "reviews change", "divergences add", "divergences resolve", "divergences defer", "evidence add", "evidence audit", "evidence approval-payload", "findings create", "findings close"]),
     // The typed-atom errors `canon evidence add` reports with `task done`'s grading;
     // `promote_after_stage`'s command comes from its caller.
-    ("gate.rs", &["task done", "evidence add", "evidence audit", "gate promote"]),
+    ("gate.rs", &["tasks done", "evidence add", "evidence audit", "gate promote"]),
     // The codes a gate's refusals take (`subject_code`, `refused_promotion`): `subject move` and the promotions.
-    ("gate_refusal.rs", &["subject move", "gate promote", "evidence add", "evidence audit"]),
+    ("gate_refusal.rs", &["subjects move", "gate promote", "evidence add", "evidence audit"]),
     ("init.rs", &["init"]),
     // `require_spec_root`: the refusal of a `--project` no configured spec root carries, made by every write command that takes one.
-    ("inventory.rs", &["evidence add", "evidence audit", "evidence approval-payload", "review scenario", "review change", "divergence add", "divergence resolve", "divergence defer", "divergence accept", "scenario new"]),
+    ("inventory.rs", &["evidence add", "evidence audit", "evidence approval-payload", "reviews scenario", "reviews change", "divergences add", "divergences resolve", "divergences defer", "divergences accept", "scenarios create"]),
     ("learn.rs", &["strategy"]),
     ("ledger.rs", &["ledger compact"]),
     // `relay::authorize`: the refusals of a relayed approval, made for the human-only leaf that calls it.
-    ("relay.rs", &["brief approve", "policy approve", "divergence accept", "migrate", "change defer", "change drop", "change reopen"]),
+    ("relay.rs", &["briefs approve", "policy approve", "divergences accept", "migrate", "changes defer", "changes drop", "changes reopen"]),
     // Every code is next to its emit.
     ("main.rs", &[]),
     ("run/mod.rs", &[]),
     ("run/entry.rs", &[]),
     // `project_for`: `--project` is required when several spec roots exist, for each of these.
-    ("run/divergence.rs", &["divergence add", "divergence resolve", "divergence defer", "divergence accept"]),
+    ("run/divergence.rs", &["divergences add", "divergences resolve", "divergences defer", "divergences accept"]),
     ("run/evidence.rs", &["evidence add", "evidence audit", "evidence approval-payload"]),
-    ("run/review.rs", &["review scenario", "review change", "review brief"]),
+    ("run/review.rs", &["reviews scenario", "reviews change", "reviews brief"]),
     // `denied_with_delegation`: the `ACTOR_DENIED` of `brief approve` with the delegated call first.
-    ("run/brief.rs", &["brief approve"]),
+    ("run/brief.rs", &["briefs approve"]),
     // `PlansError::cli_error`: the store refusal of the commands that read the plan corpus.
-    ("plans.rs", &["dispatch begin", "evidence add", "evidence approval-payload", "task done", "ingest plans"]),
+    ("plans.rs", &["runs create", "evidence add", "evidence approval-payload", "tasks done", "ingest-plans"]),
     // `ReportConfigError::to_cli_error`: the refusal `canon report` and `canon dashboard` print.
     ("report.rs", &["report build", "report check", "report snapshot", "dashboard"]),
     ("run/top.rs", &[]),
@@ -160,22 +160,22 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     ("run/ingest.rs", &[]),
     ("run/inventory.rs", &["inventory sync"]),
     // `refusal_code`: the code a refused response file or policy takes, emitted by both commands.
-    ("adapter.rs", &["adapter validate", "adapter authorize"]),
-    ("run/plugin.rs", &["plugin sync"]),
-    ("run/skills.rs", &["skills install", "skills check", "skills doctor"]),
+    ("adapter.rs", &["adapter-validate", "adapter-authorize"]),
+    ("run/plugin.rs", &["plugins sync"]),
+    ("run/skills.rs", &["skills-install", "skills-check", "skills-doctor"]),
     ("migrate.rs", &["migrate"]),
     ("migrate_briefs.rs", &["migrate"]),
     ("migrate_storage.rs", &["migrate"]),
     // `refusal` builds the error for the command that judges the brief.
-    ("old_briefs.rs", &["evidence add", "evidence audit", "subject move", "subject adopt", "scenario new", "review change"]),
+    ("old_briefs.rs", &["evidence add", "evidence audit", "subjects move", "subjects adopt", "scenarios create", "reviews change"]),
     // `run_revert` builds the revert's refusals with its own `refused` closure.
     ("migrate_names.rs", &["migrate"]),
-    ("policy_approval.rs", &["brief approve", "policy approve"]),
-    ("paging.rs", &["query", "finding list", "divergence list", "export"]),
+    ("policy_approval.rs", &["briefs approve", "policy approve"]),
+    ("paging.rs", &["query", "findings list", "divergences list", "export"]),
     // `ScopeError::to_cli_error`, emitted by `query`.
     ("query.rs", &["query"]),
     ("retention.rs", &["export", "purge"]),
-    ("review.rs", &["review scenario", "review change", "review brief"]),
+    ("review.rs", &["reviews scenario", "reviews change", "reviews brief"]),
     // Every code is next to its `human("canon selftest")`.
     // `open_index` builds the refusals of the index for both leaves; every other code is next to its emit.
     ("search/mod.rs", &["search", "trace"]),
@@ -184,31 +184,31 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     (
         "write_lock.rs",
         &[
-            "artifacts prune", "artifacts store", "brief approve", "change defer", "change drop", "change new", "change reopen", "context-pack add", "dashboard", "dispatch begin", "dispatch end", "divergence accept",
-            "divergence add", "divergence defer", "divergence resolve", "evidence add", "evidence audit", "feature new", "finding add", "finding close", "gate install-hooks", "gate promote", "ingest plans", "ingest records",
-            "init", "inventory sync", "ledger compact", "migrate", "plugin sync", "policy approve", "prompt add", "purge", "review brief", "review change", "review scenario", "scenario new", "skills install", "strategy promote",
-            "strategy rollback", "subject adopt", "subject move", "subject new", "subject unadopt", "task done",
+            "artifacts prune", "artifacts store", "briefs approve", "changes defer", "changes drop", "changes create", "changes reopen", "context-packs create", "dashboard", "runs create", "runs end", "divergences accept",
+            "divergences add", "divergences defer", "divergences resolve", "evidence add", "evidence audit", "features create", "findings create", "findings close", "gate install-hooks", "gate promote", "ingest-plans", "ingest-records",
+            "init", "inventory sync", "ledger compact", "migrate", "plugins sync", "policy approve", "prompts create", "purge", "reviews brief", "reviews change", "reviews scenario", "scenarios create", "skills-install", "strategies promote",
+            "strategies rollback", "subjects adopt", "subjects move", "subjects create", "subjects unadopt", "tasks done",
         ],
     ),
     ("selftest.rs", &[]),
     // The shared scenario validation (`Planner`) builds its errors for its caller, `scenario new`.
-    ("scaffold.rs", &["scenario new"]),
+    ("scaffold.rs", &["scenarios create"]),
     // `UNKNOWN_COMMAND` is next to its `emit("canon schema", …)`.
     ("schema.rs", &[]),
     ("status.rs", &["status"]),
     ("subject.rs", &["subject"]),
     // `unavailable`: the up-front refusal of a target that cannot be written, made by every command that checks it before its first write.
-    ("write_mode.rs", &["change new", "change defer", "change drop", "change reopen", "feature new", "scenario new", "demo", "divergence", "evidence add", "evidence audit", "finding", "task done", "gate install-hooks", "init", "migrate", "artifacts prune", "brief approve", "policy approve", "export", "review scenario", "review change"]),
+    ("write_mode.rs", &["changes create", "changes defer", "changes drop", "changes reopen", "features create", "scenarios create", "demo", "divergence", "evidence add", "evidence audit", "finding", "tasks done", "gate install-hooks", "init", "migrate", "artifacts prune", "briefs approve", "policy approve", "export", "reviews scenario", "reviews change"]),
 ];
 
 /// An `emit(&format!("canon <prefix> {verb}"), …)` shared by several commands:
 /// the commands that reach it.
-const TEMPLATED: &[(&str, &[&str])] = &[("divergence", &["divergence resolve", "divergence defer"])];
+const TEMPLATED: &[(&str, &[&str])] = &[("divergences", &["divergences resolve", "divergences defer"])];
 
 /// A code spliced into a command's own JSON document (`to_json()`), with no
 /// `emit` to name its command (or a helper whose caller emits it for one
 /// command only): the command that prints it.
-const SPLICED: &[(&str, &str)] = &[("INGEST_SOURCE_INVALID", "ingest plans"), ("SCENARIO_NOT_FOUND", "finding add"), ("SCENARIO_INDEX_REQUIRED", "evidence approval-payload"), ("POLICY_APPROVAL_CORRUPT", "subject move"), ("POLICY_APPROVAL_DENIED", "subject move"), ("QUERY_FAILED", "query")];
+const SPLICED: &[(&str, &str)] = &[("INGEST_SOURCE_INVALID", "ingest-plans"), ("SCENARIO_NOT_FOUND", "findings create"), ("SCENARIO_INDEX_REQUIRED", "evidence approval-payload"), ("POLICY_APPROVAL_CORRUPT", "subjects move"), ("POLICY_APPROVAL_DENIED", "subjects move"), ("QUERY_FAILED", "query")];
 
 /// Codes every command can emit, whatever its sources say: a `--json` usage
 /// error, and the refusal of an unknown `CANON_ROLE` before any command runs.
@@ -219,11 +219,11 @@ const CALLER_LEAVES: &[(&str, &[&str])] = &[
     ("run/top.rs", &["report build", "report check", "report snapshot"]),
     ("search/mod.rs", &["search", "trace"]),
     // `write_mode::refuse_unwritable`: the up-front refusal of a target that cannot be written, made for the command that checks it.
-    ("write_mode.rs", &["change new", "change defer", "change drop", "change reopen", "feature new", "scenario new", "demo init", "demo review", "divergence add", "divergence accept", "evidence add", "evidence audit", "finding add", "finding close", "task done", "gate install-hooks", "init", "migrate", "artifacts prune", "brief approve", "policy approve", "export", "review scenario", "review change"]),
+    ("write_mode.rs", &["changes create", "changes defer", "changes drop", "changes reopen", "features create", "scenarios create", "demo-init", "demo-review", "divergences add", "divergences accept", "evidence add", "evidence audit", "findings create", "findings close", "tasks done", "gate install-hooks", "init", "migrate", "artifacts prune", "briefs approve", "policy approve", "export", "reviews scenario", "reviews change"]),
 ];
 
 /// The leaves that record a human's decision and refuse every agent role.
-const HUMAN_ONLY_LEAVES: &[&str] = &["brief approve", "policy approve", "divergence accept", "migrate", "change defer", "change drop", "change reopen"];
+const HUMAN_ONLY_LEAVES: &[&str] = &["briefs approve", "policy approve", "divergences accept", "migrate", "changes defer", "changes drop", "changes reopen"];
 
 /// A code on one of these lines is a warning (`meta.warnings`), not an error a command ends with: it is
 /// in the registry but belongs to no command's error list.
@@ -233,7 +233,7 @@ const WARNING_SITES: &[&str] = &["warn_err!(", "json_out::warn(", "warn_at(", "W
 /// before any leaf is known); `canon schema` has its own `UNKNOWN_COMMAND` for a path it is asked about.
 const PARSER_CODES: &[&str] = &["UNKNOWN_COMMAND", "COMMAND_REQUIRED"];
 
-const GLOBAL: &[&str] = &["INTERNAL", "USAGE", "ROLE_INVALID"];
+const GLOBAL: &[&str] = &["INTERNAL", "INPUT_INVALID", "ROLE_INVALID"];
 
 fn src_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
@@ -275,14 +275,13 @@ fn leaves_under(prefix: &str) -> Vec<&'static str> {
 /// `canon_cli::context::CONFIG_EXEMPT`. A leaf's options come from its command document, read in this process
 /// (`canon schema <command>` prints the same document: `atip_schemadoc_13` holds its bytes to the file's), so a new `--repo` option is picked up by itself.
 fn needs_config_leaves() -> Vec<&'static str> {
-    let root = canon_cli::spec::built_root();
-    let docs = canon_cli::spec::commands(&root).expect("the commands are built");
-    // `--repo` is the tree's shared option: a 1.4 document names it (a string) unless it defines its own; the model form lists it as an option.
-    let with_repo: BTreeSet<String> = docs
-        .into_iter()
-        .map(|doc| serde_json::to_value(doc).expect("a command serializes"))
-        .filter(|doc| doc["options"].as_array().expect("options").iter().any(|o| o == "repo" || o["name"] == "repo"))
-        .map(|doc| doc["command"].as_str().expect("command").to_string())
+    // `--repo` is the shared argument of the tree: an operation names it (a string) unless it defines its own.
+    let catalog = &canon_cli::spec::projection().catalog;
+    let with_repo: BTreeSet<String> = catalog
+        .operations
+        .iter()
+        .filter(|(_, doc)| doc["arguments"].as_array().expect("arguments").iter().any(|a| a == "repo" || a["name"] == "repo"))
+        .map(|(id, _)| canon_cli::spec::path_of(id))
         .collect();
     META.iter().map(|m| m.path).filter(|path| canon_cli::context::needs_config(path)).filter(|path| with_repo.contains(*path)).collect()
 }

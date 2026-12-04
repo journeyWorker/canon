@@ -75,21 +75,21 @@ fn repo() -> TempDir {
     let repo = dir.path();
     ok(repo, &["init", "--no-harness", "--no-agents-md", "--no-policy"]);
     for id in ["s", "t"] {
-        ok(repo, &["subject", "new", id, "--domain", "dev", "--title", id]);
+        ok(repo, &["subjects", "create", "--id", id, "--domain", "dev", "--title", id]);
     }
-    ok(repo, &["feature", "new", "shop.cart", "--title", "Cart", "--actor", "u"]);
+    ok(repo, &["features", "create", "--id", "shop.cart", "--title", "Cart", "--actor", "u"]);
     for step in ["specced", "building", "verifying"] {
-        ok(repo, &["subject", "move", "s", "--to", step]);
+        ok(repo, &["subjects", "move", "s", "--to", step]);
     }
     for step in ["specced", "building"] {
-        ok(repo, &["subject", "move", "t", "--to", step]);
+        ok(repo, &["subjects", "move", "t", "--to", step]);
     }
     dir
 }
 
 /// `change` adopted by `subject` with a complete brief, approved when `approve`.
 fn change(repo: &Path, subject: &str, change: &str, approve: bool) {
-    ok(repo, &["change", "new", change, "--subject", subject, "--title", change]);
+    ok(repo, &["changes", "create", "--id", change, "--subject", subject, "--title", change]);
     std::fs::write(brief_path(repo, change), brief("")).unwrap();
     if approve {
         approve_all(repo, &[change]);
@@ -97,7 +97,7 @@ fn change(repo: &Path, subject: &str, change: &str, approve: bool) {
 }
 
 fn approve_all(repo: &Path, changes: &[&str]) {
-    let mut args = vec!["brief", "approve"];
+    let mut args = vec!["briefs", "approve"];
     args.extend(changes);
     args.extend(["--approver", "Ana", "--note", "Go"]);
     ok(repo, &args);
@@ -105,7 +105,7 @@ fn approve_all(repo: &Path, changes: &[&str]) {
 
 /// A scenario of `subject` tagged `@flow:<change>.F1`, `case` happy or failure.
 fn scenario(repo: &Path, id: &str, subject: &str, flow_change: Option<&str>, case: &str) {
-    ok(repo, &["scenario", "new", id, "--title", id, "--subject", subject, "--case", case]);
+    ok(repo, &["scenarios", "create", "--id", id, "--title", id, "--subject", subject, "--case", case]);
     if let Some(change) = flow_change {
         let path = repo.join(FEATURE);
         let text = std::fs::read_to_string(&path).unwrap();
@@ -136,11 +136,11 @@ fn attest_waived(repo: &Path, scenario: &str) {
 }
 
 fn ship(repo: &Path, subject: &str) -> Output {
-    run(repo, &["subject", "move", subject, "--to", "shipped"])
+    run(repo, &["subjects", "move", subject, "--to", "shipped"])
 }
 
 fn reopen(repo: &Path, subject: &str) -> Output {
-    run(repo, &["subject", "move", subject, "--to", "verifying", "--reason", "fix"])
+    run(repo, &["subjects", "move", subject, "--to", "verifying", "--reason", "fix"])
 }
 
 fn status(repo: &Path) -> Value {
@@ -238,7 +238,7 @@ fn subject_lifecycle_44_an_edited_approved_brief_no_scenario_tags_refuses_ship()
     }
     let out = ship(repo, "s");
     assert!(out.status.success(), "{}", stderr(&out));
-    ok(repo, &["subject", "move", "s", "--to", "verifying", "--reason", "fix"]);
+    ok(repo, &["subjects", "move", "s", "--to", "verifying", "--reason", "fix"]);
 
     let text = std::fs::read_to_string(brief_path(repo, "c")).unwrap();
     std::fs::write(brief_path(repo, "c"), text.replace("Social sign-in.", "Social sign-in, later.")).unwrap();
@@ -267,10 +267,10 @@ fn subject_lifecycle_45_a_chore_that_is_not_approved_now_refuses_reopen_and_ship
     }
     assert!(ship(repo, "s").status.success());
 
-    ok(repo, &["change", "new", "bump", "--subject", "s", "--change-kind", "chore", "--title", "Bump"]);
+    ok(repo, &["changes", "create", "--id", "bump", "--subject", "s", "--change-kind", "chore", "--title", "Bump"]);
     std::fs::write(brief_path(repo, "bump"), chore_brief()).unwrap();
     // A chore governs from the moment it is adopted: no scenario can tag it.
-    let out = run(repo, &["subject", "move", "s", "--to", "verifying", "--reason", "fix", "--override-reason", "go on"]);
+    let out = run(repo, &["subjects", "move", "s", "--to", "verifying", "--reason", "fix", "--override-reason", "go on"]);
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     assert!(stderr(&out).contains(".canon/changes/bump/brief.md"), "{}", stderr(&out));
     let board = status(repo);
@@ -328,7 +328,7 @@ fn context_status_86_status_lists_a_brief_per_governing_change_with_state_and_re
     change(repo, "s", "tagged-one", false);
     cover(repo, 1, "s", "tagged-one");
     change(repo, "s", "approved-one", true);
-    ok(repo, &["change", "new", "bump", "--subject", "s", "--change-kind", "chore", "--title", "Bump"]);
+    ok(repo, &["changes", "create", "--id", "bump", "--subject", "s", "--change-kind", "chore", "--title", "Bump"]);
     std::fs::write(brief_path(repo, "bump"), chore_brief()).unwrap();
     change(repo, "s", "draft-one", false);
 
@@ -417,7 +417,7 @@ fn evidence_add_125_an_unapproved_chore_and_a_never_approved_brief_do_not_block_
     let repo = dir.path();
     change(repo, "s", "a", true);
     scenario(repo, "shop.cart.01", "s", None, "happy");
-    ok(repo, &["change", "new", "bump", "--subject", "s", "--change-kind", "chore", "--title", "Bump"]);
+    ok(repo, &["changes", "create", "--id", "bump", "--subject", "s", "--change-kind", "chore", "--title", "Bump"]);
     std::fs::write(brief_path(repo, "bump"), chore_brief()).unwrap();
     change(repo, "s", "d", false);
 

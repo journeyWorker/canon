@@ -39,7 +39,7 @@ fn inited_repo_with_subject() -> TempDir {
     git_seed(dir.path());
     let init = run(dir.path(), &["init"]);
     assert!(init.status.success(), "{}", stderr(&init));
-    let subject = run(dir.path(), &["subject", "new", "auth", "--domain", "dev", "--title", "Auth"]);
+    let subject = run(dir.path(), &["subjects", "create", "--id", "auth", "--domain", "dev", "--title", "Auth"]);
     assert!(subject.status.success(), "{}", stderr(&subject));
     dir
 }
@@ -56,7 +56,7 @@ fn change_new_scaffolds_imports_and_adopts_with_no_config_edit() {
     let dir = inited_repo_with_subject();
     let canon_yaml = std::fs::read(dir.path().join("canon.yaml")).unwrap();
 
-    let out = run(dir.path(), &["change", "new", "add-login", "--subject", "auth", "--title", "Add login"]);
+    let out = run(dir.path(), &["changes", "create", "--id", "add-login", "--subject", "auth", "--title", "Add login"]);
     assert!(out.status.success(), "stdout: {}\nstderr: {}", stdout(&out), stderr(&out));
     assert!(stdout(&out).contains(".canon/changes/add-login/brief.md"), "{}", stdout(&out));
     assert_eq!(std::fs::read(dir.path().join("canon.yaml")).unwrap(), canon_yaml, "canon.yaml must not change");
@@ -84,7 +84,7 @@ fn change_new_scaffolds_imports_and_adopts_with_no_config_edit() {
     // source, with no `plans:` entry.
     let tasks_path = dir.path().join(".canon/changes/add-login/tasks.md");
     std::fs::write(&tasks_path, "# Tasks\n\n- [ ] 1 Write the failure-path scenarios\n").unwrap();
-    let ingest = run(dir.path(), &["ingest", "plans"]);
+    let ingest = run(dir.path(), &["ingest-plans"]);
     assert!(ingest.status.success(), "{}", stderr(&ingest));
     let task_rows = query(dir.path(), "task");
     assert!(task_rows.iter().any(|t| t["task_id"] == "add-login#1"), "{task_rows:?}");
@@ -99,11 +99,11 @@ fn change_new_scaffolds_imports_and_adopts_with_no_config_edit() {
 fn a_task_flip_keeps_the_changes_adopted_subject() {
     let dir = inited_repo_with_subject();
     let repo = dir.path();
-    let created = run(repo, &["change", "new", "add-login", "--subject", "auth", "--title", "Add login"]);
+    let created = run(repo, &["changes", "create", "--id", "add-login", "--subject", "auth", "--title", "Add login"]);
     assert!(created.status.success(), "{}", stderr(&created));
     let tasks_path = repo.join(".canon/changes/add-login/tasks.md");
     std::fs::write(&tasks_path, "# Tasks\n\n- [ ] 1 Write the failure-path scenarios\n").unwrap();
-    assert!(run(repo, &["ingest", "plans"]).status.success());
+    assert!(run(repo, &["ingest-plans"]).status.success());
     // The human approved the brief (0.16 M7: nothing is attested before).
     let brief_path = repo.join(".canon/changes/add-login/brief.md");
     let brief = std::fs::read_to_string(&brief_path).unwrap();
@@ -112,7 +112,7 @@ fn a_task_flip_keeps_the_changes_adopted_subject() {
     let evidence = run(repo, &["evidence", "add", "--task", "add-login#1", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--actor", "impl"]);
     assert!(evidence.status.success(), "{}", stderr(&evidence));
     assert!(run(repo, &["gate", "promote"]).status.success());
-    let flip = run(repo, &["task", "done", "add-login#1"]);
+    let flip = run(repo, &["tasks", "done", "1", "--parent", "add-login"]);
     assert!(flip.status.success(), "{}{}", stdout(&flip), stderr(&flip));
     assert!(!stderr(&flip).contains("WARN"), "the re-import is clean: {}", stderr(&flip));
     assert!(std::fs::read_to_string(&tasks_path).unwrap().contains("- [x] 1 Write the failure-path scenarios"), "canon's own tasks.md row flips");
@@ -130,14 +130,14 @@ fn a_task_flip_keeps_the_changes_adopted_subject() {
     assert_eq!(change["subject_ids"], serde_json::json!(["auth"]), "the flip's re-import keeps the adoption: {change}");
     assert_eq!(change["status"], "completed", "the re-import did land: {change}");
 
-    assert!(run(repo, &["ingest", "plans"]).status.success());
+    assert!(run(repo, &["ingest-plans"]).status.success());
     assert_eq!(latest(repo)["subject_ids"], serde_json::json!(["auth"]), "a full import keeps it too");
 }
 
 #[test]
 fn change_new_refuses_an_unknown_subject_and_writes_nothing() {
     let dir = inited_repo_with_subject();
-    let out = run(dir.path(), &["change", "new", "add-login", "--subject", "no-such-subject", "--title", "Add login"]);
+    let out = run(dir.path(), &["changes", "create", "--id", "add-login", "--subject", "no-such-subject", "--title", "Add login"]);
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     assert!(stderr(&out).contains("canon: SUBJECT_NOT_FOUND") && stderr(&out).contains("`no-such-subject`"), "{}", stderr(&out));
     assert!(!dir.path().join(".canon/changes/add-login").exists());
@@ -147,11 +147,11 @@ fn change_new_refuses_an_unknown_subject_and_writes_nothing() {
 #[test]
 fn change_new_refuses_an_existing_slug_and_leaves_it_untouched() {
     let dir = inited_repo_with_subject();
-    assert!(run(dir.path(), &["change", "new", "add-login", "--subject", "auth", "--title", "Add login"]).status.success());
+    assert!(run(dir.path(), &["changes", "create", "--id", "add-login", "--subject", "auth", "--title", "Add login"]).status.success());
     let brief_path = dir.path().join(".canon/changes/add-login/brief.md");
     let before = std::fs::read(&brief_path).unwrap();
 
-    let out = run(dir.path(), &["change", "new", "add-login", "--subject", "auth", "--title", "Something else"]);
+    let out = run(dir.path(), &["changes", "create", "--id", "add-login", "--subject", "auth", "--title", "Something else"]);
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     assert!(stderr(&out).contains("canon: CHANGE_EXISTS"), "{}", stderr(&out));
     assert_eq!(std::fs::read(&brief_path).unwrap(), before);
@@ -161,7 +161,7 @@ fn change_new_refuses_an_existing_slug_and_leaves_it_untouched() {
     let by_hand = dir.path().join(".canon/changes/by-hand");
     std::fs::create_dir_all(&by_hand).unwrap();
     std::fs::write(by_hand.join("brief.md"), "# By hand\n\n## Why\n\nWritten by a person.\n").unwrap();
-    let out = run(dir.path(), &["change", "new", "by-hand", "--subject", "auth", "--title", "By hand"]);
+    let out = run(dir.path(), &["changes", "create", "--id", "by-hand", "--subject", "auth", "--title", "By hand"]);
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     assert!(stderr(&out).contains("canon: CHANGE_EXISTS") && stderr(&out).contains(".canon/changes/by-hand`"), "{}", stderr(&out));
     assert_eq!(std::fs::read_to_string(by_hand.join("brief.md")).unwrap(), "# By hand\n\n## Why\n\nWritten by a person.\n");
@@ -193,11 +193,11 @@ fn change_new_leaves_nothing_behind_when_publishing_the_change_dir_fails() {
         "storage:\n  mode: local\n  attachments: git\n",
     )
     .unwrap();
-    assert!(run(dir.path(), &["subject", "new", "auth", "--domain", "dev", "--title", "Auth"]).status.success());
+    assert!(run(dir.path(), &["subjects", "create", "--id", "auth", "--domain", "dev", "--title", "Auth"]).status.success());
     // `.canon/changes` is a file, so `.canon/changes/<slug>` cannot be created.
     std::fs::write(dir.path().join(".canon/changes"), "not a directory\n").unwrap();
 
-    let out = run(dir.path(), &["change", "new", "add-login", "--subject", "auth", "--title", "Add login"]);
+    let out = run(dir.path(), &["changes", "create", "--id", "add-login", "--subject", "auth", "--title", "Add login"]);
     assert_eq!(out.status.code(), Some(2), "{}", stdout(&out));
     // Known unwritable before anything is written, and a file stands where a directory belongs: `WRITE_INVALID`, exit 2.
     assert!(stderr(&out).starts_with("canon: WRITE_INVALID"), "{}", stderr(&out));
@@ -249,7 +249,7 @@ fn change_new_leaves_nothing_behind_when_the_subject_store_is_read_only() {
     if !make_read_only(&ledger_subject) {
         return;
     }
-    let out = run(dir.path(), &["change", "new", "add-login", "--subject", "auth", "--title", "Add login"]);
+    let out = run(dir.path(), &["changes", "create", "--id", "add-login", "--subject", "auth", "--title", "Add login"]);
     make_writable(&ledger_subject);
     assert_eq!(out.status.code(), Some(2), "{}", stdout(&out));
     assert!(stderr(&out).starts_with("canon: WRITE_DENIED"), "{}", stderr(&out));
@@ -272,7 +272,7 @@ fn change_new_failing_between_record_writes_prints_a_repair_that_completes_the_l
     let ledger_change = dir.path().join(".canon/ledger/kind=change");
     let _ = std::fs::remove_dir_all(&ledger_change);
     std::fs::write(&ledger_change, "not a directory\n").unwrap();
-    let out = run(dir.path(), &["change", "new", "add-login", "--subject", "auth", "--title", "Add login"]);
+    let out = run(dir.path(), &["changes", "create", "--id", "add-login", "--subject", "auth", "--title", "Add login"]);
     std::fs::remove_file(&ledger_change).unwrap();
     assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
     assert!(stderr(&out).starts_with("canon: CHANGE_ADOPTION_INCOMPLETE"), "{}", stderr(&out));
@@ -284,16 +284,16 @@ fn change_new_failing_between_record_writes_prints_a_repair_that_completes_the_l
     assert!(subjects[0]["change_ids"].as_array().unwrap().iter().any(|c| c == "add-login"), "{subjects:?}");
 
     // The printed repair, run as printed.
-    let ingest = run(dir.path(), &["ingest", "plans"]);
+    let ingest = run(dir.path(), &["ingest-plans"]);
     assert!(ingest.status.success(), "{}", stderr(&ingest));
-    let adopt = run(dir.path(), &["subject", "adopt", "auth", "--change", "add-login"]);
+    let adopt = run(dir.path(), &["subjects", "adopt", "auth", "--change", "add-login"]);
     assert!(adopt.status.success(), "{}", stderr(&adopt));
     let changes = query(dir.path(), "change");
     assert!(changes.iter().any(|c| c["change_id"] == "add-login" && c["subject_ids"] == serde_json::json!(["auth"])), "{changes:?}");
 
     // Idempotent: a second run writes nothing.
     let before = ledger_file_count(dir.path());
-    let again = run(dir.path(), &["subject", "adopt", "auth", "--change", "add-login"]);
+    let again = run(dir.path(), &["subjects", "adopt", "auth", "--change", "add-login"]);
     assert!(again.status.success(), "{}", stderr(&again));
     assert_eq!(ledger_file_count(dir.path()), before, "a rerun on a linked pair must write no record");
 }
@@ -314,15 +314,15 @@ fn change_new_writes_canon_changes_beside_an_external_openspec_source_it_never_t
     std::fs::create_dir_all(&external).unwrap();
     std::fs::write(external.join("proposal.md"), "# Ext\n\n## Why\n\nA human's plan.\n").unwrap();
     let before = std::fs::read(external.join("proposal.md")).unwrap();
-    assert!(run(dir.path(), &["subject", "new", "auth", "--domain", "dev", "--title", "Auth"]).status.success());
+    assert!(run(dir.path(), &["subjects", "create", "--id", "auth", "--domain", "dev", "--title", "Auth"]).status.success());
 
-    let out = run(dir.path(), &["change", "new", "add-login", "--subject", "auth", "--title", "Add login"]);
+    let out = run(dir.path(), &["changes", "create", "--id", "add-login", "--subject", "auth", "--title", "Add login"]);
     assert!(out.status.success(), "{}", stderr(&out));
     assert!(dir.path().join(".canon/changes/add-login/brief.md").is_file());
     assert!(!dir.path().join("openspec/changes/add-login").exists(), "nothing is written under the external source");
     assert_eq!(std::fs::read(external.join("proposal.md")).unwrap(), before);
 
-    assert!(run(dir.path(), &["ingest", "plans"]).status.success());
+    assert!(run(dir.path(), &["ingest-plans"]).status.success());
     let changes = query(dir.path(), "change");
     let actor = |id: &str| changes.iter().find(|c| c["change_id"] == id).map(|c| c["actor"]["agent_id"].clone());
     assert_eq!(actor("add-login"), Some(Value::from("canon-plan-import-canon")), "{changes:?}");
@@ -344,13 +344,13 @@ fn subject_lifecycle_33_a_change_adopted_by_a_second_subject_belongs_to_both_and
     let repo = dir.path();
     assert!(run(repo, &["init"]).status.success());
     for id in ["perception", "editing"] {
-        let out = run(repo, &["subject", "new", id, "--domain", "dev", "--title", id]);
+        let out = run(repo, &["subjects", "create", "--id", id, "--domain", "dev", "--title", id]);
         assert!(out.status.success(), "{}", stderr(&out));
     }
-    let created = run(repo, &["change", "new", "refactor-core", "--subject", "perception", "--title", "Refactor core"]);
+    let created = run(repo, &["changes", "create", "--id", "refactor-core", "--subject", "perception", "--title", "Refactor core"]);
     assert!(created.status.success(), "{}", stderr(&created));
 
-    let adopt = run(repo, &["subject", "adopt", "editing", "--change", "refactor-core"]);
+    let adopt = run(repo, &["subjects", "adopt", "editing", "--change", "refactor-core"]);
     assert!(adopt.status.success(), "{}", stderr(&adopt));
 
     let subjects = query(repo, "subject");
@@ -375,9 +375,9 @@ fn subject_lifecycle_33_a_change_adopted_by_a_second_subject_belongs_to_both_and
     }
     for id in ["perception", "editing"] {
         for state in ["specced", "building"] {
-            assert!(run(repo, &["subject", "move", id, "--to", state]).status.success());
+            assert!(run(repo, &["subjects", "move", id, "--to", state]).status.success());
         }
-        let out = run(repo, &["subject", "move", id, "--to", "verifying"]);
+        let out = run(repo, &["subjects", "move", id, "--to", "verifying"]);
         assert_eq!(out.status.code(), Some(2), "{id}: {}", stderr(&out));
         assert!(stderr(&out).contains("open-blocker refactor-core#1.1"), "{id}: {}", stderr(&out));
     }

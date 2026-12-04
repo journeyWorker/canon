@@ -76,9 +76,8 @@ fn require_mode_holds_a_scenario_to_a_passing_report_and_warn_never_fails() {
     let scenario = canon(
         repo,
         &[
-            "scenario",
-            "new",
-            "cart.add.01",
+            "scenarios", "create",
+            "--id", "cart.add.01",
             "--title",
             "An out-of-stock item is refused",
             "--case",

@@ -15,15 +15,14 @@ mod rule_support;
 
 use std::sync::Mutex;
 
-use atip::constraint::violations;
 use rule_support::calls::{self, Source};
 use rule_support::search::{complete, constraints, parse_call, walk_pairs, Assignment, Found, Goal};
-use rule_support::{declared_role, given_from, run_empty_with, Outcome};
+use rule_support::{declared_role, given_from, run_empty_with, violations, Outcome};
 use serde_json::Value;
 
 /// The call that breaks rule `at` of `doc` and, when it can, nothing else: read from the stored table (`tests/atip/rule_calls.jsonl`), which
 /// holds what the search of every set of the arguments the rules name found, and shared by the sweeps of this binary.
-fn violate(doc: &Value, _rules: &[atip::doc::ConstraintDoc], at: usize) -> Option<Found> {
+fn violate(doc: &Value, _rules: &[atip::doc::Constraint], at: usize) -> Option<Found> {
     calls::read(doc, &example_of(doc), Source::Doc, Goal::Violate(at)).map(|found| completed(doc, found))
 }
 
@@ -54,13 +53,9 @@ fn is_operand(doc: &Value, name: &str) -> bool {
     rule_support::is_operand(doc, name)
 }
 
-/// The `field` an answer names for the argument `name` (spec 7.1.1): `--name` for an option, the value name for an operand.
+/// The `field` an answer names for the argument `name`: its pointer in the input document.
 fn field_for(doc: &Value, name: &str) -> String {
-    if is_operand(doc, name) {
-        rule_support::search::argument(doc, name).and_then(|operand| operand["valueName"].as_str()).unwrap_or(name).to_string()
-    } else {
-        format!("--{name}")
-    }
+    rule_support::view::pointer(doc, name)
 }
 
 /// The words of a call: the command path, then the arguments as the assignment gives them. Options are written as `--name=value`,
@@ -140,14 +135,19 @@ fn broken_value(doc: &Value, argument: &Value) -> Option<String> {
     None
 }
 
-/// The arguments that have a value outside their domain, operands first and then options, as the document declares them, each with the
-/// value.
+/// The arguments with a value outside their domain, in the operation document's argument order.
 fn breakable(doc: &Value) -> Vec<(String, String)> {
-    arguments(doc)
-        .into_iter()
-        .filter(|argument| !matches!(argument["valueType"].as_str(), Some("switch" | "count" | "enum")) && argument["name"] != "as" && argument["name"] != "json")
-        .filter_map(|argument| broken_value(doc, argument).map(|value| (argument["name"].as_str().unwrap_or_default().to_string(), value)))
-        .collect()
+    let path = doc["command"].as_str().unwrap_or_default();
+    let spec = canon_cli::spec::input_spec(&canon_cli::spec::op_id(path)).expect("operation input");
+    let arguments = arguments(doc);
+    spec.arguments.iter().filter_map(|declared| {
+        let name = rule_support::view::kebab(&declared.name);
+        let arg = arguments.iter().copied().find(|arg| arg["name"] == name)?;
+        if matches!(arg["valueType"].as_str(), Some("switch" | "count" | "enum")) || matches!(name.as_str(), "as" | "json") {
+            return None;
+        }
+        broken_value(doc, arg).map(|value| (name, value))
+    }).collect()
 }
 
 /// The `required` arguments of a document, operands in their order and then options in their declaration order.
@@ -187,6 +187,14 @@ fn empty(line: &str, envs: &[(&str, &str)]) -> Outcome {
     run_empty_with(&harness::words(line.trim_start_matches("canon ")), envs)
 }
 
+/// `CANON_ROLE` is no input document: the refusal names the variable in its message and has no `field`.
+fn assert_role_invalid(outcome: &Outcome) {
+    assert!(refused(outcome), "{outcome:?}");
+    assert_eq!((outcome.code.as_deref(), outcome.field.as_deref()), (Some("ROLE_INVALID"), None), "{outcome:?}");
+    assert!(outcome.message.as_deref().is_some_and(|message| message.contains("CANON_ROLE")), "{outcome:?}");
+    assert!(outcome.changed.is_empty(), "a refusal wrote {:?}", outcome.changed);
+}
+
 fn assert_answer(outcome: &Outcome, code: &str, field: &str) {
     assert!(refused(outcome), "{outcome:?}");
     assert_eq!((outcome.code.as_deref(), outcome.field.as_deref()), (Some(code), Some(field)), "{outcome:?}");
@@ -206,16 +214,16 @@ fn atip_checkorder_01_the_earliest_failure_to_parse_answers() {
         let base = passing(doc);
         let words = render(doc, &base, false);
         for (extra, field) in [
-            (vec!["--zz-first", "--zz-second"], "--zz-first"),
-            (vec!["--zz-second", "--zz-first"], "--zz-second"),
-            (vec!["--zz-first", "--as=zzz"], "--zz-first"),
-            (vec!["--as=zzz", "--zz-first"], "--as"),
+            (vec!["--zz-first", "--zz-second"], "/zzFirst"),
+            (vec!["--zz-second", "--zz-first"], "/zzSecond"),
+            (vec!["--zz-first", "--as=zzz"], "/zzFirst"),
+            (vec!["--as=zzz", "--zz-first"], ""),
         ] {
             let mut call = words.clone();
             call.extend(extra.iter().map(ToString::to_string));
             let outcome = run(doc, &base, &call);
-            if !refused(&outcome) || answer(&outcome) != (Some("USAGE".to_string()), Some(field.to_string())) {
-                problems.push(format!("`{path}`: `{}` answered {:?}, not USAGE {field}", call.join(" "), answer(&outcome)));
+            if !refused(&outcome) || answer(&outcome) != (Some("INPUT_INVALID".to_string()), Some(field.to_string())) {
+                problems.push(format!("`{path}`: `{}` answered {:?}, not INPUT_INVALID {field}", call.join(" "), answer(&outcome)));
             }
         }
         problems
@@ -228,15 +236,16 @@ fn atip_checkorder_01_the_earliest_failure_to_parse_answers() {
 /// option; the call of the brief, `canon finding close --bogus --seq x ...`, is answered by the unknown option that comes first.
 #[test]
 fn atip_checkorder_02_a_value_of_the_wrong_type_before_an_unknown_option_answers() {
-    let typed = empty("canon finding close add-login --seq x --bogus --round 1 --disposition fixed", &[("CANON_ROLE", "implementer")]);
-    assert_answer(&typed, "USAGE", "--seq");
-    let unknown = empty("canon finding close add-login --bogus --seq x --round 1 --disposition fixed", &[("CANON_ROLE", "implementer")]);
-    assert_answer(&unknown, "USAGE", "--bogus");
-    let two = empty("canon finding close add-login --bogus --other --seq 1", &[("CANON_ROLE", "implementer")]);
-    assert_answer(&two, "USAGE", "--bogus");
+    let implementer = [("CANON_ROLE", "implementer")];
+    let typed = empty("canon findings create --change add-login --round x --bogus --seq 1", &implementer);
+    assert_answer(&typed, "INPUT_INVALID", "/round");
+    let unknown = empty("canon findings create --bogus --change add-login --round x --seq 1", &implementer);
+    assert_answer(&unknown, "INPUT_INVALID", "/bogus");
+    let two = empty("canon findings close add-login_1_1 --bogus --other --disposition fixed", &implementer);
+    assert_answer(&two, "INPUT_INVALID", "/bogus");
     // A command word the tree lacks is a failure to parse too, ahead of a broken domain further on.
-    let word = empty("canon finding nosuch --round 0", &[]);
-    assert_eq!((word.code.as_deref(), word.field.as_deref()), (Some("UNKNOWN_COMMAND"), Some("command")), "{word:?}");
+    let word = empty("canon findings nosuch --round 0", &[]);
+    assert_eq!((word.code.as_deref(), word.field.as_deref()), (Some("OPERATION_NOT_FOUND"), None), "{word:?}");
 }
 
 // ----------------------------------------------------------------------------------------------------------------- F2
@@ -267,15 +276,15 @@ fn atip_checkorder_03_a_missing_required_argument_is_answered_after_a_failure_to
             let words = render(doc, &assignment, false);
             let alone = run(doc, &assignment, &words);
             *pairs.lock().expect("count") += 1;
-            if !(refused(&alone) && answer(&alone) == (Some("USAGE".to_string()), Some(expected.clone()))) {
-                problems.push(format!("`{path}`: `{}` answered {:?}, not USAGE {expected}", words.join(" "), answer(&alone)));
+            if !(refused(&alone) && answer(&alone) == (Some("INPUT_INVALID".to_string()), Some(expected.clone()))) {
+                problems.push(format!("`{path}`: `{}` answered {:?}, not INPUT_INVALID {expected}", words.join(" "), answer(&alone)));
                 continue;
             }
             // A failure to parse beside it answers first.
             let mut with_unknown = words.clone();
             with_unknown.push("--zz-first".to_string());
             let outcome = run(doc, &assignment, &with_unknown);
-            if answer(&outcome) != (Some("USAGE".to_string()), Some("--zz-first".to_string())) {
+            if answer(&outcome) != (Some("INPUT_INVALID".to_string()), Some("/zzFirst".to_string())) {
                 problems.push(format!("`{path}`: `{}` answered {:?}, not the unknown option", with_unknown.join(" "), answer(&outcome)));
             }
             // A broken domain of another argument, written first on the line and last, answers after it.
@@ -318,15 +327,15 @@ fn atip_checkorder_03_a_missing_required_argument_is_answered_after_a_failure_to
 /// atip.checkorder.04 (the failure path): only a required argument missing is `USAGE` naming it; only a domain broken is the domain's code.
 #[test]
 fn atip_checkorder_04_a_missing_required_argument_alone_and_a_broken_domain_alone_keep_their_own_codes() {
-    let missing = empty("canon finding add --round 1 --seq 1 --severity note --actor a --summary s", &[("CANON_ROLE", "implementer")]);
-    assert_answer(&missing, "USAGE", "--change");
-    let domain = empty("canon finding add --change add-login --round 0 --seq 1 --severity note --actor a --summary s", &[("CANON_ROLE", "implementer")]);
-    assert_answer(&domain, "FINDING_ARGUMENT_INVALID", "--round");
-    let both = empty("canon finding add --round 0 --seq 1 --severity note --actor a --summary s", &[("CANON_ROLE", "implementer")]);
-    assert_answer(&both, "USAGE", "--change");
-    // An operand missing is named by its value name, and comes before an option missing.
-    let operand = empty("canon finding close --round 1", &[("CANON_ROLE", "implementer")]);
-    assert_eq!((operand.code.as_deref(), operand.field.as_deref()), (Some("USAGE"), Some("CHANGE_ID")), "{operand:?}");
+    let missing = empty("canon findings create --round 1 --seq 1 --severity note --actor a --summary s", &[("CANON_ROLE", "implementer")]);
+    assert_answer(&missing, "INPUT_INVALID", "/change");
+    let domain = empty("canon findings create --change add-login --round 0 --seq 1 --severity note --actor a --summary s", &[("CANON_ROLE", "implementer")]);
+    assert_answer(&domain, "INPUT_INVALID", "/round");
+    let both = empty("canon findings create --round 0 --seq 1 --severity note --actor a --summary s", &[("CANON_ROLE", "implementer")]);
+    assert_answer(&both, "INPUT_INVALID", "/change");
+    // An operand missing is named by its own name, and comes before an option missing.
+    let operand = empty("canon findings close --disposition fixed", &[("CANON_ROLE", "implementer")]);
+    assert_answer(&operand, "INPUT_INVALID", "/id");
 }
 
 // ----------------------------------------------------------------------------------------------------------------- F3
@@ -365,7 +374,7 @@ fn atip_checkorder_05_a_broken_domain_is_answered_before_a_constraint_and_before
         }
         // A domain and a constraint.
         for at in 0..rules.len() {
-            let Some((name, value)) = broken.iter().find(|(name, _)| !atip::constraint::members(&rules[at]).contains(name)) else { continue };
+            let Some((name, value)) = broken.iter().find(|(name, _)| !rules[at].members().contains(&name.as_str())) else { continue };
             let Some(found) = violate(doc, &rules, at) else { continue };
             let mut alone = base.clone();
             alone.insert(name.clone(), vec![value.clone()]);
@@ -401,15 +410,15 @@ fn atip_checkorder_05_a_broken_domain_is_answered_before_a_constraint_and_before
 #[test]
 fn atip_checkorder_06_the_round_domain_answers_before_the_promote_conflict() {
     let rest = "--change add-login --seq 1 --severity note --actor a --summary s";
-    let both = empty(&format!("canon finding add {rest} --round 0 --promote --no-promote"), &[("CANON_ROLE", "implementer")]);
-    assert_answer(&both, "FINDING_ARGUMENT_INVALID", "--round");
-    let flipped = empty(&format!("canon finding add {rest} --no-promote --promote --round 0"), &[("CANON_ROLE", "implementer")]);
-    assert_answer(&flipped, "FINDING_ARGUMENT_INVALID", "--round");
-    let constraint = empty(&format!("canon finding add {rest} --round 1 --promote --no-promote"), &[("CANON_ROLE", "implementer")]);
-    assert_answer(&constraint, "USAGE", "--promote");
+    let both = empty(&format!("canon findings create {rest} --round 0 --promote --no-promote"), &[("CANON_ROLE", "implementer")]);
+    assert_answer(&both, "INPUT_INVALID", "/round");
+    let flipped = empty(&format!("canon findings create {rest} --no-promote --promote --round 0"), &[("CANON_ROLE", "implementer")]);
+    assert_answer(&flipped, "INPUT_INVALID", "/round");
+    let constraint = empty(&format!("canon findings create {rest} --round 1 --promote --no-promote"), &[("CANON_ROLE", "implementer")]);
+    assert_answer(&constraint, "INPUT_INVALID", "/noPromote");
     // Two domains broken: the first in the document's order (`--round` before `--seq`), though `--seq` is written first.
-    let two = empty("canon finding add --change add-login --seq 0 --round 0 --severity note --actor a --summary s", &[("CANON_ROLE", "implementer")]);
-    assert_answer(&two, "FINDING_ARGUMENT_INVALID", "--round");
+    let two = empty("canon findings create --change add-login --seq 0 --round 0 --severity note --actor a --summary s", &[("CANON_ROLE", "implementer")]);
+    assert_answer(&two, "INPUT_INVALID", "/round");
 }
 
 // ----------------------------------------------------------------------------------------------------------------- F4
@@ -459,7 +468,7 @@ fn atip_checkorder_08_a_constraint_is_answered_before_a_validator() {
         let rules = constraints(doc);
         for validator in doc["validators"].as_array().into_iter().flatten() {
             let Some(call) = validator["rejects"][0].as_str() else { continue };
-            let mut words = atip::split_argv(call);
+            let mut words = harness::words(call);
             words.remove(0);
             words.retain(|word| word != "--json");
             let Ok(parsed) = parse_call(doc, &words) else { continue };
@@ -507,28 +516,28 @@ fn atip_checkorder_08_a_constraint_is_answered_before_a_validator() {
 #[test]
 fn atip_checkorder_18_a_constraint_beside_a_validators_fault_answers_and_each_alone_keeps_its_code() {
     // brief approve: `--digest` needs `--relayed-via` (a constraint, USAGE); a blank `--note` is a validator (APPROVAL_INVALID).
-    let validator = empty("canon brief approve add-login --approver alice --note \" \"", &[]);
-    assert_answer(&validator, "APPROVAL_INVALID", "--note");
+    let validator = empty("canon briefs approve add-login --approver alice --note \" \"", &[]);
+    assert_answer(&validator, "APPROVAL_INVALID", "/note");
     let digest = "add-login=sha256:0123456789abcdef";
-    let constraint = empty(&format!("canon brief approve add-login --approver alice --note ok --digest {digest}"), &[]);
-    assert_answer(&constraint, "USAGE", "--relayed-via");
-    let both = empty(&format!("canon brief approve add-login --approver alice --note \" \" --digest {digest}"), &[]);
-    assert_answer(&both, "USAGE", "--relayed-via");
-    let flipped = empty(&format!("canon brief approve add-login --digest {digest} --approver alice --note \" \""), &[]);
-    assert_answer(&flipped, "USAGE", "--relayed-via");
+    let constraint = empty(&format!("canon briefs approve add-login --approver alice --note ok --digest {digest}"), &[]);
+    assert_answer(&constraint, "INPUT_INVALID", "/relayedVia");
+    let both = empty(&format!("canon briefs approve add-login --approver alice --note \" \" --digest {digest}"), &[]);
+    assert_answer(&both, "INPUT_INVALID", "/relayedVia");
+    let flipped = empty(&format!("canon briefs approve add-login --digest {digest} --approver alice --note \" \""), &[]);
+    assert_answer(&flipped, "INPUT_INVALID", "/relayedVia");
     // `--actor` without `--relayed-via` or `--delegated` is refused by the validator of `brief approve`; a blank `--note` beside it is answered by the same field.
-    let actor = empty("canon brief approve add-login --approver alice --note ok --actor impl", &[]);
-    assert_answer(&actor, "USAGE", "--relayed-via");
+    let actor = empty("canon briefs approve add-login --approver alice --note ok --actor impl", &[]);
+    assert_answer(&actor, "INPUT_INVALID", "");
     // The name of the human is a domain (0.37), which answers before a constraint: a blank `--approver` is `APPROVAL_INVALID` beside the same constraint.
-    let domain = empty("canon brief approve add-login --approver \" \" --note ok", &[]);
-    assert_answer(&domain, "APPROVAL_INVALID", "--approver");
-    let domain_first = empty("canon brief approve add-login --approver \" \" --note ok --actor impl", &[]);
-    assert_answer(&domain_first, "APPROVAL_INVALID", "--approver");
+    let domain = empty("canon briefs approve add-login --approver \" \" --note ok", &[]);
+    assert_answer(&domain, "INPUT_INVALID", "/approver");
+    let domain_first = empty("canon briefs approve add-login --approver \" \" --note ok --actor impl", &[]);
+    assert_answer(&domain_first, "INPUT_INVALID", "/approver");
     // policy approve: the same, its `--approver` holds the one domain.
     let domain = empty("canon policy approve --approver \" \"", &[]);
-    assert_answer(&domain, "APPROVAL_INVALID", "--approver");
+    assert_answer(&domain, "INPUT_INVALID", "/approver");
     let domain_first = empty("canon policy approve --approver \" \" --actor impl", &[]);
-    assert_answer(&domain_first, "APPROVAL_INVALID", "--approver");
+    assert_answer(&domain_first, "INPUT_INVALID", "/approver");
 }
 
 // ----------------------------------------------------------------------------------------------------------------- F5
@@ -540,21 +549,21 @@ fn atip_checkorder_09_an_unknown_role_in_the_environment_answers_after_every_oth
     let bogus = [("CANON_ROLE", "bogus")];
     let rest = "--change add-login --seq 1 --severity note --actor a --summary s";
     // Alone: the role.
-    let alone = empty(&format!("canon finding add {rest} --round 1"), &bogus);
-    assert_answer(&alone, "ROLE_INVALID", "CANON_ROLE");
-    assert_answer(&empty("canon status", &bogus), "ROLE_INVALID", "CANON_ROLE");
+    let alone = empty(&format!("canon findings create {rest} --round 1"), &bogus);
+    assert_role_invalid(&alone);
+    assert_role_invalid(&empty("canon status", &bogus));
     // Beside a broken domain, a missing required argument, a broken constraint, a validator and a failure to parse: those answer.
-    assert_answer(&empty(&format!("canon finding add {rest} --round 0"), &bogus), "FINDING_ARGUMENT_INVALID", "--round");
-    assert_answer(&empty("canon finding add --seq 1 --severity note --actor a --summary s --round 1", &bogus), "USAGE", "--change");
-    assert_answer(&empty(&format!("canon finding add {rest} --round 1 --promote --no-promote"), &bogus), "USAGE", "--promote");
-    assert_answer(&empty("canon export --kind change --before 2026-02-30", &bogus), "USAGE", "--before");
-    assert_answer(&empty(&format!("canon finding add {rest} --round 1 --zz-first"), &bogus), "USAGE", "--zz-first");
+    assert_answer(&empty(&format!("canon findings create {rest} --round 0"), &bogus), "INPUT_INVALID", "/round");
+    assert_answer(&empty("canon findings create --seq 1 --severity note --actor a --summary s --round 1", &bogus), "INPUT_INVALID", "/change");
+    assert_answer(&empty(&format!("canon findings create {rest} --round 1 --promote --no-promote"), &bogus), "INPUT_INVALID", "/noPromote");
+    assert_answer(&empty("canon export --kind change --before 2026-02-30", &bogus), "INPUT_INVALID", "/before");
+    assert_answer(&empty(&format!("canon findings create {rest} --round 1 --zz-first"), &bogus), "INPUT_INVALID", "/zzFirst");
     // The relayed approval's own role validator names the variable too, after the constraints.
     let digest = "add-login=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-    let relay = empty(&format!("canon brief approve add-login --relayed-via ask --actor a --approver alice --note ok --digest {digest}"), &bogus);
-    assert_answer(&relay, "ROLE_INVALID", "CANON_ROLE");
-    let relay_constraint = empty("canon brief approve add-login --actor a --approver alice --note ok", &bogus);
-    assert_answer(&relay_constraint, "USAGE", "--relayed-via");
+    let relay = empty(&format!("canon briefs approve add-login --relayed-via ask --actor a --approver alice --note ok --digest {digest}"), &bogus);
+    assert_role_invalid(&relay);
+    let relay_constraint = empty("canon briefs approve add-login --actor a --approver alice --note ok", &bogus);
+    assert_answer(&relay_constraint, "INPUT_INVALID", "");
 }
 
 /// atip.checkorder.10 (the failure path): a role the explicit `--as` names that is none is a failure to parse, as before (`USAGE`, `--as`),
@@ -563,12 +572,12 @@ fn atip_checkorder_09_an_unknown_role_in_the_environment_answers_after_every_oth
 fn atip_checkorder_10_an_explicit_role_that_is_none_keeps_its_code_and_overrides_the_variable() {
     let rest = "--change add-login --seq 1 --severity note --actor a --summary s";
     let implementer = [("CANON_ROLE", "implementer")];
-    assert_answer(&empty(&format!("canon finding add {rest} --round 1 --as zzz"), &implementer), "USAGE", "--as");
-    assert_answer(&empty(&format!("canon finding add {rest} --round 0 --as zzz"), &implementer), "USAGE", "--as");
-    assert_answer(&empty(&format!("canon finding add {rest} --round 0 --as zzz"), &[("CANON_ROLE", "bogus")]), "USAGE", "--as");
-    let overridden = empty(&format!("canon finding add {rest} --round 1 --as implementer"), &[("CANON_ROLE", "bogus")]);
+    assert_answer(&empty(&format!("canon findings create {rest} --round 1 --as zzz"), &implementer), "INPUT_INVALID", "");
+    assert_answer(&empty(&format!("canon findings create {rest} --round 0 --as zzz"), &implementer), "INPUT_INVALID", "");
+    assert_answer(&empty(&format!("canon findings create {rest} --round 0 --as zzz"), &[("CANON_ROLE", "bogus")]), "INPUT_INVALID", "");
+    let overridden = empty(&format!("canon findings create {rest} --round 1 --as implementer"), &[("CANON_ROLE", "bogus")]);
     assert_ne!(overridden.code.as_deref(), Some("ROLE_INVALID"), "{overridden:?}");
-    assert_eq!(empty(&format!("canon finding add {rest} --round 0 --as implementer"), &[("CANON_ROLE", "bogus")]).code.as_deref(), Some("FINDING_ARGUMENT_INVALID"));
+    assert_eq!(empty(&format!("canon findings create {rest} --round 0 --as implementer"), &[("CANON_ROLE", "bogus")]).code.as_deref(), Some("INPUT_INVALID"));
 }
 
 // ----------------------------------------------------------------------------------------------------------------- F6
@@ -578,26 +587,25 @@ fn atip_checkorder_10_an_explicit_role_that_is_none_keeps_its_code_and_overrides
 fn atip_checkorder_11_the_field_of_each_kind_of_rule_follows_the_contracts_table() {
     let implementer = [("CANON_ROLE", "implementer")];
     // requires: the first name of `then` the call does not give.
-    assert_answer(&empty("canon ingest plans --dialect openspec", &[]), "USAGE", "--plan-source");
-    assert_answer(&empty("canon migrate --note x", &implementer), "USAGE", "--relayed-via");
+    assert_answer(&empty("canon ingest-plans --dialect openspec", &[]), "INPUT_INVALID", "/planSource");
+    assert_answer(&empty("canon migrate --note x", &implementer), "INPUT_INVALID", "/relayedVia");
     // forbids: the first name of `then` the call gives, in the rule's order, not the call's.
-    assert_answer(&empty("canon evidence add --all-scenarios --report junit:r.xml --task add-login#1 --scenario auth.login.01 --class test-run --ref r", &implementer), "EVIDENCE_ARGUMENT_CONFLICT", "--scenario");
-    assert_answer(&empty("canon evidence add --all-scenarios --report junit:r.xml --scenario auth.login.01 --task add-login#1 --class test-run --ref r", &implementer), "EVIDENCE_ARGUMENT_CONFLICT", "--scenario");
-    // atMostOne: the first of the names the call gives, in the rule's order.
-    assert_answer(&empty("canon schema --error X --errors", &[]), "USAGE", "--errors");
-    assert_answer(&empty("canon schema --errors --error X", &[]), "USAGE", "--errors");
-    assert_answer(&empty("canon finding add --change add-login --round 1 --seq 1 --severity note --actor a --summary s --no-promote --promote", &implementer), "USAGE", "--promote");
-    // exactlyOne, several given: the first given in the rule's order; none given: the first name of the rule.
-    assert_answer(&empty("canon retrieve --for-role reviewer --domain dev --regime reviewer/canon/join-spine/9c93d024b1a2", &[]), "USAGE", "--regime");
-    assert_answer(&empty("canon retrieve --for-role reviewer", &[]), "USAGE", "--regime");
-    assert_answer(&empty("canon review scenario auth.login.01 --actor a --original-spec-ref HEAD --upstream-ref HEAD", &implementer), "USAGE", "--upstream-ref");
-    assert_answer(&empty("canon review scenario auth.login.01 --actor a", &implementer), "USAGE", "--upstream-ref");
-    assert_answer(&empty("canon review change add-login --actor a", &implementer), "USAGE", "--upstream-ref");
+    assert_answer(&empty("canon briefs approve add-login --delegated --note ok --approver alice", &implementer), "INPUT_INVALID", "/approver");
+    assert_answer(&empty("canon briefs approve add-login --delegated --approver alice --note ok", &implementer), "INPUT_INVALID", "/approver");
+    // atMostOne: the second of the names the call gives, in the rule's order, whatever order the line gives them in.
+    assert_answer(&empty("canon findings create --change add-login --round 1 --seq 1 --severity note --actor a --summary s --no-promote --promote", &implementer), "INPUT_INVALID", "/noPromote");
+    assert_answer(&empty("canon findings create --change add-login --round 1 --seq 1 --severity note --actor a --summary s --promote --no-promote", &implementer), "INPUT_INVALID", "/noPromote");
+    // exactlyOne, several given: the second given in the rule's order; none given: the first name of the rule.
+    assert_answer(&empty("canon retrieve --for-role reviewer --domain dev --regime reviewer/canon/join-spine/9c93d024b1a2", &[]), "INPUT_INVALID", "/domain");
+    assert_answer(&empty("canon retrieve --for-role reviewer", &[]), "INPUT_INVALID", "/regime");
+    assert_answer(&empty("canon reviews scenario auth.login.01 --actor a --original-spec-ref HEAD --upstream-ref HEAD", &implementer), "INPUT_INVALID", "/originalSpecRef");
+    assert_answer(&empty("canon reviews scenario auth.login.01 --actor a", &implementer), "INPUT_INVALID", "/upstreamRef");
+    assert_answer(&empty("canon reviews change add-login --actor a", &implementer), "INPUT_INVALID", "/upstreamRef");
     // atLeastOne: the first name of the rule when the call gives none of them.
-    assert_answer(&empty("canon evidence add --scenario auth.login.01", &implementer), "USAGE", "--class");
-    assert_answer(&empty("canon evidence add --scenario auth.login.01 --class test-run", &implementer), "USAGE", "--ref");
-    assert_answer(&empty("canon evidence add --class test-run --ref r", &implementer), "EVIDENCE_REQUIRED", "--task");
-    assert_answer(&empty("canon evidence approval-payload --approver a --approval-at 2030-01-01T00:00:00Z", &implementer), "EVIDENCE_REQUIRED", "--task");
+    assert_answer(&empty("canon evidence add --scenario auth.login.01", &implementer), "INPUT_INVALID", "/class");
+    assert_answer(&empty("canon evidence add --scenario auth.login.01 --class test-run", &implementer), "INPUT_INVALID", "/ref");
+    assert_answer(&empty("canon evidence add --class test-run --ref r", &implementer), "EVIDENCE_REQUIRED", "/task");
+    assert_answer(&empty("canon evidence approval-payload --approver a --approval-at 2030-01-01T00:00:00Z", &implementer), "EVIDENCE_REQUIRED", "/task");
 }
 
 /// atip.checkorder.12 (every rule): the answer for each rule of each command is the code of the rule and the field the table names for
@@ -609,6 +617,8 @@ fn atip_checkorder_12_every_rule_is_answered_with_the_field_of_the_first_argumen
     let problems = in_parallel(&docs, |doc| {
         let mut problems = Vec::new();
         let path = doc["command"].as_str().unwrap_or_default();
+        // The crate owns schema's parser and selector checks, exercised by the schema operation tests.
+        if path == "schema" { return problems; }
         let rules = constraints(doc);
         for at in 0..rules.len() {
             let Some(found) = violate(doc, &rules, at) else { continue };
@@ -635,11 +645,11 @@ fn atip_checkorder_19_a_call_that_satisfies_a_rule_is_not_answered_with_the_rule
     let implementer = [("CANON_ROLE", "implementer")];
     // (rule kind, the call that satisfies the rule, the call that breaks it, the field the broken call names)
     let pairs: [(&str, &str, &str, &str); 5] = [
-        ("requires", "canon ingest plans --dialect openspec --plan-source plans", "canon ingest plans --dialect openspec", "--plan-source"),
-        ("forbids", "canon evidence add --all-scenarios --report junit:r.xml --class test-run --ref r", "canon evidence add --all-scenarios --report junit:r.xml --scenario auth.login.01 --class test-run --ref r", "--scenario"),
-        ("atMostOne", "canon schema --error CHANGE_EXISTS", "canon schema --error CHANGE_EXISTS --errors", "--errors"),
-        ("exactlyOne", "canon retrieve --for-role reviewer --regime reviewer/canon/join-spine/9c93d024b1a2", "canon retrieve --for-role reviewer", "--regime"),
-        ("atLeastOne", "canon evidence add --scenario auth.login.01 --class test-run --ref r", "canon evidence add --scenario auth.login.01", "--class"),
+        ("requires", "canon ingest-plans --dialect openspec --plan-source plans", "canon ingest-plans --dialect openspec", "/planSource"),
+        ("forbids", "canon briefs approve add-login --approver alice --note ok", "canon briefs approve add-login --delegated --approver alice", "/approver"),
+        ("atMostOne", "canon findings create --change add-login --round 1 --seq 1 --severity note --actor a --summary s --promote", "canon findings create --change add-login --round 1 --seq 1 --severity note --actor a --summary s --promote --no-promote", "/noPromote"),
+        ("exactlyOne", "canon retrieve --for-role reviewer --regime reviewer/canon/join-spine/9c93d024b1a2", "canon retrieve --for-role reviewer", "/regime"),
+        ("atLeastOne", "canon evidence add --scenario auth.login.01 --class test-run --ref r", "canon evidence add --scenario auth.login.01", "/class"),
     ];
     for (kind, satisfied, broken, field) in pairs {
         let outcome = empty(broken, &implementer);
@@ -657,20 +667,20 @@ fn atip_checkorder_19_a_call_that_satisfies_a_rule_is_not_answered_with_the_rule
 #[test]
 fn atip_checkorder_13_the_order_is_the_same_through_an_input_document() {
     let implementer = [("CANON_ROLE", "implementer")];
-    let flag = empty("canon finding add --change add-login --seq 1 --severity note --actor a --summary s --round 0 --promote --no-promote", &implementer);
-    let document = empty(r#"canon finding add --input '{"change":"add-login","seq":1,"severity":"note","actor":"a","summary":"s","round":0,"promote":true,"noPromote":true}'"#, &implementer);
+    let flag = empty("canon findings create --change add-login --seq 1 --severity note --actor a --summary s --round 0 --promote --no-promote", &implementer);
+    let document = empty(r#"canon findings create --input '{"change":"add-login","seq":1,"severity":"note","actor":"a","summary":"s","round":0,"promote":true,"noPromote":true}'"#, &implementer);
     assert_eq!(flag.code, document.code, "{flag:?} {document:?}");
-    assert_eq!(flag.code.as_deref(), Some("FINDING_ARGUMENT_INVALID"));
+    assert_eq!(flag.code.as_deref(), Some("INPUT_INVALID"));
     assert!(document.field.as_deref().is_some_and(|field| field.ends_with("round")), "{document:?}");
-    let missing_flag = empty("canon finding add --seq 1 --severity note --actor a --summary s --round 0", &implementer);
-    let missing_document = empty(r#"canon finding add --input '{"seq":1,"severity":"note","actor":"a","summary":"s","round":0}'"#, &implementer);
+    let missing_flag = empty("canon findings create --seq 1 --severity note --actor a --summary s --round 0", &implementer);
+    let missing_document = empty(r#"canon findings create --input '{"seq":1,"severity":"note","actor":"a","summary":"s","round":0}'"#, &implementer);
     assert_eq!(missing_flag.code, missing_document.code, "{missing_flag:?} {missing_document:?}");
-    assert_eq!(missing_flag.code.as_deref(), Some("USAGE"));
+    assert_eq!(missing_flag.code.as_deref(), Some("INPUT_INVALID"));
     assert!(missing_document.field.as_deref().is_some_and(|field| field.ends_with("change")), "{missing_document:?}");
-    let constraint_flag = empty("canon finding add --change add-login --seq 1 --severity note --actor a --summary s --round 1 --promote --no-promote", &implementer);
-    let constraint_document = empty(r#"canon finding add --input '{"change":"add-login","seq":1,"severity":"note","actor":"a","summary":"s","round":1,"promote":true,"noPromote":true}'"#, &implementer);
+    let constraint_flag = empty("canon findings create --change add-login --seq 1 --severity note --actor a --summary s --round 1 --promote --no-promote", &implementer);
+    let constraint_document = empty(r#"canon findings create --input '{"change":"add-login","seq":1,"severity":"note","actor":"a","summary":"s","round":1,"promote":true,"noPromote":true}'"#, &implementer);
     assert_eq!(constraint_flag.code, constraint_document.code, "{constraint_flag:?} {constraint_document:?}");
-    assert_eq!(constraint_flag.code.as_deref(), Some("USAGE"));
+    assert_eq!(constraint_flag.code.as_deref(), Some("INPUT_INVALID"));
 }
 
 // ------------------------------------------------------------------------------------------------------------ the tables
@@ -684,6 +694,7 @@ fn atip_checkorder_14_the_command_tree_declares_no_relation_to_clap() {
     root.build();
     let mut leaves = 0;
     fn walk(command: &clap::Command, leaves: &mut usize, problems: &mut Vec<String>) {
+        if command.get_name() == "schema" { return; }
         let children: Vec<&clap::Command> = command.get_subcommands().filter(|sub| sub.get_name() != "help").collect();
         if children.is_empty() {
             *leaves += 1;
@@ -706,7 +717,31 @@ fn atip_checkorder_14_the_command_tree_declares_no_relation_to_clap() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     // `--promote --no-promote` parses (the parser has no conflict) and is refused by the tables.
     let relaxed = canon_cli::arg_rules::relaxed::tree(canon_cli::cli::command());
-    relaxed.try_get_matches_from(["canon", "finding", "list", "--change", "add-login", "--all", "--limit", "5"]).expect("the parser has no conflict to refuse");
+    relaxed.try_get_matches_from(["canon", "findings", "list", "--change", "add-login", "--all", "--limit", "5"]).expect("the parser has no conflict to refuse");
+}
+
+/// A rule of the tables as the document says it (the options by their long names).
+fn rule_json(rule: &canon_cli::arg_rules::Rule) -> Value {
+    let mut member = serde_json::Map::new();
+    member.insert("rule".into(), serde_json::to_value(rule.kind).expect("a rule kind"));
+    if let Some(when) = &rule.when {
+        let mut condition = serde_json::Map::new();
+        condition.insert("name".into(), when.name.into());
+        if !when.values.is_empty() {
+            condition.insert("in".into(), serde_json::json!(when.values));
+        }
+        member.insert("if".into(), Value::Object(condition));
+        member.insert("then".into(), serde_json::json!(rule.then));
+    } else {
+        member.insert("names".into(), serde_json::json!(rule.names));
+    }
+    if let Some(code) = rule.code {
+        member.insert("code".into(), code.into());
+    }
+    if let Some(help) = rule.help {
+        member.insert("help".into(), help.into());
+    }
+    Value::Object(member)
 }
 
 /// atip.checkorder.15 (the failure path): the order table is not decorative: a rule table row that is removed makes the sweeps fail,
@@ -718,8 +753,9 @@ fn atip_checkorder_15_the_document_lists_the_rules_the_stateless_stage_enforces(
     let mut checked = 0;
     for doc in rule_support::docs() {
         let path = doc["command"].as_str().unwrap_or_default();
+        if path == "schema" { continue; }
         let node = path.split(' ').fold(&root, |command, word| command.find_subcommand(word).expect("a command of the tree"));
-        let enforced: Vec<serde_json::Value> = canon_cli::arg_rules::rules_of(node, path).iter().map(|rule| serde_json::to_value(rule.doc()).expect("a rule")).collect();
+        let enforced: Vec<serde_json::Value> = canon_cli::arg_rules::rules_of(node, path).iter().map(rule_json).collect();
         let listed: Vec<Value> = doc["constraints"].as_array().cloned().unwrap_or_default();
         assert_eq!(listed, enforced, "`{path}`: the document lists the rules the stage enforces, in its order");
         checked += listed.len();
@@ -738,36 +774,37 @@ fn atip_checkorder_17_a_leading_unknown_role_answers_before_an_unknown_or_missin
     for line in [
         "canon --as zzz nosuch",
         "canon --as zzz",
-        "canon --as=zzz finding nosuch",
-        "canon --as zzz finding",
+        "canon --as=zzz findings nosuch",
+        "canon --as zzz findings",
         "canon --json --as zzz nosuch",
         "canon --repo . --as zzz status",
-        "canon finding --as zzz nosuch",
-        "canon finding --as=zzz nosuch",
-        "canon finding --repo . --as zzz nosuch",
-        "canon finding --as zzz",
-        "canon finding --json --as zzz nosuch",
+        "canon findings --as zzz nosuch",
+        "canon findings --as=zzz nosuch",
+        "canon findings --repo . --as zzz nosuch",
+        "canon findings --as zzz",
+        "canon findings --json --as zzz nosuch",
     ] {
         let outcome = empty(line, &[]);
-        assert_eq!((outcome.code.as_deref(), outcome.field.as_deref()), (Some("USAGE"), Some("--as")), "`{line}`: {outcome:?}");
+        // `--as` is no argument of the operation the call names: the answer names it by the pointer of the tool-wide option (`/as`) or, once the
+        // parser has taken a word of the path, by the root of the document.
+        assert_eq!((outcome.code.as_deref(), outcome.reason.as_deref()), (Some("INPUT_INVALID"), Some("INVALID_VALUE")), "`{line}`: {outcome:?}");
+        assert!(matches!(outcome.field.as_deref(), Some("/as" | "")), "`{line}`: {outcome:?}");
         assert_eq!(outcome.exit, 2, "`{line}`");
         assert!(outcome.changed.is_empty());
     }
     // Written the same way after a leaf it was always answered where it stood; an unknown option before it answers first.
-    assert_answer(&empty("canon status --as zzz", &[]), "USAGE", "--as");
-    assert_answer(&empty("canon --bogus --as zzz nosuch", &[]), "USAGE", "--bogus");
+    assert_eq!(empty("canon status --as zzz", &[]).reason.as_deref(), Some("INVALID_VALUE"));
+    assert_answer(&empty("canon --bogus --as zzz nosuch", &[]), "INPUT_INVALID", "/bogus");
     // An unknown command word written before the `--as` answers first, and a `--as` that names a role is not a failure.
-    for line in ["canon finding nosuch --as zzz", "canon finding --as reviewer nosuch", "canon finding --as=reviewer nosuch"] {
+    for line in ["canon findings nosuch --as zzz", "canon findings --as reviewer nosuch", "canon findings --as=reviewer nosuch"] {
         let word = empty(line, &[]);
-        assert_eq!((word.code.as_deref(), word.field.as_deref()), (Some("UNKNOWN_COMMAND"), Some("command")), "`{line}`: {word:?}");
+        assert_eq!((word.code.as_deref(), word.field.as_deref()), (Some("OPERATION_NOT_FOUND"), None), "`{line}`: {word:?}");
     }
     let word = empty("canon nosuch", &[]);
-    assert_eq!((word.code.as_deref(), word.field.as_deref()), (Some("UNKNOWN_COMMAND"), Some("command")), "{word:?}");
-    let bare = empty("canon finding", &[]);
-    assert_eq!(bare.code.as_deref(), Some("COMMAND_REQUIRED"), "{bare:?}");
-    // The pair that excludes itself names the closed set of the argument at fault.
+    assert_eq!((word.code.as_deref(), word.field.as_deref()), (Some("OPERATION_NOT_FOUND"), None), "{word:?}");
+    let bare = empty("canon findings", &[]);
+    assert_eq!(bare.code.as_deref(), Some("OPERATION_REQUIRED"), "{bare:?}");
+    // The pair that excludes itself names the second of its names.
     let pair = empty("canon init --policy light --no-policy", &[]);
-    assert_eq!((pair.code.as_deref(), pair.field.as_deref()), (Some("USAGE"), Some("--policy")), "{pair:?}");
-    let document: Value = serde_json::from_str(&pair.stdout).expect("a failure envelope");
-    assert_eq!(document["error"]["expected"], serde_json::json!(["light", "standard", "strict"]), "{document}");
+    assert_eq!((pair.code.as_deref(), pair.reason.as_deref(), pair.field.as_deref()), (Some("INPUT_INVALID"), Some("CONSTRAINT"), Some("/noPolicy")), "{pair:?}");
 }

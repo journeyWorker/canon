@@ -55,22 +55,22 @@ fn context_capability_39_families_are_every_family_kind_in_order() {
 #[test]
 fn context_capability_39_every_kind_option_value_is_a_context_kind_and_purge_takes_two_of_them() {
     let kinds = names(&data(&context(&[], &[]))["kinds"]);
-    let mut root = canon_cli::cli::command();
-    root.build();
+    let catalog = &canon_cli::spec::projection().catalog;
     let mut checked = BTreeSet::new();
     let mut purge_values: Vec<String> = Vec::new();
-    for doc in canon_cli::spec::commands(&root).expect("the command documents are built") {
-        for option in doc.options.iter().filter(|o| o.name == "kind" && o.possible_values.is_some()) {
-            checked.insert(doc.command.clone());
-            if doc.command == "purge" {
-                purge_values = option.possible_values.iter().flatten().cloned().collect();
+    for (id, doc) in &catalog.operations {
+        for option in catalog.full_arguments(doc).iter().filter(|a| a["name"] == "kind" && a["possibleValues"].is_array()) {
+            let values: Vec<String> = option["possibleValues"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+            checked.insert(id.clone());
+            if id == "purge" {
+                purge_values = values.clone();
             }
-            for value in option.possible_values.iter().flatten() {
+            for value in &values {
                 // A node of `canon search` is a record of any kind or a brief section: `brief` is no record kind.
-                if doc.command == "search" && value == "brief" {
+                if id == "search" && value == "brief" {
                     continue;
                 }
-                assert!(kinds.contains(value), "`{} --kind {value}` is not in context.kinds", doc.command);
+                assert!(kinds.contains(value), "`{id} --kind {value}` is not in context.kinds");
             }
         }
     }
@@ -83,17 +83,15 @@ fn context_capability_39_every_kind_option_value_is_a_context_kind_and_purge_tak
 
 #[test]
 fn commands_are_the_spec_leaves_each_role_uses() {
-    let mut root = canon_cli::cli::command();
-    root.build();
-    let leaves = canon_cli::spec::commands(&root).expect("the command documents are built");
+    let leaves: Vec<(String, &Value)> = canon_cli::spec::projection().catalog.operations.iter().map(|(id, doc)| (canon_cli::spec::path_of(id), doc)).collect();
     let command_set = |doc: &Value| -> BTreeSet<String> { doc["commands"].as_array().unwrap().iter().map(|c| c["command"].as_str().unwrap().to_string()).collect() };
 
     let all = data(&context(&[], &[]));
-    assert_eq!(command_set(&all), leaves.iter().map(|n| n.command.clone()).collect::<BTreeSet<_>>());
+    assert_eq!(command_set(&all), leaves.iter().map(|(command, _)| command.clone()).collect::<BTreeSet<_>>());
     for c in all["commands"].as_array().unwrap() {
         let name = c["command"].as_str().unwrap();
-        let leaf = leaves.iter().find(|n| n.command == name).unwrap_or_else(|| panic!("no leaf `{name}`"));
-        assert_eq!(c["effect"], leaf.effect.as_str(), "`{name}` effect");
+        let (_, leaf) = leaves.iter().find(|(command, _)| command == name).unwrap_or_else(|| panic!("no leaf `{name}`"));
+        assert_eq!(c["effect"], leaf["effect"], "`{name}` effect");
         let roles: Vec<&str> = canon_cli::schema::meta_for(name).expect("a metadata row").roles.iter().map(|r| r.as_str()).collect();
         assert_eq!(c["roles"].as_array().unwrap().iter().map(|r| r.as_str().unwrap()).collect::<Vec<_>>(), roles, "`{name}` roles");
     }
@@ -102,7 +100,7 @@ fn commands_are_the_spec_leaves_each_role_uses() {
 
     for role in canon_cli::role::ALL {
         let doc = data(&context(&["--as", role.as_str()], &[]));
-        let expected: BTreeSet<String> = leaves.iter().filter(|n| canon_cli::schema::meta_for(&n.command).is_some_and(|m| m.roles.contains(role))).map(|n| n.command.clone()).collect();
+        let expected: BTreeSet<String> = leaves.iter().filter(|(command, _)| canon_cli::schema::meta_for(command).is_some_and(|m| m.roles.contains(role))).map(|(command, _)| command.clone()).collect();
         assert!(!expected.is_empty(), "{role} has commands");
         assert_eq!(command_set(&doc), expected, "--as {role}");
     }

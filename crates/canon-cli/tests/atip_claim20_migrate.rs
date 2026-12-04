@@ -184,7 +184,7 @@ fn atip_claim20_16_migrate_moves_a_0_48_repository_and_the_retrieve_hook_speaks_
     let after = std::fs::read_to_string(repo.join("AGENTS.md")).unwrap();
     assert_ne!(after, before_text, "the block between the markers is the 0.49 one");
     assert_eq!(outside_markers(&after), outside, "the lines outside the markers are byte-identical");
-    assert!(!String::from_utf8_lossy(&std::fs::read(repo.join(HOOK)).unwrap()).contains("canon regime show"));
+    assert!(String::from_utf8_lossy(&std::fs::read(repo.join(HOOK)).unwrap()).contains("canon regime-show"));
     assert_eq!(commands(&read_json(repo, ".claude/settings.json")), ["canon tasks done"]);
     if hooks_run {
         let spoken = run_hook(repo);
@@ -223,7 +223,8 @@ fn atip_claim20_18_a_hook_line_a_word_change_would_not_mend_is_listed_and_left()
     let dir = repo_048();
     let repo = dir.path();
     let mut settings = read_json(repo, ".claude/settings.json");
-    let planted = ["canon task done add-login#2", "canon brief show", "canon skills install --harness claude", "canon search timeout --limit 3", "other-cli hook run"];
+    let left_as_written = ["canon task done add-login#2", "canon brief show", "canon search timeout --limit 3"];
+    let planted = left_as_written.into_iter().chain(["canon skills install --harness claude", "other-cli hook run"]);
     let hooks = settings["hooks"]["PreToolUse"][0]["hooks"].as_array_mut().unwrap();
     for command in planted {
         hooks.push(serde_json::json!({ "type": "command", "command": command, "timeout": 5 }));
@@ -232,13 +233,13 @@ fn atip_claim20_18_a_hook_line_a_word_change_would_not_mend_is_listed_and_left()
     git(repo, &["commit", "-qam", "plant hook lines"]);
     let planned = preview(repo);
     let lines = steps(&planned);
-    for left in ["canon task done add-login#2", "canon brief show", "canon search timeout --limit 3"] {
+    for left in left_as_written {
         assert!(lines.iter().any(|line| line.contains(&format!("`{left}` is left as written"))), "{left} is listed: {lines:#?}");
     }
     assert!(!lines.iter().any(|line| line.contains("is left as written") && (line.contains("other-cli") || line.contains("skills install"))), "{lines:#?}");
     commit_plan(repo, &planned);
     let after = commands(&read_json(repo, ".claude/settings.json"));
-    assert_eq!(after, ["canon tasks done", "canon task done add-login#2", "canon brief show", "canon skills-install --harness claude", "canon search timeout --limit 3", "other-cli hook run"]);
+    assert_eq!(after, ["canon tasks done", left_as_written[0], left_as_written[1], left_as_written[2], "canon skills-install --harness claude", "other-cli hook run"]);
     let again = preview(repo);
     assert!(again["data"]["effects"].as_array().unwrap().is_empty(), "the listed lines change nothing, a second run has no effect: {again}");
 }
@@ -274,5 +275,5 @@ fn atip_claim20_23_markers_that_are_not_one_pair_leave_the_block_and_the_preview
     assert!(lines.iter().any(|line| line.contains("AGENTS.md: the canon block is left as it is") && line.contains("found 2 begin, 1 end")), "{lines:#?}");
     commit_plan(repo, &planned);
     assert_eq!(std::fs::read_to_string(repo.join("AGENTS.md")).unwrap(), agents, "the file is as it was");
-    assert!(!String::from_utf8_lossy(&std::fs::read(repo.join(HOOK)).unwrap()).contains("canon regime show"), "the rest of the repository moved");
+    assert!(String::from_utf8_lossy(&std::fs::read(repo.join(HOOK)).unwrap()).contains("canon regime-show"), "the rest of the repository moved");
 }

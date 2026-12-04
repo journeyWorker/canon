@@ -63,14 +63,14 @@ fn repo_with_clean_brief() -> TempDir {
     let dir = git_repo();
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"], None);
-    ok(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"], Some("planner"));
-    ok(repo, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"], Some("planner"));
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"], Some("planner"));
+    ok(repo, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"], Some("planner"));
     std::fs::write(brief_path(repo), en_brief("")).unwrap();
     let tasks = repo.join(".canon/changes/add-login/tasks.md");
     let mut text = std::fs::read_to_string(&tasks).unwrap_or_else(|_| "# Tasks: Add login\n".to_string());
     text.push_str("\n- [ ] 1 Write the failure-path scenarios\n");
     std::fs::write(&tasks, text).unwrap();
-    ok(repo, &["ingest", "plans"], None);
+    ok(repo, &["ingest-plans"], None);
     dir
 }
 
@@ -113,7 +113,7 @@ fn refused(dir: &Path, role: Option<&str>, args: &[&str], code: &str, retryable:
 fn atip_codeexit_02_an_approved_brief_takes_the_call_and_an_edit_after_the_approval_is_stale() {
     let dir = repo_with_clean_brief();
     let repo = dir.path();
-    ok(repo, &["brief", "approve", "--approver", "Ana", "--note", "Go."], None);
+    ok(repo, &["briefs", "approve", "--approver", "Ana", "--note", "Go."], None);
     let mut attest = ATTEST.to_vec();
     attest.extend(["--actor", "impl"]);
     ok(repo, &attest, Some("implementer"));
@@ -130,7 +130,7 @@ fn atip_codeexit_03_gate_promote_with_two_refused_records_is_exit_2_with_two_det
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"], None);
     for seq in ["1", "2"] {
-        ok(repo, &["finding", "add", "--change", "c1", "--round", "1", "--seq", seq, "--severity", "note", "--actor", "a1", "--summary", "first", "--promote"], Some("reviewer"));
+        ok(repo, &["findings", "create", "--change", "c1", "--round", "1", "--seq", seq, "--severity", "note", "--actor", "a1", "--summary", "first", "--promote"], Some("reviewer"));
     }
     let ledger = repo.join(".canon/ledger/kind=finding");
     let mut staged = Vec::new();
@@ -163,11 +163,11 @@ fn atip_codeexit_04_a_subject_move_the_gate_blocks_is_exit_2_with_the_cause_as_t
     let dir = git_repo();
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"], None);
-    ok(repo, &["subject", "new", "demo", "--domain", "d", "--title", "T"], Some("planner"));
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "d", "--title", "T"], Some("planner"));
     for to in ["specced", "building", "verifying"] {
-        ok(repo, &["subject", "move", "demo", "--to", to], Some("planner"));
+        ok(repo, &["subjects", "move", "demo", "--to", to], Some("planner"));
     }
-    let b = refused(repo, Some("planner"), &["subject", "move", "demo", "--to", "shipped"], "SUBJECT_APPROVAL_REQUIRED", false);
+    let b = refused(repo, Some("planner"), &["subjects", "move", "demo", "--to", "shipped"], "SUBJECT_APPROVAL_REQUIRED", false);
     assert!(b["error"].get("details").is_none(), "one cause is the error itself: {b}");
 }
 
@@ -192,9 +192,9 @@ fn atip_codeexit_06_a_check_command_that_answers_no_is_exit_1_with_its_failed_co
     let d = dir.path();
     ok(d, &["init", "--no-harness"], None);
     std::fs::write(d.join("bad.json"), r#"{"nope":1}"#).unwrap();
-    let b = failed(d, &["adapter", "validate", "--response", "bad.json"], "ADAPTER_VALIDATION_FAILED");
+    let b = failed(d, &["adapter-validate", "--response", "bad.json"], "ADAPTER_VALIDATION_FAILED");
     assert_eq!(b["data"]["valid"], false, "{b}");
-    let b = failed(d, &["adapter", "authorize", "--response", adapter_fixture().to_str().unwrap()], "ADAPTER_AUTHORIZATION_FAILED");
+    let b = failed(d, &["adapter-authorize", "--response", adapter_fixture().to_str().unwrap()], "ADAPTER_AUTHORIZATION_FAILED");
     assert_eq!(b["data"]["executionAuthorized"], false, "{b}");
     let b = failed(d, &["report", "check"], "REPORT_CHECK_FAILED");
     assert_eq!((b["error"]["reason"].as_str(), b["data"]["state"].as_str()), (Some("STALE"), Some("missing")), "{b}");
@@ -205,12 +205,12 @@ fn atip_codeexit_06_a_check_command_that_answers_no_is_exit_1_with_its_failed_co
     for args in [&["add", "-A"][..], &["commit", "-q", "-m", "m"]] {
         assert!(Command::new("git").args(args).current_dir(d).status().unwrap().success());
     }
-    let id = ok(d, &["context-pack", "add", "--manifest", "m.json"], None)["data"]["id"].as_str().unwrap().to_string();
+    let id = ok(d, &["context-packs", "create", "--manifest", "m.json"], None)["data"]["id"].as_str().unwrap().to_string();
     let object = std::fs::read_dir(d.join(".canon/context-packs/objects")).unwrap().next().unwrap().unwrap().path();
     std::fs::write(&object, [std::fs::read(&object).unwrap(), b"X".to_vec()].concat()).unwrap();
-    let b = failed(d, &["context-pack", "verify", &id], "CONTEXT_PACK_VERIFY_FAILED");
+    let b = failed(d, &["context-packs", "verify", &id], "CONTEXT_PACK_VERIFY_FAILED");
     assert_eq!((b["data"]["id"].as_str(), b["data"]["verified"].as_bool()), (Some(id.as_str()), Some(false)), "{b}");
-    refused(d, None, &["context-pack", "show", &id], "CONTEXT_PACK_CORRUPT", false);
+    refused(d, None, &["context-packs", "get", &id], "CONTEXT_PACK_CORRUPT", false);
 }
 
 /// atip.codeexit.07: the same commands that cannot start (no input file, no canon.yaml) are exit 2 and not `FAILED`.
@@ -219,12 +219,12 @@ fn atip_codeexit_07_a_check_command_that_cannot_start_is_exit_2_and_not_failed()
     let dir = git_repo();
     let d = dir.path();
     ok(d, &["init", "--no-harness"], None);
-    let b = refused(d, None, &["adapter", "validate", "--response", "no-such-response.json"], "ADAPTER_FILE_NOT_FOUND", false);
+    let b = refused(d, None, &["adapter-validate", "--response", "no-such-response.json"], "ADAPTER_FILE_NOT_FOUND", false);
     assert!(!b["error"]["code"].as_str().unwrap().ends_with("_FAILED"), "{b}");
     let out = canon(d, &["report", "check", "--repo", "/no/such/repo"], None);
     assert_eq!(out.status.code(), Some(2), "{}", body(&out));
     assert_eq!(body(&out)["error"]["code"], "CONFIG_REQUIRED");
-    let out = canon(d, &["context-pack", "verify", "sha256:0000000000000000000000000000000000000000000000000000000000000000"], None);
+    let out = canon(d, &["context-packs", "verify", "sha256:0000000000000000000000000000000000000000000000000000000000000000"], None);
     assert_eq!((out.status.code(), body(&out)["error"]["code"].as_str().map(str::to_string)), (Some(2), Some("CONTEXT_PACK_NOT_FOUND".to_string())));
 }
 
@@ -240,7 +240,7 @@ fn atip_codeexit_08_a_command_that_cannot_start_is_exit_2_with_its_code_and_writ
     std::fs::write(p.join("m.json"), r#"{"manifestVersion":1,"capabilityVersion":1,"selectedDocs":["doc.md"],"examples":[],"toolSchemas":[],"injectedGuidance":[]}"#).unwrap();
     let before = snapshot(p);
     let no_git = TempDir::new().unwrap();
-    let out = hermetic::canon().args(["context-pack", "add", "--manifest", "m.json", "--json"]).current_dir(p).env("PATH", no_git.path()).env_remove("CANON_ROLE").output().unwrap();
+    let out = hermetic::canon().args(["context-packs", "create", "--manifest", "m.json", "--json"]).current_dir(p).env("PATH", no_git.path()).env_remove("CANON_ROLE").output().unwrap();
     let b = body(&out);
     assert_eq!((out.status.code(), b["error"]["code"].as_str(), b["error"]["retryable"].as_bool()), (Some(2), Some("CONTEXT_GIT_REQUIRED"), Some(false)), "{b}");
     assert!(b.get("data").is_none(), "{b}");
@@ -253,7 +253,7 @@ fn atip_codeexit_08_a_command_that_cannot_start_is_exit_2_with_its_code_and_writ
     std::fs::create_dir_all(d.join("openspec/changes/widget")).unwrap();
     std::fs::write(d.join("openspec/changes/widget/proposal.md"), "## Why\n\nWidgets.\n").unwrap();
     std::fs::write(d.join("openspec/changes/widget/tasks.md"), "- [ ] 1.1 wire it\n").unwrap();
-    refused(d, None, &["ingest", "plans"], "INGEST_SOURCE_INVALID", false);
+    refused(d, None, &["ingest-plans"], "INGEST_SOURCE_INVALID", false);
 
     // DASHBOARD_PORT_UNAVAILABLE (retryable) and DASHBOARD_UNSUPPORTED: a taken port, and a repo with no dashboard app.
     let taken = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -284,7 +284,7 @@ fn atip_codeexit_08_a_command_that_cannot_start_is_exit_2_with_its_code_and_writ
 fn atip_codeexit_09_the_retry_values_of_the_commands_that_cannot_start_are_the_tables() {
     for (code, retryable) in [("DASHBOARD_PORT_UNAVAILABLE", true), ("DISPATCH_RUN_UNAVAILABLE", true), ("DASHBOARD_UNSUPPORTED", false), ("CONTEXT_GIT_REQUIRED", false), ("INGEST_SOURCE_INVALID", false)] {
         let info = canon_cli::cli_error::all_codes().iter().find(|info| info.code == code).unwrap_or_else(|| panic!("{code}"));
-        assert_eq!((info.exit, info.retryable), (2, retryable), "{code}");
+        assert_eq!((exit_of(info), info.retryable), (2, retryable), "{code}");
     }
 }
 
@@ -293,13 +293,13 @@ fn atip_codeexit_09_the_retry_values_of_the_commands_that_cannot_start_are_the_t
 #[cfg(debug_assertions)]
 #[test]
 fn atip_codeexit_01_an_exit_2_error_cannot_be_emitted_with_data() {
-    use canon_cli::cli_error::{CliError, CliErrorExt as _};
-    let refusal = CliError::refused("ACTOR_DENIED", "x");
-    assert_eq!(refusal.exit, 2);
+    use canon_cli::cli_error::{failed, refused, CliErrorExt as _};
+    let refusal = refused("ACTOR_DENIED", "x");
+    assert_eq!(refusal.exit(), 2);
     let result = std::panic::catch_unwind(|| refusal.emit_with_data("canon x", false, &canon_cli::adapter::ValidationFailure { valid: false, problem: "x".into() }));
     assert!(result.is_err(), "an exit-2 error with data is refused");
-    let failure = CliError::failed("GATE_CHECK_FAILED", "x");
-    assert_eq!(failure.exit, 1);
+    let failure = failed("GATE_CHECK_FAILED", "x");
+    assert_eq!(failure.exit(), 1);
     assert_eq!(failure.emit_with_data("canon x", false, &canon_cli::adapter::ValidationFailure { valid: false, problem: "x".into() }), 1, "an exit-1 failure keeps its data");
 }
 
@@ -310,13 +310,13 @@ fn atip_codeexit_04_a_subject_move_blocked_for_two_causes_lists_both_in_details(
     let dir = git_repo();
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"], None);
-    ok(repo, &["subject", "new", "demo", "--domain", "d", "--title", "T"], Some("planner"));
-    ok(repo, &["change", "new", "add-login", "--subject", "demo", "--title", "L"], Some("planner"));
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "d", "--title", "T"], Some("planner"));
+    ok(repo, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "L"], Some("planner"));
     for to in ["specced", "building", "verifying"] {
-        ok(repo, &["subject", "move", "demo", "--to", to], Some("planner"));
+        ok(repo, &["subjects", "move", "demo", "--to", to], Some("planner"));
     }
-    ok(repo, &["finding", "add", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "blocker", "--introduced-unknown", "--actor", "r1", "--summary", "blocks", "--promote"], Some("reviewer"));
-    let b = refused(repo, Some("planner"), &["subject", "move", "demo", "--to", "shipped"], "SUBJECT_APPROVAL_REQUIRED", false);
+    ok(repo, &["findings", "create", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "blocker", "--introduced-unknown", "--actor", "r1", "--summary", "blocks", "--promote"], Some("reviewer"));
+    let b = refused(repo, Some("planner"), &["subjects", "move", "demo", "--to", "shipped"], "SUBJECT_APPROVAL_REQUIRED", false);
     let details = b["error"]["details"].as_array().unwrap_or_else(|| panic!("two causes are two details: {b}"));
     assert!(details.len() >= 2, "{b}");
     assert_eq!(details[0]["code"], b["error"]["code"], "the error is the first cause: {b}");
@@ -334,6 +334,15 @@ fn atip_codeexit_08_a_refused_ingest_does_not_create_the_hot_store() {
     std::fs::create_dir_all(d.join("openspec/changes/widget")).unwrap();
     std::fs::write(d.join("openspec/changes/widget/proposal.md"), "## Why\n\nWidgets.\n").unwrap();
     std::fs::write(d.join("openspec/changes/widget/tasks.md"), "- [ ] 1.1 wire it\n").unwrap();
-    refused(d, None, &["ingest", "plans"], "INGEST_SOURCE_INVALID", false);
+    refused(d, None, &["ingest-plans"], "INGEST_SOURCE_INVALID", false);
     assert!(!d.join(".canon/hot.db").exists(), "no hot store was created");
+}
+
+/// The exit of a registry row: 2 when the code is a refusal, 1 when the command ran and stopped.
+fn exit_of(info: &canon_cli::cli_error::CodeInfo) -> u8 {
+    if info.refused {
+        atip::EXIT_REFUSED
+    } else {
+        atip::EXIT_FAILED
+    }
 }

@@ -17,7 +17,35 @@ fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// Why `hint` breaks the rule of 7.1.2, or `None`.
+/// The words of a command line as a POSIX shell reads it: whitespace separates, single and double quotes group.
+fn shell_words(line: &str) -> Vec<String> {
+    let (mut out, mut current, mut quote, mut any) = (Vec::new(), String::new(), None::<char>, false);
+    for c in line.chars() {
+        match (c, quote) {
+            ('"' | '\'', None) => {
+                quote = Some(c);
+                any = true;
+            }
+            (c, Some(q)) if c == q => quote = None,
+            (c, None) if c.is_whitespace() => {
+                if any {
+                    out.push(std::mem::take(&mut current));
+                    any = false;
+                }
+            }
+            (c, _) => {
+                current.push(c);
+                any = true;
+            }
+        }
+    }
+    if any {
+        out.push(current);
+    }
+    out
+}
+
+/// Why `hint` breaks the rule of ATIP-0021 2.1, or `None`.
 fn problem(hint: &str, root: &clap::Command) -> Option<String> {
     if !hint.starts_with("canon ") {
         return None;
@@ -47,21 +75,21 @@ fn problem(hint: &str, root: &clap::Command) -> Option<String> {
     if !quotes.is_multiple_of(2) || !stripped.matches('\'').count().is_multiple_of(2) {
         return Some("unbalanced quotes: it does not split as a shell would".to_string());
     }
-    let words = atip::split_argv(&stripped);
+    let words = shell_words(&stripped);
     if words.first().map(String::as_str) != Some("canon") || words.len() < 2 {
         return Some("does not split into `canon` and a command".to_string());
     }
     let mut command = root.clone();
     command.build();
-    // The command words of a `schema` hint are a path, which clap takes as operands: they must name a command.
+    // The word of a `schema` hint is an operation id or a collection name of the catalog.
     if words[1] == "schema" {
-        let mut node = &command;
+        let catalog = &canon_cli::spec::projection().catalog;
         for word in words[2..].iter().take_while(|word| !word.starts_with('-')) {
-            match node.get_subcommands().find(|sub| sub.get_name() == word) {
-                Some(sub) => node = sub,
-                None => return Some(format!("`canon schema` names `{word}`, which is not a command")),
+            if catalog.operation(word).is_none() && !catalog.collections.contains_key(word.as_str()) {
+                return Some(format!("`canon schema` names `{word}`, which is neither an operation nor a collection"));
             }
         }
+        return None;
     }
     match command.try_get_matches_from(words) {
         Ok(_) => None,
@@ -91,7 +119,7 @@ fn atip_contract11_10_every_hint_the_conformance_corpus_froze_follows_the_same_r
     for file in files {
         for line in fs::read_to_string(&file).expect("read").lines().filter(|line| line.starts_with("{\"ok\":false")) {
             let document: serde_json::Value = serde_json::from_str(line).expect("a frozen envelope is JSON");
-            if let Some(hint) = document["error"]["hint"].as_str() {
+            if let Some(hint) = document["error"]["hint"]["text"].as_str() {
                 seen += 1;
                 if let Some(why) = problem(hint, &root) {
                     problems.push(format!("{}: {hint:?}: {why}", file.display()));
@@ -133,7 +161,7 @@ fn atip_contract11_10_every_hint_the_binary_prints_for_a_bare_group_or_a_bad_opt
         args.push("--json");
         let out = hermetic::canon().args(&args).current_dir(dir.path()).env_remove("CANON_ROLE").output().expect("spawn canon");
         let document: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{args:?}: stdout is not JSON ({e})"));
-        if let Some(hint) = document["error"]["hint"].as_str() {
+        if let Some(hint) = document["error"]["hint"]["text"].as_str() {
             seen += 1;
             if let Some(why) = problem(hint, &root) {
                 problems.push(format!("canon {}: {hint:?}: {why}", args.join(" ")));
@@ -146,7 +174,7 @@ fn atip_contract11_10_every_hint_the_binary_prints_for_a_bare_group_or_a_bad_opt
     for group in ["brief", "report"] {
         let out = hermetic::canon().args([group, "--json"]).current_dir(dir.path()).output().expect("spawn canon");
         let document: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
-        let hint = document["error"]["hint"].as_str().expect("a hint");
+        let hint = document["error"]["hint"]["text"].as_str().expect("a hint");
         assert!(!hint.starts_with("canon "), "{group}: {hint}");
     }
 }

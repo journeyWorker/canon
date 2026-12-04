@@ -78,9 +78,9 @@ fn repo_with(entry: Option<&str>) -> TempDir {
     git_seed(dir.path());
     let r = dir.path();
     ok(r, &["init", "--no-harness", "--no-agents-md"]);
-    ok(r, &["subject", "new", "s", "--domain", "dev", "--title", "S"]);
+    ok(r, &["subjects", "create", "--id", "s", "--domain", "dev", "--title", "S"]);
     for change in ["a", "b", "c"] {
-        ok(r, &["change", "new", change, "--subject", "s", "--title", change]);
+        ok(r, &["changes", "create", "--id", change, "--subject", "s", "--title", change]);
         std::fs::write(brief_path(r, change), brief()).unwrap();
     }
     if let Some(entry) = entry {
@@ -103,13 +103,13 @@ fn write_policy(r: &Path, entry: &str) {
 }
 
 fn shown_digest(r: &Path, change: &str) -> String {
-    json(&ok(r, &["brief", "show", change, "--body", "--json"]))["data"]["digest"].as_str().unwrap().to_string()
+    json(&ok(r, &["briefs", "get", change, "--body", "--json"]))["data"]["digest"].as_str().unwrap().to_string()
 }
 
 /// One plan review as `actor`; returns its stdout JSON.
 fn plan_review(r: &Path, change: &str, actor: &str, round: &str, verdict: &str) -> Output {
     let digest = format!("{change}={}", shown_digest(r, change));
-    run(r, &["review", "brief", change, "--as", "reviewer", "--actor", actor, "--session", &format!("s-{actor}"), "--round", round, "--verdict", verdict, "--digest", &digest, "--json"])
+    run(r, &["reviews", "brief", change, "--as", "reviewer", "--actor", actor, "--session", &format!("s-{actor}"), "--round", round, "--verdict", verdict, "--digest", &digest, "--json"])
 }
 
 fn review_id(o: &Output) -> String {
@@ -118,11 +118,11 @@ fn review_id(o: &Output) -> String {
 }
 
 fn finding(r: &Path, change: &str, review: &str, round: &str, seq: &str, severity: &str) -> Output {
-    run(r, &["finding", "add", "--change", change, "--review", review, "--severity", severity, "--round", round, "--seq", seq, "--actor", "rev-1", "--summary", "x", "--introduced-unknown", "--json"])
+    run(r, &["findings", "create", "--change", change, "--review", review, "--severity", severity, "--round", round, "--seq", seq, "--actor", "rev-1", "--summary", "x", "--introduced-unknown", "--json"])
 }
 
 fn approve_delegated(r: &Path, changes: &[&str], role: &str, actor: &str) -> Output {
-    let mut args = vec!["brief", "approve"];
+    let mut args = vec!["briefs", "approve"];
     args.extend(changes);
     args.extend(["--as", role, "--actor", actor, "--delegated", "--json"]);
     run(r, &args)
@@ -210,10 +210,10 @@ fn f1_an_unapproved_or_changed_delegation_is_held_by_both_human_and_relayed_appr
     let r = dir.path();
     write_policy(r, ENTRY);
     let before = std::fs::read(r.join(".canon/policy.approval.json")).unwrap_or_default();
-    let human = json(&ok(r, &["brief", "approve", "a", "--approver", "Ana", "--note", "Go.", "--json"]));
+    let human = json(&ok(r, &["briefs", "approve", "a", "--approver", "Ana", "--note", "Go.", "--json"]));
     assert_eq!(human["data"]["policyHeld"], serde_json::json!(["delegation"]));
     let digest = format!("b={}", shown_digest(r, "b"));
-    let relayed = json(&ok(r, &["brief", "approve", "b", "--approver", "Ana", "--note", "Go.", "--relayed-via", "chat", "--actor", "agent-1", "--digest", &digest, "--as", "planner", "--json"]));
+    let relayed = json(&ok(r, &["briefs", "approve", "b", "--approver", "Ana", "--note", "Go.", "--relayed-via", "chat", "--actor", "agent-1", "--digest", &digest, "--as", "planner", "--json"]));
     assert_eq!(relayed["data"]["policyHeld"], serde_json::json!(["delegation"]));
     assert_eq!(std::fs::read(r.join(".canon/policy.approval.json")).unwrap_or_default(), before);
     ok(r, &["policy", "approve", "--approver", "Ana", "--note", "ok"]);
@@ -226,7 +226,7 @@ fn f1_the_init_policy_has_no_delegation_key_and_the_check_is_clean() {
     let r = dir.path();
     let policy = std::fs::read_to_string(r.join(".canon/policy.yaml")).unwrap();
     assert!(policy.lines().all(|l| !l.starts_with("delegation:")), "the example is commented out");
-    let check = json(&ok(r, &["init", "--check", "--json"]));
+    let check = json(&ok(r, &["init-check", "--json"]));
     assert!(invalid_fields(&check).is_empty(), "{check}");
 }
 
@@ -263,7 +263,7 @@ fn review_add_105_a_stale_or_ill_formed_digest_and_a_missing_or_closed_change_ar
     let dir = repo_with(Some(ENTRY));
     let r = dir.path();
     let args = |digest: &str| -> Vec<String> {
-        ["review", "brief", "a", "--as", "reviewer", "--actor", "rev-1", "--session", "s1", "--round", "1", "--verdict", "approve", "--digest", digest, "--json"].iter().map(ToString::to_string).collect()
+        ["reviews", "brief", "a", "--as", "reviewer", "--actor", "rev-1", "--session", "s1", "--round", "1", "--verdict", "approve", "--digest", digest, "--json"].iter().map(ToString::to_string).collect()
     };
     let call = |digest: &str| {
         let a = args(digest);
@@ -274,12 +274,12 @@ fn review_add_105_a_stale_or_ill_formed_digest_and_a_missing_or_closed_change_ar
     let stale = call(&format!("a=sha256:{}", "0".repeat(64)));
     assert_eq!((stale.status.code(), code(&stale)), (Some(2), "RELAY_DIGEST_STALE".to_string()), "{}", text(&stale));
     assert_eq!(tree(&r.join(".canon/ledger")), before);
-    assert_eq!(code(&call("a=nonsense")), "USAGE");
-    let missing = run(r, &["review", "brief", "a", "--as", "reviewer", "--actor", "rev-1", "--session", "s1", "--round", "1", "--verdict", "approve", "--json"]);
-    assert_eq!(code(&missing), "USAGE");
-    let none = run(r, &["review", "brief", "nope", "--as", "reviewer", "--actor", "rev-1", "--session", "s1", "--round", "1", "--verdict", "approve", "--digest", &format!("nope=sha256:{}", "0".repeat(64)), "--json"]);
+    assert_eq!(code(&call("a=nonsense")), "INPUT_INVALID");
+    let missing = run(r, &["reviews", "brief", "a", "--as", "reviewer", "--actor", "rev-1", "--session", "s1", "--round", "1", "--verdict", "approve", "--json"]);
+    assert_eq!(code(&missing), "INPUT_INVALID");
+    let none = run(r, &["reviews", "brief", "nope", "--as", "reviewer", "--actor", "rev-1", "--session", "s1", "--round", "1", "--verdict", "approve", "--digest", &format!("nope=sha256:{}", "0".repeat(64)), "--json"]);
     assert_eq!(code(&none), "BRIEF_NOT_FOUND", "{}", text(&none));
-    ok(r, &["change", "drop", "c", "--reason", "x", "--ref", "chat", "--approver", "Ana"]);
+    ok(r, &["changes", "drop", "c", "--reason", "x", "--ref", "chat", "--approver", "Ana"]);
     let closed = plan_review(r, "c", "rev-1", "1", "approve");
     assert_eq!(code(&closed), "CHANGE_CONFLICT", "{}", text(&closed));
     assert_eq!(json(&closed)["error"]["reason"], "CLOSED");
@@ -295,7 +295,7 @@ fn f3_only_the_review_of_the_current_digest_counts_and_a_fixed_round_one_finding
     // The planner fixes the brief: round 1 no longer reads.
     std::fs::write(brief_path(r, "a"), brief().replace("Social sign-in.", "Social sign-in and SSO.")).unwrap();
     refused_with(r, &["a"], "orchestrator", "orch-1", "NO_REVIEW");
-    ok(r, &["finding", "close", "a", "--round", "1", "--seq", "1", "--disposition", "rejected", "--reason", "by design"]);
+    ok(r, &["findings", "close", "a_1_1", "--disposition", "rejected", "--reason", "by design"]);
     let second = plan_review(r, "a", "rev-2", "2", "approve");
     assert!(second.status.success(), "{}", text(&second));
     let out = approve_delegated(r, &["a"], "orchestrator", "orch-1");
@@ -319,7 +319,7 @@ fn subject_lifecycle_61_two_changes_are_approved_in_one_call_and_a_repeat_change
         assert_eq!(entries[i]["delegation"]["reviewId"], ids[i].as_str(), "{doc}");
         let line = approved_line(r, c);
         assert!(line.find("(delegated to").unwrap() < line.find("(brief ").unwrap(), "the marker comes before the digest: {line}");
-        let show = json(&ok(r, &["brief", "show", c, "--json"]));
+        let show = json(&ok(r, &["briefs", "get", c, "--json"]));
         assert_eq!(show["data"]["state"], "approved");
         assert_eq!(show["data"]["approval"]["delegation"]["reviewId"], ids[i].as_str());
     }
@@ -332,7 +332,7 @@ fn subject_lifecycle_61_two_changes_are_approved_in_one_call_and_a_repeat_change
 
     // An edit after the approval: the approval is stale.
     std::fs::write(brief_path(r, "a"), format!("{}x", read(r, "a"))).unwrap();
-    let show = json(&ok(r, &["brief", "show", "a", "--json"]));
+    let show = json(&ok(r, &["briefs", "get", "a", "--json"]));
     assert_ne!(show["data"]["state"], "approved");
 }
 
@@ -344,16 +344,16 @@ fn f4_the_human_options_with_delegated_and_a_missing_role_are_usage_and_write_no
     let before = state(r);
     let digest = format!("a={}", shown_digest(r, "a"));
     for extra in [vec!["--approver", "Ana"], vec!["--note", "x"], vec!["--relayed-via", "chat"], vec!["--digest", digest.as_str()]] {
-        let mut args = vec!["brief", "approve", "a", "--as", "orchestrator", "--actor", "orch-1", "--delegated", "--json"];
+        let mut args = vec!["briefs", "approve", "a", "--as", "orchestrator", "--actor", "orch-1", "--delegated", "--json"];
         args.extend(extra);
         let out = run(r, &args);
-        assert_eq!(code(&out), "USAGE", "{args:?}: {}", text(&out));
+        assert_eq!(code(&out), "INPUT_INVALID", "{args:?}: {}", text(&out));
     }
     // `--actor` alone, with neither `--relayed-via` nor `--delegated`, is refused and nothing is written.
-    let bare = run(r, &["brief", "approve", "a", "--approver", "Ana", "--note", "x", "--actor", "orch-1", "--json"]);
-    assert_eq!((bare.status.code(), code(&bare), json(&bare)["error"]["field"].as_str().map(str::to_string)), (Some(2), "USAGE".to_string(), Some("--relayed-via".to_string())), "{}", text(&bare));
-    let no_role = run(r, &["brief", "approve", "a", "--actor", "orch-1", "--delegated", "--json"]);
-    assert_eq!(code(&no_role), "USAGE", "{}", text(&no_role));
+    let bare = run(r, &["briefs", "approve", "a", "--approver", "Ana", "--note", "x", "--actor", "orch-1", "--json"]);
+    assert_eq!((bare.status.code(), code(&bare), json(&bare)["error"]["field"].as_str().map(str::to_string)), (Some(2), "INPUT_INVALID".to_string(), Some("/relayedVia".to_string())), "{}", text(&bare));
+    let no_role = run(r, &["briefs", "approve", "a", "--actor", "orch-1", "--delegated", "--json"]);
+    assert_eq!(code(&no_role), "INPUT_INVALID", "{}", text(&no_role));
     assert_eq!(state(r), before);
 }
 
@@ -393,7 +393,7 @@ fn f5_policy_unapproved_and_a_brief_check_blocker_come_in_their_order() {
     write_policy(r, ENTRY);
     refused_with(r, &["a"], "orchestrator", "orch-1", "POLICY_UNAPPROVED");
     // A brief with a blocker is BRIEF_INVALID before any delegation condition.
-    ok(r, &["change", "new", "d", "--subject", "s", "--title", "d"]);
+    ok(r, &["changes", "create", "--id", "d", "--subject", "s", "--title", "d"]);
     let out = approve_delegated(r, &["d"], "orchestrator", "orch-1");
     assert_eq!(code(&out), "BRIEF_INVALID", "{}", text(&out));
     let listed = json(&ok(r, &["schema", "--errors", "--json"]));
@@ -410,18 +410,18 @@ fn f5_policy_unapproved_and_a_brief_check_blocker_come_in_their_order() {
 fn f6_the_schema_names_the_option_the_command_and_the_word() {
     let dir = repo_with(None);
     let r = dir.path();
-    let approve = json(&ok(r, &["schema", "brief", "approve", "--json"]));
-    let options = approve["data"]["options"].as_array().unwrap();
-    let delegated = options.iter().find(|o| o["name"] == "delegated" || o["long"] == "delegated" || o["flag"] == "--delegated").unwrap_or_else(|| panic!("{approve}"));
+    let approve = json(&ok(r, &["schema", "briefs.approve", "--json"]));
+    let options = approve["data"]["arguments"].as_array().unwrap();
+    let delegated = options.iter().find(|o| o["name"] == "delegated").unwrap_or_else(|| panic!("{approve}"));
     assert!(delegated["help"].as_str().unwrap().contains("delegation"));
     let all = ok(r, &["schema", "--json"]);
     assert!(String::from_utf8_lossy(&all.stdout).contains("delegation"));
     let as_orch = String::from_utf8_lossy(&ok(r, &["schema", "--as", "orchestrator", "--json"]).stdout).to_string();
-    assert!(as_orch.contains("brief approve"));
+    assert!(as_orch.contains("briefs approve"));
     let as_rev = String::from_utf8_lossy(&ok(r, &["schema", "--as", "reviewer", "--json"]).stdout).to_string();
-    assert!(as_rev.contains("review brief"));
-    let guide = String::from_utf8_lossy(&ok(r, &["skills", "show", "canon", "--full"]).stdout).to_string();
-    assert!(guide.contains("--delegated") && guide.contains("review brief"));
+    assert!(as_rev.contains("reviews brief"));
+    let guide = String::from_utf8_lossy(&ok(r, &["skills", "get", "canon", "--full"]).stdout).to_string();
+    assert!(guide.contains("--delegated") && guide.contains("reviews brief"));
 }
 
 fn next_steps(r: &Path, role: &str) -> Vec<Value> {
@@ -437,18 +437,18 @@ fn f6_status_names_the_delegated_steps_only_with_an_entry_and_the_denied_hint_na
     let plain = repo_with(None);
     for role in ["orchestrator", "reviewer", "planner"] {
         let steps = next_steps(plain.path(), role);
-        assert!(!mentions(&steps, "orchestrator", "--delegated") && !mentions(&steps, "reviewer", "review brief"), "{role}");
+        assert!(!mentions(&steps, "orchestrator", "--delegated") && !mentions(&steps, "reviewer", "reviews brief"), "{role}");
     }
-    let denied = run(plain.path(), &["brief", "approve", "a", "--as", "orchestrator", "--approver", "Ana", "--note", "x", "--json"]);
+    let denied = run(plain.path(), &["briefs", "approve", "a", "--as", "orchestrator", "--approver", "Ana", "--note", "x", "--json"]);
     assert_eq!(code(&denied), "ACTOR_DENIED");
     assert!(!text(&denied).contains("--delegated"));
 
     let dir = repo_with(Some(ENTRY));
     let r = dir.path();
-    assert!(mentions(&next_steps(r, "reviewer"), "reviewer", "review brief"), "no review yet");
+    assert!(mentions(&next_steps(r, "reviewer"), "reviewer", "reviews brief"), "no review yet");
     review_id(&plan_review(r, "a", "rev-1", "1", "approve"));
     assert!(mentions(&next_steps(r, "orchestrator"), "orchestrator", "--delegated"));
-    let denied = run(r, &["brief", "approve", "a", "--as", "orchestrator", "--approver", "Ana", "--note", "x", "--json"]);
+    let denied = run(r, &["briefs", "approve", "a", "--as", "orchestrator", "--approver", "Ana", "--note", "x", "--json"]);
     assert_eq!(code(&denied), "ACTOR_DENIED");
     assert!(text(&denied).contains("--delegated"));
 }
@@ -463,7 +463,7 @@ fn f7_a_delegated_approval_shows_as_delegation_and_withdrawing_the_entry_refuses
     assert!(approve_delegated(r, &["a"], "orchestrator", "orch-1").status.success());
     let line = approved_line(r, "a");
 
-    let show = json(&ok(r, &["brief", "show", "a", "--json"]));
+    let show = json(&ok(r, &["briefs", "get", "a", "--json"]));
     assert!(show["data"]["approval"]["delegation"].is_object() && show["data"]["approval"]["relay"].is_null(), "{show}");
     let status = json(&ok(r, &["status", "--json"]));
     assert!(status.to_string().contains("\"delegation\""), "{status}");
@@ -473,7 +473,7 @@ fn f7_a_delegated_approval_shows_as_delegation_and_withdrawing_the_entry_refuses
     review_id(&plan_review(r, "b", "rev-1", "1", "approve"));
     refused_with(r, &["b"], "orchestrator", "orch-1", "NO_GRANT");
     assert_eq!(approved_line(r, "a"), line);
-    let show = json(&ok(r, &["brief", "show", "a", "--json"]));
+    let show = json(&ok(r, &["briefs", "get", "a", "--json"]));
     assert_eq!(show["data"]["state"], "approved");
 }
 
@@ -484,7 +484,7 @@ fn f2_an_uppercase_hex_digest_is_stored_canonical_and_the_review_is_accepted_by_
     let shown = shown_digest(r, "a");
     let (prefix, hex) = shown.split_at("sha256:".len());
     let upper = format!("a={prefix}{}", hex.to_uppercase());
-    let out = run(r, &["review", "brief", "a", "--as", "reviewer", "--actor", "rev-1", "--session", "s-rev-1", "--round", "1", "--verdict", "approve", "--digest", &upper, "--json"]);
+    let out = run(r, &["reviews", "brief", "a", "--as", "reviewer", "--actor", "rev-1", "--session", "s-rev-1", "--round", "1", "--verdict", "approve", "--digest", &upper, "--json"]);
     assert!(out.status.success(), "{}", text(&out));
     assert_eq!(json(&out)["data"]["digest"].as_str().unwrap(), shown, "the report names the canonical digest");
     let found = json(&ok(r, &["query", "--kind", "review", "--change", "a", "--json"]));

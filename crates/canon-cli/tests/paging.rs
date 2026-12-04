@@ -114,8 +114,8 @@ fn fields_projects_records_and_an_unknown_field_is_refused() {
 
     let bad = fixture.run_canon(&["query", "--kind", "trajectory", "--json", "--fields", "reward,nope"]);
     assert_eq!(bad.status.code(), Some(2));
-    assert_eq!(error_code(&bad), "USAGE");
-    assert_eq!(json(&bad)["error"]["field"], "--fields");
+    assert_eq!(error_code(&bad), "INPUT_INVALID");
+    assert_eq!(json(&bad)["error"]["field"], "/fields");
     assert!(json(&bad)["error"]["message"].as_str().unwrap().contains("nope"));
 }
 
@@ -130,8 +130,8 @@ fn a_field_path_is_the_records_own_key_and_an_unknown_one_gets_suggestions() {
     for wrong in ["Reward", "REWARD", camel.as_str()] {
         let refused = fixture.run_canon(&["query", "--kind", "trajectory", "--json", "--limit", "1", "--fields", wrong]);
         assert_eq!(refused.status.code(), Some(2), "{wrong}");
-        assert_eq!(json(&refused)["error"]["code"], "USAGE", "{wrong}");
-        assert_eq!(json(&refused)["error"]["field"], "--fields", "{wrong}");
+        assert_eq!(json(&refused)["error"]["code"], "INPUT_INVALID", "{wrong}");
+        assert_eq!(json(&refused)["error"]["field"], "/fields", "{wrong}");
     }
     let by_key = fixture.run_canon(&["query", "--kind", "trajectory", "--json", "--limit", "1", "--fields", &key]);
     assert!(by_key.status.success(), "{}", stderr(&by_key));
@@ -141,8 +141,8 @@ fn a_field_path_is_the_records_own_key_and_an_unknown_one_gets_suggestions() {
     let bad = fixture.run_canon(&["query", "--kind", "trajectory", "--json", "--fields", "rewrd"]);
     assert_eq!(bad.status.code(), Some(2));
     let body = json(&bad);
-    assert_eq!(body["error"]["code"], "USAGE");
-    assert_eq!(body["error"]["field"], "--fields");
+    assert_eq!(body["error"]["code"], "INPUT_INVALID");
+    assert_eq!(body["error"]["field"], "/fields");
     assert!(body["error"]["suggestions"].as_array().unwrap().iter().any(|s| s == "reward"), "{body}");
 }
 
@@ -207,8 +207,8 @@ fn the_old_purge_spellings_are_usage_errors_that_name_the_new_form() {
     for old in [&["--plan"][..], &["--confirm", "abc"], &["--dry-run"]] {
         let out = fixture.run_canon(&purge_args(&before, old));
         assert_eq!(out.status.code(), Some(2), "{old:?}");
-        assert_eq!(error_code(&out), "USAGE", "{old:?}");
-        assert!(json(&out)["error"]["hint"].as_str().unwrap().contains("--commit --plan-digest"), "{old:?}: {}", json(&out));
+        assert_eq!(error_code(&out), "INPUT_INVALID", "{old:?}");
+        assert!(json(&out)["error"]["hint"]["text"].as_str().unwrap().contains("--commit --plan-digest"), "{old:?}: {}", json(&out));
     }
     // --commit and --plan-digest come together.
     for half in [&["--commit"][..], &["--plan-digest", "abc"]] {

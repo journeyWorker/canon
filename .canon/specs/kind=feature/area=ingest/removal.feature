@@ -7,11 +7,11 @@ Feature: ingest removal
   @case:happy
   @flow:canon-0-39-session-ingest-removal.F1
   @ingest.removal.01
-  Scenario: canon ingest sessions is refused as an unknown subcommand and the help names plans and records
+  Scenario: canon ingest sessions is refused as an unknown operation and the schema lists ingest-plans and ingest-records only
     Given a repo and the command `canon ingest sessions`, bare, with --watch and with --home and --all-workspaces
-    When each is run with --json, and `canon ingest --help` is read
-    Then each exits 2 with the code UNKNOWN_COMMAND, received `sessions` and expected `plans` and `records`
-    And the help names `canon ingest-records` and `canon ingest-plans` as the only examples and never `sessions`
+    When each is run with --json, and `canon schema --json` is read
+    Then each exits 2 with the code OPERATION_NOT_FOUND, and expected lists ingest-plans and ingest-records and no operation of sessions
+    And the listing names `ingest-records` and `ingest-plans` as the only ingest operations and never `sessions`
 
   # canon: {"schema":1,"at":"2026-11-08T06:20:00Z","actor":{"agent_id":"spec-ingest","role":"planner"}}
   @subject:ingest-pipelines

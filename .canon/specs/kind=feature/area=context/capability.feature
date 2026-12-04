@@ -284,9 +284,9 @@ Feature: context capability
   @context.capability.29
   Scenario: A success is the envelope ok, data and meta
     Given a repository set up with canon init
-    When status, schema, context and skills show run with --json
+    When status, schema, context and skills get run with --json
     Then each exits 0 and prints one document whose only keys are ok, data and meta, with ok true
-    And meta names the command, a major.minor schema version, the canon version and the repository context
+    And meta names the operation, a major.minor schema version, the canon version and the repository context
 
   # canon: {"schema":1,"at":"2026-10-23T11:49:05Z","actor":{"agent_id":"canon-impl-028","role":"implementer"}}
   @subject:context-capability
@@ -336,7 +336,7 @@ Feature: context capability
   @context.capability.34
   Scenario: A usage error is exit 2 and its hint is a call that parses
     Given a repository holding a subject and a change
-    When commands are run missing a required argument, with an unknown option, or with no operand
+    When commands are run with an unknown option or a value outside its set
     Then each exits 2 with the INPUT_INVALID error and a hint containing a working call
     And the call in the hint, followed by --help, parses and exits 0
 
@@ -358,7 +358,7 @@ Feature: context capability
   Scenario: A removed option is a usage error whose hint names the option that replaced it
     Given the 0.27 options format --check, query --canon-yaml, retrieve -k, init --check-config and evidence add --kind audit
     When each is run with --json
-    Then each exits 2 with the INPUT_INVALID error and the removed option in field
+    Then each exits 2 with the INPUT_INVALID error and the pointer of the removed option in field
     And the hint names the option that replaced it, which the command takes
     And nothing was run, so the repository is unchanged
 
@@ -367,11 +367,11 @@ Feature: context capability
   @case:failure
   @context.capability.37
   Scenario: A bare group is a usage error whose hint names the leaf to run
-    Given canon brief and canon report, which ran bare in 0.27, and a group that never did
+    Given canon report, which ran bare in 0.27, and a group that never did
     When each is run bare with --json
-    Then each exits 2 with the INPUT_INVALID error and stderr empty
-    And the hint of brief and report names the leaf to run, canon briefs get and canon report build, and that leaf parses as written
-    And the other group is still the ordinary usage error with a hint
+    Then each exits 2 with the OPERATION_REQUIRED error and stderr empty
+    And the hint of report names the leaf to run, canon report build, and that leaf parses as written
+    And the other group is still the ordinary refusal with a hint and the operations it has
 
   # canon: {"schema":1,"at":"2026-10-23T11:51:05Z","actor":{"agent_id":"canon-impl-028","role":"implementer"}}
   @subject:context-capability
@@ -451,10 +451,10 @@ Feature: context capability
   @case:failure
   @flow:canon-0-30-spec-backfill.F4
   @context.capability.45
-  Scenario: Brief show of a change with no brief, or in a repo with no briefs, is refused with exit 2
+  Scenario: A brief that is not there, or no change to pick, is refused with exit 2
     Given a repo with a subject and no change, and then two changes that each have a brief
-    When canon briefs get runs with no change in the first repo state, with the change nope, and with no change once two changes exist
-    Then the first exits 2 with BRIEF_REQUIRED, the second exits 2 with BRIEF_NOT_FOUND naming .canon/changes/nope/brief.md, and the third exits 2 with CHANGE_REQUIRED
+    When canon briefs get runs with no change, canon briefs approve runs with no change in the first repo state and with two changes, and canon briefs get runs with the change nope
+    Then briefs get with no change is INPUT_INVALID at /id, briefs approve is BRIEF_REQUIRED in the first state and CHANGE_REQUIRED with two changes, and briefs get nope is BRIEF_NOT_FOUND naming .canon/changes/nope/brief.md, each at exit 2
     And no file in the repo changed
 
   # canon: {"schema":1,"at":"2026-10-26T11:42:45Z","actor":{"agent_id":"impl-030-sb-f4","role":"implementer","session_id":"sb-f4-2026-10-26"}}

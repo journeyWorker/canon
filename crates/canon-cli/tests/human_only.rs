@@ -12,12 +12,12 @@ use serde_json::Value;
 const ROLES: [&str; 4] = ["planner", "implementer", "reviewer", "orchestrator"];
 
 const LEAVES: [(&str, &[&str]); 6] = [
-    ("brief approve", &["brief", "approve", "--approver", "alice", "--note", "approved as written"]),
+    ("briefs approve", &["briefs", "approve", "--approver", "alice", "--note", "approved as written"]),
     ("policy approve", &["policy", "approve", "--approver", "alice", "--note", "reviewed"]),
-    ("divergence accept", &["divergence", "accept", "auth.login.01", "--actor", "alice", "--reason", "known gap", "--tracking", "https://example.com/issues/1", "--role", "reviewer"]),
-    ("change defer", &["change", "defer", "add-login", "--reason", "not now", "--ref", "chat 2026-11-16", "--approver", "alice"]),
-    ("change drop", &["change", "drop", "add-login", "--reason", "not building it", "--ref", "chat 2026-11-16", "--approver", "alice"]),
-    ("change reopen", &["change", "reopen", "add-login", "--reason", "the vendor answered", "--approver", "alice"]),
+    ("divergences accept", &["divergences", "accept", "auth.login.01", "--actor", "alice", "--reason", "known gap", "--tracking", "https://example.com/issues/1", "--role", "reviewer"]),
+    ("changes defer", &["changes", "defer", "add-login", "--reason", "not now", "--ref", "chat 2026-11-16", "--approver", "alice"]),
+    ("changes drop", &["changes", "drop", "add-login", "--reason", "not building it", "--ref", "chat 2026-11-16", "--approver", "alice"]),
+    ("changes reopen", &["changes", "reopen", "add-login", "--reason", "the vendor answered", "--approver", "alice"]),
 ];
 
 fn run(repo: &Path, args: &[&str], role_flag: Option<&str>, role_env: Option<&str>) -> Output {
@@ -56,7 +56,7 @@ fn every_agent_role_is_refused_by_flag_and_by_environment() {
                 assert_eq!(body["ok"], Value::Bool(false));
                 assert_eq!(body["error"]["code"], "ACTOR_DENIED", "{leaf} as {role}: {body}");
                 assert_eq!(body["error"]["retryable"], Value::Bool(false), "{leaf} as {role}: {body}");
-                let hint = body["error"]["hint"].as_str().unwrap_or_default();
+                let hint = body["error"]["hint"]["text"].as_str().unwrap_or_default();
                 assert!(hint.contains(leaf), "the hint names the leaf ({leaf}): {hint}");
                 assert!(hint.contains("--approver") || hint.contains("--actor"), "the hint names the options only the human supplies: {hint}");
             }

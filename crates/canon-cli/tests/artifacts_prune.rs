@@ -3,6 +3,8 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
+#[path = "support/step.rs"]
+mod step;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -58,7 +60,7 @@ impl Repo {
 
     /// `--commit --plan-digest <D>` of the plan `preview` printed, with `extra` options: the command line `meta.next[0]` gives, run as given.
     fn commit(&self, preview: &Value) -> Output {
-        let argv: Vec<String> = preview["meta"]["next"][0]["argv"].as_array().expect("the preview names the commit").iter().map(|word| word.as_str().unwrap().to_string()).collect();
+        let argv: Vec<String> = step::argv(&preview["meta"]["next"][0]);
         let args: Vec<&str> = argv.iter().map(String::as_str).collect();
         self.canon(&args)
     }
@@ -146,7 +148,7 @@ fn new_repo() -> Repo {
     assert!(Command::new("git").args(["init", "-q"]).current_dir(repo.path()).status().unwrap().success());
     repo.ok(&["init", "--repo", ".", "--no-policy"]);
     commit_all(repo.path());
-    repo.ok(&["scenario", "new", "game.run.01", "--title", "A run ends at zero health", "--case", "failure"]);
+    repo.ok(&["scenarios", "create", "--id", "game.run.01", "--title", "A run ends at zero health", "--case", "failure"]);
     repo.ok(&["inventory", "sync"]);
     repo
 }
@@ -164,7 +166,7 @@ fn digests(items: &Value) -> Vec<String> {
 
 /// The next step that carries `--commit`: none when there is nothing to delete.
 fn commit_steps(body: &Value) -> usize {
-    body["meta"]["next"].as_array().map_or(0, |next| next.iter().filter(|step| step["argv"].as_array().is_some_and(|argv| argv.iter().any(|word| word == "--commit"))).count())
+    body["meta"]["next"].as_array().map_or(0, |next| next.iter().filter(|step| step::argv(step).iter().any(|word| word == "--commit")).count())
 }
 
 /// artifacts.prune.01: a store of three blobs, one the latest evidence binds and two no record binds. The preview says two go and one stays, and
@@ -191,7 +193,8 @@ fn artifacts_prune_01_the_preview_names_what_goes_and_what_stays_and_writes_noth
     assert_eq!(body["meta"]["page"]["total"], 2);
 
     let first = &body["meta"]["next"][0];
-    let argv: Vec<&str> = first["argv"].as_array().unwrap().iter().map(|word| word.as_str().unwrap()).collect();
+    let argv_words = step::argv(&first);
+    let argv: Vec<&str> = argv_words.iter().map(String::as_str).collect();
     assert_eq!(&argv[..3], ["artifacts", "prune", "--commit"], "{body}");
     assert!(argv.iter().any(|word| *word == format!("--plan-digest={}", data["planDigest"].as_str().unwrap())), "{body}");
     assert_eq!(repo.files(), before, "a preview writes nothing");
@@ -232,7 +235,7 @@ fn artifacts_prune_02_nothing_to_delete_offers_no_commit() {
 }
 
 /// artifacts.prune.03: the list of blobs to delete is cut at `--limit` and continues by `meta.page.nextCursor`; the totals count the whole, the
-/// first next step is still the commit of the whole plan (no paging option in it) and the plan digest is the same on every page.
+/// first next step carries the page controls but still commits the whole plan; the digest is the same on every page.
 #[test]
 fn artifacts_prune_03_the_list_is_cut_at_the_limit_and_continues_by_cursor() {
     let repo = new_repo();
@@ -248,20 +251,30 @@ fn artifacts_prune_03_the_list_is_cut_at_the_limit_and_continues_by_cursor() {
     assert_eq!(digests(&first["data"]["blobs"]), all[..2].to_vec(), "{first}");
     assert_eq!((first["meta"]["page"]["returned"].as_u64(), first["meta"]["page"]["total"].as_u64()), (Some(2), Some(3)), "{first}");
     let cursor = first["meta"]["page"]["nextCursor"].as_str().expect("more blobs follow").to_string();
-    let commit: Vec<&str> = first["meta"]["next"][0]["argv"].as_array().unwrap().iter().map(|word| word.as_str().unwrap()).collect();
-    assert!(commit.contains(&"--commit") && !commit.iter().any(|word| word.starts_with("--limit") || word.starts_with("--cursor")), "the commit is of the whole plan: {commit:?}");
-    assert!(first["meta"]["next"][1]["argv"].as_array().unwrap().iter().any(|word| word.as_str().unwrap().starts_with("--cursor")), "{first}");
+    let commit = &first["meta"]["next"][0]["arguments"];
+    assert_eq!(commit, &serde_json::json!({"commit": true, "limit": 2, "planDigest": first["data"]["planDigest"]}));
+    assert!(step::argv(&first["meta"]["next"][1]).iter().any(|word| word.starts_with("--cursor")), "{first}");
 
     let second = repo.preview(&["--limit", "2", "--cursor", &cursor]);
     assert_eq!(digests(&second["data"]["blobs"]), all[2..].to_vec(), "{second}");
     assert!(second["meta"]["page"]["nextCursor"].is_null(), "{second}");
     assert_eq!(second["data"]["planDigest"], first["data"]["planDigest"]);
+    let commit = &second["meta"]["next"][0]["arguments"];
+    assert_eq!(commit, &serde_json::json!({"commit": true, "limit": 2, "cursor": cursor, "planDigest": first["data"]["planDigest"]}));
 
     let everything = repo.preview(&["--all"]);
     assert_eq!(digests(&everything["data"]["blobs"]), all);
+    assert_eq!(everything["meta"]["next"][0]["arguments"]["all"], true);
 
-    // The commit that came with the first page deletes all three.
-    let done = repo.commit(&first);
+    // A stale commit preserves the page controls in the step that refreshes the preview.
+    let mut stale = second.clone();
+    stale["meta"]["next"][0]["arguments"]["planDigest"] = serde_json::json!(format!("sha256:{:064x}", 0));
+    let refused = json(&repo.commit(&stale));
+    assert_eq!(refused["error"]["code"], "PLAN_STALE", "{refused}");
+    assert_eq!(refused["meta"]["next"][0]["arguments"], serde_json::json!({"limit": 2, "cursor": cursor}), "{refused}");
+
+    // Replaying the exact commit from the second page still deletes all three blobs.
+    let done = repo.commit(&second);
     assert_eq!(done.status.code(), Some(0), "{}", text(&done));
     assert_eq!(json(&done)["data"]["deleted"]["blobs"], 3);
     assert_eq!(repo.local_blobs(), vec![sha(V1)]);
@@ -300,7 +313,7 @@ fn artifacts_prune_04_committing_the_plan_deletes_the_unbound_blobs_and_verify_a
     let (b, a) = (json(&verify_before), json(&verify_after));
     assert_eq!((&a["data"]["bound"], &a["data"]["stored"], &a["data"]["problems"]), (&b["data"]["bound"], &b["data"]["stored"], &b["data"]["problems"]));
     assert_eq!(json(&gate_after)["data"]["violations"], json(&gate_before)["data"]["violations"]);
-    let full = repo.canon(&["artifacts", "verify", "--full", "--json"]);
+    let full = repo.canon(&["artifacts", "verify", "--json"]);
     assert_eq!(full.status.code(), Some(0), "{}", text(&full));
 
     let human = repo.canon(&["artifacts", "prune", "--commit", "--plan-digest", "sha256:0000000000000000000000000000000000000000000000000000000000000000"]);
@@ -349,7 +362,7 @@ fn artifacts_prune_06_each_kept_blob_names_every_reason_that_holds() {
     repo.attest(V1, true);
     repo.attest(V2, true);
     // A review of the scenario that looked at the same report the latest evidence binds.
-    repo.ok(&["review", "scenario", "game.run.01", "--project", "root", "--original-spec-ref", "specs/run.feature", "--actor", "reviewer-1", "--role", "reviewer", "--artifact", "reports/smoke.json"]);
+    repo.ok(&["reviews", "scenario", "game.run.01", "--project", "root", "--original-spec-ref", "specs/run.feature", "--actor", "reviewer-1", "--role", "reviewer", "--artifact", "reports/smoke.json"]);
     // A third report, attested but not promoted yet.
     repo.attest(V3, false);
 
@@ -370,7 +383,7 @@ fn artifacts_prune_06_each_kept_blob_names_every_reason_that_holds() {
     });
     // Promoting the staged record afterwards still finds its blob.
     repo.ok(&["gate", "promote"]);
-    let full = repo.canon(&["artifacts", "verify", "--full", "--json"]);
+    let full = repo.canon(&["artifacts", "verify", "--json"]);
     assert_eq!(full.status.code(), Some(0), "{}", text(&full));
     assert_eq!(repo.canon(&["gate", "check", "--json"]).status.code(), Some(0));
 }
@@ -385,15 +398,15 @@ fn artifacts_prune_07_a_delete_that_stops_part_way_says_what_was_deleted_and_the
         repo.orphan(orphan);
     }
     let preview = repo.preview(&[]);
-    let argv: Vec<String> = preview["meta"]["next"][0]["argv"].as_array().unwrap().iter().map(|word| word.as_str().unwrap().to_string()).collect();
+    let argv: Vec<String> = step::argv(&preview["meta"]["next"][0]);
     let args: Vec<&str> = argv.iter().map(String::as_str).collect();
     let stopped = repo.canon_env(&args, &[("CANON_TEST_STOP_AT", "artifacts-prune-after-delete")]);
     assert_eq!(stopped.status.code(), Some(1), "{}", text(&stopped));
     let body = json(&stopped);
     assert_eq!((body["error"]["code"].as_str(), body["error"]["reason"].as_str(), body["error"]["retryable"].as_bool()), (Some("ARTIFACTS_PRUNE_INCOMPLETE"), Some("WRITE_FAILED"), Some(false)), "{body}");
     assert_eq!(body["data"]["deleted"]["blobs"], 1, "{body}");
-    assert_eq!(body["meta"]["next"][0]["argv"][0], "artifacts", "the state is read first: {body}");
-    assert_eq!(body["meta"]["next"][0]["argv"][1], "verify", "the state is read first: {body}");
+    assert_eq!(step::argv(&body["meta"]["next"][0])[0], "artifacts", "the state is read first: {body}");
+    assert_eq!(step::argv(&body["meta"]["next"][0])[1], "verify", "the state is read first: {body}");
     assert_eq!(repo.local_blobs().len(), 3, "the bound blob and two orphans remain");
     assert!(repo.blob(V1).exists());
 
@@ -404,7 +417,7 @@ fn artifacts_prune_07_a_delete_that_stops_part_way_says_what_was_deleted_and_the
     let done = repo.commit(&again);
     assert_eq!(done.status.code(), Some(0), "{}", text(&done));
     assert_eq!(repo.local_blobs(), vec![sha(V1)]);
-    assert_eq!(repo.canon(&["artifacts", "verify", "--full"]).status.code(), Some(0));
+    assert_eq!(repo.canon(&["artifacts", "verify", ]).status.code(), Some(0));
 }
 
 /// Rewrites the evidence record at `path` to say it was written `days` ago and bound `digest`, under the file name its new content resolves to, in
@@ -443,8 +456,7 @@ fn artifacts_prune_08_keep_days_keeps_the_blobs_of_recent_records() {
     let reasons = |digest: &str| -> Vec<String> { recent["data"]["keep"]["items"].as_array().unwrap().iter().find(|item| item["sha256"] == digest).unwrap()["reasons"].as_array().unwrap().iter().map(|reason| reason.as_str().unwrap().to_string()).collect() };
     assert_eq!(reasons(&sha(V1)), vec!["within-keep-days"], "{recent}");
     assert_eq!(reasons(&sha(V2)), vec!["latest-evidence", "within-keep-days"], "{recent}");
-    let commit: Vec<&str> = recent["meta"]["next"][0]["argv"].as_array().unwrap().iter().map(|word| word.as_str().unwrap()).collect();
-    assert!(commit.contains(&"--keep-days=30"), "the commit carries the option it was planned with: {commit:?}");
+    assert_eq!(recent["meta"]["next"][0]["arguments"]["keepDays"], 30, "the commit carries the option it was planned with: {recent}");
 
     let long = repo.preview(&["--keep-days", "120"]);
     assert_eq!(long["data"]["delete"]["blobs"], 0, "{long}");
@@ -473,8 +485,8 @@ fn artifacts_prune_09_keep_days_below_one_is_refused() {
         let out = repo.canon(&args);
         assert_eq!(out.status.code(), Some(2), "--keep-days={value}: {}", text(&out));
         let body = json(&out);
-        assert_eq!(body["error"]["code"], "USAGE", "{body}");
-        assert_eq!(body["error"]["field"], "--keep-days", "{body}");
+        assert_eq!(body["error"]["code"], "INPUT_INVALID", "{body}");
+        assert_eq!(body["error"]["field"], "/keepDays", "{body}");
     }
     let out = repo.canon(&["artifacts", "prune", "--keep-days", "-1", "--commit", "--plan-digest", "sha256:0000000000000000000000000000000000000000000000000000000000000000", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
@@ -537,8 +549,8 @@ fn artifacts_prune_13_commit_without_a_plan_digest_is_refused() {
     let out = repo.canon(&["artifacts", "prune", "--commit", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
     let body = json(&out);
-    assert_eq!(body["error"]["code"], "USAGE", "{body}");
-    assert_eq!(body["error"]["field"], "--plan-digest", "{body}");
+    assert_eq!(body["error"]["code"], "INPUT_INVALID", "{body}");
+    assert_eq!(body["error"]["field"], "/planDigest", "{body}");
     let digest = repo.preview(&[])["data"]["planDigest"].as_str().unwrap().to_string();
     let out = repo.canon(&["artifacts", "prune", "--plan-digest", &digest, "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
@@ -723,18 +735,18 @@ fn artifacts_prune_29_a_future_or_just_young_temp_file_is_no_stale_file() {
 fn artifacts_prune_20_verify_counts_the_stale_temp_files_and_deletes_nothing() {
     let repo = new_repo();
     repo.attest(V1, true);
-    let (clean, body) = repo.verify(&["--full"]);
+    let (clean, body) = repo.verify(&[]);
     assert_eq!(clean.status.code(), Some(0));
     assert_eq!((body["data"]["staleTemps"]["files"].as_u64(), body["data"]["staleTemps"]["bytes"].as_u64()), (Some(0), Some(0)), "{body}");
 
     let old = repo.temp(1, b"half a report", Some(6 * MINUTE));
     let young = repo.temp(2, b"young", Some(MINUTE));
     let before = repo.files();
-    let (out, body) = repo.verify(&["--full"]);
+    let (out, body) = repo.verify(&[]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     assert_eq!((body["data"]["staleTemps"]["files"].as_u64(), body["data"]["staleTemps"]["bytes"].as_u64()), (Some(1), Some(13)), "{body}");
     assert_eq!(body["data"]["problems"], serde_json::json!([]), "{body}");
-    let human = repo.canon(&["artifacts", "verify", "--full"]);
+    let human = repo.canon(&["artifacts", "verify", ]);
     assert_eq!(human.status.code(), Some(0));
     let said = text(&human);
     assert!(said.contains("canon artifacts prune"), "{said}");
@@ -792,7 +804,7 @@ fn artifacts_prune_22_a_temp_file_that_changed_since_the_preview_makes_the_plan_
 
     let none = repo.canon(&["artifacts", "prune", "--commit", "--json"]);
     assert_eq!(none.status.code(), Some(2), "{}", text(&none));
-    assert_eq!(json(&none)["error"]["code"], "USAGE");
+    assert_eq!(json(&none)["error"]["code"], "INPUT_INVALID");
     assert_eq!(repo.files(), before);
 
     let fresh = repo.preview(&[]);
@@ -809,14 +821,14 @@ fn artifacts_prune_23_a_temp_file_delete_that_stops_part_way_says_what_was_delet
     repo.temp(1, b"one", Some(6 * MINUTE));
     repo.temp(2, b"two", Some(6 * MINUTE));
     let preview = repo.preview(&[]);
-    let argv: Vec<String> = preview["meta"]["next"][0]["argv"].as_array().unwrap().iter().map(|word| word.as_str().unwrap().to_string()).collect();
+    let argv: Vec<String> = step::argv(&preview["meta"]["next"][0]);
     let args: Vec<&str> = argv.iter().map(String::as_str).collect();
     let stopped = repo.canon_env(&args, &[("CANON_TEST_STOP_AT", "artifacts-prune-temp-after-delete")]);
     assert_eq!(stopped.status.code(), Some(1), "{}", text(&stopped));
     let body = json(&stopped);
     assert_eq!((body["error"]["code"].as_str(), body["error"]["reason"].as_str()), (Some("ARTIFACTS_PRUNE_INCOMPLETE"), Some("WRITE_FAILED")), "{body}");
     assert_eq!((body["data"]["deleted"]["staleTemps"]["files"].as_u64(), body["data"]["deleted"]["blobs"].as_u64()), (Some(1), Some(0)), "{body}");
-    assert_eq!(body["meta"]["next"][0]["argv"][1], "verify", "the state is read first: {body}");
+    assert_eq!(step::argv(&body["meta"]["next"][0])[1], "verify", "the state is read first: {body}");
     let rest = repo.preview(&[]);
     assert_eq!(rest["data"]["staleTemps"]["files"], 1, "{rest}");
     assert_eq!(repo.commit(&rest).status.code(), Some(0));

@@ -6,60 +6,60 @@ Feature: ATIP: skills show, the guides and their command lines
   @case:happy
   @flow:canon-0-35-skills-show.F1
   @atip.skillsshow.01
-  Scenario: skills show without a name answers the default guide, canon, with every guide name in guides, in an empty directory
+  Scenario: skills list names every guide with its description in an empty directory, the default guide names each of them, and skills get without an id is refused
     Given a built canon and an empty directory
-    When canon skills get --json runs without a name
-    Then exit is 0, data.name is canon, data.guides lists every guide name in order, and data.text names each of them
+    When canon skills list --json runs, and skills get runs without an id
+    Then skills list exits 0 and data.items lists every guide id in order with its description, the text of the canon guide names each of them, and skills get exits 2 with INPUT_INVALID, reason MISSING_ARGUMENT and field /id
 
   # canon: {"schema":1,"at":"2026-11-02T10:15:48Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
   @case:failure
   @flow:canon-0-35-skills-show.F1
   @atip.skillsshow.02
-  Scenario: A call without a name prints the default guide's bytes in text mode and neither form writes anything, with or without a repository
+  Scenario: skills get prints the guide's bytes in text mode and no call of skills writes anything, with or without a repository
     Given a directory with a canon.yaml and state, and an empty one
-    When skills show runs without a name, with --full and with a name, and with an unknown name
-    Then the bare text equals skills show canon and the guide's bytes, and the directory is byte for byte as it was
+    When skills list and skills get run, with --full, with an id, without an id and with an unknown id
+    Then the text of skills get canon equals the guide's bytes, and the directory is byte for byte as it was
 
   # canon: {"schema":1,"at":"2026-11-02T10:16:13Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
   @case:happy
   @flow:canon-0-35-skills-show.F2
   @atip.skillsshow.03
-  Scenario: Every guide's --json is name, text, guides and full, passes the contract's guide schema, and carries x-canon version
-    Given a built canon and every guide name, and no name
-    When skills show runs with --json for each, and with --full on canon and on another guide
-    Then data passes the contract's guide schema, name is the one asked for, x-canon.version is canon's, and full says whether --full material is in text
+  Scenario: Every guide's --json is id, description, text and x-canon, passes the operation's guide schema, and --full adds the material a guide has more of
+    Given a built canon and every guide id
+    When skills get runs with --json for each, and with --full on canon and on another guide
+    Then data passes the guide schema and the envelope rules, id is the one asked for, x-canon.version is canon's, and the text with --full is longer for canon and the same for a guide that is complete
 
   # canon: {"schema":1,"at":"2026-11-02T10:16:40Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
   @case:failure
   @flow:canon-0-35-skills-show.F2
   @atip.skillsshow.04
-  Scenario: The old members markdown and version are gone and a changed document fails the guide schema
-    Given the output of skills show --json and documents of the old and changed shape
+  Scenario: The old members markdown, version, name and guides are gone and a changed document fails the guide schema
+    Given the output of skills get --json and documents of the old and changed shape
     When the members are listed and the documents are checked against the guide schema
-    Then no markdown and no top-level version member exists, the old shape and each changed document fail the schema, and the command document refers to the schema by its id
+    Then only id, description, text and x-canon exist, the old shape and each changed document fail the schema, and the operation refers to the schema by its id
 
   # canon: {"schema":1,"at":"2026-11-02T10:16:57Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
   @case:failure
   @flow:canon-0-35-skills-show.F3
   @atip.skillsshow.05
-  Scenario: An unknown name, an upper-case name and a name with a space refuse with INPUT_INVALID, field /operands and the guide names as expected
-    Given a built canon and values nosuch-xyz, Canon, a name with a space, and an underscored name
-    When skills show runs with each
-    Then each exits 2 with INPUT_INVALID, field /operands and expected the guide names, and a known name is not refused
+  Scenario: An unknown id refuses with SKILL_NOT_FOUND, field /id and the guide ids as expected, and an id with a space or none is an invalid value
+    Given a built canon and values nosuch-xyz, Canon, an underscored name, a name with a space and an empty one
+    When skills get runs with each
+    Then the first three exit 2 with SKILL_NOT_FOUND, field /id and expected the guide ids, the last two with INPUT_INVALID, reason INVALID_VALUE and field /id, and a known id is not refused
 
   # canon: {"schema":1,"at":"2026-11-02T10:17:32Z","actor":{"agent_id":"impl-canon-misc","role":"implementer","session_id":"s-0-35-canon-misc"}}
   @subject:atip-schema
   @case:happy
   @flow:canon-0-35-skills-show.F4
   @atip.skillsshow.06
-  Scenario: The first line of every help names schema and skills show
+  Scenario: The first line of every help names schema, skills list and skills get
     Given a built canon
     When the first line of the root, a group and a command help is read
-    Then each names schema and skills show, and the introduction stays below it
+    Then each names schema, skills list and skills get, and the introduction stays below it
 
   # canon: {"schema":1,"at":"2026-11-03T05:10:07Z","actor":{"agent_id":"impl-flow-failures","role":"implementer","session_id":"s-0-35-flow-failures"}}
   @subject:atip-schema

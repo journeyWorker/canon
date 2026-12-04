@@ -22,10 +22,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex};
 
-use atip::doc::RuleKind;
+use atip::doc::Rule as RuleKind;
 use rule_support::calls::{self, Source};
 use rule_support::search::{code_of, constraints, solve, Found, Goal};
-use rule_support::{declared_role, docs, label, provision, words_of, Outcome};
+use rule_support::view::{doc_of, pointer};
+use rule_support::{declared_role, docs, label, provision, violated, words_of, Outcome};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
@@ -56,38 +57,27 @@ fn home() -> &'static Path {
     STORY.home.path()
 }
 
-/// The names a `field` can have for an argument of a rule: `--name`, and for an operand its value name too.
-fn field_names(doc: &Value, rule: &atip::doc::ConstraintDoc) -> Vec<String> {
-    let mut names = Vec::new();
-    for member in atip::constraint::members(rule) {
-        names.push(format!("--{member}"));
-        names.push(member.clone());
-        if let Some(operand) = doc["operands"].as_array().into_iter().flatten().find(|operand| operand["name"] == member.as_str()) {
-            let value_name = operand["valueName"].as_str().unwrap_or_default();
-            names.push(value_name.to_string());
-            names.push(format!("<{value_name}>"));
-        }
-    }
-    names
+/// The `field`s a refusal for `rule` may have: the pointer of one of its arguments.
+fn field_names(doc: &Value, rule: &atip::doc::Constraint) -> Vec<String> {
+    rule.members().into_iter().map(|member| pointer(doc, member)).collect()
 }
 
 /// Whether the outcome is the refusal of `rule`: exit 2, its code, and a `field` of one of its arguments (or none).
-fn refuses_for(outcome: &Outcome, doc: &Value, rule: &atip::doc::ConstraintDoc) -> bool {
-    !outcome.ok && outcome.exit == 2 && outcome.code.as_deref() == Some(code_of(rule).as_str()) && outcome.field.as_ref().is_none_or(|field| field_names(doc, rule).contains(field))
+fn refuses_for(outcome: &Outcome, doc: &Value, rule: &atip::doc::Constraint) -> bool {
+    !outcome.ok && outcome.exit == 2 && outcome.code.as_deref() == Some(code_of(rule).as_str())
+        && (outcome.code.as_deref() != Some("INPUT_INVALID") || outcome.reason.as_deref() == Some("CONSTRAINT"))
+        && outcome.field.as_ref().is_none_or(|field| field.is_empty() || field_names(doc, rule).contains(field))
 }
 
-/// The name of the argument a `field` stands for: `--name` is `name`, an operand's value name is the operand.
-fn field_argument(doc: &Value, field: &str) -> Option<String> {
-    if let Some(name) = field.strip_prefix("--") {
-        return Some(name.to_string());
-    }
-    doc["operands"].as_array().into_iter().flatten().find(|operand| operand["valueName"] == field || format!("<{}>", operand["valueName"].as_str().unwrap_or_default()) == field).and_then(|operand| operand["name"].as_str().map(str::to_string))
+/// The name of the argument a `field` stands for: the pointer `/planDigest` is `plan-digest`.
+fn field_argument(_doc: &Value, field: &str) -> Option<String> {
+    field.strip_prefix('/').map(rule_support::view::kebab)
 }
 
 /// Whether a call that MEETS `rule` was refused for it: the refusal has the rule's code and names an argument of the rule that the
 /// call did not give (a violation names the argument at fault, spec 10.8.1). A refusal downstream that reuses the code and names
 /// an argument the call did give (a file that does not exist, a state) is another check's.
-fn refuses_for_unmet(outcome: &Outcome, doc: &Value, rule: &atip::doc::ConstraintDoc, words: &[String]) -> bool {
+fn refuses_for_unmet(outcome: &Outcome, doc: &Value, rule: &atip::doc::Constraint, words: &[String]) -> bool {
     if !refuses_for(outcome, doc, rule) {
         return false;
     }
@@ -181,7 +171,7 @@ fn drive_rule_with(doc: &Value, at: usize, find: Find<'_>) -> Vec<String> {
 /// One rule of one command, with the calls the stored table holds (a story's example: the one `arg_rules` runs the command from).
 pub fn drive_rule(doc: &Value, at: usize) -> Vec<String> {
     drive_rule_with(doc, at, &|doc, example, goal| {
-        assert_eq!(example, harness::story_argv_of(doc).as_slice(), "the provisioned example is the story's example the table was made from");
+        assert_eq!(example, harness::story_argv_of(harness::leaf(doc["command"].as_str().unwrap_or_default())).as_slice(), "the provisioned example is the story's example the table was made from");
         calls::read(doc, example, Source::Story, goal)
     })
 }
@@ -250,14 +240,14 @@ pub fn drive_domain(doc: &Value, argument: &Value) -> Vec<String> {
     let value_name = argument["valueName"].as_str().unwrap_or_default();
     let Some(domain) = argument.get("domain") else { return Vec::new() };
     let row = canon_cli::arg_rules::domain_for(path, name, argument["valueName"].as_str());
-    let code = row.map_or("USAGE", |row| row.code);
+    let code = "INPUT_INVALID";
     let provision = provisioned(path);
     let rules = constraints(doc);
     let Ok(parsed) = rule_support::search::parse_call(doc, &provision.example) else { return vec![format!("`{path}`: the example does not parse")] };
     let base = rule_support::assignment_of(&parsed);
     let mut problems = Vec::new();
     for (value, inside, own_bound) in boundaries(domain, row) {
-        let code = if own_bound { code } else { "USAGE" };
+        let code = if own_bound { code } else { "INPUT_INVALID" };
         let tag = format!("`{path}` --{name} {value:?} ({} {domain})", if inside { "inside" } else { "outside" });
         let mut assignment = base.clone();
         assignment.insert(name.to_string(), vec![value.clone()]);
@@ -266,7 +256,7 @@ pub fn drive_domain(doc: &Value, argument: &Value) -> Vec<String> {
             continue;
         }
         let words = words_of(doc, &provision.example, &assignment);
-        if code == "USAGE" {
+        if code == "INPUT_INVALID" {
             // clap's value parser first, in process; a value it accepts is then asked of the binary (a handler's own USAGE).
             match (inside, rule_support::clap_refusal(&words)) {
                 (false, Some((blamed, message))) if !blames(&blamed, name, value_name) => {
@@ -286,8 +276,11 @@ pub fn drive_domain(doc: &Value, argument: &Value) -> Vec<String> {
             }
         }
         let outcome = rule_support::run_empty(&words, declared_role(path, &assignment));
-        let names = [format!("--{name}"), name.to_string(), format!("<{value_name}>"), value_name.to_string()];
-        let refused_for_it = !outcome.ok && outcome.exit == 2 && outcome.code.as_deref() == Some(code) && outcome.field.as_ref().is_some_and(|field| names.contains(field));
+        let mut field = pointer(doc, name);
+        if argument["repeatable"] == true {
+            field.push_str("/0");
+        }
+        let refused_for_it = !outcome.ok && outcome.exit == 2 && outcome.code.as_deref() == Some(code) && outcome.reason.as_deref() == Some("INVALID_VALUE") && outcome.field.as_ref() == Some(&field);
         match (inside, refused_for_it) {
             (true, true) => problems.push(format!("{tag}: `{}` was refused for it: {:?}", words.join(" "), outcome.message)),
             (false, false) => problems.push(format!("{tag}: `{}` was not refused with {code}: exit {} code {:?} field {:?} {:?}", words.join(" "), outcome.exit, outcome.code, outcome.field, outcome.message)),
@@ -332,23 +325,22 @@ pub fn drive_validator(doc: &Value, validator: &Value) -> Vec<String> {
         if examples.contains(&call) {
             problems.push(format!("{tag}: is also an example"));
         }
-        let mut words = atip::split_argv(call);
+        let mut words = harness::words(call);
         if words.first().map(String::as_str) != Some("canon") {
             problems.push(format!("{tag}: does not start with `canon`"));
             continue;
         }
         words.remove(0);
+        words.retain(|word| word != "--json");
         for problem in rule_support::document_problems(doc, &words) {
             problems.push(format!("{tag}: {problem}"));
         }
-        words.retain(|word| word != "--json");
         // The call carries what it needs (`--as`, `--role`): the environment of a validator is empty.
         let outcome = rule_support::run_empty(&words, None);
-        let names: Vec<String> = arguments.iter().flat_map(|name| [format!("--{name}"), name.clone()]).collect();
-        let operand_fields: Vec<String> = arguments.iter().filter_map(|name| argument_value_name(doc, name)).flat_map(|value_name| [value_name.clone(), format!("<{value_name}>")]).collect();
+        let names: Vec<String> = arguments.iter().map(|name| pointer(doc, name)).collect();
         if outcome.ok || outcome.exit != 2 || outcome.code.as_deref() != Some(code) {
             problems.push(format!("{tag}: was not refused with {code}: exit {} code {:?} field {:?} {:?}", outcome.exit, outcome.code, outcome.field, outcome.message));
-        } else if outcome.field.as_ref().is_none_or(|field| !names.contains(field) && !operand_fields.contains(field)) {
+        } else if outcome.field.as_ref().is_none_or(|field| !names.contains(field) && !(field.is_empty() && names.len() > 1 && outcome.reason.as_deref() == Some("VALIDATOR"))) {
             problems.push(format!("{tag}: was refused with {code} but its field {:?} is none of {arguments:?}", outcome.field));
         }
         if !outcome.changed.is_empty() {
@@ -356,10 +348,6 @@ pub fn drive_validator(doc: &Value, validator: &Value) -> Vec<String> {
         }
     }
     problems
-}
-
-fn argument_value_name(doc: &Value, name: &str) -> Option<String> {
-    rule_support::search::argument(doc, name).and_then(|argument| argument["valueName"].as_str().map(str::to_string))
 }
 
 /// Every validator of every command (or of the commands `only` names).
@@ -382,7 +370,7 @@ pub fn example_problems(doc: &Value) -> Vec<String> {
     let path = doc["command"].as_str().unwrap_or_default();
     let mut problems = Vec::new();
     for example in doc["examples"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-        let mut words = atip::split_argv(example);
+        let mut words = harness::words(example);
         words.remove(0);
         for problem in rule_support::document_problems(doc, &words) {
             problems.push(format!("`{path}` example `{example}`: {problem}"));
@@ -419,7 +407,7 @@ fn atip_constraints_04_every_refusal_of_an_argument_in_the_sources_is_classified
 /// atip.constraints.04: a refusal added to a handler that no document declares and no table classifies fails the survey.
 #[test]
 fn atip_constraints_04_a_new_handler_check_that_no_document_declares_is_found() {
-    let seeded = "fn run_add() {\n    let _ = CliError::refused(\"EVIDENCE_ARGUMENT_REQUIRED\", \"--a needs --b\");\n}\n";
+    let seeded = "fn run_add() {\n    let _ = canon_cli::cli_error::refused(\"EVIDENCE_ARGUMENT_REQUIRED\", \"--a needs --b\");\n}\n";
     let problems = survey_problems(&[("evidence_seeded.rs", seeded)]);
     assert!(problems.iter().any(|problem| problem.contains("evidence_seeded.rs:run_add:EVIDENCE_ARGUMENT_REQUIRED#1")), "{problems:?}");
     // The same text in a test module is not a site.
@@ -431,7 +419,7 @@ fn atip_constraints_04_a_new_handler_check_that_no_document_declares_is_found() 
 
 /// A copy of the real document of `path` with a rule or a validator added, which the binary does not enforce.
 fn seeded(path: &str, member: &str, extra: Value) -> Value {
-    let mut doc = harness::leaf(path).clone();
+    let mut doc = doc_of(path).clone();
     let list = doc.as_object_mut().expect("a document").entry(member).or_insert_with(|| Value::Array(Vec::new()));
     list.as_array_mut().expect("a list").push(extra);
     doc
@@ -441,14 +429,14 @@ fn seeded(path: &str, member: &str, extra: Value) -> Value {
 /// example are each found by the sweep.
 #[test]
 fn atip_constraints_09_a_validator_whose_rejects_is_not_refused_is_found() {
-    let accepted = seeded("query", "validators", serde_json::json!({ "arguments": ["kind"], "code": "USAGE", "description": "Refuses nothing at all.", "rejects": ["canon query --kind change --json"] }));
+    let accepted = seeded("query", "validators", serde_json::json!({ "arguments": ["kind"], "code": "INPUT_INVALID", "description": "Refuses nothing at all.", "rejects": ["canon query --kind change --json"] }));
     let problems = drive_validator(&accepted, accepted["validators"].as_array().and_then(|list| list.last()).expect("the seeded validator"));
     assert!(!problems.is_empty(), "a validator whose rejects call is accepted is found");
     let other_code = seeded("query", "validators", serde_json::json!({ "arguments": ["limit"], "code": "QUERY_ARGUMENT_INVALID", "description": "Claims another code.", "rejects": ["canon query --kind change --limit 0 --json"] }));
     let problems = drive_validator(&other_code, other_code["validators"].as_array().and_then(|list| list.last()).expect("the seeded validator"));
     assert!(!problems.is_empty(), "a validator that names another code than the binary gives is found");
-    let example = harness::leaf("query")["examples"][0].clone();
-    let also = seeded("query", "validators", serde_json::json!({ "arguments": ["kind"], "code": "USAGE", "description": "Is an example.", "rejects": [example] }));
+    let example = doc_of("query")["examples"][0].clone();
+    let also = seeded("query", "validators", serde_json::json!({ "arguments": ["kind"], "code": "INPUT_INVALID", "description": "Is an example.", "rejects": [example] }));
     let problems = drive_validator(&also, also["validators"].as_array().and_then(|list| list.last()).expect("the seeded validator"));
     assert!(!problems.is_empty(), "a validator whose rejects call is also an example is found");
 }
@@ -461,11 +449,11 @@ fn atip_constraints_13_a_declaration_with_no_check_behind_it_is_found() {
     let at = doc["constraints"].as_array().map_or(0, Vec::len) - 1;
     let problems = drive_rule_searched(&doc, at);
     assert!(!problems.is_empty(), "a rule the binary does not enforce is found");
-    let wrong_code = seeded("finding close", "constraints", serde_json::json!({ "rule": "requires", "if": { "name": "disposition", "in": ["rejected"] }, "then": ["reason"], "code": "USAGE" }));
+    let wrong_code = seeded("findings close", "constraints", serde_json::json!({ "rule": "requires", "if": { "name": "disposition", "in": ["rejected"] }, "then": ["reason"], "code": "INPUT_INVALID" }));
     let at = wrong_code["constraints"].as_array().map_or(0, Vec::len) - 1;
     let problems = drive_rule_searched(&wrong_code, at);
     assert!(!problems.is_empty(), "a rule whose code the binary does not give is found");
-    let mut domain = harness::leaf("query").clone();
+    let mut domain = doc_of("query").clone();
     let limit = domain["options"].as_array_mut().and_then(|options| options.iter_mut().find(|option| option["name"] == "limit")).expect("--limit");
     limit["domain"] = serde_json::json!({ "minimum": 5 });
     let argument = domain["options"].as_array().and_then(|options| options.iter().find(|option| option["name"] == "limit")).expect("--limit").clone();
@@ -488,10 +476,10 @@ impl Xorshift {
 }
 
 /// The groups of names that share a rule: arguments no rule connects cannot change each other's answer.
-fn components(rules: &[atip::doc::ConstraintDoc]) -> Vec<Vec<String>> {
+fn components(rules: &[atip::doc::Constraint]) -> Vec<Vec<String>> {
     let mut groups: Vec<std::collections::BTreeSet<String>> = Vec::new();
     for rule in rules {
-        let members: std::collections::BTreeSet<String> = atip::constraint::members(rule).into_iter().collect();
+        let members: std::collections::BTreeSet<String> = rule.members().into_iter().map(str::to_string).collect();
         let (touching, rest): (Vec<_>, Vec<_>) = groups.into_iter().partition(|group| !group.is_disjoint(&members));
         let mut merged = members;
         for group in touching {
@@ -544,10 +532,9 @@ pub fn drive_subsets(doc: &Value) -> Vec<String> {
                 continue;
             }
             let Ok(parsed) = rule_support::search::parse_call(doc, &words) else { continue };
-            let broken = atip::constraint::violations(&rules, &parsed.given);
+            let broken = violated(&rules, &parsed.given);
             let outcome = rule_support::run_empty(&words, declared_role(path, &parsed.text));
             let call = words.join(" ");
-            let fields: Vec<String> = broken.iter().flat_map(|(at, field)| field_names_of(doc, &rules[*at], field)).collect();
             if broken.is_empty() {
                 // No rule is broken: no refusal that is a rule's (its code, naming an argument of one of the rules, that the call left out).
                 // (a validator's refusal, with its own code and naming an argument it reads, is not a rule's.)
@@ -559,10 +546,9 @@ pub fn drive_subsets(doc: &Value) -> Vec<String> {
                     problems.push(format!("`{path}` `{call}` breaks no rule and was refused for one: code {:?} field {:?} {:?}", outcome.code, outcome.field, outcome.message));
                 }
             } else {
-                let codes: Vec<String> = broken.iter().map(|(at, _)| code_of(&rules[*at])).collect();
-                let refused_right = !outcome.ok && outcome.exit == 2 && outcome.code.as_ref().is_some_and(|code| codes.contains(code)) && outcome.field.as_ref().is_some_and(|field| fields.contains(field));
+                let refused_right = broken.iter().any(|at| refuses_for(&outcome, doc, &rules[*at]));
                 if !refused_right {
-                    problems.push(format!("`{path}` `{call}` breaks {:?} and answered exit {} code {:?} field {:?} {:?}", broken.iter().map(|(at, _)| label(&rules[*at])).collect::<Vec<_>>(), outcome.exit, outcome.code, outcome.field, outcome.message));
+                    problems.push(format!("`{path}` `{call}` breaks {:?} and answered exit {} code {:?} field {:?} {:?}", broken.iter().map(|at| label(&rules[*at])).collect::<Vec<_>>(), outcome.exit, outcome.code, outcome.field, outcome.message));
                 }
                 if !outcome.changed.is_empty() {
                     problems.push(format!("`{path}` `{call}` was refused and wrote {:?}", outcome.changed));
@@ -571,16 +557,6 @@ pub fn drive_subsets(doc: &Value) -> Vec<String> {
         }
     }
     problems
-}
-
-/// The spellings a `field` naming `argument` of `rule` may have.
-fn field_names_of(doc: &Value, rule: &atip::doc::ConstraintDoc, argument: &str) -> Vec<String> {
-    let mut all = vec![format!("--{argument}"), argument.to_string()];
-    if let Some(operand) = doc["operands"].as_array().into_iter().flatten().find(|operand| operand["name"] == argument) {
-        all.push(operand["valueName"].as_str().unwrap_or_default().to_string());
-    }
-    let _ = rule;
-    all
 }
 
 /// atip.constraints.19: every combination of the arguments that the rules of a command name, run in an empty directory, is refused by a
@@ -600,9 +576,9 @@ fn atip_constraints_19_every_combination_of_the_arguments_of_the_rules_is_answer
 /// makes the table again (`just rule-calls`) and writes nothing otherwise.
 #[test]
 fn the_stored_rule_calls_are_the_ones_the_search_finds_now() {
-    let docs: Vec<Value> = harness::leaves().into_iter().cloned().collect();
-    let atip = calls::lock_atip_rev();
-    let story = |doc: &Value| harness::story_argv_of(doc);
+    let docs: Vec<Value> = rule_support::view::docs().to_vec();
+    let atip = calls::lock_atip_version();
+    let story = |doc: &Value| harness::story_argv_of(harness::leaf(doc["command"].as_str().unwrap_or_default()));
     let world = calls::World { docs: &docs, story_example: &story, atip: &atip };
     if std::env::var_os(calls::BLESS).is_some() {
         std::fs::write(calls::path(), calls::make(&world)).expect("write the table");

@@ -12,6 +12,7 @@
 #[path = "support/hermetic.rs"]
 mod hermetic;
 mod harness;
+mod rule_support;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::PermissionsExt;
@@ -26,11 +27,11 @@ use tempfile::TempDir;
 const GOLDEN: &str = "crates/canon-cli/tests/atip/option_forms_0_36.json";
 
 /// The four commands that read `--approval-at`.
-const APPROVAL_AT_COMMANDS: [&str; 4] = ["evidence add", "evidence approval-payload", "strategy approval-payload", "strategy rollback"];
+const APPROVAL_AT_COMMANDS: [&str; 4] = ["evidence add", "evidence approval-payload", "strategies approval-payload", "strategies rollback"];
 
 /// The five time options and the commands that take each.
 const DATE_OPTIONS: [(&str, &[&str]); 5] =
-    [("expiry", &["divergence accept", "divergence add", "divergence defer"]), ("as-of", &["divergence list"]), ("before", &["export", "purge"]), ("after", &["export"]), ("since", &["query"])];
+    [("expiry", &["divergences accept", "divergences add", "divergences defer"]), ("as-of", &["divergences list"]), ("before", &["export", "purge"]), ("after", &["export"]), ("since", &["query"])];
 
 /// The pattern of each option, as `arg_rules` writes it.
 const TIMESTAMP: &str = canon_cli::arg_rules::TIMESTAMP;
@@ -193,8 +194,15 @@ fn files_under(dir: &Path, extension: &str) -> Vec<PathBuf> {
 // ---------------------------------------------------------------------------
 // The documents.
 
+/// The pointer of the option `--as-of` in an input document: `/asOf`.
+fn pointer(option: &str) -> String {
+    let mut words = option.split('-');
+    let first = words.next().unwrap_or_default().to_string();
+    format!("/{}", words.fold(first, |acc, word| acc + &word[..1].to_uppercase() + &word[1..]))
+}
+
 fn docs() -> Vec<&'static Value> {
-    harness::leaves()
+    rule_support::docs()
 }
 
 fn option_of<'a>(doc: &'a Value, name: &str) -> Option<&'a Value> {
@@ -318,22 +326,22 @@ fn atip_optionforms_02_a_date_or_a_padded_or_loose_time_is_refused_for_approval_
         let mut with_json = argv.clone();
         with_json.push("--json");
         let json = call(&with_json[..with_json.len() - 1]);
-        assert_eq!((json.exit, json.code(), json.field()), (2, "USAGE", "--approval-at"), "`{at}`: {}", json.envelope);
+        assert_eq!((json.exit, json.code(), json.field()), (2, "INPUT_INVALID", "/approvalAt"), "`{at}`: {}", json.envelope);
         assert!(json.envelope["data"]["payloadHex"].is_null(), "`{at}`: {}", json.envelope);
         // The three other commands that read it refuse it with the same code and field, at the argument stage.
         let ulid = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
-        assert_refused(&["strategy", "approval-payload", ulid, "--evaluation", "evaluation.json", "--approver", "alice", &value], "USAGE", "--approval-at");
-        assert_refused(&["strategy", "rollback", ulid, "--reason", "r", "--actor", "alice", "--signature-file", "s.sig", &value], "USAGE", "--approval-at");
+        assert_refused(&["strategies", "approval-payload", ulid, "--evaluation", "evaluation.json", "--approver", "alice", &value], "INPUT_INVALID", "/approvalAt");
+        assert_refused(&["strategies", "rollback", ulid, "--reason", "r", "--actor", "alice", "--signature-file", "s.sig", &value], "INPUT_INVALID", "/approvalAt");
         assert_refused(
             &["evidence", "add", "--project", "root", "--scenario", "auth.login.02", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--approver", "alice", "--approval-role", "human", "--signature-file", "s.sig", &value],
-            "USAGE",
+            "INPUT_INVALID",
             "--approval-at",
         );
     }
     // A value in an RFC 3339 spelling is taken by the argument stage: the next answer is about the strategy, which this repository does not hold.
     let ulid = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
     for at in ONE_INSTANT {
-        let got = call(&["strategy", "approval-payload", ulid, "--evaluation", "evaluation.json", "--approver", "alice", "--approval-at", at]);
+        let got = call(&["strategies", "approval-payload", ulid, "--evaluation", "evaluation.json", "--approver", "alice", "--approval-at", at]);
         assert_eq!((got.exit, got.code()), (2, "STRATEGY_NOT_FOUND"), "`{at}`: {}", got.envelope);
     }
 }
@@ -436,7 +444,7 @@ fn atip_optionforms_04_evidence_add_with_another_instant_or_a_refused_spelling_r
     for at in ["2030-01-01", "2030-01-01 10:00:00Z", " 2030-01-01T10:00:00Z", "2030-01-01T10:00", "2030-1-1T10:00:00Z", "2030-01-01T10:00:00\u{2212}02:00", "+2030-01-01T10:00:00Z", ""] {
         let got = signed.add(&signature, at);
         let document = envelope(&got);
-        assert_eq!((got.status.code(), document["error"]["code"].as_str(), document["error"]["field"].as_str()), (Some(2), Some("USAGE"), Some("--approval-at")), "`{at}`: {document}");
+        assert_eq!((got.status.code(), document["error"]["code"].as_str(), document["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/approvalAt")), "`{at}`: {document}");
         assert_eq!(harness::changed(&before, &harness::tree(&signed.repo)), Vec::<PathBuf>::new(), "`{at}` recorded something");
     }
     // The four approval options still come together.
@@ -445,7 +453,7 @@ fn atip_optionforms_04_evidence_add_with_another_instant_or_a_refused_spelling_r
         "evidence", "add", "--scenario", "auth.login.02", "--project", "root", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--approver", "alice", "--approval-role", "human", "--signature-file", &signature, "--json",
     ]);
     let document = envelope(&got);
-    assert_eq!((got.status.code(), document["error"]["code"].as_str(), document["error"]["field"].as_str()), (Some(2), Some("EVIDENCE_APPROVAL_REQUIRED"), Some("--approval-at")), "{document}");
+    assert_eq!((got.status.code(), document["error"]["code"].as_str(), document["error"]["field"].as_str()), (Some(2), Some("EVIDENCE_APPROVAL_REQUIRED"), Some("/approvalAt")), "{document}");
     assert!(signed.approvals().is_empty());
     assert_eq!(harness::changed(&before, &harness::tree(&signed.repo)), Vec::<PathBuf>::new());
 }
@@ -457,10 +465,10 @@ fn atip_optionforms_04_evidence_add_with_another_instant_or_a_refused_spelling_r
 fn date_call(option: &str, command: &str, value: &str) -> Vec<String> {
     let given = format!("--{option}={value}");
     let mut argv: Vec<&str> = match command {
-        "divergence add" => vec!["divergence", "add", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--state", "deferred", "--reason", "r"],
-        "divergence defer" => vec!["divergence", "defer", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--reason", "r"],
-        "divergence accept" => vec!["divergence", "accept", "auth.login.01", "--actor", "alice", "--reason", "r", "--tracking", "T-1", "--role", "reviewer"],
-        "divergence list" => vec!["divergence", "list"],
+        "divergences add" => vec!["divergences", "add", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--state", "deferred", "--reason", "r"],
+        "divergences defer" => vec!["divergences", "defer", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--reason", "r"],
+        "divergences accept" => vec!["divergences", "accept", "auth.login.01", "--actor", "alice", "--reason", "r", "--tracking", "T-1", "--role", "reviewer"],
+        "divergences list" => vec!["divergences", "list"],
         "export" => vec!["export", "--kind", "change"],
         "purge" => vec!["purge", "--kind", "run"],
         "query" => vec!["query", "--kind", "evidence"],
@@ -489,7 +497,7 @@ fn atip_optionforms_07_the_date_options_take_a_full_date_or_a_date_time_and_a_da
     assert_eq!(canon_cli::timestamp::parse("2030-01-01").expect("a date"), canon_cli::timestamp::parse("2030-01-01T00:00:00Z").expect("a date-time"));
     assert_eq!(canon_cli::timestamp::parse("2030-01-01").expect("a date").to_rfc3339(), "2030-01-01T00:00:00+00:00");
     let (_guard, repo) = harness::copy_of(base());
-    let output = harness::canon_in(&repo, home(), &harness::strs(&["divergence", "defer", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--reason", "waiting", "--expiry", "2030-01-01", "--json"]), &[]);
+    let output = harness::canon_in(&repo, home(), &harness::strs(&["divergences", "defer", "auth.login.01", "--actor", "alice", "--role", "reviewer", "--reason", "waiting", "--expiry", "2030-01-01", "--json"]), &[]);
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
     let staged: String = files_under(&repo.join(".canon/ledger"), "json").iter().map(|path| std::fs::read_to_string(path).unwrap_or_default()).collect();
     assert!(staged.contains("2030-01-01T00:00:00Z"), "the deferral holds the midnight: {staged}");
@@ -506,15 +514,15 @@ fn atip_optionforms_08_a_loose_or_impossible_time_is_refused_for_each_date_optio
             for value in NOT_A_TIME {
                 let argv = date_call(option, command, value);
                 let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
-                assert_refused(&argv, "USAGE", &format!("--{option}"));
+                assert_refused(&argv, "INPUT_INVALID", &pointer(option));
                 cells += 1;
             }
         }
     }
     assert_eq!(cells, 8 * NOT_A_TIME.len(), "every command and every spelling was run");
     // The order of an export window is checked as before.
-    assert_refused(&["export", "--kind", "change", "--before", "2030-01-01", "--after", "2030-02-01"], "USAGE", "--after");
-    assert_refused(&["export", "--kind", "change", "--before", "2030-01-01T00:00:00Z", "--after", "2030-01-01T00:00:01Z"], "USAGE", "--after");
+    assert_refused(&["export", "--kind", "change", "--before", "2030-01-01", "--after", "2030-02-01"], "INPUT_INVALID", "/after");
+    assert_refused(&["export", "--kind", "change", "--before", "2030-01-01T00:00:00Z", "--after", "2030-01-01T00:00:01Z"], "INPUT_INVALID", "/after");
 }
 
 // ===========================================================================
@@ -556,20 +564,20 @@ fn atip_optionforms_09_init_and_the_three_skills_commands_take_no_provider_and_e
         chosen.dedup();
         assert!(yaml.contains(&format!("providers: [{}]", chosen.join(", "))), "init {names:?}: {yaml}");
         // The skills commands take it.
-        for command in ["install", "check", "doctor"] {
-            let mut args: Vec<String> = vec!["skills".to_string(), command.to_string()];
+        for command in ["skills-install", "skills-check", "skills-doctor"] {
+            let mut args: Vec<String> = vec![command.to_string()];
             args.extend(given.clone());
-            if command == "install" {
+            if command == "skills-install" {
                 args.push("--dry-run".to_string());
             }
             let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-            let got = assert_taken(&refs, "--harness");
-            assert_ne!(got.code(), "USAGE", "skills {command} {names:?}: {}", got.envelope);
+            let got = assert_taken(&refs, "/harness");
+            assert_ne!(got.code(), "INPUT_INVALID", "skills {command} {names:?}: {}", got.envelope);
         }
     }
     // `skills install --no-harness` records the empty list.
     let (_guard, repo) = harness::copy_of(base());
-    let output = harness::canon_in(&repo, home(), &harness::strs(&["skills", "install", "--no-harness", "--json"]), &[]);
+    let output = harness::canon_in(&repo, home(), &harness::strs(&["skills-install", "--no-harness", "--json"]), &[]);
     assert!(output.status.success(), "{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     assert!(std::fs::read_to_string(repo.join("canon.yaml")).expect("canon.yaml").contains("providers: []"));
 }
@@ -583,18 +591,18 @@ fn atip_optionforms_10_a_provider_name_that_is_not_exact_is_refused_by_the_four_
         let before = tree_of(dir.path());
         let output = harness::canon_in(dir.path(), home(), &harness::strs(&["init", &given, "--json"]), &[]);
         let document = envelope(&output);
-        assert_eq!((output.status.code(), document["error"]["code"].as_str(), document["error"]["field"].as_str()), (Some(2), Some("USAGE"), Some("--harness")), "init `{value}`: {document}");
+        assert_eq!((output.status.code(), document["error"]["code"].as_str(), document["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/harness")), "init `{value}`: {document}");
         assert_eq!(document["error"]["expected"], json!(["claude", "codex", "omp", "pi"]), "init `{value}`: {document}");
         assert_eq!(harness::changed(&before, &tree_of(dir.path())), Vec::<PathBuf>::new(), "init `{value}` wrote");
         assert!(!dir.path().join("canon.yaml").exists());
-        for command in ["install", "check", "doctor"] {
-            assert_refused(&["skills", command, &given], "USAGE", "--harness");
+        for command in ["skills-install", "skills-check", "skills-doctor"] {
+            assert_refused(&[command, &given], "INPUT_INVALID", "/harness");
         }
     }
     // A refused name leaves canon.yaml's own setting alone.
     let (_guard, repo) = harness::copy_of(base());
     let yaml = std::fs::read_to_string(repo.join("canon.yaml")).expect("canon.yaml");
-    let output = harness::canon_in(&repo, home(), &harness::strs(&["skills", "install", "--harness=Claude", "--json"]), &[]);
+    let output = harness::canon_in(&repo, home(), &harness::strs(&["skills-install", "--harness=Claude", "--json"]), &[]);
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(std::fs::read_to_string(repo.join("canon.yaml")).expect("canon.yaml"), yaml);
 }
@@ -615,7 +623,7 @@ fn atip_optionforms_11_each_option_declares_one_domain_in_every_command() {
     assert_eq!(approval.len(), 1, "{approval:?}");
     assert_ne!(time, approval);
     for pattern in [TIMESTAMP, DATE_TIME] {
-        assert_eq!(atip::domain::pattern_problem(pattern, atip::Minor::parse("1.5").expect("1.5")), None, "{pattern}");
+        assert_eq!(atip::domain::pattern_problem(pattern), None, "{pattern}");
         assert!(!pattern.contains("White_Space"), "a pattern of characters alone, no white-space class: {pattern}");
     }
 }
@@ -680,11 +688,11 @@ fn atip_optionforms_12_the_table_of_values_inside_and_outside_each_domain_agrees
         let refs: Vec<&Value> = seeded.iter().collect();
         forms_problems(&refs)
     };
-    let found = seed("strategy rollback", "approval-at", Some(json!({ "pattern": TIMESTAMP })));
+    let found = seed("strategies rollback", "approval-at", Some(json!({ "pattern": TIMESTAMP })));
     assert!(!found.is_empty(), "{found:?}");
     let found = seed("export", "after", Some(json!({ "pattern": DATE_TIME })));
     assert!(!found.is_empty(), "{found:?}");
-    let found = seed("divergence add", "expiry", Some(json!({ "pattern": DATE_TIME })));
+    let found = seed("divergences add", "expiry", Some(json!({ "pattern": DATE_TIME })));
     assert!(!found.is_empty(), "{found:?}");
     let refs: Vec<&Value> = real.iter().collect();
     assert!(forms_problems(&refs).is_empty());
@@ -724,11 +732,12 @@ fn is_of_this_change(option: &str) -> bool {
 #[test]
 fn atip_optionforms_15_the_checker_fixture_lists_values_the_new_domains_refuse() {
     let fixture: Value = serde_json::from_str(&read("crates/canon-cli/tests/atip/canon.fixture.json")).expect("the fixture is JSON");
-    assert_eq!(fixture["contractVersion"], canon_cli::json_out::DECLARED_MINOR);
-    let commands = fixture["commands"].as_object().expect("commands");
+    let commands = fixture["operations"].as_object().expect("operations");
     let mut listed = BTreeSet::new();
-    for (command, entry) in commands {
-        for (argument, values) in entry["domainRejects"].as_object().into_iter().flatten() {
+    for (id, entry) in commands {
+        let command = &id.replace('.', " ");
+        for (key, values) in entry["domainRejects"].as_object().into_iter().flatten() {
+            let argument = &harness::kebab(key);
             for value in values.as_array().expect("values") {
                 if option_of(doc_of(command), argument).is_some() && (is_of_this_change(argument)) {
                     assert!(!admits(command, argument, value), "`{command} --{argument}` refuses {value}");
@@ -782,8 +791,8 @@ fn place_call(option: &str, command: &str, value: &str) -> Vec<String> {
     let mut argv: Vec<&str> = match command {
         "evidence approval-payload" => vec!["evidence", "approval-payload", "--scenario", "auth.login.01", "--project", "root", "--approver", "alice"],
         "evidence add" => vec!["evidence", "add", "--project", "root", "--scenario", "auth.login.02", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--approver", "alice", "--approval-role", "human", "--signature-file", "s.sig"],
-        "strategy approval-payload" => vec!["strategy", "approval-payload", ulid, "--evaluation", "evaluation.json", "--approver", "alice"],
-        "strategy rollback" => vec!["strategy", "rollback", ulid, "--reason", "r", "--actor", "alice", "--signature-file", "s.sig"],
+        "strategies approval-payload" => vec!["strategies", "approval-payload", ulid, "--evaluation", "evaluation.json", "--approver", "alice"],
+        "strategies rollback" => vec!["strategies", "rollback", ulid, "--reason", "r", "--actor", "alice", "--signature-file", "s.sig"],
         _ => return date_call(option, command, value),
     };
     argv.push(&given);
@@ -805,7 +814,7 @@ fn refused_places(value: &str) -> Vec<(String, String, String)> {
             let argv = place_call(option, command, value);
             let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
             let got = call(&argv);
-            assert_eq!((got.exit, got.code(), got.field()), (2, "USAGE", format!("--{option}").as_str()), "`canon {command} --{option} {value}`: {}", got.envelope);
+            assert_eq!((got.exit, got.code(), got.field()), (2, "INPUT_INVALID", pointer(option).as_str()), "`canon {command} --{option} {value}`: {}", got.envelope);
             assert_eq!(got.envelope["error"]["received"], value, "`canon {command} --{option} {value}`: {}", got.envelope);
             assert!(got.changed.is_empty(), "`canon {command} --{option} {value}` wrote {:?}", got.changed);
             (option.to_string(), command.to_string(), got.envelope["error"]["message"].as_str().unwrap_or_default().to_string())
@@ -839,12 +848,12 @@ fn atip_daterefusals_01_a_leap_second_is_refused_in_every_place_and_the_second_b
             for value in ["2030-01-01T23:59:59Z", "2030-01-02T00:00:00Z"] {
                 let argv = date_call(option, command, value);
                 let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
-                assert_taken(&argv, &format!("--{option}"));
+                assert_taken(&argv, &pointer(option));
             }
         }
     }
     for at in ["2030-01-01T23:59:59Z", "2030-01-02T00:00:00Z"] {
-        assert_taken(&payload_args(at), "--approval-at");
+        assert_taken(&payload_args(at), "/approvalAt");
     }
     // A date alone has no second.
     canon_cli::timestamp::parse("2030-01-01").expect("a date alone has no second");
@@ -862,7 +871,7 @@ fn atip_daterefusals_02_a_date_a_time_or_an_offset_that_does_not_exist_is_refuse
                 let argv = date_call(option, command, value);
                 let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
                 let got = call(&argv);
-                assert_eq!((got.exit, got.code(), got.field()), (2, "USAGE", format!("--{option}").as_str()), "{}", got.envelope);
+                assert_eq!((got.exit, got.code(), got.field()), (2, "INPUT_INVALID", pointer(option).as_str()), "{}", got.envelope);
             }
         }
     }

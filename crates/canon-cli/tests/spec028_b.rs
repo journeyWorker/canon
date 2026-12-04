@@ -4,6 +4,8 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
+#[path = "support/step.rs"]
+mod step;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -81,12 +83,12 @@ fn clean_brief() -> String {
 fn brief_check_16_blockers_exit_1_with_the_report_and_a_refusal_exits_2() {
     let dir = repo();
     let repo = dir.path();
-    ok(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
     let brief = repo.join(".canon/changes/add-login/brief.md");
 
     // The fresh skeleton holds placeholders: structure blockers.
-    let out = canon(repo, &["brief", "check", "add-login", "--json"]);
+    let out = canon(repo, &["briefs", "check", "add-login", "--json"]);
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     let body = json(&out);
     assert_eq!(body["ok"], false, "{body}");
@@ -94,11 +96,11 @@ fn brief_check_16_blockers_exit_1_with_the_report_and_a_refusal_exits_2() {
     assert!(body["data"]["findings"].is_array() && body["data"]["counts"].is_object(), "the report rides in data: {body}");
 
     std::fs::write(&brief, clean_brief()).unwrap();
-    let out = canon(repo, &["brief", "check", "add-login", "--json"]);
+    let out = canon(repo, &["briefs", "check", "add-login", "--json"]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     assert_eq!(json(&out)["ok"], true);
 
-    let out = canon(repo, &["brief", "check", "no-such-change", "--json"]);
+    let out = canon(repo, &["briefs", "check", "no-such-change", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
     let body = json(&out);
     assert_eq!(body["error"]["code"], "BRIEF_NOT_FOUND", "{body}");
@@ -148,10 +150,10 @@ fn migrate_16_a_digest_of_a_plan_the_repo_has_since_changed_is_refused() {
 fn scaffold_15_a_batch_with_an_invalid_case_writes_nothing_and_points_at_the_element() {
     let dir = repo();
     let repo = dir.path();
-    ok(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
     let before = tree(repo);
-    let doc = r#"[{"operands":["demo.login.01"],"title":"One","case":"happy"},{"operands":["demo.login.02"],"title":"Two","case":"Not A Slug"}]"#;
-    let out = canon(repo, &["scenario", "new", "--input", doc, "--json"]);
+    let doc = r#"[{"id":"demo.login.01","title":"One","case":"happy"},{"id":"demo.login.02","title":"Two","case":"Not A Slug"}]"#;
+    let out = canon(repo, &["scenarios", "create", "--input", doc, "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
     let body = json(&out);
     assert_eq!(body["ok"], false, "{body}");
@@ -162,7 +164,7 @@ fn scaffold_15_a_batch_with_an_invalid_case_writes_nothing_and_points_at_the_ele
 
     // The same batch with the case fixed writes both.
     let fixed = doc.replace("Not A Slug", "failure");
-    ok(repo, &["scenario", "new", "--input", &fixed, "--json"]);
+    ok(repo, &["scenarios", "create", "--input", &fixed, "--json"]);
     let feature = std::fs::read_to_string(repo.join(".canon/specs/kind=feature/area=demo/login.feature")).unwrap();
     assert!(feature.contains("@demo.login.01") && feature.contains("@demo.login.02"), "{feature}");
 }
@@ -183,13 +185,13 @@ fn skills_install_07_an_unknown_provider_is_refused_before_anything_is_written()
     let dir = repo();
     let repo = dir.path();
     let before = tree(repo);
-    let out = canon(repo, &["skills", "install", "--harness", "gemini", "--json"]);
+    let out = canon(repo, &["skills-install", "--harness", "gemini", "--json"]);
     assert_eq!(out.status.code(), Some(2), "an unknown provider is an invalid argument, a refusal: {}", text(&out));
     let body = json(&out);
     assert_eq!(body["ok"], false, "{body}");
-    assert_eq!(body["error"]["code"], "USAGE", "{body}");
+    assert_eq!(body["error"]["code"], "INPUT_INVALID", "{body}");
     assert_eq!(body["error"]["received"], "gemini", "the provider is named: {body}");
-    assert_eq!(body["error"]["field"], "--harness", "{body}");
+    assert_eq!(body["error"]["field"], "/harness", "{body}");
     assert_eq!(body["error"]["expected"], serde_json::json!(["claude", "codex", "omp", "pi"]), "the names are listed: {body}");
     assert_eq!(tree(repo), before, "no projection and no lock were written");
     assert!(!repo.join(".canon/skills").exists());
@@ -203,7 +205,7 @@ fn skills_install_21_only_the_five_human_acts_name_no_agent_role() {
     let commands = listing["data"]["commands"].as_array().unwrap();
     assert!(commands.len() > 50, "the listing is the whole tree: {}", commands.len());
     let closed: Vec<&str> = commands.iter().filter(|c| c["x-canon"]["roles"].as_array().is_some_and(Vec::is_empty)).map(|c| c["command"].as_str().unwrap()).collect();
-    assert_eq!(closed, ["change defer", "change drop", "change reopen", "divergence accept", "policy approve"], "every other leaf names an agent role");
+    assert_eq!(closed, ["changes defer", "changes drop", "changes reopen", "divergences accept", "policy approve"], "every other leaf names an agent role");
 }
 
 /// skills.install.22: the write commands do their own bookkeeping: no format, import, index or
@@ -212,8 +214,8 @@ fn skills_install_21_only_the_five_human_acts_name_no_agent_role() {
 fn skills_install_22_the_write_commands_do_their_own_bookkeeping() {
     let dir = repo();
     let repo = dir.path();
-    ok(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, &["scenario", "new", "demo.login.01", "--title", "Logs in", "--subject", "demo", "--case", "failure"]);
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, &["scenarios", "create", "--id", "demo.login.01", "--title", "Logs in", "--subject", "demo", "--case", "failure"]);
     ok(repo, &["format", ".canon/specs"]);
 
     // The gate indexes the new scenario itself and names it as having no evidence.
@@ -229,13 +231,13 @@ fn skills_install_22_the_write_commands_do_their_own_bookkeeping() {
     assert!(!text(&gate).contains("uncovered-cell demo.login.01"), "{}", text(&gate));
 
     // --no-promote stages only: the gate still names the scenario and the next step is the promote.
-    ok(repo, &["scenario", "new", "demo.login.02", "--title", "Fails", "--subject", "demo", "--case", "failure"]);
+    ok(repo, &["scenarios", "create", "--id", "demo.login.02", "--title", "Fails", "--subject", "demo", "--case", "failure"]);
     let held = json(&ok(
         repo,
         &["evidence", "add", "--scenario", "demo.login.02", "--class", "test-run", "--ref", "cargo test 2", "--role", "implementer", "--actor", "impl", "--no-promote", "--json"],
     ));
     assert!(held["data"]["records"][0]["committed"].is_null(), "{held}");
-    assert_eq!(held["meta"]["next"][0]["argv"], serde_json::json!(["gate", "promote", "--json"]), "{held}");
+    assert_eq!(serde_json::json!(step::argv(&held["meta"]["next"][0])), serde_json::json!(["gate", "promote", "--json"]), "{held}");
     assert!(text(&canon(repo, &["gate", "check"])).contains("uncovered-cell demo.login.02"));
     ok(repo, &["gate", "promote"]);
     assert!(!text(&canon(repo, &["gate", "check"])).contains("uncovered-cell demo.login.02"));

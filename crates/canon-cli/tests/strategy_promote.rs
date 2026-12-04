@@ -91,7 +91,7 @@ fn seed_proven_regime(repo: &Path) {
 
 fn run_promote(repo: &Path, id: &StrategyId, extra: &[&str]) -> std::process::Output {
     hermetic::canon()
-        .arg("strategy")
+        .arg("strategies")
         .arg("promote")
         .arg(id.to_string())
         .arg("--repo")
@@ -381,7 +381,7 @@ fn approval_payload_is_deterministic_and_enveloped_with_json() {
     let id = candidate.id.to_string();
     let payload = |extra: &[&str]| {
         hermetic::canon()
-            .args(["strategy", "approval-payload", &id, "--evaluation"])
+            .args(["strategies", "approval-payload", &id, "--evaluation"])
             .arg(&evaluation_path)
             .args(["--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z", "--repo"])
             .arg(dir.path())
@@ -473,7 +473,7 @@ fn atip_incomplete_02_a_blocked_promotion_after_the_demotion_is_strategy_incompl
     let first = &body["meta"]["next"][0];
     assert!(
         first["command"].as_str().is_some_and(
-            |command| command.contains("strategy promote") && command.contains("--dry-run")
+            |command| command.contains("strategies promote") && command.contains("--dry-run")
         ),
         "the first step reads what was done: {body}"
     );

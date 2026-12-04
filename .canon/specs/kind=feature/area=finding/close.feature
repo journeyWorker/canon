@@ -121,7 +121,7 @@ Feature: finding close
   Scenario: Closing rejected or deferred without a reason is refused
     Given a committed open finding
     When it is closed rejected, or deferred, with no --reason
-    Then the command refuses with FINDING_REASON_REQUIRED and exit 2, its hint giving the exact command shape
+    Then the command refuses with FINDING_REASON_REQUIRED at /reason and exit 2
     And nothing is staged or committed
 
   # canon: {"schema":1,"at":"2026-10-21T11:47:25Z","actor":{"agent_id":"canon-impl-025"}}

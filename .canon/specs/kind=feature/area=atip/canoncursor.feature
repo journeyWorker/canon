@@ -52,10 +52,10 @@ Feature: atip canon cursor: the 1.2 binding of atip::cursor, flag-only paging op
   @case:failure
   @flow:canon-0-35-canon-cursor-1-2.F2
   @atip.canoncursor.05
-  Scenario: --limit with --all is INPUT_INVALID with /limit, the first name of the rule, as field, on the four paged commands
+  Scenario: --limit with --all is INPUT_INVALID with the reason CONSTRAINT and /all, the argument to remove, as field, on the four paged commands
     Given a repo with three subjects, a change with three findings and two divergent scenarios
     When each of the four commands is given --limit 1 --all, and --all --limit 1
-    Then each is exit 2 INPUT_INVALID and field is /limit, the first name of the exclusion, whichever the line wrote first, and nothing is written
+    Then each is exit 2 INPUT_INVALID with the reason CONSTRAINT and field /all, the second given name of the exclusion, whichever the line wrote first, and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-02T13:39:21Z","actor":{"agent_id":"impl-canon-cursor","role":"implementer","session_id":"s-0-35-canon-cursor"}}
   @subject:atip-contract

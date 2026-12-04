@@ -59,55 +59,63 @@ fn two_generations_are_byte_identical() {
 #[test]
 fn every_node_of_the_clap_tree_is_in_the_spec_and_the_reverse() {
     let doc = spec::generate();
-    let mut spec_commands: Vec<&str> = doc["tree"]["commands"].as_array().expect("the tree lists commands").iter().map(|n| n["command"].as_str().expect("command")).collect();
-    let mut tree_commands = Vec::new();
-    fn walk(cmd: &clap::Command, prefix: &mut Vec<String>, out: &mut Vec<String>) {
+    let mut tree_leaves = Vec::new();
+    let mut tree_groups = Vec::new();
+    fn walk(cmd: &clap::Command, prefix: &mut Vec<String>, leaves: &mut Vec<String>, groups: &mut Vec<String>) {
         for sub in cmd.get_subcommands().filter(|c| c.get_name() != "help") {
             prefix.push(sub.get_name().to_string());
-            out.push(prefix.join(" "));
-            walk(sub, prefix, out);
+            if sub.get_subcommands().any(|c| c.get_name() != "help") {
+                groups.push(prefix.join(" "));
+            } else {
+                leaves.push(prefix.join(" "));
+            }
+            walk(sub, prefix, leaves, groups);
             prefix.pop();
         }
     }
-    walk(&cli::command(), &mut Vec::new(), &mut tree_commands);
-    tree_commands.sort();
-    spec_commands.sort_unstable();
-    assert_eq!(spec_commands, tree_commands.iter().map(String::as_str).collect::<Vec<_>>());
-    // `commands` holds one document for each leaf of the tree and no group.
-    let leaves: BTreeSet<&str> = doc["tree"]["commands"].as_array().expect("tree").iter().filter(|n| n["kind"] != "group").map(|n| n["command"].as_str().expect("command")).collect();
-    let documented: BTreeSet<&str> = doc["commands"].as_array().expect("commands").iter().map(|n| n["command"].as_str().expect("command")).collect();
-    assert_eq!(leaves, documented);
+    walk(&cli::command(), &mut Vec::new(), &mut tree_leaves, &mut tree_groups);
+    tree_leaves.sort();
+    tree_groups.sort();
+    // The tree lists every operation, and `operations` holds one document for each of them: the leaves of the clap tree, by their ids.
+    let mut listed: Vec<String> = doc["tree"]["operations"].as_array().expect("the tree lists operations").iter().map(|n| spec::path_of(n["operation"].as_str().expect("operation"))).collect();
+    listed.sort();
+    let mut documented: Vec<String> = doc["operations"].as_object().expect("operations").keys().map(|id| spec::path_of(id)).collect();
+    documented.sort();
+    assert_eq!(listed, tree_leaves);
+    assert_eq!(documented, tree_leaves);
+    // A group of the clap tree is a collection of the spec (or a bare word the tables retire).
+    let collections: Vec<String> = doc["collections"].as_object().expect("collections").keys().cloned().collect();
+    for collection in &collections {
+        assert!(tree_groups.contains(collection), "the collection `{collection}` is a group of the clap tree");
+    }
 }
 
 #[test]
-fn a_command_document_says_everything_an_agent_needs() {
-    // What the commands declare, in the full model form (the file holds the 1.4 form of the same documents).
-    let doc = spec::model();
-    let commands = doc["commands"].as_array().expect("commands");
-    for node in commands {
-        let command = node["command"].as_str().expect("command");
-        assert_eq!(node["kind"], "command");
-        for key in ["summary", "effect", "operands", "options", "errors", "outputs", "examples", "schemas", "x-canon"] {
-            assert!(node.get(key).is_some(), "`{command}` has no `{key}`");
+fn an_operation_document_says_everything_an_agent_needs() {
+    let doc = spec::generate();
+    let operations = doc["operations"].as_object().expect("operations");
+    for (id, node) in operations {
+        assert_eq!(node["kind"], "operation", "{id}");
+        for key in ["summary", "effect", "arguments", "outputs", "examples", "input"] {
+            assert!(node.get(key).is_some(), "`{id}` has no `{key}`");
         }
-        assert!(!node["outputs"].as_array().expect("outputs").is_empty(), "`{command}` declares no output");
-        assert!(!node["examples"].as_array().expect("examples").is_empty(), "`{command}` has no example");
-        for operand in node["operands"].as_array().expect("operands") {
-            assert!(operand["help"].as_str().is_some_and(|d| !d.is_empty()), "`{command}`: operand {} has no help", operand["name"]);
+        assert!(!node["outputs"].as_array().expect("outputs").is_empty(), "`{id}` declares no output");
+        assert!(!node["examples"].as_array().expect("examples").is_empty(), "`{id}` has no example");
+        for argument in node["arguments"].as_array().expect("arguments").iter().filter(|argument| argument.is_object()) {
+            assert!(argument["help"].as_str().is_some_and(|d| !d.is_empty()), "`{id}`: argument {} has no help", argument["name"]);
         }
-        // A writing command declares how a repeat behaves; a read has no idempotency.
-        assert_eq!(node.get("idempotency").is_some(), node["effect"] != "read", "`{command}`");
+        // A writing operation declares how a repeat behaves; a read has no idempotency.
+        assert_eq!(node.get("idempotency").is_some(), node["effect"] != "read", "`{id}`");
         if let Some(idempotency) = node.get("idempotency") {
-            assert!(["replay-safe", "content-keyed", "appends", "once"].contains(&idempotency.as_str().expect("a word")), "`{command}`: {idempotency}");
+            assert!(["replay-safe", "content-keyed", "appends", "once"].contains(&idempotency.as_str().expect("a word")), "`{id}`: {idempotency}");
         }
         for output in node["outputs"].as_array().expect("outputs") {
-            let kind = output["kind"].as_str().expect("output kind");
-            assert!(["report", "artifact", "stream"].contains(&kind), "`{command}`: output kind {kind}");
-            assert_eq!(output.get("mediaType").is_some(), kind == "artifact", "`{command}`: only an artifact has a media type");
+            assert!(output["schemaRef"].as_str().is_some_and(|reference| reference.starts_with("#/schemas/")), "`{id}`: an output names its schema: {output}");
+            assert_eq!(output.get("mediaType").is_some(), output.get("kind").is_some(), "`{id}`: only an artifact has a media type");
         }
     }
-    let groups = doc["tree"]["commands"].as_array().expect("tree").iter().filter(|n| n["kind"] == "group").count();
-    assert!(!commands.is_empty() && groups > 0, "{} commands, {groups} groups", commands.len());
+    let groups = doc["collections"].as_object().expect("collections").len();
+    assert!(!operations.is_empty() && groups > 0, "{} operations, {groups} collections", operations.len());
 }
 
 #[test]
@@ -116,21 +124,18 @@ fn every_leaf_has_one_facts_row_and_every_row_a_leaf() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
-/// The relations the guides' syntax lines are drawn from are the `constraints` of the command documents: clap's
-/// conflicts and groups, and the tables' `requires`.
+/// The relations the guides' syntax lines are drawn from are the `constraints` of the operation documents: clap's conflicts and groups, and the tables' `requires`.
 #[test]
 fn the_relations_the_guides_draw_are_the_constraints_of_the_documents() {
     let doc = spec::generate();
-    let relations = |command: &str| {
-        let found = doc["commands"].as_array().expect("commands").iter().find(|leaf| leaf["command"] == command).unwrap_or_else(|| panic!("no `{command}`"));
-        atip::project::Relations::from_json(&found["constraints"])
+    let constraints = |id: &str| doc["operations"][id]["constraints"].as_array().unwrap_or_else(|| panic!("no constraints on `{id}`")).clone();
+    let has = |id: &str, rule: &str, names: &[&str], condition: Option<&str>| {
+        constraints(id).iter().any(|c| c["rule"] == rule && names.iter().all(|n| c["names"].as_array().is_some_and(|list| list.iter().any(|x| x == n)) || c["require"].as_array().is_some_and(|list| list.iter().any(|x| x == n)) || c["if"]["name"] == *n) && condition.is_none_or(|n| c["if"]["name"] == n))
     };
-    // `scenario new --change` requires `--flow`: the table says it, clap does not expose it.
-    assert_eq!(relations("scenario new").requires["change"], ["flow"]);
-    // `--history` conflicts `--plugin` on `query`, whichever side declared it.
-    let query = relations("query");
-    assert_eq!(query.conflicts_with["history"], ["plugin"]);
-    assert_eq!(query.conflicts_with["plugin"], ["history"]);
+    // `scenarios create --change` requires `--flow`: the table says it, clap does not expose it.
+    assert!(has("scenarios.create", "requires", &["flow"], Some("change")), "{:?}", constraints("scenarios.create"));
+    // `--history` and `--plugin` exclude one another on `query`, whichever side declared it.
+    assert!(has("query", "atMostOne", &["history", "plugin"], None), "{:?}", constraints("query"));
 }
 
 /// An embedded schema does not carry its own base URI: the `#/schemas/..` references of a command document
@@ -140,7 +145,7 @@ fn no_embedded_schema_names_its_own_base_uri() {
     let doc = spec::generate();
     let mut checked = 0;
     // The schemas live in the file's `schemas` map, one `--schemas` answer per command; a command document holds none.
-    assert!(doc["commands"].as_array().expect("commands").iter().all(|command| command.get("schemas").is_none()));
+    assert!(doc["operations"].as_object().expect("operations").values().all(|operation| operation.get("schemas").is_none()));
     for (command, answer) in doc["schemas"].as_object().expect("schemas") {
         for (name, schema) in answer["schemas"].as_object().expect("the schemas of the answer") {
             assert!(schema.get("$id").is_none() && schema.get("$schema").is_none() && schema.get("$defs").is_none(), "`{command}` {name}");
@@ -153,26 +158,23 @@ fn no_embedded_schema_names_its_own_base_uri() {
 #[test]
 fn the_spec_carries_what_d2_promises() {
     let doc = spec::generate();
-    let model = spec::model();
-    for key in ["_doNotEdit", "specVersion", "cli", "envVars", "exitTable", "contract", "contractVersion", "errors", "warnings", "removed", "tree", "commands", "records"] {
+    for key in ["_doNotEdit", "specVersion", "cli", "envVars", "contract", "contractVersion", "errors", "warnings", "removed", "tree", "collections", "operations", "schemas", "records"] {
         assert!(doc.get(key).is_some(), "the spec has no `{key}`");
     }
     assert_eq!(doc["cli"]["version"], env!("CARGO_PKG_VERSION"));
-    assert_eq!(doc["contract"], "atip/1", "the envelope is the contract's, not a canon schema");
-    assert!(doc.get("envelopes").is_none());
+    assert_eq!(doc["contract"], "atip/2", "the envelope is the contract's, not a canon schema");
+    assert!(doc.get("envelopes").is_none() && doc.get("exitTable").is_none());
     let env_names: Vec<&str> = doc["envVars"].as_array().expect("envVars").iter().map(|v| v["name"].as_str().expect("name")).collect();
     for name in ["CANON_ROLE", "CANON_ACTOR", "CANON_SKILLS_SOURCE"] {
         assert!(env_names.contains(&name), "{name} is not in the spec");
     }
-    assert!(model["commands"].as_array().expect("commands").iter().all(|c| c["options"].as_array().expect("options").iter().any(|o| o["name"] == "as")), "every command declares the inherited --as");
-    assert!(doc["tree"]["options"].as_array().expect("the tree's shared options").iter().any(|o| o["name"] == "as") && doc["commands"].as_array().expect("commands").iter().all(|c| c["options"].as_array().is_some_and(|options| options.iter().any(|o| o == "as" || o["name"] == "as"))), "the file names the shared --as on every command (or defines its own)");
-    let codes: Vec<u64> = doc["exitTable"].as_array().expect("exitTable").iter().map(|e| e["code"].as_u64().expect("a code")).collect();
-    assert_eq!(codes, [0, 1, 2]);
+    assert!(doc["tree"]["arguments"].as_array().expect("the tree's shared arguments").iter().any(|o| o["name"] == "as"), "the tree defines the inherited --as");
+    assert!(doc["operations"].as_object().expect("operations").values().all(|c| c["arguments"].as_array().is_some_and(|arguments| arguments.iter().any(|a| a == "as" || a["name"] == "as"))), "every operation names the inherited --as");
     let registry: Vec<&str> = canon_cli::cli_error::all_codes().iter().map(|info| info.code).collect();
-    let listed: Vec<&str> = doc["errors"].as_array().expect("errors").iter().map(|e| e["code"].as_str().expect("code")).collect();
+    let listed: Vec<&str> = doc["errors"]["errors"].as_array().expect("errors").iter().map(|e| e["code"].as_str().expect("code")).collect();
     assert_eq!(listed, registry);
-    for error in doc["errors"].as_array().expect("errors") {
-        assert!(error["exit"].is_number() && error["retryable"].is_boolean(), "{error}");
+    for error in doc["errors"]["errors"].as_array().expect("errors") {
+        assert!(error["refused"].is_boolean() && error["retryable"].is_boolean(), "{error}");
     }
     let kinds: Vec<&str> = doc["records"]["kinds"].as_array().expect("kinds").iter().map(|k| k["kind"].as_str().expect("kind")).collect();
     assert_eq!(kinds, canon_model::envelope::RecordKind::ALL.iter().map(|k| k.as_str()).collect::<Vec<_>>());
@@ -248,7 +250,7 @@ fn completion_json_is_the_script_in_an_envelope() {
         assert!(json.status.success());
         assert!(json.stderr.is_empty(), "{shell}: JSON mode writes nothing on stderr: {}", String::from_utf8_lossy(&json.stderr));
         let body: Value = serde_json::from_slice(&json.stdout).expect("stdout is one JSON document");
-        assert_eq!(body["meta"]["command"], "completion");
+        assert_eq!(body["meta"]["operation"], "completion");
         assert_eq!(body["data"]["shell"], shell);
         assert_eq!(body["data"]["script"].as_str().expect("script"), String::from_utf8(plain.stdout).expect("text"));
     }

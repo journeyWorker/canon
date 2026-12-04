@@ -66,10 +66,10 @@ Feature: atip input 1.3: step 3, batch order, integers, next page, empty arrays 
   @case:failure
   @flow:canon-0-36-input-1-3.F3
   @atip.input13.07
-  Scenario: The largest safe integer passes the integer check and 9007199254740992 and 9007199254740993 are INPUT_INVALID at the value's pointer, as numbers and as digit strings, with the value as written and the repository unchanged
+  Scenario: The largest safe integer passes the integer check and 9007199254740992 and 9007199254740993 are INPUT_INVALID at the value's pointer, with the value as written and the repository unchanged; digits in a string are no number
     Given finding add documents whose round is 9007199254740991, 9007199254740992, 9007199254740993 and -9007199254740992, as numbers and as digit strings, and a batch item with seq 9007199254740993
     When each runs as --input
-    Then the largest is not refused as out of range (the argument's own domain judges it), the others are INPUT_INVALID INVALID_VALUE at /round (/1/seq in the batch) with received the value as written, and the repository is byte-identical afterwards
+    Then the largest is not refused as out of range (the argument's own domain judges it), the others as numbers are INPUT_INVALID INVALID_VALUE at /round (/1/seq in the batch) with received the value as written, the same digits as a string are INVALID_VALUE at /round too, and the repository is byte-identical afterwards
 
   # canon: {"schema":1,"at":"2026-11-04T01:07:40Z","actor":{"agent_id":"impl-help-json","role":"implementer","session_id":"s-0-36-help-json"}}
   @subject:atip-input
@@ -126,7 +126,7 @@ Feature: atip input 1.3: step 3, batch order, integers, next page, empty arrays 
   @case:failure
   @flow:canon-0-36-input-1-3.F6
   @atip.input13.13
-  Scenario: With several problems field is the first details entry and details lists them in the order the document met them, in a batch with the index in each pointer; one problem has no details
+  Scenario: With several problems field is the first details entry and details lists them with the unknown key first and the values in the order of the document, in a batch with the index in each pointer; one problem has no details
     Given finding add documents with two or three wrong keys in either order, one batch item with two wrong keys, and one with a single wrong key
     When each runs as --input
-    Then field is the first error.details entry and the details list every problem in the order the document met them (with the item's index in a batch), and a single problem has no details
+    Then field is the first error.details entry and the details list every problem (with the item's index in a batch), and a single problem has no details

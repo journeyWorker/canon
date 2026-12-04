@@ -35,9 +35,9 @@ fn repo_copy() -> (TempDir, TempDir, PathBuf) {
 fn an_adapter_response_is_validated_and_refused_authorization_with_its_report() {
     let (home, _scratch, repo) = repo_copy();
     std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/adapter/claude.json"), repo.join("response.json")).unwrap();
-    let (code, valid) = run(&repo, home.path(), &["adapter", "validate", "--response", "response.json"]);
+    let (code, valid) = run(&repo, home.path(), &["adapter-validate", "--response", "response.json"]);
     assert_eq!((code, &valid["ok"]), (0, &Value::Bool(true)));
-    let (code, refused) = run(&repo, home.path(), &["adapter", "authorize", "--response", "response.json"]);
+    let (code, refused) = run(&repo, home.path(), &["adapter-authorize", "--response", "response.json"]);
     assert_eq!(code, 1, "no policy: default denial");
     assert_eq!(refused["data"]["executionAuthorized"], false, "the report stays in data on exit 1");
 }
@@ -49,14 +49,14 @@ fn a_context_pack_and_a_prompt_bundle_are_shown_and_verified_after_they_are_adde
     std::fs::write(repo.join("manifest.json"), r#"{"manifestVersion":1,"capabilityVersion":1,"selectedDocs":["doc.md"],"examples":[],"toolSchemas":[],"injectedGuidance":[]}"#).unwrap();
     git(&repo, &["add", "-A"]);
     git(&repo, &["commit", "-q", "-m", "manifest"]);
-    let (code, added) = run(&repo, home.path(), &["context-pack", "add", "--manifest", "manifest.json"]);
+    let (code, added) = run(&repo, home.path(), &["context-packs", "create", "--manifest", "manifest.json"]);
     assert_eq!(code, 0);
     let id = added["data"]["id"].as_str().expect("the pack's id").to_string();
-    assert_eq!(run(&repo, home.path(), &["context-pack", "show", &id]).0, 0);
-    assert_eq!(run(&repo, home.path(), &["context-pack", "verify", &id]).0, 0);
+    assert_eq!(run(&repo, home.path(), &["context-packs", "get", &id]).0, 0);
+    assert_eq!(run(&repo, home.path(), &["context-packs", "verify", &id]).0, 0);
 
-    assert_eq!(run(&repo, home.path(), &["prompt", "add", "reviewer@v1", "--manifest", "manifest.json"]).0, 0);
-    let (code, shown) = run(&repo, home.path(), &["prompt", "show", "reviewer@v1"]);
+    assert_eq!(run(&repo, home.path(), &["prompts", "create", "--id", "reviewer@v1", "--manifest", "manifest.json"]).0, 0);
+    let (code, shown) = run(&repo, home.path(), &["prompts", "get", "reviewer@v1"]);
     assert_eq!((code, shown["data"]["name"].as_str()), (0, Some("reviewer")));
 }
 
@@ -72,7 +72,7 @@ fn a_reviewer_accepts_a_divergent_scenario_attested_by_another_actor() {
     let (code, accepted) = run(
         &repo,
         home.path(),
-        &["divergence", "accept", "auth.login.02", "--project", "root", "--reason", "the engine drops the event", "--tracking", "https://example.com/engine/issues/1", "--actor", "rev", "--role", "reviewer", "--session", "s9"],
+        &["divergences", "accept", "auth.login.02", "--project", "root", "--reason", "the engine drops the event", "--tracking", "https://example.com/engine/issues/1", "--actor", "rev", "--role", "reviewer", "--session", "s9"],
     );
     assert_eq!((code, &accepted["ok"]), (0, &Value::Bool(true)), "{accepted}");
 }
@@ -81,14 +81,14 @@ fn a_reviewer_accepts_a_divergent_scenario_attested_by_another_actor() {
 fn leaves_whose_refusals_no_other_test_provokes_answer_with_the_failure_envelope() {
     let (home, _scratch, repo) = repo_copy();
     for (args, leaf, code) in [
-        (vec!["completion", "no-such-shell"], "completion", "USAGE"),
-        (vec!["selftest", "--suite", "no-such-suite"], "selftest", "USAGE"),
-        (vec!["demo", "init", "--repo", "canon.yaml"], "demo init", "WRITE_INVALID"),
-        (vec!["subject", "show", "no-such-subject"], "subject show", "SUBJECT_NOT_FOUND"),
+        (vec!["completion", "no-such-shell"], "completion", "INPUT_INVALID"),
+        (vec!["selftest", "--suite", "no-such-suite"], "selftest", "INPUT_INVALID"),
+        (vec!["demo-init", "--repo", "canon.yaml"], "demo-init", "WRITE_INVALID"),
+        (vec!["subjects", "get", "no-such-subject"], "subjects get", "SUBJECT_NOT_FOUND"),
     ] {
         let (exit, body) = run(&repo, home.path(), &args);
         assert_eq!(exit, 2, "{args:?}");
-        assert_eq!((body["meta"]["command"].as_str(), body["error"]["code"].as_str()), (Some(leaf), Some(code)), "{body}");
+        assert_eq!((body["meta"]["operation"].as_str(), body["error"]["code"].as_str()), (Some(leaf), Some(code)), "{body}");
     }
 }
 
@@ -103,7 +103,7 @@ fn every_batch_leaf_answers_a_one_element_batch_with_its_batch_report() {
         let path = path_of(node);
         let (_scratch, mut repo) = copy_of(base.path());
         let _fresh;
-        if path == "init" || path == "demo init" {
+        if path == "init" || path == "demo-init" {
             _fresh = TempDir::new().unwrap();
             repo = _fresh.path().to_path_buf();
         }
@@ -111,7 +111,7 @@ fn every_batch_leaf_answers_a_one_element_batch_with_its_batch_report() {
         // These two need state the fixture lacks (an installed plugin, a seeded strategy): build it as the
         // idempotency check does, and name the ids it built in the document.
         let _state;
-        if path == "plugin sync" || path == "strategy promote" {
+        if path == "plugins sync" || path == "strategies promote" {
             let built = case(&path, base.path(), home.path());
             for (example, actual) in example_argv(node).iter().zip(&built.argv) {
                 if example != actual {

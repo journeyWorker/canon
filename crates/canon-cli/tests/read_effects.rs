@@ -23,7 +23,7 @@ use tempfile::TempDir;
 /// Read leaves whose effectNote declares they refresh stale scenario-index
 /// records first: committed ledger/archive records, so they are not in
 /// `ALLOWED_WRITES` (whose paths are gitignored) but may change those trees.
-const INDEX_REFRESH_LEAVES: &[&str] = &["subject show"];
+const INDEX_REFRESH_LEAVES: &[&str] = &["subjects get"];
 
 const ALLOWED_WRITES: &[(&str, &[&str])] = &[
     ("query", &[".canon/audit/access.jsonl"]),
@@ -107,11 +107,11 @@ fn fixture(home: &Path) -> TempDir {
     let repo = dir.path();
     git(repo, &["init", "-q", "."]);
     ok(repo, home, &["init", "--no-harness"]);
-    ok(repo, home, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, home, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
-    ok(repo, home, &["feature", "new", "auth.login", "--title", "Login"]);
+    ok(repo, home, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, home, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(repo, home, &["features", "create", "--id", "auth.login", "--title", "Login"]);
     let feature = ".canon/specs/kind=feature/area=auth/login.feature";
-    ok(repo, home, &["scenario", "new", "auth.login.01", "--title", "Sign in", "--feature", feature]);
+    ok(repo, home, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--feature", feature]);
     ok(repo, home, &["inventory", "sync"]);
     git(repo, &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "base"]);
     ok(
@@ -122,12 +122,12 @@ fn fixture(home: &Path) -> TempDir {
     ok(
         repo,
         home,
-        &["review", "scenario", "auth.login.01", "--project", "root", "--actor", "alice", "--role", "reviewer", "--session", "s2", "--original-spec-ref", "docs/prd.md"],
+        &["reviews", "scenario", "auth.login.01", "--project", "root", "--actor", "alice", "--role", "reviewer", "--session", "s2", "--original-spec-ref", "docs/prd.md"],
     );
-    ok(repo, home, &["finding", "add", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "Naming nit"]);
+    ok(repo, home, &["findings", "create", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "Naming nit"]);
     ok(repo, home, &["gate", "promote"]);
     // Specs ahead of the index: no `inventory sync` after this.
-    ok(repo, home, &["scenario", "new", "auth.login.02", "--title", "Sign out", "--feature", feature]);
+    ok(repo, home, &["scenarios", "create", "--id", "auth.login.02", "--title", "Sign out", "--feature", feature]);
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "fixture"]);
     dir
@@ -328,7 +328,7 @@ fn dispatch_diff_answers_from_an_empty_hot_tier_without_creating_the_file() {
     let home = TempDir::new().unwrap();
     let base = fixture(home.path());
     assert!(!base.path().join(".canon/hot.db").exists(), "the fixture has never written the hot tier");
-    let argv: Vec<String> = ["dispatch", "diff", "--json"].iter().map(std::string::ToString::to_string).collect();
+    let argv: Vec<String> = ["runs", "diff", "--json"].iter().map(std::string::ToString::to_string).collect();
     let (changed, _, _, out) = run_on_copy(base.path(), home.path(), &argv);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(changed.is_empty(), "no hot.db, no WAL sidecar: {changed:?}");
@@ -353,7 +353,7 @@ fn a_hot_path_that_exists_but_is_not_a_database_is_an_error_never_an_empty_read(
         } else {
             std::fs::write(&hot, b"this is not a sqlite database, just bytes").unwrap();
         }
-        for args in [&["query", "--kind", "task", "--json"][..], &["dispatch", "diff", "--json"][..]] {
+        for args in [&["query", "--kind", "task", "--json"][..], &["runs", "diff", "--json"][..]] {
             let out = canon(&repo, home.path(), &args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>());
             let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
             if args[0] == "query" {

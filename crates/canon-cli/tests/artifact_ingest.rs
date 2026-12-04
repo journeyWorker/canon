@@ -47,7 +47,7 @@ use serde_json::Value;
 /// `data` of a `--json` result: `{ "data", "meta" }` on one stdout document.
 fn data_of(stdout: &str) -> Value {
     let body: Value = serde_json::from_str(stdout.trim()).expect("--json prints one JSON document");
-    assert!(body["meta"]["command"].is_string() && body["meta"]["contract"] == "atip/1", "a write answers data and the atip/1 meta: {body}");
+    assert!(body["meta"]["operation"].is_string() && body["meta"]["contract"] == "atip/2", "a write answers data and the atip/2 meta: {body}");
     body["data"].clone()
 }
 use uuid::Uuid;
@@ -206,8 +206,8 @@ fn ingest_artifacts_drives_both_source_shapes_persists_trajectories_and_feeds_re
     let repo = build_fixture_repo(tmp.path());
 
     // ── Run the actually-built `canon` binary. ──
-    let output = run_canon(&["ingest", "records", "--repo", ".", "--json"], &repo);
-    assert!(output.status.success(), "canon ingest records must exit 0; stderr: {}", stderr(&output));
+    let output = run_canon(&["ingest-records", "--repo", ".", "--json"], &repo);
+    assert!(output.status.success(), "canon ingest-records must exit 0; stderr: {}", stderr(&output));
 
     let payload = data_of(&stdout(&output));
 
@@ -306,7 +306,7 @@ fn ingest_artifacts_stamps_the_dispatched_run_it_was_given_and_rejects_one_it_wa
 
     // A well-formed ULID that no `canon dispatch begin` ever minted here.
     let unknown_run = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
-    let rejected = run_canon(&["ingest", "records", "--repo", ".", "--run", unknown_run], &repo);
+    let rejected = run_canon(&["ingest-records", "--repo", ".", "--run", unknown_run], &repo);
     assert!(!rejected.status.success(), "an unknown --run must fail the whole pass; stdout: {}", stdout(&rejected));
     assert!(
         stderr(&rejected).contains(unknown_run),
@@ -320,12 +320,12 @@ fn ingest_artifacts_stamps_the_dispatched_run_it_was_given_and_rejects_one_it_wa
 
     // Now a real dispatch, and its real run id.
     let regime = canon_model::regime_key("dev", "acme-repo", "world", "abc123");
-    let begun = run_canon(&["dispatch", "begin", "--role", "dev", "--regime", &regime, "--repo", ".", "--json"], &repo);
+    let begun = run_canon(&["runs", "create", "--role", "dev", "--regime", &regime, "--repo", ".", "--json"], &repo);
     assert!(begun.status.success(), "canon dispatch begin must exit 0; stderr: {}", stderr(&begun));
     let begun_payload = data_of(&stdout(&begun));
     let run_id = begun_payload["runId"].as_str().expect("run_id string").to_string();
 
-    let ingested = run_canon(&["ingest", "records", "--repo", ".", "--run", &run_id, "--json"], &repo);
+    let ingested = run_canon(&["ingest-records", "--repo", ".", "--run", &run_id, "--json"], &repo);
     assert!(ingested.status.success(), "canon ingest records --run must exit 0; stderr: {}", stderr(&ingested));
     let payload = data_of(&stdout(&ingested));
     let persisted = payload["trajectoriesPersisted"].as_array().expect("trajectories_persisted array");
@@ -360,7 +360,7 @@ fn a_second_ingest_over_an_unchanged_corpus_persists_zero_new_trajectories() {
     let repo = build_fixture_repo(tmp.path());
 
     // ── First pass: the baseline write. ──
-    let first = run_canon(&["ingest", "records", "--repo", ".", "--json"], &repo);
+    let first = run_canon(&["ingest-records", "--repo", ".", "--json"], &repo);
     assert!(first.status.success(), "first canon ingest records must exit 0; stderr: {}", stderr(&first));
     let first_payload = data_of(&stdout(&first));
     assert_eq!(first_payload["trajectoriesPersisted"].as_array().unwrap().len(), 1, "{first_payload}");
@@ -375,7 +375,7 @@ fn a_second_ingest_over_an_unchanged_corpus_persists_zero_new_trajectories() {
     let first_id = after_first[0].id;
 
     // ── Second pass over the SAME, unchanged corpus. ──
-    let second = run_canon(&["ingest", "records", "--repo", ".", "--json"], &repo);
+    let second = run_canon(&["ingest-records", "--repo", ".", "--json"], &repo);
     assert!(second.status.success(), "second canon ingest records must exit 0; stderr: {}", stderr(&second));
     let second_payload = data_of(&stdout(&second));
 
@@ -433,7 +433,7 @@ fn a_malformed_learn_config_fails_loud_instead_of_silently_defaulting() {
     )
     .unwrap();
 
-    let output = run_canon(&["ingest", "records", "--repo", ".", "--json"], &repo);
+    let output = run_canon(&["ingest-records", "--repo", ".", "--json"], &repo);
     assert!(
         !output.status.success(),
         "a malformed `learn:` section must exit nonzero, never silently succeed: stdout: {} stderr: {}",
@@ -454,7 +454,7 @@ fn a_malformed_learn_config_fails_loud_instead_of_silently_defaulting() {
 #[test]
 fn ingest_artifacts_help_smoke() {
     let tmp = tempfile::tempdir().unwrap();
-    let output = run_canon(&["ingest", "records", "--help"], tmp.path());
+    let output = run_canon(&["ingest-records", "--help"], tmp.path());
     assert!(output.status.success());
     assert!(stdout(&output).contains("--repo"));
     assert!(stdout(&output).contains("--watch"));
@@ -474,7 +474,7 @@ fn native_flywheel_review_and_divergence_resolved_in_same_run_both_produce_traje
     let tmp = tempfile::tempdir().unwrap();
     let repo = build_native_flywheel_repo(tmp.path());
 
-    let output = run_canon(&["ingest", "records", "--repo", ".", "--json"], &repo);
+    let output = run_canon(&["ingest-records", "--repo", ".", "--json"], &repo);
     assert!(output.status.success(), "stderr: {}", stderr(&output));
     let payload = data_of(&stdout(&output));
 
@@ -548,7 +548,7 @@ fn native_records_true_with_a_raw_path_fails_the_xor_before_any_read() {
     .unwrap();
     plant_ledger_code_review_finding(&repo.join("fixtures/ledger"));
 
-    let output = run_canon(&["ingest", "records", "--repo", ".", "--json"], &repo);
+    let output = run_canon(&["ingest-records", "--repo", ".", "--json"], &repo);
     assert!(
         !output.status.success(),
         "native_records:true + ledger_root must fail before any read, never silently succeed: stdout: {} stderr: {}",
@@ -594,11 +594,11 @@ fn handoff_adapter_is_unaffected_by_the_native_records_switch() {
     .unwrap();
     plant_handoff(&repo_on);
 
-    let off = run_canon(&["ingest", "records", "--repo", ".", "--json"], &repo_off);
+    let off = run_canon(&["ingest-records", "--repo", ".", "--json"], &repo_off);
     assert!(off.status.success(), "stderr: {}", stderr(&off));
     let off_payload = data_of(&stdout(&off));
 
-    let on = run_canon(&["ingest", "records", "--repo", ".", "--json"], &repo_on);
+    let on = run_canon(&["ingest-records", "--repo", ".", "--json"], &repo_on);
     assert!(on.status.success(), "stderr: {}", stderr(&on));
     let on_payload = data_of(&stdout(&on));
 

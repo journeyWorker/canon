@@ -89,7 +89,7 @@ Feature: ATIP 1.1 contract
   Scenario: Every hint the corpus froze and every hint the binary prints is a hint object whose text is a command line, a template or prose, and a retrieve with no scope is not prose that starts with canon
     Given the conformance corpus and the binary's answers for a bare group and for a bad option
     When every hint is read and canon retrieve runs with no scope argument
-    Then each hint is an object of the closed hint union, a hint text that starts with canon is one command line of canon's tree with UPPER_CASE placeholders, a prose hint text never starts with canon, and the retrieve hint text is canon retrieve --for-role ROLE --domain DOMAIN
+    Then each hint is an object of the closed hint union, a hint text that starts with canon is one command line of canon's tree with UPPER_CASE placeholders, a prose hint text never starts with canon, and the retrieve with no scope is INPUT_INVALID with the reason CONSTRAINT at /regime, which the constraint refuses without a hint
 
   # canon: {"schema":1,"at":"2026-11-01T07:34:21Z","actor":{"agent_id":"impl-atip-1-1","role":"implementer","session_id":"s-0-34-atip-1-1"}}
   @subject:atip-contract

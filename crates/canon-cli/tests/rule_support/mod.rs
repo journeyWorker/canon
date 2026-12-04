@@ -16,9 +16,10 @@ use crate::hermetic;
 
 use std::path::{Path, PathBuf};
 
-use atip::constraint::Given;
-use atip::doc::{ConstraintDoc, RuleKind};
-use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+use atip::doc::{Constraint, Rule as RuleKind};
+use serde_json::{json, Map, Value};
 use tempfile::TempDir;
 
 use super::harness::{self, canon_in, copy_dir, tree};
@@ -27,6 +28,7 @@ use search::{argument, arguments, constraints, normal, parse_call, sample, Assig
 pub mod calls;
 pub mod search;
 pub mod sites;
+pub mod view;
 mod samples_authoring;
 mod samples_evidence;
 mod samples_reads;
@@ -38,15 +40,46 @@ mod sites_reads;
 
 /// Every command document of the spec, in tree order.
 pub fn docs() -> Vec<&'static Value> {
-    harness::leaves()
+    view::docs().iter().collect()
+}
+
+/// The arguments a call gives: each name with the values it was given.
+pub type Given = BTreeMap<String, Vec<Value>>;
+
+/// The rules `given` breaks, as positions in `rules`.
+pub fn violated(rules: &[Constraint], given: &Given) -> Vec<usize> {
+    let document: Map<String, Value> = given.iter().map(|(name, values)| (name.clone(), if let [value] = values.as_slice() { value.clone() } else { Value::Array(values.clone()) })).collect();
+    rules.iter().enumerate().filter(|(_, rule)| rule.is_broken(&[], &document)).map(|(at, _)| at).collect()
 }
 
 pub fn is_operand(doc: &Value, name: &str) -> bool {
     doc["operands"].as_array().into_iter().flatten().any(|operand| operand["name"] == name)
 }
 
+/// The rules `given` breaks with the argument each refusal names (ATIP-0034 3.2): one the caller can add or remove to satisfy the rule.
+pub fn violations(rules: &[Constraint], given: &Given) -> Vec<(usize, String)> {
+    let has = |name: &&String| given.contains_key(*name);
+    violated(rules, given)
+        .into_iter()
+        .map(|at| {
+            let rule = &rules[at];
+            let named = match (rule.rule, &rule.when) {
+                (RuleKind::AtLeastOne, _) => rule.names.first(),
+                (RuleKind::ExactlyOne, _) if rule.names.iter().any(|name| given.contains_key(name)) => rule.names.iter().filter(has).nth(1),
+                (RuleKind::ExactlyOne, _) => rule.names.first(),
+                (RuleKind::AtMostOne, _) => rule.names.iter().filter(has).nth(1),
+                (RuleKind::Requires, Some(_)) => rule.targets.iter().find(|name| !given.contains_key(*name)),
+                (RuleKind::Forbids, Some(_)) => rule.targets.iter().find(has),
+                (_, None) => None,
+            };
+            let named = named.map(String::as_str).or_else(|| rule.members().first().copied()).unwrap_or_default();
+            (at, named.to_string())
+        })
+        .collect()
+}
+
 /// A readable name of a rule, for messages.
-pub fn label(rule: &ConstraintDoc) -> String {
+pub fn label(rule: &Constraint) -> String {
     serde_json::to_string(rule).unwrap_or_default()
 }
 
@@ -81,8 +114,9 @@ pub fn document_problems(doc: &Value, words: &[String]) -> Vec<String> {
             }
         }
     }
-    for (at, field) in atip::constraint::violations(&constraints(doc), &parsed.given) {
-        problems.push(format!("breaks {} (field {field})", label(&constraints(doc)[at])));
+    let rules = constraints(doc);
+    for at in violated(&rules, &parsed.given) {
+        problems.push(format!("breaks {}", label(&rules[at])));
     }
     problems
 }
@@ -109,7 +143,7 @@ pub fn words_of(doc: &Value, example: &[String], assignment: &Assignment) -> Vec
         let name = option["name"].as_str().unwrap_or_default();
         let Some(values) = given.get(name) else { continue };
         for value in values {
-            if matches!(option["valueType"].as_str(), Some("switch" | "count")) {
+            if matches!(option["valueType"].as_str(), Some("switch")) {
                 option_words.push(format!("--{name}"));
             } else {
                 option_words.push(format!("--{name}={value}"));
@@ -195,7 +229,7 @@ pub fn run_call(provision: &Provision, home: &Path, words: &[String], role: Opti
 /// (`ACTOR_DENIED`) unless the call relays the human's answer.
 pub fn declared_role(path: &str, assignment: &Assignment) -> Option<&'static str> {
     match path {
-        "brief approve" | "policy approve" | "divergence accept" | "migrate" | "change defer" | "change drop" | "change reopen" if !assignment.contains_key("relayed-via") => None,
+        "briefs approve" | "policy approve" | "divergences accept" | "migrate" | "changes defer" | "changes drop" | "changes reopen" if !assignment.contains_key("relayed-via") => None,
         _ => Some("implementer"),
     }
 }
@@ -239,14 +273,14 @@ pub fn given_from(doc: &Value, assignment: &Assignment) -> Given {
 
 /// Mends an assignment until the rules hold, never touching `keep` (the argument under test): a missing name that a
 /// `requires` or an `atLeastOne` wants is added, one a `forbids` or an `atMostOne` refuses is dropped.
-pub fn repair(doc: &Value, example: &[String], rules: &[ConstraintDoc], assignment: &mut Assignment, keep: &str) -> Result<(), String> {
+pub fn repair(doc: &Value, example: &[String], rules: &[Constraint], assignment: &mut Assignment, keep: &str) -> Result<(), String> {
     for _ in 0..12 {
         let given = given_from(doc, assignment);
-        let broken = atip::constraint::violations(rules, &given);
-        let Some((at, _)) = broken.first() else { return Ok(()) };
+        let broken = violated(rules, &given);
+        let Some(at) = broken.first() else { return Ok(()) };
         let rule = &rules[*at];
-        let names = rule.names.clone().unwrap_or_default();
-        let then = rule.then.clone().unwrap_or_default();
+        let names = rule.names.clone();
+        let then = rule.targets.clone();
         match rule.rule {
             RuleKind::Requires | RuleKind::AtLeastOne | RuleKind::ExactlyOne if given.is_empty() || rule.rule != RuleKind::ExactlyOne || names.iter().all(|name| !given.contains_key(name)) => {
                 let wanted: Vec<String> = if rule.rule == RuleKind::Requires { then } else { names.iter().take(1).cloned().collect() };
@@ -261,7 +295,7 @@ pub fn repair(doc: &Value, example: &[String], rules: &[ConstraintDoc], assignme
                     if let Some(when) = &rule.when {
                         // The argument that triggers the rule, when the command cannot do without it (`query --kind`), takes a value the rule does not list.
                         let trigger = argument(doc, &when.name);
-                        let listed: Vec<String> = when.values.iter().flatten().map(|value| value.as_str().map_or_else(|| value.to_string(), str::to_string)).collect();
+                        let listed: Vec<String> = when.values.iter().map(|value| value.as_str().map_or_else(|| value.to_string(), str::to_string)).collect();
                         let outside = trigger.filter(|trigger| trigger["required"] == true).and_then(|trigger| trigger["possibleValues"].as_array()).and_then(|members| members.iter().filter_map(Value::as_str).find(|member| !listed.iter().any(|value| value == member)));
                         match outside {
                             Some(member) => {

@@ -43,7 +43,7 @@ fn setup() -> tempfile::TempDir {
     std::fs::create_dir_all(&change).unwrap();
     std::fs::write(change.join("brief.md"), "# cats\n\n## Why\n\nA cat-themed run.\n").unwrap();
     std::fs::write(change.join("tasks.md"), "## 1. Run\n\n- [ ] 1 Ship the run\n").unwrap();
-    ok(repo, &["ingest", "plans"]);
+    ok(repo, &["ingest-plans"]);
     dir
 }
 
@@ -84,7 +84,7 @@ const PROMOTED: Landed = Landed::Committed;
 fn session_ids_land_on_evidence_and_review_actors() {
     let dir = setup();
     let repo = dir.path();
-    ok(repo, &["scenario", "new", "game.run.01", "--title", "A run ends at zero health", "--case", "failure"]);
+    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends at zero health", "--case", "failure"]);
     ok(repo, &["inventory", "sync"]);
 
     let evidence = [
@@ -98,7 +98,7 @@ fn session_ids_land_on_evidence_and_review_actors() {
     assert_eq!(records[0]["actor"], serde_json::json!({"agent_id": "impl-unit-1", "role": "implementer", "session_id": "sess-impl"}));
 
     let review = canon(repo, &[
-        "review", "scenario", "game.run.01", "--project", "root", "--original-spec-ref",
+        "reviews", "scenario", "game.run.01", "--project", "root", "--original-spec-ref",
         "specs/x.feature", "--actor", "reviewer-2", "--role", "reviewer", "--session", "sess-review",
     ]);
     assert!(review.status.success(), "{}", text(&review));
@@ -114,7 +114,7 @@ fn session_ids_land_on_evidence_and_review_actors() {
 fn a_session_id_outside_the_grammar_is_refused_and_nothing_is_written() {
     let dir = setup();
     let repo = dir.path();
-    ok(repo, &["scenario", "new", "game.run.01", "--title", "A run ends at zero health", "--case", "failure"]);
+    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends at zero health", "--case", "failure"]);
     ok(repo, &["inventory", "sync"]);
 
     for bad in ["sess\timpl", " sess-impl", ""] {
@@ -125,7 +125,7 @@ fn a_session_id_outside_the_grammar_is_refused_and_nothing_is_written() {
         let review = canon(
             repo,
             &[
-                "review", "scenario", "game.run.01", "--project", "root", "--actor", "r", "--original-spec-ref", "s", "--role",
+                "reviews", "scenario", "game.run.01", "--project", "root", "--actor", "r", "--original-spec-ref", "s", "--role",
                 "reviewer", "--session", bad,
             ],
         );
@@ -166,13 +166,13 @@ fn every_write_command_stages_or_writes_directly_as_its_mode_says() {
         }
     };
 
-    direct(&["feature", "new", "game.run", "--title", "Runs"]);
-    direct(&["scenario", "new", "game.run.01", "--title", "A run ends at zero health", "--case", "failure"]);
+    direct(&["features", "create", "--id", "game.run", "--title", "Runs"]);
+    direct(&["scenarios", "create", "--id", "game.run.01", "--title", "A run ends at zero health", "--case", "failure"]);
     ok(repo, &["inventory", "sync"]);
-    direct(&["subject", "new", "runs", "--domain", "dev", "--title", "Runs"]);
-    direct(&["subject", "adopt", "runs", "--change", "cats"]);
-    direct(&["subject", "move", "runs", "--to", "specced"]);
-    direct(&["change", "new", "runs-boss", "--subject", "runs", "--title", "A boss wave"]);
+    direct(&["subjects", "create", "--id", "runs", "--domain", "dev", "--title", "Runs"]);
+    direct(&["subjects", "adopt", "runs", "--change", "cats"]);
+    direct(&["subjects", "move", "runs", "--to", "specced"]);
+    direct(&["changes", "create", "--id", "runs-boss", "--subject", "runs", "--title", "A boss wave"]);
 
     staged(
         &["evidence", "add", "--scenario", "game.run.01", "--project", "root", "--class", "test-run", "--ref", "npm run smoke", "--role", "implementer", "--no-promote"],
@@ -180,33 +180,33 @@ fn every_write_command_stages_or_writes_directly_as_its_mode_says() {
         STAGED,
     );
     staged(&["evidence", "add", "--scenario", "game.run.01", "--project", "root", "--class", "test-run", "--ref", "npm run smoke 2", "--role", "implementer"], "evidence", PROMOTED);
-    staged(&["finding", "add", "--change", "cats", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "r", "--summary", "s", "--no-promote"], "finding", STAGED);
+    staged(&["findings", "create", "--change", "cats", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "r", "--summary", "s", "--no-promote"], "finding", STAGED);
     ok(repo, &["gate", "promote"]);
     // A close supersedes the committed finding, so the committed count holds: the disposition is what moves.
-    ok(repo, &["finding", "close", "cats", "--round", "1", "--seq", "1", "--disposition", "rejected", "--reason", "by design"]);
+    ok(repo, &["findings", "close", "cats_1_1", "--disposition", "rejected", "--reason", "by design"]);
     let findings = committed(repo, "finding");
     assert!(!findings.is_empty() && findings.iter().all(|finding| finding["disposition"] == "rejected"), "the close promotes its record in the run: {findings:?}");
     assert!(records_under(repo, "_staging").is_empty(), "nothing is left to promote");
     // With --no-promote the close stays staged and the committed finding keeps its disposition.
-    ok(repo, &["finding", "close", "cats", "--round", "1", "--seq", "1", "--disposition", "deferred", "--reason", "later", "--no-promote"]);
+    ok(repo, &["findings", "close", "cats_1_1", "--disposition", "deferred", "--reason", "later", "--no-promote"]);
     assert_eq!(records_under(repo, "_staging").len(), 1, "the close with --no-promote is staged");
     assert!(committed(repo, "finding").iter().all(|finding| finding["disposition"] == "rejected"), "and the ledger still holds the earlier disposition: {:?}", committed(repo, "finding"));
     ok(repo, &["gate", "promote"]);
     assert!(records_under(repo, "_staging").is_empty(), "nothing is left to promote");
 
     direct(&[
-        "review", "scenario", "game.run.01", "--project", "root", "--actor", "r", "--original-spec-ref", "specs/x.feature",
+        "reviews", "scenario", "game.run.01", "--project", "root", "--actor", "r", "--original-spec-ref", "specs/x.feature",
         "--role", "reviewer",
     ]);
 
     staged(
-        &["divergence", "add", "game.run.01", "--project", "root", "--actor", "r", "--role", "reviewer", "--no-promote"],
+        &["divergences", "add", "game.run.01", "--project", "root", "--actor", "r", "--role", "reviewer", "--no-promote"],
         "divergence",
         STAGED,
     );
-    staged(&["divergence", "add", "game.run.01", "--project", "root", "--round", "2", "--actor", "r", "--role", "reviewer"], "divergence", PROMOTED);
+    staged(&["divergences", "add", "game.run.01", "--project", "root", "--round", "2", "--actor", "r", "--role", "reviewer"], "divergence", PROMOTED);
     let staged_before = records_under(repo, "_staging").len();
-    ok(repo, &["divergence", "resolve", "game.run.01", "--project", "root", "--round", "3", "--actor", "r", "--role", "reviewer"]);
+    ok(repo, &["divergences", "resolve", "game.run.01", "--project", "root", "--round", "3", "--actor", "r", "--role", "reviewer"]);
     assert_eq!(records_under(repo, "_staging").len(), staged_before, "resolve promotes its record in the run");
     assert!(committed(repo, "divergence").iter().any(|divergence| divergence["status"] == "resolved"), "the resolution is committed: {:?}", committed(repo, "divergence"));
 }

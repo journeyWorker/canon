@@ -10,19 +10,20 @@ fn canon(args: &[&str]) -> Output {
     hermetic::canon().args(args).arg("--json").current_dir(dir.path()).output().expect("spawn canon")
 }
 
-fn usage_hint(args: &[&str]) -> String {
+fn usage_hint(args: &[&str], code: &str) -> serde_json::Value {
     let out = canon(args);
     assert_eq!(out.status.code(), Some(2), "{args:?}: {}", String::from_utf8_lossy(&out.stdout));
     let body: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(body["error"]["code"], "USAGE", "{args:?}: {body}");
-    body["error"]["hint"].as_str().unwrap_or_default().to_string()
+    assert_eq!(body["error"]["code"], code, "{args:?}: {body}");
+    body["error"]["hint"].clone()
 }
 
 #[test]
 fn renamed_leaves_and_options_exit_2_and_name_the_new_spelling() {
-    assert!(usage_hint(&["evidence", "vault"]).contains("artifacts store"));
-    assert!(usage_hint(&["ingest", "artifacts"]).contains("ingest records"));
-    assert!(usage_hint(&["ingest", "plans", "--dialect", "openspec", "--source", "plans"]).contains("--plan-source"));
+    assert_eq!(usage_hint(&["evidence", "vault"], "OPERATION_NOT_FOUND")["operation"], "artifacts.store");
+    assert_eq!(usage_hint(&["ingest", "artifacts"], "OPERATION_NOT_FOUND")["operation"], "ingest-records");
+    let hint = usage_hint(&["ingest-plans", "--dialect", "openspec", "--source", "plans"], "INPUT_INVALID");
+    assert_eq!(hint["arguments"]["planSource"], "plans", "{hint}");
 }
 
 #[test]

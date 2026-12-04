@@ -48,7 +48,7 @@ Feature: atip codesplit
   @atip.codesplit.05
   Scenario: A repository with no brief, a change with no brief and a scenario the index does not hold each answer with their own code, and the fix lets the same call through
     Given a repository with no change that has a brief, a change with no brief, and a scenario the index does not hold
-    When brief show, brief show with the change name and evidence approval-payload for the scenario run, then canon changes create, canon scenarios create and canon inventory sync run
+    When briefs approve with no change operand, briefs get with the change name and evidence approval-payload for the scenario run, then canon changes create, canon scenarios create and canon inventory sync run
     Then they exit 2 with BRIEF_REQUIRED, BRIEF_NOT_FOUND and SCENARIO_INDEX_REQUIRED, and after the fix the same calls no longer refuse
 
   # canon: {"schema":1,"at":"2026-11-04T09:36:05Z","actor":{"agent_id":"impl-refusals-fix","role":"implementer","session_id":"s-0-36-refusals-fix"}}

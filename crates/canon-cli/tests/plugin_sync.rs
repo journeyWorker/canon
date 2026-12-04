@@ -19,6 +19,8 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
+#[path = "support/step.rs"]
+mod step;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -79,8 +81,8 @@ fn sync_inventory(dir: &Path) {
 }
 
 fn sync_porting(dir: &Path) -> Output {
-    let out = run_canon(&["plugin", "sync", "porting", "--repo", "."], dir);
-    assert!(out.status.success(), "canon plugin sync porting failed: {}", stderr(&out));
+    let out = run_canon(&["plugins", "sync", "porting", "--repo", "."], dir);
+    assert!(out.status.success(), "canon plugins sync porting failed: {}", stderr(&out));
     out
 }
 
@@ -322,7 +324,7 @@ fn plugin_sync_from_a_subdirectory_resolves_the_repo_root_tier() {
     sync_inventory(dir.path());
 
     let sub = dir.path().join(".canon/specs/kind=feature"); // a nested subdir, no canon.yaml of its own
-    let out = run_canon(&["plugin", "sync", "porting"], &sub);
+    let out = run_canon(&["plugins", "sync", "porting"], &sub);
     assert!(out.status.success(), "plugin sync from a subdir must resolve the repo root: {}", stderr(&out));
 
     // Overlays land under the repo ROOT tier; no subdir-local tier appears.
@@ -345,7 +347,7 @@ fn atip_incomplete_08_a_plugin_sync_that_could_not_write_a_candidate_is_incomple
     write_repo(dir.path());
     sync_inventory(dir.path());
     let stopped = hermetic::canon()
-        .args(["plugin", "sync", "porting", "--repo", ".", "--json"])
+        .args(["plugins", "sync", "porting", "--repo", ".", "--json"])
         .env("CANON_TEST_STOP_AT", "plugin-second-candidate")
         .current_dir(dir.path())
         .output()
@@ -379,7 +381,7 @@ fn atip_incomplete_08_a_plugin_sync_that_could_not_write_a_candidate_is_incomple
         .expect("data.roots[].errors");
     assert_eq!(errors.len(), 1, "{body}");
     assert_eq!(
-        body["meta"]["next"][0]["argv"],
+        serde_json::json!(step::argv(&body["meta"]["next"][0])),
         serde_json::json!(["status", "--json"]),
         "{body}"
     );
@@ -393,7 +395,7 @@ fn atip_incomplete_08_a_plugin_sync_that_could_not_write_a_candidate_is_incomple
     );
 
     let again = hermetic::canon()
-        .args(["plugin", "sync", "porting", "--repo", ".", "--json"])
+        .args(["plugins", "sync", "porting", "--repo", ".", "--json"])
         .current_dir(dir.path())
         .output()
         .expect("spawn canon binary");
@@ -424,13 +426,13 @@ fn atip_incomplete_08_a_plugin_sync_that_wrote_nothing_is_not_incomplete_and_a_p
     let dir = tempfile::tempdir().unwrap();
     write_repo(dir.path());
     sync_inventory(dir.path());
-    let run = |extra: &[&str], stop: &str| hermetic::canon().args(["plugin", "sync", "porting", "--repo", ".", "--json"]).args(extra).env("CANON_TEST_STOP_AT", stop).current_dir(dir.path()).output().expect("spawn canon binary");
+    let run = |extra: &[&str], stop: &str| hermetic::canon().args(["plugins", "sync", "porting", "--repo", ".", "--json"]).args(extra).env("CANON_TEST_STOP_AT", stop).current_dir(dir.path()).output().expect("spawn canon binary");
     let failed = run(&[], "plugin-every-candidate");
     let body: Value = serde_json::from_slice(&failed.stdout).expect("one JSON document");
     assert_eq!(failed.status.code(), Some(1), "{body}");
     assert_eq!((body["error"]["code"].as_str(), body["data"]["written"].as_u64()), (Some("WRITE_FAILED"), Some(0)), "{body}");
     assert!(body["data"]["roots"][0]["errors"].as_array().is_some_and(|errors| !errors.is_empty()), "{body}");
-    assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| step["argv"] != serde_json::json!(["status", "--json"]))), "{body}");
+    assert!(body["meta"]["next"].as_array().is_none_or(|next| next.iter().all(|step| serde_json::json!(step::argv(&step)) != serde_json::json!(["status", "--json"]))), "{body}");
     assert_eq!(query_scenarios_with_plugin(dir.path()).iter().filter(|record| record["overlay"]["porting.coverage"].is_object()).count(), 0, "nothing was written");
 
     let preview = run(&["--dry-run"], "plugin-every-candidate");

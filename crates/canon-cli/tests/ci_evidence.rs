@@ -166,7 +166,7 @@ const SUITE: &str = r#"<testsuite>
 </testsuite>"#;
 
 fn batch_args<'a>(reports: &[&'a str], extra: &[&'a str]) -> Vec<&'a str> {
-    let mut args = vec!["evidence", "add", "--project", "root", "--all-scenarios", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--actor", "ci-bot"];
+    let mut args = vec!["evidence", "add-all", "--project", "root", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--actor", "ci-bot"];
     for report in reports {
         args.extend(["--report", report]);
     }
@@ -317,7 +317,7 @@ fn evidence_ci_run_04_a_review_stays_current_when_ci_records_the_same_suite() {
     write(repo, REPORT, SUITE);
     let first = plain_batch(repo, REPORT, &[]);
     assert_eq!(first.status.code(), Some(0), "{}", text(&first));
-    ok(repo, &["review", "scenario", "shop.cart.01", "--project", "root", "--actor", "reviewer-2", "--role", "reviewer", "--session", "sess-review", "--upstream-ref", "tests/cart.rs#shop_cart_01"]);
+    ok(repo, &["reviews", "scenario", "shop.cart.01", "--project", "root", "--actor", "reviewer-2", "--role", "reviewer", "--session", "sess-review", "--upstream-ref", "tests/cart.rs#shop_cart_01"]);
     commit_all(repo);
     let gate = || text(&canon(repo, &["gate", "check"]));
     assert!(!gate().contains("unreviewed-promotion shop.cart.01"), "the review is current: {}", gate());
@@ -338,7 +338,7 @@ fn evidence_ci_run_05_from_ci_needs_all_scenarios_and_an_explicit_ref() {
     let before = evidence_files(repo);
     let report = format!("junit:{REPORT}");
     let one_scenario = ["evidence", "add", "--project", "root", "--scenario", "shop.cart.01", "--from-ci", "--ref", "npm test", "--report", &report, "--role", "implementer", "--json"];
-    let no_ref = ["evidence", "add", "--project", "root", "--all-scenarios", "--from-ci", "--report", &report, "--role", "implementer", "--json"];
+    let no_ref = ["evidence", "add-all", "--project", "root", "--from-ci", "--report", &report, "--role", "implementer", "--json"];
     for (what, args) in [("a single scenario", &one_scenario[..]), ("no --ref", &no_ref[..])] {
         let out = canon_env(repo, args, &ci_env("1"));
         assert_eq!(out.status.code(), Some(2), "{what}: {}", text(&out));
@@ -394,7 +394,7 @@ fn evidence_ci_run_07_from_ci_on_a_dirty_work_tree_is_ci_worktree_conflict() {
     let out = ci_batch(repo, "junit.xml", "1", &["--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
     assert_eq!(error_code(&out), "CI_WORKTREE_CONFLICT");
-    let hint = json_of(&out)["error"]["hint"].as_str().unwrap().to_string();
+    let hint = json_of(&out)["error"]["hint"]["text"].as_str().unwrap().to_string();
     assert!(hint.contains(".canon/") && hint.contains("code.exclude"), "{hint}");
     assert_eq!(evidence_files(repo), before, "nothing is written");
 }
@@ -503,12 +503,12 @@ fn gate_repo(policy: &str) -> TempDir {
     write(repo, ".gitignore", "target/\n");
     write(repo, "src/lib.rs", "pub fn run() {}\n");
     commit_all(repo);
-    ok(repo, &["subject", "new", "run", "--domain", "dev", "--title", "A run", "--actor", "lead"]);
+    ok(repo, &["subjects", "create", "--id", "run", "--domain", "dev", "--title", "A run", "--actor", "lead"]);
     for step in ["specced", "building", "verifying"] {
-        ok(repo, &["subject", "move", "run", "--to", step, "--actor", "lead"]);
+        ok(repo, &["subjects", "move", "run", "--to", step, "--actor", "lead"]);
     }
     for id in GATE_FEATURE_IDS {
-        ok(repo, &["scenario", "new", id, "--title", "A run ends at zero health", "--case", "failure", "--subject", "run"]);
+        ok(repo, &["scenarios", "create", "--id", id, "--title", "A run ends at zero health", "--case", "failure", "--subject", "run"]);
     }
     ok(repo, &["inventory", "sync"]);
     if !policy.is_empty() {
@@ -533,18 +533,18 @@ fn person_records(repo: &Path, scenario: &str) {
 }
 
 fn approve_brief(repo: &Path) {
-    ok(repo, &["change", "new", "c-run", "--subject", "run", "--title", "The brief"]);
+    ok(repo, &["changes", "create", "--id", "c-run", "--subject", "run", "--title", "The brief"]);
     write(repo, ".canon/changes/c-run/brief.md", "# The brief\n\n## Why\n\nThe brief.\n\nApproved: Journey 2026-10-12 — \"승인\"\n");
 }
 
 fn ship(repo: &Path, extra: &[&str]) -> Output {
-    let mut args = vec!["subject", "move", "run", "--to", "shipped", "--actor", "lead"];
+    let mut args = vec!["subjects", "move", "run", "--to", "shipped", "--actor", "lead"];
     args.extend_from_slice(extra);
     canon(repo, &args)
 }
 
 fn reopen(repo: &Path) {
-    ok(repo, &["subject", "move", "run", "--to", "verifying", "--reason", "the evidence is no longer the CI's", "--actor", "lead"]);
+    ok(repo, &["subjects", "move", "run", "--to", "verifying", "--reason", "the evidence is no longer the CI's", "--actor", "lead"]);
 }
 
 fn status(repo: &Path) -> Value {

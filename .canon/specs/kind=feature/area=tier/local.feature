@@ -24,7 +24,7 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   Scenario: A command that opens the record store refuses each old key with one CONFIG_INVALID, and canon migrate refuses a stale plan
     Given a default canon.yaml with one of tiers, routing, aging or artifact_store added, and a plan previewed by canon migrate and a canon.yaml edited after it
     When status, query --kind evidence, gate check and init-check run on each repository, and the committed plan is run on the edited file
-    Then each command exits 2 with CONFIG_INVALID, the reason STORAGE and the found key as the field, not retryable, and the directory hash is unchanged
+    Then each command exits 2 with CONFIG_INVALID, the reason STORAGE, no field and the found key named in the message, not retryable, and the directory hash is unchanged
     And format, briefs check and schema do not refuse the same file
     And the stale plan exits 2 with PLAN_STALE, and a canon.yaml that cannot be edited safely exits 2 and stays as it was
 
@@ -50,7 +50,7 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   Scenario: A setting that would strand local rows or bytes is refused by canon migrate with the entry named, and canon.yaml is unchanged
     Given repositories with tiers.local.root other than .canon/ledger, tiers.hot.path other than .canon/hot.db, routing.evidence on a sqlite hot tier, aging.evidence to a sqlite hot tier, task routed to local, and an artifact_store on an object store
     When canon migrate runs bare and with --commit on each
-    Then each exits 2 with CONFIG_INVALID, the reason STORAGE and the entry as the field
+    Then each exits 2 with CONFIG_INVALID, the reason STORAGE, no field and the entry named in the message
     And canon.yaml has the same hash afterwards and nothing is written
 
   # canon: {"schema":1,"at":"2026-11-23T07:10:40Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
@@ -72,10 +72,10 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @case:failure
   @flow:canon-0-47-storage-local-mode.F3
   @tier.local.06
-  Scenario: A storage value outside the closed set, an unknown storage key and an unopenable hot database are refused with their field
+  Scenario: A storage value outside the closed set, an unknown storage key and an unopenable hot database are refused naming their key
     Given canon.yaml files with storage mode remote, with attachments s3 and with an unknown storage key, a repository with a directory where .canon/hot.db belongs, and an attachments lfs repository without the .gitattributes line
     When canon status and canon init-check run on each
-    Then the first three exit 2 with CONFIG_INVALID, the reason STORAGE and the key as the field
+    Then the first three exit 2 with CONFIG_INVALID, the reason STORAGE, no field and the key named in the message
     And init --check on the directory exits 1, and on the lfs repository exits 1 with canon migrate as the fix
     And canon migrate --commit writes the line and init --check then exits 0
 

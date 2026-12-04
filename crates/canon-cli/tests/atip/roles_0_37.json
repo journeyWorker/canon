@@ -1,10 +1,10 @@
 {
- "_about": "x-canon.roles of every command in canon schema --json of 0.37.0, as that binary printed it (canon-0-38-schema-shape). A command of all four roles was the four names; 0.38 prints all.",
+ "_about": "x-canon.roles of every command in canon schema --json of 0.37.0, as that binary printed it (canon-0-38-schema-shape). A command of all four roles was the four names; 0.38 prints all. The commands are in the spelling of 0.49.",
  "commands": {
-  "adapter authorize": [
+  "adapter-authorize": [
    "orchestrator"
   ],
-  "adapter validate": [
+  "adapter-validate": [
    "orchestrator"
   ],
   "artifacts move": [
@@ -16,16 +16,16 @@
   "artifacts verify": [
    "orchestrator"
   ],
-  "brief approve": [],
-  "brief check": [
+  "briefs approve": [],
+  "briefs check": [
    "planner",
    "reviewer"
   ],
-  "brief show": [
+  "briefs get": [
    "planner",
    "reviewer"
   ],
-  "change new": [
+  "changes create": [
    "planner"
   ],
   "completion": [
@@ -40,52 +40,52 @@
    "reviewer",
    "orchestrator"
   ],
-  "context-pack add": [
+  "context-packs create": [
    "orchestrator",
    "implementer"
   ],
-  "context-pack show": [
+  "context-packs get": [
    "orchestrator",
    "implementer"
   ],
-  "context-pack verify": [
+  "context-packs verify": [
    "orchestrator",
    "implementer"
   ],
   "dashboard": [
    "orchestrator"
   ],
-  "demo init": [
+  "demo-init": [
    "orchestrator"
   ],
-  "demo review": [
+  "demo-review": [
    "orchestrator"
   ],
-  "dispatch begin": [
+  "runs create": [
    "orchestrator"
   ],
-  "dispatch diff": [
+  "runs diff": [
    "orchestrator"
   ],
-  "dispatch end": [
+  "runs end": [
    "orchestrator"
   ],
-  "divergence accept": [],
-  "divergence add": [
+  "divergences accept": [],
+  "divergences add": [
    "implementer",
    "reviewer"
   ],
-  "divergence defer": [
+  "divergences defer": [
    "implementer",
    "reviewer"
   ],
-  "divergence list": [
+  "divergences list": [
    "planner",
    "implementer",
    "reviewer",
    "orchestrator"
   ],
-  "divergence resolve": [
+  "divergences resolve": [
    "implementer",
    "reviewer"
   ],
@@ -102,17 +102,17 @@
   "export": [
    "orchestrator"
   ],
-  "feature new": [
+  "features create": [
    "planner",
    "implementer"
   ],
-  "finding add": [
+  "findings create": [
    "reviewer"
   ],
-  "finding close": [
+  "findings close": [
    "reviewer"
   ],
-  "finding list": [
+  "findings list": [
    "planner",
    "implementer",
    "reviewer",
@@ -136,10 +136,10 @@
   "gate promote": [
    "implementer"
   ],
-  "ingest plans": [
+  "ingest-plans": [
    "orchestrator"
   ],
-  "ingest records": [
+  "ingest-records": [
    "orchestrator"
   ],
   "ingest sessions": [
@@ -158,17 +158,17 @@
   "migrate": [
    "orchestrator"
   ],
-  "plugin sync": [
+  "plugins sync": [
    "orchestrator"
   ],
   "policy approve": [],
-  "policy show": [
+  "policy get": [
    "orchestrator"
   ],
-  "prompt add": [
+  "prompts create": [
    "orchestrator"
   ],
-  "prompt show": [
+  "prompts get": [
    "orchestrator"
   ],
   "purge": [
@@ -180,7 +180,7 @@
    "reviewer",
    "orchestrator"
   ],
-  "regime show": [
+  "regime-show": [
    "orchestrator"
   ],
   "report build": [
@@ -198,13 +198,13 @@
    "reviewer",
    "orchestrator"
   ],
-  "review change": [
+  "reviews change": [
    "reviewer"
   ],
-  "review scenario": [
+  "reviews scenario": [
    "reviewer"
   ],
-  "scenario new": [
+  "scenarios create": [
    "planner",
    "implementer"
   ],
@@ -223,16 +223,16 @@
   "selftest": [
    "orchestrator"
   ],
-  "skills check": [
+  "skills-check": [
    "orchestrator"
   ],
-  "skills doctor": [
+  "skills-doctor": [
    "orchestrator"
   ],
-  "skills install": [
+  "skills-install": [
    "orchestrator"
   ],
-  "skills show": [
+  "skills get": [
    "planner",
    "implementer",
    "reviewer",
@@ -244,34 +244,34 @@
    "reviewer",
    "orchestrator"
   ],
-  "strategy approval-payload": [
+  "strategies approval-payload": [
    "orchestrator"
   ],
-  "strategy promote": [
+  "strategies promote": [
    "orchestrator"
   ],
-  "strategy rollback": [
+  "strategies rollback": [
    "orchestrator"
   ],
-  "subject adopt": [
+  "subjects adopt": [
    "planner",
    "orchestrator"
   ],
-  "subject move": [
+  "subjects move": [
    "orchestrator"
   ],
-  "subject new": [
+  "subjects create": [
    "planner",
    "orchestrator"
   ],
-  "subject show": [
+  "subjects get": [
    "orchestrator"
   ],
-  "subject unadopt": [
+  "subjects unadopt": [
    "planner",
    "orchestrator"
   ],
-  "task done": [
+  "tasks done": [
    "implementer"
   ],
   "tier age": [

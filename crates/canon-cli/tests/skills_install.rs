@@ -52,7 +52,7 @@ fn frontmatter(content: &str) -> Option<BTreeMap<String, String>> {
 fn assert_stub(projected: &str, source: &str) {
     let expected = frontmatter(source).expect("the source opens with a closed frontmatter block");
     assert_eq!(frontmatter(projected).as_ref(), Some(&expected), "the stub keeps the source's frontmatter");
-    assert!(projected.contains("canon skills show canon"), "the stub points at the guide in the binary: {projected}");
+    assert!(projected.contains("canon skills get canon"), "the stub points at the guide in the binary: {projected}");
     assert!(projected.contains(env!("CARGO_PKG_VERSION")), "the stub carries the binary's version: {projected}");
 }
 
@@ -240,17 +240,17 @@ fn skills_install_51_a_bare_target_installs_nothing_and_names_the_flag() {
     assert!(!report.changed);
     assert_eq!(fs::read_dir(&target).unwrap().count(), 0, "nothing at all is written");
 
-    let install = canon(&["skills", "install"], &source, &target);
+    let install = canon(&["skills-install"], &source, &target);
     let out = String::from_utf8_lossy(&install.stdout);
     assert_eq!(install.status.code(), Some(0), "{out}");
     assert!(out.contains("--harness claude"), "the output names the flag: {out}");
     assert_eq!(fs::read_dir(&target).unwrap().count(), 0, "the CLI writes nothing either");
 
-    let check = canon(&["skills", "check"], &source, &target);
+    let check = canon(&["skills-check"], &source, &target);
     let out = String::from_utf8_lossy(&check.stdout);
     assert_eq!(check.status.code(), Some(0), "nothing selected, nothing to drift: {out}");
     assert!(out.contains("--harness claude"), "{out}");
-    let doctor = canon(&["skills", "doctor"], &source, &target);
+    let doctor = canon(&["skills-doctor"], &source, &target);
     let out = String::from_utf8_lossy(&doctor.stdout);
     assert!(out.lines().any(|line| line.starts_with("no-providers: ") && line.contains("--harness claude")), "{out}");
     assert!(!out.contains("status: healthy"), "{out}");
@@ -519,11 +519,11 @@ fn canonical_check_and_doctor_report_legacy_codex_remnant_with_fix() {
         .iter()
         .find(|line| line.starts_with("legacy-remnant:") && line.contains(".codex/skills/canon.md"))
         .unwrap_or_else(|| panic!("doctor must flag the legacy Codex projection: {doctor:?}"));
-    assert!(line.contains("canon skills install --harness claude --harness codex"), "the remnant line names its fix: {line}");
+    assert!(line.contains("canon skills-install --harness claude --harness codex"), "the remnant line names its fix: {line}");
     assert!(!doctor.iter().any(|line| line == "status: healthy"));
 
     let output = hermetic::canon()
-        .args(["skills", "check", "--harness", "claude", "--harness", "codex", "--skills-source"])
+        .args(["skills-check", "--harness", "claude", "--harness", "codex", "--skills-source"])
         .arg(&source)
         .arg("--repo")
         .arg(&target)
@@ -531,7 +531,7 @@ fn canonical_check_and_doctor_report_legacy_codex_remnant_with_fix() {
         .expect("spawn canon skills check");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert_eq!(output.status.code(), Some(1), "a legacy remnant fails the read-only check: {stdout}");
-    assert!(stdout.contains("legacy-remnant") && stdout.contains("canon skills install --harness claude --harness codex"), "{stdout}");
+    assert!(stdout.contains("legacy-remnant") && stdout.contains("canon skills-install --harness claude --harness codex"), "{stdout}");
 
     skills::install_canonical(Some(&source), &target, names("claude,codex").as_deref(), false).unwrap();
     assert!(remnant.is_file(), "an unproven legacy file is reported, never deleted");
@@ -573,12 +573,12 @@ fn skills_install_55_a_missing_skills_source_is_refused_with_exit_two() {
     fs::create_dir_all(target.join(".claude")).unwrap();
     fs::write(target.join("canon.yaml"), CONFIG_WITHOUT_SKILLS).unwrap();
     let missing = tmp.path().join("no-such-source");
-    for command in ["install", "check", "doctor"] {
-        let output = canon(&["skills", command, "--harness", "claude", "--json"], &missing, &target);
+    for command in ["skills-install", "skills-check", "skills-doctor"] {
+        let output = canon(&[command, "--harness", "claude", "--json"], &missing, &target);
         assert_eq!(output.status.code(), Some(2), "{command}: {}", String::from_utf8_lossy(&output.stdout));
         let doc: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(doc["error"]["code"], "SKILLS_SOURCE_NOT_FOUND", "{command}: {doc}");
-        assert_eq!(doc["error"]["field"], "--skills-source", "{command}: {doc}");
+        assert_eq!(doc["error"]["field"], "/skillsSource", "{command}: {doc}");
     }
     assert!(!target.join(".claude/skills").exists() && no_state_under_canon(&target), "nothing is written");
 }
@@ -628,15 +628,15 @@ fn skills_install_41_a_lock_another_canon_wrote_is_reported_with_the_install_fix
     write_canonical_source(&source);
     skills::install_canonical(Some(&source), &target, names("claude,codex").as_deref(), false).unwrap();
     set_lock_version(&target, Some("0.13.1"));
-    let fix = "canon skills install --harness claude --harness codex";
+    let fix = "canon skills-install --harness claude --harness codex";
 
-    let check = canon(&["skills", "check", "--harness", "claude", "--harness", "codex"], &source, &target);
+    let check = canon(&["skills-check", "--harness", "claude", "--harness", "codex"], &source, &target);
     let out = String::from_utf8_lossy(&check.stdout);
     assert_eq!(check.status.code(), Some(1), "{out}");
     assert!(out.contains(LOCK) && out.contains("outdated") && out.contains("0.13.1") && out.contains(fix), "{out}");
     assert!(!out.contains("— stale") && !out.contains("— missing"), "only the lock's version differs: {out}");
 
-    let doctor = canon(&["skills", "doctor", "--harness", "claude", "--harness", "codex"], &source, &target);
+    let doctor = canon(&["skills-doctor", "--harness", "claude", "--harness", "codex"], &source, &target);
     let out = String::from_utf8_lossy(&doctor.stdout);
     assert_eq!(doctor.status.code(), Some(0), "{out}");
     assert!(out.lines().any(|line| line.starts_with("outdated: ") && line.contains("0.13.1") && line.contains(fix)), "{out}");
@@ -644,8 +644,8 @@ fn skills_install_41_a_lock_another_canon_wrote_is_reported_with_the_install_fix
 
     assert!(skills::install_canonical(Some(&source), &target, names("claude,codex").as_deref(), false).unwrap().changed, "the install rewrites an outdated lock");
     assert_eq!(read_lock(&target)["canon_version"], env!("CARGO_PKG_VERSION"));
-    assert_eq!(canon(&["skills", "check", "--harness", "claude", "--harness", "codex"], &source, &target).status.code(), Some(0));
-    let doctor = canon(&["skills", "doctor", "--harness", "claude", "--harness", "codex"], &source, &target);
+    assert_eq!(canon(&["skills-check", "--harness", "claude", "--harness", "codex"], &source, &target).status.code(), Some(0));
+    let doctor = canon(&["skills-doctor", "--harness", "claude", "--harness", "codex"], &source, &target);
     let out = String::from_utf8_lossy(&doctor.stdout);
     assert_eq!(doctor.status.code(), Some(0), "{out}");
     assert!(out.starts_with("providers: claude,codex") && out.contains("status: healthy"), "{out}");
@@ -669,7 +669,7 @@ fn skills_install_42_a_lock_from_before_0_16_is_reported_as_an_unknown_version()
     let report = skills::check(Some(&source), &target, names("claude").as_deref()).unwrap();
     assert!(report.manifest_ok, "the projection itself is current");
     assert_eq!(report.outdated.as_ref().map(|o| o.installed_by.clone()), Some(None));
-    let check = canon(&["skills", "check", "--harness", "claude"], &source, &target);
+    let check = canon(&["skills-check", "--harness", "claude"], &source, &target);
     let out = String::from_utf8_lossy(&check.stdout);
     assert_eq!(check.status.code(), Some(1), "{out}");
     assert!(out.contains(&expected), "{out}");
@@ -677,7 +677,7 @@ fn skills_install_42_a_lock_from_before_0_16_is_reported_as_an_unknown_version()
     assert!(doctor.iter().any(|line| line.starts_with("outdated: ") && line.ends_with(&expected)), "{doctor:?}");
 
     skills::install_canonical(Some(&source), &target, names("claude").as_deref(), false).unwrap();
-    assert_eq!(canon(&["skills", "check", "--harness", "claude"], &source, &target).status.code(), Some(0));
+    assert_eq!(canon(&["skills-check", "--harness", "claude"], &source, &target).status.code(), Some(0));
 }
 
 /// skills.install.43
@@ -697,7 +697,7 @@ fn skills_install_43_doctor_warns_about_skills_claiming_build_work_and_never_edi
         fs::write(path, text).unwrap();
     }
 
-    let doctor = canon(&["skills", "doctor", "--harness", "claude", "--harness", "codex"], &source, &target);
+    let doctor = canon(&["skills-doctor", "--harness", "claude", "--harness", "codex"], &source, &target);
     let out = String::from_utf8_lossy(&doctor.stdout);
     assert_eq!(doctor.status.code(), Some(0), "advisory only: {out}");
     assert!(out.contains("status: healthy"), "{out}");
@@ -725,7 +725,7 @@ fn skills_install_52_explicit_providers_rewrite_the_config_list_that_later_runs_
     fs::create_dir_all(target.join(".claude")).unwrap();
     fs::write(target.join("canon.yaml"), CONFIG_WITHOUT_SKILLS).unwrap();
 
-    let install = canon(&["skills", "install", "--harness", "codex", "--harness", "omp"], &source, &target);
+    let install = canon(&["skills-install", "--harness", "codex", "--harness", "omp"], &source, &target);
     let out = String::from_utf8_lossy(&install.stdout);
     assert_eq!(install.status.code(), Some(0), "{out}");
     let config = fs::read_to_string(target.join("canon.yaml")).unwrap();
@@ -736,7 +736,7 @@ fn skills_install_52_explicit_providers_rewrite_the_config_list_that_later_runs_
     let report = skills::install_canonical(Some(&source), &target, None, false).unwrap();
     assert_eq!((report.providers.clone(), report.origin), (vec![skills::Provider::Codex, skills::Provider::Omp], skills::ProviderOrigin::Config));
     assert!(!report.changed && report.config_written.is_none());
-    let check = canon(&["skills", "check"], &source, &target);
+    let check = canon(&["skills-check"], &source, &target);
     let out = String::from_utf8_lossy(&check.stdout);
     assert_eq!(check.status.code(), Some(0), "{out}");
     assert!(out.starts_with("providers: codex,omp"), "{out}");
@@ -797,17 +797,17 @@ fn skills_install_53_a_pre_0_17_repo_with_a_lock_keeps_working() {
     fs::create_dir_all(target.join(".omp")).unwrap();
     let lock = fs::read(target.join(LOCK)).unwrap();
 
-    let check = canon(&["skills", "check"], &source, &target);
+    let check = canon(&["skills-check"], &source, &target);
     let out = String::from_utf8_lossy(&check.stdout);
     assert_eq!(check.status.code(), Some(0), "{out}");
     assert!(out.starts_with("providers: claude,codex"), "{out}");
-    let doctor = canon(&["skills", "doctor"], &source, &target);
+    let doctor = canon(&["skills-doctor"], &source, &target);
     let out = String::from_utf8_lossy(&doctor.stdout);
     assert_eq!(doctor.status.code(), Some(0), "{out}");
     assert!(out.starts_with("providers: claude,codex"), "{out}");
     assert!(out.contains("status: healthy"), "{out}");
     assert_owned(&out, &[skills::Provider::Claude, skills::Provider::Codex]);
-    let install = canon(&["skills", "install"], &source, &target);
+    let install = canon(&["skills-install"], &source, &target);
     let out = String::from_utf8_lossy(&install.stdout);
     assert_eq!(install.status.code(), Some(0), "{out}");
     assert_owned(&out, &[skills::Provider::Claude, skills::Provider::Codex]);
@@ -831,17 +831,17 @@ fn skills_install_54_doctor_names_a_stray_projection_and_check_does_not_fail_on_
     let stray = target.join(".agents/skills/canon");
     assert!(stray.join("SKILL.md").is_file(), "install never deletes a projection");
 
-    let check = canon(&["skills", "check"], &source, &target);
+    let check = canon(&["skills-check"], &source, &target);
     let out = String::from_utf8_lossy(&check.stdout);
     assert_eq!(check.status.code(), Some(0), "a stray projection is not drift: {out}");
     assert!(!out.contains(".agents"), "{out}");
 
-    let doctor = canon(&["skills", "doctor"], &source, &target);
+    let doctor = canon(&["skills-doctor"], &source, &target);
     let out = String::from_utf8_lossy(&doctor.stdout);
     assert_eq!(doctor.status.code(), Some(0), "{out}");
     let path = stray.display();
     let line = out.lines().find(|line| line.starts_with(&format!("stray: {path}"))).unwrap_or_else(|| panic!("doctor names the stray projection: {out}"));
-    assert!(line.contains(&format!("rm -r {path}")) && line.contains("canon skills install --harness claude --harness codex"), "the stray line names both ways out: {line}");
+    assert!(line.contains(&format!("rm -r {path}")) && line.contains("canon skills-install --harness claude --harness codex"), "the stray line names both ways out: {line}");
     assert!(out.contains("status: healthy"), "{out}");
     assert_owned(&out, &[skills::Provider::Claude]);
     assert!(!out.lines().any(|line| line.trim() == ".agents/skills/canon/**"), "an unselected provider's projection is not an owned path: {out}");
@@ -864,22 +864,22 @@ fn skills_install_55_a_malformed_skills_section_fails_loud() {
         let config = format!("{CONFIG_WITHOUT_SKILLS}{section}");
         fs::write(target.join("canon.yaml"), &config).unwrap();
 
-        for command in ["install", "check", "doctor"] {
+        for command in ["skills-install", "skills-check", "skills-doctor"] {
             let output = canon(&["skills", command], &source, &target);
             let err = String::from_utf8_lossy(&output.stderr);
             assert_eq!(output.status.code(), Some(2), "{command} {section:?}: {err}");
             assert!(err.contains("CONFIG_INVALID"), "{command} {section:?}: {err}");
         }
         // The section's fault is CONFIG_INVALID with the reason SKILLS, a provider canon.yaml names included.
-        for command in ["install", "check", "doctor"] {
-            let output = canon(&["skills", command, "--json"], &source, &target);
+        for command in ["skills-install", "skills-check", "skills-doctor"] {
+            let output = canon(&[command, "--json"], &source, &target);
             let doc: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap_or_else(|e| panic!("{command} {section:?}: {e}: {}", String::from_utf8_lossy(&output.stdout)));
             assert_eq!((doc["error"]["code"].as_str(), doc["error"]["reason"].as_str()), (Some("CONFIG_INVALID"), Some("SKILLS")), "{command} {section:?}: {doc}");
         }
         assert!(!target.join(".claude/skills").exists() && no_state_under_canon(&target), "{section:?}: nothing is written");
         assert_eq!(fs::read_to_string(target.join("canon.yaml")).unwrap(), config);
 
-        let check = hermetic::canon().args(["init", "--check", "--repo"]).arg(&target).output().unwrap();
+        let check = hermetic::canon().args(["init-check", "--repo"]).arg(&target).output().unwrap();
         let out = String::from_utf8_lossy(&check.stdout);
         assert_eq!(check.status.code(), Some(1), "{out}");
         assert!(out.lines().any(|line| line.starts_with("[FAIL] skills: ")), "{out}");
@@ -896,12 +896,12 @@ fn skills_install_55_an_unknown_provider_on_the_flag_is_an_invalid_argument() {
     write_canonical_source(&source);
     fs::create_dir_all(target.join(".claude")).unwrap();
     fs::write(target.join("canon.yaml"), CONFIG_WITHOUT_SKILLS).unwrap();
-    for command in ["install", "check", "doctor"] {
-        let output = canon(&["skills", command, "--harness", "gemini", "--json"], &source, &target);
+    for command in ["skills-install", "skills-check", "skills-doctor"] {
+        let output = canon(&[command, "--harness", "gemini", "--json"], &source, &target);
         assert_eq!(output.status.code(), Some(2), "{command}: {}", String::from_utf8_lossy(&output.stdout));
         let doc: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(doc["error"]["code"], "USAGE", "{command}: {doc}");
-        assert_eq!(doc["error"]["field"], "--harness", "{command}: {doc}");
+        assert_eq!(doc["error"]["code"], "INPUT_INVALID", "{command}: {doc}");
+        assert_eq!(doc["error"]["field"], "/harness", "{command}: {doc}");
         assert_eq!(doc["error"]["expected"], serde_json::json!(["claude", "codex", "omp", "pi"]), "{command}: {doc}");
     }
     assert!(!target.join(".claude/skills").exists() && no_state_under_canon(&target), "nothing is written");
@@ -941,17 +941,17 @@ fn skills_install_56_install_and_doctor_print_the_owned_path_globs() {
         }
     };
 
-    let install = canon(&["skills", "install", "--harness", "codex", "--harness", "claude"], &source, &target);
+    let install = canon(&["skills-install", "--harness", "codex", "--harness", "claude"], &source, &target);
     let out = String::from_utf8_lossy(&install.stdout);
     assert_eq!(install.status.code(), Some(0), "{out}");
     expect_block(&out);
     assert!(out.contains("claude,codex"), "{out}");
 
-    let rerun = canon(&["skills", "install"], &source, &target);
+    let rerun = canon(&["skills-install"], &source, &target);
     let out = String::from_utf8_lossy(&rerun.stdout);
     expect_block(&out);
 
-    let doctor = canon(&["skills", "doctor"], &source, &target);
+    let doctor = canon(&["skills-doctor"], &source, &target);
     let out = String::from_utf8_lossy(&doctor.stdout);
     assert_eq!(doctor.status.code(), Some(0), "{out}");
     assert!(out.starts_with("providers: claude,codex"), "{out}");
@@ -984,16 +984,16 @@ fn skills_install_57_a_formatter_rewrite_is_named_with_the_ignore_entry() {
     let rewritten: String = stub.lines().map(|line| format!("{line}  \r\n")).collect::<String>() + "\r\n\r\n";
     fs::write(&skill, rewritten).unwrap();
 
-    let check = canon(&["skills", "check"], &source, &target);
+    let check = canon(&["skills-check"], &source, &target);
     let out = String::from_utf8_lossy(&check.stdout);
     assert_eq!(check.status.code(), Some(1), "a rewritten projection still fails check: {out}");
     assert!(out.contains(&format!("{} — formatter-rewritten (claude)", skill.display())), "{out}");
 
-    let doctor = canon(&["skills", "doctor"], &source, &target);
+    let doctor = canon(&["skills-doctor"], &source, &target);
     let out = String::from_utf8_lossy(&doctor.stdout);
     assert_eq!(doctor.status.code(), Some(0), "{out}");
     let line = out.lines().find(|line| line.starts_with(&format!("formatter-rewritten: {} (claude)", skill.display()))).unwrap_or_else(|| panic!("{out}"));
-    assert!(line.contains(".claude/skills/canon/**") && line.contains("canon skills install --harness claude"), "the line names the ignore entry and the restore: {line}");
+    assert!(line.contains(".claude/skills/canon/**") && line.contains("canon skills-install --harness claude"), "the line names the ignore entry and the restore: {line}");
     assert!(!out.contains("stale: "), "a rewrite is not drift: {out}");
     assert!(!out.contains("status: healthy"), "{out}");
     assert!(out.contains("owned-paths: "), "{out}");
@@ -1025,14 +1025,14 @@ fn skills_install_58_changed_content_stays_drift() {
     fs::write(&codex_skill, spaced).unwrap();
     let changed = [(&hook, "claude"), (&skill, "claude"), (&codex_skill, "codex")];
 
-    let check = canon(&["skills", "check"], &source, &target);
+    let check = canon(&["skills-check"], &source, &target);
     let out = String::from_utf8_lossy(&check.stdout);
     assert_eq!(check.status.code(), Some(1), "{out}");
     for (path, provider) in changed {
         assert!(out.contains(&format!("{} — stale ({provider})", path.display())), "{out}");
     }
 
-    let doctor = canon(&["skills", "doctor"], &source, &target);
+    let doctor = canon(&["skills-doctor"], &source, &target);
     let out = String::from_utf8_lossy(&doctor.stdout);
     for (path, provider) in changed {
         assert!(out.contains(&format!("stale: {} ({provider})\n", path.display())), "{out}");
@@ -1083,7 +1083,7 @@ fn skills_install_59_install_prunes_a_dropped_file_whose_bytes_match_the_lock() 
     assert!(retired.join("old.md").is_file() && retired.join("older.md").is_file());
     assert!(read_lock(&target)["files"][format!("{CLAUDE_PROJECTION}/reference/retired/old.md")].is_string());
 
-    let out = canon(&["skills", "install", "--harness", "claude", "--json"], &source, &target);
+    let out = canon(&["skills-install", "--harness", "claude", "--json"], &source, &target);
     assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
     let json = stdout_json(&out);
     let pruned: Vec<&str> = json["data"]["pruned"].as_array().unwrap().iter().map(|entry| entry["path"].as_str().unwrap()).collect();
@@ -1101,10 +1101,10 @@ fn skills_install_59_install_prunes_a_dropped_file_whose_bytes_match_the_lock() 
     let files = read_lock(&target)["files"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
     assert!(files.iter().all(|key| !key.contains("retired") && !key.contains("/reference/")), "the lock lists only shipped files: {files:?}");
 
-    let rerun = stdout_json(&canon(&["skills", "install", "--harness", "claude", "--json"], &source, &target));
+    let rerun = stdout_json(&canon(&["skills-install", "--harness", "claude", "--json"], &source, &target));
     assert_eq!(rerun["data"]["changed"], false, "{rerun}");
     assert_eq!(rerun["data"]["pruned"], serde_json::json!([]));
-    assert_eq!(canon(&["skills", "check", "--harness", "claude"], &source, &target).status.code(), Some(0));
+    assert_eq!(canon(&["skills-check", "--harness", "claude"], &source, &target).status.code(), Some(0));
 }
 
 /// skills.install.60
@@ -1115,7 +1115,7 @@ fn skills_install_60_install_keeps_a_dropped_file_whose_bytes_changed_and_report
     let retired = target.join(CLAUDE_PROJECTION).join("reference/retired");
     fs::write(retired.join("old.md"), "# old, with my own notes\n").unwrap();
 
-    let out = canon(&["skills", "install", "--harness", "claude", "--json"], &source, &target);
+    let out = canon(&["skills-install", "--harness", "claude", "--json"], &source, &target);
     assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
     let json = stdout_json(&out);
     let kept = json["data"]["kept"].as_array().unwrap();
@@ -1132,7 +1132,7 @@ fn skills_install_60_install_keeps_a_dropped_file_whose_bytes_changed_and_report
     assert!(!retired.join("older.md").exists());
     let files = read_lock(&target)["files"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
     assert!(files.iter().all(|key| !key.contains("retired")), "the lock no longer lists the kept file: {files:?}");
-    let rerun = stdout_json(&canon(&["skills", "install", "--harness", "claude", "--json"], &source, &target));
+    let rerun = stdout_json(&canon(&["skills-install", "--harness", "claude", "--json"], &source, &target));
     assert_eq!(rerun["data"]["changed"], false, "{rerun}");
     assert_eq!(rerun["data"]["kept"], serde_json::json!([]));
 }
@@ -1177,7 +1177,7 @@ fn skills_install_61_install_prunes_only_selected_providers_and_only_what_the_lo
     assert!(elsewhere.is_file());
     assert!(codex_old.is_file() && codex_old.with_file_name("older.md").is_file(), "an unselected provider's projection is untouched");
     assert!(target.join(CODEX_PROJECTION).join("SKILL.md").is_file());
-    assert_eq!(canon(&["skills", "check", "--harness", "claude"], &source, &target).status.code(), Some(0));
+    assert_eq!(canon(&["skills-check", "--harness", "claude"], &source, &target).status.code(), Some(0));
 }
 
 /// skills.install.62
@@ -1187,9 +1187,9 @@ fn skills_install_62_check_and_doctor_name_each_orphan_with_the_fix() {
     let (source, target) = installed_with_retired_references(tmp.path(), "claude", &[CLAUDE_PROJECTION]);
     let retired = target.join(CLAUDE_PROJECTION).join("reference/retired");
     fs::write(retired.join("older.md"), "# older, edited\n").unwrap();
-    let fix = "canon skills install --harness claude";
+    let fix = "canon skills-install --harness claude";
 
-    let check = canon(&["skills", "check", "--harness", "claude"], &source, &target);
+    let check = canon(&["skills-check", "--harness", "claude"], &source, &target);
     let out = String::from_utf8_lossy(&check.stdout);
     assert_eq!(check.status.code(), Some(1), "{out}");
     let old = retired.join("old.md").display().to_string();
@@ -1198,10 +1198,10 @@ fn skills_install_62_check_and_doctor_name_each_orphan_with_the_fix() {
     assert!(line_for(&old).contains(&format!("run `{fix}`")), "an unmodified orphan names the install that removes it: {out}");
     assert!(line_for(&older).contains(&format!("rm {older}")), "a modified orphan names the removal by hand: {out}");
 
-    let json = stdout_json(&canon(&["skills", "check", "--harness", "claude", "--json"], &source, &target));
+    let json = stdout_json(&canon(&["skills-check", "--harness", "claude", "--json"], &source, &target));
     assert_eq!(json["error"]["code"], "SKILLS_CHECK_FAILED");
     assert!(json["error"]["message"].as_str().unwrap().contains(&old), "the error names the orphan: {json}");
-    assert!(json["error"]["hint"].as_str().unwrap().contains(&older), "the hint names what to remove by hand: {json}");
+    assert!(json["error"]["hint"]["text"].as_str().unwrap().contains(&older), "the hint names what to remove by hand: {json}");
     let orphans = json["data"]["orphans"].as_array().unwrap();
     assert_eq!(orphans.len(), 2, "{json}");
     assert_eq!(orphans.iter().filter(|o| o["modified"] == true).count(), 1, "{json}");
@@ -1216,12 +1216,12 @@ fn skills_install_62_check_and_doctor_name_each_orphan_with_the_fix() {
     }
     let lock_path = target.join(".canon/skills/.install-lock.json");
     let (lock_before, files_before) = (fs::read(&lock_path).unwrap(), (fs::read(retired.join("old.md")).unwrap(), fs::read(retired.join("older.md")).unwrap()));
-    canon(&["skills", "check", "--harness", "claude", "--json"], &source, &target);
-    canon(&["skills", "check", "--harness", "claude"], &source, &target);
+    canon(&["skills-check", "--harness", "claude", "--json"], &source, &target);
+    canon(&["skills-check", "--harness", "claude"], &source, &target);
     assert_eq!(fs::read(&lock_path).unwrap(), lock_before, "check never rewrites the lock");
     assert_eq!(files_before, (fs::read(retired.join("old.md")).unwrap(), fs::read(retired.join("older.md")).unwrap()), "check never touches a file");
 
-    let doctor = canon(&["skills", "doctor", "--harness", "claude"], &source, &target);
+    let doctor = canon(&["skills-doctor", "--harness", "claude"], &source, &target);
     let out = String::from_utf8_lossy(&doctor.stdout);
     assert_eq!(doctor.status.code(), Some(0), "{out}");
     assert!(out.lines().any(|line| line.starts_with(&format!("orphan: {old} (claude)")) && line.ends_with(&format!("run `{fix}`, which removes it"))), "{out}");
@@ -1231,8 +1231,8 @@ fn skills_install_62_check_and_doctor_name_each_orphan_with_the_fix() {
 
     skills::install_canonical(Some(&source), &target, names("claude").as_deref(), false).unwrap();
     assert!(!retired.join("old.md").exists() && retired.join("older.md").is_file());
-    assert_eq!(canon(&["skills", "check", "--harness", "claude"], &source, &target).status.code(), Some(0));
-    let doctor = canon(&["skills", "doctor", "--harness", "claude"], &source, &target);
+    assert_eq!(canon(&["skills-check", "--harness", "claude"], &source, &target).status.code(), Some(0));
+    let doctor = canon(&["skills-doctor", "--harness", "claude"], &source, &target);
     assert!(String::from_utf8_lossy(&doctor.stdout).contains("status: healthy"));
 }
 
@@ -1303,12 +1303,12 @@ fn skills_install_63_a_tampered_lock_key_is_ignored_and_named_by_doctor() {
     assert!(report.orphans.iter().all(|orphan| !orphan.path.ends_with("victim.txt")), "{:?}", report.orphans);
     assert_eq!(report.orphans.len(), 2, "only the two real dropped files: {:?}", report.orphans);
     assert_eq!(report.invalid_entries.len(), keys.len(), "{:?}", report.invalid_entries);
-    let doctor = String::from_utf8_lossy(&canon(&["skills", "doctor", "--harness", "claude"], &source, &target).stdout).into_owned();
+    let doctor = String::from_utf8_lossy(&canon(&["skills-doctor", "--harness", "claude"], &source, &target).stdout).into_owned();
     for key in keys {
         assert!(doctor.lines().any(|line| line.starts_with("invalid-lock-entry:") && line.contains(&format!("{key:?}"))), "{doctor}");
     }
 
-    let out = canon(&["skills", "install", "--harness", "claude"], &source, &target);
+    let out = canon(&["skills-install", "--harness", "claude"], &source, &target);
     assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(fs::read_to_string(&victim).unwrap(), "keep\n");
     let rewritten = read_lock(&target);
@@ -1327,12 +1327,12 @@ fn skills_install_64_doctor_reports_a_missing_gitignore_line_with_the_fix() {
     write_canonical_source(&source);
     fs::create_dir_all(&target).unwrap();
     fs::write(target.join("canon.yaml"), CONFIG_WITHOUT_SKILLS).unwrap();
-    let install = canon(&["skills", "install", "--harness", "claude"], &source, &target);
+    let install = canon(&["skills-install", "--harness", "claude"], &source, &target);
     assert_eq!(install.status.code(), Some(0), "{}", String::from_utf8_lossy(&install.stdout));
     let managed = ".canon/hot.db*\n.canon/audit/\n.canon/ledger/kind=scenario/\n.canon/archive/kind=scenario/\n.canon/scenario-index.lock\n.canon/artifact-store.lock\n.canon/repo-write.lock\n.canon/dashboard-snapshot/\n.canon/learn/\n.canon/migrate-backup/\n.canon/index/\n";
 
     fs::write(target.join(".gitignore"), managed.replace(".canon/dashboard-snapshot/\n", "").replace(".canon/learn/\n", "")).unwrap();
-    let doctor = canon(&["skills", "doctor"], &source, &target);
+    let doctor = canon(&["skills-doctor"], &source, &target);
     let out = String::from_utf8_lossy(&doctor.stdout);
     assert_eq!(doctor.status.code(), Some(0), "{out}");
     let line = out.lines().find(|line| line.starts_with("gitignore: ")).unwrap_or_else(|| panic!("{out}"));
@@ -1340,7 +1340,7 @@ fn skills_install_64_doctor_reports_a_missing_gitignore_line_with_the_fix() {
     assert!(!out.contains("status: healthy"), "{out}");
 
     fs::write(target.join(".gitignore"), managed).unwrap();
-    let doctor = canon(&["skills", "doctor"], &source, &target);
+    let doctor = canon(&["skills-doctor"], &source, &target);
     let out = String::from_utf8_lossy(&doctor.stdout);
     assert!(out.contains("status: healthy") && !out.contains("gitignore:"), "{out}");
 }

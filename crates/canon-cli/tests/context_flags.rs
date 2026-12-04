@@ -51,10 +51,10 @@ fn audit_lines(repo: &Path) -> usize {
 fn every_removed_spelling_is_a_usage_error_that_names_the_replacement() {
     let dir = TempDir::new().unwrap();
     let cases: &[(&[&str], &str)] = &[
-        (&["skills", "check", "--target", "."], "--repo"),
-        (&["skills", "install", "--target", "."], "--repo"),
-        (&["skills", "doctor", "--target", "."], "--repo"),
-        (&["ingest", "records", "--canon-yaml", "canon.yaml"], "--repo"),
+        (&["skills-check", "--target", "."], "--repo"),
+        (&["skills-install", "--target", "."], "--repo"),
+        (&["skills-doctor", "--target", "."], "--repo"),
+        (&["ingest-records", "--canon-yaml", "canon.yaml"], "--repo"),
         (&["query", "--kind", "change", "--canon-yaml", "canon.yaml"], "--repo"),
         (&["format", "--check", "spec"], "format"),
         (&["fmt", "spec"], "format"),
@@ -65,7 +65,7 @@ fn every_removed_spelling_is_a_usage_error_that_names_the_replacement() {
         let out = canon(dir.path(), &argv);
         assert_eq!(out.status.code(), Some(2), "{args:?}: {}", String::from_utf8_lossy(&out.stdout));
         let error = body(&out)["error"].clone();
-        assert_eq!(error["code"], "USAGE", "{args:?}: {error}");
+        assert_eq!(error["code"], "INPUT_INVALID", "{args:?}: {error}");
         assert!(strings(&error["expected"]).contains(replacement), "{args:?}: {error}");
     }
 }
@@ -73,12 +73,12 @@ fn every_removed_spelling_is_a_usage_error_that_names_the_replacement() {
 #[test]
 fn commands_from_a_subdirectory_find_the_repo_and_a_given_repo_is_used_as_is() {
     let repo = fresh_repo();
-    ok(repo.path(), &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo.path(), &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
     let nested = repo.path().join("packages/app");
     std::fs::create_dir_all(&nested).unwrap();
     let elsewhere = TempDir::new().unwrap();
 
-    for args in [&["status"][..], &["policy", "show"][..], &["query", "--kind", "subject"][..], &["gate", "check"][..], &["subject", "show", "demo"][..]] {
+    for args in [&["status"][..], &["policy", "get"][..], &["query", "--kind", "subject"][..], &["gate", "check"][..], &["subjects", "get", "demo"][..]] {
         let from_nested = canon(&nested, args);
         assert_ne!(from_nested.status.code(), Some(2), "{args:?} from a nested directory: {}", String::from_utf8_lossy(&from_nested.stderr));
 
@@ -99,7 +99,7 @@ fn commands_from_a_subdirectory_find_the_repo_and_a_given_repo_is_used_as_is() {
 #[test]
 fn adapter_validate_needs_no_canon_yaml_and_a_missing_response_is_a_refusal() {
     let empty = TempDir::new().unwrap();
-    let out = canon(empty.path(), &["adapter", "validate", "--response", "no-such-response.json", "--json"]);
+    let out = canon(empty.path(), &["adapter-validate", "--response", "no-such-response.json", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", String::from_utf8_lossy(&out.stdout));
     assert_ne!(body(&out)["error"]["code"], "CONFIG_REQUIRED", "adapter validate needs no canon state");
 }
@@ -136,8 +136,8 @@ fn gate_check_and_format_on_an_empty_corpus_are_unverifiable_never_clean() {
 #[test]
 fn format_examines_every_configured_spec_root_and_reports_what_it_looked_at() {
     let repo = fresh_repo();
-    ok(repo.path(), &["feature", "new", "cart.add", "--title", "Add to cart"]);
-    ok(repo.path(), &["scenario", "new", "cart.add.01", "--title", "Adds an item", "--case", "happy"]);
+    ok(repo.path(), &["features", "create", "--id", "cart.add", "--title", "Add to cart"]);
+    ok(repo.path(), &["scenarios", "create", "--id", "cart.add.01", "--title", "Adds an item", "--case", "happy"]);
 
     let out = canon(repo.path(), &["format", "--json"]);
     assert_eq!(out.status.code(), Some(0), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));

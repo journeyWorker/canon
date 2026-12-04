@@ -76,7 +76,7 @@ fn write_brief(repo: &Path, change: &str) {
 }
 
 fn approve(repo: &Path, change: &str, note: &str) -> Output {
-    ok(repo, &["brief", "approve", change, "--approver", "Ana", "--note", note])
+    ok(repo, &["briefs", "approve", change, "--approver", "Ana", "--note", note])
 }
 
 fn commit_all(repo: &Path) {
@@ -93,18 +93,18 @@ fn repo() -> TempDir {
     git(repo, &["config", "user.email", "t@example.com"]);
     git(repo, &["commit", "-q", "--allow-empty", "-m", "x"]);
     ok(repo, &["init", "--no-harness", "--no-agents-md"]);
-    ok(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, &["change", "new", CHANGE, "--subject", "demo", "--title", "Add login"]);
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, &["changes", "create", "--id", CHANGE, "--subject", "demo", "--title", "Add login"]);
     dir
 }
 
 /// `change defer|drop <change> --reason <reason> --ref … --approver Ana`.
 fn closing<'a>(leaf: &'a str, change: &'a str, reason: &'a str) -> Vec<&'a str> {
-    vec!["change", leaf, change, "--reason", reason, "--ref", "chat 2026-11-16", "--approver", "Ana"]
+    vec!["changes", leaf, change, "--reason", reason, "--ref", "chat 2026-11-16", "--approver", "Ana"]
 }
 
 fn reopening(change: &str) -> Vec<&str> {
-    vec!["change", "reopen", change, "--reason", "the vendor answered", "--approver", "Ana"]
+    vec!["changes", "reopen", change, "--reason", "the vendor answered", "--approver", "Ana"]
 }
 
 fn with<'a>(mut args: Vec<&'a str>, more: &[&'a str]) -> Vec<&'a str> {
@@ -261,12 +261,12 @@ fn change_drop_03_records_of_the_change_are_kept_and_counted_in_a_warning() {
     let mut plan = std::fs::read_to_string(&tasks).unwrap_or_else(|_| "# Tasks: Add login\n".to_string());
     plan.push_str("\n- [ ] 1 Write the scenarios\n");
     std::fs::write(&tasks, plan).unwrap();
-    ok(repo, &["ingest", "plans"]);
+    ok(repo, &["ingest-plans"]);
     approve(repo, CHANGE, "Go");
     commit_all(repo);
     ok(repo, &["evidence", "add", "--task", "add-login#1", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--actor", "impl", "--promote"]);
-    ok(repo, &["review", "change", CHANGE, "--actor", "reviewer-3", "--role", "reviewer", "--original-spec-ref", ".canon/changes/add-login/brief.md"]);
-    ok(repo, &["finding", "add", "--change", CHANGE, "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "Naming nit", "--promote"]);
+    ok(repo, &["reviews", "change", CHANGE, "--actor", "reviewer-3", "--role", "reviewer", "--original-spec-ref", ".canon/changes/add-login/brief.md"]);
+    ok(repo, &["findings", "create", "--change", CHANGE, "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "Naming nit", "--promote"]);
     let kept = |repo: &Path| ["evidence", "review", "finding"].map(|kind| records_under(&repo.join(format!(".canon/ledger/kind={kind}"))));
     let before = kept(repo);
     assert_eq!(before.iter().map(Vec::len).collect::<Vec<_>>(), [1, 1, 1], "{before:?}");
@@ -289,20 +289,20 @@ fn change_drop_04_an_agent_without_the_humans_answer_and_bad_relays_and_argument
     let plain = closing("defer", CHANGE, REASON);
     let (exit, body) = call(repo, Some("implementer"), &plain);
     assert_eq!((exit, code(&body).0), (2, "ACTOR_DENIED"), "{body}");
-    assert!(body["error"]["hint"].as_str().unwrap().contains("--relayed-via"), "{body}");
+    assert!(body["error"]["hint"]["text"].as_str().unwrap().contains("--relayed-via"), "{body}");
     let (exit, body) = call(repo, Some("implementer"), &with(plain.clone(), &["--relayed-via", "ask"]));
-    assert_eq!((exit, code(&body).0), (2, "USAGE"), "a relay needs --actor: {body}");
+    assert_eq!((exit, code(&body).0), (2, "INPUT_INVALID"), "a relay needs --actor: {body}");
     let (exit, body) = call(repo, None, &with(plain.clone(), &["--relayed-via", "ask", "--actor", "impl-1"]));
-    assert_eq!((exit, code(&body).0), (2, "USAGE"), "a relay needs a declared role: {body}");
+    assert_eq!((exit, code(&body).0), (2, "INPUT_INVALID"), "a relay needs a declared role: {body}");
 
     let (exit, body) = call(repo, None, &closing("defer", CHANGE, " "));
-    assert_eq!((exit, code(&body).0, body["error"]["field"].as_str()), (2, "CHANGE_ARGUMENT_INVALID", Some("--reason")), "{body}");
-    let (exit, body) = call(repo, None, &["change", "defer", CHANGE, "--reason", REASON, "--ref", " ", "--approver", "Ana"]);
-    assert_eq!((exit, code(&body).0, body["error"]["field"].as_str()), (2, "CHANGE_ARGUMENT_INVALID", Some("--ref")), "{body}");
-    let (exit, body) = call(repo, None, &["change", "defer", CHANGE, "--reason", REASON, "--ref", "chat", "--approver", " "]);
-    assert_eq!((exit, code(&body).0, body["error"]["field"].as_str()), (2, "APPROVAL_INVALID", Some("--approver")), "{body}");
-    let (exit, body) = call(repo, None, &["change", "defer", CHANGE, "--reason", REASON, "--approver", "Ana"]);
-    assert_eq!((exit, code(&body).0), (2, "USAGE"), "--ref is required: {body}");
+    assert_eq!((exit, code(&body).0, body["error"]["field"].as_str()), (2, "CHANGE_ARGUMENT_INVALID", Some("/reason")), "{body}");
+    let (exit, body) = call(repo, None, &["changes", "defer", CHANGE, "--reason", REASON, "--ref", " ", "--approver", "Ana"]);
+    assert_eq!((exit, code(&body).0, body["error"]["field"].as_str()), (2, "CHANGE_ARGUMENT_INVALID", Some("/ref")), "{body}");
+    let (exit, body) = call(repo, None, &["changes", "defer", CHANGE, "--reason", REASON, "--ref", "chat", "--approver", " "]);
+    assert_eq!((exit, code(&body).0, body["error"]["field"].as_str()), (2, "APPROVAL_INVALID", Some("/approver")), "{body}");
+    let (exit, body) = call(repo, None, &["changes", "defer", CHANGE, "--reason", REASON, "--approver", "Ana"]);
+    assert_eq!((exit, code(&body).0), (2, "INPUT_INVALID"), "--ref is required: {body}");
     assert!(states(repo).is_empty(), "no refusal wrote a record");
 
     // A canon.yaml that turns relaying off refuses a relayed call.
@@ -320,7 +320,7 @@ fn change_drop_05_an_unknown_change_and_a_different_repeat_on_a_closed_change_ar
     let repo = dir.path();
     let (exit, body) = call(repo, None, &closing("defer", "no-such-change", REASON));
     assert_eq!((exit, code(&body).0), (2, "CHANGE_NOT_FOUND"), "{body}");
-    assert!(body["error"]["hint"].as_str().unwrap().contains("ingest plans"), "the hint says to import the change first: {body}");
+    assert!(body["error"]["hint"]["text"].as_str().unwrap().contains("ingest-plans"), "the hint says to import the change first: {body}");
     assert!(states(repo).is_empty());
 
     let (exit, _) = call(repo, None, &closing("defer", CHANGE, REASON));
@@ -348,7 +348,7 @@ fn change_drop_06_a_shipped_change_is_refused_and_one_that_never_shipped_is_clos
     commit_all(repo);
     let (exit, body) = call(repo, None, &closing("defer", CHANGE, REASON));
     assert_eq!((exit, code(&body)), (2, ("CHANGE_CONFLICT", "SHIPPED")), "{body}");
-    assert!(body["error"]["hint"].as_str().unwrap().contains("canon change new"), "the hint says to write a new change: {body}");
+    assert!(body["error"]["hint"]["text"].as_str().unwrap().contains("canon change new"), "the hint says to write a new change: {body}");
     assert!(states(repo).is_empty());
     let (exit, body) = call(repo, None, &closing("drop", CHANGE, REASON));
     assert_eq!((exit, code(&body)), (2, ("CHANGE_CONFLICT", "SHIPPED")), "{body}");
@@ -356,7 +356,7 @@ fn change_drop_06_a_shipped_change_is_refused_and_one_that_never_shipped_is_clos
     // Adopted into a subject that had shipped already: no ship.
     let dir = repo_with_approved_change();
     let repo = dir.path();
-    ok(repo, &["subject", "new", "other", "--domain", "dev", "--title", "Other"]);
+    ok(repo, &["subjects", "create", "--id", "other", "--domain", "dev", "--title", "Other"]);
     let now = Utc::now();
     plant_subject(repo, "other", "shipped", now, &[]);
     plant_subject(repo, "other", "shipped", now + Duration::seconds(1), &[CHANGE]);
@@ -460,7 +460,7 @@ fn change_drop_08_a_dropped_change_takes_no_other_state_and_a_dry_run_writes_not
     }
     let (exit, body) = call(repo, None, &reopening(CHANGE));
     assert_eq!((exit, code(&body)), (2, ("CHANGE_CONFLICT", "DROPPED")), "{body}");
-    let hint = body["error"]["hint"].as_str().unwrap();
+    let hint = body["error"]["hint"]["text"].as_str().unwrap();
     assert!(hint.contains("canon change new"), "{hint}");
     assert_eq!(states(repo), recorded);
     // The same values again are a repeat.
@@ -476,7 +476,7 @@ fn change_drop_18_a_reopened_change_needs_a_new_approval_even_for_the_same_words
     write_brief(repo, CHANGE);
     approve(repo, CHANGE, "Go");
     // Control: the same approval again changes nothing.
-    let (exit, again) = call(repo, None, &["brief", "approve", CHANGE, "--approver", "Ana", "--note", "Go"]);
+    let (exit, again) = call(repo, None, &["briefs", "approve", CHANGE, "--approver", "Ana", "--note", "Go"]);
     assert_eq!((exit, &again["data"]["unchanged"]), (0, &json!(true)), "{again}");
     let approved = std::fs::read_to_string(brief_path(repo, CHANGE)).unwrap();
 
@@ -486,14 +486,14 @@ fn change_drop_18_a_reopened_change_needs_a_new_approval_even_for_the_same_words
     assert_eq!((exit, body["data"]["state"].as_str(), &body["data"]["subjects"]), (0, Some("reopened"), &json!(["demo"])), "{body}");
     assert_eq!(states(repo)[0]["state"], "reopened");
 
-    let (_, shown) = call(repo, None, &["brief", "show", CHANGE]);
+    let (_, shown) = call(repo, None, &["briefs", "get", CHANGE]);
     assert_ne!(shown["data"]["state"], "approved", "the old approval is not an approval: {shown}");
 
-    let (exit, again) = call(repo, None, &["brief", "approve", CHANGE, "--approver", "Ana", "--note", "Go"]);
+    let (exit, again) = call(repo, None, &["briefs", "approve", CHANGE, "--approver", "Ana", "--note", "Go"]);
     assert_eq!((exit, &again["data"]["unchanged"]), (0, &Value::Null), "a new line is written: {again}");
     let renewed = std::fs::read_to_string(brief_path(repo, CHANGE)).unwrap();
     assert_ne!(renewed, approved, "the new line replaces the old one");
-    let (_, shown) = call(repo, None, &["brief", "show", CHANGE]);
+    let (_, shown) = call(repo, None, &["briefs", "get", CHANGE]);
     assert_eq!(shown["data"]["state"], "approved", "{shown}");
 }
 
@@ -507,7 +507,7 @@ fn change_drop_19_only_a_deferred_change_reopens_and_only_with_the_humans_answer
     let (exit, body) = call(repo, Some("implementer"), &reopening(CHANGE));
     assert_eq!((exit, code(&body).0), (2, "ACTOR_DENIED"), "{body}");
     let (exit, body) = call(repo, Some("implementer"), &with(reopening(CHANGE), &["--relayed-via", "ask"]));
-    assert_eq!((exit, code(&body).0), (2, "USAGE"), "{body}");
+    assert_eq!((exit, code(&body).0), (2, "INPUT_INVALID"), "{body}");
     assert!(states(repo).is_empty());
 
     let (exit, _) = call(repo, None, &closing("drop", CHANGE, "not building it"));
@@ -541,21 +541,21 @@ fn change_drop_20_unadopt_keeps_refusing_and_its_hint_names_change_defer_and_cha
     let repo = dir.path();
     write_brief(repo, CHANGE);
     approve(repo, CHANGE, "Go");
-    let (exit, body) = call(repo, None, &["subject", "unadopt", "demo", "--change", CHANGE]);
+    let (exit, body) = call(repo, None, &["subjects", "unadopt", "demo", "--change", CHANGE]);
     assert_eq!((exit, code(&body)), (2, ("SUBJECT_CONFLICT", "APPROVED_BRIEF")), "{body}");
-    let hint = body["error"]["hint"].as_str().unwrap();
+    let hint = body["error"]["hint"]["text"].as_str().unwrap();
     assert!(hint.contains("canon change defer") && hint.contains("canon change drop"), "{hint}");
 
     // A change with a flow-tagged scenario: unadopt refuses too, and its hint names the same two decisions.
-    ok(repo, &["change", "new", "second", "--subject", "demo", "--title", "Second"]);
+    ok(repo, &["changes", "create", "--id", "second", "--subject", "demo", "--title", "Second"]);
     write_brief(repo, "second");
-    ok(repo, &["feature", "new", "auth.login", "--title", "Login"]);
+    ok(repo, &["features", "create", "--id", "auth.login", "--title", "Login"]);
     let feature = ".canon/specs/kind=feature/area=auth/login.feature";
-    ok(repo, &["scenario", "new", "auth.login.01", "--title", "Sign in", "--subject", "demo", "--change", "second", "--flow", "F1", "--feature", feature]);
+    ok(repo, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--subject", "demo", "--change", "second", "--flow", "F1", "--feature", feature]);
     ok(repo, &["inventory", "sync"]);
-    let (exit, body) = call(repo, None, &["subject", "unadopt", "demo", "--change", "second"]);
+    let (exit, body) = call(repo, None, &["subjects", "unadopt", "demo", "--change", "second"]);
     assert_eq!((exit, code(&body)), (2, ("SUBJECT_CONFLICT", "FLOW_TAGGED")), "{body}");
-    let hint = body["error"]["hint"].as_str().unwrap();
+    let hint = body["error"]["hint"]["text"].as_str().unwrap();
     assert!(hint.contains("canon change defer") && hint.contains("canon change drop"), "{hint}");
 }
 
@@ -565,22 +565,22 @@ fn change_drop_20_unadopt_keeps_refusing_and_its_hint_names_change_defer_and_cha
 fn change_drop_21_writes_for_a_closed_change_are_refused() {
     let dir = repo();
     let repo = dir.path();
-    ok(repo, &["change", "new", "second", "--subject", "demo", "--title", "Second"]);
+    ok(repo, &["changes", "create", "--id", "second", "--subject", "demo", "--title", "Second"]);
     write_brief(repo, CHANGE);
     write_brief(repo, "second");
-    ok(repo, &["feature", "new", "auth.login", "--title", "Login"]);
+    ok(repo, &["features", "create", "--id", "auth.login", "--title", "Login"]);
     let (exit, _) = call(repo, None, &closing("defer", CHANGE, REASON));
     assert_eq!(exit, 0);
     let before = tree(repo);
 
-    let (exit, body) = call(repo, None, &["brief", "approve", CHANGE, "--approver", "Ana", "--note", "Go"]);
+    let (exit, body) = call(repo, None, &["briefs", "approve", CHANGE, "--approver", "Ana", "--note", "Go"]);
     assert_eq!((exit, code(&body)), (2, ("CHANGE_CONFLICT", "CLOSED")), "{body}");
-    let (exit, body) = call(repo, None, &["brief", "approve", "second", CHANGE, "--approver", "Ana", "--note", "Go"]);
+    let (exit, body) = call(repo, None, &["briefs", "approve", "second", CHANGE, "--approver", "Ana", "--note", "Go"]);
     assert_eq!((exit, code(&body)), (2, ("CHANGE_CONFLICT", "CLOSED")), "one closed id refuses them all: {body}");
     assert!(!std::fs::read_to_string(brief_path(repo, "second")).unwrap().contains("Approved:"), "the open change was not approved either");
 
     let feature = ".canon/specs/kind=feature/area=auth/login.feature";
-    let (exit, body) = call(repo, None, &["scenario", "new", "auth.login.01", "--title", "Sign in", "--subject", "demo", "--change", CHANGE, "--flow", "F1", "--feature", feature]);
+    let (exit, body) = call(repo, None, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--subject", "demo", "--change", CHANGE, "--flow", "F1", "--feature", feature]);
     assert_eq!((exit, code(&body)), (2, ("CHANGE_CONFLICT", "CLOSED")), "{body}");
 
     let sha = canon_cli::brief_approve::sha256_hex(&std::fs::read(brief_path(repo, CHANGE)).unwrap());
@@ -619,7 +619,7 @@ fn change_drop_29_input_dry_run_held_lock_and_repeat() {
 
     // One JSON document is read.
     let input = json!({"operands": [CHANGE], "reason": REASON, "ref": ["chat 2026-11-16"], "approver": "Ana"}).to_string();
-    let (exit, body) = call(repo, None, &["change", "defer", "--input", &input]);
+    let (exit, body) = call(repo, None, &["changes", "defer", "--input", &input]);
     assert_eq!((exit, body["data"]["state"].as_str()), (0, Some("deferred")), "{body}");
     // A repeat is safe, for each of the leaves that repeat.
     let (exit, body) = call(repo, None, &closing("defer", CHANGE, REASON));

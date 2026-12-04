@@ -102,7 +102,7 @@ fn repo_027() -> tempfile::TempDir {
     // The AGENTS.md 0.27's `init` wrote, with the owner's own text before and after the canon block.
     put(repo, "AGENTS.md", &fixture("repo/AGENTS.md"));
     // The retrieve hook entry `canon gate install-hooks` documents, beside the gate entry.
-    ok(repo, &["gate", "install-hooks", "--event", "PreToolUse", "--matcher", "Task", "--command", &format!("sh {HOOK_COPY}"), "--timeout", "15"]);
+    ok(repo, &["gate", "install-hooks", "--event", "PreToolUse", "--matcher", "Task", "--command", &format!("sh {HOOK_COPY}"), "--hook-timeout", "15"]);
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "a 0.27 repo"]);
     dir
@@ -191,7 +191,7 @@ fn migrate_commit_rewrites_backs_up_and_is_idempotent() {
     let lock: Value = serde_json::from_slice(&read(repo, ".canon/skills/.install-lock.json")).unwrap();
     assert_eq!(lock["canon_version"], env!("CARGO_PKG_VERSION"));
     assert!(!lock["files"].as_object().unwrap().keys().any(|key| key.contains("/reference/")));
-    ok(repo, &["skills", "check"]);
+    ok(repo, &["skills-check"]);
 
     // AGENTS.md: the canon block is this canon's, the owner's text around it is byte-identical.
     let agents = String::from_utf8(read(repo, "AGENTS.md")).unwrap();
@@ -281,14 +281,14 @@ fn skills_install_prunes_the_old_references_and_keeps_an_edited_one() {
     let repo = dir.path();
     let edited = ".claude/skills/canon/reference/role-planner.md";
     put(repo, edited, b"my own notes\n");
-    let report = json(&ok(repo, &["skills", "install", "--json"]));
+    let report = json(&ok(repo, &["skills-install", "--json"]));
     let kept: Vec<&str> = report["data"]["kept"].as_array().unwrap().iter().map(|entry| entry["path"].as_str().unwrap()).collect();
     assert!(kept.iter().any(|path| path.ends_with(edited)), "{kept:?}");
     assert_eq!(read(repo, edited), b"my own notes\n");
     for name in ["role-implementer", "role-reviewer", "role-orchestrator"] {
         assert!(!repo.join(format!(".claude/skills/canon/reference/{name}.md")).exists(), "{name} is pruned");
     }
-    assert_eq!(json(&ok(repo, &["skills", "install", "--json"]))["data"]["changed"], false, "a second install changes nothing");
+    assert_eq!(json(&ok(repo, &["skills-install", "--json"]))["data"]["changed"], false, "a second install changes nothing");
 }
 
 /// D9: an AGENTS.md without the canon markers is the owner's file: migrate does not add the block, and a

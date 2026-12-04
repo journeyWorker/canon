@@ -484,11 +484,11 @@ fn repo30(scenarios: usize) -> tempfile::TempDir {
     let repo = dir.path();
     git(repo, &["init", "-q", "."]);
     ok(repo, &["init", "--no-harness"]);
-    ok(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
-    ok(repo, &["feature", "new", "auth.login", "--title", "Login"]);
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(repo, &["features", "create", "--id", "auth.login", "--title", "Login"]);
     for n in 1..=scenarios {
-        ok(repo, &["scenario", "new", &format!("auth.login.{n:02}"), "--title", "Case", "--feature", FEATURE]);
+        ok(repo, &["scenarios", "create", "--id", &format!("auth.login.{n:02}"), "--title", "Case", "--feature", FEATURE]);
     }
     ok(repo, &["inventory", "sync"]);
     git(repo, &["add", "-A"]);
@@ -618,7 +618,7 @@ fn ledger_naming_12_the_write_result_line_names_the_file_under_the_new_rule() {
 fn ledger_naming_13_messages_that_quote_a_key_quote_the_typed_key() {
     let dir = repo30(1);
     let repo = dir.path();
-    let add = |summary: &str| canon_in(repo, &["finding", "add", "--change", "add-login", "--round", "2", "--seq", "3", "--severity", "note", "--actor", "bob", "--summary", summary], &[]);
+    let add = |summary: &str| canon_in(repo, &["findings", "create", "--change", "add-login", "--round", "2", "--seq", "3", "--severity", "note", "--actor", "bob", "--summary", summary], &[]);
     assert!(add("first").status.success());
     let again = add("second");
     assert!(!again.status.success());
@@ -765,7 +765,7 @@ fn overlay_query(repo: &Path) -> Value {
 fn ledger_naming_15_an_overlay_record_is_named_by_its_join_key_values() {
     let dir = porting_repo();
     let repo = dir.path();
-    ok(repo, &["plugin", "sync", "porting"]);
+    ok(repo, &["plugins", "sync", "porting"]);
     let files = ledger_names(&repo.join(".canon/ledger/kind=porting.coverage"));
     assert_eq!(files.len(), 1, "{files:?}");
     let body: Value = serde_json::from_slice(&std::fs::read(repo.join(".canon/ledger/kind=porting.coverage").join(&files[0])).unwrap()).unwrap();
@@ -787,7 +787,7 @@ fn ledger_naming_15_an_overlay_record_is_named_by_its_join_key_values() {
 fn ledger_naming_20_overlay_files_that_do_not_match_are_reported_and_skipped() {
     let dir = porting_repo();
     let repo = dir.path();
-    ok(repo, &["plugin", "sync", "porting"]);
+    ok(repo, &["plugins", "sync", "porting"]);
     let overlay_dir = repo.join(".canon/ledger/kind=porting.coverage");
     let good = ledger_names(&overlay_dir).remove(0);
     let digest = good.strip_suffix(".json").unwrap().rsplit_once('_').unwrap().1.to_string();
@@ -912,14 +912,14 @@ fn ledger_naming_17_a_guide_that_describes_the_029_layout_is_drift() {
     assert!(drift.is_empty(), "{drift:#?}");
     // So is the guide the binary installs and shows.
     let empty = tempfile::tempdir().unwrap();
-    let shown = text(&canon_in(empty.path(), &["skills", "show", "canon", "--full"], &[]));
+    let shown = text(&canon_in(empty.path(), &["skills", "get", "canon", "--full"], &[]));
     assert!(guide_drift(&shown).is_empty(), "{:?}", guide_drift(&shown));
 
     // The storage guide describes the 0.30 name and names `canon migrate` for a 0.29 repo.
     let storage = std::fs::read_to_string(Path::new(SKILLS).join("reference/canon-storage.md")).unwrap();
     assert!(storage.contains("kind=<kind>/") && storage.contains("_<digest8>.json"), "the storage guide states the name rule");
     assert!(storage.contains("canon migrate"), "the storage guide names `canon migrate`");
-    let tier = text(&canon_in(empty.path(), &["skills", "show", "canon-storage"], &[]));
+    let tier = text(&canon_in(empty.path(), &["skills", "get", "canon-storage"], &[]));
     assert!(tier.contains("<digest8>") && tier.contains("canon migrate"), "the installed storage/tier guide: {}", &tier[..tier.len().min(300)]);
 }
 
@@ -986,7 +986,7 @@ fn ledger_naming_19_a_029_cursor_is_refused_with_a_way_to_start_over() {
     let dir = repo30(1);
     let repo = dir.path();
     for seq in ["1", "2"] {
-        ok(repo, &["finding", "add", "--change", "add-login", "--round", "2", "--seq", seq, "--severity", "note", "--actor", "bob", "--summary", "s"]);
+        ok(repo, &["findings", "create", "--change", "add-login", "--round", "2", "--seq", seq, "--severity", "note", "--actor", "bob", "--summary", "s"]);
     }
     // What 0.29 issued for the first of two findings: `query:finding`, then `<at>|<id>__<round:04>__<seq:04>|<12 hex>#1`.
     let at = json_of(&canon_in(repo, &["query", "--kind", "finding", "--json", "--limit", "1"], &[]))["data"]["records"][0]["at"].as_str().unwrap().to_string();
@@ -996,7 +996,7 @@ fn ledger_naming_19_a_029_cursor_is_refused_with_a_way_to_start_over() {
     let doc = json_of(&out);
     assert_eq!(doc["error"]["code"], "CURSOR_INVALID", "{doc}");
     assert_eq!(doc["error"]["reason"], "FOREIGN", "a cursor of an older release carries no binding to the arguments, so it is not one this canon issued: {doc}");
-    let hint = doc["error"]["hint"].as_str().unwrap();
+    let hint = doc["error"]["hint"]["text"].as_str().unwrap();
     assert!(hint.contains("--cursor"), "{hint}");
     // Starting over works, and the cursor 0.30 issues is accepted.
     let first = json_of(&canon_in(repo, &["query", "--kind", "finding", "--json", "--limit", "1"], &[]));
@@ -1015,7 +1015,7 @@ fn ledger_naming_21_promotion_breaks_ties_by_components_then_digest() {
     let dir = repo30(1);
     let repo = dir.path();
     for detail in ["alpha", "beta", "gamma"] {
-        ok(repo, &["divergence", "add", "auth.login.01", "--actor", "r", "--round", "1", "--role", "reviewer", "--no-promote", "--detail", detail]);
+        ok(repo, &["divergences", "add", "auth.login.01", "--actor", "r", "--round", "1", "--role", "reviewer", "--no-promote", "--detail", detail]);
         let out = evidence_add(repo, &["--project", "root", "--scenario", "auth.login.01", "--summary", detail, "--no-promote"]);
         assert!(out.status.success(), "{}", text(&out));
     }
@@ -1079,7 +1079,7 @@ fn ledger_naming_21_promotion_breaks_ties_by_components_then_digest() {
 fn ledger_naming_23_a_misnamed_divergence_is_a_layout_violation_that_gate_check_names() {
     let dir = repo30(1);
     let repo = dir.path();
-    ok(repo, &["divergence", "add", "auth.login.01", "--actor", "r", "--round", "1", "--role", "reviewer", "--detail", "d"]);
+    ok(repo, &["divergences", "add", "auth.login.01", "--actor", "r", "--round", "1", "--role", "reviewer", "--detail", "d"]);
     let ledger = repo.join(".canon/ledger/kind=divergence");
     let name = ledger_names(&ledger).remove(0);
     assert!(name.starts_with("root_auth.login.01_1_1_"), "{name}");
@@ -1115,7 +1115,7 @@ fn ledger_naming_23_a_misnamed_divergence_is_a_layout_violation_that_gate_check_
 fn ledger_naming_23b_a_misnamed_finding_is_named_once() {
     let dir = repo30(1);
     let repo = dir.path();
-    ok(repo, &["finding", "add", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "s"]);
+    ok(repo, &["findings", "create", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "s"]);
     let ledger = repo.join(".canon/ledger/kind=finding");
     let name = ledger_names(&ledger).remove(0);
     assert!(name.starts_with("add-login_1_1_"), "{name}");

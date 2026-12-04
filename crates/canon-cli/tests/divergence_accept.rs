@@ -98,7 +98,7 @@ fn accept(repo: &Path, overrides: &[(&str, &str)]) -> Output {
             None => flags.push((flag, value)),
         }
     }
-    let mut args = vec!["divergence", "accept"];
+    let mut args = vec!["divergences", "accept"];
     args.extend(ids);
     for (flag, value) in &flags {
         args.extend([*flag, *value]);
@@ -107,7 +107,7 @@ fn accept(repo: &Path, overrides: &[(&str, &str)]) -> Output {
 }
 
 fn ship(repo: &Path) -> Output {
-    canon(repo, &["subject", "move", "demo-subject", "--to", "shipped"])
+    canon(repo, &["subjects", "move", "demo-subject", "--to", "shipped"])
 }
 
 fn accepted_line() -> String {
@@ -118,13 +118,13 @@ fn accepted_line() -> String {
 #[test]
 fn a_divergent_verdict_blocks_shipping_and_the_hint_names_both_ways_out() {
     let dir = repo();
-    let json = canon(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped", "--json"]);
+    let json = canon(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped", "--json"]);
     assert_eq!(json.status.code(), Some(2), "{}", out(&json));
     let body: Value = serde_json::from_slice(&json.stdout).expect("JSON error on stdout");
     assert_eq!(body["error"]["code"], "SUBJECT_APPROVAL_REQUIRED");
     assert!(body["error"]["message"].as_str().unwrap().contains("uncovered-cell world.demo.01"), "{body}");
-    let hint = body["error"]["hint"].as_str().expect("the refusal carries a hint");
-    assert!(hint.contains("canon divergence accept world.demo.01 --project demo"), "{hint}");
+    let hint = body["error"]["hint"]["text"].as_str().expect("the refusal carries a hint");
+    assert!(hint.contains("canon divergences accept world.demo.01 --project demo"), "{hint}");
 }
 
 /// A reviewer's acceptance lets the subject ship; `status` and `gate check`
@@ -139,7 +139,7 @@ fn an_accepted_divergence_ships_and_stays_listed_in_status_and_gate_check() {
     let before = canon(repo, &["gate", "check"]);
     assert_eq!(before.status.code(), Some(1), "{}", out(&before));
     assert!(out(&before).contains("uncovered-cell world.demo.01"), "{}", out(&before));
-    assert!(out(&before).contains("canon divergence accept"), "the gate line names the way out: {}", out(&before));
+    assert!(out(&before).contains("canon divergences accept"), "the gate line names the way out: {}", out(&before));
 
     let accepted = accept(repo, &[("--expiry", "2999-01-01")]);
     assert!(accepted.status.success(), "{}", out(&accepted));
@@ -196,7 +196,7 @@ fn new_evidence_that_says_something_different_makes_the_acceptance_stale_and_blo
     let shipped = ship(repo);
     assert_eq!(shipped.status.code(), Some(2), "{}", out(&shipped));
     assert!(out(&shipped).contains("reviewer-2"), "{}", out(&shipped));
-    assert!(out(&shipped).contains("canon divergence accept"), "{}", out(&shipped));
+    assert!(out(&shipped).contains("canon divergences accept"), "{}", out(&shipped));
     assert!(!out(&canon(repo, &["gate", "check"])).contains("accepted-divergence"), "a stale acceptance is not listed as covering anything");
 
     assert!(accept(repo, &[]).status.success(), "a reviewer can accept the new evidence");
@@ -213,7 +213,7 @@ fn an_expired_acceptance_blocks_again() {
     let shipped = ship(repo);
     assert_eq!(shipped.status.code(), Some(2), "{}", out(&shipped));
     assert!(out(&shipped).contains("2020-01-01"), "{}", out(&shipped));
-    assert!(out(&shipped).contains("canon divergence accept"), "{}", out(&shipped));
+    assert!(out(&shipped).contains("canon divergences accept"), "{}", out(&shipped));
 }
 
 /// Only a divergent verdict can be accepted, by a reviewer, with a tracking
@@ -227,14 +227,14 @@ fn refusals_name_the_missing_condition_and_a_batch_writes_nothing() {
     assert_eq!(empty.status.code(), Some(2), "{}", out(&empty));
     assert!(out(&empty).contains("DIVERGENCE_ARGUMENT_INVALID") && out(&empty).contains("--tracking"), "{}", out(&empty));
 
-    let implementer = canon(repo, &["divergence", "accept", SCENARIO, "--project", "demo", "--reason", "r", "--tracking", TRACKING, "--actor", "r2", "--role", "implementer"]);
+    let implementer = canon(repo, &["divergences", "accept", SCENARIO, "--project", "demo", "--reason", "r", "--tracking", TRACKING, "--actor", "r2", "--role", "implementer"]);
     assert_eq!(implementer.status.code(), Some(2), "{}", out(&implementer));
     assert!(out(&implementer).contains("DIVERGENCE_DENIED"), "{}", out(&implementer));
 
     let unknown = accept(repo, &[("--scenario", "world.demo.99")]);
     assert_eq!(unknown.status.code(), Some(2), "{}", out(&unknown));
     assert!(out(&unknown).contains("world.demo.99"), "{}", out(&unknown));
-    assert!(out(&canon(repo, &["divergence", "list"])).contains("accepted=0"), "the unknown scenario refused the whole batch");
+    assert!(out(&canon(repo, &["divergences", "list"])).contains("accepted=0"), "the unknown scenario refused the whole batch");
 
     attest(repo, EvidenceVerdict::Faithful);
     let faithful = accept(repo, &[]);
@@ -247,7 +247,7 @@ fn refusals_name_the_missing_condition_and_a_batch_writes_nothing() {
 fn divergence_status_counts_the_acceptance() {
     let dir = repo();
     assert!(accept(dir.path(), &[("--expiry", "2999-01-01")]).status.success());
-    let status = canon(dir.path(), &["divergence", "list", "--json"]);
+    let status = canon(dir.path(), &["divergences", "list", "--json"]);
     let body: Value = serde_json::from_slice(&status.stdout).unwrap();
     assert_eq!(body["data"]["summary"]["accepted"], 1, "{body}");
     assert_eq!(body["data"]["scenarios"][0]["state"], "accepted", "{body}");
@@ -263,7 +263,7 @@ fn accept_as(repo: &Path, role: &str, overrides: &[(&str, &str)]) -> Output {
             None => flags.push((flag, value)),
         }
     }
-    let mut args = vec!["divergence", "accept", SCENARIO, "--json"];
+    let mut args = vec!["divergences", "accept", SCENARIO, "--json"];
     for (flag, value) in &flags {
         args.extend([*flag, *value]);
     }
@@ -292,7 +292,7 @@ fn divergence_lifecycle_14_a_relayed_acceptance_records_the_relay_the_approver_a
     assert_eq!(records[0]["actor"]["role"], "reviewer", "the record is still the reviewer's act");
     let status = out_text(&canon(r, &["status"]));
     assert!(status.contains(&accepted_line()) && status.contains("agent-7") && status.contains("AskUserQuestion"), "status shows the relay: {status}");
-    assert!(canon(r, &["subject", "move", "demo-subject", "--to", "shipped"]).status.success(), "the relayed acceptance ships the subject like any other");
+    assert!(canon(r, &["subjects", "move", "demo-subject", "--to", "shipped"]).status.success(), "the relayed acceptance ships the subject like any other");
 
     let human = repo();
     assert!(accept(human.path(), &[]).status.success());
@@ -313,14 +313,14 @@ fn divergence_lifecycle_15_a_relayed_acceptance_without_name_or_answer_or_with_r
         assert_eq!(doc["error"]["code"], code, "{doc}");
         doc
     };
-    refused(&accept_as(r, "planner", &[("--relayed-via", "ask"), ("--note", "ok")]), "USAGE");
-    refused(&accept_as(r, "planner", &[("--relayed-via", "ask"), ("--approver", "Ana")]), "USAGE");
-    refused(&accept_as(r, "planner", &[("--relayed-via", "ask"), ("--approver", "Ana"), ("--note", "  ")]), "USAGE");
+    refused(&accept_as(r, "planner", &[("--relayed-via", "ask"), ("--note", "ok")]), "INPUT_INVALID");
+    refused(&accept_as(r, "planner", &[("--relayed-via", "ask"), ("--approver", "Ana")]), "INPUT_INVALID");
+    refused(&accept_as(r, "planner", &[("--relayed-via", "ask"), ("--approver", "Ana"), ("--note", "  ")]), "INPUT_INVALID");
     let plain = refused(&accept_as(r, "planner", &[]), "ACTOR_DENIED");
-    assert!(plain["error"]["hint"].as_str().unwrap().contains("--relayed-via"), "{plain}");
-    let human = canon(r, &["divergence", "accept", SCENARIO, "--project", "demo", "--reason", "r", "--tracking", TRACKING, "--actor", "a", "--role", "reviewer", "--relayed-via", "ask"]);
+    assert!(plain["error"]["hint"]["text"].as_str().unwrap().contains("--relayed-via"), "{plain}");
+    let human = canon(r, &["divergences", "accept", SCENARIO, "--project", "demo", "--reason", "r", "--tracking", TRACKING, "--actor", "a", "--role", "reviewer", "--relayed-via", "ask"]);
     assert_eq!(human.status.code(), Some(2), "{}", out(&human));
-    assert!(out(&human).contains("USAGE"), "{}", out(&human));
+    assert!(out(&human).contains("INPUT_INVALID"), "{}", out(&human));
     let yaml = std::fs::read_to_string(r.join("canon.yaml")).unwrap();
     std::fs::write(r.join("canon.yaml"), format!("{yaml}approval:\n  relay: deny\n")).unwrap();
     let denied = refused(&accept_as(r, "planner", &[("--relayed-via", "ask"), ("--approver", "Ana"), ("--note", "ok")]), "ACTOR_DENIED");

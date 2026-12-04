@@ -46,7 +46,7 @@ fn setup() -> tempfile::TempDir {
 }
 
 fn scenario(repo: &Path, id: &str, subject: Option<&str>) {
-    let mut args = vec!["scenario", "new", id, "--title", "A run ends at zero health", "--case", "failure"];
+    let mut args = vec!["scenarios", "create", "--id", id, "--title", "A run ends at zero health", "--case", "failure"];
     if let Some(subject) = subject {
         args.extend(["--subject", subject]);
     }
@@ -55,9 +55,9 @@ fn scenario(repo: &Path, id: &str, subject: Option<&str>) {
 }
 
 fn subject_at(repo: &Path, id: &str, status: &str) {
-    ok(repo, &["subject", "new", id, "--domain", "dev", "--title", "A run", "--actor", "lead"]);
+    ok(repo, &["subjects", "create", "--id", id, "--domain", "dev", "--title", "A run", "--actor", "lead"]);
     for step in ["specced", "building", "verifying"] {
-        ok(repo, &["subject", "move", id, "--to", step, "--actor", "lead"]);
+        ok(repo, &["subjects", "move", id, "--to", step, "--actor", "lead"]);
         if step == status {
             return;
         }
@@ -69,7 +69,7 @@ fn subject_at(repo: &Path, id: &str, status: &str) {
 /// `.canon/changes/<change>/brief.md` carries an `Approved:` line.
 fn approve_brief(repo: &Path, subject: &str) {
     let change = format!("c-{subject}");
-    ok(repo, &["change", "new", &change, "--subject", subject, "--title", "The brief"]);
+    ok(repo, &["changes", "create", "--id", &change, "--subject", subject, "--title", "The brief"]);
     let brief = repo.join(".canon/changes").join(&change).join("brief.md");
     // These tests are about evidence, not the brief's format: a pre-0.19 brief is read as before.
     std::fs::write(brief, "# The brief\n\n## Why\n\nThe brief.\n\nApproved: Journey 2026-10-12 — \"승인\"\n").unwrap();
@@ -252,7 +252,7 @@ fn a_refuted_audit_is_false_success_until_a_newer_audit_confirms() {
     let status_text = text(&ok(repo, &["status"]));
     assert!(status_text.contains("evidence audit game.run.01"), "{status_text}");
 
-    let ship = canon(repo, &["subject", "move", "run", "--to", "shipped", "--actor", "lead"]);
+    let ship = canon(repo, &["subjects", "move", "run", "--to", "shipped", "--actor", "lead"]);
     assert_eq!(ship.status.code(), Some(2), "{}", text(&ship));
     assert!(text(&ship).contains("false-success game.run.01"), "{}", text(&ship));
 
@@ -263,7 +263,7 @@ fn a_refuted_audit_is_false_success_until_a_newer_audit_confirms() {
     record(repo, &audit_args("game.run.01", "confirmed", &[]));
     ok(repo, &["gate", "check"]);
     approve_brief(repo, "run");
-    ok(repo, &["subject", "move", "run", "--to", "shipped", "--actor", "lead"]);
+    ok(repo, &["subjects", "move", "run", "--to", "shipped", "--actor", "lead"]);
 }
 
 /// gate.check.65 (0.23 D1): the false-success line names the
@@ -362,10 +362,10 @@ fn require_audit_scope_defaults_to_claimed_done_subjects_and_rate_is_inclusive()
     write_policy(repo, "spec_coverage:\n  require_audit:\n    rate: 1\n");
     ok(repo, &["gate", "check"]);
 
-    ok(repo, &["subject", "move", "run", "--to", "verifying", "--actor", "lead"]);
+    ok(repo, &["subjects", "move", "run", "--to", "verifying", "--actor", "lead"]);
     let out = text(&canon(repo, &["gate", "check"]));
     assert!(out.contains("uncovered-cell game.run.01"), "{out}");
-    let ship = canon(repo, &["subject", "move", "run", "--to", "shipped", "--actor", "lead"]);
+    let ship = canon(repo, &["subjects", "move", "run", "--to", "shipped", "--actor", "lead"]);
     assert_eq!(ship.status.code(), Some(2), "the ship guard refuses an owed audit: {}", text(&ship));
     assert!(text(&ship).contains("uncovered-cell game.run.01"), "{}", text(&ship));
 

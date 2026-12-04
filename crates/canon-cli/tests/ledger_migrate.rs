@@ -303,7 +303,7 @@ fn assert_old_layout_refusal(repo: &Repo, args: &[&str]) {
     assert!(!out.status.success(), "`canon {args:?}` exited 0 in a 0.29 repo: {doc}");
     assert_eq!(doc["ok"], false, "`canon {args:?}`: {doc}");
     assert_eq!(doc["error"]["code"], "LAYOUT_MIGRATION_REQUIRED", "`canon {args:?}`: {doc}");
-    let hint = doc["error"]["hint"].as_str().unwrap_or_default();
+    let hint = doc["error"]["hint"]["text"].as_str().unwrap_or_default();
     assert!(hint.contains("canon migrate"), "`canon {args:?}` hint does not name `canon migrate`: {hint}");
 }
 
@@ -859,11 +859,11 @@ fn ledger_migrate_09_revert_restores_the_tree_the_sqlite_file_and_the_index() {
 
     // The preview writes nothing; the revert acts on its digest.
     let migrated = repo.snapshot(false);
-    let (preview, out) = repo.json(&["migrate", "--revert"]);
+    let (preview, out) = repo.json(&["migrate-revert", ]);
     assert!(out.status.success() && preview["ok"] == true && preview["data"]["committed"] == false, "{preview}");
     assert_unchanged(&migrated, &repo, "the revert preview");
     let digest = preview["data"]["planDigest"].as_str().expect("the revert preview prints a planDigest").to_string();
-    let (done, out) = repo.json(&["migrate", "--revert", "--commit", "--plan-digest", &digest]);
+    let (done, out) = repo.json(&["migrate-revert", "--commit", "--plan-digest", &digest]);
     assert!(out.status.success() && done["ok"] == true && done["data"]["committed"] == true, "{done}");
 
     let after = repo.snapshot(true);
@@ -886,16 +886,16 @@ fn ledger_migrate_09_revert_restores_the_tree_the_sqlite_file_and_the_index() {
 fn ledger_migrate_09b_revert_from_a_named_backup_and_without_one() {
     let repo = Repo::old();
     let before = repo.snapshot(false);
-    let (doc, out) = repo.json(&["migrate", "--revert"]);
+    let (doc, out) = repo.json(&["migrate-revert", ]);
     assert!(!out.status.success() && doc["ok"] == false, "a revert with nothing to restore is not refused: {doc}");
     assert_unchanged(&before, &repo, "the refused revert");
 
     let done = repo.migrate();
     let backup = done["data"]["backupDir"].as_str().expect("the commit names its backup directory").to_string();
-    let (preview, out) = repo.json(&["migrate", "--revert", "--backup", &backup]);
+    let (preview, out) = repo.json(&["migrate-revert", "--backup", &backup]);
     assert!(out.status.success() && preview["ok"] == true, "{preview}");
     let digest = preview["data"]["planDigest"].as_str().unwrap().to_string();
-    let (done, out) = repo.json(&["migrate", "--revert", "--backup", &backup, "--commit", "--plan-digest", &digest]);
+    let (done, out) = repo.json(&["migrate-revert", "--backup", &backup, "--commit", "--plan-digest", &digest]);
     assert!(out.status.success() && done["ok"] == true, "{done}");
     assert_eq!(changed(&before, &repo.snapshot(true)), Vec::<PathBuf>::new());
 }
@@ -1023,9 +1023,9 @@ fn ledger_migrate_12b_canon_never_writes_the_old_key() {
 fn ledger_migrate_14_scenario_and_feature_authoring_is_refused() {
     let repo = Repo::old();
     let before = repo.snapshot(false);
-    assert_old_layout_refusal(&repo, &["scenario", "new", "auth.login.05", "--title", "A fifth login"]);
+    assert_old_layout_refusal(&repo, &["scenarios", "create", "--id", "auth.login.05", "--title", "A fifth login"]);
     assert_unchanged(&before, &repo, "the refused `canon scenario new`");
-    assert_old_layout_refusal(&repo, &["feature", "new", "auth.signup", "--title", "Sign up"]);
+    assert_old_layout_refusal(&repo, &["features", "create", "--id", "auth.signup", "--title", "Sign up"]);
     assert_unchanged(&before, &repo, "the refused `canon feature new`");
     assert!(repo.status().is_empty(), "git status: {:?}", repo.status());
 }
@@ -1036,7 +1036,7 @@ fn ledger_migrate_14_scenario_and_feature_authoring_is_refused() {
 fn ledger_migrate_15_divergence_writes_and_promotion_are_refused() {
     let repo = Repo::old();
     let before = repo.snapshot(false);
-    assert_old_layout_refusal(&repo, &["divergence", "add", "auth.login.01", "--actor", "r", "--role", "reviewer"]);
+    assert_old_layout_refusal(&repo, &["divergences", "add", "auth.login.01", "--actor", "r", "--role", "reviewer"]);
     assert_unchanged(&before, &repo, "the refused `canon divergence add`");
     assert_old_layout_refusal(&repo, &["gate", "promote"]);
     assert_unchanged(&before, &repo, "the refused `canon gate promote`");

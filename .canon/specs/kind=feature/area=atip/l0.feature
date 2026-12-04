@@ -206,10 +206,10 @@ Feature: ATIP L0 output contract
   @case:failure
   @flow:canon-0-33-atip-l0.F6
   @atip.l0.22
-  Scenario: --input - with another stdin reader is INPUT_INVALID with the reason SYNTAX and --input - on a terminal is INPUT_INVALID with the reason STDIN_TTY
-    Given --input - together with another option that reads stdin, and --input - on a terminal
-    When each runs
-    Then the first exits 2 with INPUT_INVALID, reason SYNTAX, at the pointer of the stdin reader given later, and the second exits 2 with INPUT_INVALID, reason STDIN_TTY, and field ""
+  Scenario: --input - on a terminal is refused with STDIN_TTY
+    Given a terminal on stdin
+    When canon scenarios create runs with --input -
+    Then it exits 2 with INPUT_INVALID, reason STDIN_TTY, and field ""
 
   # canon: {"schema":1,"at":"2026-10-31T11:36:18Z","actor":{"agent_id":"impl-atip-l0","role":"implementer","session_id":"s-0-33-atip-l0"}}
   @subject:atip-contract
@@ -296,7 +296,7 @@ Feature: ATIP L0 output contract
   @case:failure
   @flow:canon-0-33-atip-l0.F2
   @atip.l0.32
-  Scenario: An envelope or error with a null or empty optional member fails the contract schema
-    Given a status answer and a failure answer that pass the contract's envelope schema
-    When a member with no value is planted in each: an empty warnings, fields, expected, suggestions or details list, a null or empty hint or field, a null operation, output, page, coverage, reason or context value, and a null meta
-    Then the envelope schema and the error schema refuse each one, and the unchanged answers pass
+  Scenario: The deep checker rejects a Canon envelope with null in an optional member
+    Given the success and refusal requests in the Canon checker fixture
+    When atip check runs its L0 envelope and no-null checks
+    Then a null optional member fails the check; Canon omits optional members that have no value

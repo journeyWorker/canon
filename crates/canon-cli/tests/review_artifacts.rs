@@ -43,7 +43,7 @@ fn setup() -> tempfile::TempDir {
     assert!(Command::new("git").args(["init", "-q"]).current_dir(repo).status().unwrap().success());
     ok(repo, &["init", "--repo", ".", "--no-policy"]);
     commit_all(repo);
-    ok(repo, &["scenario", "new", "game.title.01", "--title", "The title screen shows the cat", "--case", "happy"]);
+    ok(repo, &["scenarios", "create", "--id", "game.title.01", "--title", "The title screen shows the cat", "--case", "happy"]);
     ok(repo, &["inventory", "sync"]);
     std::fs::create_dir_all(repo.join("reports")).unwrap();
     std::fs::write(repo.join("reports/title.png"), TITLE).unwrap();
@@ -56,7 +56,7 @@ const HUD: &[u8] = b"webm recording of the HUD";
 
 fn review(repo: &Path, reviewer: &str, extra: &[&str]) -> Output {
     let mut args = vec![
-        "review", "scenario", "game.title.01", "--project", "root", "--original-spec-ref", "specs/title.feature", "--actor",
+        "reviews", "scenario", "game.title.01", "--project", "root", "--original-spec-ref", "specs/title.feature", "--actor",
         reviewer, "--role", "reviewer",
     ];
     args.extend_from_slice(extra);
@@ -201,7 +201,7 @@ fn an_unbindable_review_artifact_is_refused_and_nothing_is_written() {
     for (args, code, expected) in [
         (vec!["--artifact", outside.path().to_str().unwrap()], "REVIEW_ARTIFACT_DENIED", outside.path().to_str().unwrap()),
         (vec!["--artifact", "reports/none.png"], "REVIEW_ARTIFACT_NOT_FOUND", "reports/none.png"),
-        (vec!["--artifact", "reports/big.webm", "--max-artifact-mib", "1"], "REVIEW_ARTIFACT_INVALID", "--max-artifact-mib"),
+        (vec!["--artifact", "reports/big.webm", "--max-artifact-mib", "1"], "REVIEW_ARTIFACT_INVALID", "/maxArtifactMib"),
         (vec!["--artifact", "reports/title.png", "--artifact", "reports/none.png"], "REVIEW_ARTIFACT_NOT_FOUND", "reports/none.png"),
     ] {
         let out = review(repo, "reviewer-2", &args);

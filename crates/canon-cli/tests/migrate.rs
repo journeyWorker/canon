@@ -6,6 +6,8 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
+#[path = "support/step.rs"]
+mod step;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -198,10 +200,10 @@ fn old_repo() -> tempfile::TempDir {
     write(repo, "openspec/changes/.gitkeep", "");
     write(repo, OLD_FEATURE, CART);
     write(repo, ".canon/skills/.install-lock.json", r#"{"version":1,"source_hash":"x","providers":["codex","claude"],"files":{}}"#);
-    ok(repo, &["subject", "new", "cart", "--domain", "shop", "--title", "Cart"]);
+    ok(repo, &["subjects", "create", "--id", "cart", "--domain", "shop", "--title", "Cart"]);
     scaffold(repo, "add-cart", "Add the cart", "", "\n- [ ] 1 Write the cart scenarios\n");
     plant_change(repo, "add-cart", "Add the cart", Some("cart"));
-    ok(repo, &["subject", "adopt", "cart", "--change", "add-cart"]);
+    ok(repo, &["subjects", "adopt", "cart", "--change", "add-cart"]);
     write(repo, "canon.yaml", OLD_YAML);
     commit_all(repo, "a 0.16 repo");
     dir
@@ -370,7 +372,7 @@ fn authoring_migrate_05_an_external_approval_moves_into_a_pointer_brief() {
     write(repo, "openspec/changes/checkout/tasks.md", "- [ ] 1 Pay\n");
     // The import runs on the 0.16 repo's config without the removed keys: a command that opens the record store refuses them.
     write(repo, "canon.yaml", SETUP_YAML);
-    ok(repo, &["ingest", "plans"]);
+    ok(repo, &["ingest-plans"]);
     write(repo, "canon.yaml", OLD_YAML);
     commit_all(repo, "an external change");
 
@@ -379,7 +381,7 @@ fn authoring_migrate_05_an_external_approval_moves_into_a_pointer_brief() {
     assert_eq!(read(repo, "openspec/changes/checkout/proposal.md"), proposal, "the external plan is not edited");
     assert!(read(repo, "canon.yaml").contains("    - dialect: openspec\n      root: .\n"), "the source stays");
 
-    ok(repo, &["subject", "adopt", "cart", "--change", "checkout"]);
+    ok(repo, &["subjects", "adopt", "cart", "--change", "checkout"]);
     let status = ok(repo, &["status"]);
     assert!(status.contains(".canon/changes/checkout/brief.md") && status.contains("ana 2026-10-10"), "{status}");
     let again = ok(repo, &["migrate"]);
@@ -703,7 +705,7 @@ fn migrate_previews_by_default_and_commits_only_the_previewed_plan() {
     assert_eq!(body["data"]["committed"], false, "{body}");
     assert!(body["data"]["effects"].as_array().unwrap().iter().any(|e| e["action"] == "move"), "{body}");
     let digest = body["data"]["planDigest"].as_str().expect("a preview carries a planDigest").to_string();
-    assert_eq!(body["meta"]["next"][0]["argv"], serde_json::json!(["migrate", "--commit", format!("--plan-digest={digest}"), "--json"]), "{body}");
+    assert_eq!(serde_json::json!(step::argv(&body["meta"]["next"][0])), serde_json::json!(["migrate", "--commit", format!("--plan-digest={digest}"), "--json"]), "{body}");
     assert_eq!(tree(), before, "a preview writes nothing");
 
     let stale = canon(repo, &["migrate", "--commit", "--plan-digest", &"0".repeat(64), "--json"]);
@@ -772,7 +774,7 @@ fn atip_incomplete_10_a_migrate_that_stopped_after_it_began_is_incomplete_with_t
             "{body}"
         );
         assert_eq!(
-            body["meta"]["next"][0]["argv"],
+            serde_json::json!(step::argv(&body["meta"]["next"][0])),
             serde_json::json!(["status", "--json"]),
             "{body}"
         );

@@ -18,7 +18,7 @@ use serde_json::Value;
 /// The codes that mean an argument is wrong (or two are wrong together). `USAGE` is included: a handler that raises it by
 /// itself checks an argument the parser did not.
 pub const ARGUMENT_CODES: &[&str] = &[
-    "USAGE",
+    "INPUT_INVALID",
     "APPROVAL_INVALID",
     "CHANGE_ARGUMENT_INVALID",
     "DISPATCH_ARGUMENT_INVALID",
@@ -164,7 +164,7 @@ pub fn problems(found: &[(String, usize)], classified: &[Site], docs: &[&Value])
         match site.kind {
             Kind::Rule { command, rule, arguments } => {
                 let declared = doc(command).is_some_and(|doc| {
-                    super::search::constraints(doc).iter().any(|constraint| constraint.rule.as_str() == rule && arguments.iter().all(|argument| atip::constraint::members(constraint).iter().any(|member| member == argument)))
+                    super::search::constraints(doc).iter().any(|constraint| serde_json::to_value(constraint.rule).is_ok_and(|kind| kind == rule) && arguments.iter().all(|argument| constraint.members().contains(argument)))
                 });
                 if !declared {
                     problems.push(format!("{}: `{command}` declares no `{rule}` rule over {arguments:?}", site.key));

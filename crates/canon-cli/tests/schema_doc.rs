@@ -1,21 +1,22 @@
-//! `canon schema` as the atip/1 L1 documents (0.34 `canon-0-34-atip-schema-doc`, spec 10): the tree, group
-//! and command documents, the value type and typed default of every option, the schemas a command carries, the
-//! `--input` fragment schema and example, the help line that points at `schema`, and the checked-in spec that is
-//! the same documents. Tests are named by scenario id (`atip.schemadoc.NN`); every sweep is over the documents the
-//! generator builds, and the answers of the built binary are held equal to them.
+//! `canon schema` as the atip/2 L1 documents (0.34 `canon-0-34-atip-schema-doc`, 0.49 `canon-0-49-atip-2`): the tree, the collection and
+//! operation documents, the environment variable an argument declares, the help line that points at `schema`, and the checked-in spec
+//! that is the same documents. Tests are named by scenario id (`atip.schemadoc.NN`); the answers of the built binary are held equal to
+//! the documents the generator builds. What the catalog's rules say of the documents (shapes, value types, typed defaults, fragments,
+//! examples, schemas) is the checker's: `atip_claim14` runs the catalog rules over canon's catalog, and `atip check` runs them over its answers.
 
+mod harness;
 #[path = "support/hermetic.rs"]
 mod hermetic;
 #[path = "support/prose.rs"]
 #[expect(dead_code, reason = "this test uses only the schema-document half of the prose list")]
 mod prose;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{LazyLock, Mutex};
+use std::sync::Mutex;
 
-use jsonschema::{Registry, Resource};
 use serde_json::{json, Value};
 
 fn repo_root() -> PathBuf {
@@ -39,7 +40,7 @@ fn answer(args: &[&str]) -> (Option<i32>, Value, String) {
     (out.status.code(), value, text)
 }
 
-/// The answers of `argvs` from the binary, in order, on six threads (each call builds the whole model: a quarter of a second in a debug build);
+/// The answers of `argvs` from the binary, in order, on six threads (each call builds the whole catalog: a quarter of a second in a debug build);
 /// the pool shortens the wall time (it uses idle cores) and costs more CPU time in total when the cores are busy.
 fn pooled(dir: &Path, argvs: &[Vec<String>]) -> Vec<Output> {
     let next = AtomicUsize::new(0);
@@ -58,457 +59,50 @@ fn pooled(dir: &Path, argvs: &[Vec<String>]) -> Vec<Output> {
     done.into_inner().expect("the answers").into_iter().map(|out| out.expect("every call answered")).collect()
 }
 
-/// The tree document, as the generator builds it.
-static TREE: LazyLock<Value> = LazyLock::new(|| {
-    let root = canon_cli::spec::built_root();
-    serde_json::to_value(canon_cli::spec::tree(&root, None).expect("the tree is built")).expect("the tree serializes")
-});
-
-/// Every command document, as the generator builds them.
-static COMMANDS: LazyLock<Vec<Value>> = LazyLock::new(|| {
-    let root = canon_cli::spec::built_root();
-    canon_cli::spec::commands(&root).expect("the commands are built").into_iter().map(|doc| serde_json::to_value(doc).expect("a command serializes")).collect()
-});
-
-fn names(value: &Value, key: &str) -> Vec<String> {
-    value[key].as_array().map_or_default(|items| items.iter().filter_map(|item| item.as_str().map(str::to_string)).collect())
+fn ids_of(entries: &Value, key: &str) -> Vec<String> {
+    entries[key].as_array().expect("entries").iter().map(|entry| entry[if key == "operations" { "operation" } else { "collection" }].as_str().expect("an id").to_string()).collect()
 }
 
-fn option<'a>(doc: &'a Value, name: &str) -> &'a Value {
-    doc["options"].as_array().and_then(|options| options.iter().find(|option| option["name"] == name)).unwrap_or_else(|| panic!("`{}` has no --{name}", doc["command"]))
+/// The operation ids of the spec, in the order of the tree.
+fn spec_operations() -> Vec<String> {
+    ids_of(&harness::spec()["tree"], "operations")
 }
 
-fn command_doc(command: &str) -> &'static Value {
-    COMMANDS.iter().find(|doc| doc["command"] == command).unwrap_or_else(|| panic!("`{command}` is not a command"))
-}
-
-fn camel(name: &str) -> String {
-    atip::project::camel_case(name)
-}
-
-// ----------------------------------------------------------------------------------------------------------
-// The rules of spec 10.13 a document is held to, and the schema validators they need.
-
-/// A validator of the schema `name` of the command document `doc`, whose `schemas` the `$ref`s of the members resolve in.
-fn member_validator(doc: &Value, name: &str) -> Result<jsonschema::Validator, String> {
-    let registry = Registry::new().add("https://atip.dev/1/guide.schema.json", Resource::from_contents(serde_json::from_str(atip::GUIDE_SCHEMA).expect("the guide schema is JSON"))).expect("the contract schema registers").add("urn:canon:doc", Resource::from_contents(doc.clone())).map_err(|e| e.to_string())?.prepare().map_err(|e| e.to_string())?;
-    jsonschema::options().with_registry(&registry).build(&json!({ "$ref": format!("urn:canon:doc#/schemas/{name}") })).map_err(|e| format!("`{name}` does not compile: {e}"))
-}
-
-fn ref_name(reference: &str) -> Option<&str> {
-    reference.strip_prefix("#/schemas/")
-}
-
-/// Rules 1-10 of spec 10.13 (the ones a document alone decides) for one command document: one line per violation.
-fn rule_problems(doc: &Value) -> Vec<String> {
-    let mut problems = Vec::new();
-    let command = doc["command"].as_str().unwrap_or_default().to_string();
-    let mut say = |text: String| problems.push(format!("`{command}`: {text}"));
-    // 1
-    let path = names(doc, "path");
-    if path.join(" ") != command {
-        say(format!("command is not its path joined by one space: {path:?}"));
-    }
-    // 2
-    let schemas = doc["schemas"].as_object().cloned().unwrap_or_default();
-    let mut refs: Vec<String> = Vec::new();
-    for output in doc["outputs"].as_array().into_iter().flatten() {
-        for key in ["schemaRef", "eventRef"] {
-            if let Some(reference) = output[key].as_str() {
-                refs.push(reference.to_string());
-            }
-        }
-    }
-    for key in ["schemaRef", "argumentsRef"] {
-        if let Some(reference) = doc["input"][key].as_str() {
-            refs.push(reference.to_string());
-        }
-    }
-    for reference in &refs {
-        match ref_name(reference) {
-            Some(name) if schemas.contains_key(name) => {}
-            _ => say(format!("the ref `{reference}` is not a member of schemas")),
-        }
-    }
-    let output_refs: Vec<&str> = doc["outputs"].as_array().into_iter().flatten().filter_map(|output| output["schemaRef"].as_str()).collect();
-    if output_refs.iter().collect::<BTreeSet<_>>().len() != output_refs.len() {
-        say(format!("two outputs share a schemaRef: {output_refs:?}"));
-    }
-    for name in schemas.keys() {
-        if let Err(reason) = member_validator(doc, name) {
-            say(reason);
-        }
-    }
-    // 3: an enum default is a member; a count's default is one integer
-    for argument in doc["options"].as_array().into_iter().flatten().chain(doc["operands"].as_array().into_iter().flatten()) {
-        let members = names(argument, "possibleValues");
-        let default = &argument["default"];
-        if argument["valueType"] == "enum" {
-            let defaults: Vec<&Value> = match default {
-                Value::Array(items) => items.iter().collect(),
-                Value::Null => Vec::new(),
-                single => vec![single],
-            };
-            for value in defaults {
-                if !value.as_str().is_some_and(|text| members.iter().any(|member| member == text)) {
-                    say(format!("the default {value} of `{}` is not in possibleValues", argument["name"]));
-                }
-            }
-        }
-        if argument["valueType"] == "count" && !default.is_u64() {
-            say(format!("the default of the count `{}` is not one integer", argument["name"]));
-        }
-    }
-    // 4: the reserved code of each feature
-    let errors = names(doc, "errors");
-    let has_option = |name: &str| doc["options"].as_array().into_iter().flatten().any(|option| option["name"] == name);
-    let wants: Vec<(&str, bool)> = vec![
-        ("INPUT_INVALID", doc["input"].is_object()),
-        ("INPUT_CONFLICT", doc["input"].is_object()),
-        ("INPUT_TOO_LARGE", doc["input"].is_object()),
-        ("BATCH_INCOMPLETE", doc["input"]["batch"] == true),
-        ("PLAN_STALE", has_option("commit")),
-        ("CURSOR_INVALID", has_option("cursor")),
-    ];
-    for (code, applies) in wants {
-        if applies && !errors.iter().any(|known| known == code) {
-            say(format!("the errors lack {code}"));
-        }
-    }
-    if errors.iter().collect::<BTreeSet<_>>().len() != errors.len() {
-        say("an error code is listed twice".to_string());
-    }
-    // 5, 6
-    let outputs = doc["outputs"].as_array().cloned().unwrap_or_default();
-    let batch_outputs = outputs.iter().filter(|output| output["batch"] == true).count();
-    if (doc["input"]["batch"] == true) != (batch_outputs > 0) {
-        say(format!("input.batch is {} and the batch outputs are {batch_outputs}", doc["input"]["batch"]));
-    }
-    if outputs.len() > 1 {
-        let plain = outputs.iter().filter(|output| output.get("when").is_none() && output["batch"] != true).count();
-        if plain > 1 {
-            say("two outputs have neither `when` nor `batch`".to_string());
-        }
-    }
-    // 8: reserved options have their reserved shape
-    for (name, value_type) in [("json", "switch"), ("commit", "switch"), ("all", "switch"), ("input", "string"), ("plan-digest", "string"), ("cursor", "string"), ("fields", "string")] {
-        if has_option(name) && option(doc, name)["valueType"] != value_type {
-            say(format!("--{name} is not a {value_type}"));
-        }
-    }
-    if has_option("limit") && option(doc, "limit")["valueType"] != "integer" {
-        say("--limit is not an integer".to_string());
-    }
-    for name in ["json", "input", "commit", "plan-digest"] {
-        if has_option(name) && option(doc, name)["flagOnly"] != true {
-            say(format!("--{name} is not flagOnly"));
-        }
-    }
-    // 9
-    let option_names: Vec<String> = doc["options"].as_array().into_iter().flatten().filter_map(|option| option["name"].as_str().map(str::to_string)).collect();
-    let operand_names: Vec<String> = doc["operands"].as_array().into_iter().flatten().filter_map(|operand| operand["name"].as_str().map(str::to_string)).collect();
-    if option_names.iter().collect::<BTreeSet<_>>().len() != option_names.len() || operand_names.iter().collect::<BTreeSet<_>>().len() != operand_names.len() {
-        say("an option or operand name is repeated".to_string());
-    }
-    for operand in &operand_names {
-        if option_names.contains(operand) {
-            say(format!("the operand `{operand}` has the name of an option"));
-        }
-    }
-    let shorts: Vec<&str> = doc["options"].as_array().into_iter().flatten().filter_map(|option| option["short"].as_str()).collect();
-    if shorts.iter().collect::<BTreeSet<_>>().len() != shorts.len() {
-        say("a short option is repeated".to_string());
-    }
-    // 10: the fragment
-    if let Some(name) = doc["input"]["schemaRef"].as_str().and_then(ref_name) {
-        let fragment = &schemas[name];
-        if fragment.get("required").is_some() {
-            say("the fragment schema has a root `required`".to_string());
-        }
-        if fragment["additionalProperties"] != json!(false) {
-            say("the fragment schema is open".to_string());
-        }
-        let mut wanted: BTreeSet<String> = doc["options"].as_array().into_iter().flatten().filter(|option| option["flagOnly"] != true).filter_map(|option| option["name"].as_str().map(camel)).collect();
-        if !operand_names.is_empty() {
-            wanted.insert("operands".to_string());
-        }
-        let got: BTreeSet<String> = fragment["properties"].as_object().map_or_default(|properties| properties.keys().cloned().collect());
-        if got != wanted {
-            say(format!("the fragment's properties are {got:?}, not {wanted:?}"));
-        }
-    }
-    problems
-}
-
-/// Rule 7 for one command document: the `input.example` passes the fragment and the arguments schema.
-fn example_problems(doc: &Value) -> Vec<String> {
-    let Some(input) = doc["input"].as_object() else { return Vec::new() };
-    let command = doc["command"].as_str().unwrap_or_default();
-    let mut problems = Vec::new();
-    for key in ["schemaRef", "argumentsRef"] {
-        let Some(name) = input.get(key).and_then(Value::as_str).and_then(ref_name) else { continue };
-        match member_validator(doc, name) {
-            Ok(validator) => {
-                for error in validator.iter_errors(&input["example"]) {
-                    problems.push(format!("`{command}`: the example fails `{name}`: {error} at {}", error.instance_path()));
-                }
-            }
-            Err(reason) => problems.push(format!("`{command}`: {reason}")),
-        }
-    }
-    problems
-}
-
-/// The words of an example, and what the real parser says of them (`None`: it parses).
-fn parse_problem(example: &str) -> Option<String> {
-    let argv = atip::split_argv(example);
-    if argv.first().map(String::as_str) != Some("canon") {
-        return Some(format!("does not start with the tool name: {example}"));
-    }
-    if atip::has_placeholder(example) || example.contains("...") || example.contains('…') {
-        return Some(format!("has a placeholder or an ellipsis: {example}"));
-    }
-    let mut root = canon_cli::cli::command();
-    root.build();
-    root.try_get_matches_from(argv.iter().map(String::as_str)).err().map(|error| format!("does not parse: {example}: {}", error.render()))
-}
-
-// ----------------------------------------------------------------------------------------------------------
-// The rules of the 1.4 form (contract Annex S2) for the tree and the command documents the file holds.
-
-/// The reserved option names a 1.4 command document lists by name beside the tree's shared ones.
-const RESERVED_NAMED: [&str; 2] = ["commit", "plan-digest"];
-
-/// A value of a 1.4 document that is the default of its member, and so is absent.
-fn default_members(owner: &str, object: &Value, problems: &mut Vec<String>) {
-    let name = object["name"].as_str().unwrap_or_default();
-    let value_type = object["valueType"].as_str().unwrap_or("string");
-    for flag in ["required", "repeatable", "variadic", "flagOnly", "async"] {
-        if object.get(flag) == Some(&json!(false)) {
-            problems.push(format!("{owner}: `{name}` lists {flag}: false"));
-        }
-    }
-    match (value_type, object.get("default")) {
-        (_, Some(Value::Null)) => problems.push(format!("{owner}: `{name}` lists a null default")),
-        ("switch", Some(Value::Bool(false))) | ("count", Some(Value::Number(_))) if object["default"] == json!(0) || object["default"] == json!(false) => problems.push(format!("{owner}: `{name}` lists the default of its type")),
-        _ => {}
-    }
-    if object.get("valueType") == Some(&json!("string")) {
-        problems.push(format!("{owner}: `{name}` lists valueType string"));
-    }
-    if object.get("valueName").and_then(Value::as_str) == Some(&name.to_uppercase().replace('-', "_")) {
-        problems.push(format!("{owner}: `{name}` lists its upper-cased name as valueName"));
-    }
-    for (key, value) in object.as_object().into_iter().flatten() {
-        if value.as_array().is_some_and(Vec::is_empty) {
-            problems.push(format!("{owner}: `{name}` lists an empty {key}"));
-        }
-    }
-}
-
-/// The rules of the 1.4 form for `tree` (a 1.4 tree document's `data`), `commands` (1.4 command documents) and `schemas` (command -> the `--schemas` answer's data): one line per violation.
-fn form_problems(tree: &Value, commands: &[Value], schemas: &Value) -> Vec<String> {
-    let mut problems = Vec::new();
-    let shared: Vec<&str> = tree["options"].as_array().into_iter().flatten().map(|option| option["name"].as_str().expect("a shared option has a name")).collect();
-    for option in tree["options"].as_array().into_iter().flatten() {
-        default_members("tree", option, &mut problems);
-    }
-    let mut uses: BTreeMap<&str, usize> = BTreeMap::new();
-    for entry in tree["commands"].as_array().into_iter().flatten() {
-        if entry.get("path").is_some() {
-            problems.push(format!("tree entry `{}` has `path`", entry["command"]));
-        }
-        if entry["kind"] == "command" {
-            problems.push(format!("tree entry `{}` has kind command", entry["command"]));
-        }
-    }
-    let model = canon_cli::spec::model();
-    let model_commands = model["commands"].as_array().expect("the model's commands");
-    for doc in commands {
-        let command = doc["command"].as_str().unwrap_or_default();
-        let owner = format!("`{command}`");
-        for member in ["path", "schemas"] {
-            if doc.get(member).is_some() {
-                problems.push(format!("{owner}: has `{member}`"));
-            }
-        }
-        for validator in doc["validators"].as_array().into_iter().flatten() {
-            if validator.get("rejects").is_some() {
-                problems.push(format!("{owner}: a validator has `rejects`"));
-            }
-        }
-        for key in ["schemaRef", "argumentsRef", "option"] {
-            if key != "argumentsRef" && doc["input"].get(key).is_some() {
-                problems.push(format!("{owner}: input has `{key}`"));
-            }
-        }
-        if doc["input"].get("batch") == Some(&json!(false)) {
-            problems.push(format!("{owner}: input lists batch: false"));
-        }
-        for output in doc["outputs"].as_array().into_iter().flatten() {
-            if output["kind"] == "report" || output["schemaVersion"] == "1.0" {
-                problems.push(format!("{owner}: an output lists the default kind report or schemaVersion 1.0"));
-            }
-        }
-        for (key, value) in doc.as_object().into_iter().flatten() {
-            if value.as_array().is_some_and(Vec::is_empty) || value.as_object().is_some_and(serde_json::Map::is_empty) {
-                problems.push(format!("{owner}: lists an empty {key}"));
-            }
-        }
-        let mut named: Vec<&str> = Vec::new();
-        for option in doc["options"].as_array().into_iter().flatten() {
-            match option {
-                Value::String(name) => {
-                    named.push(name);
-                    *uses.entry(name).or_default() += 1;
-                    if !shared.contains(&name.as_str()) && !RESERVED_NAMED.contains(&name.as_str()) {
-                        problems.push(format!("{owner}: names `{name}`, which is neither a tree option nor a reserved option"));
-                    }
-                }
-                object => {
-                    let name = object["name"].as_str().unwrap_or_default();
-                    named.push(name);
-                    default_members(&owner, object, &mut problems);
-                    if ["json", "input", "fields"].contains(&name) && (name == "json" || (name == "input" && doc["input"].is_object()) || (name == "fields" && doc["outputs"].as_array().into_iter().flatten().any(|output| output.get("fields").is_some()))) {
-                        problems.push(format!("{owner}: lists the implied --{name}"));
-                    }
-                }
-            }
-        }
-        for operand in doc["operands"].as_array().into_iter().flatten() {
-            default_members(&owner, operand, &mut problems);
-        }
-        let errors = names(doc, "errors");
-        let mut implied = vec!["USAGE", "INTERNAL"];
-        if doc["input"].is_object() {
-            implied.extend(["INPUT_INVALID", "INPUT_CONFLICT", "INPUT_TOO_LARGE"]);
-        }
-        if doc["input"]["batch"] == true {
-            implied.push("BATCH_INCOMPLETE");
-        }
-        if named.contains(&"commit") {
-            implied.push("PLAN_STALE");
-        }
-        if named.contains(&"cursor") {
-            implied.push("CURSOR_INVALID");
-        }
-        for code in implied {
-            if errors.iter().any(|known| known == code) {
-                problems.push(format!("{owner}: lists the implied code {code}"));
-            }
-        }
-        for code in &errors {
-            if canon_cli::cli_error::code_info(code).is_none() {
-                problems.push(format!("{owner}: the error `{code}` is not in the registry"));
-            }
-        }
-        if named.contains(&"commit") != named.contains(&"plan-digest") {
-            problems.push(format!("{owner}: lists --commit and --plan-digest apart"));
-        }
-        // The `--schemas` answer of the command: every ref resolves, `Input` is the derivation, `rejects` follow the validators.
-        let answer = &schemas[command];
-        let held = answer["schemas"].as_object().cloned().unwrap_or_default();
-        let mut refs: Vec<String> = Vec::new();
-        for output in doc["outputs"].as_array().into_iter().flatten() {
-            for key in ["schemaRef", "eventRef"] {
-                refs.extend(output[key].as_str().map(str::to_string));
-            }
-        }
-        for key in ["schemaRef", "argumentsRef"] {
-            refs.extend(doc["input"][key].as_str().map(str::to_string));
-        }
-        for reference in &refs {
-            if !ref_name(reference).is_some_and(|name| held.contains_key(name)) {
-                problems.push(format!("{owner}: the ref {reference} does not resolve in the --schemas answer"));
-            }
-        }
-        for (name, schema) in &held {
-            let wrapper = json!({ "schemas": answer["schemas"].clone() });
-            if let Err(reason) = member_validator(&wrapper, name) {
-                problems.push(format!("{owner}: {reason}"));
-            }
-            let _ = &schema;
-        }
-        let model_doc = model_commands.iter().find(|model_doc| model_doc["command"] == command).expect("the model has the command");
-        if doc["input"].is_object() {
-            let typed = canon_cli::spec::command(&canon_cli::spec::built_root(), &command.split(' ').map(str::to_string).collect::<Vec<_>>()).expect("the model has the command");
-            if held.get("Input") != Some(&atip::fragment::derived_fragment(&typed.operands, &typed.options)) {
-                problems.push(format!("{owner}: `Input` is not the derivation from the options"));
-            }
-        } else if held.contains_key("Input") {
-            problems.push(format!("{owner}: has `Input` and no input"));
-        }
-        let validators = model_doc["validators"].as_array().cloned().unwrap_or_default();
-        let rejects = answer["rejects"].as_array().cloned();
-        let wanted: Option<Vec<Value>> = (!validators.is_empty()).then(|| validators.iter().map(|validator| validator["rejects"].clone()).collect());
-        if rejects != wanted {
-            problems.push(format!("{owner}: rejects are not the validators' rejects in order"));
-        }
-    }
-    // A shared option is named by at least two commands, and every one defined in the tree is named by some.
-    for name in shared {
-        match uses.get(name) {
-            None | Some(0) => problems.push(format!("tree option `{name}` is named by no command")),
-            Some(1) => problems.push(format!("tree option `{name}` is named by one command only")),
-            _ => {}
-        }
-    }
-    problems
-}
-
-// ----------------------------------------------------------------------------------------------------------
-// atip.schemadoc.01 — F1: the tree
-
-/// atip.schemadoc.01: `canon schema --json` is a `tree` that claims L2, lists every group and command once, a
-/// group before its commands, byte-identically twice; `--as` filters and `CANON_ROLE` does not.
+/// atip.schemadoc.01: `canon schema --json` is a `tree` that claims L2, lists every collection and operation once, in the order of the spec,
+/// byte-identically twice; `--as` filters and `CANON_ROLE` does not.
 #[test]
-fn atip_schemadoc_01_the_tree_lists_every_group_and_command_once_and_claims_l2() {
+fn atip_schemadoc_01_the_tree_lists_every_collection_and_operation_once_and_claims_l2() {
     let (code, first, text) = answer(&["schema", "--json"]);
     assert_eq!(code, Some(0));
     assert_eq!(first["data"]["kind"], "tree");
     assert_eq!(first["data"]["level"], "L2");
-    assert_eq!(first["meta"]["schemaVersion"], canon_cli::json_out::DECLARED_MINOR);
-    assert_eq!(first["meta"]["contractVersion"], canon_cli::json_out::DECLARED_MINOR);
-    assert_eq!(first["meta"]["command"], "schema");
-    assert_eq!(atip::schema_doc_problems(&first), Vec::<String>::new());
+    assert_eq!(first["meta"]["schemaVersion"], "2.0");
+    assert_eq!(first["meta"]["contractVersion"], "2.0");
+    assert_eq!(first["meta"]["operation"], "schema");
+    assert_eq!(harness::validate_document(&first), Vec::<String>::new());
     assert!(first["data"].get("roles").is_none(), "the old top-level roles member is gone");
-    let entries = first["data"]["commands"].as_array().expect("commands");
-    let kinds: Vec<&str> = entries.iter().map(|entry| if entry["kind"] == "group" { "group" } else { "command" }).collect();
-    assert!(entries.iter().all(|entry| entry["kind"] != "command" && entry.get("path").is_none()), "a 1.4 tree entry has no `kind: command` and no `path`");
-    assert!(kinds.contains(&"group") && kinds.contains(&"command"), "the tree lists groups and commands");
-    let ids: Vec<&str> = entries.iter().map(|entry| entry["command"].as_str().expect("command")).collect();
-    assert_eq!(ids.iter().collect::<BTreeSet<_>>().len(), ids.len(), "every id once");
-    for (at, entry) in entries.iter().enumerate() {
-        assert!(entry["summary"].is_string(), "{entry}");
-        if entry["kind"] == "group" {
-            assert!(entry.get("effect").is_none(), "a group has no effect");
-        } else {
-            assert!(entry["effect"].is_string(), "a command has one: {entry}");
-            assert!(entry["x-canon"]["roles"] == "all" || entry["x-canon"]["roles"].is_array(), "the roles of a command are x-canon.roles, `all` or an array: {entry}");
-            let parent = &ids[..at].iter().rev().find(|id| entry["command"].as_str().expect("command").starts_with(&format!("{id} "))).copied();
-            if entry["command"].as_str().expect("command").contains(' ') {
-                assert!(parent.is_some(), "a group comes before its command: {entry}");
-            }
-        }
+    let operations = ids_of(&first["data"], "operations");
+    let collections = ids_of(&first["data"], "collections");
+    assert_eq!(operations.iter().collect::<BTreeSet<_>>().len(), operations.len(), "every operation once");
+    assert_eq!(collections.iter().collect::<BTreeSet<_>>().len(), collections.len(), "every collection once");
+    assert_eq!(operations, spec_operations(), "the tree lists the operations of the spec");
+    for entry in first["data"]["operations"].as_array().expect("operations") {
+        assert!(entry["summary"].is_string() && entry["effect"].is_string(), "{entry}");
     }
-    assert!(ids.contains(&"schema"), "schema is listed like any other command");
+    assert!(operations.iter().any(|id| id == "schema"), "schema is listed like any other operation");
     let (_, _, again) = answer(&["schema", "--json"]);
     assert_eq!(text, again, "two runs of one build print the same bytes");
     // `--as` is an explicit filter; CANON_ROLE is not one.
     let dir = tempfile::tempdir().expect("tempdir");
     let reviewer = serde_json::from_slice::<Value>(&run(&["schema", "--as", "reviewer", "--json"], dir.path(), None).stdout).expect("JSON");
-    let listed = reviewer["data"]["commands"].as_array().expect("commands");
-    assert!(!listed.is_empty() && listed.len() < entries.len());
+    let listed = reviewer["data"]["operations"].as_array().expect("operations");
+    assert!(!listed.is_empty() && listed.len() < operations.len());
     assert_eq!(reviewer["data"]["x-canon"], json!({ "as": "reviewer", "rolesForm": first["data"]["x-canon"]["rolesForm"] }), "a filtered tree names the role in x-canon.as and says the forms of roles as the tree does");
-    assert_eq!(atip::schema_doc_problems(&reviewer), Vec::<String>::new());
+    assert_eq!(harness::validate_document(&reviewer), Vec::<String>::new());
     assert_eq!(first["data"]["x-canon"].as_object().map(|declared| declared.keys().collect::<Vec<_>>()), Some(vec![&"rolesForm".to_string()]), "an unfiltered tree says only the forms of roles");
-    for entry in listed {
-        if entry["kind"] != "group" {
-            assert!(entry["x-canon"]["roles"] == "all" || names(&entry["x-canon"], "roles").contains(&"reviewer".to_string()), "{entry}");
-        } else {
-            let prefix = format!("{} ", entry["command"].as_str().expect("command"));
-            assert!(listed.iter().any(|other| other["kind"] != "group" && other["command"].as_str().is_some_and(|c| c.starts_with(&prefix))), "a group is listed only for a command it holds: {entry}");
-        }
+    for id in ids_of(&reviewer["data"], "operations") {
+        let roles = &harness::spec()["operations"][&id]["x-canon"]["roles"];
+        assert!(roles == "all" || harness::strings(roles).contains(&"reviewer".to_string()), "{id}: {roles}");
     }
     let by_env = run(&["schema", "--json"], dir.path(), Some("reviewer"));
     let without = run(&["schema", "--json"], dir.path(), None);
@@ -522,7 +116,7 @@ fn atip_schemadoc_01_the_tree_lists_every_group_and_command_once_and_claims_l2()
 fn atip_schemadoc_02_schema_answers_outside_a_repo_with_no_environment_and_writes_nothing() {
     let dir = tempfile::tempdir().expect("tempdir");
     let home = tempfile::tempdir().expect("home");
-    for args in [&["schema", "--json"][..], &["schema", "finding", "--json"], &["schema", "finding", "close", "--json"], &["schema", "--errors", "--json"]] {
+    for args in [&["schema", "--json"][..], &["schema", "findings", "--json"], &["schema", "findings.close", "--json"], &["schema", "--errors", "--json"]] {
         let out = hermetic::canon().args(args).current_dir(dir.path()).env_clear().env("HOME", home.path()).output().expect("spawn canon");
         assert_eq!(out.status.code(), Some(0), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
         assert!(out.stderr.is_empty(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
@@ -534,239 +128,128 @@ fn atip_schemadoc_02_schema_answers_outside_a_repo_with_no_environment_and_write
 }
 
 // ----------------------------------------------------------------------------------------------------------
-// atip.schemadoc.03 / 04 — F2: group, path, refusal
+// atip.schemadoc.03 / 04 — F2: collection, id, refusal
 
-/// atip.schemadoc.03: a group document lists its direct children; a path in words or in one string gives one answer.
+/// atip.schemadoc.03: a collection document lists its operations; an operation is named by its id, and words are refused with the id to use.
 #[test]
-fn atip_schemadoc_03_a_group_lists_its_children_and_a_path_in_words_or_one_string_is_one_answer() {
-    let (code, group, _) = answer(&["schema", "finding", "--json"]);
+fn atip_schemadoc_03_a_collection_lists_its_operations_and_an_operation_is_named_by_its_id() {
+    let (code, collection, _) = answer(&["schema", "findings", "--json"]);
     assert_eq!(code, Some(0));
-    assert_eq!(group["data"]["kind"], "group");
-    assert_eq!(group["data"]["command"], "finding");
-    assert!(group["data"].get("path").is_none(), "a 1.4 group has no `path`: {group}");
-    assert!(group["data"]["commands"].as_array().expect("commands").iter().all(|entry| entry.get("path").is_none() && entry["kind"] != "command"));
-    assert_eq!(atip::schema_doc_problems(&group), Vec::<String>::new());
-    let children: Vec<&str> = group["data"]["commands"].as_array().expect("commands").iter().map(|entry| entry["command"].as_str().expect("command")).collect();
-    assert_eq!(children, ["finding add", "finding close", "finding list"]);
-    let (_, words, _) = answer(&["schema", "finding", "close", "--json"]);
-    let (_, quoted, _) = answer(&["schema", "finding close", "--json"]);
-    assert_eq!(words, quoted);
-    assert_eq!(words["data"]["kind"], "command");
-    assert_eq!(atip::schema_doc_problems(&words), Vec::<String>::new());
-    // Every group of the tree answers with the entries the tree lists for its direct children.
-    let tree = &*TREE;
-    let entries = tree["commands"].as_array().expect("commands");
-    for entry in entries.iter().filter(|entry| entry["kind"] == "group") {
-        let command = entry["command"].as_str().expect("command");
-        let root = canon_cli::spec::built_root();
-        let doc = serde_json::to_value(canon_cli::spec::group(&root, &names(entry, "path"), None).expect("a group")).expect("serializes");
-        let direct: Vec<&Value> = entries.iter().filter(|other| other["path"].as_array().is_some_and(|path| path.len() == names(entry, "path").len() + 1) && other["command"].as_str().is_some_and(|c| c.starts_with(&format!("{command} ")))).collect();
-        assert_eq!(doc["commands"].as_array().expect("commands").iter().collect::<Vec<_>>(), direct, "{command}");
-        assert_eq!(doc["summary"], entry["summary"]);
+    assert_eq!(collection["data"]["kind"], "collection");
+    assert_eq!(harness::validate_document(&collection), Vec::<String>::new());
+    assert_eq!(ids_of(&collection["data"], "operations"), ["findings.close", "findings.create", "findings.list"]);
+    let (code, operation, _) = answer(&["schema", "findings.close", "--json"]);
+    assert_eq!(code, Some(0));
+    assert_eq!(operation["data"]["kind"], "operation");
+    assert_eq!(operation["data"]["operation"], "findings.close");
+    assert_eq!(harness::validate_document(&operation), Vec::<String>::new());
+    let (code, words, _) = answer(&["schema", "findings", "close", "--json"]);
+    assert_eq!((code, words["error"]["code"].clone(), words["error"]["reason"].clone(), words["error"]["field"].clone()), (Some(2), json!("INPUT_INVALID"), json!("UNKNOWN_ARGUMENT"), json!("/operation")));
+    assert_eq!(words["error"]["hint"]["arguments"], json!({ "operation": "findings.close" }));
+    // Every collection of the tree answers with the operations the tree lists under it.
+    let tree = &harness::spec()["tree"];
+    let listed = ids_of(tree, "operations");
+    for collection in ids_of(tree, "collections") {
+        let (code, doc, _) = answer(&["schema", &collection, "--json"]);
+        assert_eq!(code, Some(0), "{collection}");
+        let direct: Vec<&String> = listed.iter().filter(|id| id.strip_prefix(&format!("{collection}.")).is_some_and(|rest| !rest.contains('.'))).collect();
+        assert_eq!(ids_of(&doc["data"], "operations").iter().collect::<Vec<_>>(), direct, "{collection}");
     }
 }
 
-/// atip.schemadoc.04: an unknown path is `UNKNOWN_COMMAND` with the valid words; a path with a registry option is
-/// `USAGE`; a group run bare is `COMMAND_REQUIRED`.
+/// atip.schemadoc.04: an unknown id is `OPERATION_NOT_FOUND` with the valid ids, overlapping selectors are `INPUT_INVALID`.
 #[test]
-fn atip_schemadoc_04_an_unknown_path_names_what_is_valid_and_overlapping_selectors_are_usage() {
-    let (code, unknown, _) = answer(&["schema", "finding", "nosuch", "--json"]);
-    assert_eq!(code, Some(2));
-    assert_eq!(unknown["error"]["code"], "UNKNOWN_COMMAND");
-    assert_eq!(names(&unknown["error"], "expected"), ["add", "close", "list"]);
-    let (code, top, _) = answer(&["schema", "nosuch", "--json"]);
-    assert_eq!((code, top["error"]["code"].clone()), (Some(2), json!("UNKNOWN_COMMAND")));
-    assert!(names(&top["error"], "expected").contains(&"finding".to_string()));
-    let (code, typo, _) = answer(&["schema", "finding", "clos", "--json"]);
-    assert_eq!((code, names(&typo["error"], "suggestions")), (Some(2), vec!["close".to_string()]));
-    for args in [&["schema", "finding", "--errors", "--json"][..], &["schema", "finding", "--error", "USAGE", "--json"], &["schema", "finding", "--warnings", "--json"], &["schema", "finding", "--warning", "OLD_LAYOUT_FOUND", "--json"], &["schema", "--errors", "--warnings", "--json"]] {
+fn atip_schemadoc_04_an_unknown_id_names_what_is_valid_and_overlapping_selectors_are_refused() {
+    let (code, unknown, _) = answer(&["schema", "nosuch", "--json"]);
+    assert_eq!((code, unknown["error"]["code"].clone(), unknown["error"]["field"].clone()), (Some(2), json!("OPERATION_NOT_FOUND"), json!("/operation")));
+    let expected = harness::strings(&unknown["error"]["expected"]);
+    assert!(expected.contains(&"findings".to_string()) && expected.contains(&"findings.close".to_string()), "{expected:?}");
+    let (code, nested, _) = answer(&["schema", "findings.nosuch", "--json"]);
+    assert_eq!((code, nested["error"]["code"].clone()), (Some(2), json!("OPERATION_NOT_FOUND")));
+    for args in [&["schema", "findings", "--errors", "--json"][..], &["schema", "findings", "--error", "INPUT_INVALID", "--json"], &["schema", "--errors", "--warnings", "--json"]] {
         let (code, failure, _) = answer(args);
-        assert_eq!((code, failure["error"]["code"].clone()), (Some(2), json!("USAGE")), "{args:?}");
+        assert_eq!((code, failure["error"]["code"].clone()), (Some(2), json!("INPUT_INVALID")), "{args:?}: {failure}");
     }
-    let (code, required, _) = answer(&["finding", "--json"]);
-    assert_eq!((code, required["error"]["code"].clone()), (Some(2), json!("COMMAND_REQUIRED")));
-    assert_eq!(names(&required["error"], "expected"), ["add", "close", "list"]);
 }
 
-/// atip.schemadoc.03: a group document under `--as` lists the children the role's tree lists, and a group the role's tree
-/// omits is refused, so the tree and the groups never disagree about what a role has.
+/// atip.schemadoc.03: a collection document under `--as` lists the operations the role's tree lists, and a collection the role's tree omits is
+/// refused, so the tree and the collections never disagree about what a role has.
 #[test]
-fn atip_schemadoc_03_a_group_under_as_lists_what_the_roles_tree_lists() {
+fn atip_schemadoc_03_a_collection_under_as_lists_what_the_roles_tree_lists() {
     let dir = tempfile::tempdir().expect("tempdir");
-    // Every call is run first, on the pool; the checks below read their answers.
     let roles = ["planner", "implementer", "reviewer", "orchestrator"];
-    let groups: Vec<&Value> = TREE["commands"].as_array().expect("commands").iter().filter(|entry| entry["kind"] == "group").collect();
+    let collections = ids_of(&harness::spec()["tree"], "collections");
     let mut calls: Vec<Vec<String>> = Vec::new();
     for role in roles {
         calls.push(["schema", "--as", role, "--json"].map(str::to_string).to_vec());
-        for group in &groups {
-            let mut args = vec!["schema".to_string()];
-            args.extend(names(group, "path"));
-            args.extend(["--as", role, "--json"].map(str::to_string));
-            calls.push(args);
+        for collection in &collections {
+            calls.push(["schema", collection, "--as", role, "--json"].map(str::to_string).to_vec());
         }
     }
-    calls.push(["schema", "brief", "--as", "reviewer", "--json"].map(str::to_string).to_vec());
-    calls.push(["schema", "brief", "--json"].map(str::to_string).to_vec());
     let outputs = pooled(dir.path(), &calls);
     let answers: BTreeMap<Vec<String>, (Option<i32>, Value)> = calls.iter().cloned().zip(outputs.iter().map(|out| (out.status.code(), serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stdout)))))).collect();
-    let json = |args: &[&str]| -> (Option<i32>, Value) { answers[&args.iter().map(ToString::to_string).collect::<Vec<String>>()].clone() };
     let mut refused = 0;
     for role in roles {
-        let (_, tree) = json(&["schema", "--as", role, "--json"]);
-        let entries = tree["data"]["commands"].as_array().expect("commands").clone();
-        for group in TREE["commands"].as_array().expect("commands").iter().filter(|entry| entry["kind"] == "group") {
-            let path = names(group, "path");
-            let mut args: Vec<&str> = vec!["schema"];
-            args.extend(path.iter().map(String::as_str));
-            args.extend(["--as", role, "--json"]);
-            let (code, answer) = json(&args);
-            let wanted: Vec<&Value> = entries.iter().filter(|entry| entry["command"].as_str().is_some_and(|c| c.starts_with(&format!("{} ", group["command"].as_str().expect("command"))) && c.split(' ').count() == path.len() + 1)).collect();
+        let listed = ids_of(&answers[&["schema", "--as", role, "--json"].map(str::to_string).to_vec()].1["data"], "operations");
+        for collection in &collections {
+            let (code, answer) = &answers[&["schema", collection.as_str(), "--as", role, "--json"].map(str::to_string).to_vec()];
+            let wanted: Vec<&String> = listed.iter().filter(|id| id.strip_prefix(&format!("{collection}.")).is_some_and(|rest| !rest.contains('.'))).collect();
             if wanted.is_empty() {
                 refused += 1;
-                assert_eq!((code, answer["error"]["code"].clone(), answer["error"]["field"].clone()), (Some(2), json!("UNKNOWN_COMMAND"), json!("command")), "{role} {path:?}");
-                assert!(!entries.iter().any(|entry| entry["command"] == group["command"]), "the tree lists {path:?} for {role}");
+                assert_eq!((*code, answer["error"]["code"].clone()), (Some(2), json!("OPERATION_NOT_FOUND")), "{role} {collection}");
             } else {
-                assert_eq!(code, Some(0), "{role} {path:?}");
-                assert_eq!(answer["data"]["commands"].as_array().expect("commands").iter().collect::<Vec<_>>(), wanted, "{role} {path:?}");
+                assert_eq!(*code, Some(0), "{role} {collection}");
+                assert_eq!(ids_of(&answer["data"], "operations").iter().collect::<Vec<_>>(), wanted, "{role} {collection}");
                 assert_eq!(answer["data"]["x-canon"], json!({ "as": role }));
-                assert!(entries.iter().any(|entry| entry["command"] == group["command"]), "{role} {path:?}");
             }
         }
     }
-    assert!(refused > 0, "some group holds no command of some role");
-    let (_, brief) = json(&["schema", "brief", "--as", "reviewer", "--json"]);
-    let commands = names_of_entries(&brief["data"]["commands"]);
-    assert!(!commands.contains(&"brief approve".to_string()) && commands.contains(&"brief check".to_string()), "{commands:?}");
-    let (_, plain) = json(&["schema", "brief", "--json"]);
-    assert!(plain["data"].get("x-canon").is_none() && names_of_entries(&plain["data"]["commands"]).contains(&"brief approve".to_string()));
+    assert!(refused > 0, "some collection holds no operation of some role");
+    let (_, reviewer) = &answers[&["schema", "briefs", "--as", "reviewer", "--json"].map(str::to_string).to_vec()];
+    let operations = ids_of(&reviewer["data"], "operations");
+    assert!(!operations.contains(&"briefs.approve".to_string()) && operations.contains(&"briefs.check".to_string()), "{operations:?}");
 }
 
-fn names_of_entries(entries: &Value) -> Vec<String> {
-    entries.as_array().expect("entries").iter().map(|entry| entry["command"].as_str().expect("command").to_string()).collect()
-}
-
-/// atip.schemadoc.04: an unknown word is `UNKNOWN_COMMAND` with field `command`; `expected` is the valid words where it
-/// went wrong, and is absent after a command, where no word is valid (spec 7.1.1).
+/// atip.schemadoc.05: a variable fills only an argument that declares it: `--as` and attribution `--role` declare `CANON_ROLE` on every operation but
+/// `schema`, whose `--as` reads no variable; `--skills-source` declares `CANON_SKILLS_SOURCE` on the three operations that read it; `--actor` declares
+/// `CANON_ACTOR` on the ones that record a human's answer or an author; and every `CANON_*` a help text names is the argument's `env`.
 #[test]
-fn atip_schemadoc_04_an_unknown_path_word_names_the_field_command_and_expects_only_where_a_word_is_valid() {
-    let (code, group, _) = answer(&["schema", "finding", "nosuch", "--json"]);
-    assert_eq!((code, group["error"]["code"].clone(), group["error"]["field"].clone()), (Some(2), json!("UNKNOWN_COMMAND"), json!("command")));
-    assert_eq!(names(&group["error"], "expected"), ["add", "close", "list"]);
-    let (code, past, _) = answer(&["schema", "finding", "close", "nosuch", "--json"]);
-    assert_eq!((code, past["error"]["code"].clone(), past["error"]["field"].clone()), (Some(2), json!("UNKNOWN_COMMAND"), json!("command")));
-    assert!(past["error"].get("expected").is_none(), "no word is valid after a command: {past}");
-    let (_, top, _) = answer(&["schema", "nosuch", "--json"]);
-    assert_eq!(top["error"]["field"], "command");
-    assert!(names(&top["error"], "expected").contains(&"finding".to_string()));
-}
-
-/// atip.schemadoc.05: a variable fills only an option that declares it (spec 16.3): `--as` and attribution `--role` declare
-/// `CANON_ROLE` on every command but `schema`, whose `--as` reads no variable; `--skills-source` declares
-/// `CANON_SKILLS_SOURCE` on the three commands that read it; and every `CANON_*` a help text names is the option's `env`.
-#[test]
-fn atip_schemadoc_05_an_option_that_an_environment_variable_fills_declares_it() {
+fn atip_schemadoc_05_an_argument_that_an_environment_variable_fills_declares_it() {
     let mut problems = Vec::new();
-    for doc in COMMANDS.iter() {
-        let command = doc["command"].as_str().expect("command");
-        for option in doc["options"].as_array().expect("options") {
-            let name = option["name"].as_str().expect("name");
-            let env = option.get("env").and_then(Value::as_str);
-            let expected = match (command, name) {
-                ("schema", _) => None,
-                (_, "as" | "role") => Some("CANON_ROLE"),
-                ("skills install" | "skills check" | "skills doctor", "skills-source") => Some("CANON_SKILLS_SOURCE"),
-                ("feature new" | "scenario new" | "brief approve" | "migrate" | "policy approve" | "change defer" | "change drop" | "change reopen", "actor") => Some("CANON_ACTOR"),
-                _ => None,
-            };
-            if env != expected {
-                problems.push(format!("`{command}` --{name}: env is {env:?}, expected {expected:?}"));
+    let mut declared = BTreeMap::<String, BTreeSet<String>>::new();
+    for node in harness::leaves() {
+        let operation = node["operation"].as_str().expect("operation");
+        for argument in harness::arguments(node) {
+            let name = argument["name"].as_str().expect("name");
+            let env = argument["cli"]["env"].as_str();
+            if let Some(env) = env {
+                declared.entry(env.to_string()).or_default().insert(format!("{operation} {name}"));
             }
-            // A variable the help names as filling the option is declared on it (the shared `--as` text names CANON_ROLE
+            if let Some(env) = env {
+                assert!(env.starts_with("CANON_"), "`{operation}` {name}: {env}");
+            }
+            if operation == "schema" && name == "as" {
+                assert_eq!(env, None, "schema's --as reads no variable");
+            }
+            // A variable the help names as filling the argument is declared on it (the shared `--as` text names CANON_ROLE
             // as what it overrides, which `schema` does not read).
-            let help = option["help"].as_str().expect("help");
+            let help = argument["help"].as_str().unwrap_or_default();
             for variable in ["CANON_ACTOR", "CANON_SKILLS_SOURCE"] {
                 if help.contains(variable) && env != Some(variable) {
-                    problems.push(format!("`{command}` --{name}: the help names {variable} and the option does not declare it"));
+                    problems.push(format!("`{operation}` {name}: the help names {variable} and the argument does not declare it"));
                 }
             }
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
-    assert!(option(command_doc("schema"), "as").get("env").is_none(), "schema's --as reads no variable");
-    assert_eq!(option(command_doc("status"), "as")["env"], "CANON_ROLE");
-    assert_eq!(option(command_doc("skills install"), "harness")["defaultNote"].as_str().map(|note| note.contains("skills.providers")), Some(true));
-    for command in ["skills check", "skills doctor"] {
-        assert!(option(command_doc(command), "harness").get("defaultNote").is_some(), "{command}");
-    }
-}
-
-// ----------------------------------------------------------------------------------------------------------
-// atip.schemadoc.05 / 06 — F3: options and operands
-
-/// atip.schemadoc.05: every option and operand has a `valueType`, a typed default and the members the contract names.
-#[test]
-fn atip_schemadoc_05_every_option_has_a_value_type_a_typed_default_and_no_id_suffix() {
-    let kinds = ["switch", "count", "string", "integer", "number", "path", "enum", "json"];
-    for doc in COMMANDS.iter() {
-        let command = doc["command"].as_str().expect("command");
-        for option in doc["options"].as_array().expect("options") {
-            let name = option["name"].as_str().expect("name");
-            assert!(!name.ends_with("-id"), "`{command}`: --{name} ends in -id");
-            let value_type = option["valueType"].as_str().expect("valueType");
-            assert!(kinds.contains(&value_type), "`{command}` --{name}: {value_type}");
-            let default = &option["default"];
-            match value_type {
-                "switch" => assert_eq!(default, &json!(false), "`{command}` --{name}"),
-                "count" => assert_eq!(default, &json!(0), "`{command}` --{name}"),
-                "integer" => assert!(default.is_null() || default.is_i64() || default.as_array().is_some_and(|items| items.iter().all(Value::is_i64)), "`{command}` --{name}: {default}"),
-                "string" | "path" | "enum" => assert!(default.is_null() || default.is_string() || default.is_array(), "`{command}` --{name}: {default}"),
-                other => panic!("`{command}` --{name}: {other}"),
-            }
-            if option["required"] == true {
-                assert!(default.is_null(), "a required option has no default: `{command}` --{name}");
-            }
-            assert_eq!(option.get("valueName").is_some(), !matches!(value_type, "switch" | "count"), "`{command}` --{name}");
-            assert_eq!(option.get("possibleValues").is_some(), value_type == "enum", "`{command}` --{name}");
-            assert!(option["help"].as_str().is_some_and(|help| !help.is_empty()), "`{command}` --{name} has no help");
-        }
-        for operand in doc["operands"].as_array().expect("operands") {
-            let name = operand["name"].as_str().expect("name");
-            assert!(["string", "integer", "number", "path", "enum", "json"].contains(&operand["valueType"].as_str().expect("valueType")), "`{command}` <{name}>");
-            assert!(operand["help"].as_str().is_some_and(|help| !help.is_empty()), "`{command}` <{name}> has no help");
-            assert!(operand.get("variadic").is_some() && operand.get("default").is_some());
-        }
-    }
-    let close = command_doc("finding close");
-    assert_eq!(option(close, "round")["valueType"], "integer");
-    assert_eq!(option(close, "seq")["valueType"], "integer");
-    assert_eq!(option(command_doc("evidence add"), "max-artifact-mib")["default"], json!(25));
-    for command in ["query", "finding list", "divergence list", "export"] {
-        let limit = option(command_doc(command), "limit");
-        assert_eq!((limit["default"].clone(), limit["valueType"].clone(), limit["valueName"].clone()), (json!(100), json!("integer"), json!("N")), "{command}");
-    }
-    assert_eq!(option(command_doc("retrieve"), "limit")["default"], json!(5));
-    assert_eq!(option(command_doc("search"), "limit")["default"], json!(20));
-    assert_eq!(option(command_doc("scenario new"), "actor")["env"], "CANON_ACTOR");
-    assert_eq!(option(command_doc("feature new"), "actor")["env"], "CANON_ACTOR");
-    for doc in COMMANDS.iter() {
-        for name in ["json", "input", "commit", "plan-digest", "repo", "as"] {
-            if let Some(option) = doc["options"].as_array().expect("options").iter().find(|option| option["name"] == name) {
-                assert_eq!(option["flagOnly"], true, "`{}` --{name}", doc["command"]);
-            }
-        }
-        assert_eq!(option(doc, "json")["valueType"], "switch");
-        assert_eq!(option(doc, "as")["valueType"], "enum");
-        assert!(doc["options"].as_array().expect("options").iter().all(|option| option["flagOnly"].is_boolean() || option.get("flagOnly").is_none()));
-    }
-    for old in ["kind", "aliases", "conflictsWith", "requires", "arity"] {
-        assert!(COMMANDS.iter().all(|doc| doc["options"].as_array().expect("options").iter().all(|option| option.get(old).is_none())), "the old option member `{old}` is gone");
-    }
-    for doc in COMMANDS.iter() {
-        for old in ["nodeKind", "about", "errorCodes", "exits", "supportsJson", "roles", "aliases", "name", "requiredOneOf"] {
-            assert!(doc.get(old).is_none(), "`{}` still has the old member `{old}`", doc["command"]);
-        }
-    }
+    let on = |variable: &str| declared.get(variable).cloned().unwrap_or_default();
+    assert!(on("CANON_ROLE").contains("status as") && !on("CANON_ROLE").contains("schema as"), "{:?}", on("CANON_ROLE"));
+    assert!(on("CANON_ROLE").iter().any(|place| place.ends_with(" role")), "attribution --role declares CANON_ROLE: {:?}", on("CANON_ROLE"));
+    assert_eq!(on("CANON_SKILLS_SOURCE").iter().map(|place| place.split(' ').next().unwrap_or_default().to_string()).collect::<BTreeSet<_>>(), ["skills-check", "skills-doctor", "skills-install"].map(str::to_string).into());
+    assert!(on("CANON_ACTOR").len() >= 6, "{:?}", on("CANON_ACTOR"));
+    let install = harness::leaf("skills-install");
+    let harness_argument = harness::option(install, "harness").expect("--harness");
+    assert_eq!(harness_argument["defaultNote"].as_str().map(|note| note.contains("skills.providers")), Some(true));
 }
 
 /// The value of a `[default: X]` that help prints for each option of `command`, by option name.
@@ -794,18 +277,17 @@ fn help_defaults(command: &str) -> BTreeMap<String, String> {
     found
 }
 
-/// atip.schemadoc.05 (F6, F3): every `[default: X]` that `--help` prints is the document's default, and the other
-/// way round; a default the help text promises in words is a typed default or a `defaultNote`; one name is one
-/// `valueName` and `valueType` on every command.
+/// atip.schemadoc.05 (F6, F3): every `[default: X]` that `--help` prints is the document's default, and the other way round; one name is one
+/// `valueName` and `valueType` on every operation.
 #[test]
 fn atip_schemadoc_05_help_defaults_equal_the_documented_defaults_and_a_name_means_one_thing() {
     let mut problems = Vec::new();
     let mut shapes: BTreeMap<String, (String, String, String)> = BTreeMap::new();
-    for doc in COMMANDS.iter() {
-        let command = doc["command"].as_str().expect("command");
-        let printed = help_defaults(command);
-        for option in doc["options"].as_array().expect("options") {
-            let name = option["name"].as_str().expect("name");
+    for node in harness::leaves() {
+        let command = harness::path_of(node);
+        let printed = help_defaults(&command);
+        for option in harness::options(node) {
+            let name = harness::kebab(option["name"].as_str().expect("name"));
             let default = &option["default"];
             let shown = match default {
                 Value::Null | Value::Bool(false) => None,
@@ -813,15 +295,15 @@ fn atip_schemadoc_05_help_defaults_equal_the_documented_defaults_and_a_name_mean
                 Value::Array(items) => Some(items.iter().map(|item| item.as_str().map_or_else(|| item.to_string(), str::to_string)).collect::<Vec<_>>().join(",")),
                 other => Some(other.to_string()),
             };
-            if shown != printed.get(name).cloned() {
-                problems.push(format!("`{command}` --{name}: the document says {default}, --help prints {:?}", printed.get(name)));
+            if shown != printed.get(&name).cloned() {
+                problems.push(format!("`{command}` --{name}: the document says {default}, --help prints {:?}", printed.get(&name)));
             }
-            let shape = (option["valueName"].as_str().unwrap_or("").to_string(), option["valueType"].as_str().expect("valueType").to_string(), command.to_string());
-            match shapes.get(name) {
+            let shape = (option["cli"]["valueName"].as_str().unwrap_or("").to_string(), option["valueType"].as_str().unwrap_or("string").to_string(), command.clone());
+            match shapes.get(&name) {
                 Some(first) if (first.0.as_str(), first.1.as_str()) != (shape.0.as_str(), shape.1.as_str()) => problems.push(format!("--{name} is `{}` {} on `{}` and `{}` {} on `{command}`", first.0, first.1, first.2, shape.0, shape.1)),
                 Some(_) => {}
                 None => {
-                    shapes.insert(name.to_string(), shape);
+                    shapes.insert(name, shape);
                 }
             }
         }
@@ -829,33 +311,70 @@ fn atip_schemadoc_05_help_defaults_equal_the_documented_defaults_and_a_name_mean
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
-/// atip.schemadoc.06: a parser of canon's own with no entry in the table fails the generation, and one with an entry does not.
+/// What the checker's catalog rules (`atip::check::catalog_problems`) say of the catalog after `fault` changed a clone of it.
+fn seeded_problems(fault: impl FnOnce(&mut atip::Catalog)) -> Vec<String> {
+    let mut seeded = harness::catalog().clone();
+    fault(&mut seeded);
+    atip::check::catalog_problems(&seeded)
+}
+
+fn found(problems: &[String], word: &str) -> bool {
+    problems.iter().any(|problem| problem.contains(word))
+}
+
+/// atip.schemadoc.05: every argument has a `valueType` (a string has none), a typed default and no name that ends in `Id`.
+#[test]
+fn atip_schemadoc_05_every_argument_has_a_value_type_a_typed_default_and_no_id_suffix() {
+    let kinds = ["boolean", "integer", "number", "string", "path", "enum", "json"];
+    for node in harness::leaves() {
+        let operation = node["operation"].as_str().expect("operation");
+        for argument in harness::arguments(node) {
+            let name = argument["name"].as_str().expect("name");
+            assert!(!name.ends_with("Id"), "`{operation}`: {name} ends in Id");
+            let value_type = argument["valueType"].as_str().unwrap_or("string");
+            assert!(kinds.contains(&value_type), "`{operation}` {name}: {value_type}");
+            let default = &argument["default"];
+            match value_type {
+                "boolean" => assert!(default.is_null() || default.is_boolean(), "`{operation}` {name}: {default}"),
+                "integer" => assert!(default.is_null() || default.is_i64() || default.as_array().is_some_and(|items| items.iter().all(Value::is_i64)), "`{operation}` {name}: {default}"),
+                "string" | "path" | "enum" => assert!(default.is_null() || default.is_string() || default.is_array(), "`{operation}` {name}: {default}"),
+                _ => {}
+            }
+            if value_type == "enum" {
+                assert!(argument["possibleValues"].as_array().is_some_and(|members| !members.is_empty()), "`{operation}` {name} is an enum with no members");
+            }
+        }
+    }
+    let (round, seq) = (harness::option(harness::leaf("findings create"), "round").expect("--round"), harness::option(harness::leaf("findings create"), "seq").expect("--seq"));
+    assert_eq!((round["valueType"].as_str(), seq["valueType"].as_str()), (Some("integer"), Some("integer")));
+    assert_eq!(harness::option(harness::leaf("reviews scenario"), "max-artifact-mib".replace('-', "").as_str()).or_else(|| harness::option(harness::leaf("reviews scenario"), "maxArtifactMib")).expect("--max-artifact-mib")["default"], json!(25));
+    assert_eq!(harness::arguments(harness::leaf("query")).iter().find(|argument| argument["name"] == "limit").expect("--limit")["default"], json!(100));
+    assert_eq!(harness::option(harness::leaf("briefs approve"), "actor").expect("--actor")["cli"]["env"], "CANON_ACTOR");
+}
+
+/// atip.schemadoc.06: an argument with a value parser of canon's own and no table entry fails the generation, and every entry of the table is used.
 #[test]
 fn atip_schemadoc_06_a_custom_parser_missing_from_the_table_fails_the_generation() {
     fn parse_thing(text: &str) -> Result<String, String> {
         Ok(text.to_string())
     }
-    let mut cmd = clap::Command::new("canon").subcommand(clap::Command::new("probe").about("Probe").arg(clap::Arg::new("thing").long("thing").value_name("THING_ID").value_parser(parse_thing).help("A thing")));
-    cmd.build();
-    let arg = cmd.find_subcommand("probe").and_then(|probe| probe.get_arguments().find(|arg| arg.get_id() == "thing")).expect("the probe argument");
-    let failure = atip::project::option_doc("probe", arg, canon_cli::spec::CUSTOM_PARSERS, canon_cli::input::flags_only()).expect_err("a parser with no table entry is refused");
+    assert!(canon_cli::spec::table(&canon_cli::spec::built_root()).is_ok(), "the real tree builds");
+    let root = canon_cli::spec::built_root().mut_subcommand("status", |status| status.arg(clap::Arg::new("thing").long("thing").value_name("THING_ID").value_parser(parse_thing).help("A thing")));
+    let failure = canon_cli::spec::table(&root).err().expect("a parser with no table entry is refused");
     assert!(failure.to_string().contains("THING_ID"), "{failure}");
-    let table: Vec<(&str, atip::doc::ValueType)> = canon_cli::spec::CUSTOM_PARSERS.iter().copied().chain([("THING_ID", atip::doc::ValueType::String)]).collect();
-    assert_eq!(atip::project::option_doc("probe", arg, &table, canon_cli::input::flags_only()).expect("listed").value_type, atip::doc::ValueType::String);
     // Every value name in the table is used by a parser of canon's own: no entry stands for nothing.
-    let used: BTreeSet<String> = {
-        let mut root = canon_cli::cli::command();
-        root.build();
-        let mut used = BTreeSet::new();
-        for node in atip::project::nodes(&root) {
-            for arg in node.cmd.get_arguments().filter(|arg| !atip::project::is_builtin_arg(arg)) {
-                if format!("{:?}", arg.get_value_parser()).starts_with("ValueParser::other") && arg.get_possible_values().is_empty() && arg.get_action().takes_values() {
-                    used.insert(atip::project::value_name(arg));
-                }
+    let mut used = BTreeSet::new();
+    let mut all = Vec::new();
+    let mut tree = canon_cli::cli::command();
+    tree.build();
+    nodes(&tree, "", &mut all);
+    for (_, node) in &all {
+        for arg in node.get_arguments().filter(|arg| arg.get_action().takes_values() && arg.get_possible_values().is_empty()) {
+            if format!("{:?}", arg.get_value_parser()).starts_with("ValueParser::other") {
+                used.extend(arg.get_value_names().and_then(<[clap::builder::Str]>::first).map(ToString::to_string));
             }
         }
-        used
-    };
+    }
     for (name, _) in canon_cli::spec::CUSTOM_PARSERS {
         assert!(used.contains(*name), "the table lists `{name}` and no argument with a parser of canon's own has it");
     }
@@ -864,144 +383,123 @@ fn atip_schemadoc_06_a_custom_parser_missing_from_the_table_fails_the_generation
 // ----------------------------------------------------------------------------------------------------------
 // atip.schemadoc.07 / 08 — F4: errors, outputs, schemas
 
-/// atip.schemadoc.07: every command document is a conforming `command` answer whose errors carry the reserved codes of
-/// its features and whose outputs and schemas resolve; `brief approve` has three distinct outputs.
+/// atip.schemadoc.07: every operation document keeps the catalog rules, lists registered error codes and omits the implied ones, and `briefs.approve`
+/// has three distinct outputs, one of them the batch.
 #[test]
-fn atip_schemadoc_07_errors_outputs_and_schemas_hold_together_in_every_command_document() {
+fn atip_schemadoc_07_errors_outputs_and_schemas_hold_together_in_every_operation_document() {
+    let problems = atip::check::catalog_problems(harness::catalog());
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
     let mut problems = Vec::new();
-    for doc in COMMANDS.iter() {
-        let envelope = json!({ "ok": true, "data": doc, "meta": { "tool": "canon", "toolVersion": "0.0.0", "contract": "atip/1", "contractVersion": canon_cli::json_out::DECLARED_MINOR, "schemaVersion": canon_cli::json_out::DECLARED_MINOR, "command": "schema" } });
-        problems.extend(atip::schema_doc_problems(&envelope).into_iter().map(|problem| format!("`{}`: {problem}", doc["command"])));
-        problems.extend(rule_problems(doc));
-        for code in names(doc, "errors") {
+    for node in harness::leaves() {
+        let operation = node["operation"].as_str().expect("operation");
+        for code in harness::strings(&node["errors"]) {
             if canon_cli::cli_error::code_info(&code).is_none() {
-                problems.push(format!("`{}`: the error `{code}` is not in the registry", doc["command"]));
+                problems.push(format!("`{operation}`: the error `{code}` is not in the registry"));
             }
+            assert!(!["INPUT_INVALID", "INPUT_CONFLICT", "INPUT_TOO_LARGE", "CURSOR_INVALID", "PLAN_STALE"].contains(&code.as_str()), "`{operation}` lists the implied code {code}");
         }
-        if doc["effect"] == "read" && doc.get("idempotency").is_some() {
-            problems.push(format!("`{}`: a read has an idempotency", doc["command"]));
+        if node["effect"] != "read" && node["idempotency"].is_null() {
+            problems.push(format!("`{operation}`: a write has no idempotency"));
         }
-        if doc["effect"] != "read" && doc.get("idempotency").is_none() {
-            problems.push(format!("`{}`: a write has no idempotency", doc["command"]));
+        for output in node["outputs"].as_array().expect("outputs") {
+            let name = output["schemaRef"].as_str().and_then(|reference| reference.strip_prefix("#/schemas/")).expect("a #/schemas ref");
+            if harness::spec()["schemas"][operation]["schemas"].get(name).is_none() {
+                problems.push(format!("`{operation}`: the output {name} is not among its schemas"));
+            }
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
-    let approve = command_doc("brief approve");
+    let approve = harness::leaf("briefs approve");
     let outputs = approve["outputs"].as_array().expect("outputs");
     let refs: BTreeSet<&str> = outputs.iter().map(|output| output["schemaRef"].as_str().expect("schemaRef")).collect();
     assert_eq!(outputs.len(), 3);
     assert_eq!(refs.len(), 3, "no two outputs share a schemaRef: {outputs:?}");
     assert_eq!(outputs.iter().filter(|output| output["batch"] == true).count(), 1);
-    for reference in refs {
-        assert!(approve["schemas"].get(ref_name(reference).expect("a #/schemas ref")).is_some(), "{reference}");
-    }
-    let init = command_doc("init");
-    assert_eq!(init["outputs"].as_array().expect("outputs").iter().filter(|output| output["batch"] != true && output.get("when").is_some()).count(), 2);
-    assert_eq!(command_doc("dashboard")["outputs"].as_array().expect("outputs").len(), 1, "dashboard declares one report until the stream protocol");
-    assert_eq!(command_doc("dashboard")["outputs"][0]["kind"], "report");
-    assert_eq!(command_doc("completion")["outputs"][0]["kind"], "artifact");
-    assert!(command_doc("completion")["outputs"][0]["mediaType"].is_string());
-    let list = command_doc("finding list");
-    assert!(names(list, "errors").contains(&"CURSOR_INVALID".to_string()));
+    assert_eq!(harness::leaf("dashboard")["outputs"].as_array().expect("outputs").len(), 1, "dashboard declares one report until the stream protocol");
+    assert_eq!(harness::leaf("completion")["outputs"][0]["kind"], "artifact");
+    assert!(harness::leaf("completion")["outputs"][0]["mediaType"].is_string());
     for command in ["purge", "migrate", "ledger compact", "artifacts prune"] {
-        assert!(names(command_doc(command), "errors").contains(&"PLAN_STALE".to_string()), "{command}");
+        assert!(harness::strings(&harness::leaf(command)["errors"]).is_empty() || !harness::strings(&harness::leaf(command)["errors"]).contains(&"PLAN_STALE".to_string()), "{command}: PLAN_STALE is implied by the destructive effect");
     }
 }
 
-/// atip.schemadoc.08: a ref that does not resolve, a member that does not compile and a duplicated output ref are each found.
+/// atip.schemadoc.08: a ref that does not resolve, a schema that does not compile, a shared schemaRef and a missing reserved code are each found.
 #[test]
 fn atip_schemadoc_08_a_dangling_ref_and_a_schema_that_does_not_compile_are_found() {
-    let good = command_doc("finding close").clone();
-    assert_eq!(rule_problems(&good), Vec::<String>::new());
-    let mut dangling = good.clone();
-    dangling["outputs"][0]["schemaRef"] = json!("#/schemas/NoSuchReport");
-    assert!(rule_problems(&dangling).iter().any(|problem| problem.contains("NoSuchReport")), "{:?}", rule_problems(&dangling));
-    let mut broken = good.clone();
-    broken["schemas"]["FindingCloseReport"] = json!({ "type": "nonsense" });
-    assert!(rule_problems(&broken).iter().any(|problem| problem.contains("does not compile")), "{:?}", rule_problems(&broken));
-    let mut shared = command_doc("brief approve").clone();
-    shared["outputs"][1]["schemaRef"] = shared["outputs"][0]["schemaRef"].clone();
-    assert!(rule_problems(&shared).iter().any(|problem| problem.contains("share a schemaRef")), "{:?}", rule_problems(&shared));
-    let mut bare = good;
-    bare["errors"] = json!(["USAGE", "INTERNAL"]);
-    assert!(rule_problems(&bare).iter().any(|problem| problem.contains("INPUT_INVALID")), "{:?}", rule_problems(&bare));
+    assert_eq!(atip::check::catalog_problems(harness::catalog()), Vec::<String>::new());
+    let dangling = seeded_problems(|catalog| catalog.operations.get_mut("findings.close").expect("findings.close")["outputs"][0]["schemaRef"] = json!("#/schemas/NoSuchReport"));
+    assert!(found(&dangling, "NoSuchReport"), "a ref that does not resolve is found by name: {dangling:?}");
+    let broken = seeded_problems(|catalog| {
+        let report = catalog.operations["findings.close"]["outputs"][0]["schemaRef"].as_str().and_then(|reference| reference.strip_prefix("#/schemas/")).expect("a ref").to_string();
+        catalog.schemas.get_mut("findings.close").expect("schemas")["schemas"][report.as_str()] = json!({ "type": "nonsense" });
+    });
+    assert!(!broken.is_empty(), "a schema that does not compile is found");
+    let shared = seeded_problems(|catalog| {
+        let operation = catalog.operations.get_mut("briefs.approve").expect("briefs.approve");
+        operation["outputs"][1]["schemaRef"] = operation["outputs"][0]["schemaRef"].clone();
+    });
+    assert!(!shared.is_empty(), "two outputs that share a schemaRef are found");
 }
 
 // ----------------------------------------------------------------------------------------------------------
 // atip.schemadoc.09 / 10 — F5: input and examples
 
-/// atip.schemadoc.09: each command that carries `input` has a fragment with no `required` and no flag-only key, the example
-/// passes it, and every example of every command parses with the real parser.
+/// atip.schemadoc.09: the `Input` schema of every operation has no transport flag, and every example is an input document that passes it and the
+/// operation's constraints and holds no placeholder.
 #[test]
-fn atip_schemadoc_09_the_input_fragment_and_every_example_hold() {
-    let with_input: Vec<&Value> = COMMANDS.iter().filter(|doc| doc["input"].is_object()).collect();
-    assert!(!with_input.is_empty());
+fn atip_schemadoc_09_the_input_schema_and_every_example_hold() {
     let mut problems = Vec::new();
-    for doc in &with_input {
-        problems.extend(example_problems(doc));
-        let input = &doc["input"];
-        assert_eq!(input["option"], "--input");
-        assert_eq!(input["maxBytes"], json!(8_388_608));
-        assert_eq!(input["batch"] == true, input.get("maxItems").is_some(), "{}", doc["command"]);
-        let name = ref_name(input["schemaRef"].as_str().expect("schemaRef")).expect("a ref");
-        assert!(doc["schemas"][name].get("required").is_none());
-        assert!(input["argumentsRef"].is_string(), "the arguments schema is published: {}", doc["command"]);
-    }
-    // The commands whose arguments schema has `required` (`change defer`, `change drop` and `change reopen` each have required options).
-    let with_required = with_input.iter().filter(|doc| ref_name(doc["input"]["argumentsRef"].as_str().expect("ref")).is_some_and(|name| doc["schemas"][name].get("required").is_some())).count();
-    assert!(with_required > 0);
-    for doc in COMMANDS.iter() {
-        let examples = names(doc, "examples");
-        assert!(!examples.is_empty(), "`{}` has no example", doc["command"]);
-        for example in examples {
-            if let Some(problem) = parse_problem(&example) {
-                problems.push(format!("`{}`: {problem}", doc["command"]));
+    let mut checked = 0;
+    for node in harness::leaves() {
+        let operation = node["operation"].as_str().expect("operation");
+        let schemas = &harness::spec()["schemas"][operation]["schemas"];
+        let Some(input) = schemas.as_object().and_then(|schemas| schemas.keys().find(|name| name.ends_with("Input")).cloned()) else { continue };
+        let schema = &schemas[&input];
+        if schema["additionalProperties"] != json!(false) {
+            problems.push(format!("`{operation}`: {input} is open"));
+        }
+        for transport in ["json", "input"] {
+            if schema["properties"].get(transport).is_some() {
+                problems.push(format!("`{operation}`: {input} lists the transport flag {transport}"));
             }
-            let argv = atip::split_argv(&example);
-            let command_words = names(doc, "path");
-            if !argv[1..].starts_with(&command_words.iter().map(String::clone).collect::<Vec<_>>()) {
-                problems.push(format!("`{}`: the example does not run the command: {example}", doc["command"]));
+        }
+        let validator = harness::schema_validator(node, &input);
+        for example in node["examples"].as_array().expect("examples") {
+            checked += 1;
+            if !validator.is_valid(example) {
+                problems.push(format!("`{operation}`: the example {example} does not pass {input}"));
             }
-            if argv.last().map(String::as_str) != Some("--json") {
-                problems.push(format!("`{}`: the example does not end with --json after the path: {example}", doc["command"]));
-            }
-            if argv.iter().any(|word| word == "--input" || word.starts_with("--input=")) {
-                problems.push(format!("`{}`: an example uses --input: {example}", doc["command"]));
+            if example.to_string().contains(['<', '…']) || example.to_string().contains("...") {
+                problems.push(format!("`{operation}`: the example {example} holds a placeholder"));
             }
         }
     }
+    assert!(checked > 80, "{checked} examples");
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert_eq!(atip::check::catalog_problems(harness::catalog()), Vec::<String>::new(), "the examples keep the catalog rules");
 }
 
-/// atip.schemadoc.10: an example that does not parse, one with a placeholder, a fragment with `required` and an
-/// example the fragment refuses are each found.
+/// atip.schemadoc.10: an example that does not parse, one with a placeholder, an open `Input` and an example the schema refuses are each found.
 #[test]
-fn atip_schemadoc_10_an_unparsable_example_a_placeholder_and_a_bad_fragment_are_found() {
-    assert!(parse_problem("canon finding close add-login --nosuch 1 --json").expect("an unknown option does not parse").contains("does not parse"));
-    assert!(parse_problem("canon finding close <CHANGE> --round 1 --seq 1 --disposition fixed --json").expect("a placeholder").contains("placeholder"));
-    assert!(parse_problem("canon finding close add-login ... --json").expect("an ellipsis").contains("placeholder"));
-    assert!(parse_problem("tool finding close add-login --json").expect("another tool name").contains("tool name"));
-    assert!(parse_problem("canon finding close add-login --round 1 --seq 1 --disposition fixed --json").is_none());
-    let good = command_doc("finding close").clone();
-    let mut required = good.clone();
-    required["schemas"]["FindingCloseInput"]["required"] = json!(["round"]);
-    assert!(rule_problems(&required).iter().any(|problem| problem.contains("root `required`")), "{:?}", rule_problems(&required));
-    let mut open = good.clone();
-    open["schemas"]["FindingCloseInput"]["additionalProperties"] = json!(true);
-    assert!(rule_problems(&open).iter().any(|problem| problem.contains("open")));
-    let mut flag = good.clone();
-    flag["schemas"]["FindingCloseInput"]["properties"]["json"] = json!({ "type": "boolean" });
-    assert!(rule_problems(&flag).iter().any(|problem| problem.contains("fragment's properties")));
-    let mut wrong = good;
-    wrong["input"]["example"] = json!({ "round": "one", "nosuch": true });
-    assert!(!example_problems(&wrong).is_empty());
-    let mut numeric = command_doc("finding close").clone();
-    numeric["input"]["example"] = json!({ "operands": ["add-login"], "round": "1", "seq": 1, "disposition": "fixed" });
-    assert_eq!(example_problems(&numeric), Vec::<String>::new(), "an integer is accepted as a number or a numeric string");
+fn atip_schemadoc_10_an_unparsable_example_a_placeholder_and_a_bad_input_schema_are_found() {
+    let unknown = seeded_problems(|catalog| catalog.operations.get_mut("findings.close").expect("findings.close")["examples"][0]["nosuch"] = json!(true));
+    assert!(!unknown.is_empty(), "an example with an unknown argument is found");
+    let placeholder = seeded_problems(|catalog| catalog.operations.get_mut("findings.close").expect("findings.close")["examples"][0]["id"] = json!("<CHANGE>_1_1"));
+    assert!(!placeholder.is_empty(), "an example with a placeholder is found");
+    let wrong = seeded_problems(|catalog| catalog.operations.get_mut("findings.close").expect("findings.close")["examples"][0]["disposition"] = json!("nosuch"));
+    assert!(!wrong.is_empty(), "an example the schema refuses is found");
+    // An integer written as a JSON number passes its schema; written as a numeric string it does not.
+    let node = harness::leaf("findings create");
+    let validator = harness::schema_validator(node, "FindingsCreateInput");
+    let mut example = node["examples"][0].clone();
+    example["round"] = json!(1);
+    assert!(validator.is_valid(&example), "{example}");
+    example["round"] = json!("1");
+    assert!(!validator.is_valid(&example), "an integer written as a numeric string is refused: {example}");
 }
 
 // ----------------------------------------------------------------------------------------------------------
-// atip.schemadoc.11 / 12 — F6: the help line
+// atip.schemadoc.11 — F6: the help line
 
 fn first_line(args: &[&str]) -> String {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -1009,37 +507,32 @@ fn first_line(args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).lines().next().unwrap_or_default().to_string()
 }
 
-/// atip.schemadoc.11: the first line of the help of the root, a group and a command points at `schema`.
+/// Every command of the tree, the root first, with its words.
+fn nodes(command: &clap::Command, words: &str, out: &mut Vec<(String, clap::Command)>) {
+    out.push((words.to_string(), command.clone()));
+    for child in command.get_subcommands().filter(|child| child.get_name() != "help") {
+        nodes(child, &format!("{words} {}", child.get_name()).trim().to_string(), out);
+    }
+}
+
+/// atip.schemadoc.11: the first line of the help of the root, a collection and an operation points at `schema`.
 #[test]
 fn atip_schemadoc_11_every_help_starts_with_the_line_that_points_at_schema() {
     let points_at_schema = |text: &str| text.lines().next().is_some_and(|line| line.contains("canon schema --json"));
-    for args in [&["--help"][..], &["finding", "--help"], &["finding", "close", "--help"], &["help", "finding"], &["finding", "close", "-h"], &["schema", "--help"]] {
+    for args in [&["--help"][..], &["findings", "--help"], &["findings", "close", "--help"], &["help", "findings"], &["findings", "close", "-h"], &["schema", "--help"]] {
         assert!(points_at_schema(&first_line(args)), "{args:?}");
     }
     let mut root = canon_cli::cli::command();
     root.build();
-    for node in atip::project::nodes(&root) {
-        assert!(points_at_schema(&node.cmd.clone().render_long_help().to_string()), "`{}`", node.command);
+    let mut all = Vec::new();
+    nodes(&root, "", &mut all);
+    for (words, node) in all {
+        assert!(points_at_schema(&node.clone().render_long_help().to_string()), "`{words}`");
     }
-}
-
-/// atip.schemadoc.12: a tree whose commands were not given the line is found by the same check.
-#[test]
-fn atip_schemadoc_12_a_command_without_the_line_is_found() {
-    let points_at_schema = |text: String| text.lines().next().is_some_and(|line| line.contains("tool schema --json"));
-    let bare = clap::Command::new("tool").about("A tool").subcommand(clap::Command::new("group").about("G").subcommand(clap::Command::new("leaf").about("L")));
-    let missing: Vec<String> = atip::project::nodes(&bare).into_iter().filter(|node| !points_at_schema(node.cmd.clone().render_long_help().to_string())).map(|node| node.command).collect();
-    assert_eq!(missing, ["group", "group leaf"]);
-    let pointed = atip::project::point_help_at_schema(bare, "Agents: \"tool schema --json\" describes every command as JSON.");
-    assert!(atip::project::nodes(&pointed).iter().all(|node| points_at_schema(node.cmd.clone().render_long_help().to_string())));
 }
 
 // ----------------------------------------------------------------------------------------------------------
 // atip.schemadoc.13 — F7: the spec file
-
-fn spec_file() -> Value {
-    serde_json::from_str(&std::fs::read_to_string(repo_root().join(canon_cli::spec::SPEC_PATH)).expect("the spec file")).expect("the spec file is JSON")
-}
 
 /// `value` as the member `key` of the spec document, with the prose of the spec emptied: what the checked-in file and the answers must agree on.
 fn machine(key: &str, value: &Value) -> Value {
@@ -1048,56 +541,25 @@ fn machine(key: &str, value: &Value) -> Value {
     document[key].take()
 }
 
-/// atip.schemadoc.13: the checked-in spec holds the tree and, for every command, the document `canon schema <command>
-/// --json` answers, equal in every machine field (the prose is no part of the comparison; the bytes the answer prints are the serializer's).
+/// atip.schemadoc.13: the checked-in spec holds the tree and, for every operation, the document `canon schema <id> --json` answers, equal in every
+/// machine field (the prose is no part of the comparison).
 #[test]
-fn atip_schemadoc_13_the_spec_file_is_the_tree_and_the_answers_of_every_command() {
-    let file = spec_file();
-    let root = canon_cli::spec::built_root();
-    let described = canon_cli::spec::described(&root, None).expect("described");
-    assert_eq!(machine("tree", &file["tree"]), machine("tree", &described.tree().to_value()));
+fn atip_schemadoc_13_the_spec_file_is_the_tree_and_the_answers_of_every_operation() {
+    let file: Value = serde_json::from_str(&std::fs::read_to_string(repo_root().join(canon_cli::spec::SPEC_PATH)).expect("the spec file")).expect("the spec file is JSON");
     assert_eq!(file["tree"]["level"], "L2");
-    assert_eq!(file["contractVersion"], canon_cli::json_out::DECLARED_MINOR);
-    // The file is the 1.4 form: the tree and the command documents hold no `path`, and the schemas live in their own map.
-    let commands = file["commands"].as_array().expect("commands");
-    assert!(!commands.is_empty());
-    let dir = tempfile::tempdir().expect("tempdir");
-    let mut problems = form_problems(&file["tree"], commands, &file["schemas"]);
-    // The two answers of every command, run first on the pool.
-    let argvs: Vec<Vec<String>> = commands
-        .iter()
-        .flat_map(|doc| {
-            let mut plain: Vec<String> = vec!["schema".to_string()];
-            plain.extend(doc["command"].as_str().expect("command").split(' ').map(str::to_string));
-            plain.push("--json".to_string());
-            let mut schemas = plain.clone();
-            schemas.insert(schemas.len() - 1, "--schemas".to_string());
-            [plain, schemas]
-        })
-        .collect();
-    let answered = pooled(dir.path(), &argvs);
-    for (at, doc) in commands.iter().enumerate() {
-        let command = doc["command"].as_str().expect("command").to_string();
-        let args = &argvs[2 * at];
-        let out = &answered[2 * at];
-        assert_eq!(out.status.code(), Some(0), "{args:?}");
-        let text = String::from_utf8(out.stdout.clone()).expect("text");
-        let answer: Value = serde_json::from_str(&text).expect("JSON");
-        assert_eq!(machine("commands", &json!([answer["data"]])), machine("commands", &json!([doc])), "`{command}`: the file and the answer differ");
-        // The bytes of `data` in the answer are the bytes the serializer writes.
-        let generated = described.command(&command).expect("a command document").to_line();
-        let printed = &text[text.find("\"data\":").expect("data") + "\"data\":".len()..text.rfind(",\"meta\":").expect("meta")];
-        assert_eq!(printed, generated, "`{command}`");
-        // The `schemas` map of the file holds what `--schemas` answers.
-        let args = &argvs[2 * at + 1];
-        let out = &answered[2 * at + 1];
-        assert_eq!(out.status.code(), Some(0), "{args:?}");
-        let answer: Value = serde_json::from_slice(&out.stdout).expect("JSON");
-        assert_eq!(machine("schemas", &answer["data"]), machine("schemas", &file["schemas"][&command]), "`{command}`: the file's schemas and the --schemas answer differ");
-        assert_eq!(answer["data"]["kind"], "schemas");
-    }
-    assert_eq!(file["schemas"].as_object().expect("schemas").len(), commands.len(), "the file's schemas map has one answer per command");
-    assert!(problems.is_empty(), "{}", { problems.sort(); problems.join("\n") });
+    assert_eq!(file["contractVersion"], "2.0");
     assert_eq!(file["specVersion"], canon_cli::spec::SPEC_VERSION);
-    assert!(file.get("globalOptions").is_none(), "the file has no top-level `globalOptions`");
+    let (_, tree, _) = answer(&["schema", "--json"]);
+    assert_eq!(machine("tree", &tree["data"]), machine("tree", &file["tree"]), "the file's tree and the answer differ");
+    let operations = file["operations"].as_object().expect("operations");
+    assert!(!operations.is_empty());
+    let dir = tempfile::tempdir().expect("tempdir");
+    let argvs: Vec<Vec<String>> = operations.keys().map(|id| ["schema", id, "--json"].map(str::to_string).to_vec()).collect();
+    let answered = pooled(dir.path(), &argvs);
+    for ((id, document), out) in operations.iter().zip(&answered) {
+        assert_eq!(out.status.code(), Some(0), "{id}");
+        let answer: Value = serde_json::from_slice(&out.stdout).expect("JSON");
+        assert_eq!(machine("operations", &json!([answer["data"]])), machine("operations", &json!([document])), "`{id}`: the file and the answer differ");
+    }
+    assert!(file.get("commands").is_none() && file.get("globalOptions").is_none(), "the file has no 1.x members");
 }

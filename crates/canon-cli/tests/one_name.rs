@@ -65,7 +65,7 @@ fn surface(path: &str, flags: &[&str], kind_values: &[&str]) -> Surface {
 /// `_record` value, and stays quiet on a tree without them.
 #[test]
 fn context_capability_22_the_checker_reports_a_concept_spelled_two_ways() {
-    let split = [surface("brief check", &["change", "json"], &[]), surface("finding list", &["change-id", "json"], &[])];
+    let split = [surface("briefs check", &["change", "json"], &[]), surface("findings list", &["change-id", "json"], &[])];
     let problems = one_name_problems(&split);
     assert_eq!(problems.len(), 2, "{problems:?}");
 
@@ -75,7 +75,7 @@ fn context_capability_22_the_checker_reports_a_concept_spelled_two_ways() {
     let record = [surface("query", &["json"], &["evidence", "review_record"])];
     assert_eq!(one_name_problems(&record).len(), 1);
 
-    let clean = [surface("brief check", &["change", "json"], &[]), surface("query", &["change", "kind"], &["evidence", "review"]), surface("evidence add", &["kind"], &[])];
+    let clean = [surface("briefs check", &["change", "json"], &[]), surface("query", &["change", "kind"], &["evidence", "review"]), surface("evidence add", &["kind"], &[])];
     assert!(one_name_problems(&clean).is_empty());
 
     // Flags that merely share a stem are not a split: `--evaluator` and `--evaluator-version` are one concept's properties.
@@ -87,7 +87,7 @@ fn context_capability_22_the_checker_reports_a_concept_spelled_two_ways() {
 /// the commands that carry each spelling.
 #[test]
 fn context_capability_58_the_checker_reports_an_id_option_and_a_concept_spelled_two_ways() {
-    let tree = [surface("finding add", &["change", "actor-id"], &[]), surface("finding list", &["change-id"], &[]), surface("query", &["change-id", "change"], &[])];
+    let tree = [surface("findings create", &["change", "actor-id"], &[]), surface("findings list", &["change-id"], &[]), surface("query", &["change-id", "change"], &[])];
     let problems = one_name_problems(&tree);
     assert_eq!(problems.len(), 3, "{problems:?}");
 }
@@ -113,36 +113,28 @@ fn schema_json(args: &[&str]) -> Value {
     serde_json::from_slice::<Value>(&out.stdout).expect("stdout is JSON")["data"].clone()
 }
 
-/// Every command of the clap tree, read from what canon declares: the full model form of the command documents
-/// (every option listed, visible arguments only).
+/// The name an argument has as an option: `planDigest` is `plan-digest`.
+fn kebab(name: &str) -> String {
+    name.chars().flat_map(|c| if c.is_ascii_uppercase() { vec!['-', c.to_ascii_lowercase()] } else { vec![c] }).collect()
+}
+
+/// Every operation of the catalog, read from what canon declares: its full argument set (its own, the shared and the reserved ones), named as options.
 fn command_tree() -> Vec<Surface> {
-    model_commands()
+    let catalog = &canon_cli::spec::projection().catalog;
+    catalog
+        .operations
         .iter()
-        .map(|schema| {
-            let path = schema["command"].as_str().unwrap().to_string();
-            let options = schema["options"].as_array().unwrap();
-            let mut flags: Vec<String> = Vec::new();
-            for option in options {
-                flags.push(option["name"].as_str().unwrap().to_string());
-            }
-            let kind_values = options
+        .map(|(id, doc)| {
+            let arguments = catalog.full_arguments(doc);
+            let flags: Vec<String> = arguments.iter().filter(|argument| argument["cli"]["position"].is_null()).map(|argument| kebab(argument["name"].as_str().unwrap())).collect();
+            let kind_values = arguments
                 .iter()
-                .filter(|o| o["name"] == "kind")
-                .flat_map(|o| o["possibleValues"].as_array().into_iter().flatten().map(|v| v.as_str().unwrap().to_string()))
+                .filter(|argument| argument["name"] == "kind")
+                .flat_map(|argument| argument["possibleValues"].as_array().into_iter().flatten().map(|value| value.as_str().unwrap().to_string()))
                 .collect();
-            Surface { path, flags, kind_values }
+            Surface { path: canon_cli::spec::path_of(id), flags, kind_values }
         })
         .collect()
-}
-
-/// The command documents of the model: what canon declares (the `canon schema` answer is the 1.4 form of them).
-fn model_commands() -> Vec<Value> {
-    canon_cli::spec::model()["commands"].as_array().unwrap().clone()
-}
-
-fn model_command(path: &[&str]) -> Value {
-    let name = path.join(" ");
-    model_commands().into_iter().find(|doc| doc["command"] == name.as_str()).unwrap_or_else(|| panic!("no command {name}"))
 }
 
 /// context.capability.14 and .15: `canon schema --all` shows no concept spelled
@@ -195,8 +187,8 @@ fn repo_with_change() -> tempfile::TempDir {
     git(dir.path(), &["init", "-q"]);
     for args in [
         &["init", "--repo", ".", "--no-policy", "--no-harness"][..],
-        &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"],
-        &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"],
+        &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"],
+        &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"],
     ] {
         let out = canon_in(dir.path(), args);
         assert!(out.status.success(), "canon {args:?}: {}{}", stdout(&out), stderr(&out));
@@ -209,8 +201,8 @@ fn repo_with_change() -> tempfile::TempDir {
 fn usage_error(out: &Output) -> Value {
     assert_eq!(out.status.code(), Some(2), "{}{}", stdout(out), stderr(out));
     let body: Value = serde_json::from_slice(&out.stdout).expect("one JSON document");
-    assert_eq!(body["error"]["code"], "USAGE", "{body}");
-    assert!(!body["error"]["hint"].as_str().unwrap_or_default().is_empty(), "{body}");
+    assert_eq!(body["error"]["code"], "INPUT_INVALID", "{body}");
+    assert!(!body["error"]["hint"]["text"].as_str().unwrap_or_default().is_empty(), "{body}");
     body
 }
 
@@ -221,37 +213,37 @@ fn context_capability_16_a_removed_flag_spelling_is_refused_with_the_flag_that_r
     let dir = repo_with_change();
     let repo = dir.path();
 
-    let old = canon_in(repo, &["change", "new", "add-search", "--subject-id", "demo", "--title", "Add search", "--json"]);
+    let old = canon_in(repo, &["changes", "create", "--id", "add-search", "--subject-id", "demo", "--title", "Add search", "--json"]);
     let body = usage_error(&old);
     assert_eq!(body["error"]["expected"], serde_json::json!(["--subject"]), "{body}");
-    assert_eq!(body["error"]["field"], "--subject-id", "{body}");
-    assert!(body["error"]["hint"].as_str().unwrap().contains("`canon change new add-search --subject demo --title 'Add search' --json`"), "{body}");
+    assert_eq!(body["error"]["field"], "/subjectId", "{body}");
+    assert!(body["error"]["hint"]["text"].as_str().unwrap().contains("`canon change new add-search --subject demo --title 'Add search' --json`"), "{body}");
     assert!(!repo.join(".canon/changes/add-search").exists(), "a refused spelling runs nothing");
 
-    let new = canon_in(repo, &["change", "new", "add-cart", "--subject", "demo", "--title", "Add cart", "--json"]);
+    let new = canon_in(repo, &["changes", "create", "--id", "add-cart", "--subject", "demo", "--title", "Add cart", "--json"]);
     assert!(new.status.success(), "{}", stderr(&new));
     assert!(serde_json::from_slice::<Value>(&new.stdout).unwrap()["meta"].get("deprecated").is_none());
 
     // The `=` form, and a flag missing its value.
     for args in [
-        &["scenario", "new", "demo.login.01", "--title", "A", "--change-id=add-login", "--json"][..],
-        &["scenario", "new", "demo.login.01", "--title", "A", "--change-id", "add-login", "--json"],
-        &["scenario", "new", "demo.login.01", "--title", "A", "--change-id", "--json"],
+        &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--change-id=add-login", "--json"][..],
+        &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--change-id", "add-login", "--json"],
+        &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--change-id", "--json"],
     ] {
         let body = usage_error(&canon_in(repo, args));
         assert_eq!(body["error"]["expected"], serde_json::json!(["--change"]), "{args:?}: {body}");
-        assert_eq!(body["error"]["field"], "--change-id", "{args:?}: {body}");
+        assert_eq!(body["error"]["field"], "/changeId", "{args:?}: {body}");
     }
-    let canonical = canon_in(repo, &["brief", "check", "add-login", "--json"]);
+    let canonical = canon_in(repo, &["briefs", "check", "add-login", "--json"]);
     let report: Value = serde_json::from_slice(&canonical.stdout).expect("one JSON document");
     assert_eq!(report["data"]["change"], "add-login", "{report}");
     assert!(report["meta"].get("deprecated").is_none(), "{report}");
 
     // Every removed flag, on a command that renamed it.
     for (args, old, new) in [
-        (&["scenario", "new", "demo.login.01", "--title", "A", "--actor-id", "alice", "--json"][..], "--actor-id", "--actor"),
-        (&["scenario", "new", "demo.login.01", "--title", "A", "--project-id", "root", "--json"], "--project-id", "--project"),
-        (&["ingest", "records", "--run-id", "r1", "--json"], "--run-id", "--run"),
+        (&["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--actor-id", "alice", "--json"][..], "--actor-id", "--actor"),
+        (&["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--project-id", "root", "--json"], "--project-id", "--project"),
+        (&["ingest-records", "--run-id", "r1", "--json"], "--run-id", "--run"),
     ] {
         let body = usage_error(&canon_in(repo, args));
         assert_eq!(body["error"]["field"], old, "{args:?}: {body}");
@@ -259,7 +251,7 @@ fn context_capability_16_a_removed_flag_spelling_is_refused_with_the_flag_that_r
     }
 
     // Without --json the refusal is still exit 2, on stderr, with the hint.
-    let human = canon_in(repo, &["scenario", "new", "demo.login.01", "--title", "A", "--change-id", "add-login"]);
+    let human = canon_in(repo, &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--change-id", "add-login"]);
     assert_eq!(human.status.code(), Some(2));
     assert!(stderr(&human).contains("--change"), "{}", stderr(&human));
 }
@@ -278,7 +270,7 @@ fn context_capability_17_a_removed_kind_value_is_refused_with_the_value_that_rep
         (&["purge", "--kind=run_record", "--before", "2020-01-01T00:00:00Z", "--json"], "run_record", "run"),
     ] {
         let body = usage_error(&canon_in(repo, args));
-        assert_eq!(body["error"]["field"], "--kind", "{args:?}: {body}");
+        assert_eq!(body["error"]["field"], "/kind", "{args:?}: {body}");
         assert_eq!(body["error"]["expected"], serde_json::json!([format!("--kind {new}")]), "{args:?}: {body}");
         let _ = old;
     }
@@ -296,7 +288,7 @@ fn context_capability_17_a_removed_kind_value_is_refused_with_the_value_that_rep
 #[test]
 fn context_capability_18_help_and_schema_show_only_the_one_name() {
     let dir = tempfile::tempdir().unwrap();
-    for (args, canonical) in [(&["brief", "approve", "--help"][..], "CHANGE_ID"), (&["change", "new", "--help"], "--subject <SUBJECT_ID>"), (&["query", "--help"], "--kind <KIND>"), (&["scenario", "new", "--help"], "--subject <SUBJECT_ID>")] {
+    for (args, canonical) in [(&["briefs", "approve", "--help"][..], "CHANGE_ID"), (&["changes", "create", "--help"], "--subject <SUBJECT_ID>"), (&["query", "--help"], "--kind <KIND>"), (&["scenarios", "create", "--help"], "--subject <SUBJECT_ID>")] {
         let help = stdout(&canon_in(dir.path(), args));
         assert!(help.contains(canonical), "{args:?} help shows the canonical `{canonical}`:\n{help}");
         for old in ["--change-id", "--subject-id", "--project-id", "--actor-id", "--session-id", "--run-id", "--plugin-id"] {
@@ -308,27 +300,30 @@ fn context_capability_18_help_and_schema_show_only_the_one_name() {
         }
     }
 
-    for command in [&["brief", "approve"][..], &["scenario", "new"], &["dispatch", "end"], &["query"], &["export"], &["purge"]] {
-        let schema = model_command(command);
-        for option in schema["options"].as_array().unwrap() {
+    for command in [&["briefs", "approve"][..], &["scenarios", "create"], &["runs", "end"], &["query"], &["export"], &["purge"]] {
+        let catalog = &canon_cli::spec::projection().catalog;
+        let schema = catalog.operation(&command.join(".")).unwrap_or_else(|| panic!("no operation {command:?}"));
+        for option in &catalog.full_arguments(schema) {
             assert!(option.get("deprecatedAliases").is_none() && option.get("deprecatedValues").is_none(), "{command:?}: {option}");
             assert!(option.get("aliases").is_none(), "{command:?}: no alias keeps an old spelling: {option}");
             assert!(!option["name"].as_str().unwrap().ends_with("-id"), "{command:?}: {option}");
         }
         // What `canon schema` answers names no old spelling either: a name or an option object.
         let mut args = vec!["schema"];
-        args.extend(command);
+        let id = command.join(".");
+        args.push(&id);
         args.push("--json");
         let answered = schema_json(&args);
-        for option in answered["options"].as_array().unwrap() {
+        for option in answered["arguments"].as_array().unwrap() {
             let name = option.as_str().unwrap_or_else(|| option["name"].as_str().unwrap());
             assert!(!name.ends_with("-id") && option.get("aliases").is_none(), "{command:?}: {option}");
         }
     }
-    let kind = model_command(&["query"])["options"].as_array().unwrap().iter().find(|o| o["name"] == "kind").unwrap().clone();
+    let catalog = &canon_cli::spec::projection().catalog;
+    let kind = catalog.full_arguments(catalog.operation("query").unwrap()).into_iter().find(|o| o["name"] == "kind").unwrap();
     let possible: Vec<&str> = kind["possibleValues"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
     assert!(possible.contains(&"evidence") && possible.iter().all(|v| !v.ends_with("_record")), "{possible:?}");
-    let answered_kind = schema_json(&["schema", "query", "--json"])["options"].as_array().unwrap().iter().find(|o| o["name"] == "kind").unwrap().clone();
+    let answered_kind = schema_json(&["schema", "query", "--json"])["arguments"].as_array().unwrap().iter().find(|o| o["name"] == "kind").unwrap().clone();
     assert_eq!(answered_kind["possibleValues"], kind["possibleValues"]);
 }
 
@@ -339,7 +334,7 @@ fn context_capability_19_a_token_after_the_separator_or_an_option_value_is_never
     let repo = dir.path();
 
     // A value that is spelled like a removed flag.
-    let value = canon_in(repo, &["change", "new", "add-search", "--subject", "demo", "--title=--subject-id", "--json"]);
+    let value = canon_in(repo, &["changes", "create", "--id", "add-search", "--subject", "demo", "--title=--subject-id", "--json"]);
     assert!(value.status.success(), "{}", stderr(&value));
     let brief = std::fs::read_to_string(repo.join(".canon/changes/add-search/brief.md")).unwrap();
     assert!(brief.contains("--subject-id"), "the value reached the brief untouched: {brief}");
@@ -348,19 +343,19 @@ fn context_capability_19_a_token_after_the_separator_or_an_option_value_is_never
     // scan runs: a removed spelling after `--` or as an option's value is not
     // reported.
     for args in [
-        &["scenario", "new", "demo.login.01", "--title", "A", "--bogus", "--json", "--", "--change-id"][..],
-        &["scenario", "new", "demo.login.01", "--title", "A", "--bogus", "--lane", "--change-id", "--json"],
-        &["scenario", "new", "demo.login.01", "--title", "A", "--bogus", "--lane=--change-id", "--json"],
+        &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--bogus", "--json", "--", "--change-id"][..],
+        &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--bogus", "--lane", "--change-id", "--json"],
+        &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--bogus", "--lane=--change-id", "--json"],
     ] {
         let refused = usage_error(&canon_in(repo, args));
         assert_ne!(refused["error"]["expected"], serde_json::json!(["--change"]), "{args:?}: {refused}");
     }
     // The same line with the spelling as a real flag is reported.
-    let flagged = usage_error(&canon_in(repo, &["scenario", "new", "demo.login.01", "--title", "A", "--bogus", "--change-id", "x", "--json"]));
+    let flagged = usage_error(&canon_in(repo, &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--bogus", "--change-id", "x", "--json"]));
     assert_eq!(flagged["error"]["expected"], serde_json::json!(["--change"]), "{flagged}");
 
     // As a flag it is refused, with a space or an equals sign.
-    for args in [&["scenario", "new", "demo.login.01", "--title", "A", "--change-id=add-login", "--json"][..], &["scenario", "new", "demo.login.01", "--title", "A", "--change-id", "add-login", "--json"]] {
+    for args in [&["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--change-id=add-login", "--json"][..], &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--change-id", "add-login", "--json"]] {
         usage_error(&canon_in(repo, args));
     }
 }
@@ -372,7 +367,7 @@ fn context_capability_20_a_removed_spelling_is_refused_only_on_the_commands_that
     let dir = repo_with_change();
     let other = usage_error(&canon_in(dir.path(), &["status", "--subject-id", "demo", "--json"]));
     assert_ne!(other["error"]["expected"], serde_json::json!(["--subject"]), "{other}");
-    let renamed = usage_error(&canon_in(dir.path(), &["scenario", "new", "demo.login.01", "--title", "A", "--change-id", "--json"]));
+    let renamed = usage_error(&canon_in(dir.path(), &["scenarios", "create", "--id", "demo.login.01", "--title", "A", "--change-id", "--json"]));
     assert_eq!(renamed["error"]["expected"], serde_json::json!(["--change"]), "{renamed}");
 }
 
@@ -385,7 +380,7 @@ fn context_capability_21_a_batch_element_with_a_removed_key_name_refuses_the_bat
     for new in ["subject", "project", "change"] {
         let key = format!("{new}Id");
         let doc = format!(r#"[{{"operands":["demo.login.01"],"title":"One","subject":"demo"}},{{"operands":["demo.login.02"],"title":"Two","{key}":"x"}}]"#);
-        let out = canon_in(repo, &["scenario", "new", "--input", &doc, "--json"]);
+        let out = canon_in(repo, &["scenarios", "create", "--input", &doc, "--json"]);
         assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
         let body: Value = serde_json::from_slice(&out.stdout).expect("one JSON document");
         assert_eq!(body["error"]["code"], "INPUT_INVALID", "{body}");
@@ -399,7 +394,7 @@ fn context_capability_21_a_batch_element_with_a_removed_key_name_refuses_the_bat
     let brief = std::fs::read_to_string(&brief_path).unwrap().replace("## User flow\n", "## User flow\n\n1. F1 The visitor submits credentials → lands on the catalog.\n");
     std::fs::write(&brief_path, brief).unwrap();
     let doc = r#"[{"operands":["demo.login.01"],"title":"One","subject":"demo","project":"root"},{"operands":["demo.login.02"],"title":"Two","subject":"demo","case":"failure","flow":"F1","change":"add-login"}]"#;
-    let out = canon_in(repo, &["scenario", "new", "--input", doc, "--json"]);
+    let out = canon_in(repo, &["scenarios", "create", "--input", doc, "--json"]);
     assert!(out.status.success(), "{}", stderr(&out));
     let feature = std::fs::read_to_string(repo.join(".canon/specs/kind=feature/area=demo/login.feature")).unwrap();
     assert_eq!(feature.matches("@subject:demo").count(), 2, "{feature}");

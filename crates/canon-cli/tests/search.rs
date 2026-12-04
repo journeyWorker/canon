@@ -121,7 +121,7 @@ fn warnings(output: &Output) -> Vec<String> {
 }
 
 fn finding(repo: &Path, round: &str, seq: &str, summary: &str, extra: &[&str]) -> Output {
-    let mut args = vec!["finding", "add", "--change", "loop-change", "--round", round, "--seq", seq, "--severity", "should-fix", "--actor", "rev", "--summary", summary];
+    let mut args = vec!["findings", "create", "--change", "loop-change", "--round", round, "--seq", seq, "--severity", "should-fix", "--actor", "rev", "--summary", summary];
     if !extra.contains(&"--introduced-rev") {
         args.push("--introduced-unknown");
     }
@@ -132,7 +132,7 @@ fn finding(repo: &Path, round: &str, seq: &str, summary: &str, extra: &[&str]) -
 }
 
 fn review(repo: &Path, ids: &[&str], extra: &[&str]) -> String {
-    let mut args = vec!["review", "scenario"];
+    let mut args = vec!["reviews", "scenario"];
     args.extend_from_slice(ids);
     args.extend(["--role", "reviewer", "--json"]);
     if !extra.contains(&"--upstream-ref") {
@@ -148,7 +148,7 @@ fn review(repo: &Path, ids: &[&str], extra: &[&str]) -> String {
 }
 
 fn close_fixed(repo: &Path, round: &str, seq: &str, sha: &str) {
-    let out = canon(&["finding", "close", "loop-change", "--round", round, "--seq", seq, "--disposition", "fixed", "--resolution-rev", sha], repo);
+    let out = canon(&["findings", "close", &format!("loop-change_{}_{}", round, seq), "--disposition", "fixed", "--resolution-rev", sha], repo);
     assert!(out.status.success(), "{}", text(&out));
 }
 
@@ -710,7 +710,7 @@ fn search_query_08_the_graph_joins_records_by_reference_fields_commits_and_flow_
     finding(r, "2", "1", "beta finding reviewed at the fix", &["--rev", &s2, "--scenario", "loop.run.01"]);
     finding(r, "2", "2", "gamma finding introduced by the fix", &["--introduced-rev", &s2, "--scenario", "loop.run.01"]);
     let run2 = {
-        let out = canon(&["review", "scenario", "loop.run.01", "loop.run.02", "--upstream-ref", "r", "--actor", "rev", "--role", "reviewer", "--rev", &s2, "--json"], r);
+        let out = canon(&["reviews", "scenario", "loop.run.01", "loop.run.02", "--upstream-ref", "r", "--actor", "rev", "--role", "reviewer", "--rev", &s2, "--json"], r);
         assert!(out.status.success(), "{}", text(&out));
         json_of(&out)["data"]["reviews"][0]["reviewId"].as_str().unwrap().to_string()
     };
@@ -814,7 +814,7 @@ fn search_trace_02_tracing_the_fix_commit_gives_the_same_chain_as_tracing_the_fi
 fn search_trace_03_tracing_a_review_id_starts_from_every_review_the_run_wrote_and_a_26_character_operand_with_no_review_is_read_as_a_sha_prefix() {
     let dir = repo();
     let r = dir.path();
-    let out = canon(&["review", "scenario", "loop.run.01", "loop.run.02", "--upstream-ref", "r", "--actor", "rev", "--role", "reviewer", "--json"], r);
+    let out = canon(&["reviews", "scenario", "loop.run.01", "loop.run.02", "--upstream-ref", "r", "--actor", "rev", "--role", "reviewer", "--json"], r);
     assert!(out.status.success(), "{}", text(&out));
     let run = json_of(&out)["data"]["reviews"][0]["reviewId"].as_str().unwrap().to_string();
     finding(r, "1", "1", "Raised in the run", &["--review", &run, "--scenario", "loop.run.01"]);

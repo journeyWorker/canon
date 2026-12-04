@@ -83,7 +83,7 @@ fn a_debug_build_records_each_document_it_prints() {
     let envs = [("CANON_WITNESS_DIR", dir.to_str().unwrap())];
     let success = canon_in(base.path(), home.path(), &strs(&["status", "--json"]), &envs);
     assert!(success.status.success());
-    let failure = canon_in(base.path(), home.path(), &strs(&["brief", "show", "no-such-change", "--json"]), &envs);
+    let failure = canon_in(base.path(), home.path(), &strs(&["briefs", "get", "no-such-change", "--json"]), &envs);
     assert_eq!(failure.status.code(), Some(2));
     // Without the variable nothing is recorded.
     canon_in(base.path(), home.path(), &strs(&["status", "--json"]), &[]);
@@ -91,12 +91,12 @@ fn a_debug_build_records_each_document_it_prints() {
     let lines = recorded(&dir.to_path_buf());
     assert_eq!(lines.len(), 2, "{lines:?}");
     assert!(lines.contains(&("status".to_string(), true, "canon_cli::status::StatusReport".to_string())), "{lines:?}");
-    assert!(lines.iter().any(|(command, ok, _)| command == "brief show" && !ok), "{lines:?}");
+    assert!(lines.iter().any(|(command, ok, _)| command == "briefs get" && !ok), "{lines:?}");
     // The check reads those lines: `status` is witnessed, its failure is not.
     let missing = missing(&lines);
     assert!(!missing.contains(&("status".to_string(), "StatusReport".to_string())));
     assert!(missing.contains(&("status".to_string(), "failure".to_string())));
-    assert!(!missing.contains(&("brief show".to_string(), "failure".to_string())));
+    assert!(!missing.contains(&("briefs get".to_string(), "failure".to_string())));
 }
 
 #[test]

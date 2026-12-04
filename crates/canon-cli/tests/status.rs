@@ -395,7 +395,7 @@ fn status_counts_stale_and_unsigned_reviews() {
         let out = run(
             dir.path(),
             &[
-                "review", "scenario", scenario, "--project", "demo", "--actor", "reviewer-2", "--role", "reviewer",
+                "reviews", "scenario", scenario, "--project", "demo", "--actor", "reviewer-2", "--role", "reviewer",
                 "--session", "sess-review", "--original-spec-ref", "specs/demo.feature", "--review-outcome", outcome,
             ],
         );
@@ -444,11 +444,11 @@ fn status_next_names_the_command_for_each_gap() {
     assert_eq!(
         commands(&report),
         [
-            "canon scenario new world.demo.03 --title \"<what happens on this path>\" --subject demo-subject --case failure --actor <unit> --session <session>",
+            "canon scenarios create --id world.demo.03 --title \"<what happens on this path>\" --subject demo-subject --case failure --actor <unit> --session <session>",
             "canon evidence add --scenario world.demo.02 --project demo --class test-run --role implementer --actor <unit> --session <session> --verdict faithful --ref \"<test command>\"",
-            "canon finding close c-demo-subject --round 1 --seq 1 --disposition fixed --actor <unit> --session <session>",
-            "canon review scenario world.demo.01 --project demo --actor <reviewer> --session <review-session> --role reviewer --original-spec-ref \"<feature file>\"",
-            "canon scenario new <area>.<surface>.01 --title \"<behavior>\" --subject empty-subject --case happy --actor <unit> --session <session>",
+            "canon findings close c-demo-subject_1_1 --disposition fixed --actor <unit> --session <session>",
+            "canon reviews scenario world.demo.01 --project demo --actor <reviewer> --session <review-session> --role reviewer --original-spec-ref \"<feature file>\"",
+            "canon scenarios create --id <area>.<surface>.01 --title \"<behavior>\" --subject empty-subject --case happy --actor <unit> --session <session>",
         ]
     );
     assert_eq!(report["nextOmitted"], 0);
@@ -504,14 +504,14 @@ fn status_names_the_spec_root_when_several_are_configured() {
     seed_subject(dir.path(), "empty-subject", SubjectStatus::Building, &[]);
     // A real feature file under the configured `demo` root: an index
     // record no feature file declares is marked removed by the refresh.
-    let authored = run(dir.path(), &["scenario", "new", "world.demo.01", "--title", "seeded", "--subject", "demo-subject", "--case", "happy", "--project", "demo"]);
+    let authored = run(dir.path(), &["scenarios", "create", "--id", "world.demo.01", "--title", "seeded", "--subject", "demo-subject", "--case", "happy", "--project", "demo"]);
     assert!(authored.status.success(), "{}", String::from_utf8_lossy(&authored.stderr));
 
     let report = status_json(dir.path());
     let next = commands(&report);
-    let case_step = "canon scenario new world.demo.02 --title \"<what happens on this path>\" --subject demo-subject --case failure --actor <unit> --session <session> --project demo";
+    let case_step = "canon scenarios create --id world.demo.02 --title \"<what happens on this path>\" --subject demo-subject --case failure --actor <unit> --session <session> --project demo";
     assert_eq!(next[0], case_step, "{report}");
-    assert!(next.contains(&"canon scenario new <area>.<surface>.01 --title \"<behavior>\" --subject empty-subject --case happy --actor <unit> --session <session> --project <root-id>".to_string()), "{report}");
+    assert!(next.contains(&"canon scenarios create --id <area>.<surface>.01 --title \"<behavior>\" --subject empty-subject --case happy --actor <unit> --session <session> --project <root-id>".to_string()), "{report}");
 
     let bin_dir = Path::new(env!("CARGO_BIN_EXE_canon")).parent().unwrap().to_path_buf();
     let path = format!("{}:{}", bin_dir.display(), std::env::var("PATH").unwrap_or_default());
@@ -529,7 +529,7 @@ fn status_omits_the_spec_root_flag_with_one_root() {
     seed_subject(dir.path(), "demo-subject", SubjectStatus::Building, &[]);
     seed_scenario(dir.path(), "world.demo.01", Some("demo-subject"), Some("happy"));
     let report = status_json(dir.path());
-    assert!(commands(&report).iter().filter(|c| c.starts_with("canon scenario new") || c.starts_with("canon feature new")).all(|c| !c.contains("--project ")), "{report}");
+    assert!(commands(&report).iter().filter(|c| c.starts_with("canon scenarios create") || c.starts_with("canon features create")).all(|c| !c.contains("--project ")), "{report}");
 }
 
 #[test]
@@ -538,7 +538,7 @@ fn status_on_a_repo_with_no_subject_points_at_subject_new() {
     write_policy(dir.path(), FULL_POLICY);
     let report = status_json(dir.path());
     assert_eq!(report["subjects"], serde_json::json!([]));
-    assert_eq!(commands(&report), ["canon subject new <id> --domain <domain> --title \"<title>\" --actor <unit> --session <session>"]);
+    assert_eq!(commands(&report), ["canon subjects create --id <id> --domain <domain> --title \"<title>\" --actor <unit> --session <session>"]);
 }
 
 /// A verifying subject whose scenarios are all evidenced and reviewed.
@@ -564,10 +564,10 @@ fn context_status_62_ship_is_the_agents_step_once_the_brief_is_approved() {
     write_brief(dir.path(), "c-demo-subject", &format!("{APPROVED}\n"));
 
     let report = status_json(dir.path());
-    assert_eq!(commands(&report), ["canon subject move demo-subject --to shipped --actor <unit> --session <session>"]);
+    assert_eq!(commands(&report), ["canon subjects move demo-subject --to shipped --actor <unit> --session <session>"]);
     let step = &report["next"][0];
     assert_eq!(step["actor"], "agent", "{step}");
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert!(out.status.success(), "the suggested transition must pass its gates: {}", stderr(&out));
     let report = status_json(dir.path());
     assert_eq!(subject(&report, "demo-subject")["status"], "shipped");
@@ -585,7 +585,7 @@ fn context_status_70_a_shipped_subject_whose_gate_is_red_is_flagged_and_its_step
     let dir = repo();
     ship_ready(dir.path());
     write_brief(dir.path(), "c-demo-subject", &format!("{APPROVED}\n"));
-    assert!(run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]).status.success());
+    assert!(run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]).status.success());
     assert!(subject(&status_json(dir.path()), "demo-subject").get("red").is_none(), "a green shipped subject is not flagged");
 
     seed_blocker(dir.path(), "c-demo-subject");
@@ -593,10 +593,10 @@ fn context_status_70_a_shipped_subject_whose_gate_is_red_is_flagged_and_its_step
     let report = status_json(dir.path());
     let red = "1 uncovered-cell (first: world.demo.03), 1 unreviewed-promotion (first: world.demo.03), 1 open-blocker (first: c-demo-subject#1.1)";
     assert_eq!(subject(&report, "demo-subject")["red"], serde_json::json!(red.split(", ").collect::<Vec<_>>()));
-    let reopen = "canon subject move demo-subject --to verifying --reason \"<why it reopens>\" --actor <unit> --session <session>";
+    let reopen = "canon subjects move demo-subject --to verifying --reason \"<why it reopens>\" --actor <unit> --session <session>";
     assert_eq!(commands(&report), [reopen]);
 
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying", "--reason", "follow-up: a blocker and a new failure path", "--actor", "impl-agent"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying", "--reason", "follow-up: a blocker and a new failure path", "--actor", "impl-agent"]);
     assert!(out.status.success(), "the suggested reopen goes through: {}", stderr(&out));
     let report = status_json(dir.path());
     assert_eq!(subject(&report, "demo-subject")["status"], "verifying");
@@ -614,7 +614,7 @@ fn context_status_70_the_red_flag_follows_the_ship_guard_audits_in_blockers_only
     ship_ready(dir.path());
     write_policy(dir.path(), "spec_coverage:\n  require_evidence: true\n  require_cases: [failure]\n  require_review:\n    block_on_findings: false\n");
     write_brief(dir.path(), "c-demo-subject", &format!("{APPROVED}\n"));
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert!(out.status.success(), "{}", stderr(&out));
 
     seed_blocker(dir.path(), "c-demo-subject");
@@ -629,10 +629,10 @@ fn context_status_70_the_red_flag_follows_the_ship_guard_audits_in_blockers_only
     ledger(dir.path()).write(&audit).unwrap();
     let report = status_json(dir.path());
     assert_eq!(subject(&report, "demo-subject")["red"], serde_json::json!(["1 false-success (first: world.demo.01)"]), "{report}");
-    assert_eq!(commands(&report)[0], "canon subject move demo-subject --to verifying --reason \"<why it reopens>\" --actor <unit> --session <session>");
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "verifying", "--reason", "follow-up: the audit refuted run.01", "--actor", "impl-agent"]);
+    assert_eq!(commands(&report)[0], "canon subjects move demo-subject --to verifying --reason \"<why it reopens>\" --actor <unit> --session <session>");
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "verifying", "--reason", "follow-up: the audit refuted run.01", "--actor", "impl-agent"]);
     assert!(out.status.success(), "{}", stderr(&out));
-    let out = run(dir.path(), &["subject", "move", "demo-subject", "--to", "shipped"]);
+    let out = run(dir.path(), &["subjects", "move", "demo-subject", "--to", "shipped"]);
     assert_eq!(out.status.code(), Some(2), "the ship guard refuses on the same gap: {}", stderr(&out));
     assert!(stderr(&out).contains("false-success world.demo.01"), "{}", stderr(&out));
 }
@@ -652,7 +652,7 @@ fn context_status_61_an_unapproved_brief_is_the_only_human_step_and_blocks_the_m
 
     let report = status_json(dir.path());
     assert_eq!(human_steps(&report), ["demo-subject"], "{report}");
-    assert!(commands(&report).iter().all(|c| !c.starts_with("canon subject move demo-subject")), "no move-on without an approved brief: {report}");
+    assert!(commands(&report).iter().all(|c| !c.starts_with("canon subjects move demo-subject")), "no move-on without an approved brief: {report}");
     assert!(
         report["next"].as_array().unwrap().iter().filter(|n| n["why"].as_str().unwrap().starts_with("demo-subject")).all(|n| n["actor"] == "human"),
         "the human step is the subject's only step: nothing is built or attested before the answer: {report}"
@@ -781,7 +781,7 @@ fn context_status_65_an_older_changes_approval_does_not_cover_a_newer_change() {
     // The newest change is a pending draft: no scenario is tagged for it, so
     // the subject is still shipped for its approved scope and says why.
     assert_eq!(subject(&report, "demo-subject")["pendingDrafts"], serde_json::json!(["c-scope-two"]), "{report}");
-    assert!(commands(&report).iter().any(|c| c.starts_with("canon subject move demo-subject")), "a pending draft does not withhold the ship step: {report}");
+    assert!(commands(&report).iter().any(|c| c.starts_with("canon subjects move demo-subject")), "a pending draft does not withhold the ship step: {report}");
     let why = |id: &str| report["next"].as_array().unwrap().iter().find(|n| n["actor"] == "human" && n["why"].as_str().unwrap().starts_with(id)).unwrap()["why"].as_str().unwrap().to_string();
     assert!(why("demo-subject").contains(".canon/changes/c-scope-two/brief.md"), "{}", why("demo-subject"));
 }
@@ -967,7 +967,7 @@ fn status_with_no_feature_scenarios_points_at_writing_them() {
     let commands = commands(&report);
     assert_eq!(
         commands,
-        ["canon feature new <area>.<surface> --title \"<feature>\" --actor <unit> --session <session>", "canon scenario new <area>.<surface>.01 --title \"<behavior>\" --subject demo-subject --case happy --actor <unit> --session <session>"],
+        ["canon features create --id <area>.<surface> --title \"<feature>\" --actor <unit> --session <session>", "canon scenarios create --id <area>.<surface>.01 --title \"<behavior>\" --subject demo-subject --case happy --actor <unit> --session <session>"],
         "{report}"
     );
     assert!(!commands.iter().any(|c| c.contains("inventory sync")), "{report}");
@@ -995,7 +995,7 @@ fn context_status_66_a_proposed_subject_with_an_unapproved_brief_asks_only_the_h
     assert_eq!(human_steps(&report), ["demo-subject"], "{report}");
     assert_eq!(report["next"].as_array().unwrap().len(), 1, "the human step is the only step: {report}");
     let text = stdout(&run(dir.path(), &["status"]));
-    assert!(!text.contains("canon feature new") && !text.contains("canon scenario new"), "{text}");
+    assert!(!text.contains("canon features create") && !text.contains("canon scenarios create"), "{text}");
 
     write_brief(dir.path(), "c-demo-subject", &format!("{APPROVED}\n"));
     let report = status_json(dir.path());
@@ -1003,7 +1003,7 @@ fn context_status_66_a_proposed_subject_with_an_unapproved_brief_asks_only_the_h
     assert!(human_steps(&report).is_empty(), "{report}");
     assert_eq!(
         commands(&report),
-        ["canon feature new <area>.<surface> --title \"<feature>\" --actor <unit> --session <session>", "canon scenario new <area>.<surface>.01 --title \"<behavior>\" --subject demo-subject --case happy --actor <unit> --session <session>"],
+        ["canon features create --id <area>.<surface> --title \"<feature>\" --actor <unit> --session <session>", "canon scenarios create --id <area>.<surface>.01 --title \"<behavior>\" --subject demo-subject --case happy --actor <unit> --session <session>"],
         "{report}"
     );
 }
@@ -1028,9 +1028,9 @@ fn context_status_67_a_proposed_subject_with_no_brief_keeps_its_steps_and_its_br
     assert_eq!(
         commands(&report),
         [
-            "canon feature new <area>.<surface> --title \"<feature>\" --actor <unit> --session <session>",
-            "canon scenario new <area>.<surface>.01 --title \"<behavior>\" --subject bare-subject --case happy --actor <unit> --session <session>",
-            "canon scenario new <area>.<surface>.01 --title \"<behavior>\" --subject draft-subject --case happy --actor <unit> --session <session>",
+            "canon features create --id <area>.<surface> --title \"<feature>\" --actor <unit> --session <session>",
+            "canon scenarios create --id <area>.<surface>.01 --title \"<behavior>\" --subject bare-subject --case happy --actor <unit> --session <session>",
+            "canon scenarios create --id <area>.<surface>.01 --title \"<behavior>\" --subject draft-subject --case happy --actor <unit> --session <session>",
         ],
         "{report}"
     );
@@ -1039,7 +1039,7 @@ fn context_status_67_a_proposed_subject_with_no_brief_keeps_its_steps_and_its_br
     seed_subject(dir.path(), "held-subject", SubjectStatus::Proposed, &["c-held"]);
     write_brief(dir.path(), "c-held", "Status: draft, awaiting the human.\n");
     seed_scenario(dir.path(), "world.held.01", Some("held-subject"), Some("failure"));
-    let out = run(dir.path(), &["subject", "move", "held-subject", "--to", "specced", "--actor", "lead"]);
+    let out = run(dir.path(), &["subjects", "move", "held-subject", "--to", "specced", "--actor", "lead"]);
     assert!(out.status.success(), "the move to specced does not read the brief: {}", stderr(&out));
     assert!(!stderr(&out).contains("brief"), "{}", stderr(&out));
 }
@@ -1065,7 +1065,7 @@ fn context_status_68_no_step_names_a_sync_while_readers_refresh() {
     assert_eq!(unowned["command"], "canon status", "{report}");
     for step in steps {
         let line = format!("{} {}", step["command"].as_str().unwrap(), step["why"].as_str().unwrap());
-        for bookkeeping in ["inventory sync", "canon format", "ingest plans"] {
+        for bookkeeping in ["inventory sync", "canon format", "ingest-plans"] {
             assert!(!line.contains(bookkeeping), "no step names `{bookkeeping}`: {step}");
         }
     }

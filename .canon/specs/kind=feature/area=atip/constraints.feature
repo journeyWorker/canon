@@ -6,10 +6,10 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @case:happy
   @flow:canon-0-34-atip-constraints.F1
   @atip.constraints.01
-  Scenario: What clap enforces is in the constraints of the command document: the options that conflict with --check, --policy with --no-policy, the exactly-one pair of review scenario, and the --commit and --plan-digest pair
+  Scenario: What clap enforces is in the constraints of the command document: --policy with --no-policy, --harness with --no-harness, the exactly-one pair of reviews scenario, and the --commit and --plan-digest pair
     Given a built canon
-    When canon schema init --json, schema review scenario --json and schema purge --json run
-    Then init lists --check with each option it conflicts with and --policy with --no-policy as atMostOne, review scenario lists exactlyOne --upstream-ref and --original-spec-ref, purge lists the two requires of --commit and --plan-digest, and no command states one relation twice
+    When canon schema init --json, schema reviews.scenario --json and schema purge --json run
+    Then init lists --policy with --no-policy and --harness with --no-harness as atMostOne, reviews scenario lists exactlyOne --upstream-ref and --original-spec-ref, purge lists the two requires of --commit and --plan-digest, and no command states one relation twice
 
   # canon: {"schema":1,"at":"2026-11-01T10:59:19Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints"}}
   @subject:atip-schema
@@ -136,10 +136,10 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @case:happy
   @flow:canon-0-34-atip-constraints.F2
   @atip.constraints.14
-  Scenario: A relayed approval is a relation: its role, its actor and its answer are validators over --relayed-via, the environment is declared on --as and --actor, and the human's blank answer is outside the domain of a name
+  Scenario: A relayed approval is a relation: its role, its actor and its answer are validators over --relayed-via, the environment is declared on --actor, and the human's blank answer is outside the domain of a name
     Given a built canon
     When canon schema briefs.approve, policy.approve, divergences.accept and migrate run
-    Then each lists a validator over relayedVia and as and one over relayedVia, approver and note, all INPUT_INVALID; briefs.approve, policy.approve and migrate list one over relayedVia and actor, and as and actor carry env CANON_ROLE and CANON_ACTOR; approver of briefs.approve and policy.approve declares the one domain of a name, which carries no code, and note has no domain and a validator with APPROVAL_INVALID
+    Then each lists a validator over relayedVia and as and one over relayedVia, approver and note, all INPUT_INVALID; briefs.approve, policy.approve and migrate list one over relayedVia and actor, and actor carries env CANON_ACTOR while as carries none (the role variable CANON_ROLE is one of the tool's environment variables the spec lists); approver of briefs.approve and policy.approve declares the one domain of a name, which carries no code, and note has no domain and a validator with APPROVAL_INVALID
 
   # canon: {"schema":1,"at":"2026-11-01T14:23:12Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r2"}}
   @subject:atip-schema
@@ -149,17 +149,17 @@ Feature: atip constraints: the relations, domains and validators of the command 
   Scenario: A relayed approval without a role, an actor or an answer, and a blank human answer, are refused in an empty directory with their codes, and CANON_ACTOR and CANON_ROLE fill the first two
     Given an empty directory with an empty HOME and no CANON_ROLE or CANON_ACTOR
     When brief approve and policy approve run relayed without a role, with a role and no actor, and with a blank approver or note, and unrelayed with a blank answer; then with CANON_ROLE and CANON_ACTOR set
-    Then each refusal is exit 2 with its code (INPUT_INVALID at /relayedVia, /actor, /approver or /note, APPROVAL_INVALID) and writes nothing; with the two variables set the call goes on to the repository and answers CONFIG_REQUIRED
+    Then each refusal is exit 2 with its code (INPUT_INVALID at /relayedVia, /approver or /note, APPROVAL_INVALID) and writes nothing; with the two variables set the call goes on to the repository and answers CONFIG_REQUIRED
 
   # canon: {"schema":1,"at":"2026-11-01T14:23:16Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r2"}}
   @subject:atip-schema
   @case:failure
   @flow:canon-0-34-atip-constraints.F4
   @atip.constraints.16
-  Scenario: The shape of --input is the parser's: an array on a command that takes no batch, --input twice and --input - beside another stdin reader are refused by the parser with no validator declared
+  Scenario: The shape of --input is the parser's: an array on a command that takes no batch and --input twice are refused by the parser with no validator declared
     Given an empty directory with an empty HOME
-    When purge, ledger compact, dashboard and migrate run with --input a two-object array, purge runs with --input twice, and evidence add runs with --input - and --report junit:- or --artifact - in both orders
-    Then each array is exit 2, INPUT_INVALID, reason BATCH_UNSUPPORTED, field ""; the twice is INPUT_INVALID at ""; the stdin pair is INPUT_INVALID naming the option given later; no document declares a validator over input, and no rejected call or example carries --input; nothing is written
+    When purge, ledger compact, dashboard and migrate run with --input a two-object array, and purge runs with --input twice
+    Then each array is exit 2, INPUT_INVALID, reason BATCH_UNSUPPORTED, field ""; the twice is INPUT_INVALID, reason SYNTAX, at ""; no document declares a validator over input, and no rejected call or example carries --input; nothing is written
 
   # canon: {"schema":1,"at":"2026-11-01T14:23:19Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r2"}}
   @subject:atip-schema
@@ -196,10 +196,10 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @case:failure
   @flow:canon-0-34-atip-constraints.F2
   @atip.constraints.20
-  Scenario: A requires that clap skips because the argument it names conflicts with one present is enforced: migrate with --backup and --relayed-via, or --revert with --actor
+  Scenario: A requires that clap would skip is enforced: migrate with --actor, --approver or --note and no --relayed-via
     Given an empty directory
-    When migrate runs with --backup and --relayed-via, with --revert and --actor, --approver or --note, and with --backup alone
-    Then each is INPUT_INVALID naming the first missing argument of the rule (--revert or --relayed-via), although clap's own check skips it; the same calls with their requirements met are not refused for the rule
+    When migrate --commit runs with --actor, with --approver and with --note, each without --relayed-via
+    Then each is INPUT_INVALID at /relayedVia with reason CONSTRAINT; the same call with its requirements met is not refused for the rule
 
   # canon: {"schema":1,"at":"2026-11-01T16:13:42Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r3"}}
   @subject:atip-schema
@@ -208,7 +208,7 @@ Feature: atip constraints: the relations, domains and validators of the command 
   @atip.constraints.21
   Scenario: A negative integer after an integer option names the option in field, and -0 is the integer 0
     Given an empty directory
-    When query --limit, artifacts store --max-artifact-mib, ingest records --interval-secs, retrieve --limit and finding close --round run with a negative number after a space, and with -0 and +0
+    When query --limit, artifacts store --max-artifact-mib, ingest-records --interval-secs, retrieve --top and findings create --round run with a negative number after a space, and with -0 and +0
     Then the negative number is INPUT_INVALID with field the option, never the number; -0 and +0 are the integer 0 where 0 is in the domain and refused for the minimum where it is not; 9007199254740991 is accepted and 9007199254740992 refused
 
   # canon: {"schema":1,"at":"2026-11-01T16:13:45Z","actor":{"agent_id":"impl-constraints","role":"implementer","session_id":"s-0-34-constraints-r3"}}

@@ -25,7 +25,7 @@ fn the_specs_error_list_is_the_registry() {
     assert_eq!(listed.len(), all_codes().len());
     for (row, info) in listed.iter().zip(all_codes()) {
         assert_eq!(row["code"], info.code);
-        assert_eq!(row["exit"], info.exit);
+        assert_eq!(row["refused"], info.refused);
         assert_eq!(row["retryable"], info.retryable);
     }
     let warnings = spec()["warnings"].as_array().expect("warnings");
@@ -54,7 +54,7 @@ fn live_sources(dir: &Path, out: &mut Vec<(String, String)>) {
     }
 }
 
-/// Every string literal a source hands to `CliError::refused(` / `::failed(` (the constructors of a coded error), to a local `refuse(` helper
+/// Every string literal a source hands to `canon_cli::cli_error::refused(` / `::failed(` (the constructors of a coded error), to a local `refuse(` helper
 /// (`brief_approve.rs`) and to the `Cause::new("CODE", …)` of a gate's refusal (`gate_refusal.rs`, `run/ingest.rs`).
 #[test]
 fn every_code_a_source_builds_is_registered() {
@@ -63,7 +63,7 @@ fn every_code_a_source_builds_is_registered() {
     live_sources(&repo_root().join("crates/canon-cli/src"), &mut sources);
     let (mut seen, mut problems) = (0, Vec::new());
     for (file, text) in &sources {
-        for needle in ["CliError::refused(\"", "CliError::failed(\"", "refused(\"", "failed(\"", "refuse(\"", "Cause::new(\""] {
+        for needle in ["canon_cli::cli_error::refused(\"", "canon_cli::cli_error::failed(\"", "refused(\"", "failed(\"", "refuse(\"", "Cause::new(\""] {
             for (at, _) in text.match_indices(needle) {
                 let rest = &text[at + needle.len()..];
                 let code: String = rest.chars().take_while(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || *c == '_').collect();
@@ -87,7 +87,7 @@ fn not_found_unreadable_and_invalid_argument_exit_2() {
     for info in all_codes() {
         if ["_NOT_FOUND", "_UNREADABLE", "_INVALID_ARGUMENT"].iter().any(|suffix| info.code.ends_with(suffix)) {
             checked += 1;
-            assert_eq!(info.exit, 2, "{} must exit 2 (D4)", info.code);
+            assert!(info.refused, "{} must exit 2 (D4)", info.code);
         }
     }
     assert!(checked > 0, "the registry has the families ({checked})");
@@ -103,7 +103,7 @@ fn a_leaf_lists_only_registered_codes_and_the_exits_of_the_table() {
         let mut exits: BTreeSet<u64> = BTreeSet::from([0]);
         for code in strings(&node["errors"]) {
             assert!(registry.contains(code.as_str()), "`{path}` lists {code}, which is not registered");
-            exits.insert(u64::from(all_codes().iter().find(|i| i.code == code).unwrap().exit));
+            exits.insert(u64::from(exit_of(all_codes().iter().find(|i| i.code == code).unwrap())));
         }
         assert!(exits.iter().all(|e| table.contains(e)), "`{path}` exits {exits:?}");
         assert!(node.get("exits").is_none(), "`{path}` has no `exits` member: the registry says what a code exits");
@@ -122,14 +122,14 @@ fn schema_explains_every_code_and_lists_them_all() {
         assert!(out.status.success(), "schema --error {}: {}", info.code, String::from_utf8_lossy(&out.stdout));
         let body = document(&out);
         assert_eq!(body["data"]["error"]["code"], info.code);
-        assert_eq!(body["data"]["error"]["exit"], info.exit);
+        assert_eq!(body["data"]["error"]["refused"], info.refused);
         assert_eq!(body["data"]["error"]["retryable"], info.retryable);
     }
     let unknown = canon_in(dir.path(), home.path(), &strs(&["schema", "--error", "NO_SUCH_CODE", "--json"]), &[]);
     assert_eq!(unknown.status.code(), Some(2));
     let refused = document(&unknown);
-    assert_eq!((refused["error"]["code"].as_str(), refused["error"]["field"].as_str()), (Some("USAGE"), Some("--error")), "an unknown code is a usage error naming `--error`: {refused}");
-    assert_eq!(refused["error"]["hint"], "canon schema --errors --json");
+    assert_eq!((refused["error"]["code"].as_str(), refused["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/error")), "an unknown code is a usage error naming `--error`: {refused}");
+    assert_eq!(refused["error"]["hint"]["text"], "canon schema --errors --json");
 }
 
 /// The warning registry answers like the error registry: the same entries from the list and from `--warning <CODE>`.
@@ -143,11 +143,11 @@ fn atip_contract11_05_schema_lists_every_warning_and_explains_each() {
     let listed = listing["data"]["warnings"].as_array().expect("--warnings lists the codes").clone();
     assert_eq!(listed.iter().map(|e| e["code"].as_str().unwrap().to_string()).collect::<Vec<_>>(), canon_cli::cli_error::all_warnings().iter().map(|i| i.code.to_string()).collect::<Vec<_>>());
     for entry in &listed {
-        assert_eq!(atip::warning_entry_problems(entry), Vec::<String>::new(), "{entry}");
+        assert_eq!(atip::check::contract_problem(atip::schema::Shape::WarningEntry, entry).into_iter().collect::<Vec<String>>(), Vec::<String>::new(), "{entry}");
         let one = document(&canon_in(dir.path(), home.path(), &strs(&["schema", "--warning", entry["code"].as_str().unwrap(), "--json"]), &[]));
         assert_eq!(one["data"]["kind"], "warning");
         assert_eq!(&one["data"]["warning"], entry, "the list and the single answer hold the same entry");
-        assert!(atip::envelope_problems(&one).is_empty());
+        assert!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &one, None).is_empty());
     }
     let errors = document(&canon_in(dir.path(), home.path(), &strs(&["schema", "--errors", "--json"]), &[]));
     assert_eq!((errors["data"]["kind"].as_str(), errors["meta"]["schemaVersion"].as_str()), (Some("errors"), Some(canon_cli::json_out::DECLARED_MINOR)));
@@ -170,17 +170,17 @@ fn atip_contract11_06_a_registry_option_the_other_registry_owns_or_does_not_know
         document(&out)
     };
     let unknown = run(&["schema", "--warning", "NOSUCH", "--json"]);
-    assert_eq!((unknown["error"]["code"].as_str(), unknown["error"]["field"].as_str(), unknown["error"]["received"].as_str()), (Some("USAGE"), Some("--warning"), Some("NOSUCH")), "{unknown}");
+    assert_eq!((unknown["error"]["code"].as_str(), unknown["error"]["field"].as_str(), unknown["error"]["received"].as_str()), (Some("INPUT_INVALID"), Some("/warning"), Some("NOSUCH")), "{unknown}");
     let warning_only = run(&["schema", "--error", "OLD_LAYOUT_FOUND", "--json"]);
-    assert_eq!((warning_only["error"]["code"].as_str(), warning_only["error"]["field"].as_str()), (Some("USAGE"), Some("--error")), "{warning_only}");
-    assert_eq!(warning_only["error"]["hint"], "canon schema --warning OLD_LAYOUT_FOUND --json");
+    assert_eq!((warning_only["error"]["code"].as_str(), warning_only["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/error")), "{warning_only}");
+    assert_eq!(warning_only["error"]["hint"]["text"], "canon schema --warning OLD_LAYOUT_FOUND --json");
     let nothing = run(&["schema", "--error", "NOSUCH", "--json"]);
-    assert_eq!((nothing["error"]["code"].as_str(), nothing["error"]["field"].as_str()), (Some("USAGE"), Some("--error")), "{nothing}");
-    for exclusive in [vec!["schema", "--errors", "--warnings"], vec!["schema", "--error", "USAGE", "--warning", "OLD_LAYOUT_FOUND"], vec!["schema", "--warnings", "--warning", "OLD_LAYOUT_FOUND"], vec!["schema", "status", "--warnings"], vec!["schema", "status", "--warning", "OLD_LAYOUT_FOUND"], vec!["schema", "--errors", "--warning", "OLD_LAYOUT_FOUND"]] {
+    assert_eq!((nothing["error"]["code"].as_str(), nothing["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/error")), "{nothing}");
+    for exclusive in [vec!["schema", "--errors", "--warnings"], vec!["schema", "--error", "INPUT_INVALID", "--warning", "OLD_LAYOUT_FOUND"], vec!["schema", "--warnings", "--warning", "OLD_LAYOUT_FOUND"], vec!["schema", "status", "--warnings"], vec!["schema", "status", "--warning", "OLD_LAYOUT_FOUND"], vec!["schema", "--errors", "--warning", "OLD_LAYOUT_FOUND"]] {
         let mut args = exclusive.clone();
         args.push("--json");
         let document = run(&args);
-        assert_eq!(document["error"]["code"], "USAGE", "{args:?}: {document}");
+        assert_eq!(document["error"]["code"], "INPUT_INVALID", "{args:?}: {document}");
     }
 }
 
@@ -202,5 +202,14 @@ fn atip_codeexit_12_the_scan_reads_the_refuse_helper_and_the_cause_literal() {
     live_sources(&repo_root().join("crates/canon-cli/src"), &mut sources);
     for needle in needles {
         assert!(sources.iter().any(|(_, text)| text.contains(needle)), "no source holds `{needle}`: the scan has nothing to read");
+    }
+}
+
+/// The exit of a registry row: 2 when the code is a refusal, 1 when the command ran and stopped.
+fn exit_of(info: &canon_cli::cli_error::CodeInfo) -> u8 {
+    if info.refused {
+        atip::EXIT_REFUSED
+    } else {
+        atip::EXIT_FAILED
     }
 }

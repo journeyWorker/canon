@@ -7,6 +7,8 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
+#[path = "support/step.rs"]
+mod step;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -16,7 +18,7 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 /// The members `meta` may hold: the contract's, and canon's `x-canon` (spec 6.6).
-const META_MEMBERS: &[&str] = &["schemaVersion", "tool", "toolVersion", "command", "contract", "contractVersion", "output", "context", "next", "warnings", "coverage", "page", "fields", "truncated", "x-canon"];
+const META_MEMBERS: &[&str] = &["schemaVersion", "tool", "toolVersion", "operation", "contract", "contractVersion", "output", "context", "next", "warnings", "coverage", "page", "fields", "truncated", "x-canon"];
 
 fn canon(dir: &Path, args: &[&str]) -> Output {
     hermetic::canon().args(args).current_dir(dir).env_remove("CANON_ROLE").env("CANON_ACTOR", "atip-l0").output().expect("spawn canon binary")
@@ -40,11 +42,11 @@ fn scratch_repo() -> TempDir {
     let dir = TempDir::new().unwrap();
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"]);
-    ok(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, &["subject", "new", "demo-two", "--domain", "dev", "--title", "Demo two"]);
-    ok(repo, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
-    ok(repo, &["feature", "new", "auth.login", "--title", "Login"]);
-    ok(repo, &["scenario", "new", "auth.login.01", "--title", "Sign in", "--feature", ".canon/specs/kind=feature/area=auth/login.feature"]);
+    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    ok(repo, &["subjects", "create", "--id", "demo-two", "--domain", "dev", "--title", "Demo two"]);
+    ok(repo, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(repo, &["features", "create", "--id", "auth.login", "--title", "Login"]);
+    ok(repo, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--feature", ".canon/specs/kind=feature/area=auth/login.feature"]);
     ok(repo, &["inventory", "sync"]);
     for args in [&["init", "-q"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "fixture"]] {
         assert!(Command::new("git").args(args).current_dir(repo).status().unwrap().success());
@@ -62,7 +64,7 @@ fn voids(value: &Value, at: &str, found: &mut Vec<String>) {
                 voids(item, &format!("{at}/{i}"), found);
             }
         }
-        Value::Object(map) if map.is_empty() => found.push(format!("{at} is {{}}")),
+        Value::Object(map) if map.is_empty() && !at.ends_with("/arguments") => found.push(format!("{at} is {{}}")),
         // `coverage` says what a check examined: its content is canon's own (an empty `skipped` is information).
         Value::Object(_) if at.ends_with("meta/coverage") => {}
         Value::Object(map) => {
@@ -85,13 +87,13 @@ fn atip_l0_01_status_json_names_the_tool_its_version_and_the_contract() {
     let document = json(&canon(repo.path(), &["status", "--json"]));
     let meta = &document["meta"];
     assert_eq!(meta["tool"], "canon");
-    assert_eq!(meta["contract"], "atip/1");
+    assert_eq!(meta["contract"], "atip/2");
     assert_eq!(meta["contractVersion"], canon_cli::json_out::DECLARED_MINOR, "every envelope declares the contract minor it follows");
     assert_eq!(version.trim(), format!("canon {}", meta["toolVersion"].as_str().unwrap()), "toolVersion is the version `canon --version` prints");
     assert!(meta.get("canonVersion").is_none(), "canonVersion is gone");
-    assert_eq!(meta["command"], "status");
+    assert_eq!(meta["operation"], "status");
     assert!(meta["schemaVersion"].as_str().is_some_and(|v| v.split('.').count() == 2));
-    assert!(atip::envelope_problems(&document).is_empty());
+    assert!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &document, None).is_empty());
 }
 
 #[test]
@@ -99,12 +101,12 @@ fn atip_l0_02_an_output_is_named_when_the_command_declares_several() {
     let dir = TempDir::new().unwrap();
     let init = json(&canon(dir.path(), &["init", "--no-harness", "--json"]));
     assert_eq!(init["meta"]["output"], "InitReport");
-    let check = json(&canon(dir.path(), &["init", "--check", "--json"]));
-    assert_eq!(check["meta"]["output"], "InitCheckReport");
-    ok(dir.path(), &["feature", "new", "auth.login", "--title", "Login"]);
-    let batch = json(&canon(dir.path(), &["scenario", "new", "--json", "--input", r#"[{"operands":["auth.login.01"],"title":"Sign in"},{"operands":["auth.login.02"],"title":"Sign out"}]"#]));
+    let check = json(&canon(dir.path(), &["init-check", "--json"]));
+    assert!(check["meta"].get("output").is_none(), "a command with one output does not name it: {check}");
+    ok(dir.path(), &["features", "create", "--id", "auth.login", "--title", "Login"]);
+    let batch = json(&canon(dir.path(), &["scenarios", "create", "--json", "--input", r#"[{"id":"auth.login.01","title":"Sign in"},{"id":"auth.login.02","title":"Sign out"}]"#]));
     assert_eq!(batch["meta"]["output"], "BatchScenarioNewReport");
-    let single = json(&canon(dir.path(), &["scenario", "new", "auth.login.03", "--title", "Reset", "--json"]));
+    let single = json(&canon(dir.path(), &["scenarios", "create", "--id", "auth.login.03", "--title", "Reset", "--json"]));
     assert_eq!(single["meta"]["output"], "ScenarioNewReport");
     let status = json(&canon(dir.path(), &["status", "--json"]));
     assert!(status["meta"].get("output").is_none(), "a command with one output does not name it");
@@ -117,9 +119,9 @@ fn atip_l0_03_an_unresolved_command_leaves_command_out_and_a_half_resolved_one_n
     assert!(top["meta"].get("command").is_none(), "{top}");
     assert_eq!(top["meta"]["schemaVersion"], "1.0");
     assert_eq!(top["meta"]["tool"], "canon");
-    let half = json(&canon(dir.path(), &["finding", "nosuch", "--json"]));
-    assert_eq!(half["meta"]["command"], "finding");
-    assert_eq!(half["error"]["code"], "UNKNOWN_COMMAND");
+    let half = json(&canon(dir.path(), &["findings", "nosuch", "--json"]));
+    assert!(half["meta"].get("operation").is_none(), "{half}");
+    assert_eq!(half["error"]["code"], "OPERATION_NOT_FOUND");
 }
 
 #[test]
@@ -133,7 +135,7 @@ fn atip_l0_04_context_holds_only_the_context_options_with_relative_paths() {
     let given = json(&canon(&repo.path().join("sub"), &["status", "--repo", "..", "--json"]));
     assert_eq!(given["meta"]["context"], serde_json::json!({ "repo": ".." }));
     let with_role = json(&canon_as(repo.path(), "reviewer", &["status", "--json"]));
-    assert_eq!(with_role["meta"]["context"], serde_json::json!({ "repo": "." }), "neither the role nor the actor is a context option");
+    assert_eq!(with_role["meta"]["context"], serde_json::json!({ "as": "reviewer", "repo": "." }), "the role is a context option (it comes from CANON_ROLE), the actor is none");
     let schema = json(&canon(repo.path(), &["schema", "--json"]));
     assert!(schema["meta"].get("context").is_none(), "a leaf that takes no context option has no context");
 }
@@ -144,7 +146,7 @@ fn atip_l0_05_a_member_with_no_value_is_absent() {
     let runs: Vec<Vec<&str>> = vec![
         vec!["status", "--json"],
         vec!["gate", "check", "--json"],
-        vec!["subject", "show", "nosuch", "--json"],
+        vec!["subjects", "get", "nosuch", "--json"],
         vec!["query", "--kind", "evidence", "--json"],
         vec!["nosuch", "--json"],
         vec!["status", "--bogus", "--json"],
@@ -163,9 +165,9 @@ fn atip_l0_05_a_member_with_no_value_is_absent() {
     }
     assert!(found.is_empty(), "members with no value: {found:?}");
     // The error value itself: no hint, no field, no suggestions is three absent keys.
-    let bare = CliError::refused("USAGE", "bare").body();
+    let bare = canon_cli::cli_error::refused("INPUT_INVALID", "bare").body();
     let value = serde_json::to_value(&bare).unwrap();
-    assert_eq!(value["code"], "USAGE");
+    assert_eq!(value["code"], "INPUT_INVALID");
     assert!(value.get("hint").is_none() && value.get("field").is_none() && value.get("suggestions").is_none(), "{value}");
 }
 
@@ -177,18 +179,18 @@ fn atip_l0_06_every_envelope_the_binary_prints_passes_the_contract_schema() {
         vec!["status", "--fields", "subjects", "--json"],
         vec!["gate", "check", "--json"],
         vec!["query", "--kind", "subject", "--limit", "1", "--json"],
-        vec!["subject", "show", "demo", "--json"],
+        vec!["subjects", "get", "demo", "--json"],
         vec!["context", "--json"],
         vec!["schema", "--errors", "--json"],
         vec!["nosuch", "--json"],
         vec!["--json"],
-        vec!["finding", "--json"],
+        vec!["findings", "--json"],
         vec!["status", "--bogus", "--json"],
         vec!["query", "--kind", "subject", "--cursor", "zz", "--json"],
     ];
     for args in &runs {
         let document = json(&canon(repo.path(), args));
-        let problems = atip::envelope_problems(&document);
+        let problems = atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &document, None);
         assert!(problems.is_empty(), "{args:?} breaks the contract envelope schema: {problems:?}\n{document}");
     }
 }
@@ -205,15 +207,16 @@ fn atip_l0_08_a_page_is_in_meta_page_with_a_next_step_for_the_next_one() {
         assert!(meta.get(old).is_none(), "`{old}` is not a top-level meta member any more");
     }
     let steps = meta["next"].as_array().expect("the next page is a step");
-    let step = steps.iter().find(|s| s["argv"].as_array().is_some_and(|a| a.iter().any(|w| w.as_str().is_some_and(|w| w.starts_with("--cursor="))))).expect("a step with --cursor");
-    let argv: Vec<&str> = step["argv"].as_array().unwrap().iter().map(|w| w.as_str().unwrap()).collect();
+    let step = steps.iter().find(|s| step::argv(s).iter().any(|w| w.starts_with("--cursor="))).expect("a step with --cursor");
+    let argv_words = step::argv(&step);
+    let argv: Vec<&str> = argv_words.iter().map(String::as_str).collect();
     assert_eq!(argv.iter().find_map(|w| w.strip_prefix("--cursor=")), Some(cursor));
     assert!(argv.contains(&"query") && argv.contains(&"--json") && argv.contains(&"--limit=1"));
     // Running the step gives the last page: neither a cursor nor a step for one.
     let second = json(&canon(repo.path(), &argv));
     assert_eq!(second["meta"]["page"]["returned"], 1);
     assert!(second["meta"]["page"].get("nextCursor").is_none(), "{second}");
-    let leftover = second["meta"].get("next").and_then(Value::as_array).map_or(0, |steps| steps.iter().filter(|s| s["argv"].to_string().contains("--cursor")).count());
+    let leftover = second["meta"].get("next").and_then(Value::as_array).map_or(0, |steps| steps.iter().filter(|s| step::argv(s).iter().any(|w| w.starts_with("--cursor"))).count());
     assert_eq!(leftover, 0, "the last page has no cursor step");
 }
 
@@ -228,9 +231,9 @@ fn atip_l0_09_a_repeated_write_reports_unchanged_in_data_and_the_role_split_in_d
     let second = json(&canon_as(repo.path(), "implementer", &args));
     assert_eq!(second["data"]["unchanged"], true, "{second}");
     assert!(second["meta"].get("unchanged").is_none());
-    assert!(atip::envelope_problems(&second).is_empty());
+    assert!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &second, None).is_empty());
     // A report that is a stored record cannot take members: they go to meta.x-canon.
-    let adopt = ["subject", "adopt", "demo", "--change", "add-login", "--json"];
+    let adopt = ["subjects", "adopt", "demo", "--change", "add-login", "--json"];
     let once = json(&canon_as(repo.path(), "implementer", &adopt));
     let again = json(&canon_as(repo.path(), "implementer", &adopt));
     assert!(once["data"].get("unchanged").is_none() && again["data"].get("unchanged").is_none(), "the record stays verbatim: {again}");
@@ -240,16 +243,16 @@ fn atip_l0_09_a_repeated_write_reports_unchanged_in_data_and_the_role_split_in_d
 #[test]
 fn atip_l0_10_projected_and_paged_output_holds_only_defined_meta_members() {
     let repo = scratch_repo();
-    for args in [vec!["query", "--kind", "subject", "--fields", "subject_id,status", "--json"], vec!["query", "--kind", "subject", "--limit", "1", "--json"], vec!["finding", "list", "--change", "add-login", "--json"], vec!["status", "--fields", "subjects", "--json"]] {
+    for args in [vec!["query", "--kind", "subject", "--fields", "subject_id,status", "--json"], vec!["query", "--kind", "subject", "--limit", "1", "--json"], vec!["findings", "list", "--change", "add-login", "--json"], vec!["status", "--fields", "subjects", "--json"]] {
         let document = json(&canon(repo.path(), &args));
         let keys = meta_keys(&document);
         assert!(keys.iter().all(|key| META_MEMBERS.contains(&key.as_str())), "{args:?}: meta holds {keys:?}");
-        assert!(atip::envelope_problems(&document).is_empty(), "{args:?}");
+        assert!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &document, None).is_empty(), "{args:?}");
     }
     // A key the contract does not define fails the envelope validation.
     let mut document = json(&canon(repo.path(), &["status", "--json"]));
     document["meta"]["hasMore"] = Value::Bool(false);
-    assert!(!atip::envelope_problems(&document).is_empty());
+    assert!(!atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &document, None).is_empty());
 }
 
 #[test]
@@ -259,9 +262,9 @@ fn atip_l0_11_a_cursor_canon_did_not_issue_is_refused_with_cursor_invalid() {
     assert_eq!(out.status.code(), Some(2));
     let document = json(&out);
     assert_eq!(document["error"]["code"], "CURSOR_INVALID");
-    assert_eq!(document["error"]["field"], "--cursor");
+    assert_eq!(document["error"]["field"], "/cursor");
     let other = json(&canon(repo.path(), &["query", "--kind", "subject", "--limit", "1", "--json"]))["meta"]["page"]["nextCursor"].as_str().unwrap().to_string();
-    let foreign = canon(repo.path(), &["finding", "list", "--change", "add-login", "--cursor", &other, "--json"]);
+    let foreign = canon(repo.path(), &["findings", "list", "--change", "add-login", "--cursor", &other, "--json"]);
     assert_eq!(foreign.status.code(), Some(2));
     assert_eq!(json(&foreign)["error"]["code"], "CURSOR_INVALID", "a cursor of another listing is refused");
 }
@@ -276,22 +279,22 @@ fn atip_l0_12_next_entries_are_runnable_with_reason_and_json() {
             seen += 1;
             assert!(step.get("why").is_none(), "`why` is `reason`: {step}");
             assert!(step["reason"].as_str().is_some_and(|r| !r.is_empty()), "{step}");
-            let argv: Vec<&str> = step["argv"].as_array().expect("argv").iter().map(|w| w.as_str().unwrap()).collect();
-            assert!(!argv.is_empty());
-            assert!(argv.iter().all(|word| !word.contains('<')), "no placeholder in {argv:?}");
-            assert!(argv.contains(&"--json"), "JSON mode runs the next step in JSON: {argv:?}");
-            let mut shell = vec!["canon".to_string()];
-            shell.extend(argv.iter().map(ToString::to_string));
-            assert_eq!(atip::split_argv(step["command"].as_str().unwrap()), shell, "command splits into canon + argv");
+            assert!(step.get("command").is_none() && step.get("argv").is_none(), "a step is not a command line: {step}");
+            let operation = step["operation"].as_str().expect("operation");
+            let arguments = step["arguments"].as_object().expect("arguments");
+            assert!(arguments.values().all(|value| !value.to_string().contains('<')), "no placeholder in {step}");
+            let argv = atip::Step::new(operation, arguments.clone()).to_argv();
+            assert!(argv.first().is_some_and(|word| word == operation.split('.').next().unwrap()), "the step renders as a command line (ATIP-0034 4): {argv:?}");
+            assert!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &document, None).is_empty(), "{document}");
             assert!(step["x-canon"]["actor"].is_string(), "{step}");
             assert!(step.get("actor").is_none() && step.get("role").is_none());
         }
     }
     assert!(seen > 0, "the repo has steps to check");
     // A write names its next steps the same way.
-    let written = json(&canon_as(repo.path(), "implementer", &["scenario", "new", "auth.login.02", "--title", "Sign out", "--feature", ".canon/specs/kind=feature/area=auth/login.feature", "--json"]));
+    let written = json(&canon_as(repo.path(), "implementer", &["scenarios", "create", "--id", "auth.login.02", "--title", "Sign out", "--feature", ".canon/specs/kind=feature/area=auth/login.feature", "--json"]));
     for step in written["meta"]["next"].as_array().into_iter().flatten() {
-        assert!(step["argv"].as_array().unwrap().iter().any(|w| w == "--json"), "{step}");
+        assert!(step::argv(step).iter().any(|w| w == "--json"), "{step}");
     }
 }
 
@@ -335,38 +338,37 @@ fn atip_l0_15_an_unknown_command_answers_unknown_command() {
     assert!(out.stderr.is_empty());
     let document = json(&out);
     let error = &document["error"];
-    assert_eq!(error["code"], "UNKNOWN_COMMAND");
+    assert_eq!(error["code"], "OPERATION_NOT_FOUND");
     assert_eq!(error["received"], "nosuch");
     let expected: Vec<&str> = error["expected"].as_array().unwrap().iter().map(|w| w.as_str().unwrap()).collect();
-    assert!(expected.contains(&"status") && expected.contains(&"finding") && expected.contains(&"gate"), "{expected:?}");
-    let half = json(&canon(dir.path(), &["finding", "lisst", "--json"]));
-    assert_eq!(half["error"]["code"], "UNKNOWN_COMMAND");
-    assert!(half["error"]["expected"].as_array().unwrap().iter().filter_map(Value::as_str).any(|word| word == "list"));
+    assert!(expected.contains(&"status") && expected.contains(&"findings") && expected.contains(&"gate"), "{expected:?}");
+    let half = json(&canon(dir.path(), &["findings", "lisst", "--json"]));
+    assert_eq!(half["error"]["code"], "OPERATION_NOT_FOUND");
+    assert!(half["error"]["expected"].as_array().unwrap().iter().filter_map(Value::as_str).any(|word| word == "findings.list"));
     assert_eq!(half["error"]["suggestions"][0], "list", "the nearest word comes first: {half}");
     // `--json` before the path is accepted.
     let before = json(&canon(dir.path(), &["--json", "nosuch"]));
-    assert_eq!(before["error"]["code"], "UNKNOWN_COMMAND");
+    assert_eq!(before["error"]["code"], "OPERATION_NOT_FOUND");
 }
 
 #[test]
 fn atip_l0_16_a_bare_tool_or_group_answers_command_required() {
     let dir = TempDir::new().unwrap();
-    // Every group answers the same, including `brief` and `report`, which once had their own removed-spelling error.
-    for (args, level) in [(vec!["--json"], "status"), (vec!["finding", "--json"], "list"), (vec!["--json", "finding"], "close"), (vec!["brief", "--json"], "show"), (vec!["--json", "brief"], "approve"), (vec!["report", "--json"], "build"), (vec!["--json", "report"], "snapshot")] {
+    // Every group answers the same, including `briefs` and `report`, which once had their own removed-spelling error.
+    for (args, level) in [(vec!["--json"], "status"), (vec!["findings", "--json"], "findings.list"), (vec!["--json", "findings"], "findings.close"), (vec!["briefs", "--json"], "briefs.get"), (vec!["--json", "briefs"], "briefs.approve"), (vec!["report", "--json"], "report.build"), (vec!["--json", "report"], "report.snapshot")] {
         let out = canon(dir.path(), &args);
         assert_eq!(out.status.code(), Some(2), "{args:?}");
         assert!(out.stderr.is_empty());
         let document = json(&out);
-        assert_eq!(document["error"]["code"], "COMMAND_REQUIRED", "{args:?}: {document}");
+        assert_eq!(document["error"]["code"], "OPERATION_REQUIRED", "{args:?}: {document}");
         let expected: Vec<&str> = document["error"]["expected"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
         assert!(expected.contains(&level), "{args:?}: {expected:?}");
     }
-    // A word that is no command of a group is UNKNOWN_COMMAND for every group.
-    for group in ["finding", "brief", "report"] {
+    // A word that is no command of a group is OPERATION_NOT_FOUND for every group.
+    for group in ["findings", "briefs", "report"] {
         let document = json(&canon(dir.path(), &[group, "nosuch", "--json"]));
-        assert_eq!(document["error"]["code"], "UNKNOWN_COMMAND", "{group}: {document}");
+        assert_eq!(document["error"]["code"], "OPERATION_NOT_FOUND", "{group}: {document}");
         assert_eq!(document["error"]["received"], "nosuch");
-        assert_eq!(document["meta"]["command"], group);
     }
 }
 
@@ -376,26 +378,26 @@ fn atip_l0_17_an_unknown_option_a_missing_value_or_an_unknown_field_name_is_usag
     let bogus = canon(repo.path(), &["status", "--bogus", "--json"]);
     assert_eq!(bogus.status.code(), Some(2));
     let document = json(&bogus);
-    assert_eq!(document["error"]["code"], "USAGE");
-    assert_eq!(document["error"]["field"], "--bogus");
-    assert_eq!(document["meta"]["command"], "status");
+    assert_eq!(document["error"]["code"], "INPUT_INVALID");
+    assert_eq!(document["error"]["field"], "/bogus");
+    assert_eq!(document["meta"]["operation"], "status");
     let missing = json(&canon(repo.path(), &["query", "--kind", "--json"]));
-    assert_eq!(missing["error"]["code"], "USAGE", "{missing}");
+    assert_eq!(missing["error"]["code"], "INPUT_INVALID", "{missing}");
     let fields = canon(repo.path(), &["query", "--kind", "subject", "--fields", "nosuch", "--json"]);
     assert_eq!(fields.status.code(), Some(2));
     let document = json(&fields);
-    assert_eq!(document["error"]["code"], "USAGE");
-    assert_eq!(document["error"]["field"], "--fields");
+    assert_eq!(document["error"]["code"], "INPUT_INVALID");
+    assert_eq!(document["error"]["field"], "/fields/0");
     assert!(document["error"]["expected"].as_array().is_some_and(|fields| !fields.is_empty()), "expected lists the selectable fields: {document}");
     let status_fields = json(&canon(repo.path(), &["status", "--fields", "nosuch", "--json"]));
-    assert_eq!(status_fields["error"]["code"], "USAGE");
-    assert_eq!(status_fields["error"]["field"], "--fields");
+    assert_eq!(status_fields["error"]["code"], "INPUT_INVALID");
+    assert_eq!(status_fields["error"]["field"], "/fields/0");
 }
 
 #[test]
 fn atip_l0_18_a_text_error_opens_stderr_with_the_tool_code_and_message() {
     let repo = scratch_repo();
-    for args in [vec!["nosuch"], vec!["status", "--bogus"], vec!["finding"], vec!["query", "--kind", "subject", "--cursor", "zzz"], vec!["subject", "show", "nosuch"]] {
+    for args in [vec!["nosuch"], vec!["status", "--bogus"], vec!["findings"], vec!["query", "--kind", "subject", "--cursor", "zzz"], vec!["subjects", "get", "nosuch"]] {
         let out = canon(repo.path(), &args);
         assert!(out.stdout.is_empty(), "{args:?}: stdout stays empty: {}", String::from_utf8_lossy(&out.stdout));
         let stderr = String::from_utf8_lossy(&out.stderr).to_string();
@@ -407,17 +409,17 @@ fn atip_l0_18_a_text_error_opens_stderr_with_the_tool_code_and_message() {
         assert_eq!(out.status.code(), Some(2), "{args:?}");
     }
     let unknown = String::from_utf8_lossy(&canon(repo.path(), &["nosuch"]).stderr).to_string();
-    assert!(unknown.starts_with("canon: UNKNOWN_COMMAND: "), "{unknown}");
+    assert!(unknown.starts_with("canon: OPERATION_NOT_FOUND: "), "{unknown}");
     assert!(unknown.contains("\n  expected: "), "{unknown}");
     let option = String::from_utf8_lossy(&canon(repo.path(), &["status", "--bogus"]).stderr).to_string();
-    assert!(option.contains("\n  field: --bogus"), "{option}");
+    assert!(option.contains("\n  field: /bogus"), "{option}");
     assert!(!option.contains("Usage:"), "clap's own text is not printed: {option}");
 }
 
 #[test]
 fn atip_l0_19_the_registry_holds_the_reserved_codes_and_none_of_the_old_names() {
-    let rows: std::collections::BTreeMap<&str, (u8, bool)> = canon_cli::cli_error::all_codes().iter().map(|info| (info.code, (info.exit, info.retryable))).collect();
-    let reserved: [(&str, u8); 11] = [("USAGE", 2), ("UNKNOWN_COMMAND", 2), ("COMMAND_REQUIRED", 2), ("INTERNAL", 1), ("UNVERIFIABLE", 1), ("INPUT_INVALID", 2), ("INPUT_CONFLICT", 2), ("INPUT_TOO_LARGE", 2), ("BATCH_INCOMPLETE", 1), ("PLAN_STALE", 2), ("CURSOR_INVALID", 2)];
+    let rows: std::collections::BTreeMap<&str, (u8, bool)> = canon_cli::cli_error::all_codes().iter().map(|info| (info.code, (exit_of(info), info.retryable))).collect();
+    let reserved: [(&str, u8); 11] = [("INPUT_INVALID", 2), ("OPERATION_NOT_FOUND", 2), ("OPERATION_REQUIRED", 2), ("INTERNAL", 1), ("UNVERIFIABLE", 1), ("INPUT_INVALID", 2), ("INPUT_CONFLICT", 2), ("INPUT_TOO_LARGE", 2), ("BATCH_INCOMPLETE", 1), ("PLAN_STALE", 2), ("CURSOR_INVALID", 2)];
     for (code, exit) in reserved {
         assert_eq!(rows.get(code).copied(), Some((exit, false)), "{code} carries the contract's exit and retryable");
     }
@@ -427,13 +429,13 @@ fn atip_l0_19_the_registry_holds_the_reserved_codes_and_none_of_the_old_names() 
     }
     // Every row conforms to the contract's registry-entry schema.
     for info in canon_cli::cli_error::all_codes() {
-        let row = serde_json::json!({ "code": info.code, "exit": info.exit, "retryable": info.retryable, "meaning": info.meaning, "fix": info.fix });
-        assert!(atip::registry_entry_problems(&row).is_empty(), "{}: {:?}", info.code, atip::registry_entry_problems(&row));
+        let row = serde_json::json!({ "code": info.code, "refused": info.refused, "retryable": info.retryable, "meaning": info.meaning, "fix": info.fix });
+        assert!(atip::check::contract_problem(atip::schema::Shape::RegistryEntry, &row).into_iter().collect::<Vec<String>>().is_empty(), "{}: {:?}", info.code, atip::check::contract_problem(atip::schema::Shape::RegistryEntry, &row).into_iter().collect::<Vec<String>>());
     }
 }
 
 /// The error codes 0.33 deleted.
-const OLD_CODES: &[&str] = &["PLAN_CHANGED", "INPUT_ELEMENT_FAILED", "INPUT_BATCH_UNSUPPORTED", "INPUT_INVALID_TYPE", "INPUT_UNKNOWN_FIELD", "INPUT_UNREADABLE", "INPUT_STDIN_TTY", "INPUT_STDIN_CONFLICT", "INPUT_MISSING", "INVALID_CURSOR", "UNKNOWN_FIELD"];
+const OLD_CODES: &[&str] = &["UNKNOWN_COMMAND", "COMMAND_REQUIRED", "USAGE", "PLAN_CHANGED", "INPUT_ELEMENT_FAILED", "INPUT_BATCH_UNSUPPORTED", "INPUT_INVALID_TYPE", "INPUT_UNKNOWN_FIELD", "INPUT_UNREADABLE", "INPUT_STDIN_TTY", "INPUT_STDIN_CONFLICT", "INPUT_MISSING", "INVALID_CURSOR", "UNKNOWN_FIELD"];
 
 fn collect(dir: &Path, ext: &str, out: &mut Vec<std::path::PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
@@ -460,7 +462,7 @@ fn atip_l0_20_a_panic_answers_internal_with_exit_one_never_101() {
     let document = json(&out);
     assert_eq!(document["error"]["code"], "INTERNAL");
     assert_eq!(document["error"]["retryable"], false);
-    assert!(atip::envelope_problems(&document).is_empty());
+    assert!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &document, None).is_empty());
     let text = hermetic::canon().args(["status"]).current_dir(dir.path()).env("CANON_TEST_PANIC", "1").output().unwrap();
     assert_eq!(text.status.code(), Some(1));
     assert!(text.stdout.is_empty());
@@ -489,7 +491,7 @@ fn canon_on_a_terminal(dir: &Path, args: &[&str]) -> Option<String> {
     if cfg!(target_os = "macos") {
         command.args(["-q", "/dev/null", exe]).args(args);
     } else {
-        let line = std::iter::once(exe).chain(args.iter().copied()).map(atip::quote).collect::<Vec<_>>().join(" ");
+        let line = std::iter::once(exe).chain(args.iter().copied()).map(|word| format!("'{}'", word.replace('\'', r"'\''"))).collect::<Vec<_>>().join(" ");
         command.args(["-qec", &line, "/dev/null"]);
     }
     let out = command.current_dir(dir).env_remove("CANON_ROLE").stdin(Stdio::null()).output().ok()?;
@@ -498,38 +500,21 @@ fn canon_on_a_terminal(dir: &Path, args: &[&str]) -> Option<String> {
 
 #[cfg(unix)]
 #[test]
-fn atip_l0_22_input_dash_beside_another_stdin_reader_is_usage_and_on_a_terminal_input_invalid() {
-    use std::io::Write;
+fn atip_l0_22_input_dash_on_a_terminal_is_input_invalid() {
     let repo = scratch_repo();
-    let mut child = hermetic::canon()
-        .args(["evidence", "add", "--input", "-", "--report", "junit:-", "--json"])
-        .current_dir(repo.path())
-        .env_remove("CANON_ROLE")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(b"{}").unwrap();
-    let out = child.wait_with_output().unwrap();
-    assert_eq!(out.status.code(), Some(2));
-    let document = json(&out);
-    assert_eq!(document["error"]["code"], "USAGE", "{document}");
-    // One stdin, two readers: the violation names the one given later (spec 5.5), here `--report`.
-    assert_eq!(document["error"]["field"], "--report");
     // On a terminal `--input -` has nothing to read.
     // A terminal stdin needs a pty: `script` makes one. Without it the case cannot run, and that is said, not passed over.
-    let Some(text) = canon_on_a_terminal(repo.path(), &["scenario", "new", "--input", "-", "--json"]) else {
+    let Some(text) = canon_on_a_terminal(repo.path(), &["scenarios", "create", "--input", "-", "--json"]) else {
         panic!("atip.l0.22 needs the `script` command to give canon a terminal on stdin; install it or run the case on a machine that has it");
     };
     // The pty echoes its own control characters ahead of the document: take it from the first `{"ok"`.
     let at = text.find("{\"ok\"").unwrap_or_else(|| panic!("no JSON document from the terminal run: {text:?}"));
     let document: Value = serde_json::from_str(text[at..].lines().next().unwrap().trim()).unwrap();
     assert_eq!(document["error"]["code"], "INPUT_INVALID", "{document}");
-    assert_eq!(document["error"]["field"], "--input");
+    assert_eq!(document["error"]["field"], "");
     assert_eq!(document["error"]["reason"], "STDIN_TTY", "{document}");
     assert!(document["error"].get("x-canon").is_none(), "{document}");
-    assert!(atip::envelope_problems(&document).is_empty());
+    assert!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &document, None).is_empty());
 }
 
 #[test]
@@ -537,17 +522,14 @@ fn atip_l0_26_the_spec_and_the_conformance_corpus_are_the_new_contract() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     // The one declaration: the constant, the fixture the checker reads and the spec the documents are generated into say the same minor, and the crate knows it.
     let declared = canon_cli::json_out::DECLARED_MINOR;
-    assert!(atip::Minor::parse(declared).is_ok(), "the crate knows the minor canon declares");
-    let fixture: Value = serde_json::from_str(&std::fs::read_to_string(root.join("crates/canon-cli/tests/atip/canon.fixture.json")).unwrap()).unwrap();
-    assert_eq!(fixture["contractVersion"], declared, "the fixture claims the declared minor");
+    assert_eq!(declared, atip::CONTRACT_VERSION, "the constant is the crate's contract version");
     let spec = canon_cli::spec::generate();
     assert_eq!(spec["contractVersion"], declared, "the spec declares it");
-    assert_eq!(spec["contract"], "atip/1");
-    assert!(spec.get("envelopes").is_none());
+    assert_eq!(spec["contract"], "atip/2");
     assert_eq!(spec["tree"]["level"], "L2");
-    // The spec holds the 1.4 form: the tree entries carry no `path` and no `kind: "command"`, the command documents no `path`, `schemas` or `rejects`; the schemas answers are beside them.
-    assert!(spec["tree"]["commands"].as_array().is_some_and(|entries| !entries.is_empty() && entries.iter().all(|entry| entry.get("path").is_none() && entry.get("kind").is_none_or(|kind| kind == "group"))), "tree entries are 1.4 entries");
-    assert!(spec["commands"].as_array().is_some_and(|docs| !docs.is_empty() && docs.iter().all(|doc| doc.get("path").is_none() && doc.get("schemas").is_none() && doc.get("rejects").is_none())), "command documents are the call surface only");
+    assert_eq!(spec["tree"]["binding"], "cli");
+    // The spec holds the atip/2 form: the operation documents are the call surface (`arguments`, `effect`, `outputs`) with no `path` or `schemas`; the schemas answers are beside them.
+    assert!(spec["operations"].as_object().is_some_and(|docs| !docs.is_empty() && docs.values().all(|doc| doc["kind"] == "operation" && doc.get("path").is_none() && doc.get("schemas").is_none() && doc["arguments"].is_array())), "operation documents are the call surface only");
     assert!(spec["schemas"].as_object().is_some_and(|schemas| !schemas.is_empty()), "the schemas answers are the top-level `schemas` map");
     // Every JSON envelope a conformance case freezes passes the contract's envelope schema and names the tool.
     let mut envelopes = 0;
@@ -556,7 +538,7 @@ fn atip_l0_26_the_spec_and_the_conformance_corpus_are_the_new_contract() {
     for file in cases {
         for line in std::fs::read_to_string(&file).unwrap().lines().filter(|line| line.starts_with("{\"ok\":")) {
             let document: Value = serde_json::from_str(line).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-            let problems = atip::envelope_problems(&document);
+            let problems = atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &document, None);
             assert!(problems.is_empty(), "{} breaks the contract envelope schema: {problems:?}\n{line}", file.display());
             assert_eq!(document["meta"]["tool"], "canon");
             envelopes += 1;
@@ -576,7 +558,7 @@ fn atip_l0_28_a_failure_names_the_tool_its_version_and_the_contract() {
         assert_eq!(document["ok"], false);
         let meta = &document["meta"];
         assert_eq!(meta["tool"], "canon", "{args:?}");
-        assert_eq!(meta["contract"], "atip/1");
+        assert_eq!(meta["contract"], "atip/2");
         assert_eq!(meta["contractVersion"], canon_cli::json_out::DECLARED_MINOR, "{args:?}");
         assert_eq!(format!("canon {}", meta["toolVersion"].as_str().unwrap()), version.trim());
         assert!(meta["schemaVersion"].is_string());
@@ -589,15 +571,15 @@ fn atip_l0_28_a_failure_names_the_tool_its_version_and_the_contract() {
 fn atip_l0_29_input_twice_or_without_a_value_is_usage_on_input() {
     let repo = scratch_repo();
     let before = std::fs::read_to_string(repo.path().join(".canon/specs/kind=feature/area=auth/login.feature")).unwrap();
-    let twice = canon(repo.path(), &["scenario", "new", "--input", "{}", "--input", "{}", "--json"]);
-    let bare = canon(repo.path(), &["scenario", "new", "--json", "--input"]);
+    let twice = canon(repo.path(), &["scenarios", "create", "--input", "{}", "--input", "{}", "--json"]);
+    let bare = canon(repo.path(), &["scenarios", "create", "--json", "--input"]);
     for out in [&twice, &bare] {
         assert_eq!(out.status.code(), Some(2));
         let document = json(out);
-        assert_eq!(document["error"]["code"], "USAGE", "{document}");
-        assert_eq!(document["error"]["field"], "--input");
-        assert!(document["error"].get("reason").is_none() && document["error"].get("x-canon").is_none(), "a shape fault has no reason: {document}");
-        assert!(atip::envelope_problems(&document).is_empty());
+        assert_eq!(document["error"]["code"], "INPUT_INVALID", "{document}");
+        assert_eq!(document["error"]["field"], "");
+        assert!(document["error"].get("x-canon").is_none(), "{document}");
+        assert!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &document, None).is_empty());
     }
     assert_eq!(before, std::fs::read_to_string(repo.path().join(".canon/specs/kind=feature/area=auth/login.feature")).unwrap(), "nothing was written");
 }
@@ -615,7 +597,7 @@ fn atip_l0_30_the_framing_faults_of_input_carry_a_reason_and_a_document_fault_a_
         (vec!["--input".into(), scalar.display().to_string()], "NOT_OBJECT"),
     ];
     for (input, reason) in cases {
-        let mut args: Vec<String> = vec!["scenario".to_string(), "new".to_string()];
+        let mut args: Vec<String> = vec!["scenarios".to_string(), "create".to_string()];
         args.extend(input);
         args.push("--json".into());
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -624,10 +606,10 @@ fn atip_l0_30_the_framing_faults_of_input_carry_a_reason_and_a_document_fault_a_
         let document = json(&out);
         let error = &document["error"];
         assert_eq!(error["code"], "INPUT_INVALID", "{args:?}: {document}");
-        assert_eq!(error["field"], "--input", "{args:?}");
+        assert_eq!(error["field"], "", "{args:?}");
         assert_eq!(error["reason"], reason, "{args:?}: {document}");
         assert!(error.get("x-canon").is_none(), "the reason is a member of the error, not an extension: {document}");
-        assert!(atip::error_problems(error).is_empty(), "{args:?}: {:?}", atip::error_problems(error));
+        assert!(atip::check::contract_problem(atip::schema::Shape::Error, error).into_iter().collect::<Vec<String>>().is_empty(), "{args:?}: {:?}", atip::check::contract_problem(atip::schema::Shape::Error, error).into_iter().collect::<Vec<String>>());
     }
     // An array to a command that takes one object.
     let array = json(&canon(repo.path(), &["purge", "--input", r#"[{"repo":"."}]"#, "--json"]));
@@ -635,21 +617,21 @@ fn atip_l0_30_the_framing_faults_of_input_carry_a_reason_and_a_document_fault_a_
     assert_eq!(array["error"]["reason"], "BATCH_UNSUPPORTED", "{array}");
     assert!(array["error"].get("x-canon").is_none(), "{array}");
     // A document that breaks its fragment schema: a pointer, and the reason of the fault.
-    let fragment = |document: &str| json(&canon(repo.path(), &["scenario", "new", "--input", document, "--json"]));
-    let unknown = fragment(r#"{"operands":["auth.login.51"],"title":"t","nosuch":1}"#);
-    assert_eq!((unknown["error"]["code"].as_str(), unknown["error"]["field"].as_str(), unknown["error"]["reason"].as_str()), (Some("INPUT_INVALID"), Some("/nosuch"), Some("UNKNOWN_KEY")), "{unknown}");
-    let wrong_type = fragment(r#"{"operands":["auth.login.51"],"title":7,"case":["happy"]}"#);
+    let fragment = |document: &str| json(&canon(repo.path(), &["scenarios", "create", "--input", document, "--json"]));
+    let unknown = fragment(r#"{"id":"auth.login.51","title":"t","nosuch":1}"#);
+    assert_eq!((unknown["error"]["code"].as_str(), unknown["error"]["field"].as_str(), unknown["error"]["reason"].as_str()), (Some("INPUT_INVALID"), Some("/nosuch"), Some("UNKNOWN_ARGUMENT")), "{unknown}");
+    let wrong_type = fragment(r#"{"id":"auth.login.51","title":7,"case":["happy"]}"#);
     assert_eq!((wrong_type["error"]["code"].as_str(), wrong_type["error"]["reason"].as_str()), (Some("INPUT_INVALID"), Some("INVALID_VALUE")), "{wrong_type}");
-    let null = fragment(r#"{"operands":["auth.login.51"],"title":null}"#);
+    let null = fragment(r#"{"id":"auth.login.51","title":null}"#);
     assert_eq!(null["error"]["reason"], "INVALID_VALUE", "{null}");
-    let flag_only = fragment(r#"{"operands":["auth.login.51"],"title":"t","json":true}"#);
-    assert_eq!((flag_only["error"]["field"].as_str(), flag_only["error"]["reason"].as_str()), (Some("/json"), Some("FLAG_ONLY_KEY")), "{flag_only}");
+    let flag_only = fragment(r#"{"id":"auth.login.51","title":"t","json":true}"#);
+    assert_eq!((flag_only["error"]["field"].as_str(), flag_only["error"]["reason"].as_str()), (Some("/json"), Some("UNKNOWN_ARGUMENT")), "{flag_only}");
     // A batch item that is not an object.
-    let item = json(&canon(repo.path(), &["scenario", "new", "--input", r#"[{"operands":["auth.login.51"],"title":"t"}, 3]"#, "--json"]));
-    assert_eq!((item["error"]["code"].as_str(), item["error"]["reason"].as_str()), (Some("INPUT_INVALID"), Some("NOT_OBJECT")), "{item}");
+    let item = json(&canon(repo.path(), &["scenarios", "create", "--input", r#"[{"id":"auth.login.51","title":"t"}, 3]"#, "--json"]));
+    assert_eq!((item["error"]["code"].as_str(), item["error"]["reason"].as_str(), item["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("NOT_OBJECT"), Some("/1")), "{item}");
     for document in [&unknown, &wrong_type, &null, &flag_only, &item] {
         assert!(document["error"].get("x-canon").is_none(), "{document}");
-        assert!(atip::envelope_problems(document).is_empty(), "{document}");
+        assert!(atip::check::contract_problem(atip::schema::Shape::Envelope, document).is_none(), "{document}");
     }
 }
 
@@ -658,15 +640,15 @@ fn atip_contract11_03_a_source_over_the_limits_is_input_too_large_with_its_reaso
     let repo = scratch_repo();
     let big = repo.path().join("big.json");
     std::fs::write(&big, vec![b' '; 8 * 1024 * 1024 + 1]).unwrap();
-    let bytes = json(&canon(repo.path(), &["scenario", "new", "--input", big.to_str().unwrap(), "--json"]));
+    let bytes = json(&canon(repo.path(), &["scenarios", "create", "--input", big.to_str().unwrap(), "--json"]));
     assert_eq!((bytes["error"]["code"].as_str(), bytes["error"]["reason"].as_str()), (Some("INPUT_TOO_LARGE"), Some("TOO_MANY_BYTES")), "{bytes}");
     let items = format!("[{}]", vec!["{}"; 10_001].join(","));
-    let many = json(&canon(repo.path(), &["scenario", "new", "--input", &items, "--json"]));
+    let many = json(&canon(repo.path(), &["scenarios", "create", "--input", &items, "--json"]));
     assert_eq!((many["error"]["code"].as_str(), many["error"]["reason"].as_str()), (Some("INPUT_TOO_LARGE"), Some("TOO_MANY_ITEMS")), "{many}");
     for document in [&bytes, &many] {
         assert_eq!(document["meta"]["contractVersion"], canon_cli::json_out::DECLARED_MINOR);
         assert!(document["error"].get("x-canon").is_none(), "{document}");
-        assert!(atip::envelope_problems(document).is_empty(), "{document}");
+        assert!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, document, None).is_empty(), "{document}");
     }
 }
 
@@ -681,18 +663,18 @@ fn atip_contract11_04_every_reason_canon_emits_is_registered_under_its_code_and_
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), count, "{}: a reason appears once", info.code);
-        let row = serde_json::to_value(canon_cli::spec::error_rows().into_iter().find(|row| row.code == info.code).unwrap()).unwrap();
-        assert_eq!(atip::registry_entry_problems(&row), Vec::<String>::new(), "{}", info.code);
+        let row = canon_cli::spec::generate()["errors"]["errors"].as_array().unwrap().iter().find(|row| row["code"] == info.code).cloned().unwrap();
+        assert_eq!(atip::check::contract_problem(atip::schema::Shape::RegistryEntry, &row).into_iter().collect::<Vec<String>>(), Vec::<String>::new(), "{}", info.code);
     }
     let reserved = |code: &str| -> Vec<&'static str> { canon_cli::cli_error::code_info(code).unwrap().reasons.iter().map(|reason| reason.reason).collect() };
-    assert_eq!(reserved("INPUT_INVALID"), ["BATCH_UNSUPPORTED", "EMPTY", "FLAG_ONLY_KEY", "INVALID_VALUE", "NOT_JSON", "NOT_OBJECT", "STDIN_TTY", "UNKNOWN_KEY", "UNREADABLE"]);
+    assert_eq!(reserved("INPUT_INVALID"), ["BATCH_UNSUPPORTED", "CONSTRAINT", "CONTROL_IN_DOCUMENT", "EMPTY", "INVALID_VALUE", "MISSING_ARGUMENT", "NOT_JSON", "NOT_OBJECT", "STDIN_TTY", "SYNTAX", "UNKNOWN_ARGUMENT", "UNREADABLE", "VALIDATOR"]);
     assert_eq!(reserved("INPUT_TOO_LARGE"), ["TOO_MANY_BYTES", "TOO_MANY_ITEMS"]);
     // An unregistered reason is refused where the error is rendered (a debug build asserts it); a registered one is not.
-    let registered = CliError::refused("INPUT_INVALID", "m").reason("NOT_JSON");
-    assert_eq!(registered.body().reason.as_deref(), Some("NOT_JSON"));
-    let unregistered = CliError::refused("INPUT_INVALID", "m").reason("MADE_UP");
-    assert!(canon_cli::cli_error::code_info(unregistered.code).unwrap().find_reason(unregistered.reason_name().unwrap()).is_none(), "the registry has no such reason");
-    let caught = std::panic::catch_unwind(|| unregistered.emit("canon scenario new", true));
+    let registered = canon_cli::cli_error::refused("INPUT_INVALID", "m").reason("NOT_JSON");
+    assert_eq!(registered.body().reason_name(), Some("NOT_JSON"));
+    let unregistered = canon_cli::cli_error::refused("INPUT_INVALID", "m").reason("MADE_UP");
+    assert!(canon_cli::cli_error::code_info(unregistered.code()).unwrap().find_reason(unregistered.reason_name().unwrap()).is_none(), "the registry has no such reason");
+    let caught = std::panic::catch_unwind(|| unregistered.emit("canon scenarios create", true));
     assert!(caught.is_err(), "emitting a reason the registry does not hold fails in a debug build");
 }
 
@@ -725,83 +707,38 @@ fn atip_l0_31_every_error_object_passes_the_contract_error_schema() {
         vec!["status", "--bogus", "--json"],
         vec!["status", "--fields", "nosuch", "--json"],
         vec!["nosuch", "--json"],
-        vec!["brief", "--json"],
+        vec!["briefs", "--json"],
         vec!["report", "nosuch", "--json"],
         vec!["--json"],
-        vec!["scenario", "new", "--json"],
-        vec!["scenario", "new", "--json", "--input"],
-        vec!["scenario", "new", "--input", "{ nope", "--json"],
+        vec!["scenarios", "create", "--json"],
+        vec!["scenarios", "create", "--json", "--input"],
+        vec!["scenarios", "create", "--input", "{ nope", "--json"],
         vec!["query", "--kind", "subject", "--cursor", "zz", "--json"],
-        vec!["subject", "show", "nosuch", "--json"],
+        vec!["subjects", "get", "nosuch", "--json"],
         vec!["retrieve", "--for-role", "reviewer", "--json"],
     ];
     for args in &runs {
         let out = canon(repo.path(), args);
         let document = json(&out);
         assert_eq!(document["ok"], false, "{args:?}: {document}");
-        let problems = atip::error_problems(&document["error"]);
+        let problems = atip::check::contract_problem(atip::schema::Shape::Error, &document["error"]).into_iter().collect::<Vec<String>>();
         assert!(problems.is_empty(), "{args:?}: {problems:?}\n{document}");
         let mut found = Vec::new();
         voids(&document["error"], "error", &mut found);
         assert!(found.is_empty(), "{args:?}: {found:?}");
     }
     // The in-process error value, with the fields a tool sets.
-    let error = CliError::refused("USAGE", "m").hint("").field("").received("");
-    let body = serde_json::to_value(error.body_with(None, Vec::new())).unwrap();
-    assert!(atip::error_problems(&body).is_empty(), "an empty hint and field are left out: {body}");
+    let error = canon_cli::cli_error::refused("INPUT_INVALID", "m").field("").received("");
+    let body = serde_json::to_value(error.body()).unwrap();
+    assert!(atip::check::contract_problem(atip::schema::Shape::Error, &body).into_iter().collect::<Vec<String>>().is_empty(), "an empty field is the whole document: {body}");
     assert_eq!(body["received"], "", "an empty value the caller sent is reported as it was: {body}");
 }
 
-#[test]
-fn atip_l0_32_an_envelope_or_error_with_a_null_or_empty_optional_member_fails_the_contract_schema() {
-    let repo = scratch_repo();
-    let success = json(&canon(repo.path(), &["status", "--json"]));
-    let failure = json(&canon(repo.path(), &["subject", "show", "nosuch", "--json"]));
-    assert_eq!(failure["ok"], false, "{failure}");
-    // What canon prints passes, so each refusal below is the planted member alone.
-    assert_eq!(atip::envelope_problems(&success), Vec::<String>::new(), "{success}");
-    assert_eq!(atip::envelope_problems(&failure), Vec::<String>::new(), "{failure}");
-    assert_eq!(atip::error_problems(&failure["error"]), Vec::<String>::new(), "{failure}");
-
-    let meta_members: [(&str, Value); 8] = [
-        ("meta.warnings: []", serde_json::json!({"warnings": []})),
-        ("meta.fields: []", serde_json::json!({"fields": []})),
-        ("meta.context.repo: null", serde_json::json!({"context": {"repo": null}})),
-        ("meta.command: null", serde_json::json!({"command": null})),
-        ("meta.output: null", serde_json::json!({"output": null})),
-        ("meta.page: null", serde_json::json!({"page": null})),
-        ("meta.coverage: null", serde_json::json!({"coverage": null})),
-        ("meta: null", Value::Null),
-    ];
-    for (name, planted) in &meta_members {
-        for base in [&success, &failure] {
-            let mut document = base.clone();
-            match planted {
-                Value::Null => document["meta"] = Value::Null,
-                members => {
-                    for (key, value) in members.as_object().expect("a member") {
-                        document["meta"][key] = value.clone();
-                    }
-                }
-            }
-            assert!(!atip::envelope_problems(&document).is_empty(), "{name} on `ok: {}` passes the envelope schema: {document}", base["ok"]);
-        }
-    }
-
-    let error_members: [(&str, &str, Value); 8] = [
-        ("hint", "null", Value::Null),
-        ("hint", "\"\"", serde_json::json!("")),
-        ("field", "null", Value::Null),
-        ("field", "\"\"", serde_json::json!("")),
-        ("expected", "[]", serde_json::json!([])),
-        ("suggestions", "[]", serde_json::json!([])),
-        ("details", "[]", serde_json::json!([])),
-        ("reason", "null", Value::Null),
-    ];
-    for (member, shown, planted) in &error_members {
-        let mut document = failure.clone();
-        document["error"][member] = planted.clone();
-        assert!(!atip::error_problems(&document["error"]).is_empty(), "error.{member}: {shown} passes the error schema: {document}");
-        assert!(!atip::envelope_problems(&document).is_empty(), "error.{member}: {shown} passes the envelope schema: {document}");
+/// The exit of a registry row: 2 when the code is a refusal, 1 when the command ran and stopped.
+fn exit_of(info: &canon_cli::cli_error::CodeInfo) -> u8 {
+    if info.refused {
+        atip::EXIT_REFUSED
+    } else {
+        atip::EXIT_FAILED
     }
 }

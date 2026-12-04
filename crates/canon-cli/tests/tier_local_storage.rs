@@ -131,16 +131,17 @@ fn tier_local_01_a_removed_key_is_refused_and_canon_migrate_rewrites_it() {
             vec!["status"],
             vec!["query", "--kind", "evidence"],
             vec!["gate", "check"],
-            vec!["init", "--check"],
-            vec!["review", "brief", "add-cart", "--digest", &digest_arg, "--actor", "reviewer-2", "--round", "1", "--verdict", "approve"],
+            vec!["init-check", ],
+            vec!["reviews", "brief", "add-cart", "--digest", &digest_arg, "--actor", "reviewer-2", "--round", "1", "--verdict", "approve"],
             vec!["artifacts", "prune"],
-            vec!["brief", "approve", "add-cart", "--delegated", "--as", "orchestrator", "--actor", "orchestrator-1"],
+            vec!["briefs", "approve", "add-cart", "--delegated", "--as", "orchestrator", "--actor", "orchestrator-1"],
         ];
         for args in &refused {
             let args = args.as_slice();
             let (out, doc) = canon(repo, args);
             assert_eq!(out.status.code(), Some(2), "{key} {args:?}: {}", text(&out));
-            assert_eq!(error_of(&doc), (Some("CONFIG_INVALID"), Some("STORAGE"), Some(key)), "{key} {args:?}: {doc}");
+            assert_eq!(error_of(&doc), (Some("CONFIG_INVALID"), Some("STORAGE"), None), "{key} {args:?}: {doc}");
+            assert!(doc["error"]["message"].as_str().is_some_and(|m| m.contains(key)), "{key} {args:?}: the message names the key: {doc}");
             assert_eq!(doc["error"]["retryable"], false, "{key} {args:?}");
             assert_eq!(tree(repo), before, "{key} {args:?}: a refusal writes nothing");
         }
@@ -160,10 +161,10 @@ fn tier_local_01_a_removed_key_is_refused_and_canon_migrate_rewrites_it() {
 
         // The revert comes before any read command: a read writes the access audit, which a revert would discard and so refuses.
         let after = tree(repo);
-        let (out, revert) = canon(repo, &["migrate", "--revert"]);
+        let (out, revert) = canon(repo, &["migrate-revert", ]);
         assert_eq!(out.status.code(), Some(0), "{key}: {}", text(&out));
         let digest = digest_of(&revert);
-        let (out, _) = canon(repo, &["migrate", "--revert", "--commit", &format!("--plan-digest={digest}")]);
+        let (out, _) = canon(repo, &["migrate-revert", "--commit", &format!("--plan-digest={digest}")]);
         assert_eq!(out.status.code(), Some(0), "{key}: {}", text(&out));
         assert_eq!(read(repo, "canon.yaml"), old_yaml, "{key}: the revert restores the bytes");
         assert_ne!(tree(repo), after, "{key}: the revert changed the tree");
@@ -174,7 +175,7 @@ fn tier_local_01_a_removed_key_is_refused_and_canon_migrate_rewrites_it() {
         assert_eq!(out.status.code(), Some(0), "{key}: {}", text(&out));
         assert_eq!(read(repo, "canon.yaml"), init_yaml, "{key}: the migrate again leaves the same file");
 
-        for args in [&["status"][..], &["query", "--kind", "evidence"], &["init", "--check"]] {
+        for args in [&["status"][..], &["query", "--kind", "evidence"], &["init-check", ]] {
             let (out, doc) = canon(repo, args);
             assert_eq!(out.status.code(), Some(0), "{key} {args:?} after the migrate: {doc}");
         }
@@ -229,7 +230,7 @@ fn tier_local_02_a_stale_plan_and_an_unsafe_file_write_nothing() {
     }
 
     write(repo, "canon.yaml", &format!("{init_yaml}{}", OLD_BLOCKS[0].1));
-    for args in [&["schema"][..], &["format"], &["brief", "check"]] {
+    for args in [&["schema"][..], &["format"], &["briefs", "check", "add-login"]] {
         let (out, doc) = canon(repo, args);
         assert_ne!(doc["error"]["reason"], "STORAGE", "{args:?} must not refuse an old key: {}", text(&out));
     }
@@ -276,7 +277,7 @@ fn tier_local_03_remote_settings_are_applied_with_a_warning_for_the_rows_that_ar
 }
 
 /// tier.local.04 (F2 failure): a setting whose local records would be left where nothing reads them, and an object-store `artifact_store`, are
-/// refused with exit 2, `CONFIG_INVALID`/`STORAGE` and the entry as `field`; `canon.yaml` is untouched.
+/// refused with exit 2, `CONFIG_INVALID`/`STORAGE`, no `field` and the entry in the message; `canon.yaml` is untouched.
 #[test]
 fn tier_local_04_a_setting_that_would_strand_records_is_refused_with_the_entry_as_the_field() {
     let rows: [(String, &str); 6] = [
@@ -295,7 +296,8 @@ fn tier_local_04_a_setting_that_would_strand_records_is_refused_with_the_entry_a
         for args in [&["migrate"][..], &["migrate", "--commit", "--plan-digest=sha256:0000000000000000000000000000000000000000000000000000000000000000"]] {
             let (out, doc) = canon(repo, args);
             assert_eq!(out.status.code(), Some(2), "{field} {args:?}: {}", text(&out));
-            assert_eq!(error_of(&doc), (Some("CONFIG_INVALID"), Some("STORAGE"), Some(field)), "{args:?}: {doc}");
+            assert_eq!(error_of(&doc), (Some("CONFIG_INVALID"), Some("STORAGE"), None), "{args:?}: {doc}");
+            assert!(doc["error"]["message"].as_str().is_some_and(|m| m.contains(field)), "{args:?}: the message names the entry: {doc}");
             assert_eq!(tree(repo), before, "{field}: canon.yaml and the rest stay");
         }
     }
@@ -314,14 +316,14 @@ fn tier_local_05_init_writes_the_storage_block_and_the_records_land_where_the_ta
         assert!(doc.get(key).is_none(), "{key}");
     }
     assert!(!read(repo, ".gitignore").contains(".canon/r2"));
-    let (out, _) = canon(repo, &["init", "--check"]);
+    let (out, _) = canon(repo, &["init-check", ]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
 
-    let (out, _) = canon(repo, &["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
+    let (out, _) = canon(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
     assert!(out.status.success(), "{}", text(&out));
     assert!(repo.join(".canon/ledger/kind=subject").is_dir(), "a ledger kind is a file under .canon/ledger");
     assert!(!repo.join(".canon/hot.db").exists(), "a ledger kind opens no hot store");
-    let (out, _) = canon(repo, &["dispatch", "begin", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a"]);
+    let (out, _) = canon(repo, &["runs", "create", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a"]);
     assert!(out.status.success(), "{}", text(&out));
     let (out, runs) = canon(repo, &["query", "--kind", "run"]);
     assert!(out.status.success(), "{}", text(&out));
@@ -331,26 +333,26 @@ fn tier_local_05_init_writes_the_storage_block_and_the_records_land_where_the_ta
 
     let lfs = yaml.replace("attachments: git", "attachments: lfs");
     write(repo, "canon.yaml", &lfs);
-    let (out, doc) = canon(repo, &["init", "--check"]);
+    let (out, doc) = canon(repo, &["init-check", ]);
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     assert_eq!(doc["error"]["code"], "CONFIG_CHECK_FAILED", "{doc}");
     let (_, plan) = preview(repo);
     let (out, _) = commit(repo, &digest_of(&plan));
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     assert!(read(repo, ".canon/artifacts/.gitattributes").contains("sha256/* filter=lfs diff=lfs merge=lfs -text"));
-    let (out, _) = canon(repo, &["init", "--check"]);
+    let (out, _) = canon(repo, &["init-check", ]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
 }
 
 /// tier.local.06 (F3 failure): `.canon/hot.db` that is a directory fails the check (exit 1); a `mode` other than `local`, an `attachments` outside
-/// `git` and `lfs` and an unknown `storage` key are `CONFIG_INVALID`/`STORAGE` with that key as the field, for the check and for a command that
+/// `git` and `lfs` and an unknown `storage` key are `CONFIG_INVALID`/`STORAGE` with no `field` and the key in the message, for the check and for a command that
 /// opens a store.
 #[test]
 fn tier_local_06_an_unusable_storage_setting_or_hot_store_is_refused() {
     let (dir, yaml) = fresh();
     let repo = dir.path();
     std::fs::create_dir_all(repo.join(".canon/hot.db")).unwrap();
-    let (out, doc) = canon(repo, &["init", "--check"]);
+    let (out, doc) = canon(repo, &["init-check", ]);
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     assert_eq!(doc["error"]["code"], "CONFIG_CHECK_FAILED", "{doc}");
     std::fs::remove_dir(repo.join(".canon/hot.db")).unwrap();
@@ -359,10 +361,11 @@ fn tier_local_06_an_unusable_storage_setting_or_hot_store_is_refused() {
         let broken = if edit.starts_with("mode") { yaml.replace("mode: local", edit) } else { yaml.replace("attachments: git", edit) };
         assert_ne!(broken, yaml);
         write(repo, "canon.yaml", &broken);
-        for args in [&["init", "--check"][..], &["status"]] {
+        for args in [&["init-check", ][..], &["status"]] {
             let (out, doc) = canon(repo, args);
             assert_eq!(out.status.code(), Some(2), "{edit} {args:?}: {}", text(&out));
-            assert_eq!(error_of(&doc), (Some("CONFIG_INVALID"), Some("STORAGE"), Some(field)), "{edit} {args:?}: {doc}");
+            assert_eq!(error_of(&doc), (Some("CONFIG_INVALID"), Some("STORAGE"), None), "{edit} {args:?}: {doc}");
+            assert!(doc["error"]["message"].as_str().is_some_and(|m| m.contains(field)), "{edit} {args:?}: the message names the key: {doc}");
         }
     }
 }
@@ -377,12 +380,12 @@ fn tier_local_11_the_removed_commands_are_usage_errors_and_leave_the_schema() {
     let (dir, _) = fresh();
     let repo = dir.path();
     let before = tree(repo);
-    // A removed command word is an unknown command (`UNKNOWN_COMMAND`), a removed option an unexpected argument (`USAGE`): both exit 2.
+    // A removed command word is an unknown command (`OPERATION_NOT_FOUND`), a removed option an unexpected argument (`USAGE`): both exit 2.
     for (args, code) in [
-        (&["tier", "age"][..], "UNKNOWN_COMMAND"),
-        (&["artifacts", "move", "--tier", "cold"][..], "UNKNOWN_COMMAND"),
-        (&["query", "--kind", "evidence", "--tier", "hot"][..], "USAGE"),
-        (&["purge", "--kind", "run", "--before", "2030-01-01", "--tier", "cold"][..], "USAGE"),
+        (&["tier", "age"][..], "OPERATION_NOT_FOUND"),
+        (&["artifacts", "move", "--tier", "cold"][..], "OPERATION_NOT_FOUND"),
+        (&["query", "--kind", "evidence", "--tier", "hot"][..], "INPUT_INVALID"),
+        (&["purge", "--kind", "run", "--before", "2030-01-01", "--tier", "cold"][..], "INPUT_INVALID"),
     ] {
         let (out, doc) = canon(repo, args);
         assert_eq!(out.status.code(), Some(2), "{args:?}: {}", text(&out));

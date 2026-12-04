@@ -19,11 +19,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
 
-use atip::doc::ConstraintDoc;
+use atip::doc::Constraint;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use super::given_from;
+use super::{given_from, violated};
 use super::search::{candidates, constraints, doc_example, exercised, names_of, parse_call, solve, walk_pairs, Found, Goal};
 
 /// The environment variable that makes the stored table again (the family of `CANON_BLESS_*`).
@@ -81,12 +81,12 @@ pub struct Table {
 
 // ------------------------------------------------------------------------------------------------ the inputs
 
-/// The revision of `atip` that `Cargo.lock` names.
-pub fn lock_atip_rev() -> String {
+/// The version of `atip` that `Cargo.lock` names.
+pub fn lock_atip_version() -> String {
     let lock = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.lock")).expect("Cargo.lock");
     let block = lock.split("[[package]]").find(|block| block.trim_start().starts_with("name = \"atip\"")).expect("Cargo.lock names atip");
-    let source = block.lines().find_map(|line| line.strip_prefix("source = ")).expect("atip has a source");
-    source.trim_matches('"').to_string()
+    let version = block.lines().find_map(|line| line.strip_prefix("version = ")).expect("atip has a version");
+    version.trim_matches('"').to_string()
 }
 
 fn hex(text: &str) -> String {
@@ -109,7 +109,7 @@ fn example_of(doc: &Value, source: Source, world: &World) -> Vec<String> {
 }
 
 /// The digest of everything the search of `doc` from `example` reads.
-pub fn digest_of(doc: &Value, rules: &[ConstraintDoc], example: &[String], atip: &str) -> String {
+pub fn digest_of(doc: &Value, rules: &[Constraint], example: &[String], atip: &str) -> String {
     let names = names_of(rules);
     let parsed = parse_call(doc, example).map_or_default(|parsed| parsed.text);
     let arguments: Vec<Value> = names
@@ -211,7 +211,7 @@ pub fn table() -> &'static Table {
     static TABLE: LazyLock<Result<Table, String>> = LazyLock::new(|| {
         let text = std::fs::read_to_string(path()).map_err(|why| format!("cannot read {}: {why}; {REMEDY}", path().display()))?;
         let table = Table::parse(&text)?;
-        let lock = lock_atip_rev();
+        let lock = lock_atip_version();
         if table.atip != lock {
             return Err(format!("the rule-call table was made with atip `{}` and Cargo.lock names `{lock}`; {REMEDY}", table.atip));
         }
@@ -232,9 +232,9 @@ fn set(items: impl IntoIterator<Item = usize>) -> Vec<usize> {
 }
 
 /// What is wrong with a stored call: it must break what its goal says, and the other rules it breaks are the ones it records.
-fn judge_call(doc: &Value, rules: &[ConstraintDoc], key: &Key, found: &Found, out: &mut Vec<String>) {
+fn judge_call(doc: &Value, rules: &[Constraint], key: &Key, found: &Found, out: &mut Vec<String>) {
     let given = given_from(doc, &found.assignment);
-    let broken = set(atip::constraint::violations(rules, &given).into_iter().map(|(at, _)| at));
+    let broken = set(violated(rules, &given));
     let (target, wanted): (Vec<usize>, bool) = match key.goal {
         Goal::Violate(at) => (vec![at], true),
         Goal::Both(a, b) => (vec![a, b], true),

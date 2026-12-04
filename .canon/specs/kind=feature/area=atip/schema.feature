@@ -111,15 +111,15 @@ Feature: atip schema: the L1 self-description documents
     When the --help of the root, of finding, of finding close and of schema, and help finding run
     Then the first line of each names "canon schema --json"
 
-  # canon: {"schema":1,"at":"2026-11-01T09:33:44Z","actor":{"agent_id":"impl-schema-doc","role":"implementer","session_id":"s-0-34-schema-doc"}}
+  # canon: {"schema":1,"at":"2026-11-01T09:33:44Z","actor":{"agent_id":"impl-schema-doc","role":"implementer","session_id":"s-0-34-atip-schema-doc"}}
   @subject:atip-schema
   @case:failure
   @flow:canon-0-34-atip-schema-doc.F6
   @atip.schemadoc.12
-  Scenario: A command whose help lacks the pointer line is found by the same check
-    Given a command tree whose commands were not given the line
-    When the help of each node is read
-    Then the nodes without the line are named, and none is left once the line is applied
+  Scenario: The deep checker rejects help without the schema pointer
+    Given the built Canon binary
+    When atip check runs its L1 help-line check
+    Then help is conformant only if its first line points to canon schema --json
 
   # canon: {"schema":1,"at":"2026-11-01T09:33:47Z","actor":{"agent_id":"impl-schema-doc","role":"implementer","session_id":"s-0-34-schema-doc"}}
   @subject:atip-schema

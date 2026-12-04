@@ -2,10 +2,17 @@
 //! `atip::code_name_problem` at 1.3). Every code of the registry follows it: the contract's core codes pass the rule by its own exemption, and
 //! canon lists no other exception. The lists of codes still to rename or reclassify that the first changes of 0.36 kept are gone.
 
-use atip::Minor;
+/// The exit of a registry row: a refusal exits 2, a failure 1 (ATIP-0011 1.1).
+fn exit_of(info: &atip::CodeInfo) -> i64 {
+    if info.refused {
+        2
+    } else {
+        1
+    }
+}
 
 fn problem(info: &atip::CodeInfo) -> Option<String> {
-    atip::code_name_problem(Minor::V1_3, info.code, Some(i64::from(info.exit)), Some(info.retryable))
+    atip::registration_problem(info.code, info.refused, info.retryable)
 }
 
 /// atip.codenames.03: every code of the registry follows the rule, with its exit and retryable, and no list exempts one.
@@ -19,10 +26,10 @@ fn atip_codenames_03_every_code_follows_the_name_rule() {
 #[test]
 fn atip_codenames_04_a_name_without_a_condition_or_with_the_wrong_exit_is_refused_by_the_rule() {
     for name in ["HUMAN_ONLY", "NO_COMMIT", "UNKNOWN_ROLE", "FINDING_STAGED"] {
-        assert!(atip::code_name_problem(Minor::V1_3, name, Some(2), Some(false)).is_some(), "{name}");
+        assert!(atip::registration_problem(name, true, false).is_some(), "{name}");
     }
-    assert!(atip::code_name_problem(Minor::V1_3, "ACTOR_DENIED", Some(2), Some(false)).is_none());
-    assert!(atip::code_name_problem(Minor::V1_3, "ACTOR_DENIED", Some(1), Some(false)).is_some(), "a wrong exit is refused too");
+    assert!(atip::registration_problem("ACTOR_DENIED", true, false).is_none());
+    assert!(atip::registration_problem("ACTOR_DENIED", false, false).is_some(), "a wrong exit is refused too");
 }
 
 /// The renamed codes, each with its exit, retryable and reason: what the table of the brief says.
@@ -85,7 +92,7 @@ fn atip_codenames_03_each_renamed_code_has_the_exit_and_reason_of_the_table() {
     assert!(!RENAMED.is_empty());
     for (code, exit, reason) in RENAMED {
         let info = canon_cli::cli_error::all_codes().iter().find(|info| info.code == *code).unwrap_or_else(|| panic!("`{code}` is not in the registry"));
-        assert_eq!((i64::from(info.exit), info.retryable), (*exit, false), "{code}");
+        assert_eq!((exit_of(info), info.retryable), (*exit, false), "{code}");
         assert_eq!(problem(info), None, "{code}");
         match reason {
             Some(reason) => assert!(info.reasons.iter().any(|r| r.reason == *reason), "{code}: the reason is registered"),
@@ -151,7 +158,7 @@ const SPLIT: &[(&str, i64, bool, &[&str])] = &[
 fn atip_codesplit_01_each_code_of_the_split_is_registered_as_the_table_says() {
     for (code, exit, retryable, reasons) in SPLIT {
         let info = canon_cli::cli_error::all_codes().iter().find(|info| info.code == *code).unwrap_or_else(|| panic!("`{code}` is not in the registry"));
-        assert_eq!((i64::from(info.exit), info.retryable), (*exit, *retryable), "{code}");
+        assert_eq!((exit_of(info), info.retryable), (*exit, *retryable), "{code}");
         assert_eq!(problem(info), None, "{code}");
         assert_eq!(info.reasons.iter().map(|r| r.reason).collect::<Vec<_>>(), *reasons, "{code}");
     }

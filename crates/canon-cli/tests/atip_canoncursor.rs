@@ -7,6 +7,8 @@
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
+#[path = "support/step.rs"]
+mod step;
 use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::Path;
@@ -49,23 +51,23 @@ fn fixture() -> TempDir {
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"]);
     for subject in ["demo", "demo-two", "demo-three"] {
-        ok(repo, &["subject", "new", subject, "--domain", "dev", "--title", &format!("Title {subject}")]);
+        ok(repo, &["subjects", "create", "--id", subject, "--domain", "dev", "--title", &format!("Title {subject}")]);
     }
-    ok(repo, &["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
-    ok(repo, &["change", "new", "add-logout", "--subject", "demo-two", "--title", "Add logout"]);
-    ok(repo, &["feature", "new", "auth.login", "--title", "Login"]);
+    ok(repo, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(repo, &["changes", "create", "--id", "add-logout", "--subject", "demo-two", "--title", "Add logout"]);
+    ok(repo, &["features", "create", "--id", "auth.login", "--title", "Login"]);
     for n in 1..=3 {
-        ok(repo, &["scenario", "new", &format!("auth.login.0{n}"), "--title", &format!("Case {n}"), "--feature", ".canon/specs/kind=feature/area=auth/login.feature"]);
+        ok(repo, &["scenarios", "create", "--id", &format!("auth.login.0{n}"), "--title", &format!("Case {n}"), "--feature", ".canon/specs/kind=feature/area=auth/login.feature"]);
     }
     ok(repo, &["inventory", "sync"]);
     for args in [&["init", "-q"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "fixture"]] {
         assert!(Command::new("git").args(args).current_dir(repo).status().unwrap().success());
     }
     for n in 1..=3 {
-        ok(repo, &["finding", "add", "--change", "add-login", "--round", "1", "--seq", &n.to_string(), "--severity", "should-fix", "--introduced-unknown", "--actor", "unit-1", "--summary", &format!("Finding {n}")]);
+        ok(repo, &["findings", "create", "--change", "add-login", "--round", "1", "--seq", &n.to_string(), "--severity", "should-fix", "--introduced-unknown", "--actor", "unit-1", "--summary", &format!("Finding {n}")]);
     }
     for n in 1..=2 {
-        ok(repo, &["divergence", "add", &format!("auth.login.0{n}"), "--project", "root", "--actor", "alice", "--role", "reviewer"]);
+        ok(repo, &["divergences", "add", &format!("auth.login.0{n}"), "--project", "root", "--actor", "alice", "--role", "reviewer"]);
     }
     dir
 }
@@ -94,8 +96,8 @@ fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
 fn listings() -> Vec<(&'static str, Vec<&'static str>)> {
     vec![
         ("query", vec!["query", "--kind", "subject", "--json"]),
-        ("finding list", vec!["finding", "list", "--change", "add-login", "--json"]),
-        ("divergence list", vec!["divergence", "list", "--json"]),
+        ("findings list", vec!["findings", "list", "--change", "add-login", "--json"]),
+        ("divergences list", vec!["divergences", "list", "--json"]),
         ("export", vec!["export", "--kind", "subject", "--json"]),
     ]
 }
@@ -114,7 +116,7 @@ fn run(dir: &Path, args: &[String], env: &[(&str, &str)]) -> Output {
 fn first_page(dir: &Path, args: &[&str], extra: &[&str], env: &[(&str, &str)]) -> (Value, Vec<String>) {
     let document = json(&run(dir, &with(args, extra), env));
     assert_eq!(document["ok"], true, "{args:?} {extra:?}: {document}");
-    let next: Vec<String> = document["meta"]["next"][0]["argv"].as_array().unwrap_or_else(|| panic!("{args:?} has a next page: {document}")).iter().map(|word| word.as_str().unwrap().to_string()).collect();
+    let next: Vec<String> = step::argv(&document["meta"]["next"][0]);
     (document, next)
 }
 
@@ -129,7 +131,7 @@ fn refusal(output: &Output) -> (Option<i32>, String, Option<String>, Option<Stri
 }
 
 fn refused_cursor(output: &Output, reason: &str, what: &str) {
-    assert_eq!(refusal(output), (Some(2), "CURSOR_INVALID".to_string(), Some(reason.to_string()), Some("--cursor".to_string())), "{what}: {}", String::from_utf8_lossy(&output.stdout));
+    assert_eq!(refusal(output), (Some(2), "CURSOR_INVALID".to_string(), Some(reason.to_string()), Some("/cursor".to_string())), "{what}: {}", String::from_utf8_lossy(&output.stdout));
 }
 
 /// `next` with its `--cursor=` word replaced by the one of `cursor`, and `extra` before it.
@@ -140,41 +142,97 @@ fn resumed(next: &[String], cursor: &str, extra: &[&str]) -> Vec<String> {
     call
 }
 
-/// `args` as the contract writes a call: the command words, then each option `--name=value` (a switch as `--name`).
-fn normalised(args: &[&str]) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut words = args.iter().peekable();
-    while let Some(word) = words.next() {
-        match words.peek() {
-            Some(value) if word.starts_with("--") && !value.starts_with("--") => out.push(format!("{word}={}", words.next().unwrap())),
-            _ => out.push(word.to_string()),
+/// What a call says, whether typed or named by a step: its operation words, its control arguments (`limit`, `cursor`, `fields`, `all`) and the
+/// document of the other arguments (`--input`). A typed `--name value` is the pair `name: value` of the document, a step carries the same in `--input`.
+#[derive(Debug, PartialEq)]
+struct Call {
+    words: Vec<String>,
+    controls: BTreeMap<String, String>,
+    document: Value,
+}
+
+fn camel(name: &str) -> String {
+    let mut out = String::new();
+    let mut up = false;
+    for c in name.chars() {
+        if c == '-' {
+            up = true;
+        } else if up {
+            out.push(c.to_ascii_uppercase());
+            up = false;
+        } else {
+            out.push(c);
         }
     }
     out
+}
+
+/// The call a typed line says (`--name value` pairs; a switch alone), without `--json`.
+fn typed(args: &[&str]) -> Call {
+    let mut call = Call { words: Vec::new(), controls: BTreeMap::new(), document: serde_json::json!({}) };
+    let mut words = args.iter().peekable();
+    while let Some(word) = words.next() {
+        let Some(name) = word.strip_prefix("--") else {
+            call.words.push(word.to_string());
+            continue;
+        };
+        if name == "json" {
+            continue;
+        }
+        let (name, value) = match name.split_once('=') {
+            Some((name, value)) => (name, Some(value.to_string())),
+            None if words.peek().is_some_and(|next| !next.starts_with("--")) => (name, words.next().map(|value| value.to_string())),
+            None => (name, None),
+        };
+        match (name, value) {
+            ("all", None) => drop(call.controls.insert("all".into(), String::new())),
+            ("limit", Some(value)) => drop(call.controls.insert("limit".into(), value.trim_start_matches('0').to_string())),
+            ("cursor" | "fields", Some(value)) => drop(call.controls.insert(name.into(), value)),
+            (name, Some(value)) => call.document[camel(name)] = Value::String(value),
+            (name, None) => call.document[camel(name)] = Value::Bool(true),
+        }
+    }
+    call
+}
+
+/// The call a step's argv says (`atip::Step::to_argv`): the control arguments as `--name=value`, the rest as `--input=<JSON>`.
+fn stepped(argv: &[String]) -> Call {
+    let mut call = Call { words: Vec::new(), controls: BTreeMap::new(), document: serde_json::json!({}) };
+    for word in argv {
+        if let Some(document) = word.strip_prefix("--input=") {
+            call.document = serde_json::from_str(document).unwrap_or_else(|e| panic!("--input is JSON ({e}): {word}"));
+        } else if let Some((name, value)) = word.strip_prefix("--").and_then(|rest| rest.split_once('=')) {
+            call.controls.insert(name.to_string(), value.to_string());
+        } else if word == "--all" {
+            call.controls.insert("all".into(), String::new());
+        } else if word != "--json" {
+            call.words.push(word.clone());
+        }
+    }
+    call
 }
 
 #[test]
 fn atip_canoncursor_01_the_next_call_holds_the_explicit_arguments_and_the_cursor_and_nothing_else() {
     let repo = fixture();
     for (name, args) in listings() {
-        // The explicit arguments, in the contract's form `--name=value`, and the cursor: no default, no `--repo`, no `--as`.
+        // The explicit arguments, as the step writes them (the controls as options, the rest in `--input`), and the cursor: no default, no `--repo`, no `--as`.
         let (document, next) = first_page(repo.path(), &args, &["--limit", "1"], &[]);
         let cursor = document["meta"]["page"]["nextCursor"].as_str().unwrap();
-        let mut want: Vec<String> = normalised(&args);
-        want.push("--limit=1".to_string());
-        want.sort();
-        let mut got: Vec<String> = next.iter().filter(|word| !word.starts_with("--cursor=")).cloned().collect();
-        got.sort();
-        assert_eq!(got, want, "{name}: {next:?}");
+        let mut want = typed(&with(&args, &["--limit", "1"]).iter().map(String::as_str).collect::<Vec<_>>());
+        want.controls.insert("cursor".into(), cursor.to_string());
+        assert_eq!(stepped(&next), want, "{name}: {next:?}");
         assert_eq!(cursor_of(&next), cursor, "{name}");
         // `--repo` and `--as` are given on the line, so they are carried; the value CANON_ROLE supplied is not.
         let (_, carried) = first_page(repo.path(), &args, &["--limit", "1", "--repo", ".", "--as", "reviewer"], &[]);
-        assert!(carried.iter().any(|word| word == "--repo=.") && carried.iter().any(|word| word == "--as=reviewer"), "{name}: {carried:?}");
+        let carried = stepped(&carried).document;
+        assert!(carried["repo"] == "." && carried["as"] == "reviewer", "{name}: {carried}");
         let (_, from_env) = first_page(repo.path(), &args, &["--limit", "1"], &[("CANON_ROLE", "reviewer")]);
-        assert!(!from_env.iter().any(|word| word.starts_with("--as") || word.starts_with("--repo")), "{name}: {from_env:?}");
-        // A spelling is the same call: `--limit 01` is the number 1.
-        let (_, spelled) = first_page(repo.path(), &args, &["--limit", "01"], &[]);
-        assert!(spelled.iter().any(|word| word == "--limit=1"), "{name}: {spelled:?}");
+        let from_env = stepped(&from_env).document;
+        assert!(from_env.get("as").is_none() && from_env.get("repo").is_none(), "{name}: {from_env}");
+        // A spelling the contract does not know is refused, not read as another number: `--limit 01` is not the integer 1.
+        let spelled = canon(repo.path(), &with(&args, &["--limit", "01"]).iter().map(String::as_str).collect::<Vec<_>>());
+        assert_eq!(refusal(&spelled), (Some(2), "INPUT_INVALID".to_string(), Some("INVALID_VALUE".to_string()), Some("/limit".to_string())), "{name}: {}", String::from_utf8_lossy(&spelled.stdout));
         // The call is run as it is, page after page, and the pages cover every record once.
         let mut call = next;
         let mut seen = 1;
@@ -182,8 +240,8 @@ fn atip_canoncursor_01_the_next_call_holds_the_explicit_arguments_and_the_cursor
             let page = json(&run(repo.path(), &call, &[]));
             assert_eq!(page["ok"], true, "{name}: {page}");
             seen += page["meta"]["page"]["returned"].as_u64().unwrap();
-            match page["meta"]["next"][0]["argv"].as_array() {
-                Some(argv) if page["meta"]["page"].get("nextCursor").is_some() => call = argv.iter().map(|word| word.as_str().unwrap().to_string()).collect(),
+            match page["meta"]["next"].get(0) {
+                Some(step) if page["meta"]["page"].get("nextCursor").is_some() => call = step::argv(step),
                 _ => {
                     assert_eq!(seen, page["meta"]["page"]["total"].as_u64().unwrap(), "{name}: every record once");
                     break;
@@ -227,8 +285,8 @@ fn atip_canoncursor_02_the_environment_and_an_explicit_default_bind_the_cursor_a
         let wider = run(repo.path(), &resumed(&with(&args, &["--limit=2"]), &cursor, &[]), &[]);
         assert!(wider.status.success(), "{name}: {}", String::from_utf8_lossy(&wider.stdout));
         let fields = match name {
-            "finding list" => "summary",
-            "divergence list" => "state",
+            "findings list" => "summary",
+            "divergences list" => "state",
             "export" => "kind",
             _ => "subject_id",
         };
@@ -279,10 +337,10 @@ fn atip_canoncursor_05_limit_with_all_is_usage_naming_the_first_name_of_the_rule
     let repo = fixture();
     let before = snapshot(repo.path());
     for (name, args) in listings() {
-        // `field` is the first given name of the rule's `names` (`limit`, `all`), whichever the line wrote first (spec 10.8.1).
-        for (order, field) in [(["--limit", "1", "--all"], "--limit"), (["--all", "--limit", "1"], "--limit")] {
+        // `field` is the second given name of the rule's `names` (`limit`, `all`): the argument to remove, whichever the line wrote first (ATIP-0034 3.2).
+        for (order, field) in [(["--limit", "1", "--all"], "/all"), (["--all", "--limit", "1"], "/all")] {
             let output = canon(repo.path(), &args.iter().copied().chain(order).collect::<Vec<_>>());
-            assert_eq!(refusal(&output), (Some(2), "USAGE".to_string(), None, Some(field.to_string())), "{name} {order:?}: {}", String::from_utf8_lossy(&output.stdout));
+            assert_eq!(refusal(&output), (Some(2), "INPUT_INVALID".to_string(), Some("CONSTRAINT".to_string()), Some(field.to_string())), "{name} {order:?}: {}", String::from_utf8_lossy(&output.stdout));
         }
     }
     assert_eq!(snapshot(repo.path()), before);
@@ -295,9 +353,9 @@ fn atip_canoncursor_06_other_arguments_are_arguments_changed_another_command_is_
     let changed: Vec<(&str, Vec<&str>, Vec<&str>)> = vec![
         ("query --kind", vec!["query", "--kind", "subject", "--json"], vec!["query", "--kind", "change", "--json"]),
         ("query filter", vec!["query", "--kind", "subject", "--json"], vec!["query", "--kind", "subject", "--domain", "dev", "--json"]),
-        ("finding list --change", vec!["finding", "list", "--change", "add-login", "--json"], vec!["finding", "list", "--change", "add-logout", "--json"]),
-        ("finding list --open", vec!["finding", "list", "--change", "add-login", "--json"], vec!["finding", "list", "--change", "add-login", "--open", "--json"]),
-        ("divergence list --as-of", vec!["divergence", "list", "--json"], vec!["divergence", "list", "--as-of", "2030-01-01", "--json"]),
+        ("finding list --change", vec!["findings", "list", "--change", "add-login", "--json"], vec!["findings", "list", "--change", "add-logout", "--json"]),
+        ("finding list --open", vec!["findings", "list", "--change", "add-login", "--json"], vec!["findings", "list", "--change", "add-login", "--open", "--json"]),
+        ("divergence list --as-of", vec!["divergences", "list", "--json"], vec!["divergences", "list", "--as-of", "2030-01-01", "--json"]),
         ("export --kind", vec!["export", "--kind", "subject", "--json"], vec!["export", "--kind", "change", "--json"]),
     ];
     for (what, issued, called) in changed {
@@ -311,7 +369,7 @@ fn atip_canoncursor_06_other_arguments_are_arguments_changed_another_command_is_
     let call = resumed(&["query", "--kind=subject", "--json", "--limit=1"].map(String::from), &cursor_of(&next), &["--repo", second]);
     refused_cursor(&run(other.path(), &call, &[]), "ARGUMENTS_CHANGED", "another --repo");
     // Another command's cursor.
-    let (_, finding_next) = first_page(repo.path(), &["finding", "list", "--change", "add-login", "--json"], &["--limit", "1"], &[]);
+    let (_, finding_next) = first_page(repo.path(), &["findings", "list", "--change", "add-login", "--json"], &["--limit", "1"], &[]);
     let foreign = run(repo.path(), &["query", "--kind", "subject", "--json", "--cursor", &cursor_of(&finding_next)].map(String::from), &[]);
     refused_cursor(&foreign, "FOREIGN", "another command's cursor");
     // The record the cursor points after is gone.
@@ -368,51 +426,33 @@ fn atip_canoncursor_08_fields_is_checked_the_same_in_text_mode_and_in_json_mode(
         let text_call: Vec<&str> = args.iter().copied().filter(|word| *word != "--json").chain(["--fields", "nosuch"]).collect();
         let in_json = canon(repo.path(), &json_call);
         let error = json(&in_json)["error"].clone();
-        assert_eq!((in_json.status.code(), error["code"].as_str(), error["field"].as_str()), (Some(2), Some("USAGE"), Some("--fields")), "{name}: {error}");
+        assert_eq!((in_json.status.code(), error["code"].as_str(), error["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/fields/0")), "{name}: {error}");
         let expected = error["expected"].as_array().expect("the declared paths").iter().map(|path| path.as_str().unwrap().to_string()).collect::<Vec<_>>();
         let in_text = canon(repo.path(), &text_call);
         assert_eq!(in_text.status.code(), Some(2), "{name}");
         assert!(in_text.stdout.is_empty(), "{name}: a refusal prints no report");
         let stderr = String::from_utf8_lossy(&in_text.stderr);
-        assert!(stderr.starts_with("canon: USAGE:") && stderr.contains("field: --fields"), "{name}: {stderr}");
+        assert!(stderr.starts_with("canon: INPUT_INVALID:") && stderr.contains("field: /fields/0"), "{name}: {stderr}");
         assert!(stderr.contains(&format!("expected: {}", expected[0])), "{name}: the same declared paths: {stderr}");
     }
     assert_eq!(snapshot(repo.path()), before);
 }
 
-fn command_doc(_dir: &Path, command: &str) -> Value {
-    canon_cli::spec::model()["commands"].as_array().unwrap().iter().find(|doc| doc["command"] == command).unwrap_or_else(|| panic!("`{command}` is a command of the model")).clone()
-}
-
 #[test]
-fn atip_canoncursor_09_limit_cursor_all_and_fields_are_flag_only_in_every_command_document() {
+fn atip_canoncursor_09_limit_cursor_all_and_fields_are_the_reserved_control_arguments_of_the_paged_operations() {
     let repo = fixture();
-    for command in ["query", "finding list", "divergence list", "export", "retrieve", "search"] {
-        let doc = command_doc(repo.path(), command);
-        let options = doc["options"].as_array().unwrap();
-        let mut found = 0;
+    let catalog = &canon_cli::spec::projection().catalog;
+    for operation in ["query", "findings.list", "divergences.list", "export"] {
+        let doc = catalog.operation(operation).unwrap_or_else(|| panic!("`{operation}` is an operation of the catalog"));
+        let arguments = catalog.full_arguments(doc);
         for name in ["limit", "cursor", "all", "fields"] {
-            if let Some(option) = options.iter().find(|option| option["name"] == name) {
-                found += 1;
-                assert_eq!(option["flagOnly"], true, "{command}: --{name}");
-            }
+            let argument = arguments.iter().find(|argument| argument["name"] == name).unwrap_or_else(|| panic!("{operation}: --{name} is an argument"));
+            assert!(atip::step::is_control(name), "{name} is a control argument");
+            assert!(argument.get("flagOnly").is_none(), "{operation}: --{name} has no flagOnly member: {argument}");
         }
-        assert!(found >= 1, "{command} has some of them");
-        if ["query", "finding list", "divergence list", "export"].contains(&command) {
-            assert_eq!(found, 4, "{command} has all four");
-        }
-        for name in atip::flag_only_options(atip::Minor::V1_2) {
-            if let Some(option) = options.iter().find(|option| option["name"] == *name) {
-                assert_eq!(option["flagOnly"], true, "{command}: --{name} is in the contract's set");
-            }
-        }
-        for schema in doc["schemas"].as_object().unwrap().values() {
-            if let Some(properties) = schema["properties"].as_object() {
-                for key in ["limit", "cursor", "all", "fields"] {
-                    assert!(!properties.contains_key(key), "{command}: a schema has `{key}`");
-                }
-            }
-        }
+        let words: Vec<&str> = operation.split('.').collect();
+        let output = canon(repo.path(), &[words.as_slice(), &["--input", r#"{"limit":5}"#, "--json"]].concat());
+        assert_eq!(refusal(&output), (Some(2), "INPUT_INVALID".to_string(), Some("CONTROL_IN_DOCUMENT".to_string()), Some("/limit".to_string())), "{operation}: {}", String::from_utf8_lossy(&output.stdout));
     }
 }
 
@@ -429,12 +469,12 @@ fn atip_canoncursor_10_a_flag_only_key_of_a_document_is_flag_only_key_at_its_poi
         (r#"{"limit":5}"#, "/limit"),
     ] {
         let output = canon(repo.path(), &["export", "--input", document, "--json"]);
-        assert_eq!(refusal(&output), (Some(2), "INPUT_INVALID".to_string(), Some("FLAG_ONLY_KEY".to_string()), Some(field.to_string())), "{document}: {}", String::from_utf8_lossy(&output.stdout));
+        assert_eq!(refusal(&output), (Some(2), "INPUT_INVALID".to_string(), Some("CONTROL_IN_DOCUMENT".to_string()), Some(field.to_string())), "{document}: {}", String::from_utf8_lossy(&output.stdout));
     }
     // An element of a batch is pointed at by its index.
     let batch = format!(r#"[{{"kind":"subject","output":"{}"}},{{"kind":"subject","limit":5}}]"#, out.display());
     let output = canon(repo.path(), &["export", "--input", &batch, "--json"]);
-    assert_eq!(refusal(&output), (Some(2), "INPUT_INVALID".to_string(), Some("FLAG_ONLY_KEY".to_string()), Some("/1/limit".to_string())), "{}", String::from_utf8_lossy(&output.stdout));
+    assert_eq!(refusal(&output), (Some(2), "INPUT_INVALID".to_string(), Some("CONTROL_IN_DOCUMENT".to_string()), Some("/1/limit".to_string())), "{}", String::from_utf8_lossy(&output.stdout));
     assert!(!out.exists(), "nothing of the batch ran");
     assert_eq!(snapshot(repo.path()), before, "nothing was written, no audit line included");
     // The same documents with the option on the command line are accepted.
@@ -451,8 +491,8 @@ fn atip_canoncursor_12_a_cursor_of_0_34_is_foreign() {
     for args in [
         vec!["query", "--kind", "subject", "--limit", "1", "--json"],
         vec!["query", "--kind", "subject", "--json"],
-        vec!["finding", "list", "--change", "add-login", "--json"],
-        vec!["divergence", "list", "--json"],
+        vec!["findings", "list", "--change", "add-login", "--json"],
+        vec!["divergences", "list", "--json"],
         vec!["export", "--kind", "subject", "--json"],
     ] {
         let call: Vec<&str> = args.iter().copied().chain(["--cursor", CURSOR_0_34]).collect();
@@ -471,9 +511,11 @@ fn atip_canoncursor_14_a_call_given_by_input_is_carried_as_argv_options() {
         let first = canon_in(repo.path(), &args, &[], stdin);
         let document = json(&first);
         assert_eq!(document["ok"], true, "{what}: {document}");
-        let next: Vec<String> = document["meta"]["next"][0]["argv"].as_array().unwrap().iter().map(|word| word.as_str().unwrap().to_string()).collect();
-        assert!(!next.iter().any(|word| word == "--input" || word.starts_with("--input=") || word == "-"), "{what}: {next:?}");
-        assert!(next.iter().any(|word| word == "--kind=subject") && next.iter().any(|word| word == "--limit=1"), "{what}: {next:?}");
+        let next: Vec<String> = step::argv(&document["meta"]["next"][0]);
+        assert!(!next.iter().any(|word| word == "--input" || word == "-"), "{what}: {next:?}");
+        // A step carries the document it was given: the control arguments as options, the rest in `--input`, never the `-` of the first call.
+        let call = stepped(&next);
+        assert_eq!((call.document, call.controls.get("limit").map(String::as_str)), (serde_json::json!({"kind": "subject"}), Some("1")), "{what}: {next:?}");
         // Run as it is, with no stdin: the next page is read.
         let second = json(&run(repo.path(), &next, &[]));
         assert_eq!(second["ok"], true, "{what}: {second}");
@@ -494,12 +536,12 @@ fn atip_canoncursor_15_a_fields_value_that_cannot_be_read_is_the_same_usage_in_t
         ("a trailing comma", vec!["query", "--kind", "subject"], "subject_id,"),
         ("an array path on a scalar", vec!["query", "--kind", "subject"], "subject_id[]"),
         ("an unclosed bracketed key", vec!["query", "--kind", "subject"], "a[\"b"),
-        ("an unknown path", vec!["finding", "list", "--change", "add-login"], "nosuch"),
-        ("a kept path", vec!["finding", "list", "--change", "add-login"], "round"),
-        ("an unclosed bracketed key", vec!["finding", "list", "--change", "add-login"], "a[\"b"),
-        ("an unknown path", vec!["divergence", "list"], "nosuch"),
-        ("the empty value", vec!["divergence", "list"], ""),
-        ("a path of another output", vec!["divergence", "list"], "summary"),
+        ("an unknown path", vec!["findings", "list", "--change", "add-login"], "nosuch"),
+        ("a kept path", vec!["findings", "list", "--change", "add-login"], "round"),
+        ("an unclosed bracketed key", vec!["findings", "list", "--change", "add-login"], "a[\"b"),
+        ("an unknown path", vec!["divergences", "list"], "nosuch"),
+        ("the empty value", vec!["divergences", "list"], ""),
+        ("a path of another output", vec!["divergences", "list"], "summary"),
         ("an unknown path", vec!["export", "--kind", "subject"], "nosuch"),
         ("a trailing comma", vec!["export", "--kind", "subject"], "kind,"),
         ("a dotted path into a leaf", vec!["export", "--kind", "subject"], "digest.value"),
@@ -510,13 +552,16 @@ fn atip_canoncursor_15_a_fields_value_that_cannot_be_read_is_the_same_usage_in_t
         let text_call: Vec<&str> = args.iter().copied().chain(["--fields", value]).collect();
         let in_json = canon(repo.path(), &json_call);
         let error = json(&in_json)["error"].clone();
-        assert_eq!((in_json.status.code(), error["code"].as_str(), error["field"].as_str()), (Some(2), Some("USAGE"), Some("--fields")), "{args:?} {what}: {error}");
-        assert!(error["expected"].as_array().is_some_and(|paths| !paths.is_empty()), "{args:?} {what}: the declared paths: {error}");
+        assert_eq!((in_json.status.code(), error["code"].as_str(), error["reason"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("INVALID_VALUE")), "{args:?} {what}: {error}");
+        assert!(error["field"].as_str().is_some_and(|p| p.starts_with("/fields/")), "{args:?} {what}: {error}");
+        if what == "an unknown path" {
+            assert!(error["expected"].as_array().is_some_and(|paths| !paths.is_empty()), "{args:?} {what}: the declared paths: {error}");
+        }
         let in_text = canon(repo.path(), &text_call);
         assert_eq!(in_text.status.code(), Some(2), "{args:?} {what}");
         assert!(in_text.stdout.is_empty(), "{args:?} {what}: a refusal prints no report");
         let stderr = String::from_utf8_lossy(&in_text.stderr);
-        assert!(stderr.starts_with("canon: USAGE:") && stderr.contains("field: --fields"), "{args:?} {what}: {stderr}");
+        assert!(stderr.starts_with("canon: INPUT_INVALID:") && stderr.contains("field: /fields"), "{args:?} {what}: {stderr}");
         assert_eq!(snapshot(repo.path()), before, "{args:?} {what}: a refusal writes nothing");
     }
 }
@@ -555,7 +600,7 @@ fn atip_canoncursor_16_a_cursor_continues_the_same_call_written_in_another_order
         let joined = |options: &[(String, Option<String>)]| -> Vec<String> { options.iter().map(|(option, value)| value.as_ref().map_or_else(|| option.clone(), |value| format!("{option}={value}"))).collect() };
         let reversed: Vec<(String, Option<String>)> = options.iter().rev().cloned().collect();
         let cases: Vec<(&str, Vec<String>)> = vec![
-            ("the options in the reverse order, a value apart from its option, the page size spelled 01", [words.clone(), apart(&reversed), vec!["--limit".into(), "01".into(), "--cursor".into(), cursor.clone()]].concat()),
+            ("the options in the reverse order, a value apart from its option, the page size and the cursor apart from their options", [words.clone(), apart(&reversed), vec!["--limit".into(), "1".into(), "--cursor".into(), cursor.clone()]].concat()),
             ("each option as --name=value, the cursor first", [words.clone(), vec![format!("--cursor={cursor}")], joined(&options), vec!["--limit=1".into()]].concat()),
             ("the cursor and the page size between the options", [words.clone(), joined(&reversed[..1]), vec![format!("--cursor={cursor}"), "--limit=1".into()], joined(&reversed[1..])].concat()),
         ];
@@ -574,7 +619,7 @@ fn dash_repo() -> TempDir {
     std::fs::create_dir(&repo).unwrap();
     ok(&repo, &["init", "--no-harness"]);
     for subject in ["demo", "demo-two", "demo-three"] {
-        ok(&repo, &["subject", "new", subject, "--domain", "dev", "--title", &format!("Title {subject}")]);
+        ok(&repo, &["subjects", "create", "--id", subject, "--domain", "dev", "--title", &format!("Title {subject}")]);
     }
     parent
 }
@@ -593,8 +638,8 @@ fn atip_canoncursor_17_a_next_page_has_one_cursor_and_a_value_that_starts_with_a
             if page["meta"]["page"].get("nextCursor").is_none() {
                 break;
             }
-            let argv = page["meta"]["next"][0]["argv"].as_array().expect("a page with a cursor names its next call");
-            let next: Vec<String> = argv.iter().map(|word| word.as_str().unwrap().to_string()).collect();
+            assert!(page["meta"]["next"][0].is_object(), "a page with a cursor names its next call");
+            let next: Vec<String> = step::argv(&page["meta"]["next"][0]);
             let cursors: Vec<&String> = next.iter().filter(|word| word.starts_with("--cursor")).collect();
             assert_eq!(cursors.len(), 1, "{name}: the cursor that was run is replaced, not kept: {next:?}");
             assert_eq!(cursor_of(&next), page["meta"]["page"]["nextCursor"].as_str().unwrap(), "{name}");
@@ -609,8 +654,8 @@ fn atip_canoncursor_17_a_next_page_has_one_cursor_and_a_value_that_starts_with_a
     let parent = dash_repo();
     let first = json(&canon(parent.path(), &["query", "--kind", "subject", "--limit", "1", "--repo=-dash", "--json"]));
     assert_eq!(first["ok"], true, "{first}");
-    let next: Vec<String> = first["meta"]["next"][0]["argv"].as_array().unwrap().iter().map(|word| word.as_str().unwrap().to_string()).collect();
-    assert!(next.iter().any(|word| word == "--repo=-dash"), "{next:?}");
+    let next: Vec<String> = step::argv(&first["meta"]["next"][0]);
+    assert_eq!(stepped(&next).document["repo"], "-dash", "{next:?}");
     assert!(next.iter().all(|word| !word.starts_with('-') || word.starts_with("--")), "no word is a bare value that starts with a dash: {next:?}");
     assert!(next[1..].iter().all(|word| word.starts_with("--") && (word.contains('=') || word == "--json")), "every word after the command is an option, with its value inside: {next:?}");
     let second = json(&run(parent.path(), &next, &[]));

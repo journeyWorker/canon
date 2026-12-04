@@ -120,8 +120,8 @@ fn atip_codesplit_01_a_missing_subject_a_contradiction_and_an_empty_value_answer
     let d = dir.path();
     let before = tree(d);
     refused(d, &["evidence", "add", "--class", "test-run", "--ref", "r", "--role", "implementer"], "EVIDENCE_REQUIRED", None);
-    refused(d, &["evidence", "add", "--all-scenarios", "--scenario", "auth.login.01", "--report", "junit:r.xml", "--class", "test-run", "--ref", "r", "--role", "implementer"], "EVIDENCE_ARGUMENT_CONFLICT", None);
-    refused(d, &["evidence", "add", "--scenario", "auth.login.01", "--class", "test-run", "--ref", " ", "--role", "implementer"], "EVIDENCE_ARGUMENT_INVALID", None);
+    refused(d, &["evidence", "add-all", "--report", "junit:r.xml", "--class", "test-run", "--ref", "r", "--role", "implementer", "--from-ci", "--verdict", "faithful"], "EVIDENCE_ARGUMENT_CONFLICT", None);
+    refused(d, &["evidence", "add", "--scenario", "auth.login.01", "--class", "test-run", "--ref", " ", "--role", "implementer"], "INPUT_INVALID", Some("INVALID_VALUE"));
     refused(d, &["evidence", "add", "--scenario", "auth.login.01", "--class", "test-run", "--ref", "r", "--role", "implementer", "--command-result", "out.txt"], "EVIDENCE_ARGUMENT_REQUIRED", None);
     assert_eq!(tree(d), before, "a refusal writes nothing");
 }
@@ -139,8 +139,8 @@ fn atip_codesplit_01_a_task_that_names_no_task_is_task_not_found_for_the_payload
         let out = hermetic::canon().args(args).arg("--json").current_dir(d).env("CANON_ROLE", "planner").env_remove("CANON_ACTOR").output().unwrap();
         assert_eq!(out.status.code(), Some(0), "{args:?}: {}", String::from_utf8_lossy(&out.stdout));
     };
-    planner(&["subject", "new", "demo", "--domain", "dev", "--title", "Demo"]);
-    planner(&["change", "new", "add-login", "--subject", "demo", "--title", "Add login"]);
+    planner(&["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
+    planner(&["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
     let before = tree(d);
     refused(d, &["evidence", "add", "--task", "add-login#9", "--class", "test-run", "--ref", "r", "--role", "implementer"], "TASK_NOT_FOUND", None);
     refused(d, &["evidence", "approval-payload", "--task", "add-login#9", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z"], "TASK_NOT_FOUND", None);
@@ -152,8 +152,8 @@ fn atip_codesplit_01_a_task_that_names_no_task_is_task_not_found_for_the_payload
         &["evidence", "add", "--task", "add-login#1", "--class", "test-run", "--ref", "r", "--role", "implementer", "--surface-ref", "../x"][..],
         &["evidence", "approval-payload", "--task", "add-login#1", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z", "--surface-ref", "../x"][..],
     ] {
-        let doc = refused(d, args, "USAGE", None);
-        assert_eq!(doc["error"]["field"], "--surface-ref", "{doc}");
+        let doc = refused(d, args, "INPUT_INVALID", Some("INVALID_VALUE"));
+        assert_eq!(doc["error"]["field"], "/surfaceRef", "{doc}");
     }
 }
 
@@ -170,7 +170,7 @@ fn atip_codesplit_02_a_file_to_bind_is_refused_by_its_condition_and_nothing_is_w
     std::fs::write(outside.path().join("trace.zip"), b"elsewhere").unwrap();
     std::fs::create_dir_all(d.join("reports/dir")).unwrap();
     std::fs::write(d.join("reports/ok.txt"), b"fine").unwrap();
-    ok(d, &["scenario", "new", "auth.login.01", "--title", "A user signs in", "--case", "happy"]);
+    ok(d, &["scenarios", "create", "--id", "auth.login.01", "--title", "A user signs in", "--case", "happy"]);
     ok(d, &["inventory", "sync"]);
     let before = tree(d);
     let base = ["evidence", "add", "--scenario", "auth.login.01", "--project", "root", "--class", "test-run", "--ref", "r", "--role", "implementer", "--artifact"];
@@ -189,7 +189,7 @@ fn atip_codesplit_02_a_file_to_bind_is_refused_by_its_condition_and_nothing_is_w
         ("reports/none.png".to_string(), "REVIEW_ARTIFACT_NOT_FOUND"),
         ("reports/dir".to_string(), "REVIEW_ARTIFACT_INVALID"),
     ] {
-        refused(d, &["review", "scenario", "auth.login.01", "--project", "root", "--actor", "r", "--role", "reviewer", "--original-spec-ref", "HEAD", "--artifact", &artifact], code, None);
+        refused(d, &["reviews", "scenario", "auth.login.01", "--project", "root", "--actor", "r", "--role", "reviewer", "--original-spec-ref", "HEAD", "--artifact", &artifact], code, None);
     }
     assert_eq!(tree(d), before, "a refused binding stores no bytes and writes no record");
 }
@@ -200,16 +200,16 @@ fn atip_codesplit_02_a_file_to_bind_is_refused_by_its_condition_and_nothing_is_w
 fn atip_codesplit_03_ending_a_run_twice_is_a_conflict_with_the_reason_already_ended() {
     let dir = repo();
     let d = dir.path();
-    let begun = ok(d, &["dispatch", "begin", "--role", "dev", "--regime", REGIME]);
+    let begun = ok(d, &["runs", "create", "--role", "dev", "--regime", REGIME]);
     let run_id = begun["data"]["runId"].as_str().unwrap().to_string();
-    ok(d, &["dispatch", "end", &run_id, "--run-outcome", "succeeded"]);
+    ok(d, &["runs", "end", &run_id, "--run-outcome", "succeeded"]);
     let manifest = d.join(".canon/dispatch").join(format!("{run_id}.json"));
     let before = std::fs::read(&manifest).unwrap();
-    refused(d, &["dispatch", "end", &run_id, "--run-outcome", "failed"], "DISPATCH_CONFLICT", Some("ALREADY_ENDED"));
+    refused(d, &["runs", "end", &run_id, "--run-outcome", "failed"], "DISPATCH_CONFLICT", Some("ALREADY_ENDED"));
     assert_eq!(std::fs::read(&manifest).unwrap(), before);
 
     // A run recorded as pending, or as finished with no end time, cannot be closed: NOT_RUNNING, and the manifest keeps its bytes.
-    let begun = ok(d, &["dispatch", "begin", "--role", "dev", "--regime", REGIME]);
+    let begun = ok(d, &["runs", "create", "--role", "dev", "--regime", REGIME]);
     let second = begun["data"]["runId"].as_str().unwrap().to_string();
     let manifest = d.join(".canon/dispatch").join(format!("{second}.json"));
     let running = std::fs::read_to_string(&manifest).unwrap();
@@ -217,11 +217,11 @@ fn atip_codesplit_03_ending_a_run_twice_is_a_conflict_with_the_reason_already_en
     for status in ["pending", "succeeded"] {
         std::fs::write(&manifest, running.replace("\"status\": \"running\"", &format!("\"status\": \"{status}\""))).unwrap();
         let held = std::fs::read(&manifest).unwrap();
-        refused(d, &["dispatch", "end", &second, "--run-outcome", "succeeded"], "DISPATCH_CONFLICT", Some("NOT_RUNNING"));
+        refused(d, &["runs", "end", &second, "--run-outcome", "succeeded"], "DISPATCH_CONFLICT", Some("NOT_RUNNING"));
         assert_eq!(std::fs::read(&manifest).unwrap(), held, "a refused end leaves the manifest as it was");
     }
     std::fs::write(&manifest, &running).unwrap();
-    ok(d, &["dispatch", "end", &second, "--run-outcome", "succeeded"]);
+    ok(d, &["runs", "end", &second, "--run-outcome", "succeeded"]);
 }
 
 /// atip.codesplit.04: a malformed `skills:` or `specs:` section is `CONFIG_INVALID` with the reason `SKILLS` or `SPECS`, an unknown provider is
@@ -231,23 +231,23 @@ fn atip_codesplit_04_a_broken_section_and_a_bad_provider_answer_with_their_condi
     let dir = repo();
     let d = dir.path();
     let yaml = std::fs::read_to_string(d.join("canon.yaml")).unwrap();
-    refused(d, &["skills", "install", "--harness", "bogus"], "USAGE", None);
-    refused(d, &["skills", "install", "--skills-source", "no-such-dir"], "SKILLS_SOURCE_NOT_FOUND", None);
+    refused(d, &["skills-install", "--harness", "bogus"], "INPUT_INVALID", Some("INVALID_VALUE"));
+    refused(d, &["skills-install", "--skills-source", "no-such-dir"], "SKILLS_SOURCE_NOT_FOUND", None);
     std::fs::write(d.join("canon.yaml"), format!("{yaml}\nskills: [claude]\n")).unwrap();
     let before = tree(d);
-    refused(d, &["skills", "install"], "CONFIG_INVALID", Some("SKILLS"));
+    refused(d, &["skills-install"], "CONFIG_INVALID", Some("SKILLS"));
     assert_eq!(tree(d), before);
     std::fs::write(d.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\nspecs:\n  bogus: 1\n").unwrap();
     let before = tree(d);
     refused(d, &["inventory", "sync"], "CONFIG_INVALID", Some("SPECS"));
-    refused(d, &["plugin", "sync", "some-plugin"], "CONFIG_INVALID", Some("SPECS"));
+    refused(d, &["plugins", "sync", "some-plugin"], "CONFIG_INVALID", Some("SPECS"));
     assert_eq!(tree(d), before);
 
     // With the section mended, `plugin sync` goes on to its own check (the plugin is not installed), and it never waits for the scenario-index lock:
     // it takes none, so a lock another process holds is no refusal of it.
     std::fs::write(d.join("canon.yaml"), &yaml).unwrap();
     let held = FileLock::acquire(&d.join(".canon/scenario-index.lock"), Duration::ZERO).unwrap();
-    let out = run_env(d, &["plugin", "sync", "some-plugin"], &[("CANON_TEST_INDEX_LOCK_WAIT_MS", Path::new("200"))]);
+    let out = run_env(d, &["plugins", "sync", "some-plugin"], &[("CANON_TEST_INDEX_LOCK_WAIT_MS", Path::new("200"))]);
     let doc = body(&out);
     assert_eq!((out.status.code(), doc["error"]["code"].as_str()), (Some(2), Some("PLUGIN_REQUIRED")), "{doc}");
     drop(held);
@@ -259,10 +259,11 @@ fn atip_codesplit_04_a_broken_section_and_a_bad_provider_answer_with_their_condi
 fn atip_codesplit_05_no_brief_and_a_named_change_without_one_answer_with_their_own_code_and_the_fix_lets_the_call_through() {
     let dir = repo();
     let d = dir.path();
-    refused(d, &["brief", "show"], "BRIEF_REQUIRED", None);
-    refused(d, &["brief", "show", "no-such-change"], "BRIEF_NOT_FOUND", None);
+    // `briefs get` needs its change; the approval reads the repo's only live change when it is given none.
+    refused(d, &["briefs", "approve", "--approver", "Ana", "--note", "Go."], "BRIEF_REQUIRED", None);
+    refused(d, &["briefs", "get", "no-such-change"], "BRIEF_NOT_FOUND", None);
     let created = hermetic::canon()
-        .args(["subject", "new", "demo", "--domain", "dev", "--title", "Demo", "--json"])
+        .args(["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo", "--json"])
         .current_dir(d)
         .env("CANON_ROLE", "planner")
         .env_remove("CANON_ACTOR")
@@ -270,21 +271,21 @@ fn atip_codesplit_05_no_brief_and_a_named_change_without_one_answer_with_their_o
         .unwrap();
     assert_eq!(created.status.code(), Some(0), "{}", String::from_utf8_lossy(&created.stdout));
     let change = hermetic::canon()
-        .args(["change", "new", "add-login", "--subject", "demo", "--title", "Add login", "--json"])
+        .args(["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login", "--json"])
         .current_dir(d)
         .env("CANON_ROLE", "planner")
         .env_remove("CANON_ACTOR")
         .output()
         .unwrap();
     assert_eq!(change.status.code(), Some(0), "{}", String::from_utf8_lossy(&change.stdout));
-    ok(d, &["brief", "show"]);
+    ok(d, &["briefs", "get", "add-login"]);
 
     // A scenario no spec root declares is SCENARIO_INDEX_REQUIRED from `evidence approval-payload`, and the fix lets the same call through.
     let payload = ["evidence", "approval-payload", "--scenario", "auth.login.01", "--project", "root", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z"];
     let before = tree(d);
     refused(d, &payload, "SCENARIO_INDEX_REQUIRED", None);
     assert_eq!(tree(d), before, "a refusal writes nothing");
-    ok(d, &["scenario", "new", "auth.login.01", "--title", "A user signs in", "--case", "happy"]);
+    ok(d, &["scenarios", "create", "--id", "auth.login.01", "--title", "A user signs in", "--case", "happy"]);
     ok(d, &["inventory", "sync"]);
     assert!(ok(d, &payload)["data"]["payloadHex"].as_str().is_some_and(|hex| !hex.is_empty()), "the same call now gives the bytes to sign");
 }
@@ -329,8 +330,8 @@ fn atip_codesplit_07_a_file_or_lock_the_system_refuses_is_told_by_the_code_of_it
     std::fs::write(&response, "{}").unwrap();
     let before = tree(d);
     if let Some(guard) = Mode::set(&response, 0o000) {
-        refused(d, &["adapter", "validate", "--response", "resp.json"], "ADAPTER_FILE_DENIED", None);
-        refused(d, &["adapter", "authorize", "--response", "resp.json"], "ADAPTER_FILE_DENIED", None);
+        refused(d, &["adapter-validate", "--response", "resp.json"], "ADAPTER_FILE_DENIED", None);
+        refused(d, &["adapter-authorize", "--response", "resp.json"], "ADAPTER_FILE_DENIED", None);
         drop(guard);
     }
     assert_eq!(tree(d), before, "a refused read writes nothing");
@@ -425,9 +426,9 @@ fn brief_file(dir: &Path, change: &str) -> PathBuf {
 fn approval_repo() -> TempDir {
     let dir = repo();
     let d = dir.path();
-    ok(d, &["subject", "new", "s", "--domain", "dev", "--title", "S"]);
+    ok(d, &["subjects", "create", "--id", "s", "--domain", "dev", "--title", "S"]);
     for change in ["a", "c", "d"] {
-        ok(d, &["change", "new", change, "--subject", "s", "--title", change]);
+        ok(d, &["changes", "create", "--id", change, "--subject", "s", "--title", change]);
     }
     std::fs::write(brief_file(d, "a"), clean_brief()).unwrap();
     std::fs::write(brief_file(d, "d"), format!("{}\n```\nunclosed\n", clean_brief())).unwrap();
@@ -451,7 +452,7 @@ fn atip_codesplit_08_a_batch_approval_with_refused_ids_answers_with_the_first_re
     let tree_before = tree(d);
 
     // Three briefs, two refused: the first refused is `c`, which has blockers.
-    let out = run(d, &[&["brief", "approve", "a", "c", "d"][..], &ANSWER].concat());
+    let out = run(d, &[&["briefs", "approve", "a", "c", "d"][..], &ANSWER].concat());
     assert_eq!(out.status.code(), Some(2), "{}", String::from_utf8_lossy(&out.stdout));
     let doc = body(&out);
     assert!(doc.get("data").is_none(), "a refusal carries no data, so no data.refused either: {doc}");
@@ -466,14 +467,14 @@ fn atip_codesplit_08_a_batch_approval_with_refused_ids_answers_with_the_first_re
     assert_eq!(tree(d), tree_before, "nothing was written");
 
     // An id that has no change is the first refused id: its own code is the answer, and the others are details after it.
-    let missing = body(&run(d, &[&["brief", "approve", "ghost", "c", "a"][..], &ANSWER].concat()));
+    let missing = body(&run(d, &[&["briefs", "approve", "ghost", "c", "a"][..], &ANSWER].concat()));
     assert_eq!((missing["error"]["code"].as_str(), missing["error"].get("reason")), (Some("BRIEF_NOT_FOUND"), None), "{missing}");
     assert_eq!(missing["error"]["details"].as_array().unwrap().iter().map(|detail| detail["code"].as_str().unwrap()).collect::<Vec<_>>(), ["BRIEF_NOT_FOUND", "BRIEF_INVALID"], "{missing}");
     assert!(missing.get("data").is_none(), "{missing}");
     assert_eq!(tree(d), tree_before, "nothing was written");
 
     // One refused id has no `details`: the error is the cause itself.
-    let single = body(&run(d, &[&["brief", "approve", "c"][..], &ANSWER].concat()));
+    let single = body(&run(d, &[&["briefs", "approve", "c"][..], &ANSWER].concat()));
     assert_eq!((single["error"]["code"].as_str(), single["error"]["reason"].as_str()), (Some("BRIEF_INVALID"), Some("BLOCKERS")), "{single}");
     assert!(single["error"].get("details").is_none(), "{single}");
 }
@@ -483,7 +484,7 @@ fn atip_codesplit_08_a_batch_approval_with_refused_ids_answers_with_the_first_re
 fn atip_codesplit_09_the_refused_ids_fixed_one_at_a_time_let_the_same_call_approve_them_all() {
     let dir = approval_repo();
     let d = dir.path();
-    let call = [&["brief", "approve", "a", "c", "d"][..], &ANSWER].concat();
+    let call = [&["briefs", "approve", "a", "c", "d"][..], &ANSWER].concat();
     assert_eq!(run(d, &call).status.code(), Some(2));
     // `c` is fixed: the first refused id is now `d`.
     std::fs::write(brief_file(d, "c"), clean_brief()).unwrap();
