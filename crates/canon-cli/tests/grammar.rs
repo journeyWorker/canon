@@ -122,7 +122,7 @@ fn listed(out: &Output) -> Vec<Value> {
 
 /// The operation ids of a listing, as the commands a person types (`evidence add`, `init-check`).
 fn names(commands: &[Value]) -> Vec<String> {
-    commands.iter().map(|c| harness::path_of(c)).collect()
+    commands.iter().map(harness::path_of).collect()
 }
 
 fn has(names: &[String], word: &str) -> bool {

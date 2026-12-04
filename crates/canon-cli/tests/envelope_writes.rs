@@ -129,7 +129,7 @@ fn strategy_approval_payload_json_is_the_payload_as_data_and_the_signing_is_a_hu
     let step = &shown["meta"]["next"][0];
     assert_eq!(step["x-canon"]["actor"], "human", "signing is the human's: {shown}");
     assert_eq!(step["operation"], "strategies.promote", "{shown}");
-    assert_eq!(step::argv(&step)[0], "strategies", "{shown}");
+    assert_eq!(step::argv(step)[0], "strategies", "{shown}");
     assert!(shown.get("payloadHex").is_none(), "the old top-level keys are gone: {shown}");
 
     // The human form stays the bare payload a signer reads.
