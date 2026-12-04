@@ -3,19 +3,19 @@ env: { CANON_ACTOR: canon }
 steps:
   - args: [init, --no-agents-md, --no-policy]
     exit: 0
-  - args: [scenario, new, --input, "{ not json", --json]
+  - args: [scenarios, create, --input, "{ not json", --json]
     exit: 2
-  - args: [scenario, new, --input, "", --json]
+  - args: [scenarios, create, --input, "", --json]
     exit: 2
-  - args: [scenario, new, --input, no-such-file.json, --json]
+  - args: [scenarios, create, --input, no-such-file.json, --json]
     exit: 2
-  - args: [scenario, new, --input, "[{\"operands\":[\"a.b.01\"],\"title\":\"t\"}, 3]", --json]
+  - args: [scenarios, create, --input, "[{\"operands\":[\"a.b.01\"],\"title\":\"t\"}, 3]", --json]
     exit: 2
   - args: [purge, --input, "[{\"repo\":\".\"}]", --json]
     exit: 2
-  - args: [scenario, new, --input, "{\"operands\":[\"a.b.01\"],\"title\":\"t\",\"nosuch\":1}", --json]
+  - args: [scenarios, create, --input, "{\"operands\":[\"a.b.01\"],\"title\":\"t\",\"nosuch\":1}", --json]
     exit: 2
-  - args: [scenario, new, --input, "{\"operands\":[\"a.b.01\"],\"title\":\"t\",\"json\":true}", --json]
+  - args: [scenarios, create, --input, "{\"operands\":[\"a.b.01\"],\"title\":\"t\",\"json\":true}", --json]
     exit: 2
-  - args: [scenario, new, --input, "{\"operands\":[\"a.b.01\"],\"title\":true}", --json]
+  - args: [scenarios, create, --input, "{\"operands\":[\"a.b.01\"],\"title\":true}", --json]
     exit: 2

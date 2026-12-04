@@ -1,3 +1,2 @@
-canon: USAGE: --change must be a kebab-case slug: lowercase letters and digits, single hyphens between them
-  field: --change
-  hint: a working call: canon finding list --change add-login; `canon schema finding list --json` lists the domain of each argument
+canon: INPUT_INVALID: the value is outside the domain {"pattern":"^[a-z0-9]+(-[a-z0-9]+)*$"}
+  field: /change

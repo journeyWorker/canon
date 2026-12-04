@@ -3,15 +3,15 @@ env: { CANON_ACTOR: canon }
 steps:
   - args: [init, --no-agents-md, --no-policy]
     exit: 0
-  - args: [subject, new, --input, "[{\"operands\":[\"alpha\"],\"domain\":\"dev\",\"title\":\"Alpha\"},{\"operands\":[\"beta\"],\"domain\":\"dev\",\"title\":3}]", --json]
+  - args: [subjects, create, --input, "[{\"id\":\"alpha\",\"domain\":\"dev\",\"title\":\"Alpha\"},{\"id\":\"beta\",\"domain\":\"dev\",\"title\":3}]", --json]
     exit: 2
-  - args: [subject, new, --input, "[{\"operands\":[\"alpha\"],\"domain\":\"dev\",\"title\":\"Alpha\"},{\"operands\":[\"beta\"],\"domain\":\"dev\",\"title\":\"Beta\"}]", --json]
+  - args: [subjects, create, --input, "[{\"id\":\"alpha\",\"domain\":\"dev\",\"title\":\"Alpha\"},{\"id\":\"beta\",\"domain\":\"dev\",\"title\":\"Beta\"}]", --json]
     exit: 0
-  - args: [subject, new, --input, "[{\"operands\":[\"alpha\"],\"domain\":\"dev\",\"title\":\"Alpha\"},{\"operands\":[\"beta\"],\"domain\":\"dev\",\"title\":\"Beta\"}]", --json]
+  - args: [subjects, create, --input, "[{\"id\":\"alpha\",\"domain\":\"dev\",\"title\":\"Alpha\"},{\"id\":\"beta\",\"domain\":\"dev\",\"title\":\"Beta\"}]", --json]
     exit: 1
-  - args: [subject, move, --input, "[{\"operands\":[\"nosuch\"],\"to\":\"specced\"},{\"operands\":[\"alpha\"],\"to\":\"specced\"}]", --json]
+  - args: [subjects, move, --input, "[{\"id\":\"nosuch\",\"to\":\"specced\"},{\"id\":\"alpha\",\"to\":\"specced\"}]", --json]
     exit: 1
-  - args: [subject, adopt, --input, "[{\"operands\":[\"alpha\"],\"change\":\"nosuch\"}]", --json]
+  - args: [subjects, adopt, --input, "[{\"id\":\"alpha\",\"change\":\"nosuch\"}]", --json]
     exit: 1
-  - args: [subject, move, --input, "[{\"operands\":[\"alpha\"],\"to\":\"specced\"},{\"operands\":[\"alpha\"],\"to\":\"shipped\"},{\"operands\":[\"beta\"],\"to\":\"specced\"}]", --json]
+  - args: [subjects, move, --input, "[{\"id\":\"alpha\",\"to\":\"specced\"},{\"id\":\"alpha\",\"to\":\"shipped\"},{\"id\":\"beta\",\"to\":\"specced\"}]", --json]
     exit: 1

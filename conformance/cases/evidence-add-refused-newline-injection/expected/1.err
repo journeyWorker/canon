@@ -1,3 +1,2 @@
-canon: EVIDENCE_ARGUMENT_INVALID: --summary must be one non-empty line of text: it is blank, or has a control character, a line separator or a paragraph separator inside it
-  field: --summary
-  hint: a working call: canon evidence add --scenario auth.login.01 --class test-run --ref "npm test" --role implementer; `canon schema evidence add --json` lists the domain of each argument
+canon: INPUT_INVALID: the value is outside the domain {"pattern":"^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$"}
+  field: /summary

@@ -4,5 +4,5 @@ steps:
     exit: 0
   - args: [gate, promote]
     exit: 0
-  - args: [task, done, "it-circular#1.1"]
+  - args: [tasks, done, "1.1", --parent, it-circular]
     exit: 0

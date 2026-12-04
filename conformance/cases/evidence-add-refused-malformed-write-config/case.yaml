@@ -2,7 +2,7 @@ description: "0.16 D2: a canon.yaml `write:` section with a value other than `pr
 steps:
   - args: [evidence, add, --scenario, cart.add.01, --project, root, --class, test-run, --ref, "cargo test cart_add", --role, implementer, --actor, impl-agent]
     exit: 2
-  - args: [finding, add, --change, c-cart, --round, "1", --seq, "1", --severity, note, --actor, r, --summary, s]
+  - args: [findings, create, --change, c-cart, --round, "1", --seq, "1", --severity, note, --actor, r, --summary, s]
     exit: 2
-  - args: [init, --check]
+  - args: [init-check]
     exit: 1

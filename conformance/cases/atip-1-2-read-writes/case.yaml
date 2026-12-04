@@ -3,11 +3,11 @@ env: { CANON_ACTOR: canon }
 steps:
   - args: [init, --no-agents-md, --no-policy]
     exit: 0
-  - args: [subject, show, nosuch, --json]
+  - args: [subjects, get, nosuch, --json]
     exit: 2
-  - args: [subject, move, nosuch, --to, specced, --json]
+  - args: [subjects, move, nosuch, --to, specced, --json]
     exit: 2
-  - args: [schema, subject, show, --json]
+  - args: [schema, subjects.get, --json]
     exit: 0
   - args: [schema, dashboard, --json]
     exit: 0

@@ -5,7 +5,7 @@ steps:
     exit: 2
   - args: [finding, --help, --json]
     exit: 2
-  - args: [finding, close, --help, --json]
+  - args: [findings, close, --help, --json]
     exit: 2
   - args: [-h, --json, finding, close]
     exit: 2
@@ -23,5 +23,5 @@ steps:
     exit: 2
   - args: [--version]
     exit: 0
-  - args: [finding, close, --help]
+  - args: [findings, close, --help]
     exit: 0

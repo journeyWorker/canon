@@ -1,3 +1,4 @@
-canon: EVIDENCE_ARGUMENT_CONFLICT: `--all-scenarios` is given, which cannot be given with `--scenario`, `--task`, `--report-case`, `--approver`, `--approval-role`, `--signature-file`, `--approval-at`
-  field: --scenario
-  hint: --all-scenarios writes one record per scenario its report owns, so it names no single subject. a working call: canon evidence add --scenario auth.login.01 --class test-run --ref "npm test" --role implementer; `canon schema evidence add --json` lists the constraints of the command
+canon: INPUT_INVALID: unexpected argument '--scenario' found
+  field: /scenario
+  expected: project, class, ref, verdict, summary, commandResult, run, surfaceRef, actor, role, session, rev, artifact, report, fromCi, maxArtifactMib, overrideReason, promote, noPromote, repo, as
+  hint: a working call: canon evidence add-all --report junit:test-results.xml --role implementer; `canon schema evidence.add-all --json` lists every argument; `canon evidence add-all` takes only: --project --class --ref --verdict --summary --command-result --run --surface-ref --actor --role --session --rev --artifact --report --from-ci --max-artifact-mib --override-reason --promote --no-promote --repo (and the global --as)

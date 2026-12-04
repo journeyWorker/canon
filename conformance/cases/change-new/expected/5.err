@@ -1,2 +1,2 @@
-canon: SUBJECT_NOT_FOUND: subject `no-such-subject` does not exist (author it with `canon subject new` first)
-  hint: author it with `canon subject new <id> --domain <domain> --title <title>`, or check the id against the subjects `canon status` lists
+canon: SUBJECT_NOT_FOUND: subject `no-such-subject` does not exist (author it with `canon subjects create` first)
+  hint: author it with `canon subjects create --id <id> --domain <domain> --title <title>`, or check the id against the subjects `canon status` lists
