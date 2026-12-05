@@ -92,7 +92,7 @@ canon 0.49.0은 `ATIP 2.0 CLI L2`를 선언하고 검사기 0.5.3, 크레이트 
 - 옛 철자 표는 코드의 한 곳이다. 거절, `canon migrate`의 재작성, CHANGELOG의 표, 문서 페이지가 모두 그 표를 읽고, 생성한 결과가 저장소의 파일과 다르면 점검이 실패한다.
 - `canon status --json`의 `subjects[]`에 `evidence`(`tests`, `failures`, `runAt`)와 `approval`(`approvedBy`, `at`, `relay`)이 있다. `canon briefs approve --relay-ref <REF>`가 승인에 티켓을 남긴다.
 - `canon status --json`이 느린 이유가 측정되어 있고, 새 멤버가 그 시간을 늘리지 않는다.
-- 안정판 발행 뒤 `next`가 `latest`보다 낮은 버전을 가리키면 릴리스 점검이 실패하거나 `next`를 옮긴다.
+- 안정판 발행 뒤 `next`가 `latest`보다 낮은 버전을 가리키면 릴리스 단계가 `next`를 안정판으로 옮긴다.
 - `canon status --json`의 `data.inputs`가 `{digest, files}`를 낸다. `files`는 status가 읽은 파일의 정렬된 저장소 상대 경로이고 `digest`는 정확히 그 파일들에 대한 sha256이다.
 - 모든 PR에서 항상 실행되는 집계 점검 잡 하나가 `Test`와 `Build Native`의 결과를 모아 통과나 실패를 낸다. 필터로 실행되지 않은 `Test`는 통과로 읽고, main의 ruleset이 이 잡만 요구한다.
 - 0.49.0의 계약에서 깨지는 것은 `NOT_OBJECT`의 `field` 하나이고 그 결정은 단두대 #210이다. 다른 깨짐이 생기면 구현 전에 journey가 정한다.
@@ -123,7 +123,7 @@ canon 0.49.0은 `ATIP 2.0 CLI L2`를 선언하고 검사기 0.5.3, 크레이트 
 5. F5 대시보드 운영자가 `canon status --json`을 읽는다 → 주제마다 최근 시험 합계와 승인 정보를 본다 → JUnit 파일과 `Approved:` 줄을 직접 읽지 않는다.
 6. F6 승인을 기록하는 에이전트가 `canon briefs approve … --relayed-via <tool> --relay-ref <REF>`를 부른다 → 승인에 티켓이 남는다 → F5의 `approval.relay.ref`에서 같은 값을 읽는다.
 7. F7 대시보드 운영자와 기여자가 `canon status --json`이 오래 걸리는 것을 본다 → 프로파일이 시간이 쓰이는 곳을 보여 준다 → 새 멤버를 더해도 시간이 늘지 않는다.
-8. F8 릴리스 담당이 안정판을 발행한다 → 발행 점검이 `next` 태그를 읽는다 → `next`가 `latest`보다 낮으면 실패하거나 옮겨진다.
+8. F8 릴리스 담당이 안정판을 발행한다 → 발행 단계가 `next` 태그를 읽는다 → `next`가 `latest`보다 낮으면 안정판으로 옮겨진다.
 9. F9 대시보드 운영자가 `canon status --json`의 `data.inputs`를 읽는다 → 읽은 파일 목록과 digest를 본다 → 같은 저장소에서 `canon status`를 다시 불러 digest가 같음을 확인한다.
 10. F10 기여자가 PR을 올린다 → 집계 점검이 `Test`와 `Build Native`의 결과를 모은다 → 실패한 PR은 집계 점검이 실패하고 문서만 바꾼 PR은 통과한다. 병합 차단은 owner가 ruleset을 적용한 뒤에 같은 두 PR로 확인한다.
 
@@ -176,7 +176,9 @@ canon 0.49.0은 `ATIP 2.0 CLI L2`를 선언하고 검사기 0.5.3, 크레이트 
 - `canon status`는 승인 줄의 `(brief sha256:…)`와 같은 `digest`의 항목에서 `approval.relay.ref`를 읽는다. brief를 고쳐 다시 승인하면 옛 항목은 무시된다. `--relay-ref` 없이 받은 승인은 `ref`가 없다.
 - 승인 줄을 쓰는 모든 경로는 그 `digest`의 항목도 맞춰 쓴다. 경로는 승인자나 note가 다른 재승인, code tree가 달라진 승인, `changes reopen` 뒤의 승인, 대시보드의 승인, `--delegated` 승인이다. `--relay-ref`가 있으면 항목을 새 값으로 바꾸고 없으면 항목을 지운다. 이전 승인의 ref는 남지 않는다.
 - "이미 승인됨" 판정은 승인 줄과 함께 그 `digest` 항목의 `ref`도 비교한다. 줄이 같아도 `ref`가 다르거나 없어졌으면 새 승인으로 보고 항목만 고쳐 쓴다. 이때 `Approved:` 줄은 바뀌지 않는다. `ref`도 같으면 아무것도 쓰지 않는다.
-- 쓰기 전 점검: 임시 파일과 `approval-relay.json`의 쓰기 가능 여부를 `brief.md`와 같은 사전 점검에 넣는다. 이 점검은 여러 change를 한 번에 승인할 때 앞 change만 쓰이고 멈추는 일을 막는다. 쓸 수 없으면 `WRITE_DENIED`, 종료 코드 2이고 아무것도 쓰이지 않는다. 점검을 통과한 뒤 쓰기가 실패하면 `BRIEF_WRITE_FAILED`다.
+- 정책 승인이 함께 오는 호출은 같은 ref의 재승인에서 정책 기록을 새로 쓰지 않는다. 정책 기록은 ref를 받지 않으므로 그 기록을 비교할 때 ref를 뺀다.
+- `--relay-ref`가 없고 그 `digest`의 항목도 없으면 `approval-relay.json`을 만들지도 쓰지도 않고 쓰기 전 점검에도 넣지 않는다. 이때 동작은 0.49.0과 같다.
+- 쓰기 전 점검(`--relay-ref`가 있거나 지울 항목이 있을 때만): 임시 파일과 `approval-relay.json`의 쓰기 가능 여부를 `brief.md`와 같은 사전 점검에 넣는다. 이 점검은 여러 change를 한 번에 승인할 때 앞 change만 쓰이고 멈추는 일을 막는다. 쓸 수 없으면 `WRITE_DENIED`, 종료 코드 2이고 아무것도 쓰이지 않는다. 점검을 통과한 뒤 쓰기가 실패하면 `BRIEF_WRITE_FAILED`다.
 - 쓰는 순서: (1) 새 항목을 담은 파일을 임시 이름으로 쓴다. (2) 줄이 바뀌면 `brief.md`의 줄을 쓴다. (3) 임시 파일을 `approval-relay.json`으로 바꾼다.
 - (2)에서 실패하면 임시 파일을 지우고 `brief.md`와 `approval-relay.json`은 바뀌지 않는다. (3)에서 실패하면 줄을 이전 내용으로 되돌리고 임시 파일을 지운다. 어느 brief 승인과도 짝이 없는 항목은 `status`가 무시한다.
 - 정책 승인이 함께 오는 호출에서 `.canon/policy.approval.json`은 지금처럼 brief보다 먼저 쓰이고 이 되돌리기에 들지 않는다. 그 파일의 relay 기록은 `ref`를 받지 않는다.
@@ -194,8 +196,8 @@ canon 0.49.0은 `ATIP 2.0 CLI L2`를 선언하고 검사기 0.5.3, 크레이트 
 ### F8 안정판 뒤의 `next` 태그
 
 - 측정: `@journeykit/canon`과 코어 패키지 네 개의 `npm view … dist-tags`는 `latest`가 `0.49.0`뿐이고 `next`가 없다. 이슈가 걱정하는 "옛 prerelease에 머무는 `next`"는 지금 생기지 않았다. canon은 prerelease를 `--tag next`로 내고(`publish.yml`) 안정판은 태그 없이 `latest`로 낸다.
-- 바뀌는 것: `publish.yml`의 stable 경로에서 마지막 `npm publish` 단계 뒤에 단계 하나를 둔다. 이 단계는 다섯 패키지마다 `npm view <pkg> dist-tags --json`을 읽고, `next`가 있고 `latest`보다 낮으면 `npm dist-tag add <pkg>@<version> next`로 옮기거나 단계를 실패로 끝낸다(질문 6). `scripts/check-release-workflow-safety.py`는 npm을 부르지 않고 워크플로 파일을 읽어, 이 단계가 stable 경로의 발행 단계 뒤에 있고 `--tag latest`를 쓰지 않는지만 확인한다.
-- 실패 경로: 단계의 판정은 `latest`와 `next`의 버전 문자열을 받는 함수 하나로 분리하고, 그 함수를 시험한다. `next`가 `0.48.0-rc.1`, `latest`가 `0.49.0`이면 판정이 "낮음"이다. npm 조회가 실패하면 통과로 처리하지 않는다.
+- 바뀌는 것: `publish.yml`의 stable 경로에서 마지막 `npm publish` 단계 뒤에 단계 하나를 둔다. 이 단계는 다섯 패키지마다 `npm view <pkg> dist-tags --json`을 읽고, `next`가 있고 `latest`보다 낮으면 `npm dist-tag add <pkg>@<version> next`로 옮긴다(질문 6). `scripts/check-release-workflow-safety.py`는 npm을 부르지 않고 워크플로 파일을 읽어, 이 단계가 stable 경로의 발행 단계 뒤에 있고 `--tag latest`를 쓰지 않는지만 확인한다.
+- 실패 경로: 단계의 판정은 `latest`와 `next`의 버전 문자열을 받는 함수 하나로 분리하고, 그 함수를 시험한다. `next`가 `0.48.0-rc.1`, `latest`가 `0.49.0`이면 판정이 "낮음"이고 단계가 `dist-tag add`를 부른다. npm 조회가 실패하면 단계가 실패하고 통과로 처리하지 않는다.
 - 수동 실행(`workflow_dispatch`)의 dry run에서는 새 단계가 `npm dist-tag add`를 하지 않고 조회와 판정만 하며 결과를 단계 요약에 적는다. `publish.yml`은 다섯 발행 단계에만 `NPM_CONFIG_DRY_RUN`을 두므로, 새 단계가 레지스트리를 바꾸지 않도록 단계 안에서 dry run 여부를 직접 확인한다. 시험은 dry run에서 `dist-tag add`를 부르지 않음을 확인한다.
 
 ### F9 `status`의 `data.inputs`
@@ -226,9 +228,9 @@ canon 0.49.0은 `ATIP 2.0 CLI L2`를 선언하고 검사기 0.5.3, 크레이트 
 | F3 | 옛 명령 50개를 모두 불러 종료 코드 2이고 `error.hint.operation`이 표의 새 operation이며 `error.expected`의 원소다 | 옛 옵션 행은 `expected`가 operation의 인자 이름 전부다. 표에 행이 없는 철자는 `hint.operation`이 없다. 후계가 없는 행은 `hint.operation`이 없다 |
 | F4 | 표를 고치고 생성하면 CHANGELOG 표와 문서 페이지가 같이 바뀐다. `canon migrate`의 결과가 0.49.0과 바이트까지 같다 | 행 하나를 빼고 생성하지 않으면 점검이 실패한다. `new`가 없는 operation이면 실패한다 |
 | F5 | JUnit 합계를 아는 픽스처(시험 12, 실패 2)에서 `subjects[].evidence`가 `{tests: 12, failures: 2, runAt}`이고 `runAt`이 가장 늦은 evidence의 `at`이다. 승인된 주제의 `approval`이 `approvedBy`, `at`을 갖는다 | JUnit이 없는 주제는 `evidence`가 없다. 읽을 수 없는 artifact는 합계에서 빠지고 `meta.warnings`에 코드 `EVIDENCE_ARTIFACT_UNREADABLE`이 하나 있다. 사람이 승인한 주제는 `relay`가 없다 |
-| F6 | `--relayed-via ask --relay-ref guillotine#169`로 승인한 뒤 `status`의 `approval.relay`가 `{tool: "ask", ref: "guillotine#169"}`이고 `briefs approve`의 답의 relay 멤버에도 같은 `ref`가 있다. 같은 승인 줄에 ref 문자열이 없다. 같은 승인을 다른 ref로 다시 하면 `status`와 답이 모두 새 ref다 | `--relay-ref`만 주면 `INPUT_INVALID`, 사유 `CONSTRAINT`, `field` `/relayRef`이고 brief가 바뀌지 않는다. 공백이 든 ref는 `INVALID_VALUE`다. brief를 고쳐 ref 없이 다시 승인해도, 같은 승인을 ref 없이 다시 해도, 같은 digest를 다른 승인자나 note로 다시 해도 `approval.relay.ref`가 없다. `approval-relay.json`을 쓸 수 없으면 `WRITE_DENIED`, 종료 코드 2이고 줄이 이전 그대로다. 점검 뒤 쓰기가 실패하면 `BRIEF_WRITE_FAILED`이고 줄이 이전 그대로다 |
+| F6 | `--relayed-via ask --relay-ref guillotine#169`로 승인한 뒤 `status`의 `approval.relay`가 `{tool: "ask", ref: "guillotine#169"}`이고 `briefs approve`의 답의 relay 멤버에도 같은 `ref`가 있다. 같은 승인 줄에 ref 문자열이 없다. 같은 승인을 다른 ref로 다시 하면 `status`와 답이 모두 새 ref다. 같은 승인을 같은 ref로 다시 하면 답의 `data.unchanged`가 `true`이고 `brief.md`와 `approval-relay.json`이 바이트까지 같다. ref 없이 승인한 change에는 `approval-relay.json`이 생기지 않는다 | `--relay-ref`만 주면 `INPUT_INVALID`, 사유 `CONSTRAINT`, `field` `/relayRef`이고 brief가 바뀌지 않는다. 공백이 든 ref는 `INVALID_VALUE`다. brief를 고쳐 ref 없이 다시 승인해도, 같은 승인을 ref 없이 다시 해도, 같은 digest를 다른 승인자나 note로 다시 해도 `approval.relay.ref`가 없다. `approval-relay.json`을 쓸 수 없으면 `WRITE_DENIED`, 종료 코드 2이고 줄이 이전 그대로다. 점검 뒤 쓰기가 실패하면 `BRIEF_WRITE_FAILED`이고 줄이 이전 그대로다 |
 | F7 | 새 멤버를 더하기 전과 후의 `status` 시간이 기준 안이다. 프로파일 결과가 evidence로 묶여 있다 | 기준을 넘으면 점검이 실패한다 |
-| F8 | `next`가 없거나 `latest` 이상이면 점검이 통과한다 | `next`가 `latest`보다 낮은 모의 결과와 npm 조회 실패에서 점검이 실패한다 |
+| F8 | `next`가 없거나 `latest` 이상이면 판정이 "낮음"이 아니고 단계가 `dist-tag add`를 부르지 않는다 | `next`가 `0.48.0-rc.1`, `latest`가 `0.49.0`인 모의 결과에서 판정이 "낮음"이고 단계가 `npm dist-tag add <pkg>@0.49.0 next`를 부른다. dry run에서는 부르지 않는다. npm 조회가 실패하면 단계가 실패한다 |
 | F9 | 같은 저장소 상태에서 `canon status --json`을 두 번 불러 `data.inputs`의 `digest`와 `files`가 같다. `files`는 정렬된 저장소 상대 경로다. 읽은 파일 하나를 바꾸면 `digest`가 바뀐다 | 읽지 않는 파일을 바꾸면 `digest`가 같다. 읽을 수 없는 파일은 `files`에 없다 |
 | F10 | 판정 함수가 (`Test` 통과, `Build Native` 통과)에서 통과, (`Test` 없음, 바꾼 파일이 필터 밖)에서 통과, (`Test` 실패)에서 실패, (진행 중)에서 기다림이다. 시험 PR 둘에서 집계 잡의 결론을 단언한다. 실패하는 `cargo test`를 가진 PR은 `failure`로, 문서만 바꾼 PR은 `success`로 끝난다. PR 주소가 evidence에 묶여 있다. 병합 차단은 owner가 ruleset을 적용한 뒤 같은 두 PR로 확인하며 이 변경의 시나리오가 아니다 | 바꾼 파일이 필터에 드는데 `Test` 실행이 아직 없으면 기다림이고, 제한 시간까지 없으면 실패다. 제한 시간 초과는 실패다 |
 
