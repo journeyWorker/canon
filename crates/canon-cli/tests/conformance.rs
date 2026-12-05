@@ -162,6 +162,7 @@ fn base_env(home: &Path) -> BTreeMap<String, String> {
 // 5. 12-hex record digests in ledger record paths
 //    (`kind=<kind>/<components>_<8 hex>.json`) ->
 //    `_<digest8>.json`.
+// 6. The digest of `canon status`'s `data.inputs` -> `<inputs>` (it covers record bytes that carry their write time).
 
 fn normalize(text: &str, repo_paths: &[String]) -> String {
     let mut out = text.to_string();
@@ -170,7 +171,27 @@ fn normalize(text: &str, repo_paths: &[String]) -> String {
     }
     let out = replace_rfc3339(&out);
     let out = replace_ulids(&out);
-    replace_ledger_digests(&out)
+    replace_inputs_digest(&replace_ledger_digests(&out))
+}
+
+/// `"inputs":{"digest":"sha256:<64 hex>` -> `"inputs":{"digest":"sha256:<inputs>`.
+fn replace_inputs_digest(text: &str) -> String {
+    const OPEN: &str = "\"inputs\":{\"digest\":\"sha256:";
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(OPEN) {
+        let (head, tail) = rest.split_at(at + OPEN.len());
+        out.push_str(head);
+        let hex = tail.bytes().take_while(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')).count();
+        if hex == 64 {
+            out.push_str("<inputs>");
+            rest = &tail[hex..];
+        } else {
+            rest = tail;
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The repo path spellings to replace, longest first so the canonical
@@ -703,4 +724,14 @@ fn mismatch_diff_is_unified_with_context() {
         unified_diff(expected, actual),
         "--- expected\n+++ actual\n@@ -2,7 +2,7 @@\n b\n c\n d\n-e\n+E\n f\n g\n h\n"
     );
+}
+
+#[test]
+fn the_inputs_digest_rule_rewrites_that_digest_and_no_other() {
+    let digest = "0123456789abcdef".repeat(4);
+    let text = format!("{{\"inputs\":{{\"digest\":\"sha256:{digest}\",\"files\":[]}},\"planDigest\":\"sha256:{digest}\"}}");
+    let got = normalize(&text, &[]);
+    assert_eq!(got, format!("{{\"inputs\":{{\"digest\":\"sha256:<inputs>\",\"files\":[]}},\"planDigest\":\"sha256:{digest}\"}}"));
+    let short = "{\"inputs\":{\"digest\":\"sha256:0123\"}}";
+    assert_eq!(normalize(short, &[]), short, "a value that is not 64 hex characters is kept");
 }
