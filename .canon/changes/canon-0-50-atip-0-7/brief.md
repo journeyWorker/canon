@@ -273,3 +273,5 @@ canon 0.49.0은 `ATIP 2.0 CLI L2`를 선언하고 검사기 0.5.3, 크레이트 
 - `list`가 아닌 operation에 paging을 더하는 일. 측정이 요구하지 않았고, 요구하게 되면 journey가 정하는 항목(위 1번)이다.
 - 프로파일이 싼 고치기로 보이지 않는 `canon status`의 구조 개선. 후속 변경이다(질문 3).
 - 다른 저장소의 파일을 찾거나 고치는 일.
+
+Approved: journey 2026-12-05T05:42:47Z — "Delegated: journey's standing delegation (2026-12-01: clean plan review -> agents approve) and his 2026-12-05 order to proceed alone except data deletion, core architecture and stable-contract breaks. journey did not read this brief. Its one break, NOT_OBJECT field /<index> (#170), is journey's own ruling in 단두대 #210. Plan review round 7 approve, plan-reviewer-050, no open P0/P1." (relayed by orchestrator canon-BEA via chat) (code tree b1618f87ba3790620b7088ef82e3ae01be6fd615) (brief sha256:f27f48323e62b9e799d0e49690c8d33216c2405cc1e956b1fd3d3a440e0a9665)
