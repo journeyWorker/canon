@@ -154,7 +154,7 @@ fn load_spec_roots_with_former(canon_yaml: &Path) -> Result<Vec<(SpecRoot, Vec<P
     // Missing / unreadable canon.yaml: fail-soft (no config at all is
     // a legitimate first-run / minimal state) — same as
     // `IngestSourceConfig::load`.
-    let Ok(text) = std::fs::read_to_string(canon_yaml) else {
+    let Ok(text) = canon_store::eio::read_to_string(canon_yaml) else {
         return Ok(vec![(default_root(repo_root), Vec::new())]);
     };
     // A PRESENT but non-YAML canon.yaml fails LOUD: a syntax typo in a
@@ -674,7 +674,7 @@ pub fn feature_file_scan(path: &Path) -> Option<std::sync::Arc<FeatureFileScan>>
             return Some(std::sync::Arc::clone(file));
         }
     }
-    let bytes = std::fs::read(path).ok()?;
+    let bytes = canon_store::eio::read(path).ok()?;
     let text = std::str::from_utf8(&bytes).ok()?;
     let file = std::sync::Arc::new(FeatureFileScan {
         scan: canon_fmt::gherkin::scan(text),

@@ -33,7 +33,7 @@ pub fn temp_path(brief: &Path) -> PathBuf {
 
 /// The entries beside `brief`; none when the file is absent or is not a list of entries (nothing there pairs with an approval).
 pub fn read(brief: &Path) -> Vec<Entry> {
-    std::fs::read_to_string(path(brief)).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+    canon_store::eio::read_to_string(path(brief)).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
 }
 
 /// The reference recorded for the approval at `digest`.

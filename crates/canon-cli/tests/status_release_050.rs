@@ -274,3 +274,16 @@ fn atip_release050_18_a_file_nothing_read_leaves_the_digest_and_an_unreadable_fi
     assert_eq!(stored(&after), 0, "{after}");
     assert_ne!(after["digest"], first["digest"]);
 }
+
+#[test]
+fn atip_release050_17_a_new_ref_alone_changes_the_digest_because_approval_relay_json_is_read() {
+    let dir = repo();
+    let repo = dir.path();
+    assert!(relayed(repo, &["--relay-ref", "one#1"]).status.success());
+    let first = status(repo)["data"]["inputs"].clone();
+    assert!(first["files"].as_array().unwrap().iter().any(|file| file == ".canon/changes/add-login/approval-relay.json"), "{first}");
+    let brief = std::fs::read(brief_path(repo)).unwrap();
+    assert!(relayed(repo, &["--relay-ref", "two#2"]).status.success());
+    assert_eq!(std::fs::read(brief_path(repo)).unwrap(), brief, "only approval-relay.json changed");
+    assert_ne!(status(repo)["data"]["inputs"]["digest"], first["digest"]);
+}
