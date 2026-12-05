@@ -2,6 +2,30 @@
 
 The full release notes before 0.32 are readable with `git show e304d13b:README.md`.
 
+## 0.50.0 — unreleased
+
+Canon passes `@journeykit/atip-check` 0.7.0 at L2 `--deep`, built on the `atip` crate 0.6.0. One breaking change, ruled by journey in 단두대 #210; everything else is additive.
+
+### Breaking
+
+- A non-object element of an `--input` batch is refused as `INPUT_INVALID`, reason `NOT_OBJECT`, with `error.field` `/<index>` of the element (`--input '[{}, 1]'` answers `/1`). It answered `""` in 0.49. A document that is itself no object (`--input 1`) keeps `""`. A rejected batch still writes nothing.
+
+### Added
+
+- `canon briefs approve --relay-ref <REF>` (with `--relayed-via`) records where the human answered, one word such as `guillotine#169`. The `Approved:` line keeps its shape; the ref is an entry `{digest, ref}` of `approval-relay.json` in the change's directory. The answer's `relay` has `ref`, and a re-approval replaces or drops the entry of its digest. 0.49 never reads the file and shows no ref.
+- `canon status --json`: `subjects[].evidence` is `{tests, failures, runAt}` summed over the JUnit reports the subject's latest evidence binds; `subjects[].approval` is `{approvedBy, at, relay?: {tool, ref?}}` of its newest approved brief; `data.inputs` is `{digest, files}` of the files the run read. A report that cannot be read warns `EVIDENCE_ARTIFACT_UNREADABLE`. `--fields` selects each of them.
+- A removed command's refusal (`OPERATION_NOT_FOUND`) lists the operation its hint names in `error.expected`.
+- The removed-spelling table may mark a spelling with no successor `none` with its reason; the CHANGELOG and CLI pages carry the 0.49 table as a generated block checked byte for byte.
+- `publish.yml` moves a `next` dist-tag that ranks below `latest` after a stable release (never in a dry run). `pr-guard.yml` has the job `Required checks`, which passes when `Test` and `Build Native` are green or `Test` is filtered out by its paths.
+
+### Changed
+
+- The `atip` crate is 0.6.0 and the checker pinned in `tools/atip-check` is 0.7.0.
+
+### Upgrading
+
+Nothing to run. A reader of `error.field` for `NOT_OBJECT` in a batch reads `/<index>`; downgrading to 0.49.0 only hides the refs and the `data.inputs` and `subjects[]` members above.
+
 ## 0.49.0 — 2026-12-04
 
 ### Breaking

@@ -9,7 +9,7 @@ use serde_json::Value;
 
 fn run(input: &str) -> (Output, Value) {
     let dir = tempfile::tempdir().unwrap();
-    let out = hermetic::canon().args(["status", "--json", "--input", input]).current_dir(dir.path()).output().unwrap();
+    let out = hermetic::canon().args(["findings", "close", "--json", "--input", input]).current_dir(dir.path()).output().unwrap();
     let body: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("stdout is one JSON document ({e}): {}", String::from_utf8_lossy(&out.stdout)));
     (out, body)
 }
@@ -32,7 +32,11 @@ fn atip_release050_01_a_non_object_batch_element_is_not_object_at_its_own_index(
 
 #[test]
 fn atip_release050_02_a_document_that_is_no_object_keeps_the_root_and_an_empty_batch_is_empty() {
-    assert_eq!(refusal("1"), (Some(2), "INPUT_INVALID".into(), "NOT_OBJECT".into(), Some(String::new())));
+    // A file that holds a bare number is no object.
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("number.json");
+    std::fs::write(&file, "1").unwrap();
+    assert_eq!(refusal(file.to_str().unwrap()), (Some(2), "INPUT_INVALID".into(), "NOT_OBJECT".into(), Some(String::new())));
     assert_eq!(refusal("[1, 2]"), (Some(2), "INPUT_INVALID".into(), "NOT_OBJECT".into(), Some("/0".into())));
     let (code, error, reason, _) = refusal("[]");
     assert_eq!((code, error.as_str(), reason.as_str()), (Some(2), "INPUT_INVALID", "EMPTY"));
