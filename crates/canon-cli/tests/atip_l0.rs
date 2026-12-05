@@ -629,7 +629,7 @@ fn atip_l0_30_the_framing_faults_of_input_carry_a_reason_and_a_document_fault_a_
     assert_eq!((flag_only["error"]["field"].as_str(), flag_only["error"]["reason"].as_str()), (Some("/json"), Some("UNKNOWN_ARGUMENT")), "{flag_only}");
     // A batch item that is not an object.
     let item = json(&canon(repo.path(), &["scenarios", "create", "--input", r#"[{"id":"auth.login.51","title":"t"}, 3]"#, "--json"]));
-    assert_eq!((item["error"]["code"].as_str(), item["error"]["reason"].as_str(), item["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("NOT_OBJECT"), Some("")), "{item}");
+    assert_eq!((item["error"]["code"].as_str(), item["error"]["reason"].as_str(), item["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("NOT_OBJECT"), Some("/1")), "{item}");
     for document in [&unknown, &wrong_type, &null, &flag_only, &item] {
         assert!(document["error"].get("x-canon").is_none(), "{document}");
         assert!(atip::check::contract_problem(atip::schema::Shape::Envelope, document).is_none(), "{document}");
