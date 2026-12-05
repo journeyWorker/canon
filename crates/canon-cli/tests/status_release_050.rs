@@ -253,9 +253,9 @@ fn atip_release050_17_the_inputs_digest_is_stable_and_follows_a_read_file() {
     assert_eq!(status(repo)["data"]["inputs"], inputs, "the same state gives the same inputs");
     let only = ok(repo, &["status", "--fields", "inputs.digest"]);
     assert_eq!(only["data"]["inputs"], serde_json::json!({ "digest": inputs["digest"] }));
-    let read = std::fs::read_to_string(brief_path(repo)).unwrap();
-    std::fs::write(brief_path(repo), format!("{read}\nA line.\n")).unwrap();
-    assert!(files.contains(&".canon/changes/add-login/brief.md"), "the brief was read: {files:?}");
+    let read = std::fs::read_to_string(repo.join("canon.yaml")).unwrap();
+    std::fs::write(repo.join("canon.yaml"), format!("{read}\n# a line\n")).unwrap();
+    assert!(files.contains(&"canon.yaml"), "canon.yaml was read: {files:?}");
     assert_ne!(status(repo)["data"]["inputs"]["digest"], inputs["digest"], "a read file that changed changes it");
 }
 
