@@ -1259,6 +1259,33 @@ def preflight_errors(text: str, workflow: str) -> list[str]:
     return errors
 
 
+NEXT_TAG_STEP = "Move a stale next dist-tag past the stable release"
+
+
+def next_tag_errors(text: str, workflow: str) -> list[str]:
+    """A stable release moves a `next` dist-tag that ranks below it (#171): one step, after every publish step of the
+    `publish` job, that runs scripts/next-dist-tag.py, reads dry_run from its env (no `if:` on it) and never publishes
+    under `latest` by hand."""
+    publish = _job_block(text, "publish")
+    steps = _steps(publish)
+    index = next((i for i, step in enumerate(steps) if step.lstrip().startswith(f"- name: {NEXT_TAG_STEP}")), None)
+    if index is None:
+        return [f"{workflow}: the publish job has no `{NEXT_TAG_STEP}` step"]
+    step = steps[index]
+    errors: list[str] = []
+    last_publish = max((i for i, other in enumerate(steps) if _publishes(other)), default=-1)
+    if index < last_publish:
+        errors.append(f"{workflow}: `{NEXT_TAG_STEP}` must come after the last publish step")
+    script = _run_script(step)
+    if "scripts/next-dist-tag.py" not in script:
+        errors.append(f"{workflow}: `{NEXT_TAG_STEP}` must run scripts/next-dist-tag.py")
+    if "--tag latest" in script or "npm publish" in "\n".join(_uncommented(step)):
+        errors.append(f"{workflow}: `{NEXT_TAG_STEP}` must not publish or tag `latest`")
+    if not re.search(r"^\s+DRY_RUN: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.dry_run \}\}$", step, re.MULTILINE) or "--dry-run" not in script:
+        errors.append(f"{workflow}: `{NEXT_TAG_STEP}` must read dry_run from its env and pass --dry-run to the script")
+    return errors
+
+
 def timeout_errors(text: str, workflow: str) -> list[str]:
     """Every job has `timeout-minutes`, a positive multiple of 5 (three times the longest measured run, rounded up to 5)."""
     errors: list[str] = []
@@ -2207,6 +2234,7 @@ def main(argv: list[str] | None = None) -> int:
     ERRORS.extend(smoke_errors(publish_text, build_text, other_texts))
     ERRORS.extend(dry_run_errors(publish_text, "publish.yml"))
     ERRORS.extend(preflight_errors(publish_text, "publish.yml"))
+    ERRORS.extend(next_tag_errors(publish_text, "publish.yml"))
     ERRORS.extend(scope_errors(build_text, "build-native.yml"))
     ERRORS.extend(tarball_errors(publish_text, "publish.yml"))
     for name, text in workflow_texts.items():
