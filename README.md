@@ -128,3 +128,5 @@ for storage and starts no service.
 A `canon.yaml` of canon 0.45 or older that holds `tiers:`, `routing:`, `aging:` or
 `artifact_store:` is refused until `canon migrate` rewrites it. The CHANGELOG lists
 what 0.47 removed. `canon skills get canon-storage` has the details.
+
+<!-- aggregate probe: a documents-only pull request (never merged) -->
