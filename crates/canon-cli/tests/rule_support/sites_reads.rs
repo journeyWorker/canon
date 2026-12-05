@@ -5,7 +5,6 @@ use super::sites::{site, Kind, Site};
 pub const SITES: &[Site] = &[
     site("dashboard_briefs.rs:status_of:APPROVAL_INVALID#1", Kind::Other("the HTTP status the dashboard gives a refusal code (a table of codes to 400), not a check of an argument")),
     site("init.rs:run_init_in:INPUT_INVALID#1", Kind::Domain { command: "init", argument: "language" }),
-    site("input.rs:read:INPUT_INVALID#1", Kind::Other("normalizes a non-object transport failure to the input document root (ATIP-0002 4.3); it is not an operation's argument rule")),
     site("input.rs:run_batch:INPUT_INVALID#1", Kind::Other("`--fields` with a batch: the output of a batch declares no `fields` (spec 6.10, 10.9.1), which is where the contract says it; the paging change's")),
     site("query.rs:to_cli_error:QUERY_ARGUMENT_INVALID#1", Kind::Rule { command: "query", rule: "forbids", arguments: &["kind", "change"] }),
     site("query.rs:to_cli_error:QUERY_ARGUMENT_INVALID#2", Kind::Validator { command: "query", arguments: &["kind", "status"] }),
