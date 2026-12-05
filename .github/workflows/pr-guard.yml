@@ -58,3 +58,28 @@ jobs:
 
       - name: cargo check the man-page generator
         run: cargo check --locked -p canon-cli --features man --example canon-man
+
+  # The one check a ruleset requires of a pull request (#171). `Test` is filtered by `paths:` and reports nothing for a
+  # docs-only PR; `Build Native` always runs and its `scope` job may skip the build, which is green. This job reads both
+  # runs at the head sha (scripts/pr-aggregate.py): green or filtered out is a pass, a failure or a cancellation is a
+  # failure, a run that is not there yet or not finished is waited for, up to the limits of the script. The `paths:` it
+  # judges by are read from test.yml. The ruleset itself is a repository setting and is applied by the owner.
+  required:
+    name: Required checks
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Wait for Test and Build Native at the head sha
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/pr-aggregate.py --repo "$REPO" --pr "$PR" --sha "$SHA"
