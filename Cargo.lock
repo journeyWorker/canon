@@ -347,9 +347,9 @@ dependencies = [
 
 [[package]]
 name = "atip"
-version = "0.4.2"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "68adf43095b1aca1d397a8fbe952d9303feb6a58a4401cd5f769f42ace464850"
+checksum = "3889017a483a90c24a93120a49d8e56f6b4698e749debb7ae7988f69d3a667ce"
 dependencies = [
  "clap",
  "jsonschema",
