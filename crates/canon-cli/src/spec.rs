@@ -102,6 +102,7 @@ pub const CUSTOM_PARSERS: &[(&str, ValueType)] = &[
     ("NAME@VERSION", ValueType::String),
     ("PATH_OR_EFFECT", ValueType::String),
     ("PROJECT_ID", ValueType::String),
+    ("REF", ValueType::String),
     ("REV", ValueType::String),
     ("REVIEW_ID", ValueType::String),
     ("ROLE", ValueType::String),
@@ -625,7 +626,10 @@ pub fn for_role(mut data: Value, role: Role) -> Option<Value> {
 pub fn removed_rows() -> Vec<Value> {
     crate::removed_028::ROWS
         .iter()
-        .map(|row| json!({ "kind": row.kind, "old": row.old, "scope": row.scope, "new": row.new, "note": row.note, "rule": row.rule, "since": row.since }))
+        .map(|row| {
+            let (from, to) = crate::removed_028::releases(row.since);
+            json!({ "kind": row.kind, "old": row.old, "scope": row.scope, "new": row.new, "note": row.note, "rule": row.rule, "since": row.since, "from": from, "to": to })
+        })
         .collect()
 }
 

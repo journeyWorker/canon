@@ -60,7 +60,7 @@ canon artifacts verify --json
 ```
 ```text
 # Record the human's approval of the brief, bound to its text; refused while `briefs check` has blockers
-usage: canon briefs approve [<CHANGE_ID>]* (--approver <NAME> | --delegated) (--note <TEXT> | --delegated) [--relayed-via <NAME>] [--actor <ACTOR_ID>] [--digest <DIGEST> (with --relayed-via)]*
+usage: canon briefs approve [<CHANGE_ID>]* (--approver <NAME> | --delegated) (--note <TEXT> | --delegated) [--relayed-via <NAME>] [--relay-ref <REF> (with --relayed-via)] [--actor <ACTOR_ID>] [--digest <DIGEST> (with --relayed-via)]*
 ```
 ```bash
 canon briefs approve add-search --approver alice --note "approved as written" --json
