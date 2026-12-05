@@ -12,7 +12,7 @@ fn refusal(args: &[&str]) -> Value {
 }
 
 #[test]
-fn atip_hint_expected_01_the_hinted_operation_is_one_of_expected() {
+fn atip_release050_05_the_hinted_operation_is_one_of_expected() {
     for args in [&["brief", "show", "x"][..], &["brief", "check", "x"], &["change", "defer", "x"], &["change", "drop", "x"], &["subject", "status", "x"], &["divergence", "status"]] {
         let reply = refusal(args);
         assert_eq!(reply["error"]["code"], "OPERATION_NOT_FOUND", "{args:?}: {reply}");
@@ -23,7 +23,7 @@ fn atip_hint_expected_01_the_hinted_operation_is_one_of_expected() {
 }
 
 #[test]
-fn atip_hint_expected_02_a_removed_command_whose_hint_has_no_operation_adds_nothing() {
+fn atip_release050_06_a_removed_command_whose_hint_has_no_operation_adds_nothing() {
     let reply = refusal(&["nosuch-command"]);
     assert_eq!(reply["error"]["code"], "OPERATION_NOT_FOUND", "{reply}");
     assert!(reply["error"]["hint"]["operation"].is_null(), "{reply}");
