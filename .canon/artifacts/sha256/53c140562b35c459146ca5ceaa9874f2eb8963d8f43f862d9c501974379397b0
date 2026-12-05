@@ -1,0 +1,60 @@
+# canon 0.50 status timing (seconds, wall). old = installed canon 0.49.0, new = 0.50 release build of next/0.50 (c3ff01bb7 + later), this repo (.canon 57k files, 8723 read) on the Mac
+old 1 21.964714000
+new 1 27.734972000
+old 2 27.946140000
+new 2 27.802067000
+old 3 27.298562000
+new 3 30.275142000
+done
+median old 27.30, new 27.80 (+1.8%)
+
+# effectrum (12252 files), same binaries, 3 interleaved runs each: old 3.30 2.46 3.42 median 3.30; new 1.51 3.74 2.99 median 2.99
+## canon repo stages
+PROFILE     0.000s run:start
+PROFILE     5.086s gate context loaded
+PROFILE     6.042s joins
+PROFILE     6.413s pre-summaries
+PROFILE    39.643s summaries
+PROFILE    39.684s next steps
+PROFILE    40.013s dangling references
+PROFILE    40.032s run:resolved
+PROFILE-SUB     0.045s NEW evidence_totals
+PROFILE-SUB     0.000s NEW latest_approval
+PROFILE-SUB     0.884s brief_with_findings
+PROFILE-SUB     0.065s chore_exemptions
+PROFILE-SUB     0.071s chore_review_gaps
+PROFILE-SUB     0.001s gate_red
+PROFILE-SUB     0.020s governing
+PROFILE-SUB     0.000s held_scenarios
+PROFILE-SUB     0.078s reverify_gaps
+PROFILE-SUB     0.004s review_gap
+PROFILE-SUB    31.892s tree_unchanged
+## effectrum stages
+PROFILE     0.000s run:start
+PROFILE     0.099s gate context loaded
+PROFILE     0.163s joins
+PROFILE     0.318s pre-summaries
+PROFILE     3.386s summaries
+PROFILE     3.395s next steps
+PROFILE     3.423s dangling references
+PROFILE     3.432s run:resolved
+---
+PROFILE     0.000s run:start
+PROFILE     0.061s gate context loaded
+PROFILE     0.111s joins
+PROFILE     0.208s pre-summaries
+PROFILE     1.723s summaries
+PROFILE     1.731s next steps
+PROFILE     1.818s dangling references
+PROFILE     1.821s run:resolved
+---
+PROFILE-SUB     0.007s NEW evidence_totals
+PROFILE-SUB     0.000s NEW latest_approval
+PROFILE-SUB     0.079s brief_with_findings
+PROFILE-SUB     3.176s gate_red
+PROFILE-SUB     0.003s governing
+PROFILE-SUB     0.000s held_scenarios
+PROFILE-SUB     0.001s review_gap
+PROFILE-SUB     0.003s tree_unchanged
+## files read by one status run on canon: 8723 files, 11733176 bytes hashed (data.inputs)
+## cause: the one-time code tree of reverify::tree_unchanged (31.9 of 33.1 s on canon) and gate_red (3.2 of 3.4 s on effectrum); not in the scope of this release

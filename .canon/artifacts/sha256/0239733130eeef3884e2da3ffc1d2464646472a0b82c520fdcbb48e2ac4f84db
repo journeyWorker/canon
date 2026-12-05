@@ -1,0 +1,21 @@
+probe PR 173 (failing cargo test): Required checks = fail (15m26s)
+probe PR 174 (documents only): Required checks = pass (39s)
+Required checks	fail	15m26s
+cargo test --workspace (offline)	fail	3m29s
+clippy and visibility rule	fail	1m4s
+@journeykit/canon launcher (bun test)	pass	18s
+Build - x86_64-unknown-linux-musl	pass	7m12s
+Build dashboard app	pass	16s
+Decide whether to build	pass	10s
+Is this tree already tested	pass	11s
+Man-page generator builds (cargo check)	pass	1m16s
+Release workflow safety check	pass	10s
+Release workflow safety check	pass	15s
+examples/platformer (vitest, one test per scenario)	pass	16s
+Record that this tree was tested	skipping	0
+corpus-size cost shape (release binary)	pass	4m47s
+Generate man pages	skipping	0
+Vercel Preview Comments	pass	0
+atip check --deep L2 (canon)	pass	14m43s
+Record what this run built	skipping	0
+Vercel	pass	0
