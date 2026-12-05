@@ -32,6 +32,9 @@ pub struct Output {
     pub records: &'static str,
     /// The members of a record that every answer keeps.
     pub keep: &'static [&'static str],
+    /// Members selectable only by their children (`inputs` of `status`: `inputs.digest` alone is what a dashboard copies): each is
+    /// replaced in the selectable paths by `<member>.<child>` for its children.
+    pub split: &'static [(&'static str, &'static [&'static str])],
 }
 
 /// The state members a report of a command that carries state may hold at its root ([`crate::json_out::state_properties`]).
@@ -39,18 +42,18 @@ const STATE: &[&str] = &["unchanged", "waitingOn", "nextOmitted"];
 
 /// The outputs with `fields`: one per command, three for `export`.
 pub const OUTPUTS: &[Output] = &[
-    Output { command: "context", report: "ContextReport", records: "", keep: &[] },
-    Output { command: "divergences list", report: "DivergenceListReport", records: "/items", keep: &["id", "projectId", "scenarioId"] },
+    Output { command: "context", report: "ContextReport", records: "", keep: &[], split: &[] },
+    Output { command: "divergences list", report: "DivergenceListReport", records: "/items", keep: &["id", "projectId", "scenarioId"], split: &[] },
     // `export` answers one of three shapes, each its own output with its own `fields` (spec 6.10): the manifest has records to cut,
     // the other two are their own record, like `status`.
-    Output { command: "export", report: "ExportReport", records: "/records", keep: &[] },
-    Output { command: "export", report: "ExportWrittenReport", records: "", keep: STATE },
-    Output { command: "export", report: "ExportPreviewReport", records: "", keep: STATE },
-    Output { command: "findings list", report: "FindingListReport", records: "/items", keep: &["id", "round", "seq"] },
-    Output { command: "query", report: "QueryReport", records: "/records", keep: &[] },
-    Output { command: "skills list", report: "GuideList", records: "/items", keep: &["id"] },
+    Output { command: "export", report: "ExportReport", records: "/records", keep: &[], split: &[] },
+    Output { command: "export", report: "ExportWrittenReport", records: "", keep: STATE, split: &[] },
+    Output { command: "export", report: "ExportPreviewReport", records: "", keep: STATE, split: &[] },
+    Output { command: "findings list", report: "FindingListReport", records: "/items", keep: &["id", "round", "seq"], split: &[] },
+    Output { command: "query", report: "QueryReport", records: "/records", keep: &[], split: &[] },
+    Output { command: "skills list", report: "GuideList", records: "/items", keep: &["id"], split: &[] },
     // `status` is its own record, so the members every write adds to its report stay whatever is selected.
-    Output { command: "status", report: "StatusReport", records: "", keep: STATE },
+    Output { command: "status", report: "StatusReport", records: "", keep: STATE, split: &[("inputs", &["digest", "files"])] },
 ];
 
 /// An output's declaration with the schemas it was read from.
@@ -95,7 +98,14 @@ pub fn resolve(output: &Output) -> Result<Resolved, String> {
         return Err(format!("`{}` keeps `{missing}`, which its record does not declare", output.command));
     }
     let spell = |name: &str| FieldPath::parse(name).map_or_else(|_| name.to_string(), |path| path.to_string());
-    let paths: Vec<String> = members.iter().filter(|member| !output.keep.contains(&member.as_str())).map(|member| spell(member)).collect();
+    let paths: Vec<String> = members
+        .iter()
+        .filter(|member| !output.keep.contains(&member.as_str()))
+        .flat_map(|member| match output.split.iter().find(|(name, _)| name == member) {
+            Some((name, children)) => children.iter().map(|child| spell(&format!("{name}.{child}"))).collect::<Vec<_>>(),
+            None => vec![spell(member)],
+        })
+        .collect();
     let keep: Vec<String> = output.keep.iter().map(|name| spell(name)).collect();
     let fields = Fields { records: output.records.to_string(), paths, keep, default: Vec::new() };
     let declared = Declared::of_output(&fields, &schemas, &atip::doc::schema_ref(output.report)).map_err(|error| error.to_string())?;

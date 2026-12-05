@@ -137,7 +137,7 @@ fn ingest_removal_06_an_old_ingest_section_in_canon_yaml_is_not_read() {
         let strip = |out: &Output| {
             let mut doc = json_of(out);
             if let Some(data) = doc["data"].as_object_mut() {
-                data.retain(|key, _| key != "generatedAt" && key != "at");
+                data.retain(|key, _| key != "generatedAt" && key != "at" && key != "inputs");
             }
             doc["data"].clone()
         };

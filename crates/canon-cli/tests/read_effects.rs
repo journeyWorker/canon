@@ -301,7 +301,17 @@ fn stale_index_status_and_gate_check_grade_a_stale_index_as_a_sync_would_leave_i
         let synced = stdout_on_copy(base.path(), home.path(), true, args);
         let (changed, _, _, _) = run_on_copy(base.path(), home.path(), &args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>());
         assert!(changed.is_empty(), "{args:?} must not write the index or its archive: {changed:?}");
-        assert_eq!(stale, synced, "{args:?}: a reader that does not write still answers from the specs as they are");
+        // `data.inputs` names the files the run read: the stale index and the synced one are not the same files (0.50).
+        let without_inputs = |text: &str| match serde_json::from_str::<serde_json::Value>(text) {
+            Ok(mut doc) => {
+                if let Some(data) = doc["data"].as_object_mut() {
+                    data.remove("inputs");
+                }
+                doc.to_string()
+            }
+            Err(_) => text.to_string(),
+        };
+        assert_eq!(without_inputs(&stale), without_inputs(&synced), "{args:?}: a reader that does not write still answers from the specs as they are");
     }
     let gate = stdout_on_copy(base.path(), home.path(), false, &["gate", "check"]);
     assert!(gate.contains("auth.login.02"), "the scenario the index lacks is graded: {gate}");

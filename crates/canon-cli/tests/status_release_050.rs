@@ -205,6 +205,14 @@ fn repo_with_junit() -> TempDir {
     dir
 }
 
+/// Every copy of the JUnit report: the working file and the stored one.
+fn remove_report(repo: &Path) {
+    std::fs::remove_file(repo.join("reports/junit.xml")).unwrap();
+    for entry in std::fs::read_dir(repo.join(".canon/artifacts/sha256")).unwrap() {
+        std::fs::remove_file(entry.unwrap().path()).unwrap();
+    }
+}
+
 #[test]
 fn atip_release050_09_a_subject_sums_the_tests_and_failures_of_the_junit_report_its_evidence_binds() {
     let dir = repo_with_junit();
@@ -225,7 +233,7 @@ fn atip_release050_10_a_subject_with_no_junit_evidence_has_no_evidence_member() 
 fn atip_release050_10_an_unreadable_report_leaves_the_total_out_and_warns_once() {
     let dir = repo_with_junit();
     let repo = dir.path();
-    std::fs::remove_file(repo.join("reports/junit.xml")).unwrap();
+    remove_report(repo);
     let report = status(repo);
     assert!(subject_of(&report).get("evidence").is_none(), "{}", subject_of(&report));
     let warnings = report["meta"]["warnings"].as_array().cloned().unwrap_or_default();
@@ -258,10 +266,11 @@ fn atip_release050_18_a_file_nothing_read_leaves_the_digest_and_an_unreadable_fi
     let first = status(repo)["data"]["inputs"].clone();
     std::fs::write(repo.join("unrelated.txt"), "nothing reads this").unwrap();
     assert_eq!(status(repo)["data"]["inputs"]["digest"], first["digest"], "a file nothing read does not change it");
-    // The report file is read when the evidence totals are computed; with it gone it is not in `files`.
-    assert!(first["files"].as_array().unwrap().iter().any(|file| file == "reports/junit.xml"), "{first}");
-    std::fs::remove_file(repo.join("reports/junit.xml")).unwrap();
+    // The stored copy of the report is read when the evidence totals are computed; with every copy gone it is not in `files`.
+    let stored = |inputs: &Value| inputs["files"].as_array().unwrap().iter().filter(|file| file.as_str().unwrap().starts_with(".canon/artifacts/sha256/")).count();
+    assert_eq!(stored(&first), 1, "{first}");
+    remove_report(repo);
     let after = status(repo)["data"]["inputs"].clone();
-    assert!(!after["files"].as_array().unwrap().iter().any(|file| file == "reports/junit.xml"), "{after}");
+    assert_eq!(stored(&after), 0, "{after}");
     assert_ne!(after["digest"], first["digest"]);
 }
