@@ -77,7 +77,8 @@ pub mod tap {
         std::mem::take(&mut *SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
     }
 
-    pub(super) fn record(path: &Path, bytes: &[u8]) {
+    /// Records what a read returned while a tap is on; the readers in this module call it.
+    pub fn record(path: &Path, bytes: &[u8]) {
         if ON.load(Ordering::Relaxed) {
             let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
             let digest = format!("{:x}", Sha256::digest(bytes));
