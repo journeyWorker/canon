@@ -121,7 +121,7 @@ fn status_json(repo: &Path) -> Value {
     fn scrub(value: &mut Value) {
         match value {
             Value::Object(map) => {
-                map.retain(|key, _| !matches!(key.as_str(), "generatedAt" | "now" | "at"));
+                map.retain(|key, _| !matches!(key.as_str(), "generatedAt" | "now" | "at" | "inputs"));
                 for child in map.values_mut() {
                     scrub(child);
                 }

@@ -94,7 +94,7 @@ pub fn classify_command(command: &str) -> Option<Rewrite> {
     let rest = command.strip_prefix("canon ")?;
     let found = ROWS
         .iter()
-        .filter(|row| row.kind == Kind::Command && !row.new.contains("--") && !NOT_A_RENAME.contains(&row.old))
+        .filter(|row| row.kind == Kind::Command && row.new != crate::removed_028::NONE && !row.new.contains("--") && !NOT_A_RENAME.contains(&row.old))
         .filter_map(|row| rest.strip_prefix(row.old).filter(|tail| tail.is_empty() || tail.starts_with(char::is_whitespace)).map(|tail| (row, tail)))
         .max_by_key(|(row, _)| row.old.len());
     let Some((row, tail)) = found else {

@@ -74,6 +74,8 @@ release-check:
     python3 scripts/test-build-scope.py
     python3 scripts/test-ci-tested.py
     python3 scripts/test-release-build.py
+    python3 scripts/test-next-dist-tag.py
+    python3 scripts/test-pr-aggregate.py
 
 # The npm launcher's tests (test.yml `launcher`).
 launcher:

@@ -322,8 +322,8 @@ jobs:
             target/
           key: canon-test-clippy-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
 
-  # Canon declares ATIP 2.0 CLI L2. This job runs the pre-built @journeykit/atip-check 0.5.3
-  # (pinned in tools/atip-check/bun.lock) against the binary linked with atip 0.4.2 from crates.io.
+  # Canon declares ATIP 2.0 CLI L2. This job runs the pre-built @journeykit/atip-check 0.7.0
+  # (pinned in tools/atip-check/bun.lock) against the binary linked with atip 0.6.0 from crates.io.
   # --deep checks the declared interface and observed behavior through L2; the default checks only the interface.
   # The fixture defines repo setup and operation witnesses. The job checks the binary's L2
   # declaration and ATIP/2 responses against that fixture.

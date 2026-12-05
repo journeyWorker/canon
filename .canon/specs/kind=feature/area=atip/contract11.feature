@@ -20,7 +20,7 @@ Feature: ATIP 1.1 contract
     Given a repo
     When --input names a missing file, is empty, holds text that is not JSON, names a file holding 42, is `-` on a terminal, and is an array given to a command that takes one object; and a document with an unknown key, a control key, a wrong type and a non-object batch item; and a file over 8 MiB and a batch of 10001 items
     Then each is INPUT_INVALID (INPUT_TOO_LARGE for the last two) with error.reason UNREADABLE, EMPTY, NOT_JSON, NOT_OBJECT, STDIN_TTY, BATCH_UNSUPPORTED, UNKNOWN_ARGUMENT, CONTROL_IN_DOCUMENT, INVALID_VALUE, NOT_OBJECT, TOO_MANY_BYTES and TOO_MANY_ITEMS, no error carries x-canon, and the registry lists each reason under its code
-    And NOT_OBJECT names the document root with field "" even when the malformed value is a batch item
+    And NOT_OBJECT names the document root with field "" for a document that is no object, and "/<index>" for a non-object batch item
 
   # canon: {"schema":1,"at":"2026-11-01T07:34:00Z","actor":{"agent_id":"impl-atip-1-1","role":"implementer","session_id":"s-0-34-atip-1-1"}}
   @subject:atip-contract

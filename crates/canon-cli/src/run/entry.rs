@@ -48,6 +48,7 @@ pub fn usage_error(error: &clap::Error) -> ExitCode {
     let root = crate::cli::command();
     let removed = crate::removed::find(&root, &args);
     if let Some(removed) = removed.as_ref().filter(|removed| !removed.is_bare()) {
+        let hint = crate::removed::step_hint(&root, removed, &args).unwrap_or_else(|| atip::Hint::text(removed.hint()));
         // A removed command word is no operation of the tree: the answer names none (ATIP-0001 1.5). A removed option is an
         // argument the operation does not take, and a retired value of `--kind` one outside its set.
         let (refusal, label) = match removed.field.strip_prefix('-') {
@@ -62,11 +63,14 @@ pub fn usage_error(error: &clap::Error) -> ExitCode {
             None => {
                 let path = command_path(error, &root);
                 let collection = (!path.is_empty()).then(|| path.join("."));
-                let expected = crate::spec::projection().catalog.expected_at(collection.as_deref());
+                let mut expected: Vec<String> = crate::spec::projection().catalog.expected_at(collection.as_deref()).into_iter().map(str::to_string).collect();
+                // 0.50 (#168): the operation the hint names is one of `expected`, so a reader that scans `expected` for the new name finds it.
+                if let Some(operation) = hint.operation.as_ref().filter(|operation| !expected.contains(operation)) {
+                    expected.push(operation.clone());
+                }
                 (crate::cli_error::refused("OPERATION_NOT_FOUND", removed.message()).expected(expected), "canon".to_string())
             }
         };
-        let hint = crate::removed::step_hint(&root, removed, &args).unwrap_or_else(|| atip::Hint::text(removed.hint()));
         return ExitCode::from(refusal.hint(hint).emit(label.trim(), json));
     }
     let (path, mut usage) = usage_parts(error, &root);

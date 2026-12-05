@@ -175,6 +175,7 @@ fn extract(text: &str, mdx: bool, source: &str) -> Vec<Cmd> {
     // The prose paragraph read so far, from its first line's number: an inline code span may wrap its lines.
     let mut paragraph = String::new();
     let mut paragraph_at = 0;
+    let mut removed_table = false;
     let flush = |paragraph: &mut String, at: usize, out: &mut Vec<Cmd>| {
         for (offset, code) in code_spans(paragraph) {
             for text in inline_commands(&code) {
@@ -226,6 +227,11 @@ fn extract(text: &str, mdx: bool, source: &str) -> Vec<Cmd> {
         if line.contains("canon:generated ") {
             flush(&mut paragraph, paragraph_at, &mut out);
             generated = line.contains(" begin ");
+            // The removed-spelling tables name spellings that no longer parse: they are what the docs say was removed.
+            removed_table = generated && line.contains("canon:generated removed");
+            continue;
+        }
+        if removed_table {
             continue;
         }
         let _ = mdx;

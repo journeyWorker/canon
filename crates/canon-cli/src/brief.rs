@@ -455,7 +455,7 @@ pub fn brief_of(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes:
     let external = || plan_roots.iter().find_map(|root| canon_ingest::plan_adapters::openspec::proposal_path(root, change));
     let status = match brief {
         Some(path) => {
-            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            let text = canon_store::eio::read_to_string(&path).unwrap_or_default();
             let verdict = approval_in(repo, change, &text);
             let reopened = match &verdict {
                 Approval::Reopened { reopened, .. } => Some(reopened.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
@@ -542,7 +542,7 @@ pub fn brief_of(repo: &Path, plan_roots: &[PathBuf], subject: &Subject, changes:
 /// now, or edited since).
 fn has_approved_line(repo: &Path, change: &ChangeId) -> bool {
     canon_brief(repo, change)
-        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|path| canon_store::eio::read_to_string(path).ok())
         .is_some_and(|text| field(&text, "Approved:").is_some())
 }
 
@@ -629,7 +629,7 @@ pub fn governing(repo: &Path, ctx: &GateContext, flow_changes: &crate::brief_che
         .collect();
     let mut out = Governing::default();
     for change in changes {
-        let text = canon_brief(repo, change).and_then(|path| std::fs::read_to_string(path).ok());
+        let text = canon_brief(repo, change).and_then(|path| canon_store::eio::read_to_string(path).ok());
         let reason = if tagged.contains(change) {
             Some(Reason::Tagged)
         } else if text.as_deref().is_some_and(|text| field(text, "Approved:").is_some()) {

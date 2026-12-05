@@ -1138,7 +1138,7 @@ impl PolicyResolution {
 }
 
 fn load_raw_policy(path: &Path, diagnostics: &mut Vec<PolicyDiagnostic>) -> RawPolicy {
-    match std::fs::read_to_string(path) {
+    match canon_store::eio::read_to_string(path) {
         Ok(content) => match serde_yaml::from_str(&content) {
             Ok(raw) => {
                 diagnose_unknown_keys(&content, diagnostics);

@@ -481,6 +481,75 @@ Before migration, an old retrieve hook can exit successfully without adding
 guidance. `canon status`, `canon gate check`, and `canon context` warn when
 they detect stale managed files and put `migrate` first in `meta.next`.
 
+### Removed spellings (0.49)
+
+The table is generated from the one table canon refuses and migrates by. A removed command is refused with `OPERATION_NOT_FOUND`, a removed option with `INPUT_INVALID`; `error.hint` names the replacement and `error.expected` lists it.
+
+{/* canon:generated removed-049 begin */}
+| 0.48.1 spelling | 0.49.0 spelling | What changed |
+|---|---|---|
+| `canon brief approve` | `canon briefs approve` |  |
+| `canon brief check` | `canon briefs check` | the change is the operand, which is required |
+| `canon brief show` | `canon briefs get` | the change is the operand, which is required |
+| `canon change defer` | `canon changes defer` |  |
+| `canon change drop` | `canon changes drop` |  |
+| `canon change new` | `canon changes create` | the slug is `--id` |
+| `canon change reopen` | `canon changes reopen` |  |
+| `canon context-pack add` | `canon context-packs create` |  |
+| `canon context-pack show` | `canon context-packs get` |  |
+| `canon context-pack verify` | `canon context-packs verify` |  |
+| `canon dispatch begin` | `canon runs create` | a dispatch is a run |
+| `canon dispatch diff` | `canon runs diff` | a dispatch is a run |
+| `canon dispatch end` | `canon runs end` | a dispatch is a run |
+| `canon divergence accept` | `canon divergences accept` |  |
+| `canon divergence add` | `canon divergences add` |  |
+| `canon divergence defer` | `canon divergences defer` |  |
+| `canon divergence list` | `canon divergences list` |  |
+| `canon divergence resolve` | `canon divergences resolve` |  |
+| `canon feature new` | `canon features create` | the surface is `--id` |
+| `canon finding add` | `canon findings create` |  |
+| `canon finding close` | `canon findings close` | the finding is one operand, `<change>_<round>_<seq>` |
+| `canon finding list` | `canon findings list` |  |
+| `canon plugin sync` | `canon plugins sync` |  |
+| `canon policy show` | `canon policy get` |  |
+| `canon prompt add` | `canon prompts create` | name@version is `--id` |
+| `canon prompt show` | `canon prompts get` |  |
+| `canon review brief` | `canon reviews brief` |  |
+| `canon review change` | `canon reviews change` |  |
+| `canon review scenario` | `canon reviews scenario` |  |
+| `canon scenario new` | `canon scenarios create` | the scenario is `--id` |
+| `canon skills show` | `canon skills get` | the guide is the operand, which is required |
+| `canon strategy approval-payload` | `canon strategies approval-payload` |  |
+| `canon strategy promote` | `canon strategies promote` |  |
+| `canon strategy rollback` | `canon strategies rollback` |  |
+| `canon subject adopt` | `canon subjects adopt` |  |
+| `canon subject move` | `canon subjects move` |  |
+| `canon subject new` | `canon subjects create` | the subject is `--id` |
+| `canon subject show` | `canon subjects get` |  |
+| `canon subject unadopt` | `canon subjects unadopt` |  |
+| `canon task done` | `canon tasks done` | `<change>#<n>` is the operand `<n>` and `--parent <change>` |
+| `canon adapter authorize` | `canon adapter-authorize` |  |
+| `canon adapter validate` | `canon adapter-validate` |  |
+| `canon demo init` | `canon demo-init` |  |
+| `canon demo review` | `canon demo-review` |  |
+| `canon ingest plans` | `canon ingest-plans` |  |
+| `canon ingest records` | `canon ingest-records` |  |
+| `canon regime show` | `canon regime-show` |  |
+| `canon skills check` | `canon skills-check` |  |
+| `canon skills doctor` | `canon skills-doctor` |  |
+| `canon skills install` | `canon skills-install` |  |
+| `--check` on `canon init` | `canon init-check` | a mode that changes what the command does is its own operation |
+| `--revert` on `canon migrate` | `canon migrate-revert` | a mode that changes what the command does is its own operation |
+| `--all-scenarios` on `canon evidence add` | `canon evidence add-all` | a mode that changes what the command does is its own operation |
+| `--from-ci` on `canon evidence add` | `canon evidence add-all` | `--from-ci` records the whole suite, which `evidence add-all` does |
+| `--full` on `canon artifacts verify` | `canon artifacts verify` | it always hashes every blob again |
+| `--limit` on `canon search`, `canon retrieve` | `--top` | the most hits of one answer, which is never paged |
+| `--kind` on `canon search` | `--node-kind` | `--kind` names a record kind |
+| `--timeout` on `canon gate install-hooks` | `--hook-timeout` |  |
+| `--round` on `canon findings close` | `canon findings close` | the finding is one operand, `<change>_<round>_<seq>` |
+| `--seq` on `canon findings close` | `canon findings close` | the finding is one operand, `<change>_<round>_<seq>` |
+{/* canon:generated removed-049 end */}
+
 ## Next
 
 - [Architecture](/architecture/) — the crate map these commands are built from
