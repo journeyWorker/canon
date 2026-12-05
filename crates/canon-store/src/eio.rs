@@ -67,21 +67,21 @@ pub mod tap {
 
     /// Starts recording, forgetting what an earlier tap held.
     pub fn start() {
-        SEEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
         ON.store(true, Ordering::SeqCst);
     }
 
     /// Stops recording and returns what was read: absolute path -> lowercase hex sha256 of the bytes read last.
     pub fn finish() -> BTreeMap<PathBuf, String> {
         ON.store(false, Ordering::SeqCst);
-        std::mem::take(&mut *SEEN.lock().unwrap_or_else(|e| e.into_inner()))
+        std::mem::take(&mut *SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
     }
 
     pub(super) fn record(path: &Path, bytes: &[u8]) {
         if ON.load(Ordering::Relaxed) {
             let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
             let digest = format!("{:x}", Sha256::digest(bytes));
-            SEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(absolute, digest);
+            SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(absolute, digest);
         }
     }
 }
