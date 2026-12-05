@@ -172,6 +172,11 @@ pub struct StatusReport {
     /// checked: a run that stopped early, or sources that could not be read (a warning says).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dangling_references: Option<crate::references::DanglingSummary>,
+    /// The files this run read, as the ledger's readers saw them (0.50): the sorted repository-relative paths, and `digest`, the sha256 of
+    /// their lines `<path> <sha256 of the bytes read>`. The same repository state gives the same digest; a read file that changes changes it,
+    /// a file nothing read does not. A file that could not be read is not in it. Select `inputs.digest` alone with `--fields`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inputs: Option<StatusInputs>,
     /// The next steps, role-filtered: carried in `meta.next`, not in `data`; `nextOmitted` and `waitingOn` are in `data`.
     #[serde(skip)]
     #[schemars(skip)]
@@ -335,6 +340,146 @@ pub struct SubjectSummary {
     /// The scenarios this subject owns that only closed changes made: no check asks for them. Omitted when empty.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub set_aside_scenarios: Vec<SetAsideScenario>,
+    /// The JUnit totals of the evidence bound to the subject's scenarios (0.50): the tests and failures of each distinct JUnit report the
+    /// latest evidence of a counted scenario binds, and the latest `at` among that evidence. Omitted when no JUnit report could be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<EvidenceTotals>,
+    /// Who approved the subject's newest approved brief, and when (0.50): the `Approved:` line of the most recently approved brief among the
+    /// changes it answers for. Omitted when no brief is approved.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub approval: Option<SubjectApproval>,
+}
+
+/// [`SubjectSummary::evidence`].
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceTotals {
+    pub tests: u64,
+    pub failures: u64,
+    /// The latest `at` (UTC, RFC 3339) of the evidence the totals come from.
+    pub run_at: String,
+}
+
+/// [`SubjectSummary::approval`].
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SubjectApproval {
+    pub approved_by: String,
+    /// When the line says it was approved (UTC, RFC 3339).
+    pub at: String,
+    /// Present when an agent recorded the approval for the human.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay: Option<ApprovalRelayStatus>,
+}
+
+/// [`SubjectApproval::relay`]: the tool, and the `ref` of `approval-relay.json` for the approved digest, when there is one.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct ApprovalRelayStatus {
+    pub tool: String,
+    #[serde(rename = "ref", skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
+}
+
+/// [`StatusReport::inputs`].
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct StatusInputs {
+    pub digest: String,
+    pub files: Vec<String>,
+}
+
+impl StatusInputs {
+    /// From what the run read (`canon_store::eio::tap::finish`): the files under `repo`, sorted by their relative path.
+    fn of(repo: &Path, read: BTreeMap<PathBuf, String>) -> Self {
+        let root = std::path::absolute(repo).unwrap_or_else(|_| repo.to_path_buf());
+        let mut lines: Vec<(String, String)> = read
+            .into_iter()
+            .filter_map(|(path, sha)| path.strip_prefix(&root).ok().map(|relative| (relative.components().map(|part| part.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"), sha)))
+            .collect();
+        lines.sort();
+        let text: String = lines.iter().map(|(path, sha)| format!("{path} {sha}\n")).collect();
+        use sha2::Digest as _;
+        Self { digest: format!("sha256:{:x}", sha2::Sha256::digest(text.as_bytes())), files: lines.into_iter().map(|(path, _)| path).collect() }
+    }
+}
+
+/// The latest evidence of a scenario that binds a JUnit report: when it was written, and each report as `(path, sha256)`.
+struct JunitEvidence {
+    at: chrono::DateTime<Utc>,
+    reports: Vec<(String, String)>,
+}
+
+/// The JUnit evidence of every scenario, by `(project, scenario)`: the latest record of the scenario, kept when it binds a JUnit report.
+fn junit_index(ctx: &GateContext) -> BTreeMap<(String, String), JunitEvidence> {
+    let mut latest: BTreeMap<(&str, &str), &canon_model::EvidenceRecord> = BTreeMap::new();
+    for record in &ctx.evidence {
+        let (Some(project), Some(scenario)) = (record.project_id.as_ref(), record.scenario_id.as_ref()) else { continue };
+        let slot = latest.entry((project.as_str(), scenario.as_str())).or_insert(record);
+        if record.envelope.at > slot.envelope.at {
+            *slot = record;
+        }
+    }
+    latest
+        .into_iter()
+        .filter_map(|((project, scenario), record)| {
+            let mut reports: Vec<(String, String)> = record.attachments.iter().filter(|a| a.format == Some(canon_model::ReportFormat::Junit)).map(|a| (a.path.clone(), a.sha256.clone())).collect();
+            reports.sort();
+            reports.dedup();
+            (!reports.is_empty()).then(|| ((project.to_string(), scenario.to_string()), JunitEvidence { at: record.envelope.at, reports }))
+        })
+        .collect()
+}
+
+/// `(tests, failures)` of the JUnit report bound as `path` with `sha256`: from the artifact store, else the working tree, either only when
+/// its bytes are the ones the record names. `None` when no copy reads, or what reads is no JUnit report.
+fn junit_totals(repo: &Path, path: &str, sha256: &str) -> Option<(u64, u64)> {
+    let stored = canon_gate::artifact_store::blob_path(repo, sha256);
+    let bytes = std::iter::once(stored)
+        .chain(canon_gate::artifact_store::working_tree_path(repo, path))
+        .find_map(|candidate| canon_store::eio::read(&candidate).ok().filter(|bytes| crate::brief_approve::sha256_hex(bytes) == sha256))?;
+    let cases = crate::evidence_attach::parse_junit(&String::from_utf8(bytes).ok()?).ok()?;
+    Some((cases.len() as u64, cases.iter().filter(|case| case.outcome == canon_model::ReportOutcome::Failed).count() as u64))
+}
+
+/// [`SubjectSummary::evidence`] of the counted scenarios of a subject.
+fn evidence_totals(repo: &Path, counted: &[&Scenario], derived: &Derived) -> Option<EvidenceTotals> {
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    let (mut tests, mut failures, mut latest) = (0u64, 0u64, None::<chrono::DateTime<Utc>>);
+    for scenario in counted {
+        let Some(evidence) = derived.junit_evidence.get(&(scenario.project_id.as_str().to_string(), scenario.scenario_id.as_str().to_string())) else { continue };
+        for (path, sha256) in &evidence.reports {
+            let totals = *derived.junit_totals.borrow_mut().entry(sha256.clone()).or_insert_with(|| junit_totals(repo, path, sha256));
+            let Some((report_tests, report_failures)) = totals else {
+                derived.unreadable.borrow_mut().insert(path.clone());
+                continue;
+            };
+            latest = latest.max(Some(evidence.at));
+            if seen.insert(sha256.as_str()) {
+                tests += report_tests;
+                failures += report_failures;
+            }
+        }
+    }
+    latest.map(|at| EvidenceTotals { tests, failures, run_at: at.format("%Y-%m-%dT%H:%M:%SZ").to_string() })
+}
+
+/// [`SubjectSummary::approval`]: the newest `Approved:` line among the subject's approved briefs. The line reads
+/// `<by> <when> — "<note>" … (brief sha256:<digest>)`; the `ref` is the entry of that digest in the change's `approval-relay.json`.
+fn latest_approval(repo: &Path, briefs: &[BriefStatus]) -> Option<SubjectApproval> {
+    // `<by> <when>` is what precedes ` — "`; the name may hold spaces, the time never does.
+    let who_when = |line: &str| line.split_once(" — \"").and_then(|(head, _)| head.rsplit_once(' ')).map(|(by, when)| (by.to_string(), when.to_string()));
+    let (brief, by, when) = briefs
+        .iter()
+        .filter(|brief| brief.approved)
+        .filter_map(|brief| {
+            let (by, when) = who_when(brief.approval.as_deref()?)?;
+            Some((brief, by, when))
+        })
+        .max_by(|a, b| a.2.cmp(&b.2))?;
+    let reference = brief.relay.as_ref().and_then(|_| {
+        let digest = brief.approval.as_deref()?.rsplit_once("(brief ")?.1.split(')').next()?;
+        crate::approval_relay::reference_of(&repo.join(brief.brief.as_deref()?), digest)
+    });
+    Some(SubjectApproval { approved_by: by, at: when, relay: brief.relay.as_ref().map(|relay| ApprovalRelayStatus { tool: relay.tool.clone(), reference }) })
 }
 
 /// One closed change of a subject ([`SubjectSummary::set_aside_changes`]).
@@ -463,7 +608,9 @@ pub fn run(repo: &Path, json: bool, fields: Option<&str>) -> u8 {
             return crate::read_cause::store_cli_error(&error).emit("canon status", json);
         }
     }
+    canon_store::eio::tap::start();
     let mut report = resolve_for_status(&repo);
+    report.inputs = Some(StatusInputs::of(&repo, canon_store::eio::tap::finish()));
     report.apply_role(Role::current(None));
     // A ledger that could not be read gave the report nothing to count (D3): `unverifiable`, never a silent pass.
     let coverage = status_coverage(&repo, &report);
@@ -652,7 +799,13 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
             Vec::new()
         }
     };
-    let derived = Derived { code_tree: crate::reverify::CodeTreeMemo::lazy(), flow_changes: crate::brief_check::FlowChangesIndex::lazy() };
+    let derived = Derived {
+        code_tree: crate::reverify::CodeTreeMemo::lazy(),
+        flow_changes: crate::brief_check::FlowChangesIndex::lazy(),
+        junit_evidence: junit_index(&ctx),
+        junit_totals: std::cell::RefCell::new(BTreeMap::new()),
+        unreadable: std::cell::RefCell::new(BTreeSet::new()),
+    };
     warnings.extend(crate::reverify::scope_warnings(repo, &ctx, &derived.code_tree).into_iter().map(|line| Warning::new("CODE_SCOPES_UNMATCHED", line)));
     warnings.extend(crate::delegation::warnings(repo));
     // The cells of passing evidence whose base commit git could not read (0.39): the sentence `canon gate check` says as an advisory.
@@ -661,6 +814,10 @@ fn resolve_with(repo: &Path, pending_index: bool, references: bool) -> StatusRep
         warnings.push(Warning::new("STALENESS_UNRESOLVABLE", unresolvable.message()));
     }
     let mut summaries: Vec<(&Subject, SubjectSummary)> = subjects.iter().map(|s| (*s, summarize(&ctx, &joins, repo, &plan_roots, &derived, s))).collect();
+    if !derived.unreadable.borrow().is_empty() {
+        let names: Vec<String> = derived.unreadable.borrow().iter().cloned().collect();
+        warnings.push(Warning::new("EVIDENCE_ARTIFACT_UNREADABLE", format!("{} JUnit artifact(s) bound to evidence cannot be read, so their tests are not in the subjects' `evidence` totals: {}", names.len(), names.join(", "))));
+    }
     summaries.sort_by_key(|(s, _)| (rank(&DISPLAY_ORDER, s.status), s.subject_id.as_str().to_string()));
 
     let scenarios = latest_scenarios(&ctx);
@@ -852,6 +1009,7 @@ fn finish(
         unowned,
         audits,
         dangling_references: None,
+        inputs: None,
         next,
         next_omitted,
         waiting_on: None,
@@ -988,6 +1146,12 @@ fn counted<'a>(ctx: &'a GateContext, subject: &Subject) -> (Vec<&'a Scenario>, u
 struct Derived {
     code_tree: crate::reverify::CodeTreeMemo,
     flow_changes: crate::brief_check::FlowChangesIndex,
+    /// The JUnit reports the latest evidence of each scenario binds ([`junit_index`]).
+    junit_evidence: BTreeMap<(String, String), JunitEvidence>,
+    /// `(tests, failures)` per report digest, read once per run; `None` for a report that cannot be read.
+    junit_totals: std::cell::RefCell<BTreeMap<String, Option<(u64, u64)>>>,
+    /// The paths of reports bound to evidence that could not be read.
+    unreadable: std::cell::RefCell<BTreeSet<String>>,
 }
 
 fn summarize(ctx: &GateContext, joins: &Joins, repo: &Path, plan_roots: &[PathBuf], derived: &Derived, subject: &Subject) -> SubjectSummary {
@@ -1049,7 +1213,11 @@ fn summarize(ctx: &GateContext, joins: &Joins, repo: &Path, plan_roots: &[PathBu
     }
     let draft_briefs: Vec<BriefStatus> = governing.drafts.iter().filter_map(one).collect();
     let flow = governing.governed.iter().filter(|(_, reason)| *reason == crate::brief::Reason::Tagged).flat_map(|(change, _)| flow_steps(ctx, joins, repo, change, distinct_actor)).collect();
+    let evidence = evidence_totals(repo, &counted, derived);
+    let approval = latest_approval(repo, &briefs);
     SubjectSummary {
+        evidence,
+        approval,
         id: subject.subject_id.as_str().to_string(),
         title: subject.title.clone(),
         status: subject_status_name(subject.status),
