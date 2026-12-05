@@ -2,7 +2,7 @@
 
 The full release notes before 0.32 are readable with `git show e304d13b:README.md`.
 
-## 0.50.0 — unreleased
+## 0.50.0 — 2026-12-05
 
 Canon passes `@journeykit/atip-check` 0.7.0 at L2 `--deep`, built on the `atip` crate 0.6.0. One breaking change, ruled by journey in 단두대 #210; everything else is additive.
 
