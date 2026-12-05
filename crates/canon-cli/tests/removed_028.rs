@@ -85,6 +85,8 @@ fn atip_claim20_02_every_removed_spelling_exits_2_with_a_hint_naming_its_replace
                 assert!(!expected.is_empty() && expected.iter().all(|id| catalog.operations.contains_key(*id) || catalog.collections.contains_key(*id)), "canon {shown}: {expected:?}");
                 if let Some(target) = body["error"]["hint"]["operation"].as_str() {
                     assert!(catalog.operations.contains_key(target), "canon {shown}: {body}");
+                    // 0.50 (#168): the operation the hint names is one of `expected`.
+                    assert!(expected.contains(&target), "canon {shown}: {target} is not in expected {expected:?}");
                 } else {
                     assert!(hint.contains(row.new), "canon {shown}: {hint}");
                 }
@@ -112,6 +114,9 @@ fn every_replacement_the_table_names_exists() {
     let root = tree();
     for row in ROWS {
         let new = row.new;
+        if new == canon_cli::removed_028::NONE {
+            continue;
+        }
         if new.starts_with("--") {
             let options: Vec<&str> = new.split(' ').filter(|w| w.starts_with("--")).collect();
             for scope in row.scope {

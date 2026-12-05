@@ -17,68 +17,72 @@ Canon declares **ATIP 2.0 CLI L2**. There are no aliases: removed commands exit 
 
 #### Command and option changes
 
-| 0.48 | 0.49 |
-|---|---|
-| `canon adapter authorize` | `canon adapter-authorize` |
-| `canon adapter validate` | `canon adapter-validate` |
-| `canon brief approve [<CHANGE_ID>…]` | `canon briefs approve [<CHANGE_ID>…]` |
-| `canon brief check [<CHANGE_ID>]` | `canon briefs check <ID>` |
-| `canon brief show [<CHANGE_ID>]` | `canon briefs get <ID>` |
-| `canon change defer <CHANGE_ID>` | `canon changes defer <ID>` |
-| `canon change drop <CHANGE_ID>` | `canon changes drop <ID>` |
-| `canon change new <CHANGE_ID>` | `canon changes create --id <ID>` |
-| `canon change reopen <CHANGE_ID>` | `canon changes reopen <ID>` |
-| `canon context-pack add` | `canon context-packs create` |
-| `canon context-pack show <PACK_ID>` | `canon context-packs get <ID>` |
-| `canon context-pack verify <PACK_ID>` | `canon context-packs verify <ID>` |
-| `canon demo init` | `canon demo-init` |
-| `canon demo review` | `canon demo-review` |
-| `canon dispatch begin` | `canon runs create` |
-| `canon dispatch diff` | `canon runs diff` |
-| `canon dispatch end <RUN_ID>` | `canon runs end <ID>` |
-| `canon divergence accept <SCENARIO_ID>…` | `canon divergences accept <SCENARIO_ID>…` |
-| `canon divergence add <SCENARIO_ID>` | `canon divergences add <SCENARIO_ID>` |
-| `canon divergence defer <SCENARIO_ID>` | `canon divergences defer <SCENARIO_ID>` |
-| `canon divergence list` | `canon divergences list` |
-| `canon divergence resolve <SCENARIO_ID>` | `canon divergences resolve <SCENARIO_ID>` |
-| `canon feature new <SURFACE>` | `canon features create --id <ID>` |
-| `canon finding add` | `canon findings create` |
-| `canon finding close <CHANGE_ID>` | `canon findings close <ID>` |
-| `canon finding list` | `canon findings list` |
-| `canon ingest plans` | `canon ingest-plans` |
-| `canon ingest records` | `canon ingest-records` |
-| `canon plugin sync <PLUGIN_ID>` | `canon plugins sync <ID>` |
-| `canon policy show` | `canon policy get` |
-| `canon prompt add <NAME@VERSION>` | `canon prompts create --id <ID>` |
-| `canon prompt show <NAME@VERSION>` | `canon prompts get <ID>` |
-| `canon regime show` | `canon regime-show` |
-| `canon review brief <CHANGE_ID>` | `canon reviews brief <CHANGE_ID>` |
-| `canon review change <CHANGE_ID>` | `canon reviews change <CHANGE_ID>` |
-| `canon review scenario <SCENARIO_ID>…` | `canon reviews scenario <SCENARIO_ID>…` |
-| `canon scenario new <SCENARIO_ID>` | `canon scenarios create --id <ID>` |
-| `canon schema [<PATH>…]` | `canon schema [<OPERATION_OR_COLLECTION>]` |
-| `canon skills check` | `canon skills-check` |
-| `canon skills doctor` | `canon skills-doctor` |
-| `canon skills install` | `canon skills-install` |
-| `canon skills show [<NAME>]` | `canon skills get <ID>` |
-| `canon strategy approval-payload <STRATEGY_ID>` | `canon strategies approval-payload <ID>` |
-| `canon strategy promote <STRATEGY_ID>` | `canon strategies promote <ID>` |
-| `canon strategy rollback <STRATEGY_ID>` | `canon strategies rollback <ID>` |
-| `canon subject adopt <SUBJECT_ID>` | `canon subjects adopt <ID>` |
-| `canon subject move <SUBJECT_ID>` | `canon subjects move <ID>` |
-| `canon subject new <SUBJECT_ID>` | `canon subjects create --id <ID>` |
-| `canon subject show <SUBJECT_ID>` | `canon subjects get <ID>` |
-| `canon subject unadopt <SUBJECT_ID>` | `canon subjects unadopt <ID>` |
-| `canon task done <TASK_ID>` | `canon tasks done <ID> --parent <ID>` |
-| `canon artifacts verify --full` | `canon artifacts verify` always rehashes; `data.full` is gone. |
-| `canon gate install-hooks --timeout <N>` | `canon gate install-hooks --hook-timeout <N>` |
-| `canon search --limit <N>` / `canon retrieve --limit <N>` | Use `--top <N>`; neither command pages. |
-| `canon search --kind` | `canon search --node-kind` |
-| `canon init --check` | `canon init-check` |
-| `canon migrate --revert [--backup <DIR>]` | `canon migrate-revert [--backup <DIR>]` |
-| `canon evidence add --all-scenarios [--from-ci]` | `canon evidence add-all --report <FORMAT:PATH>` |
-| `canon purge --kind session` / `canon purge --kind event` | Removed; see migration below. |
-| No equivalent | `canon skills list` |
+<!-- canon:generated removed-049 begin -->
+| 0.48.1 spelling | 0.49.0 spelling | What changed |
+|---|---|---|
+| `canon brief approve` | `canon briefs approve` |  |
+| `canon brief check` | `canon briefs check` | the change is the operand, which is required |
+| `canon brief show` | `canon briefs get` | the change is the operand, which is required |
+| `canon change defer` | `canon changes defer` |  |
+| `canon change drop` | `canon changes drop` |  |
+| `canon change new` | `canon changes create` | the slug is `--id` |
+| `canon change reopen` | `canon changes reopen` |  |
+| `canon context-pack add` | `canon context-packs create` |  |
+| `canon context-pack show` | `canon context-packs get` |  |
+| `canon context-pack verify` | `canon context-packs verify` |  |
+| `canon dispatch begin` | `canon runs create` | a dispatch is a run |
+| `canon dispatch diff` | `canon runs diff` | a dispatch is a run |
+| `canon dispatch end` | `canon runs end` | a dispatch is a run |
+| `canon divergence accept` | `canon divergences accept` |  |
+| `canon divergence add` | `canon divergences add` |  |
+| `canon divergence defer` | `canon divergences defer` |  |
+| `canon divergence list` | `canon divergences list` |  |
+| `canon divergence resolve` | `canon divergences resolve` |  |
+| `canon feature new` | `canon features create` | the surface is `--id` |
+| `canon finding add` | `canon findings create` |  |
+| `canon finding close` | `canon findings close` | the finding is one operand, `<change>_<round>_<seq>` |
+| `canon finding list` | `canon findings list` |  |
+| `canon plugin sync` | `canon plugins sync` |  |
+| `canon policy show` | `canon policy get` |  |
+| `canon prompt add` | `canon prompts create` | name@version is `--id` |
+| `canon prompt show` | `canon prompts get` |  |
+| `canon review brief` | `canon reviews brief` |  |
+| `canon review change` | `canon reviews change` |  |
+| `canon review scenario` | `canon reviews scenario` |  |
+| `canon scenario new` | `canon scenarios create` | the scenario is `--id` |
+| `canon skills show` | `canon skills get` | the guide is the operand, which is required |
+| `canon strategy approval-payload` | `canon strategies approval-payload` |  |
+| `canon strategy promote` | `canon strategies promote` |  |
+| `canon strategy rollback` | `canon strategies rollback` |  |
+| `canon subject adopt` | `canon subjects adopt` |  |
+| `canon subject move` | `canon subjects move` |  |
+| `canon subject new` | `canon subjects create` | the subject is `--id` |
+| `canon subject show` | `canon subjects get` |  |
+| `canon subject unadopt` | `canon subjects unadopt` |  |
+| `canon task done` | `canon tasks done` | `<change>#<n>` is the operand `<n>` and `--parent <change>` |
+| `canon adapter authorize` | `canon adapter-authorize` |  |
+| `canon adapter validate` | `canon adapter-validate` |  |
+| `canon demo init` | `canon demo-init` |  |
+| `canon demo review` | `canon demo-review` |  |
+| `canon ingest plans` | `canon ingest-plans` |  |
+| `canon ingest records` | `canon ingest-records` |  |
+| `canon regime show` | `canon regime-show` |  |
+| `canon skills check` | `canon skills-check` |  |
+| `canon skills doctor` | `canon skills-doctor` |  |
+| `canon skills install` | `canon skills-install` |  |
+| `--check` on `canon init` | `canon init-check` | a mode that changes what the command does is its own operation |
+| `--revert` on `canon migrate` | `canon migrate-revert` | a mode that changes what the command does is its own operation |
+| `--all-scenarios` on `canon evidence add` | `canon evidence add-all` | a mode that changes what the command does is its own operation |
+| `--from-ci` on `canon evidence add` | `canon evidence add-all` | `--from-ci` records the whole suite, which `evidence add-all` does |
+| `--full` on `canon artifacts verify` | `canon artifacts verify` | it always hashes every blob again |
+| `--limit` on `canon search`, `canon retrieve` | `--top` | the most hits of one answer, which is never paged |
+| `--kind` on `canon search` | `--node-kind` | `--kind` names a record kind |
+| `--timeout` on `canon gate install-hooks` | `--hook-timeout` |  |
+| `--round` on `canon findings close` | `canon findings close` | the finding is one operand, `<change>_<round>_<seq>` |
+| `--seq` on `canon findings close` | `canon findings close` | the finding is one operand, `<change>_<round>_<seq>` |
+<!-- canon:generated removed-049 end -->
+
+New in 0.49: `canon skills list`.
 
 #### Successful responses
 

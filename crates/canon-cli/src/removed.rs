@@ -11,7 +11,7 @@ use clap::Command;
 
 use serde_json::{Map, Value};
 
-use crate::removed_028::{Kind, Row, ROWS, V31, V49};
+use crate::removed_028::{Kind, Row, NONE, ROWS, V31, V49};
 
 /// The commands whose `--kind` names a record kind. A `<kind>_record` value
 /// of it was the 0.23 spelling.
@@ -79,6 +79,10 @@ impl Removed {
         if self.retired_kind {
             return canon_model::envelope::RecordKind::ALL.iter().map(|kind| kind.as_str().to_string()).collect();
         }
+        // A spelling nothing replaced has no replacement to list (0.50, `removed_028::NONE`).
+        if self.replacement == NONE {
+            return Vec::new();
+        }
         vec![self.expected()]
     }
 
@@ -86,6 +90,10 @@ impl Removed {
     pub fn hint(&self) -> String {
         if self.retired_kind {
             return "rows of the retired kinds that are already stored stay in the store and nothing reads them; `canon migrate` deletes them".to_string();
+        }
+        if self.replacement == NONE {
+            let reason = if self.note.is_empty() { String::new() } else { format!(": {}", self.note) };
+            return format!("{} was removed in {} and nothing replaces it{reason}", self.used, self.since);
         }
         let shown = match &self.line {
             Some(line) => format!("canon {}", line.iter().map(|word| shell_word(word)).collect::<Vec<_>>().join(" ")),

@@ -46,3 +46,41 @@ fn the_files_that_need_blocks_have_them() {
         assert!(!groups.is_empty(), "{groups:?}");
     }
 }
+
+/// 0.50 (#171): the removed-spellings tables are generated, and what the files hold is the generated text byte for byte (the check
+/// above compares the spellings only, so a sentence of the `What changed` column could drift from the table in code).
+#[test]
+fn atip_release050_07_the_removed_tables_are_byte_identical_to_the_generated_ones() {
+    let spec = canon_cli::spec::generate();
+    let bless = std::env::var_os("CANON_BLESS_DOCS").is_some();
+    let mut drifted = Vec::new();
+    let mut seen = 0;
+    for path in doc_gen::doc_files() {
+        let text = fs::read_to_string(&path).expect("read doc");
+        let mdx = path.extension().is_some_and(|e| e == "mdx");
+        for name in ["removed", "removed-031", "removed-049"] {
+            let Some(body) = doc_gen::block_body(&text, name, mdx) else { continue };
+            seen += 1;
+            let generated = doc_gen::render(&spec, name, false).expect("a removed block is generated");
+            if body != generated && !bless {
+                drifted.push(format!("{} {name}", doc_gen::rel_of(&path)));
+            }
+        }
+    }
+    assert!(seen >= 3, "the CHANGELOG carries the removed, removed-031 and removed-049 blocks");
+    assert!(drifted.is_empty(), "generated removed tables differ from the files in {drifted:?}; run CANON_BLESS_DOCS=1 cargo test -p canon-cli --test docs_generated and commit");
+}
+
+/// A row whose spelling nothing replaced prints `none` and its reason, and a table of other rows prints none of that.
+#[test]
+fn atip_release050_08_a_row_with_no_successor_prints_none_and_its_reason() {
+    let spec = serde_json::json!({ "removed": [
+        { "kind": "command", "old": "old thing", "scope": [], "new": "none", "note": "nothing does that now", "since": "0.49.0", "from": "0.48.1", "to": "0.49.0" },
+        { "kind": "command", "old": "old other", "scope": [], "new": "other get", "note": "", "since": "0.49.0", "from": "0.48.1", "to": "0.49.0" },
+    ] });
+    let table = doc_gen::removed_table(&spec, "0.49.0");
+    let rows: Vec<&str> = table.lines().collect();
+    assert_eq!(rows[0], "| 0.48.1 spelling | 0.49.0 spelling | What changed |");
+    assert_eq!(rows[2], "| `canon old thing` | none | nothing does that now |");
+    assert_eq!(rows[3], "| `canon old other` | `canon other get` |  |");
+}
