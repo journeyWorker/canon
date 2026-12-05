@@ -107,8 +107,8 @@ canon 0.49.0은 `ATIP 2.0 CLI L2`를 선언하고 검사기 0.5.3, 크레이트 
 | 2 | 옛 명령 행의 `OPERATION_NOT_FOUND`에서 `expected`가 새 operation id를 더 가진다 | 추가(집합이 커진다) | 원소가 빠지지 않는다. `expected`를 집합으로 읽는 호출자는 영향이 없고 배열 전체를 동등 비교하는 호출자는 영향이 있다(질문 4) |
 | 3 | 크레이트 0.6.0, 검사기 0.7.0으로 고정 | 추가(호출자가 보는 변화 없음) | 측정 절: 0.49.0에서 새 검사기가 요구하는 변경은 #170 하나다. 구현 중에 인자나 출력을 바꿔야 통과하는 규칙이 나타나면 깨짐이고 멈춰서 journey가 정한다 |
 | 4 | `status`의 `subjects[].evidence`, `subjects[].approval`, 읽을 수 없는 artifact의 경고 코드 `EVIDENCE_ARTIFACT_UNREADABLE`(`status`의 경고 registry) | 추가 | 새 선택 멤버와 새 경고 코드 하나. `statusVersion`은 그대로다(질문 7) |
-| 5 | `briefs approve --relay-ref`, 입력 키 `relayRef` | 추가 | 새 선택 인자. 안 주면 지금과 같다 |
-| 6 | `Approved:` 줄의 relay 표지에 ref를 싣기 | 형식 변경. journey가 정한다 | 0.49.0의 읽기 코드가 모르는 표지를 사람이 직접 한 승인으로 읽는다(질문 1) |
+| 5 | `briefs approve --relay-ref`, 입력 키 `relayRef`. 답의 relay 멤버에 `ref`가 더해진다 | 추가 | 새 선택 인자와 새 선택 멤버. 안 주면 지금과 같다 |
+| 6 | `--relay-ref`의 값을 변경 디렉터리의 새 파일 `approval-relay.json`에 저장한다. `Approved:` 줄의 형식은 그대로다 | 추가(새 파일) | canon-owner가 위임받아 정했다(질문 1). 0.49.0은 이 파일을 읽지 않아 ref만 보이지 않는다. 승인 기록의 형식과 brief의 digest는 바뀌지 않는다 |
 | 7 | 옛 철자 표의 생성, `none`과 이유 칸, 생성물 바이트 비교 | 계약 변화 없음 | 개발용 점검과 문서. 거절과 migrate의 출력은 0.49.0과 같다(`expected`의 변화는 2번) |
 | 8 | 안정판 뒤 `next` 태그 점검 | 계약 변화 없음 | 릴리스 절차. canon의 출력과 인자가 아니다 |
 | 9 | `status`의 `data.inputs: {digest, files}` | 추가 | 새 선택 멤버. 안 읽는 호출자는 영향이 없다 |
@@ -125,7 +125,7 @@ canon 0.49.0은 `ATIP 2.0 CLI L2`를 선언하고 검사기 0.5.3, 크레이트 
 7. F7 대시보드 운영자와 기여자가 `canon status --json`이 오래 걸리는 것을 본다 → 프로파일이 시간이 쓰이는 곳을 보여 준다 → 새 멤버를 더해도 시간이 늘지 않는다.
 8. F8 릴리스 담당이 안정판을 발행한다 → 발행 점검이 `next` 태그를 읽는다 → `next`가 `latest`보다 낮으면 실패하거나 옮겨진다.
 9. F9 대시보드 운영자가 `canon status --json`의 `data.inputs`를 읽는다 → 읽은 파일 목록과 digest를 본다 → 같은 저장소에서 `canon status`를 다시 불러 digest가 같음을 확인한다.
-10. F10 기여자가 PR을 올린다 → 집계 점검이 `Test`와 `Build Native`의 결과를 모은다 → 실패한 PR은 병합되지 않고 문서만 바꾼 PR은 병합된다.
+10. F10 기여자가 PR을 올린다 → 집계 점검이 `Test`와 `Build Native`의 결과를 모은다 → 실패한 PR은 집계 점검이 실패하고 문서만 바꾼 PR은 통과한다. 병합 차단은 owner가 ruleset을 적용한 뒤에 같은 두 PR로 확인한다.
 
 ## Step detail
 
@@ -172,8 +172,15 @@ canon 0.49.0은 `ATIP 2.0 CLI L2`를 선언하고 검사기 0.5.3, 크레이트 
 ### F6 `briefs approve --relay-ref`
 
 - `--relay-ref <REF>`는 새 선택 인자이고 `--relayed-via`와 함께만 받는다. `--relayed-via` 없이 주면 `INPUT_INVALID`, 사유 `CONSTRAINT`, `field` `/relayRef`다. `<REF>`는 공백, 괄호, 따옴표가 없는 한 단어이고 `guillotine#169`처럼 `#`을 허용한다. 입력 문서의 키는 `relayRef`다.
-- 값을 `Approved:` 줄의 relay 표지에 남기는 방법은 질문 1이다. 어느 쪽이든 `canon status`의 `approval.relay.ref`가 같은 값을 읽고, `--relay-ref` 없이 받은 승인은 `ref`가 없다.
-- 실패 경로: 사람이 직접 한 승인(`--relayed-via` 없음)에 `--relay-ref`를 주면 위의 거절이고 `Approved:` 줄은 쓰이지 않는다. 같은 승인을 다른 `--relay-ref`로 다시 기록하면 지금의 "이미 승인됨" 처리 규칙을 따른다.
+- 값은 `Approved:` 줄에 쓰지 않는다. 줄은 `--relay-ref` 없이 승인한 줄과 같은 모양이다. 값은 변경 디렉터리의 새 파일 `approval-relay.json`에 `{digest, ref}` 항목으로 더한다. `digest`는 승인한 brief의 digest이고, 이 파일은 brief의 digest 계산에 들지 않는다.
+- `canon status`는 승인 줄의 `(brief sha256:…)`와 같은 `digest`의 항목에서 `approval.relay.ref`를 읽는다. brief를 고쳐 다시 승인하면 옛 항목은 무시된다. `--relay-ref` 없이 받은 승인은 `ref`가 없다.
+- 승인 줄을 쓰는 모든 경로는 그 `digest`의 항목도 맞춰 쓴다. 경로는 승인자나 note가 다른 재승인, code tree가 달라진 승인, `changes reopen` 뒤의 승인, 대시보드의 승인, `--delegated` 승인이다. `--relay-ref`가 있으면 항목을 새 값으로 바꾸고 없으면 항목을 지운다. 이전 승인의 ref는 남지 않는다.
+- "이미 승인됨" 판정은 승인 줄과 함께 그 `digest` 항목의 `ref`도 비교한다. 줄이 같아도 `ref`가 다르거나 없어졌으면 새 승인으로 보고 항목만 고쳐 쓴다. 이때 `Approved:` 줄은 바뀌지 않는다. `ref`도 같으면 아무것도 쓰지 않는다.
+- 쓰기 전 점검: 임시 파일과 `approval-relay.json`의 쓰기 가능 여부를 `brief.md`와 같은 사전 점검에 넣는다. 이 점검은 여러 change를 한 번에 승인할 때 앞 change만 쓰이고 멈추는 일을 막는다. 쓸 수 없으면 `WRITE_DENIED`, 종료 코드 2이고 아무것도 쓰이지 않는다. 점검을 통과한 뒤 쓰기가 실패하면 `BRIEF_WRITE_FAILED`다.
+- 쓰는 순서: (1) 새 항목을 담은 파일을 임시 이름으로 쓴다. (2) 줄이 바뀌면 `brief.md`의 줄을 쓴다. (3) 임시 파일을 `approval-relay.json`으로 바꾼다.
+- (2)에서 실패하면 임시 파일을 지우고 `brief.md`와 `approval-relay.json`은 바뀌지 않는다. (3)에서 실패하면 줄을 이전 내용으로 되돌리고 임시 파일을 지운다. 어느 brief 승인과도 짝이 없는 항목은 `status`가 무시한다.
+- 정책 승인이 함께 오는 호출에서 `.canon/policy.approval.json`은 지금처럼 brief보다 먼저 쓰이고 이 되돌리기에 들지 않는다. 그 파일의 relay 기록은 `ref`를 받지 않는다.
+- 실패 경로: 사람이 직접 한 승인(`--relayed-via` 없음)에 `--relay-ref`를 주면 위의 거절이고 아무것도 쓰이지 않는다.
 
 ### F7 `status`가 느린 이유와 새 멤버의 비용
 
@@ -181,6 +188,7 @@ canon 0.49.0은 `ATIP 2.0 CLI L2`를 선언하고 검사기 0.5.3, 크레이트 
 - 계획: 새 멤버를 더하기 전에 프로파일을 한다. 대상은 canon과 effectrum이다. effectrum은 이슈 #167이 9.5초를 잰 저장소이고 같은 저장소의 값을 다시 잰다. 구현자가 접근할 수 없으면 요청자(effectrum-owner)에게 같은 측정을 부탁하고 결과를 evidence에 적는다.
 - 프로파일은 읽은 파일 수, 해시한 바이트, 단계별 시간을 기록한다. JUnit 합계는 status가 이미 읽는 evidence 기록에서 얻을 수 있으면 artifact를 따로 열지 않는다. 열어야 하면 열 때 드는 비용을 프로파일 결과에 적는다.
 - 기준: 새 멤버를 더한 뒤의 시간이 더하기 전의 시간보다 10퍼센트를 넘게 늘지 않는다(같은 저장소, 같은 상태, 세 번의 중앙값). 프로파일이 느린 원인을 이 변경의 범위에서 고칠 수 있다고 보이면 출력이 바뀌지 않는 범위에서만 고친다(질문 3).
+- 목표: 이 저장소에서 새 멤버를 더하기 전의 시간(88.9초)의 절반 이하다. 프로파일이 출력을 바꾸지 않는 싼 고치기를 보이면 이 변경에서 한다. 그렇지 않으면 측정과 원인을 evidence에 남기고 후속 변경으로 올린다. 목표에 못 미쳐도 릴리스를 막지 않는다(질문 3).
 - 실패 경로: 새 멤버가 기준을 넘으면 멤버를 `--fields`로 고른 경우에만 계산하는 안을 먼저 검토하고, 그것이 답을 바꾸면 journey에게 올린다.
 
 ### F8 안정판 뒤의 `next` 태그
@@ -201,10 +209,11 @@ canon 0.49.0은 `ATIP 2.0 CLI L2`를 선언하고 검사기 0.5.3, 크레이트 
 ### F10 PR의 집계 점검
 
 - 지금: main의 ruleset에 필수 점검이 없다. `test.yml`은 `pull_request`에 `paths:` 필터가 있어서 문서만 바꾼 PR에는 `Test`의 잡이 보고되지 않는다. `pr-guard.yml`은 필터 없이 항상 돌지만 릴리스 워크플로와 man 생성기만 본다. `build-native.yml`은 `pull_request`에 필터가 없고 안의 `scope` 잡이 빌드를 건너뛴다. 건너뛴 실행은 초록이다.
-- 바뀌는 것: 항상 실행되는 잡 하나를 둔다(위치와 방식은 질문 9). 이 잡은 PR의 head sha에서 `Test`와 `Build Native`의 결과를 읽는다. 모두 통과했거나 필터로 실행되지 않았으면 통과이고, 하나라도 실패나 취소면 실패이며, 끝나지 않았으면 끝날 때까지 기다린다. 이미 테스트한 tree를 다시 돌리지 않는 규칙(`tested` 잡과 artifact)은 그대로다. ruleset이 요구하는 점검은 이 잡 하나다.
+- 바뀌는 것: 항상 실행되는 잡 하나를 둔다(위치와 방식은 질문 9). 이 잡은 PR의 head sha에서 `Test`와 `Build Native`의 결과를 읽는다. 모두 통과했거나 필터로 실행되지 않았으면 통과이고, 하나라도 실패나 취소면 실패이며, 끝나지 않았으면 끝날 때까지 기다린다.
+- 바꾼 파일이 필터에 드는데 `Test` 실행이 아직 목록에 없으면 실행이 나타나거나 제한 시간이 될 때까지 기다린다. 이미 테스트한 tree를 다시 돌리지 않는 규칙(`tested` 잡과 artifact)은 그대로다. ruleset이 요구하는 점검은 이 잡 하나다.
 - 판정은 실행 목록(워크플로 이름, 상태, 결론)과 PR이 바꾼 파일의 목록을 받는 함수 하나로 분리해 시험한다. "필터로 실행되지 않음"은 바꾼 파일이 `test.yml`의 `paths`에 하나도 없을 때만이다. 경로 목록을 두 곳에 적지 않고 `test.yml`에서 읽는다.
 - 이 변경은 CI 설정이다. main의 ruleset은 저장소 설정이어서 코드로 바꿀 수 없고 owner(journey)가 병합 뒤에 적용한다(질문 9).
-- 실패 경로: `Test`의 잡 하나가 실패한 PR은 집계 점검도 실패한다. 바꾼 파일이 필터에 드는데 `Test` 실행이 없으면 실패다. 제한 시간까지 끝나지 않으면 실패다.
+- 실패 경로: `Test`의 잡 하나가 실패한 PR은 집계 점검도 실패한다. 바꾼 파일이 필터에 드는데 `Test` 실행이 제한 시간까지 나타나지 않으면 실패이고, 나타나기 전에는 기다린다. 제한 시간까지 끝나지 않으면 실패다.
 
 ## Acceptance
 
@@ -217,34 +226,33 @@ canon 0.49.0은 `ATIP 2.0 CLI L2`를 선언하고 검사기 0.5.3, 크레이트 
 | F3 | 옛 명령 50개를 모두 불러 종료 코드 2이고 `error.hint.operation`이 표의 새 operation이며 `error.expected`의 원소다 | 옛 옵션 행은 `expected`가 operation의 인자 이름 전부다. 표에 행이 없는 철자는 `hint.operation`이 없다. 후계가 없는 행은 `hint.operation`이 없다 |
 | F4 | 표를 고치고 생성하면 CHANGELOG 표와 문서 페이지가 같이 바뀐다. `canon migrate`의 결과가 0.49.0과 바이트까지 같다 | 행 하나를 빼고 생성하지 않으면 점검이 실패한다. `new`가 없는 operation이면 실패한다 |
 | F5 | JUnit 합계를 아는 픽스처(시험 12, 실패 2)에서 `subjects[].evidence`가 `{tests: 12, failures: 2, runAt}`이고 `runAt`이 가장 늦은 evidence의 `at`이다. 승인된 주제의 `approval`이 `approvedBy`, `at`을 갖는다 | JUnit이 없는 주제는 `evidence`가 없다. 읽을 수 없는 artifact는 합계에서 빠지고 `meta.warnings`에 코드 `EVIDENCE_ARTIFACT_UNREADABLE`이 하나 있다. 사람이 승인한 주제는 `relay`가 없다 |
-| F6 | `--relayed-via ask --relay-ref guillotine#169`로 승인한 뒤 `status`의 `approval.relay`가 `{tool: "ask", ref: "guillotine#169"}`다 | `--relay-ref`만 주면 `INPUT_INVALID`, 사유 `CONSTRAINT`, `field` `/relayRef`이고 brief가 바뀌지 않는다. 공백이 든 ref는 `INVALID_VALUE`다 |
+| F6 | `--relayed-via ask --relay-ref guillotine#169`로 승인한 뒤 `status`의 `approval.relay`가 `{tool: "ask", ref: "guillotine#169"}`이고 `briefs approve`의 답의 relay 멤버에도 같은 `ref`가 있다. 같은 승인 줄에 ref 문자열이 없다. 같은 승인을 다른 ref로 다시 하면 `status`와 답이 모두 새 ref다 | `--relay-ref`만 주면 `INPUT_INVALID`, 사유 `CONSTRAINT`, `field` `/relayRef`이고 brief가 바뀌지 않는다. 공백이 든 ref는 `INVALID_VALUE`다. brief를 고쳐 ref 없이 다시 승인해도, 같은 승인을 ref 없이 다시 해도, 같은 digest를 다른 승인자나 note로 다시 해도 `approval.relay.ref`가 없다. `approval-relay.json`을 쓸 수 없으면 `WRITE_DENIED`, 종료 코드 2이고 줄이 이전 그대로다. 점검 뒤 쓰기가 실패하면 `BRIEF_WRITE_FAILED`이고 줄이 이전 그대로다 |
 | F7 | 새 멤버를 더하기 전과 후의 `status` 시간이 기준 안이다. 프로파일 결과가 evidence로 묶여 있다 | 기준을 넘으면 점검이 실패한다 |
 | F8 | `next`가 없거나 `latest` 이상이면 점검이 통과한다 | `next`가 `latest`보다 낮은 모의 결과와 npm 조회 실패에서 점검이 실패한다 |
 | F9 | 같은 저장소 상태에서 `canon status --json`을 두 번 불러 `data.inputs`의 `digest`와 `files`가 같다. `files`는 정렬된 저장소 상대 경로다. 읽은 파일 하나를 바꾸면 `digest`가 바뀐다 | 읽지 않는 파일을 바꾸면 `digest`가 같다. 읽을 수 없는 파일은 `files`에 없다 |
-| F10 | 판정 함수가 (`Test` 통과, `Build Native` 통과)에서 통과, (`Test` 없음, 바꾼 파일이 필터 밖)에서 통과, (`Test` 실패)에서 실패, (진행 중)에서 기다림이다. 시험 PR 둘의 주소가 evidence에 묶여 있다. 실패하는 `cargo test`를 가진 PR은 병합되지 않고 문서만 바꾼 PR은 병합된다 | 바꾼 파일이 필터에 드는데 `Test` 실행이 없으면 실패다. 제한 시간 초과는 실패다 |
+| F10 | 판정 함수가 (`Test` 통과, `Build Native` 통과)에서 통과, (`Test` 없음, 바꾼 파일이 필터 밖)에서 통과, (`Test` 실패)에서 실패, (진행 중)에서 기다림이다. 시험 PR 둘에서 집계 잡의 결론을 단언한다. 실패하는 `cargo test`를 가진 PR은 `failure`로, 문서만 바꾼 PR은 `success`로 끝난다. PR 주소가 evidence에 묶여 있다. 병합 차단은 owner가 ruleset을 적용한 뒤 같은 두 PR로 확인하며 이 변경의 시나리오가 아니다 | 바꾼 파일이 필터에 드는데 `Test` 실행이 아직 없으면 기다림이고, 제한 시간까지 없으면 실패다. 제한 시간 초과는 실패다 |
 
 - 모든 표면에 실패 사례가 있고 시나리오마다 evidence와 다른 행위자의 review가 있다. `canon gate check`가 깨끗하다.
-- 절차: 이 변경은 feature다. `canon briefs check`가 종료 코드 0이다. 독립 플랜 리뷰가 `approve`이고 열린 P0, P1이 없으며 최신 digest에 묶여 있다. 승인은 사람의 답이다. 릴리스 전에 `just atip-deep`을 한 번 돌린다. 되돌리는 방법은 0.49.0 바이너리의 재설치이고, `Approved:` 줄의 형식이 바뀌면(질문 1) 그 줄은 0.49.0이 읽지 못한다.
+- 절차: 이 변경은 feature다. `canon briefs check`가 종료 코드 0이다. 독립 플랜 리뷰가 `approve`이고 열린 P0, P1이 없으며 최신 digest에 묶여 있다. 승인은 canon-owner가 위임에 따라 한다. 릴리스 전에 `just atip-deep`을 한 번 돌린다. 되돌리는 방법은 0.49.0 바이너리의 재설치이고, 0.49.0은 `approval-relay.json`을 읽지 않아서 ref만 보이지 않는다.
 
 ## Questions and assumptions
 
-### 단두대 #210이 이미 정한 것
+### 이미 정해진 것
 
 - 질문 없음: 배치의 객체 아닌 원소는 `NOT_OBJECT`와 `field` `/<index>`다(F1). journey가 단두대 #210(atip#91)에서 정했다.
+- canon-owner가 위임받아 정했다. 질문 1: `Approved:` 줄의 형식을 바꾸지 않고 `--relay-ref`를 줄 밖의 변경 디렉터리 파일 `approval-relay.json`에 둔다. brief 승인의 기록은 `brief.md`의 줄이다. 정책 승인이 함께 오면 `.canon/policy.approval.json`에도 relay가 남지만 그 기록은 정책의 것이고 change별 brief 승인이 아니다. `change_state` 기록은 defer, drop, reopen의 결정이다. `status`가 change별 brief 승인에서 읽을 기존 기록이 없어서 새 파일 하나를 둔다. 변경 디렉터리를 읽는 코드는 `brief.md`만 찾으므로 다른 파일은 이미 있는 것과 같이 놓인다.
+- canon-owner가 질문 3부터 9까지를 추천대로 정했다. 질문 3은 아래처럼 바뀌었다.
 
 ### journey가 정할 것
 
-단두대 #210이 덮지 않는 깨짐과 형식 변경이다. 이 brief는 정하지 않고 추천만 적는다.
+단두대 #210과 canon-owner의 결정이 덮지 않는 깨짐과 저장 모델의 변경이다. 이 brief는 정하지 않는다.
 
-1. `Approved:` 줄에 `--relay-ref`를 어떻게 남길 것인가. 지금 읽기 코드(`parse_marker`)는 `(relayed by <role> <actor> via <tool>)`의 네 단어만 받고, 그 밖의 모양이면 relay가 없는 사람의 직접 승인으로 읽는다. 승인 기록은 `brief.md`의 이 줄뿐이다.
-   - 가. 표지를 `(relayed by <role> <actor> via <tool> ref <REF>)`로 늘린다. 0.50 이후 한 줄로 모든 정보가 있다. 0.49.0이 이 줄을 읽으면 에이전트가 기록한 승인이 사람의 직접 승인으로 보인다(다운그레이드한 저장소에서만).
-   - 나. ref를 줄 밖에 둔다(예: change의 ledger 기록). 0.49.0이 같은 줄을 그대로 읽는다. status가 줄과 기록을 함께 읽어야 하고 한 승인이 두 곳에 남는다.
-   - 추천은 가. canon은 한 저장소에 한 바이너리를 쓰고 0.49.0 이전으로 돌아가는 경로를 약속하지 않으며, 두 곳에 나뉜 승인은 어긋날 수 있다. 가를 택하면 0.49.0은 읽지 못하는 줄이 생긴다는 점을 CHANGELOG에 적는다.
-2. 이슈 #169가 우려한 깨짐(`list`에 paging 강제, 선택이던 item `id`를 필수로)은 측정에서 필요하지 않았다. 0.49.0의 `list` 셋은 이미 `limit`과 `cursor`를 선언하고 새 검사기가 `L1.catalog`와 `L1.paging`을 통과시켰다. 이 항목은 비어 있고, 구현 중에 필요해지면 구현자가 멈추고 이 항목에 올린다.
+1. 이슈 #169가 우려한 깨짐(`list`에 paging 강제, 선택이던 item `id`를 필수로)은 측정에서 필요하지 않았다. 0.49.0의 `list` 셋은 이미 `limit`과 `cursor`를 선언하고 새 검사기가 `L1.catalog`와 `L1.paging`을 통과시켰다. 이 항목은 비어 있고, 구현 중에 필요해지면 구현자가 멈추고 이 항목에 올린다.
+2. 승인 기록을 새 record 종류로 옮기는 일(`change_state`에 결정 `approve`를 더하는 등)은 저장 모델의 변경이다. 이 변경은 하지 않고, 필요해지면 구현자가 멈추고 이 항목에 올린다.
 
 ### 질문과 가정
 
-- 질문 3: `status`가 느린 원인이 이 변경에서 고칠 수 없는 구조(저장소 파일 수와 디스크)라고 프로파일이 보이면 속도 개선을 범위에서 빼고 측정만 남길까? 추천은 그렇게 한다. 새 멤버의 비용만 제한하고 속도는 별도 변경으로 올린다.
+- 질문 3(canon-owner 결정): `status`가 88.9초 걸리는 것은 결함이다. 프로파일과 목표 측정은 이 변경의 범위이고 목표는 F7에 적었다. 프로파일이 싼 고치기를 보인 만큼만 고치고, 목표에 못 미쳐도 릴리스를 막지 않는다. 새 멤버의 비용 기준(10퍼센트)은 그대로 필수다.
 - 질문 4: 이슈 #171의 인수 기준 "행마다 `hint.operation`이 `expected`에 있다"를 명령 행으로 한정할까? 옛 옵션의 거절은 `expected`가 operation의 인자 이름 전부여야 한다는 ATIP-0002 1.1과 부딪친다. 추천은 한정한다.
 - 질문 5: 이슈 #171의 생성기를 어디에 둘까? 가) 지금의 `just docs`와 `docs_generated`를 바이트 비교로 엄격하게 한다. 나) canon-cli에 생성 전용 bin을 더하고 `cargo xtask`의 alias가 `check-generated`와 `write`에서 이 bin도 부르게 한다. 추천은 가다. 생성 입력(명세)이 canon-cli에 있고 같은 비교가 이미 `cargo test`로 CI에서 돈다. 나)는 이슈의 명령 이름을 그대로 쓰지만 bin 하나와 CI의 점검 한 줄이 늘어난다.
 - 질문 6: `next`가 `latest`보다 낮을 때 발행이 `next`를 안정판으로 옮길까, 실패로 멈출까? 추천은 옮긴다. 옮기면 사람이 할 일이 없다. 현재 `next` 태그는 없다.
@@ -260,6 +268,6 @@ canon 0.49.0은 `ATIP 2.0 CLI L2`를 선언하고 검사기 0.5.3, 크레이트 
 - HTTP와 MCP binding, OpenAPI 문서 생성.
 - main ruleset 자체를 코드로 바꾸는 일. 저장소 설정이고 owner가 적용한다.
 - 옛 철자의 별칭, 두 철자를 함께 받는 동작, 단계별 전환.
-- `list`가 아닌 operation에 paging을 더하는 일. 측정이 요구하지 않았고, 요구하게 되면 journey가 정하는 항목(위 2번)이다.
-- `canon status`의 구조를 바꾸는 속도 개선(질문 3의 답에 따라 별도 변경).
+- `list`가 아닌 operation에 paging을 더하는 일. 측정이 요구하지 않았고, 요구하게 되면 journey가 정하는 항목(위 1번)이다.
+- 프로파일이 싼 고치기로 보이지 않는 `canon status`의 구조 개선. 후속 변경이다(질문 3).
 - 다른 저장소의 파일을 찾거나 고치는 일.
