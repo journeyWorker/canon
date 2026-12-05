@@ -117,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sha", required=True)
     parser.add_argument("--workflow", default=".github/workflows/test.yml")
     parser.add_argument("--appear-seconds", type=int, default=600, help="how long a needed run may stay absent")
-    parser.add_argument("--finish-seconds", type=int, default=2400, help="how long the runs may take to finish")
+    parser.add_argument("--finish-seconds", type=int, default=6900, help="how long the runs may take to finish")
     parser.add_argument("--poll-seconds", type=int, default=30)
     args = parser.parse_args(argv)
     paths = filter_paths(pathlib.Path(args.workflow).read_text(encoding="utf-8"))
