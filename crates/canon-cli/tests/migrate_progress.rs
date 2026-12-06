@@ -325,6 +325,7 @@ fn remote_release051_26_every_reader_of_the_progress_database_refuses_the_old_na
     }
     // the brief and spec checks read files, not the progress database: they answer on their own terms
     repo.write(".canon/changes/demo/brief.md", "# Demo\n");
+    repo.write(".canon/specs/kind=feature/area=demo/demo.feature", "Feature: Demo\n");
     for args in [&["briefs", "check", "demo"][..], &["format", ".canon/specs"][..]] {
         let (doc, out) = repo.json(args);
         assert_ne!(doc["error"]["code"], "STORAGE_MIGRATION_REQUIRED", "{args:?}: {doc}");

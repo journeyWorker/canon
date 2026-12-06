@@ -1,6 +1,10 @@
 //! F8 of `canon-0-51-remote-mode`: remote mode judges every operation that writes (`canon_cli::remote::CLASSES`): a new
 //! writer fails this test until it is classified, and a row names an operation that exists.
 
+#[cfg(not(feature = "remote-fake"))]
+#[path = "support/hermetic.rs"]
+mod hermetic;
+
 #[test]
 fn remote_release051_22_every_writer_is_classified_and_every_row_names_an_operation() {
     assert_eq!(canon_cli::remote::unclassified(), Vec::<&str>::new(), "operations that write and that remote mode does not judge");
@@ -66,7 +70,7 @@ fn a_build_without_the_remote_fake_feature_ignores_canon_remote_fake() {
     git(&product, &["fetch", "-q", "origin", "main"]);
     git(&product, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
     let canon = |args: &[&str]| {
-        let out = std::process::Command::new(env!("CARGO_BIN_EXE_canon"))
+        let out = hermetic::canon()
             .args(args)
             .arg("--json")
             .current_dir(&product)

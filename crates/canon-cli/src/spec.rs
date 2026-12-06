@@ -65,13 +65,15 @@ const ENV_VARS: &[EnvVar] = &[
 /// (a release build has no such variable and always allows 300 seconds), for the tests of the git deadline (`canon_store::git`);
 /// `CANON_REMOTE_BATCH_CHILD`: set by a remote-mode batch on each element it runs, which then writes its files and pushes nothing (the batch
 /// pushes them as one commit); `CANON_SERVER_TEST_OIDC_ISSUER`: the OIDC issuer a debug build of `canon-server` trusts in place of GitHub
-/// Actions, for its hermetic tests).
+/// Actions, for its hermetic tests; `CANON_REMOTE`: `fake` makes a build with the test-only `remote-fake` feature answer the canon
+/// server's calls in the process, for `atip check`; a release build has no such feature and never reads it).
 pub const INTERNAL_ENV: &[&str] = &[
     "CANON_ARCHIVE_ROOT",
     "CANON_DASHBOARD_DIST",
     "CANON_GIT_ROOT",
     "CANON_PROGRESS_ROOT",
     "CANON_LEARN_ROOT",
+    "CANON_REMOTE",
     "CANON_REMOTE_BATCH_CHILD",
     "CANON_SERVER_TEST_OIDC_ISSUER",
     "CANON_TEST_EIO",
