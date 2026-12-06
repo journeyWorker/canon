@@ -25,6 +25,14 @@ impl ForgejoError {
     }
 }
 
+/// `request` with the `Authorization` header `auth` gives, if any.
+fn authorized<B>(request: ureq::RequestBuilder<B>, auth: Option<&str>) -> ureq::RequestBuilder<B> {
+    match auth {
+        Some(auth) => request.header("Authorization", auth),
+        None => request,
+    }
+}
+
 /// How a call proves who it is.
 #[derive(Debug, Clone)]
 pub enum Auth {
@@ -32,6 +40,8 @@ pub enum Auth {
     /// The token in this file, read at each call: `serve` answers before `prepare` has written it, and takes up a token
     /// `prepare` replaces.
     TokenFile(std::path::PathBuf),
+    /// No credential: Forgejo's public calls.
+    None,
     Basic { user: String, password: String },
 }
 
@@ -112,33 +122,35 @@ impl Forgejo {
         &self.base
     }
 
-    fn authorization(&self) -> Result<String, ForgejoError> {
+    fn authorization(&self) -> Result<Option<String>, ForgejoError> {
         use base64::Engine as _;
-        Ok(match &self.auth {
+        Ok(Some(match &self.auth {
+            Auth::None => return Ok(None),
             Auth::Token(token) => format!("token {token}"),
             Auth::TokenFile(path) => {
-                let token = std::fs::read_to_string(path).map(|text| text.trim().to_string()).unwrap_or_default();
+                let token = std::fs::read_to_string(path).map_or_else(|_| String::new(), |text| text.trim().to_string());
                 if token.is_empty() {
                     return Err(ForgejoError::Unavailable(format!("the admin token file {} is missing or empty; `canon-server prepare` writes it", path.display())));
                 }
                 format!("token {token}")
             }
             Auth::Basic { user, password } => format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{user}:{password}"))),
-        })
+        }))
     }
 
     /// One call: `(status, body as JSON or Null)`. No answer or a 5xx is [`ForgejoError::Unavailable`].
     pub fn call(&self, method: &'static str, path: &str, body: Option<&Value>) -> Result<(u16, Value), ForgejoError> {
         let url = format!("{}/api/v1{path}", self.base);
         let auth = self.authorization()?;
+        let auth = auth.as_deref();
         let result = match (method, body) {
-            ("GET", _) => self.agent.get(&url).header("Authorization", &auth).call(),
-            ("DELETE", _) => self.agent.delete(&url).header("Authorization", &auth).call(),
-            ("POST", Some(body)) => self.agent.post(&url).header("Authorization", &auth).send_json(body),
-            ("POST", None) => self.agent.post(&url).header("Authorization", &auth).send_empty(),
-            ("PATCH", Some(body)) => self.agent.patch(&url).header("Authorization", &auth).send_json(body),
-            ("PUT", Some(body)) => self.agent.put(&url).header("Authorization", &auth).send_json(body),
-            ("PUT", None) => self.agent.put(&url).header("Authorization", &auth).send_empty(),
+            ("GET", _) => authorized(self.agent.get(&url), auth).call(),
+            ("DELETE", _) => authorized(self.agent.delete(&url), auth).call(),
+            ("POST", Some(body)) => authorized(self.agent.post(&url), auth).send_json(body),
+            ("POST", None) => authorized(self.agent.post(&url), auth).send_empty(),
+            ("PATCH", Some(body)) => authorized(self.agent.patch(&url), auth).send_json(body),
+            ("PUT", Some(body)) => authorized(self.agent.put(&url), auth).send_json(body),
+            ("PUT", None) => authorized(self.agent.put(&url), auth).send_empty(),
             _ => return Err(ForgejoError::Unavailable(format!("{method} {path}: no such call"))),
         };
         let mut response = result.map_err(|e| ForgejoError::Unavailable(format!("{method} {path}: {e}")))?;
@@ -162,7 +174,8 @@ impl Forgejo {
 
     /// Forgejo's version.
     pub fn version(&self) -> Result<String, ForgejoError> {
-        let (_, value) = self.expect("GET", "/version", None, &[200])?;
+        // public: `server.get` answers before `prepare` has written the admin token
+        let (_, value) = self.with_auth(Auth::None).expect("GET", "/version", None, &[200])?;
         Ok(value["version"].as_str().unwrap_or_default().to_string())
     }
 

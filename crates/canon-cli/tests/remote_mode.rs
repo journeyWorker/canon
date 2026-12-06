@@ -608,8 +608,10 @@ fn remote_release051_12_writes_are_refused_on_the_default_branch_offline_detache
     let message = refusal["error"]["message"].as_str().unwrap_or_default();
     let server_git = product.git(&product.work.join(".canon"), &["config", "--get", "remote.origin.url"]);
     assert!(message.contains(&other) && message.contains(&server_git), "both URLs are named: {message}");
-    let next = refusal["meta"]["next"][0]["command"].as_str().unwrap_or_default();
-    assert!(next.contains("remove `remote.git`"), "{refusal}");
+    let next = &refusal["meta"]["next"][0];
+    assert_eq!(next["operation"], "remote.check", "{refusal}");
+    assert!(next["why"].as_str().unwrap_or_default().starts_with("remove `remote.git` from canon.yaml"), "{refusal}");
+    assert!(refusal["error"]["hint"].to_string().contains("remove `remote.git` from canon.yaml"), "{refusal}");
     assert!(matches!(decoy.accept(), Err(ref error) if error.kind() == std::io::ErrorKind::WouldBlock), "a request reached the other host");
     assert!(!clone.join(".canon/.git").exists(), "no copy was made");
 
