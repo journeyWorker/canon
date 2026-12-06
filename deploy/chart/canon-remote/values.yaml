@@ -3,8 +3,10 @@
 canonServer:
   image:
     repository: ghcr.io/journeyworker/canon-server
-    # defaults to the chart's appVersion: the server goes out with the CLI of the same version
-    tag: ""
+    # the server goes out with the CLI of the same version, from the same tag
+    tag: "0.51.0"
+    # `sha256:<digest>` pins the image to the bytes the release pushed (its job summary, "canon-server image"); empty pulls by tag
+    digest: ""
     pullPolicy: IfNotPresent
   replicas: 1
   # The settings file (docs/remote/install.md). `forgejo.url` and `forgejo.adminTokenFile` are set by the chart.

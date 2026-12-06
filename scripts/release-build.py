@@ -8,7 +8,8 @@ Three commands share one manifest schema (`build-manifest.json`, below):
     release-build.py verify --repo OWNER/NAME --run-id N --dir DIR [--tree T]
 
 `record` (build-native.yml `manifest` job) writes the manifest of the tree the run built: the checked-out merge ref's
-`HEAD^{tree}`, the sha256 of the four binaries and of every man page. `find` (publish.yml `fetch-build`) looks for the
+`HEAD^{tree}`, the sha256 of the four canon binaries, of the two canon-server binaries (the server image's) and of every
+man page. `find` (publish.yml `fetch-build`) looks for the
 manifest artifact `build-manifest-<tree>` of the tree being published, and answers with the build-native run that
 uploaded it. `verify` matches what was downloaded to the manifest and checks the manifest's attestation.
 
@@ -30,7 +31,8 @@ import subprocess
 import sys
 from typing import Callable
 
-SCHEMA = 1
+# 2 (0.51): the manifest names the canon-server binaries too (`servers`).
+SCHEMA = 2
 MANIFEST_FILE = "build-manifest.json"
 MANIFEST_ARTIFACT = "build-manifest-"
 WORKFLOW = ".github/workflows/build-native.yml"
@@ -41,6 +43,13 @@ TARGETS = {
     "aarch64-unknown-linux-musl": "canon",
     "x86_64-pc-windows-msvc": "canon.exe",
 }
+# target -> the canon-server binary's file name in its `canon-server-<target>` artifact: the server image is Linux only.
+SERVER_TARGETS = {
+    "x86_64-unknown-linux-musl": "canon-server",
+    "aarch64-unknown-linux-musl": "canon-server",
+}
+# manifest key, artifact prefix, target -> file name: every binary the manifest names.
+GROUPS = (("binaries", "canon-binary-", TARGETS), ("servers", "canon-server-", SERVER_TARGETS))
 MAN_ARTIFACT = "man-pages"
 RUNNING = ("queued", "in_progress", "waiting", "pending", "requested")
 
@@ -93,15 +102,17 @@ def man_files(directory: pathlib.Path) -> dict[str, str]:
 
 def record(tree: str, commit: str, event: str, run_id: int, attempt: int, artifacts: pathlib.Path, man: pathlib.Path) -> dict:
     """The manifest of the downloaded artifacts, or a rejection when one is missing or differs from its `.sha256` pair."""
-    binaries: dict[str, str] = {}
-    for target, name in TARGETS.items():
-        binary = artifacts / f"canon-binary-{target}" / name
-        if not binary.is_file():
-            return reject("incomplete", f"no binary for {target}")
-        actual = sha256_of(binary)
-        if pair_digest(binary.with_name(name + ".sha256")) != actual:
-            return reject("checksum_mismatch", f"{target}: the binary differs from its .sha256 pair")
-        binaries[target] = actual
+    digests: dict[str, dict[str, str]] = {}
+    for key, prefix, targets in GROUPS:
+        digests[key] = {}
+        for target, name in targets.items():
+            binary = artifacts / f"{prefix}{target}" / name
+            if not binary.is_file():
+                return reject("incomplete", f"no {name} binary for {target}")
+            actual = sha256_of(binary)
+            if pair_digest(binary.with_name(name + ".sha256")) != actual:
+                return reject("checksum_mismatch", f"{target}: the {name} binary differs from its .sha256 pair")
+            digests[key][target] = actual
     pages = man_files(man) if man.is_dir() else {}
     if not pages:
         return reject("incomplete", "no man pages")
@@ -113,7 +124,7 @@ def record(tree: str, commit: str, event: str, run_id: int, attempt: int, artifa
             "commit": commit,
             "event": event,
             "run": {"id": run_id, "attempt": attempt},
-            "binaries": binaries,
+            **digests,
             "man": pages,
         },
     }
@@ -228,7 +239,7 @@ Attest = Callable[[pathlib.Path, str], list]
 
 
 def verify(directory: pathlib.Path, repo: str, run_id: int, tree: str, attest: Attest = gh_attestation) -> dict:
-    """The download in `directory` (`canon-binary-<target>/`, `man-pages/`, `manifest/build-manifest.json`) against its manifest."""
+    """The download in `directory` (`canon-binary-<target>/`, `canon-server-<target>/`, `man-pages/`, `manifest/build-manifest.json`) against its manifest."""
     manifest_path = directory / "manifest" / MANIFEST_FILE
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -238,22 +249,25 @@ def verify(directory: pathlib.Path, repo: str, run_id: int, tree: str, attest: A
         return reject("incomplete", "the manifest has no known schema")
     if manifest.get("tree") != tree:
         return reject("tree_mismatch", f"the manifest names tree {manifest.get('tree')}, not {tree}")
-    binaries = manifest.get("binaries")
     pages = manifest.get("man")
-    if not isinstance(binaries, dict) or not isinstance(pages, dict) or not pages:
-        return reject("incomplete", "the manifest lacks its binaries or man pages")
-    for target, name in TARGETS.items():
-        if target not in binaries:
-            return reject("incomplete", f"the manifest has no {target}")
-        binary = directory / f"canon-binary-{target}" / name
-        if not binary.is_file():
-            return reject("incomplete", f"no downloaded binary for {target}")
-        pair = pair_digest(binary.with_name(name + ".sha256"))
-        if pair is None:
-            return reject("incomplete", f"no .sha256 pair for {target}")
-        actual = sha256_of(binary)
-        if not (actual == pair == str(binaries[target]).lower()):
-            return reject("checksum_mismatch", f"{target}: the binary, its .sha256 pair and the manifest do not agree")
+    if not isinstance(pages, dict) or not pages:
+        return reject("incomplete", "the manifest lacks its man pages")
+    for key, prefix, targets in GROUPS:
+        digests = manifest.get(key)
+        if not isinstance(digests, dict):
+            return reject("incomplete", f"the manifest lacks its {key}")
+        for target, name in targets.items():
+            if target not in digests:
+                return reject("incomplete", f"the manifest has no {name} for {target}")
+            binary = directory / f"{prefix}{target}" / name
+            if not binary.is_file():
+                return reject("incomplete", f"no downloaded {name} binary for {target}")
+            pair = pair_digest(binary.with_name(name + ".sha256"))
+            if pair is None:
+                return reject("incomplete", f"no .sha256 pair of {name} for {target}")
+            actual = sha256_of(binary)
+            if not (actual == pair == str(digests[target]).lower()):
+                return reject("checksum_mismatch", f"{target}: the {name} binary, its .sha256 pair and the manifest do not agree")
     man_dir = directory / MAN_ARTIFACT
     have = man_files(man_dir) if man_dir.is_dir() else {}
     if set(have) != set(pages):
@@ -312,7 +326,7 @@ def main(argv: list[str] | None = None) -> int:
     rec.add_argument("--event", required=True)
     rec.add_argument("--run-id", type=int, required=True)
     rec.add_argument("--run-attempt", type=int, required=True)
-    rec.add_argument("--artifacts", type=pathlib.Path, required=True, help="the directory holding canon-binary-<target>/")
+    rec.add_argument("--artifacts", type=pathlib.Path, required=True, help="the directory holding canon-binary-<target>/ and canon-server-<target>/")
     rec.add_argument("--man", type=pathlib.Path, required=True, help="the man pages directory")
     rec.add_argument("--out", type=pathlib.Path, required=True)
 

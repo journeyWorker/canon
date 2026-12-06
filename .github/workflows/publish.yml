@@ -50,6 +50,10 @@ run-name: "release ${{ github.ref_name }}${{ github.event_name == 'workflow_disp
 # and lands on `latest`. scripts/check-release-workflow-safety.py
 # fails the workflow if any publish step lacks that split.
 #
+# The canon server image and the canon-remote chart (`image`, `chart`) go out before the npm packages, from the same
+# run: the image holds the two canon-server binaries of the build-native run `fetch-build` verified, and a dry run
+# builds and packages both and pushes nothing. Each job's summary names what it pushed, the image by its digest.
+#
 # What is published is exactly what was smoked: `package` runs `npm pack` once
 # for every package, `smoke-install` installs those tarballs, and `publish`
 # publishes those files (`npm publish "$TARBALL"`), never a second pack.
@@ -188,6 +192,24 @@ jobs:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
 
+      - name: Download the linux-x64 canon-server
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: canon-server-x86_64-unknown-linux-musl
+          path: build/canon-server-x86_64-unknown-linux-musl
+          run-id: ${{ steps.find.outputs.run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+
+      - name: Download the linux-arm64 canon-server
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: canon-server-aarch64-unknown-linux-musl
+          path: build/canon-server-aarch64-unknown-linux-musl
+          run-id: ${{ steps.find.outputs.run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+
       - name: Download the win32-x64 binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -258,6 +280,24 @@ jobs:
         with:
           name: canon-binary-x86_64-unknown-linux-musl
           path: build/canon-binary-x86_64-unknown-linux-musl
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+      - name: Upload the linux-x64 canon-server
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: canon-server-x86_64-unknown-linux-musl
+          path: build/canon-server-x86_64-unknown-linux-musl
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+      - name: Upload the linux-arm64 canon-server
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: canon-server-aarch64-unknown-linux-musl
+          path: build/canon-server-aarch64-unknown-linux-musl
           if-no-files-found: error
           retention-days: 7
           overwrite: true
@@ -499,9 +539,140 @@ jobs:
           PLATFORM_TARBALL: ${{ matrix.settings.platform_tarball }}
         run: scripts/release-smoke.sh install --launcher "tarballs/journeykit-canon-$VERSION.tgz" --platform "tarballs/$PLATFORM_TARBALL-$VERSION.tgz" --image "$IMAGE" --version "$VERSION"
 
+  # The canon server image (`canon-0-51-remote-mode`): the two canon-server binaries `fetch-build` verified against the
+  # attested manifest, in deploy/image/Dockerfile's `release` target (alpine with git and the CA certificates, pinned by
+  # digest, as uid 1000), for linux/amd64 and linux/arm64 (the arm64 image's `apk add` runs under QEMU). Before anything
+  # goes out the amd64 image runs here: the server answers `--version`, git is there, the user is not root. Its tags are
+  # `<version>` and, for a stable version, `latest`: one push, one digest, which goes to the job summary. A manual dry run
+  # builds both platforms and pushes nothing (its log and summary say `(dry-run)`); like the npm steps it skips no step.
+  # `packages: write` is this job's and `chart`'s alone.
+  image:
+    name: Publish the canon-server image
+    needs: [read-version, fetch-build]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the linux-x64 canon-server
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: canon-server-x86_64-unknown-linux-musl
+          path: image/bin/amd64
+
+      - name: Download the linux-arm64 canon-server
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: canon-server-aarch64-unknown-linux-musl
+          path: image/bin/arm64
+
+      - name: Set up QEMU for the arm64 image
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: docker.io/tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          platforms: arm64
+          cache-image: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+
+      - name: Build the image, and push it unless this is a dry run
+        env:
+          VERSION: ${{ needs.read-version.outputs.version }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          REVISION: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          IMAGE=ghcr.io/journeyworker/canon-server
+          for arch in amd64 arm64; do (cd "image/bin/$arch" && sha256sum -c canon-server.sha256); done
+          chmod +x image/bin/*/canon-server
+          build=(docker buildx build --file deploy/image/Dockerfile --target release --build-arg "VERSION=$VERSION" --build-arg "REVISION=$REVISION")
+          "${build[@]}" --platform linux/amd64 --load --tag canon-server:smoke image
+          docker run --rm canon-server:smoke --version
+          docker run --rm --entrypoint git canon-server:smoke --version
+          test "$(docker run --rm --entrypoint id canon-server:smoke -u)" = 1000
+          tags=(--tag "$IMAGE:$VERSION")
+          names="$VERSION"
+          if [[ "$VERSION" != *-* ]]; then tags+=(--tag "$IMAGE:latest"); names="$names, latest"; fi
+          if [ "$DRY_RUN" = "true" ]; then
+            "${build[@]}" --platform linux/amd64,linux/arm64 "${tags[@]}" image
+            echo "+ $IMAGE:$VERSION (dry-run): built for linux/amd64 and linux/arm64, nothing pushed"
+            echo "canon-server image: \`$IMAGE:$VERSION\` (dry-run): built for linux/amd64 and linux/arm64, nothing pushed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+            "${build[@]}" --platform linux/amd64,linux/arm64 "${tags[@]}" --push --metadata-file image-metadata.json image
+            DIGEST=$(jq -r '."containerimage.digest"' image-metadata.json)
+            [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::the push named no digest: $DIGEST" >&2; exit 1; }
+            echo "+ $IMAGE:$VERSION@$DIGEST"
+            {
+              echo "canon-server image: \`$IMAGE:$VERSION@$DIGEST\` (tags $names, one digest)."
+              echo "Pin it in deploy/compose (\`image:\`) or the chart (\`canonServer.image.digest: $DIGEST\`): docs/remote/install.md."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # The canon-remote chart, packaged at the release's version and pushed to ghcr.io/journeyworker/charts (OCI). Its
+  # version, appVersion and the image tag it runs must be the release's version, or the job fails before it packages.
+  # Helm is the checksum-pinned release. A manual dry run packages and pushes nothing (`(dry-run)`), as `image` does.
+  chart:
+    name: Publish the canon-remote chart
+    needs: [read-version, image]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the pinned Helm
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/helm.XXXXXX")
+          curl -fsSL -o "$work/helm.tar.gz" https://get.helm.sh/helm-v4.3.2-linux-amd64.tar.gz
+          printf '%s  %s\n' d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983 "$work/helm.tar.gz" | sha256sum -c -
+          tar -xzf "$work/helm.tar.gz" -C "$work" linux-amd64/helm
+          printf '%s\n' "$work/linux-amd64" >> "$GITHUB_PATH"
+
+      - name: Package the chart, and push it unless this is a dry run
+        env:
+          VERSION: ${{ needs.read-version.outputs.version }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          helm version
+          CHART=deploy/chart/canon-remote
+          REPOSITORY=oci://ghcr.io/journeyworker/charts
+          for line in "version: $VERSION" "appVersion: \"$VERSION\""; do
+            grep -qxF "$line" "$CHART/Chart.yaml" || { echo "::error::$CHART/Chart.yaml does not say $line" >&2; exit 1; }
+          done
+          grep -qxF "    tag: \"$VERSION\"" "$CHART/values.yaml" || { echo "::error::$CHART/values.yaml does not run the image tag $VERSION" >&2; exit 1; }
+          helm dependency build "$CHART"
+          helm lint "$CHART"
+          helm package "$CHART" --destination chart-package
+          PACKAGE="chart-package/canon-remote-$VERSION.tgz"
+          test -f "$PACKAGE"
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "+ $REPOSITORY/canon-remote:$VERSION (dry-run): packaged $PACKAGE, nothing pushed"
+            echo "canon-remote chart: \`$REPOSITORY/canon-remote:$VERSION\` (dry-run): packaged, nothing pushed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '%s\n' "$GH_TOKEN" | helm registry login ghcr.io --username "$ACTOR" --password-stdin
+            helm push "$PACKAGE" "$REPOSITORY" 2>&1 | tee helm-push.log
+            DIGEST=$(sed -n 's/^Digest: //p' helm-push.log)
+            echo "canon-remote chart: \`$REPOSITORY/canon-remote:$VERSION\` (digest \`$DIGEST\`)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   publish:
     name: Publish npm packages
-    needs: [read-version, package, smoke-binary, smoke-install]
+    needs: [read-version, package, smoke-binary, smoke-install, image, chart]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:

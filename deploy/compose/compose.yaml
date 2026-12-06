@@ -13,8 +13,14 @@
 
 name: canon-remote
 
+# The canon server, built from this checkout's deploy/image/Dockerfile (`source`: compiled from the repository at the tag
+# you checked out). To run the published image instead, replace `build:` with the digest the release names (its job
+# summary, "canon-server image"): `image: ghcr.io/journeyworker/canon-server:<version>@sha256:<digest>`. See docs/remote/install.md.
 x-canon-server: &canon-server
-  image: ghcr.io/journeyworker/canon-server:0.51.0
+  build:
+    context: ../..
+    dockerfile: deploy/image/Dockerfile
+    target: source
   volumes:
     - canon:/var/lib/canon
     - ./canon-server.yaml:/etc/canon/canon-server.yaml:ro
@@ -23,7 +29,7 @@ x-canon-server: &canon-server
 
 services:
   forgejo:
-    image: codeberg.org/forgejo/forgejo:17.0.2
+    image: codeberg.org/forgejo/forgejo:17.0.2@sha256:879f4f10a98e3e167b32cde5f7ae3af0163d50bfacf567559a27a0e95a95670c
     restart: unless-stopped
     environment:
       USER_UID: "1000"
@@ -48,7 +54,7 @@ services:
 
   # Makes Forgejo's admin user from the secret; run once.
   forgejo-admin:
-    image: codeberg.org/forgejo/forgejo:17.0.2
+    image: codeberg.org/forgejo/forgejo:17.0.2@sha256:879f4f10a98e3e167b32cde5f7ae3af0163d50bfacf567559a27a0e95a95670c
     profiles: [setup]
     user: "1000:1000"
     entrypoint: ["/bin/sh", "-ec"]

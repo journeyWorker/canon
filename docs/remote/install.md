@@ -10,8 +10,17 @@ developer / CI ──atip/2 over HTTPS──▶ canon server ──admin token�
        └────────────── git over HTTPS (narrowed token) ───────────▶ Forgejo git
 ```
 
-The canon server, its image `ghcr.io/journeyworker/canon-server` and the chart in `deploy/chart/canon-remote` are released
-with the canon CLI of the same version.
+The canon server, its image `ghcr.io/journeyworker/canon-server` and the chart `oci://ghcr.io/journeyworker/charts/canon-remote`
+(the source is `deploy/chart/canon-remote`) are released with the canon CLI of the same version, from the same tag.
+
+## The release and its digests
+
+Each release pushes the image `ghcr.io/journeyworker/canon-server:<version>` for linux/amd64 and linux/arm64. A stable
+release also tags it `latest`, with the same digest. The image runs as the non-root user `canon` (uid 1000) and holds git,
+which `check` and `backup` run. The release also pushes the chart `oci://ghcr.io/journeyworker/charts/canon-remote:<version>`.
+The release run's summary (the GitHub Actions run of `publish.yml` for the tag) names the image's digest, for example
+`ghcr.io/journeyworker/canon-server:0.51.0@sha256:…`. A tag can be moved; a digest names fixed bytes. To run exactly what
+the release pushed, pin that digest as shown below.
 
 ## What you need
 
@@ -46,7 +55,10 @@ Sign-in sources and quotas are Forgejo's own settings.
    `kubectl create secret generic canon-remote-forgejo-admin --from-literal=username=forgejo-admin --from-literal=password=…`
 2. Set `canonServer.config.url`, `canonServer.config.owners` and Forgejo's own settings (`forgejo.gitea.config.server.ROOT_URL`,
    the ingress, `forgejo.gitea.config.database` for Postgres) in your values file.
-3. `helm dependency build deploy/chart/canon-remote && helm install canon-remote deploy/chart/canon-remote -f values.yaml`.
+3. `helm install canon-remote oci://ghcr.io/journeyworker/charts/canon-remote --version <version> -f values.yaml`. From a
+   checkout of the tag, the same chart is `helm dependency build deploy/chart/canon-remote && helm install canon-remote deploy/chart/canon-remote -f values.yaml`.
+   The chart runs the image tag of its own version (`canonServer.image.tag`). To pin the bytes, add the digest from the
+   release summary: `--set canonServer.image.digest=sha256:<digest>`, which makes the image `…:<version>@sha256:<digest>`.
    The `prepare` hook Job runs after every install and upgrade. It signs in as the admin user once and keeps the server's admin token in
    the Secret `canonServer.tokenSecret`. It makes the CI and land accounts, and each organization with its `writers` team.
    Running it again adds nothing. The server is ready before that Secret exists, so `--wait`, Flux and Argo CD finish;
@@ -59,7 +71,17 @@ The `sweep` CronJob runs every five minutes. Set `canonServer.backup.enabled` an
 ## One host (compose)
 
 `deploy/compose/compose.yaml` runs Forgejo and the canon server with one volume and one secret file. Its header lists the
-commands in order: the admin user, `prepare`, `serve`, `check`, and `sweep` from cron.
+commands in order: the admin user, `prepare`, `serve`, `check`, and `sweep` from cron. Forgejo is pinned by digest.
+
+As checked in, the file builds the canon server from the checkout (`build:`, the `source` target of
+`deploy/image/Dockerfile`). Check out the release tag first; `docker compose build` then compiles that version. A commit
+cannot name the digest of an image built from itself, so the file cannot pull the released image by digest. To run the
+released image instead, replace the `build:` block under `x-canon-server` with the digest from the release summary:
+
+```yaml
+x-canon-server: &canon-server
+  image: ghcr.io/journeyworker/canon-server:<version>@sha256:<digest>
+```
 
 ## The conformance check
 

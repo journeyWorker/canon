@@ -119,12 +119,13 @@ class Download:
     def __init__(self, directory: pathlib.Path) -> None:
         self.dir = directory
         self.pages = {"man1/canon.1": b"page"}
-        self.binaries = {target: f"binary of {target}".encode() for target in RB.TARGETS}
-        for target, name in RB.TARGETS.items():
-            folder = directory / f"canon-binary-{target}"
-            folder.mkdir(parents=True)
-            (folder / name).write_bytes(self.binaries[target])
-            (folder / f"{name}.sha256").write_text(f"{sha(self.binaries[target])}  {name}\n", encoding="utf-8")
+        self.files = {key: {target: f"{name} of {target}".encode() for target, name in targets.items()} for key, _, targets in RB.GROUPS}
+        for key, prefix, targets in RB.GROUPS:
+            for target, name in targets.items():
+                folder = directory / f"{prefix}{target}"
+                folder.mkdir(parents=True)
+                (folder / name).write_bytes(self.files[key][target])
+                (folder / f"{name}.sha256").write_text(f"{sha(self.files[key][target])}  {name}\n", encoding="utf-8")
         for page, data in self.pages.items():
             (directory / "man-pages" / page).parent.mkdir(parents=True, exist_ok=True)
             (directory / "man-pages" / page).write_bytes(data)
@@ -134,7 +135,7 @@ class Download:
             "commit": SHA,
             "event": "pull_request",
             "run": {"id": 7, "attempt": 1},
-            "binaries": {target: sha(data) for target, data in self.binaries.items()},
+            **{key: {target: sha(data) for target, data in files.items()} for key, files in self.files.items()},
             "man": {page: sha(data) for page, data in self.pages.items()},
         }
         self.write_manifest()
@@ -177,6 +178,20 @@ class VerifyTests(unittest.TestCase):
 
     def test_a_missing_binary_is_incomplete(self) -> None:
         (self.download.dir / "canon-binary-aarch64-apple-darwin" / "canon").unlink()
+        self.assertEqual(self.verdict(), "incomplete")
+
+    def test_a_missing_server_binary_is_incomplete(self) -> None:
+        (self.download.dir / "canon-server-aarch64-unknown-linux-musl" / "canon-server").unlink()
+        self.assertEqual(self.verdict(), "incomplete")
+
+    def test_a_changed_server_byte_is_checksum_mismatch(self) -> None:
+        binary = self.download.dir / "canon-server-x86_64-unknown-linux-musl" / "canon-server"
+        binary.write_bytes(binary.read_bytes() + b"x")
+        self.assertEqual(self.verdict(), "checksum_mismatch")
+
+    def test_a_manifest_that_names_no_server_binaries_is_incomplete(self) -> None:
+        del self.download.manifest["servers"]
+        self.download.write_manifest()
         self.assertEqual(self.verdict(), "incomplete")
 
     def test_a_missing_manifest_is_incomplete(self) -> None:

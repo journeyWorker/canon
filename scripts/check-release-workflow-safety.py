@@ -1406,6 +1406,62 @@ def artifact_contract_errors(build_text: str, publish_text: str) -> list[str]:
     return errors
 
 
+SERVER_ARTIFACT = "canon-server-"
+SERVER_TARGETS = ("x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl")
+DEPLOYABLE_JOBS = ("image", "chart")
+DEPLOYABLE_PUSH = {"image": "docker buildx build", "chart": "helm push"}
+
+
+def deployable_errors(build_text: str, publish_text: str, workflows: dict[str, str]) -> list[str]:
+    """The canon server image and the canon-remote chart (0.51): build-native.yml uploads `canon-server-<target>` for the
+    two Linux musl targets, `fetch-build` downloads them from its run (verified by the manifest) and uploads them again,
+    `image` takes them from there; `image` and `chart` are the only jobs of any workflow with `packages: write`, wait for
+    `read-version` (and `chart` for `image`), and the npm `publish` waits for both. Each pushes in the one step that reads
+    DRY_RUN from the dry-run input, and only on its non-dry-run branch."""
+    errors: list[str] = []
+    uploads = _artifact_names(build_text, "upload-artifact")
+    fetch = _job_block(publish_text, FETCH_JOB)
+    fetched, reuploaded = _artifact_names(fetch, "download-artifact"), _artifact_names(fetch, "upload-artifact")
+    for target in SERVER_TARGETS:
+        name = f"{SERVER_ARTIFACT}{target}"
+        if name not in uploads:
+            errors.append(f"build-native.yml: no upload of `{name}` (the canon server image's binary)")
+        if name not in fetched or name not in reuploaded:
+            errors.append(f"publish.yml: `{FETCH_JOB}` must download `{name}` from the build-native run and upload it again")
+        if name not in _artifact_names(_job_block(publish_text, "image"), "download-artifact"):
+            errors.append(f"publish.yml: job `image` does not download `{name}`")
+    for name, text in workflows.items():
+        for job_name in _job_names(text):
+            granted = _permissions(_job_block(text, job_name)).get("packages")
+            wanted = "write" if name == "publish.yml" and job_name in DEPLOYABLE_JOBS else None
+            if granted != wanted and not (granted == "read" and wanted is None):
+                errors.append(f"{name}: job `{job_name}` has `packages: {granted}`; `packages: write` belongs to publish.yml's {' and '.join(DEPLOYABLE_JOBS)} alone")
+        if re.search(r"^\s+packages:\s*write", text.split("\njobs:", 1)[0], re.MULTILINE):
+            errors.append(f"{name}: the workflow-level permissions must not grant `packages: write`")
+    for job_name in DEPLOYABLE_JOBS:
+        job = _job_block(publish_text, job_name)
+        if not job:
+            errors.append(f"publish.yml: no `{job_name}` job (the canon server's deployables go out with the CLI)")
+            continue
+        wanted_needs = {"read-version"} | ({"image"} if job_name == "chart" else {FETCH_JOB})
+        if not wanted_needs <= _needs(job):
+            errors.append(f"publish.yml: job `{job_name}` must wait for {sorted(wanted_needs)}")
+        pushes = [step for step in _steps(job) if any(DEPLOYABLE_PUSH[job_name] in line for line in _uncommented(step))]
+        if len(pushes) != 1:
+            errors.append(f"publish.yml: job `{job_name}` must push in one step (found {len(pushes)})")
+            continue
+        step = pushes[0]
+        if "DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}" not in step:
+            errors.append(f"publish.yml: the push step of `{job_name}` must read `DRY_RUN: ${{{{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}}}`")
+        script = _run_script(step)
+        dry = re.search(r'if \[ "\$DRY_RUN" = "true" \]; then\n(.*?)\n\s*else\n', script, re.DOTALL)
+        if not dry or "(dry-run)" not in dry.group(1) or re.search(r"--push\b|helm push|docker push|registry login|docker login", dry.group(1)):
+            errors.append(f"publish.yml: the push step of `{job_name}` must say `(dry-run)` and push nothing when DRY_RUN is true")
+    if not set(DEPLOYABLE_JOBS) <= _needs(_job_block(publish_text, "publish")):
+        errors.append(f"publish.yml: the npm `publish` job must wait for {list(DEPLOYABLE_JOBS)}")
+    return errors
+
+
 def retention_errors(text: str, workflow: str, rules: tuple[tuple[str, int], ...]) -> list[str]:
     """Every `upload-artifact` step sets `retention-days` (the 90-day default piled up 10GB), by the rule of its name."""
     errors: list[str] = []
@@ -2246,6 +2302,7 @@ def main(argv: list[str] | None = None) -> int:
     ERRORS.extend(fetch_build_errors(publish_text, "publish.yml"))
     ERRORS.extend(artifact_contract_errors(build_text, publish_text))
     ERRORS.extend(manifest_job_errors(build_text, "build-native.yml"))
+    ERRORS.extend(deployable_errors(build_text, publish_text, workflow_texts))
     # 13. 0.44 CI optimization: build-native.yml builds by `mode` and saves its caches in a release or a manual run only; test.yml does not test a tree a green
     #     pull request tested.
     build_scope = importlib.util.spec_from_file_location("build_scope", ROOT / "scripts/build-scope.py")

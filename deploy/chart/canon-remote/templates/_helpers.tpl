@@ -1,5 +1,5 @@
 {{- define "canon-remote.name" -}}{{ .Release.Name }}-canon-server{{- end -}}
-{{- define "canon-remote.image" -}}{{ .Values.canonServer.image.repository }}:{{ .Values.canonServer.image.tag | default .Chart.AppVersion }}{{- end -}}
+{{- define "canon-remote.image" -}}{{ .Values.canonServer.image.repository }}:{{ .Values.canonServer.image.tag | default .Chart.AppVersion }}{{ with .Values.canonServer.image.digest }}@{{ . }}{{ end }}{{- end -}}
 {{- define "canon-remote.forgejoUrl" -}}http://{{ .Release.Name }}-forgejo-http:3000{{- end -}}
 {{- define "canon-remote.labels" -}}
 app.kubernetes.io/name: canon-server
