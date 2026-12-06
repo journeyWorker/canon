@@ -381,3 +381,5 @@ Canon-Layout: 1
 - 오프라인 쓰기 대기열, 두 모드를 섞은 저장, 서버에서 gate 실행, Forgejo의 포크와 패치.
 - forge API로 PR을 만드는 일, 제품 저장소를 canon 서버가 읽는 일.
 - 이 brief가 정한 이름 바꾸기(F9)와 `gate.check`의 선택 인자 둘 밖에서 기존 operation의 인자, 출력, 철자, 오류 코드를 바꾸는 일.
+
+Approved: journey 2026-12-06T04:09:56Z — "journey approved in guillotine #257: option approve, all questions at their defaults" (relayed by orchestrator canon-ALB via guillotine) (code tree b1618f87ba3790620b7088ef82e3ae01be6fd615) (brief sha256:090fabb7498c19d548830db82a1162ef18a1995c515848ceec56107c69af8ded)
