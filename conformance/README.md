@@ -82,6 +82,10 @@ rewritten, so anything a consumer could parse is compared exactly:
    after `/`, whitespace or a quote), `<kind>` is `[a-z0-9_.-]+`, and `.json`
    must end the filename (no following ASCII letter/digit, `_ - . / \`). A
    `name__<12 hex>.json` outside a `kind=` directory is never rewritten.
+6. **The inputs digest of `canon status`** — the 64 hex characters of
+   `"inputs":{"digest":"sha256:…` → `<inputs>`. The digest covers the bytes of the
+   ledger records a run read, which carry the time they were written, so it
+   differs between two runs of the same case; its files are compared exactly.
 
 A plain date, a full Git SHA, a task id, or any other value is never
 normalized. If a new case needs another rule, that is a change to this list

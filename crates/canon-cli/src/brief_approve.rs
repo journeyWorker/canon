@@ -111,10 +111,26 @@ pub struct Approved {
     pub policy_held: Option<Vec<String>>,
     /// Set when an agent recorded the approval for the human (0.32).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub relay: Option<ApprovalRelay>,
+    pub relay: Option<RelayAnswer>,
     /// Set when the approval was given under the policy's delegation (0.46, `--delegated`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delegation: Option<ApprovalDelegation>,
+}
+
+/// The relay of an answer: what [`ApprovalRelay`] holds, and, since 0.50, the `ref` the call gave (`--relay-ref`), which the
+/// `Approved:` line does not carry (it is in `approval-relay.json`, [`crate::approval_relay`]).
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct RelayAnswer {
+    #[serde(flatten)]
+    pub relay: ApprovalRelay,
+    #[serde(rename = "ref", skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
+}
+
+impl RelayAnswer {
+    fn new(relay: &ApprovalRelay, reference: Option<&str>) -> Self {
+        Self { relay: relay.clone(), reference: reference.map(str::to_string) }
+    }
 }
 
 impl Report for Approved {}
@@ -164,7 +180,7 @@ pub struct ApprovedMany {
     pub policy_held: Option<Vec<String>>,
     /// Set when an agent recorded the approvals for the human (0.32).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub relay: Option<ApprovalRelay>,
+    pub relay: Option<RelayAnswer>,
     pub approvals: Vec<ApprovalEntry>,
 }
 
@@ -199,6 +215,8 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Opts<'a> {
     pub relay: Option<&'a ApprovalRelay>,
+    /// `--relay-ref` (0.50): where the human answered; written to `approval-relay.json`, never to the line. With no ref, the entry of the digest is deleted.
+    pub relay_ref: Option<&'a str>,
     /// `change id -> shown digest`; required for every id of a relayed call.
     pub shown: Option<&'a BTreeMap<String, String>>,
     /// A call under the policy's delegation (`--delegated`): the name, the words and the marker are canon's, per id.
@@ -247,6 +265,14 @@ struct Checked {
     note: String,
     /// The delegation of a delegated approval (0.46).
     delegation: Option<ApprovalDelegation>,
+    /// The digest the approval binds, the key of its `approval-relay.json` entry.
+    digest: String,
+    /// The ref the call gave (`--relay-ref`).
+    want_ref: Option<String>,
+    /// `Some(ref)` when the entry of `digest` is to be replaced by `ref` (deleted for `None`); `None` when it already is what the call gives.
+    entry: Option<Option<String>>,
+    /// The `Approved:` line (and the policy approval with it) is written; a call that only changes the ref leaves them.
+    write_line: bool,
 }
 
 /// The checks of one approval, none of which writes: the answer is one line,
@@ -297,18 +323,35 @@ fn check_one(repo: &Path, item: Item<'_>, by: &str, note: &str, policy_approved:
     // that already carry it: nothing to write. A line older than the change's reopening (`canon changes reopen`)
     // is no approval, so the same words are written again.
     let predates_reopening = field(&text, "Approved:").is_some_and(|line| crate::change_state::reopened_since(repo, &checked.change, line).is_some());
-    let unchanged = !predates_reopening && already_approved_so(&text, by, note, opts.relay, delegation, tree) && (!policy_approved || crate::policy_approval::matching_approval(repo, by, Some(note), opts.relay).is_some());
-    if !unchanged {
+    let line_same = !predates_reopening && already_approved_so(&text, by, note, opts.relay, delegation, tree);
+    let policy_current = !policy_approved || crate::policy_approval::matching_approval(repo, by, Some(note), opts.relay).is_some();
+    // The ref is part of "the same approval" (0.50): the entry of this digest is compared, and a call with no ref and no entry touches nothing.
+    let digest = approval_digest(&text);
+    let want_ref = opts.relay_ref.map(str::to_string);
+    let entry = (crate::approval_relay::reference_of(&path, &digest) != want_ref).then(|| want_ref.clone());
+    let unchanged = line_same && policy_current && entry.is_none();
+    let write_line = !(line_same && policy_current);
+    if write_line {
         approved_text(&text, by, "1970-01-01T00:00:00Z", note, opts.relay, delegation, tree).map_err(|e| refuse("BRIEF_INVALID", &format!("{}: {e}", checked.brief)).reason("UNAPPROVABLE"))?;
-        // What the approval will write is checked here, with the rest, so an unwritable brief or approval file refuses before any id is written.
-        let approval_file = repo.join(canon_model::paths::POLICY_APPROVAL_FILE);
-        let targets: Vec<&Path> = if policy_approved { vec![approval_file.as_path(), path.as_path()] } else { vec![path.as_path()] };
-        for target in targets {
-            crate::write_mode::check_writable(target).map_err(|e| crate::write_mode::unwritable(target, &e))?;
+    }
+    // What the approval will write is checked here, with the rest, so an unwritable brief, approval or relay file refuses before any id is written.
+    let approval_file = repo.join(canon_model::paths::POLICY_APPROVAL_FILE);
+    let (relay_file, relay_temp) = (crate::approval_relay::path(&path), crate::approval_relay::temp_path(&path));
+    let mut targets: Vec<&Path> = Vec::new();
+    if write_line {
+        if policy_approved {
+            targets.push(approval_file.as_path());
         }
+        targets.push(path.as_path());
+    }
+    if entry.is_some() {
+        targets.extend([relay_file.as_path(), relay_temp.as_path()]);
+    }
+    for target in targets {
+        crate::write_mode::check_writable(target).map_err(|e| crate::write_mode::unwritable(target, &e))?;
     }
     let (by, note, delegation) = (by.to_string(), note.to_string(), delegation.cloned());
-    Ok(Checked { change: checked.change, brief: checked.brief, path, text, unchanged, tree: tree.map(str::to_string), by, note, delegation })
+    Ok(Checked { change: checked.change, brief: checked.brief, path, text, unchanged, tree: tree.map(str::to_string), by, note, delegation, digest, want_ref, entry, write_line })
 }
 
 /// `Err` unless the digest the human was shown for `change` (`shown`) is the
@@ -341,18 +384,48 @@ fn answer(by: &str, note: &str) -> Result<(String, String), CliError> {
 
 /// Writes one approved brief (and, first, the policy approval) at `when`, recording the code tree `checked` saw.
 fn write_one(repo: &Path, checked: Checked, when: &str, policy_approved: bool, relay: Option<&ApprovalRelay>) -> Result<Approved, CliError> {
-    let approved = approved_text(&checked.text, &checked.by, when, &checked.note, relay, checked.delegation.as_ref(), checked.tree.as_deref()).map_err(|e| refuse("BRIEF_INVALID", &e.to_string()).reason("UNAPPROVABLE"))?;
+    let answer = relay.map(|relay| RelayAnswer::new(relay, checked.want_ref.as_deref()));
+    let line = if checked.write_line { Some(approved_text(&checked.text, &checked.by, when, &checked.note, relay, checked.delegation.as_ref(), checked.tree.as_deref()).map_err(|e| refuse("BRIEF_INVALID", &e.to_string()).reason("UNAPPROVABLE"))?) } else { None };
     // Policy first: a failed policy write leaves the brief untouched, and a
     // failed brief write leaves a policy approval that is true on its own.
-    if policy_approved {
+    if checked.write_line && policy_approved {
         crate::policy_approval::record_at(repo, &checked.by, Some(&checked.note), when, relay).map_err(|e| refuse("POLICY_APPROVAL_FAILED", &e.to_string()))?;
     }
-    std::fs::write(&checked.path, &approved).map_err(|e| refuse("BRIEF_WRITE_FAILED", &format!("cannot write `{}`: {e}", checked.brief)))?;
-    Ok(Approved { change: checked.change.as_str().to_string(), brief: checked.brief, digest: brief_digest(&approved), approved_by: checked.by, policy_approved, policy_held: None, relay: relay.cloned(), delegation: checked.delegation })
+    // The ref (0.50): the new entries go to a temporary file, then the line, then the file is renamed over `approval-relay.json`; a failure
+    // after the line undoes the line, so the brief and the file are never of two approvals.
+    let staged = match &checked.entry {
+        Some(want) => {
+            let (temp, target) = (crate::approval_relay::temp_path(&checked.path), crate::approval_relay::path(&checked.path));
+            let entries = crate::approval_relay::replaced(crate::approval_relay::read(&checked.path), &checked.digest, want.as_deref());
+            std::fs::write(&temp, crate::approval_relay::render(&entries)).map_err(|e| refuse("BRIEF_WRITE_FAILED", &format!("cannot write `{}`: {e}", temp.display())))?;
+            Some((temp, target))
+        }
+        None => None,
+    };
+    if let Some(approved) = &line {
+        if let Err(e) = std::fs::write(&checked.path, approved) {
+            if let Some((temp, _)) = &staged {
+                let _ = std::fs::remove_file(temp);
+            }
+            return Err(refuse("BRIEF_WRITE_FAILED", &format!("cannot write `{}`: {e}", checked.brief)));
+        }
+    }
+    if let Some((temp, target)) = &staged {
+        if let Err(e) = std::fs::rename(temp, target) {
+            let _ = std::fs::remove_file(temp);
+            if line.is_some() {
+                let _ = std::fs::write(&checked.path, &checked.text);
+            }
+            return Err(refuse("BRIEF_WRITE_FAILED", &format!("cannot write `{}`: {e}", target.display())));
+        }
+    }
+    let digest = brief_digest(line.as_deref().unwrap_or(&checked.text));
+    Ok(Approved { change: checked.change.as_str().to_string(), brief: checked.brief, digest, approved_by: checked.by, policy_approved, policy_held: None, relay: answer, delegation: checked.delegation })
 }
 
 fn already(checked: Checked, policy_approved: bool, relay: Option<&ApprovalRelay>) -> Approved {
-    Approved { change: checked.change.as_str().to_string(), brief: checked.brief, digest: brief_digest(&checked.text), approved_by: checked.by, policy_approved, policy_held: None, relay: relay.cloned(), delegation: checked.delegation }
+    let answer = relay.map(|relay| RelayAnswer::new(relay, checked.want_ref.as_deref()));
+    Approved { change: checked.change.as_str().to_string(), brief: checked.brief, digest: brief_digest(&checked.text), approved_by: checked.by, policy_approved, policy_held: None, relay: answer, delegation: checked.delegation }
 }
 
 /// The one approval: used by `canon briefs approve` and by the dashboard's
@@ -402,7 +475,7 @@ pub struct Many {
     pub approved_by: String,
     pub policy_approved: bool,
     pub policy_held: Option<Vec<String>>,
-    pub relay: Option<ApprovalRelay>,
+    pub relay: Option<RelayAnswer>,
     pub entries: Vec<(ApprovalEntry, Option<Approved>)>,
     /// The first write failure, when one stopped the call.
     pub failure: Option<CliError>,
@@ -474,7 +547,7 @@ pub fn approve_all_with(repo: &Path, items: &[Item<'_>], by: &str, note: &str, o
             }
         }
     }
-    Ok(Many { approved_by, policy_approved, policy_held: held, relay: opts.relay.cloned(), entries, failure })
+    Ok(Many { approved_by, policy_approved, policy_held: held, relay: opts.relay.map(|relay| RelayAnswer::new(relay, opts.relay_ref)), entries, failure })
 }
 
 /// Whether the call records the policy's approval, and the policy keys that keep it from doing so: the `code_scopes` keys (0.38) and `delegation`
@@ -582,7 +655,7 @@ pub fn run_approve(repo: &Path, changes: &[ChangeId], by: &str, note: &str, opts
                 (None, false) => "; no policy file, so no policy approval".to_string(),
             };
             let verb = if unchanged { "already approved, unchanged" } else { "approved" };
-            let via = mark_note(approved.relay.as_ref(), approved.delegation.as_ref());
+            let via = mark_note(approved.relay.as_ref().map(|answer| &answer.relay), approved.delegation.as_ref());
             println!("canon briefs approve: {} {verb} by `{}`{via} ({}){policy}", approved.brief, approved.approved_by, approved.digest);
         }
         crate::next::finish(&repo, "briefs approve", &crate::next::Scope::Change(approved.change.clone()), false, json, approved);
@@ -613,7 +686,7 @@ pub fn run_approve(repo: &Path, changes: &[ChangeId], by: &str, note: &str, opts
             };
             println!("canon briefs approve: {} {what} by `{}`{}", entry.change, report.approved_by, entry.error.as_ref().map_or_default(|e| format!(" — {e}")));
         }
-        let via = report.relay.as_ref().map_or_default(|r| format!(" ({})", crate::relay::describe(r)));
+        let via = report.relay.as_ref().map_or_default(|r| format!(" ({})", crate::relay::describe(&r.relay)));
         println!("canon briefs approve: {} change(s){via}{policy}", report.approvals.len());
     }
     if let Some(e) = many.failure {

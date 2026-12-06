@@ -56,6 +56,39 @@ pub const V49: &str = "0.49.0";
 /// The decision of the 0.49 rows.
 const ATIP2: &str = "an operation of atip/2 (canon-0-49-atip-2)";
 
+/// `new` of a row whose spelling nothing replaced (0.50, #171): the row's `note` says why. The refusal then carries the reason in
+/// `error.hint.text` and no `hint.operation`, and the generated table prints `none` and the reason. Every row of 0.49.0 has a successor.
+pub const NONE: &str = "none";
+
+/// The two releases the rows of `since` compare: the last one that had the old spelling and the first that refuses it. The generated
+/// tables head their columns with them.
+pub const fn releases(since: &str) -> (&'static str, &'static str) {
+    // `str` equality is not `const`: compare the bytes.
+    const fn is(left: &str, right: &str) -> bool {
+        let (left, right) = (left.as_bytes(), right.as_bytes());
+        if left.len() != right.len() {
+            return false;
+        }
+        let mut i = 0;
+        while i < left.len() {
+            if left[i] != right[i] {
+                return false;
+            }
+            i += 1;
+        }
+        true
+    }
+    if is(since, V28) {
+        ("0.27", "0.28")
+    } else if is(since, V31) {
+        ("0.30", "0.31")
+    } else if is(since, V38) {
+        ("0.37", "0.38")
+    } else {
+        ("0.48.1", "0.49.0")
+    }
+}
+
 /// A command 0.49 renamed to the operation `new`.
 const fn renamed(old: &'static str, new: &'static str, note: &'static str) -> Row {
     Row { kind: Kind::Command, old, scope: &[], new, note, rule: ATIP2, since: V49, operand: false }

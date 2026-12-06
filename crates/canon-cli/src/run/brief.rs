@@ -11,7 +11,7 @@ pub fn run(cmd: BriefCommand) -> ExitCode {
         BriefCommand::Show(BriefShowArgs { change_id, body, repo, json }) if body => crate::brief_check::run_body(&repo, change_id.as_ref(), json),
         BriefCommand::Show(BriefShowArgs { change_id, repo, json, .. }) => crate::brief_check::run_next(&repo, change_id.as_ref(), json),
         BriefCommand::Check(BriefCheckArgs { change_id, repo, json }) => crate::brief_check::run_check(&repo, change_id.as_ref(), json),
-        BriefCommand::Approve(BriefApproveArgs { approver, note, relayed_via, actor, digests, delegated, change_ids, repo, json, .. }) => {
+        BriefCommand::Approve(BriefApproveArgs { approver, note, relayed_via, relay_ref, actor, digests, delegated, change_ids, repo, json, .. }) => {
             let root = crate::context::resolve_repo_root(&repo);
             if delegated {
                 // The role and the actor were checked by `validators::check` before this ran.
@@ -36,7 +36,7 @@ pub fn run(cmd: BriefCommand) -> ExitCode {
             };
             // The entries were checked by `validators::check` before this ran.
             let shown_digests: BTreeMap<String, String> = crate::brief_approve::shown_digests(&digests).unwrap_or_default();
-            let opts = crate::brief_approve::Opts { relay: relay.as_ref(), shown: relay.as_ref().map(|_| &shown_digests), delegated: None };
+            let opts = crate::brief_approve::Opts { relay: relay.as_ref(), relay_ref: relay_ref.as_deref(), shown: relay.as_ref().map(|_| &shown_digests), delegated: None };
             crate::brief_approve::run_approve(&repo, &change_ids, &approver, &note, opts, json)
         }
     })

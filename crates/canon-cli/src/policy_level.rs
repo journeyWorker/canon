@@ -157,7 +157,7 @@ pub fn detect(repo: &Path, policy: &PolicyResolution) -> Option<&'static str> {
     if policy.diagnostics.iter().any(|d| matches!(d, PolicyDiagnostic::Missing { .. })) {
         return None;
     }
-    let text = std::fs::read_to_string(repo.join(paths::POLICY_FILE)).unwrap_or_default();
+    let text = canon_store::eio::read_to_string(repo.join(paths::POLICY_FILE)).unwrap_or_default();
     let level = level_from_comment(&text).or_else(|| level_from_sections(policy));
     Some(level.map_or("custom", PolicyLevel::as_str))
 }

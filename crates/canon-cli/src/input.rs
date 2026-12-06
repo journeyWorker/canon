@@ -164,8 +164,8 @@ pub fn read(root: &Command, relaxed: &Command, first: &ArgMatches, program: OsSt
     };
     let wants_json = leaf.matches.get_flag("json");
     match atip::input::read(&spec, leaf.command, leaf.matches, &atip::Process) {
-        // ATIP-0002 4.3: a non-object is a framing failure, even when found inside a batch.
-        Err(error) if error.code() == "INPUT_INVALID" && error.reason_name() == Some("NOT_OBJECT") => fail(error.field(""), &label),
+        // ATIP-0002 4.3, ATIP-0047 1.2 (단두대 #210): a batch element that is not an object is `NOT_OBJECT` at `/<index>`; a document
+        // that is neither an object nor an array keeps `""`. The reader of `--input` names the pointer.
         Err(error) => fail(error, &label),
         Ok(atip::Received::One(request)) => {
             crate::call::record(&operation, &request);

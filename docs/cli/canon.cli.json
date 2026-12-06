@@ -3,7 +3,7 @@
   "cli": {
     "about": "Specs, evidence gates, and agent memory for your repo",
     "name": "canon",
-    "version": "0.49.0"
+    "version": "0.50.0"
   },
   "collections": {
     "artifacts": {
@@ -2930,6 +2930,16 @@
         "approver",
         "note",
         "relayedVia",
+        {
+          "cli": {
+            "valueName": "REF"
+          },
+          "domain": {
+            "pattern": "^\\p{White_Space}*[^\\p{White_Space}()\"']+\\p{White_Space}*$"
+          },
+          "help": "With --relayed-via, where the human answered, one word (`guillotine#169`): kept in the change's `approval-relay.json` beside the digest of the approved brief, never on the `Approved:` line. `canon status` shows it as `approval.relay.ref`; a re-approval without it drops the earlier ref",
+          "name": "relayRef"
+        },
         "actor",
         {
           "domain": {
@@ -2985,10 +2995,20 @@
           "rule": "requires"
         },
         {
+          "if": {
+            "name": "relayRef"
+          },
+          "require": [
+            "relayedVia"
+          ],
+          "rule": "requires"
+        },
+        {
           "forbid": [
             "approver",
             "note",
             "relayedVia",
+            "relayRef",
             "digest"
           ],
           "if": {
@@ -10808,6 +10828,8 @@
               "audits",
               "canonVersion",
               "danglingReferences",
+              "inputs.digest",
+              "inputs.files",
               "policy",
               "statusVersion",
               "subjects",
@@ -11969,159 +11991,194 @@
   },
   "removed": [
     {
+      "from": "0.27",
       "kind": "bare",
       "new": "briefs get",
       "note": "a group is never runnable; the change is the operand",
       "old": "brief",
       "rule": "D2",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "command",
       "new": "context-packs create --manifest",
       "note": "",
       "old": "context-pack new",
       "rule": "D1 Renames",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "command",
       "new": "demo-review",
       "note": "",
       "old": "demo add",
       "rule": "D1 Renames",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "command",
       "new": "gate promote --kind divergence",
       "note": "",
       "old": "divergence promote",
       "rule": "D1 Renames",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "command",
       "new": "divergences list",
       "note": "",
       "old": "divergence status",
       "rule": "D1 Renames",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "command",
       "new": "artifacts store",
       "note": "",
       "old": "evidence vault",
       "rule": "D1 Renames",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "command",
       "new": "format",
       "note": "the `fmt` alias is gone; the directory is an optional operand",
       "old": "fmt",
       "rule": "D8, D12",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "command",
       "new": "selftest --suite trust-spine-gate",
       "note": "",
       "old": "gate selftest",
       "rule": "D1 Renames",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "command",
       "new": "tasks done",
       "note": "the task id is the operand; installed hooks are rewritten by `canon migrate`",
       "old": "gate task",
       "rule": "D1 Renames",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "command",
       "new": "ingest-records",
       "note": "\"artifact\" now means the blob store only",
       "old": "ingest artifacts",
       "rule": "D1 Renames",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "command",
       "new": "strategies promote",
       "note": "the strategy id is the operand",
       "old": "learn promote",
       "rule": "D1 Renames",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "command",
       "new": "strategies approval-payload --evaluation --approver --approval-at",
       "note": "the strategy id is the operand; `approve` is reserved for commands that record a human approval",
       "old": "learn approve",
       "rule": "D1 Renames",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "command",
       "new": "strategies rollback",
       "note": "the strategy id is the operand",
       "old": "learn rollback",
       "rule": "D1 Renames",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "command",
       "new": "regime-show --role-segment --repo-name --area --hash",
       "note": "",
       "old": "regime-key",
       "rule": "D1 Renames, D5",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "bare",
       "new": "report build",
       "note": "`report check` and `report snapshot` are the other two modes",
       "old": "report",
       "rule": "D1 Renames",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "command",
       "new": "reviews scenario",
       "note": "split by what it reviews: `review change` reviews a chore change",
       "old": "review add",
       "rule": "D1 Renames",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "command",
       "new": "subjects get",
       "note": "`subject move --to` changes the state",
       "old": "subject status",
       "rule": "D1 Renames",
       "scope": [],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "report check",
       "note": "",
@@ -12130,9 +12187,11 @@
       "scope": [
         "report"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "report snapshot",
       "note": "the output directory is the operand",
@@ -12141,9 +12200,11 @@
       "scope": [
         "report"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "format",
       "note": "`format` always validates; drop the flag",
@@ -12152,9 +12213,11 @@
       "scope": [
         "format"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "init-check",
       "note": "",
@@ -12163,9 +12226,11 @@
       "scope": [
         "init"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "briefs get",
       "note": "the change is the operand",
@@ -12176,9 +12241,11 @@
         "briefs check",
         "briefs approve"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "briefs get",
       "note": "the change is the operand",
@@ -12189,9 +12256,11 @@
         "briefs check",
         "briefs approve"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "findings close",
       "note": "the change is the operand",
@@ -12200,9 +12269,11 @@
       "scope": [
         "findings close"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "runs end",
       "note": "the run is the operand",
@@ -12211,9 +12282,11 @@
       "scope": [
         "runs end"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "subjects adopt",
       "note": "the subject is the operand and the change is `--change`",
@@ -12223,9 +12296,11 @@
         "subjects adopt",
         "subjects unadopt"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "prompts create",
       "note": "name and version are one operand, name@version",
@@ -12235,9 +12310,11 @@
         "prompts create",
         "prompts get"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "prompts create",
       "note": "name and version are one operand, name@version",
@@ -12247,9 +12324,11 @@
         "prompts create",
         "prompts get"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "divergences add",
       "note": "the scenario is the operand",
@@ -12261,9 +12340,11 @@
         "divergences resolve",
         "divergences accept"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "reviews scenario",
       "note": "the scenarios are operands",
@@ -12272,9 +12353,11 @@
       "scope": [
         "reviews scenario"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--input",
       "note": "a batch is an `--input` array",
@@ -12283,9 +12366,11 @@
       "scope": [
         "reviews scenario"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "reviews change",
       "note": "a chore change is reviewed with `review change`",
@@ -12294,9 +12379,11 @@
       "scope": [
         "reviews scenario"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "reviews scenario",
       "note": "scenarios are reviewed with `review scenario`",
@@ -12305,9 +12392,11 @@
       "scope": [
         "reviews change"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "reviews scenario",
       "note": "scenarios are reviewed with `review scenario`",
@@ -12316,9 +12405,11 @@
       "scope": [
         "reviews change"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "reviews change",
       "note": "the change is the operand",
@@ -12327,9 +12418,11 @@
       "scope": [
         "reviews change"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--input",
       "note": "a batch is an `--input` array with an `id` per element",
@@ -12338,9 +12431,11 @@
       "scope": [
         "scenarios create"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "schema",
       "note": "the listing is unfiltered; `--as` filters it by role",
@@ -12349,9 +12444,11 @@
       "scope": [
         "schema"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--actor",
       "note": "",
@@ -12360,9 +12457,11 @@
       "scope": [
         "runs create"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--actor",
       "note": "it is the reviewer, and required where `--reviewer` was",
@@ -12377,9 +12476,11 @@
         "reviews scenario",
         "reviews change"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--approver",
       "note": "",
@@ -12389,9 +12490,11 @@
         "briefs approve",
         "policy approve"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--approver",
       "note": "",
@@ -12400,9 +12503,11 @@
       "scope": [
         "strategies approval-payload"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--approver",
       "note": "",
@@ -12412,9 +12517,11 @@
         "evidence add",
         "evidence approval-payload"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--approval-at",
       "note": "",
@@ -12423,9 +12530,11 @@
       "scope": [
         "strategies rollback"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--signature-file",
       "note": "",
@@ -12434,9 +12543,11 @@
       "scope": [
         "strategies promote"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--signature-file",
       "note": "",
@@ -12445,9 +12556,11 @@
       "scope": [
         "evidence add"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--manifest",
       "note": "",
@@ -12456,9 +12569,11 @@
       "scope": [
         "runs create"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--rev",
       "note": "the commit the record is about; default HEAD",
@@ -12469,9 +12584,11 @@
         "divergences defer",
         "divergences resolve"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--rev",
       "note": "default HEAD",
@@ -12481,9 +12598,11 @@
         "reviews scenario",
         "reviews change"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--rev",
       "note": "default HEAD",
@@ -12494,9 +12613,11 @@
         "evidence audit",
         "evidence approval-payload"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--rev",
       "note": "default HEAD",
@@ -12505,9 +12626,11 @@
       "scope": [
         "findings create"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--resolution-rev",
       "note": "default HEAD when fixed",
@@ -12517,9 +12640,11 @@
         "findings create",
         "findings close"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--introduced-rev",
       "note": "no default",
@@ -12528,9 +12653,11 @@
       "scope": [
         "findings create"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--output",
       "note": "`-o` is the short form",
@@ -12539,9 +12666,11 @@
       "scope": [
         "export"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--top",
       "note": "",
@@ -12550,9 +12679,11 @@
       "scope": [
         "retrieve"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--top",
       "note": "",
@@ -12561,9 +12692,11 @@
       "scope": [
         "retrieve"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--for-role",
       "note": "`--role` means only attribution",
@@ -12572,9 +12705,11 @@
       "scope": [
         "retrieve"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--class",
       "note": "an external re-audit is `evidence audit`, not `--class audit`",
@@ -12583,9 +12718,11 @@
       "scope": [
         "evidence add"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--change-kind",
       "note": "`--kind` is reserved for record kinds",
@@ -12594,9 +12731,11 @@
       "scope": [
         "changes create"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--run-outcome",
       "note": "",
@@ -12605,9 +12744,11 @@
       "scope": [
         "runs end"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--state",
       "note": "",
@@ -12616,9 +12757,11 @@
       "scope": [
         "divergences add"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--review-outcome",
       "note": "",
@@ -12628,9 +12771,11 @@
         "reviews scenario",
         "reviews change"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--skills-source",
       "note": "",
@@ -12641,9 +12786,11 @@
         "skills-check",
         "skills-doctor"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--plan-source",
       "note": "",
@@ -12652,9 +12799,11 @@
       "scope": [
         "ingest-plans"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--role-segment",
       "note": "",
@@ -12663,9 +12812,11 @@
       "scope": [
         "regime-show"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--repo-name",
       "note": "the repo segment of the key; `--repo` names a directory on other commands",
@@ -12674,9 +12825,11 @@
       "scope": [
         "regime-show"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--repo",
       "note": "the repo is `--repo` on every command; omit it to use the nearest directory holding canon.yaml",
@@ -12687,9 +12840,11 @@
         "skills-check",
         "skills-doctor"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--repo",
       "note": "the repo's canon.yaml is found from `--repo`, or from the nearest directory holding one when it is omitted",
@@ -12698,9 +12853,11 @@
       "scope": [
         "query"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--commit --plan-digest",
       "note": "the bare run previews; `--commit --plan-digest` acts",
@@ -12711,9 +12868,11 @@
         "migrate",
         "purge"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "purge",
       "note": "the bare run previews; `--commit --plan-digest` acts",
@@ -12722,9 +12881,11 @@
       "scope": [
         "purge"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "--commit --plan-digest",
       "note": "the bare run previews; `--commit --plan-digest` acts",
@@ -12733,9 +12894,11 @@
       "scope": [
         "purge"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "evidence audit",
       "note": "an external evaluator's re-audit is its own command",
@@ -12744,9 +12907,11 @@
       "scope": [
         "evidence add"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "evidence audit",
       "note": "an external evaluator's re-audit is its own command",
@@ -12755,9 +12920,11 @@
       "scope": [
         "evidence add"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "evidence audit",
       "note": "an external evaluator's re-audit is its own command",
@@ -12766,9 +12933,11 @@
       "scope": [
         "evidence add"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.27",
       "kind": "option",
       "new": "evidence audit",
       "note": "an external evaluator's re-audit is its own command",
@@ -12777,9 +12946,11 @@
       "scope": [
         "evidence add"
       ],
-      "since": "0.28.0"
+      "since": "0.28.0",
+      "to": "0.28"
     },
     {
+      "from": "0.30",
       "kind": "option",
       "new": "--actor",
       "note": "",
@@ -12803,9 +12974,11 @@
         "subjects move",
         "subjects create"
       ],
-      "since": "0.31.0"
+      "since": "0.31.0",
+      "to": "0.31"
     },
     {
+      "from": "0.30",
       "kind": "option",
       "new": "--session",
       "note": "",
@@ -12828,9 +13001,11 @@
         "subjects move",
         "subjects create"
       ],
-      "since": "0.31.0"
+      "since": "0.31.0",
+      "to": "0.31"
     },
     {
+      "from": "0.30",
       "kind": "option",
       "new": "--project",
       "note": "",
@@ -12849,9 +13024,11 @@
         "reviews scenario",
         "scenarios create"
       ],
-      "since": "0.31.0"
+      "since": "0.31.0",
+      "to": "0.31"
     },
     {
+      "from": "0.30",
       "kind": "option",
       "new": "--change",
       "note": "",
@@ -12865,9 +13042,11 @@
         "subjects adopt",
         "subjects unadopt"
       ],
-      "since": "0.31.0"
+      "since": "0.31.0",
+      "to": "0.31"
     },
     {
+      "from": "0.30",
       "kind": "option",
       "new": "--run",
       "note": "",
@@ -12879,9 +13058,11 @@
         "evidence audit",
         "ingest-records"
       ],
-      "since": "0.31.0"
+      "since": "0.31.0",
+      "to": "0.31"
     },
     {
+      "from": "0.30",
       "kind": "option",
       "new": "--task",
       "note": "",
@@ -12892,9 +13073,11 @@
         "evidence add",
         "evidence approval-payload"
       ],
-      "since": "0.31.0"
+      "since": "0.31.0",
+      "to": "0.31"
     },
     {
+      "from": "0.30",
       "kind": "option",
       "new": "--subject",
       "note": "",
@@ -12905,9 +13088,11 @@
         "retrieve",
         "scenarios create"
       ],
-      "since": "0.31.0"
+      "since": "0.31.0",
+      "to": "0.31"
     },
     {
+      "from": "0.30",
       "kind": "option",
       "new": "--scenario",
       "note": "",
@@ -12918,9 +13103,11 @@
         "evidence approval-payload",
         "findings create"
       ],
-      "since": "0.31.0"
+      "since": "0.31.0",
+      "to": "0.31"
     },
     {
+      "from": "0.30",
       "kind": "option",
       "new": "--skill",
       "note": "",
@@ -12929,9 +13116,11 @@
       "scope": [
         "runs create"
       ],
-      "since": "0.31.0"
+      "since": "0.31.0",
+      "to": "0.31"
     },
     {
+      "from": "0.30",
       "kind": "option",
       "new": "--parent-run",
       "note": "",
@@ -12940,9 +13129,11 @@
       "scope": [
         "runs create"
       ],
-      "since": "0.31.0"
+      "since": "0.31.0",
+      "to": "0.31"
     },
     {
+      "from": "0.30",
       "kind": "option",
       "new": "--evaluator",
       "note": "",
@@ -12951,9 +13142,11 @@
       "scope": [
         "evidence audit"
       ],
-      "since": "0.31.0"
+      "since": "0.31.0",
+      "to": "0.31"
     },
     {
+      "from": "0.30",
       "kind": "option",
       "new": "--review",
       "note": "",
@@ -12962,9 +13155,11 @@
       "scope": [
         "findings create"
       ],
-      "since": "0.31.0"
+      "since": "0.31.0",
+      "to": "0.31"
     },
     {
+      "from": "0.30",
       "kind": "option",
       "new": "--plugin",
       "note": "",
@@ -12973,9 +13168,11 @@
       "scope": [
         "query"
       ],
-      "since": "0.31.0"
+      "since": "0.31.0",
+      "to": "0.31"
     },
     {
+      "from": "0.30",
       "kind": "option",
       "new": "--contradicting-trajectory",
       "note": "",
@@ -12984,459 +13181,561 @@
       "scope": [
         "strategies rollback"
       ],
-      "since": "0.31.0"
+      "since": "0.31.0",
+      "to": "0.31"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "briefs approve",
       "note": "",
       "old": "brief approve",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "briefs check",
       "note": "the change is the operand, which is required",
       "old": "brief check",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "briefs get",
       "note": "the change is the operand, which is required",
       "old": "brief show",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "changes defer",
       "note": "",
       "old": "change defer",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "changes drop",
       "note": "",
       "old": "change drop",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "changes create",
       "note": "the slug is `--id`",
       "old": "change new",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "changes reopen",
       "note": "",
       "old": "change reopen",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "context-packs create",
       "note": "",
       "old": "context-pack add",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "context-packs get",
       "note": "",
       "old": "context-pack show",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "context-packs verify",
       "note": "",
       "old": "context-pack verify",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "runs create",
       "note": "a dispatch is a run",
       "old": "dispatch begin",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "runs diff",
       "note": "a dispatch is a run",
       "old": "dispatch diff",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "runs end",
       "note": "a dispatch is a run",
       "old": "dispatch end",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "divergences accept",
       "note": "",
       "old": "divergence accept",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "divergences add",
       "note": "",
       "old": "divergence add",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "divergences defer",
       "note": "",
       "old": "divergence defer",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "divergences list",
       "note": "",
       "old": "divergence list",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "divergences resolve",
       "note": "",
       "old": "divergence resolve",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "features create",
       "note": "the surface is `--id`",
       "old": "feature new",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "findings create",
       "note": "",
       "old": "finding add",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "findings close",
       "note": "the finding is one operand, `<change>_<round>_<seq>`",
       "old": "finding close",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "findings list",
       "note": "",
       "old": "finding list",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "plugins sync",
       "note": "",
       "old": "plugin sync",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "policy get",
       "note": "",
       "old": "policy show",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "prompts create",
       "note": "name@version is `--id`",
       "old": "prompt add",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "prompts get",
       "note": "",
       "old": "prompt show",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "reviews brief",
       "note": "",
       "old": "review brief",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "reviews change",
       "note": "",
       "old": "review change",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "reviews scenario",
       "note": "",
       "old": "review scenario",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "scenarios create",
       "note": "the scenario is `--id`",
       "old": "scenario new",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "skills get",
       "note": "the guide is the operand, which is required",
       "old": "skills show",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "strategies approval-payload",
       "note": "",
       "old": "strategy approval-payload",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "strategies promote",
       "note": "",
       "old": "strategy promote",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "strategies rollback",
       "note": "",
       "old": "strategy rollback",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "subjects adopt",
       "note": "",
       "old": "subject adopt",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "subjects move",
       "note": "",
       "old": "subject move",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "subjects create",
       "note": "the subject is `--id`",
       "old": "subject new",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "subjects get",
       "note": "",
       "old": "subject show",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "subjects unadopt",
       "note": "",
       "old": "subject unadopt",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "tasks done",
       "note": "`<change>#<n>` is the operand `<n>` and `--parent <change>`",
       "old": "task done",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "adapter-authorize",
       "note": "",
       "old": "adapter authorize",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "adapter-validate",
       "note": "",
       "old": "adapter validate",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "demo-init",
       "note": "",
       "old": "demo init",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "demo-review",
       "note": "",
       "old": "demo review",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "ingest-plans",
       "note": "",
       "old": "ingest plans",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "ingest-records",
       "note": "",
       "old": "ingest records",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "regime-show",
       "note": "",
       "old": "regime show",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "skills-check",
       "note": "",
       "old": "skills check",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "skills-doctor",
       "note": "",
       "old": "skills doctor",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "command",
       "new": "skills-install",
       "note": "",
       "old": "skills install",
       "rule": "an operation of atip/2 (canon-0-49-atip-2)",
       "scope": [],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "option",
       "new": "init-check",
       "note": "a mode that changes what the command does is its own operation",
@@ -13445,9 +13744,11 @@
       "scope": [
         "init"
       ],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "option",
       "new": "migrate-revert",
       "note": "a mode that changes what the command does is its own operation",
@@ -13456,9 +13757,11 @@
       "scope": [
         "migrate"
       ],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "option",
       "new": "evidence add-all",
       "note": "a mode that changes what the command does is its own operation",
@@ -13467,9 +13770,11 @@
       "scope": [
         "evidence add"
       ],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "option",
       "new": "evidence add-all",
       "note": "`--from-ci` records the whole suite, which `evidence add-all` does",
@@ -13478,9 +13783,11 @@
       "scope": [
         "evidence add"
       ],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "option",
       "new": "artifacts verify",
       "note": "it always hashes every blob again",
@@ -13489,9 +13796,11 @@
       "scope": [
         "artifacts verify"
       ],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "option",
       "new": "--top",
       "note": "the most hits of one answer, which is never paged",
@@ -13501,9 +13810,11 @@
         "search",
         "retrieve"
       ],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "option",
       "new": "--node-kind",
       "note": "`--kind` names a record kind",
@@ -13512,9 +13823,11 @@
       "scope": [
         "search"
       ],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "option",
       "new": "--hook-timeout",
       "note": "",
@@ -13523,9 +13836,11 @@
       "scope": [
         "gate install-hooks"
       ],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "option",
       "new": "findings close",
       "note": "the finding is one operand, `<change>_<round>_<seq>`",
@@ -13534,9 +13849,11 @@
       "scope": [
         "findings close"
       ],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.48.1",
       "kind": "option",
       "new": "findings close",
       "note": "the finding is one operand, `<change>_<round>_<seq>`",
@@ -13545,9 +13862,11 @@
       "scope": [
         "findings close"
       ],
-      "since": "0.49.0"
+      "since": "0.49.0",
+      "to": "0.49.0"
     },
     {
+      "from": "0.37",
       "kind": "option",
       "new": "--harness",
       "note": "once for each name; `--no-harness` for none",
@@ -13559,7 +13878,8 @@
         "skills-check",
         "skills-doctor"
       ],
-      "since": "0.38.0"
+      "since": "0.38.0",
+      "to": "0.38"
     }
   ],
   "schemas": {
@@ -14838,43 +15158,6 @@
           ],
           "type": "object"
         },
-        "ApprovalRelay": {
-          "description": "How an approval reached canon when an agent recorded it for a human\n(0.32): the agent's declared role and actor, the tool the human was asked\nwith, and, where the record has no field of its own for them, the human's\nname and answer. Written only for a relayed approval; a record without it\nis the human's own.",
-          "properties": {
-            "actor": {
-              "description": "The agent's actor id.",
-              "type": "string"
-            },
-            "answer": {
-              "description": "The human's answer as given, when the record holds it nowhere else.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "approver": {
-              "description": "The human's name, when the record holds it nowhere else.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "role": {
-              "description": "The role the recording agent declared (`--as` / `CANON_ROLE`).",
-              "type": "string"
-            },
-            "tool": {
-              "description": "The tool the human was asked with (`ask`, `AskUserQuestion`, `chat`).",
-              "type": "string"
-            }
-          },
-          "required": [
-            "role",
-            "actor",
-            "tool"
-          ],
-          "type": "object"
-        },
         "Approved": {
           "description": "What one approval recorded: the `briefs approve --json` data of one id.",
           "properties": {
@@ -14917,7 +15200,7 @@
             "relay": {
               "anyOf": [
                 {
-                  "$ref": "#/schemas/ApprovalRelay"
+                  "$ref": "#/schemas/RelayAnswer"
                 },
                 {
                   "type": "null"
@@ -15018,7 +15301,7 @@
             "relay": {
               "anyOf": [
                 {
-                  "$ref": "#/schemas/ApprovalRelay"
+                  "$ref": "#/schemas/RelayAnswer"
                 },
                 {
                   "type": "null"
@@ -15094,7 +15377,7 @@
             "relay": {
               "anyOf": [
                 {
-                  "$ref": "#/schemas/ApprovalRelay"
+                  "$ref": "#/schemas/RelayAnswer"
                 },
                 {
                   "type": "null"
@@ -15172,6 +15455,11 @@
               "description": "The human's own words. Required unless --delegated",
               "type": "string"
             },
+            "relayRef": {
+              "description": "With --relayed-via, where the human answered, one word (`guillotine#169`): kept in the change's `approval-relay.json` beside the digest of the approved brief, never on the `Approved:` line. `canon status` shows it as `approval.relay.ref`; a re-approval without it drops the earlier ref",
+              "pattern": "^\\p{White_Space}*[^\\p{White_Space}()\"']+\\p{White_Space}*$",
+              "type": "string"
+            },
             "relayedVia": {
               "description": "Record the human's answer on their behalf: the tool they were asked with (`ask`, `AskUserQuestion`, `chat`); an agent role may run the call only with it",
               "pattern": "^\\p{White_Space}*([^\\p{Cc}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{White_Space}])\\p{White_Space}*$",
@@ -15233,6 +15521,49 @@
               "type": "string"
             }
           ]
+        },
+        "RelayAnswer": {
+          "description": "The relay of an answer: what [`ApprovalRelay`] holds, and, since 0.50, the `ref` the call gave (`--relay-ref`), which the\n`Approved:` line does not carry (it is in `approval-relay.json`, [`crate::approval_relay`]).",
+          "properties": {
+            "actor": {
+              "description": "The agent's actor id.",
+              "type": "string"
+            },
+            "answer": {
+              "description": "The human's answer as given, when the record holds it nowhere else.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "approver": {
+              "description": "The human's name, when the record holds it nowhere else.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ref": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "role": {
+              "description": "The role the recording agent declared (`--as` / `CANON_ROLE`).",
+              "type": "string"
+            },
+            "tool": {
+              "description": "The tool the human was asked with (`ask`, `AskUserQuestion`, `chat`).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "role",
+            "actor",
+            "tool"
+          ],
+          "type": "object"
         }
       }
     },
@@ -32904,6 +33235,24 @@
           ],
           "type": "object"
         },
+        "ApprovalRelayStatus": {
+          "description": "[`SubjectApproval::relay`]: the tool, and the `ref` of `approval-relay.json` for the approved digest, when there is one.",
+          "properties": {
+            "ref": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tool": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool"
+          ],
+          "type": "object"
+        },
         "AuditEntry": {
           "properties": {
             "evaluator": {
@@ -33163,6 +33512,31 @@
           "required": [
             "count",
             "byReference"
+          ],
+          "type": "object"
+        },
+        "EvidenceTotals": {
+          "description": "[`SubjectSummary::evidence`].",
+          "properties": {
+            "failures": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "runAt": {
+              "description": "The latest `at` (UTC, RFC 3339) of the evidence the totals come from.",
+              "type": "string"
+            },
+            "tests": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "tests",
+            "failures",
+            "runAt"
           ],
           "type": "object"
         },
@@ -33565,6 +33939,25 @@
           ],
           "description": "`spec_coverage`, keyed like `policy.yaml`. Serialized untagged: an\nactive section is its fields; a present-but-unusable one is\n`{\"invalid\": \"<detail>\"}`."
         },
+        "StatusInputs": {
+          "description": "[`StatusReport::inputs`].",
+          "properties": {
+            "digest": {
+              "type": "string"
+            },
+            "files": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "digest",
+            "files"
+          ],
+          "type": "object"
+        },
         "StatusReport": {
           "description": "The whole report, in the order it prints.",
           "properties": {
@@ -33592,6 +33985,17 @@
                 }
               ],
               "description": "References of findings, evidence and subjects to a source nothing committed holds\n(0.30 `record-links`), in all and per kind of reference. Absent when they were not\nchecked: a run that stopped early, or sources that could not be read (a warning says)."
+            },
+            "inputs": {
+              "anyOf": [
+                {
+                  "$ref": "#/schemas/StatusInputs"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The files this run read, as the ledger's readers saw them (0.50): the sorted repository-relative paths, and `digest`, the sha256 of\ntheir lines `<path> <sha256 of the bytes read>`. The same repository state gives the same digest; a read file that changes changes it,\na file nothing read does not. A file that could not be read is not in it. Select `inputs.digest` alone with `--fields`."
             },
             "nextOmitted": {
               "description": "How many further `meta.next` steps were left out past the limit",
@@ -33651,6 +34055,34 @@
           "title": "StatusReport",
           "type": "object"
         },
+        "SubjectApproval": {
+          "description": "[`SubjectSummary::approval`].",
+          "properties": {
+            "approvedBy": {
+              "type": "string"
+            },
+            "at": {
+              "description": "When the line says it was approved (UTC, RFC 3339).",
+              "type": "string"
+            },
+            "relay": {
+              "anyOf": [
+                {
+                  "$ref": "#/schemas/ApprovalRelayStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Present when an agent recorded the approval for the human."
+            }
+          },
+          "required": [
+            "approvedBy",
+            "at"
+          ],
+          "type": "object"
+        },
         "SubjectSummary": {
           "properties": {
             "acceptedDivergences": {
@@ -33659,6 +34091,17 @@
                 "type": "string"
               },
               "type": "array"
+            },
+            "approval": {
+              "anyOf": [
+                {
+                  "$ref": "#/schemas/SubjectApproval"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who approved the subject's newest approved brief, and when (0.50): the `Approved:` line of the most recently approved brief among the\nchanges it answers for. Omitted when no brief is approved."
             },
             "briefs": {
               "description": "The briefs the subject answers for (0.31): one entry per adopted\nchange that is tagged by one of its scenarios, has an `Approved:`\nline, or is a chore, in adoption order, each with whether it reads as\napproved, why it governs and what `canon briefs check` found. A subject\nwith no such change has the one entry of its newest adopted change,\nwhich its reopen, ship and evidence wait on for a first approval, with\nno `reason` (or, adopting no change, an entry with no `change`).\nPresent for `building`, `verifying` and `shipped` subjects, and for a\n`proposed` subject whose change has a brief to answer; omitted when\nempty.",
@@ -33689,6 +34132,17 @@
               "format": "uint",
               "minimum": 0,
               "type": "integer"
+            },
+            "evidence": {
+              "anyOf": [
+                {
+                  "$ref": "#/schemas/EvidenceTotals"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The JUnit totals of the evidence bound to the subject's scenarios (0.50): the tests and failures of each distinct JUnit report the\nlatest evidence of a counted scenario binds, and the latest `at` among that evidence. Omitted when no JUnit report could be read."
             },
             "evidenced": {
               "description": "Counted scenarios with a ledger verdict.",
@@ -38086,6 +38540,11 @@
         "code": "DISPATCH_RUN_COPIES_DIVERGE",
         "fix": "Run `canon runs end` to bring the two copies back together.",
         "meaning": "a run's stored copy and its dispatch manifest differ; the stored copy is used"
+      },
+      {
+        "code": "EVIDENCE_ARTIFACT_UNREADABLE",
+        "fix": "Restore the artifact (`canon artifacts store`, or the file at its recorded path) or record the evidence again with `canon evidence add --report junit:<path>`.",
+        "meaning": "a JUnit artifact bound to a subject's evidence cannot be read (or is no JUnit report), so its tests are not in the subject's `evidence` totals"
       },
       {
         "code": "LAYOUT_MIGRATION_REQUIRED",

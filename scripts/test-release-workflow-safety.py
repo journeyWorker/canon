@@ -1025,6 +1025,30 @@ class ScopeTests(unittest.TestCase):
             self.assertTrue(self.check(mutate(workflow("build-native.yml"), self.IF, f"    if: {condition}\n", 1)), condition)
 
 
+class NextTagStepTests(unittest.TestCase):
+    def check(self, text: str | None = None) -> list[str]:
+        return CHECKER.next_tag_errors(text if text is not None else workflow("publish.yml"), "publish.yml")
+
+    STEP = "      - name: Move a stale next dist-tag past the stable release\n"
+
+    def test_accepts_the_shipped_workflow(self) -> None:
+        self.assertEqual(self.check(), [])
+
+    def test_rejects_a_workflow_without_the_step(self) -> None:
+        self.assertTrue(self.check(mutate(workflow("publish.yml"), self.STEP, "      - name: Something else\n")))
+
+    def test_rejects_the_step_before_the_last_publish(self) -> None:
+        head, step = workflow("publish.yml").split(self.STEP)
+        marker = "      - name: Publish @journeykit/canon launcher (idempotent)\n"
+        self.assertTrue(self.check(mutate(head, marker, self.STEP + step + "\n" + marker)))
+
+    def test_rejects_a_step_that_tags_latest(self) -> None:
+        self.assertTrue(self.check(mutate(workflow("publish.yml"), '--version "$VERSION" $FLAG', '--version "$VERSION" $FLAG --tag latest')))
+
+    def test_rejects_a_step_that_ignores_dry_run(self) -> None:
+        self.assertTrue(self.check(mutate(workflow("publish.yml"), 'if [ "$DRY_RUN" = "true" ]; then FLAG="--dry-run"; fi', "")))
+
+
 class PreflightTests(unittest.TestCase):
     def check(self, text: str | None = None) -> list[str]:
         return CHECKER.preflight_errors(text if text is not None else workflow("publish.yml"), "publish.yml")

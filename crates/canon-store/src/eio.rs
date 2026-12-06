@@ -51,16 +51,56 @@ pub fn check(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// The files a run read, for the one command that reports them (`canon status`'s `data.inputs`, 0.50). While a tap is on, every
+/// file [`read`] and [`read_to_string`] return is recorded with the sha256 of the bytes the caller got: the hash is of what was read,
+/// and the file is never read a second time. Off, a read pays one atomic load.
+pub mod tap {
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
+
+    use sha2::{Digest, Sha256};
+
+    static ON: AtomicBool = AtomicBool::new(false);
+    static SEEN: Mutex<BTreeMap<PathBuf, String>> = Mutex::new(BTreeMap::new());
+
+    /// Starts recording, forgetting what an earlier tap held.
+    pub fn start() {
+        SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
+        ON.store(true, Ordering::SeqCst);
+    }
+
+    /// Stops recording and returns what was read: absolute path -> lowercase hex sha256 of the bytes read last.
+    pub fn finish() -> BTreeMap<PathBuf, String> {
+        ON.store(false, Ordering::SeqCst);
+        std::mem::take(&mut *SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+    }
+
+    /// Records what a read returned while a tap is on; the readers in this module call it.
+    pub fn record(path: &Path, bytes: &[u8]) {
+        if ON.load(Ordering::Relaxed) {
+            let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+            let digest = format!("{:x}", Sha256::digest(bytes));
+            SEEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(absolute, digest);
+        }
+    }
+}
+
 /// [`fs::read`], through the seam.
 pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
     check(path.as_ref())?;
-    fs::read(path)
+    let bytes = fs::read(path.as_ref())?;
+    tap::record(path.as_ref(), &bytes);
+    Ok(bytes)
 }
 
 /// [`fs::read_to_string`], through the seam.
 pub fn read_to_string(path: impl AsRef<Path>) -> io::Result<String> {
     check(path.as_ref())?;
-    fs::read_to_string(path)
+    let text = fs::read_to_string(path.as_ref())?;
+    tap::record(path.as_ref(), text.as_bytes());
+    Ok(text)
 }
 
 /// [`fs::read_dir`], through the seam.

@@ -435,30 +435,47 @@ pub fn role_commands(spec: &Value, role: &str) -> String {
     out
 }
 
-/// The removed-spellings table of the CHANGELOG's Upgrading steps: the rows of release `since` (`0.28.0` or `0.31.0`).
+/// The removed-spellings table of a release (`0.28.0`, `0.31.0`, `0.49.0`): the rows of `since`, the columns headed by the two
+/// releases the table in code says they compare (`removed_028::releases`). A row whose spelling nothing replaced prints `none` and the
+/// reason (`removed_028::NONE`).
 pub fn removed_table(spec: &Value, since: &str) -> String {
-    let (old_release, new_release) = if since == "0.28.0" { ("0.27", "0.28") } else { ("0.30", "0.31") };
+    let rows: Vec<&Value> = spec["removed"].as_array().expect("removed").iter().filter(|row| row["since"] == since).collect();
+    let first = rows.first().unwrap_or_else(|| panic!("no removed row of {since}"));
+    let (old_release, new_release) = (first["from"].as_str().expect("from"), first["to"].as_str().expect("to"));
     let mut out = format!("| {old_release} spelling | {new_release} spelling | What changed |\n|---|---|---|\n");
-    for row in spec["removed"].as_array().expect("removed") {
-        if row["since"] != since {
-            continue;
-        }
+    for row in rows {
         let old = row["old"].as_str().expect("old");
         let new = row["new"].as_str().expect("new");
         let scope: Vec<&str> = row["scope"].as_array().map_or_default(std::vec::Vec::as_slice).iter().filter_map(Value::as_str).collect();
+        let none = new == "none";
         let (old, new) = match row["kind"].as_str() {
             Some("option") => {
                 let on = scope.iter().map(|s| format!("`canon {s}`")).collect::<Vec<_>>().join(", ");
-                let new_shown = if new.starts_with('-') { format!("`{new}`") } else { format!("`canon {new}`") };
+                let new_shown = if none { "none".to_string() } else if new.starts_with('-') { format!("`{new}`") } else { format!("`canon {new}`") };
                 (format!("`{old}` on {on}"), new_shown)
             }
-            Some("bare") => (format!("`canon {old}` (bare)"), format!("`canon {new}`")),
-            _ => (format!("`canon {old}`"), format!("`canon {new}`")),
+            Some("bare") => (format!("`canon {old}` (bare)"), if none { "none".to_string() } else { format!("`canon {new}`") }),
+            _ => (format!("`canon {old}`"), if none { "none".to_string() } else { format!("`canon {new}`") }),
         };
         let note = row["note"].as_str().unwrap_or_default();
         let _ = writeln!(out, "| {} | {} | {} |", cell(&old), cell(&new), cell(note));
     }
     out
+}
+
+/// The body of the generated block `name` in `text`, as it stands (`None` when the file has no such block).
+pub fn block_body(text: &str, name: &str, mdx: bool) -> Option<String> {
+    let end = marker(name, "end", mdx);
+    let mut lines = text.split_inclusive('\n');
+    lines.by_ref().find(|line| begin_name(line, mdx) == Some(name))?;
+    let mut body = String::new();
+    for line in lines {
+        if line.trim() == end {
+            return Some(body);
+        }
+        body.push_str(line);
+    }
+    None
 }
 
 /// The text of block `name`, or `None` when the name is not one the spec defines.
@@ -472,6 +489,7 @@ pub fn render(spec: &Value, name: &str, ko: bool) -> Option<String> {
     match name {
         "removed" => Some(removed_table(spec, "0.28.0")),
         "removed-031" => Some(removed_table(spec, "0.31.0")),
+        "removed-049" => Some(removed_table(spec, "0.49.0")),
         _ => None,
     }
 }
@@ -552,7 +570,7 @@ fn machine_block(name: &str, body: &str) -> String {
             out.push_str(&cells.join("|"));
             out.push('\n');
         }
-    } else if name == "removed" || name == "removed-031" {
+    } else if name.starts_with("removed") {
         for row in body.lines().filter(|line| line.starts_with('|')) {
             out.push_str(&row_cells(row).into_iter().take(3).collect::<Vec<_>>().join("|"));
             out.push('\n');
@@ -590,10 +608,10 @@ pub fn required_blocks(spec: &Value, rel: &str) -> Vec<String> {
         return vec![format!("commands-{role}")];
     }
     if rel.ends_with("docs/cli.mdx") {
-        return groups(spec).iter().map(|g| format!("cli-{g}")).collect();
+        return groups(spec).iter().map(|g| format!("cli-{g}")).chain(std::iter::once("removed-049".to_string())).collect();
     }
     if rel == "CHANGELOG.md" {
-        return vec!["removed".into(), "removed-031".into()];
+        return vec!["removed".into(), "removed-031".into(), "removed-049".into()];
     }
     Vec::new()
 }

@@ -1,0 +1,17 @@
+test_a_dry_run_moves_nothing (__main__.StepTests.test_a_dry_run_moves_nothing) ... ok
+test_a_failed_lookup_fails_the_step (__main__.StepTests.test_a_failed_lookup_fails_the_step) ... ok
+test_a_lower_next_is_moved_to_the_release (__main__.StepTests.test_a_lower_next_is_moved_to_the_release) ... ok
+test_a_next_at_or_above_latest_adds_nothing (__main__.StepTests.test_a_next_at_or_above_latest_adds_nothing) ... ok
+test_a_prerelease_release_asks_npm_nothing (__main__.StepTests.test_a_prerelease_release_asks_npm_nothing) ... ok
+test_no_next_adds_nothing (__main__.StepTests.test_no_next_adds_nothing) ... ok
+test_a_next_ahead_of_latest_is_current (__main__.VerdictTests.test_a_next_ahead_of_latest_is_current) ... ok
+test_a_prerelease_of_the_same_core_is_lower_than_its_release (__main__.VerdictTests.test_a_prerelease_of_the_same_core_is_lower_than_its_release) ... ok
+test_an_old_prerelease_is_lower (__main__.VerdictTests.test_an_old_prerelease_is_lower) ... ok
+test_equal_versions_are_current (__main__.VerdictTests.test_equal_versions_are_current) ... ok
+test_no_next_is_absent (__main__.VerdictTests.test_no_next_is_absent) ... ok
+test_prerelease_numbers_compare_as_numbers (__main__.VerdictTests.test_prerelease_numbers_compare_as_numbers) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 1.768s
+
+OK

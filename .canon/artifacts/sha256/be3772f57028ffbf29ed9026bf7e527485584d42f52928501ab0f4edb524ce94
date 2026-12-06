@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="16" skipped="0" failures="0" errors="0" uuid="e24ef9f8-5bfb-45f9-8862-7b3f4784d433" timestamp="2026-12-05T09:11:42.824+00:00" time="12.706">
+    <testsuite name="canon-cli::atip_release050" tests="3" skipped="0" errors="0" failures="0">
+        <testcase name="atip_release050_04_every_place_that_names_the_checker_or_the_crate_names_the_same_version" classname="canon-cli::atip_release050" timestamp="2026-12-05T09:11:42.825+00:00" time="0.046"/>
+        <testcase name="atip_release050_01_a_non_object_batch_element_is_not_object_at_its_own_index" classname="canon-cli::atip_release050" timestamp="2026-12-05T09:11:42.825+00:00" time="1.669"/>
+        <testcase name="atip_release050_02_a_document_that_is_no_object_keeps_the_root_and_an_empty_batch_is_empty" classname="canon-cli::atip_release050" timestamp="2026-12-05T09:11:42.825+00:00" time="2.180"/>
+    </testsuite>
+    <testsuite name="canon-cli::status_evidence_approval" tests="13" skipped="0" errors="0" failures="0">
+        <testcase name="atip_release050_10_a_subject_with_no_junit_evidence_has_no_evidence_member" classname="canon-cli::status_evidence_approval" timestamp="2026-12-05T09:11:42.825+00:00" time="3.640"/>
+        <testcase name="atip_release050_12_a_relay_file_that_cannot_be_written_refuses_before_the_line_is_written" classname="canon-cli::status_evidence_approval" timestamp="2026-12-05T09:11:42.826+00:00" time="5.068"/>
+        <testcase name="atip_release050_12_no_ref_and_no_entry_creates_no_file_and_a_human_approval_has_no_relay" classname="canon-cli::status_evidence_approval" timestamp="2026-12-05T09:11:42.876+00:00" time="5.081"/>
+        <testcase name="atip_release050_12_a_write_that_fails_after_the_checks_puts_the_line_back" classname="canon-cli::status_evidence_approval" timestamp="2026-12-05T09:11:42.826+00:00" time="5.268"/>
+        <testcase name="atip_release050_12_a_ref_without_relayed_via_and_a_ref_with_a_space_are_refused_and_nothing_is_written" classname="canon-cli::status_evidence_approval" timestamp="2026-12-05T09:11:42.826+00:00" time="5.574"/>
+        <testcase name="atip_release050_11_a_relayed_approval_carries_its_ref_in_the_answer_and_in_status_and_not_on_the_line" classname="canon-cli::status_evidence_approval" timestamp="2026-12-05T09:11:42.826+00:00" time="6.087"/>
+        <testcase name="atip_release050_10_an_unreadable_report_leaves_the_total_out_and_warns_once" classname="canon-cli::status_evidence_approval" timestamp="2026-12-05T09:11:42.825+00:00" time="8.965"/>
+        <testcase name="atip_release050_09_a_subject_sums_the_tests_and_failures_of_the_junit_report_its_evidence_binds" classname="canon-cli::status_evidence_approval" timestamp="2026-12-05T09:11:42.825+00:00" time="9.429"/>
+        <testcase name="atip_release050_11_the_same_approval_again_writes_nothing_and_another_ref_replaces_the_ref_only" classname="canon-cli::status_evidence_approval" timestamp="2026-12-05T09:11:42.825+00:00" time="9.451"/>
+        <testcase name="atip_release050_17_a_new_ref_alone_changes_the_digest_because_approval_relay_json_is_read" classname="canon-cli::status_evidence_approval" timestamp="2026-12-05T09:11:44.497+00:00" time="8.479"/>
+        <testcase name="atip_release050_12_an_approval_without_a_ref_drops_the_earlier_ref" classname="canon-cli::status_evidence_approval" timestamp="2026-12-05T09:11:42.826+00:00" time="11.358"/>
+        <testcase name="atip_release050_18_a_file_nothing_read_leaves_the_digest_and_an_unreadable_file_is_not_in_the_list" classname="canon-cli::status_evidence_approval" timestamp="2026-12-05T09:11:46.468+00:00" time="9.045"/>
+        <testcase name="atip_release050_17_the_inputs_digest_is_stable_and_follows_a_read_file" classname="canon-cli::status_evidence_approval" timestamp="2026-12-05T09:11:45.027+00:00" time="10.503"/>
+    </testsuite>
+</testsuites>
