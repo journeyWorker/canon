@@ -323,6 +323,14 @@ fn remote_release051_26_every_reader_of_the_progress_database_refuses_the_old_na
         let (doc, out) = repo.json(args);
         assert!(out.status.success(), "{args:?}: {doc}");
     }
+    // the brief and spec checks read files, not the progress database: they answer on their own terms
+    repo.write(".canon/changes/demo/brief.md", "# Demo\n");
+    for args in [&["briefs", "check", "demo"][..], &["format", ".canon/specs"][..]] {
+        let (doc, out) = repo.json(args);
+        assert_ne!(doc["error"]["code"], "STORAGE_MIGRATION_REQUIRED", "{args:?}: {doc}");
+        assert!(matches!(out.status.code(), Some(0 | 1)), "{args:?} runs: {}", combined(&out));
+        assert!(!repo.exists(NEW), "{args:?} created the new file");
+    }
     let (preview, out) = repo.json(&["migrate"]);
     assert!(out.status.success(), "migrate does not refuse: {preview}");
     assert!(!repo.exists(NEW));
@@ -356,15 +364,24 @@ fn remote_release051_27_both_names_a_file_that_is_no_database_and_a_held_file_ar
     holder.execute_batch("COMMIT;").unwrap();
     drop(holder);
 
-    // A file of the old name that is no database.
-    fs::remove_file(repo.path().join(OLD)).unwrap();
-    for sidecar in [".canon/hot.db-wal", ".canon/hot.db-shm"] {
-        let _ = fs::remove_file(repo.path().join(sidecar));
+    // Once the file is free (the held connection's sidecars changed what the plan read: it is planned again), migrate moves
+    // it, and no write-ahead log or shared memory file of either name is left.
+    let (again, out) = repo.json(&["migrate"]);
+    assert!(out.status.success(), "{again}");
+    let digest = again["data"]["planDigest"].as_str().unwrap().to_string();
+    let (moved, out) = repo.json(&["migrate", "--commit", "--plan-digest", &digest]);
+    assert!(out.status.success(), "{moved}");
+    assert!(repo.exists(NEW) && !repo.exists(OLD), "{moved}");
+    for sidecar in [".canon/hot.db-wal", ".canon/hot.db-shm", ".canon/progress.db-wal", ".canon/progress.db-shm"] {
+        assert!(!repo.exists(sidecar), "{sidecar} is left");
     }
-    repo.write(OLD, "this is not a database\n");
-    let (doc, out) = repo.json(&["migrate"]);
+
+    // A file of the old name that is no database, in a repository of its own: migrate is refused and makes no new file.
+    let corrupt = Repo::v050();
+    corrupt.write(OLD, "this is not a database\n");
+    let (doc, out) = corrupt.json(&["migrate"]);
     assert_eq!((out.status.code(), doc["error"]["code"].as_str()), (Some(2), Some("STORAGE_CORRUPT")), "{doc}");
-    assert!(!repo.exists(NEW));
+    assert!(!corrupt.exists(NEW));
 }
 
 /// F9: a second clone pulls the committed new line while its old file is still there: migrate moves only the file and is not

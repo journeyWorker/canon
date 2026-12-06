@@ -708,6 +708,11 @@ fn authoring_init_101_init_check_shows_where_the_progress_store_is() {
     assert!(shown.contains("progress-store: .canon/progress.db"), "{shown}");
     let doc = json(&out);
     assert!(doc["data"]["sections"].as_array().unwrap().iter().any(|s| s["section"] == "progress-store" && s["detail"].as_str().unwrap().contains(".canon/progress.db")), "{doc}");
+    let storage = doc["data"]["sections"].as_array().unwrap().iter().find(|s| s["section"] == "storage").unwrap_or_else(|| panic!("a storage line: {doc}"));
+    let detail = storage["detail"].as_str().unwrap_or_default();
+    assert!(detail.contains("local") && detail.contains("git"), "the storage line names the mode and the attachments: {doc}");
+    let human = text(&canon(&["init-check"], dir.path()));
+    assert!(human.lines().any(|line| line.contains("storage") && line.contains("local") && line.contains("git")), "{human}");
 }
 
 #[test]

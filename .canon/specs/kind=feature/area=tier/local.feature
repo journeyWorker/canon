@@ -73,7 +73,7 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @flow:canon-0-47-storage-local-mode.F3
   @tier.local.06
   Scenario: A storage value outside the closed set, an unknown storage key and an unopenable progress database are refused naming their key
-    Given canon.yaml files with storage mode remote, with attachments s3 and with an unknown storage key, a repository with a directory where .canon/progress.db belongs, and an attachments lfs repository without the .gitattributes line
+    Given canon.yaml files with storage mode hosted, with attachments s3 and with an unknown storage key, a repository with a directory where .canon/progress.db belongs, and an attachments lfs repository without the .gitattributes line
     When canon status and canon init-check run on each
     Then the first three exit 2 with CONFIG_INVALID, the reason STORAGE, no field and the key named in the message
     And init --check on the directory exits 1, and on the lfs repository exits 1 with canon migrate as the fix
@@ -86,11 +86,11 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @flow:canon-0-47-storage-local-mode.F4
   @tier.local.07
   Scenario: Local mode gives the same records, exit values and report values, and a read of one kind opens only the store of that kind
-    Given the conformance repositories rewritten to the storage block and a repository with a run row in .canon/progress.db
-    When gate check, query, search, report snapshot, export and dispatch run, and purge --kind run runs bare and with --commit
-    Then the exit values and data match those of 0.45, apart from the removed fields, and source_tier holds only git and progress
-    And purge reports stores with store progress, matched and deleted, and deletes the rows before the cutoff
-    And query --kind evidence opens no progress database
+    Given a repository in local mode with one evidence record in the ledger
+    When query --kind evidence runs, then runs create, and query --kind run, gate check, search, report snapshot, export, runs diff, and purge --kind run bare and with --commit
+    Then query --kind evidence opens no progress database, and the run is a row of .canon/progress.db that query, export and the report read
+    And the report's records by kind give evidence the source_tier git and run the source_tier progress
+    And purge reports stores with store progress, matched and deleted, and deletes the run rows before the cutoff and no evidence
 
   # canon: {"schema":1,"at":"2026-11-23T07:11:10Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
   @subject:tier-storage
@@ -137,10 +137,9 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @tier.local.11
   Scenario: The removed commands are unknown, and the schema and purge output carry the local shape
     Given a repository in local mode
-    When canon tier age and canon artifacts move --tier cold run, then canon schema --json, --errors and --warnings, then purge --json
-    Then each removed command exits 2 with OPERATION_NOT_FOUND, the unknown-operation code, and writes nothing
-    And the schema has no tier group and no artifacts move, none of the removed error and warning codes, and the warning STORAGE_ROWS_NOT_CARRIED
-    And purge data.stores lists store ledger and progress, and has no rungs
+    When canon tier age, canon artifacts move --tier cold, query --tier and purge --tier run, then canon schema --json
+    Then each removed command exits 2 with OPERATION_NOT_FOUND, the unknown-operation code, each removed option with INPUT_INVALID, and nothing is written
+    And the schema has no tier group and no artifacts move, and canon schema tier age is refused
 
   # canon: {"schema":1,"at":"2026-11-23T07:11:50Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
   @subject:tier-storage

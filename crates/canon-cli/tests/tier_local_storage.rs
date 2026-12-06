@@ -274,6 +274,28 @@ fn tier_local_03_remote_settings_are_applied_with_a_warning_for_the_rows_that_ar
         assert_eq!(out.status.code(), Some(0), "{rung}: {}", text(&out));
         assert_eq!(read(repo, "canon.yaml"), init_yaml, "{rung}");
     }
+
+    // aging a handoff to the s3 rung warns for that entry; an artifact_store on the local backend is dropped without a word
+    for (row, block, warned) in [
+        ("aging.handoff", format!("{}aging:\n  handoff: {{ after: 30d, to: cold }}\n", tiers(&[LOCAL, COLD_S3])), Some("aging.handoff")),
+        ("artifact_store", format!("{}artifact_store:\n  backend: local\n", tiers(&[LOCAL])), None),
+    ] {
+        let (dir, init_yaml) = fresh();
+        let repo = dir.path();
+        write(repo, "canon.yaml", &format!("{init_yaml}{block}"));
+        let (out, doc) = preview(repo);
+        assert_eq!(out.status.code(), Some(0), "{row}: {}", text(&out));
+        match warned {
+            Some(field) => assert!(names(&doc, field), "{row}: {doc}"),
+            None => assert!(warning_fields(&doc).is_empty(), "{row}: no warning: {doc}"),
+        }
+        let (out, _) = commit(repo, &digest_of(&doc));
+        assert_eq!(out.status.code(), Some(0), "{row}: {}", text(&out));
+        assert_eq!(read(repo, "canon.yaml"), init_yaml, "{row}: the storage block");
+        let (out, runs) = canon(repo, &["query", "--kind", "run"]);
+        assert!(out.status.success(), "{row}: {}", text(&out));
+        assert_eq!(runs["data"]["count"], 0, "{row}: .canon/progress.db starts empty: {runs}");
+    }
 }
 
 /// tier.local.04 (F2 failure): a setting whose local records would be left where nothing reads them, and an object-store `artifact_store`, are
@@ -331,17 +353,19 @@ fn tier_local_05_init_writes_the_storage_block_and_the_records_land_where_the_ta
     assert!(repo.join(".canon/progress.db").is_file(), "the run is a row of the work tree's sqlite file");
     assert!(!repo.join(".canon/ledger/kind=run").exists());
 
-    let lfs = yaml.replace("attachments: git", "attachments: lfs");
-    write(repo, "canon.yaml", &lfs);
-    let (out, doc) = canon(repo, &["init-check", ]);
-    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
-    assert_eq!(doc["error"]["code"], "CONFIG_CHECK_FAILED", "{doc}");
-    let (_, plan) = preview(repo);
-    let (out, _) = commit(repo, &digest_of(&plan));
+    let (out, doc) = canon(repo, &["init-check"]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
-    assert!(read(repo, ".canon/artifacts/.gitattributes").contains("sha256/* filter=lfs diff=lfs merge=lfs -text"));
-    let (out, _) = canon(repo, &["init-check", ]);
-    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(doc["data"]["sections"].as_array().is_some_and(|sections| sections.iter().any(|section| section["section"] == "storage")), "init-check lists a storage line: {doc}");
+
+    // evidence is a ledger file
+    for args in [&["init", "-q"][..], &["-c", "user.name=Storage Tests", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "fixture"]] {
+        let out = std::process::Command::new("git").args(args).current_dir(repo).output().unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", text(&out));
+    }
+    local_ok(repo, &["scenarios", "create", "--id", "fixture.probe.01", "--title", "Fixture probe"]);
+    local_ok(repo, &["evidence", "add", "--scenario", "fixture.probe.01", "--class", "test-run", "--ref", "fixture", "--role", "implementer", "--promote"]);
+    let evidence: Vec<_> = std::fs::read_dir(repo.join(".canon/ledger/kind=evidence")).unwrap().flatten().collect();
+    assert_eq!(evidence.len(), 1, "the evidence file is under .canon/ledger/kind=evidence");
 }
 
 /// tier.local.06 (F3 failure): `.canon/progress.db` that is a directory fails the check (exit 1); a `mode` other than `local`, an `attachments` outside
@@ -357,7 +381,7 @@ fn tier_local_06_an_unusable_storage_setting_or_progress_store_is_refused() {
     assert_eq!(doc["error"]["code"], "CONFIG_CHECK_FAILED", "{doc}");
     std::fs::remove_dir(repo.join(".canon/progress.db")).unwrap();
 
-    for (edit, field) in [("mode: remote", "storage.mode"), ("attachments: s3", "storage.attachments"), ("attachments: git\n  layout: flat", "storage.layout")] {
+    for (edit, field) in [("mode: hosted", "storage.mode"), ("attachments: s3", "storage.attachments"), ("attachments: git\n  layout: flat", "storage.layout")] {
         let broken = if edit.starts_with("mode") { yaml.replace("mode: local", edit) } else { yaml.replace("attachments: git", edit) };
         assert_ne!(broken, yaml);
         write(repo, "canon.yaml", &broken);
@@ -368,6 +392,20 @@ fn tier_local_06_an_unusable_storage_setting_or_progress_store_is_refused() {
             assert!(doc["error"]["message"].as_str().is_some_and(|m| m.contains(field)), "{edit} {args:?}: the message names the key: {doc}");
         }
     }
+
+    // attachments lfs without the .gitattributes line: the check fails with canon migrate as the fix, which writes the line
+    let lfs = yaml.replace("attachments: git", "attachments: lfs");
+    write(repo, "canon.yaml", &lfs);
+    let (out, doc) = canon(repo, &["init-check"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert_eq!(doc["error"]["code"], "CONFIG_CHECK_FAILED", "{doc}");
+    assert!(doc.to_string().contains("canon migrate"), "canon migrate is the fix: {doc}");
+    let (_, plan) = preview(repo);
+    let (out, _) = commit(repo, &digest_of(&plan));
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(read(repo, ".canon/artifacts/.gitattributes").contains("sha256/* filter=lfs diff=lfs merge=lfs -text"));
+    let (out, _) = canon(repo, &["init-check"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
 }
 
 fn local_evidence_repo() -> tempfile::TempDir {
@@ -501,4 +539,32 @@ fn tier_local_12_the_declarations_lack_the_removed_codes() {
         assert!(!warnings.contains(&format!("\"{code}\"")), "{code} is still declared");
     }
     assert!(warnings.contains("\"STORAGE_ROWS_NOT_CARRIED\""));
+}
+
+/// query.read.82: a read of a progress kind in a repository whose `.canon/progress.db` was never written answers as if it
+/// held no records and creates neither the database nor its write-ahead log; the one file `canon query` writes is the
+/// read-access audit line its `effectNote` names.
+#[test]
+fn query_read_82_a_read_that_finds_no_progress_database_answers_empty_and_creates_no_file() {
+    let (dir, _) = fresh();
+    let repo = dir.path();
+    assert!(!repo.join(".canon/progress.db").exists());
+    let before = tree(repo);
+    let runs = local_ok(repo, &["query", "--kind", "run"]);
+    assert_eq!(runs["count"], 0, "{runs}");
+    let tasks = local_ok(repo, &["query", "--kind", "task"]);
+    assert_eq!(tasks["count"], 0, "{tasks}");
+    let after = tree(repo);
+    let changed: Vec<&String> = after.keys().filter(|path| before.get(*path) != after.get(*path)).chain(before.keys().filter(|path| !after.contains_key(*path))).collect();
+    assert_eq!(changed, [".canon/audit/access.jsonl"], "the read-access audit line is the one file written");
+    for path in [".canon/progress.db", ".canon/progress.db-wal"] {
+        assert!(!repo.join(path).exists(), "{path} was created");
+    }
+    let diff = local_ok(repo, &["runs", "diff"]);
+    assert!(diff["counts"].is_object(), "{diff}");
+    for path in [".canon/progress.db", ".canon/progress.db-wal"] {
+        assert!(!repo.join(path).exists(), "runs diff created {path}");
+    }
+    let (_, schema) = canon(repo, &["schema", "query"]);
+    assert!(schema.to_string().contains("access.jsonl"), "the effectNote names the audit file: {schema}");
 }

@@ -268,8 +268,9 @@ Feature: remote release051
   @remote.release051.27
   Scenario: Both names, a file that is no database and a held file are refused and nothing moves
     Given a repository with both files, one with a hot.db that is not a database, and one where another connection holds hot.db
-    When the readers, migrate and migrate-revert run
-    Then they are STORAGE_FILE_CONFLICT naming both, STORAGE_CORRUPT and STORAGE_UNAVAILABLE, nothing is moved, and after one file is moved aside migrate succeeds with no -wal or -shm left
+    When the readers, migrate and migrate-revert run on both files, and migrate runs on the others
+    Then with both files each is STORAGE_FILE_CONFLICT naming both, migrate --commit on the held file is STORAGE_UNAVAILABLE and retryable, and migrate on the file that is no database is STORAGE_CORRUPT, and nothing is moved
+    And once the second file is moved aside and the first is free, migrate --commit moves it with no -wal or -shm left
 
   # canon: {"schema":1,"at":"2026-12-06T07:27:24Z","actor":{"agent_id":"Impl051","role":"implementer","session_id":"s-0-51-impl"}}
   @subject:remote-mode

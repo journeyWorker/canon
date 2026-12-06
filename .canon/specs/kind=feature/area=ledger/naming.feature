@@ -45,7 +45,7 @@ Feature: ledger naming
     When they are written to the ledger and to the progress database and read back
     Then every byte outside `[a-z0-9.-]` is `+` and two lowercase hex digits, and the run id is its 26 lowercase characters
     And the ledger path and the sqlite row key are the same string, which unescapes to the original value
-    And a query, a cursor and an error message show the value before escaping
+    And a query and its cursor show the value before escaping
 
   # canon: {"schema":1,"at":"2026-10-26T16:24:10Z","actor":{"agent_id":"impl-030-ln","role":"implementer","session_id":"ln-2026-10-26"}}
   @subject:tier-storage

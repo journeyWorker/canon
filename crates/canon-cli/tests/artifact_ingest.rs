@@ -621,3 +621,27 @@ fn handoff_adapter_is_unaffected_by_the_native_records_switch() {
     assert_eq!(review_on["status"], "read", "native_records is on in repo_on — `review` must actually run");
     assert_eq!(review_on["eventsParsed"], 0, "no Review record was planted in repo_on — zero events, but still a genuine READ, not disabled");
 }
+
+/// ingest.artifacts.09: the progress database cannot be opened (a directory stands where `.canon/progress.db` belongs),
+/// so the handoff source, a progress kind, is reported unavailable with its reason; the ledger source is still read and the
+/// command does not abort.
+#[test]
+fn ingest_artifacts_09_a_source_with_nowhere_to_write_degrades_to_unavailable_and_the_pass_still_runs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path();
+    std::fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n\nartifacts:\n  ledger_root: fixtures/ledger\n").unwrap();
+    plant_ledger_code_review_finding(&repo.join("fixtures/ledger"));
+    std::fs::create_dir_all(repo.join(".canon/progress.db")).unwrap();
+
+    let output = run_canon(&["ingest-records", "--repo", ".", "--json"], repo);
+    assert!(output.status.success(), "the pass does not abort: {}{}", stdout(&output), stderr(&output));
+    let payload = data_of(&stdout(&output));
+    let adapters = payload["adapters"].as_array().unwrap();
+    let handoff = adapters.iter().find(|a| a["adapterId"] == "handoff").expect("the handoff source is reported");
+    assert_eq!(handoff["status"], "unavailable", "{payload}");
+    assert_eq!(handoff["eventsParsed"], 0, "{payload}");
+    assert!(handoff["unavailableReason"].as_str().is_some_and(|reason| !reason.is_empty()), "an unavailable source says why: {payload}");
+    let ledger = adapters.iter().find(|a| a["adapterId"] == "ledger").expect("the ledger source is reported");
+    assert_eq!(ledger["status"], "read", "the other sources still run: {payload}");
+    assert_eq!(ledger["eventsParsed"], 1, "{payload}");
+}

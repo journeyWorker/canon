@@ -320,6 +320,17 @@ fn ledger_naming_04_escaping_is_only_in_the_name() {
 
     assert_eq!(value_of_stem(&stem_of(&git_item.location)), value, "it unescapes to the original value");
 
+    // The progress database keys the same rows with the same strings: the id and digest of the ledger file's name.
+    let dir = tempfile::tempdir().unwrap();
+    let progress = canon_store::sqlite_tier::SqliteTier::connect(&dir.path().join("progress.db")).unwrap();
+    progress.write(&raw(&item)).unwrap();
+    progress.write(&raw(&run)).unwrap();
+    let mut rows: Vec<(String, String)> = progress.all_rows().unwrap().into_iter().map(|row| (row.kind, format!("{}_{}", row.id, row.digest))).collect();
+    rows.sort();
+    assert_eq!(rows, [("run".to_string(), stem_of(&git_run.location)), ("strategy_item".to_string(), stem_of(&git_item.location))], "the row key is the ledger name's stem");
+    assert_eq!(value_of_stem(&rows[1].1), value, "the row key unescapes to the original value");
+    assert!(rows[0].1.starts_with(RUN_LOWER), "the run id is lowercase in the progress database too: {rows:?}");
+
     // A query, a cursor and a message show the value before escaping.
     let o = fixture.run_canon(&["query", "--kind", "strategy_item", "--limit", "1"]);
     assert!(o.status.success(), "{}", text(&o));
