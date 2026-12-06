@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="1" skipped="0" failures="0" errors="0" uuid="09c31f8d-1a3b-4e25-bb84-ab1a3f25c123" timestamp="2026-12-06T15:26:41.053+00:00" time="0.014">
+    <testsuite name="canon-cli::no_network" tests="1" skipped="0" errors="0" failures="0">
+        <testcase name="remote_release051_35_the_local_mode_suite_runs_with_no_route_out" classname="canon-cli::no_network" timestamp="2026-12-06T15:26:41.054+00:00" time="0.012"/>
+    </testsuite>
+</testsuites>

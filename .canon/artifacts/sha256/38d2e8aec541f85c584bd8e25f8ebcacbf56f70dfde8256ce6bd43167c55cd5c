@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="4" skipped="0" failures="0" errors="0" uuid="77aa45b1-b625-4959-86e7-59f721030ad2" timestamp="2026-12-06T15:26:46.878+00:00" time="85.624">
+    <testsuite name="canon-cli::ledger_naming" tests="1" skipped="0" errors="0" failures="0">
+        <testcase name="ledger_naming_14_a_file_name_that_disagrees_with_its_body_changes_no_count" classname="canon-cli::ledger_naming" timestamp="2026-12-06T15:26:46.881+00:00" time="46.750"/>
+    </testsuite>
+    <testsuite name="canon-cli::grammar_t12_refusal" tests="1" skipped="0" errors="0" failures="0">
+        <testcase name="a_declared_idempotent_write_leaf_is_a_no_op_the_second_time" classname="canon-cli::grammar_t12_refusal" timestamp="2026-12-06T15:26:46.881+00:00" time="56.694"/>
+    </testsuite>
+    <testsuite name="canon-cli::schema_examples" tests="1" skipped="0" errors="0" failures="0">
+        <testcase name="every_leaf_has_an_example_and_it_runs_in_a_scratch_repo" classname="canon-cli::schema_examples" timestamp="2026-12-06T15:26:46.881+00:00" time="83.983"/>
+    </testsuite>
+    <testsuite name="canon-cli::grammar_t9_witness_gaps" tests="1" skipped="0" errors="0" failures="0">
+        <testcase name="every_batch_leaf_answers_a_one_element_batch_with_its_batch_report" classname="canon-cli::grammar_t9_witness_gaps" timestamp="2026-12-06T15:26:46.881+00:00" time="85.620"/>
+    </testsuite>
+</testsuites>
