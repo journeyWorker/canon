@@ -129,7 +129,9 @@ fn atip_check_39_the_canon_fixture_is_a_fixture_for_the_catalog() {
     for operation in ["artifacts.prune", "ledger.compact", "migrate", "purge"] {
         assert!(fixture["operations"][operation]["preview"].as_array().is_some_and(|calls| !calls.is_empty()), "{operation} has a preview");
     }
-    for operation in harness::leaves_with_effect(&["destructive"]).iter().map(|node| node["operation"].as_str().expect("operation")) {
+    // `notRun` (the checker does not run them): the remote-mode operations that need a canon server, run by tests/remote_mode.rs.
+    let not_run: Vec<&str> = fixture["notRun"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    for operation in harness::leaves_with_effect(&["destructive"]).iter().map(|node| node["operation"].as_str().expect("operation")).filter(|operation| !not_run.contains(operation)) {
         assert!(fixture["operations"][operation]["preview"].is_array(), "the destructive operation {operation} has a preview");
     }
 }

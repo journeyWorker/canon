@@ -188,9 +188,10 @@ pub fn parse_github(text: &str) -> Option<Product> {
     (valid(owner) && valid(name)).then(|| Product { owner: owner.to_ascii_lowercase(), name: name.to_ascii_lowercase() })
 }
 
-/// The URL of `origin` in the product repository at `root`, when it has one.
+/// The URL of `origin` in the product repository at `root`, as configured, when it has one: the name of the repository, before an
+/// `insteadOf` rule points git elsewhere (a mirror, ssh).
 pub fn origin_url(root: &Path) -> Option<String> {
-    GitCall::new(root).args(["remote", "get-url", "origin"]).run().ok().map(|output| output.stdout_trimmed()).filter(|url| !url.is_empty())
+    GitCall::new(root).args(["config", "--get", "remote.origin.url"]).run().ok().map(|output| output.stdout_trimmed()).filter(|url| !url.is_empty())
 }
 
 /// The product repository: `remote.product` when set (or `given`), else `origin`.

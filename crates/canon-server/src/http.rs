@@ -9,7 +9,6 @@ use serde_json::{json, Map, Value};
 
 use crate::catalog::{Served, TOOL};
 use crate::errors::error;
-use crate::forgejo::Auth;
 use crate::oidc::{self, Rejected};
 use crate::service::{Caller, Service};
 
@@ -37,8 +36,8 @@ fn open(id: &str) -> bool {
     matches!(id, "server.get" | "schema")
 }
 
-/// The caller of `incoming`: `None` without a credential, else the verified caller or the `401`/`503` of one that does
-/// not verify.
+/// The caller of `incoming`: `None` without a credential, else a verified CI identity or a Forgejo token, or the `401`/`503`
+/// of a CI identity that does not verify.
 fn caller(service: &Service, incoming: &Incoming, now: i64) -> Result<Option<Caller>, Refusal> {
     if let Some(bearer) = incoming.header("Authorization").and_then(|value| value.strip_prefix("Bearer ")) {
         if !service.config.github_actions {
@@ -51,21 +50,16 @@ fn caller(service: &Service, incoming: &Incoming, now: i64) -> Result<Option<Cal
             Err(Rejected::Unavailable(why)) => Err(Refusal::of_error(error("UPSTREAM_UNAVAILABLE", format!("the CI identity issuer is unavailable: {why}")))),
         };
     }
-    let Some(token) = incoming.header(FORGEJO_TOKEN) else { return Ok(None) };
-    let token = token.trim().to_string();
-    match service.forgejo.with_auth(Auth::Token(token.clone())).me() {
-        Ok(Some(user)) => Ok(Some(Caller::User { login: user["login"].as_str().unwrap_or_default().to_string(), token })),
-        Ok(None) => Err(Refusal::unauthenticated("INVALID", "Forgejo does not accept the Forgejo-Token")),
-        Err(problem) => Err(Refusal::of_error(error("UPSTREAM_UNAVAILABLE", format!("the server could not use its Forgejo: {problem}")))),
-    }
+    // A Forgejo token is asked of Forgejo by the operation that needs it (`Service::login_of`, `Service::repository`).
+    Ok(incoming.header(FORGEJO_TOKEN).map(|token| Caller::Forgejo { token: token.trim().to_string() }))
 }
 
 fn run(service: &Service, caller: Option<&Caller>, id: &str, arguments: &Map<String, Value>, now: i64) -> Result<Value, atip::Error> {
     let text = |name: &str| arguments.get(name).and_then(Value::as_str);
     match (id, caller) {
         ("server.get", _) => service.server(),
-        ("repositories.get", _) => service.repository(text("id").unwrap_or_default()),
-        ("repositories.archive", Some(Caller::User { login, .. })) => service.archive(login, text("id").unwrap_or_default()),
+        ("repositories.get", Some(caller)) => service.repository(caller, text("id").unwrap_or_default()),
+        ("repositories.archive", Some(Caller::Forgejo { token })) => service.archive(token, text("id").unwrap_or_default()),
         ("repositories.archive", _) => Err(error("AUTHENTICATION_REQUIRED", "archiving takes an organization administrator's Forgejo-Token").reason("INVALID")),
         ("tokens.create", Some(caller)) => {
             let repository = text("repository").unwrap_or_default();

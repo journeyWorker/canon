@@ -17,8 +17,9 @@ const TOKEN_SCOPE: &str = "write:repository";
 pub enum Caller {
     /// A CI job: the claims of its identity token.
     Ci(Claims),
-    /// A Forgejo user, by their own token.
-    User { login: String, token: String },
+    /// A Forgejo token. Whose it is, and what it may read, is asked of Forgejo when an operation needs it: a token of
+    /// `write:repository` alone reads its repositories and not its user (Forgejo's `/user` takes `read:user`).
+    Forgejo { token: String },
 }
 
 impl Caller {
@@ -26,7 +27,7 @@ impl Caller {
     pub fn shown(&self) -> String {
         match self {
             Caller::Ci(claims) => format!("ci:{}@{}", claims.repository, claims.git_ref),
-            Caller::User { login, .. } => format!("user:{login}"),
+            Caller::Forgejo { .. } => "forgejo-token".to_string(),
         }
     }
 }
@@ -103,13 +104,46 @@ impl Service {
         }
     }
 
-    /// `repositories.get` of `id`.
+    /// The login of the Forgejo user whose token `token` is.
     ///
     /// # Errors
-    /// `OWNER_DENIED` for an owner the server does not serve, `REPOSITORY_NOT_FOUND`, `UPSTREAM_UNAVAILABLE`.
-    pub fn repository(&self, id: &str) -> Result<Value, atip::Error> {
+    /// `AUTHENTICATION_REQUIRED` (`INVALID`) when Forgejo refuses the token or the token cannot read its user (no
+    /// `read:user`), `UPSTREAM_UNAVAILABLE`.
+    pub fn login_of(&self, token: &str) -> Result<String, atip::Error> {
+        let (status, user) = self.forgejo.with_auth(Auth::Token(token.to_string())).call("GET", "/user", None).map_err(|e| upstream(&e))?;
+        match status {
+            200 => Ok(user["login"].as_str().unwrap_or_default().to_string()),
+            403 => Err(error("AUTHENTICATION_REQUIRED", "the Forgejo token cannot read its user: an organization administrator's token needs the read:user scope besides write:repository").reason("INVALID")),
+            _ => Err(error("AUTHENTICATION_REQUIRED", "Forgejo does not accept the Forgejo-Token").reason("INVALID")),
+        }
+    }
+
+    /// `repositories.get` of `id` for `caller`: a Forgejo token that reads the repository, or the CI identity of its
+    /// product repository.
+    ///
+    /// # Errors
+    /// `OWNER_DENIED` for an owner the server does not serve or another repository's CI, `AUTHENTICATION_REQUIRED`,
+    /// `REPOSITORY_NOT_FOUND` (also for a repository the token may not read), `UPSTREAM_UNAVAILABLE`.
+    pub fn repository(&self, caller: &Caller, id: &str) -> Result<Value, atip::Error> {
         let (owner, name) = split(id)?;
         self.served(owner)?;
+        match caller {
+            Caller::Ci(claims) => {
+                let named = claims.repository.to_ascii_lowercase();
+                if named != format!("{owner}/{name}") {
+                    return Err(error("OWNER_DENIED", format!("the identity token is for {named}, not {owner}/{name}")).reason("NOT_ALLOWED").received(id));
+                }
+            }
+            Caller::Forgejo { token } => {
+                let path = format!("/repos/{owner}/{name}");
+                let (status, _) = self.forgejo.with_auth(Auth::Token(token.clone())).call("GET", &path, None).map_err(|e| upstream(&e))?;
+                match status {
+                    200 => {}
+                    401 => return Err(error("AUTHENTICATION_REQUIRED", "Forgejo does not accept the Forgejo-Token").reason("INVALID")),
+                    _ => return Err(not_found(id)),
+                }
+            }
+        }
         self.describe(owner, name)
     }
 
@@ -182,7 +216,7 @@ impl Service {
     }
 
     /// A token of `account` narrowed to `owner/name`, living `ttl` from `now`.
-    pub(crate) fn issue(&self, account: &str, owner: &str, name: &str, ttl: std::time::Duration, now: i64) -> Result<Value, atip::Error> {
+    pub fn issue(&self, account: &str, owner: &str, name: &str, ttl: std::time::Duration, now: i64) -> Result<Value, atip::Error> {
         let expires = now.saturating_add(i64::try_from(ttl.as_secs()).unwrap_or(i64::MAX));
         let token_name = format!("{}:{expires}:{owner}/{name}:{}", remote::TOKEN_PREFIX, random_suffix());
         let made = self.forgejo.create_token_for(account, &token_name, &[TOKEN_SCOPE], &[(owner.to_string(), name.to_string())]).map_err(|e| upstream(&e))?;
@@ -209,8 +243,9 @@ impl Service {
                 let account = if lands { &self.config.land_account } else { &self.config.ci_account };
                 self.issue(account, owner, name, self.config.token_ttl, now)
             }
-            Caller::User { login, .. } => {
+            Caller::Forgejo { token } => {
                 self.served(owner)?;
+                let login = &self.login_of(token)?;
                 if !self.forgejo.is_org_owner(owner, login).map_err(|e| upstream(&e))? {
                     return Err(error("OWNER_DENIED", format!("{login} is not in the Owners team of {owner}")).reason("NOT_ORG_OWNER").received(login.as_str()));
                 }
@@ -229,15 +264,16 @@ impl Service {
         }
     }
 
-    /// `repositories.archive` of `id` for the Forgejo user `login`.
+    /// `repositories.archive` of `id` for the owner of the Forgejo token `token`.
     ///
     /// # Errors
-    /// `OWNER_DENIED`, `REPOSITORY_NOT_FOUND`, `UPSTREAM_UNAVAILABLE`.
-    pub fn archive(&self, login: &str, id: &str) -> Result<Value, atip::Error> {
+    /// `AUTHENTICATION_REQUIRED`, `OWNER_DENIED`, `REPOSITORY_NOT_FOUND`, `UPSTREAM_UNAVAILABLE`.
+    pub fn archive(&self, token: &str, id: &str) -> Result<Value, atip::Error> {
         let (owner, name) = split(id)?;
         self.served(owner)?;
-        if !self.forgejo.is_org_owner(owner, login).map_err(|e| upstream(&e))? {
-            return Err(error("OWNER_DENIED", format!("{login} is not in the Owners team of {owner}")).reason("NOT_ORG_OWNER").received(login));
+        let login = self.login_of(token)?;
+        if !self.forgejo.is_org_owner(owner, &login).map_err(|e| upstream(&e))? {
+            return Err(error("OWNER_DENIED", format!("{login} is not in the Owners team of {owner}")).reason("NOT_ORG_OWNER").received(login.as_str()));
         }
         let repo = self.forgejo.repo(owner, name).map_err(|e| upstream(&e))?.ok_or_else(|| not_found(id))?;
         if repo["archived"].as_bool() != Some(true) {

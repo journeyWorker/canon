@@ -455,6 +455,7 @@ pub fn removed_table(spec: &Value, since: &str) -> String {
                 (format!("`{old}` on {on}"), new_shown)
             }
             Some("bare") => (format!("`canon {old}` (bare)"), if none { "none".to_string() } else { format!("`canon {new}`") }),
+            Some("file") => (format!("`{old}`"), format!("`{new}`")),
             _ => (format!("`canon {old}`"), if none { "none".to_string() } else { format!("`canon {new}`") }),
         };
         let note = row["note"].as_str().unwrap_or_default();
@@ -490,6 +491,7 @@ pub fn render(spec: &Value, name: &str, ko: bool) -> Option<String> {
         "removed" => Some(removed_table(spec, "0.28.0")),
         "removed-031" => Some(removed_table(spec, "0.31.0")),
         "removed-049" => Some(removed_table(spec, "0.49.0")),
+        "removed-051" => Some(removed_table(spec, "0.51.0")),
         _ => None,
     }
 }
@@ -608,10 +610,10 @@ pub fn required_blocks(spec: &Value, rel: &str) -> Vec<String> {
         return vec![format!("commands-{role}")];
     }
     if rel.ends_with("docs/cli.mdx") {
-        return groups(spec).iter().map(|g| format!("cli-{g}")).chain(std::iter::once("removed-049".to_string())).collect();
+        return groups(spec).iter().map(|g| format!("cli-{g}")).chain(["removed-049".to_string(), "removed-051".to_string()]).collect();
     }
     if rel == "CHANGELOG.md" {
-        return vec!["removed".into(), "removed-031".into(), "removed-049".into()];
+        return vec!["removed".into(), "removed-031".into(), "removed-049".into(), "removed-051".into()];
     }
     Vec::new()
 }

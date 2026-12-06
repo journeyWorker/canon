@@ -2,7 +2,9 @@
 //!
 //! `sync` makes the records branch of the product branch when the server lacks it, merges the land commits the product
 //! branch took in with the default branch since its records branch started (`Canon-Op: sync`), and puts the copy on the
-//! branch's tip. `--adopt <commit>` moves a branch that was open when the repository moved to remote mode: the three-way
+//! branch's tip. On the product's default branch, whose records change only by `remote land`, it writes nothing and only
+//! puts the copy at the records default branch's tip (what `remote disable` asks for after `REMOTE_COPY_STALE`).
+//! `--adopt <commit>` moves a branch that was open when the repository moved to remote mode: the three-way
 //! merge of `.canon/` where the branch left the enable commit's product commit, `.canon/` at `<commit>`, and the records
 //! default branch becomes the records branch's first commit, and `.canon/` leaves the product index (the user commits).
 //!
@@ -105,6 +107,17 @@ fn push_once(copy: &Copy, commit: &str, branch: &str) -> Result<(), CliError> {
 /// The refusals of a records write, `REMOTE_MERGE_FAILED`, `REMOTE_PUSH_*`.
 pub fn sync(root: &Path, branch: Option<&str>, adopt: Option<&str>) -> Result<RemoteSyncReport, CliError> {
     let settings = super::require(root)?;
+    // on the default branch a sync writes nothing: it puts the copy at the tip of the records default branch
+    let current = super::product_branch(root, branch, false).ok();
+    if adopt.is_none() && current.is_some() && current == super::access::product_default(root) {
+        let before = Copy::exists(root).then(|| Copy::new(root, None).head()).flatten();
+        let access = Access::open(root, settings, Need::Gate, &Branching { explicit: branch, from_ci: false, adopt: false })?;
+        let head = access.copy.head().unwrap_or_default();
+        if before.as_deref() == Some(head.as_str()) {
+            crate::json_out::mark_unchanged();
+        }
+        return Ok(RemoteSyncReport { id: access.default.clone(), product_branch: access.default.clone(), created: false, merged: Vec::new(), imported: 0, head });
+    }
     let access = Access::open(root, settings, Need::Write, &Branching { explicit: branch, from_ci: false, adopt: adopt.is_some() })?;
     let copy = &access.copy;
     let product_branch = access.branch.clone().unwrap_or_default();

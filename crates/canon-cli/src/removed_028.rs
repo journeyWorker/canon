@@ -22,6 +22,9 @@ pub enum Kind {
     Bare,
     /// An option (`--name` or `-n`) typed on one of `scope`'s commands.
     Option,
+    /// A file of the repository canon reads (0.51): `old` and `new` are paths; `canon migrate` moves it, and every command
+    /// that opens it refuses the old path (`STORAGE_MIGRATION_REQUIRED`).
+    File,
 }
 
 /// One removed spelling and its replacement.
@@ -53,6 +56,8 @@ pub const V38: &str = "0.38.0";
 /// The release that made every command an atip/2 operation: collections in the plural, `create` and `get`, root operations
 /// for the modes an option chose (`init-check`, `migrate-revert`, `evidence add-all`).
 pub const V49: &str = "0.49.0";
+/// The release that renamed the progress database (`canon-0-51-remote-mode`, F9).
+pub const V51: &str = "0.51.0";
 /// The decision of the 0.49 rows.
 const ATIP2: &str = "an operation of atip/2 (canon-0-49-atip-2)";
 
@@ -84,8 +89,10 @@ pub const fn releases(since: &str) -> (&'static str, &'static str) {
         ("0.30", "0.31")
     } else if is(since, V38) {
         ("0.37", "0.38")
-    } else {
+    } else if is(since, V49) {
         ("0.48.1", "0.49.0")
+    } else {
+        ("0.50.0", "0.51.0")
     }
 }
 
@@ -291,6 +298,17 @@ pub const ROWS: &[Row] = &[
     option49("--timeout", &["gate install-hooks"], "--hook-timeout", ""),
     option49("--round", &["findings close"], "findings close", "the finding is one operand, `<change>_<round>_<seq>`"),
     option49("--seq", &["findings close"], "findings close", "the finding is one operand, `<change>_<round>_<seq>`"),
+    // ── 0.51: the progress database's name ──
+    Row {
+        kind: Kind::File,
+        old: canon_model::paths::LEGACY_PROGRESS_DB,
+        scope: &[],
+        new: canon_model::paths::PROGRESS_DB_FILE,
+        note: "`canon migrate` moves it in every work folder, and the `.gitignore` line moves with it",
+        rule: "the progress store is named for what it holds (canon-0-51-remote-mode)",
+        since: V51,
+        operand: false,
+    },
     // ── 0.38: the harness list is a repeatable option ──
     Row {
         kind: Kind::Option,

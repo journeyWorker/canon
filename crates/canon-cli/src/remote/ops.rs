@@ -193,13 +193,19 @@ pub struct RemoteLoginReport {
 
 impl Report for RemoteLoginReport {}
 
-/// `canon remote login --url <server> --token-stdin`: keep the Forgejo token read from stdin for the server.
+/// `canon remote login --url <server> --token-stdin`: keep the Forgejo token read from stdin for the server. Stdin is read
+/// through atip's host, the one reader of canon's input; a terminal there is refused, never prompted.
 ///
 /// # Errors
-/// `INPUT_INVALID` for an empty stdin, `WRITE_DENIED` when the credentials file cannot be written.
+/// `INPUT_INVALID` for a terminal or an empty stdin, `WRITE_DENIED` when the credentials file cannot be written.
 pub fn login(url: &str) -> Result<RemoteLoginReport, CliError> {
+    use atip::input::Host as _;
+    let host = atip::input::Process;
+    if host.stdin_is_terminal() {
+        return Err(refused("INPUT_INVALID", "`remote login` reads the token from stdin, and stdin is a terminal: pipe the token in").reason("STDIN_TTY").field("/tokenStdin"));
+    }
     let mut token = String::new();
-    std::io::stdin().read_to_string(&mut token).map_err(|e| refused("INPUT_INVALID", format!("cannot read the token from stdin: {e}")).reason("UNREADABLE").field("/tokenStdin"))?;
+    host.stdin().read_to_string(&mut token).map_err(|e| refused("INPUT_INVALID", format!("cannot read the token from stdin: {e}")).reason("UNREADABLE").field("/tokenStdin"))?;
     let token = token.trim().to_string();
     if token.is_empty() {
         return Err(refused("INPUT_INVALID", "stdin held no token").reason("EMPTY").field("/tokenStdin"));

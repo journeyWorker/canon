@@ -1,0 +1,38 @@
+# The tracked files where the names from before canon 0.51 (`hot`, the progress database's old name, and `cold` as a store) may stand,
+# read by tests/old_names.rs. A line is a path, or a directory when it ends with `/`; `#` starts a comment.
+# Generated text that names an old spelling on purpose (the `removed` members of the spec, the `canon:generated removed-*` blocks)
+# is skipped by its structure, not listed here.
+
+# The history: the CHANGELOG's entries, the briefs of past changes, the evidence and records, a dated research note.
+CHANGELOG.md
+.canon/artifacts/
+.canon/archive/
+.canon/changes/
+.canon/ledger/
+docs/research/2026-10-22-cli-audit-surface.md
+
+# The repositories of older canon versions the tests start from.
+crates/canon-cli/tests/fixtures/ledger-0.29/
+crates/canon-cli/tests/fixtures/v0_48/
+
+# The code that reads and removes the settings of before 0.47 (`tiers`, `routing`, `aging`), its tests and the documents of that removal.
+crates/canon-store/src/storage.rs
+crates/canon-cli/src/migrate_storage.rs
+crates/canon-cli/tests/tier_local_storage.rs
+.canon/specs/kind=feature/area=tier/local.feature
+canon/skills/reference/canon-storage.md
+packages/website/src/content/docs/concepts/tiered-storage.mdx
+packages/website/src/content/docs/ko/concepts/tiered-storage.mdx
+
+# The old name of the progress database itself: the constant, the step of `canon migrate` that moves it, the refusal, and their tests.
+crates/canon-model/src/paths.rs
+crates/canon-cli/src/migrate_progress.rs
+crates/canon-cli/src/progress_db.rs
+crates/canon-cli/tests/ledger_migrate.rs
+crates/canon-cli/tests/ledger_revert.rs
+crates/canon-cli/tests/migrate.rs
+crates/canon-cli/tests/migrate_progress.rs
+crates/canon-cli/tests/migrate_retired_kinds.rs
+crates/canon-cli/tests/session_kinds_removal.rs
+crates/canon-cli/tests/old_names.rs
+crates/canon-cli/tests/fixtures/old-name-allowlist.txt

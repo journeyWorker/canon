@@ -276,7 +276,8 @@ pub fn begin_for_call(command_tree: &clap::Command, parsed: &clap::ArgMatches) -
     if !root.join("canon.yaml").is_file() {
         return Ok(());
     }
-    let Some(settings) = super::settings(&root).map_err(&refuse)? else { return Ok(()) };
+    // a canon.yaml that does not read is the leaf's own refusal, with the code of its subject
+    let Ok(Some(settings)) = super::settings(&root) else { return Ok(()) };
     let class = super::class_of(&command);
     if class == Some(Class::Unsupported) {
         // `migrate` runs its progress store step in remote mode and refuses the rest itself, `migrate-revert` refuses itself

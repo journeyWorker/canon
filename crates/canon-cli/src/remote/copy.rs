@@ -107,7 +107,7 @@ impl Copy {
         self.text(&["remote", "get-url", "origin"]).ok().filter(|url| !url.is_empty())
     }
 
-    /// The records repository's default branch, as the last fetch saw it.
+    /// The records repository's default branch, as the copy was made with it.
     pub fn default_branch(&self) -> Option<String> {
         self.text(&["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).ok().and_then(|name| name.strip_prefix("origin/").map(str::to_string))
     }
@@ -142,7 +142,7 @@ impl Copy {
         std::fs::read_to_string(self.dir.join(".git").join(FETCHED_AT)).ok().map(|text| text.trim().to_string())
     }
 
-    /// Fetch every branch of the server within `limit`, and note the time.
+    /// Fetch every branch of the server within `limit`, and note the time; `origin/HEAD` stays as [`Copy::make`] set it.
     ///
     /// # Errors
     /// [`Fetch`] when the server did not answer or refused.
@@ -154,7 +154,6 @@ impl Copy {
         };
         match call.run() {
             Ok(_) => {
-                let _ = self.text(&["remote", "set-head", "origin", "--auto"]);
                 let _ = std::fs::write(self.dir.join(".git").join(FETCHED_AT), chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
                 Ok(())
             }
@@ -179,6 +178,9 @@ impl Copy {
             copy.text(&["init", "--quiet"]).map_err(|e| crate::cli_error::failed("WRITE_FAILED", format!("cannot make the copy: {e}")))?;
             copy.text(&["remote", "add", "origin", url]).map_err(|e| crate::cli_error::failed("WRITE_FAILED", format!("cannot make the copy: {e}")))?;
             copy.fetch(None).map_err(|failure| failure.error(url))?;
+            // the records default branch is named once, by the move, and never changes: asked once, not on every fetch,
+            // so that a write is one fetch and one push
+            copy.text(&["remote", "set-head", "origin", "--auto"]).map_err(|e| crate::cli_error::failed("WRITE_FAILED", format!("cannot read the records repository's default branch: {e}")))?;
             Ok::<(), CliError>(())
         })();
         if let Err(error) = made {
@@ -274,6 +276,8 @@ impl Copy {
         if !overlap.is_empty() {
             return Err(draft_conflict(&overlap));
         }
+        // a write sets the index from its commit without the files' stat data; read-tree trusts only fresh stat data
+        let _ = self.git().args(["update-index", "-q", "--refresh"]).run();
         self.git().args(["read-tree", "-m", "-u", &head, target]).run().map_err(|e| crate::cli_error::failed("WRITE_FAILED", format!("cannot update the copy: {e}")))?;
         self.point(branch, target)
     }

@@ -570,6 +570,13 @@ The table is generated from the one table canon refuses and migrates by. A remov
 | `--seq` on `canon findings close` | `canon findings close` | the finding is one operand, `<change>_<round>_<seq>` |
 {/* canon:generated removed-049 end */}
 
+### Removed spellings (0.51)
+
+The progress database has a new name. `canon migrate` moves the file in every work folder; every command that opens the progress database refuses the old name with `STORAGE_MIGRATION_REQUIRED`, and nothing reads both.
+
+{/* canon:generated removed-051 begin */}
+{/* canon:generated removed-051 end */}
+
 ## Next
 
 - [Architecture](/architecture/) — the crate map these commands are built from

@@ -81,6 +81,11 @@ tikv-jemallocator = "0.6"
 flate2 = { workspace = true }
 
 [dev-dependencies]
+# the old-name scan (tests/old_names.rs) needs a look-behind
+fancy-regex = "0.18"
+# the stand-in for GitHub of the remote-mode tests (tests/remote_mode.rs): its OIDC issuer signs with a test key
+ring = "0.17"
+tiny_http = "0.12"
 tempfile = "3"
 zstd = { version = "0.13", default-features = false }
 uuid = { version = "1.23.4", features = ["v4"] }

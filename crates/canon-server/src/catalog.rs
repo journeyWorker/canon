@@ -221,7 +221,7 @@ impl Served {
             arguments: Vec::new(),
             collections: collections.clone(),
             query: None,
-            operations: Vec::new(),
+            operations: operations.iter().map(|operation| TreeEntry { operation: operation.doc.operation.clone(), summary: operation.doc.summary.clone(), effect: operation.doc.effect, on: operation.doc.on }).collect(),
             extensions: BTreeMap::new(),
         };
         let mut catalog = Catalog::new(TOOL, version);
@@ -272,5 +272,14 @@ mod tests {
         assert_eq!(route("repositories.get"), "/v1/repositories/{id}");
         assert_eq!(route("repositories.archive"), "/v1/repositories/{id}/archive");
         assert_eq!(route("tokens.create"), "/v1/tokens");
+    }
+
+    #[test]
+    fn every_operation_is_reached_by_its_route() {
+        let served = Served::new("0.0.0");
+        for (path, id) in [("/v1/server", "server.get"), ("/v1/repositories/acme:widget", "repositories.get"), ("/v1/repositories/acme:widget/archive", "repositories.archive"), ("/v1/tokens", "tokens.create")] {
+            let atip::http::Target::Route(route) = atip::http::resolve(&served.catalog, "", path) else { panic!("{path} names no route") };
+            assert!(route.operations.iter().any(|operation| operation["operation"] == id), "{path} reaches {id}");
+        }
     }
 }

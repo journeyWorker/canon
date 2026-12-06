@@ -177,6 +177,11 @@ jobs:
         if: env.SEED != 'true'
         uses: ./.github/actions/setup-duckdb
 
+      # The remote-mode tests (0.51) run Forgejo on a loopback port; a missing binary is a failure, not a skip.
+      - name: Install the pinned Forgejo
+        if: env.SEED != 'true'
+        uses: ./.github/actions/setup-forgejo
+
       # `--offline` keeps the TESTS off the network, but it can only
       # resolve crates already in the registry cache. On a cache miss
       # (any Cargo.lock change) the cache is empty and resolution fails
@@ -229,6 +234,12 @@ jobs:
         env:
           CANON_WITNESS_DIR: ${{ runner.temp }}/canon-witness
         run: cargo test -p canon-cli --locked --offline --test grammar_t9_witness -- --ignored
+
+      # Remote mode (0.51) against a local Forgejo 17 and the canon server, with a stand-in for GitHub's OIDC issuer and pull-request lookup on
+      # loopback: `#[ignore]`d in the run above because they need the Forgejo binary, run here with it. Nothing leaves the machine.
+      - name: remote mode against a local Forgejo
+        if: env.SEED != 'true'
+        run: cargo test -p canon-server -p canon-cli --locked --offline --test server_forgejo --test remote_mode -- --ignored
 
       # Main only, when no cache of this exact key was restored, and only after the build step succeeded: a failed test does not stop it, a failed
       # `cargo fetch` (before the build) does (see the top of this file).

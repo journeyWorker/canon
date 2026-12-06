@@ -749,8 +749,9 @@ fn atip_planjcs_13_the_report_schemas_hold_the_preview_and_their_minor_is_raised
         let body = json_of(&out);
         let doc = &body["data"];
         let report = doc["outputs"][0]["schemaVersion"].as_str().unwrap();
-        let minor: u32 = report.split('.').nth(1).unwrap().parse().unwrap();
-        assert!(minor >= 1 && report.starts_with("1."), "{command}: {report}");
+        let (major, minor): (u32, u32) = report.split_once('.').map(|(major, minor)| (major.parse().unwrap(), minor.parse().unwrap())).unwrap();
+        // the minor the preview raised, or a later major (0.51 renamed purge's `store` value `hot`)
+        assert!(major >= 2 || (major == 1 && minor >= 1), "{command}: {report}");
         let name = doc["outputs"][0]["schemaRef"].as_str().unwrap().rsplit('/').next().unwrap();
         let mut schemas_args = args.clone();
         schemas_args.insert(schemas_args.len() - 1, "--schemas".to_string());
