@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "The git ledger and the sqlite hot file behind one storage trait, and the fixed placement of record kinds."
+description = "The git ledger and the sqlite progress file behind one storage trait, and the fixed placement of record kinds."
 
 [lib]
 name = "canon_store"

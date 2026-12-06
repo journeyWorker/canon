@@ -17,7 +17,7 @@ use canon_model::envelope::{CanonRecord, RecordKind};
 
 use crate::git_tier::GitTier;
 use crate::sqlite_tier::SqliteTier;
-use crate::storage::{placement, Placement, HOT_DB, LEDGER_ROOT};
+use crate::storage::{placement, Placement, PROGRESS_DB, LEDGER_ROOT};
 use crate::tier::{is_purgeable_kind, PurgeCount, StoreError, StoredRecord, Tier, TierQuery, TierReadResult, WriteReceipt};
 
 /// What a purge matched and deleted in one store.
@@ -60,16 +60,18 @@ impl<'a> RetentionService<'a> {
 #[derive(Debug)]
 pub struct Store {
     ledger: GitTier,
-    hot_path: std::path::PathBuf,
+    /// The work tree the store belongs to: where [`crate::storage::progress_db_state`] looks.
+    repo: std::path::PathBuf,
+    progress_path: std::path::PathBuf,
     /// Opened for a command that only reads: an absent file is read as empty and not created.
     read_only: bool,
-    hot: OnceLock<Result<SqliteTier, String>>,
+    progress: OnceLock<Result<SqliteTier, String>>,
 }
 
 impl Store {
     /// The store of the repository at `repo`. Nothing is opened or created yet.
     pub fn new(repo: &Path, read_only: bool) -> Self {
-        Self { ledger: GitTier::new(repo.join(LEDGER_ROOT)), hot_path: repo.join(HOT_DB), read_only, hot: OnceLock::new() }
+        Self { ledger: GitTier::new(repo.join(LEDGER_ROOT)), repo: repo.to_path_buf(), progress_path: repo.join(PROGRESS_DB), read_only, progress: OnceLock::new() }
     }
 
     /// The git ledger, for a caller that needs the git adapter itself (the plugin overlay's git-tree resolution).
@@ -78,26 +80,28 @@ impl Store {
     }
 
     /// The path of the sqlite file, whether or not it exists.
-    pub fn hot_path(&self) -> &Path {
-        &self.hot_path
+    pub fn progress_path(&self) -> &Path {
+        &self.progress_path
     }
 
-    /// The sqlite tier, opened by the first call. A file that cannot be opened is [`StoreError::StoreUnavailable`], every time.
-    pub fn hot(&self) -> Result<&SqliteTier, StoreError> {
-        let opened = self.hot.get_or_init(|| {
-            let opened = if self.read_only { SqliteTier::connect_for_read(&self.hot_path) } else { SqliteTier::connect(&self.hot_path) };
+    /// The sqlite tier, opened by the first call. A file that cannot be opened is [`StoreError::StoreUnavailable`], every time;
+    /// a work tree that still holds the database under its pre-0.51 name is [`StoreError::ProgressRenamed`], and nothing is opened.
+    pub fn progress(&self) -> Result<&SqliteTier, StoreError> {
+        crate::storage::require_current_progress_db(&self.repo).map_err(StoreError::ProgressRenamed)?;
+        let opened = self.progress.get_or_init(|| {
+            let opened = if self.read_only { SqliteTier::connect_for_read(&self.progress_path) } else { SqliteTier::connect(&self.progress_path) };
             opened.map_err(|err| match err {
                 StoreError::StoreUnavailable { reason, .. } => reason,
                 other => other.to_string(),
             })
         });
-        opened.as_ref().map_err(|reason| StoreError::StoreUnavailable { store: Placement::Hot, reason: reason.clone() })
+        opened.as_ref().map_err(|reason| StoreError::StoreUnavailable { store: Placement::Progress, reason: reason.clone() })
     }
 
     fn tier(&self, store: Placement) -> Result<&dyn Tier, StoreError> {
         match store {
             Placement::Ledger => Ok(&self.ledger),
-            Placement::Hot => self.hot().map(|hot| hot as &dyn Tier),
+            Placement::Progress => self.progress().map(|progress| progress as &dyn Tier),
         }
     }
 
@@ -114,10 +118,13 @@ impl Store {
     pub fn check_persist<T: CanonRecord>(&self) -> Result<(), StoreError> {
         match placement(T::KIND) {
             Placement::Ledger => Ok(()),
-            Placement::Hot if !self.hot_path.exists() && self.hot_path.symlink_metadata().is_err() => Ok(()),
-            Placement::Hot => SqliteTier::connect_for_read(&self.hot_path).map(drop).map_err(|err| match err {
-                StoreError::StoreUnavailable { reason, .. } => StoreError::StoreUnavailable { store: Placement::Hot, reason },
-                other => StoreError::StoreUnavailable { store: Placement::Hot, reason: other.to_string() },
+            Placement::Progress if crate::storage::progress_db_state(&self.repo) != crate::storage::ProgressDbState::Current => {
+                crate::storage::require_current_progress_db(&self.repo).map_err(StoreError::ProgressRenamed)
+            }
+            Placement::Progress if !self.progress_path.exists() && self.progress_path.symlink_metadata().is_err() => Ok(()),
+            Placement::Progress => SqliteTier::connect_for_read(&self.progress_path).map(drop).map_err(|err| match err {
+                StoreError::StoreUnavailable { reason, .. } => StoreError::StoreUnavailable { store: Placement::Progress, reason },
+                other => StoreError::StoreUnavailable { store: Placement::Progress, reason: other.to_string() },
             }),
         }
     }
@@ -213,35 +220,35 @@ mod tests {
     }
 
     #[test]
-    fn a_run_lands_in_the_hot_file_and_nothing_lands_in_the_ledger() {
+    fn a_run_lands_in_the_progress_file_and_nothing_lands_in_the_ledger() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::new(dir.path(), false);
         store.persist(&run(Utc::now())).unwrap();
-        assert!(dir.path().join(HOT_DB).is_file());
+        assert!(dir.path().join(PROGRESS_DB).is_file());
         assert!(!dir.path().join(LEDGER_ROOT).join("kind=run").exists());
         assert_eq!(store.query(&TierQuery::kind(RecordKind::Run)).unwrap().records.len(), 1);
     }
 
     #[test]
-    fn a_ledger_kind_never_opens_the_hot_file() {
+    fn a_ledger_kind_never_opens_the_progress_file() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join(HOT_DB)).unwrap();
+        std::fs::create_dir_all(dir.path().join(PROGRESS_DB)).unwrap();
         let store = Store::new(dir.path(), true);
         assert!(store.query(&TierQuery::kind(RecordKind::Evidence)).unwrap().records.is_empty());
-        assert!(matches!(store.query(&TierQuery::kind(RecordKind::Task)), Err(StoreError::StoreUnavailable { store: Placement::Hot, .. })));
+        assert!(matches!(store.query(&TierQuery::kind(RecordKind::Task)), Err(StoreError::StoreUnavailable { store: Placement::Progress, .. })));
     }
 
     #[test]
-    fn purge_removes_old_runs_from_the_hot_file_and_dry_run_only_counts() {
+    fn purge_removes_old_runs_from_the_progress_file_and_dry_run_only_counts() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::new(dir.path(), false);
         store.persist(&run(Utc::now() - Duration::days(40))).unwrap();
         store.persist(&run(Utc::now())).unwrap();
         let cutoff = Utc::now() - Duration::days(30);
         let dry = store.purge(RecordKind::Run, cutoff, true).unwrap();
-        assert_eq!(dry.stores, [StorePurgeReport { store: Placement::Hot, matched: 1, deleted: 0 }]);
+        assert_eq!(dry.stores, [StorePurgeReport { store: Placement::Progress, matched: 1, deleted: 0 }]);
         let applied = store.purge(RecordKind::Run, cutoff, false).unwrap();
-        assert_eq!(applied.stores, [StorePurgeReport { store: Placement::Hot, matched: 1, deleted: 1 }]);
+        assert_eq!(applied.stores, [StorePurgeReport { store: Placement::Progress, matched: 1, deleted: 1 }]);
         assert_eq!(store.query(&TierQuery::kind(RecordKind::Run)).unwrap().records.len(), 1);
     }
 

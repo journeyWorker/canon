@@ -33,21 +33,21 @@
 -- `<repo>/.canon/learn`) — a physical source distinct from the git
 -- ledger above; see `stg_strategy_items`/`stg_trajectories` below.
 --
--- 0.18 (#29) addition: a FOURTH rebindable root, `CANON_HOT_ROOT`,
--- holds the sqlite hot tier's rows materialized as git-shaped JSON
+-- 0.18 (#29) addition: a FOURTH rebindable root, `CANON_PROGRESS_ROOT`,
+-- holds the sqlite progress store's rows materialized as git-shaped JSON
 -- files (`kind=<kind>/<n>_<digest8>.json`) by `canon-report` right
 -- before it opens this file — the sqlite db is local and needs no
 -- credential, so `canon init`'s default routing (`task`/`handoff`/
--- `task`/`handoff`/`run` to a sqlite `hot` rung) reaches the marts.
+-- `task`/`handoff`/`run` to a sqlite `progress` rung) reaches the marts.
 -- `read_text` tolerates zero matches, so an unset or empty root reads
--- as no hot rows at all, never an error.
+-- as no progress rows at all, never an error.
 --
 -- ── Multi-version records: which views FOLD and which read the raw
 --    version stream ─────────────────────────────────────────────────
 --
 -- Every tier is APPEND-ONLY at a natural key
 -- (`crates/canon-store/src/partition.rs::resolve_partition`): a git
--- rung writes a second digest-suffixed object and a hot rung appends a
+-- rung writes a second digest-suffixed object and a progress store appends a
 -- second `records_history` row, so ONE logical record whose state
 -- changed is TWO physical rows in `stg_records` below. This is not an
 -- edge case — it is the normal shape of every state transition canon
@@ -463,19 +463,19 @@ SELECT
     j                                                         AS body
 FROM raw;
 
--- Thin extraction over the sqlite hot tier, read the git way: the
+-- Thin extraction over the sqlite progress store, read the git way: the
 -- caller materializes every `records_history` row as one JSON file
--- under `CANON_HOT_ROOT` (`canon_report::roots`, 0.18 #29), named
+-- under `CANON_PROGRESS_ROOT` (`canon_report::roots`, 0.18 #29), named
 -- `_<digest8>.json` with the SAME `partition::content_digest` the
 -- git filename carries, so this view's columns line up with
 -- `stg_git_records` one for one and the fold compares them directly.
-CREATE OR REPLACE VIEW stg_hot_records AS
+CREATE OR REPLACE VIEW stg_progress_records AS
 WITH raw AS (
     SELECT
         filename                AS record_path,
         content                 AS record_text,
         CAST(content AS JSON)   AS j
-    FROM read_text(getenv('CANON_HOT_ROOT') || '/kind=*/**/*.json')
+    FROM read_text(getenv('CANON_PROGRESS_ROOT') || '/kind=*/**/*.json')
 )
 SELECT
     record_path,
@@ -492,10 +492,10 @@ FROM raw;
 -- reading this view and a CLI caller reading `canon query` never
 -- disagree about what a read looks like.
 --
--- This view is exactly `stg_git_records UNION ALL stg_hot_records`; the
--- sqlite hot file is read through the rows `canon-report` materializes
--- under `CANON_HOT_ROOT` (0.18 #29). Every record kind is read directly,
--- from the ledger or from the hot file.
+-- This view is exactly `stg_git_records UNION ALL stg_progress_records`; the
+-- sqlite progress file is read through the rows `canon-report` materializes
+-- under `CANON_PROGRESS_ROOT` (0.18 #29). Every record kind is read directly,
+-- from the ledger or from the progress file.
 --
 -- `version_rank` is defined here and NOWHERE else: the `(at, schema,
 -- digest)` triple `canon_store::fold::fold_latest_by_key` compares,
@@ -533,7 +533,7 @@ FROM raw;
 -- the column — `version_rank` is the only fold rung, and the thirteen
 -- fold sites all inherit it from here.
 --
--- A hot row whose identical record (same `kind`, same content digest,
+-- A progress row whose identical record (same `kind`, same content digest,
 -- hence the same natural key and body) is already in the git root is
 -- dropped here (0.18 #29 review): one record in two stores is one
 -- record, and every `count(*)` downstream would otherwise count it
@@ -542,8 +542,8 @@ CREATE OR REPLACE VIEW stg_records AS
 WITH unioned AS (
     SELECT kind, "at", scenario_id, 'git' AS source_tier, schema, digest, body FROM stg_git_records
     UNION ALL
-    SELECT h.kind, h."at", h.scenario_id, 'hot' AS source_tier, h.schema, h.digest, h.body
-    FROM stg_hot_records h
+    SELECT h.kind, h."at", h.scenario_id, 'progress' AS source_tier, h.schema, h.digest, h.body
+    FROM stg_progress_records h
     WHERE h.digest = ''
        OR NOT EXISTS (SELECT 1 FROM stg_git_records g WHERE g.kind = h.kind AND g.digest = h.digest)
 ),
@@ -853,8 +853,8 @@ ORDER BY change_id, s.task_id;
 -- entirely from `Task.scenario_refs`. That made the panel structurally
 -- unable to report a scenario no plan task declares — and worse,
 -- invisible whenever `Task` is routed off a rung this corpus reads.
--- `canon.yaml` routing `task: hot` was exactly that case before 0.18
--- read the sqlite hot tier (#29): the report corpus was
+-- `canon.yaml` routing `task` to the sqlite rung was exactly that case before 0.18
+-- read the sqlite progress store (#29): the report corpus was
 -- `stg_git_records UNION ALL stg_r2_records` and nothing
 -- else, so canon's own panel rendered `_No rows._` while sixteen
 -- Scenario records sat in the git tier. A worklist whose row set

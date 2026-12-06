@@ -610,8 +610,8 @@ fn a_declared_idempotent_write_leaf_is_a_no_op_the_second_time() {
         let after_first = tree(&c.dir);
         let second = run_case(&c, home.path());
         let mut diff: Vec<PathBuf> = changed(&after_first, &tree(&c.dir));
-        // sqlite's own files (the db, its WAL and shared-memory index) change with every open and close of the hot tier, whatever the rows say.
-        diff.retain(|p| !p.to_string_lossy().starts_with(".canon/hot.db"));
+        // sqlite's own files (the db, its WAL and shared-memory index) change with every open and close of the progress store, whatever the rows say.
+        diff.retain(|p| !p.to_string_lossy().starts_with(".canon/progress.db"));
         for (leaf_name, prefix, _) in IDEMPOTENCY_ALLOWED_DIFF {
             if *leaf_name == name {
                 let before = diff.len();

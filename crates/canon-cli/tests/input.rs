@@ -141,8 +141,8 @@ fn tree(root: &Path) -> BTreeMap<String, String> {
         for entry in entries.flatten() {
             let path = entry.path();
             let rel = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
-            // the git directory and the hot tier's SQLite files (page-level state, never records)
-            if rel == ".git" || rel.starts_with(".canon/hot.db") {
+            // the git directory and the progress store's SQLite files (page-level state, never records)
+            if rel == ".git" || rel.starts_with(".canon/progress.db") {
                 continue;
             }
             if path.is_dir() {

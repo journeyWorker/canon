@@ -28,14 +28,14 @@ fn run_ingest_records(repo: &std::path::Path, watch: bool, interval_secs: u64, d
         };
         match crate::artifact_ingest::run(repo, run_id, dry_run) {
             Ok(mut outcome) => {
-                let hot = (!outcome.dry_run).then_some(crate::hot_store::HotStore);
-                outcome.hot_store = hot.as_ref().map(crate::hot_store::HotStore::location);
+                let progress = (!outcome.dry_run).then_some(crate::progress_store::ProgressStore);
+                outcome.progress_store = progress.as_ref().map(crate::progress_store::ProgressStore::location);
                 if json {
                     crate::next::finish(repo, "ingest-records", &crate::next::Scope::Repo, false, true, &outcome);
                 } else {
                     print!("{}", crate::artifact_ingest::format_human(&outcome));
-                    if let Some(hot) = &hot {
-                        println!("{}", hot.line());
+                    if let Some(progress) = &progress {
+                        println!("{}", progress.line());
                     }
                 }
             }
@@ -75,14 +75,14 @@ fn run_ingest_records(repo: &std::path::Path, watch: bool, interval_secs: u64, d
 fn run_ingest_plans(repo: &std::path::Path, dialect: Option<&str>, source: Option<&std::path::Path>, dry_run: bool, json: bool) -> ExitCode {
     match crate::plans::run(repo, dialect, source, dry_run) {
         Ok(mut outcome) => {
-            let hot = (!outcome.dry_run).then_some(crate::hot_store::HotStore);
-            outcome.hot_store = hot.as_ref().map(crate::hot_store::HotStore::location);
+            let progress = (!outcome.dry_run).then_some(crate::progress_store::ProgressStore);
+            outcome.progress_store = progress.as_ref().map(crate::progress_store::ProgressStore::location);
             if json {
                 crate::next::finish(repo, "ingest-plans", &crate::next::Scope::Repo, false, true, &outcome);
             } else {
                 print!("{}", crate::plans::format_human(&outcome));
-                if let Some(hot) = &hot {
-                    println!("{}", hot.line());
+                if let Some(progress) = &progress {
+                    println!("{}", progress.line());
                 }
                 if let Some(body) = crate::plans::format_unwritten_json(&outcome) {
                     println!("{body}");

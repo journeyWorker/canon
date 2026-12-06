@@ -698,42 +698,42 @@ fn init_repo(yaml: &str) -> tempfile::TempDir {
     dir
 }
 
-const WITH_HOT: &str = "storage:\n  mode: local\n  attachments: git\n";
+const WITH_PROGRESS: &str = "storage:\n  mode: local\n  attachments: git\n";
 
 #[test]
-fn authoring_init_101_init_check_shows_where_the_hot_store_is() {
-    let dir = init_repo(WITH_HOT);
+fn authoring_init_101_init_check_shows_where_the_progress_store_is() {
+    let dir = init_repo(WITH_PROGRESS);
     let out = canon(&["init-check", "--json"], dir.path());
     let shown = text(&out);
-    assert!(shown.contains("hot-store: .canon/hot.db"), "{shown}");
+    assert!(shown.contains("progress-store: .canon/progress.db"), "{shown}");
     let doc = json(&out);
-    assert!(doc["data"]["sections"].as_array().unwrap().iter().any(|s| s["section"] == "hot-store" && s["detail"].as_str().unwrap().contains(".canon/hot.db")), "{doc}");
+    assert!(doc["data"]["sections"].as_array().unwrap().iter().any(|s| s["section"] == "progress-store" && s["detail"].as_str().unwrap().contains(".canon/progress.db")), "{doc}");
 }
 
 #[test]
-fn authoring_init_102_init_check_fails_a_hot_store_it_cannot_open() {
-    let not_a_database = init_repo(WITH_HOT);
+fn authoring_init_102_init_check_fails_a_progress_store_it_cannot_open() {
+    let not_a_database = init_repo(WITH_PROGRESS);
     std::fs::create_dir_all(not_a_database.path().join(".canon")).unwrap();
-    std::fs::write(not_a_database.path().join(".canon/hot.db"), "this is not a database").unwrap();
-    let a_directory = init_repo(WITH_HOT);
-    std::fs::create_dir_all(a_directory.path().join(".canon/hot.db")).unwrap();
+    std::fs::write(not_a_database.path().join(".canon/progress.db"), "this is not a database").unwrap();
+    let a_directory = init_repo(WITH_PROGRESS);
+    std::fs::create_dir_all(a_directory.path().join(".canon/progress.db")).unwrap();
     for broken in [&not_a_database, &a_directory] {
         let out = canon(&["init-check", ], broken.path());
         assert_eq!(out.status.code(), Some(1), "{}", text(&out));
-        assert!(text(&out).contains("[FAIL] hot-store"), "{}", text(&out));
+        assert!(text(&out).contains("[FAIL] progress-store"), "{}", text(&out));
     }
 }
 
 #[test]
-fn ingest_plans_14_the_other_hot_writers_print_the_hot_store_location_too() {
-    let dir = init_repo(WITH_HOT);
+fn ingest_plans_14_the_other_progress_writers_print_the_progress_store_location_too() {
+    let dir = init_repo(WITH_PROGRESS);
     let repo = dir.path();
     let plans = canon(&["ingest-plans", "--json"], repo);
-    assert_eq!(json(&plans)["data"]["hotStore"], ".canon/hot.db", "{}", text(&plans));
+    assert_eq!(json(&plans)["data"]["progressStore"], ".canon/progress.db", "{}", text(&plans));
     let records = canon(&["ingest-records"], repo);
-    assert!(text(&records).contains("hot store: .canon/hot.db"), "{}", text(&records));
+    assert!(text(&records).contains("progress store: .canon/progress.db"), "{}", text(&records));
     let begin = canon(&["runs", "create", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a", "--json"], repo);
-    assert!(text(&begin).contains(".canon/hot.db"), "{}", text(&begin));
+    assert!(text(&begin).contains(".canon/progress.db"), "{}", text(&begin));
 }
 
 /// Every `canon findings create` command written by hand in the skill guides (the generated blocks are checked by `docs_generated`)
@@ -799,16 +799,16 @@ fn hand_written_findings_create_blocker_and_should_fix_examples_name_the_introdu
     assert!(problems.is_empty(), "these examples raise a blocker or should-fix without --introduced-rev or --introduced-unknown:\n{}", problems.join("\n"));
 }
 
-/// ingest.plans.14: the hot store line names only a write that went there. `subject new` writes the subject to the ledger
-/// and prints no hot store line.
+/// ingest.plans.14: the progress store line names only a write that went there. `subject new` writes the subject to the ledger
+/// and prints no progress store line.
 #[test]
-fn ingest_plans_14_a_subject_write_goes_to_the_ledger_and_prints_no_hot_store_line() {
-    let dir = init_repo(WITH_HOT);
+fn ingest_plans_14_a_subject_write_goes_to_the_ledger_and_prints_no_progress_store_line() {
+    let dir = init_repo(WITH_PROGRESS);
     let repo = dir.path();
     git(repo, &["init", "-q", "-b", "main"]);
     let new = canon(&["subjects", "create", "--id", "demo", "--domain", "d", "--title", "T", "--actor", "a"], repo);
     assert!(new.status.success(), "{}", text(&new));
-    assert!(!text(&new).contains("hot store:"), "{}", text(&new));
+    assert!(!text(&new).contains("progress store:"), "{}", text(&new));
     let new_json = json(&canon(&["subjects", "create", "--id", "other", "--domain", "d", "--title", "T", "--actor", "a", "--json"], repo));
-    assert!(new_json["meta"].get("hotStore").is_none() && new_json["meta"]["x-canon"].get("hotStore").is_none(), "{new_json}");
+    assert!(new_json["meta"].get("progressStore").is_none() && new_json["meta"]["x-canon"].get("progressStore").is_none(), "{new_json}");
 }

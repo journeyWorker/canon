@@ -609,9 +609,9 @@ pub struct ArtifactIngestOutcome {
     /// S7 webhook receiver's no-rollback timer to resolve it. Counted,
     /// never an error.
     pub trajectories_left_pending: usize,
-    /// Where the hot records go (0.30): the hot store's location; absent on a `--dry-run` or with no hot rung.
+    /// Where the progress records go (0.30): the progress store's location; absent on a `--dry-run` or with no progress store.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub hot_store: Option<String>,
+    pub progress_store: Option<String>,
 }
 
 impl Report for ArtifactIngestOutcome {}
@@ -687,7 +687,7 @@ fn record_kind_for_records_adapter(adapter_id: &str) -> Result<RecordKind, Strin
 /// opened -- the caller reports this as `status:
 /// "unavailable"` rather than a fatal whole-pass error.
 ///
-/// s21 P4 (design.md D5): `handoff` lives in `.canon/hot.db`, whose `read`
+/// s21 P4 (design.md D5): `handoff` lives in `.canon/progress.db`, whose `read`
 /// returns every retained historical version, not one row
 /// per `handoff_id` — folded here, BEFORE `HandoffAdapter::parse` ever
 /// sees the records, via the SAME shared `fold_latest_by_key` every
@@ -2217,7 +2217,7 @@ fn plan_trajectory(
 /// always was: the manifest is written unconditionally by `dispatch
 /// begin` and survives `runs end` (which rewrites it in place),
 /// whereas the tier write s42 task 1.1 adds is documented as degrading to
-/// manifest-only when the hot rung is down. Gating attribution on the
+/// manifest-only when the progress store is down. Gating attribution on the
 /// tier would make a correct `--run` fail on exactly the repos that
 /// degraded.
 fn resolve_dispatched_run(repo: &Path, run_id: Option<&RunId>) -> Result<(), ArtifactIngestError> {
@@ -2567,7 +2567,7 @@ fn run_pass(repo: &Path, run_id: Option<&RunId>, dry_run: bool) -> Result<Artifa
         strategy_items_rebuilt,
         trajectories_marked,
         trajectories_left_pending,
-        hot_store: None,
+        progress_store: None,
     })
 }
 

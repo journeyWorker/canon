@@ -52,7 +52,7 @@ use std::path::Path;
 use canon_model::envelope::RecordKind;
 use canon_model::paths;
 use canon_store::sqlite_tier::SqliteTier;
-use canon_store::storage::{Attachments, StorageConfig, StorageError, HOT_DB};
+use canon_store::storage::{Attachments, StorageConfig, StorageError, PROGRESS_DB};
 use canon_store::tier::{Tier, TierQuery};
 
 use crate::cli_error::{CliError, CliErrorExt as _};
@@ -62,9 +62,9 @@ use crate::skills::{self, Provider};
 /// The lines [`scaffold_gitignore`] ensures are present in
 /// `<repo>/.gitignore`, each under its own comment: one glob covering
 /// the work tree's sqlite file AND its WAL/SHM sidecars
-/// (`.canon/hot.db-wal`/`.canon/hot.db-shm` -- sqlite's own
+/// (`.canon/progress.db-wal`/`.canon/progress.db-shm` -- sqlite's own
 /// WAL-journal-mode naming convention), since all three share the
-/// `.canon/hot.db` prefix; the read-access audit directory `canon
+/// `.canon/progress.db` prefix; the read-access audit directory `canon
 /// query`/`export`/`purge` append to (#8), which is local operator
 /// state and would otherwise show up as untracked after the first
 /// query; the derived scenario index, which every reader rebuilds
@@ -77,7 +77,7 @@ use crate::skills::{self, Provider};
 /// first run (#105, #107); and the archive of superseded scenario index
 /// versions, which every rewrite of the derived index fills.
 const GITIGNORE_LINES: [(&str, &str); 11] = [
-    ("# canon's sqlite file for task/handoff/run -- db file + WAL/SHM sidecars.", paths::HOT_DB_GITIGNORE),
+    ("# canon's sqlite file for task/handoff/run -- db file + WAL/SHM sidecars.", paths::PROGRESS_DB_GITIGNORE),
     ("# canon's read-access audit log (canon query/export/purge) -- local, never committed.", paths::AUDIT_GITIGNORE),
     ("# canon's scenario index -- derived from the .feature files, rebuilt by every reader.", paths::SCENARIO_INDEX_GITIGNORE),
     ("# the archive of superseded scenario index versions -- derived like the index, never committed.", paths::SCENARIO_ARCHIVE_GITIGNORE),
@@ -107,7 +107,7 @@ fn skeleton_yaml() -> String {
     let mut out = String::new();
     out.push_str("# canon.yaml -- scaffolded by `canon init` (s19 canon-init-scaffold).\n");
     out.push_str("# Where records live is fixed: task, handoff and run in this work tree's\n");
-    out.push_str(&format!("# `{}` (never committed), every other kind in `{}/`.\n", paths::HOT_DB_FILE, paths::LEDGER_DIR));
+    out.push_str(&format!("# `{}` (never committed), every other kind in `{}/`.\n", paths::PROGRESS_DB_FILE, paths::LEDGER_DIR));
     out.push_str("# `attachments` is how the evidence bytes under `.canon/artifacts` go\n");
     out.push_str("# into git: `git` (plain files) or `lfs` (git's LFS filter).\n");
     out.push_str(STORAGE_BLOCK);
@@ -798,13 +798,13 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
     log.finish(repo)
 }
 
-/// Opens `.canon/hot.db` the way a reader does, without creating it: an absent file reads as empty, a file or directory that does not
+/// Opens `.canon/progress.db` the way a reader does, without creating it: an absent file reads as empty, a file or directory that does not
 /// open as a database is `Err` naming the file and why.
-fn check_hot_db(repo: &Path) -> Result<(), String> {
-    let tier = SqliteTier::connect_read_only(&repo.join(HOT_DB)).map_err(|e| format!("cannot open {HOT_DB}: {e}"))?;
+fn check_progress_db(repo: &Path) -> Result<(), String> {
+    let tier = SqliteTier::connect_read_only(&repo.join(PROGRESS_DB)).map_err(|e| format!("cannot open {PROGRESS_DB}: {e}"))?;
     // The open alone does not read the file: a query that matches nothing (`since` in the future) does.
     let query = TierQuery::kind(RecordKind::Task).since(chrono::Utc::now() + chrono::Duration::days(1));
-    tier.read(&query).map(drop).map_err(|e| format!("cannot open {HOT_DB}: {e}"))
+    tier.read(&query).map(drop).map_err(|e| format!("cannot open {PROGRESS_DB}: {e}"))
 }
 
 /// `canon init-check [--repo <dir>]` (task 4.2). Returns the
@@ -832,7 +832,7 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
                 all_ok = false;
                 report.push_str("[FAIL] storage: attachments is lfs but .canon/artifacts/.gitattributes lacks the filter line; fix: `canon migrate`\n");
             }
-            attachments => report.push_str(&format!("[PASS] storage (mode: local, attachments: {})\n", attachments.as_str())),
+            attachments => report.push_str(&format!("[PASS] storage (mode: {}, attachments: {})\n", if config.is_remote() { "remote" } else { "local" }, attachments.as_str())),
         },
         Err(error @ (StorageError::OldKey { .. } | StorageError::Invalid { .. })) => {
             return crate::read_cause::storage_error(&error, format!("`{}`: {error}", canon_yaml_path.display())).emit("canon init-check", json);
@@ -842,11 +842,15 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
             report.push_str(&format!("[FAIL] storage: {error}\n"));
         }
     }
-    match check_hot_db(repo) {
-        Ok(()) => report.push_str(&format!("[PASS] hot-store: {HOT_DB} (sqlite file of this worktree; another worktree of the repository has its own)\n")),
+    // The progress database's pre-0.51 name is the refusal every reader of the database gives (exit 2), not a failed section.
+    if let Err(error) = crate::progress_db::require_current(repo) {
+        return error.emit("canon init-check", json);
+    }
+    match check_progress_db(repo) {
+        Ok(()) => report.push_str(&format!("[PASS] progress-store: {PROGRESS_DB} (sqlite file of this worktree; another worktree of the repository has its own)\n")),
         Err(e) => {
             all_ok = false;
-            report.push_str(&format!("[FAIL] hot-store: {e}\n"));
+            report.push_str(&format!("[FAIL] progress-store: {e}\n"));
         }
     }
 
@@ -984,7 +988,7 @@ mod tests {
     }
 
     #[test]
-    fn scaffold_gitignore_creates_a_fresh_file_with_the_hot_db_glob_and_the_audit_dir() {
+    fn scaffold_gitignore_creates_a_fresh_file_with_the_progress_db_glob_and_the_audit_dir() {
         let dir = tempfile::tempdir().unwrap();
         scaffold_gitignore(dir.path()).unwrap();
         let text = std::fs::read_to_string(dir.path().join(".gitignore")).unwrap();
@@ -1005,8 +1009,8 @@ mod tests {
     #[test]
     fn scaffold_gitignore_is_idempotent_and_adds_only_the_missing_line() {
         let dir = tempfile::tempdir().unwrap();
-        // A repo initialized before #8 already carries the hot-db line.
-        std::fs::write(dir.path().join(".gitignore"), format!("{}\n", paths::HOT_DB_GITIGNORE)).unwrap();
+        // A repo initialized before #8 already carries the progress-db line.
+        std::fs::write(dir.path().join(".gitignore"), format!("{}\n", paths::PROGRESS_DB_GITIGNORE)).unwrap();
         scaffold_gitignore(dir.path()).unwrap();
         scaffold_gitignore(dir.path()).unwrap();
         let text = std::fs::read_to_string(dir.path().join(".gitignore")).unwrap();

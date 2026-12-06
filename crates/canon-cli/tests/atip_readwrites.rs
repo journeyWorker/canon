@@ -51,14 +51,14 @@ impl World {
         assert!(out.status.success(), "{args:?}: {}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     }
 
-    /// Every file of the repository (but `.git` and the hot tier's SQLite files), `HOME` and the temporary directory, with its bytes.
+    /// Every file of the repository (but `.git` and the progress store's SQLite files), `HOME` and the temporary directory, with its bytes.
     fn snapshot(&self) -> BTreeMap<String, Vec<u8>> {
         fn walk(root: &Path, dir: &Path, label: &str, out: &mut BTreeMap<String, Vec<u8>>) {
             let Ok(entries) = std::fs::read_dir(dir) else { return };
             for entry in entries.flatten() {
                 let path = entry.path();
                 let rel = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
-                if rel == ".git" || rel.starts_with(".canon/hot.db") {
+                if rel == ".git" || rel.starts_with(".canon/progress.db") {
                     continue;
                 }
                 if path.is_dir() {

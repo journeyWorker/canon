@@ -1,5 +1,5 @@
-//! 0.18 #29: `canon report` reads the sqlite hot tier. `canon init`
-//! routes `task` to a sqlite `hot` rung, and before 0.18 the report read
+//! 0.18 #29: `canon report` reads the sqlite progress store. `canon init`
+//! routes `task` to a sqlite `progress` rung, and before 0.18 the report read
 //! only the git ledger and local parquet, so every `Task` column of a
 //! fresh repo's report was empty. These tests drive the actually-built
 //! `canon` binary through the loop a fresh repo runs.
@@ -53,11 +53,11 @@ fn fresh_repo_with_tasks() -> tempfile::TempDir {
 }
 
 /// report.generation.10: in a fresh `canon init` repo — `task` routed
-/// to the sqlite hot tier — the trust matrix carries each task's title
+/// to the sqlite progress store — the trust matrix carries each task's title
 /// and status, the flipped one `done`, and nothing is named as not read
 /// directly.
 #[test]
-fn report_generation_10_task_columns_fill_from_the_sqlite_hot_tier() {
+fn report_generation_10_task_columns_fill_from_the_sqlite_progress_tier() {
     if !duckdb_available() {
         eprintln!("skipping: `duckdb` CLI not found on PATH");
         return;
@@ -70,7 +70,7 @@ fn report_generation_10_task_columns_fill_from_the_sqlite_hot_tier() {
         "evidence add",
     );
     ok(run_canon(&["tasks", "done", "1", "--parent", "add-login"], repo), "tasks done");
-    assert!(repo.join(".canon/hot.db").is_file(), "tasks live in the sqlite hot tier");
+    assert!(repo.join(".canon/progress.db").is_file(), "tasks live in the sqlite progress store");
     assert!(!repo.join(".canon/ledger/kind=task").exists(), "no task reached the git ledger, so the report can only have read sqlite");
 
     let report = ok(run_canon(&["report", "build"], repo), "report");
@@ -80,15 +80,15 @@ fn report_generation_10_task_columns_fill_from_the_sqlite_hot_tier() {
     assert!(content.contains("| add-login | add-login#2 | Implement login | open | · | · | — | 0 |"), "{content}");
 
     let check = run_canon(&["report", "check"], repo);
-    assert_eq!(check.status.code(), Some(0), "the hot tier reads the same twice: {}", stderr(&check));
+    assert_eq!(check.status.code(), Some(0), "the progress store reads the same twice: {}", stderr(&check));
 }
 
-/// report.generation.11: a hot db that does not exist yet is no rows —
-/// the report succeeds and does not create it; a hot db that is not a
+/// report.generation.11: a progress db that does not exist yet is no rows —
+/// the report succeeds and does not create it; a progress db that is not a
 /// sqlite database fails the report naming the file, rather than
 /// rendering a report that silently drops its tasks.
 #[test]
-fn report_generation_11_a_missing_hot_db_is_no_rows_and_an_unreadable_one_fails_loud() {
+fn report_generation_11_a_missing_progress_db_is_no_rows_and_an_unreadable_one_fails_loud() {
     if !duckdb_available() {
         eprintln!("skipping: `duckdb` CLI not found on PATH");
         return;
@@ -101,19 +101,19 @@ fn report_generation_11_a_missing_hot_db_is_no_rows_and_an_unreadable_one_fails_
     )
     .unwrap();
 
-    let report = ok(run_canon(&["report", "build"], repo), "report over a missing hot db");
+    let report = ok(run_canon(&["report", "build"], repo), "report over a missing progress db");
     assert!(!stderr(&report).contains("WARN"), "{}", stderr(&report));
-    assert!(!repo.join(".canon/hot.db").exists(), "reading never creates the hot db");
+    assert!(!repo.join(".canon/progress.db").exists(), "reading never creates the progress db");
 
-    fs::write(repo.join(".canon/hot.db"), "not a sqlite database, just text\n".repeat(64)).unwrap();
+    fs::write(repo.join(".canon/progress.db"), "not a sqlite database, just text\n".repeat(64)).unwrap();
     let report = run_canon(&["report", "build"], repo);
     assert_eq!(report.status.code(), Some(1), "stdout: {} stderr: {}", stdout(&report), stderr(&report));
     let err = stderr(&report);
-    assert!(err.contains(".canon/hot.db"), "{err}");
+    assert!(err.contains(".canon/progress.db"), "{err}");
 }
 
 /// report.generation.12: one record held by both the git ledger and the
-/// sqlite hot tier is counted once — the task's evidence count stays 1.
+/// sqlite progress store is counted once — the task's evidence count stays 1.
 #[test]
 fn report_generation_12_a_record_in_both_tiers_counts_once() {
     use canon_store::tier::{RawWrite, Tier as _};
@@ -132,18 +132,18 @@ fn report_generation_12_a_record_in_both_tiers_counts_once() {
     let files: Vec<_> = fs::read_dir(&evidence_dir).unwrap().map(|e| e.unwrap().path()).collect();
     assert_eq!(files.len(), 1, "{files:?}");
     let body: serde_json::Value = serde_json::from_str(&fs::read_to_string(&files[0]).unwrap()).unwrap();
-    let hot = canon_store::sqlite_tier::SqliteTier::connect(&repo.join(".canon/hot.db")).unwrap();
-    let receipt = hot.write(&RawWrite(canon_model::RawRecord(body))).unwrap();
+    let progress = canon_store::sqlite_tier::SqliteTier::connect(&repo.join(".canon/progress.db")).unwrap();
+    let receipt = progress.write(&RawWrite(canon_model::RawRecord(body))).unwrap();
     assert!(!receipt.deduped, "the copy landed in sqlite");
-    drop(hot);
+    drop(progress);
 
     ok(run_canon(&["report", "build"], repo), "report");
     let content = fs::read_to_string(repo.join(".canon/REPORT.md")).unwrap();
     assert!(content.contains("| add-login | add-login#1 | Write the login scenarios | done | ✓ | ✓ | canon | 1 |"), "{content}");
 }
 
-/// A repo with the default `storage:` block and no `.canon/hot.db` yet.
-fn repo_with_hot_path() -> tempfile::TempDir {
+/// A repo with the default `storage:` block and no `.canon/progress.db` yet.
+fn repo_with_progress_path() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     fs::write(
         dir.path().join("canon.yaml"),
@@ -153,10 +153,10 @@ fn repo_with_hot_path() -> tempfile::TempDir {
     dir
 }
 
-/// report.generation.15: a directory at the hot path, or a file that is no
+/// report.generation.15: a directory at the progress path, or a file that is no
 /// database, makes report build, check and snapshot exit 1 naming the path.
 #[test]
-fn report_generation_15_a_directory_or_junk_at_the_hot_path_fails_build_check_and_snapshot() {
+fn report_generation_15_a_directory_or_junk_at_the_progress_path_fails_build_check_and_snapshot() {
     if !duckdb_available() {
         eprintln!("skipping: `duckdb` CLI not found on PATH");
         return;
@@ -165,37 +165,37 @@ fn report_generation_15_a_directory_or_junk_at_the_hot_path_fails_build_check_an
         ("a directory", (|path: &Path| fs::create_dir_all(path.join("nested")).unwrap()) as fn(&Path)),
         ("a file that is no database", |path: &Path| fs::write(path, "not a sqlite database, just text\n".repeat(64)).unwrap()),
     ] {
-        let dir = repo_with_hot_path();
+        let dir = repo_with_progress_path();
         let repo = dir.path();
-        let hot = repo.join(".canon/hot.db");
+        let progress = repo.join(".canon/progress.db");
         fs::create_dir_all(repo.join(".canon")).unwrap();
-        make(&hot);
+        make(&progress);
         let snapshot = repo.join("out");
         for args in [&["report", "build"][..], &["report", "check"], &["report", "snapshot", snapshot.to_str().unwrap()]] {
             let out = run_canon(args, repo);
             assert_eq!(out.status.code(), Some(1), "{case}: {args:?}: stdout: {} stderr: {}", stdout(&out), stderr(&out));
             let err = stderr(&out);
-            assert!(err.contains(".canon/hot.db"), "{case}: {args:?}: {err}");
+            assert!(err.contains(".canon/progress.db"), "{case}: {args:?}: {err}");
         }
         assert!(!repo.join(".canon/REPORT.md").exists(), "{case}: no report was written");
-        assert_eq!(hot.is_dir(), case == "a directory", "{case}: the hot path is left as it was found");
+        assert_eq!(progress.is_dir(), case == "a directory", "{case}: the progress path is left as it was found");
     }
 }
 
-/// report.generation.16: nothing at the hot path reads as no hot records, and
+/// report.generation.16: nothing at the progress path reads as no progress records, and
 /// the path is never created, by build, check or snapshot.
 #[test]
-fn report_generation_16_nothing_at_the_hot_path_is_no_rows_and_creates_nothing() {
+fn report_generation_16_nothing_at_the_progress_path_is_no_rows_and_creates_nothing() {
     if !duckdb_available() {
         eprintln!("skipping: `duckdb` CLI not found on PATH");
         return;
     }
-    let dir = repo_with_hot_path();
+    let dir = repo_with_progress_path();
     let repo = dir.path();
     let snapshot = repo.join("out");
     for args in [&["report", "build"][..], &["report", "check"], &["report", "snapshot", snapshot.to_str().unwrap()]] {
         let out = run_canon(args, repo);
         assert!(out.status.success(), "{args:?}: stdout: {} stderr: {}", stdout(&out), stderr(&out));
     }
-    assert!(!repo.join(".canon/hot.db").exists(), "reading never creates the hot db");
+    assert!(!repo.join(".canon/progress.db").exists(), "reading never creates the progress db");
 }

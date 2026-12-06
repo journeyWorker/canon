@@ -39,7 +39,7 @@ Feature: local storage mode: one place per record kind, a storage block, old set
     When canon migrate runs bare and then with --commit and its planDigest on each
     Then each applies, and every one but the trajectory and artifact_store repositories carries meta.warnings STORAGE_ROWS_NOT_CARRIED naming the schema, bucket or entry, counted once per entry
     And the trajectory and artifact_store repositories carry no warning
-    And the resulting canon.yaml has the storage block and .canon/hot.db starts empty
+    And the resulting canon.yaml has the storage block and .canon/progress.db starts empty
 
   # canon: {"schema":1,"at":"2026-11-23T07:10:30Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
   @subject:tier-storage
@@ -59,11 +59,11 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @case:happy
   @flow:canon-0-47-storage-local-mode.F3
   @tier.local.05
-  Scenario: canon init writes the storage block and records land in the ledger or in .canon/hot.db by kind, with no environment variable or service
+  Scenario: canon init writes the storage block and records land in the ledger or in .canon/progress.db by kind, with no environment variable or service
     Given an empty git repository
     When canon init runs, then subjects create, evidence add and runs create and end, then init-check
     Then canon.yaml parses with storage.mode local and storage.attachments git and holds none of tiers, routing, aging and artifact_store, and the gitignore has no .canon/r2 line
-    And the evidence file is under .canon/ledger/kind=evidence and query --kind run --json counts one run whose row is in .canon/hot.db
+    And the evidence file is under .canon/ledger/kind=evidence and query --kind run --json counts one run whose row is in .canon/progress.db
     And init-check exits 0 and lists a storage line
 
   # canon: {"schema":1,"at":"2026-11-23T07:10:50Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
@@ -72,8 +72,8 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @case:failure
   @flow:canon-0-47-storage-local-mode.F3
   @tier.local.06
-  Scenario: A storage value outside the closed set, an unknown storage key and an unopenable hot database are refused naming their key
-    Given canon.yaml files with storage mode remote, with attachments s3 and with an unknown storage key, a repository with a directory where .canon/hot.db belongs, and an attachments lfs repository without the .gitattributes line
+  Scenario: A storage value outside the closed set, an unknown storage key and an unopenable progress database are refused naming their key
+    Given canon.yaml files with storage mode remote, with attachments s3 and with an unknown storage key, a repository with a directory where .canon/progress.db belongs, and an attachments lfs repository without the .gitattributes line
     When canon status and canon init-check run on each
     Then the first three exit 2 with CONFIG_INVALID, the reason STORAGE, no field and the key named in the message
     And init --check on the directory exits 1, and on the lfs repository exits 1 with canon migrate as the fix
@@ -86,11 +86,11 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @flow:canon-0-47-storage-local-mode.F4
   @tier.local.07
   Scenario: Local mode gives the same records, exit values and report values, and a read of one kind opens only the store of that kind
-    Given the conformance repositories rewritten to the storage block and a repository with a run row in .canon/hot.db
+    Given the conformance repositories rewritten to the storage block and a repository with a run row in .canon/progress.db
     When gate check, query, search, report snapshot, export and dispatch run, and purge --kind run runs bare and with --commit
-    Then the exit values and data match those of 0.45, apart from the removed fields, and source_tier holds only git and hot
-    And purge reports stores with store hot, matched and deleted, and deletes the rows before the cutoff
-    And query --kind evidence opens no hot database
+    Then the exit values and data match those of 0.45, apart from the removed fields, and source_tier holds only git and progress
+    And purge reports stores with store progress, matched and deleted, and deletes the rows before the cutoff
+    And query --kind evidence opens no progress database
 
   # canon: {"schema":1,"at":"2026-11-23T07:11:10Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
   @subject:tier-storage
@@ -98,11 +98,11 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @case:failure
   @flow:canon-0-47-storage-local-mode.F4
   @tier.local.08
-  Scenario: A damaged .canon/hot.db stops only the reads that need it
-    Given a repository whose .canon/hot.db is damaged
+  Scenario: A damaged .canon/progress.db stops only the reads that need it
+    Given a repository whose .canon/progress.db is damaged
     When query --kind evidence runs, then query --kind task
     Then the first exits 0 with the evidence records
-    And the second exits 1 naming the hot store, and no file is written
+    And the second exits 1 naming the progress store, and no file is written
 
   # canon: {"schema":1,"at":"2026-11-23T07:11:20Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
   @subject:tier-storage
@@ -140,7 +140,7 @@ Feature: local storage mode: one place per record kind, a storage block, old set
     When canon tier age and canon artifacts move --tier cold run, then canon schema --json, --errors and --warnings, then purge --json
     Then each removed command exits 2 with OPERATION_NOT_FOUND, the unknown-operation code, and writes nothing
     And the schema has no tier group and no artifacts move, none of the removed error and warning codes, and the warning STORAGE_ROWS_NOT_CARRIED
-    And purge data.stores lists store ledger and hot, and has no rungs
+    And purge data.stores lists store ledger and progress, and has no rungs
 
   # canon: {"schema":1,"at":"2026-11-23T07:11:50Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
   @subject:tier-storage

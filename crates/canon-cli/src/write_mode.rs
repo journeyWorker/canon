@@ -23,7 +23,7 @@
 use std::path::{Path, PathBuf};
 
 use canon_model::envelope::RecordKind;
-use canon_store::storage::{placement, Placement, HOT_DB, LEDGER_ROOT};
+use canon_store::storage::{placement, Placement, PROGRESS_DB, LEDGER_ROOT};
 
 use crate::cli_error::{CliError, CliErrorExt as _};
 
@@ -196,7 +196,7 @@ pub fn refuse_unwritable(targets: &[&Path], command: &str, json: bool) -> Option
 
 /// The local paths a write of records of `kinds` lands in: a ledger kind's
 /// `kind=<kind>/` directory under `.canon/ledger`, and for a kind kept in
-/// `.canon/hot.db` that file and the directory holding it (SQLite creates its
+/// `.canon/progress.db` that file and the directory holding it (SQLite creates its
 /// journal beside the file).
 pub fn routed_targets(canon_yaml: &Path, kinds: &[RecordKind]) -> Vec<PathBuf> {
     let base = crate::stores::project_dir(canon_yaml);
@@ -221,8 +221,8 @@ fn add_store_targets(targets: &mut Vec<PathBuf>, base: &Path, store: Placement, 
     };
     match store {
         Placement::Ledger => add(base.join(LEDGER_ROOT).join(format!("kind={kind}"))),
-        Placement::Hot => {
-            let file = base.join(HOT_DB);
+        Placement::Progress => {
+            let file = base.join(PROGRESS_DB);
             add(file.clone());
             if let Some(directory) = file.parent().filter(|p| !p.as_os_str().is_empty()) {
                 add(directory.to_path_buf());
@@ -234,6 +234,9 @@ fn add_store_targets(targets: &mut Vec<PathBuf>, base: &Path, store: Placement, 
 /// [`check_writable`] over [`routed_targets`]: the first target a write of
 /// `kinds` could not land in, as the [`unwritable`] refusal.
 pub fn check_kinds_writable(canon_yaml: &Path, kinds: &[RecordKind]) -> Result<(), CliError> {
+    if kinds.iter().any(|kind| placement(*kind) == Placement::Progress) {
+        crate::progress_db::require_current(crate::stores::project_dir(canon_yaml))?;
+    }
     for target in routed_targets(canon_yaml, kinds) {
         check_writable(&target).map_err(|cause| unwritable(&target, &cause))?;
     }

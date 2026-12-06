@@ -40,9 +40,9 @@ Feature: ledger naming
   @case:edge
   @flow:canon-0-30-ledger-naming.F1
   @ledger.naming.04
-  Scenario: An id that needs escaping is escaped only in the name, and a run id is written lowercase, the same in the ledger and the hot database
+  Scenario: An id that needs escaping is escaped only in the name, and a run id is written lowercase, the same in the ledger and the progress database
     Given a strategy item regime key with an uppercase letter and an underscore in its free-text segments, and a run id that is an uppercase ULID
-    When they are written to the ledger and to the hot database and read back
+    When they are written to the ledger and to the progress database and read back
     Then every byte outside `[a-z0-9.-]` is `+` and two lowercase hex digits, and the run id is its 26 lowercase characters
     And the ledger path and the sqlite row key are the same string, which unescapes to the original value
     And a query, a cursor and an error message show the value before escaping
@@ -75,7 +75,7 @@ Feature: ledger naming
   @flow:canon-0-30-ledger-naming.F1
   @ledger.naming.08
   Scenario: sqlite rows under the same key with other canonical JSON are refused and roll the batch back
-    Given a hot database holding a row at a key, and a batch whose later record lands on that key with different JSON
+    Given a progress database holding a row at a key, and a batch whose later record lands on that key with different JSON
     When the batch is written, in one transaction
     Then the batch is refused as a key conflict, comparing the canonical JSON of the two bodies rather than relying on do-nothing
     And no row of the batch is stored, whichever chunk it was in
@@ -182,7 +182,7 @@ Feature: ledger naming
   @ledger.naming.18
   Scenario: Evidence that names no task, scenario or run is refused by the model for every writer
     Given an evidence record with no task id, scenario id or run id
-    When it is written through the ledger and the hot database, by plugin sync and by ingest
+    When it is written through the ledger and the progress database, by plugin sync and by ingest
     Then the model refuses it and no store changes
     And the CLI's own requirement of a task or scenario id is the same rule
 

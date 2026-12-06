@@ -434,8 +434,8 @@ fn purge_fixture() -> support::Fixture {
     fixture
 }
 
-/// The `run` rows in `.canon/hot.db`.
-fn hot_runs(fixture: &support::Fixture) -> usize {
+/// The `run` rows in `.canon/progress.db`.
+fn progress_runs(fixture: &support::Fixture) -> usize {
     canon_store::store::Store::new(fixture.root.path(), true).query(&TierQuery::kind(RecordKind::Run)).unwrap().records.len()
 }
 
@@ -446,7 +446,7 @@ fn out_text(o: &Output) -> String {
 #[test]
 fn tier_storage_16_purge_previews_the_removal_set_then_deletes_exactly_that_set_on_the_previewed_digest() {
     let fixture = purge_fixture();
-    assert_eq!(hot_runs(&fixture), 2);
+    assert_eq!(progress_runs(&fixture), 2);
     let before = snapshot(fixture.root.path());
 
     let preview = fixture.run_canon(&["purge", "--kind", "run", "--before", "2026-06-01"]);
@@ -456,7 +456,7 @@ fn tier_storage_16_purge_previews_the_removal_set_then_deletes_exactly_that_set_
 
     let commit = fixture.run_canon(&["purge", "--kind", "run", "--before", "2026-06-01", "--commit", "--plan-digest", &digest]);
     assert_eq!(commit.status.code(), Some(0), "{}", out_text(&commit));
-    assert_eq!(hot_runs(&fixture), 1, "only the record before the cutoff is gone");
+    assert_eq!(progress_runs(&fixture), 1, "only the record before the cutoff is gone");
 }
 
 #[test]
@@ -484,7 +484,7 @@ fn tier_storage_17_purge_refuses_a_stale_digest_a_kind_outside_its_two_and_a_mis
     assert_eq!(no_digest.status.code(), Some(2), "{}", out_text(&no_digest));
     assert!(out_text(&no_digest).contains("field: /planDigest"), "{}", out_text(&no_digest));
     assert_eq!(snapshot(fixture.root.path()), before);
-    assert_eq!(hot_runs(&fixture), 2);
+    assert_eq!(progress_runs(&fixture), 2);
 }
 
 // ───────────────────────── gate install-hooks, selftest, policy show ─────────────────────────

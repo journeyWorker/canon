@@ -20,7 +20,7 @@
 //! see its doc for the two kinds that went missing when the lists were
 //! hand-kept. Both
 //! read through `canon_store::git_tier::GitTier` only — the git-
-//! tracked, PR-reviewed tier (never the hot db or the
+//! tracked, PR-reviewed tier (never the progress db or the
 //! `canon-learn` operator-local store) — because a digest is only
 //! meaningful over content a `git diff` could actually show a
 //! reviewer, exactly parity.py's own model (its corpus/ledger are both
@@ -133,7 +133,7 @@ const fn digest_side(kind: RecordKind) -> DigestSide {
         // tier this module reads. Not something a `git diff` shows a
         // reviewer, which is the module doc's own membership test.
         RecordKind::Run => DigestSide::Neither,
-        // In-flight coordination state, routed `hot` and aged to
+        // In-flight coordination state, routed `progress` and aged to
         // `cold`; a handoff is a message between agents, not a claim
         // about the corpus.
         RecordKind::Handoff => DigestSide::Neither,
@@ -354,7 +354,7 @@ impl DigestHeader {
     /// Computes every input digest from `repo_root` (for `policy.yaml`)
     /// and `git_root` (the ledger directory for the
     /// corpus/ledger record scan, module doc: git tier only, never
-    /// the hot db or learn).
+    /// the progress db or learn).
     pub fn compute(repo_root: &Path, git_root: &Path) -> Result<Self, ReportError> {
         let mut corpus = kind_texts(git_root, &corpus_kinds())?;
         // The open half (module doc): every namespaced overlay the

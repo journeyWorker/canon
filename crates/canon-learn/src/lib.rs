@@ -11,7 +11,7 @@
 //! - [`role`] — the open role registry (design decision 1): built-in
 //!   `planning|design|dev|test|review|content|sim`, `canon.yaml`-
 //!   extensible, never a closed Rust `enum`.
-//! - [`trajectory`] — the raw, cold tier: one captured trace
+//! - [`trajectory`] — the raw trajectory store: one captured trace
 //!   ([`canon_ingest::verdict::VerdictRow`]s + the reasoning/context
 //!   that produced them), keyed by `regime_key`. A stored trace's
 //!   evidence is immutable — the two exceptions

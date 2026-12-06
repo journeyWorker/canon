@@ -81,7 +81,7 @@
 //! already-identical ledger resubmission) is treated as a successful
 //! no-op, mirroring `crate::stores::persist_idempotent`'s
 //! discipline. This driver degrades PER RECORD: a
-//! `StoreError::StoreUnavailable` (a `.canon/hot.db` that cannot be
+//! `StoreError::StoreUnavailable` (a `.canon/progress.db` that cannot be
 //! opened, for the `task` kind) is non-fatal — that ONE candidate
 //! degrades into
 //! [`PlansOutcome::unwritten_changes`]/[`PlansOutcome::unwritten_tasks`]
@@ -289,9 +289,9 @@ pub struct PlansOutcome {
     /// (`PlansError::SourcesInvalid`), so it is a refusal's cause and never part of a report.
     #[serde(skip)]
     pub non_clean_sources: Vec<NonCleanSource>,
-    /// Where the hot records go (0.30): the hot store's location; absent on a `--dry-run` or with no hot rung.
+    /// Where the progress records go (0.30): the progress store's location; absent on a `--dry-run` or with no progress store.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub hot_store: Option<String>,
+    pub progress_store: Option<String>,
 }
 
 impl Report for PlansOutcome {}
@@ -319,9 +319,9 @@ fn run_pass(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_run: 
 }
 
 /// [`run_pass`], with `will_write` saying whether the import this pass previews goes on to persist: a preview that will be followed by a write takes the
-/// stores' writability check first, so a refusal does not even open the hot db.
+/// stores' writability check first, so a refusal does not even open the progress db.
 ///
-/// `judge_only` reads and parses the sources without opening any store: the sources are judged before a store (the hot db is created
+/// `judge_only` reads and parses the sources without opening any store: the sources are judged before a store (the progress db is created
 /// as it opens) is touched, so a refusal leaves the tree as it was. Every admitted candidate then counts as persisted, which is what a
 /// preview of a writable store answers.
 fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_run: bool, will_write: bool, judge_only: bool) -> Result<PlansOutcome, PlansError> {
@@ -337,7 +337,7 @@ fn run_pass_for(repo: &Path, dialect: Option<&str>, source: Option<&Path>, dry_r
     }
     validate_source_roots(&sources)?;
 
-    // Opening the store attaches the hot db (creating it), and an import persists changes and tasks: the stores they land in must take a write before the store is opened, so a refusal changes nothing.
+    // Opening the store attaches the progress db (creating it), and an import persists changes and tasks: the stores they land in must take a write before the store is opened, so a refusal changes nothing.
     if will_write {
         crate::write_mode::check_kinds_writable(&canon_yaml_path, &[RecordKind::Change, RecordKind::Task]).map_err(PlansError::Unavailable)?;
     }

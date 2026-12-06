@@ -65,7 +65,7 @@ are code contracts, not merely labels:
   storage dependency. `canon-cli` composes ingest with writes.
 - [`canon-store`](crates/canon-store/src/lib.rs) owns the `Store`, which sends
   each record kind to its fixed place (the git-backed ledger or the sqlite
-  `.canon/hot.db`) through the `Tier` trait, plus atomic writes, cursors, and the
+  `.canon/progress.db`) through the `Tier` trait, plus atomic writes, cursors, and the
   single embedded DuckDB view layer. The place is code (`storage::placement`),
   not configuration.
 - [`canon-gate`](crates/canon-gate/src/lib.rs) composes coverage, evidence
@@ -223,7 +223,7 @@ described as improving agent outcomes.
 block (`mode: local`, `attachments: git | lfs`) is the whole storage
 configuration. Durable authored specs, reviews, divergences, evidence, findings,
 and strategies are written to the git-backed ledger; live task/handoff/run state
-to `.canon/hot.db`; raw trajectories live in the learn store under
+to `.canon/progress.db`; raw trajectories live in the learn store under
 `.canon/learn/`. `canon-store`'s `placement` resolves the place of a kind, not
 callers branching on a backend.
 

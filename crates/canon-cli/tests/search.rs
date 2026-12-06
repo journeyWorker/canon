@@ -32,7 +32,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 
 const PROV: &str = "# canon: {\"schema\":1,\"at\":\"2026-07-10T00:00:00Z\",\"actor\":{\"agent_id\":\"canon-fmt\"}}";
 const LOCAL_YAML: &str = "storage:\n  mode: local\n  attachments: git\nspecs:\n  roots:\n    - id: root\n      root: .canon/specs\nwrite:\n  promote: auto\n";
-const IGNORE: &str = ".canon/index/\n.canon/hot.db*\n";
+const IGNORE: &str = ".canon/index/\n.canon/progress.db*\n";
 
 fn feature_text(scenarios: &str) -> String {
     format!("Feature: loop run\n  {PROV}\n\n  Background:\n    Given a backgroundword step\n\n{scenarios}")
@@ -334,7 +334,7 @@ fn search_index_05_an_index_directory_that_cannot_be_written_is_built_in_memory_
 fn search_index_06_a_record_input_that_cannot_be_read_exits_1_with_the_cause_and_writes_no_index() {
     let dir = repo_with(LOCAL_YAML, &two_scenarios());
     let r = dir.path();
-    std::fs::write(r.join(".canon/hot.db"), b"not a sqlite database").unwrap();
+    std::fs::write(r.join(".canon/progress.db"), b"not a sqlite database").unwrap();
     for args in [&["search", "token", "--json"][..], &["trace", "abcdef1", "--json"][..]] {
         let out = canon(args, r);
         assert_eq!(out.status.code(), Some(1), "{}", text(&out));
@@ -432,7 +432,7 @@ fn search_index_08_a_staged_record_is_not_read_by_the_index() {
 fn search_index_09_the_read_leaves_name_the_cache_in_their_effect_note_init_ignores_it_and_until_then_they_warn() {
     let dir = repo();
     let r = dir.path();
-    std::fs::write(r.join(".gitignore"), ".canon/hot.db*\n").unwrap();
+    std::fs::write(r.join(".gitignore"), ".canon/progress.db*\n").unwrap();
     let home = tempfile::tempdir().unwrap();
     let with_home = |args: &[&str]| hermetic::canon().args(args).current_dir(r).env_remove("CANON_ROLE").env("HOME", home.path()).output().unwrap();
 
@@ -476,7 +476,7 @@ fn search_index_10_searches_that_run_at_the_same_time_on_a_stale_index_all_succe
 
 /// search.index.11
 #[test]
-fn search_index_11_any_change_to_a_record_a_brief_a_feature_file_or_the_hot_store_makes_the_index_stale_and_the_next_run_rebuilds_before_reading() {
+fn search_index_11_any_change_to_a_record_a_brief_a_feature_file_or_the_progress_store_makes_the_index_stale_and_the_next_run_rebuilds_before_reading() {
     let dir = repo_with(LOCAL_YAML, &two_scenarios());
     let r = dir.path();
     assert_eq!(data(&search_in(r, &["zzfeatureword"]))["index"]["rebuilt"], true);
@@ -494,10 +494,10 @@ fn search_index_11_any_change_to_a_record_a_brief_a_feature_file_or_the_hot_stor
     assert_eq!(doc["index"]["rebuilt"], true);
     assert_eq!(doc["hits"].as_array().unwrap().len(), 1);
 
-    let hot = canon_store::sqlite_tier::SqliteTier::connect(&r.join(".canon/hot.db")).unwrap();
+    let progress = canon_store::sqlite_tier::SqliteTier::connect(&r.join(".canon/progress.db")).unwrap();
     use canon_store::tier::{RawWrite, Tier};
-    hot.write(&RawWrite(canon_model::RawRecord(json!({"actor": {"agent_id": "t"}, "at": "2026-08-01T00:00:00Z", "kind": "task", "schema": 1, "status": "open", "task_id": "loop-change#1", "title": "zzhotword task"})))).unwrap();
-    drop(hot);
+    progress.write(&RawWrite(canon_model::RawRecord(json!({"actor": {"agent_id": "t"}, "at": "2026-08-01T00:00:00Z", "kind": "task", "schema": 1, "status": "open", "task_id": "loop-change#1", "title": "zzhotword task"})))).unwrap();
+    drop(progress);
     let doc = data(&search_in(r, &["zzhotword"]));
     assert_eq!(doc["index"]["rebuilt"], true);
     assert_eq!(hit_ids(&doc), ["task:loop-change#1"]);

@@ -400,8 +400,8 @@ fn task_output_sorts_by_change_id_then_task_number_not_merge_order() {
     assert_eq!(ids, vec!["add-audio-reactive#1.1", "add-audio-reactive#1.2", "add-widget#1.1", "add-widget#2.1"]);
 }
 
-// ── s21: the hot-db-kind reader fold ──
-// `task`/`handoff`/`run` records live in `.canon/hot.db`, which keeps every
+// ── s21: the progress-db-kind reader fold ──
+// `task`/`handoff`/`run` records live in `.canon/progress.db`, which keeps every
 // version of a record; the reader folds them to the latest.
 
 /// design.md R3's row-count-parity mitigation: an unsuperseded `task`

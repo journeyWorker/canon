@@ -39,7 +39,7 @@ use crate::strategy::StrategyItem;
 use crate::trajectory::Trajectory;
 use crate::verdict_outcome::TrajectoryVerdict;
 
-/// The raw, cold-tier trajectory store.
+/// The raw trajectory store.
 ///
 /// Design decision 3 made this tier append-only and immutable, and two
 /// changes have since carved ONE named exception each out of that rule

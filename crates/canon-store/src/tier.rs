@@ -253,6 +253,8 @@ pub enum StoreError {
     PurgePartial { store: crate::storage::Placement, matched: usize, deleted: usize, reason: String },
     #[error("the {} store cannot be opened ({reason})", store.as_str())]
     StoreUnavailable { store: crate::storage::Placement, reason: String },
+    #[error("{}", progress_renamed_text(.0))]
+    ProgressRenamed(crate::storage::ProgressDbRefusal),
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
     #[error("json: {0}")]
@@ -263,6 +265,15 @@ pub enum StoreError {
     Policy(String),
     #[error("sql: {0}")]
     Sql(String),
+}
+
+/// What a refusal of the progress database's old name says: which names exist and what to do.
+pub fn progress_renamed_text(refusal: &crate::storage::ProgressDbRefusal) -> String {
+    use crate::storage::{ProgressDbState, LEGACY_PROGRESS_DB, PROGRESS_DB};
+    match refusal.state {
+        ProgressDbState::Both => format!("both `{LEGACY_PROGRESS_DB}` and `{PROGRESS_DB}` exist; canon 0.51 reads only `{PROGRESS_DB}`"),
+        _ => format!("the progress database is at `{LEGACY_PROGRESS_DB}`, its name before canon 0.51; canon reads only `{PROGRESS_DB}`, and `canon migrate` moves it"),
+    }
 }
 
 /// One storage trait, two conforming adapters (`GitTier`, `SqliteTier`).

@@ -28,7 +28,7 @@ use crate::artifact_adapters::review::ReviewFlywheelAdapter;
 /// [`crate::artifact_adapter::ArtifactSourceHandle::Records`] batch by
 /// a driver living OUTSIDE this crate (`Records` — `handoff`, whose
 /// production driver resolves canon's own `Handoff` records
-/// (`.canon/hot.db`) through `canon-store::Store::query`; that driver is a DEFERRED
+/// (`.canon/progress.db`) through `canon-store::Store::query`; that driver is a DEFERRED
 /// residual — the future `canon ingest-records` artifact-ingest CLI wiring —
 /// not shipped anywhere in this workspace yet).
 ///
@@ -147,7 +147,7 @@ pub enum ArtifactDispatchOutcome {
 /// supply the pre-fetched `Records` handle it needs (that supply is
 /// the DEFERRED `canon ingest-records` CLI-wiring driver's job — see
 /// `crate::artifact_adapters::handoff`'s module doc — resolving
-/// canon's own `Handoff` records (`.canon/hot.db`) through
+/// canon's own `Handoff` records (`.canon/progress.db`) through
 /// `canon_store::Store::query` and calling `parse` with the result
 /// directly, entirely outside this registry-scan seam), so it returns
 /// an explicit [`ArtifactDispatchOutcome::UnsupportedSource`] instead

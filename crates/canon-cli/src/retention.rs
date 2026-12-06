@@ -54,7 +54,7 @@ fn store_hint(code: &str) -> &'static str {
 /// The code of a purge or export that could not open or read the stores before it began, by what is wrong:
 /// - a stored file that does not decode (a Parquet file canon wrote under `.canon/learn`) is `RETENTION_STORE_CORRUPT`;
 /// - a store that cannot be opened or does not answer is `RETENTION_STORE_UNAVAILABLE`, which can be tried again: a SQL error or a
-///   `.canon/hot.db` that will not open;
+///   `.canon/progress.db` that will not open;
 /// - a path or setting the caller wrote that cannot be used is `RETENTION_STORE_INVALID`.
 ///
 /// An operating-system error is told by its cause (`read_cause`): a read the system refuses is `RETENTION_STORE_DENIED`, a path that is
@@ -183,8 +183,8 @@ fn ensure_sensitive(repo: &Path, requested: bool) -> Result<(), RetentionError> 
     Ok(())
 }
 
-/// The store of the repository; `read_only`: an absent `.canon/hot.db` is read as empty and not created. A store opens on first use, so
-/// a purge of a ledger kind never opens the hot db.
+/// The store of the repository; `read_only`: an absent `.canon/progress.db` is read as empty and not created. A store opens on first use, so
+/// a purge of a ledger kind never opens the progress db.
 fn open_registry(repo: &Path, read_only: bool) -> Result<(PathBuf, Store), RetentionError> {
     let yaml = resolve_canon_yaml(repo);
     let store = if read_only { crate::stores::open_store_for_read(&yaml)? } else { crate::stores::open_store(&yaml)? };
@@ -217,7 +217,7 @@ fn loaded_trajectory_store(repo: &Path, yaml: &Path) -> Result<ParquetTrajectory
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PurgeStore {
-    /// `ledger` or `hot`.
+    /// `ledger` or `progress`.
     pub store: String,
     pub matched: usize,
     pub deleted: usize,
@@ -351,7 +351,7 @@ pub fn run_purge(repo: &Path, kind: RecordKind, before: DateTime<Utc>, mode: &Mo
         if let Some(stop) = crate::incomplete::injected_stop("purge-before-delete").filter(|_| commit) {
             return Err(RetentionError::Store(canon_store::tier::StoreError::Io(stop)));
         }
-        // Deleting writes the hot db; the plan above only read it, so a preview or a refused digest leaves no db behind.
+        // Deleting writes the progress db; the plan above only read it, so a preview or a refused digest leaves no db behind.
         let outcome = if commit { RetentionService::new(&open_registry(repo, false)?.1).purge(kind, before, false)? } else { preflight };
         if let Some(stop) = crate::incomplete::injected_stop("purge-after-delete").filter(|_| commit) {
             // The deletion in the stores is done, and the step after it stops (the test seam stands for the learn store, which a trajectory purge empties next).
@@ -716,7 +716,7 @@ mod tests {
         use canon_store::tier::StoreError;
         let store = |error: StoreError| RetentionError::Store(error);
         for (error, code) in [
-            (store(StoreError::StoreUnavailable { store: Placement::Hot, reason: "file is not a database".into() }), "RETENTION_STORE_UNAVAILABLE"),
+            (store(StoreError::StoreUnavailable { store: Placement::Progress, reason: "file is not a database".into() }), "RETENTION_STORE_UNAVAILABLE"),
             (RetentionError::Learn(canon_learn::LearnError::Parquet("Invalid Parquet file. Corrupt footer".into())), "RETENTION_STORE_CORRUPT"),
             (store(StoreError::Sql("database is locked".into())), "RETENTION_STORE_UNAVAILABLE"),
             (RetentionError::Io(std::io::Error::from_raw_os_error(5)), "RETENTION_STORE_UNAVAILABLE"),

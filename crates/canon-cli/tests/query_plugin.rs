@@ -92,7 +92,7 @@ fn plant_malformed_overlay(fixture: &support::Fixture, project_id: &str, scenari
     git.write_namespaced("porting.coverage", &natural_key, body).expect("plant a malformed overlay record straight onto disk");
 }
 
-/// A `Handoff` record, written into `.canon/hot.db`
+/// A `Handoff` record, written into `.canon/progress.db`
 /// -- a NON-`scenario` core kind,
 /// used to exercise the `--kind`/`--plugin` `core_kind` mismatch pin.
 fn plant_handoff(fixture: &support::Fixture) -> HandoffId {
@@ -100,7 +100,7 @@ fn plant_handoff(fixture: &support::Fixture) -> HandoffId {
     let envelope = Envelope::new(1, RecordKind::Handoff, Utc::now(), actor());
     let body = HandoffBody { domain: DomainId::parse("development").unwrap(), template_version: 1, fields: serde_json::json!({}) };
     let handoff = Handoff::new(HandoffFields { envelope, id: id.clone(), chain_id: Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: "s16 P3 fixture handoff".into(), openspec_change_slug: None, body });
-    canon_store::store::Store::new(fixture.root.path(), false).persist(&handoff).expect("write handoff fixture into .canon/hot.db");
+    canon_store::store::Store::new(fixture.root.path(), false).persist(&handoff).expect("write handoff fixture into .canon/progress.db");
     id
 }
 

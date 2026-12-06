@@ -66,10 +66,10 @@ pub const CANON_ARCHIVE_ROOT_ENV: &str = "CANON_ARCHIVE_ROOT";
 pub const CANON_LEARN_ROOT_ENV: &str = "CANON_LEARN_ROOT";
 
 /// The rebindable-root env var [`VIEWS_SQL`] reads (0.18, #29): a
-/// directory holding the sqlite hot tier's rows materialized as
+/// directory holding the sqlite progress store's rows materialized as
 /// git-shaped JSON files, which `canon-report` writes right before it
-/// opens the views. Unset or empty reads as no hot rows.
-pub const CANON_HOT_ROOT_ENV: &str = "CANON_HOT_ROOT";
+/// opens the views. Unset or empty reads as no progress rows.
+pub const CANON_PROGRESS_ROOT_ENV: &str = "CANON_PROGRESS_ROOT";
 
 /// canon-store's own shared-contract selftest entry point (Wave-2
 /// `canon selftest` aggregator, per-crate registration): wraps

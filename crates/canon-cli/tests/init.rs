@@ -74,7 +74,7 @@ fn init_scaffolds_a_working_config_in_a_fresh_repo() {
     assert!(agents.contains("canon status"), "the block must point at `canon status`: {agents}");
 
     let gitignore = std::fs::read_to_string(dir.path().join(".gitignore")).unwrap();
-    assert!(gitignore.lines().any(|line| line.trim() == ".canon/hot.db*"), "expected the hot tier's db+WAL+SHM glob in .gitignore: {gitignore}");
+    assert!(gitignore.lines().any(|line| line.trim() == ".canon/progress.db*"), "expected the progress store's db+WAL+SHM glob in .gitignore: {gitignore}");
 }
 
 #[test]
@@ -121,7 +121,7 @@ fn init_rerun_with_no_agents_md_leaves_an_existing_canon_yaml_alone_and_reports_
 
 /// Every canon `.gitignore` line, as a repo set up by `canon init` 0.17 has them.
 const CANON_GITIGNORE: &str =
-    ".canon/hot.db*\n.canon/audit/\n.canon/ledger/kind=scenario/\n.canon/archive/kind=scenario/\n.canon/scenario-index.lock\n.canon/artifact-store.lock\n.canon/repo-write.lock\n.canon/dashboard-snapshot/\n.canon/learn/\n.canon/migrate-backup/\n.canon/index/\n";
+    ".canon/progress.db*\n.canon/audit/\n.canon/ledger/kind=scenario/\n.canon/archive/kind=scenario/\n.canon/scenario-index.lock\n.canon/artifact-store.lock\n.canon/repo-write.lock\n.canon/dashboard-snapshot/\n.canon/learn/\n.canon/migrate-backup/\n.canon/index/\n";
 
 /// authoring.init.97 (#35): `canon init` re-run on a repo an older canon
 /// set up adds the canon `.gitignore` lines it lacks, each once, and keeps
@@ -132,13 +132,13 @@ const CANON_GITIGNORE: &str =
 fn authoring_init_97_a_rerun_adds_the_missing_canon_gitignore_lines() {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), "canon.yaml", "# a 0.15 config\nstorage:\n  mode: local\n");
-    write(dir.path(), ".gitignore", "target/\n.canon/hot.db*");
+    write(dir.path(), ".gitignore", "target/\n.canon/progress.db*");
     let canon_yaml = std::fs::read(dir.path().join("canon.yaml")).unwrap();
 
     let out = run_canon(&["init", "--repo", "."], dir.path());
     assert!(out.status.success(), "{}", stderr(&out));
     let gitignore = std::fs::read_to_string(dir.path().join(".gitignore")).unwrap();
-    assert!(gitignore.starts_with("target/\n.canon/hot.db*\n"), "the existing lines are kept: {gitignore}");
+    assert!(gitignore.starts_with("target/\n.canon/progress.db*\n"), "the existing lines are kept: {gitignore}");
     for line in CANON_GITIGNORE.lines() {
         assert_eq!(gitignore.lines().filter(|have| have.trim() == line).count(), 1, "{line} once: {gitignore}");
     }
@@ -402,7 +402,7 @@ fn check_config_on_the_freshly_scaffolded_config_reports_all_sections_pass() {
     let out = run_canon(&["init-check", "--repo", "."], dir.path());
     assert!(out.status.success(), "check-config on the fresh skeleton must exit 0: {}", stderr(&out));
     let report = stdout(&out);
-    assert!(report.contains("[PASS] storage") && report.contains("[PASS] hot-store"), "{report}");
+    assert!(report.contains("[PASS] storage") && report.contains("[PASS] progress-store"), "{report}");
     assert!(report.contains("[PASS] specs"), "{report}");
     assert!(report.contains("[PASS] plans"), "{report}");
 }
@@ -453,12 +453,12 @@ fn check_config_treats_an_absent_plans_key_as_not_configured_not_a_failure() {
 /// ingest.removal.14 (F2): spec.md "Fresh init writes without docker" — the s32 headline
 /// scenario: a bare `canon init` repo (no docker, no `CANON_*` env)
 /// immediately runs a Run-writing command (`canon dispatch begin`)
-/// cleanly, persisting into the scaffolded sqlite hot tier.
+/// cleanly, persisting into the scaffolded sqlite progress store.
 #[test]
-fn ingest_removal_14_init_then_dispatch_begin_writes_the_sqlite_hot_tier_with_zero_env_or_services() {
+fn ingest_removal_14_init_then_dispatch_begin_writes_the_sqlite_progress_tier_with_zero_env_or_services() {
     let dir = tempfile::tempdir().unwrap();
     assert!(run_canon(&["init", "--repo", "."], dir.path()).status.success());
-    assert!(!dir.path().join(".canon/hot.db").exists(), "canon init itself must not eagerly create the hot tier's db file");
+    assert!(!dir.path().join(".canon/progress.db").exists(), "canon init itself must not eagerly create the progress store's db file");
 
     let out = hermetic::canon()
         .args(["runs", "create", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a"])
@@ -466,8 +466,8 @@ fn ingest_removal_14_init_then_dispatch_begin_writes_the_sqlite_hot_tier_with_ze
         .output()
         .expect("spawn canon binary");
 
-    assert!(out.status.success(), "canon runs create against a fresh sqlite-hot init must exit 0 with zero services: {}", stderr(&out));
-    assert!(dir.path().join(".canon/hot.db").exists(), "expected the sqlite hot tier's db file to be written by the dispatch pass");
+    assert!(out.status.success(), "canon runs create against a fresh sqlite-progress init must exit 0 with zero services: {}", stderr(&out));
+    assert!(dir.path().join(".canon/progress.db").exists(), "expected the sqlite progress store's db file to be written by the dispatch pass");
 }
 
 // ── harness choice (0.17 D5) ──

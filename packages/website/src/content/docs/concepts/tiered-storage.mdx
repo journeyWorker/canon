@@ -22,8 +22,8 @@ lives, and `canon.yaml` has no key that changes the place.
     versions they replaced. Versioned, repo-local, Hive layout, append-only,
     tracked in git.
   </Card>
-  <Card title="hot database — sqlite" icon="seti:db">
-    `.canon/hot.db` holds `task`, `handoff` and `run`: live-queryable
+  <Card title="progress database — sqlite" icon="seti:db">
+    `.canon/progress.db` holds `task`, `handoff` and `run`: live-queryable
     state, one file per working tree, not in git. It needs no service and no
     environment variable. sqlite runs in WAL mode with one writer at a time.
   </Card>
@@ -37,7 +37,7 @@ lives, and `canon.yaml` has no key that changes the place.
 <Aside type="tip">
   The place of a kind is fixed in `canon-store`, not read from
   `canon.yaml`. A read of one kind opens only the store of that kind:
-  `canon query --kind evidence` runs even when `.canon/hot.db` is damaged,
+  `canon query --kind evidence` runs even when `.canon/progress.db` is damaged,
   and `--kind task` then fails by name.
 </Aside>
 
@@ -81,7 +81,7 @@ Migrate reads the old values first:
 
 | Old setting | `canon migrate` |
 |---|---|
-| `tiers.hot` on Postgres, `tiers.cold` on S3, or a `routing` or `aging` entry that points at either | Applies, with the warning `STORAGE_ROWS_NOT_CARRIED` naming the schema, the bucket or the entry. canon reads no Postgres rows and no S3 objects, and `.canon/hot.db` starts empty. |
+| `tiers.hot` on Postgres, `tiers.cold` on S3, or a `routing` or `aging` entry that points at either | Applies, with the warning `STORAGE_ROWS_NOT_CARRIED` naming the schema, the bucket or the entry. canon reads no Postgres rows and no S3 objects, and `.canon/progress.db` starts empty. |
 | `tiers.local.root` other than `.canon/ledger`, or `tiers.hot.path` other than `.canon/hot.db` | Refuses (exit `2`, `CONFIG_INVALID`/`STORAGE`, the field is the key). Move the directory to the default place and run again. |
 | A `routing` or `aging` entry that sends a ledger kind to a local place other than its own (`evidence: hot` on sqlite, `task: local`) | Refuses, the field is the entry. The rows are local, and removing the entry would hide them. |
 | `routing.trajectory`, `aging.trajectory` | Removed without a warning. |
@@ -98,7 +98,7 @@ canon query --kind handoff --since 2026-06-01T00:00:00Z
 canon query --kind trajectory --json
 ```
 
-A `.canon/hot.db` that does not exist yet reads as empty, and a read does not
+A `.canon/progress.db` that does not exist yet reads as empty, and a read does not
 create it.
 
 ## The ledger is latest-only; the archive holds history
@@ -185,8 +185,8 @@ and shrinking that history is the repo owner's call, not this command's.
 
 `canon purge --kind <kind> --before <time>` previews the removal set and a
 `planDigest`; `--commit --plan-digest` deletes it. It searches the ledger and
-`.canon/hot.db`, and `data.stores` lists one entry per store (`store` is
-`ledger` or `hot`, with `matched` and `deleted`). A learn file under
+`.canon/progress.db`, and `data.stores` lists one entry per store (`store` is
+`ledger` or `progress`, with `matched` and `deleted`). A learn file under
 `.canon/learn/` that is no Parquet file is `RETENTION_STORE_CORRUPT`, for
 `purge` and for `export --kind trajectory`.
 
@@ -195,17 +195,17 @@ and shrinking that history is the repo owner's call, not this command's.
 `crates/canon-store/sql/views.sql` layers `stg_` / `int_` / `mart_` views
 over every record, all of them local and offline-readable:
 
-- `stg_git_records` / `stg_hot_records` / `stg_records` — thin,
+- `stg_git_records` / `stg_progress_records` / `stg_records` — thin,
   content-trusted extraction (`kind`/`at`/`scenario_id` read from each
-  record's own JSON body). `stg_records` is the ledger's rows and the hot
+  record's own JSON body). `stg_records` is the ledger's rows and the progress
   database's, with one copy of a record held by both, and carries
-  `source_tier` `git` or `hot`.
+  `source_tier` `git` or `progress`.
 - `int_evidence_verdicts` — an evidence-verdict derivation layer.
 - `mart_records_by_kind` — the persona-facing summary.
 
 These views never write back to a store; `canon format`, `canon migrate` and
 the store's own writes are the only sanctioned mutators. `canon report` reads
-every kind directly, so the task columns are filled from `.canon/hot.db`
+every kind directly, so the task columns are filled from `.canon/progress.db`
 without a flag.
 
 ## Next

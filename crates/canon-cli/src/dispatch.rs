@@ -122,7 +122,7 @@ use crate::context_pack::{create_dispatch_pack, load_manifest_spec, ContextPackE
 /// The private side-channel directory a dispatch record lands under,
 /// relative to the repo root. NOT the record's only home since s42
 /// (`close-the-open-loops`) — [`persist_run`] also writes it to
-/// `.canon/hot.db` — but still the live artifact,
+/// `.canon/progress.db` — but still the live artifact,
 /// the replay input, and the index [`end`] resolves a close through
 /// (module doc).
 pub const DISPATCH_DIR: &str = ".canon/dispatch";
@@ -266,7 +266,7 @@ pub enum DispatchError {
     #[error("{0}")]
     Open(crate::stores::StoreCliError),
 
-    /// The run record could not be written to `.canon/hot.db`; the manifest written before it stays.
+    /// The run record could not be written to `.canon/progress.db`; the manifest written before it stays.
     #[error("the run record could not be written: {0}")]
     Store(canon_store::tier::StoreError),
 }
@@ -363,7 +363,7 @@ impl DispatchError {
             Self::Denied { .. } => "make the manifest readable by this user, then run the command again".to_string(),
             Self::ManifestUnavailable { .. } => "the system failed the read in a way a repeat can pass: wait a moment, then run the command again".to_string(),
             Self::Open(_) => String::new(),
-            Self::Store(_) => "check that `.canon/hot.db` can be opened and written, then run the command again".to_string(),
+            Self::Store(_) => "check that `.canon/progress.db` can be opened and written, then run the command again".to_string(),
         };
         let mut error = if self.is_usage() { crate::cli_error::refused(code, self.to_string()).hint(atip::Hint::text(hint)) } else { crate::cli_error::failed(code, self.to_string()).hint(atip::Hint::text(hint)) };
         if let Self::RoleRegimeMismatch { regime_role, .. } = self {
@@ -393,10 +393,10 @@ impl DispatchError {
 /// `Run`'s partition natural key IS its `run_id`
 /// (`canon_store::partition::resolve_partition`), so [`end`]'s
 /// re-write targets the row [`begin`] wrote — but that is not an
-/// in-place `UPDATE`: the closed version lands in `.canon/hot.db` as a
+/// in-place `UPDATE`: the closed version lands in `.canon/progress.db` as a
 /// second `records_history` row at the same `(kind, id)` (`INSERT … ON
 /// CONFLICT (kind, id, digest) DO NOTHING`), and the read side folds
-/// the two to ONE current row (`crate::query::fold_hot_kind`). This is
+/// the two to ONE current row (`crate::query::fold_progress_kind`). This is
 /// canon's supersession, not a duplicate. `DuplicatePath` is tolerated
 /// by the shared helper, so a byte-identical re-write is a no-op.
 ///
@@ -677,7 +677,7 @@ pub(crate) fn validate_task_binding(repo: &Path, task_id: &TaskId) -> Result<(),
 /// Mint a `Run` (status `Running`), retrieve the role+regime guidance,
 /// record it into the run's `injected_guidance`, persist the manifest
 /// to `<repo>/.canon/dispatch/<run_id>.json`, and persist the same
-/// `Run` into `.canon/hot.db` ([`persist_run`], s42 task 1.1).
+/// `Run` into `.canon/progress.db` ([`persist_run`], s42 task 1.1).
 /// Returns the [`Begun`] record (run id + path + the in-memory `Run`).
 ///
 /// The MANIFEST is written first, then the run record: the manifest is
@@ -775,9 +775,9 @@ pub struct DispatchBeginReport<'a> {
     pub task_id: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_run_id: Option<String>,
-    /// Where the run record is kept: `.canon/hot.db`.
+    /// Where the run record is kept: `.canon/progress.db`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub hot_store: Option<String>,
+    pub progress_store: Option<String>,
 }
 
 impl crate::reports::Report for DispatchBeginReport<'_> {
@@ -793,9 +793,9 @@ pub struct DispatchEndReport {
     /// The outcome the run was closed with (`succeeded`, `failed`, …).
     pub status: &'static str,
     pub ended_at: Option<DateTime<Utc>>,
-    /// Where the run record is kept: `.canon/hot.db`.
+    /// Where the run record is kept: `.canon/progress.db`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub hot_store: Option<String>,
+    pub progress_store: Option<String>,
 }
 
 impl crate::reports::Report for DispatchEndReport {}
@@ -852,7 +852,7 @@ pub fn run_begin(
 ) -> ExitCode {
     match begin(repo, role, regime_key, agent_id, binding, metadata) {
         Ok(begun) => {
-            let hot = crate::hot_store::HotStore;
+            let progress = crate::progress_store::ProgressStore;
             if !json {
                 println!(
                     "dispatch {} begun for {} — recorded {} guidance item(s) -> {}",
@@ -867,7 +867,7 @@ pub fn run_begin(
                 if let Some(parent) = begun.run.parent_run_id {
                     println!("  dispatched by run {parent}");
                 }
-                println!("{}", hot.line());
+                println!("{}", progress.line());
             }
             let report = DispatchBeginReport {
                 id: begun.run_id.to_string(),
@@ -877,7 +877,7 @@ pub fn run_begin(
                 lineage: begun.run.lineage.as_ref(),
                 task_id: begun.run.task_id.as_ref().map(TaskId::as_str),
                 parent_run_id: begun.run.parent_run_id.map(|parent| parent.to_string()),
-                hot_store: Some(hot.location()),
+                progress_store: Some(progress.location()),
             };
             crate::next::finish(repo, "runs create", &crate::next::Scope::Repo, false, json, &report);
             ExitCode::SUCCESS
@@ -940,7 +940,7 @@ fn status_slug(status: RunStatus) -> &'static str {
 }
 
 /// What [`end`] produced: the closed run id, the manifest rewritten in
-/// place, and the updated `Run` (also written to `.canon/hot.db`).
+/// place, and the updated `Run` (also written to `.canon/progress.db`).
 #[derive(Debug, Clone)]
 pub struct Ended {
     pub run_id: RunId,
@@ -1118,7 +1118,7 @@ fn close_version_at(recorded: DateTime<Utc>, observed: DateTime<Utc>) -> DateTim
 /// exactly ONE row for this run — the closed one. Two things make
 /// that true rather than hoped for:
 ///
-/// 1. [`persist_run`]'s per-backend note: a hot rung appends a second
+/// 1. [`persist_run`]'s per-backend note: a progress store appends a second
 ///    `records_history` version at the same `(kind, id)` and a
 ///    git/s3 rung writes a second Hive object. `crate::query`'s fold
 ///    reduces those versions to one winner per natural key, so for
@@ -1309,17 +1309,17 @@ pub fn end(repo: &Path, run_id: RunId, status: RunStatus) -> Result<Ended, Dispa
 pub fn run_end(repo: &Path, run_id: RunId, status: RunStatus, json: bool) -> ExitCode {
     match end(repo, run_id, status) {
         Ok(ended) => {
-            let hot = crate::hot_store::HotStore;
+            let progress = crate::progress_store::ProgressStore;
             if !json {
                 println!("dispatch {} ended `{}` -> {}", ended.run_id, status_slug(ended.run.status), ended.manifest_path.display());
-                println!("{}", hot.line());
+                println!("{}", progress.line());
             }
             let report = DispatchEndReport {
                 run_id: ended.run_id.to_string(),
                 manifest: ended.manifest_path.display().to_string(),
                 status: status_slug(ended.run.status),
                 ended_at: ended.run.ended_at,
-                hot_store: Some(hot.location()),
+                progress_store: Some(progress.location()),
             };
             crate::next::finish(repo, "runs end", &crate::next::Scope::Repo, false, json, &report);
             ExitCode::SUCCESS
@@ -1570,7 +1570,7 @@ fn observed_edges(runs: &[Value]) -> BTreeSet<TaskEdge> {
 }
 
 /// Read `kind`'s records through the SAME path `canon query --kind <k>`
-/// uses ([`crate::query::run`]: the store read and its hot-db
+/// uses ([`crate::query::run`]: the store read and its progress-db
 /// supersession fold), never a second read convention for one kind.
 ///
 /// A store that cannot be opened degrades THIS SIDE ONLY to empty,
@@ -1593,7 +1593,7 @@ fn read_kind(repo: &Path, kind: RecordKind, notes: &mut Vec<crate::json_out::War
 ///
 /// A FALLBACK since s42 (`close-the-open-loops`, task 1.3), not the
 /// primary source it used to be: [`begin`]/[`end`] now persist the
-/// `Run` into `.canon/hot.db`, so [`read_kind`] sees a dispatched
+/// `Run` into `.canon/progress.db`, so [`read_kind`] sees a dispatched
 /// run like any other record. The directory is still read, because
 /// two populations of run exist that the store does not hold — a run
 /// dispatched BEFORE s42, and a run whose manifest outlived its
@@ -3017,7 +3017,7 @@ mod store_tests {
     use tempfile::TempDir;
 
     /// A repo with the openspec plan corpus `--task` binds against;
-    /// `canon.yaml` holds no `storage:` key, so `run` records go to `.canon/hot.db`.
+    /// `canon.yaml` holds no `storage:` key, so `run` records go to `.canon/progress.db`.
     fn repo_with_plans() -> TempDir {
         let tmp = tempfile::tempdir().expect("a temp dir");
         std::fs::write(tmp.path().join("canon.yaml"), "plans:\n  sources:\n    - dialect: openspec\n      root: plans\n").expect("writing canon.yaml");
@@ -3033,9 +3033,9 @@ mod store_tests {
         crate::stores::open_store(&repo.join("canon.yaml")).expect("a usable canon.yaml")
     }
 
-    /// Every version of every `Run` the hot db holds in `repo`.
+    /// Every version of every `Run` the progress db holds in `repo`.
     fn run_versions(repo: &Path) -> usize {
-        store_of(repo).query(&canon_store::tier::TierQuery::kind(RecordKind::Run)).expect("the hot db answers").records.len()
+        store_of(repo).query(&canon_store::tier::TierQuery::kind(RecordKind::Run)).expect("the progress db answers").records.len()
     }
 
     /// Every `Run` `canon query --kind run` resolves in `repo` —
@@ -3060,7 +3060,7 @@ mod store_tests {
     /// record is readable through the same query path `canon query
     /// --kind run` uses.
     #[test]
-    fn a_dispatch_lands_in_both_the_manifest_and_the_hot_db() {
+    fn a_dispatch_lands_in_both_the_manifest_and_the_progress_db() {
         let tmp = repo_with_plans();
         let begun = begin(tmp.path(), &role(), &regime(), "canon", &binding_to("demo-change#1.1", None), &DispatchMetadata::default()).expect("the dispatch begins");
 
@@ -3077,9 +3077,9 @@ mod store_tests {
     /// record is the dispatch's queryable home. The manifest written
     /// before the store write stays, complete.
     #[test]
-    fn a_hot_db_that_cannot_open_fails_the_dispatch_and_keeps_the_manifest() {
+    fn a_progress_db_that_cannot_open_fails_the_dispatch_and_keeps_the_manifest() {
         let tmp = repo_with_plans();
-        std::fs::create_dir_all(tmp.path().join(".canon/hot.db")).expect("a directory where the db file belongs");
+        std::fs::create_dir_all(tmp.path().join(".canon/progress.db")).expect("a directory where the db file belongs");
         let error = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect_err("a store that cannot open takes no run record");
         assert!(matches!(error, DispatchError::Store(_)), "{error:?}");
         assert!(!error.is_usage(), "the invocation was fine; the machine failed under it (exit 1)");
@@ -3104,7 +3104,7 @@ mod store_tests {
         let ended = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("a running run closes, and the close reaches the store too, or the row stays `running`");
 
         let versions = run_versions(tmp.path());
-        assert_eq!(versions, 2, "the hot db keeps both VERSIONS of the run");
+        assert_eq!(versions, 2, "the progress db keeps both VERSIONS of the run");
 
         let rows = queried_runs(tmp.path());
         assert_eq!(rows.len(), 1, "but the reader resolves ONE row per run_id, never two: {rows:?}");

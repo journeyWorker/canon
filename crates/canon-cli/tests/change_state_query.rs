@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use tempfile::TempDir;
 
 const YAML: &str = "storage:\n  mode: local\n  attachments: git\nspecs:\n  roots:\n    - id: root\n      root: .canon/specs\nwrite:\n  promote: auto\n";
-const IGNORE: &str = ".canon/index/\n.canon/hot.db*\n";
+const IGNORE: &str = ".canon/index/\n.canon/progress.db*\n";
 
 fn canon(args: &[&str], cwd: &Path) -> Output {
     hermetic::canon().args(args).current_dir(cwd).env_remove("CANON_ROLE").env("CANON_ACTOR", "change-state-test").output().expect("spawn canon")

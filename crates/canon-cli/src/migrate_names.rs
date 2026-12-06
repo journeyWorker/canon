@@ -20,9 +20,9 @@
 //! 3. The renaming runs **before every other migrate step**.
 //! 4. Ledger, archive, staging and overlay files move (an evidence body's kind
 //!    value changes and its digest is recomputed).
-//! 5. The sqlite rows of `.canon/hot.db` are re-keyed through the same plan.
+//! 5. The sqlite rows of the progress database are re-keyed through the same plan.
 //! 6. `.gitignore` negations naming `kind=evidence_record` are rewritten.
-//! 7. Every rewritten file and `hot.db` are backed up under
+//! 7. Every rewritten file is backed up under
 //!    `.canon/migrate-backup/`, with a journal ([`JOURNAL`]) of the moves and of
 //!    the old keys; [`revert`] restores the backup and reverts the moves.
 //! 8. A second run finds nothing to move: [`plan`] is empty.
@@ -138,8 +138,9 @@ pub struct Plan {
     pub moves: Vec<FileMove>,
     /// `.gitignore` lines (1-based) naming `kind=evidence_record`.
     pub gitignore_lines: Vec<usize>,
-    /// The sqlite file and its re-keyed rows.
-    pub sqlite: Option<(PathBuf, RowPlan)>,
+    /// The re-keyed rows of the progress database. The plan holds no path: the progress step that runs first may move the
+    /// file, so [`apply`] re-keys `.canon/progress.db` as that step left it.
+    pub sqlite: Option<RowPlan>,
 }
 
 impl Plan {
@@ -174,11 +175,6 @@ impl Plan {
         if !self.gitignore_lines.is_empty() {
             paths.push(".gitignore".to_string());
         }
-        if let Some((db, _)) = &self.sqlite {
-            if let Ok(relative) = db.strip_prefix(repo) {
-                paths.push(relative.to_string_lossy().replace('\\', "/"));
-            }
-        }
         paths
     }
 
@@ -203,8 +199,8 @@ impl Plan {
         if !self.gitignore_lines.is_empty() {
             out.push(Effect::path("rewrite", ".gitignore").detail("`kind=evidence_record` becomes `kind=evidence`"));
         }
-        if let Some((db, rows)) = &self.sqlite {
-            out.extend(row_effects("sqlite", &db.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()), rows));
+        if let Some(rows) = &self.sqlite {
+            out.extend(row_effects("sqlite", canon_store::storage::PROGRESS_DB.rsplit('/').next().unwrap_or(canon_store::storage::PROGRESS_DB), rows));
         }
         out
     }
@@ -407,7 +403,7 @@ fn git_tracked(repo: &Path, dirs_or_files: &[String]) -> BTreeSet<String> {
     String::from_utf8_lossy(&out.stdout).split('\0').filter(|p| !p.is_empty()).map(str::to_string).collect()
 }
 
-/// The new key and body of one hot-tier row, or why it has none.
+/// The new key and body of one progress-store row, or why it has none.
 fn rekey_row(row: &StoredRow) -> Result<Option<RowRekey>, String> {
     let (kind, mut body) = (row.kind.clone(), row.body.clone());
     let new_kind = if kind == v029::EVIDENCE_KIND { RecordKind::Evidence.as_str().to_string() } else { kind.clone() };
@@ -441,16 +437,16 @@ fn plan_rows(rows: Vec<StoredRow>) -> Result<Option<RowPlan>, String> {
     Ok((!plan.rekeys.is_empty()).then_some(plan))
 }
 
-/// Step 5: the rows of `.canon/hot.db`.
+/// Step 5: the rows of the progress database, read where it is before the progress step moves it.
 fn plan_database(repo: &Path, plan: &mut Plan) -> Result<(), String> {
-    let path = repo.join(canon_store::storage::HOT_DB);
+    let path = crate::migrate_progress::db_for_plan(repo);
     if !path.is_file() {
         return Ok(());
     }
     let tier = SqliteTier::connect_read_only(&path).map_err(|e| format!("cannot open {}: {e}", rel(repo, &path)))?;
     let rows = tier.all_rows().map_err(|e| e.to_string())?;
     if let Some(rows) = plan_rows(rows)? {
-        plan.sqlite = Some((path, rows));
+        plan.sqlite = Some(rows);
     }
     Ok(())
 }
@@ -532,20 +528,12 @@ pub fn backup_dir(repo: &Path, existing: Option<PathBuf>) -> Result<PathBuf, Str
     Ok(dir)
 }
 
-/// Folds the sqlite write-ahead log into its file, so the backup that copies the file holds every row.
-pub fn prepare_backup(plan: &Plan) -> Result<(), String> {
-    if let Some((db, _)) = &plan.sqlite {
-        SqliteTier::connect(db).and_then(|tier| tier.checkpoint()).map_err(|e| format!("could not checkpoint {}: {e}", db.display()))?;
-    }
-    Ok(())
-}
-
 /// Apply the renaming (module doc, steps 3–8). `backup` already holds the copies of [`Plan::backed_up`]. A
 /// step that fails reverts the ones before it, so the repo is as it was (the error says so).
 pub fn apply(repo: &Path, plan: &Plan, backup: &Path, git_tree: bool) -> Result<(), String> {
     let journal = Journal {
         moves: plan.moves.clone(),
-        sqlite: plan.sqlite.as_ref().map(|(db, rows)| journal_rows(rel(repo, db), rows)),
+        sqlite: plan.sqlite.as_ref().map(|rows| journal_rows(canon_store::storage::PROGRESS_DB.to_string(), rows)),
         gitignore: !plan.gitignore_lines.is_empty(),
     };
     let text = serde_json::to_string_pretty(&journal).map_err(|e| e.to_string())?;
@@ -582,9 +570,10 @@ fn apply_steps(repo: &Path, plan: &Plan, git_tree: bool) -> Result<(), String> {
         let text = std::fs::read_to_string(&path).map_err(|e| format!("could not read .gitignore: {e}"))?;
         std::fs::write(&path, rewrite_gitignore(&text)).map_err(|e| format!("could not write .gitignore: {e}"))?;
     }
-    if let Some((db, rows)) = &plan.sqlite {
-        let tier = SqliteTier::connect(db).map_err(|e| e.to_string())?;
-        tier.rekey(&rows.rekeys).map_err(|e| format!("could not re-key {}: {e}", rel(repo, db)))?;
+    if let Some(rows) = &plan.sqlite {
+        let db = repo.join(canon_store::storage::PROGRESS_DB);
+        let tier = SqliteTier::connect(&db).map_err(|e| e.to_string())?;
+        tier.rekey(&rows.rekeys).map_err(|e| format!("could not re-key {}: {e}", rel(repo, &db)))?;
         tier.checkpoint().map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -627,7 +616,7 @@ pub fn revert(repo: &Path, backup: &Path) -> Result<(), String> {
             std::fs::rename(&to, &from).map_err(|e| format!("could not move {} back to {}: {e}", file.to, file.from))?;
         }
     }
-    // Every copy in the backup goes back where it was (rewritten evidence files, `.gitignore`, `canon.yaml`, `hot.db`).
+    // Every copy in the backup goes back where it was (rewritten evidence files, `.gitignore`, `canon.yaml`).
     let mut copies = Vec::new();
     files_under(backup, &mut copies);
     for copy in copies {
@@ -638,13 +627,6 @@ pub fn revert(repo: &Path, backup: &Path) -> Result<(), String> {
         let target = repo.join(relative);
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        if relative.file_name().is_some_and(|n| n.to_string_lossy().starts_with("hot.db")) {
-            for sidecar in ["-wal", "-shm"] {
-                let mut name = target.clone().into_os_string();
-                name.push(sidecar);
-                let _ = std::fs::remove_file(PathBuf::from(name));
-            }
         }
         std::fs::copy(&copy, &target).map_err(|e| format!("could not restore {}: {e}", relative.display()))?;
     }
@@ -761,13 +743,11 @@ struct Tree {
 }
 
 /// Paths the snapshot leaves out: the backups themselves, the content-addressed artifact store (migrate does not
-/// touch it) and the sqlite sidecars (transient; the snapshot folds them into `hot.db` first).
+/// touch it) and the progress database under either of its names with its sidecars, which the revert treats on its own
+/// ([`crate::migrate_progress`]: a copy and a fingerprint, since rows written after the migrate are kept).
 fn skipped(relative: &str) -> bool {
     let under = |dir: &str| relative == dir || relative.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/'));
-    under(canon_model::paths::MIGRATE_BACKUP_DIR)
-        || under(canon_model::paths::ARTIFACTS_SHA256_DIR)
-        || relative == format!("{}-wal", canon_model::paths::HOT_DB_FILE)
-        || relative == format!("{}-shm", canon_model::paths::HOT_DB_FILE)
+    under(canon_model::paths::MIGRATE_BACKUP_DIR) || under(canon_model::paths::ARTIFACTS_SHA256_DIR) || crate::migrate_progress::is_progress_file(relative)
 }
 
 fn in_scope(scope: &[String], relative: &str) -> bool {
@@ -844,10 +824,6 @@ fn index_entries(repo: &Path, scope: &[String]) -> Result<Vec<String>, String> {
 /// first step acts: [`revert_plan`] and [`revert_apply`] restore exactly this state, whatever the steps did (the
 /// renaming, spec and change moves, hooks and skill, the ledger compaction, the review pins, the index rebuild).
 pub fn snapshot(repo: &Path, backup: &Path, scope: &[String]) -> Result<(), String> {
-    let hot = repo.join(canon_model::paths::HOT_DB_FILE);
-    if hot.is_file() {
-        SqliteTier::connect(&hot).and_then(|tier| tier.checkpoint()).map_err(|e| format!("could not checkpoint {}: {e}", hot.display()))?;
-    }
     let tree = scan(repo, scope)?;
     let copies = backup.join(SNAPSHOT_DIR);
     for (relative, entry) in &tree.files {
@@ -867,14 +843,14 @@ pub fn snapshot(repo: &Path, backup: &Path, scope: &[String]) -> Result<(), Stri
 }
 
 /// Derived or physical state a later run rewrites without a human's act: the search and scenario indexes, the lock,
-/// the sqlite hot store and its sidecars.
+/// the progress database under either name and its sidecars.
 fn derived(relative: &str) -> bool {
     let under = |dir: &str| relative == dir.trim_end_matches('/') || relative.starts_with(dir);
     under(&format!("{}/", canon_model::paths::INDEX_DIR))
         || under(canon_model::paths::SCENARIO_INDEX_GITIGNORE)
         || relative == canon_model::paths::SCENARIO_INDEX_LOCK_FILE
         || relative == canon_model::paths::REPO_WRITE_LOCK_FILE
-        || relative.starts_with(canon_model::paths::HOT_DB_FILE)
+        || crate::migrate_progress::is_progress_file(relative)
 }
 
 /// Records, next to the snapshot, the hash of every file of its scope as `canon migrate` left it, after its last
@@ -951,6 +927,8 @@ pub struct RevertPlan {
     diff: Diff,
     /// Restoring puts back an `Approved:` digest or a review pin: the human's (0.31 `brief-format`).
     briefs: crate::migrate_briefs::RevertNote,
+    /// What happens to the progress database, which the snapshot does not hold (0.51 F9).
+    progress: Option<crate::migrate_progress::Revert>,
 }
 
 impl RevertPlan {
@@ -966,7 +944,7 @@ impl RevertPlan {
 
     /// Nothing differs: the repo already is as the snapshot recorded it.
     pub fn is_empty(&self) -> bool {
-        self.diff.is_empty()
+        self.diff.is_empty() && self.progress.as_ref().is_none_or(crate::migrate_progress::Revert::is_empty)
     }
 
     /// The plan as effects, in the order [`revert_apply`] acts.
@@ -977,7 +955,13 @@ impl RevertPlan {
         if self.diff.index {
             out.push(Effect::record("restore", "git index").detail("the staged paths of the migrate's scope, as before (the `git mv`s undone)"));
         }
+        out.extend(self.progress.iter().flat_map(crate::migrate_progress::Revert::effects));
         out
+    }
+
+    /// The line the committed revert says about the progress database, when the backup holds its copy.
+    pub fn progress_line(&self) -> Option<String> {
+        self.progress.as_ref().map(crate::migrate_progress::Revert::done_line)
     }
 }
 
@@ -1025,7 +1009,7 @@ impl RevertRefusal {
 }
 
 /// The plan that restores `repo` to the snapshot in `backup`, or why it cannot.
-pub fn revert_plan(repo: &Path, backup: &Path) -> Result<RevertPlan, RevertRefusal> {
+pub fn revert_plan(repo: &Path, backup: &Path, progress: Option<crate::migrate_progress::Revert>) -> Result<RevertPlan, RevertRefusal> {
     let text = std::fs::read_to_string(backup.join(MANIFEST)).map_err(|e| format!("no tree manifest in {}: {e}", backup.display()))?;
     let manifest: Manifest = serde_json::from_str(&text).map_err(|e| format!("the tree manifest in {} is unreadable: {e}", backup.display()))?;
     for (path, entry) in &manifest.files {
@@ -1044,7 +1028,7 @@ pub fn revert_plan(repo: &Path, backup: &Path) -> Result<RevertPlan, RevertRefus
     if !later.is_empty() {
         return Err(RevertRefusal::conflict(format!("{} changed after `canon migrate` ran, and a revert would discard {}: {}; nothing was written. Revert by hand, or keep the change and leave the migrate in place", if later.len() == 1 { "a file" } else { "files" }, if later.len() == 1 { "that change" } else { "those changes" }, later.join(", "))));
     }
-    Ok(RevertPlan { backup: backup.to_path_buf(), manifest, diff, briefs })
+    Ok(RevertPlan { backup: backup.to_path_buf(), manifest, diff, briefs, progress })
 }
 
 #[cfg(unix)]
@@ -1064,8 +1048,8 @@ fn restore_file(target: &Path, copy: &Path, _: &Entry) -> Result<(), String> {
 }
 
 /// Undo every step of `canon migrate`: files the migrate wrote
-/// or moved are removed, every file it rewrote, moved or removed comes back from the backup (`hot.db` included, its
-/// sidecars dropped), and the git index returns to its entries (the `git mv`s undone). It then re-reads the tree and
+/// or moved are removed, every file it rewrote, moved or removed comes back from the backup, the progress database is
+/// put back as [`crate::migrate_progress::Revert`] says, and the git index returns to its entries (the `git mv`s undone). It then re-reads the tree and
 /// refuses to say done unless it equals the snapshot.
 pub fn revert_apply(repo: &Path, plan: &RevertPlan) -> Result<(), String> {
     let (manifest, copies) = (&plan.manifest, plan.backup.join(SNAPSHOT_DIR));
@@ -1093,11 +1077,9 @@ pub fn revert_apply(repo: &Path, plan: &RevertPlan) -> Result<(), String> {
             Err(_) => {}
         }
         restore_file(&target, &copies.join(path), entry)?;
-        if path == canon_model::paths::HOT_DB_FILE {
-            for sidecar in ["-wal", "-shm"] {
-                let _ = std::fs::remove_file(repo.join(format!("{path}{sidecar}")));
-            }
-        }
+    }
+    if let Some(progress) = &plan.progress {
+        progress.apply(repo, &plan.backup)?;
     }
     if let (true, Some(saved)) = (is_git_tree(repo), &manifest.index) {
         let now = index_entries(repo, &manifest.scope)?;
@@ -1125,11 +1107,22 @@ pub fn run_revert(repo_args: &crate::cli::RepoArgs, backup: Option<&Path>, mode:
     use crate::safety;
     let repo = crate::context::resolve_repo_root(repo_args);
     let refused = |code: &'static str, message: String| crate::cli_error::refused(code, message).hint(atip::Hint::text("run `canon migrate-revert` in a repo `canon migrate --commit` ran in, or name its backup with `--backup .canon/migrate-backup/<timestamp>`")).emit("canon migrate-revert", json);
+    // Remote mode has nowhere to go down to: canon 0.50 cannot open a remote-mode repository, and `canon remote disable` is
+    // the way back to local mode (0.51 F9).
+    if crate::stores::read_storage(&repo.join("canon.yaml")).is_ok_and(|config| config.is_remote()) {
+        return crate::cli_error::refused("REMOTE_OPERATION_UNSUPPORTED", "`canon migrate-revert` restores `.canon/` as a whole, and in remote mode the records are commits of the records repository; nothing was changed")
+            .hint(atip::Hint::text("run `canon remote disable` to move the records back to this repository first"))
+            .emit("canon migrate-revert", json);
+    }
     let dir = match find_backup(&repo, backup) {
         Ok(dir) => dir,
         Err(e) => return refused("MIGRATION_INVALID", e),
     };
-    let plan = match revert_plan(&repo, &dir) {
+    let progress = match crate::migrate_progress::revert_plan(&repo, &dir) {
+        Ok(progress) => progress,
+        Err(e) => return e.emit("canon migrate-revert", json),
+    };
+    let plan = match revert_plan(&repo, &dir, progress) {
         Ok(plan) => plan,
         Err(e) => return refused(if e.conflict { "MIGRATION_CONFLICT" } else { "MIGRATION_INVALID" }, e.message),
     };
@@ -1178,6 +1171,9 @@ pub fn run_revert(repo_args: &crate::cli::RepoArgs, backup: Option<&Path>, mode:
         return crate::migrate::stopped("STOPPED", e, "the backup is intact: fix what the message names, then run `canon migrate-revert` again").emit("canon migrate-revert", json);
     }
     log.line(format!("canon migrate-revert: restored {} path(s) and removed {} from {relative}/", committed.effects.iter().filter(|e| e.action == "restore").count(), committed.effects.iter().filter(|e| e.action == "remove").count()));
+    if let Some(line) = plan.progress_line() {
+        log.line(line);
+    }
     if json {
         crate::json_out::data("migrate-revert", &MigrateReport { steps: log.into_lines(), backup_dir: Some(relative), index_records_written: None, index: None, plan: committed });
     }

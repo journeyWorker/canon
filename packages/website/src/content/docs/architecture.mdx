@@ -13,7 +13,7 @@ toolchain required.
 ┌──── canon (this repo) ────────────────────────────────┐
 │ crates/                                               │
 │    canon-model   types + versioned JSON schemas       │
-│    canon-store   ledger and hot.db stores             │
+│    canon-store   ledger and progress.db stores             │
 │    canon-ingest  plan + artifact adapters             │
 │    canon-gate    trust spine (covered/green)          │
 │    canon-learn   role-namespaced strategy memory      │
@@ -39,7 +39,7 @@ toolchain required.
   it. Dispatch also records an immutable, content-addressed ContextPack
   lineage; see [`context-pack`](/cli/#setup).
 - **canon-store** — one `Store` that sends each record kind to the
-  git-backed ledger or the sqlite hot database.
+  git-backed ledger or the sqlite progress database.
 - **canon-ingest** — the adapter registry that turns artifact evidence
   (ledger, divergences, openspec tasks, handoffs) and plan dialects into
   canon-model records.
@@ -72,24 +72,24 @@ working tree. No setting changes the place and no credential is needed:
 
 ```
 ┌──────────────────────┬──────────────────────────┬──────────────────────────┐
-│ ledger (Git)         │ hot database (SQLite)    │ attachments              │
+│ ledger (Git)         │ progress database (SQLite)    │ attachments              │
 ├──────────────────────┼──────────────────────────┼──────────────────────────┤
 │ authored specs       │ task / handoff /         │ evidence bytes           │
 │ promoted strategies  │ run                      │ (.canon/artifacts/       │
-│ evidence ledger      │ (.canon/hot.db,          │ sha256/, Git or Git LFS) │
+│ evidence ledger      │ (.canon/progress.db,          │ sha256/, Git or Git LFS) │
 │ (Hive, append-only)  │ gitignored)              │                          │
 └──────────────────────┴──────────────────────────┴──────────────────────────┘
 ```
 
 `canon init` uses Git for durable, reviewable records — append-only,
 Hive-partitioned JSON reviewable in a normal PR diff — and local SQLite for
-high-volume operational records (`.canon/hot.db`, gitignored by `canon init`).
+high-volume operational records (`.canon/progress.db`, gitignored by `canon init`).
 The only storage setting is the optional `storage:` block of `canon.yaml`
 (`mode: local`, `attachments: git | lfs`). See
 [Tiered storage](/concepts/tiered-storage/).
 
 Retention is a separate lifecycle boundary: `canon purge` removes only the
-allowlisted operational records from the ledger and `.canon/hot.db`.
+allowlisted operational records from the ledger and `.canon/progress.db`.
 It does not rewrite Git history.
 `canon export` produces a redacted manifest, and access to query/export/purge
 is appended to `.canon/audit/access.jsonl` of the repository whose

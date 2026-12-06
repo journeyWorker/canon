@@ -399,7 +399,7 @@ kind, role, sha, edges), the archive's earlier versions included; an id no recor
 says, an ambiguous sha prefix or any other operand is exit 2 and the message
 names the three shapes. Both read a derived index, `.canon/index/search.db`,
 and first rebuild it in full when an input changed (records of the ledger and
-this worktree's sqlite hot store, briefs, `.feature` files). It is gitignored
+this worktree's sqlite progress store, briefs, `.feature` files). It is gitignored
 (`canon init` adds the line; until then the commands warn), never a source of
 records, and deleting it changes nothing but `data.index.rebuilt`. Staged
 records are not read.

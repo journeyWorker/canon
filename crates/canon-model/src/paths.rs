@@ -29,10 +29,18 @@ pub const LEDGER_DIR: &str = ".canon/ledger";
 pub const SPECS_DIR: &str = ".canon/specs";
 
 /// The sqlite database file holding `task`, `handoff` and `run` records.
-pub const HOT_DB_FILE: &str = ".canon/hot.db";
+pub const PROGRESS_DB_FILE: &str = ".canon/progress.db";
 
 /// The `.gitignore` line covering the sqlite db + its WAL/SHM siblings.
-pub const HOT_DB_GITIGNORE: &str = ".canon/hot.db*";
+pub const PROGRESS_DB_GITIGNORE: &str = ".canon/progress.db*";
+
+/// The name [`PROGRESS_DB_FILE`] had before 0.51. Nothing opens it: a command that would open the progress database
+/// refuses while it exists (`STORAGE_MIGRATION_REQUIRED`), and `canon migrate` moves it to [`PROGRESS_DB_FILE`].
+pub const LEGACY_PROGRESS_DB: &str = ".canon/hot.db";
+
+/// The `.gitignore` line canon 0.50 and earlier wrote for [`LEGACY_PROGRESS_DB`]; `canon migrate` replaces it with
+/// [`PROGRESS_DB_GITIGNORE`].
+pub const LEGACY_PROGRESS_DB_GITIGNORE: &str = ".canon/hot.db*";
 
 /// Warm trajectory store (rebuildable parquet, gitignored). Overridable
 /// via `learn.root`.
@@ -168,8 +176,8 @@ mod tests {
         let all = [
             LEDGER_DIR,
             SPECS_DIR,
-            HOT_DB_FILE,
-            HOT_DB_GITIGNORE,
+            PROGRESS_DB_FILE,
+            PROGRESS_DB_GITIGNORE,
             LEARN_DIR,
             STRATEGIES_DIR,
             VOCAB_DIR,

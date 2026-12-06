@@ -154,7 +154,7 @@ fn ledger_naming_01_every_kind_is_stored_under_the_one_name_rule() {
 #[test]
 fn ledger_naming_01_sqlite_rows_carry_the_same_key() {
     let dir = tempfile::tempdir().unwrap();
-    let tier = canon_store::sqlite_tier::SqliteTier::connect(&dir.path().join("hot.db")).unwrap();
+    let tier = canon_store::sqlite_tier::SqliteTier::connect(&dir.path().join("progress.db")).unwrap();
     let body = well_formed("evidence");
     tier.write(&raw(&body)).unwrap();
     let rows = tier.all_rows().unwrap();
@@ -394,7 +394,7 @@ fn ledger_naming_06_a_git_key_conflict_refuses_the_batch_and_leaves_nothing() {
 #[test]
 fn ledger_naming_08_sqlite_key_conflict_rolls_the_batch_back() {
     let dir = tempfile::tempdir().unwrap();
-    let tier = canon_store::sqlite_tier::SqliteTier::connect(&dir.path().join("hot.db")).unwrap();
+    let tier = canon_store::sqlite_tier::SqliteTier::connect(&dir.path().join("progress.db")).unwrap();
     let (first, second) = (finding_n(1), finding_n(2));
     // Plant a row at `second`'s key whose JSON differs: write another finding, then re-key it onto that key.
     let planted = finding_n(9);
@@ -580,7 +580,7 @@ fn ledger_naming_11_effect_and_manifest_ids_follow_the_new_rule() {
     // `purge` takes only `run` and `trajectory`: a run, which is a row of the work tree's sqlite file.
     let mut run = well_formed("run");
     run["at"] = json!("2026-01-01T00:00:00Z");
-    canon_store::sqlite_tier::SqliteTier::connect(&fixture.root.path().join(".canon/hot.db")).unwrap().write(&raw(&run)).unwrap();
+    canon_store::sqlite_tier::SqliteTier::connect(&fixture.root.path().join(".canon/progress.db")).unwrap().write(&raw(&run)).unwrap();
     let want = format!("run:{RUN_LOWER}:{}", d8(&run));
     let purge = json_of(&fixture.run_canon(&["purge", "--kind", "run", "--before", "2026-06-01", "--json"]));
     let record = purge["data"]["effects"][0]["record"].as_str().unwrap_or_else(|| panic!("{purge}"));
@@ -948,7 +948,7 @@ fn ledger_naming_18_keyless_evidence_is_refused_by_the_model_for_every_writer() 
     assert!(files(dir.path()).is_empty());
 
     // sqlite tier
-    let sqlite = canon_store::sqlite_tier::SqliteTier::connect(&dir.path().join("hot.db")).unwrap();
+    let sqlite = canon_store::sqlite_tier::SqliteTier::connect(&dir.path().join("progress.db")).unwrap();
     let err = sqlite.write(&raw(&body)).expect_err("sqlite");
     assert!(matches!(err, StoreError::Layout(_)), "{err:?}");
     assert!(sqlite.all_rows().unwrap().is_empty());

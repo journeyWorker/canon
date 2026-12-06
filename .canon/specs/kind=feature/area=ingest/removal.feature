@@ -42,10 +42,10 @@ Feature: ingest removal
   @case:happy
   @flow:canon-0-39-session-ingest-removal.F3
   @ingest.removal.04
-  Scenario: canon runs create and end write the Run to the hot database
+  Scenario: canon runs create and end write the Run to the progress database
     Given a repo made by canon init and a role, a regime and an actor
     When canon runs create and then canon runs end run
-    Then begin writes the Run to .canon/hot.db and query --kind run finds one record
+    Then begin writes the Run to .canon/progress.db and query --kind run finds one record
     And end exits 0 on the same Run
 
   # canon: {"schema":1,"at":"2026-11-08T06:20:00Z","actor":{"agent_id":"spec-ingest","role":"planner"}}
@@ -114,11 +114,11 @@ Feature: ingest removal
   @case:happy
   @flow:canon-0-39-session-ingest-removal.F6
   @ingest.removal.10
-  Scenario: The sessions scenarios left with their feature file and the hot store location one moved to the plans feature
+  Scenario: The sessions scenarios left with their feature file and the progress store location one moved to the plans feature
     Given the specs of area ingest
     When the corpus is read
     Then `sessions.feature` does not exist and no feature file names a removed sessions scenario id
-    And `plans.feature` holds the hot store location scenario as ingest.plans.14 with its flow tag and body
+    And `plans.feature` holds the progress store location scenario as ingest.plans.14 with its flow tag and body
 
   # canon: {"schema":1,"at":"2026-11-08T06:20:00Z","actor":{"agent_id":"spec-ingest","role":"planner"}}
   @subject:ingest-pipelines
@@ -139,7 +139,7 @@ Feature: ingest removal
   @flow:canon-0-39-session-ingest-removal.F2
   @ingest.removal.14
   Scenario: A fresh canon init store takes a Run-writing command with no environment variable and no service
-    Given a repo made by canon init whose hot database is the sqlite file `.canon/hot.db`
+    Given a repo made by canon init whose progress database is the sqlite file `.canon/progress.db`
     When canon runs create runs there
     Then it exits 0 and the sqlite file exists
     And no service and no environment variable was needed

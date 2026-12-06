@@ -25,7 +25,7 @@ import { Steps } from "@astrojs/starlight/components";
    리뷰 가능한 레코드는 Git에, 대량으로 발생하는 운영 레코드는
    로컬 SQLite 파일에 둡니다. canon-model의 13개 레코드 종류 중 10개는
    git으로 추적되는 ledger(`.canon/ledger`)에 쓰이고, `task`, `handoff`,
-   `run`은 `.canon/hot.db`(gitignore 처리됨)에 쓰입니다. 위치는 고정이라
+   `run`은 `.canon/progress.db`(gitignore 처리됨)에 쓰입니다. 위치는 고정이라
    `canon.yaml`에는 `storage:` 블록과 실제로 동작하는 `specs.roots[]` 항목 하나,
    비어 있는 `plans: { sources: [] }`만 들어 있습니다:
 
@@ -45,7 +45,7 @@ import { Steps } from "@astrojs/starlight/components";
    `canon init`은 기존 `canon.yaml`을 덮어쓰지 않고 거부합니다.
    기존 설정은 언제든 다시 검증할 수 있습니다 (`inventory sync`와
    `ingest-plans`가 쓰는 엄격한 로더를 연쇄 실행하고, `storage:`가 올바른지와
-   `.canon/hot.db`가 열리는지도 확인합니다):
+   `.canon/progress.db`가 열리는지도 확인합니다):
 
    ```bash
    bunx @journeykit/canon init-check

@@ -32,7 +32,7 @@ pub fn preview_digest(stdout: &str) -> Option<String> {
 
 /// A tempdir-rooted fixture: `<root>/canon.yaml` (the default local
 /// `storage:` setting), `<root>/.canon/ledger` (the git ledger) and
-/// `<root>/.canon/hot.db` (`task`, `handoff` and `run` records).
+/// `<root>/.canon/progress.db` (`task`, `handoff` and `run` records).
 pub struct Fixture {
     pub root: tempfile::TempDir,
 }
@@ -107,14 +107,14 @@ impl Fixture {
         git.write(&record).unwrap()
     }
 
-    /// Write a `Task` record into `.canon/hot.db` through `canon-store`'s
+    /// Write a `Task` record into `.canon/progress.db` through `canon-store`'s
     /// own `Store` (s19 `query-scope-filters` fixtures).
     pub fn plant_task(&self, task_id: &str, title: &str, status: TaskStatus, at: DateTime<Utc>) -> WriteReceipt {
         let record = Task::new(Envelope::current(RecordKind::Task, at, actor()), TaskId::parse(task_id).unwrap(), title, status, None);
         canon_store::store::Store::new(self.root.path(), false).persist(&record).unwrap()
     }
 
-    /// Write a `Handoff` record into `.canon/hot.db` through `canon-store`'s `Store` —
+    /// Write a `Handoff` record into `.canon/progress.db` through `canon-store`'s `Store` —
     /// `content_tag` varies the body so two writes at the SAME `id`
     /// produce distinct digests (a genuine second version, never a
     /// dedup no-op).

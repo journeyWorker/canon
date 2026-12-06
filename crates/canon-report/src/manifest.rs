@@ -149,8 +149,8 @@ pub struct Manifest {
     /// under an unchanged `source_digest`:
     ///
     /// - report inputs that are not git-tier record files at all —
-    ///   `canon.yaml` itself, the `.canon/hot.db` rows that
-    ///   `stg_hot_records` unions into `stg_records` (this crate
+    ///   `canon.yaml` itself, the `.canon/progress.db` rows that
+    ///   `stg_progress_records` unions into `stg_records` (this crate
     ///   digests the git tier only, by design: `crate::digest`'s
     ///   module doc);
     /// - the refused-core-body exception, stated in full beside the

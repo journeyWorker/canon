@@ -28,7 +28,7 @@
 //! - learn root — `canon.yaml`'s `learn:` section
 //!   (`canon_learn::LearnConfig`), `.canon/learn` when the file or the
 //!   section is absent.
-//! - hot db — `.canon/hot.db`, so the `task`, `handoff` and `run` records
+//! - progress db — `.canon/progress.db`, so the `task`, `handoff` and `run` records
 //!   reach the report; an absent file is no rows.
 
 use std::path::{Path, PathBuf};
@@ -49,6 +49,8 @@ pub enum ReportConfigError {
     Storage(#[from] StoreCliError),
     #[error("parsing `{}`: {source}", path.display())]
     Learn { path: PathBuf, source: LearnError },
+    #[error("{}", canon_store::tier::progress_renamed_text(.0))]
+    ProgressDb(canon_store::storage::ProgressDbRefusal),
 }
 
 impl ReportConfigError {
@@ -57,6 +59,7 @@ impl ReportConfigError {
         match self {
             ReportConfigError::Storage(error) => crate::read_cause::store_cli_error(error),
             ReportConfigError::Learn { .. } => crate::read_cause::config_error(self.to_string()),
+            ReportConfigError::ProgressDb(found) => crate::progress_db::refusal(found),
         }
     }
 }
@@ -69,6 +72,8 @@ fn resolve_roots(repo: &Path) -> Result<Roots, ReportConfigError> {
     if canon_yaml.exists() {
         crate::stores::read_storage(&canon_yaml)?;
     }
+    // The report reads the progress database: its pre-0.51 name is refused before anything is read.
+    canon_store::storage::require_current_progress_db(repo).map_err(ReportConfigError::ProgressDb)?;
     let git_root = GateCtx::from_repo(repo).ledger_root;
 
     let learn_config = match std::fs::read_to_string(&canon_yaml) {
@@ -77,7 +82,7 @@ fn resolve_roots(repo: &Path) -> Result<Roots, ReportConfigError> {
     };
     let learn_root = repo.join(learn_config.root);
 
-    Ok(Roots::new(git_root, learn_root).with_hot_db(Some(repo.join(canon_store::storage::HOT_DB))))
+    Ok(Roots::new(git_root, learn_root).with_progress_db(Some(repo.join(canon_store::storage::PROGRESS_DB))))
 }
 
 /// Resolves `--repo` (design D7 ancestor walk) and builds the
@@ -201,12 +206,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn resolve_roots_defaults_to_the_canon_ledger_learn_hot_convention_with_no_canon_yaml() {
+    fn resolve_roots_defaults_to_the_canon_ledger_learn_progress_convention_with_no_canon_yaml() {
         let dir = tempfile::tempdir().unwrap();
         let roots = resolve_roots(dir.path()).unwrap();
         assert_eq!(roots.git_root, dir.path().join(".canon/ledger"));
         assert_eq!(roots.learn_root, dir.path().join(".canon/learn"));
-        assert_eq!(roots.hot_db, Some(dir.path().join(".canon/hot.db")));
+        assert_eq!(roots.progress_db, Some(dir.path().join(".canon/progress.db")));
     }
 
     #[test]

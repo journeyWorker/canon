@@ -12,7 +12,7 @@ packages/cli/man/
 man-pages/
 .superpowers/
 *.duckdb
-# Local runtime store roots (git/hot/cold-tier ledger + cursors + trajectory,
+# Local runtime store roots (git ledger + cursors + trajectory,
 # written by `canon ingest`/`sync` and tests; derived from committed
 # openspec/ + specs/ sources, regenerable, never committed).
 #
@@ -98,8 +98,8 @@ __pycache__/
 vendors/
 # Astro build cache (packages/website).
 .astro/
-# canon's sqlite hot tier (s32 sqlite-hot-backend) -- db file + WAL/SHM sidecars.
-.canon/hot.db*
+# canon's sqlite progress store -- db file + WAL/SHM sidecars.
+.canon/progress.db*
 # canon's scenario index -- derived from the .feature files, rebuilt by every reader.
 .canon/ledger/kind=scenario/
 # Its archive of superseded versions: derived the same way, and no reader needs it

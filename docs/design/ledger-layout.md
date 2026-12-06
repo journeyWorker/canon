@@ -7,7 +7,7 @@ status: Accepted
 - **Scope:** the name every stored record gets, in every store: the ledger
   (`.canon/ledger`, `.canon/archive`, `.canon/ledger/_staging`), plugin
   overlay kinds (`kind=<ns.kind>/`), the sqlite `(kind, id, digest)` keys of
-  `.canon/hot.db`, and the places that read a
+  `.canon/progress.db`, and the places that read a
   name back (report views, archive scoping, the conformance normalizer).
 - **Change:** `canon-0-30-ledger-naming` (`.canon/changes/`), release 0.30.
 - **Measured at:** `main` 0977bce1 (canon 0.29.0). Canon's own ledger and
@@ -210,12 +210,12 @@ Specified as scenarios in the change, since they are output:
    `canon-storage`).
 5. **Moves** ledger, archive, staging and overlay files with `git mv`; rewrites
    evidence bodies (kind value) and recomputes their digests.
-6. **Rekeys** sqlite rows (`hot.db`) through the same plan.
+6. **Rekeys** sqlite rows (`progress.db`) through the same plan.
 7. **Rewrites `.gitignore`** negations that name a renamed kind directory
    (`!.canon/ledger/kind=evidence_record/`), or reports them when it cannot.
 8. **Backs up** by whole-tree snapshot before a committed migrate:
    `.canon/migrate-backup/<stamp>/{tree-manifest.json,.snapshot/}` holds
-   `canon.yaml`, `.gitignore`, `AGENTS.md`, `.canon/` (`hot.db` included), spec
+   `canon.yaml`, `.gitignore`, `AGENTS.md`, `.canon/` (`progress.db` included), spec
    roots, openspec changes, hook and skill paths, and the git index entries.
    `canon migrate-revert [--backup DIR]` previews the undo. Run `canon migrate-revert
    --commit --plan-digest D` to restore the snapshot and undo the moves and `git mv`s.

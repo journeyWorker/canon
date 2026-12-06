@@ -7,7 +7,7 @@
 //!   the config-driven scan `canon_ingest::artifact_registry::
 //!   resolve_and_parse` already drives unmodified), and
 //! - a RECORDS-source `Handoff` row planted straight into canon-store's
-//!   own `Store` (the work tree's `.canon/hot.db`, where `handoff`
+//!   own `Store` (the work tree's `.canon/progress.db`, where `handoff`
 //!   records live) — the exact input
 //!   `canon_ingest::artifact_adapters::handoff`'s own module doc names
 //!   as "a driver living OUTSIDE this crate ... resolving canon's own
@@ -93,7 +93,7 @@ fn plant_ledger_code_review_finding(ledger_scan_root: &Path) {
 
 /// The RECORDS-source half: a real, typed `Handoff` — created, claimed,
 /// then completed — written through canon-store's own `Store` into the
-/// repo's `.canon/hot.db`, so `crate::artifact_ingest`'s read step has
+/// repo's `.canon/progress.db`, so `crate::artifact_ingest`'s read step has
 /// a genuine row to return. `events_for` (handoff.rs)
 /// emits exactly THREE events for this shape: created, claimed, done —
 /// all `NonVerdict` (design D3: "a handoff is management plumbing"),
@@ -111,7 +111,7 @@ fn plant_handoff(repo: &Path) -> HandoffId {
     let mut handoff = Handoff::new(HandoffFields { envelope, id: id.clone(), chain_id: Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: "S14 fixture handoff".into(), openspec_change_slug: None, body });
     handoff.transition_to(HandoffState::InProgress, "2026-07-01T09:11:00Z".parse().unwrap(), Some("s14-agent")).unwrap();
     handoff.transition_to(HandoffState::Done, "2026-07-01T09:20:00Z".parse().unwrap(), None).unwrap();
-    Store::new(repo, false).persist(&handoff).expect("write handoff fixture into .canon/hot.db");
+    Store::new(repo, false).persist(&handoff).expect("write handoff fixture into .canon/progress.db");
     id
 }
 

@@ -152,7 +152,7 @@ fn trace_repo() -> TempDir {
     let repo = dir.path();
     let yaml = "storage:\n  mode: local\nspecs:\n  roots:\n    - id: root\n      root: .canon/specs\nwrite:\n  promote: auto\n";
     std::fs::write(repo.join("canon.yaml"), yaml).expect("canon.yaml");
-    std::fs::write(repo.join(".gitignore"), ".canon/index/\n.canon/hot.db*\n").expect("gitignore");
+    std::fs::write(repo.join(".gitignore"), ".canon/index/\n.canon/progress.db*\n").expect("gitignore");
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["commit", "-q", "-m", "base"]] {
         let out = Command::new("git").args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "gc.auto=0"]).args(args).current_dir(repo).output().expect("git");
         assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));

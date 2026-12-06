@@ -64,7 +64,7 @@ const LEDGER_DIR_NAME: &str = "ledger";
 /// The kinds whose superseded versions are archived: the git-routed,
 /// authored kinds whose readers fold to one current record. Execution
 /// kinds (`task`, `handoff`, `session`, `run`, `event`, `trajectory`)
-/// route to the hot and cold rungs by default and are not archived;
+/// live in the progress store and are not archived;
 /// `strategy_item` has no folding reader.
 pub const ARCHIVED_KINDS: [RecordKind; 8] = [
     RecordKind::Change,
