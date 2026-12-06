@@ -17,7 +17,7 @@ waive:
     reason: "흐름마다 성공 시나리오와 실패 경로가 한 줄에 있어야 한다"
   - rule: "prose.length"
     section: "questions"
-    reason: "journey가 정할 열 항목의 기본값과 대안, 선례의 출처와 가져온 것과 버린 것을 한 곳에 둔다"
+    reason: "journey가 정할 항목의 기본값과 대안, 선례의 출처와 가져온 것과 버린 것을 한 곳에 둔다"
   - rule: "prose.code-citation"
     section: "intent"
     reason: "명령, 오류 코드, 설정 키, 시험 바이너리의 이름은 측정과 조사가 지목한 대상의 철자 자체다"
@@ -51,7 +51,7 @@ waive:
 ---
 # canon 0.52.0: 호출마다 카탈로그 전체를 만드는 시동 비용 제거, atip 크레이트와 검사기 0.9.0(거절이 입력을 되풀이하지 않는다), 암묵 openspec 소스 제거, skills-install의 디렉터리 링크, migrate가 고치는 scaffold 주석
 
-Source: canon `origin/main` `0bc2e9c42`(0.51.0)의 `Cargo.toml`, `tools/atip-check/package.json`, `.github/workflows/test.yml`, `justfile`, `canon.yaml`, `README.md`, `CHANGELOG.md`, `canon/skills/reference/canon-gate.md`, `crates/canon-cli/src`(`spec.rs`, `input.rs`, `reports.rs`, `main.rs`, `run/entry.rs`, `run/skills.rs`, `cli_error.rs`, `paging.rs`, `plans.rs`, `gate.rs`, `brief.rs`, `migrate.rs`, `migrate_progress.rs`, `init.rs`, `skills.rs`, `progress_db.rs`, `validators.rs`, `schema.rs`, `remote/`), `crates/canon-server/src`(`http.rs`, `service.rs`), `crates/canon-cli/tests/gate.rs`. 태그 `v0.16.0`부터 `v0.50.0`까지의 `init.rs`. 이슈 journeyWorker/canon #176, #178, #180, #181, #182. atip 저장소 `origin/main` `80903cf`의 `CHANGELOG.md`(크레이트 0.7.0, 0.8.0, 검사기 0.8.0, 0.9.0), `spec/CHANGES.md`, `spec/ATIP-0002-errors.md`, `spec/ATIP-0006-redaction.md`, `spec/ATIP-0037-http-request.md`, `crates/atip-check/src/checks/documents.rs`, crates.io의 `atip` 0.6.0, 0.7.0, 0.8.0 소스. 이전 brief `canon-0-42-test-cost`, `canon-0-44-ci-optimize`, `canon-0-50-atip-0-7`, `canon-0-51-remote-mode`. 팀 메모리 `MEM-VIV-2612-0359-7`, `MEM-VIV-2612-0121-0`. 측정 원자료는 forca-storage `projects/canon/2026-12-07-0-52/`의 `ci-180/`(샌드박스, GitHub 러너, CI 이력)와 `atip-176/`에 있다.
+Source: canon `origin/main` `0bc2e9c42`(0.51.0)의 `Cargo.toml`, `tools/atip-check/package.json`, `.github/workflows/test.yml`, `justfile`, `canon.yaml`, `README.md`, `CHANGELOG.md`, `canon/skills/reference/canon-gate.md`, `crates/canon-cli/src`(`spec.rs`, `input.rs`, `reports.rs`, `main.rs`, `run/entry.rs`, `run/skills.rs`, `cli_error.rs`, `paging.rs`, `plans.rs`, `gate.rs`, `brief.rs`, `migrate.rs`, `migrate_progress.rs`, `init.rs`, `skills.rs`, `progress_db.rs`, `validators.rs`, `schema.rs`, `remote/`), `crates/canon-server/src`(`http.rs`, `service.rs`), `crates/canon-cli/tests/gate.rs`. 태그 `v0.16.0`부터 `v0.50.0`까지의 `init.rs`. 이슈 journeyWorker/canon #176, #178, #180, #181, #182. atip 저장소 `origin/main` `80903cf`의 `CHANGELOG.md`(크레이트 0.7.0, 0.8.0, 검사기 0.8.0, 0.9.0), `spec/CHANGES.md`, `spec/ATIP-0002-errors.md`, `spec/ATIP-0006-redaction.md`, `spec/ATIP-0037-http-request.md`, `crates/atip-check/src/checks/documents.rs`, crates.io의 `atip` 0.6.0, 0.7.0, 0.8.0 소스. 이전 brief `canon-0-42-test-cost`, `canon-0-44-ci-optimize`, `canon-0-50-atip-0-7`, `canon-0-51-remote-mode`. 팀 메모리 `MEM-VIV-2612-0359-7`, `MEM-VIV-2612-0121-0`. 측정 원자료는 forca-storage `projects/canon/2026-12-07-0-52/`에 있다. `ci-180/`(GitHub 러너, CI 이력, `sandbox/`의 실험 스크립트와 `e1.out`, `e2.out`, `e3.out`), `sandbox-logs-all.tgz`(샌드박스의 기록), `atip-176/`, `survey-21-repos.json`이다. 릴리스 CI의 시험 바이너리별 시간은 `projects/canon/2026-12-05-2026-12-05-remote-hosting/impl/`의 `ci-offline-*.log`에서 읽었다.
 
 ## Intent
 
@@ -77,8 +77,22 @@ canon 0.51.0에는 이슈 다섯 개가 남아 있다. 둘(#176, #178)은 0.51.0
 | `canon --version`(카탈로그를 만들지 않는다) | 0.87억 | 0.94억 |
 | 호출 시간(40회 중앙값) | 419 ms | 417 ms |
 
-- 입력을 읽는 단계가 호출된 operation 하나의 인자 명세를 얻으려고 카탈로그 전체를 만든다. 카탈로그는 operation 92개의 예시 92줄과 validator의 거절 예 87줄을 명령 줄로 적어 두고, 한 줄을 풀 때마다 명령 트리 전체를 복제한다. 복제 179번이 호출 한 번의 85%다.
-- 복제를 없앤 실험 빌드(한 줄 고침, 측정 뒤 되돌림)는 32.6억에서 13.9억으로, 365 ms에서 197 ms로 줄었다. `canon schema`의 답 네 개는 고치기 전과 바이트가 같았다. 남은 13.9억의 75%도 카탈로그다. 모든 operation의 보고서 JSON Schema를 만들고 컴파일하고 투영하는 일이다.
+- 모든 호출이 입력을 읽기 전에 카탈로그 전체를 한 번 만든다. 카탈로그는 operation 92개의 예시 92줄과 validator의 거절 예 87줄을 명령 줄로 적어 두고, 한 줄을 풀 때마다 명령 트리 전체를 복제한다. 복제 179번이 호출 한 번의 85%다.
+- 실험 빌드 셋으로 줄일 수 있는 몫을 쟀다(0.51.0의 소스에 몇 줄을 고쳤고 측정 뒤 되돌렸다). 첫째는 명령 트리를 줄마다 복제하지 않고 한 벌을 다시 쓴다. 둘째는 카탈로그에 넣는 보고서 JSON Schema를 만들지 않는다. 셋째는 의존 크레이트만 `opt-level = 2`로 컴파일하고 canon의 크레이트는 디버그로 둔다. 같은 샌드박스에서 같은 `canon status --json`을 쟀다. CPU 시간은 user와 sys의 합이고 30회의 중앙값이다.
+
+| 빌드 | 명령 수 | CPU 시간 |
+| --- | --- | --- |
+| 0.51.0, 디버그 | 32.6억 | 325 ms |
+| 복제 제거, 디버그 | 13.9억 | 200 ms |
+| 복제 제거와 스키마 생략, 디버그 | 9.5억 | 120 ms |
+| 복제 제거, 의존 크레이트 최적화 | 6.9억 | 99 ms |
+| 복제 제거와 스키마 생략, 의존 크레이트 최적화 | 4.2억 | 64 ms |
+| 복제 제거, release | 3.4억 | 47 ms |
+| 복제 제거와 스키마 생략, release | 2.0억 | 30 ms |
+
+- 복제를 없앤 빌드의 `canon schema` 답 네 개와 `status --json`의 답은 0.51.0과 바이트가 같았다. 스키마를 생략한 빌드도 `status --json`과 `schema --json`의 답이 같았다. 복제를 없앤 뒤 남은 13.9억의 75%(10.5억)는 여전히 카탈로그다. 그 안에서 보고서 스키마를 만드는 일이 4.7억이고 atip 크레이트의 투영이 3.2억이다.
+- 어느 빌드에서나 `canon schema --json`의 비용은 `canon status --json`과 같다(release에서 3.3억과 3.4억). 카탈로그를 답하는 호출과 답하지 않는 호출이 같은 일을 한다. `canon --version`은 디버그 0.94억, release 0.21억이다.
+- callgrind의 명령 수는 같은 바이너리를 다시 재도 0.001% 안에서 같았다.
 - 이 코드는 0.49의 atip/2 이식에서 들어왔다. CI의 시험 단계는 0.48.1에서 8.4분이었고 0.49.0에서 68.8분과 71.5분, 0.50.0에서 59.9분, 0.51.0에서 97.7분이다. `test.yml`의 주석 "가장 긴 실행은 36.5분"은 0.49 이전의 값이다.
 
 0.50.0에서 0.51.0으로 늘어난 몫은 따로 쟀다. 같은 GitHub 러너 한 대(AMD EPYC 9V45, 4 CPU)에서 두 버전의 시험 바이너리 셋을 namespace 밖과 안에서 두 번씩 돌렸다. 단위는 초다.
@@ -98,7 +112,7 @@ canon 0.51.0에는 이슈 다섯 개가 남아 있다. 둘(#176, #178)은 0.51.0
 
 측정은 같은 샌드박스에서 `origin/main` `0bc2e9c42`를 CI의 `atip` 잡과 같은 `cargo build --locked -p canon-cli --features remote-fake`로 빌드한 바이너리로 했다. 인자는 `atip check --level L2 --jobs 6 --deep --json --fixture crates/canon-cli/tests/atip/canon.fixture.json`이고 DuckDB는 CI와 같은 1.5.6이다. 기준선으로 고정된 검사기 0.7.0을 먼저 돌렸고 통과했다(통과 63, 지원하지 않음 4).
 
-- 검사기 0.9.0은 종료 코드 1, `LEVEL_FAILED`다. MUST 60개가 통과하고 1개가 실패한다. 4개는 canon이 선언하지 않는 기능이어서 판정하지 않는다(`L2.idempotency-key`, `L2.work`, `L2.stream`, `L1.search`). 이 넷은 0.7.0에서도 같다.
+- 검사기 0.9.0은 종료 코드 1, `LEVEL_FAILED`다. 검사 68개 가운데 63개가 통과하고 MUST 1개가 실패한다. 통과한 것 가운데 MUST는 60개다. 나머지 넷은 canon이 선언하지 않는 기능이어서 판정하지 않는다. MUST인 `L2.idempotency-key`, `L2.work`, `L2.stream`과 SHOULD인 `L1.search`다. 이 넷은 0.7.0에서도 같다.
 - 실패한 규칙은 `L0.no-echo` 하나다(ATIP-0006 1.1). 발견은 853건이고 모두 "`INPUT_INVALID`가 `received`를 싣는다"다. operation 95개 가운데 89개에서 나왔다. 850건은 `--input` 문서의 거절이고 3건은 명령 줄(`--limit=0`)의 거절이다. 걸리지 않은 여섯은 `dashboard`, `remote.exchange`, `remote.land`, `remote.login`, `remote.publish`, `remote.sync`다.
 - 검사기 0.8.0의 결과는 0.9.0과 `meta.toolVersion`만 다르다.
 - 크레이트만 올린 트리도 쟀다. `atip`을 0.7.0이나 0.8.0으로 올리면 canon은 두 곳에서 컴파일되지 않는다. 페이지 읽기가 `cursor::expired`를 부르는 자리와 `schema` 답의 거절을 만드는 자리다. 두 호출에서 없어진 인자만 뺀 트리를 검사기 0.9.0으로 돌렸다. 실패는 여전히 `L0.no-echo` 하나이고 발견은 853건에서 10건으로 준다. 10건은 operation 다섯(`briefs.check`, `briefs.get`, `prompts.get`, `strategies.approval-payload`, `subjects.get`)의 `/id`를 canon의 validator가 거절한 답이다. 크레이트 0.7.0과 0.8.0의 결과가 같다.
@@ -114,9 +128,9 @@ GitHub 코드 검색으로 기본 브랜치에 `canon.yaml`이 있는 저장소 
 
 ## Desired outcome
 
-- ==**카탈로그를 답하지 않는 호출은 카탈로그 전체를 만들지 않는다.**== 디버그 빌드에서 빈 저장소의 `canon status --json` 한 번이 실행하는 명령 수가 0.51.0의 5분의 1 이하(6.5억 이하)다. 출력은 한 바이트도 바뀌지 않는다.
+- ==**호출 한 번의 시동 비용이 0.51.0의 6분의 1 이하다.**== 빈 저장소의 `canon status --json` 한 번이 실행하는 명령 수가 CI가 시험에 쓰는 빌드에서 5.0억 이하이고 release 빌드에서 2.5억 이하다. 0.51.0의 디버그 빌드는 32.6억이다. 출력은 한 바이트도 바뀌지 않는다.
 - GitHub 러너에서 offline 잡이 70분 안에 끝난다. 목표는 no-network 시험 단계 35분 이하다. 잡의 제한 시간과 `test.yml`의 주석은 고친 뒤 잰 값으로 다시 적는다.
-- 같은 원인이 돌아오면 CI가 실패한다. 카탈로그를 답하지 않는 호출의 CPU 시간이 `canon schema --json`의 절반을 넘으면 `bench-shape` 잡이 실패한다.
+- 같은 원인이 돌아오면 CI가 실패한다. 두 빌드의 명령 수를 callgrind로 재서 저장소에 적은 한도를 넘으면 실패하는 점검을 둔다.
 - canon 0.52.0이 검사기 0.9.0의 `atip check --level L2 --deep`을 통과한다. 크레이트와 검사기의 버전은 `Cargo.toml`, `Cargo.lock`, `tools/atip-check/package.json`, `bun.lock`, CI 주석, README, `justfile`에서 한 값이다.
 - 입력 검증, 프레이밍, 바인딩이 낸 거절은 `error.received`와 `details[].received`를 싣지 않고, `message`와 `hint`에 호출자가 보낸 값을 적지 않는다. canon 자신의 거절은 canon이 아는 상수와 서버나 lock이 스스로 밝힌 값만 `received`에 싣는다.
 - `canon.yaml`에 `plans:` 키가 없으면 canon은 `.canon/changes/`만 읽는다. 외부 계획은 `plans.sources`가 이름 붙인 것만 읽는다. `canon migrate`는 `plans:`가 없고 `openspec/changes/`에 change 자료가 남는 저장소에 `plans.sources: [{dialect: openspec, root: .}]`를 쓴다.
@@ -130,11 +144,11 @@ GitHub 코드 검색으로 기본 브랜치에 `canon.yaml`이 있는 저장소 
 
 | # | 변경 | 분류 | 근거와 옮기는 방법 |
 | --- | --- | --- | --- |
-| 1 | 카탈로그를 답하지 않는 호출이 카탈로그 전체를 만들지 않는다(F1) | 계약 변화 없음 | 모든 출력이 바이트까지 같다. 기존 적합성 말뭉치가 bless 없이 통과한다 |
-| 2 | `bench-shape`의 새 점검과 offline 잡의 제한 시간(F1) | 계약 변화 없음 | CI 설정이다 |
-| 3 | 코어 코드의 거절(`INPUT_INVALID`, `OPERATION_NOT_FOUND`, `OPERATION_REQUIRED`, `CURSOR_INVALID`, `PLAN_STALE`)에서 `error.received`와 `details[].received`가 없어진다(F2) | **깨짐**(출력 멤버 제거) | ATIP-0006@2.0, ATIP-0002@3.0. 값을 읽던 호출자는 `error.field`(인자의 포인터)와 자신이 보낸 요청을 읽는다 |
+| 1 | 호출마다 카탈로그를 만드는 비용을 줄인다. 명령 트리 한 벌, 보고서 스키마 없는 구조 단계(F1) | 계약 변화 없음 | 모든 출력이 바이트까지 같다. 기존 적합성 말뭉치가 bless 없이 통과한다 |
+| 2 | 명령 수 한도 점검, offline 잡의 제한 시간, dev 프로파일의 의존 크레이트 최적화(F1) | 계약 변화 없음 | CI와 빌드 설정이다. 배포하는 release 바이너리의 프로파일은 그대로다 |
+| 3 | 코어 코드의 거절(`INPUT_INVALID`, `OPERATION_NOT_FOUND`, `PLAN_STALE`)에서 `error.received`와 `details[].received`가 없어진다(F2) | **깨짐**(출력 멤버 제거) | ATIP-0006@2.0, ATIP-0002@3.0. 값을 읽던 호출자는 `error.field`(인자의 포인터)와 자신이 보낸 요청을 읽는다 |
 | 4 | canon 자신의 코드의 거절 가운데 입력에서 온 값을 싣던 `received`가 없어진다. 대상은 F2의 표다 | **깨짐**(출력 멤버 제거) | 질문 2. canon이 아는 상수와 서버나 lock이 밝힌 값은 남는다 |
-| 5 | `CURSOR_INVALID`의 `error.hint`가 다시 시작하는 단계(`operation`, `arguments`)에서 글(`text`)로 바뀐다(F2) | **깨짐**(출력 멤버 제거) | 크레이트 0.7.0, ATIP-0006 1.1. 호출자는 `cursor`를 빼고 같은 요청을 다시 보낸다 |
+| 5 | `CURSOR_INVALID`의 `error.hint`가 다시 시작하는 단계(`operation`, `arguments`)에서 글(`text`)로 바뀐다. `PLAN_STALE`이 권하는 다시 미리보기 단계의 `arguments`에서 `cursor`가 빠진다(F2) | **깨짐**(출력 멤버 제거) | 크레이트 0.7.0, ATIP-0006 1.1, ATIP-0041 1.3. 호출자는 `cursor`를 빼고 같은 요청을 다시 보낸다. 다시 미리보기는 새 계획의 첫 페이지부터 읽는다 |
 | 6 | 거절의 `message`와 `hint.text`가 입력값을 적지 않는다(F2) | 계약 밖(문구) | 호출자는 `message`를 해석하지 않는다(ATIP-0002 1.1). 시험은 문구를 고정하지 않는다 |
 | 7 | canon 서버의 HTTP 표면(F2): handler가 낸 401(Forgejo가 토큰을 거절한 `INVALID`)이 `QUERY`를 받는 경로에서 싣던 `Accept-Query` 헤더가 없어진다. 서버가 내는 OpenAPI 문서의 union에 `discriminator`가 생긴다 | **깨짐**(한 경우의 응답 헤더 제거)과 더하기(문서의 새 키워드) | ATIP-0037@4.0, ATIP-0052@3.0. 다른 401에는 0.51.0에도 그 헤더가 없다. canon CLI는 그 헤더를 읽지 않는다. 서버는 `BODY_TIMEOUT`을 내지 않는다(질문 3) |
 | 8 | `plans:` 키가 없을 때의 암묵 openspec 소스가 없어진다(F3) | **깨짐**(기본값 제거) | `canon migrate`가 필요한 저장소에 `plans.sources` 항목을 쓴다. 조사한 21개 저장소는 해당이 없다 |
@@ -144,7 +158,7 @@ GitHub 코드 검색으로 기본 브랜치에 `canon.yaml`이 있는 저장소 
 | 12 | 심볼릭 링크 거절이 `SKILLS_FAILED`(`refused: false`, 종료 1)에서 새 코드 `SKILLS_TARGET_INVALID`(`refused: true`, 종료 2)로 바뀐다(F4) | **깨짐**(한 경우의 오류 코드와 종료 코드) | 질문 8. 이슈 #181이 잘못된 분류라고 적은 답이다 |
 | 13 | 새 오류 코드 `SKILLS_TARGET_INVALID`와 사유 셋(F4) | 더하기 | 오류 registry에 한 항목 |
 | 14 | `canon init`이 쓰는 주석의 `canon change new`가 `canon changes create`로 바뀐다(F5) | 계약 밖(주석) | 값과 키는 그대로다 |
-| 15 | 크레이트와 검사기의 고정 버전 | 계약 변화 없음 | 호출자가 보는 변화는 3~7번이다 |
+| 15 | 크레이트와 검사기의 고정 버전 | 계약 변화 없음 | 호출자가 보는 변화는 3~7번이다. 오류 registry의 답(`canon schema --errors`, `--error INPUT_INVALID`, `--error CURSOR_INVALID`)은 크레이트 0.6.0과 0.7.0에서 바이트가 같다(측정 2의 호출 23개) |
 
 ### CHANGELOG 계획
 
@@ -152,12 +166,12 @@ GitHub 코드 검색으로 기본 브랜치에 `canon.yaml`이 있는 저장소 
 
 - `### Breaking`: 첫 문단은 "모든 저장소에서 `canon migrate`를 미리보기로 한 번 돌린다"다. 이어서 분류 표의 깨짐 여섯 행(3, 4, 5, 7, 8, 12)을 항목으로 적는다. `received`가 없어지는 코드의 목록과 남는 코드의 목록, `CURSOR_INVALID`의 새 hint, `plans:` 없는 저장소의 새 동작과 migrate가 쓰는 줄, 바뀐 오류 코드를 적는다. 0.52는 명령과 옵션과 파일의 철자를 바꾸지 않으므로 생성 블록 `removed-052`는 없다.
 - `### Added`: `skills` 디렉터리 링크 배치의 지원과 `links` 멤버, `SKILLS_TARGET_INVALID`, migrate의 새 항목 둘.
-- `### Changed`: 호출 한 번의 시동 비용(잰 값과 함께), atip 크레이트와 검사기의 버전, `canon init`의 주석.
+- `### Changed`: 호출 한 번의 시동 비용(잰 값과 함께), dev 프로파일의 의존 크레이트 최적화, atip 크레이트와 검사기의 버전, `canon init`의 주석.
 - `### Upgrading`: `canon migrate`의 미리보기와 commit, `received`를 읽던 스크립트가 대신 읽을 멤버.
 
 ## User flow
 
-1. F1 canon을 부르는 모든 호출자와 CI가 `canon status` 같은 명령을 부른다 → ==**명령이 카탈로그 전체를 만들지 않고 답한다**== → 같은 답을 0.51.0의 5분의 1 이하의 계산으로 받는다.
+1. F1 canon을 부르는 모든 호출자와 CI가 `canon status` 같은 명령을 부른다 → ==**명령이 명령 트리를 복제하지 않고 보고서 스키마를 만들지 않고 답한다**== → 같은 답을 0.51.0의 6분의 1 이하의 계산으로 받는다.
 2. F2 틀린 입력을 보낸 호출자가 거절을 받는다 → 거절이 인자의 위치(`field`)와 규칙(`reason`, `expected`)을 말하고 보낸 값은 되풀이하지 않는다 → 호출자가 자신의 요청에서 그 인자를 고쳐 다시 보낸다.
 3. F3 `plans:` 없이 `openspec/changes/`를 쓰던 저장소의 담당자가 0.52로 올리고 `canon migrate`를 돌린다 → 미리보기가 `plans.sources`에 쓸 줄을 보여 준다 → commit 뒤 canon이 그 소스를 전과 같이 읽는다.
 4. F4 `.claude/skills`가 `.agents/skills`를 가리키는 저장소의 담당자가 `canon skills-install`을 부른다 → 설치가 실제 디렉터리에 한 번 쓰고 링크를 보고한다 → `canon skills-check`가 깨끗하다.
@@ -167,14 +181,19 @@ GitHub 코드 검색으로 기본 브랜치에 `canon.yaml`이 있는 저장소 
 
 ### F1 호출 한 번의 시동 비용(#180)
 
-- 지금: 모든 호출이 입력을 읽기 전에 카탈로그 전체를 만든다(측정 1). 카탈로그가 필요한 답은 `canon schema`와 그 하위 답, 문서 생성, 그리고 거절의 `expected`에 넣는 이름 목록이다. 나머지 호출은 호출된 operation 하나의 인자 명세, 제약, 입력 크기 한도만 쓴다.
-- 바뀌는 것 둘. (1) ==**카탈로그를 답하지 않는 호출은 호출된 operation의 인자 명세, 제약, 한도만 만든다.**== 보고서 스키마를 만들거나 컴파일하지 않고 예시를 풀지 않는다. 거절이 `expected`에 넣는 operation 이름과 인자 이름은 스키마 없이 얻는다. (2) 카탈로그 전체를 만드는 길(`canon schema`, 문서 생성, 시험)은 예시와 거절 예를 풀 때 명령 트리를 줄마다 복제하지 않고 한 벌을 다시 쓴다.
+- 지금: 모든 호출이 카탈로그 전체를 한 번 만든다(측정 1). 카탈로그를 읽는 곳은 입력 읽기만이 아니다. 입력 읽기(호출된 operation 찾기, 그 인자 명세, atip 크레이트의 요청 처리에 넘기는 카탈로그), `meta.next`의 단계 만들기, 모든 답의 `meta.operation`을 확인하는 디버그 단언, 실패한 답의 `meta`, 거절의 `expected`, id validator, 옛 철자 안내, `canon context`, `--fields`의 계획, `canon schema`의 답, 문서 생성이 읽는다. atip 크레이트의 요청 처리는 카탈로그 전체(operation의 collection, query registry, relation 대상)를 받으므로 operation 하나의 명세만으로는 돌지 않는다. 그래서 0.52는 카탈로그를 만들지 않는 길을 내지 않고 만드는 비용을 줄인다.
+- 카탈로그는 두 부분이다. 구조는 tree, collection 문서, operation 문서, 오류와 경고 registry다. 보고서 스키마는 operation마다의 `schemas` 문서다. 보고서 스키마를 읽는 곳은 `canon schema`의 답, `--fields`의 계획, 문서 생성 셋이고 나머지는 구조만 읽는다.
+- 바뀌는 것 셋.
+  - (1) ==**명령 트리 한 벌.**== 예시와 거절 예를 풀 때, 그리고 `meta.next`의 단계를 풀 때 줄마다 트리를 복제하지 않고 한 벌을 다시 쓴다. 예시와 거절 예를 푸는 자리만 고친 실험 빌드에서 32.6억이 13.9억이 된다.
+  - (2) 카탈로그를 구조 단계와 스키마 단계로 나눈다. 구조만 읽는 호출은 보고서 스키마를 만들지 않는다. 스키마를 읽는 세 곳만 전체 카탈로그를 만든다. 두 단계는 같은 표에서 만든다. `fields`를 선언한 출력 10개는 선택할 수 있는 경로 목록이 operation 문서에 들어가므로 그 보고서의 스키마는 구조 단계에서도 만든다. 13.9억이 9.5억이 된다. atip 크레이트의 투영은 operation이 가리키는 스키마가 표에 있어야 통과한다. 실험 빌드는 그 자리에 빈 객체 스키마를 넘겼다. 구현하는 자리는 질문 13이다.
+  - (3) dev 프로파일이 의존 크레이트를 `opt-level = 2`로 컴파일한다. canon의 크레이트는 디버그 그대로다. 디버그 단언과 `CANON_WITNESS_DIR` 기록은 canon의 크레이트에 있어서 그대로 남는다. 이 저장소의 dev 프로파일은 의존 크레이트의 디버그 정보를 이미 끈다. (1)과 합쳐 6.9억, 셋을 합쳐 4.2억이 된다. 빈 프로파일 디렉터리에서 canon 바이너리를 처음 만드는 빌드는 샌드박스(12 CPU)에서 62초였고 의존 크레이트를 최적화하면 132초였다. CI는 의존 크레이트의 빌드를 캐시한다(질문 14).
 - 지켜야 하는 것: 모든 명령의 출력과 종료 코드가 0.51.0과 바이트까지 같다. `canon schema`의 모든 답과 `docs/cli/canon.cli.json`이 같다. 디버그 빌드가 `CANON_WITNESS_DIR`에 남기는 기록도 같다. 그래서 이 단계는 F2보다 먼저 commit하고, 그 commit에서 기존 적합성 말뭉치와 생성물 비교가 bless 없이 통과해야 한다.
-- 기준: 디버그 빌드, 빈 저장소의 `canon status --json` 한 번의 명령 수가 6.5억 이하다. callgrind로 재고 값을 evidence에 묶는다. 0.51.0은 32.6억이고 카탈로그 밖의 몫은 3.4억이다.
-- 새 점검: `bench-shape` 잡이 release 바이너리로 빈 저장소에서 `canon status --json`과 `canon schema --json`을 각각 여러 번 부르고 CPU 시간(user와 sys의 합)의 중앙값을 비교한다. 앞의 값이 뒤의 값의 절반을 넘으면 실패한다. 이 잡은 이미 벽시계 시간 대신 CPU 시간의 비를 판정한다. 0.51.0에서 두 값은 거의 같다.
+- 구조 단계가 전체와 어긋나지 않게 하는 장치 둘. 구조 단계의 tree, collection 문서, operation 문서, 두 registry가 전체 카탈로그의 것과 같다는 시험을 둔다. 구조 단계의 카탈로그는 `schemas`를 읽는 길을 내놓지 않는 타입으로 감싸서, 스키마를 읽는 코드가 구조 단계를 받으면 컴파일되지 않는다.
+- 기준: 빈 저장소의 `canon status --json` 한 번의 명령 수가 CI가 시험에 쓰는 빌드(dev 프로파일)에서 5.0억 이하, release 빌드에서 2.5억 이하다. 실험 빌드의 4.2억과 2.0억에 여유를 둔 값이다. callgrind로 재고 값을 evidence에 묶는다.
+- 새 점검: 같은 측정을 CI가 한다. 스크립트 하나가 빈 저장소에서 `canon status --json`을 callgrind로 한 번 돌리고, 명령 수가 저장소의 한 파일에 적은 한도를 넘으면 실패한다. dev 프로파일 바이너리는 `offline` 잡이, release 바이너리는 `bench-shape` 잡이 이미 만들므로 각 잡에 한 단계씩 둔다. 명령 수는 러너의 속도와 무관하다. `status`와 `schema`의 CPU 시간을 비교하는 점검은 두지 않는다. 두 호출의 비용이 같아서 판정할 수 없다(측정 1).
 - CI: 고친 뒤 offline 잡을 GitHub 러너에서 돌려 시험 단계와 잡의 시간을 잰다. `timeout-minutes`는 `test.yml`의 규칙(가장 긴 실행의 세 배를 5분 단위로 올림)으로 다시 정하고 주석의 "36.5분"을 잰 값으로 바꾼다. `justfile`의 "약 2분"(`atip-deep`)도 잰 값으로 바꾼다. 0.51.0에서 깊은 점검은 샌드박스에서 12분 35초였다.
 - namespace와 러너: no-network 단계의 namespace는 그대로 둔다. 비용이 없다(측정 1). 러너의 CPU 종류는 고르지 않는다.
-- 실패 경로: 고친 뒤에도 카탈로그를 답하지 않는 호출이 전체를 만들면 새 점검이 실패한다. 한 operation의 명세만 만드는 길과 전체를 만드는 길이 다른 답을 내면 기존 시험(`cli_spec`, 적합성 말뭉치, 검사기의 `L1.catalog`)이 실패한다. 두 길은 같은 표에서 읽어야 하고 표를 두 벌 두지 않는다.
+- 실패 경로: 명령 수가 한도를 넘으면 새 점검이 실패한다. 구조 단계와 전체 카탈로그가 다른 답을 내면 위의 비교 시험과 기존 시험(`cli_spec`, 적합성 말뭉치, 검사기의 `L1.catalog`)이 실패한다. 두 단계는 같은 표에서 읽어야 하고 표를 두 벌 두지 않는다. 구현한 값이 기준에 못 미치면 구현자가 프로파일을 붙여 멈춘다.
 
 ### F2 atip 크레이트와 검사기 0.9.0: 거절이 입력을 되풀이하지 않는다(#176)
 
@@ -198,38 +217,39 @@ GitHub 코드 검색으로 기본 브랜치에 `canon.yaml`이 있는 저장소 
 | canon 서버가 낸 오류를 CLI가 옮길 때 | 서버의 `received`를 옮김 | 서버가 싣는 것만 옮긴다 |
 
 - 남기는 기준(질문 2): `received`는 canon의 컴파일된 상수이거나, 서버나 install lock이 스스로에 대해 밝힌 값일 때만 싣는다. 이번 호출의 인자, `--input`, 환경 변수, 설정 파일의 URL과 이름에서 온 값은 싣지 않는다. canon은 그 값이 비밀이 아님을 알 수 없다. 기준이 하나여야 새 거절을 쓰는 사람이 값마다 판단하지 않는다.
-- `message`와 `hint.text`: 위 표에서 `received`가 없어지는 거절은 문구에도 그 값을 적지 않는다. 인자의 이름과 어긴 규칙을 적는다. 사람이 읽는 출력(JSON이 아닌 모드)의 `received:` 줄도 같이 없어진다.
+- `message`와 `hint.text`: 거절을 둘로 나눈다. 틀의 거절은 handler가 돌기 전에 난 거절과 계약이 정한 operation(`schema`, `skills list`, `skills get`)의 거절이다. clap이 거절한 명령 줄, 입력 읽기, 카탈로그에 선언한 validator, `--fields`, cursor가 handler 전이다. 틀의 거절은 문구에도 값을 적지 않고 인자의 이름과 어긴 규칙을 적는다(ATIP-0006 1.1). `SKILL_NOT_FOUND`가 여기에 든다. canon 자신의 거절은 handler가 검증을 통과한 인자로 일하다 낸 거절이다(`CHANGE_NOT_FOUND`, `SUBJECT_NOT_FOUND`, `TASK_NOT_FOUND`, 서버의 `REPOSITORY_NOT_FOUND` 등). 이 거절의 문구는 0.52에서 바꾸지 않고, 찾지 못한 id처럼 선언한 형식을 통과한 값을 계속 적는다. 예외는 URL이다. 표에서 `received`가 없어지는 거절 가운데 URL을 싣던 것(`REMOTE_UNAVAILABLE`, `REMOTE_DENIED`, `REMOTE_CREDENTIAL_REQUIRED`, `REMOTE_CREDENTIAL_EXPIRED`, `CONFIG_INVALID`, `/url`의 `INPUT_INVALID`)은 문구에서도 URL을 뺀다. URL은 자격 증명을 담을 수 있다. 사람이 읽는 출력(JSON이 아닌 모드)의 `received:` 줄은 `received`와 함께 없어진다.
 - `suggestions`: 지금은 `received`와 `expected`의 가까운 이름을 봉투를 만들 때 계산한다. 0.52는 거절을 만드는 자리에서 계산하고 값은 버린다. `suggestions`의 원소는 `expected`의 이름이고 입력이 아니다.
 - 따라갈 수 있는 단계: `error.hint`와 `meta.next`의 단계는 검증을 통과한 인자를 실을 수 있다(ATIP-0006 1.1). canon의 단계 가운데 검증 전의 인자를 싣는 것은 `CURSOR_INVALID`의 hint 하나였고 크레이트가 글로 바꾼다. 비밀을 인자로 받는 operation은 없다. `remote login`의 토큰은 stdin으로 받는다.
-- canon 서버의 401: ATIP-0037@4.0은 사유와 무관하게 모든 401에서 `Accept-Query`를 뺀다. 0.51.0의 서버가 내는 401은 세 갈래다. (1) 자격 증명이 없는 `MISSING`과 (2) 경로를 풀기 전에 CI 토큰을 판정한 `INVALID`, `EXPIRED`에는 지금도 그 헤더가 없다. (3) handler가 낸 `INVALID`(Forgejo가 `Forgejo-Token`을 거절했을 때)는 경로를 푼 뒤의 답이어서 `QUERY`를 받는 경로(`repositories.get`)에서 헤더가 붙는다. 크레이트 0.7.0과 0.8.0의 `http` 모듈도 `MISSING`만 빼므로 크레이트를 올려도 (3)은 그대로다. 세 버전의 소스를 읽어 확인했고 서버를 띄워 보지는 않았다. 0.52는 세 갈래 모두에서 헤더가 없고 시험이 갈래마다 확인한다. 고칠 자리는 질문 11이다.
+- canon 서버의 401: ATIP-0037@4.0은 사유와 무관하게 모든 401에서 `Accept-Query`를 뺀다. 0.51.0의 서버가 내는 401은 세 갈래다. (1) 자격 증명이 없는 `MISSING`과 (2) 경로를 풀기 전에 CI 토큰을 판정한 `INVALID`, `EXPIRED`에는 지금도 그 헤더가 없다. (3) handler가 낸 `INVALID`(Forgejo가 `Forgejo-Token`을 거절했을 때)는 경로를 푼 뒤의 답이어서 `QUERY`를 받는 경로(`repositories.get`)에서 헤더가 붙는다. 크레이트 0.7.0과 0.8.0의 `http` 모듈도 `MISSING`만 빼므로 크레이트를 올려도 (3)은 그대로다. 세 버전의 소스를 읽어 확인했고 서버를 띄워 보지는 않았다. 0.52는 세 갈래 모두에서 헤더가 없고 시험이 갈래마다 확인한다. 서버가 (3)을 (2)와 같은 길로 답하게 고친다(질문 11).
 - canon 서버의 나머지: 서버는 요청 본문의 시간 제한을 구현하지 않으므로 `BODY_TIMEOUT`을 내지 않는다(질문 3). 서버의 OpenAPI 문서는 크레이트가 카탈로그에서 매번 만들어 답하고 저장소에 기록한 사본이 없다. 크레이트 0.8.0에서는 그 문서의 union에 `discriminator`가 생긴다.
 - 고정할 곳: `Cargo.toml`의 `atip`, `Cargo.lock`, `tools/atip-check/package.json`과 `bun.lock`, `.github/workflows/test.yml`의 주석, `README.md`, `justfile`. 한 곳이라도 옛 버전이 남으면 0.50이 둔 시험이 실패한다.
-- 크레이트 버전(질문 1): 기본은 0.8.0이다. 0.8.0은 검사기 0.9.0과 같은 날 나온 짝이고(ATIP-0052@3.0), 0.7.0과의 차이는 파생 OpenAPI 문서를 만드는 두 파일뿐이다. 두 버전 모두 같은 두 곳만 고치면 컴파일되고 검사기의 결과가 같다(측정 2). 질문 11의 수정이 더 새 버전에 실리면 그 버전으로 올린다.
+- 크레이트 버전(질문 1): 기본은 0.8.0이다. 0.8.0은 검사기 0.9.0과 같은 날 나온 짝이고(ATIP-0052@3.0), 0.7.0과의 차이는 파생 OpenAPI 문서를 만드는 두 파일뿐이다. 두 버전 모두 같은 두 곳만 고치면 컴파일되고 검사기의 결과가 같다(측정 2). 구현 중에 더 새 크레이트가 나와도 0.52는 0.8.0에 둔다. 새 버전으로 올리려면 측정 2를 그 버전으로 다시 한다.
 - 실패 경로: 표에서 "그대로"인 거절은 `received`를 계속 싣고 시험이 그 값을 확인한다. 표에 없는 자리에서 `received`를 싣는 코드가 생기면 시험이 실패한다(Acceptance의 표식 시험). 검사기만 올리고 크레이트를 올리지 않은 트리, 또는 그 반대는 CI에서 실패한다.
 
 ### F3 암묵 openspec 소스의 제거(#178)
 
 - 지금: `canon.yaml`에 `plans:` 키가 없으면 세 곳이 `{dialect: openspec, root: <저장소>}`를 소스로 만들어 읽는다. 세 곳은 `canon tasks done`의 task 위치 찾기, 외부 change의 `proposal.md`를 찾는 brief 읽기(`briefs get`, `briefs check`, `briefs approve`), `canon migrate`의 change 계획이다. `ingest-plans`, `status`, `query`, `dispatch`는 이미 `plans:`가 없으면 외부 소스를 읽지 않는다. 한 저장소 안에서 명령마다 답이 다르다.
 - 바뀌는 것: 세 곳이 나머지와 같은 규칙을 쓴다. 외부 계획은 `plans.sources`가 이름 붙인 것만 읽고, canon 자신의 `.canon/changes/`는 지금처럼 항목 없이 읽는다. 기본값을 만드는 코드와 그 기본값을 설명하는 문서를 같은 변경에서 지운다. 문서는 `canon-gate.md`의 task flip 절, README의 배치 표에서 `openspec/` 줄, canon 자신의 `canon.yaml`에서 그 기본값을 피하려고 키를 남긴다고 적은 주석, 세 모듈의 설명이다. 별칭, 경고 뒤 읽기, 단계별 전환은 없다.
-- `plans:` 없이 `openspec/changes/`가 있는 저장소에서 0.52의 동작: `canon tasks done <change>#<n>`은 `TASK_NOT_FOUND`, 종료 코드 2로 거절하고 `tasks.md`를 고치지 않는다. 0.51.0이 `plans: {sources: []}`인 저장소에서 내는 답과 같다. 외부 change의 brief는 `proposal.md`를 찾지 못한 상태로 답한다. 어느 명령도 `openspec/` 디렉터리를 보지 않는다(질문 4).
+- `plans:` 없이 `openspec/changes/`가 있는 저장소에서 0.52의 동작: `canon tasks done <n> --parent <change>`는 `TASK_NOT_FOUND`, 종료 코드 2로 거절하고 `tasks.md`를 고치지 않는다. 0.51.0이 `plans: {sources: []}`인 저장소에서 내는 답과 같다. 외부 change의 brief는 `proposal.md`를 찾지 못한 상태로 답한다. `canon migrate` 밖의 어느 명령도 `openspec/` 디렉터리를 보지 않는다(질문 4).
 - migrate 단계: 조건은 "`plans:` 키가 없고, `openspec/changes/` 아래에 이번 실행이 옮기지 않는 change 자료가 하나 이상 남는다"다. change 자료는 openspec 읽기가 change로 읽은 디렉터리와 읽지 못해 남긴 디렉터리이고 `archive/` 아래를 포함한다. 조건이 맞으면 미리보기가 `plans.sources: [{dialect: openspec, root: .}]`를 `canon.yaml`에 쓰는 일을 계획에 올린다. 계획의 digest가 이 편집을 덮고 `--commit --plan-digest`가 쓴다. 둘째 실행은 할 일이 없다.
 - 편집의 규칙은 기존 migrate의 `canon.yaml` 편집과 같다. 텍스트로 더하고, 주석과 줄 끝을 지키고, 결과를 다시 읽어 `plans` 말고 다른 키가 그대로일 때만 쓴다.
 - migrate 자신의 읽기: 이 단계는 change 이동 단계보다 먼저 계산한다. 0.16 이전에 canon이 `openspec/changes/` 아래에 만든 change를 `.canon/changes/`로 옮기는 지금의 동작은 `plans:` 없는 저장소에서도 그대로다. 옮긴 뒤 남는 자료가 없으면 항목을 쓰지 않는다(질문 5). `plans:` 키가 있는 저장소는 `sources: []`여도 건드리지 않는다. 그 저장소는 외부 계획이 없다고 이미 적었다.
+- 원격 모드: 이 단계는 원격 모드에서 돌지 않는다(F5의 원격 모드 항목, 질문 12).
 - 되돌리기: `canon migrate-revert`가 `canon.yaml`을 migrate 전의 바이트로 돌린다. 0.51.0은 `plans.sources`의 openspec 항목을 그대로 읽으므로 항목을 쓴 뒤 0.51.0으로 내려가도 동작이 같다.
-- 실패 경로: `canon.yaml`을 읽을 수 없거나 YAML이 아니면 지금처럼 종료 코드 2이고 아무것도 쓰지 않는다. `plans:` 키를 안전하게 더할 수 없는 모양이면 그 편집을 거절하고 손으로 더할 줄을 미리보기에 적는다.
+- 실패 경로: `canon.yaml`을 읽을 수 없거나 YAML이 아니면 지금처럼 종료 코드 2이고 아무것도 쓰지 않는다. `plans:` 키를 안전하게 더할 수 없는 모양이면 migrate 전체를 `CONFIG_INVALID`, 사유 `CANON_YAML`, 종료 코드 2로 거절하고 다른 단계도 쓰지 않는다. 편집한 글을 다시 읽은 값이 의도한 변경과 다를 때가 그 경우다. 미리보기와 commit이 같은 답을 낸다. 0.51.0의 저장 설정 편집이 쓰는 거절과 같다.
 - 기본값이 돌아오지 못하게 하는 시험: `plans:` 없는 `canon.yaml`과 `openspec/changes/<change>/proposal.md`, `tasks.md`를 가진 fixture에서 `tasks done`이 거절되고, 외부 brief 읽기가 `proposal.md`를 찾지 못하고, 소스 목록이 `.canon/changes/`만 낸다. 0.51.0의 시험 `gate_task_compat_default_resolves_openspec_at_repo_when_plans_is_absent`는 반대를 단언하므로 지운다.
 
 ### F4 `skills-install`: 다른 provider 디렉터리를 가리키는 `skills` 링크(#181)
 
 - 지금: 선택한 provider의 투영 경로(`<provider 뿌리>/skills/canon/<파일>`)의 어느 구성 요소든 심볼릭 링크면 설치가 실패한다. 답은 `SKILLS_FAILED`, `refused: false`, 종료 코드 1이다. 아무것도 쓰지 않았는데 실패로 분류되고 hint가 원인과 무관하다.
 - 받아들이는 배치는 하나다. 선택한 provider의 `skills` 디렉터리(`.claude/skills`, `.agents/skills`, `.omp/skills`, `.pi/skills`) 자체가 심볼릭 링크이고, 그 링크를 끝까지 푼 실제 경로가 저장소 안에 있으며 canon의 네 provider 가운데 다른 하나의 `skills` 디렉터리와 같은 경우다. 가리키는 provider가 선택되었는지는 묻지 않는다(질문 6). bard는 `claude`와 `omp`만 선택했고 링크는 codex의 자리를 가리킨다.
-- 설치는 선택한 provider마다 `skills` 디렉터리를 풀어 실제 투영 뿌리를 구하고, 같은 실제 뿌리에는 한 번만 쓴다. 두 provider가 한 뿌리를 가리키면 파일은 한 벌이다. 실제 뿌리를 구하는 계산은 한 곳에 두고 설치, 점검, doctor, `ownedPaths`, lock이 모두 그 결과를 쓴다.
+- 설치는 선택한 provider마다 `skills` 디렉터리를 풀어 실제 투영 뿌리를 구하고, 같은 실제 뿌리에는 한 번만 쓴다. 두 provider가 한 뿌리를 가리키면 파일은 한 벌이다. 실제 뿌리를 구하는 계산은 한 곳에 두고 설치, 점검, doctor, `ownedPaths`, lock의 `files`와 `retained_files`, 고아 파일 찾기가 모두 그 결과를 쓴다. 키가 속하는 provider는 그 키의 실제 뿌리에 닿는 선택된 provider다. 선택된 provider가 링크로 닿는 뿌리의 키는 그 뿌리의 원래 provider가 선택되지 않았어도 `files`에 들고 `retained_files`에는 들지 않는다. 그래서 같은 배치의 둘째 설치는 아무 파일도 쓰지 않고 lock의 바이트가 첫 설치와 같다.
 - 기록: install lock의 `files` 키는 실제 경로(`.agents/skills/canon/SKILL.md`)다. git이 추적하는 경로와 같아야 `ownedPaths`와 formatter 제외 목록이 실제 파일을 가리킨다. `providers`는 선택한 provider 그대로다. lock에 새 선택 멤버 `links`가 생긴다. 원소는 `{provider, path, target}`이고 `path`는 링크(`.claude/skills`), `target`은 실제 디렉터리(`.agents/skills`)다. 두 provider를 모두 선택했으면 `providers`에 둘 다 있고 `files`는 한 벌이며 `links`가 링크 쪽 provider를 적는다. 링크가 없으면 멤버를 쓰지 않고 lock은 0.51.0과 바이트가 같다.
 - 출력: `skills-install`과 `skills-check`의 보고서에 같은 모양의 선택 멤버 `links`가 더해진다. `ownedPaths`는 실제 뿌리의 glob을 한 번 낸다. `skills-check`의 `statuses[]`는 provider마다 한 줄이고 `path`는 실제 경로다. `skills-doctor`는 선택한 provider의 링크로 닿는 투영을 "선택하지 않은 provider의 남은 투영"으로 세지 않는다.
-- 검사 순서(쓰기 전이고 하나라도 걸리면 아무것도 쓰지 않는다): (1) provider 뿌리(`.claude`)는 링크가 아니다. (2) `skills`가 링크면 실제 경로를 구한다. 끊어졌거나 순환하거나, 저장소 밖이거나, 네 provider의 `skills` 디렉터리가 아니면 거절한다. (3) 실제 뿌리 아래의 `canon` 디렉터리와 그 아래 모든 구성 요소와 잎 파일은 링크가 아니다. (4) 링크의 대상 경로의 구성 요소(`.agents`, `.agents/skills`)도 링크가 아니다. 링크는 한 단계만 받는다.
-- 거절: 새 오류 코드 `SKILLS_TARGET_INVALID`다. 조건은 `INVALID`, `refused: true`, 종료 코드 2, 재시도 불가다. 사유는 셋이다. `SYMLINK_LEAF`는 잎 파일이나 `canon` 아래 구성 요소가 링크일 때, `SYMLINK_OUTSIDE`는 실제 경로가 저장소 밖이거나 풀 수 없을 때, `SYMLINK_UNMANAGED`는 저장소 안이지만 provider의 `skills` 디렉터리가 아니거나 provider 뿌리나 대상 경로가 링크일 때다. hint는 받아들이는 배치를 적고 `error.field`는 없다. 링크의 경로는 canon이 저장소에서 읽은 값이어서 문구에 적는다(질문 2의 기준에서 입력이 아니다). `skills-check`와 `skills-doctor`는 받아들이는 배치를 같은 계산으로 풀고, 받아들이지 않는 링크에서는 0.51.0과 같이 답한다. install lock과 `canon.yaml`이 링크일 때의 거절도 이 코드의 `SYMLINK_LEAF`로 옮긴다.
+- 검사 순서(쓰기 전이고 하나라도 걸리면 아무것도 쓰지 않는다): (1) provider 뿌리(`.claude`)는 링크가 아니다. (2) `skills`가 링크면 실제 경로를 구한다. 저장소 뿌리도 한 번 실제 경로로 풀어서 실제 경로끼리 비교한다. 저장소에 닿는 경로의 조상이 링크여도(macOS의 `/var`) 판정이 같다. 끊어졌거나 순환하거나, 저장소 밖이거나, 네 provider의 `skills` 디렉터리가 아니면 거절한다. (3) 실제 뿌리 아래의 `canon` 디렉터리와 그 아래 모든 구성 요소와 잎 파일은 링크가 아니다. (4) 링크의 대상 경로의 구성 요소(`.agents`, `.agents/skills`)도 링크가 아니다. 링크는 한 단계만 받는다.
+- 거절: 새 오류 코드 `SKILLS_TARGET_INVALID`다. 조건은 `INVALID`, `refused: true`, 종료 코드 2, 재시도 불가다. 사유는 셋이다. `SYMLINK_LEAF`는 잎 파일이나 `canon` 아래 구성 요소가 링크일 때, `SYMLINK_OUTSIDE`는 실제 경로가 저장소 밖이거나 풀 수 없을 때, `SYMLINK_UNMANAGED`는 저장소 안이지만 provider의 `skills` 디렉터리가 아니거나 provider 뿌리나 대상 경로가 링크일 때, 그리고 0.51.0이 이미 거절하는 저장소 디렉터리 자체가 링크일 때다. hint는 받아들이는 배치를 적고 `error.field`는 없다. 링크의 경로는 canon이 저장소에서 읽은 값이어서 문구에 적는다(질문 2의 기준에서 입력이 아니다). `skills-check`와 `skills-doctor`는 받아들이는 배치를 같은 계산으로 풀고, 받아들이지 않는 링크에서는 0.51.0과 같이 답한다. install lock과 `canon.yaml`이 링크일 때의 거절도 이 코드의 `SYMLINK_LEAF`로 옮긴다.
 - 바꾸지 않는 것: bundle 자체에 든 링크의 거절, 쓰기 권한의 사전 점검(`WRITE_DENIED`, `WRITE_INVALID`), 선택하지 않은 provider의 투영을 건드리지 않는 규칙, 이전 lock이 증명하는 파일만 지우는 규칙. canon은 링크를 만들거나 지우지 않는다.
-- 링크가 사라진 뒤: `.claude/skills`를 실제 디렉터리로 바꾸면 `skills-check`가 `manifestOk: false`와 `missing`을 내고 다음 설치가 `.claude/skills/canon/`에 쓴다. 옛 실제 뿌리의 파일은 이전 lock의 해시와 같고 그 뿌리의 provider가 선택되어 있지 않을 때만 지운다.
+- 링크가 사라진 뒤: `.claude/skills`를 실제 디렉터리로 바꾸면 `skills-check`가 `manifestOk: false`와 `missing`을 내고 다음 설치가 `.claude/skills/canon/`에 쓴다. 옛 실제 뿌리(`.agents/skills/canon/`)의 파일은 지우지 않는다. 그 뿌리에 닿는 선택된 provider가 없으면 0.51.0의 규칙대로 선택하지 않은 provider의 투영이 되어 `retained_files`에 남고 `skills-doctor`가 남은 투영으로 센다. codex도 선택되어 있으면 codex의 `files`로 남는다.
 
 ### F5 `canon migrate`가 고치는 scaffold 주석(#182)
 
@@ -246,11 +266,11 @@ GitHub 코드 검색으로 기본 브랜치에 `canon.yaml`이 있는 저장소 
 
 - 5행은 0.51.0의 `canon init`이 아직 내보내는 낡은 철자다. 0.49가 `canon change new`를 `canon changes create`로 바꾸면서 이 주석을 놓쳤다. 0.52의 `init`이 새 줄을 쓰고 표가 옛 두 줄을 갖는다.
 - 일치 규칙: 줄 끝 문자(`\n`, `\r\n`)를 뺀 줄의 바이트가 표의 옛 줄과 같을 때만 바꾼다. 공백 하나가 달라도 바꾸지 않는다. 여러 줄 행은 줄들이 그 순서로 붙어 있을 때만 바꾼다. 줄 끝 문자는 원래 것을 지킨다. 같은 옛 줄이 파일에 여러 번 있으면 모두 바꾼다.
-- 다른 줄은 한 바이트도 바뀌지 않는다. 편집 뒤의 `canon.yaml`을 읽은 값이 편집 전과 같을 때만 쓴다. 주석만 바뀌므로 값이 다르면 결함이고 그 편집을 거절한다.
+- 다른 줄은 한 바이트도 바뀌지 않는다. 편집 뒤의 `canon.yaml`을 읽은 값이 편집 전과 같을 때만 쓴다. 주석만 바뀌므로 값이 다르면 결함이고, F3과 같이 `CONFIG_INVALID`, 사유 `CANON_YAML`, 종료 코드 2로 거절한다.
 - 미리보기: 바꿀 줄마다 줄 번호, 옛 줄, 새 줄을 계획의 한 항목으로 낸다. 계획의 digest가 이 편집을 덮는다. 바꿀 줄이 없으면 이 단계는 계획에 나오지 않는다. 0.51의 migrate를 이미 끝낸 저장소에서도 주석 줄이 남아 있으면 이 단계가 계획에 나온다.
-- 원격 모드: 0.51의 원격 모드 `canon migrate`는 진행 상태 파일의 이동만 한다. 주석 단계는 제품 저장소의 추적 파일 `canon.yaml`을 고치는 일이므로 원격 모드에서도 한다.
+- 원격 모드: 원격 모드의 `canon migrate`는 0.51.0과 같이 진행 상태 파일의 이동만 한다. 이 단계와 F3의 단계는 원격 모드에서 돌지 않고, 옮길 파일이 없을 때의 `REMOTE_OPERATION_UNSUPPORTED`도 그대로다(질문 12). 원격 모드의 migrate는 backup을 만들지 않아서 `canon.yaml`을 고치면 `migrate-revert`로 돌릴 수 없다. 조사한 21개 저장소는 모두 local 모드다. 원격 모드 저장소의 담당자는 CHANGELOG의 Upgrading 절이 적은 줄을 손으로 고친다.
 - 되돌리기: `canon migrate-revert`가 `canon.yaml`을 migrate 전의 바이트로 돌린다.
-- 실패 경로: 손으로 고친 줄(끝에 말을 덧붙인 줄, 들여쓰기를 바꾼 줄)은 그대로이고 계획에도 나오지 않는다. `canon.yaml`에 commit하지 않은 변경이 있으면 migrate의 기존 규칙대로 거절한다.
+- 실패 경로: 손으로 고친 줄(끝에 말을 덧붙인 줄, 들여쓰기를 바꾼 줄)은 그대로이고 계획에도 나오지 않는다. `canon.yaml`에 commit하지 않은 변경이 있어도 단계는 돈다. 0.51.0의 `canon.yaml` 편집들과 같이 migrate가 고치기 전의 파일을 backup에 복사하고 `migrate-revert`가 그 바이트로 돌린다.
 - 표가 낡지 않게 하는 시험: 표의 지금 줄이 모두 `canon init`이 쓰는 `canon.yaml`에 있고 옛 줄은 하나도 없다. 저장소의 옛 fixture(`v0_48`의 `canon.yaml`)에 migrate를 돌리면 옛 줄이 남지 않는다.
 
 ## Acceptance
@@ -259,10 +279,10 @@ GitHub 코드 검색으로 기본 브랜치에 `canon.yaml`이 있는 저장소 
 
 | 흐름 | 시나리오(성공) | 실패 경로 |
 | --- | --- | --- |
-| F1 | 디버그 빌드, 빈 저장소의 `canon status --json`의 명령 수가 6.5억 이하이고 측정값이 evidence에 묶여 있다. `canon schema`의 답과 `docs/cli/canon.cli.json`이 고치기 전과 바이트가 같다. 고친 뒤의 PR에서 offline 잡이 70분 안에 끝나고 그 실행의 주소가 evidence에 묶여 있다 | `bench-shape`의 새 점검은 `status`의 CPU 시간이 `schema`의 절반을 넘으면 실패한다. 판정 함수에 두 값이 같은 측정을 주면 실패를 낸다. 없는 명령과 모르는 옵션의 거절은 `expected`가 0.51.0과 같다 |
+| F1 | 빈 저장소의 `canon status --json`의 명령 수가 CI가 시험에 쓰는 빌드에서 5.0억 이하, release 빌드에서 2.5억 이하이고 측정값이 evidence에 묶여 있다. `canon schema`의 답과 `docs/cli/canon.cli.json`이 고치기 전과 바이트가 같다. 구조 단계의 tree, collection 문서, operation 문서, 두 registry가 전체 카탈로그의 것과 같다. 고친 뒤의 PR에서 offline 잡이 70분 안에 끝나고 그 실행의 주소가 evidence에 묶여 있다 | 명령 수 점검의 판정 함수에 한도보다 큰 측정을 주면 실패를 낸다. 한도 파일이 없거나 callgrind의 출력에서 명령 수를 읽지 못하면 점검이 실패한다. F1의 commit에서 없는 명령과 모르는 옵션의 거절은 0.51.0과 바이트가 같다 |
 | F2 | 검사기 0.9.0의 `atip check --level L2 --deep`이 0.52.0의 바이너리와 픽스처로 종료 코드 0이다. 측정 2가 지목한 규칙이 통과한다. 모든 operation에 표식 문자열을 값(틀린 타입의 값, 규칙에 어긋난 값, 남는 operand, 없는 명령 단어)으로 보내면 답의 어디에도 그 문자열이 없다. 모르는 키와 모르는 옵션의 이름으로 보내면 `error.field`의 포인터에만 있다 | `STORAGE_MIGRATION_REQUIRED`의 `received`는 `.canon/hot.db`다. `SKILL_NOT_FOUND`는 `received`가 없고 `expected`가 guide id 전부다. `CURSOR_INVALID`의 hint에 `operation`과 `arguments`가 없다. canon 서버의 401은 세 갈래(자격 증명 없음, CI 토큰 거절, handler의 Forgejo 토큰 거절) 모두 `Accept-Query`가 없다. 버전을 적은 곳이 하나라도 다르면 시험이 실패한다 |
-| F3 | `plans:`가 없고 `openspec/changes/`에 change 둘(하나는 `archive/` 아래)이 있는 fixture에서 `canon migrate`의 미리보기가 `plans.sources`에 쓸 항목을 내고 아무것도 쓰지 않는다. commit 뒤 `canon.yaml`에 그 항목이 있고 다른 줄은 바이트가 같으며, `tasks done`이 그 소스의 task를 찾는다. 둘째 실행은 할 일이 없다. `migrate-revert` 뒤 `canon.yaml`이 처음의 바이트다 | migrate 전의 같은 fixture에서 `canon tasks done <change>#1`이 `TASK_NOT_FOUND`, 종료 코드 2이고 `tasks.md`가 바뀌지 않으며, 외부 brief 읽기가 `proposal.md`를 찾지 못한다. `plans: {sources: []}`인 fixture는 migrate가 건드리지 않는다. `openspec/changes/`가 비어 있으면 항목을 쓰지 않는다 |
-| F4 | `.claude/skills -> ../.agents/skills`이고 `skills.providers: [claude, omp]`인 fixture에서 `skills-install`이 종료 코드 0이고 `.agents/skills/canon/`에 한 벌을 쓴다. lock의 `files` 키가 실제 경로이고 `links`가 `[{provider: claude, path: .claude/skills, target: .agents/skills}]`다. `skills-check`가 `clean: true`다. `[claude, codex]`를 선택하면 파일은 한 벌이고 `providers`에 둘 다 있다. 링크가 없는 fixture의 lock은 0.51.0과 바이트가 같다 | `.claude/skills/canon/SKILL.md`가 링크면 `SKILLS_TARGET_INVALID`, 사유 `SYMLINK_LEAF`, `refused: true`, 종료 코드 2다. `.claude/skills`가 저장소 밖을 가리키면 `SYMLINK_OUTSIDE`, 저장소 안의 다른 디렉터리(`docs/skills`)를 가리키면 `SYMLINK_UNMANAGED`다. 세 경우 모두 어떤 파일도 생기거나 바뀌지 않는다 |
+| F3 | `plans:`가 없고 `openspec/changes/`에 change 둘(하나는 `archive/` 아래)이 있는 fixture에서 `canon migrate`의 미리보기가 `plans.sources`에 쓸 항목을 내고 아무것도 쓰지 않는다. commit 뒤 `canon.yaml`에 그 항목이 있고 다른 줄은 바이트가 같으며, `tasks done`이 그 소스의 task를 찾는다. 둘째 실행은 할 일이 없다. `migrate-revert` 뒤 `canon.yaml`이 처음의 바이트다 | migrate 전의 같은 fixture에서 `canon tasks done 1 --parent <change>`가 `TASK_NOT_FOUND`, 종료 코드 2이고 `tasks.md`가 바뀌지 않으며, 외부 brief 읽기가 `proposal.md`를 찾지 못한다. `plans: {sources: []}`인 fixture는 migrate가 건드리지 않는다. `openspec/changes/`가 비어 있으면 항목을 쓰지 않는다 |
+| F4 | `.claude/skills -> ../.agents/skills`이고 `skills.providers: [claude, omp]`인 fixture에서 `skills-install`이 종료 코드 0이고 `.agents/skills/canon/`에 한 벌을 쓴다. lock의 `files` 키가 실제 경로이고 `links`가 `[{provider: claude, path: .claude/skills, target: .agents/skills}]`다. `skills-check`가 `clean: true`다. `[claude, codex]`를 선택하면 파일은 한 벌이고 `providers`에 둘 다 있다. 링크가 없는 fixture의 lock은 0.51.0과 바이트가 같다. 링크 fixture의 둘째 `skills-install`은 아무 파일도 쓰지 않고 lock의 바이트가 같다. 링크를 실제 디렉터리로 바꾼 뒤의 설치는 `.claude/skills/canon/`에 쓰고 `.agents/skills/canon/`의 파일을 지우지 않으며 그 키가 lock의 `retained_files`에 있다 | `.claude/skills/canon/SKILL.md`가 링크면 `SKILLS_TARGET_INVALID`, 사유 `SYMLINK_LEAF`, `refused: true`, 종료 코드 2다. `.claude/skills`가 저장소 밖을 가리키면 `SYMLINK_OUTSIDE`, 저장소 안의 다른 디렉터리(`docs/skills`)를 가리키면 `SYMLINK_UNMANAGED`다. 세 경우 모두 어떤 파일도 생기거나 바뀌지 않는다 |
 | F5 | 0.50의 scaffold 주석을 가진 `canon.yaml`에서 migrate의 미리보기가 1행의 줄 번호와 옛 줄과 새 줄을 내고, commit 뒤 그 줄이 `.canon/progress.db`를 적으며 다른 줄은 바이트가 같다. 0.48의 scaffold에서는 1~5행이 모두 바뀐다. `\r\n` 파일은 줄 끝이 그대로다. 둘째 실행은 할 일이 없다 | 옛 줄 끝에 말을 덧붙인 줄과 들여쓰기를 바꾼 줄은 바뀌지 않고 계획에 나오지 않는다. 3행의 두 줄 사이에 다른 줄이 끼어 있으면 바꾸지 않는다 |
 
 - 모든 표면에 실패 사례가 있고 시나리오마다 evidence와 다른 행위자의 review가 있다. `canon gate check`가 깨끗하다.
@@ -280,9 +300,11 @@ GitHub 코드 검색으로 기본 브랜치에 `canon.yaml`이 있는 저장소 
 | --- | --- | --- | --- | --- |
 | F1 | clap의 `try_get_matches_from_mut`: 만든 명령 트리를 소비하지 않고 다시 푼다 | 확인(clap_builder 4.6.0 소스) | 예시를 풀 때 트리 한 벌을 다시 쓴다 | 없음 |
 | F1 | canon 0.42 `canon-0-42-test-cost`: nextest는 시험마다 프로세스를 띄워 시험 시간의 합이 `cargo test`의 4.4배였고 보류했다 | 확인(brief) | 원인을 재서 없앤다 | 이슈의 둘째 안(nextest 분할과 matrix)을 버린다. 비용을 나눌 뿐 없애지 않고 러너 시간을 더 쓴다 |
-| F1 | canon 0.29의 `bench-shape`: 벽시계 대신 CPU 시간의 비를 판정한다. 0.44의 brief는 같은 트리의 시험이 러너에 따라 1,013초와 654초였다고 적었다 | 확인(`test.yml`, brief) | 새 점검도 같은 잡에서 비를 판정한다 | 초 단위의 절대 기준. 러너의 CPU가 1.9배까지 다르다 |
-| F1 | 명령을 푼 뒤에 그 명령의 정의만 만드는 CLI(click의 lazy group 등) | 기억 | 호출된 operation을 먼저 정하고 그 명세만 만든다 | 카탈로그를 빌드 때 만들어 바이너리에 넣는 안. 생성물과 코드가 두 벌이 되고 한 operation의 명세는 싸게 만들 수 있다. 디스크 캐시도 버린다. 무효화할 상태가 생긴다 |
-| F1 | 제한 시간만 올리기, 시험용 canon을 최적화 빌드로 바꾸기 | 이슈 #180 | 없음 | 앞의 것은 원인을 가린다. 뒤의 것은 디버그 빌드만 남기는 증인 기록(`CANON_WITNESS_DIR`)과 디버그 단언을 시험에서 뺀다 |
+| F1 | canon 0.29의 `bench-shape`: 벽시계 대신 러너의 속도와 무관한 값을 판정한다. 0.44의 brief는 같은 트리의 시험이 러너에 따라 1,013초와 654초였다고 적었다 | 확인(`test.yml`, brief) | 러너와 무관한 값으로 판정한다 | CPU 시간의 비. `status`와 `schema`의 비용이 같아서 비로는 이 원인을 잡지 못한다(측정 1). 초 단위의 절대 기준도 버린다. 러너의 CPU가 1.9배까지 다르다 |
+| F1 | rustc의 성능 측정(rustc-perf)과 SQLite의 측정: 벽시계 대신 실행한 명령 수를 주된 값으로 쓴다. 잡음이 작다 | 기억 | 명령 수의 한도를 CI에서 판정한다 | 캐시 적중이나 벽시계까지 재는 일. 이 변경이 막으려는 것은 계산량의 회귀다 |
+| F1 | Cargo의 프로파일 재정의(`[profile.dev.package."*"]`): 의존 크레이트만 최적화하고 자신의 크레이트는 디버그로 둔다. Bevy의 설치 안내가 같은 설정을 권한다 | 기억 | dev 프로파일에서 의존 크레이트만 `opt-level = 2` | canon의 크레이트까지 최적화하는 일. 디버그 단언과 증인 기록이 시험에서 빠진다 |
+| F1 | 명령을 푼 뒤에 그 명령의 정의만 만드는 CLI(click의 lazy group 등) | 기억 | 호출이 읽는 부분(구조)만 만들고 읽지 않는 부분(보고서 스키마)은 만들지 않는다 | 호출된 operation 하나의 명세만 만드는 안. atip 크레이트의 요청 처리가 카탈로그 전체를 받는다. 카탈로그를 빌드 때 만들어 바이너리에 넣는 안과 디스크 캐시도 버린다. 생성물과 코드가 두 벌이 되거나 무효화할 상태가 생긴다 |
+| F1 | 제한 시간만 올리기, 시험용 canon 전체를 최적화 빌드로 바꾸기 | 이슈 #180 | 없음 | 앞의 것은 원인을 가린다. 뒤의 것은 디버그 빌드만 남기는 증인 기록(`CANON_WITNESS_DIR`)과 canon의 디버그 단언을 시험에서 뺀다 |
 | F2 | ATIP-0006@2.0, ATIP-0002@3.0, ATIP-0028@2.1, ATIP-0052@3.0과 검사기의 `L0.no-echo` | 확인(명세, `CHANGES.md`, 검사기 소스) | 규칙 그대로 | 없음 |
 | F2 | Stripe API의 오류 객체: 틀린 인자의 이름(`param`)을 주고 값은 주지 않는다 | 기억(검색 결과의 발췌만 읽었다) | 위치와 규칙으로 고치게 한다 | 값을 그대로 되돌려주는 방식(Kubernetes API의 `Invalid value: "x"`, 기억). 로그와 모델의 문맥으로 비밀이 샌다 |
 | F2 | canon 0.49의 결정 `MEM-VIV-2612-0121-0`: 고를 수 없는 경로는 `/fields/<index>`로 가리킨다 | 확인(팀 메모리) | 포인터가 원소를 가리키므로 값이 없어도 호출자가 찾는다 | 없음 |
@@ -301,7 +323,7 @@ GitHub 코드 검색으로 기본 브랜치에 `canon.yaml`이 있는 저장소 
 깨짐과 정책에 닿는 항목이다. 각 항목의 기본은 답이 없을 때 구현이 따르는 값이다.
 
 - 질문 1: atip 크레이트를 0.8.0으로 올릴지? 기본은 0.8.0으로 올린다. 이슈 #176은 0.7을 적었지만 그 뒤에 0.8.0이 검사기 0.9.0과 함께 나왔다. canon에 보이는 차이는 canon 서버가 내는 OpenAPI 문서의 `discriminator`뿐이다(분류 표 7번). 대안은 0.7.0이다. 그러면 서버의 OpenAPI 문서가 검사기 0.9.0이 기대하는 파생(ATIP-0052@3.0)과 다르다. 지금 CI는 서버의 HTTP 표면에 검사기를 돌리지 않으므로 실패하지는 않는다.
-- 질문 2: `received`를 남기는 기준을 "canon의 상수와, 서버나 install lock이 스스로 밝힌 값"으로 정하고 F2의 표대로 빼도 되는지? 기본은 그렇게 한다. ATIP-0006은 도구 자신의 거절에 `received`를 허락하지만 값이 비밀이 아님을 도구가 알아야 한다. 인자와 설정에서 온 값은 canon이 알 수 없다. 대안은 검사기가 지목한 거절과 크레이트의 거절만 고치고 canon 자신의 코드는 그대로 두는 것이다. 그러면 깨짐이 분류 표의 4번만큼 줄지만 URL과 id가 거절에 남는다.
+- 질문 2: `received`를 남기는 기준을 "canon의 상수와, 서버나 install lock이 스스로 밝힌 값"으로 정하고 F2의 표대로 빼도 되는지? 기본은 그렇게 한다. ATIP-0006은 도구 자신의 거절에 `received`를 허락하지만 값이 비밀이 아님을 도구가 알아야 한다. 인자와 설정에서 온 값은 canon이 알 수 없다. 대안은 검사기가 지목한 거절과 크레이트의 거절만 고치고 canon 자신의 코드는 그대로 두는 것이다. 그러면 깨짐이 분류 표의 4번만큼 줄지만 URL과 id가 거절에 남는다. 문구는 기준이 다르다. 틀의 거절과 URL만 문구에서 값을 빼고, handler가 낸 거절의 문구는 형식을 통과한 id를 계속 적는다(F2). 문구까지 모두 빼는 것이 다른 대안이고 handler의 문구 전부를 고쳐야 한다.
 - 질문 3: canon 서버가 요청 본문의 시간 제한(408, `BODY_TIMEOUT`)을 0.52에서 구현할지? 기본은 하지 않는다. 명세에서 선택(MAY)이고, 서버 앞의 ingress가 요청 시간을 제한한다. 공개 인스턴스를 낼 때 다시 본다.
 - 질문 4: `plans:` 없이 `openspec/changes/`가 있는 저장소를 실행 중인 명령(`status`, `tasks done`)이 알아보고 `canon migrate`를 권할지? 기본은 권하지 않고 `canon migrate`만 그 배치를 안다. 실행 중인 명령이 `openspec/`을 들여다보면 journey가 세 번 지우라고 한 의존이 경고의 모양으로 남는다. 조사한 21개 저장소에 해당하는 곳이 없다. 대안은 0.49가 옛 retrieve hook에 한 것처럼 `status`가 경고와 `meta.next`의 `migrate`를 내는 것이다.
 - 질문 5: `plans:`가 없고 옮긴 뒤 `openspec/changes/`에 남는 자료도 없는 저장소에 migrate가 `plans: {sources: []}`를 쓸지? 기본은 쓰지 않는다. 0.52에서 키가 없는 것과 빈 목록은 같은 뜻이다.
@@ -310,12 +332,24 @@ GitHub 코드 검색으로 기본 브랜치에 `canon.yaml`이 있는 저장소 
 - 질문 8: 심볼릭 링크 거절의 코드를 `SKILLS_FAILED`(종료 1)에서 `SKILLS_TARGET_INVALID`(종료 2)로 바꾸는 깨짐을 받아들일지? 기본은 받아들인다. 이슈 #181이 `refused: true`를 요구하고, `refused`는 코드의 조건이 정하므로 `SKILLS_FAILED`로는 낼 수 없다. 종료 코드 1을 보고 다시 시도하던 스크립트는 종료 코드 2를 본다.
 - 질문 9: migrate가 고치는 scaffold 주석을 이슈가 적은 한 줄(`hot.db`)에서 0.49의 명령 철자 세 행과 `canon change new`의 한 행까지 넓혀도 되는지? 기본은 넓힌다. 같은 규칙(내보낸 바이트와 같을 때만)이고 bard의 주석에 그 줄들이 남아 있다. 대안은 1행만 고치는 것이다.
 - 질문 10: 0.52.0을 `### Breaking`으로 내고 분류 표의 깨짐 여섯 행을 그 절에 적는 데 동의하는지? 기본은 그렇게 한다.
-- 질문 11: handler가 낸 401에서 `Accept-Query`를 빼는 일을 어디서 할지? 기본은 atip 크레이트에서 고친다. 크레이트의 `http` 모듈이 `MISSING`만 빼는 것이 ATIP-0037@4.0과 다르므로 atip 저장소에 이슈를 내고, 수정이 든 크레이트 버전으로 질문 1의 고정 버전을 올린다. canon 서버에는 시험만 더한다. 대안은 canon 서버가 handler의 401을 경로 정보 없이 답하도록 고치는 것이다. 그러면 0.52가 atip의 릴리스를 기다리지 않지만 크레이트의 결함을 가리는 코드가 canon에 남는다.
+- 질문 11: handler가 낸 401에서 `Accept-Query`를 빼는 일을 어디서 할지? 기본은 canon 서버에서 고친다. 서버가 handler의 401을 경로를 풀기 전의 401과 같은 길로 답해서 세 갈래가 한 곳을 지난다. ATIP-0037@4.0도 401을 경로가 정해지기 전 단계의 답으로 본다. 0.52는 atip의 새 릴리스를 기다리지 않는다. 크레이트의 `http` 모듈이 `MISSING`만 빼는 것은 atip 저장소에 이슈로 알린다. 대안은 크레이트의 수정을 기다려 그 버전으로 고정하는 것이다. 그러면 측정 2를 새 버전으로 다시 해야 하고 0.52가 그 릴리스에 묶인다.
+- 질문 12: 원격 모드에서도 migrate가 F3과 F5의 단계를 돌릴지? 기본은 돌리지 않고 0.51.0의 규칙(원격 모드의 migrate는 진행 상태 파일의 이동만 한다)을 그대로 둔다. 조사한 21개 저장소에 원격 모드가 없다. 대안은 원격 모드의 migrate에 `canon.yaml`의 backup과 되돌리기를 더하고 두 단계를 돌리는 것이다. 그러면 `REMOTE_OPERATION_UNSUPPORTED`이던 호출의 일부가 성공으로 바뀐다.
+- 질문 13: 구조 단계를 어디서 구현할지? 기본은 canon 안에서 한다. 구조 단계의 투영에는 보고서 스키마의 자리에 빈 객체 스키마를 넘기고, 그 카탈로그를 `schemas`를 내놓지 않는 타입으로 감싼다. 0.52는 atip의 새 릴리스를 기다리지 않는다. 대안은 atip 크레이트의 투영이 스키마 없이 구조만 만드는 API를 갖게 하는 것이다. 자리만 채운 값이 없어지지만 0.52가 그 릴리스에 묶인다.
+- 질문 14: dev 프로파일에서 의존 크레이트를 최적화해도 되는지? 기본은 한다. 개발자의 첫 빌드가 느려지고(canon 바이너리의 첫 빌드가 샌드박스에서 62초에서 132초) 그 뒤의 시험과 호출이 빨라진다. 대안은 CI에서만 그 설정을 주는 것이다. 그러면 CI와 개발자의 빌드가 달라진다.
+
+### 이슈와 다르게 정한 것
+
+- #176의 인수 기준은 검사기 0.8.x이고 크레이트는 0.7이다. 이 brief는 그 뒤에 나온 검사기 0.9.0과 크레이트 0.8.0에 고정한다. 검사기 두 버전의 결과는 같다(측정 2, 질문 1).
+- #181은 lock에 두 provider를 기록하라고 적었다. 이 brief는 `providers`를 선택한 그대로 두고 링크와 그 대상을 새 멤버 `links`에 적는다. bard의 lock에 `codex`는 나오지 않는다(질문 6, 7).
+- #182가 옛 주석이 남았다고 적은 저장소는 atip, lots, pelago-site, vivid-ui다. 조사에서 옛 줄이 남은 곳은 archive, bard, lots, lute, pit-wall이다. atip과 vivid-ui는 그 뒤에 손으로 고쳤고 pelago-site는 코드 검색에 나오지 않아 읽지 못했다.
+- #178의 댓글은 bard가 암묵 소스를 쓴다고 적었다. bard는 소스를 명시하고 있다(조사).
+- #180은 nextest 분할과 matrix를 둘째 안으로 적었다. 이 brief는 원인을 없애고 그 안을 버린다(선례 표).
 
 ### 가정과 위험
 
 - 가정: 0.52.0은 `next/0.52`에서 `origin/main`(0.51.0) 위에 만들고 주제 `atip-contract`에 채택한다. 0.50과 같은 방식이다. `skills-install`과 plan 읽기의 시나리오가 다른 주제에 속하면 구현을 시작할 때 orchestrator가 그 주제에도 채택한다.
-- 가정: F1의 기준(6.5억)은 카탈로그 밖의 몫 3.4억에 한 operation의 명세를 만드는 비용을 더한 추정이다. 구현이 기준에 못 미치면 구현자가 프로파일을 붙여 멈추고 기준을 다시 정한다. "카탈로그 전체를 만들지 않는다"와 새 점검은 그대로 필수다.
+- 가정: F1의 기준(5.0억, 2.5억)은 실험 빌드의 측정값(4.2억, 2.0억)에 여유를 둔 값이다. 실험 빌드는 `meta.next`의 복제를 고치지 않았고 타입으로 감싸지도 않았다. 구현이 기준에 못 미치면 구현자가 프로파일을 붙여 멈추고 기준을 다시 정한다.
+- 가정: callgrind의 명령 수가 GitHub 러너의 CPU 종류에 따라 얼마나 다른지는 재지 않았다. 같은 기계에서는 0.001% 안에서 같았다. libc가 CPU에 맞춰 고르는 루틴 때문에 몇 퍼센트 다를 수 있어서 한도에 여유를 뒀다. GitHub 러너에서 valgrind를 돌려 보지도 않았다. 러너에서 쓸 수 없으면 구현자가 멈추고 점검의 수단을 다시 정한다.
 - 가정: 조사는 기본 브랜치의 `canon.yaml`만 읽었다. 코드 검색에 잡히지 않는 저장소와 개인 작업 폴더의 배치는 모른다. 그래서 F3의 migrate 단계는 해당하는 저장소가 나오지 않았어도 둔다.
 - 가정: F4는 검사와 쓰기 사이에 링크를 바꿔치기하는 동시 공격을 막지 않는다. 대상은 사용자가 쓰기 권한을 가진 자신의 작업 폴더이고 canon의 다른 쓰기도 같은 수준이다.
 - 가정: canon 서버의 401과 `Accept-Query`는 코드를 읽어 판단했고 서버를 띄워 확인하지 않았다. Acceptance의 시험이 확인한다.
@@ -325,7 +359,7 @@ GitHub 코드 검색으로 기본 브랜치에 `canon.yaml`이 있는 저장소 
 
 ## Out of scope
 
-- offline 잡을 nextest나 matrix로 나누는 일, 시험용 canon을 최적화 빌드로 바꾸는 일, no-network 단계의 namespace를 바꾸는 일, 러너의 종류를 고르는 일.
+- offline 잡을 nextest나 matrix로 나누는 일, canon 자신의 크레이트를 최적화해 시험하는 일, 카탈로그를 만들지 않고 답하는 길(operation 하나의 명세, atip 크레이트의 요청 처리 API 변경), no-network 단계의 namespace를 바꾸는 일, 러너의 종류를 고르는 일.
 - 카탈로그를 빌드 때 만들어 바이너리에 넣는 일과 디스크 캐시.
 - canon 서버의 요청 본문 시간 제한(질문 3), canon 서버의 HTTP 표면을 `atip check`로 검사하는 일, MCP binding.
 - 외부 change의 brief 읽기가 openspec 방언의 `proposal.md`만 아는 한정을 푸는 일, `plans.sources`에 새 방언을 더하는 일, openspec과 superpowers의 읽기 자체.
