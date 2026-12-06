@@ -1114,6 +1114,10 @@ pub fn run_revert(repo_args: &crate::cli::RepoArgs, backup: Option<&Path>, mode:
             .hint(atip::Hint::text("run `canon remote disable` to move the records back to this repository first"))
             .emit("canon migrate-revert", json);
     }
+    // both progress database names: refused by name before anything else is read, as every opener of the file does
+    if canon_store::storage::progress_db_state(&repo) == canon_store::storage::ProgressDbState::Both {
+        return crate::progress_db::refusal(&canon_store::storage::ProgressDbRefusal { repo: repo.clone(), state: canon_store::storage::ProgressDbState::Both }).emit("canon migrate-revert", json);
+    }
     let dir = match find_backup(&repo, backup) {
         Ok(dir) => dir,
         Err(e) => return refused("MIGRATION_INVALID", e),

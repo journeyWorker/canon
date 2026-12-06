@@ -258,9 +258,11 @@ fn every_writing_leaf_takes_input_and_batch_where_a_batch_is_accepted() {
         let outputs = detail["outputs"].as_array().unwrap();
         let batch: Vec<&Value> = outputs.iter().filter(|o| o["batch"] == true).collect();
         let destructive = detail["effect"] == "destructive";
-        let serves = leaf == "dashboard";
-        assert_eq!(input["batch"] == true, !(destructive || serves), "{leaf}");
-        assert_eq!(batch.len(), usize::from(!(destructive || serves)), "{leaf}: {outputs:?}");
+        // `dashboard` serves until stopped; a `remote` leaf (0.51) is one exchange with the canon server and git, which no
+        // batch of records shares.
+        let single = leaf == "dashboard" || leaf.starts_with("remote.");
+        assert_eq!(input["batch"] == true, !(destructive || single), "{leaf}");
+        assert_eq!(batch.len(), usize::from(!(destructive || single)), "{leaf}: {outputs:?}");
         for variant in batch {
             let report = report_of(variant);
             assert!(report.starts_with("Batch") && report.ends_with("Report"), "{report}");

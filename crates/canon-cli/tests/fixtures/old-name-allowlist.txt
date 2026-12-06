@@ -34,5 +34,9 @@ crates/canon-cli/tests/migrate.rs
 crates/canon-cli/tests/migrate_progress.rs
 crates/canon-cli/tests/migrate_retired_kinds.rs
 crates/canon-cli/tests/session_kinds_removal.rs
+crates/canon-cli/tests/git_boundary.rs
 crates/canon-cli/tests/old_names.rs
 crates/canon-cli/tests/fixtures/old-name-allowlist.txt
+
+# The scenarios of this rename (brief F9: "이 단계의 … 시나리오"): they name the old file the migrate moves.
+.canon/specs/kind=feature/area=remote/release051.feature

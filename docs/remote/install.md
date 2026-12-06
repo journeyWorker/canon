@@ -49,7 +49,8 @@ Sign-in sources and quotas are Forgejo's own settings.
 3. `helm dependency build deploy/chart/canon-remote && helm install canon-remote deploy/chart/canon-remote -f values.yaml`.
    The `prepare` hook Job runs after every install and upgrade. It signs in as the admin user once and keeps the server's admin token in
    the Secret `canonServer.tokenSecret`. It makes the CI and land accounts, and each organization with its `writers` team.
-   Running it again adds nothing.
+   Running it again adds nothing. Install without `--wait`: Helm runs post-install hooks only after `--wait` sees every
+   pod ready, and the server's pod waits for the Secret that hook writes.
 4. `kubectl exec deploy/canon-remote-canon-server -- canon-server check --config /etc/canon/canon-server.yaml` runs the
    conformance check (below).
 

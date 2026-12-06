@@ -139,6 +139,20 @@ fn check(name: &'static str, result: Result<String, String>) -> Check {
 ///
 /// # Errors
 /// `REMOTE_MODE_REQUIRED`, `REMOTE_CREDENTIAL_REQUIRED`, `REMOTE_CREDENTIAL_EXPIRED`, `REMOTE_FORGE_UNSUPPORTED`.
+/// Whether git's push service of the records repository at `url` takes `credential`: the request a `git push` starts with
+/// (`info/refs?service=git-receive-pack`), which Forgejo refuses for a token that may not push. Needs no copy.
+fn push_probe(url: &str, credential: &Entry) -> Result<String, CliError> {
+    use base64::Engine as _;
+    let basic = base64::engine::general_purpose::STANDARD.encode(format!("{}:x-oauth-basic", credential.token));
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).http_status_as_error(false).build().into();
+    let probe = format!("{}/info/refs?service=git-receive-pack", url.trim_end_matches('/'));
+    match agent.get(&probe).header("Authorization", &format!("Basic {basic}")).call() {
+        Ok(response) if response.status().as_u16() == 200 => Ok(format!("{url} takes pushes with the credential")),
+        Ok(response) => Err(refused("REMOTE_DENIED", format!("{url} answered {} to a push with the credential", response.status().as_u16()))),
+        Err(error) => Err(refused("REMOTE_UNAVAILABLE", format!("{url} did not answer: {error}"))),
+    }
+}
+
 pub fn check_remote(root: &Path) -> Result<RemoteCheckReport, CliError> {
     let settings = super::require(root)?;
     let product = super::product(root, settings.product.as_deref())?;
@@ -163,12 +177,7 @@ pub fn check_remote(root: &Path) -> Result<RemoteCheckReport, CliError> {
     let url = super::access::git_url(&settings, &product, &credential);
     checks.push(check(
         "push",
-        url.and_then(|url| {
-            let copy = Copy::new(root, Some(&credential));
-            let probe = copy.git().args(["ls-remote", "--heads", &url]).run();
-            probe.map(|_| format!("{url} answers the credential")).map_err(|e| refused("REMOTE_DENIED", e.to_string()))
-        })
-        .map_err(|e| e.message().to_string()),
+        url.and_then(|url| push_probe(&url, &credential)).map_err(|e| e.message().to_string()),
     ));
     checks.push(check(
         "protections",
@@ -200,18 +209,23 @@ impl Report for RemoteLoginReport {}
 /// `INPUT_INVALID` for a terminal or an empty stdin, `WRITE_DENIED` when the credentials file cannot be written.
 pub fn login(url: &str) -> Result<RemoteLoginReport, CliError> {
     use atip::input::Host as _;
+    let key = credentials::server_url(url)?;
     let host = atip::input::Process;
     if host.stdin_is_terminal() {
-        return Err(refused("INPUT_INVALID", "`remote login` reads the token from stdin, and stdin is a terminal: pipe the token in").reason("STDIN_TTY").field("/tokenStdin"));
+        return Err(refused("INPUT_INVALID", "`remote login` reads the token from stdin, and stdin is a terminal: pipe the token in").reason("INVALID_VALUE").field("/tokenStdin"));
     }
     let mut token = String::new();
-    host.stdin().read_to_string(&mut token).map_err(|e| refused("INPUT_INVALID", format!("cannot read the token from stdin: {e}")).reason("UNREADABLE").field("/tokenStdin"))?;
+    host.stdin().read_to_string(&mut token).map_err(|e| refused("INPUT_INVALID", format!("cannot read the token from stdin: {e}")).reason("INVALID_VALUE").field("/tokenStdin"))?;
     let token = token.trim().to_string();
     if token.is_empty() {
-        return Err(refused("INPUT_INVALID", "stdin held no token").reason("EMPTY").field("/tokenStdin"));
+        return Err(refused("INPUT_INVALID", "stdin held no token").reason("INVALID_VALUE").field("/tokenStdin"));
     }
-    let key = credentials::key(url);
-    credentials::put(&key, Entry { kind: "token".into(), token, account: None, repository: None, expires_at: None }).map_err(|e| credentials::write_error(&e))?;
+    let entry = Entry { kind: "token".into(), token, account: None, repository: None, expires_at: None };
+    if credentials::get(&key).as_ref() == Some(&entry) {
+        crate::json_out::mark_unchanged();
+    } else {
+        credentials::put(&key, entry).map_err(|e| credentials::write_error(&e))?;
+    }
     Ok(RemoteLoginReport { id: key.clone(), url: key, kind: "token" })
 }
 
@@ -231,7 +245,7 @@ impl Report for RemoteLogoutReport {}
 /// # Errors
 /// `WRITE_DENIED` when the credentials file cannot be written.
 pub fn logout(url: &str) -> Result<RemoteLogoutReport, CliError> {
-    let key = credentials::key(url);
+    let key = credentials::server_url(url)?;
     let removed = credentials::remove(&key).map_err(|e| credentials::write_error(&e))?;
     if !removed {
         crate::json_out::mark_unchanged();
@@ -295,8 +309,8 @@ pub fn exchange_from_ci(settings: &RemoteConfig, product: &Product) -> Result<En
 /// As [`exchange_from_ci`]; `REMOTE_MODE_REQUIRED` without `--url` in a local-mode repository.
 pub fn exchange(root: &Path, url: Option<&str>) -> Result<RemoteExchangeReport, CliError> {
     let settings = match (url, super::settings(root)?) {
-        (Some(url), Some(settings)) => RemoteConfig { url: url.to_string(), ..settings },
-        (Some(url), None) => RemoteConfig { url: url.to_string(), git: None, product: None },
+        (Some(url), Some(settings)) => RemoteConfig { url: credentials::server_url(url)?, ..settings },
+        (Some(url), None) => RemoteConfig { url: credentials::server_url(url)?, git: None, product: None },
         (None, Some(settings)) => settings,
         (None, None) => return Err(refused("REMOTE_MODE_REQUIRED", "this repository is in local mode and no --url names a canon server")),
     };

@@ -12,7 +12,7 @@
 //! remote:              # only with mode: remote
 //!   url: https://canon.example.com   # required: the canon server
 //!   git: https://git.example.com     # optional: the git host of the records repository
-//!   repo: github.com/acme/widget     # optional: the product repository; `origin` when absent
+//!   product: github.com/acme/widget  # optional: the product repository; `origin` when absent
 //! ```
 //!
 //! The keys of the settings this key replaced (`tiers`, `routing`, `aging`, `artifact_store`)

@@ -201,7 +201,7 @@ fn gate_git_boundary_03_migrate_commit_does_not_change_the_index_of_the_reposito
     git(repo, &["init", "-q", "-b", "main"]);
     write(repo, "canon.yaml", MIGRATE_YAML);
     write(repo, "openspec/changes/.gitkeep", "");
-    write(repo, ".gitignore", ".canon/progress.db*\n");
+    write(repo, ".gitignore", ".canon/hot.db*\n");
     commit_all(repo, "a 0.16 repo");
     let other = other_repo();
     write(other.path(), "openspec/changes/.gitkeep", "");
@@ -226,9 +226,9 @@ tiers:
   local:
     backend: git
     root: .canon/ledger
-  progress:
+  hot:
     backend: sqlite
-    path: .canon/progress.db
+    path: .canon/hot.db
 specs:
   roots:
     - id: root

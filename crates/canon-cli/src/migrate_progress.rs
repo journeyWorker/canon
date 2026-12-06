@@ -33,6 +33,8 @@ use crate::safety::Effect;
 
 /// Where the backup of a migrate keeps the copy of the progress database.
 const COPY: &str = "progress-db";
+/// The write-ahead log the file to move had beside it, kept with [`COPY`] so that the copy holds every row it held.
+const COPY_WAL: &str = "progress-db-wal";
 /// Where the backup of a migrate records what [`Revert`] needs.
 const RECORD: &str = "progress-db.json";
 
@@ -101,16 +103,23 @@ fn gitignore_text(repo: &Path) -> Option<String> {
     canon_store::eio::read_to_string(repo.join(".gitignore")).ok()
 }
 
-/// `text` with every line that is the old `.gitignore` line replaced by the new one, its line ending and every other byte kept.
+/// `text` with the old `.gitignore` line replaced by the new one in place, its line ending and every other byte kept; an
+/// old line is dropped where the new line is already there (a 0.50 folder re-added the old one), so the new line is never
+/// doubled.
 fn replace_line(text: &str) -> String {
+    let body = |line: &str| line.trim_end_matches(['\n', '\r']).trim().to_string();
+    let mut has_new = text.split_inclusive('\n').any(|line| body(line) == PROGRESS_DB_GITIGNORE);
     text.split_inclusive('\n')
-        .map(|line| {
-            let body = line.trim_end_matches(['\n', '\r']);
-            if body.trim() == LEGACY_PROGRESS_DB_GITIGNORE {
-                format!("{}{}", body.replace(LEGACY_PROGRESS_DB_GITIGNORE, PROGRESS_DB_GITIGNORE), &line[body.len()..])
-            } else {
-                line.to_string()
+        .filter_map(|line| {
+            if body(line) != LEGACY_PROGRESS_DB_GITIGNORE {
+                return Some(line.to_string());
             }
+            if has_new {
+                return None;
+            }
+            has_new = true;
+            let kept = line.trim_end_matches(['\n', '\r']);
+            Some(format!("{}{}", kept.replace(LEGACY_PROGRESS_DB_GITIGNORE, PROGRESS_DB_GITIGNORE), &line[kept.len()..]))
         })
         .collect()
 }
@@ -128,7 +137,7 @@ impl Step {
 
     /// The step's effects: the move (with the rows it carries), then the `.gitignore` line.
     pub fn effects(&self) -> Vec<Effect> {
-        let mut out: Vec<Effect> = self.moving.iter().map(|counts| Effect::path("move", LEGACY_PROGRESS_DB).detail(format!("to {PROGRESS_DB}, with its {}; the write-ahead log is folded in first", counts.describe()))).collect();
+        let mut out: Vec<Effect> = self.moving.iter().map(|counts| Effect::path("move", LEGACY_PROGRESS_DB).detail(format!("to {PROGRESS_DB}; its {} go with it, the write-ahead log folded in first", counts.describe()))).collect();
         if self.gitignore {
             out.push(Effect::path("rewrite", ".gitignore").detail(format!("the line `{LEGACY_PROGRESS_DB_GITIGNORE}` becomes `{PROGRESS_DB_GITIGNORE}`; every other line is kept")));
         }
@@ -155,6 +164,22 @@ impl Step {
         out
     }
 
+    /// The bytes of the file to move and of its write-ahead log as they are, read before [`Self::take`] folds the log in and
+    /// changes the file's journal mode: what a revert puts back byte for byte. `None` when the step moves nothing.
+    ///
+    /// # Errors
+    /// `REPO_UNAVAILABLE` when the file cannot be read.
+    pub fn original(&self, repo: &Path) -> Result<Option<Original>, CliError> {
+        if self.moving.is_none() {
+            return Ok(None);
+        }
+        let read = |path: PathBuf| std::fs::read(&path).map_err(|e| crate::read_cause::repo_error(format!("cannot read `{}`: {e}", path.display())));
+        let db = read(repo.join(LEGACY_PROGRESS_DB))?;
+        let wal_path = repo.join(format!("{LEGACY_PROGRESS_DB}-wal"));
+        let wal = if wal_path.is_file() { Some(read(wal_path)?) } else { None };
+        Ok(Some(Original { db, wal }))
+    }
+
     /// Take the old file for the move ([`canon_store::sqlite_tier::take_for_move`]) without moving it: what a run does before
     /// it writes anything, so a file another connection holds open is refused (`STORAGE_UNAVAILABLE`) with nothing changed.
     pub fn take(&self, repo: &Path) -> Result<(), CliError> {
@@ -169,13 +194,19 @@ impl Step {
         })
     }
 
-    /// Move the file (taken again, in case a connection opened it since [`Self::take`]) and replace the line.
+    /// Move the file (taken again, in case a connection opened it since [`Self::take`]): the run's first write, before
+    /// every step that writes the progress database.
     pub fn apply(&self, repo: &Path) -> Result<(), CliError> {
         if self.moving.is_some() {
             self.take(repo)?;
             let (from, to) = (repo.join(LEGACY_PROGRESS_DB), repo.join(PROGRESS_DB));
             std::fs::rename(&from, &to).map_err(|e| crate::migrate::stopped("STOPPED", format!("could not move `{LEGACY_PROGRESS_DB}` to `{PROGRESS_DB}`: {e}"), "fix what the message names, then run `canon migrate` again"))?;
         }
+        Ok(())
+    }
+
+    /// Replace the `.gitignore` line, with the run's other `.gitignore` writes (after the corpus and canon.yaml).
+    pub fn apply_gitignore(&self, repo: &Path) -> Result<(), CliError> {
         if self.gitignore {
             let path = repo.join(".gitignore");
             let text = std::fs::read_to_string(&path).map_err(|e| crate::migrate::stopped("STOPPED", format!("could not read .gitignore: {e}"), "fix .gitignore by hand or run `canon migrate` again"))?;
@@ -197,6 +228,12 @@ impl Step {
 
 // ------------------------------------------------------------------ revert
 
+/// The file the progress step moves, as it was before the migrate opened it ([`Step::original`]).
+pub struct Original {
+    db: Vec<u8>,
+    wal: Option<Vec<u8>>,
+}
+
 /// What the backup of a migrate records about the progress database ([`RECORD`]).
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -213,18 +250,24 @@ struct Record {
     sealed: Option<String>,
 }
 
-/// Copy the progress database, as it is before any step acts, into `backup` (after folding its write-ahead log in), and
-/// record what [`Revert`] needs. A work tree without a progress database records nothing.
-pub fn backup(repo: &Path, backup: &Path, step: &Step, retired_rows: usize, rekeyed_rows: usize) -> Result<(), String> {
+/// Copy the progress database, as it is before any step acts, into `backup`, and record what [`Revert`] needs: the file
+/// the step moves as `original` read it (with its write-ahead log), else the file in place after folding its log in. A
+/// work tree without a progress database records nothing.
+pub fn backup(repo: &Path, backup: &Path, step: &Step, original: Option<&Original>, retired_rows: usize, rekeyed_rows: usize) -> Result<(), String> {
     let db = db_for_plan(repo);
-    if !db.is_file() {
-        return Ok(());
+    match original {
+        Some(original) => {
+            std::fs::write(backup.join(COPY), &original.db).map_err(|e| format!("could not copy {} into the backup: {e}", db.display()))?;
+            if let Some(wal) = &original.wal {
+                std::fs::write(backup.join(COPY_WAL), wal).map_err(|e| format!("could not copy the write-ahead log of {} into the backup: {e}", db.display()))?;
+            }
+        }
+        None if db.is_file() => {
+            SqliteTier::connect(&db).and_then(|tier| tier.checkpoint()).map_err(|e| format!("could not checkpoint {}: {e}", db.display()))?;
+            std::fs::copy(&db, backup.join(COPY)).map_err(|e| format!("could not copy {} into the backup: {e}", db.display()))?;
+        }
+        None => return Ok(()),
     }
-    // A file the step moves was taken already (its log folded in); opening it again would turn its write-ahead log back on.
-    if step.moving.is_none() {
-        SqliteTier::connect(&db).and_then(|tier| tier.checkpoint()).map_err(|e| format!("could not checkpoint {}: {e}", db.display()))?;
-    }
-    std::fs::copy(&db, backup.join(COPY)).map_err(|e| format!("could not copy {} into the backup: {e}", db.display()))?;
     let name = if step.moving.is_some() { LEGACY_PROGRESS_DB } else { PROGRESS_DB };
     let record = Record { name: name.to_string(), moved: step.moving.is_some(), retired_rows, rekeyed_rows, sealed: None };
     let text = serde_json::to_string_pretty(&record).map_err(|e| e.to_string())?;
@@ -263,18 +306,22 @@ pub struct Revert {
 }
 
 /// The revert of the progress database for the backup `backup`; `None` when the backup holds no copy (a migrate of a work
-/// tree without one, or of a canon before 0.51). Refused with `STORAGE_FILE_CONFLICT` when the migrate moved the file
-/// and its old name is taken again.
+/// tree without one, or of a canon before 0.51, or a revert that put the file back already). Refused with
+/// `STORAGE_FILE_CONFLICT` when the migrate moved the file and both names are taken.
 pub fn revert_plan(repo: &Path, backup: &Path) -> Result<Option<Revert>, CliError> {
     let Ok(text) = std::fs::read_to_string(backup.join(RECORD)) else { return Ok(None) };
     let record: Record = serde_json::from_str(&text).map_err(|e| crate::cli_error::refused("MIGRATION_INVALID", format!("{RECORD} in {} is unreadable: {e}", backup.display())))?;
     if !backup.join(COPY).is_file() {
         return Err(crate::cli_error::refused("MIGRATION_INVALID", format!("the backup {} lacks its copy of the progress database; it cannot restore it", backup.display())));
     }
+    let current = repo.join(PROGRESS_DB);
     if record.moved && std::fs::symlink_metadata(repo.join(LEGACY_PROGRESS_DB)).is_ok() {
+        // the old name back and no new one: a revert put it back already, and there is nothing left to do here
+        if std::fs::symlink_metadata(&current).is_err() {
+            return Ok(None);
+        }
         return Err(crate::progress_db::refusal(&ProgressDbRefusal { repo: repo.to_path_buf(), state: ProgressDbState::Both }));
     }
-    let current = repo.join(PROGRESS_DB);
     let action = if !current.is_file() {
         Action::RestoreCopy
     } else {
@@ -351,7 +398,14 @@ impl Revert {
                 }
                 drop_sidecars(&current);
                 drop_sidecars(&target);
-                std::fs::copy(backup.join(COPY), &target).map(drop).map_err(|e| format!("could not restore {}: {e}", self.record.name))
+                std::fs::copy(backup.join(COPY), &target).map_err(|e| format!("could not restore {}: {e}", self.record.name))?;
+                let wal = backup.join(COPY_WAL);
+                if wal.is_file() {
+                    let mut target_wal = target.clone().into_os_string();
+                    target_wal.push("-wal");
+                    std::fs::copy(&wal, PathBuf::from(target_wal)).map_err(|e| format!("could not restore the write-ahead log of {}: {e}", self.record.name))?;
+                }
+                Ok(())
             }
             Action::MoveBack => {
                 canon_store::sqlite_tier::take_for_move(&current).map_err(|e| format!("could not take {PROGRESS_DB} for the move: {e:?}"))?;
@@ -370,6 +424,14 @@ mod tests {
     fn only_the_old_line_changes_and_its_line_ending_stays() {
         let text = format!("target/\r\n{LEGACY_PROGRESS_DB_GITIGNORE}\r\n# {LEGACY_PROGRESS_DB_GITIGNORE} in a comment\n.env");
         assert_eq!(replace_line(&text), format!("target/\r\n{PROGRESS_DB_GITIGNORE}\r\n# {LEGACY_PROGRESS_DB_GITIGNORE} in a comment\n.env"));
+    }
+
+    #[test]
+    fn an_old_line_beside_the_new_one_is_dropped_not_doubled() {
+        let text = format!("{PROGRESS_DB_GITIGNORE}\n{LEGACY_PROGRESS_DB_GITIGNORE}\n.env\n");
+        assert_eq!(replace_line(&text), format!("{PROGRESS_DB_GITIGNORE}\n.env\n"));
+        let twice = format!("{LEGACY_PROGRESS_DB_GITIGNORE}\n{LEGACY_PROGRESS_DB_GITIGNORE}\n");
+        assert_eq!(replace_line(&twice), format!("{PROGRESS_DB_GITIGNORE}\n"));
     }
 
     #[test]

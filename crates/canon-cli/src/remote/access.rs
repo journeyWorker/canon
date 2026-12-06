@@ -58,17 +58,30 @@ pub fn product_default(root: &Path) -> Option<String> {
     GitCall::new(root).args(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).run().ok().and_then(|output| output.stdout_trimmed().strip_prefix("origin/").map(str::to_string))
 }
 
-/// The git URL of the records repository: `remote.git` with the owner and name, else what the server names.
+/// The default branch the product's `origin` names (`git ls-remote --symref origin HEAD`): asked of the product's git host,
+/// never the canon server, for a clone that has no `origin/HEAD`.
+fn origin_default(root: &Path) -> Option<String> {
+    let output = GitCall::new(root).args(["ls-remote", "--symref", "origin", "HEAD"]).run().ok()?.stdout_trimmed();
+    output.lines().find_map(|line| line.strip_prefix("ref: refs/heads/")?.strip_suffix("\tHEAD").map(str::to_string))
+}
+
+/// The git URL of the records repository, as the server names it; canon.yaml's `remote.git` (with the owner and name)
+/// must give the same URL.
 ///
 /// # Errors
-/// The server's refusal, `REMOTE_UNAVAILABLE`.
+/// The server's refusal, `REMOTE_UNAVAILABLE`, `CONFIG_INVALID` (`STORAGE`) for a `remote.git` the server does not name.
 pub fn git_url(settings: &RemoteConfig, product: &Product, credential: &Entry) -> Result<String, CliError> {
-    if let Some(git) = &settings.git {
-        return Ok(format!("{}/{}/{}.git", git.trim_end_matches('/'), product.owner, product.name));
-    }
     let server = Server::new(&settings.url, std::time::Duration::from_secs(30));
     let repository = server.repository(&product.id(), &credential.token)?;
-    repository["gitUrl"].as_str().filter(|url| !url.is_empty()).map(str::to_string).ok_or_else(|| refused("REMOTE_SERVER_UNSUPPORTED", "the canon server named no git URL for the records repository"))
+    let url = repository["gitUrl"].as_str().filter(|url| !url.is_empty()).map(str::to_string).ok_or_else(|| refused("REMOTE_SERVER_UNSUPPORTED", "the canon server named no git URL for the records repository"))?;
+    // canon.yaml's `remote.git` names the same host the server does, or the credential would go where the server did not say
+    if let Some(git) = &settings.git {
+        let named = format!("{}/{}/{}.git", git.trim_end_matches('/'), product.owner, product.name);
+        if !url.eq_ignore_ascii_case(&named) {
+            return Err(refused("CONFIG_INVALID", format!("canon.yaml `remote.git` gives {named}, and the canon server {} gives {url} for the records repository; the credential is sent only where the server says", settings.url)).reason("STORAGE").received(git.clone()));
+        }
+    }
+    Ok(url)
 }
 
 /// The newest commit of the records default branch's first-parent history that is a land or enable commit for a product
@@ -112,7 +125,11 @@ impl Access {
             Need::Write => Some(super::product_branch(root, branching.explicit, branching.from_ci)?),
             Need::Read | Need::Gate => super::product_branch(root, branching.explicit, branching.from_ci).ok(),
         };
-        let known_default = product_default(root).or_else(|| Copy::exists(root).then(|| Copy::new(root, None).default_branch()).flatten());
+        // a write on the default branch is refused before any request to the canon server: from the product's own refs,
+        // else the copy, else (a write without either) what the product's `origin` names as its HEAD
+        let known_default = product_default(root)
+            .or_else(|| Copy::exists(root).then(|| Copy::new(root, None).default_branch()).flatten())
+            .or_else(|| (need == Need::Write).then(|| origin_default(root)).flatten());
         if let (Need::Write, Some(branch), Some(default)) = (need, &branch, &known_default) {
             if let Some(refusal) = super::branch_refusal(branch, default) {
                 return Err(refusal);

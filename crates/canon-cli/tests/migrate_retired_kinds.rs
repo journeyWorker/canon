@@ -82,7 +82,7 @@ impl Repo {
             for entry in fs::read_dir(dir).unwrap().flatten() {
                 let path = entry.path();
                 let name = path.file_name().unwrap().to_string_lossy().into_owned();
-                if name == ".git" || name.starts_with("hot.db") {
+                if name == ".git" || name.starts_with("hot.db") || name.starts_with("progress.db") {
                     continue;
                 }
                 if path.is_dir() {
@@ -97,9 +97,11 @@ impl Repo {
         out
     }
 
-    /// `(kind, id)` of every row of `.canon/hot.db`, and the body of each, in key order.
+    /// `(kind, id)` of every row of the progress database, and the body of each, in key order: `.canon/hot.db` until the
+    /// migrate moves it to `.canon/progress.db` (0.51).
     fn rows(&self) -> Vec<(String, String, String)> {
-        let db = rusqlite::Connection::open(self.path().join(".canon/hot.db")).unwrap();
+        let moved = self.path().join(".canon/progress.db");
+        let db = rusqlite::Connection::open(if moved.is_file() { moved } else { self.path().join(".canon/hot.db") }).unwrap();
         let mut statement = db.prepare("SELECT kind, id, body FROM records_history ORDER BY kind, id, digest").unwrap();
         let rows = statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?))).unwrap();
         rows.map(Result::unwrap).collect()
@@ -177,8 +179,8 @@ fn tier_retired_21_migrate_deletes_the_retired_kinds_and_a_second_run_has_nothin
     }
     assert_eq!(deleted_files.len(), RETIRED_FILES.len(), "{preview}");
     let counts: Vec<String> = effects.iter().filter(|e| e["action"] == "delete" && e["record"].is_string()).map(|e| format!("{} {}", e["record"].as_str().unwrap(), e["detail"].as_str().unwrap())).collect();
-    assert!(counts.iter().any(|c| c.contains("sqlite:.canon/hot.db:session") && c.contains("2 row(s)")), "{counts:?}");
-    assert!(counts.iter().any(|c| c.contains("sqlite:.canon/hot.db:event") && c.contains("1 row(s)")), "{counts:?}");
+    assert!(counts.iter().any(|c| c.contains("sqlite:.canon/progress.db:session") && c.contains("2 row(s)")), "{counts:?}");
+    assert!(counts.iter().any(|c| c.contains("sqlite:.canon/progress.db:event") && c.contains("1 row(s)")), "{counts:?}");
     assert!(preview["data"]["steps"].to_string().contains("`canon migrate-revert` restores them"), "the preview says how the rows come back: {preview}");
     assert_eq!(repo.snapshot(), before, "the preview wrote something");
     assert_eq!(repo.rows(), rows_before, "the preview deleted a row");

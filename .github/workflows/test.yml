@@ -212,13 +212,26 @@ jobs:
       # `CANON_WITNESS_DIR`: a debug `canon` records each JSON document it prints there (T9),
       # and the witness step below holds the recording against the outputs the spec declares.
       # The tests of the checker (`atip check`) are the atip repo's: the `atip` crate and the checker are dependencies of canon, no member of this workspace.
-      - name: cargo test --workspace
+      # The suite runs in a network namespace of its own with only loopback up (0.51 F8: no local-mode command needs the network), as the
+      # runner's own user (a second user namespace maps it back, so a test of file permissions does not run as root); `no_network` then
+      # fails in the same namespace if it had a route out. Ubuntu's AppArmor stops an unprivileged user namespace unless the sysctl allows it.
+      - name: cargo test --workspace (no network)
         if: env.SEED != 'true'
         env:
           CANON_WITNESS_DIR: ${{ runner.temp }}/canon-witness
         run: |
+          set -euo pipefail
           mkdir -p "$CANON_WITNESS_DIR"
-          cargo test --workspace --locked --offline
+          if sysctl -n kernel.apparmor_restrict_unprivileged_userns >/dev/null 2>&1; then
+            sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          unshare --user --map-root-user --net -- bash -euo pipefail -c '
+            ip link set lo up
+            exec unshare --user --map-user="$1" --map-group="$2" -- bash -euo pipefail -c "
+              cargo test --workspace --locked --offline
+              cargo test -p canon-cli --locked --offline --test no_network -- --ignored
+            "
+          ' _ "$(id -u)" "$(id -g)"
 
       # The unit tests under three callers (none, an implementer with an actor, an unknown role): a test that reads CANON_ROLE or CANON_ACTOR fails in one of them.
       # Only canon-cli has such tests, so only its lib runs here; the step above already runs every other crate's lib tests, which read no caller.
@@ -232,11 +245,25 @@ jobs:
       # Remote mode (0.51) against a local Forgejo 17 and the canon server, with a stand-in for GitHub's OIDC issuer and pull-request lookup on
       # loopback: `#[ignore]`d in the run above because they need the Forgejo binary, run here with it. Nothing leaves the machine. It records
       # into the same witness as the run above: the `remote` operations' outputs are emitted only here.
+      # The released canon 0.50.0 (npm's linux x64 package, pinned by its sha256) for the F8 compatibility test: it refuses a repository
+      # in remote mode.
+      - name: Fetch the released canon 0.50.0
+        if: env.SEED != 'true'
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/canon-0.50.0"
+          mkdir -p "$dir"
+          curl -fsSLo "$dir/package.tgz" https://registry.npmjs.org/@journeykit/canon-core-linux-x64/-/canon-core-linux-x64-0.50.0.tgz
+          echo "e9398a14967ca5fe1f965e0aee1b441ade81563e0f0f89ec7da2577dfe3753b3  $dir/package.tgz" | sha256sum -c -
+          tar -xzf "$dir/package.tgz" -C "$dir"
+          chmod +x "$dir/package/bin/canon"
+          echo "CANON_050_BIN=$dir/package/bin/canon" >> "$GITHUB_ENV"
+
       - name: remote mode against a local Forgejo
         if: env.SEED != 'true'
         env:
           CANON_WITNESS_DIR: ${{ runner.temp }}/canon-witness
-        run: cargo test -p canon-server -p canon-cli --locked --offline --test server_forgejo --test remote_mode -- --ignored
+        run: cargo test -p canon-server -p canon-cli --locked --offline --test server_forgejo --test remote_mode --test remote_classes -- --ignored
 
       - name: every declared output was emitted by the suite (witness)
         if: env.SEED != 'true'

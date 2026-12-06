@@ -7,3 +7,29 @@ fn remote_release051_22_every_writer_is_classified_and_every_row_names_an_operat
     let stray: Vec<&str> = canon_cli::remote::CLASSES.iter().map(|(path, ..)| *path).filter(|path| !canon_cli::schema::META.iter().any(|row| row.path == *path)).collect();
     assert_eq!(stray, Vec::<&str>::new(), "rows that name no operation");
 }
+
+/// F8: canon 0.50, which has no remote mode, refuses a repository that moved to it instead of reading or writing its
+/// `.canon/` (the released binary, named by `CANON_050_BIN`; CI's remote step downloads it, pinned by its digest).
+#[test]
+#[ignore = "needs the released canon 0.50.0 binary in CANON_050_BIN; CI's remote step runs it with --ignored"]
+fn remote_release051_23_canon_0_50_refuses_a_repository_in_remote_mode_with_config_invalid() {
+    let old = std::env::var_os("CANON_050_BIN").filter(|path| !path.is_empty()).expect("CANON_050_BIN names the canon 0.50.0 binary");
+    let version = std::process::Command::new(&old).arg("--version").output().expect("run canon 0.50.0");
+    assert_eq!(String::from_utf8_lossy(&version.stdout).trim(), "canon 0.50.0");
+    let dir = tempfile::tempdir().expect("a repository");
+    let run = |program: &std::ffi::OsStr, args: &[&str]| std::process::Command::new(program).args(args).current_dir(dir.path()).env("HOME", dir.path()).env("CANON_ACTOR", "compat").output().expect("run canon");
+    let git = std::process::Command::new("git").args(["init", "-q", "-b", "main"]).current_dir(dir.path()).output().expect("run git");
+    assert!(git.status.success());
+    let init = run(&old, &["init", "--no-agents-md", "--no-policy"]);
+    assert!(init.status.success(), "{}", String::from_utf8_lossy(&init.stderr));
+    // the canon.yaml `canon remote enable` leaves: storage.mode remote and the remote block
+    let config = std::fs::read_to_string(dir.path().join("canon.yaml")).expect("canon.yaml");
+    let config = config.replace("storage:\n  mode: local\n", "storage:\n  mode: remote\n");
+    assert!(config.contains("mode: remote"), "{config}");
+    std::fs::write(dir.path().join("canon.yaml"), format!("{config}remote:\n  url: https://canon.example.test\n")).expect("remote mode");
+    for args in [&["status", "--json"][..], &["evidence", "add", "--scenario", "x.y.01", "--project", "root", "--class", "test-run", "--ref", "r", "--role", "implementer", "--json"][..], &["init-check", "--json"][..]] {
+        let out = run(&old, args);
+        let document: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{args:?}: {e}: {}", String::from_utf8_lossy(&out.stdout)));
+        assert_eq!((out.status.code(), document["error"]["code"].as_str(), document["error"]["reason"].as_str()), (Some(2), Some("CONFIG_INVALID"), Some("STORAGE")), "{args:?}: {document}");
+    }
+}

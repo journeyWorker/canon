@@ -323,13 +323,23 @@ fn run_batch(root: &Command, leaf: &Command, words: &[String], label: &str, requ
         lines.push(line);
     }
 
-    // Remote mode (0.51): the batch is one records commit, made here once its children wrote their files.
+    // Remote mode (0.51): the batch is one records commit, made here once its children wrote their files. The repository
+    // write lock is held from the fetch to the push, and its children (which know the parent by `BATCH_CHILD_ENV`) take none.
+    let mut hold = None;
     if let Some(parsed) = &first {
+        hold = match crate::write_lock::hold_for_call(root, parsed) {
+            Ok(hold) => hold,
+            Err(code) => return code,
+        };
         if let Err(code) = crate::remote::write::begin_for_call(root, parsed) {
             return code;
         }
     }
     let remote = crate::remote::write::is_open();
+    if !remote {
+        // local mode: each child takes the lock for its own write
+        drop(hold.take());
+    }
     // Run in order; the first failure stops the run.
     let mut report: Vec<BatchItem<Value>> = Vec::with_capacity(lines.len());
     let mut failure: Option<CliError> = None;

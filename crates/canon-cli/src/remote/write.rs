@@ -78,13 +78,16 @@ pub fn push(copy: &Copy, commit: &str, branch: &str) -> Pushed {
     }
 }
 
-/// The error of a push that did not land.
+/// The error of a push that did not land; an unconfirmed one also leads `meta.next` with the steps that tell whether it did.
 pub fn push_error(pushed: &Pushed, branch: &str) -> CliError {
     match pushed {
         Pushed::Protected(said) => failed("REMOTE_PUSH_FAILED", format!("the server's protection of `{branch}` refused the records commit: {said}")).reason("PROTECTED"),
         Pushed::Denied(said) => failed("REMOTE_PUSH_FAILED", format!("the server refused the credential for the push to `{branch}`: {said}")).reason("DENIED"),
         Pushed::Behind => failed("REMOTE_PUSH_INCOMPLETE", format!("{ATTEMPTS} pushes to `{branch}` each found another commit landed first")).reason("RETRIES_EXHAUSTED"),
-        Pushed::Unconfirmed(said) => failed("REMOTE_PUSH_INCOMPLETE", format!("the push to `{branch}` ended without an answer, so whether it landed is unknown: {said}")).reason("UNCONFIRMED"),
+        Pushed::Unconfirmed(said) => {
+            unconfirmed_next();
+            failed("REMOTE_PUSH_INCOMPLETE", format!("the push to `{branch}` ended without an answer, so whether it landed is unknown: {said}")).reason("UNCONFIRMED")
+        }
         Pushed::Landed => failed("INTERNAL", "a landed push reported as a failure"),
     }
 }
@@ -173,7 +176,7 @@ pub struct Landed {
 ///
 /// # Errors
 /// `REMOTE_PUSH_FAILED`, `REMOTE_PUSH_INCOMPLETE`, `REMOTE_UNAVAILABLE` for a fetch between attempts, `WRITE_FAILED`.
-pub fn land_paths(copy: &Copy, branch: &str, start: &str, paths: &[String], message: &str) -> Result<Option<Landed>, CliError> {
+pub fn land_paths(copy: &Copy, branch: &str, start: &str, others: &[&str], paths: &[String], message: &str) -> Result<Option<Landed>, CliError> {
     let mut last = Pushed::Behind;
     for attempt in 0..ATTEMPTS {
         if attempt > 0 {
@@ -182,7 +185,7 @@ pub fn land_paths(copy: &Copy, branch: &str, start: &str, paths: &[String], mess
             copy.fetch(None).map_err(|failure| failure.error(copy.origin().as_deref().unwrap_or_default()))?;
         }
         let parent = copy.remote_tip(branch).unwrap_or_else(|| start.to_string());
-        let Some(commit) = commit_on(copy, &parent, &[], paths, message)? else { return Ok(None) };
+        let Some(commit) = commit_on(copy, &parent, others, paths, message)? else { return Ok(None) };
         last = push(copy, &commit, branch);
         match last {
             Pushed::Landed => return Ok(Some(Landed { commit, parent })),
@@ -239,11 +242,12 @@ const NO_COPY: &[&str] = &["completion", "remote archive", "remote check", "remo
 /// the product repository, the credential, the product tree, the copy and the server.
 const READ_CODES: &[&str] = &[
     "AUTHENTICATION_REQUIRED", "OWNER_DENIED", "REMOTE_CREDENTIAL_EXPIRED", "REMOTE_CREDENTIAL_REQUIRED", "REMOTE_DENIED", "REMOTE_DRAFT_CONFLICT", "REMOTE_FORGE_UNSUPPORTED", "REMOTE_LAYOUT_UNSUPPORTED",
-    "REMOTE_SERVER_UNSUPPORTED", "REMOTE_TREE_CONFLICT", "REMOTE_UNAVAILABLE", "REMOTE_WORKTREE_CONFLICT", "REPOSITORY_NOT_FOUND", "STORAGE_FILE_CONFLICT", "STORAGE_MIGRATION_REQUIRED", "UPSTREAM_UNAVAILABLE", "WRITE_FAILED",
+    "REMOTE_SERVER_UNSUPPORTED", "REMOTE_TREE_CONFLICT", "REMOTE_UNAVAILABLE", "REMOTE_WORKTREE_CONFLICT", "REPOSITORY_NOT_FOUND", "REPO_UNAVAILABLE", "STORAGE_FILE_CONFLICT", "STORAGE_MIGRATION_REQUIRED",
+    "UPSTREAM_UNAVAILABLE",
 ];
 
-/// What a records write adds: the product branch, and the push.
-const WRITE_CODES: &[&str] = &["REMOTE_BRANCH_DENIED", "REMOTE_BRANCH_REQUIRED", "REMOTE_PUSH_FAILED", "REMOTE_PUSH_INCOMPLETE"];
+/// What a records write adds: the product branch, the copy's own write, and the push.
+const WRITE_CODES: &[&str] = &["REMOTE_BRANCH_DENIED", "REMOTE_BRANCH_REQUIRED", "REMOTE_PUSH_FAILED", "REMOTE_PUSH_INCOMPLETE", "WRITE_FAILED"];
 
 /// The codes remote mode adds to the leaf `path` ([`begin_for_call`], the seal of a write).
 pub fn codes_of(path: &str) -> Vec<&'static str> {
@@ -300,7 +304,17 @@ pub fn begin_for_call(command_tree: &clap::Command, parsed: &clap::ArgMatches) -
     };
     let explicit = leaf.try_get_one::<String>("branch").ok().flatten().cloned();
     let branching = Branching { explicit: explicit.as_deref(), from_ci: flag(leaf, "from_ci"), tracked_canon: need == Need::Gate };
-    let access = Access::open(&root, settings, need, &branching).map_err(&refuse)?;
+    let access = Access::open(&root, settings, need, &branching)
+        .map_err(|error| {
+            // a read and the gate change nothing of the user's: the copy that could not be made ready is a read that failed and
+            // may pass again, never the exit 1 of a gate that ran
+            if need != Need::Write && error.code() == "WRITE_FAILED" {
+                refused("REPO_UNAVAILABLE", format!("the records copy could not be made ready for this read: {}", error.message()))
+            } else {
+                error
+            }
+        })
+        .map_err(&refuse)?;
     if need == Need::Write {
         open(access, command, json).map_err(&refuse)?;
     }
@@ -316,6 +330,37 @@ pub fn open(access: Access, command: String, json: bool) -> Result<(), CliError>
     let before = access.copy.contents(&drafts);
     *SESSION.lock().expect("the session is not poisoned") = Some(Session { access, command, json, before });
     Ok(())
+}
+
+/// Open a records write of `command` on the repository at `root` from outside the command line (the dashboard's one write,
+/// a brief's approval): `false` in local mode. The caller ends it with [`seal_at`] when the write succeeded, else
+/// [`abandon`].
+///
+/// # Errors
+/// The refusals of a records write ([`Access::open`]).
+pub fn open_at(root: &Path, command: &str) -> Result<bool, CliError> {
+    let Ok(Some(settings)) = super::settings(root) else { return Ok(false) };
+    let access = Access::open(root, settings, Need::Write, &Branching::default())?;
+    open(access, command.to_string(), true)?;
+    Ok(true)
+}
+
+/// [`seal`] for a write opened by [`open_at`]: its `meta.x-canon.remote`, or the error that replaces the success.
+///
+/// # Errors
+/// The errors of [`seal`]; the written files are put back.
+pub fn seal_at() -> Result<Option<Value>, CliError> {
+    let sealed = seal().transpose();
+    FAILED.lock().expect("the failure is not poisoned").take();
+    sealed
+}
+
+/// Put back what the open write's leaf wrote: the leaf failed.
+pub fn abandon() {
+    if let Some(session) = SESSION.lock().expect("the session is not poisoned").take() {
+        let paths = written(&session).unwrap_or_default();
+        put_back(&session, &paths);
+    }
 }
 
 /// Whether a write is open.
@@ -364,9 +409,6 @@ pub fn seal() -> Option<Result<Value, CliError>> {
     let result = seal_session(&session);
     if let Err(error) = &result {
         *FAILED.lock().expect("the failure is not poisoned") = Some(error.exit());
-        if error.code() == "REMOTE_PUSH_INCOMPLETE" && error.reason_name() == Some("UNCONFIRMED") {
-            unconfirmed_next();
-        }
     }
     Some(result)
 }
@@ -381,7 +423,7 @@ fn seal_session(session: &Session) -> Result<Value, CliError> {
         return Ok(json!({"branch": branch, "commit": base, "pushed": false}));
     }
     let message = trailers(&access.root, &branch, Op::Write).message(&format!("canon {}", session.command));
-    match land_paths(copy, &branch, &base, &paths, &message) {
+    match land_paths(copy, &branch, &base, &[], &paths, &message) {
         Ok(Some(landed)) => {
             let drafts: Vec<String> = session.before.keys().cloned().collect();
             advance(copy, &branch, &base, &landed, &drafts);

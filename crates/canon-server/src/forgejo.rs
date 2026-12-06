@@ -305,10 +305,11 @@ impl Forgejo {
         self.expect("POST", &format!("/repos/{}/{}/contents/{}", encode(owner), encode(name), path), Some(&body), &[201]).map(drop)
     }
 
-    /// The branches of `owner/name`: (name, head sha).
-    pub fn branches(&self, owner: &str, name: &str) -> Result<Vec<(String, String)>, ForgejoError> {
-        let (_, value) = self.expect("GET", &format!("/repos/{}/{}/branches?limit=50", encode(owner), encode(name)), None, &[200])?;
-        Ok(value.as_array().into_iter().flatten().filter_map(|branch| Some((branch["name"].as_str()?.to_string(), branch["commit"]["id"].as_str()?.to_string()))).collect())
+    /// Whether `owner/name` has the branch `branch` (one lookup: a records repository's branches are never deleted, so
+    /// listing them would page without end).
+    pub fn has_branch(&self, owner: &str, name: &str, branch: &str) -> Result<bool, ForgejoError> {
+        let (status, _) = self.expect("GET", &format!("/repos/{}/{}/branches/{}", encode(owner), encode(name), encode(branch)), None, &[200, 404])?;
+        Ok(status == 200)
     }
 
     /// The first commits of `branch` in `owner/name`, newest first: (sha, message), at most `limit`.

@@ -67,7 +67,8 @@ spec:
         runAsNonRoot: true
         runAsUser: 1000
       initContainers:
-        # the token the Secret holds goes where the settings name the token file; prepare keeps it while it works
+        # the token the Secret holds goes where the settings name the token file; prepare keeps it while it works, and the
+        # Secret's manifest with the token it leaves is written next to it for the container below
         - name: prepare
           image: {{ include "canon-remote.image" . }}
           imagePullPolicy: {{ .Values.canonServer.image.pullPolicy }}
@@ -75,7 +76,8 @@ spec:
           args:
             - |
               if [ -f /var/run/canon-held/admin-token ]; then cp /var/run/canon-held/admin-token /var/run/canon/admin-token; fi
-              exec canon-server prepare --config /etc/canon/canon-server.yaml --admin-user {{ .Values.canonServer.admin.username }} --admin-password-file /var/run/forgejo-admin/password
+              canon-server prepare --config /etc/canon/canon-server.yaml --admin-user {{ .Values.canonServer.admin.username }} --admin-password-file /var/run/forgejo-admin/password
+              printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: %s\ntype: Opaque\ndata:\n  admin-token: %s\n' {{ .Values.canonServer.tokenSecret | quote }} "$(base64 < /var/run/canon/admin-token | tr -d '\n')" > /var/run/canon/secret.yaml
           volumeMounts:
             - name: config
               mountPath: /etc/canon
@@ -89,12 +91,10 @@ spec:
               mountPath: /var/run/forgejo-admin
               readOnly: true
       containers:
+        # the kubectl image has no shell: one `kubectl apply` of the manifest the step above wrote
         - name: keep-token
           image: {{ .Values.canonServer.kubectlImage }}
-          command: ["/bin/sh", "-ec"]
-          args:
-            - |
-              kubectl create secret generic {{ .Values.canonServer.tokenSecret }} --from-file=admin-token=/var/run/canon/admin-token --dry-run=client -o yaml | kubectl apply -f -
+          command: ["kubectl", "apply", "-f", "/var/run/canon/secret.yaml"]
           volumeMounts:
             - name: work
               mountPath: /var/run/canon

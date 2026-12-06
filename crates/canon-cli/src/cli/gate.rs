@@ -23,7 +23,7 @@ pub struct GateCheckArgs {
     #[arg(long)]
     pub from_ci: bool,
     /// In remote mode, the product branch whose records to read (default: the branch HEAD is on)
-    #[arg(long, value_name = "BRANCH")]
+    #[arg(long, value_name = "REF")]
     pub branch: Option<String>,
     #[arg(from_global)]
     pub json: bool,

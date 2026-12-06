@@ -36,12 +36,12 @@ impl Entry {
         self.expires_at.as_deref().and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok()).is_some_and(|at| at <= now)
     }
 
-    /// The configuration git reads from its environment to send this token: HTTP basic with the token as the user and
-    /// the password `x-oauth-basic`, which Forgejo takes as the token.
-    pub fn git_config(&self) -> Vec<(String, String)> {
+    /// The configuration git reads from its environment to send this token to `url` and nowhere else: HTTP basic with the
+    /// token as the user and the password `x-oauth-basic`, which Forgejo takes as the token.
+    pub fn git_config(&self, url: &str) -> Vec<(String, String)> {
         use base64::Engine as _;
         let basic = base64::engine::general_purpose::STANDARD.encode(format!("{}:x-oauth-basic", self.token));
-        vec![("credential.helper".into(), String::new()), ("http.extraHeader".into(), format!("Authorization: Basic {basic}"))]
+        vec![("credential.helper".into(), String::new()), (format!("http.{url}.extraHeader"), format!("Authorization: Basic {basic}"))]
     }
 }
 
@@ -74,8 +74,29 @@ pub fn key(url: &str) -> String {
     url.trim().trim_end_matches('/').to_string()
 }
 
-fn load() -> BTreeMap<String, Entry> {
-    path().and_then(|file| std::fs::read_to_string(file).ok()).and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+/// A `--url` naming a canon server, as the file keys it: an `http://` or `https://` URL with a host, as canon.yaml's
+/// `remote.url` must be.
+///
+/// # Errors
+/// `INPUT_INVALID` (`INVALID_VALUE`, field `/url`) for anything else.
+pub fn server_url(url: &str) -> Result<String, CliError> {
+    let key = key(url);
+    let host = key.strip_prefix("https://").or_else(|| key.strip_prefix("http://")).unwrap_or_default();
+    if host.is_empty() || host.starts_with('/') {
+        return Err(refused("INPUT_INVALID", format!("`{url}` is not the URL of a canon server: give it as https://<host>")).reason("INVALID_VALUE").field("/url").received(url.to_string()));
+    }
+    Ok(key)
+}
+
+/// The kept entries: none when there is no file; an error for a file that cannot be read or is not the file canon writes,
+/// so that a write never drops the other servers' entries.
+fn load() -> std::io::Result<BTreeMap<String, Entry>> {
+    let Some(file) = path() else { return Ok(BTreeMap::new()) };
+    match std::fs::read_to_string(&file) {
+        Ok(text) => serde_json::from_str(&text).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{} is not a credentials file canon wrote: {e}", file.display()))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(error) => Err(error),
+    }
 }
 
 fn store(entries: &BTreeMap<String, Entry>) -> std::io::Result<()> {
@@ -84,26 +105,32 @@ fn store(entries: &BTreeMap<String, Entry>) -> std::io::Result<()> {
         std::fs::create_dir_all(parent)?;
     }
     let text = serde_json::to_string_pretty(entries).map_err(std::io::Error::other)? + "\n";
-    let temp = file.with_extension("json.tmp");
+    // a file of this process alone, made new so that it has mode 0600 whatever a leftover had
+    let temp = file.with_extension(format!("json.{}.tmp", std::process::id()));
+    let _ = std::fs::remove_file(&temp);
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
         options.mode(0o600)
     };
-    {
+    let written = (|| {
         use std::io::Write as _;
         let mut out = options.open(&temp)?;
         out.write_all(text.as_bytes())?;
         out.sync_all()?;
-    };
-    std::fs::rename(&temp, &file)
+        std::fs::rename(&temp, &file)
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    written
 }
 
 /// The entry kept for `url`.
 pub fn get(url: &str) -> Option<Entry> {
-    load().remove(&key(url))
+    load().ok()?.remove(&key(url))
 }
 
 /// Keep `entry` for `url`, replacing what was kept.
@@ -111,7 +138,7 @@ pub fn get(url: &str) -> Option<Entry> {
 /// # Errors
 /// When the file cannot be written.
 pub fn put(url: &str, entry: Entry) -> std::io::Result<()> {
-    let mut entries = load();
+    let mut entries = load()?;
     entries.insert(key(url), entry);
     store(&entries)
 }
@@ -121,7 +148,7 @@ pub fn put(url: &str, entry: Entry) -> std::io::Result<()> {
 /// # Errors
 /// When the file cannot be written.
 pub fn remove(url: &str) -> std::io::Result<bool> {
-    let mut entries = load();
+    let mut entries = load()?;
     let removed = entries.remove(&key(url)).is_some();
     if removed {
         store(&entries)?;

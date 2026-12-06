@@ -74,13 +74,14 @@ pub fn plan(repo: &Path, ledger: &Path) -> Result<Plan, String> {
             }
         }
     }
-    let db = repo.join(canon_store::storage::PROGRESS_DB);
-    if db.is_file() {
+    // read where the file is before the progress step moves it; the rows are deleted after the move, at the new name
+    let read_at = crate::migrate_progress::db_for_plan(repo);
+    if read_at.is_file() {
         let names: Vec<&str> = RetiredKind::ALL.iter().map(|k| k.as_str()).collect();
-        let tier = SqliteTier::connect_read_only(&db).map_err(|e| format!("cannot open {}: {e}", rel(repo, &db)))?;
-        let keys = tier.row_keys_of_kinds(&names).map_err(|e| format!("cannot read {}: {e}", rel(repo, &db)))?;
+        let tier = SqliteTier::connect_read_only(&read_at).map_err(|e| format!("cannot open {}: {e}", rel(repo, &read_at)))?;
+        let keys = tier.row_keys_of_kinds(&names).map_err(|e| format!("cannot read {}: {e}", rel(repo, &read_at)))?;
         if !keys.is_empty() {
-            plan.db = Some((db, keys));
+            plan.db = Some((repo.join(canon_store::storage::PROGRESS_DB), keys));
         }
     }
     Ok(plan)

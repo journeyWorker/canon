@@ -119,6 +119,11 @@ fn every_replacement_the_table_names_exists() {
         if new == canon_cli::removed_028::NONE {
             continue;
         }
+        if row.kind == Kind::File {
+            // a file canon writes is named by the constant that names it, not by a command
+            assert_eq!(new, canon_store::storage::PROGRESS_DB, "{row:?}");
+            continue;
+        }
         if new.starts_with("--") {
             let options: Vec<&str> = new.split(' ').filter(|w| w.starts_with("--")).collect();
             for scope in row.scope {

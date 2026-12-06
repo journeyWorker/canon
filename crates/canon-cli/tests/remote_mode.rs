@@ -343,6 +343,9 @@ fn remote_release051_07_enable_moves_the_records_file_by_file_and_a_fresh_clone_
     let read = product.canon(&product.work, &["status", "--json"]);
     assert!(read.status.success(), "{}", text(&read));
     assert_eq!(product.copy_status(&product.work), "", "the copy is clean again");
+    let got = product.canon(&product.work, &["remote", "get", "--json"]);
+    let got = envelope(&got);
+    assert_eq!((got["data"]["mode"].as_str(), got["data"]["url"].as_str(), got["data"]["recordsBranch"].as_str()), (Some("remote"), Some(product.remote.server_url.as_str()), Some("main")), "{got}");
 
     // a clone made after the move: its first write makes the copy, and the gate reads it
     product.git(product.home.path(), &["clone", "-q", PRODUCT, "widget-fresh"]);
@@ -404,6 +407,8 @@ fn remote_release051_09_enable_run_again_after_its_push_goes_on_without_pushing(
     product.git(&product.work, &["branch", "-q", "-D", "canon/enable-remote"]);
     std::fs::remove_dir_all(product.work.join(".canon/.git")).expect("drop the copy");
     product.git(&product.work, &["checkout", "-q", "--", "."]);
+    // and none of the files the copy writes out (the records' `.gitignore` and layout file)
+    product.git(&product.work, &["clean", "-q", "-f", "--", ".canon"]);
     let (_, pushes_before) = product.git_requests();
     let again = product.enable();
     assert_eq!(again["data"]["branch"], "canon/enable-remote", "{again}");
@@ -584,6 +589,28 @@ fn remote_release051_12_writes_are_refused_on_the_default_branch_offline_detache
     let read_only = product.evidence(&product.work, "cart.add.01", "a reader writes");
     assert_eq!(error_of(&read_only), (1, "REMOTE_PUSH_FAILED".into(), Some("DENIED".into())), "{}", text(&read_only));
     assert_eq!(product.git_requests().1, pushes + 1, "one push, not retried");
+    // `remote check` says the same before any write: the push check fails, the others pass
+    let checked = product.canon(&product.work, &["remote", "check", "--json"]);
+    assert!(checked.status.success(), "a report, not a refusal: {}", text(&checked));
+    let report = envelope(&checked);
+    assert_eq!(report["data"]["ok"], false, "{}", text(&checked));
+    let failing: Vec<&str> = report["data"]["checks"].as_array().into_iter().flatten().filter(|check| check["ok"] == false).filter_map(|check| check["name"].as_str()).collect();
+    assert_eq!(failing, ["push"], "{}", text(&checked));
+
+    // a login is refused without a token on stdin or with a URL that names no server, and keeps what it kept
+    let empty = product.canon_in(&product.work, &["remote", "login", "--url", &product.remote.server_url, "--token-stdin", "--json"], &[], Some(""));
+    assert_eq!(error_of(&empty), (2, "INPUT_INVALID".into(), Some("INVALID_VALUE".into())), "{}", text(&empty));
+    let no_server = product.canon_in(&product.work, &["remote", "login", "--url", "canon.example.com", "--token-stdin", "--json"], &[], Some(&reader));
+    assert_eq!(error_of(&no_server).1, "INPUT_INVALID", "{}", text(&no_server));
+    let logout = product.canon(&product.work, &["remote", "logout", "--url", "canon.example.com", "--json"]);
+    assert_eq!(error_of(&logout).1, "INPUT_INVALID", "{}", text(&logout));
+    // outside a CI job there is no identity to exchange
+    let mut command = hermetic::canon();
+    command.args(["remote", "exchange", "--from-ci", "--json"]).current_dir(&product.work);
+    product.env(&mut command);
+    command.env_remove("ACTIONS_ID_TOKEN_REQUEST_URL").env_remove("ACTIONS_ID_TOKEN_REQUEST_TOKEN");
+    let exchange = command.output().expect("run canon");
+    assert_eq!(error_of(&exchange).1, "REMOTE_CREDENTIAL_REQUIRED", "{}", text(&exchange));
 
     let out = product.canon(&product.work, &["remote", "logout", "--url", &product.remote.server_url, "--json"]);
     assert!(out.status.success(), "{}", text(&out));
@@ -622,7 +649,7 @@ fn remote_release051_13_remote_mode_without_its_remote_block_is_config_invalid()
         }
     }
     std::fs::write(dir.path().join("canon.yaml"), format!("{}\nstorage:\n  mode: remote\n", kept.join("\n"))).expect("remote mode without remote:");
-    for args in [&["status", "--json"][..], &["evidence", "add", "--scenario", "cart.add.01", "--project", "root", "--class", "test-run", "--ref", "x", "--role", "implementer", "--json"][..]] {
+    for args in [&["status", "--json"][..], &["evidence", "add", "--scenario", "cart.add.01", "--project", "root", "--class", "test-run", "--ref", "x", "--role", "implementer", "--json"][..], &["remote", "get", "--json"][..]] {
         let out = run(args);
         assert_eq!(error_of(&out).1, "CONFIG_INVALID", "{args:?}: {}", text(&out));
     }
@@ -743,8 +770,14 @@ fn remote_release051_16_ci_exchanges_by_the_rules_reads_its_branch_and_the_defau
     let pr_job = product.pull_job(1, "feature");
     let exchanged = product.canon_in(&pr, &["remote", "exchange", "--from-ci", "--json"], &pr_job, None);
     assert_eq!(envelope(&exchanged)["data"]["account"], CI_ACCOUNT, "{}", text(&exchanged));
+    let (feature_records, _) = product.remote.tip(OWNER, "widget", "feature").expect("the records branch feature");
     let gate = product.canon_in(&pr, &["gate", "check", "--from-ci", "--json"], &pr_job, None);
-    assert!(gate.status.success(), "the PR's gate reads the records of feature: {}", text(&gate));
+    assert!(gate.status.success(), "{}", text(&gate));
+    assert_eq!(envelope(&gate)["data"]["clean"], true, "{}", text(&gate));
+    // the gate read the records of feature: the job's copy stands at that branch's tip, holding the branch's evidence
+    let pr_copy = pr.join(".canon");
+    assert_eq!(product.git(&pr_copy, &["rev-parse", "HEAD"]), feature_records, "the PR's gate reads the records branch feature");
+    assert_eq!(product.git(&pr_copy, &["rev-parse", "--abbrev-ref", "HEAD"]), "feature");
     let mut args = ADD_ALL.to_vec();
     args.push("--json");
     let recorded = product.canon_in(&pr, &args, &ci_run(&pr, &pr_job, &feature_tip), None);
@@ -759,6 +792,7 @@ fn remote_release051_16_ci_exchanges_by_the_rules_reads_its_branch_and_the_defau
     let report = envelope(&checked);
     let names: Vec<&str> = report["data"]["checks"].as_array().into_iter().flatten().filter_map(|check| check["name"].as_str()).collect();
     assert_eq!(names, ["server", "layout", "repository", "push", "protections"], "{}", text(&checked));
+    assert_eq!(report["data"]["ok"], true, "every check passes for a writer: {}", text(&checked));
 }
 
 /// F5 refusals: the move's own pull request and the default branch's push write no CI evidence; without the land the
@@ -964,6 +998,11 @@ fn remote_release051_20_disable_puts_the_records_back_byte_for_byte_and_archive_
     assert!(archived.status.success(), "{}", text(&archived));
     let repo = product.remote.records_repo(OWNER, "widget").expect("archived, not deleted");
     assert_eq!(repo["archived"], true, "{repo}");
+    // the repository is back in local mode: the credential for the server goes, once
+    let logout = product.canon(&product.work, &["remote", "logout", "--url", &product.remote.server_url, "--json"]);
+    assert_eq!(envelope(&logout)["data"]["removed"], true, "{}", text(&logout));
+    let again = product.canon(&product.work, &["remote", "logout", "--url", &product.remote.server_url, "--json"]);
+    assert_eq!(envelope(&again)["data"]["removed"], false, "{}", text(&again));
 }
 
 /// F7 refusals: a copy behind the server (`REMOTE_COPY_STALE`, nothing changed), a records branch ahead of the default

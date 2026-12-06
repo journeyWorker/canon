@@ -84,10 +84,10 @@ pub struct RemoteSyncArgs {
     #[command(flatten)]
     pub repo: crate::cli::RepoArgs,
     /// The product branch (default: the branch HEAD is on)
-    #[arg(long, value_name = "BRANCH")]
+    #[arg(long, value_name = "REF")]
     pub branch: Option<String>,
     /// The last commit of a branch that was open when the repository moved to remote mode: its .canon/ becomes the records branch
-    #[arg(long, value_name = "COMMIT")]
+    #[arg(long, value_name = "REV")]
     pub adopt: Option<String>,
     #[arg(from_global)]
     pub json: bool,
@@ -109,10 +109,10 @@ pub struct RemoteLandArgs {
     #[arg(long)]
     pub from_ci: bool,
     /// The records branch to merge (default: the head branch of the commit's pull request, with --from-ci)
-    #[arg(long, value_name = "BRANCH")]
+    #[arg(long, value_name = "REF")]
     pub branch: Option<String>,
     /// The product commit of the default branch to land (default: HEAD)
-    #[arg(long, value_name = "COMMIT")]
+    #[arg(long, value_name = "REV")]
     pub product_rev: Option<String>,
     #[arg(from_global)]
     pub json: bool,
@@ -149,7 +149,7 @@ pub struct RemoteArchiveArgs {
     #[arg(long, value_name = "URL")]
     pub url: Option<String>,
     /// The product repository as `github.com/<owner>/<name>` (default: read from `origin`)
-    #[arg(long, value_name = "REPOSITORY")]
+    #[arg(long, value_name = "NAME")]
     pub product: Option<String>,
     #[command(flatten)]
     pub safety: crate::cli::SafetyArgs,

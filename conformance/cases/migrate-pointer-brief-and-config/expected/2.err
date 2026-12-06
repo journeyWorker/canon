@@ -1,3 +1,0 @@
-canon: PLAN_STALE: the plan changed since the preview (digest sha256:7573044346d698af2cc199819aa1c3c2b81ed6835d59fb82e9df6170f11243df, now sha256:f002c0b14d9eae038f1d1545e8acb05b0610995494b1454a0418d29a29c50085); nothing was changed
-  field: /planDigest
-  hint: preview again for a new digest

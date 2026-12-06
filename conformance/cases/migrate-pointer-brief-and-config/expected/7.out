@@ -1,8 +1,3 @@
 canon migrate: plan:
-  write .canon/changes/c-checkout/brief.md (Source: openspec/changes/c-checkout/proposal.md; Approved: ana 2026-10-10 — "go"); the Approved: line stays in openspec/changes/c-checkout/proposal.md, which canon does not edit
-  canon.yaml: skills.providers: [codex] (from the install lock)
-  .gitignore: add .canon/audit/, .canon/ledger/kind=scenario/, .canon/archive/kind=scenario/, .canon/scenario-index.lock, .canon/artifact-store.lock, .canon/repo-write.lock, .canon/dashboard-snapshot/, .canon/learn/, .canon/migrate-backup/, .canon/index/
-  canon.yaml: every other byte kept
-  rebuild the scenario index (full sync)
   left: 1 openspec change(s) not written by `canon changes create` stay where they are, read as an external plan: c-checkout
-planDigest sha256:f002c0b14d9eae038f1d1545e8acb05b0610995494b1454a0418d29a29c50085; nothing written. To act: canon migrate --commit --plan-digest=sha256:f002c0b14d9eae038f1d1545e8acb05b0610995494b1454a0418d29a29c50085
+planDigest sha256:936a9aaf2c959a6d49e3dad8e2cf971709f9e565acacd235bc58e232fc6ca94b; nothing written. To act: canon migrate --commit --plan-digest=sha256:936a9aaf2c959a6d49e3dad8e2cf971709f9e565acacd235bc58e232fc6ca94b

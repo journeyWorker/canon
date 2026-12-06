@@ -69,7 +69,7 @@ Feature: remote release051
   Scenario: Enable moves the records file by file and a fresh clone works from the copy
     Given a product repository in local mode with records and an owner logged in
     When remote enable is previewed and committed, the move is merged, and a clone made after it writes and runs the gate
-    Then the preview counts the tracked files and makes nothing, the records repository holds .canon/ file by file, the tree is clean and status says remote, the enabling folder's copy is clean again after the merge, and the fresh clone's write is pushed and its gate passes
+    Then the preview counts the tracked files and makes nothing, the records repository holds .canon/ file by file, the tree is clean and status says remote, the enabling folder's copy is clean again after the merge, remote get names the server and the records branch, and the fresh clone's write is pushed and its gate passes
 
   # canon: {"schema":1,"at":"2026-12-06T07:22:50Z","actor":{"agent_id":"Impl051","role":"implementer","session_id":"s-0-51-impl"}}
   @subject:remote-mode
@@ -118,8 +118,8 @@ Feature: remote release051
   @remote.release051.12
   Scenario: Writes are refused on the default branch, offline, detached and without access
     Given a repository in remote mode
-    When a write runs on main, with Forgejo down, as an unsupported operation, on a detached HEAD, with a deleted token, with a read-only token and with no credential
-    Then they are REMOTE_BRANCH_DENIED DEFAULT_BRANCH with no request, REMOTE_UNAVAILABLE with the copy unchanged (the gate refused and the pre-commit hook passing only when advisory), REMOTE_OPERATION_UNSUPPORTED, REMOTE_BRANCH_REQUIRED, REMOTE_DENIED, REMOTE_PUSH_FAILED DENIED after one push, and REMOTE_CREDENTIAL_REQUIRED
+    When a write runs on main, with Forgejo down, as an unsupported operation, on a detached HEAD, with a deleted token, with a read-only token and with no credential, and login, logout, remote check and exchange run without what they need
+    Then they are REMOTE_BRANCH_DENIED DEFAULT_BRANCH with no request, REMOTE_UNAVAILABLE with the copy unchanged (the gate refused and the pre-commit hook passing only when advisory), REMOTE_OPERATION_UNSUPPORTED, REMOTE_BRANCH_REQUIRED, REMOTE_DENIED, REMOTE_PUSH_FAILED DENIED after one push, and REMOTE_CREDENTIAL_REQUIRED; remote check with the read-only token fails only its push check, login without a token or a server URL and logout without a server URL are INPUT_INVALID, and exchange outside a CI job is REMOTE_CREDENTIAL_REQUIRED
 
   # canon: {"schema":1,"at":"2026-12-06T07:23:58Z","actor":{"agent_id":"Impl051","role":"implementer","session_id":"s-0-51-impl"}}
   @subject:remote-mode
@@ -128,8 +128,8 @@ Feature: remote release051
   @remote.release051.13
   Scenario: Remote mode without its remote block is CONFIG_INVALID
     Given a repository whose canon.yaml says storage.mode remote and has no remote block
-    When status and evidence add run
-    Then both are CONFIG_INVALID
+    When status, evidence add and remote get run
+    Then each is CONFIG_INVALID
 
   # canon: {"schema":1,"at":"2026-12-06T07:24:13Z","actor":{"agent_id":"Impl051","role":"implementer","session_id":"s-0-51-impl"}}
   @subject:remote-mode
@@ -199,7 +199,7 @@ Feature: remote release051
   Scenario: Disable puts the records back byte for byte and archive keeps the repository
     Given a repository moved to remote mode and landed
     When disable is previewed and committed, merged, and archive is previewed and committed
-    Then the tracked .canon/ and the .gitignore bytes are as before the move, the server is unchanged by disable, and the records repository is archived, not deleted
+    Then the tracked .canon/ and the .gitignore bytes are as before the move, the server is unchanged by disable, the records repository is archived, not deleted, and logout removes the credential once
 
   # canon: {"schema":1,"at":"2026-12-06T07:25:42Z","actor":{"agent_id":"Impl051","role":"implementer","session_id":"s-0-51-impl"}}
   @subject:remote-mode
@@ -249,7 +249,7 @@ Feature: remote release051
   Scenario: The revert restores retired rows when nothing was written and keeps new rows otherwise
     Given a WAL-mode hot.db with session and event rows and a tiers: setting from before 0.46
     When one migrate reaches the storage block and progress.db, then migrate-revert runs without and with a new row
-    Then the retired rows are gone after migrate, the gitignore has no duplicate line, the revert restores them when nothing was written and keeps the new row and counts the dropped rows otherwise
+    Then the retired rows are gone after migrate, the gitignore has no duplicate line, a second migrate is empty, the revert restores them and the setting when nothing was written, and keeps the new row and counts the dropped rows otherwise
 
   # canon: {"schema":1,"at":"2026-12-06T07:26:53Z","actor":{"agent_id":"Impl051","role":"implementer","session_id":"s-0-51-impl"}}
   @subject:remote-mode

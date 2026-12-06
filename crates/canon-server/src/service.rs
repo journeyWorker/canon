@@ -152,7 +152,7 @@ impl Service {
         let id = remote::repository_id(owner, name);
         let repo = self.forgejo.repo(owner, name).map_err(|e| upstream(&e))?.ok_or_else(|| not_found(&id))?;
         let branch = repo["default_branch"].as_str().unwrap_or_default().to_string();
-        let exists = self.forgejo.branches(owner, name).map_err(|e| upstream(&e))?.iter().any(|(held, _)| *held == branch);
+        let exists = self.forgejo.has_branch(owner, name, &branch).map_err(|e| upstream(&e))?;
         let layout = if exists { self.layout(owner, name, &branch)? } else { None };
         let held = |rule: &Rule| -> Result<bool, atip::Error> {
             Ok(self.forgejo.protection(owner, name, &rule.name).map_err(|e| upstream(&e))?.is_some_and(|value| rule.matches(&value)))
@@ -191,7 +191,7 @@ impl Service {
                 self.forgejo.repo(owner, name)?.unwrap_or_default()
             }
         };
-        if !self.forgejo.branches(owner, name)?.iter().any(|(held, _)| held == branch) {
+        if !self.forgejo.has_branch(owner, name, branch)? {
             self.forgejo.create_file(owner, name, remote::LAYOUT_FILE, remote::LAYOUT_JSON, branch, "canon: records repository, layout 1")?;
         }
         self.forgejo.add_collaborator(owner, name, &self.config.ci_account)?;
@@ -209,7 +209,7 @@ impl Service {
     fn fresh(&self, owner: &str, name: &str, branch: &str) -> Result<bool, ForgejoError> {
         let commits = self.forgejo.commits(owner, name, branch, 3)?;
         Ok(match commits.as_slice() {
-            [_] => true,
+            [(_, only)] => only.starts_with("canon: records repository"),
             [(_, newest), _] => Trailers::parse(newest).is_some_and(|trailers| trailers.op == Op::Enable),
             _ => false,
         })
@@ -249,16 +249,24 @@ impl Service {
                 if !self.forgejo.is_org_owner(owner, login).map_err(|e| upstream(&e))? {
                     return Err(error("OWNER_DENIED", format!("{login} is not in the Owners team of {owner}")).reason("NOT_ORG_OWNER").received(login.as_str()));
                 }
-                let branch = match self.forgejo.repo(owner, name).map_err(|e| upstream(&e))? {
-                    Some(repo) => repo["default_branch"].as_str().unwrap_or_default().to_string(),
-                    None => default_branch
-                        .ok_or_else(|| error("INPUT_INVALID", format!("{id} does not exist yet; making it needs defaultBranch")).reason("MISSING_ARGUMENT").field("/defaultBranch"))?
-                        .to_string(),
+                let existing = self.forgejo.repo(owner, name).map_err(|e| upstream(&e))?;
+                // the caller's default branch wins: a rerun puts back a default branch someone else's push changed
+                let branch = match (default_branch, &existing) {
+                    (Some(branch), _) => branch.to_string(),
+                    (None, Some(repo)) => repo["default_branch"].as_str().unwrap_or_default().to_string(),
+                    (None, None) => return Err(error("INPUT_INVALID", format!("{id} does not exist yet; making it needs defaultBranch")).reason("MISSING_ARGUMENT").field("/defaultBranch")),
                 };
-                self.bootstrap(owner, name, &branch).map_err(|e| upstream(&e))?;
-                if !self.fresh(owner, name, &branch).map_err(|e| upstream(&e))? {
-                    return Err(error("REPOSITORY_CONFLICT", format!("{id} already holds records; remote enable does not write over them")).received(id));
+                let conflict = |why: &str| error("REPOSITORY_CONFLICT", format!("{id} {why}; remote enable does not write over it")).received(id);
+                // a repository that holds other records is refused before anything of it changes
+                if let Some(repo) = &existing {
+                    if repo["archived"] == true {
+                        return Err(conflict("is archived"));
+                    }
+                    if self.forgejo.has_branch(owner, name, &branch).map_err(|e| upstream(&e))? && !self.fresh(owner, name, &branch).map_err(|e| upstream(&e))? {
+                        return Err(conflict("already holds records"));
+                    }
                 }
+                self.bootstrap(owner, name, &branch).map_err(|e| upstream(&e))?;
                 self.issue(&self.config.land_account, owner, name, self.config.enable_token_ttl, now)
             }
         }

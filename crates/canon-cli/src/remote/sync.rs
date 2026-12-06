@@ -143,13 +143,14 @@ pub fn sync(root: &Path, branch: Option<&str>, adopt: Option<&str>) -> Result<Re
     let mut head = tip.clone();
     if behind {
         merged = copy.text(&["rev-list", "--first-parent", &format!("{tip}..{newest}")]).unwrap_or_default().lines().map(str::to_string).collect();
-        let changed = copy.changed(&tip, &newest);
-        let drafts: Vec<String> = copy.drafts()?.into_iter().map(|draft| draft.path).filter(|path| changed.contains(path)).collect();
-        if !drafts.is_empty() {
-            return Err(super::copy::draft_conflict(&drafts));
-        }
+        // a draft stops the sync only when the update changes its file: what the merge's tree has differently from the tip
+        let overlapping = |changed: Vec<String>| -> Result<(), CliError> {
+            let drafts: Vec<String> = copy.drafts()?.into_iter().map(|draft| draft.path).filter(|path| changed.contains(path)).collect();
+            if drafts.is_empty() { Ok(()) } else { Err(super::copy::draft_conflict(&drafts)) }
+        };
         match merge_trees(copy, None, &tip, &newest)? {
             Ok(tree) => {
+                overlapping(copy.changed(&tip, &tree))?;
                 let message = trailers(root, &product_branch, Op::Sync).message(&format!("canon remote sync: merge {} land commit(s) of {}", merged.len(), access.default));
                 let commit = commit_tree(copy, &tree, &[&tip, &newest], &message)?;
                 push_once(copy, &commit, &product_branch)?;
@@ -157,6 +158,7 @@ pub fn sync(root: &Path, branch: Option<&str>, adopt: Option<&str>) -> Result<Re
             }
             Err(files) => {
                 // the merge is left in progress in the copy, for the user to resolve and publish
+                overlapping(copy.changed(&tip, &newest))?;
                 let _ = copy.switch(&product_branch, &tip);
                 let _ = copy.git().args(["merge", "--no-ff", "--no-commit", &newest]).run();
                 return Err(conflict(&files, &format!("{} into {product_branch}", access.default)));
@@ -197,7 +199,7 @@ fn adopt_branch(access: &Access, branch: &str, given: &str) -> Result<RemoteSync
     push_once(copy, &commit, branch)?;
     copy.fetch(None).map_err(|failure| failure.error(&access.settings.url))?;
     copy.switch(branch, &commit)?;
-    GitCall::new(root).args(["rm", "-r", "-q", "--cached", "--", ".canon"]).run().map_err(|e| failed("WRITE_FAILED", format!("cannot drop .canon/ from the product index: {e}")))?;
+    GitCall::new(root).args(["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ".canon"]).run().map_err(|e| failed("WRITE_FAILED", format!("cannot drop .canon/ from the product index: {e}")))?;
     Ok(RemoteSyncReport { id: branch.to_string(), product_branch: branch.to_string(), created: true, merged: Vec::new(), imported, head: commit })
 }
 
@@ -216,9 +218,15 @@ pub fn publish(root: &Path) -> Result<RemotePublishReport, CliError> {
         crate::json_out::mark_unchanged();
         return Ok(RemotePublishReport { id: base, files, pushed: false });
     }
+    // a sync's merge left in progress and resolved by hand: the publish is that merge's commit, so the next sync finds it done
+    let merging = copy.rev("MERGE_HEAD");
+    let others: Vec<&str> = merging.iter().map(String::as_str).collect();
     let message = trailers(root, &branch, Op::Publish).message(&format!("canon remote publish: {} file(s)", files.len()));
-    match land_paths(copy, &branch, &base, &files, &message)? {
+    match land_paths(copy, &branch, &base, &others, &files, &message)? {
         Some(landed) => {
+            if merging.is_some() {
+                let _ = copy.git().args(["merge", "--quit"]).run();
+            }
             advance(copy, &branch, &base, &landed, &[]);
             Ok(RemotePublishReport { id: landed.commit, files, pushed: true })
         }

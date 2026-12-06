@@ -59,7 +59,7 @@ pub const CLASSES: &[(&str, Class, &str)] = &[
     ("changes drop", Class::Record, RECORDS),
     ("changes reopen", Class::Record, RECORDS),
     ("context-packs create", Class::Record, RECORDS),
-    ("dashboard", Class::Local, "serves pages from the copy; the one brief a page approves is a record write of its own (`dashboard_briefs::approve`)"),
+    ("dashboard", Class::Local, "serves pages from the copy; the one brief a page approves is a records write it opens and seals itself (`dashboard_briefs::approve`)"),
     ("demo-init", Class::Local, "scaffolds a throwaway demo repository of its own"),
     ("demo-review", Class::Local, "writes into the throwaway demo repository"),
     ("divergences accept", Class::Record, RECORDS),

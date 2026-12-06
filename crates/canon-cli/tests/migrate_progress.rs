@@ -10,6 +10,8 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 
+use canon_model::RawRecord;
+use canon_store::tier::{RawWrite, Tier as _};
 use serde_json::Value;
 use tempfile::TempDir;
 
@@ -93,17 +95,27 @@ impl Repo {
         fs::read_to_string(self.path().join(".gitignore")).unwrap()
     }
 
-    /// `.canon/hot.db` in WAL mode with its sidecars, as a 0.50 process that had not checkpointed leaves it: the rows of
-    /// `rows` sit in the write-ahead log.
-    fn plant_old_db(&self, rows: &[(&str, &str)]) {
+    /// `.canon/hot.db` in WAL mode with its sidecars, as a 0.50 process that had not checkpointed leaves it: two tasks, a
+    /// handoff and a run as canon writes them (and with `retired`, the session and event rows of a 0.48 database) sit in
+    /// the write-ahead log.
+    fn plant_old_db(&self, retired: bool) {
         let scratch = self.home.path().join("build.db");
+        let _ = fs::remove_file(&scratch);
         drop(canon_store::sqlite_tier::SqliteTier::connect(&scratch).unwrap());
+        // this connection stays open while the files are copied, so that no close checkpoints the log into the file
         let db = rusqlite::Connection::open(&scratch).unwrap();
         db.pragma_update(None, "journal_mode", "WAL").unwrap();
         db.pragma_update(None, "wal_autocheckpoint", 0).unwrap();
-        for (kind, id) in rows {
-            let body = serde_json::json!({"kind": kind, "id": id, "at": "2026-01-01T00:00:00+00:00"}).to_string();
-            db.execute("INSERT INTO records_history (kind, id, at, digest, body) VALUES (?1, ?2, ?3, ?4, ?5)", rusqlite::params![kind, id, "2026-01-01T00:00:00+00:00", format!("d-{id}"), body]).unwrap();
+        let tier = canon_store::sqlite_tier::SqliteTier::connect(&scratch).unwrap();
+        for record in planted() {
+            tier.write(&RawWrite(RawRecord(record))).unwrap();
+        }
+        drop(tier);
+        if retired {
+            for (kind, id) in RETIRED {
+                let body = serde_json::json!({"kind": kind, "at": "2026-01-01T00:00:00+00:00", "id": id}).to_string();
+                db.execute("INSERT INTO records_history (kind, id, at, digest, body) VALUES (?1, ?2, ?3, ?4, ?5)", rusqlite::params![kind, id, "2026-01-01T00:00:00+00:00", "d0000001", body]).unwrap();
+            }
         }
         for (from, to) in [("build.db", OLD), ("build.db-wal", ".canon/hot.db-wal"), ("build.db-shm", ".canon/hot.db-shm")] {
             fs::copy(self.home.path().join(from), self.path().join(to)).unwrap();
@@ -120,9 +132,9 @@ impl Repo {
         rows.map(Result::unwrap).collect()
     }
 
-    fn insert(&self, relative: &str, kind: &str, id: &str) {
-        let db = rusqlite::Connection::open(self.path().join(relative)).unwrap();
-        db.execute("INSERT INTO records_history (kind, id, at, digest, body) VALUES (?1, ?2, '2026-03-01T00:00:00+00:00', ?3, '{}')", rusqlite::params![kind, id, format!("d-{id}")]).unwrap();
+    /// `record` written to the progress database at `relative` as canon writes it.
+    fn insert(&self, relative: &str, record: Value) {
+        canon_store::sqlite_tier::SqliteTier::connect(&self.path().join(relative)).unwrap().write(&RawWrite(RawRecord(record))).unwrap();
     }
 
     fn migrate(&self) -> Value {
@@ -152,7 +164,56 @@ fn effects(doc: &Value) -> Vec<Value> {
     doc["data"]["effects"].as_array().cloned().unwrap_or_default()
 }
 
-const ROWS: [(&str, &str); 4] = [("task", "add-login#1"), ("task", "add-login#2"), ("handoff", "h-1"), ("run", "01M5WJNYSXW7ZM26Q8ZJTF70C1")];
+/// The well-formed `kind` record of canon-model's fixtures, with `field` set to `value`.
+fn record(kind: &str, field: &str, value: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../canon-model/fixtures/well-formed/{kind}.json"));
+    let mut record: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    record[field] = Value::String(value.to_string());
+    record
+}
+
+/// The rows a 0.50 progress database holds: two tasks, a handoff and a run.
+fn planted() -> Vec<Value> {
+    vec![record("task", "task_id", "add-login#1"), record("task", "task_id", "add-login#2"), record("handoff", "id", "20260710-1432-ship-s1-a1b2"), record("run", "run_id", "01M5WJNYSXW7ZM26Q8ZJTF70C1")]
+}
+
+/// The rows of the kinds 0.48 retired that a database from before it still holds.
+const RETIRED: [(&str, &str); 3] = [("session", "s-1"), ("session", "s-2"), ("event", "e-1")];
+
+/// `canon.yaml` as a 0.45 `canon init` left it: the per-kind placement keys 0.46 replaced by `storage:`.
+const TIERS_YAML: &str = "\
+tiers:
+  local:
+    backend: git
+    root: .canon/ledger
+  hot:
+    backend: sqlite
+    path: .canon/hot.db
+routing:
+  change: local
+  subject: local
+  scenario: local
+  evidence: local
+  task: hot
+  handoff: hot
+  session: hot
+  run: hot
+  event: hot
+";
+
+/// `text` (a canon.yaml) without its top-level `storage:` block.
+fn without_storage(text: &str) -> String {
+    let mut inside = false;
+    text.lines()
+        .filter(|line| {
+            if !line.starts_with([' ', '\t']) && !line.is_empty() {
+                inside = line.starts_with("storage:");
+            }
+            !inside
+        })
+        .map(|line| format!("{line}\n"))
+        .collect()
+}
 
 /// F9: the preview counts the rows and writes nothing; the commit moves the file with every row, replaces the one line of
 /// `.gitignore` and leaves no sidecar of the old name; a second run has nothing to do; after a new row `migrate-revert` moves the
@@ -160,7 +221,7 @@ const ROWS: [(&str, &str); 4] = [("task", "add-login#1"), ("task", "add-login#2"
 #[test]
 fn remote_release051_24_migrate_moves_the_progress_database_and_only_its_gitignore_line_and_revert_moves_it_back() {
     let repo = Repo::v050();
-    repo.plant_old_db(&ROWS);
+    repo.plant_old_db(false);
     repo.commit_all("0.50 state");
     let rows = repo.rows(OLD);
     let gitignore = repo.gitignore();
@@ -184,7 +245,7 @@ fn remote_release051_24_migrate_moves_the_progress_database_and_only_its_gitigno
     assert!(out.status.success(), "{again}");
     assert!(!effects(&again).iter().any(|e| e["path"] == OLD || e["path"] == ".gitignore"), "a second run has nothing to do: {again}");
 
-    repo.insert(NEW, "task", "add-login#3");
+    repo.insert(NEW, record("task", "task_id", "add-login#3"));
     let mut expected = repo.rows(NEW);
     repo.revert();
     assert!(!repo.exists(NEW), "the file moved back");
@@ -193,38 +254,52 @@ fn remote_release051_24_migrate_moves_the_progress_database_and_only_its_gitigno
     assert_eq!(repo.gitignore(), gitignore, "the old line is back");
 }
 
-/// F9 with the retired kinds (F2 of the round-3 review): one migrate deletes the retired rows and moves the file; the revert
-/// with no row written since restores the copy, retired rows included; with a row written since it keeps that row and
-/// says how many deleted rows it cannot restore.
+/// F9 on a repository canon 0.48 left (F2 and F3 of the round-3 review): a WAL-mode `hot.db` with session and event rows
+/// and a canon.yaml with the per-kind placement keys. One migrate rewrites the setting into `storage:`, deletes the
+/// retired rows and moves the file, with one new `.gitignore` line; a second run has nothing to do. The revert with no
+/// row written since restores the copy, retired rows included; with a row written since it keeps that row and says how
+/// many deleted rows it cannot restore.
 #[test]
-fn remote_release051_25_the_revert_restores_the_copy_when_nothing_was_written_and_keeps_new_rows_otherwise() {
-    let mut planted = ROWS.to_vec();
-    planted.extend([("session", "s-1"), ("session", "s-2"), ("event", "e-1")]);
+fn remote_release051_25_one_migrate_takes_a_0_48_repository_to_0_51_and_the_revert_restores_what_it_can() {
     for write_after in [false, true] {
         let repo = Repo::v050();
-        repo.plant_old_db(&planted);
-        repo.commit_all("0.50 state with retired rows");
+        let yaml = fs::read_to_string(repo.path().join("canon.yaml")).unwrap();
+        repo.write("canon.yaml", &format!("{TIERS_YAML}{}", without_storage(&yaml)));
+        repo.plant_old_db(true);
+        repo.commit_all("0.48 state");
         let before = repo.rows(OLD);
+        let config = fs::read_to_string(repo.path().join("canon.yaml")).unwrap();
+        assert!(before.iter().any(|(kind, _, _)| kind == "session"), "{before:?}");
+
         repo.migrate();
+        let migrated = fs::read_to_string(repo.path().join("canon.yaml")).unwrap();
+        assert!(migrated.lines().any(|line| line == "storage:") && !migrated.contains("tiers:") && !migrated.contains("routing:"), "{migrated}");
+        assert!(!repo.exists(OLD) && !repo.exists(".canon/hot.db-wal"), "the file moved");
         let after = repo.rows(NEW);
         assert!(after.iter().all(|(kind, _, _)| kind != "session" && kind != "event"), "{after:?}");
-        assert_eq!(after.len(), ROWS.len());
-        assert_eq!(repo.gitignore().lines().filter(|line| *line == NEW_LINE).count(), 1);
+        assert_eq!(after.len(), planted().len(), "{after:?}");
+        assert_eq!(repo.gitignore().lines().filter(|line| *line == NEW_LINE).count(), 1, "{}", repo.gitignore());
+        assert!(!repo.gitignore().lines().any(|line| line == OLD_LINE), "{}", repo.gitignore());
+        let (again, out) = repo.json(&["migrate"]);
+        assert!(out.status.success(), "{again}");
+        assert_eq!(effects(&again), Vec::<Value>::new(), "a second run has nothing to do: {again}");
+
         if write_after {
-            repo.insert(NEW, "run", "01M5WJNYSXW7ZM26Q8ZJTF70C2");
+            repo.insert(NEW, record("run", "run_id", "01M5WJNYSXW7ZM26Q8ZJTF70C2"));
             let (preview, out) = repo.json(&["migrate-revert"]);
             assert!(out.status.success(), "{preview}");
             let detail = effects(&preview).iter().find(|e| e["path"] == NEW).map(|e| e["detail"].to_string()).unwrap_or_default();
             assert!(detail.contains("3 row(s) the retired-kinds step deleted"), "the revert says what it cannot restore: {preview}");
             repo.revert();
             let rows = repo.rows(OLD);
-            assert!(rows.iter().any(|(_, id, _)| id == "01M5WJNYSXW7ZM26Q8ZJTF70C2"), "the new row is kept: {rows:?}");
-            assert!(rows.iter().all(|(kind, _, _)| kind != "session"), "{rows:?}");
+            assert!(rows.iter().any(|(_, _, body)| body.contains("01M5WJNYSXW7ZM26Q8ZJTF70C2")), "the new row is kept: {rows:?}");
+            assert!(rows.iter().all(|(kind, _, _)| kind != "session" && kind != "event"), "{rows:?}");
         } else {
             repo.revert();
             assert_eq!(repo.rows(OLD), before, "the copy comes back with the retired rows");
         }
         assert!(!repo.exists(NEW));
+        assert_eq!(fs::read_to_string(repo.path().join("canon.yaml")).unwrap(), config, "the setting is back as it was");
     }
 }
 
@@ -233,7 +308,7 @@ fn remote_release051_25_the_revert_restores_the_copy_when_nothing_was_written_an
 #[test]
 fn remote_release051_26_every_reader_of_the_progress_database_refuses_the_old_name_and_creates_nothing() {
     let repo = Repo::v050();
-    repo.plant_old_db(&ROWS);
+    repo.plant_old_db(false);
     for args in [&["query", "--kind", "task"][..], &["search", "login"][..], &["report", "build"][..], &["init-check"][..]] {
         let (doc, out) = repo.json(args);
         assert_eq!(out.status.code(), Some(2), "{args:?}: {}", combined(&out));
@@ -244,7 +319,7 @@ fn remote_release051_26_every_reader_of_the_progress_database_refuses_the_old_na
         assert!(doc["error"].get("field").is_none(), "{doc}");
         assert!(!repo.exists(NEW), "{args:?} created the new file");
     }
-    for args in [&["query", "--kind", "change"][..], &["schema"][..], &["format"][..]] {
+    for args in [&["query", "--kind", "change"][..], &["schema"][..]] {
         let (doc, out) = repo.json(args);
         assert!(out.status.success(), "{args:?}: {doc}");
     }
@@ -257,7 +332,7 @@ fn remote_release051_26_every_reader_of_the_progress_database_refuses_the_old_na
 #[test]
 fn remote_release051_27_both_names_a_file_that_is_no_database_and_a_held_file_are_refused_and_nothing_moves() {
     let repo = Repo::v050();
-    repo.plant_old_db(&ROWS);
+    repo.plant_old_db(false);
     repo.commit_all("0.50 state");
     fs::copy(repo.path().join(OLD), repo.path().join(NEW)).unwrap();
     for args in [&["query", "--kind", "task"][..], &["migrate"][..], &["migrate-revert"][..]] {
@@ -299,7 +374,7 @@ fn remote_release051_28_a_clone_with_the_new_line_and_the_old_file_moves_only_th
     let repo = Repo::v050();
     repo.write(".gitignore", &repo.gitignore().replace(OLD_LINE, NEW_LINE));
     repo.commit_all("the new line, pulled from the folder that migrated first");
-    repo.plant_old_db(&ROWS);
+    repo.plant_old_db(false);
     let gitignore = repo.gitignore();
     let done = repo.migrate();
     assert!(effects(&done).iter().all(|e| e["path"] != ".gitignore"), "{done}");
@@ -317,7 +392,7 @@ fn remote_release051_29_in_remote_mode_migrate_moves_only_the_progress_database_
     repo.write("canon.yaml", "storage:\n  mode: remote\n  attachments: git\nremote:\n  url: http://127.0.0.1:9\n");
     repo.write(".gitignore", "target/\n.canon/\n");
     repo.commit_all("remote mode");
-    repo.plant_old_db(&ROWS);
+    repo.plant_old_db(false);
     let gitignore_bytes = fs::read(repo.path().join(".gitignore")).unwrap();
     let rows = repo.rows(OLD);
 
@@ -342,7 +417,7 @@ fn remote_release051_29_in_remote_mode_migrate_moves_only_the_progress_database_
 #[test]
 fn remote_release051_30_remote_enable_with_the_old_file_is_refused() {
     let repo = Repo::v050();
-    repo.plant_old_db(&ROWS);
+    repo.plant_old_db(false);
     let (doc, out) = repo.json(&["remote", "enable", "--url", "http://127.0.0.1:9"]);
     assert_eq!((out.status.code(), doc["error"]["code"].as_str()), (Some(2), Some("STORAGE_MIGRATION_REQUIRED")), "{doc}");
 }

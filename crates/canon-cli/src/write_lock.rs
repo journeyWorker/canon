@@ -394,7 +394,8 @@ pub fn hold_for_call(command_tree: &clap::Command, parsed: &clap::ArgMatches) ->
     }
     let command = names.join(" ");
     let has = |name: &str| leaf.try_get_one::<bool>(name).ok().flatten().copied().unwrap_or(false) || (leaf.try_contains_id(name).unwrap_or(false) && leaf.try_get_one::<bool>(name).is_err());
-    if !holds(&command, has).unwrap_or(false) || !crate::run::entry::leaf_takes_repo(command_tree, &names) {
+    // a child of a remote-mode batch: its parent holds the lock for the whole batch, from the fetch to the push
+    if !holds(&command, has).unwrap_or(false) || !crate::run::entry::leaf_takes_repo(command_tree, &names) || crate::remote::batch_child() {
         return Ok(None);
     }
     let repo = leaf.get_one::<PathBuf>("repo").map_or_else(|| Path::new("."), PathBuf::as_path);

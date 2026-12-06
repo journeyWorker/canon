@@ -136,6 +136,11 @@ pub fn land(root: &Path, from_ci: bool, branch: Option<&str>, product_rev: Optio
         if attempt > 0 {
             std::thread::sleep(Duration::from_millis(200));
             copy.fetch(None).map_err(|failure| failure.error(&access.settings.url))?;
+            // another job landed the same product commit meanwhile: that land commit is the answer
+            if let Some((commit, trailers)) = land_commit_of(copy, &default, &rev) {
+                crate::json_out::mark_unchanged();
+                return Ok(RemoteLandReport { id: rev, records_branch: None, land_commit: commit, shape: trailers.land.map_or("empty", LandShape::as_str), status: "unchanged" });
+            }
         }
         let tip = copy.remote_tip(&default).unwrap_or_default();
         let (shape, tree, others): (LandShape, String, Vec<String>) = if is_import(root, &rev) {

@@ -6,9 +6,7 @@
 #      organizations it serves.
 #   3. docker compose up -d forgejo
 #      docker compose run --rm forgejo-admin       # the admin user, from the secret (once)
-#      docker compose run --rm canon-server prepare --config /etc/canon/canon-server.yaml \
-#        --admin-user forgejo-admin --admin-password-file /run/secrets/forgejo-admin-password
-#                                                  # the admin token, the two accounts, the organizations (any number of times)
+#      docker compose run --rm canon-server-prepare  # the admin token, the two accounts, the organizations (any number of times)
 #      docker compose up -d canon-server
 #      docker compose run --rm canon-server check --config /etc/canon/canon-server.yaml   # six named checks
 #   4. Every five minutes: docker compose run --rm canon-server sweep --config /etc/canon/canon-server.yaml (cron or a timer).
@@ -20,8 +18,6 @@ x-canon-server: &canon-server
   volumes:
     - canon:/var/lib/canon
     - ./canon-server.yaml:/etc/canon/canon-server.yaml:ro
-  secrets:
-    - forgejo-admin-password
   depends_on:
     - forgejo
 
@@ -64,6 +60,15 @@ services:
       - forgejo-admin-password
     depends_on:
       - forgejo
+
+  # `prepare`, the one command that reads the admin password (it makes the admin token); run it after the admin user exists.
+  # The long-running server below holds the admin token only.
+  canon-server-prepare:
+    <<: *canon-server
+    profiles: [setup]
+    secrets:
+      - forgejo-admin-password
+    command: ["prepare", "--config", "/etc/canon/canon-server.yaml", "--admin-user", "forgejo-admin", "--admin-password-file", "/run/secrets/forgejo-admin-password"]
 
   canon-server:
     <<: *canon-server

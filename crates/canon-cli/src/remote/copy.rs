@@ -73,9 +73,18 @@ impl Copy {
         root.join(".canon/.git").is_dir()
     }
 
-    /// The copy of `root`, sending `credential` to the server.
+    /// The copy of `root`, sending `credential` to the records repository its `origin` names.
     pub fn new(root: &Path, credential: Option<&Entry>) -> Copy {
-        let mut config = credential.map_or_default(Entry::git_config);
+        let origin = GitCall::new(&super::copy_dir(root)).args(["config", "--get", "remote.origin.url"]).run().ok().map(|output| output.stdout_trimmed()).filter(|url| !url.is_empty() && Copy::exists(root));
+        Copy::with_origin(root, credential, origin.as_deref())
+    }
+
+    /// The copy of `root`, sending `credential` to `origin` only (none: nothing is sent).
+    fn with_origin(root: &Path, credential: Option<&Entry>, origin: Option<&str>) -> Copy {
+        let mut config = match (credential, origin) {
+            (Some(credential), Some(origin)) => credential.git_config(origin),
+            _ => Vec::new(),
+        };
         let identity = |key: &str, fallback: &str| GitCall::new(root).args(["config", "--get", key]).run().ok().map(|output| output.stdout_trimmed()).filter(|value| !value.is_empty()).unwrap_or_else(|| fallback.to_string());
         config.push(("user.name".into(), identity("user.name", "canon")));
         config.push(("user.email".into(), identity("user.email", "canon@localhost")));
@@ -169,7 +178,7 @@ impl Copy {
     /// # Errors
     /// `REMOTE_UNAVAILABLE`, `REMOTE_DENIED`, `REMOTE_WORKTREE_CONFLICT`, `WRITE_FAILED`.
     pub fn make(root: &Path, url: &str, credential: Option<&Entry>) -> Result<Copy, CliError> {
-        let copy = Copy::new(root, credential);
+        let copy = Copy::with_origin(root, credential, Some(url));
         std::fs::create_dir_all(&copy.dir).map_err(|e| crate::cli_error::failed("WRITE_FAILED", format!("cannot make {}: {e}", copy.dir.display())))?;
         let undo = |copy: &Copy| {
             let _ = std::fs::remove_dir_all(copy.dir.join(".git"));

@@ -197,7 +197,7 @@ fn skills_install_07_an_unknown_provider_is_refused_before_anything_is_written()
     assert!(!repo.join(".canon/skills").exists());
 }
 
-/// skills.install.21: the leaves open to no agent role are exactly the five human-only acts (0.46: `brief approve` is also the planner's and the orchestrator's under a delegation).
+/// skills.install.21: the leaves open to no agent role are exactly the human-only acts (0.46: `brief approve` is also the planner's and the orchestrator's under a delegation; 0.51: the three moves of remote mode are an organization administrator's).
 #[test]
 fn skills_install_21_only_the_five_human_acts_name_no_agent_role() {
     let dir = repo();
@@ -208,7 +208,7 @@ fn skills_install_21_only_the_five_human_acts_name_no_agent_role() {
     let closed: Vec<&str> = commands.iter().map(|command| command["operation"].as_str().unwrap()).filter(|id| {
         catalog.operation(id).expect("listed operation")["x-canon"]["roles"].as_array().is_some_and(Vec::is_empty)
     }).collect();
-    assert_eq!(closed, ["changes.defer", "changes.drop", "changes.reopen", "divergences.accept", "policy.approve"], "every other leaf names an agent role");
+    assert_eq!(closed, ["changes.defer", "changes.drop", "changes.reopen", "divergences.accept", "policy.approve", "remote.archive", "remote.disable", "remote.enable"], "every other leaf names an agent role");
 }
 
 /// skills.install.22: the write commands do their own bookkeeping: no format, import, index or

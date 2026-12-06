@@ -515,6 +515,10 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     }
     // The progress database is taken for the move before anything is written: another connection holding it open refuses the
     // run here (`STORAGE_UNAVAILABLE`), with nothing moved or copied.
+    let original = match progress.original(&repo) {
+        Ok(original) => original,
+        Err(e) => return e.emit("canon migrate", json),
+    };
     if let Err(e) = progress.take(&repo) {
         return e.emit("canon migrate", json);
     }
@@ -542,7 +546,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
             return crate::cli_error::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint(atip::Hint::text("check that .canon/ is writable and the disk has room, then run `canon migrate` again")).emit("canon migrate", json);
         }
         let rekeyed = names.sqlite.as_ref().map_or(0, |rows| rows.rekeys.len());
-        if let Err(e) = migrate_progress::backup(&repo, dir, &progress, retired.row_keys().len(), rekeyed) {
+        if let Err(e) = migrate_progress::backup(&repo, dir, &progress, original.as_ref(), retired.row_keys().len(), rekeyed) {
             return crate::cli_error::refused("WRITE_FAILED", format!("{e}; nothing was rewritten")).hint(atip::Hint::text("check that .canon/ is writable and the disk has room, then run `canon migrate` again")).emit("canon migrate", json);
         }
     }
@@ -631,6 +635,10 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
                 return stopped("STOPPED", format!("moved change `{}` but could not re-import it: {e}; run `canon migrate` again", change.as_str()), "run `canon migrate` again; it re-imports the moved change").emit("canon migrate", json);
             }
         }
+    }
+    // the progress database's line is replaced in place before the lines the repository lacks are added
+    if let Err(e) = progress.apply_gitignore(&repo) {
+        return e.emit("canon migrate", json);
     }
     match crate::init::scaffold_gitignore(&repo) {
         Ok(added) if !added.is_empty() => log.line(format!("canon migrate: added to .gitignore: {}", added.join(", "))),

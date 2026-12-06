@@ -1022,7 +1022,7 @@
           },
           {
             "fix": "Fix or remove the key the message names; for a removed key run `canon migrate` to preview the rewrite, then `canon migrate --commit --plan-digest <digest>`.",
-            "meaning": "the `storage:` section of canon.yaml is unusable (a key it does not have, a `mode` other than `local` or `remote`, a `remote:` block without `storage.mode: remote` or a remote mode without `remote.url`, an `attachments` other than `git` or `lfs`), or canon.yaml still holds a key of the removed per-kind storage settings (`tiers`, `routing`, `aging`, `artifact_store`); the message names the key, the error has no `field`, and nothing was written",
+            "meaning": "the `storage:` section of canon.yaml is unusable (a key it does not have, a `mode` other than `local` or `remote`, a `remote:` block without `storage.mode: remote` or a remote mode without `remote.url`, a `remote.git` that is not the git URL the canon server names, an `attachments` other than `git` or `lfs`), or canon.yaml still holds a key of the removed per-kind storage settings (`tiers`, `routing`, `aging`, `artifact_store`); the message names the key, the error has no `field`, and nothing was written",
             "reason": "STORAGE"
           }
         ],
@@ -2300,7 +2300,7 @@
       {
         "code": "REMOTE_VERIFY_FAILED",
         "fix": "Read the files the message names; for `enable`, an organization administrator deletes the records repository in Forgejo before a new run.",
-        "meaning": "`remote enable` or `remote disable` compared the records it moved file by file (path and blob id) and they differ; `enable` leaves its commit on the server and the product repository unchanged, `disable` deletes the branch it made",
+        "meaning": "`remote enable` or `remote disable` compared the records it moved file by file (path and blob id) and they differ; `enable` leaves its commit on the server and the product repository unchanged, `disable` makes no branch",
         "refused": false,
         "retryable": false
       },
@@ -2974,11 +2974,11 @@
         "REMOTE_UNAVAILABLE",
         "REMOTE_WORKTREE_CONFLICT",
         "REPOSITORY_NOT_FOUND",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {
@@ -3037,11 +3037,11 @@
         "REMOTE_UNAVAILABLE",
         "REMOTE_WORKTREE_CONFLICT",
         "REPOSITORY_NOT_FOUND",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {
@@ -3305,8 +3305,7 @@
         "ROLE_INVALID",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {}
@@ -3650,8 +3649,7 @@
         "SPEC_ROOT_UNAVAILABLE",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {
@@ -3731,8 +3729,7 @@
         "SPEC_ROOT_UNAVAILABLE",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {
@@ -4455,11 +4452,11 @@
         "REMOTE_UNAVAILABLE",
         "REMOTE_WORKTREE_CONFLICT",
         "REPOSITORY_NOT_FOUND",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {}
@@ -4620,8 +4617,7 @@
         "SERIALIZE_FAILED",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {
@@ -4702,8 +4698,7 @@
         "SERIALIZE_FAILED",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {
@@ -7268,6 +7263,7 @@
         "REMOTE_WORKTREE_CONFLICT",
         "REPOSITORY_NOT_FOUND",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_REQUIRED",
         "STORAGE_FILE_CONFLICT",
@@ -7885,7 +7881,6 @@
         "STORAGE_MIGRATION_REQUIRED",
         "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
-        "WRITE_FAILED",
         "WRITE_INVALID"
       ],
       "examples": [
@@ -7968,8 +7963,7 @@
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
         "UNVERIFIABLE",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {
@@ -8005,6 +7999,9 @@
           "valueType": "boolean"
         },
         {
+          "cli": {
+            "valueName": "REF"
+          },
           "help": "In remote mode, the product branch whose records to read (default: the branch HEAD is on)",
           "name": "branch"
         },
@@ -8036,8 +8033,7 @@
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
         "UNVERIFIABLE",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {}
@@ -8129,6 +8125,7 @@
         "REMOTE_WORKTREE_CONFLICT",
         "REPOSITORY_NOT_FOUND",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
@@ -8933,8 +8930,15 @@
         "MIGRATION_INVALID",
         "MIGRATION_UNAVAILABLE",
         "REMOTE_OPERATION_UNSUPPORTED",
+        "REPO_DENIED",
+        "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_CORRUPT",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "STORAGE_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -9033,6 +9037,8 @@
         "REMOTE_OPERATION_UNSUPPORTED",
         "REPO_LOCK_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -9248,6 +9254,7 @@
         "REMOTE_WORKTREE_CONFLICT",
         "REPOSITORY_NOT_FOUND",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
@@ -9342,11 +9349,11 @@
         "REMOTE_UNAVAILABLE",
         "REMOTE_WORKTREE_CONFLICT",
         "REPOSITORY_NOT_FOUND",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {}
@@ -9511,8 +9518,7 @@
         "SERIALIZE_FAILED",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {
@@ -9867,8 +9873,7 @@
         "ROLE_INVALID",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {
@@ -10078,11 +10083,11 @@
         "REMOTE_UNAVAILABLE",
         "REMOTE_WORKTREE_CONFLICT",
         "REPOSITORY_NOT_FOUND",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {
@@ -10119,7 +10124,7 @@
         },
         {
           "cli": {
-            "valueName": "REPOSITORY"
+            "valueName": "NAME"
           },
           "help": "The product repository as `github.com/<owner>/<name>` (default: read from `origin`)",
           "name": "product"
@@ -10161,6 +10166,7 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "LAYOUT_MIGRATION_REQUIRED",
         "OWNER_DENIED",
         "REMOTE_CREDENTIAL_EXPIRED",
         "REMOTE_CREDENTIAL_REQUIRED",
@@ -10283,6 +10289,7 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "LAYOUT_MIGRATION_REQUIRED",
         "REMOTE_COPY_STALE",
         "REMOTE_CREDENTIAL_EXPIRED",
         "REMOTE_CREDENTIAL_REQUIRED",
@@ -10367,6 +10374,7 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "LAYOUT_MIGRATION_REQUIRED",
         "OWNER_DENIED",
         "REMOTE_CREDENTIAL_EXPIRED",
         "REMOTE_CREDENTIAL_REQUIRED",
@@ -10515,12 +10523,15 @@
           "valueType": "boolean"
         },
         {
+          "cli": {
+            "valueName": "REF"
+          },
           "help": "The records branch to merge (default: the head branch of the commit's pull request, with --from-ci)",
           "name": "branch"
         },
         {
           "cli": {
-            "valueName": "COMMIT"
+            "valueName": "REV"
           },
           "help": "The product commit of the default branch to land (default: HEAD)",
           "name": "productRev"
@@ -10533,6 +10544,7 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "LAYOUT_MIGRATION_REQUIRED",
         "OWNER_DENIED",
         "REMOTE_BRANCH_DENIED",
         "REMOTE_BRANCH_REQUIRED",
@@ -10675,6 +10687,7 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "LAYOUT_MIGRATION_REQUIRED",
         "OWNER_DENIED",
         "REMOTE_BRANCH_DENIED",
         "REMOTE_BRANCH_REQUIRED",
@@ -10727,12 +10740,15 @@
       "arguments": [
         "repo",
         {
+          "cli": {
+            "valueName": "REF"
+          },
           "help": "The product branch (default: the branch HEAD is on)",
           "name": "branch"
         },
         {
           "cli": {
-            "valueName": "COMMIT"
+            "valueName": "REV"
           },
           "help": "The last commit of a branch that was open when the repository moved to remote mode: its .canon/ becomes the records branch",
           "name": "adopt"
@@ -10745,6 +10761,7 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "LAYOUT_MIGRATION_REQUIRED",
         "OWNER_DENIED",
         "REMOTE_BRANCH_DENIED",
         "REMOTE_BRANCH_REQUIRED",
@@ -10810,7 +10827,9 @@
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
-        "ROLE_INVALID"
+        "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED"
       ],
       "examples": [
         {}
@@ -10875,8 +10894,7 @@
         "ROLE_INVALID",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {}
@@ -10924,7 +10942,9 @@
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
-        "ROLE_INVALID"
+        "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED"
       ],
       "examples": [
         {
@@ -11049,12 +11069,12 @@
         "REMOTE_UNAVAILABLE",
         "REMOTE_WORKTREE_CONFLICT",
         "REPOSITORY_NOT_FOUND",
+        "REPO_UNAVAILABLE",
         "RETRIEVE_INVALID",
         "ROLE_INVALID",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {
@@ -11842,11 +11862,11 @@
         "REMOTE_UNAVAILABLE",
         "REMOTE_WORKTREE_CONFLICT",
         "REPOSITORY_NOT_FOUND",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {}
@@ -12361,8 +12381,7 @@
         "SEARCH_INDEX_FAILED",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {
@@ -12427,12 +12446,12 @@
         "REMOTE_UNAVAILABLE",
         "REMOTE_WORKTREE_CONFLICT",
         "REPOSITORY_NOT_FOUND",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SELFTEST_FAILED",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {
@@ -12507,6 +12526,7 @@
         "REMOTE_UNAVAILABLE",
         "REMOTE_WORKTREE_CONFLICT",
         "REPOSITORY_NOT_FOUND",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SKILLS_ARGUMENT_INVALID",
         "SKILLS_CHECK_FAILED",
@@ -12514,8 +12534,7 @@
         "SKILLS_SOURCE_NOT_FOUND",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {}
@@ -12588,14 +12607,14 @@
         "REMOTE_UNAVAILABLE",
         "REMOTE_WORKTREE_CONFLICT",
         "REPOSITORY_NOT_FOUND",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SKILLS_ARGUMENT_INVALID",
         "SKILLS_FAILED",
         "SKILLS_SOURCE_NOT_FOUND",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {}
@@ -12817,8 +12836,7 @@
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
         "UNVERIFIABLE",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {}
@@ -12939,8 +12957,7 @@
         "STRATEGY_SIGNATURE_REQUIRED",
         "STRATEGY_SIGNER_DENIED",
         "STRATEGY_VERIFIER_REQUIRED",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {
@@ -13077,6 +13094,7 @@
         "REMOTE_WORKTREE_CONFLICT",
         "REPOSITORY_NOT_FOUND",
         "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "STORAGE_FILE_CONFLICT",
         "STORAGE_MIGRATION_REQUIRED",
@@ -14038,8 +14056,7 @@
         "STORAGE_MIGRATION_REQUIRED",
         "TRACE_CONFLICT",
         "TRACE_NOT_FOUND",
-        "UPSTREAM_UNAVAILABLE",
-        "WRITE_FAILED"
+        "UPSTREAM_UNAVAILABLE"
       ],
       "examples": [
         {

@@ -96,7 +96,7 @@ canon format .canon/specs --json
 ```
 ```text
 # Run the coverage/ledger/staleness/trust checks (0 clean, 1 red, 2 usage)
-usage: canon gate check [--release] [--from-ci] [--branch <BRANCH>]
+usage: canon gate check [--release] [--from-ci] [--branch <REF>]
 ```
 ```bash
 canon gate check --json
@@ -131,7 +131,7 @@ canon remote get --json
 ```
 ```text
 # Write the land commit of a product commit of the default branch to the records default branch
-usage: canon remote land [--from-ci] [--branch <BRANCH>] [--product-rev <COMMIT>]
+usage: canon remote land [--from-ci] [--branch <REF>] [--product-rev <REV>]
 ```
 ```bash
 canon remote land --from-ci --json
@@ -159,7 +159,7 @@ canon remote publish --json
 ```
 ```text
 # Make or update the records branch of the product branch, and put the copy on it
-usage: canon remote sync [--branch <BRANCH>] [--adopt <COMMIT>]
+usage: canon remote sync [--branch <REF>] [--adopt <REV>]
 ```
 ```bash
 canon remote sync --json
