@@ -20,7 +20,7 @@
 //!
 //! # Where the numbers come from
 //! [`ReportInputs::roots`] names the physical sources
-//! `canon_store::VIEWS_SQL` reads (the ledger, the `.canon/hot.db` rows,
+//! `canon_store::VIEWS_SQL` reads (the ledger, the `.canon/progress.db` rows,
 //! `canon-learn`'s operator-local store — [`roots::Roots`]); [`report`] shells out to
 //! the real `duckdb` CLI with that view layer as its `-init` file,
 //! never a parallel Rust-side computation of any mart (design D1).

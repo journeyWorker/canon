@@ -1,7 +1,7 @@
 //! The metadata row of every command, by exhaustive `match`: adding a command
 //! (or a group's leaf) without saying which row it is fails to compile.
 
-use super::{Command, PolicyCommand, ContextPackCommand, PromptCommand, FeatureCommand, ScenarioCommand, SubjectCommand, ChangeCommand, BriefCommand, InventoryCommand, GateCommand, TaskCommand, EvidenceCommand, ArtifactsCommand, FindingCommand, ReviewCommand, DivergenceCliCommand, StrategyCommand, DispatchCommand, ReportCommand, PluginCommand, LedgerCommand};
+use super::{Command, PolicyCommand, ContextPackCommand, PromptCommand, FeatureCommand, ScenarioCommand, SubjectCommand, ChangeCommand, BriefCommand, InventoryCommand, GateCommand, TaskCommand, EvidenceCommand, ArtifactsCommand, FindingCommand, ReviewCommand, DivergenceCliCommand, StrategyCommand, DispatchCommand, ReportCommand, PluginCommand, LedgerCommand, RemoteCommand};
 use crate::schema::{meta_for, CommandMeta};
 
 /// The canonical command path of `cmd`, e.g. `evidence add`. No wildcard arm:
@@ -128,6 +128,19 @@ pub fn path(cmd: &Command) -> &'static str {
         Command::SkillsDoctor(_) => "skills-doctor",
         Command::Ledger { action } => match action {
             LedgerCommand::Compact(_) => "ledger compact",
+        },
+        Command::Remote { action } => match action {
+            RemoteCommand::Get(_) => "remote get",
+            RemoteCommand::Check(_) => "remote check",
+            RemoteCommand::Login(_) => "remote login",
+            RemoteCommand::Logout(_) => "remote logout",
+            RemoteCommand::Exchange(_) => "remote exchange",
+            RemoteCommand::Sync(_) => "remote sync",
+            RemoteCommand::Publish(_) => "remote publish",
+            RemoteCommand::Land(_) => "remote land",
+            RemoteCommand::Enable(_) => "remote enable",
+            RemoteCommand::Disable(_) => "remote disable",
+            RemoteCommand::Archive(_) => "remote archive",
         },
         Command::Selftest(_) => "selftest",
         Command::Completion(_) => "completion",

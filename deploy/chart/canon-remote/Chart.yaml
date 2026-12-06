@@ -1,0 +1,15 @@
+apiVersion: v2
+name: canon-remote
+description: canon remote mode — Forgejo and the canon server that hands out tokens narrowed to one records repository.
+type: application
+# the chart and the image are released with the canon CLI of the same version, from the same tag
+version: 0.51.0
+appVersion: "0.51.0"
+home: https://github.com/journeyWorker/canon
+sources:
+  - https://github.com/journeyWorker/canon/tree/main/deploy/chart/canon-remote
+dependencies:
+  - name: forgejo
+    # the chart's own version; the Forgejo it runs is pinned in values.yaml (`forgejo.image.tag`)
+    version: 17.3.3
+    repository: oci://code.forgejo.org/forgejo-helm

@@ -675,10 +675,10 @@ class SmokeTests(unittest.TestCase):
 
     def test_rejects_a_publish_job_that_does_not_wait_for_a_smoke(self) -> None:
         for job in CHECKER.SMOKE_JOBS:
-            text = mutate(workflow("publish.yml"), "needs: [read-version, package, smoke-binary, smoke-install]", "needs: [read-version, package, " + ", ".join(j for j in CHECKER.SMOKE_JOBS if j != job) + "]")
+            text = mutate(workflow("publish.yml"), "needs: [read-version, package, smoke-binary, smoke-install, image, chart]", "needs: [read-version, package, " + ", ".join(j for j in CHECKER.SMOKE_JOBS if j != job) + ", image, chart]")
             errors = self.check(publish=text)
             self.assertTrue(any(job in error for error in errors), (job, errors))
-        text = mutate(workflow("publish.yml"), "needs: [read-version, package, smoke-binary, smoke-install]", "needs: [read-version, smoke-binary, smoke-install]")
+        text = mutate(workflow("publish.yml"), "needs: [read-version, package, smoke-binary, smoke-install, image, chart]", "needs: [read-version, smoke-binary, smoke-install, image, chart]")
         self.assertTrue(self.check(publish=text))
 
     def test_rejects_a_smoke_without_an_image_family_on_a_runner(self) -> None:
@@ -1562,6 +1562,45 @@ class TestedTests(unittest.TestCase):
         step = "      - name: Install workspace dependencies from the frozen lockfile\n"
         text = mutate(workflow(self.NAME), step, "      - uses: actions/upload-artifact@x\n        with:\n          name: tested-x\n" + step, 1)
         self.assertTrue(self.check(text))
+
+
+class DeployableTests(unittest.TestCase):
+    """0.51: the canon server image and the canon-remote chart go out from publish.yml, from the binaries build-native.yml
+    built, with `packages: write` on those two jobs alone, and a dry run that pushes nothing."""
+
+    def errors(self, build: str | None = None, publish: str | None = None, others: dict[str, str] | None = None) -> list[str]:
+        build = build if build is not None else workflow("build-native.yml")
+        publish = publish if publish is not None else workflow("publish.yml")
+        texts = {"build-native.yml": build, "publish.yml": publish, **(others or {"test.yml": workflow("test.yml"), "pr-guard.yml": workflow("pr-guard.yml")})}
+        return CHECKER.deployable_errors(build, publish, texts)
+
+    def test_accepts_the_shipped_workflows(self) -> None:
+        self.assertEqual(self.errors(), [])
+
+    def test_rejects_a_build_that_uploads_no_server_binary(self) -> None:
+        text = mutate(workflow("build-native.yml"), "name: canon-server-${{ matrix.settings.target }}", "name: server-${{ matrix.settings.target }}")
+        self.assertTrue(any("no upload of `canon-server-" in error for error in self.errors(build=text)))
+
+    def test_rejects_a_fetch_that_skips_a_server_binary(self) -> None:
+        text = mutate(workflow("publish.yml"), "name: canon-server-aarch64-unknown-linux-musl\n          path: build/", "name: other\n          path: build/")
+        self.assertTrue(any("fetch-build" in error and "aarch64" in error for error in self.errors(publish=text)))
+
+    def test_rejects_packages_write_on_another_job(self) -> None:
+        text = mutate(workflow("publish.yml"), "      actions: read\n      attestations: read\n", "      actions: read\n      attestations: read\n      packages: write\n", 1)
+        self.assertTrue(any("fetch-build" in error and "packages" in error for error in self.errors(publish=text)))
+
+    def test_rejects_a_chart_job_that_cannot_push(self) -> None:
+        job = CHECKER._job_block(workflow("publish.yml"), "chart")
+        text = mutate(workflow("publish.yml"), job, job.replace("      packages: write\n", "", 1))
+        self.assertTrue(any("`chart` has `packages: None`" in error for error in self.errors(publish=text)))
+
+    def test_rejects_a_dry_run_that_pushes(self) -> None:
+        text = mutate(workflow("publish.yml"), 'echo "+ $REPOSITORY/canon-remote:$VERSION (dry-run)', 'helm push "$PACKAGE" "$REPOSITORY"\n            echo "+ $REPOSITORY/canon-remote:$VERSION (dry-run)')
+        self.assertTrue(any("`chart` must say `(dry-run)` and push nothing" in error for error in self.errors(publish=text)))
+
+    def test_rejects_an_npm_publish_that_does_not_wait_for_the_deployables(self) -> None:
+        text = mutate(workflow("publish.yml"), "needs: [read-version, package, smoke-binary, smoke-install, image, chart]", "needs: [read-version, package, smoke-binary, smoke-install]")
+        self.assertTrue(any("must wait for ['image', 'chart']" in error for error in self.errors(publish=text)))
 
 
 if __name__ == "__main__":

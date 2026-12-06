@@ -87,7 +87,7 @@ fn fixture() -> Fixture {
     f
 }
 
-/// Every file of the repo by relative path (not `.git`, not the hot tier's
+/// Every file of the repo by relative path (not `.git`, not the progress store's
 /// SQLite pages, which are never records).
 fn tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
     fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
@@ -95,7 +95,7 @@ fn tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
         for entry in entries.flatten() {
             let path = entry.path();
             let rel = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
-            if rel == ".git" || rel.starts_with(".canon/hot.db") {
+            if rel == ".git" || rel.starts_with(".canon/progress.db") {
                 continue;
             }
             if path.is_dir() {

@@ -230,6 +230,26 @@ Register and select versioned prompt bundles.
 | `canon prompts get` | `<id>` | none | read: Select a registered prompt bundle version | `canon prompts get reviewer@v1 --json` |
 {/* canon:generated cli-prompts end */}
 
+### `canon remote`
+
+{/* canon:generated cli-remote begin */}
+Remote mode: the records in a records repository of a canon server, `.canon/` its local copy.
+
+| Command | Operands | Required options | Effect | Example |
+|---|---|---|---|---|
+| `canon remote archive` | none | `--url <URL>` | destructive (preview, then `--commit --plan-digest`): Make the records repository read-only once the product's default branch is in local mode again | `canon remote archive --url https://canon.example.com --json` |
+| `canon remote check` | none | none | read: Check the server, the layout and surface versions, the records repository, the push and the protection rules | `canon remote check --json` |
+| `canon remote disable` | none | none | destructive (preview, then `--commit --plan-digest`): Move the records back into the product repository: a branch that tracks .canon/ again | `canon remote disable --json` |
+| `canon remote enable` | none | `--url <URL>` | destructive (preview, then `--commit --plan-digest`): Move the records to a canon server | `canon remote enable --url https://canon.example.com --json` |
+| `canon remote exchange` | none | none | write: Exchange this CI job's identity token for a token narrowed to the records repository | `canon remote exchange --from-ci --json` |
+| `canon remote get` | none | none | read: Show the storage mode, the server, the copy of the records and the credential; sends nothing | `canon remote get --json` |
+| `canon remote land` | none | none | write: Write the land commit of a product commit of the default branch to the records default branch | `canon remote land --from-ci --json` |
+| `canon remote login` | none | `--url <URL>` | write: Keep a Forgejo token for a canon server, read from stdin | `canon remote login --url https://canon.example.com --token-stdin --json` |
+| `canon remote logout` | none | `--url <URL>` | write: Forget the credential kept for a canon server | `canon remote logout --url https://canon.example.com --json` |
+| `canon remote publish` | none | none | write: Send the drafts of the copy (files changed by hand) as one records commit | `canon remote publish --json` |
+| `canon remote sync` | none | none | write: Make or update the records branch of the product branch, and put the copy on it | `canon remote sync --json` |
+{/* canon:generated cli-remote end */}
+
 ### `canon report`
 
 {/* canon:generated cli-report begin */}
@@ -399,7 +419,7 @@ kind, role, sha, edges), the archive's earlier versions included; an id no recor
 says, an ambiguous sha prefix or any other operand is exit 2 and the message
 names the three shapes. Both read a derived index, `.canon/index/search.db`,
 and first rebuild it in full when an input changed (records of the ledger and
-this worktree's sqlite hot store, briefs, `.feature` files). It is gitignored
+this worktree's sqlite progress store, briefs, `.feature` files). It is gitignored
 (`canon init` adds the line; until then the commands warn), never a source of
 records, and deleting it changes nothing but `data.index.rebuilt`. Staged
 records are not read.
@@ -549,6 +569,16 @@ The table is generated from the one table canon refuses and migrates by. A remov
 | `--round` on `canon findings close` | `canon findings close` | the finding is one operand, `<change>_<round>_<seq>` |
 | `--seq` on `canon findings close` | `canon findings close` | the finding is one operand, `<change>_<round>_<seq>` |
 {/* canon:generated removed-049 end */}
+
+### Removed spellings (0.51)
+
+The progress database has a new name. `canon migrate` moves the file in every work folder; every command that opens the progress database refuses the old name with `STORAGE_MIGRATION_REQUIRED`, and nothing reads both.
+
+{/* canon:generated removed-051 begin */}
+| 0.50.0 spelling | 0.51.0 spelling | What changed |
+|---|---|---|
+| `.canon/hot.db` | `.canon/progress.db` | `canon migrate` moves it in every work folder, and the `.gitignore` line moves with it |
+{/* canon:generated removed-051 end */}
 
 ## Next
 

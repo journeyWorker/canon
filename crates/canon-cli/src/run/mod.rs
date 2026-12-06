@@ -22,6 +22,7 @@ pub mod plugin;
 pub mod policy;
 pub mod prompt;
 pub mod regime;
+pub mod remote;
 pub mod report;
 pub mod review;
 pub mod scenario;
@@ -81,6 +82,7 @@ pub fn run(cli: Cli) -> ExitCode {
         Command::SkillsCheck(args) => skills::run(crate::cli::SkillsCommand::Check(args)),
         Command::SkillsDoctor(args) => skills::run(crate::cli::SkillsCommand::Doctor(args)),
         Command::Ledger { action } => ledger::run(action),
+        Command::Remote { action } => remote::run(action),
         Command::Query(args) => run_query(args),
         Command::Search(args) => crate::search::run_search(args),
         Command::Trace(args) => crate::search::run_trace(args),

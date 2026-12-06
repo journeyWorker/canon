@@ -273,7 +273,8 @@ fn authoring_migrate_01_a_0_16_repo_moves_onto_the_0_17_layout() {
     let yaml = read(repo, "canon.yaml");
     assert_eq!(yaml, migrated_yaml(), "every other byte of canon.yaml is kept");
     let gitignore = read(repo, ".gitignore");
-    for line in [".canon/hot.db*", ".canon/audit/", ".canon/ledger/kind=scenario/", ".canon/archive/kind=scenario/", ".canon/scenario-index.lock", ".canon/artifact-store.lock", ".canon/repo-write.lock", ".canon/dashboard-snapshot/", ".canon/learn/"] {
+    assert!(!gitignore.lines().any(|l| l.trim() == ".canon/hot.db*"), "0.51 replaced the progress database's old line:\n{gitignore}");
+    for line in [".canon/progress.db*", ".canon/audit/", ".canon/ledger/kind=scenario/", ".canon/archive/kind=scenario/", ".canon/scenario-index.lock", ".canon/artifact-store.lock", ".canon/repo-write.lock", ".canon/dashboard-snapshot/", ".canon/learn/"] {
         assert_eq!(gitignore.lines().filter(|l| l.trim() == line).count(), 1, "{line} once in:\n{gitignore}");
     }
 
@@ -655,7 +656,9 @@ fn authoring_migrate_13_adds_the_derived_directory_lines_to_an_existing_block_on
 
     ok_commit(repo);
     let gitignore = read(repo, ".gitignore");
-    assert!(gitignore.starts_with(old), "every existing byte is kept: {gitignore}");
+    // 0.51 replaces the progress database's line in place
+    let kept = old.replace(".canon/hot.db*", ".canon/progress.db*");
+    assert!(gitignore.starts_with(&kept), "every other existing byte is kept: {gitignore}");
     for line in [".canon/archive/kind=scenario/", ".canon/dashboard-snapshot/", ".canon/learn/"] {
         assert_eq!(gitignore.lines().filter(|l| l.trim() == line).count(), 1, "{line} once in:\n{gitignore}");
     }

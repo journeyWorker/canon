@@ -194,10 +194,28 @@ pub fn canon_in(dir: &Path, home: &Path, args: &[String], envs: &[(&str, &str)])
         .env("CANON_ACTOR", "grammar-tests")
         .env("HOME", home)
         .env("CANON_SKILLS_SOURCE", repo_root().join("canon/skills"));
+    // a credential `remote login` keeps goes to the scratch home, whatever the caller's XDG_CONFIG_HOME says
+    command.env("XDG_CONFIG_HOME", home.join(".config"));
     for (key, value) in envs {
         command.env(key, value);
     }
-    command.output().expect("spawn the canon binary")
+    output_with_example_stdin(&mut command, args)
+}
+
+/// The token an example of `remote login --token-stdin` pipes in.
+pub const EXAMPLE_TOKEN: &str = "0123456789abcdef0123456789abcdef01234567";
+
+/// The output of `command`, the canon call `args`: `remote login` reads its token from stdin, so the call gets
+/// [`EXAMPLE_TOKEN`] there; any other call gets an empty stdin.
+pub fn output_with_example_stdin(command: &mut Command, args: &[String]) -> Output {
+    use std::io::Write as _;
+    let login = args.iter().position(|arg| arg == "remote").is_some_and(|at| args.get(at + 1).is_some_and(|next| next == "login"));
+    if !login {
+        return command.output().expect("spawn the canon binary");
+    }
+    let mut child = command.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().expect("spawn the canon binary");
+    child.stdin.take().expect("piped stdin").write_all(format!("{EXAMPLE_TOKEN}\n").as_bytes()).expect("write the token");
+    child.wait_with_output().expect("wait for the canon binary")
 }
 
 pub fn strs(args: &[&str]) -> Vec<String> {

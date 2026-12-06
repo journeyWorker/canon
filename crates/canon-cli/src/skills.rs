@@ -959,7 +959,7 @@ pub fn owned_path_globs(providers: &[Provider]) -> Vec<String> {
         lock_dir,
     ];
     let files = [
-        paths::HOT_DB_GITIGNORE,
+        paths::PROGRESS_DB_GITIGNORE,
         paths::POLICY_APPROVAL_FILE,
         paths::REPORT_FILE,
         paths::PRE_COMMIT_SCRIPT,
@@ -2278,7 +2278,7 @@ mod tests {
     fn owned_path_globs_lead_with_the_selected_projections() {
         let globs = owned_path_globs(&[Provider::Claude, Provider::Pi]);
         assert_eq!(&globs[..2], [".claude/skills/canon/**".to_string(), ".pi/skills/canon/**".to_string()]);
-        for expected in [".canon/ledger/**", ".canon/artifacts/**", ".canon/skills/**", ".canon/hot.db*"] {
+        for expected in [".canon/ledger/**", ".canon/artifacts/**", ".canon/skills/**", ".canon/progress.db*"] {
             assert!(globs.iter().any(|glob| glob == expected), "{expected} missing from {globs:?}");
         }
         let canon = &globs[2..];

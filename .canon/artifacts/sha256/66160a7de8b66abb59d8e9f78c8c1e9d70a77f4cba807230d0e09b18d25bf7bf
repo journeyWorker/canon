@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="8" skipped="0" failures="0" errors="0" uuid="0e59379e-3fc5-46c2-a188-66bc07ebe228" timestamp="2026-12-06T16:05:59.187+00:00" time="13.954">
+    <testsuite name="canon-cli::record_links" tests="2" skipped="0" errors="0" failures="0">
+        <testcase name="ingest_plans_14_a_subject_write_goes_to_the_ledger_and_prints_no_progress_store_line" classname="canon-cli::record_links" timestamp="2026-12-06T16:05:59.191+00:00" time="1.486"/>
+        <testcase name="ingest_plans_14_the_other_progress_writers_print_the_progress_store_location_too" classname="canon-cli::record_links" timestamp="2026-12-06T16:05:59.191+00:00" time="3.447"/>
+    </testsuite>
+    <testsuite name="canon-cli::spec028_b" tests="1" skipped="0" errors="0" failures="0">
+        <testcase name="skills_install_21_only_the_eight_human_acts_name_no_agent_role" classname="canon-cli::spec028_b" timestamp="2026-12-06T16:05:59.191+00:00" time="1.741"/>
+    </testsuite>
+    <testsuite name="canon-cli::tier_local_storage" tests="5" skipped="0" errors="0" failures="0">
+        <testcase name="query_read_82_a_read_that_finds_no_progress_database_answers_empty_and_creates_no_file" classname="canon-cli::tier_local_storage" timestamp="2026-12-06T16:05:59.190+00:00" time="3.512"/>
+        <testcase name="tier_local_11_the_removed_commands_are_usage_errors_and_leave_the_schema" classname="canon-cli::tier_local_storage" timestamp="2026-12-06T16:05:59.191+00:00" time="5.033"/>
+        <testcase name="tier_local_05_init_writes_the_storage_block_and_the_records_land_where_the_table_says" classname="canon-cli::tier_local_storage" timestamp="2026-12-06T16:05:59.191+00:00" time="5.394"/>
+        <testcase name="tier_local_07_local_reads_and_run_purge_use_the_expected_stores" classname="canon-cli::tier_local_storage" timestamp="2026-12-06T16:05:59.191+00:00" time="9.264"/>
+        <testcase name="tier_local_03_remote_settings_are_applied_with_a_warning_for_the_rows_that_are_not_carried" classname="canon-cli::tier_local_storage" timestamp="2026-12-06T16:05:59.191+00:00" time="13.951"/>
+    </testsuite>
+</testsuites>

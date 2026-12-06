@@ -3,11 +3,11 @@
 //!
 //! It lists every file under a `kind=session/` or `kind=event/` directory of the ledger, of the archive beside it and of
 //! the ledger's `_staging` (the 0.29 layout with its `area=` level and the 0.30 one alike), and the number of rows of
-//! each of the two kinds in `.canon/hot.db`. Nothing is deleted without `--commit --plan-digest`: the plan digest covers
+//! each of the two kinds in `.canon/progress.db`. Nothing is deleted without `--commit --plan-digest`: the plan digest covers
 //! the files' content and the rows' keys, so a file or a row that appeared, changed or went away after the preview is
 //! `PLAN_STALE` and nothing is deleted. The step deletes nothing else: a row of any other kind, and every file outside
 //! those directories, stay as they were. The migrate's own snapshot is taken before the step acts, so
-//! `canon migrate-revert` restores the files and `.canon/hot.db` as the snapshot held them.
+//! `canon migrate-revert` restores the files and `.canon/progress.db` as the snapshot held them.
 
 use std::path::{Path, PathBuf};
 
@@ -16,7 +16,7 @@ use canon_store::tier::RetiredKind;
 
 use crate::safety::Effect;
 
-/// `(kind, id, digest)` of one row of `.canon/hot.db`.
+/// `(kind, id, digest)` of one row of `.canon/progress.db`.
 type RowKey = (String, String, String);
 
 /// What the step would delete.
@@ -26,7 +26,7 @@ pub struct Plan {
     files: Vec<(RetiredKind, String)>,
     /// The kind directories themselves, repo-relative: removed once emptied.
     dirs: Vec<String>,
-    /// `.canon/hot.db` when it holds rows of a retired kind, and their `(kind, id, digest)` keys.
+    /// `.canon/progress.db` when it holds rows of a retired kind, and their `(kind, id, digest)` keys.
     db: Option<(PathBuf, Vec<RowKey>)>,
 }
 
@@ -74,13 +74,14 @@ pub fn plan(repo: &Path, ledger: &Path) -> Result<Plan, String> {
             }
         }
     }
-    let db = repo.join(canon_store::storage::HOT_DB);
-    if db.is_file() {
+    // read where the file is before the progress step moves it; the rows are deleted after the move, at the new name
+    let read_at = crate::migrate_progress::db_for_plan(repo);
+    if read_at.is_file() {
         let names: Vec<&str> = RetiredKind::ALL.iter().map(|k| k.as_str()).collect();
-        let tier = SqliteTier::connect_read_only(&db).map_err(|e| format!("cannot open {}: {e}", rel(repo, &db)))?;
-        let keys = tier.row_keys_of_kinds(&names).map_err(|e| format!("cannot read {}: {e}", rel(repo, &db)))?;
+        let tier = SqliteTier::connect_read_only(&read_at).map_err(|e| format!("cannot open {}: {e}", rel(repo, &read_at)))?;
+        let keys = tier.row_keys_of_kinds(&names).map_err(|e| format!("cannot read {}: {e}", rel(repo, &read_at)))?;
         if !keys.is_empty() {
-            plan.db = Some((db, keys));
+            plan.db = Some((repo.join(canon_store::storage::PROGRESS_DB), keys));
         }
     }
     Ok(plan)
@@ -101,7 +102,7 @@ impl Plan {
     pub fn effects(&self) -> Vec<Effect> {
         let mut out: Vec<Effect> = self.files.iter().map(|(kind, path)| Effect::path("delete", path.clone()).detail(format!("a record of the retired `{}` kind", kind.as_str()))).collect();
         for (kind, count) in self.row_counts() {
-            out.push(Effect::record("delete", format!("sqlite:{}:{kind}", canon_store::storage::HOT_DB)).detail(format!("{count} row(s) of the retired `{kind}` kind; `canon migrate-revert` restores them only from the backup this run takes first")));
+            out.push(Effect::record("delete", format!("sqlite:{}:{kind}", canon_store::storage::PROGRESS_DB)).detail(format!("{count} row(s) of the retired `{kind}` kind; `canon migrate-revert` restores them only from the backup this run takes first")));
         }
         out
     }
@@ -124,14 +125,14 @@ impl Plan {
             return Vec::new();
         }
         let mut out = vec![format!(
-            "canon migrate: plan: delete {} file(s) under the retired `session` and `event` kinds' directories, and the rows of those kinds in .canon/hot.db ({}); nothing else is touched",
+            "canon migrate: plan: delete {} file(s) under the retired `session` and `event` kinds' directories, and the rows of those kinds in .canon/progress.db ({}); nothing else is touched",
             self.files.len(),
             match self.row_counts().as_slice() {
                 [] => "none".to_string(),
                 counts => counts.iter().map(|(kind, n)| format!("{n} `{kind}`")).collect::<Vec<_>>().join(", "),
             }
         )];
-        out.push("canon migrate: note — the backup this run takes first holds the files and .canon/hot.db as they are now; `canon migrate-revert` restores them from it, and nothing else can bring a deleted row back".to_string());
+        out.push("canon migrate: note — the backup this run takes first holds the files and .canon/progress.db as they are now; `canon migrate-revert` restores them from it, and nothing else can bring a deleted row back".to_string());
         out
     }
 

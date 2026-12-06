@@ -6,7 +6,7 @@
 //! (`tiers`, `routing`, `aging`, `artifact_store`) are refused here, so every
 //! command that opens a store refuses a repository `canon migrate` has not
 //! rewritten. The stores themselves open on first use ([`Store`]), so a command
-//! that reads only ledger kinds never touches `.canon/hot.db`.
+//! that reads only ledger kinds never touches `.canon/progress.db`.
 
 use std::path::Path;
 
@@ -38,7 +38,7 @@ pub fn open_store(canon_yaml_path: &Path) -> Result<Store, StoreCliError> {
     open(canon_yaml_path, false)
 }
 
-/// [`open_store`] for a command that only reads: an absent `.canon/hot.db` is
+/// [`open_store`] for a command that only reads: an absent `.canon/progress.db` is
 /// read as empty and not created.
 pub fn open_store_for_read(canon_yaml_path: &Path) -> Result<Store, StoreCliError> {
     open(canon_yaml_path, true)

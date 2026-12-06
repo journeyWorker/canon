@@ -13,7 +13,7 @@ canon은 **하나의 Rust 코어**를 단일 책임 크레이트로 나눈 뒤, 
 ┌──── canon (this repo) ────────────────────────────────┐
 │ crates/                                               │
 │    canon-model   types + versioned JSON schemas       │
-│    canon-store   ledger and hot.db stores             │
+│    canon-store   ledger and progress.db stores             │
 │    canon-ingest  plan + artifact adapters             │
 │    canon-gate    trust spine (covered/green)          │
 │    canon-learn   role-namespaced strategy memory      │
@@ -39,7 +39,7 @@ canon은 **하나의 Rust 코어**를 단일 책임 크레이트로 나눈 뒤, 
   스케줄링하거나 실행하지 않습니다. dispatch는 불변 content-addressed
   ContextPack 계보도 기록합니다. 자세한 내용은 [`context-pack`](/ko/cli/#setup)을
   참고하세요.
-- **canon-store** — 레코드 종류마다 git으로 추적되는 ledger 또는 sqlite hot
+- **canon-store** — 레코드 종류마다 git으로 추적되는 ledger 또는 sqlite 진행 상태
   데이터베이스로 보내는 `Store` 하나입니다.
 - **canon-ingest** — 아티팩트 증거(ledger, divergences, openspec tasks,
   handoffs)와 플랜 dialect를 canon-model 레코드로 정규화하는 어댑터
@@ -78,11 +78,11 @@ canon-store는 모든 레코드 종류를 작업 트리의 디스크에 있는 �
 
 ```
 ┌──────────────────────┬──────────────────────────┬──────────────────────────┐
-│ ledger (Git)         │ hot database (SQLite)    │ attachments              │
+│ ledger (Git)         │ progress database (SQLite)    │ attachments              │
 ├──────────────────────┼──────────────────────────┼──────────────────────────┤
 │ authored specs       │ task / handoff /         │ evidence bytes           │
 │ promoted strategies  │ run                      │ (.canon/artifacts/       │
-│ evidence ledger      │ (.canon/hot.db,          │ sha256/, Git or Git LFS) │
+│ evidence ledger      │ (.canon/progress.db,          │ sha256/, Git or Git LFS) │
 │ (Hive, append-only)  │ gitignored)              │                          │
 └──────────────────────┴──────────────────────────┴──────────────────────────┘
 ```
@@ -90,7 +90,7 @@ canon-store는 모든 레코드 종류를 작업 트리의 디스크에 있는 �
 `canon init`은 내구성 있고 리뷰 가능한 레코드에는 Git을 사용합니다 —
 append-only Hive 파티션 JSON으로 일반 PR diff에서 리뷰할 수 있습니다.
 대량으로 발생하는 운영 레코드에는 로컬 SQLite를 사용합니다
-(`.canon/hot.db`, `canon init`이 gitignore에 추가합니다). 저장 설정은
+(`.canon/progress.db`, `canon init`이 gitignore에 추가합니다). 저장 설정은
 `canon.yaml`의 선택 블록 `storage:`(`mode: local`, `attachments: git | lfs`)
 하나뿐입니다. 자세한 내용은
 [티어드 스토리지](/ko/concepts/tiered-storage/)를 참고하세요.

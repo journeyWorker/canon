@@ -22,6 +22,12 @@ const PRINTS: &[(&str, &str, &str)] = &[
     ("learn.rs", "rollback record serializes", "human mode of `strategy rollback` prints the verbatim ledger record; `--json` goes through `json_out`"),
 ];
 
+/// Crates that are programs of their own and print no canon document, as (crate, why).
+const OTHER_PROGRAMS: &[(&str, &str)] = &[(
+    "canon-server",
+    "the canon server (0.51) prints its own one-line JSON answers for its operator, not canon's envelope, and must not depend on canon-cli and its json_out (brief F1 of canon-0-51-remote-mode)",
+)];
+
 /// Schemas that are deliberately opaque, as (definition name, why).
 const OPAQUE: &[(&str, &str)] = &[
     ("LedgerRecord", "a ledger record embedded verbatim keeps its own snake_case schema (crates/canon-model/schemas)"),
@@ -80,7 +86,11 @@ fn prints_json(statement: &str) -> bool {
 fn no_source_prints_json_it_built_by_hand() {
     let mut files = Vec::new();
     for krate in std::fs::read_dir(repo_root().join("crates")).unwrap() {
-        sources(&krate.unwrap().path().join("src"), &mut files);
+        let krate = krate.unwrap().path();
+        if OTHER_PROGRAMS.iter().any(|(name, _)| krate.ends_with(name)) {
+            continue;
+        }
+        sources(&krate.join("src"), &mut files);
     }
     let (mut statements, mut problems, mut allowed) = (0, Vec::new(), vec![false; PRINTS.len()]);
     for (file, text) in &files {

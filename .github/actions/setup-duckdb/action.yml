@@ -16,4 +16,7 @@ runs:
         unzip -q "$archive" -d "$work"
         chmod +x "$work/duckdb"
         "$work/duckdb" --version
+        # the report views load the `json` extension; installed here, with the network, into ~/.duckdb, so the
+        # no-network test step finds it (DuckDB checks the extension's signature)
+        "$work/duckdb" -c 'INSTALL json; LOAD json'
         printf '%s\n' "$work" >> "$GITHUB_PATH"

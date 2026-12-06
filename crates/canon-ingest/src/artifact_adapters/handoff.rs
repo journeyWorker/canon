@@ -15,7 +15,7 @@
 //! `crate::artifact_registry::resolve_and_parse`'s generic config-driven
 //! path never calls [`parse`](HandoffAdapter::parse) for this adapter at
 //! all. A wave-2 driver living OUTSIDE `canon-ingest` resolves canon's
-//! own `Handoff` records (`.canon/hot.db`) through `canon_store::Store::query`,
+//! own `Handoff` records (`.canon/progress.db`) through `canon_store::Store::query`,
 //! converts each `RawRecord` it returns, and calls `parse` directly with
 //! `ArtifactSourceHandle::Records(..)` — `canon-ingest` gains no
 //! *production* `canon-store` dependency (task 0.1: "so the handoff

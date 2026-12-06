@@ -80,7 +80,7 @@ spec_coverage:
 
 # What `canon init` ignores; the ledger kinds this corpus writes stay tracked.
 GITIGNORE = """\
-.canon/hot.db*
+.canon/progress.db*
 .canon/audit/
 .canon/ledger/kind=scenario/
 .canon/archive/kind=scenario/

@@ -30,7 +30,7 @@
 //! re-bound; the plan names it. The `Approved:` line keeps its approver, time
 //! and words; only the digest changes. A review in the committed ledger gets a
 //! new version with every field but the pin as before, the old version moves
-//! to the archive; a review in a hot or cold store is named, not changed.
+//! to the archive; a review outside the committed ledger is named, not changed.
 //!
 //! # Applying, stopping, reverting
 //! [`apply`] writes the journal (old and new digests, old and new bytes
@@ -570,7 +570,7 @@ pub fn plan(repo: &Path, ledger_root: &Path, ledger_prefix: &Path) -> Result<Pla
             }
             for _ in elsewhere.iter().filter(|r| matches(r)) {
                 plan.kept.push(Kept {
-                    effect: Effect::record("keep", format!("review of chore {}", found.change)).detail("in a hot or cold store, which migrate does not change; the chore is reviewed again"),
+                    effect: Effect::record("keep", format!("review of chore {}", found.change)).detail("outside the committed ledger, which migrate does not change; the chore is reviewed again"),
                 });
             }
         }
@@ -596,7 +596,7 @@ pub fn plan(repo: &Path, ledger_root: &Path, ledger_prefix: &Path) -> Result<Pla
     Ok(plan)
 }
 
-/// The reviews the gate reads that are not files of the committed ledger (hot and cold stores).
+/// The reviews the gate reads that are not files of the committed ledger (the progress store).
 fn reviews_elsewhere(repo: &Path, ledger_root: &Path, committed: &[(Review, String)]) -> Vec<Review> {
     use canon_gate::{GateContext, GateCtx};
     let mut ctx = GateCtx::from_repo(repo);

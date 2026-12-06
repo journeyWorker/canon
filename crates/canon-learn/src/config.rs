@@ -44,7 +44,7 @@ pub const DEFAULT_LEARN_ROOT: &str = canon_model::paths::LEARN_DIR;
 /// under (S6 design decision 4: `.canon/strategies/<role>/<id>.md`) —
 /// also where [`crate::promotion::demote_strategy`] soft-flags/
 /// hard-deletes a demoted strategy's file. Distinct from
-/// [`DEFAULT_LEARN_ROOT`]: that is the operator-local PARQUET warm/cold
+/// [`DEFAULT_LEARN_ROOT`]: that is the operator-local PARQUET warm
 /// tier; this is the git-tracked, PR-reviewed tier.
 pub const DEFAULT_STRATEGIES_ROOT: &str = canon_model::paths::STRATEGIES_DIR;
 

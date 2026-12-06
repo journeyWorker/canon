@@ -2,6 +2,40 @@
 
 The full release notes before 0.32 are readable with `git show e304d13b:README.md`.
 
+## 0.51.0 — 2026-12-06
+
+Remote mode: a product repository's records can live in a records repository on a Forgejo instance instead of in `.canon/` of the product, with the new canon server handing out tokens narrowed to that one repository (`canon-0-51-remote-mode`, approved in 단두대 #257). The progress database is renamed, which breaks every repository until `canon migrate` runs.
+
+### Breaking
+
+Upgrade with `canon migrate` in **every repository and every work folder** (`git worktree` folders too: each has its own progress database). Run it without arguments to preview, then `canon migrate --commit --plan-digest <digest>`. It moves `.canon/hot.db` (its write-ahead log folded in) to `.canon/progress.db` and replaces the one `.gitignore` line `.canon/hot.db*` with `.canon/progress.db*`; `canon migrate-revert` moves it back. Commit the changed `.gitignore` only after every work folder of the repository ran `canon migrate`: a folder still on 0.50 sees its old file as untracked, and 0.50's `init-check` asks for the old line again. Every command that opens the progress database refuses the old name with `STORAGE_MIGRATION_REQUIRED` (exit 2); there is no alias and nothing reads both names.
+
+<!-- canon:generated removed-051 begin -->
+| 0.50.0 spelling | 0.51.0 spelling | What changed |
+|---|---|---|
+| `.canon/hot.db` | `.canon/progress.db` | `canon migrate` moves it in every work folder, and the `.gitignore` line moves with it |
+<!-- canon:generated removed-051 end -->
+
+The output names that change with it (each operation's `meta.schemaVersion` major goes up):
+
+- `hotStore` is `progressStore` in the reports of `runs create`, `runs end`, `ingest plans` and `ingest records` (`2.0`).
+- `purge`: the `store` value `hot` is `progress` (`2.0`); the report rows' `source_tier` value `hot` is `progress`, and the DuckDB view `stg_hot_records` of `canon report build` is `stg_progress_records`.
+- `init-check`: the section `hot-store` is `progress-store`, and its line reads `progress store:` (`2.0`).
+
+A repository in remote mode cannot be opened by canon 0.50 or older (`CONFIG_INVALID`). `AUTHENTICATION_REQUIRED` is now answered: by the canon server, for a credential it does not accept.
+
+### Added
+
+- `canon remote`: `get`, `check`, `login`, `logout`, `exchange`, `sync`, `publish`, `land`, `enable`, `disable` and `archive`. `canon remote enable --url <server>` moves the records to a canon server and leaves the branch `canon/enable-remote`; `canon remote disable` leaves `canon/disable-remote`, which tracks `.canon/` again; `canon remote archive` makes the records repository read-only once that branch is merged. In remote mode every records write is one commit on the records branch named like the product branch, pushed before the command answers (`meta.x-canon.remote`); an `--input` batch is one commit; the default branch's records take only `canon remote land`, which the default branch's CI runs for each merged commit.
+- `canon gate check --from-ci [--branch <REF>]`, and in remote mode the checks `remote-tree`, `remote-land` and `remote-land-integrity`.
+- `canon status --json`: the optional `data.storage` (`mode`, and the copy of the records in remote mode); `schemaVersion` `1.1`.
+- The codes `OWNER_DENIED`, `REMOTE_BRANCH_DENIED`, `REMOTE_BRANCH_REQUIRED`, `REMOTE_COPY_STALE`, `REMOTE_CREDENTIAL_EXPIRED`, `REMOTE_CREDENTIAL_REQUIRED`, `REMOTE_DENIED`, `REMOTE_DRAFT_CONFLICT`, `REMOTE_FORGE_UNSUPPORTED`, `REMOTE_LAYOUT_UNSUPPORTED`, `REMOTE_MERGE_FAILED`, `REMOTE_MODE_CONFLICT`, `REMOTE_MODE_REQUIRED`, `REMOTE_OPERATION_UNSUPPORTED`, `REMOTE_PUSH_FAILED`, `REMOTE_PUSH_INCOMPLETE`, `REMOTE_RECORDS_CONFLICT`, `REMOTE_SERVER_UNSUPPORTED`, `REMOTE_TREE_CONFLICT`, `REMOTE_UNAVAILABLE`, `REMOTE_VERIFY_FAILED`, `REMOTE_WORKTREE_CONFLICT`, `REPOSITORY_CONFLICT`, `REPOSITORY_NOT_FOUND`, `STORAGE_CORRUPT`, `STORAGE_FILE_CONFLICT`, `STORAGE_MIGRATION_REQUIRED`, `STORAGE_UNAVAILABLE` and `UPSTREAM_UNAVAILABLE`, and the warning `REMOTE_STALE`.
+- The canon server (`canon-server serve | prepare | check | sweep | backup`), its image `ghcr.io/journeyworker/canon-server:0.51.0` (linux/amd64 and linux/arm64, non-root, with git) and the Helm chart `oci://ghcr.io/journeyworker/charts/canon-remote:0.51.0` (Forgejo 17.0.2), both published by the release, whose run summary names the image digest. `deploy/compose/` builds the server from the checked-out tag, and its file can instead pin the published image by that digest. `docs/remote/install.md` says how to run them; an organization administrator's Forgejo token needs `read:user` besides `write:repository`.
+
+### Upgrading
+
+Run `canon migrate` in every work folder before anything else, as above. Remote mode is off until a repository runs `canon remote enable`; a repository that stays in local mode needs nothing more, and its outputs are byte for byte those of 0.50 apart from the renamed names above.
+
 ## 0.50.0 — 2026-12-05
 
 Canon passes `@journeykit/atip-check` 0.7.0 at L2 `--deep`, built on the `atip` crate 0.6.0. One breaking change, ruled by journey in 단두대 #210; everything else is additive.

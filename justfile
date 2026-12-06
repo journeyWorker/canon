@@ -107,14 +107,14 @@ bench:
 atip-install:
     cd tools/atip-check && bun install --frozen-lockfile
 
-# atip check on the canon binary, interface checks only (seconds): L2, at the contract the fixture declares. Needs the checker: `just atip-install`.
+# atip check on the canon binary built with the in-process canon server (`remote-fake`, for the remote moves), interface checks only (seconds): L2, at the contract the fixture declares. Needs the checker: `just atip-install`.
 atip:
-    cargo build --locked -p canon-cli
+    cargo build --locked -p canon-cli --features remote-fake
     {{ atip_bin }} check --bin {{ target }}/debug/canon --level L2 --jobs 4 --fixture crates/canon-cli/tests/atip/canon.fixture.json
 
 # The same with `--deep` (declaration against behaviour, about two minutes): what CI's `atip` job runs; run it once before a release.
 atip-deep:
-    cargo build --locked -p canon-cli
+    cargo build --locked -p canon-cli --features remote-fake
     {{ atip_bin }} check --bin {{ target }}/debug/canon --level L2 --jobs 4 --deep --fixture crates/canon-cli/tests/atip/canon.fixture.json
 
 # Every CI check.

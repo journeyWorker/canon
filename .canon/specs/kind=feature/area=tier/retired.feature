@@ -89,7 +89,7 @@ Feature: retired record kinds
   @flow:canon-0-49-atip-2.F6
   @tier.retired.21
   Scenario: canon migrate deletes the files and rows of the retired session and event kinds, and a second run has nothing to do for them
-    Given a repo holding kind=session and kind=event files in the ledger, the archive and the staging area, in the 0.29 layout with an area level and in the 0.30 one, and a .canon/hot.db holding rows of both kinds and a run row
+    Given a repo holding kind=session and kind=event files in the ledger, the archive and the staging area, in the 0.29 layout with an area level and in the 0.30 one, and a .canon/progress.db holding rows of both kinds and a run row
     When canon migrate runs bare, then with --commit and the plan digest, then a second time
     Then the preview lists every file and the number of rows of each kind, says the rows come back only from the backup, and writes nothing
     And the commit deletes those files and rows, and the run row and every other file are byte for byte as they were
@@ -102,7 +102,7 @@ Feature: retired record kinds
   @flow:canon-0-49-atip-2.F6
   @tier.retired.22
   Scenario: A change after the preview makes the commit PLAN_STALE and nothing of the retired kinds is deleted
-    Given the preview of canon migrate on a repo holding retired kind files and rows, and then a new kind=session file, a changed kind=event file or a new session row in .canon/hot.db
+    Given the preview of canon migrate on a repo holding retired kind files and rows, and then a new kind=session file, a changed kind=event file or a new session row in .canon/progress.db
     When canon migrate --commit runs with the digest of that preview
     Then it exits 2 with PLAN_STALE, and every file and every row is as it was
     And the same commit without --plan-digest is refused and deletes nothing

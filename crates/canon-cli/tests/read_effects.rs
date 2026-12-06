@@ -37,7 +37,7 @@ const ALLOWED_WRITES: &[(&str, &[&str])] = &[
 
 /// Invocations beyond each leaf's schema example that reach a different read
 /// path: `--json` renderings, other record kinds, the routes that used to
-/// refresh the scenario index, open the hot tier or seed the report's roots.
+/// refresh the scenario index, open the progress store or seed the report's roots.
 /// The first word is the leaf the invocation belongs to.
 const EXTRA_INVOCATIONS: &[&str] = &[
     "status --json",
@@ -328,41 +328,41 @@ fn stale_index_a_recording_command_refreshes_it() {
 }
 
 #[test]
-fn dispatch_diff_answers_from_an_empty_hot_tier_without_creating_the_file() {
+fn dispatch_diff_answers_from_an_empty_progress_tier_without_creating_the_file() {
     let home = TempDir::new().unwrap();
     let base = fixture(home.path());
-    assert!(!base.path().join(".canon/hot.db").exists(), "the fixture has never written the hot tier");
+    assert!(!base.path().join(".canon/progress.db").exists(), "the fixture has never written the progress store");
     let argv: Vec<String> = ["runs", "diff", "--json"].iter().map(std::string::ToString::to_string).collect();
     let (changed, _, _, out) = run_on_copy(base.path(), home.path(), &argv);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    assert!(changed.is_empty(), "no hot.db, no WAL sidecar: {changed:?}");
+    assert!(changed.is_empty(), "no progress.db, no WAL sidecar: {changed:?}");
     let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(doc["ok"], true, "{doc}");
     let body = doc["data"].clone();
     assert_eq!(body["declared"], 0, "{body}");
-    assert_eq!(body["notes"].as_array().map(Vec::len), Some(0), "an absent hot tier is an empty one, not a note: {body}");
+    assert_eq!(body["notes"].as_array().map(Vec::len), Some(0), "an absent progress store is an empty one, not a note: {body}");
 }
 
 #[test]
-fn a_hot_path_that_exists_but_is_not_a_database_is_an_error_never_an_empty_read() {
+fn a_progress_path_that_exists_but_is_not_a_database_is_an_error_never_an_empty_read() {
     let home = TempDir::new().unwrap();
     let base = fixture(home.path());
     for (what, make) in [("a directory", true), ("a file that is not sqlite", false)] {
         let scratch = TempDir::new().unwrap();
         let repo = scratch.path().join("repo");
         copy_dir(base.path(), &repo);
-        let hot = repo.join(".canon/hot.db");
+        let progress = repo.join(".canon/progress.db");
         if make {
-            std::fs::create_dir_all(&hot).unwrap();
+            std::fs::create_dir_all(&progress).unwrap();
         } else {
-            std::fs::write(&hot, b"this is not a sqlite database, just bytes").unwrap();
+            std::fs::write(&progress, b"this is not a sqlite database, just bytes").unwrap();
         }
         for args in [&["query", "--kind", "task", "--json"][..], &["runs", "diff", "--json"][..]] {
             let out = canon(&repo, home.path(), &args.iter().map(std::string::ToString::to_string).collect::<Vec<_>>());
             let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
             if args[0] == "query" {
                 assert!(!out.status.success(), "{what}: {args:?} must not succeed with an empty result: {text}");
-                assert!(text.contains("hot"), "{what}: the failure names the hot rung: {text}");
+                assert!(text.contains("progress"), "{what}: the failure names the progress store: {text}");
             } else {
                 let doc: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
                 assert!(doc["data"]["notes"].as_array().is_some_and(|notes| !notes.is_empty()), "{what}: dispatch diff names the unreadable side in its notes: {text}");

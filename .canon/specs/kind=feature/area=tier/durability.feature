@@ -127,7 +127,7 @@ Feature: Durable record writes
   @flow:canon-0-39-write-durability.F6
   @tier.durability.11
   Scenario: A rekey holds the write lock from its first statement, so a writer that gets in between its read and its write cannot make it fail
-    Given a hot.db holding a record, and another connection that writes in the gap between rekey's held-key read and its first write
+    Given a progress.db holding a record, and another connection that writes in the gap between rekey's held-key read and its first write
     When rekey moves the record
     Then rekey succeeds and the other writer is refused with database is locked while it runs
     And the other writer may write once rekey has committed, and the rows are the moved record and the later write
@@ -139,7 +139,7 @@ Feature: Durable record writes
   @flow:canon-0-39-write-durability.F6
   @tier.durability.12
   Scenario: A transaction that begins plain and reads first loses to a writer in the gap with database is locked, which is the shape rekey left
-    Given a hot.db, and a transaction that began plain, read the held key and left the write lock free
+    Given a progress.db, and a transaction that began plain, read the held key and left the write lock free
     When another connection commits a write before the transaction's own write
     Then the other write commits
     And the transaction's update fails with database is locked at once, which is why rekey begins immediately
@@ -150,10 +150,10 @@ Feature: Durable record writes
   @case:happy
   @flow:canon-0-39-write-durability.F7
   @tier.durability.13
-  Scenario: A new hot.db and the -wal and -shm files SQLite makes beside it are readable and writable by their owner only
-    Given a repo with no hot.db, on Unix
-    When the hot database is opened and a record is written
-    Then hot.db is created with mode 0600
+  Scenario: A new progress.db and the -wal and -shm files SQLite makes beside it are readable and writable by their owner only
+    Given a repo with no progress.db, on Unix
+    When the progress database is opened and a record is written
+    Then progress.db is created with mode 0600
     And the -wal and -shm files SQLite makes beside it are 0600 as well
 
   # canon: {"schema":1,"at":"2026-11-08T06:28:17Z","actor":{"agent_id":"spec-durasecret","role":"planner"}}
@@ -162,8 +162,8 @@ Feature: Durable record writes
   @case:failure
   @flow:canon-0-39-write-durability.F7
   @tier.durability.14
-  Scenario: An existing hot.db keeps its mode when it is opened, written to or opened read-only
-    Given a hot.db whose mode is 0644
+  Scenario: An existing progress.db keeps its mode when it is opened, written to or opened read-only
+    Given a progress.db whose mode is 0644
     When it is opened, written to, and opened read-only
     Then its mode is still 0644
     And no open changes the mode of a file that already exists

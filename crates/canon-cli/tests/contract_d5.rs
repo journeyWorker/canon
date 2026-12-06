@@ -306,7 +306,7 @@ fn repeating_review_add_returns_the_existing_review_and_writes_nothing() {
 
 // ---- 4b. every replay-safe or content-keyed leaf: an identical repeat is unchanged -----------
 
-/// Every file of the repo with its bytes, except git's own, the hot store's
+/// Every file of the repo with its bytes, except git's own, the progress store's
 /// SQLite files and the access-audit log (a run that read records
 /// appends to it by design, and says so).
 fn tree(dir: &Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
@@ -314,8 +314,8 @@ fn tree(dir: &Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
         for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
-            // the hot store's SQLite file is page-level state (a checkpoint may rewrite it), never records
-            if name == ".git" || name == "hot.db" || name.ends_with("-shm") || name.ends_with("-wal") || path.ends_with(".canon/audit") {
+            // the progress store's SQLite file is page-level state (a checkpoint may rewrite it), never records
+            if name == ".git" || name == "progress.db" || name.ends_with("-shm") || name.ends_with("-wal") || path.ends_with(".canon/audit") {
                 continue;
             }
             if path.is_dir() {

@@ -350,10 +350,10 @@ Feature: authoring init
   @case:happy
   @flow:canon-0-30-record-links.F5
   @authoring.init.101
-  Scenario: init --check shows the storage mode and where the hot database is
-    Given a canon.yaml with the storage block of canon init and the hot database `.canon/hot.db`
+  Scenario: init --check shows the storage mode and where the progress database is
+    Given a canon.yaml with the storage block of canon init and the progress database `.canon/progress.db`
     When canon init-check is run
-    Then a `storage` line names the mode and the attachments, and a `hot-store` line names `.canon/hot.db`
+    Then a `storage` line names the mode and the attachments, and a `progress-store` line names `.canon/progress.db`
     And --json carries the same lines in `sections`
 
   # canon: {"schema":1,"at":"2026-10-26T18:13:26Z","actor":{"agent_id":"impl-030-rl","role":"implementer","session_id":"rl-2026-10-26"}}
@@ -361,10 +361,10 @@ Feature: authoring init
   @case:failure
   @flow:canon-0-30-record-links.F5
   @authoring.init.102
-  Scenario: init --check fails a hot database it cannot open
-    Given a repo whose `.canon/hot.db` exists but is not a database, and another where a directory stands at that path
+  Scenario: init --check fails a progress database it cannot open
+    Given a repo whose `.canon/progress.db` exists but is not a database, and another where a directory stands at that path
     When canon init-check is run on each
-    Then each fails `hot-store` and exits 1
+    Then each fails `progress-store` and exits 1
 
   # canon: {"schema":1,"at":"2026-12-01T14:30:00Z","actor":{"agent_id":"Impl47Storage","role":"implementer"}}
   @subject:authoring-scaffold

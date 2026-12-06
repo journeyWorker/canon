@@ -157,27 +157,27 @@ fn ingest_removal_07_a_broken_canon_yaml_is_still_a_config_error() {
     assert!(json_of(&broken)["error"]["code"].as_str().unwrap().starts_with("CONFIG_"), "{}", json_of(&broken));
 }
 
-/// ingest.removal.04 (F3): `dispatch begin` then `end` write the Run to the hot store (the repeat and other-content cases are the unit test `ingest_removal_05_…`).
+/// ingest.removal.04 (F3): `dispatch begin` then `end` write the Run to the progress store (the repeat and other-content cases are the unit test `ingest_removal_05_…`).
 #[test]
-fn ingest_removal_04_dispatch_begin_and_end_write_the_run_to_the_hot_store() {
+fn ingest_removal_04_dispatch_begin_and_end_write_the_run_to_the_progress_store() {
     let dir = init_repo();
     let begin = canon_in(dir.path(), &["runs", "create", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a", "--json"]);
     assert_eq!(begin.status.code(), Some(0), "{}{}", String::from_utf8_lossy(&begin.stdout), String::from_utf8_lossy(&begin.stderr));
     let run_id = json_of(&begin)["data"]["runId"].as_str().expect("begin names the run").to_string();
     let query = |dir: &Path| json_of(&canon_in(dir, &["query", "--kind", "run", "--json"]))["data"]["records"].as_array().unwrap().len();
-    assert_eq!(query(dir.path()), 1, "begin persists the Run to the hot store");
+    assert_eq!(query(dir.path()), 1, "begin persists the Run to the progress store");
     let end = canon_in(dir.path(), &["runs", "end", &run_id, "--run-outcome", "succeeded", "--json"]);
     assert_eq!(end.status.code(), Some(0), "{}{}", String::from_utf8_lossy(&end.stdout), String::from_utf8_lossy(&end.stderr));
 }
 
-/// ingest.removal.10 (F6): no `ingest.sessions.*` scenario remains in the corpus; the hot-store-location scenario moved to `plans.feature` as `ingest.plans.14` with its flow tag and body.
+/// ingest.removal.10 (F6): no `ingest.sessions.*` scenario remains in the corpus; the progress-store-location scenario moved to `plans.feature` as `ingest.plans.14` with its flow tag and body.
 #[test]
-fn ingest_removal_10_the_session_scenarios_left_with_their_feature_file_and_the_hot_store_one_moved() {
+fn ingest_removal_10_the_session_scenarios_left_with_their_feature_file_and_the_progress_store_one_moved() {
     let ingest = repo_root().join(".canon/specs/kind=feature/area=ingest");
     assert!(!ingest.join("sessions.feature").exists());
     let plans = fs::read_to_string(ingest.join("plans.feature")).unwrap();
     assert!(plans.contains("@ingest.plans.14"));
-    assert!(plans.contains("@flow:canon-0-30-record-links.F5\n  @ingest.plans.14\n  Scenario: The other commands that write hot records print the hot store location too"));
+    assert!(plans.contains("@flow:canon-0-30-record-links.F5\n  @ingest.plans.14\n  Scenario: The other commands that write progress records print the progress store location too"));
     assert!(!plans.contains("ingest.sessions."));
     let mut dirs = vec![repo_root().join(".canon/specs")];
     while let Some(dir) = dirs.pop() {

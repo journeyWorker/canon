@@ -77,7 +77,7 @@ Feature: tier storage
   @flow:canon-0-30-spec-backfill.F2
   @tier.storage.16
   Scenario: Purge previews the removal set, then deletes exactly that set on the previewed digest
-    Given a repo with one run before the cutoff and one after it in `.canon/hot.db`
+    Given a repo with one run before the cutoff and one after it in `.canon/progress.db`
     When canon purge --kind run --before the cutoff is run bare, then with --commit and the planDigest it printed
     Then the bare run exits 0, prints the planDigest and no record is removed
     And the committed run exits 0

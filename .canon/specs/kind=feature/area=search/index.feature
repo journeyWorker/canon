@@ -62,9 +62,9 @@ Feature: Search index
   @flow:canon-0-31-search.F1
   @search.index.06
   Scenario: A record input that cannot be read exits 1 with the cause and writes no index
-    Given a repo whose sqlite hot store file is not a database
+    Given a repo whose sqlite progress store file is not a database
     When canon search runs, and canon trace runs
-    Then each exits 1 with SEARCH_INDEX_FAILED naming the hot store and why it cannot be read
+    Then each exits 1 with SEARCH_INDEX_FAILED naming the progress store and why it cannot be read
     And no index file was written
 
   # canon: {"schema":1,"at":"2026-10-27T14:15:32Z","actor":{"agent_id":"impl-031-search","role":"implementer","session_id":"search-2026-10-27"}}
@@ -116,8 +116,8 @@ Feature: Search index
   @case:edge
   @flow:canon-0-31-search.F1
   @search.index.11
-  Scenario: Any change to a record, a brief, a feature file or the hot store makes the index stale and the next run rebuilds before reading
+  Scenario: Any change to a record, a brief, a feature file or the progress store makes the index stale and the next run rebuilds before reading
     Given a repo whose index is current
-    When a feature file is edited, then a brief is edited, then a hot store row is added, and canon search runs after each
+    When a feature file is edited, then a brief is edited, then a progress store row is added, and canon search runs after each
     Then each run reports `data.index.rebuilt` true and finds the new text
     And a run after no change reports it false

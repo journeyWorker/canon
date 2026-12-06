@@ -1,0 +1,12 @@
+{
+  "keys": [
+    {
+      "kty": "RSA",
+      "kid": "canon-test",
+      "alg": "RS256",
+      "use": "sig",
+      "n": "p1kMgHtq_nJqAf-xCAsFiO03VtnJMKE1BsMaBwYh5wGSrtCx0hlrTnGQzteXRtQHvidZc44fBHfdmZrfDqR5D3Gvgujpl0Tjns571F5uGFFrpRWdIbeNo5FSWLQ_4-t2I6irTRhRC0N6jwConzawdxZJ-XMnWxpX0-GvUoq3o0BT_28zqkuD2DuUdAp2cvVH1ecj9aTdv-v_eGpwrljauOabIriNkQfvfCgN2G1cT52Sood2ZXvKH_xqOkiw76eonP5tOTBxMuIdr_xaugPmQTCKDVlHi_EbwLGfBNsF2yWnbDIQNjzpwUwfHRqvD5ocJ3dqx6eeDJJ1e-4GXuUjxQ",
+      "e": "AQAB"
+    }
+  ]
+}

@@ -19,7 +19,7 @@ use crate::verdict_outcome::TrajectoryVerdict;
 
 /// One captured trace: the [`VerdictRow`]s a S4 artifact-ingest wave
 /// derived for this outcome, plus the reasoning/context that produced
-/// it — raw, immutable, cold tier (design decision 3). Keyed by
+/// it — raw and immutable (design decision 3). Keyed by
 /// [`RegimeKey`] (design decision 2's `<role>/<repo>/<area>/<hash>`,
 /// the SAME `canon_model::ids::regime_key` serialization every write
 /// and read path in canon reuses).

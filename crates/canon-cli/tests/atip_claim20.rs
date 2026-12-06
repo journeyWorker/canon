@@ -7,6 +7,8 @@ use std::path::Path;
 use serde_json::Value;
 
 const COMMAND_TABLE: &str = include_str!("../../../.canon/changes/canon-0-49-atip-2/command-table.md");
+/// 0.51 added the `remote` singleton's operations: the rows of the approved brief's F3 table whose operation is `remote.*`.
+const REMOTE_BRIEF: &str = include_str!("../../../.canon/changes/canon-0-51-remote-mode/brief.md");
 
 fn call(repo: &Path, args: &[&str], exit: i32) -> Value {
     let output = hermetic::canon().args(args).arg("--json").current_dir(repo).env_remove("CANON_ROLE").output().unwrap();
@@ -40,7 +42,12 @@ fn atip_claim20_01_the_live_catalog_matches_the_approved_command_table() {
             }
         }
     }
-    assert_eq!((operations.len(), collections.len(), singletons.len()), (84, 17, 5));
+    for row in REMOTE_BRIEF.lines().filter(|line| line.starts_with("| `remote.")) {
+        let id = row.split('|').nth(1).map_or_default(str::trim).trim_matches('`');
+        assert!(operations.insert(id), "duplicate {id}");
+        singletons.insert("remote");
+    }
+    assert_eq!((operations.len(), collections.len(), singletons.len()), (95, 17, 6));
     assert_eq!(tree["data"]["operations"].as_array().unwrap().iter().map(|op| op["operation"].as_str().unwrap()).collect::<BTreeSet<_>>(), operations);
     let actual = tree["data"]["collections"].as_array().unwrap();
     for (singleton, expected) in [(false, collections), (true, singletons)] {

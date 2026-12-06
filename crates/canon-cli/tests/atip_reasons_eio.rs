@@ -423,10 +423,14 @@ fn atip_reasons_12_every_unavailable_code_is_driven_by_a_test_here_or_is_no_read
         "EVIDENCE_BINDING_UNAVAILABLE", "HOOKS_FILE_UNAVAILABLE", "MIGRATION_UNAVAILABLE", "PLAN_CORPUS_UNAVAILABLE", "POLICY_APPROVAL_UNAVAILABLE", "POLICY_UNAVAILABLE", "REPO_UNAVAILABLE",
         "RETENTION_STORE_UNAVAILABLE", "REVIEW_ARTIFACT_UNAVAILABLE", "SPEC_ROOT_UNAVAILABLE", "STRATEGY_SIGNATURE_UNAVAILABLE",
     ];
-    // Not an operating-system read: another process holds a lock (`REPO_LOCK_UNAVAILABLE`, `INVENTORY_INDEX_UNAVAILABLE`), the port is taken
-    // (`DASHBOARD_PORT_UNAVAILABLE`), the dashboard's snapshot warning (`DASHBOARD_SNAPSHOT_UNAVAILABLE`), or the sqlite file `dispatch diff` reads
-    // does not answer (`DISPATCH_DIFF_RECORDS_UNAVAILABLE`), each proved by the tests of its command.
-    const NOT_A_READ: &[&str] = &["DASHBOARD_PORT_UNAVAILABLE", "DASHBOARD_SNAPSHOT_UNAVAILABLE", "DISPATCH_DIFF_RECORDS_UNAVAILABLE", "INVENTORY_INDEX_UNAVAILABLE", "REPO_LOCK_UNAVAILABLE"];
+    // Not an operating-system read: another process holds a lock (`REPO_LOCK_UNAVAILABLE`, `INVENTORY_INDEX_UNAVAILABLE`, `STORAGE_UNAVAILABLE`),
+    // the port is taken (`DASHBOARD_PORT_UNAVAILABLE`), the dashboard's snapshot warning (`DASHBOARD_SNAPSHOT_UNAVAILABLE`), the sqlite file
+    // `dispatch diff` reads does not answer (`DISPATCH_DIFF_RECORDS_UNAVAILABLE`), or a server on the network does not answer
+    // (`REMOTE_UNAVAILABLE`, and the canon server's Forgejo, `UPSTREAM_UNAVAILABLE`), each proved by the tests of its command.
+    const NOT_A_READ: &[&str] = &[
+        "DASHBOARD_PORT_UNAVAILABLE", "DASHBOARD_SNAPSHOT_UNAVAILABLE", "DISPATCH_DIFF_RECORDS_UNAVAILABLE", "INVENTORY_INDEX_UNAVAILABLE", "REMOTE_UNAVAILABLE", "REPO_LOCK_UNAVAILABLE",
+        "STORAGE_UNAVAILABLE", "UPSTREAM_UNAVAILABLE",
+    ];
     let registry: Vec<&str> = all_codes().iter().map(|info| info.code).chain(canon_cli::cli_error::all_warnings().iter().map(|info| info.code)).filter(|code| code.ends_with("_UNAVAILABLE")).collect();
     let unproved: Vec<&&str> = registry.iter().filter(|code| !DRIVEN.contains(code) && !NOT_A_READ.contains(code)).collect();
     assert!(unproved.is_empty(), "`_UNAVAILABLE` codes with no test that drives them: {unproved:?}");

@@ -151,7 +151,7 @@ fn line_uses_removed(line: &str) -> bool {
             let words = || line.split(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == '=');
             row.scope.iter().any(|scope| line.contains(&format!("canon {scope}"))) && words().any(|word| word == row.old)
         }
-        Kind::Bare => false,
+        Kind::Bare | Kind::File => false,
     })
 }
 

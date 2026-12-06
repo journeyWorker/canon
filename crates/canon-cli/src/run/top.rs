@@ -291,7 +291,7 @@ pub(crate) fn run_regime_show(role: &str, repo: &str, area: &str, hash: &str, js
 /// surfaces `canon_report::CheckOutcome::exit_code()` UNCHANGED (`0`
 /// no-drift / `1` `MISSING`/`DRIFT`, design D2); the flagless default
 /// writes the report. The report reads every record kind directly (the
-/// ledger, `.canon/hot.db` and `.canon/learn`), so it has nothing to warn about.
+/// ledger, `.canon/progress.db` and `.canon/learn`), so it has nothing to warn about.
 pub(crate) fn run_report(repo: &std::path::Path, check: bool, snapshot_dir: Option<&std::path::Path>, json: bool) -> ExitCode {
     let command = if check {
         "canon report check"

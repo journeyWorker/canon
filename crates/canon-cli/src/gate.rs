@@ -154,7 +154,7 @@ pub(crate) fn checked_ctx(repo: &Path) -> Result<GateCtx, CliError> {
 /// `--release` is given — `canon_gate::dispatch`'s own module doc: the
 /// dispatcher never drops `TrustLadderCheck` when a release profile is
 /// engaged) and runs it over the resolved repo's `GateContext`.
-pub fn run_check(repo: &Path, release: bool, json: bool) -> u8 {
+pub fn run_check(repo: &Path, release: bool, from_ci: bool, branch: Option<&str>, json: bool) -> u8 {
     let repo = resolve_repo_root(repo);
     crate::legacy::announce(&repo);
     let ctx = match checked_ctx(&repo) {
@@ -283,12 +283,20 @@ pub fn run_check(repo: &Path, release: bool, json: bool) -> u8 {
             unstored.iter().map(canon_gate::UnstoredAttachment::line).collect(),
         ));
     }
+    // remote mode's three checks (0.51), fixed in the gate: the copy is fetched already (`remote::write::begin_for_call`)
+    let remote = remote_failures(&repo, from_ci, branch);
+    for failure in &remote {
+        crate::say_raw!(json, "{} {} — {}\n", failure.class, failure.check, failure.detail);
+    }
+    let clean = report.is_clean() && remote.is_empty();
     let violations: Vec<GateViolation> = report
         .violations
         .iter()
         .map(|v| GateViolation { class: v.class.as_str(), subject: &v.subject, message: &v.detail, line: v.line() })
+        .chain(remote.iter().map(|failure| GateViolation { class: failure.class, subject: failure.check, message: &failure.detail, line: format!("{} {} — {}", failure.class, failure.check, failure.detail) }))
         .collect();
-    let mut data = GateCheckReport { clean: report.is_clean(), unverifiable: None, violations, advisories };
+    let count = violations.len();
+    let mut data = GateCheckReport { clean, unverifiable: None, violations, advisories };
     if unverifiable {
         // Nothing was examined: a vacuous pass must not read as clean (D3).
         data.clean = false;
@@ -296,14 +304,26 @@ pub fn run_check(repo: &Path, release: bool, json: bool) -> u8 {
         return crate::coverage::unverifiable_error("canon gate check", "no scenario, subject, change or evidence record", "run `canon inventory sync` after authoring specs, or `canon context` to see what can be authored, then run `canon gate check` again")
             .emit_with_data_and_meta("canon gate check", json, &data, coverage.meta());
     }
-    if report.is_clean() {
+    if clean {
         if json {
             crate::json_out::data_with_meta("gate check", &data, coverage.meta());
         }
         return 0;
     }
-    crate::cli_error::failed("GATE_CHECK_FAILED", format!("{} violation(s)", report.violations.len())).hint(atip::Hint::text("fix each violation named in data.violations, then run `canon gate check` again"))
+    crate::cli_error::failed("GATE_CHECK_FAILED", format!("{count} violation(s)")).hint(atip::Hint::text("fix each violation named in data.violations, then run `canon gate check` again"))
         .emit_with_data_and_meta("canon gate check", json, &data, coverage.meta())
+}
+
+/// The failed remote-mode checks of the repository at `repo` (none in local mode). `--from-ci` on the default branch adds
+/// `remote_land`.
+fn remote_failures(repo: &Path, from_ci: bool, branch: Option<&str>) -> Vec<crate::remote::checks::Failure> {
+    if !matches!(crate::remote::settings(repo), Ok(Some(_))) {
+        return Vec::new();
+    }
+    let copy = crate::remote::copy::Copy::new(repo, None);
+    let Some(default) = copy.default_branch() else { return Vec::new() };
+    let on_default = crate::remote::product_branch(repo, branch, from_ci).is_ok_and(|branch| branch == default);
+    crate::remote::checks::failures(repo, &default, from_ci && on_default)
 }
 
 /// What the gate looked at: the configured spec roots with the scenarios

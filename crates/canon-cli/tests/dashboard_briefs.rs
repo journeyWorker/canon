@@ -708,10 +708,10 @@ fn report_dashboard_04_a_repo_whose_snapshot_cannot_be_generated_is_still_served
     assert_eq!(demo.code, 404, "the demo fixture is never served: {}", demo.body);
 }
 
-/// report.generation.17: over a hot path that is a directory the dashboard is
+/// report.generation.17: over a progress path that is a directory the dashboard is
 /// up, says the snapshot is unavailable naming the path, and serves the briefs.
 #[test]
-fn report_generation_17_a_hot_path_that_is_a_directory_is_named_as_why_there_is_no_snapshot() {
+fn report_generation_17_a_progress_path_that_is_a_directory_is_named_as_why_there_is_no_snapshot() {
     if Command::new("duckdb").arg("--version").output().is_err() {
         eprintln!("skipping: `duckdb` CLI not found on PATH");
         return;
@@ -719,7 +719,7 @@ fn report_generation_17_a_hot_path_that_is_a_directory_is_named_as_why_there_is_
     let dir = repo_with_briefs();
     let repo = dir.path();
     std::fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
-    std::fs::create_dir_all(repo.join(".canon/hot.db/nested")).unwrap();
+    std::fs::create_dir_all(repo.join(".canon/progress.db/nested")).unwrap();
     let stderr = repo.join("dashboard.stderr");
     let mut child = hermetic::canon()
         .args(["dashboard", "--port", "0", "--json"])
@@ -741,7 +741,7 @@ fn report_generation_17_a_hot_path_that_is_a_directory_is_named_as_why_there_is_
     let snapshot = &status.json()["data"]["snapshot"];
     assert_eq!(snapshot["available"], false);
     let reason = snapshot["reason"].as_str().unwrap();
-    assert!(reason.contains(".canon/hot.db"), "{reason}");
+    assert!(reason.contains(".canon/progress.db"), "{reason}");
     assert_eq!(get(&live, "/briefs.html").code, 200, "the briefs page works");
     assert_eq!(get(&live, "/api/briefs").code, 200);
 }

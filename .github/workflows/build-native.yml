@@ -297,6 +297,53 @@ jobs:
           ALPINE_BUILD
           fi
 
+      # The canon server image (publish.yml `image`) holds this binary: the two Linux musl rows build it the way they build
+      # canon (the aarch64 row in its `alpine_image`), and read that it is static. It has no allocator of its own and no
+      # page size. Its sha256 pair goes into the run's manifest with the canon binaries.
+      - name: Build canon-server binary
+        if: endsWith(matrix.settings.target, '-linux-musl')
+        shell: bash
+        env:
+          ALPINE_IMAGE: ${{ matrix.settings.alpine_image }}
+          TARGET: ${{ matrix.settings.target }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ALPINE_IMAGE" ]; then
+            cargo build --locked --release -p canon-server --bin canon-server --target "$TARGET"
+          else
+            docker run --rm -i \
+              -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
+              -v "$HOME/.cargo/registry:/usr/local/cargo/registry" \
+              -v "$HOME/.cargo/git:/usr/local/cargo/git" \
+              -e CARGO_TERM_COLOR -e CARGO_INCREMENTAL \
+              -e TARGET -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+              "$ALPINE_IMAGE" sh -s <<'ALPINE_SERVER'
+          set -eu
+          trap 'chown -R "$HOST_UID:$HOST_GID" target /usr/local/cargo/registry /usr/local/cargo/git' EXIT
+          cargo build --locked --release -p canon-server --bin canon-server --target "$TARGET"
+          ALPINE_SERVER
+          fi
+          BIN="target/$TARGET/release/canon-server"
+          strip "$BIN"
+          kind=$(file -b "$BIN")
+          case "$kind" in
+            *"statically linked"*|*"static-pie linked"*) echo "canon-server: $kind" ;;
+            *) echo "::error::$BIN is not a static binary: $kind" >&2; exit 1 ;;
+          esac
+          (cd "$(dirname "$BIN")" && sha256sum canon-server > canon-server.sha256)
+          "$BIN" --version
+
+      - name: Upload the canon-server binary
+        if: endsWith(matrix.settings.target, '-linux-musl')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: canon-server-${{ matrix.settings.target }}
+          path: |
+            target/${{ matrix.settings.target }}/release/canon-server
+            target/${{ matrix.settings.target }}/release/canon-server.sha256
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Strip binary
         if: matrix.settings.binary_ext == ''
         run: strip "target/${{ matrix.settings.target }}/release/canon"
@@ -385,7 +432,7 @@ jobs:
           key: canon-cli-${{ matrix.settings.target }}-cargo-${{ hashFiles('Cargo.lock') }}
 
   # What this run built, written down: the tree of the checked-out ref (a pull request's merge ref, which no one can
-  # read after the merge, so only this run can say what it was), the sha256 of the four binaries and of every man page,
+  # read after the merge, so only this run can say what it was), the sha256 of the four binaries, of the two canon-server binaries and of every man page,
   # attested by this workflow. publish.yml `fetch-build` finds the run of the tree it publishes by this artifact's
   # name and trusts nothing else of it (scripts/release-build.py). It runs only when `build` and `man` all succeeded.
   manifest:
@@ -409,6 +456,12 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: canon-binary-*
+          path: built
+
+      - name: Download the canon-server binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: canon-server-*
           path: built
 
       - name: Download man pages

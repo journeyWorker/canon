@@ -25,7 +25,7 @@ Scaffold `canon.yaml`, then validate and index a spec corpus.
    records in Git and high-volume operational records in a local SQLite
    file. Ten of canon-model's thirteen record kinds go to the git-backed
    ledger (`.canon/ledger`); `task`, `handoff`, and `run` go to
-   `.canon/hot.db` (gitignored). The place is fixed, so `canon.yaml` holds
+   `.canon/progress.db` (gitignored). The place is fixed, so `canon.yaml` holds
    only a `storage:` block, one real `specs.roots[]` entry and an empty
    `plans: { sources: [] }`:
 
@@ -44,7 +44,7 @@ Scaffold `canon.yaml`, then validate and index a spec corpus.
 
    `canon init` refuses to overwrite an existing `canon.yaml`. Re-validate
    it any time (chains the strict loaders `inventory sync` and
-   `ingest-plans` use, and checks that `storage:` is valid and `.canon/hot.db`
+   `ingest-plans` use, and checks that `storage:` is valid and `.canon/progress.db`
    opens):
 
    ```bash

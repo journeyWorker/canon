@@ -313,10 +313,26 @@ pub fn approve(repo: &Path, body: &[u8]) -> Reply {
         Ok(hold) => hold,
         Err(error) => return refused_reply(error),
     };
-    match (&request.change_id, &request.sha256, &request.briefs) {
+    // In remote mode the approval is a records write: one commit on the records branch, pushed before the page is answered.
+    let remote = match crate::remote::write::open_at(repo, "briefs approve") {
+        Ok(remote) => remote,
+        Err(error) => return refused_reply(error),
+    };
+    let reply = match (&request.change_id, &request.sha256, &request.briefs) {
         (Some(id), Some(sha256), None) => approve_one(repo, id, sha256, &request),
         (None, None, Some(briefs)) if !briefs.is_empty() => approve_many(repo, briefs, &request),
         _ => bad_request("the body names either one brief (`changeId` and `sha256`) or `briefs`, a non-empty list of `{changeId, sha256}`"),
+    };
+    if !remote {
+        return reply;
+    }
+    if reply.status != 200 {
+        crate::remote::write::abandon();
+        return reply;
+    }
+    match crate::remote::write::seal_at() {
+        Ok(_) => reply,
+        Err(error) => refused_reply(error),
     }
 }
 

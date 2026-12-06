@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "canon-remote.name" . }}
+  labels: {{- include "canon-remote.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.canonServer.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: canon-server
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels: {{- include "canon-remote.labels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: canon-server
+          image: {{ include "canon-remote.image" . }}
+          imagePullPolicy: {{ .Values.canonServer.image.pullPolicy }}
+          args: ["serve", "--config", "/etc/canon/canon-server.yaml", "--listen", "0.0.0.0:8080"]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet: {path: /v1/server, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 20
+          resources: {{- toYaml .Values.canonServer.resources | nindent 12 }}
+          volumeMounts: {{- include "canon-remote.mounts" . | nindent 12 }}
+      volumes: {{- include "canon-remote.volumes" . | nindent 8 }}

@@ -271,7 +271,7 @@ fn scope_sort_key(kind: RecordKind, raw: &RawRecord) -> (String, Vec<u64>) {
     }
 }
 
-/// The kinds kept in `.canon/hot.db` (`task`, `handoff`, `run`) hold every
+/// The kinds kept in `.canon/progress.db` (`task`, `handoff`, `run`) hold every
 /// retained historical version of a record, not one row per key — a raw
 /// `Store::query` result for one of them is not safe to hand straight to
 /// [`apply_scope`]/[`rollup_for`]. Folds via the SAME shared
@@ -282,9 +282,9 @@ fn scope_sort_key(kind: RecordKind, raw: &RawRecord) -> (String, Vec<u64>) {
 /// greatest `(at, envelope.schema, content_digest)`. A no-op for every
 /// ledger kind (returned untouched) and for a corpus with no supersession
 /// (row-count parity). Derived from [`canon_store::storage::placement`], so a
-/// kind placed in the hot db is folded here with no list to keep in step.
-fn fold_hot_kind<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>) -> Vec<R> {
-    if placement(kind) != Placement::Hot {
+/// kind placed in the progress db is folded here with no list to keep in step.
+fn fold_progress_kind<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>) -> Vec<R> {
+    if placement(kind) != Placement::Progress {
         return records;
     }
     fold_latest_by_natural_key(kind, records)
@@ -293,7 +293,7 @@ fn fold_hot_kind<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>) -> Vec
 /// The current records of `kind` among `records`, every version a store holds: what `canon query` shows
 /// without `--history`, in the same fold (`canon search` indexes exactly these).
 pub(crate) fn current_of<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>) -> Vec<R> {
-    fold_rewritten_kind(kind, fold_hot_kind(kind, records))
+    fold_rewritten_kind(kind, fold_progress_kind(kind, records))
 }
 
 /// The ledger kinds that are nonetheless RE-WRITTEN — each append
@@ -334,7 +334,7 @@ pub(crate) fn current_of<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>
 ///   version for the change (natural key: the change id); the latest is the
 ///   change's current state and the earlier ones are `--history`.
 ///
-/// KIND-gated for [`fold_hot_kind`]'s stated reason, and by the
+/// KIND-gated for [`fold_progress_kind`]'s stated reason, and by the
 /// same trade-off: a kind that gains a re-writing verb must be added
 /// here or its `canon query` result regresses to N-independent-versions.
 ///
@@ -359,8 +359,8 @@ fn fold_rewritten_kind<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>) 
 /// ([`canon_store::partition::resolve_partition`]) is the greatest
 /// `(at, envelope.schema, content_digest)` triple, via the SAME
 /// [`fold_latest_by_key`] `canon-gate::ledger` and `canon-report`
-/// already use. Called by both [`fold_hot_kind`] (the kinds kept in
-/// `.canon/hot.db`) and [`fold_rewritten_kind`] (ledger kinds that are
+/// already use. Called by both [`fold_progress_kind`] (the kinds kept in
+/// `.canon/progress.db`) and [`fold_rewritten_kind`] (ledger kinds that are
 /// re-written), so the two can never drift in fold rule.
 ///
 /// This is the reader where the `schema` rung EARNS its place: a plan
@@ -513,7 +513,7 @@ pub fn run(
     let records = if history {
         result.records
     } else {
-        let mut latest = fold_rewritten_kind(kind, fold_hot_kind(kind, result.records));
+        let mut latest = fold_rewritten_kind(kind, fold_progress_kind(kind, result.records));
         latest.sort_by_cached_key(|raw| latest_order(kind, raw));
         latest
     };
@@ -938,7 +938,7 @@ pub fn run_with_plugin(
 
     let result = registry.query(&query)?;
     let violation_count = result.violations.len();
-    let records = fold_hot_kind(kind, result.records);
+    let records = fold_progress_kind(kind, result.records);
     let records = fold_rewritten_kind(kind, records);
     let records = apply_scope(kind, records, change_id, status, domain);
     let rollup = rollup_for(kind, &records);

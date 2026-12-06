@@ -38,13 +38,24 @@ const NEEDS_STATE: &[(&str, &str)] = &[
     ("report.check", "a written report: `canon report build` creates .canon/REPORT.md, and a missing one is stale"),
     ("reviews.brief", "the digest `canon brief show <change> --body` prints for the brief as it is now: the example's is a stale one (RELAY_DIGEST_STALE)"),
     ("reviews.change", "a chore change: the scratch repo's add-login is a feature, and a feature is reviewed per scenario"),
+    // remote mode (0.51): tests/remote_mode.rs runs each against a local Forgejo and the canon server
+    ("remote.archive", "a canon server, and a product repository with an `origin` whose default branch left remote mode"),
+    ("remote.check", "a repository in remote mode and its canon server"),
+    ("remote.disable", "a repository in remote mode and its canon server"),
+    ("remote.enable", "a canon server and a product repository with an `origin` on GitHub"),
+    ("remote.exchange", "a repository in remote mode, its canon server and a CI job's identity"),
+    ("remote.land", "a repository in remote mode, its canon server and a CI job's identity"),
+    ("remote.publish", "a repository in remote mode on a product branch, and its canon server"),
+    ("remote.sync", "a repository in remote mode on a product branch, and its canon server"),
 ];
 
 /// Examples that are not run at all.
 const SKIPPED: &[(&str, &str)] = &[("dashboard", "binds a port and serves until the process is stopped")];
 
 fn canon(dir: &Path, home: &Path, args: &[String]) -> Output {
-    hermetic::canon().args(args).current_dir(dir).env("CANON_ACTOR", "schema-examples").env("HOME", home).env("CANON_SKILLS_SOURCE", concat!(env!("CARGO_MANIFEST_DIR"), "/../../canon/skills")).output().expect("spawn canon binary")
+    let mut command = hermetic::canon();
+    command.args(args).current_dir(dir).env("CANON_ACTOR", "schema-examples").env("HOME", home).env("XDG_CONFIG_HOME", home.join(".config")).env("CANON_SKILLS_SOURCE", concat!(env!("CARGO_MANIFEST_DIR"), "/../../canon/skills"));
+    harness::output_with_example_stdin(&mut command, args)
 }
 
 fn ok(dir: &Path, home: &Path, args: &[&str]) {

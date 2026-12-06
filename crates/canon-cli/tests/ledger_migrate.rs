@@ -516,7 +516,8 @@ fn ledger_migrate_04_preview_lists_everything_and_writes_nothing() {
     // The sqlite rows, canon.yaml, the gitignore.
     let rows: Vec<String> = effects_of(&doc, "rekey").into_iter().map(|e| e["record"].as_str().unwrap().to_string()).collect();
     assert_eq!(rows.len(), 4, "{rows:?}");
-    for prefix in ["sqlite:hot.db:evidence_record:auth.login.04:", "sqlite:hot.db:run:01M5WJNYSXW7ZM26Q8ZJTF70C1:", "sqlite:hot.db:task:add-login#1:", "sqlite:hot.db:task:add-login#2:"] {
+    // the rows are re-keyed in the progress database after 0.51's first step moved it to `.canon/progress.db`
+    for prefix in ["sqlite:progress.db:evidence_record:auth.login.04:", "sqlite:progress.db:run:01M5WJNYSXW7ZM26Q8ZJTF70C1:", "sqlite:progress.db:task:add-login#1:", "sqlite:progress.db:task:add-login#2:"] {
         assert!(rows.iter().any(|r| r.starts_with(prefix)), "no row `{prefix}…` in {rows:?}");
     }
     let rewrites: Vec<String> = effects_of(&doc, "rewrite").into_iter().map(|e| e["path"].as_str().unwrap_or_default().to_string()).collect();
@@ -912,7 +913,7 @@ fn ledger_migrate_10_sqlite_rows_take_their_0_30_keys() {
     let planned: Vec<String> = effects_of(&preview, "rekey").into_iter().map(|e| format!("{} {}", e["record"].as_str().unwrap(), e["detail"].as_str().unwrap())).collect();
     repo.migrate();
 
-    let rows = SqliteTier::connect_for_read(&repo.path().join(".canon/hot.db")).unwrap().all_rows().unwrap();
+    let rows = SqliteTier::connect_for_read(&repo.path().join(".canon/progress.db")).unwrap().all_rows().unwrap();
     let keys: BTreeSet<(String, String)> = rows.iter().map(|r| (r.kind.clone(), r.id.clone())).collect();
     let expected: BTreeSet<(String, String)> = [("evidence", "root_scenario_auth.login.04"), ("run", "01m5wjnysxw7zm26q8zjtf70c1"), ("task", "add-login+231"), ("task", "add-login+232")].into_iter().map(|(k, i)| (k.to_string(), i.to_string())).collect();
     assert_eq!(keys, expected, "the rows after the move; the plan said {planned:?}");
@@ -941,7 +942,7 @@ fn ledger_migrate_10b_a_row_holding_a_planned_key_with_other_json_refuses_the_ru
     let repo = Repo::old();
     let stale = repo.plan_digest();
     let preview = repo.preview();
-    let planned = effects_of(&preview, "rekey").into_iter().find(|e| e["record"].as_str().is_some_and(|r| r.starts_with("sqlite:hot.db:evidence_record:auth.login.04:"))).expect("the evidence row's re-key");
+    let planned = effects_of(&preview, "rekey").into_iter().find(|e| e["record"].as_str().is_some_and(|r| r.starts_with("sqlite:progress.db:evidence_record:auth.login.04:"))).expect("the evidence row's re-key");
     let target: Vec<&str> = planned["detail"].as_str().unwrap().strip_prefix("to ").unwrap().split(':').collect();
     let target = (target[0].to_string(), target[1].to_string(), target[2].to_string());
     hold_key_with_other_json(&repo, target);

@@ -3,7 +3,7 @@
 //! own module header) — `canon-report`'s query driver ([`crate::query`])
 //! sets these as env vars before every `duckdb -init` invocation:
 //! `CANON_GIT_ROOT` (the ledger), `CANON_LEARN_ROOT` and the per-invocation
-//! `CANON_HOT_ROOT`.
+//! `CANON_PROGRESS_ROOT`.
 //!
 //! # Empty-glob seeding
 //! DuckDB's `read_parquet(...)` (unlike `read_text(...)`, which
@@ -24,13 +24,13 @@
 //! never crash" posture. Never touches `CANON_GIT_ROOT` (`read_text`
 //! already tolerates zero matches).
 //!
-//! # The sqlite hot db
-//! `task`/`handoff`/`run` records live in `.canon/hot.db`
-//! ([`canon_store::storage::HOT_DB`]), a local file that needs no
-//! credential, so the report reads it: [`Roots::hot_db`] names the file,
-//! and [`Roots::materialize_hot`] writes every `records_history` row as
+//! # The sqlite progress db
+//! `task`/`handoff`/`run` records live in `.canon/progress.db`
+//! ([`canon_store::storage::PROGRESS_DB`]), a local file that needs no
+//! credential, so the report reads it: [`Roots::progress_db`] names the file,
+//! and [`Roots::materialize_progress`] writes every `records_history` row as
 //! one git-shaped JSON file under a per-invocation scratch directory the
-//! query driver points `CANON_HOT_ROOT` at (`stg_hot_records`). DuckDB's
+//! query driver points `CANON_PROGRESS_ROOT` at (`stg_progress_records`). DuckDB's
 //! own sqlite extension would be fetched over the network on first use,
 //! which a report must never do; this read goes through canon-store's
 //! `SqliteTier`, the same reader `canon query` uses. A db file that does
@@ -67,8 +67,8 @@ pub struct Roots {
     /// `canon-learn`'s `DEFAULT_LEARN_ROOT` (`<repo>/.canon/learn`) —
     /// the parent of its `strategies/`/`trajectories/` parquet stores.
     pub learn_root: PathBuf,
-    /// The sqlite hot db file (module doc). `None` reads no hot rows.
-    pub hot_db: Option<PathBuf>,
+    /// The sqlite progress db file (module doc). `None` reads no progress rows.
+    pub progress_db: Option<PathBuf>,
 }
 
 fn learn_store_schema() -> Arc<Schema> {
@@ -138,35 +138,35 @@ fn write_seed_parquet(path: &Path, schema: Arc<Schema>, columns: Vec<ArrayRef>) 
 
 impl Roots {
     pub fn new(git_root: impl Into<PathBuf>, learn_root: impl Into<PathBuf>) -> Self {
-        Self { git_root: git_root.into(), learn_root: learn_root.into(), hot_db: None }
+        Self { git_root: git_root.into(), learn_root: learn_root.into(), progress_db: None }
     }
 
-    /// These roots, also reading the sqlite hot tier at `hot_db`.
-    pub fn with_hot_db(mut self, hot_db: Option<PathBuf>) -> Self {
-        self.hot_db = hot_db;
+    /// These roots, also reading the sqlite progress store at `progress_db`.
+    pub fn with_progress_db(mut self, progress_db: Option<PathBuf>) -> Self {
+        self.progress_db = progress_db;
         self
     }
 
-    /// Writes every row of the sqlite hot tier ([`Self::hot_db`]) under
+    /// Writes every row of the sqlite progress store ([`Self::progress_db`]) under
     /// `dir` as `kind=<kind>/<n>_<digest8>.json`, the layout
-    /// `stg_hot_records` reads. The file text is the body as canon writes a
+    /// `stg_progress_records` reads. The file text is the body as canon writes a
     /// ledger record (sorted-key pretty JSON), so the views' own
     /// `canon_body_digest` of it is [`content_digest`] of the body, the
     /// value a git record has, and the two tiers fold against each other.
     /// The name is for humans; the views never read the digest from it. Nothing is
-    /// written when there is no hot db or nothing exists at its path yet (as `canon query` reads it):
+    /// written when there is no progress db or nothing exists at its path yet (as `canon query` reads it):
     /// opening a missing db would create it. Anything that does exist there
     /// is opened as a SQLite file, so a directory or a file that is no
-    /// database makes the hot tier unavailable ([`ReportError::HotTier`],
-    /// naming the path) instead of reading as no hot records.
-    pub fn materialize_hot(&self, dir: &Path) -> Result<(), ReportError> {
-        let Some(db) = self.hot_db.as_deref().filter(|db| fs::symlink_metadata(db).is_ok()) else {
+    /// database makes the progress store unavailable ([`ReportError::ProgressStore`],
+    /// naming the path) instead of reading as no progress records.
+    pub fn materialize_progress(&self, dir: &Path) -> Result<(), ReportError> {
+        let Some(db) = self.progress_db.as_deref().filter(|db| fs::symlink_metadata(db).is_ok()) else {
             return Ok(());
         };
-        let hot_error = |source| ReportError::HotTier { path: db.to_path_buf(), source };
-        let tier = SqliteTier::connect(db).map_err(hot_error)?;
+        let progress_error = |source| ReportError::ProgressStore { path: db.to_path_buf(), source };
+        let tier = SqliteTier::connect(db).map_err(progress_error)?;
         for kind in RecordKind::ALL {
-            let rows = tier.read(&TierQuery::kind(kind)).map_err(hot_error)?.records;
+            let rows = tier.read(&TierQuery::kind(kind)).map_err(progress_error)?.records;
             if rows.is_empty() {
                 continue;
             }

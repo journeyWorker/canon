@@ -22,8 +22,8 @@ canon은 모든 기록을 작업 트리의 디스크에, 레코드 종류마다 
     이전 버전이 있습니다. 버전 관리되고, 레포 로컬이며, Hive 레이아웃,
     append-only이고, git으로 추적됩니다.
   </Card>
-  <Card title="hot 데이터베이스 — sqlite" icon="seti:db">
-    `.canon/hot.db`에는 `task`, `handoff`, `run`이 있습니다. 실시간 조회가
+  <Card title="진행 상태 데이터베이스 — sqlite" icon="seti:db">
+    `.canon/progress.db`에는 `task`, `handoff`, `run`이 있습니다. 실시간 조회가
     가능한 상태이고, 작업 트리마다 파일 하나이며, git에 올리지 않습니다.
     서비스도 env 변수도 필요 없습니다. sqlite는 WAL 모드로 한 번에 writer 하나만
     씁니다.
@@ -37,7 +37,7 @@ canon은 모든 기록을 작업 트리의 디스크에, 레코드 종류마다 
 
 <Aside type="tip">
   종류의 위치는 `canon.yaml`이 아니라 `canon-store`에 고정되어 있습니다. 한
-  종류만 읽는 명령은 그 종류의 저장소만 엽니다. `.canon/hot.db`가 깨져 있어도
+  종류만 읽는 명령은 그 종류의 저장소만 엽니다. `.canon/progress.db`가 깨져 있어도
   `canon query --kind evidence`는 돌고, `--kind task`는 이름을 대고 실패합니다.
 </Aside>
 
@@ -80,7 +80,7 @@ migrate는 옛 값을 먼저 읽습니다:
 
 | 옛 설정 | `canon migrate` |
 |---|---|
-| `tiers.hot`이 Postgres, `tiers.cold`가 S3, 또는 둘 중 하나를 가리키는 `routing`·`aging` 항목 | 적용하고, 스키마·버킷·항목 이름을 담은 경고 `STORAGE_ROWS_NOT_CARRIED`를 냅니다. canon은 Postgres 행도 S3 객체도 읽지 않으며 `.canon/hot.db`는 비어 시작합니다. |
+| `tiers.hot`이 Postgres, `tiers.cold`가 S3, 또는 둘 중 하나를 가리키는 `routing`·`aging` 항목 | 적용하고, 스키마·버킷·항목 이름을 담은 경고 `STORAGE_ROWS_NOT_CARRIED`를 냅니다. canon은 Postgres 행도 S3 객체도 읽지 않으며 `.canon/progress.db`는 비어 시작합니다. |
 | `.canon/ledger`가 아닌 `tiers.local.root`, `.canon/hot.db`가 아닌 `tiers.hot.path` | 거절합니다(종료 코드 `2`, `CONFIG_INVALID`/`STORAGE`, 필드는 그 키). 디렉터리를 기본 위치로 옮기고 다시 돌리세요. |
 | 원장 종류를 자기 자리가 아닌 로컬 위치로 보내는 `routing`·`aging` 항목(sqlite의 `evidence: hot`, `task: local`) | 거절합니다. 필드는 그 항목입니다. 행이 로컬에 있고, 항목을 지우면 읽을 수 없게 되기 때문입니다. |
 | `routing.trajectory`, `aging.trajectory` | 경고 없이 지웁니다. |
@@ -97,7 +97,7 @@ canon query --kind handoff --since 2026-06-01T00:00:00Z
 canon query --kind trajectory --json
 ```
 
-아직 없는 `.canon/hot.db`는 빈 것으로 읽히고, 읽기는 그 파일을 만들지 않습니다.
+아직 없는 `.canon/progress.db`는 빈 것으로 읽히고, 읽기는 그 파일을 만들지 않습니다.
 
 ## ledger는 최신 버전만 가지고, 이력은 archive에 있음
 
@@ -177,8 +177,8 @@ verify`와 `gate check`의 답은 같습니다. 지운 블롭은 작업 트리�
 ## 보관과 purge
 
 `canon purge --kind <kind> --before <시각>`은 지울 대상과 `planDigest`를 미리 보여 주고,
-`--commit --plan-digest`가 지웁니다. 원장과 `.canon/hot.db`를 모두 찾으며,
-`data.stores`는 저장소마다 항목 하나(`store`는 `ledger` 또는 `hot`, 그리고 `matched`,
+`--commit --plan-digest`가 지웁니다. 원장과 `.canon/progress.db`를 모두 찾으며,
+`data.stores`는 저장소마다 항목 하나(`store`는 `ledger` 또는 `progress`, 그리고 `matched`,
 `deleted`)를 냅니다. `.canon/learn/` 아래의 학습 파일이 Parquet 파일이 아니면
 `purge`와 `export --kind trajectory` 모두 `RETENTION_STORE_CORRUPT`로 끝납니다.
 
@@ -187,16 +187,16 @@ verify`와 `gate check`의 답은 같습니다. 지운 블롭은 작업 트리�
 `crates/canon-store/sql/views.sql`은 모든 기록 위에 `stg_` / `int_` / `mart_` 계층
 뷰를 둡니다. 모두 로컬에서 오프라인으로 읽을 수 있습니다:
 
-- `stg_git_records` / `stg_hot_records` / `stg_records` — 얇고, 콘텐츠
+- `stg_git_records` / `stg_progress_records` / `stg_records` — 얇고, 콘텐츠
   신뢰(content-trusted) 방식의 추출(`kind`/`at`/`scenario_id`은 각 레코드 자체의 JSON
-  본문에서 읽습니다). `stg_records`는 원장의 행과 hot 데이터베이스의 행을 합치되,
-  둘 다에 있는 레코드는 한 번만 세며 `source_tier`는 `git` 또는 `hot`입니다.
+  본문에서 읽습니다). `stg_records`는 원장의 행과 진행 상태 데이터베이스의 행을 합치되,
+  둘 다에 있는 레코드는 한 번만 세며 `source_tier`는 `git` 또는 `progress`입니다.
 - `int_evidence_verdicts` — 증거-판정 파생 레이어.
 - `mart_records_by_kind` — 사용자 대상 요약.
 
 이 뷰들은 저장소에 다시 쓰지 않습니다. `canon format`, `canon migrate`, 그리고
 저장소 자신의 쓰기만이 유일하게 승인된 변경자입니다. `canon report`는 모든 종류를
-직접 읽으므로 task 열은 별도 설정 없이 `.canon/hot.db`에서 채워집니다.
+직접 읽으므로 task 열은 별도 설정 없이 `.canon/progress.db`에서 채워집니다.
 
 ## 다음
 

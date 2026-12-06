@@ -114,6 +114,15 @@ pub const POLICY: &[(&str, Holds, &str)] = &[
     ("policy approve", Holds::Always, "writes .canon/policy-approval.yaml, a file `migrate` backs up"),
     ("prompts create", Holds::Always, CANON_DIR_WRITER),
     ("purge", Holds::OnCommit, "a destructive commit: deletes records and appends the audit line"),
+    ("remote archive", Holds::Never, "asks the server to make the records repository read-only; writes nothing a plan reads"),
+    ("remote disable", Holds::OnCommit, "a destructive commit: makes the disable branch from the copy and removes .canon/.git"),
+    ("remote enable", Holds::OnCommit, "a destructive commit: makes .canon/ the copy and the enable branch"),
+    ("remote exchange", Holds::Never, "writes the user's credentials file, outside the repository"),
+    ("remote land", Holds::Always, "writes the copy's refs and its fetch time"),
+    ("remote login", Holds::Never, "writes the user's credentials file, outside the repository"),
+    ("remote logout", Holds::Never, "writes the user's credentials file, outside the repository"),
+    ("remote publish", Holds::Always, "commits the copy's drafts, which a records write reads"),
+    ("remote sync", Holds::Always, "moves the copy to the records branch, which a records write reads"),
     ("report build", Holds::Never, "writes its scratch files under the system temp dir and a derived report no plan reads"),
     ("report snapshot", Holds::Never, "writes the derived, gitignored dashboard snapshot no plan reads"),
     ("reviews brief", Holds::Always, RECORD_WRITER),
@@ -385,7 +394,8 @@ pub fn hold_for_call(command_tree: &clap::Command, parsed: &clap::ArgMatches) ->
     }
     let command = names.join(" ");
     let has = |name: &str| leaf.try_get_one::<bool>(name).ok().flatten().copied().unwrap_or(false) || (leaf.try_contains_id(name).unwrap_or(false) && leaf.try_get_one::<bool>(name).is_err());
-    if !holds(&command, has).unwrap_or(false) || !crate::run::entry::leaf_takes_repo(command_tree, &names) {
+    // a child of a remote-mode batch: its parent holds the lock for the whole batch, from the fetch to the push
+    if !holds(&command, has).unwrap_or(false) || !crate::run::entry::leaf_takes_repo(command_tree, &names) || crate::remote::batch_child() {
         return Ok(None);
     }
     let repo = leaf.get_one::<PathBuf>("repo").map_or_else(|| Path::new("."), PathBuf::as_path);

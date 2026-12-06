@@ -31,6 +31,6 @@ pub enum ReportError {
     #[error("failed to serialize `manifest.json`: {0}")]
     ManifestJson(String),
 
-    #[error("reading the sqlite hot db at {path:?}: {source}")]
-    HotTier { path: PathBuf, source: canon_store::tier::StoreError },
+    #[error("reading the sqlite progress db at {path:?}: {source}")]
+    ProgressStore { path: PathBuf, source: canon_store::tier::StoreError },
 }

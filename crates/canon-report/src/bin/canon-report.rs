@@ -58,8 +58,12 @@ fn parse_args() -> Args {
 
 fn main() -> ExitCode {
     let args = parse_args();
-    let hot_db = args.repo_root.join(canon_store::storage::HOT_DB);
-    let inputs = ReportInputs::new(args.repo_root, Roots::new(args.git_root, args.learn_root).with_hot_db(Some(hot_db)));
+    if let Err(found) = canon_store::storage::require_current_progress_db(&args.repo_root) {
+        eprintln!("canon-report: {}", canon_store::tier::progress_renamed_text(&found));
+        return ExitCode::from(2);
+    }
+    let progress_db = args.repo_root.join(canon_store::storage::PROGRESS_DB);
+    let inputs = ReportInputs::new(args.repo_root, Roots::new(args.git_root, args.learn_root).with_progress_db(Some(progress_db)));
 
     if args.check {
         match check_report(&inputs, &args.out) {

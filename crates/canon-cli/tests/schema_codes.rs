@@ -162,6 +162,11 @@ const FILE_DEFAULTS: &[(&str, &[&str])] = &[
     ("migrate.rs", &["migrate"]),
     ("migrate_briefs.rs", &["migrate"]),
     ("migrate_storage.rs", &["migrate"]),
+    // the progress database step (0.51): its plan refuses through a `corrupt` closure and `read_cause`.
+    ("migrate_progress.rs", &["migrate"]),
+    // the refusals of the progress database's earlier name (0.51): the commands that open the progress database by name, and
+    // the move that renames it (any other command that meets the old name on its way answers the same refusal instead).
+    ("progress_db.rs", &["query", "search", "report", "init-check", "migrate", "migrate-revert"]),
     // `refusal` builds the error for the command that judges the brief.
     ("old_briefs.rs", &["evidence add", "evidence audit", "subjects move", "subjects adopt", "scenarios create", "reviews change"]),
     // `run_revert` builds the revert's refusals with its own `refused` closure.
@@ -262,6 +267,14 @@ fn emitted_command(line: &str) -> Option<String> {
     Some(format!("{}{}", words.join(" "), if templated { " {" } else { "" }))
 }
 
+/// Whether `canon schema <leaf>` lists `code`, or the catalog implies it for the leaf (`INPUT_*` of a leaf that takes input).
+fn declares(leaf: &str, code: &str) -> bool {
+    let catalog = &canon_cli::spec::projection().catalog;
+    catalog.operation(&canon_cli::spec::op_id(leaf)).is_some_and(|operation| {
+        operation["errors"].as_array().into_iter().flatten().any(|listed| listed == code) || atip::catalog::implied_codes(operation, &catalog.full_arguments(operation)).contains(&code)
+    })
+}
+
 fn leaves_under(prefix: &str) -> Vec<&'static str> {
     let found: Vec<&'static str> = META.iter().map(|m| m.path).filter(|p| *p == prefix || p.starts_with(&format!("{prefix} "))).collect();
     assert!(!found.is_empty(), "`{prefix}` names no command");
@@ -305,7 +318,7 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
     let needles: Vec<String> = codes.iter().map(|c| format!("\"{c}\"")).collect();
     let defaults: BTreeMap<&str, &[&str]> = FILE_DEFAULTS.iter().copied().collect();
     let mut problems = Vec::new();
-    let mut files: Vec<PathBuf> = ["", "run", "search"]
+    let mut files: Vec<PathBuf> = ["", "run", "search", "remote"]
         .iter()
         .flat_map(|dir| fs::read_dir(src_dir().join(dir)).expect("read src").map(|e| e.expect("dir entry").path()).filter(|p| p.extension().is_some_and(|e| e == "rs")).collect::<Vec<_>>())
         .collect();
@@ -374,6 +387,14 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
                         }
                         None => leaves_under(&command),
                     },
+                    // remote mode (0.51): the refusals are built in helpers that the remote leaves share and that `main` runs before
+                    // a records command (`remote::write::codes_of`), and emitted by `run/remote.rs` or `main`; a code goes to those of
+                    // these leaves that declare it, and one none of them declares is attributed to no command
+                    None if name.starts_with("remote/") => META
+                        .iter()
+                        .map(|m| m.path)
+                        .filter(|leaf| (leaf.starts_with("remote ") || canon_cli::remote::write::codes_of(leaf).contains(code)) && declares(leaf, code))
+                        .collect(),
                     None => match defaults.get(name.as_str()) {
                         Some(prefixes) => prefixes.iter().flat_map(|p| leaves_under(p)).collect(),
                         None => {
@@ -390,7 +411,7 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
                 }
             }
         }
-        if file_has_codes && !defaults.contains_key(name.as_str()) {
+        if file_has_codes && !defaults.contains_key(name.as_str()) && !name.starts_with("remote/") {
             problems.push(format!("{name} builds error codes but has no FILE_DEFAULTS entry (use an empty list when every code sits next to its emit)"));
         }
     }
@@ -407,6 +428,10 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
         if canon_cli::input::batch_supported(leaf.path) {
             table.get_mut(leaf.path).expect("leaf has a row").insert("BATCH_INCOMPLETE");
         }
+    }
+    // The refusals remote mode (0.51) gives a records command before it runs (`remote::write::begin_for_call`, run by `main`).
+    for leaf in META {
+        table.get_mut(leaf.path).expect("leaf has a row").extend(canon_cli::remote::write::codes_of(leaf.path));
     }
     // `LAYOUT_MIGRATION_REQUIRED` (`old_layout::refuse_write`, run by `main` before the command): every leaf that writes records.
     for leaf in META.iter().filter(|m| canon_cli::old_layout::refuses_in_old_layout(m.path)) {

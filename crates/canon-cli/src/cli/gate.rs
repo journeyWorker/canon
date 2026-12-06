@@ -19,6 +19,12 @@ pub struct GateCheckArgs {
     /// Additionally engage the release-scoped trust check
     #[arg(long)]
     pub release: bool,
+    /// In remote mode, a GitHub Actions job: a detached HEAD reads the branch from GITHUB_HEAD_REF, then GITHUB_REF_NAME, and on the default branch the gate checks HEAD's land commit
+    #[arg(long)]
+    pub from_ci: bool,
+    /// In remote mode, the product branch whose records to read (default: the branch HEAD is on)
+    #[arg(long, value_name = "REF")]
+    pub branch: Option<String>,
     #[arg(from_global)]
     pub json: bool,
 }

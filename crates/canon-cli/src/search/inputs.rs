@@ -3,7 +3,7 @@
 //! Four inputs, read fresh on every run, in the order the index is judged stale by:
 //!
 //! - the promoted, current versions of the ledger records of every kind `canon query` reads, and this
-//!   worktree's sqlite hot db (`.canon/hot.db`);
+//!   worktree's sqlite progress db (`.canon/progress.db`);
 //! - the superseded versions of finding, review and evidence records in the ledger's archive, which only
 //!   `canon trace` uses;
 //! - the briefs of `.canon/changes/<change>/brief.md`, section by section as `canon briefs check` reads them;
@@ -12,7 +12,7 @@
 //! Records staged and not yet promoted are not read: they are not under a ledger kind directory.
 //!
 //! [`Corpus::fingerprint`] hashes all of it (contents, never modification times), so the index is stale
-//! as soon as any input differs, and two checkouts of one commit with one hot db agree on it.
+//! as soon as any input differs, and two checkouts of one commit with one progress db agree on it.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -21,7 +21,7 @@ use std::sync::Arc;
 use canon_model::{paths, RawRecord, RecordKind};
 use canon_store::git_tier::GitTier;
 use canon_store::sqlite_tier::SqliteTier;
-use canon_store::storage::{placement, Placement, HOT_DB, LEDGER_ROOT};
+use canon_store::storage::{placement, Placement, PROGRESS_DB, LEDGER_ROOT};
 use canon_store::tier::{Tier, TierQuery};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -185,11 +185,11 @@ fn archived_version(kind: RecordKind, raw: &RawRecord) -> Option<Version> {
     Some(Version { kind, key: partition.natural_key, digest: canon_store::partition::content_digest(&raw.0), at, current: false, body: Arc::new(RawRecord(loop_fields(&raw.0))) })
 }
 
-/// The ledger and hot-db records of every kind, and the archive's old versions of the traced kinds.
+/// The ledger and progress-db records of every kind, and the archive's old versions of the traced kinds.
 fn read_records(repo: &Path) -> Result<Vec<Version>, InputError> {
     let ledger = GitTier::new(repo.join(LEDGER_ROOT));
-    let hot_path = repo.join(HOT_DB);
-    let mut hot: Option<SqliteTier> = None;
+    let progress_path = repo.join(PROGRESS_DB);
+    let mut progress: Option<SqliteTier> = None;
     let mut out = Vec::new();
     for kind in RecordKind::ALL {
         let query = TierQuery::kind(kind);
@@ -207,12 +207,13 @@ fn read_records(repo: &Path) -> Result<Vec<Version>, InputError> {
                     }
                 }
             }
-            Placement::Hot => {
-                if hot.is_none() {
-                    hot = Some(SqliteTier::connect_read_only(&hot_path).map_err(|e| unreadable(&format!("the sqlite hot db at `{}`", hot_path.display()), e))?);
+            Placement::Progress => {
+                if progress.is_none() {
+                    canon_store::storage::require_current_progress_db(repo).map_err(|found| unreadable("the progress database", canon_store::tier::progress_renamed_text(&found)))?;
+                    progress = Some(SqliteTier::connect_read_only(&progress_path).map_err(|e| unreadable(&format!("the sqlite progress db at `{}`", progress_path.display()), e))?);
                 }
-                if let Some(tier) = &hot {
-                    rows.extend(tier.read(&query).map_err(|e| unreadable(&format!("the `{}` records of the sqlite hot db at `{}`", kind.as_str(), hot_path.display()), e))?.records.into_iter().map(Arc::new));
+                if let Some(tier) = &progress {
+                    rows.extend(tier.read(&query).map_err(|e| unreadable(&format!("the `{}` records of the sqlite progress db at `{}`", kind.as_str(), progress_path.display()), e))?.records.into_iter().map(Arc::new));
                 }
             }
         }

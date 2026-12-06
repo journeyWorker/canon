@@ -152,7 +152,15 @@ fn run() -> ExitCode {
         Ok(hold) => hold,
         Err(code) => return code,
     };
-    let code = canon_cli::run::run(cli);
+    // Remote mode (0.51): refuse what it does not do, make the copy ready, and open a records write, which is pushed
+    // before the answer (`remote::write`); a local-mode repository is untouched.
+    if let Err(code) = canon_cli::remote::write::begin_for_call(&command, &parsed) {
+        if let Some(hold) = write_lock {
+            hold.leave_no_trace();
+        }
+        return code;
+    }
+    let code = canon_cli::remote::write::end_for_call(canon_cli::run::run(cli));
     // The tests' way to keep the lock held past the last effect, to see another writer wait for it and a killed holder release it.
     #[cfg(debug_assertions)]
     if let Some(millis) = std::env::var("CANON_TEST_HOLD_AFTER_RUN_MS").ok().and_then(|text| text.parse::<u64>().ok()) {

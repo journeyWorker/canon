@@ -22,7 +22,8 @@ use serde_yaml::Value;
 use crate::cli_error::CliError;
 
 const FIXED_LEDGER: &str = canon_model::paths::LEDGER_DIR;
-const FIXED_HOT: &str = canon_model::paths::HOT_DB_FILE;
+/// The sqlite path the removed `tiers.hot.path` setting defaulted to: the name the progress database had then.
+const FIXED_HOT: &str = canon_model::paths::LEGACY_PROGRESS_DB;
 
 /// Kinds whose entries are dropped without a warning: the learn store keeps trajectories in `.canon/learn`, and the other two
 /// kinds are retired.
@@ -161,7 +162,7 @@ fn read_entries(doc: &Value) -> Result<Vec<NotCarried>, Refusal> {
             }
             Some("postgres") => {
                 let schema = text_of(config, "schema").unwrap_or(rung);
-                warn(schema.to_string(), format!("`tiers.{rung}` is the Postgres schema `{schema}`: canon no longer reads it, its rows are not copied, and `{FIXED_HOT}` starts empty"));
+                warn(schema.to_string(), format!("`tiers.{rung}` is the Postgres schema `{schema}`: canon no longer reads it, its rows are not copied, and `{}` starts empty", canon_model::paths::PROGRESS_DB_FILE));
                 Backend::Remote
             }
             Some("s3") => {
@@ -187,9 +188,9 @@ fn read_entries(doc: &Value) -> Result<Vec<NotCarried>, Refusal> {
             match backends.get(rung) {
                 Some(Backend::Remote) => warn(field.clone(), format!("`{field}` sends `{kind_name}` records to `{rung}`, which canon no longer reads: the records stored there are not copied")),
                 Some(Backend::Git) if placement(kind) != Placement::Ledger => {
-                    return Err(refuse(format!("canon.yaml `{field}` sends `{kind_name}` records to a git ledger, but canon keeps them in `{FIXED_HOT}`; move the records there, delete the entry, then run `canon migrate` again")));
+                    return Err(refuse(format!("canon.yaml `{field}` sends `{kind_name}` records to a git ledger, but canon keeps them in `{}`; move the records there, delete the entry, then run `canon migrate` again", canon_model::paths::PROGRESS_DB_FILE)));
                 }
-                Some(Backend::Sqlite) if placement(kind) != Placement::Hot => {
+                Some(Backend::Sqlite) if placement(kind) != Placement::Progress => {
                     return Err(refuse(format!("canon.yaml `{field}` sends `{kind_name}` records to a sqlite file, but canon keeps them in `{FIXED_LEDGER}`; move the records there, delete the entry, then run `canon migrate` again")));
                 }
                 _ => {}

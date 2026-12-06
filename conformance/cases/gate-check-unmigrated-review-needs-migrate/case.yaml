@@ -6,7 +6,7 @@ steps:
     exit: 1
   - args: [migrate]
     exit: 0
-  - args: [migrate, --commit, --plan-digest, "sha256:2d1761ad068b4c4c25cda0c1f39b1a3bf4123ce2b73967f0db65804ac2cd7508"]
+  - args: [migrate, --commit, --plan-digest, "sha256:126430c48526080b4cd0268230834efb7ef598b8c106ec1ef27ccbb798fd6d3a"]
     exit: 0
   - args: [subjects, move, cart, --to, verifying]
     exit: 0

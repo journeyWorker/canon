@@ -6,12 +6,12 @@ canon keeps every record in one place per record kind, on the disk of the workin
 
 | record | place | in git |
 | --- | --- | --- |
-| `task`, `handoff`, `run` | `.canon/hot.db` (sqlite, one per working tree) | no |
+| `task`, `handoff`, `run` | `.canon/progress.db` (sqlite, one per working tree) | no |
 | the other ten kinds (`change`, `evidence`, `strategy_item`, …) | `.canon/ledger/` (latest version) and `.canon/archive/` (superseded versions) | yes |
 | evidence attachment bytes | `.canon/artifacts/sha256/<digest>` | yes; through git LFS with `attachments: lfs` |
 | learn parquet | `.canon/learn/` | no |
 
-`.canon/hot.db` is a sqlite file in WAL mode with a busy timeout: one writer at a time. canon creates it with mode `0600`, and the `-wal` and `-shm` files beside it too. No command needs an environment variable or a service.
+`.canon/progress.db` is a sqlite file in WAL mode with a busy timeout: one writer at a time. canon creates it with mode `0600`, and the `-wal` and `-shm` files beside it too. No command needs an environment variable or a service.
 
 ## The `storage:` block
 
@@ -32,13 +32,13 @@ canon migrate
 canon migrate --commit --plan-digest "$PLAN_DIGEST"
 ```
 
-The commit removes the four blocks and the comment right above each, writes `storage:` where `tiers:` was (at the end of the file when there was none) and keeps every other byte of `canon.yaml`. `canon migrate-revert` restores the file from `.canon/migrate-backup/`. A second run finds nothing to do. Migrate moves no file: `.canon/hot.db` and `.canon/ledger` stay where they are.
+The commit removes the four blocks and the comment right above each, writes `storage:` where `tiers:` was (at the end of the file when there was none) and keeps every other byte of `canon.yaml`. `canon migrate-revert` restores the file from `.canon/migrate-backup/`. A second run finds nothing to do. Migrate moves no file: `.canon/progress.db` and `.canon/ledger` stay where they are.
 
 Migrate reads the old values and does this with them:
 
 | old setting | migrate |
 | --- | --- |
-| `tiers.hot` on postgres, `tiers.cold` on s3, or a `routing` or `aging` entry that points at either | applies, and the preview warns `STORAGE_ROWS_NOT_CARRIED` naming the schema, the bucket or the entry. canon reads no Postgres rows and no S3 objects: they stay where they are, and `.canon/hot.db` starts empty |
+| `tiers.hot` on postgres, `tiers.cold` on s3, or a `routing` or `aging` entry that points at either | applies, and the preview warns `STORAGE_ROWS_NOT_CARRIED` naming the schema, the bucket or the entry. canon reads no Postgres rows and no S3 objects: they stay where they are, and `.canon/progress.db` starts empty |
 | `tiers.local.root` other than `.canon/ledger`, or `tiers.hot.path` other than `.canon/hot.db` | refuses (exit `2`, `CONFIG_INVALID`/`STORAGE`, the field is the key). Move the directory to the default place and run again |
 | a `routing` or `aging` entry that sends a ledger kind to a local place other than its own (`evidence: hot` on sqlite, `task: local`) | refuses, the field is the entry. The rows are local, and removing the entry would hide them |
 | `routing.trajectory`, `aging.trajectory` | removed without a warning |
@@ -47,7 +47,7 @@ Migrate reads the old values and does this with them:
 
 ## Reading records
 
-`canon query --kind <kind>` opens only the store of that kind. A damaged `.canon/hot.db` stops `--kind task`, `--kind handoff` and `--kind run` and leaves every ledger kind readable. A `.canon/hot.db` that does not exist yet reads as empty, and a read does not create it.
+`canon query --kind <kind>` opens only the store of that kind. A damaged `.canon/progress.db` stops `--kind task`, `--kind handoff` and `--kind run` and leaves every ledger kind readable. A `.canon/progress.db` that does not exist yet reads as empty, and a read does not create it.
 
 ```bash
 # Read a kind. --kind is the kind wire string (`change`, `handoff`, …):
@@ -166,9 +166,9 @@ commit); the preview's `staleTemps.gitNote` says so.
 
 canon exposes layered `stg_`/`int_`/`mart_` query views; `canon report build`
 builds its numbers from the `mart_` views. They read every record directly: the
-ledger (`source_tier` `git`), `.canon/hot.db` (`source_tier` `hot`) and the
+ledger (`source_tier` `git`), `.canon/progress.db` (`source_tier` `progress`) and the
 learn parquet under `.canon/learn/`. A record held by both the ledger and
-`.canon/hot.db` is counted once. A `.canon/hot.db` that does not exist reads as
+`.canon/progress.db` is counted once. A `.canon/progress.db` that does not exist reads as
 no rows and is not created; one that is no database fails the report, exit `1`,
 naming the path. `canon report build` opens no network connection.
 
@@ -182,7 +182,7 @@ data moved). The only purgeable kinds are
 `run` and `trajectory`, plus the retired `session` and `event` (kept for this
 release only so stored rows can be deleted — delete them now, after the next
 release only direct database access remains). The cutoff applies to the ledger,
-`.canon/hot.db` and the retained historical versions in the archive; a retired
+`.canon/progress.db` and the retained historical versions in the archive; a retired
 kind reads no setting, so it finds its rows in both stores. For `trajectory`,
 the command also purges the operator-local Parquet learn store under
 `learn.root` in `canon.yaml`; an unavailable configured learn root is an
@@ -190,9 +190,9 @@ explicit error, never a successful zero-row purge, and a learn file that is no
 Parquet file is `RETENTION_STORE_CORRUPT` (exit `2`, not retryable), which
 stops `export --kind trajectory` too. The operation is idempotent. Apply mode
 preflights both stores before the first delete, but the ledger and
-`.canon/hot.db` are not one transaction: a failure after a prior delete returns
+`.canon/progress.db` are not one transaction: a failure after a prior delete returns
 an explicit `partial` result with matched/deleted counts and a nonzero status.
-`data.stores` lists one entry per store (`store` is `ledger` or `hot`,
+`data.stores` lists one entry per store (`store` is `ledger` or `progress`,
 `matched`, `deleted`). Purge never rewrites Git history or deletes source
 transcript files.
 
@@ -386,7 +386,7 @@ call that needs the lock makes the file, in any repository.
 A fresh `canon init` writes these lines to `.gitignore` (each under a
 comment, only the missing ones):
 
-- `.canon/hot.db*` — the sqlite hot database and its WAL/SHM sidecars.
+- `.canon/progress.db*` — the sqlite progress database and its WAL/SHM sidecars.
 - `.canon/audit/` — the query/export/purge access log.
 - `.canon/ledger/kind=scenario/` — the scenario index; every reader
   rebuilds it.

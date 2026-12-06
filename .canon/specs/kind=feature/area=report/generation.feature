@@ -77,7 +77,7 @@ Feature: report generation
   @subject:report-generation
   @case:happy
   @report.generation.10
-  Scenario: A fresh canon init repo's report fills its task columns from the sqlite hot database
+  Scenario: A fresh canon init repo's report fills its task columns from the sqlite progress database
     Given a fresh canon init repo with a change carrying two tasks and its brief approved
     When one task is attested and flipped with canon tasks done, and the report is generated with canon report build
     Then the trust matrix carries each task's title and status, the flipped one done
@@ -89,8 +89,8 @@ Feature: report generation
   @subject:report-generation
   @case:failure
   @report.generation.11
-  Scenario: A missing hot db is no rows and an unreadable one fails the report loud
-    Given a repo whose `.canon/hot.db` does not exist yet
+  Scenario: A missing progress db is no rows and an unreadable one fails the report loud
+    Given a repo whose `.canon/progress.db` does not exist yet
     When the report is generated
     Then it succeeds with no warning and does not create the file
     And once that file holds something that is not a sqlite database, the report exits 1 naming the file instead of rendering without its tasks
@@ -99,9 +99,9 @@ Feature: report generation
   @subject:report-generation
   @case:edge
   @report.generation.12
-  Scenario: A record held by both the ledger and the sqlite hot database is counted once
+  Scenario: A record held by both the ledger and the sqlite progress database is counted once
     Given a fresh canon init repo whose flipped task has one evidence record in the ledger
-    And a byte-identical copy of that record written to the sqlite hot database
+    And a byte-identical copy of that record written to the sqlite progress database
     When the report is generated
     Then the task's evidence count is 1, not 2
 
@@ -131,10 +131,10 @@ Feature: report generation
   @case:failure
   @flow:canon-0-31-loop.F4
   @report.generation.15
-  Scenario: A directory or a file that is no database at the hot path makes report build, check and snapshot fail naming the path
-    Given a repository with a directory at `.canon/hot.db`, or a file there that is no database
+  Scenario: A directory or a file that is no database at the progress path makes report build, check and snapshot fail naming the path
+    Given a repository with a directory at `.canon/progress.db`, or a file there that is no database
     When canon report build, report check and report snapshot run
-    Then each exits 1 and the error names the hot path
+    Then each exits 1 and the error names the progress path
     And no report file was written for the directory case
 
   # canon: {"schema":1,"at":"2026-10-27T10:24:16Z","actor":{"agent_id":"impl-031-loop","role":"implementer","session_id":"loop-2026-10-27"}}
@@ -142,18 +142,18 @@ Feature: report generation
   @case:edge
   @flow:canon-0-31-loop.F4
   @report.generation.16
-  Scenario: A hot path with nothing at it reads as no hot records and is never created
-    Given a repository with nothing at `.canon/hot.db`
+  Scenario: A progress path with nothing at it reads as no progress records and is never created
+    Given a repository with nothing at `.canon/progress.db`
     When canon report build, report check and report snapshot run
-    Then each succeeds, reads no hot record, and the path stays absent
+    Then each succeeds, reads no progress record, and the path stays absent
 
   # canon: {"schema":1,"at":"2026-10-27T10:24:17Z","actor":{"agent_id":"impl-031-loop","role":"implementer","session_id":"loop-2026-10-27"}}
   @subject:report-generation
   @case:failure
   @flow:canon-0-31-loop.F4
   @report.generation.17
-  Scenario: The dashboard comes up over a hot path that is a directory, names the path as why there is no snapshot, and serves the briefs page
-    Given a repository whose hot path is a directory
+  Scenario: The dashboard comes up over a progress path that is a directory, names the path as why there is no snapshot, and serves the briefs page
+    Given a repository whose progress path is a directory
     When canon dashboard starts
-    Then the dashboard is up, GET /api/status says the snapshot is unavailable and the reason names the hot path
+    Then the dashboard is up, GET /api/status says the snapshot is unavailable and the reason names the progress path
     And GET /api/briefs answers with the briefs

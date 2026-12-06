@@ -103,7 +103,7 @@ pub(crate) fn repo_error(message: impl Into<String>) -> CliError {
     match of_text(&message) {
         Cause::Denied => crate::cli_error::refused("REPO_DENIED", message).hint(atip::Hint::text("make the repository readable by this user, or pass --repo <path> for another root")),
         Cause::Unavailable => crate::cli_error::refused("REPO_UNAVAILABLE", message).hint(atip::Hint::text(REPO_UNAVAILABLE_HINT)),
-        _ => crate::cli_error::refused("REPO_INVALID", message).hint(atip::Hint::text("check that --repo names a directory that holds canon.yaml and that `.canon/hot.db` is a file the user can open, then run the command again")),
+        _ => crate::cli_error::refused("REPO_INVALID", message).hint(atip::Hint::text("check that --repo names a directory that holds canon.yaml and that `.canon/progress.db` is a file the user can open, then run the command again")),
     }
 }
 
@@ -335,7 +335,7 @@ mod tests {
         assert_eq!(repo_error(denied).code(), "REPO_DENIED");
         assert_eq!(repo_error(format!("cannot read: {}", std::io::Error::from_raw_os_error(20))).code(), "REPO_INVALID");
         assert_eq!(repo_error("json: expected value at line 1 column 1").code(), "REPO_INVALID");
-        assert_eq!(repo_error("the hot store cannot be opened (unable to open database file)").code(), "REPO_INVALID");
+        assert_eq!(repo_error("the progress store cannot be opened (unable to open database file)").code(), "REPO_INVALID");
         assert_eq!(brief_code(&io(ErrorKind::PermissionDenied)), "BRIEF_DENIED");
         assert_eq!(brief_code(&io(ErrorKind::NotFound)), "BRIEF_NOT_FOUND");
         assert_eq!(brief_code(&io(ErrorKind::IsADirectory)), "BRIEF_INVALID");

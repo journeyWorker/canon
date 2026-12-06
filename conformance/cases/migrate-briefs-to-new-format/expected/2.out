@@ -2,7 +2,7 @@ canon migrate: briefs — this plan re-binds no `Approved:` line and no review p
   a digest is re-bound only when the old digest matches the old text and the rewrite changes nothing but comments, hints, approval notes, waiver comments, the chore marker and shipped Korean headings: the sections read (key, role and body) and the judged set are the same before and after
   rewrite .canon/changes/add-login/brief.md (8 comment(s), 1 waiver(s) to the frontmatter, 7 heading(s) to English)
 canon migrate: plan:
-  .gitignore: add .canon/hot.db*, .canon/audit/, .canon/ledger/kind=scenario/, .canon/archive/kind=scenario/, .canon/scenario-index.lock, .canon/artifact-store.lock, .canon/repo-write.lock, .canon/dashboard-snapshot/, .canon/learn/, .canon/migrate-backup/, .canon/index/
+  .gitignore: add .canon/progress.db*, .canon/audit/, .canon/ledger/kind=scenario/, .canon/archive/kind=scenario/, .canon/scenario-index.lock, .canon/artifact-store.lock, .canon/repo-write.lock, .canon/dashboard-snapshot/, .canon/learn/, .canon/migrate-backup/, .canon/index/
   left: .canon stays where it is: the openspec reader cannot read it (invalid-change-id-grammar)
   left: .git stays where it is: the openspec reader cannot read it (invalid-change-id-grammar)
-planDigest sha256:c98607cc8b9754540620ee879764998da18b5fe23564c63e37d00c2af152cb8f; nothing written. To act: canon migrate --commit --plan-digest=sha256:c98607cc8b9754540620ee879764998da18b5fe23564c63e37d00c2af152cb8f
+planDigest sha256:afae059d9a23166c746b9415a14633b7ad7c58abdc5e3a1f52f86d91293180a0; nothing written. To act: canon migrate --commit --plan-digest=sha256:afae059d9a23166c746b9415a14633b7ad7c58abdc5e3a1f52f86d91293180a0

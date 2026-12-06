@@ -36,6 +36,8 @@ fn invocations(root: &clap::Command, row: &Row) -> Vec<Vec<String>> {
             }
             vec![words(row.old)]
         }
+        // a file is no spelling of the command line: its refusal is `STORAGE_MIGRATION_REQUIRED` (tests/migrate_progress.rs)
+        Kind::File => Vec::new(),
         Kind::Bare => match resolve(root, row.old) {
             Some(group) if group.has_subcommands() => vec![words(row.old)],
             _ => Vec::new(),
@@ -115,6 +117,11 @@ fn every_replacement_the_table_names_exists() {
     for row in ROWS {
         let new = row.new;
         if new == canon_cli::removed_028::NONE {
+            continue;
+        }
+        if row.kind == Kind::File {
+            // a file canon writes is named by the constant that names it, not by a command
+            assert_eq!(new, canon_store::storage::PROGRESS_DB, "{row:?}");
             continue;
         }
         if new.starts_with("--") {

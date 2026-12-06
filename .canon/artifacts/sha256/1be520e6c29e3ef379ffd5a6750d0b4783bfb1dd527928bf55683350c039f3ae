@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="1" skipped="0" failures="0" errors="0" uuid="160d1e74-691c-4caa-89f0-8f701e5ffb9f" timestamp="2026-12-06T16:11:38.925+00:00" time="13.703">
+    <testsuite name="canon-cli::tier_local_storage" tests="1" skipped="0" errors="0" failures="0">
+        <testcase name="tier_local_03_remote_settings_are_applied_with_a_warning_for_the_rows_that_are_not_carried" classname="canon-cli::tier_local_storage" timestamp="2026-12-06T16:11:38.929+00:00" time="13.698"/>
+    </testsuite>
+</testsuites>

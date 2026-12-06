@@ -1,4 +1,4 @@
-//! `SqliteTier`: the embedded sqlite file `.canon/hot.db` that holds `task`,
+//! `SqliteTier`: the embedded sqlite file `.canon/progress.db` that holds `task`,
 //! `handoff` and `run` (one file per work tree, never committed).
 //!
 //! **Append-only and digest-deduped.** `records_history`'s
@@ -162,6 +162,73 @@ impl Drop for SqliteTier {
     }
 }
 
+/// Why [`take_for_move`] did not take a database file.
+#[derive(Debug)]
+pub enum TakeError {
+    /// Another connection holds the file open: the journal mode cannot change while it does.
+    Busy(String),
+    /// The path is not a SQLite database file (a directory, or a file without the SQLite header).
+    NotDatabase(String),
+    /// The system or SQLite failed otherwise.
+    Failed(String),
+}
+
+/// The 16 bytes every SQLite 3 database file begins with.
+const SQLITE_HEADER: &[u8; 16] = b"SQLite format 3\0";
+
+/// Whether `path` is a SQLite database file: a regular file that is empty (SQLite writes the header on its first write) or
+/// begins with the SQLite header.
+pub fn is_database_file(path: &Path) -> Result<bool, std::io::Error> {
+    let meta = std::fs::symlink_metadata(path)?;
+    if !meta.is_file() {
+        return Ok(false);
+    }
+    if meta.len() == 0 {
+        return Ok(true);
+    }
+    let mut head = [0u8; 16];
+    let mut file = std::fs::File::open(path)?;
+    let read = std::io::Read::read(&mut file, &mut head)?;
+    Ok(read == 16 && &head == SQLITE_HEADER)
+}
+
+/// Takes the database file at `path` so it can be renamed: one connection with no busy timeout folds the write-ahead log
+/// into the file and sets the journal mode to `DELETE`, which SQLite does only while no other connection has the file
+/// open. Afterwards the file holds every row and no `-wal` or `-shm` file is left beside it; the next connection
+/// ([`SqliteTier::connect`]) turns WAL on again.
+pub fn take_for_move(path: &Path) -> Result<(), TakeError> {
+    match is_database_file(path) {
+        Ok(true) => {}
+        Ok(false) => return Err(TakeError::NotDatabase(format!("{} is not a SQLite database file", path.display()))),
+        Err(e) => return Err(TakeError::Failed(format!("{}: {e}", path.display()))),
+    }
+    let rt = tokio::runtime::Runtime::new().map_err(|e| TakeError::Failed(e.to_string()))?;
+    let busy = |e: &sqlx::Error| e.as_database_error().and_then(sqlx::error::DatabaseError::code).is_some_and(|code| matches!(code.as_ref(), "5" | "6" | "261" | "517"));
+    rt.block_on(async {
+        let opts = sqlx::sqlite::SqliteConnectOptions::new().filename(path).create_if_missing(false).busy_timeout(std::time::Duration::ZERO);
+        let mut conn = sqlx::ConnectOptions::connect(&opts).await.map_err(|e| if busy(&e) { TakeError::Busy(e.to_string()) } else { TakeError::Failed(format!("{}: {e}", path.display())) })?;
+        let fail = |e: sqlx::Error| if busy(&e) { TakeError::Busy(e.to_string()) } else if e.to_string().contains("not a database") { TakeError::NotDatabase(format!("{}: {e}", path.display())) } else { TakeError::Failed(format!("{}: {e}", path.display())) };
+        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)").execute(&mut conn).await.map_err(fail)?;
+        let (mode,): (String,) = sqlx::query_as("PRAGMA journal_mode = DELETE").fetch_one(&mut conn).await.map_err(fail)?;
+        sqlx::Connection::close(conn).await.map_err(|e| TakeError::Failed(e.to_string()))?;
+        if mode.eq_ignore_ascii_case("delete") {
+            Ok(())
+        } else {
+            Err(TakeError::Busy(format!("{} stays in `{mode}` journal mode: another connection holds it open", path.display())))
+        }
+    })?;
+    for suffix in ["-wal", "-shm"] {
+        let mut sidecar = path.as_os_str().to_os_string();
+        sidecar.push(suffix);
+        match std::fs::remove_file(PathBuf::from(sidecar)) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(TakeError::Failed(format!("{}{suffix}: {e}", path.display()))),
+        }
+    }
+    Ok(())
+}
+
 impl SqliteTier {
     /// Open (creating if absent) the sqlite db file at `path`,
     /// creating any missing PARENT directories first (s32 tasks.md
@@ -208,7 +275,7 @@ impl SqliteTier {
             return Self::open(path, false);
         }
         let rt = tokio::runtime::Runtime::new().map_err(StoreError::Io)?;
-        let unavailable = |e: String| StoreError::StoreUnavailable { store: Placement::Hot, reason: format!("{}: {e}", path.display()) };
+        let unavailable = |e: String| StoreError::StoreUnavailable { store: Placement::Progress, reason: format!("{}: {e}", path.display()) };
         let sidecar = |suffix: &str| {
             let mut name = path.as_os_str().to_os_string();
             name.push(suffix);
@@ -223,7 +290,7 @@ impl SqliteTier {
     fn open(path: &Path, on_disk: bool) -> Result<Self, StoreError> {
         let rt = tokio::runtime::Runtime::new().map_err(StoreError::Io)?;
         let path_owned = path.to_path_buf();
-        let unavailable = |e: String| StoreError::StoreUnavailable { store: Placement::Hot, reason: format!("{}: {e}", path.display()) };
+        let unavailable = |e: String| StoreError::StoreUnavailable { store: Placement::Progress, reason: format!("{}: {e}", path.display()) };
         let pool = rt.block_on(async {
             let pool = if on_disk {
                 if let Some(parent) = path.parent() {
@@ -252,7 +319,7 @@ impl SqliteTier {
 
     /// The resolved db-file path this tier was opened against —
     /// surfaced for a caller (`canon check-config`, diagnostics) that
-    /// wants to print WHERE a `hot` rung's sqlite file actually lives.
+    /// wants to print WHERE a `progress` rung's sqlite file actually lives.
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -460,6 +527,20 @@ impl SqliteTier {
         self.rt.block_on(async { sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)").execute(&self.pool).await.map(drop).map_err(|e| StoreError::Sql(e.to_string())) })
     }
 
+    /// The content of the database as one digest: `sha256:` over every row of `records_history` in key order (kind, id,
+    /// digest, `at` and body). Two files with the same rows have the same fingerprint whatever their pages hold; what
+    /// `canon migrate-revert` compares to tell whether rows were written after the migrate.
+    pub fn fingerprint(&self) -> Result<String, StoreError> {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        for row in self.all_rows()? {
+            let line = serde_json::json!([row.kind, row.id, row.digest, row.at, row.body]);
+            hasher.update(serde_json::to_vec(&line)?);
+            hasher.update(b"\n");
+        }
+        Ok(format!("sha256:{:x}", hasher.finalize()))
+    }
+
     fn read_rows(&self, query: &TierQuery, older_than: Option<DateTime<Utc>>) -> Result<Vec<RawRecord>, StoreError> {
         self.rt.block_on(async {
             let sql = match (older_than, query.since) {
@@ -477,7 +558,7 @@ impl SqliteTier {
 
 impl Tier for SqliteTier {
     fn placement(&self) -> Placement {
-        Placement::Hot
+        Placement::Progress
     }
 
     fn write(&self, record: &dyn StoredRecord) -> Result<WriteReceipt, StoreError> {
@@ -635,7 +716,7 @@ mod tests {
     #[test]
     fn connect_creates_missing_parent_directories_and_the_db_file() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("nested/deeper/hot.db");
+        let path = dir.path().join("nested/deeper/progress.db");
         assert!(!path.parent().unwrap().exists());
         let _tier = SqliteTier::connect(&path).unwrap();
         assert!(path.exists(), "the db file itself must exist after connect");
@@ -650,9 +731,9 @@ mod tests {
     /// tier.durability.13 (F7): a new db file, and the `-wal` and `-shm` SQLite makes beside it, are owner-only.
     #[cfg(unix)]
     #[test]
-    fn tier_durability_13_a_new_hot_db_and_its_sidecars_are_owner_only() {
+    fn tier_durability_13_a_new_progress_db_and_its_sidecars_are_owner_only() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(".canon/hot.db");
+        let path = dir.path().join(".canon/progress.db");
         let tier = SqliteTier::connect(&path).unwrap();
         tier.write(&change(Utc::now(), "mode")).unwrap();
         let sidecar = |suffix: &str| PathBuf::from(format!("{}{suffix}", path.display()));
@@ -665,10 +746,10 @@ mod tests {
     /// tier.durability.14 (F7 failure path): an existing db file keeps its mode, written to or not.
     #[cfg(unix)]
     #[test]
-    fn tier_durability_14_an_existing_hot_db_keeps_its_mode() {
+    fn tier_durability_14_an_existing_progress_db_keeps_its_mode() {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("hot.db");
+        let path = dir.path().join("progress.db");
         drop(SqliteTier::connect(&path).unwrap());
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
         let tier = SqliteTier::connect(&path).unwrap();
@@ -713,7 +794,7 @@ mod tests {
 
     fn rekey_fixture() -> RekeyFixture {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("hot.db");
+        let path = dir.path().join("progress.db");
         let tier = SqliteTier::connect(&path).unwrap();
         let a = change(Utc::now(), "rekey-a");
         let receipt = tier.write(&a).unwrap();
@@ -771,7 +852,7 @@ mod tests {
     #[test]
     fn connect_applies_wal_journal_mode_and_the_busy_timeout_pragma() {
         let dir = tempfile::tempdir().unwrap();
-        let tier = SqliteTier::connect(&dir.path().join("hot.db")).unwrap();
+        let tier = SqliteTier::connect(&dir.path().join("progress.db")).unwrap();
         let rt = tokio::runtime::Runtime::new().unwrap();
         let (journal_mode, busy_timeout): (String, i64) = rt.block_on(async {
             let mode: (String,) = sqlx::query_as("PRAGMA journal_mode").fetch_one(&tier.pool).await.unwrap();
@@ -786,7 +867,7 @@ mod tests {
     #[test]
     fn resubmission_of_a_byte_identical_record_is_a_deduped_no_op() {
         let dir = tempfile::tempdir().unwrap();
-        let tier = SqliteTier::connect(&dir.path().join("hot.db")).unwrap();
+        let tier = SqliteTier::connect(&dir.path().join("progress.db")).unwrap();
         let record = change(Utc::now(), "s32-dedup-test");
 
         let first = tier.write(&record).unwrap();
@@ -806,7 +887,7 @@ mod tests {
     #[test]
     fn a_key_held_by_other_json_is_a_key_conflict() {
         let dir = tempfile::tempdir().unwrap();
-        let tier = SqliteTier::connect(&dir.path().join("hot.db")).unwrap();
+        let tier = SqliteTier::connect(&dir.path().join("progress.db")).unwrap();
         let record = change(Utc::now(), "r7-conflict");
         tier.write(&record).unwrap();
         tier.rt
@@ -822,7 +903,7 @@ mod tests {
     #[test]
     fn rekey_moves_a_row_and_refuses_a_target_held_by_other_json() {
         let dir = tempfile::tempdir().unwrap();
-        let tier = SqliteTier::connect(&dir.path().join("hot.db")).unwrap();
+        let tier = SqliteTier::connect(&dir.path().join("progress.db")).unwrap();
         let a = change(Utc::now(), "rekey-a");
         let b = change(Utc::now(), "rekey-b");
         let ra = tier.write(&a).unwrap();
@@ -852,14 +933,14 @@ mod tests {
     #[test]
     fn connect_read_only_reads_rows_and_leaves_no_sidecars() {
         let dir = tempfile::tempdir().unwrap();
-        let db = dir.path().join("hot.db");
+        let db = dir.path().join("progress.db");
         let writer = SqliteTier::connect(&db).unwrap();
         writer.write(&change(Utc::now(), "ro-read")).unwrap();
         writer.checkpoint().unwrap();
         drop(writer);
         // A clean close of the last connection removes the sidecars.
-        let _ = std::fs::remove_file(dir.path().join("hot.db-wal"));
-        let _ = std::fs::remove_file(dir.path().join("hot.db-shm"));
+        let _ = std::fs::remove_file(dir.path().join("progress.db-wal"));
+        let _ = std::fs::remove_file(dir.path().join("progress.db-shm"));
         let before = std::fs::read(&db).unwrap();
 
         let tier = SqliteTier::connect_read_only(&db).unwrap();
@@ -868,7 +949,7 @@ mod tests {
 
         let mut names: Vec<String> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         names.sort();
-        assert_eq!(names, vec!["hot.db".to_string()], "no -wal/-shm left behind");
+        assert_eq!(names, vec!["progress.db".to_string()], "no -wal/-shm left behind");
         assert_eq!(std::fs::read(&db).unwrap(), before, "the db file is byte-identical");
         assert!(SqliteTier::connect_read_only(&dir.path().join("absent.db")).unwrap().read(&TierQuery::kind(RecordKind::Change)).unwrap().records.is_empty());
         assert!(!dir.path().join("absent.db").exists());
@@ -882,7 +963,7 @@ mod tests {
     #[test]
     fn write_batch_matches_a_write_loop_over_an_equivalent_corpus() {
         let dir = tempfile::tempdir().unwrap();
-        let tier = SqliteTier::connect(&dir.path().join("hot.db")).unwrap();
+        let tier = SqliteTier::connect(&dir.path().join("progress.db")).unwrap();
 
         let looped: Vec<Trajectory> = (0..6).map(|_| trajectory(Utc::now(), 0.5)).collect();
         let batched: Vec<Trajectory> = (0..6).map(|_| trajectory(Utc::now(), 0.5)).collect();
@@ -914,7 +995,7 @@ mod tests {
     #[test]
     fn tier_query_read_back_preserves_ordering_and_the_since_filter() {
         let dir = tempfile::tempdir().unwrap();
-        let tier = SqliteTier::connect(&dir.path().join("hot.db")).unwrap();
+        let tier = SqliteTier::connect(&dir.path().join("progress.db")).unwrap();
 
         let older = trajectory(Utc::now() - chrono::Duration::days(5), 0.1);
         let newer = trajectory(Utc::now(), 0.2);
@@ -938,7 +1019,7 @@ mod tests {
     #[test]
     fn records_survive_reconnect() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("hot.db");
+        let path = dir.path().join("progress.db");
         {
             let tier = SqliteTier::connect(&path).unwrap();
             tier.write(&change(Utc::now(), "s32-reconnect-test")).unwrap()
@@ -959,12 +1040,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let blocking_file = dir.path().join("not-a-directory");
         std::fs::write(&blocking_file, b"i am a file, not a directory").unwrap();
-        let db_path = blocking_file.join("hot.db");
+        let db_path = blocking_file.join("progress.db");
 
         let Err(err) = SqliteTier::connect(&db_path) else {
             panic!("a parent path component that is a plain file must fail to open")
         };
-        assert!(matches!(err, StoreError::StoreUnavailable { store: Placement::Hot, .. }), "an unopenable path must classify as StoreUnavailable(hot), got {err:?}");
+        assert!(matches!(err, StoreError::StoreUnavailable { store: Placement::Progress, .. }), "an unopenable path must classify as StoreUnavailable(progress), got {err:?}");
         assert!(err.to_string().contains(&db_path.display().to_string()), "the reason must name the path: {err}");
     }
 }

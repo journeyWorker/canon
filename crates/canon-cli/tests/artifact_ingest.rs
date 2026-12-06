@@ -7,7 +7,7 @@
 //!   the config-driven scan `canon_ingest::artifact_registry::
 //!   resolve_and_parse` already drives unmodified), and
 //! - a RECORDS-source `Handoff` row planted straight into canon-store's
-//!   own `Store` (the work tree's `.canon/hot.db`, where `handoff`
+//!   own `Store` (the work tree's `.canon/progress.db`, where `handoff`
 //!   records live) — the exact input
 //!   `canon_ingest::artifact_adapters::handoff`'s own module doc names
 //!   as "a driver living OUTSIDE this crate ... resolving canon's own
@@ -93,7 +93,7 @@ fn plant_ledger_code_review_finding(ledger_scan_root: &Path) {
 
 /// The RECORDS-source half: a real, typed `Handoff` — created, claimed,
 /// then completed — written through canon-store's own `Store` into the
-/// repo's `.canon/hot.db`, so `crate::artifact_ingest`'s read step has
+/// repo's `.canon/progress.db`, so `crate::artifact_ingest`'s read step has
 /// a genuine row to return. `events_for` (handoff.rs)
 /// emits exactly THREE events for this shape: created, claimed, done —
 /// all `NonVerdict` (design D3: "a handoff is management plumbing"),
@@ -111,7 +111,7 @@ fn plant_handoff(repo: &Path) -> HandoffId {
     let mut handoff = Handoff::new(HandoffFields { envelope, id: id.clone(), chain_id: Uuid::new_v4(), parent_handoff_id: None, seq: 1, title: "S14 fixture handoff".into(), openspec_change_slug: None, body });
     handoff.transition_to(HandoffState::InProgress, "2026-07-01T09:11:00Z".parse().unwrap(), Some("s14-agent")).unwrap();
     handoff.transition_to(HandoffState::Done, "2026-07-01T09:20:00Z".parse().unwrap(), None).unwrap();
-    Store::new(repo, false).persist(&handoff).expect("write handoff fixture into .canon/hot.db");
+    Store::new(repo, false).persist(&handoff).expect("write handoff fixture into .canon/progress.db");
     id
 }
 
@@ -620,4 +620,28 @@ fn handoff_adapter_is_unaffected_by_the_native_records_switch() {
     let review_on = on_payload["adapters"].as_array().unwrap().iter().find(|a| a["adapterId"] == "review").expect("review entry (on)");
     assert_eq!(review_on["status"], "read", "native_records is on in repo_on — `review` must actually run");
     assert_eq!(review_on["eventsParsed"], 0, "no Review record was planted in repo_on — zero events, but still a genuine READ, not disabled");
+}
+
+/// ingest.artifacts.09: the progress database cannot be opened (a directory stands where `.canon/progress.db` belongs),
+/// so the handoff source, a progress kind, is reported unavailable with its reason; the ledger source is still read and the
+/// command does not abort.
+#[test]
+fn ingest_artifacts_09_a_source_with_nowhere_to_write_degrades_to_unavailable_and_the_pass_still_runs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path();
+    std::fs::write(repo.join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n\nartifacts:\n  ledger_root: fixtures/ledger\n").unwrap();
+    plant_ledger_code_review_finding(&repo.join("fixtures/ledger"));
+    std::fs::create_dir_all(repo.join(".canon/progress.db")).unwrap();
+
+    let output = run_canon(&["ingest-records", "--repo", ".", "--json"], repo);
+    assert!(output.status.success(), "the pass does not abort: {}{}", stdout(&output), stderr(&output));
+    let payload = data_of(&stdout(&output));
+    let adapters = payload["adapters"].as_array().unwrap();
+    let handoff = adapters.iter().find(|a| a["adapterId"] == "handoff").expect("the handoff source is reported");
+    assert_eq!(handoff["status"], "unavailable", "{payload}");
+    assert_eq!(handoff["eventsParsed"], 0, "{payload}");
+    assert!(handoff["unavailableReason"].as_str().is_some_and(|reason| !reason.is_empty()), "an unavailable source says why: {payload}");
+    let ledger = adapters.iter().find(|a| a["adapterId"] == "ledger").expect("the ledger source is reported");
+    assert_eq!(ledger["status"], "read", "the other sources still run: {payload}");
+    assert_eq!(ledger["eventsParsed"], 1, "{payload}");
 }

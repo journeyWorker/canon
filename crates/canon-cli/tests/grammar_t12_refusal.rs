@@ -128,6 +128,16 @@ const REFUSALS: &[Row] = &[
     lit("policy approve", &["policy", "approve", "--approver", "alice", "--note", "reviewed"], "POLICY_REQUIRED").setup(NO_POLICY),
     lit("prompts create", &["prompts", "create", "--id", "reviewer@v1", "--manifest", "missing.json"], "CONTEXT_INPUT_NOT_FOUND"),
     lit("purge", &["purge", "--kind", "run", "--before", "2020-01-01T00:00:00Z", "--commit", "--plan-digest", "bogus"], "PLAN_STALE"),
+    // remote mode (0.51): the fixture is a local-mode repository with no `origin`, so each refuses before it reads a server.
+    lit("remote archive", &["remote", "archive", "--url", "https://canon.example.com"], "REMOTE_FORGE_UNSUPPORTED"),
+    lit("remote disable", &["remote", "disable"], "REMOTE_MODE_REQUIRED"),
+    lit("remote enable", &["remote", "enable", "--url", "https://canon.example.com"], "REMOTE_FORGE_UNSUPPORTED"),
+    lit("remote exchange", &["remote", "exchange", "--from-ci"], "REMOTE_MODE_REQUIRED"),
+    lit("remote land", &["remote", "land", "--from-ci"], "REMOTE_MODE_REQUIRED"),
+    lit("remote login", &["remote", "login", "--url", "canon.example.com", "--token-stdin"], "INPUT_INVALID"),
+    lit("remote logout", &["remote", "logout", "--url", "canon.example.com"], "INPUT_INVALID"),
+    lit("remote publish", &["remote", "publish"], "REMOTE_MODE_REQUIRED"),
+    lit("remote sync", &["remote", "sync"], "REMOTE_MODE_REQUIRED"),
     lit("report build", &["report", "build"], "CONFIG_INVALID").setup(BROKEN_CONFIG),
     lit("report snapshot", &["report", "snapshot", "snapshot-out"], "CONFIG_INVALID").setup(BROKEN_CONFIG),
     // The spec's example: the digest it names is not the brief's now.
@@ -159,6 +169,14 @@ const IDEMPOTENCY_NEEDS_STATE: &[(&str, &str)] = &[
         "strategies rollback",
         "a human's signed approval: an ssh key pinned as an allowed signer in .canon/policy.yaml, and a signature over the rollback payload, which needs ssh-keygen",
     ),
+    // remote mode (0.51): a canon server, a Forgejo and a product repository with an `origin`; tests/remote_mode.rs runs each twice
+    // against a local Forgejo (remote.release051.09, .14, .18 and .20).
+    ("remote archive", "a canon server, and a product repository whose default branch left remote mode"),
+    ("remote disable", "a repository in remote mode and its canon server"),
+    ("remote enable", "a canon server and a product repository with an `origin` on GitHub"),
+    ("remote land", "a repository in remote mode, its canon server and a CI job's identity"),
+    ("remote publish", "a repository in remote mode on a product branch, and its canon server"),
+    ("remote sync", "a repository in remote mode on a product branch, and its canon server"),
 ];
 
 /// Declared-idempotent leaves not run twice at all.
@@ -610,8 +628,8 @@ fn a_declared_idempotent_write_leaf_is_a_no_op_the_second_time() {
         let after_first = tree(&c.dir);
         let second = run_case(&c, home.path());
         let mut diff: Vec<PathBuf> = changed(&after_first, &tree(&c.dir));
-        // sqlite's own files (the db, its WAL and shared-memory index) change with every open and close of the hot tier, whatever the rows say.
-        diff.retain(|p| !p.to_string_lossy().starts_with(".canon/hot.db"));
+        // sqlite's own files (the db, its WAL and shared-memory index) change with every open and close of the progress store, whatever the rows say.
+        diff.retain(|p| !p.to_string_lossy().starts_with(".canon/progress.db"));
         for (leaf_name, prefix, _) in IDEMPOTENCY_ALLOWED_DIFF {
             if *leaf_name == name {
                 let before = diff.len();

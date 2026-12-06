@@ -21,11 +21,13 @@ use tempfile::TempDir;
 const OPTIONS: [(&str, &str, &str); 3] = [("runs create", "skill", "SKILL_ID"), ("evidence audit", "evaluator", "EVALUATOR_ID"), ("strategies rollback", "contradicting-trajectory", "TRAJECTORY_ID")];
 
 /// The Canon-defined commands the steps of all four roles use.
-const ALL_ROLES: [&str; 11] = ["completion", "context", "divergences list", "findings list", "format", "gate check", "query", "retrieve", "search", "status", "trace"];
+const ALL_ROLES: [&str; 19] = [
+    "completion", "context", "divergences list", "findings list", "format", "gate check", "query", "remote check", "remote exchange", "remote get", "remote land", "remote login", "remote logout", "remote publish", "remote sync", "retrieve", "search", "status", "trace",
+];
 const CRATE_OPERATIONS: [&str; 3] = ["schema", "skills get", "skills list"];
 
 /// The commands only a human runs: the empty array of roles.
-const HUMAN_ONLY: [&str; 5] = ["changes defer", "changes drop", "changes reopen", "divergences accept", "policy approve"];
+const HUMAN_ONLY: [&str; 8] = ["changes defer", "changes drop", "changes reopen", "divergences accept", "policy approve", "remote archive", "remote disable", "remote enable"];
 
 const ROLES: [&str; 4] = ["planner", "implementer", "reviewer", "orchestrator"];
 
@@ -152,7 +154,7 @@ fn trace_repo() -> TempDir {
     let repo = dir.path();
     let yaml = "storage:\n  mode: local\nspecs:\n  roots:\n    - id: root\n      root: .canon/specs\nwrite:\n  promote: auto\n";
     std::fs::write(repo.join("canon.yaml"), yaml).expect("canon.yaml");
-    std::fs::write(repo.join(".gitignore"), ".canon/index/\n.canon/hot.db*\n").expect("gitignore");
+    std::fs::write(repo.join(".gitignore"), ".canon/index/\n.canon/progress.db*\n").expect("gitignore");
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["commit", "-q", "-m", "base"]] {
         let out = Command::new("git").args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "gc.auto=0"]).args(args).current_dir(repo).output().expect("git");
         assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));

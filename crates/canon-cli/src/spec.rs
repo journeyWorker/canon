@@ -62,13 +62,20 @@ const ENV_VARS: &[EnvVar] = &[
 /// `CANON_TEST_STOP_AT`: a debug build fails the named step of a command
 /// that works in steps with an I/O error after the steps before it made their effects, for the tests of the `<SUBJECT>_INCOMPLETE` codes; `CANON_TEST_EIO`: a debug build fails the reads of the paths a glob names with
 /// `EIO`, the error a repeat can pass, for the tests of every `_UNAVAILABLE` call site (`canon_store::eio`); `CANON_TEST_GIT_DEADLINE_MS`: how long a debug build lets one git call run before it stops the git process, in milliseconds
-/// (a release build has no such variable and always allows 300 seconds), for the tests of the git deadline (`canon_store::git`)).
+/// (a release build has no such variable and always allows 300 seconds), for the tests of the git deadline (`canon_store::git`);
+/// `CANON_REMOTE_BATCH_CHILD`: set by a remote-mode batch on each element it runs, which then writes its files and pushes nothing (the batch
+/// pushes them as one commit); `CANON_SERVER_TEST_OIDC_ISSUER`: the OIDC issuer a debug build of `canon-server` trusts in place of GitHub
+/// Actions, for its hermetic tests; `CANON_REMOTE`: `fake` makes a build with the test-only `remote-fake` feature answer the canon
+/// server's calls in the process, for `atip check`; a release build has no such feature and never reads it).
 pub const INTERNAL_ENV: &[&str] = &[
     "CANON_ARCHIVE_ROOT",
     "CANON_DASHBOARD_DIST",
     "CANON_GIT_ROOT",
-    "CANON_HOT_ROOT",
+    "CANON_PROGRESS_ROOT",
     "CANON_LEARN_ROOT",
+    "CANON_REMOTE",
+    "CANON_REMOTE_BATCH_CHILD",
+    "CANON_SERVER_TEST_OIDC_ISSUER",
     "CANON_TEST_EIO",
     "CANON_TEST_GIT_DEADLINE_MS",
     "CANON_TEST_HOLD_AFTER_RUN_MS",
@@ -167,6 +174,7 @@ pub const COLLECTIONS: &[(&str, bool, Option<&str>)] = &[
     ("plugins", false, None),
     ("policy", true, None),
     ("prompts", false, None),
+    ("remote", true, None),
     ("report", true, None),
     ("reviews", false, None),
     ("runs", false, None),
@@ -231,6 +239,10 @@ pub const REQUIRED: &[(&str, &[&str])] = &[
     ("purge", &["kind", "before"]),
     ("query", &["kind"]),
     ("regime-show", &["roleSegment", "repoName", "area", "hash"]),
+    ("remote archive", &["url"]),
+    ("remote enable", &["url"]),
+    ("remote login", &["url"]),
+    ("remote logout", &["url"]),
     ("report snapshot", &["dir"]),
     ("retrieve", &["forRole"]),
     ("reviews brief", &["change", "actor", "round", "verdict", "digest"]),
@@ -453,7 +465,13 @@ fn op_of(root: &Command, relaxed: &Command, path: &str, cmd: &Command) -> Built<
         Effect::Write => Op::write(idempotency()?),
         Effect::Destructive => Op::destructive(idempotency()?),
     };
-    if let Some(note) = meta.effect_note {
+    // a records write is one commit pushed to the server in remote mode (0.51): its note says so
+    let pushes = (crate::remote::class_of(path) == Some(crate::remote::Class::Record)).then_some(crate::remote::PUSH_NOTE);
+    let note = match (meta.effect_note, pushes) {
+        (Some(own), Some(push)) => Some(format!("{own}; {push}")),
+        (own, push) => own.or(push).map(str::to_string),
+    };
+    if let Some(note) = note {
         op = op.note(note);
     }
     if let Some((_, verb)) = path.split_once(' ') {

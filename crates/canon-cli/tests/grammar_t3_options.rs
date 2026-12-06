@@ -37,8 +37,9 @@ const DECLARED_SUBSETS: &[(&str, &str)] = &[("kind", "purge"), ("kind", "gate pr
 /// Options that name an act, not a mode; a mode is a flag, never a valued option.
 const VERBS: &[&str] = &["add", "new", "list", "show", "check", "verify", "validate", "approve", "accept", "move", "update", "get", "delete", "remove", "create", "set"];
 
-/// Leaves with no `--repo`: they need no repo (`docs/design/cli-commands-0.28.md`, Shared).
-const NO_REPO: &[&str] = &["schema", "selftest", "completion", "regime-show", "skills get", "skills list"];
+/// Leaves with no `--repo`: they need no repo (`docs/design/cli-commands-0.28.md`, Shared; 0.51: `remote login` and `remote
+/// logout` keep the user's credential for a server, in no repository).
+const NO_REPO: &[&str] = &["schema", "selftest", "completion", "regime-show", "skills get", "skills list", "remote login", "remote logout"];
 
 /// Short aliases the grammar allows; `-h` and `-V` are clap's own, `-o` is `--output`.
 const SHORTS: &[(char, Option<&str>)] = &[('h', None), ('V', None), ('o', Some("output")), ('q', None)];

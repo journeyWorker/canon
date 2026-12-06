@@ -1,11 +1,11 @@
 {
   "policy_digest": "sha256:cb86210466b05fdec9a37d3f717703b15af87ac5b9c2f833999ac5c5e8ba2d17",
   "approved_by": "journey",
-  "approved_at": "2026-12-05T05:42:47Z",
-  "note": "Delegated: journey's standing delegation (2026-12-01: clean plan review -> agents approve) and his 2026-12-05 order to proceed alone except data deletion, core architecture and stable-contract breaks. journey did not read this brief. Its one break, NOT_OBJECT field /<index> (#170), is journey's own ruling in 단두대 #210. Plan review round 7 approve, plan-reviewer-050, no open P0/P1.",
+  "approved_at": "2026-12-06T04:09:56Z",
+  "note": "journey approved in guillotine #257: option approve, all questions at their defaults",
   "relay": {
     "role": "orchestrator",
-    "actor": "canon-BEA",
-    "tool": "chat"
+    "actor": "canon-ALB",
+    "tool": "guillotine"
   }
 }

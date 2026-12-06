@@ -324,10 +324,10 @@ fn atip_codeexit_04_a_subject_move_blocked_for_two_causes_lists_both_in_details(
     assert!(codes.contains(&"SUBJECT_APPROVAL_REQUIRED") && codes.contains(&"SUBJECT_INVALID"), "each cause has its own code: {codes:?}");
 }
 
-/// atip.codeexit.08 (the hot rung): a refused `ingest plans` leaves the tree byte-identical even when canon.yaml has a sqlite hot rung, whose file
+/// atip.codeexit.08 (the progress store): a refused `ingest plans` leaves the tree byte-identical even when canon.yaml has a sqlite progress store, whose file
 /// a store would create as it opens: the sources are judged before any store is opened.
 #[test]
-fn atip_codeexit_08_a_refused_ingest_does_not_create_the_hot_store() {
+fn atip_codeexit_08_a_refused_ingest_does_not_create_the_progress_store() {
     let dir = git_repo();
     let d = dir.path();
     std::fs::write(d.join("canon.yaml"), "storage:\n  mode: local\nplans:\n  sources:\n    - dialect: openspec\n      root: openspec\n").unwrap();
@@ -335,7 +335,7 @@ fn atip_codeexit_08_a_refused_ingest_does_not_create_the_hot_store() {
     std::fs::write(d.join("openspec/changes/widget/proposal.md"), "## Why\n\nWidgets.\n").unwrap();
     std::fs::write(d.join("openspec/changes/widget/tasks.md"), "- [ ] 1.1 wire it\n").unwrap();
     refused(d, None, &["ingest-plans"], "INGEST_SOURCE_INVALID", false);
-    assert!(!d.join(".canon/hot.db").exists(), "no hot store was created");
+    assert!(!d.join(".canon/progress.db").exists(), "no progress store was created");
 }
 
 /// The exit of a registry row: 2 when the code is a refusal, 1 when the command ran and stopped.

@@ -44,7 +44,7 @@ canon report build
 canon report build --repo /path/to/repo
 ```
 
-The report reads every record directly: the ledger, `.canon/hot.db` and the
+The report reads every record directly: the ledger, `.canon/progress.db` and the
 learn parquet under `.canon/learn/`. No section lists kinds it did not read.
 
 **Done when:** `canon report build` exits `0` and `canon report check`

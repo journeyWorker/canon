@@ -56,6 +56,17 @@ prompts.get	dispatch.manifest.23	dispatch.manifest.24
 purge	tier.storage.16	tier.storage.17
 query	query.read.06,query.read.81	context.capability.17,query.read.80
 regime-show	context.capability.24	retrieve.guidance.07
+remote.archive	remote.release051.20	remote.release051.21
+remote.check	remote.release051.16	remote.release051.12
+remote.disable	remote.release051.20	remote.release051.21
+remote.enable	remote.release051.07,remote.release051.09	remote.release051.08
+remote.exchange	remote.release051.16	remote.release051.12
+remote.get	remote.release051.07	remote.release051.13
+remote.land	remote.release051.18	remote.release051.19
+remote.login	remote.release051.07	remote.release051.12
+remote.logout	remote.release051.20	remote.release051.12
+remote.publish	remote.release051.14	remote.release051.15
+remote.sync	remote.release051.10,remote.release051.14	remote.release051.15
 report.build	report.generation.01,report.generation.10	report.generation.11
 report.check	report.generation.03,report.generation.13	report.generation.02,report.generation.04
 report.snapshot	report.generation.07	report.generation.14

@@ -16,7 +16,18 @@ use tempfile::TempDir;
 const SKIPPED: &[(&str, &str)] = &[("dashboard", "binds a port and serves until the process is stopped")];
 
 fn canon(dir: &Path, args: &[String]) -> Output {
-    hermetic::canon().args(args).current_dir(dir).env("CANON_ACTOR", "json-contract").output().expect("spawn canon binary")
+    use std::io::Write as _;
+    let mut command = hermetic::canon();
+    // a credential `remote login` keeps goes to a directory of this test, never to the caller's configuration
+    static CONFIG: std::sync::LazyLock<TempDir> = std::sync::LazyLock::new(|| TempDir::new().expect("a configuration directory"));
+    command.args(args).current_dir(dir).env("CANON_ACTOR", "json-contract").env("XDG_CONFIG_HOME", CONFIG.path());
+    if !args.windows(2).any(|pair| pair[0] == "remote" && pair[1] == "login") {
+        return command.output().expect("spawn canon binary");
+    }
+    // `remote login --token-stdin` reads its token from stdin
+    let mut child = command.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().expect("spawn canon binary");
+    child.stdin.take().expect("piped stdin").write_all(b"0123456789abcdef0123456789abcdef01234567\n").expect("write the token");
+    child.wait_with_output().expect("wait for canon")
 }
 
 fn run(dir: &Path, args: &[&str]) -> Output {
