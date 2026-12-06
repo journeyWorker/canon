@@ -49,8 +49,15 @@ fn decode(part: &str) -> Result<Vec<u8>, Rejected> {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(part.trim_end_matches('=')).map_err(|e| Rejected::Invalid(format!("not base64url: {e}")))
 }
 
-/// The issuer's signing keys by `kid`: `(n, e)` of each RSA key.
-fn keys(issuer: &str) -> Result<Vec<(String, Vec<u8>, Vec<u8>)>, Rejected> {
+/// One RSA signing key of the issuer.
+struct RsaKey {
+    kid: String,
+    n: Vec<u8>,
+    e: Vec<u8>,
+}
+
+/// The issuer's RSA signing keys.
+fn keys(issuer: &str) -> Result<Vec<RsaKey>, Rejected> {
     let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).http_status_as_error(false).build().into();
     let fetch = |url: &str| -> Result<Value, Rejected> {
         let mut response = agent.get(url).call().map_err(|e| Rejected::Unavailable(format!("{url}: {e}")))?;
@@ -68,7 +75,7 @@ fn keys(issuer: &str) -> Result<Vec<(String, Vec<u8>, Vec<u8>)>, Rejected> {
             continue;
         }
         let (Some(n), Some(e)) = (key["n"].as_str(), key["e"].as_str()) else { continue };
-        out.push((key["kid"].as_str().unwrap_or_default().to_string(), decode(n)?, decode(e)?));
+        out.push(RsaKey { kid: key["kid"].as_str().unwrap_or_default().to_string(), n: decode(n)?, e: decode(e)? });
     }
     Ok(out)
 }
@@ -85,8 +92,8 @@ pub fn verify(token: &str, audience: &str, now: i64) -> Result<Claims, Rejected>
     let kid = header["kid"].as_str().unwrap_or_default();
     let signed = format!("{head}.{body}");
     let signature = decode(signature)?;
-    let verified = keys(&issuer)?.into_iter().filter(|(id, _, _)| kid.is_empty() || id == kid).any(|(_, n, e)| {
-        ring::signature::RsaPublicKeyComponents { n: &n, e: &e }.verify(&ring::signature::RSA_PKCS1_2048_8192_SHA256, signed.as_bytes(), &signature).is_ok()
+    let verified = keys(&issuer)?.into_iter().filter(|key| kid.is_empty() || key.kid == kid).any(|key| {
+        ring::signature::RsaPublicKeyComponents { n: &key.n, e: &key.e }.verify(&ring::signature::RSA_PKCS1_2048_8192_SHA256, signed.as_bytes(), &signature).is_ok()
     });
     if !verified {
         return Err(Rejected::Invalid("the signature does not verify with the issuer's keys".to_string()));

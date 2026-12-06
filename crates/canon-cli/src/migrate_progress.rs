@@ -278,7 +278,7 @@ pub fn revert_plan(repo: &Path, backup: &Path) -> Result<Option<Revert>, CliErro
     let action = if !current.is_file() {
         Action::RestoreCopy
     } else {
-        let now = fingerprint(&current).map_err(|e| crate::read_cause::repo_error(e))?;
+        let now = fingerprint(&current).map_err(crate::read_cause::repo_error)?;
         match (&record.sealed, record.moved) {
             (Some(sealed), _) if *sealed == now => Action::RestoreCopy,
             (_, true) => Action::MoveBack,

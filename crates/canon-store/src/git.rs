@@ -468,11 +468,6 @@ mod tests {
     use super::*;
 
     impl GitCall<'_> {
-        fn within(mut self, deadline: Duration) -> Self {
-            self.deadline = deadline;
-            self
-        }
-
         fn at_most(mut self, bytes: usize) -> Self {
             self.output_limit = bytes;
             self

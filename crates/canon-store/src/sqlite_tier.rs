@@ -203,7 +203,7 @@ pub fn take_for_move(path: &Path) -> Result<(), TakeError> {
         Err(e) => return Err(TakeError::Failed(format!("{}: {e}", path.display()))),
     }
     let rt = tokio::runtime::Runtime::new().map_err(|e| TakeError::Failed(e.to_string()))?;
-    let busy = |e: &sqlx::Error| e.as_database_error().and_then(|d| d.code()).is_some_and(|code| matches!(code.as_ref(), "5" | "6" | "261" | "517"));
+    let busy = |e: &sqlx::Error| e.as_database_error().and_then(sqlx::error::DatabaseError::code).is_some_and(|code| matches!(code.as_ref(), "5" | "6" | "261" | "517"));
     rt.block_on(async {
         let opts = sqlx::sqlite::SqliteConnectOptions::new().filename(path).create_if_missing(false).busy_timeout(std::time::Duration::ZERO);
         let mut conn = sqlx::ConnectOptions::connect(&opts).await.map_err(|e| if busy(&e) { TakeError::Busy(e.to_string()) } else { TakeError::Failed(format!("{}: {e}", path.display())) })?;

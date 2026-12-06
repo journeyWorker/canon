@@ -32,8 +32,8 @@ fn write_token(config: &Config, token: &str) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
-        options.mode(0o600);
-    }
+        options.mode(0o600)
+    };
     let mut file = options.open(path).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     file.write_all(format!("{token}\n").as_bytes()).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }

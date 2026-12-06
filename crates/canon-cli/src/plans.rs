@@ -294,7 +294,10 @@ pub struct PlansOutcome {
     pub progress_store: Option<String>,
 }
 
-impl Report for PlansOutcome {}
+impl Report for PlansOutcome {
+    /// 2.0 (0.51): the store member is `progressStore`.
+    const SCHEMA_VERSION: &'static str = "2.0";
+}
 
 /// `canon.yaml`'s top-level `plans:` section — see module doc.
 #[derive(Debug, Default, Deserialize)]

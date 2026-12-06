@@ -90,14 +90,14 @@ fn store(entries: &BTreeMap<String, Entry>) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
-        options.mode(0o600);
-    }
+        options.mode(0o600)
+    };
     {
         use std::io::Write as _;
         let mut out = options.open(&temp)?;
         out.write_all(text.as_bytes())?;
         out.sync_all()?;
-    }
+    };
     std::fs::rename(&temp, &file)
 }
 

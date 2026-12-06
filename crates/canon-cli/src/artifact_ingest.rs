@@ -614,7 +614,10 @@ pub struct ArtifactIngestOutcome {
     pub progress_store: Option<String>,
 }
 
-impl Report for ArtifactIngestOutcome {}
+impl Report for ArtifactIngestOutcome {
+    /// 2.0 (0.51): the store member is `progressStore`.
+    const SCHEMA_VERSION: &'static str = "2.0";
+}
 
 #[derive(Debug, Clone, Default, Deserialize)]
 struct ArtifactsSectionManifest {

@@ -19,7 +19,7 @@ in your ids. Use only the arguments on a line; never guess one. Ask `canon schem
 <operation> --json` only for an operation this block does not list, or after an `INPUT_INVALID` refusal.
 
 <!-- canon:generated commands-orchestrator begin -->
-Every operation takes `--as <ROLE>` and `--json`; `--repo <DIR>` too, except `completion`, `regime-show`, `schema`, `selftest`, `skills get`, `skills list`. `--input <JSON|FILE|->` runs an operation from one JSON document (an array is a batch) and is on every operation. Its keys are the argument names in camelCase, operands included (`id`), singular even when the argument repeats (the value is then an array; `[]` is equivalent to leaving the key out), and a number is a JSON number. An argv integer is `-?(0|[1-9][0-9]*)`: `+1` and `01` are refused. `--fields <FIELDS>` is a comma list of the paths `canon schema <OPERATION> --json` declares under `outputs[].fields.paths`; a path is the record's own key, spelled as the answer spells it.
+Every operation takes `--as <ROLE>` and `--json`; `--repo <DIR>` too, except `completion`, `regime-show`, `remote login`, `remote logout`, `schema`, `selftest`, `skills get`, `skills list`. `--input <JSON|FILE|->` runs an operation from one JSON document (an array is a batch) and is on every operation. Its keys are the argument names in camelCase, operands included (`id`), singular even when the argument repeats (the value is then an array; `[]` is equivalent to leaving the key out), and a number is a JSON number. An argv integer is `-?(0|[1-9][0-9]*)`: `+1` and `01` are refused. `--fields <FIELDS>` is a comma list of the paths `canon schema <OPERATION> --json` declares under `outputs[].fields.paths`; a path is the record's own key, spelled as the answer spells it.
 A `usage:` line shows the syntax and is not itself a command to run (the runnable example under it is): `<X>` is a value, `[x]` optional, `a | b` a choice, `(a | b)` exactly one is required, `[--x <V>]*` may repeat, `<X>+` is one or more, `[--a --b <V>]` go together. An argument that is not on the line does not exist: it is refused (`INPUT_INVALID`, reason `UNKNOWN_ARGUMENT`).
 
 ```text
@@ -158,7 +158,7 @@ canon format .canon/specs --json
 ```
 ```text
 # Run the coverage/ledger/staleness/trust checks (0 clean, 1 red, 2 usage)
-usage: canon gate check [--release]
+usage: canon gate check [--release] [--from-ci] [--branch <BRANCH>]
 ```
 ```bash
 canon gate check --json
@@ -278,6 +278,62 @@ usage: canon regime-show --role-segment <NAME> --repo-name <NAME> --area <NAME> 
 ```
 ```bash
 canon regime-show --role-segment reviewer --repo-name my-repo --area api --hash abcdef012345 --json
+```
+```text
+# Check the server, the layout and surface versions, the records repository, the push and the protection rules
+usage: canon remote check
+```
+```bash
+canon remote check --json
+```
+```text
+# Exchange this CI job's identity token for a token narrowed to the records repository
+usage: canon remote exchange [--from-ci] [--url <URL>]
+```
+```bash
+canon remote exchange --from-ci --json
+```
+```text
+# Show the storage mode, the server, the copy of the records and the credential; sends nothing
+usage: canon remote get
+```
+```bash
+canon remote get --json
+```
+```text
+# Write the land commit of a product commit of the default branch to the records default branch
+usage: canon remote land [--from-ci] [--branch <BRANCH>] [--product-rev <COMMIT>]
+```
+```bash
+canon remote land --from-ci --json
+```
+```text
+# Keep a Forgejo token for a canon server, read from stdin
+usage: canon remote login --url <URL> [--token-stdin]
+```
+```bash
+canon remote login --url https://canon.example.com --token-stdin --json
+```
+```text
+# Forget the credential kept for a canon server
+usage: canon remote logout --url <URL>
+```
+```bash
+canon remote logout --url https://canon.example.com --json
+```
+```text
+# Send the drafts of the copy (files changed by hand) as one records commit
+usage: canon remote publish
+```
+```bash
+canon remote publish --json
+```
+```text
+# Make or update the records branch of the product branch, and put the copy on it
+usage: canon remote sync [--branch <BRANCH>] [--adopt <COMMIT>]
+```
+```bash
+canon remote sync --json
 ```
 ```text
 # Write the status report (.canon/REPORT.md)

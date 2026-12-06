@@ -177,6 +177,9 @@ pub struct StatusReport {
     /// a file nothing read does not. A file that could not be read is not in it. Select `inputs.digest` alone with `--fields`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inputs: Option<StatusInputs>,
+    /// Where the records are kept (0.51): `canon status` itself fills it; absent where canon.yaml cannot be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub storage: Option<StatusStorage>,
     /// The next steps, role-filtered: carried in `meta.next`, not in `data`; `nextOmitted` and `waitingOn` are in `data`.
     #[serde(skip)]
     #[schemars(skip)]
@@ -211,7 +214,31 @@ pub struct StatusReport {
     pub examined: bool,
 }
 
-impl Report for StatusReport {}
+impl Report for StatusReport {
+    /// 1.1 (0.51): the optional `storage`.
+    const SCHEMA_VERSION: &'static str = "1.1";
+}
+
+/// Where the records are kept (0.51).
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusStorage {
+    /// `local` (in the product repository) or `remote` (in a records repository of a canon server).
+    pub mode: &'static str,
+    /// Remote mode: the local copy of the records, absent before it is made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copy: Option<crate::remote::ops::CopyState>,
+}
+
+impl StatusStorage {
+    /// The storage of the repository at `repo`; `None` when canon.yaml cannot be read.
+    fn of(repo: &Path) -> Option<Self> {
+        match crate::remote::settings(repo).ok()? {
+            None => Some(Self { mode: "local", copy: None }),
+            Some(_) => Some(Self { mode: "remote", copy: crate::remote::ops::copy_state(repo).map(|(copy, ..)| copy) }),
+        }
+    }
+}
 
 /// Where audits stand (0.15 D3).
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -611,6 +638,7 @@ pub fn run(repo: &Path, json: bool, fields: Option<&str>) -> u8 {
     canon_store::eio::tap::start();
     let mut report = resolve_for_status(&repo);
     report.inputs = Some(StatusInputs::of(&repo, canon_store::eio::tap::finish()));
+    report.storage = StatusStorage::of(&repo);
     report.apply_role(Role::current(None));
     // A ledger that could not be read gave the report nothing to count (D3): `unverifiable`, never a silent pass.
     let coverage = status_coverage(&repo, &report);
@@ -1010,6 +1038,7 @@ fn finish(
         audits,
         dangling_references: None,
         inputs: None,
+        storage: None,
         next,
         next_omitted,
         waiting_on: None,

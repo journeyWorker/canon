@@ -249,7 +249,8 @@ pub struct PurgeReport {
 
 impl Report for PurgeReport {
     /// 1.1: the plan is `atip::plan::Preview`, whose `effects` may carry an `append` of the audit line and whose `planDigest` is `sha256:` and 64 hex digits.
-    const SCHEMA_VERSION: &'static str = "1.1";
+    /// 2.0 (0.51): the `store` value of the progress database is `progress`.
+    const SCHEMA_VERSION: &'static str = "2.0";
 }
 
 /// The `data` of a purge that stopped partway: the stores are not transactional, so

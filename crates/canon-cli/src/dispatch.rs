@@ -781,7 +781,8 @@ pub struct DispatchBeginReport<'a> {
 }
 
 impl crate::reports::Report for DispatchBeginReport<'_> {
-    const SCHEMA_VERSION: &'static str = "1.1";
+    /// 2.0 (0.51): the store member is `progressStore`.
+    const SCHEMA_VERSION: &'static str = "2.0";
 }
 
 /// `canon runs end`: the run closed.
@@ -798,7 +799,10 @@ pub struct DispatchEndReport {
     pub progress_store: Option<String>,
 }
 
-impl crate::reports::Report for DispatchEndReport {}
+impl crate::reports::Report for DispatchEndReport {
+    /// 2.0 (0.51): the store member is `progressStore`.
+    const SCHEMA_VERSION: &'static str = "2.0";
+}
 
 /// How many edges of the plan-vs-actual diff fell into each class.
 #[derive(Debug, Serialize, JsonSchema)]

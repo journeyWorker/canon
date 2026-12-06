@@ -75,7 +75,7 @@ impl Copy {
 
     /// The copy of `root`, sending `credential` to the server.
     pub fn new(root: &Path, credential: Option<&Entry>) -> Copy {
-        let mut config = credential.map(Entry::git_config).unwrap_or_default();
+        let mut config = credential.map_or_default(Entry::git_config);
         let identity = |key: &str, fallback: &str| GitCall::new(root).args(["config", "--get", key]).run().ok().map(|output| output.stdout_trimmed()).filter(|value| !value.is_empty()).unwrap_or_else(|| fallback.to_string());
         config.push(("user.name".into(), identity("user.name", "canon")));
         config.push(("user.email".into(), identity("user.email", "canon@localhost")));
@@ -190,7 +190,7 @@ impl Copy {
 
     /// The paths `rev` holds, relative to `.canon/`.
     pub fn files(&self, rev: &str) -> Vec<String> {
-        self.git().args(["ls-tree", "-r", "-z", "--name-only", rev]).tree_listing().run().map(|output| names(&output.stdout)).unwrap_or_default()
+        self.git().args(["ls-tree", "-r", "-z", "--name-only", rev]).tree_listing().run().map_or_default(|output| names(&output.stdout))
     }
 
     /// Put a copy with nothing checked out on `branch` at `target`: a file already in the work tree at a path `target`
@@ -245,7 +245,7 @@ impl Copy {
     /// Give back the tracked files the work tree lost (not staged as deletions): the pull of the move to remote mode
     /// deletes them, and they are no drafts.
     pub fn restore_deleted(&self) {
-        let lost = self.git().args(["ls-files", "-d", "-z"]).tree_listing().run().map(|output| names(&output.stdout)).unwrap_or_default();
+        let lost = self.git().args(["ls-files", "-d", "-z"]).tree_listing().run().map_or_default(|output| names(&output.stdout));
         if lost.is_empty() {
             return;
         }
@@ -256,7 +256,7 @@ impl Copy {
 
     /// The paths that differ between the commits `from` and `to`.
     pub fn changed(&self, from: &str, to: &str) -> Vec<String> {
-        self.git().args(["diff", "--name-only", "-z", "--no-renames", from, to]).tree_listing().run().map(|output| names(&output.stdout)).unwrap_or_default()
+        self.git().args(["diff", "--name-only", "-z", "--no-renames", from, to]).tree_listing().run().map_or_default(|output| names(&output.stdout))
     }
 
     /// Move the copy to `branch` at `target`, keeping every draft as it is.

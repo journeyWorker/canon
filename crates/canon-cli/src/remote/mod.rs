@@ -193,14 +193,14 @@ pub fn origin_url(root: &Path) -> Option<String> {
     GitCall::new(root).args(["remote", "get-url", "origin"]).run().ok().map(|output| output.stdout_trimmed()).filter(|url| !url.is_empty())
 }
 
-/// The product repository: `remote.repo` when set (or `given`), else `origin`.
+/// The product repository: `remote.product` when set (or `given`), else `origin`.
 ///
 /// # Errors
 /// `REMOTE_FORGE_UNSUPPORTED` when it is not a GitHub repository.
 pub fn product(root: &Path, given: Option<&str>) -> Result<Product, CliError> {
     let named = given.map(str::to_string).or_else(|| origin_url(root));
     let Some(named) = named else {
-        return Err(refused("REMOTE_FORGE_UNSUPPORTED", "the product repository has no `origin` and canon.yaml no `remote.repo`"));
+        return Err(refused("REMOTE_FORGE_UNSUPPORTED", "the product repository has no `origin` and canon.yaml no `remote.product`"));
     };
     parse_github(&named).ok_or_else(|| refused("REMOTE_FORGE_UNSUPPORTED", format!("the product repository {named} is not a github.com repository")).received(named.clone()))
 }
@@ -259,8 +259,7 @@ pub fn tracked_canon_files(root: &Path) -> Vec<String> {
         .args(["ls-files", "-z", "--", ".canon"])
         .tree_listing()
         .run()
-        .map(|output| output.stdout.split(|byte| *byte == 0).filter(|name| !name.is_empty()).map(|name| String::from_utf8_lossy(name).into_owned()).collect())
-        .unwrap_or_default()
+        .map_or_default(|output| output.stdout.split(|byte| *byte == 0).filter(|name| !name.is_empty()).map(|name| String::from_utf8_lossy(name).into_owned()).collect())
 }
 
 /// `REMOTE_TREE_CONFLICT` when the product tree at `root` still tracks files under `.canon/`.

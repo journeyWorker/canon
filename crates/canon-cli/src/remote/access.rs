@@ -117,7 +117,7 @@ impl Access {
                 return Err(refusal);
             }
         }
-        let product = super::product(root, settings.repo.as_deref())?;
+        let product = super::product(root, settings.product.as_deref())?;
         let mut credential = credentials::require(&settings.url)?;
         if !branching.adopt {
             if let Some(refusal) = super::tree_refusal(root) {

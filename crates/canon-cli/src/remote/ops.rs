@@ -94,7 +94,7 @@ pub fn get(root: &Path) -> Result<RemoteGetReport, CliError> {
         Some((copy, branch, layout)) => (Some(copy), branch, layout),
         None => (None, None, None),
     };
-    let product = settings.repo.clone().or_else(|| super::product(root, None).ok().map(|product| format!("github.com/{}", product.path())));
+    let product = settings.product.clone().or_else(|| super::product(root, None).ok().map(|product| format!("github.com/{}", product.path())));
     Ok(RemoteGetReport {
         id: "remote",
         mode: "remote",
@@ -141,7 +141,7 @@ fn check(name: &'static str, result: Result<String, String>) -> Check {
 /// `REMOTE_MODE_REQUIRED`, `REMOTE_CREDENTIAL_REQUIRED`, `REMOTE_CREDENTIAL_EXPIRED`, `REMOTE_FORGE_UNSUPPORTED`.
 pub fn check_remote(root: &Path) -> Result<RemoteCheckReport, CliError> {
     let settings = super::require(root)?;
-    let product = super::product(root, settings.repo.as_deref())?;
+    let product = super::product(root, settings.product.as_deref())?;
     let credential = credentials::require(&settings.url)?;
     let server = Server::new(&settings.url, Duration::from_secs(10));
     let info = server.info();
@@ -290,11 +290,11 @@ pub fn exchange_from_ci(settings: &RemoteConfig, product: &Product) -> Result<En
 pub fn exchange(root: &Path, url: Option<&str>) -> Result<RemoteExchangeReport, CliError> {
     let settings = match (url, super::settings(root)?) {
         (Some(url), Some(settings)) => RemoteConfig { url: url.to_string(), ..settings },
-        (Some(url), None) => RemoteConfig { url: url.to_string(), git: None, repo: None },
+        (Some(url), None) => RemoteConfig { url: url.to_string(), git: None, product: None },
         (None, Some(settings)) => settings,
         (None, None) => return Err(refused("REMOTE_MODE_REQUIRED", "this repository is in local mode and no --url names a canon server")),
     };
-    let product = super::product(root, settings.repo.as_deref())?;
+    let product = super::product(root, settings.product.as_deref())?;
     let entry = exchange_from_ci(&settings, &product)?;
     Ok(RemoteExchangeReport { id: credentials::key(&settings.url), kind: "ci", account: entry.account.unwrap_or_default(), repository: entry.repository.unwrap_or_default(), expires_at: entry.expires_at.unwrap_or_default() })
 }

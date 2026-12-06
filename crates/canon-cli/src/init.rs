@@ -421,7 +421,10 @@ pub struct InitCheckReport {
     pub sections: Vec<InitCheckSection>,
 }
 
-impl crate::json_out::Report for InitCheckReport {}
+impl crate::json_out::Report for InitCheckReport {
+    /// 2.0 (0.51): the progress section is `progress-store`.
+    const SCHEMA_VERSION: &'static str = "2.0";
+}
 
 /// What `canon init` writes besides `canon.yaml` (the opt-out flags).
 #[derive(Debug, Clone)]

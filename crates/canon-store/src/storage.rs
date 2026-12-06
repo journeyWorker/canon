@@ -144,7 +144,7 @@ pub struct RemoteConfig {
     /// The git host of the records repository; absent, the server's `repositories.get` names it.
     pub git: Option<String>,
     /// The product repository as `github.com/<owner>/<name>`; absent, it is read from `origin`.
-    pub repo: Option<String>,
+    pub product: Option<String>,
 }
 
 /// Why `canon.yaml` cannot be read as a storage setting. `field()` is the key that is wrong.
@@ -213,8 +213,8 @@ impl StorageConfig {
             (false, Some(_)) => return Err(invalid("remote", "`remote:` only with `storage.mode: remote`")),
             (true, None) => return Err(invalid("remote.url", "`storage.mode: remote` needs `remote.url`, the canon server")),
             (true, Some(block)) => {
-                let Some(block) = block.as_mapping() else { return Err(invalid("remote", "a mapping of `url`, `git` and `repo`")) };
-                let (mut url, mut git, mut repo) = (None, None, None);
+                let Some(block) = block.as_mapping() else { return Err(invalid("remote", "a mapping of `url`, `git` and `product`")) };
+                let (mut url, mut git, mut product) = (None, None, None);
                 for (key, value) in block {
                     let Some(key) = key.as_str() else { return Err(invalid("remote", "keys are strings")) };
                     let field = format!("remote.{key}");
@@ -222,12 +222,12 @@ impl StorageConfig {
                     match key {
                         "url" => url = Some(text().filter(|url| is_http_url(url)).ok_or_else(|| invalid(&field, "an http(s) URL"))?),
                         "git" => git = Some(text().filter(|url| is_http_url(url)).ok_or_else(|| invalid(&field, "an http(s) URL"))?),
-                        "repo" => repo = Some(text().filter(|repo| repo.split('/').count() == 3 && !repo.split('/').any(str::is_empty)).ok_or_else(|| invalid(&field, "`<host>/<owner>/<name>`"))?),
-                        _ => return Err(invalid(&field, "only `url`, `git` and `repo` are known")),
+                        "product" => product = Some(text().filter(|product| product.split('/').count() == 3 && !product.split('/').any(str::is_empty)).ok_or_else(|| invalid(&field, "`<host>/<owner>/<name>`"))?),
+                        _ => return Err(invalid(&field, "only `url`, `git` and `product` are known")),
                     }
                 }
                 let url: String = url.ok_or_else(|| invalid("remote.url", "`storage.mode: remote` needs `remote.url`, the canon server"))?;
-                config.remote = Some(RemoteConfig { url: url.trim_end_matches('/').to_string(), git: git.map(|g: String| g.trim_end_matches('/').to_string()), repo });
+                config.remote = Some(RemoteConfig { url: url.trim_end_matches('/').to_string(), git: git.map(|g: String| g.trim_end_matches('/').to_string()), product });
             }
         }
         Ok(config)
@@ -261,7 +261,7 @@ mod tests {
         assert_eq!(StorageConfig::from_yaml("storage: { mode: local, attachments: lfs }\n").unwrap().attachments, Attachments::Lfs);
         assert_eq!(StorageConfig::from_yaml("storage: { mode: local }\n").unwrap().attachments, Attachments::Git);
         let remote = StorageConfig::from_yaml("storage: { mode: remote }\nremote: { url: https://canon.example.com/ }\n").unwrap();
-        assert_eq!(remote.remote, Some(RemoteConfig { url: "https://canon.example.com".into(), git: None, repo: None }));
+        assert_eq!(remote.remote, Some(RemoteConfig { url: "https://canon.example.com".into(), git: None, product: None }));
         for (yaml, field) in [
             ("storage: { mode: cloud }\n", "storage.mode"),
             ("storage: { mode: remote }\n", "remote.url"),
@@ -269,7 +269,7 @@ mod tests {
             ("remote: { url: https://canon.example.com }\n", "remote"),
             ("storage: { mode: local }\nremote: { url: https://canon.example.com }\n", "remote"),
             ("storage: { mode: remote }\nremote: { url: canon.example.com }\n", "remote.url"),
-            ("storage: { mode: remote }\nremote: { url: https://c.example, repo: acme/widget }\n", "remote.repo"),
+            ("storage: { mode: remote }\nremote: { url: https://c.example, product: acme/widget }\n", "remote.product"),
             ("storage: { mode: remote }\nremote: { url: https://c.example, branch: x }\n", "remote.branch"),
             ("storage: { attachments: s3 }\n", "storage.attachments"),
             ("storage: { colour: red }\n", "storage.colour"),

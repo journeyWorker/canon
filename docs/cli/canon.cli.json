@@ -313,6 +313,79 @@
       ],
       "summary": "Register and select versioned prompt bundles"
     },
+    "remote": {
+      "collection": "remote",
+      "kind": "collection",
+      "operations": [
+        {
+          "effect": "destructive",
+          "on": "collection",
+          "operation": "remote.archive",
+          "summary": "Make the records repository read-only once the product's default branch is in local mode again"
+        },
+        {
+          "effect": "read",
+          "on": "collection",
+          "operation": "remote.check",
+          "summary": "Check the server, the layout and surface versions, the records repository, the push and the protection rules"
+        },
+        {
+          "effect": "destructive",
+          "on": "collection",
+          "operation": "remote.disable",
+          "summary": "Move the records back into the product repository: a branch that tracks .canon/ again"
+        },
+        {
+          "effect": "destructive",
+          "on": "collection",
+          "operation": "remote.enable",
+          "summary": "Move the records to a canon server: the records repository and a branch that leaves .canon/ out of the product"
+        },
+        {
+          "effect": "write",
+          "on": "collection",
+          "operation": "remote.exchange",
+          "summary": "Exchange this CI job's identity token for a token narrowed to the records repository"
+        },
+        {
+          "effect": "read",
+          "operation": "remote.get",
+          "summary": "Show the storage mode, the server, the copy of the records and the credential; sends nothing"
+        },
+        {
+          "effect": "write",
+          "on": "collection",
+          "operation": "remote.land",
+          "summary": "Write the land commit of a product commit of the default branch to the records default branch"
+        },
+        {
+          "effect": "write",
+          "on": "collection",
+          "operation": "remote.login",
+          "summary": "Keep a Forgejo token for a canon server, read from stdin"
+        },
+        {
+          "effect": "write",
+          "on": "collection",
+          "operation": "remote.logout",
+          "summary": "Forget the credential kept for a canon server"
+        },
+        {
+          "effect": "write",
+          "on": "collection",
+          "operation": "remote.publish",
+          "summary": "Send the drafts of the copy (files changed by hand) as one records commit"
+        },
+        {
+          "effect": "write",
+          "on": "collection",
+          "operation": "remote.sync",
+          "summary": "Make or update the records branch of the product branch, and put the copy on it"
+        }
+      ],
+      "singleton": true,
+      "summary": "Remote mode: the records in a records repository of a canon server, `.canon/` its local copy"
+    },
     "report": {
       "collection": "report",
       "kind": "collection",
@@ -653,8 +726,20 @@
       },
       {
         "code": "AUTHENTICATION_REQUIRED",
-        "fix": "Nothing to do: canon takes no credential.",
-        "meaning": "no valid credential was supplied; canon asks for none, so it never answers this code",
+        "fix": "Get a new credential as the reason says, then run the command again.",
+        "meaning": "the canon server of a remote-mode repository did not accept the credential it was given (HTTP 401); the reason says whether it was invalid or expired, and nothing was written. A local-mode repository takes no credential and never answers this code",
+        "reasons": [
+          {
+            "fix": "Get a new credential (`canon remote exchange --from-ci` in CI, a new Forgejo token through `canon remote login --token-stdin`), then run the command again.",
+            "meaning": "the credential the canon server was given has expired: a CI identity token past its `exp`, or a Forgejo token the server no longer accepts",
+            "reason": "EXPIRED"
+          },
+          {
+            "fix": "Get a new credential for this server (`canon remote exchange --from-ci` in CI, `canon remote login --url <server> --token-stdin` with a Forgejo token), then run the command again.",
+            "meaning": "the canon server could not verify the credential: a CI identity token whose signature, issuer or audience is wrong, or a Forgejo token Forgejo refused",
+            "reason": "INVALID"
+          }
+        ],
         "refused": true,
         "retryable": false
       },
@@ -937,7 +1022,7 @@
           },
           {
             "fix": "Fix or remove the key the message names; for a removed key run `canon migrate` to preview the rewrite, then `canon migrate --commit --plan-digest <digest>`.",
-            "meaning": "the `storage:` section of canon.yaml is unusable (a key it does not have, a `mode` other than `local`, an `attachments` other than `git` or `lfs`), or canon.yaml still holds a key of the removed per-kind storage settings (`tiers`, `routing`, `aging`, `artifact_store`); the message names the key, the error has no `field`, and nothing was written",
+            "meaning": "the `storage:` section of canon.yaml is unusable (a key it does not have, a `mode` other than `local` or `remote`, a `remote:` block without `storage.mode: remote` or a remote mode without `remote.url`, an `attachments` other than `git` or `lfs`), or canon.yaml still holds a key of the removed per-kind storage settings (`tiers`, `routing`, `aging`, `artifact_store`); the message names the key, the error has no `field`, and nothing was written",
             "reason": "STORAGE"
           }
         ],
@@ -1857,6 +1942,25 @@
         "retryable": false
       },
       {
+        "code": "OWNER_DENIED",
+        "fix": "Follow the reason's fix.",
+        "meaning": "the canon server verified the credential and does not allow it for that owner (the reason says why); nothing was written",
+        "reasons": [
+          {
+            "fix": "Ask the server's operator to add the owner, or use the server that serves it.",
+            "meaning": "the owner of the repository is not among the owners the canon server serves (its `owners` setting)",
+            "reason": "NOT_ALLOWED"
+          },
+          {
+            "fix": "Ask an organization administrator to run the command, or to add you to the `Owners` team.",
+            "meaning": "the Forgejo user of the token is not a member of the organization's `Owners` team, which `remote enable` and `remote archive` need",
+            "reason": "NOT_ORG_OWNER"
+          }
+        ],
+        "refused": true,
+        "retryable": false
+      },
+      {
         "code": "PLAN_CORPUS_DENIED",
         "fix": "Make the plan document the error names readable by this user, then run the command again.",
         "meaning": "a plan document the plan sources name exists but this user may not read it",
@@ -2025,6 +2129,189 @@
         "retryable": false
       },
       {
+        "code": "REMOTE_BRANCH_DENIED",
+        "fix": "Follow the reason's fix.",
+        "meaning": "remote mode does not write records from this product branch (the reason says why); nothing was sent to the server",
+        "reasons": [
+          {
+            "fix": "Write the records on a product branch of your own (`git switch -c <branch>`); they reach the default branch when its CI runs `canon remote land`.",
+            "meaning": "the product branch is the repository's default branch: its records branch is protected and only `remote land` writes it",
+            "reason": "DEFAULT_BRANCH"
+          },
+          {
+            "fix": "Write the records on a product branch with another name.",
+            "meaning": "the product branch has a name canon reserves: `progress`, `progress/...`, `canon/enable-remote` or `canon/disable-remote`",
+            "reason": "RESERVED"
+          }
+        ],
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_BRANCH_REQUIRED",
+        "fix": "Check out a branch, or in CI pass `--from-ci` so canon reads the branch from `GITHUB_HEAD_REF` or `GITHUB_REF_NAME`.",
+        "meaning": "remote mode writes records to the records branch of the product branch, and HEAD is detached: no branch name, and no `--from-ci` (or its GitHub Actions variables are empty)",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_COPY_STALE",
+        "fix": "Run `canon remote sync` on the default branch, then run `canon remote disable` again.",
+        "meaning": "`remote disable` found the local copy of the records (`.canon/`) at another commit than the records repository's default branch; nothing was written",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_CREDENTIAL_EXPIRED",
+        "fix": "Store a new one (`canon remote login --url <server> --token-stdin`, or `canon remote exchange --from-ci` in CI), then run the command again.",
+        "meaning": "the credential canon keeps for this canon server has expired; nothing was sent",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_CREDENTIAL_REQUIRED",
+        "fix": "Store one (`canon remote login --url <server> --token-stdin`, or `canon remote exchange --from-ci` in CI), then run the command again.",
+        "meaning": "remote mode needs a credential for the canon server and canon keeps none for it; nothing was sent",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_DENIED",
+        "fix": "Check that the credential may read this records repository (`canon remote check` names what fails), then run the command again.",
+        "meaning": "the git server refused the fetch that starts the command with 401 or 403, also after canon got a new token once; nothing was written",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_DRAFT_CONFLICT",
+        "fix": "Send the drafts with `canon remote publish`, or undo them, then run the command again.",
+        "meaning": "a file you changed in the local copy of the records (a draft) is also changed by the update the command would apply; it stopped before changing anything and the message names the files",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_FORGE_UNSUPPORTED",
+        "fix": "Set `remote.product` to `github.com/<owner>/<name>` in canon.yaml, or point `origin` at the GitHub repository.",
+        "meaning": "remote mode names a product repository by its GitHub path, and `origin` is not a `github.com` repository",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_LAYOUT_UNSUPPORTED",
+        "fix": "Install the canon version the server names (`canon remote check`), then run the command again.",
+        "meaning": "the records repository or the canon server uses a layout version this canon does not read; nothing was written",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_MERGE_FAILED",
+        "fix": "Resolve the files in `.canon/`, send them with `canon remote publish`, then run the command (or the CI job) again.",
+        "meaning": "the three-way merge of `remote sync` or `remote land` conflicts in the files the message names; `sync` leaves the merge in progress in the local copy, `land` changes nothing on the server",
+        "refused": false,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_MODE_CONFLICT",
+        "fix": "Merge the `canon/disable-remote` pull request first, then run `canon remote archive` again.",
+        "meaning": "`remote archive` read the product's default branch and it is still in remote mode (the `canon/disable-remote` branch is not merged); nothing was changed",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_MODE_REQUIRED",
+        "fix": "Run `canon remote enable` to move the records to a canon server first.",
+        "meaning": "the command works on a remote-mode repository and this one is in local mode (`storage.mode` is not `remote`)",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_OPERATION_UNSUPPORTED",
+        "fix": "Run it in a local-mode repository (`canon remote disable` moves the records back), or leave the records as they are.",
+        "meaning": "the command rewrites or deletes `.canon/` as a whole, which remote mode does not do: the records are commits of the records repository; nothing was changed",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_PUSH_FAILED",
+        "fix": "Follow the reason's fix.",
+        "meaning": "the push of the records commit did not land and canon does not retry it (the reason says why); the server and the local copy are unchanged",
+        "reasons": [
+          {
+            "fix": "Get a credential that can write it (`canon remote login`, or `canon remote exchange --from-ci` in CI), then run the command again; nothing was written.",
+            "meaning": "the git server refused the push with 401 or 403: the credential cannot write this records repository",
+            "reason": "DENIED"
+          },
+          {
+            "fix": "Write on a records branch the credential may push to; the default branch takes only `canon remote land`. Nothing was written.",
+            "meaning": "a protection rule of the records repository refused the push (a protected branch); canon does not try again",
+            "reason": "PROTECTED"
+          }
+        ],
+        "refused": false,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_PUSH_INCOMPLETE",
+        "fix": "Follow the reason's fix.",
+        "meaning": "the push of the records commit did not finish (the reason says why); a repeat of the same command adds nothing twice",
+        "reasons": [
+          {
+            "fix": "Run the same command again; batch writes (`--input` with an array) to push less often.",
+            "meaning": "other writes kept landing first: eight pushes in a row were refused as not fast-forward; the server is unchanged by this write",
+            "reason": "RETRIES_EXHAUSTED"
+          },
+          {
+            "fix": "Read the server's state (the first `meta.next` step fetches), then run the same command again: it adds nothing twice.",
+            "meaning": "the connection ended before the server answered the push, so whether the commit landed is not known",
+            "reason": "UNCONFIRMED"
+          }
+        ],
+        "refused": false,
+        "retryable": true
+      },
+      {
+        "code": "REMOTE_RECORDS_CONFLICT",
+        "fix": "Merge and land those product branches, or delete their records branches in Forgejo, then run `canon remote disable` again.",
+        "meaning": "`remote disable` found records branches ahead of the records repository's default branch; their records would be left behind, so nothing was written and the message lists them",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_SERVER_UNSUPPORTED",
+        "fix": "Install the canon version the server names (`canon remote check`), then run the command again.",
+        "meaning": "the canon server speaks a surface version this canon does not; nothing was sent",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_TREE_CONFLICT",
+        "fix": "Merge the default branch into this branch and drop `.canon/` from it (`canon remote sync --adopt <commit>`), or check out the default branch.",
+        "meaning": "the checked-out product tree still tracks files under `.canon/` (a branch from before remote mode); writing would let a checkout overwrite the local copy, so nothing was written",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_UNAVAILABLE",
+        "fix": "Wait for the server to come back, then run the command again.",
+        "meaning": "the canon server or its git host did not answer before the command began; nothing was written and the local copy is unchanged",
+        "refused": true,
+        "retryable": true
+      },
+      {
+        "code": "REMOTE_VERIFY_FAILED",
+        "fix": "Read the files the message names; for `enable`, an organization administrator deletes the records repository in Forgejo before a new run.",
+        "meaning": "`remote enable` or `remote disable` compared the records it moved file by file (path and blob id) and they differ; `enable` leaves its commit on the server and the product repository unchanged, `disable` deletes the branch it made",
+        "refused": false,
+        "retryable": false
+      },
+      {
+        "code": "REMOTE_WORKTREE_CONFLICT",
+        "fix": "Commit or stash your changes, check out the default branch and pull it, then run the command again.",
+        "meaning": "the product work tree is not as the command needs it: `remote enable` and `remote disable` need the default branch, clean and equal to its remote-tracking branch, and the local copy of the records cannot be made where files already stand under `.canon/`",
+        "refused": true,
+        "retryable": false
+      },
+      {
         "code": "REPORT_CHECK_FAILED",
         "fix": "Read data, then run `canon report build` or `canon report snapshot` to refresh the report.",
         "meaning": "`report check` ran and its answer is that the report is not what it should be; the result is in data",
@@ -2044,6 +2331,20 @@
         "fix": "Read the error message, fix its cause, then run `canon report build` or `canon report check` again.",
         "meaning": "the report could not be built or checked",
         "refused": false,
+        "retryable": false
+      },
+      {
+        "code": "REPOSITORY_CONFLICT",
+        "fix": "Pick the right repository, or ask an organization administrator to delete that records repository in Forgejo, then run `canon remote enable` again.",
+        "meaning": "the canon server holds a records repository of that name with records other than its own first commit, so `remote enable` does not write over it; nothing was written",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "REPOSITORY_NOT_FOUND",
+        "fix": "Run `canon remote enable` first (an organization administrator), or name the right repository.",
+        "meaning": "the canon server has no records repository for that product repository; nothing was written",
+        "refused": true,
         "retryable": false
       },
       {
@@ -2112,7 +2413,7 @@
       {
         "code": "RETENTION_STORE_DENIED",
         "fix": "Make the file the error names readable by this user, then run the command again.",
-        "meaning": "a file the stores of a purge or export need (canon.yaml, a ledger directory, `.canon/hot.db`) exists but this user may not read it; nothing was deleted or written",
+        "meaning": "a file the stores of a purge or export need (canon.yaml, a ledger directory, `.canon/progress.db`) exists but this user may not read it; nothing was deleted or written",
         "refused": true,
         "retryable": false
       },
@@ -2125,8 +2426,8 @@
       },
       {
         "code": "RETENTION_STORE_UNAVAILABLE",
-        "fix": "Check that `.canon/hot.db` opens and no other process holds it, then run the command again.",
-        "meaning": "the store a purge or export reads (`.canon/hot.db`) does not open or answer (a SQL error), or the system failed the read of a file in a way a repeat can pass; nothing was deleted or written",
+        "fix": "Check that `.canon/progress.db` opens and no other process holds it, then run the command again.",
+        "meaning": "the store a purge or export reads (`.canon/progress.db`) does not open or answer (a SQL error), or the system failed the read of a file in a way a repeat can pass; nothing was deleted or written",
         "refused": true,
         "retryable": true
       },
@@ -2311,6 +2612,34 @@
         "code": "SPEC_ROOT_UNAVAILABLE",
         "fix": "Wait a moment, then run the command again.",
         "meaning": "a spec root directory of canon.yaml exists but the system failed the read in a way a repeat can pass (an I/O error, an interrupted or timed-out call)",
+        "refused": true,
+        "retryable": true
+      },
+      {
+        "code": "STORAGE_CORRUPT",
+        "fix": "Move the file out of `.canon/` (it holds no records canon can read), then run `canon migrate` again.",
+        "meaning": "the progress database `canon migrate` would move is not a SQLite database (or a directory stands at its path); nothing was moved",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "STORAGE_FILE_CONFLICT",
+        "fix": "Keep one: move the other out of `.canon/`, then run `canon migrate`.",
+        "meaning": "the work tree holds the progress database under both its 0.51 name `.canon/progress.db` and its earlier name; nothing was opened or written, and the message names both",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "STORAGE_MIGRATION_REQUIRED",
+        "fix": "Run `canon migrate` to preview the move, then `canon migrate --commit --plan-digest <digest>`, in every work folder of the repository.",
+        "meaning": "the progress database of this work tree still has its name from before canon 0.51; canon reads only `.canon/progress.db`, so nothing was opened or created",
+        "refused": true,
+        "retryable": false
+      },
+      {
+        "code": "STORAGE_UNAVAILABLE",
+        "fix": "Stop the other canon process (or the program that holds the file), then run `canon migrate` again.",
+        "meaning": "`canon migrate` could not take the progress database for itself: another connection holds it open; nothing was moved",
         "refused": true,
         "retryable": true
       },
@@ -2580,6 +2909,13 @@
         "retryable": false
       },
       {
+        "code": "UPSTREAM_UNAVAILABLE",
+        "fix": "Wait for the server's operator to bring Forgejo back, then run the command again.",
+        "meaning": "the canon server could not reach its Forgejo; nothing was created or written",
+        "refused": true,
+        "retryable": true
+      },
+      {
         "code": "WRITE_DENIED",
         "fix": "Make the target writable (its permissions, a read-only mount), then run the command again.",
         "meaning": "a target the command writes is read-only or this user may not write it, known before anything was changed; nothing was written",
@@ -2626,7 +2962,23 @@
         "ADAPTER_FILE_NOT_FOUND",
         "ADAPTER_FILE_UNAVAILABLE",
         "CONFIG_INVALID",
-        "ROLE_INVALID"
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
+        "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {
@@ -2673,7 +3025,23 @@
         "ADAPTER_FILE_UNAVAILABLE",
         "ADAPTER_VALIDATION_FAILED",
         "CONFIG_INVALID",
-        "ROLE_INVALID"
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
+        "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {
@@ -2780,6 +3148,7 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "REMOTE_OPERATION_UNSUPPORTED",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
@@ -2826,7 +3195,7 @@
         "as"
       ],
       "effect": "write",
-      "effectNote": "refreshes stale scenario-index records once nothing refuses the call; a refused call writes nothing",
+      "effectNote": "refreshes stale scenario-index records once nothing refuses the call; a refused call writes nothing; in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "ARTIFACTS_DIGEST_INVALID",
         "ARTIFACTS_STORE_DENIED",
@@ -2840,12 +3209,32 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
+        "WRITE_FAILED",
         "WRITE_INVALID"
       ],
       "examples": [
@@ -2898,10 +3287,26 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "EVIDENCE_BINDING_STALE",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
-        "ROLE_INVALID"
+        "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {}
@@ -3018,7 +3423,7 @@
         }
       ],
       "effect": "write",
-      "effectNote": "--delegated approves under the policy's delegation: it writes only the brief, never the policy approval; a refused call writes nothing",
+      "effectNote": "--delegated approves under the policy's delegation: it writes only the brief, never the policy approval; a refused call writes nothing; in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "ACTOR_DENIED",
         "APPROVAL_INVALID",
@@ -3036,8 +3441,24 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "DELEGATION_REQUIRED",
+        "OWNER_DENIED",
         "POLICY_APPROVAL_FAILED",
         "RELAY_DIGEST_STALE",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
@@ -3046,7 +3467,11 @@
         "SPEC_ROOT_DENIED",
         "SPEC_ROOT_INVALID",
         "SPEC_ROOT_UNAVAILABLE",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
+        "WRITE_FAILED",
         "WRITE_INVALID"
       ],
       "examples": [
@@ -3204,13 +3629,29 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_DENIED",
         "SPEC_ROOT_INVALID",
-        "SPEC_ROOT_UNAVAILABLE"
+        "SPEC_ROOT_UNAVAILABLE",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {
@@ -3269,13 +3710,29 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_DENIED",
         "SPEC_ROOT_INVALID",
-        "SPEC_ROOT_UNAVAILABLE"
+        "SPEC_ROOT_UNAVAILABLE",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {
@@ -3344,6 +3801,7 @@
         "as"
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "CHANGE_ADOPTION_INCOMPLETE",
         "CHANGE_ARGUMENT_INVALID",
@@ -3353,12 +3811,31 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "SUBJECT_NOT_FOUND",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -3476,6 +3953,7 @@
         }
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "ACTOR_DENIED",
         "APPROVAL_INVALID",
@@ -3487,12 +3965,32 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
+        "WRITE_FAILED",
         "WRITE_INVALID"
       ],
       "examples": [
@@ -3626,6 +4124,7 @@
         }
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "ACTOR_DENIED",
         "APPROVAL_INVALID",
@@ -3637,12 +4136,32 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
+        "WRITE_FAILED",
         "WRITE_INVALID"
       ],
       "examples": [
@@ -3775,6 +4294,7 @@
         }
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "ACTOR_DENIED",
         "APPROVAL_INVALID",
@@ -3786,12 +4306,32 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
+        "WRITE_FAILED",
         "WRITE_INVALID"
       ],
       "examples": [
@@ -3903,7 +4443,23 @@
       ],
       "effect": "read",
       "errors": [
-        "ROLE_INVALID"
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
+        "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {}
@@ -3945,6 +4501,7 @@
         "as"
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "CONTEXT_GIT_REQUIRED",
         "CONTEXT_INPUT_INVALID",
@@ -3954,14 +4511,34 @@
         "CONTEXT_PACK_CORRUPT",
         "CONTEXT_PACK_NOT_FOUND",
         "CONTEXT_PATH_INVALID",
+        "OWNER_DENIED",
         "PROMPT_BUNDLE_INVALID",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SERIALIZE_FAILED",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
+        "WRITE_FAILED",
         "WRITE_INVALID"
       ],
       "examples": [
@@ -4023,12 +4600,28 @@
         "CONTEXT_PACK_CORRUPT",
         "CONTEXT_PACK_NOT_FOUND",
         "CONTEXT_PATH_INVALID",
+        "OWNER_DENIED",
         "PROMPT_BUNDLE_INVALID",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
-        "SERIALIZE_FAILED"
+        "SERIALIZE_FAILED",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {
@@ -4089,12 +4682,28 @@
         "CONTEXT_PACK_NOT_FOUND",
         "CONTEXT_PACK_VERIFY_FAILED",
         "CONTEXT_PATH_INVALID",
+        "OWNER_DENIED",
         "PROMPT_BUNDLE_INVALID",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
-        "SERIALIZE_FAILED"
+        "SERIALIZE_FAILED",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {
@@ -4410,7 +5019,7 @@
         }
       ],
       "effect": "write",
-      "effectNote": "refreshes stale scenario-index records once nothing refuses the call; a refused call writes nothing",
+      "effectNote": "refreshes stale scenario-index records once nothing refuses the call; a refused call writes nothing; in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "ACTOR_DENIED",
         "CONFIG_DENIED",
@@ -4421,12 +5030,31 @@
         "DIVERGENCE_CONFLICT",
         "DIVERGENCE_DENIED",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_NOT_FOUND",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -4627,6 +5255,7 @@
         }
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "COMMIT_REQUIRED",
         "CONFIG_DENIED",
@@ -4638,13 +5267,32 @@
         "DIVERGENCE_DENIED",
         "DIVERGENCE_INCOMPLETE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
         "PROMOTION_FAILED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_NOT_FOUND",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -4775,6 +5423,7 @@
         "as"
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "COMMIT_REQUIRED",
         "CONFIG_DENIED",
@@ -4786,12 +5435,31 @@
         "DIVERGENCE_DENIED",
         "DIVERGENCE_INVALID",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_NOT_FOUND",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -4895,10 +5563,25 @@
         "DIVERGENCE_ARGUMENT_INVALID",
         "DIVERGENCE_CONFLICT",
         "DIVERGENCE_DENIED",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -5007,6 +5690,7 @@
         "as"
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "COMMIT_REQUIRED",
         "CONFIG_DENIED",
@@ -5018,12 +5702,31 @@
         "DIVERGENCE_DENIED",
         "DIVERGENCE_INVALID",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_NOT_FOUND",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -5353,7 +6056,7 @@
         }
       ],
       "effect": "write",
-      "effectNote": "refreshes stale scenario-index records once nothing refuses the call; a refused call writes nothing",
+      "effectNote": "refreshes stale scenario-index records once nothing refuses the call; a refused call writes nothing; in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "ARTIFACTS_DIGEST_INVALID",
         "ARTIFACTS_STORE_DENIED",
@@ -5384,23 +6087,42 @@
         "EVIDENCE_REQUIRED",
         "EVIDENCE_STALE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
         "PLAN_CORPUS_DENIED",
         "PLAN_CORPUS_INVALID",
         "PLAN_CORPUS_UNAVAILABLE",
         "PLAN_SOURCES_REQUIRED",
         "PROMOTION_FAILED",
         "PROMOTION_INVALID",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_NOT_FOUND",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "SUBJECT_APPROVAL_REQUIRED",
         "SUBJECT_INVALID",
         "TASK_EVIDENCE_INVALID",
         "TASK_NOT_FOUND",
         "TYPED_ATOMS_INVALID",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -5652,7 +6374,7 @@
         }
       ],
       "effect": "write",
-      "effectNote": "refreshes stale scenario-index records once nothing refuses the call; a refused call writes nothing",
+      "effectNote": "refreshes stale scenario-index records once nothing refuses the call; a refused call writes nothing; in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "ARTIFACTS_DIGEST_INVALID",
         "ARTIFACTS_STORE_DENIED",
@@ -5685,23 +6407,42 @@
         "EVIDENCE_REQUIRED",
         "EVIDENCE_STALE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
         "PLAN_CORPUS_DENIED",
         "PLAN_CORPUS_INVALID",
         "PLAN_CORPUS_UNAVAILABLE",
         "PLAN_SOURCES_REQUIRED",
         "PROMOTION_FAILED",
         "PROMOTION_INVALID",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_NOT_FOUND",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "SUBJECT_APPROVAL_REQUIRED",
         "SUBJECT_INVALID",
         "TASK_EVIDENCE_INVALID",
         "TASK_NOT_FOUND",
         "TYPED_ATOMS_INVALID",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -5856,17 +6597,32 @@
         "CONFIG_UNAVAILABLE",
         "EVIDENCE_ARGUMENT_REQUIRED",
         "EVIDENCE_REQUIRED",
+        "OWNER_DENIED",
         "PLAN_CORPUS_DENIED",
         "PLAN_CORPUS_INVALID",
         "PLAN_CORPUS_UNAVAILABLE",
         "PLAN_SOURCES_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SCENARIO_INDEX_REQUIRED",
         "SPEC_ROOT_NOT_FOUND",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "TASK_NOT_FOUND",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_FAILED"
       ],
       "examples": [
@@ -6106,7 +6862,7 @@
         }
       ],
       "effect": "write",
-      "effectNote": "refreshes stale scenario-index records once nothing refuses the call; a refused call writes nothing",
+      "effectNote": "refreshes stale scenario-index records once nothing refuses the call; a refused call writes nothing; in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "ARTIFACTS_DIGEST_INVALID",
         "ARTIFACTS_STORE_DENIED",
@@ -6137,18 +6893,37 @@
         "EVIDENCE_REQUIRED",
         "EVIDENCE_STALE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
         "PROMOTION_FAILED",
         "PROMOTION_INVALID",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_NOT_FOUND",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "SUBJECT_APPROVAL_REQUIRED",
         "SUBJECT_INVALID",
         "TASK_EVIDENCE_INVALID",
         "TYPED_ATOMS_INVALID",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -6468,6 +7243,7 @@
         "as"
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "CONFIG_DENIED",
         "CONFIG_INVALID",
@@ -6475,9 +7251,28 @@
         "CONFIG_UNAVAILABLE",
         "FEATURE_EXISTS",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_LOCK_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_REQUIRED",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -6634,6 +7429,7 @@
         }
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "COMMIT_REQUIRED",
         "CONFIG_DENIED",
@@ -6649,12 +7445,31 @@
         "FINDING_RESOLUTION_REV_CONFLICT",
         "FINDING_ROLE_DENIED",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
         "PROMOTION_FAILED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -6895,6 +7710,7 @@
         }
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "COMMIT_REQUIRED",
         "CONFIG_DENIED",
@@ -6909,13 +7725,32 @@
         "FINDING_REVIEW_NOT_FOUND",
         "FINDING_ROLE_DENIED",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
         "PROMOTION_FAILED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SCENARIO_NOT_FOUND",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -7030,11 +7865,27 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
+        "WRITE_FAILED",
         "WRITE_INVALID"
       ],
       "examples": [
@@ -7098,11 +7949,27 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "FORMAT_CHECK_FAILED",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
-        "UNVERIFIABLE"
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UNVERIFIABLE",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {
@@ -7132,6 +7999,15 @@
           "name": "release",
           "valueType": "boolean"
         },
+        {
+          "help": "In remote mode, a GitHub Actions job: a detached HEAD reads the branch from GITHUB_HEAD_REF, then GITHUB_REF_NAME, and on the default branch the gate checks HEAD's land commit",
+          "name": "fromCi",
+          "valueType": "boolean"
+        },
+        {
+          "help": "In remote mode, the product branch whose records to read (default: the branch HEAD is on)",
+          "name": "branch"
+        },
         "as"
       ],
       "effect": "read",
@@ -7141,11 +8017,27 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "GATE_CHECK_FAILED",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
-        "UNVERIFIABLE"
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UNVERIFIABLE",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {}
@@ -7213,14 +8105,34 @@
         "as"
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "HOOKS_FILE_CONFLICT",
         "HOOKS_FILE_DENIED",
         "HOOKS_FILE_UNAVAILABLE",
         "HOOKS_INSTALL_INCOMPLETE",
         "HOOKS_REPO_INVALID",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_LOCK_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -7278,24 +8190,45 @@
         "as"
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "CONFIG_DENIED",
         "CONFIG_INVALID",
         "CONFIG_UNAVAILABLE",
         "EVIDENCE_STALE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
         "PROMOTION_FAILED",
         "PROMOTION_INVALID",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "SUBJECT_APPROVAL_REQUIRED",
         "SUBJECT_INVALID",
         "TASK_EVIDENCE_INVALID",
         "TYPED_ATOMS_INVALID",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
+        "WRITE_FAILED",
         "WRITE_INVALID"
       ],
       "examples": [
@@ -7377,6 +8310,7 @@
         }
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "CONFIG_DENIED",
         "CONFIG_INVALID",
@@ -7385,13 +8319,33 @@
         "INGEST_FAILED",
         "INGEST_SOURCE_INVALID",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
         "PLAN_CORPUS_UNAVAILABLE",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
+        "WRITE_FAILED",
         "WRITE_INVALID"
       ],
       "examples": [
@@ -7408,7 +8362,7 @@
       "outputs": [
         {
           "schemaRef": "#/schemas/IngestPlansReport",
-          "schemaVersion": "1.1"
+          "schemaVersion": "2.1"
         },
         {
           "batch": true,
@@ -7462,6 +8416,7 @@
         "as"
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "CONFIG_DENIED",
         "CONFIG_INVALID",
@@ -7469,12 +8424,32 @@
         "CONFIG_UNAVAILABLE",
         "INGEST_FAILED",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
+        "WRITE_FAILED",
         "WRITE_INVALID"
       ],
       "examples": [
@@ -7491,7 +8466,7 @@
       "outputs": [
         {
           "schemaRef": "#/schemas/IngestRecordsReport",
-          "schemaVersion": "1.1"
+          "schemaVersion": "2.1"
         },
         {
           "batch": true,
@@ -7651,6 +8626,18 @@
         "CONFIG_UNAVAILABLE",
         "INIT_AGENTS_MD_CONFLICT",
         "INIT_INCOMPLETE",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
@@ -7658,6 +8645,9 @@
         "ROLE_INVALID",
         "SKILLS_FAILED",
         "SKILLS_SOURCE_NOT_FOUND",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -7672,7 +8662,8 @@
       "operation": "init-check",
       "outputs": [
         {
-          "schemaRef": "#/schemas/InitCheckReport"
+          "schemaRef": "#/schemas/InitCheckReport",
+          "schemaVersion": "2.0"
         }
       ],
       "summary": "Validate an existing canon.yaml instead of writing one: what `canon init` would refuse, and nothing written",
@@ -7787,6 +8778,7 @@
         "LAYOUT_MIGRATION_REQUIRED",
         "LEDGER_ARCHIVE_INVALID",
         "LEDGER_COMPACT_INCOMPLETE",
+        "REMOTE_OPERATION_UNSUPPORTED",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
@@ -7940,6 +8932,7 @@
         "MIGRATION_INCOMPLETE",
         "MIGRATION_INVALID",
         "MIGRATION_UNAVAILABLE",
+        "REMOTE_OPERATION_UNSUPPORTED",
         "REPO_LOCK_UNAVAILABLE",
         "ROLE_INVALID",
         "WRITE_DENIED",
@@ -8037,6 +9030,7 @@
         "MIGRATION_INCOMPLETE",
         "MIGRATION_INVALID",
         "MIGRATION_UNAVAILABLE",
+        "REMOTE_OPERATION_UNSUPPORTED",
         "REPO_LOCK_UNAVAILABLE",
         "ROLE_INVALID",
         "WRITE_DENIED",
@@ -8088,19 +9082,39 @@
         "as"
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "CONFIG_DENIED",
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
         "PLUGIN_REQUIRED",
         "PLUGIN_SYNC_INCOMPLETE",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -8204,6 +9218,7 @@
         }
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "ACTOR_DENIED",
         "APPROVAL_INVALID",
@@ -8211,14 +9226,34 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
         "POLICY_APPROVAL_FAILED",
         "POLICY_DENIED",
         "POLICY_INVALID",
         "POLICY_REQUIRED",
         "POLICY_UNAVAILABLE",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_LOCK_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
+        "WRITE_FAILED",
         "WRITE_INVALID"
       ],
       "examples": [
@@ -8295,7 +9330,23 @@
       "effect": "read",
       "errors": [
         "CONFIG_REQUIRED",
-        "ROLE_INVALID"
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
+        "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {}
@@ -8332,6 +9383,7 @@
         "as"
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "CONTEXT_GIT_REQUIRED",
         "CONTEXT_INPUT_INVALID",
@@ -8341,14 +9393,34 @@
         "CONTEXT_PACK_CORRUPT",
         "CONTEXT_PACK_NOT_FOUND",
         "CONTEXT_PATH_INVALID",
+        "OWNER_DENIED",
         "PROMPT_BUNDLE_INVALID",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SERIALIZE_FAILED",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
+        "WRITE_FAILED",
         "WRITE_INVALID"
       ],
       "examples": [
@@ -8419,12 +9491,28 @@
         "CONTEXT_PACK_CORRUPT",
         "CONTEXT_PACK_NOT_FOUND",
         "CONTEXT_PATH_INVALID",
+        "OWNER_DENIED",
         "PROMPT_BUNDLE_INVALID",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
-        "SERIALIZE_FAILED"
+        "SERIALIZE_FAILED",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {
@@ -8521,6 +9609,7 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "REMOTE_OPERATION_UNSUPPORTED",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
@@ -8551,7 +9640,7 @@
       "outputs": [
         {
           "schemaRef": "#/schemas/PurgeReport",
-          "schemaVersion": "1.2"
+          "schemaVersion": "2.1"
         }
       ],
       "summary": "Remove allowlisted records older than a cutoff: the bare run previews the removal set and its planDigest, `--commit --plan-digest <PLAN_DIGEST>` deletes it",
@@ -8758,12 +9847,28 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
         "QUERY_ARGUMENT_INVALID",
         "QUERY_FAILED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
-        "ROLE_INVALID"
+        "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {
@@ -8961,7 +10066,23 @@
       ],
       "effect": "read",
       "errors": [
-        "ROLE_INVALID"
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
+        "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {
@@ -8986,6 +10107,691 @@
         "roles": [
           "orchestrator"
         ]
+      }
+    },
+    "remote.archive": {
+      "arguments": [
+        "repo",
+        {
+          "help": "The canon server that holds the records repository",
+          "name": "url",
+          "required": true
+        },
+        {
+          "cli": {
+            "valueName": "REPOSITORY"
+          },
+          "help": "The product repository as `github.com/<owner>/<name>` (default: read from `origin`)",
+          "name": "product"
+        },
+        {
+          "help": "Make the change; without it the command only previews.",
+          "name": "commit",
+          "valueType": "boolean"
+        },
+        {
+          "help": "The digest of the preview this commit carries out.",
+          "name": "planDigest"
+        },
+        "as"
+      ],
+      "constraints": [
+        {
+          "if": {
+            "name": "commit"
+          },
+          "require": [
+            "planDigest"
+          ],
+          "rule": "requires"
+        },
+        {
+          "if": {
+            "name": "planDigest"
+          },
+          "require": [
+            "commit"
+          ],
+          "rule": "requires"
+        }
+      ],
+      "effect": "destructive",
+      "errors": [
+        "CONFIG_DENIED",
+        "CONFIG_INVALID",
+        "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_MODE_CONFLICT",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_UNAVAILABLE",
+        "ROLE_INVALID",
+        "UPSTREAM_UNAVAILABLE"
+      ],
+      "examples": [
+        {
+          "url": "https://canon.example.com"
+        }
+      ],
+      "idempotency": "replay-safe",
+      "input": {
+        "maxBytes": 8388608
+      },
+      "kind": "operation",
+      "on": "collection",
+      "operation": "remote.archive",
+      "outputs": [
+        {
+          "schemaRef": "#/schemas/RemoteArchiveReport",
+          "schemaVersion": "1.1"
+        }
+      ],
+      "summary": "Make the records repository read-only once the product's default branch is in local mode again",
+      "x-canon": {
+        "roles": []
+      }
+    },
+    "remote.check": {
+      "arguments": [
+        "repo",
+        "as"
+      ],
+      "effect": "read",
+      "errors": [
+        "CONFIG_DENIED",
+        "CONFIG_INVALID",
+        "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_MODE_REQUIRED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REPOSITORY_NOT_FOUND",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_UNAVAILABLE",
+        "ROLE_INVALID",
+        "UPSTREAM_UNAVAILABLE"
+      ],
+      "examples": [
+        {}
+      ],
+      "input": {
+        "maxBytes": 8388608
+      },
+      "kind": "operation",
+      "on": "collection",
+      "operation": "remote.check",
+      "outputs": [
+        {
+          "schemaRef": "#/schemas/RemoteCheckReport"
+        }
+      ],
+      "summary": "Check the server, the layout and surface versions, the records repository, the push and the protection rules",
+      "x-canon": {
+        "roles": "all"
+      }
+    },
+    "remote.disable": {
+      "arguments": [
+        "repo",
+        {
+          "help": "Make the change; without it the command only previews.",
+          "name": "commit",
+          "valueType": "boolean"
+        },
+        {
+          "help": "The digest of the preview this commit carries out.",
+          "name": "planDigest"
+        },
+        "as"
+      ],
+      "constraints": [
+        {
+          "if": {
+            "name": "commit"
+          },
+          "require": [
+            "planDigest"
+          ],
+          "rule": "requires"
+        },
+        {
+          "if": {
+            "name": "planDigest"
+          },
+          "require": [
+            "commit"
+          ],
+          "rule": "requires"
+        }
+      ],
+      "effect": "destructive",
+      "errors": [
+        "CONFIG_DENIED",
+        "CONFIG_INVALID",
+        "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
+        "REMOTE_COPY_STALE",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_MODE_REQUIRED",
+        "REMOTE_RECORDS_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_VERIFY_FAILED",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
+        "ROLE_INVALID",
+        "WRITE_FAILED"
+      ],
+      "examples": [
+        {}
+      ],
+      "idempotency": "replay-safe",
+      "input": {
+        "maxBytes": 8388608
+      },
+      "kind": "operation",
+      "on": "collection",
+      "operation": "remote.disable",
+      "outputs": [
+        {
+          "schemaRef": "#/schemas/RemoteDisableReport",
+          "schemaVersion": "1.1"
+        }
+      ],
+      "summary": "Move the records back into the product repository: a branch that tracks .canon/ again",
+      "x-canon": {
+        "roles": []
+      }
+    },
+    "remote.enable": {
+      "arguments": [
+        "repo",
+        {
+          "help": "The canon server to move the records to",
+          "name": "url",
+          "required": true
+        },
+        {
+          "help": "Make the change; without it the command only previews.",
+          "name": "commit",
+          "valueType": "boolean"
+        },
+        {
+          "help": "The digest of the preview this commit carries out.",
+          "name": "planDigest"
+        },
+        "as"
+      ],
+      "constraints": [
+        {
+          "if": {
+            "name": "commit"
+          },
+          "require": [
+            "planDigest"
+          ],
+          "rule": "requires"
+        },
+        {
+          "if": {
+            "name": "planDigest"
+          },
+          "require": [
+            "commit"
+          ],
+          "rule": "requires"
+        }
+      ],
+      "effect": "destructive",
+      "errors": [
+        "CONFIG_DENIED",
+        "CONFIG_INVALID",
+        "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_VERIFY_FAILED",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
+        "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
+      ],
+      "examples": [
+        {
+          "url": "https://canon.example.com"
+        }
+      ],
+      "idempotency": "replay-safe",
+      "input": {
+        "maxBytes": 8388608
+      },
+      "kind": "operation",
+      "on": "collection",
+      "operation": "remote.enable",
+      "outputs": [
+        {
+          "schemaRef": "#/schemas/RemoteEnableReport",
+          "schemaVersion": "1.1"
+        }
+      ],
+      "summary": "Move the records to a canon server: the records repository and a branch that leaves .canon/ out of the product",
+      "x-canon": {
+        "roles": []
+      }
+    },
+    "remote.exchange": {
+      "arguments": [
+        "repo",
+        {
+          "help": "Read this GitHub Actions job's identity token (the job needs `permissions: id-token: write`)",
+          "name": "fromCi",
+          "valueType": "boolean"
+        },
+        {
+          "help": "The canon server (default: canon.yaml's `remote.url`)",
+          "name": "url"
+        },
+        "as"
+      ],
+      "effect": "write",
+      "errors": [
+        "CONFIG_DENIED",
+        "CONFIG_INVALID",
+        "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_MODE_REQUIRED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_UNAVAILABLE",
+        "REPOSITORY_NOT_FOUND",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_UNAVAILABLE",
+        "ROLE_INVALID",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_DENIED"
+      ],
+      "examples": [
+        {
+          "fromCi": true
+        }
+      ],
+      "idempotency": "appends",
+      "input": {
+        "maxBytes": 8388608
+      },
+      "kind": "operation",
+      "on": "collection",
+      "operation": "remote.exchange",
+      "outputs": [
+        {
+          "schemaRef": "#/schemas/RemoteExchangeReport",
+          "schemaVersion": "1.1"
+        }
+      ],
+      "summary": "Exchange this CI job's identity token for a token narrowed to the records repository",
+      "x-canon": {
+        "roles": "all"
+      }
+    },
+    "remote.get": {
+      "arguments": [
+        "repo",
+        "as"
+      ],
+      "effect": "read",
+      "errors": [
+        "CONFIG_DENIED",
+        "CONFIG_INVALID",
+        "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_UNAVAILABLE",
+        "ROLE_INVALID"
+      ],
+      "examples": [
+        {}
+      ],
+      "input": {
+        "maxBytes": 8388608
+      },
+      "kind": "operation",
+      "operation": "remote.get",
+      "outputs": [
+        {
+          "schemaRef": "#/schemas/RemoteGetReport"
+        }
+      ],
+      "summary": "Show the storage mode, the server, the copy of the records and the credential; sends nothing",
+      "x-canon": {
+        "roles": "all"
+      }
+    },
+    "remote.land": {
+      "arguments": [
+        "repo",
+        {
+          "help": "In a GitHub Actions job: get the token with its identity, and read the merged branch from the commit's pull request",
+          "name": "fromCi",
+          "valueType": "boolean"
+        },
+        {
+          "help": "The records branch to merge (default: the head branch of the commit's pull request, with --from-ci)",
+          "name": "branch"
+        },
+        {
+          "cli": {
+            "valueName": "COMMIT"
+          },
+          "help": "The product commit of the default branch to land (default: HEAD)",
+          "name": "productRev"
+        },
+        "as"
+      ],
+      "effect": "write",
+      "errors": [
+        "CONFIG_DENIED",
+        "CONFIG_INVALID",
+        "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_MERGE_FAILED",
+        "REMOTE_MODE_REQUIRED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
+        "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
+      ],
+      "examples": [
+        {
+          "fromCi": true
+        }
+      ],
+      "idempotency": "replay-safe",
+      "input": {
+        "maxBytes": 8388608
+      },
+      "kind": "operation",
+      "on": "collection",
+      "operation": "remote.land",
+      "outputs": [
+        {
+          "schemaRef": "#/schemas/RemoteLandReport",
+          "schemaVersion": "1.1"
+        }
+      ],
+      "summary": "Write the land commit of a product commit of the default branch to the records default branch",
+      "x-canon": {
+        "roles": "all"
+      }
+    },
+    "remote.login": {
+      "arguments": [
+        {
+          "help": "The canon server, as canon.yaml's `remote.url` names it",
+          "name": "url",
+          "required": true
+        },
+        {
+          "help": "Read the Forgejo token from stdin",
+          "name": "tokenStdin",
+          "valueType": "boolean"
+        },
+        "as"
+      ],
+      "effect": "write",
+      "errors": [
+        "ROLE_INVALID",
+        "WRITE_DENIED"
+      ],
+      "examples": [
+        {
+          "tokenStdin": true,
+          "url": "https://canon.example.com"
+        }
+      ],
+      "idempotency": "replay-safe",
+      "input": {
+        "maxBytes": 8388608
+      },
+      "kind": "operation",
+      "on": "collection",
+      "operation": "remote.login",
+      "outputs": [
+        {
+          "schemaRef": "#/schemas/RemoteLoginReport",
+          "schemaVersion": "1.1"
+        }
+      ],
+      "summary": "Keep a Forgejo token for a canon server, read from stdin",
+      "x-canon": {
+        "roles": "all"
+      }
+    },
+    "remote.logout": {
+      "arguments": [
+        {
+          "help": "The canon server whose credential to forget",
+          "name": "url",
+          "required": true
+        },
+        "as"
+      ],
+      "effect": "write",
+      "errors": [
+        "ROLE_INVALID",
+        "WRITE_DENIED"
+      ],
+      "examples": [
+        {
+          "url": "https://canon.example.com"
+        }
+      ],
+      "idempotency": "replay-safe",
+      "input": {
+        "maxBytes": 8388608
+      },
+      "kind": "operation",
+      "on": "collection",
+      "operation": "remote.logout",
+      "outputs": [
+        {
+          "schemaRef": "#/schemas/RemoteLogoutReport",
+          "schemaVersion": "1.1"
+        }
+      ],
+      "summary": "Forget the credential kept for a canon server",
+      "x-canon": {
+        "roles": "all"
+      }
+    },
+    "remote.publish": {
+      "arguments": [
+        "repo",
+        "as"
+      ],
+      "effect": "write",
+      "errors": [
+        "CONFIG_DENIED",
+        "CONFIG_INVALID",
+        "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_MODE_REQUIRED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
+        "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
+      ],
+      "examples": [
+        {}
+      ],
+      "idempotency": "content-keyed",
+      "input": {
+        "maxBytes": 8388608
+      },
+      "kind": "operation",
+      "on": "collection",
+      "operation": "remote.publish",
+      "outputs": [
+        {
+          "schemaRef": "#/schemas/RemotePublishReport",
+          "schemaVersion": "1.1"
+        }
+      ],
+      "summary": "Send the drafts of the copy (files changed by hand) as one records commit",
+      "x-canon": {
+        "roles": "all"
+      }
+    },
+    "remote.sync": {
+      "arguments": [
+        "repo",
+        {
+          "help": "The product branch (default: the branch HEAD is on)",
+          "name": "branch"
+        },
+        {
+          "cli": {
+            "valueName": "COMMIT"
+          },
+          "help": "The last commit of a branch that was open when the repository moved to remote mode: its .canon/ becomes the records branch",
+          "name": "adopt"
+        },
+        "as"
+      ],
+      "effect": "write",
+      "errors": [
+        "CONFIG_DENIED",
+        "CONFIG_INVALID",
+        "CONFIG_REQUIRED",
+        "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_MERGE_FAILED",
+        "REMOTE_MODE_REQUIRED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
+        "REPO_DENIED",
+        "REPO_INVALID",
+        "REPO_LOCK_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
+        "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
+      ],
+      "examples": [
+        {}
+      ],
+      "idempotency": "replay-safe",
+      "input": {
+        "maxBytes": 8388608
+      },
+      "kind": "operation",
+      "on": "collection",
+      "operation": "remote.sync",
+      "outputs": [
+        {
+          "schemaRef": "#/schemas/RemoteSyncReport",
+          "schemaVersion": "1.1"
+        }
+      ],
+      "summary": "Make or update the records branch of the product branch, and put the copy on it",
+      "x-canon": {
+        "roles": "all"
       }
     },
     "report.build": {
@@ -9049,12 +10855,28 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
         "REPORT_CHECK_FAILED",
         "REPORT_FAILED",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
-        "ROLE_INVALID"
+        "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {}
@@ -9215,8 +11037,24 @@
       ],
       "effect": "read",
       "errors": [
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "RETRIEVE_INVALID",
-        "ROLE_INVALID"
+        "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {
@@ -9333,6 +11171,7 @@
         "as"
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "ARTIFACTS_DIGEST_INVALID",
         "ARTIFACTS_STORE_DENIED",
@@ -9350,7 +11189,23 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
         "RELAY_DIGEST_STALE",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
@@ -9362,6 +11217,9 @@
         "REVIEW_ARTIFACT_STALE",
         "REVIEW_ARTIFACT_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -9498,7 +11356,7 @@
         }
       ],
       "effect": "write",
-      "effectNote": "refreshes stale scenario-index records once nothing refuses the call; a refused call writes nothing",
+      "effectNote": "refreshes stale scenario-index records once nothing refuses the call; a refused call writes nothing; in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "ARTIFACTS_DIGEST_INVALID",
         "ARTIFACTS_STORE_DENIED",
@@ -9517,7 +11375,23 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
         "RELAY_DIGEST_STALE",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
@@ -9530,6 +11404,9 @@
         "REVIEW_ARTIFACT_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_NOT_FOUND",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -9657,7 +11534,7 @@
         }
       ],
       "effect": "write",
-      "effectNote": "refreshes stale scenario-index records once nothing refuses the call; a refused call writes nothing",
+      "effectNote": "refreshes stale scenario-index records once nothing refuses the call; a refused call writes nothing; in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "ARTIFACTS_DIGEST_INVALID",
         "ARTIFACTS_STORE_DENIED",
@@ -9675,7 +11552,23 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
         "RELAY_DIGEST_STALE",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
@@ -9688,6 +11581,9 @@
         "REVIEW_ARTIFACT_UNAVAILABLE",
         "ROLE_INVALID",
         "SPEC_ROOT_NOT_FOUND",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -9900,7 +11796,7 @@
       "outputs": [
         {
           "schemaRef": "#/schemas/DispatchBeginReport",
-          "schemaVersion": "1.2"
+          "schemaVersion": "2.1"
         },
         {
           "batch": true,
@@ -9934,7 +11830,23 @@
       "effect": "read",
       "errors": [
         "CONFIG_REQUIRED",
-        "ROLE_INVALID"
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
+        "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {}
@@ -10030,7 +11942,7 @@
       "outputs": [
         {
           "schemaRef": "#/schemas/DispatchEndReport",
-          "schemaVersion": "1.1"
+          "schemaVersion": "2.1"
         },
         {
           "batch": true,
@@ -10168,6 +12080,7 @@
         }
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "BRIEF_MIGRATION_REQUIRED",
         "CHANGE_CONFLICT",
@@ -10177,6 +12090,22 @@
         "CONFIG_UNAVAILABLE",
         "FEATURE_PATH_INVALID",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
@@ -10186,6 +12115,9 @@
         "SCENARIO_TAG_EXISTS",
         "SPEC_ROOT_NOT_FOUND",
         "SPEC_ROOT_REQUIRED",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -10410,11 +12342,27 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
-        "SEARCH_INDEX_FAILED"
+        "SEARCH_INDEX_FAILED",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {
@@ -10467,8 +12415,24 @@
       "effect": "read",
       "effectNote": "scratch directories in the system temp dir, removed on exit",
       "errors": [
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "ROLE_INVALID",
-        "SELFTEST_FAILED"
+        "SELFTEST_FAILED",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {
@@ -10531,11 +12495,27 @@
       "effect": "read",
       "errors": [
         "CONFIG_INVALID",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "ROLE_INVALID",
         "SKILLS_ARGUMENT_INVALID",
         "SKILLS_CHECK_FAILED",
         "SKILLS_FAILED",
-        "SKILLS_SOURCE_NOT_FOUND"
+        "SKILLS_SOURCE_NOT_FOUND",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {}
@@ -10596,10 +12576,26 @@
       "effect": "read",
       "errors": [
         "CONFIG_INVALID",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "ROLE_INVALID",
         "SKILLS_ARGUMENT_INVALID",
         "SKILLS_FAILED",
-        "SKILLS_SOURCE_NOT_FOUND"
+        "SKILLS_SOURCE_NOT_FOUND",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {}
@@ -10802,11 +12798,27 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
-        "UNVERIFIABLE"
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
+        "UNVERIFIABLE",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {}
@@ -10832,6 +12844,7 @@
               "inputs.files",
               "policy",
               "statusVersion",
+              "storage",
               "subjects",
               "unowned",
               "warnings"
@@ -10839,7 +12852,7 @@
             "records": ""
           },
           "schemaRef": "#/schemas/StatusReport",
-          "schemaVersion": "1.1"
+          "schemaVersion": "1.2"
         }
       ],
       "summary": "Show where this repo stands: subjects by status, their gaps, and the next commands",
@@ -10899,10 +12912,24 @@
         "CONFIG_DENIED",
         "CONFIG_INVALID",
         "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "STRATEGY_ARGUMENT_INVALID",
         "STRATEGY_DEMOTION_FAILED",
         "STRATEGY_EVALUATION_INVALID",
@@ -10911,7 +12938,9 @@
         "STRATEGY_SIGNATURE_INVALID",
         "STRATEGY_SIGNATURE_REQUIRED",
         "STRATEGY_SIGNER_DENIED",
-        "STRATEGY_VERIFIER_REQUIRED"
+        "STRATEGY_VERIFIER_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {
@@ -11025,13 +13054,32 @@
         }
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "CONFIG_DENIED",
         "CONFIG_INVALID",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_LOCK_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "STRATEGY_ARGUMENT_INVALID",
         "STRATEGY_DEMOTION_FAILED",
         "STRATEGY_FILE_INVALID",
@@ -11045,7 +13093,9 @@
         "STRATEGY_SIGNATURE_UNAVAILABLE",
         "STRATEGY_SIGNER_DENIED",
         "STRATEGY_VERIFIER_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
+        "WRITE_FAILED",
         "WRITE_INVALID"
       ],
       "examples": [
@@ -11147,16 +13197,35 @@
         "as"
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "CONFIG_DENIED",
         "CONFIG_INVALID",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "STRATEGY_ARGUMENT_INVALID",
         "STRATEGY_DEMOTION_FAILED",
         "STRATEGY_NOT_FOUND",
@@ -11169,7 +13238,9 @@
         "STRATEGY_SIGNER_DENIED",
         "STRATEGY_VERIFIER_REQUIRED",
         "TRAJECTORY_NOT_FOUND",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
+        "WRITE_FAILED",
         "WRITE_INVALID"
       ],
       "examples": [
@@ -11251,18 +13322,38 @@
         "as"
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "BRIEF_MIGRATION_REQUIRED",
         "CHANGE_ADOPTION_INCOMPLETE",
         "CHANGE_NOT_FOUND",
         "CONFIG_REQUIRED",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "SUBJECT_NOT_FOUND",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -11377,6 +13468,7 @@
         "as"
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "CHANGE_ADOPTION_INCOMPLETE",
         "CHANGE_NOT_FOUND",
@@ -11385,14 +13477,33 @@
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "SUBJECT_ARGUMENT_INVALID",
         "SUBJECT_EXISTS",
         "SUBJECT_NOT_FOUND",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -11457,11 +13568,26 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "SUBJECT_NOT_FOUND",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -11564,7 +13690,7 @@
         "as"
       ],
       "effect": "write",
-      "effectNote": "refreshes stale scenario-index records once the transition is allowed; a refused call writes nothing",
+      "effectNote": "refreshes stale scenario-index records once the transition is allowed; a refused call writes nothing; in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "BRIEF_MIGRATION_REQUIRED",
         "CHANGE_ADOPTION_INCOMPLETE",
@@ -11575,22 +13701,41 @@
         "CONFIG_UNAVAILABLE",
         "EVIDENCE_STALE",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
         "POLICY_APPROVAL_CORRUPT",
         "POLICY_APPROVAL_DENIED",
         "POLICY_APPROVAL_STALE",
         "POLICY_APPROVAL_UNAVAILABLE",
         "PROMOTION_INVALID",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "SUBJECT_APPROVAL_REQUIRED",
         "SUBJECT_ARGUMENT_INVALID",
         "SUBJECT_CONFLICT",
         "SUBJECT_INVALID",
         "SUBJECT_NOT_FOUND",
         "SUBJECT_REASON_REQUIRED",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -11662,18 +13807,38 @@
         "as"
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "CHANGE_ADOPTION_INCOMPLETE",
         "CHANGE_NOT_FOUND",
         "CONFIG_REQUIRED",
         "LAYOUT_MIGRATION_REQUIRED",
+        "OWNER_DENIED",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "SUBJECT_CONFLICT",
         "SUBJECT_NOT_FOUND",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -11741,26 +13906,46 @@
         "as"
       ],
       "effect": "write",
+      "effectNote": "in remote mode (`storage.mode: remote`) the write is one records commit, pushed to the canon server's records repository before the command answers",
       "errors": [
         "CONFIG_DENIED",
         "CONFIG_INVALID",
         "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
         "PLAN_CORPUS_DENIED",
         "PLAN_CORPUS_INVALID",
         "PLAN_CORPUS_UNAVAILABLE",
         "PLAN_DOCUMENT_INVALID",
         "PROMOTION_FAILED",
         "PROMOTION_INVALID",
+        "REMOTE_BRANCH_DENIED",
+        "REMOTE_BRANCH_REQUIRED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_PUSH_FAILED",
+        "REMOTE_PUSH_INCOMPLETE",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_LOCK_UNAVAILABLE",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "TASK_EVIDENCE_INVALID",
         "TASK_EVIDENCE_REQUIRED",
         "TASK_NOT_FOUND",
         "TASK_UNSUPPORTED",
         "TYPED_ATOMS_INVALID",
+        "UPSTREAM_UNAVAILABLE",
         "WRITE_DENIED",
         "WRITE_FAILED",
         "WRITE_INVALID"
@@ -11832,13 +14017,29 @@
         "CONFIG_INVALID",
         "CONFIG_REQUIRED",
         "CONFIG_UNAVAILABLE",
+        "OWNER_DENIED",
+        "REMOTE_CREDENTIAL_EXPIRED",
+        "REMOTE_CREDENTIAL_REQUIRED",
+        "REMOTE_DENIED",
+        "REMOTE_DRAFT_CONFLICT",
+        "REMOTE_FORGE_UNSUPPORTED",
+        "REMOTE_LAYOUT_UNSUPPORTED",
+        "REMOTE_SERVER_UNSUPPORTED",
+        "REMOTE_TREE_CONFLICT",
+        "REMOTE_UNAVAILABLE",
+        "REMOTE_WORKTREE_CONFLICT",
+        "REPOSITORY_NOT_FOUND",
         "REPO_DENIED",
         "REPO_INVALID",
         "REPO_UNAVAILABLE",
         "ROLE_INVALID",
         "SEARCH_INDEX_FAILED",
+        "STORAGE_FILE_CONFLICT",
+        "STORAGE_MIGRATION_REQUIRED",
         "TRACE_CONFLICT",
-        "TRACE_NOT_FOUND"
+        "TRACE_NOT_FOUND",
+        "UPSTREAM_UNAVAILABLE",
+        "WRITE_FAILED"
       ],
       "examples": [
         {
@@ -25006,6 +27207,14 @@
               ],
               "type": "string"
             },
+            "branch": {
+              "description": "In remote mode, the product branch whose records to read (default: the branch HEAD is on)",
+              "type": "string"
+            },
+            "fromCi": {
+              "description": "In remote mode, a GitHub Actions job: a detached HEAD reads the branch from GITHUB_HEAD_REF, then GITHUB_REF_NAME, and on the default branch the gate checks HEAD's land commit",
+              "type": "boolean"
+            },
             "release": {
               "description": "Additionally engage the release-scoped trust check",
               "type": "boolean"
@@ -25621,17 +27830,17 @@
               "minimum": 0,
               "type": "integer"
             },
-            "hotStore": {
-              "description": "Where the hot records go (0.30): the hot store's location; absent on a `--dry-run` or with no hot rung.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
             "nextOmitted": {
               "description": "How many further `meta.next` steps were left out past the limit",
               "minimum": 1,
               "type": "integer"
+            },
+            "progressStore": {
+              "description": "Where the progress records go (0.30): the progress store's location; absent on a `--dry-run` or with no progress store.",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "sources": {
               "items": {
@@ -25869,8 +28078,8 @@
               "minimum": 0,
               "type": "integer"
             },
-            "hotStore": {
-              "description": "Where the hot records go (0.30): the hot store's location; absent on a `--dry-run` or with no hot rung.",
+            "progressStore": {
+              "description": "Where the progress records go (0.30): the progress store's location; absent on a `--dry-run` or with no progress store.",
               "type": [
                 "string",
                 "null"
@@ -26087,8 +28296,8 @@
               "description": "A `--dry-run` preview: nothing was written; the counts are what a\nreal pass would do (convergence of superseded copies is not previewed).",
               "type": "boolean"
             },
-            "hotStore": {
-              "description": "Where the hot records go (0.30): the hot store's location; absent on a `--dry-run` or with no hot rung.",
+            "progressStore": {
+              "description": "Where the progress records go (0.30): the progress store's location; absent on a `--dry-run` or with no progress store.",
               "type": [
                 "string",
                 "null"
@@ -26258,17 +28467,17 @@
               "description": "A `--dry-run` preview: nothing was written; the counts are what a\nreal pass would do (convergence of superseded copies is not previewed).",
               "type": "boolean"
             },
-            "hotStore": {
-              "description": "Where the hot records go (0.30): the hot store's location; absent on a `--dry-run` or with no hot rung.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
             "nextOmitted": {
               "description": "How many further `meta.next` steps were left out past the limit",
               "minimum": 1,
               "type": "integer"
+            },
+            "progressStore": {
+              "description": "Where the progress records go (0.30): the progress store's location; absent on a `--dry-run` or with no progress store.",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "strategyItemsRebuilt": {
               "description": "Sum of every regime's freshly-distilled `StrategyItem` count\n([`NamespaceConvergence::items`]) — the count that actually lands\nin `stg_strategy_items`, i.e. what makes S9's `mart_role_memory`\nnon-empty.",
@@ -29037,7 +31246,7 @@
               "type": "integer"
             },
             "store": {
-              "description": "`ledger` or `hot`.",
+              "description": "`ledger` or `progress`.",
               "type": "string"
             }
           },
@@ -29693,6 +31902,1072 @@
             "regimeKey"
           ],
           "title": "RegimeShowReport",
+          "type": "object"
+        }
+      }
+    },
+    "remote.archive": {
+      "kind": "schemas",
+      "operation": "remote.archive",
+      "schemas": {
+        "Input": {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "description": "The role you act as: planner, implementer, reviewer or orchestrator. Overrides `CANON_ROLE`. `schema` and `context` list only the role's commands, `status` keeps its steps, and `--role` on `evidence add` / `evidence audit` / `reviews scenario` / `reviews change` is this role unless given",
+              "enum": [
+                "planner",
+                "implementer",
+                "reviewer",
+                "orchestrator"
+              ],
+              "type": "string"
+            },
+            "commit": {
+              "description": "Make the change; without it the command only previews.",
+              "type": "boolean"
+            },
+            "planDigest": {
+              "description": "The digest of the preview this commit carries out.",
+              "type": "string"
+            },
+            "product": {
+              "description": "The product repository as `github.com/<owner>/<name>` (default: read from `origin`)",
+              "type": "string"
+            },
+            "repo": {
+              "description": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
+              "type": "string"
+            },
+            "url": {
+              "description": "The canon server that holds the records repository",
+              "type": "string"
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "type": "object"
+        },
+        "RemoteArchiveReport": {
+          "description": "`remote.archive`.",
+          "properties": {
+            "archived": {
+              "type": "boolean"
+            },
+            "committed": {
+              "type": "boolean"
+            },
+            "effects": {
+              "items": {
+                "properties": {
+                  "action": {
+                    "type": "string"
+                  },
+                  "detail": {},
+                  "path": {
+                    "type": "string"
+                  },
+                  "record": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "action"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "id": {
+              "description": "The records repository, `<owner>:<name>`.",
+              "type": "string"
+            },
+            "nextOmitted": {
+              "description": "How many further `meta.next` steps were left out past the limit",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "planDigest": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "unchanged": {
+              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
+              "type": "boolean"
+            },
+            "waitingOn": {
+              "additionalProperties": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
+              "type": "object"
+            }
+          },
+          "required": [
+            "id",
+            "archived",
+            "planDigest",
+            "effects",
+            "committed"
+          ],
+          "title": "RemoteArchiveReport",
+          "type": "object"
+        }
+      }
+    },
+    "remote.check": {
+      "kind": "schemas",
+      "operation": "remote.check",
+      "schemas": {
+        "Check": {
+          "description": "One check of `remote check`.",
+          "properties": {
+            "detail": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "name",
+            "ok",
+            "detail"
+          ],
+          "type": "object"
+        },
+        "Input": {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "description": "The role you act as: planner, implementer, reviewer or orchestrator. Overrides `CANON_ROLE`. `schema` and `context` list only the role's commands, `status` keeps its steps, and `--role` on `evidence add` / `evidence audit` / `reviews scenario` / `reviews change` is this role unless given",
+              "enum": [
+                "planner",
+                "implementer",
+                "reviewer",
+                "orchestrator"
+              ],
+              "type": "string"
+            },
+            "repo": {
+              "description": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "RemoteCheckReport": {
+          "description": "`remote.check`.",
+          "properties": {
+            "checks": {
+              "items": {
+                "$ref": "#/schemas/Check"
+              },
+              "type": "array"
+            },
+            "id": {
+              "description": "Always `remote`.",
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "ok",
+            "checks"
+          ],
+          "title": "RemoteCheckReport",
+          "type": "object"
+        }
+      }
+    },
+    "remote.disable": {
+      "kind": "schemas",
+      "operation": "remote.disable",
+      "schemas": {
+        "Input": {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "description": "The role you act as: planner, implementer, reviewer or orchestrator. Overrides `CANON_ROLE`. `schema` and `context` list only the role's commands, `status` keeps its steps, and `--role` on `evidence add` / `evidence audit` / `reviews scenario` / `reviews change` is this role unless given",
+              "enum": [
+                "planner",
+                "implementer",
+                "reviewer",
+                "orchestrator"
+              ],
+              "type": "string"
+            },
+            "commit": {
+              "description": "Make the change; without it the command only previews.",
+              "type": "boolean"
+            },
+            "planDigest": {
+              "description": "The digest of the preview this commit carries out.",
+              "type": "string"
+            },
+            "repo": {
+              "description": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "RemoteDisableReport": {
+          "description": "`remote.disable`.",
+          "properties": {
+            "branch": {
+              "type": "string"
+            },
+            "commit": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "committed": {
+              "type": "boolean"
+            },
+            "defaultBranch": {
+              "type": "string"
+            },
+            "effects": {
+              "items": {
+                "properties": {
+                  "action": {
+                    "type": "string"
+                  },
+                  "detail": {},
+                  "path": {
+                    "type": "string"
+                  },
+                  "record": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "action"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "files": {
+              "description": "The files that move back under `.canon/`.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "nextOmitted": {
+              "description": "How many further `meta.next` steps were left out past the limit",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "planDigest": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "recordsHead": {
+              "description": "The records default branch's tip the files come from.",
+              "type": "string"
+            },
+            "repository": {
+              "description": "The records repository, `<owner>/<name>`.",
+              "type": "string"
+            },
+            "unchanged": {
+              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
+              "type": "boolean"
+            },
+            "waitingOn": {
+              "additionalProperties": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
+              "type": "object"
+            }
+          },
+          "required": [
+            "repository",
+            "files",
+            "defaultBranch",
+            "recordsHead",
+            "branch",
+            "planDigest",
+            "effects",
+            "committed"
+          ],
+          "title": "RemoteDisableReport",
+          "type": "object"
+        }
+      }
+    },
+    "remote.enable": {
+      "kind": "schemas",
+      "operation": "remote.enable",
+      "schemas": {
+        "Input": {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "description": "The role you act as: planner, implementer, reviewer or orchestrator. Overrides `CANON_ROLE`. `schema` and `context` list only the role's commands, `status` keeps its steps, and `--role` on `evidence add` / `evidence audit` / `reviews scenario` / `reviews change` is this role unless given",
+              "enum": [
+                "planner",
+                "implementer",
+                "reviewer",
+                "orchestrator"
+              ],
+              "type": "string"
+            },
+            "commit": {
+              "description": "Make the change; without it the command only previews.",
+              "type": "boolean"
+            },
+            "planDigest": {
+              "description": "The digest of the preview this commit carries out.",
+              "type": "string"
+            },
+            "repo": {
+              "description": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
+              "type": "string"
+            },
+            "url": {
+              "description": "The canon server to move the records to",
+              "type": "string"
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "type": "object"
+        },
+        "RemoteEnableReport": {
+          "description": "`remote.enable`.",
+          "properties": {
+            "branch": {
+              "description": "The branch the move is committed on.",
+              "type": "string"
+            },
+            "bytes": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "changes": {
+              "description": "The product files the branch changes.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "commit": {
+              "description": "The product commit on that branch, after a commit.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "committed": {
+              "type": "boolean"
+            },
+            "defaultBranch": {
+              "type": "string"
+            },
+            "effects": {
+              "items": {
+                "properties": {
+                  "action": {
+                    "type": "string"
+                  },
+                  "detail": {},
+                  "path": {
+                    "type": "string"
+                  },
+                  "record": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "action"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "files": {
+              "description": "The tracked `.canon/` files that move, and their bytes.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "head": {
+              "description": "The product commit whose `.canon/` moves.",
+              "type": "string"
+            },
+            "nextOmitted": {
+              "description": "How many further `meta.next` steps were left out past the limit",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "notice": {
+              "description": "What a workflow needs before the move's pull request can pass CI.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "planDigest": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "repository": {
+              "description": "The records repository, `<owner>/<name>`.",
+              "type": "string"
+            },
+            "unchanged": {
+              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
+              "type": "boolean"
+            },
+            "url": {
+              "type": "string"
+            },
+            "waitingOn": {
+              "additionalProperties": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
+              "type": "object"
+            }
+          },
+          "required": [
+            "repository",
+            "url",
+            "files",
+            "bytes",
+            "defaultBranch",
+            "head",
+            "changes",
+            "branch",
+            "planDigest",
+            "effects",
+            "committed"
+          ],
+          "title": "RemoteEnableReport",
+          "type": "object"
+        }
+      }
+    },
+    "remote.exchange": {
+      "kind": "schemas",
+      "operation": "remote.exchange",
+      "schemas": {
+        "Input": {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "description": "The role you act as: planner, implementer, reviewer or orchestrator. Overrides `CANON_ROLE`. `schema` and `context` list only the role's commands, `status` keeps its steps, and `--role` on `evidence add` / `evidence audit` / `reviews scenario` / `reviews change` is this role unless given",
+              "enum": [
+                "planner",
+                "implementer",
+                "reviewer",
+                "orchestrator"
+              ],
+              "type": "string"
+            },
+            "fromCi": {
+              "description": "Read this GitHub Actions job's identity token (the job needs `permissions: id-token: write`)",
+              "type": "boolean"
+            },
+            "repo": {
+              "description": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
+              "type": "string"
+            },
+            "url": {
+              "description": "The canon server (default: canon.yaml's `remote.url`)",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "RemoteExchangeReport": {
+          "description": "`remote.exchange`.",
+          "properties": {
+            "account": {
+              "description": "The Forgejo account the token belongs to.",
+              "type": "string"
+            },
+            "expiresAt": {
+              "type": "string"
+            },
+            "id": {
+              "description": "The server URL.",
+              "type": "string"
+            },
+            "kind": {
+              "description": "Always `ci`.",
+              "type": "string"
+            },
+            "nextOmitted": {
+              "description": "How many further `meta.next` steps were left out past the limit",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "repository": {
+              "description": "The records repository it is narrowed to, `<owner>:<name>`.",
+              "type": "string"
+            },
+            "unchanged": {
+              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
+              "type": "boolean"
+            },
+            "waitingOn": {
+              "additionalProperties": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
+              "type": "object"
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "account",
+            "repository",
+            "expiresAt"
+          ],
+          "title": "RemoteExchangeReport",
+          "type": "object"
+        }
+      }
+    },
+    "remote.get": {
+      "kind": "schemas",
+      "operation": "remote.get",
+      "schemas": {
+        "CopyState": {
+          "description": "The state of the local copy.",
+          "properties": {
+            "behind": {
+              "description": "How many commits of its records branch the server had, at the last fetch, that the copy has not checked out.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "dirty": {
+              "description": "Whether the copy holds drafts (files changed by hand and not yet published).",
+              "type": "boolean"
+            },
+            "fetchedAt": {
+              "description": "When the copy was last fetched, RFC 3339.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "head": {
+              "description": "The commit the copy has checked out; absent before the copy is made.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "behind",
+            "dirty"
+          ],
+          "type": "object"
+        },
+        "Input": {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "description": "The role you act as: planner, implementer, reviewer or orchestrator. Overrides `CANON_ROLE`. `schema` and `context` list only the role's commands, `status` keeps its steps, and `--role` on `evidence add` / `evidence audit` / `reviews scenario` / `reviews change` is this role unless given",
+              "enum": [
+                "planner",
+                "implementer",
+                "reviewer",
+                "orchestrator"
+              ],
+              "type": "string"
+            },
+            "repo": {
+              "description": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "RemoteGetReport": {
+          "description": "`remote.get`.",
+          "properties": {
+            "copy": {
+              "anyOf": [
+                {
+                  "$ref": "#/schemas/CopyState"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "credential": {
+              "description": "`none`, `valid` or `expired`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "git": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "description": "Always `remote`.",
+              "type": "string"
+            },
+            "layout": {
+              "description": "The layout the copy's `canon-layout.json` names.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "mode": {
+              "description": "`local` or `remote`.",
+              "type": "string"
+            },
+            "product": {
+              "description": "The product repository, `github.com/<owner>/<name>`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "recordsBranch": {
+              "description": "The records branch the copy has checked out.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "mode"
+          ],
+          "title": "RemoteGetReport",
+          "type": "object"
+        }
+      }
+    },
+    "remote.land": {
+      "kind": "schemas",
+      "operation": "remote.land",
+      "schemas": {
+        "Input": {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "description": "The role you act as: planner, implementer, reviewer or orchestrator. Overrides `CANON_ROLE`. `schema` and `context` list only the role's commands, `status` keeps its steps, and `--role` on `evidence add` / `evidence audit` / `reviews scenario` / `reviews change` is this role unless given",
+              "enum": [
+                "planner",
+                "implementer",
+                "reviewer",
+                "orchestrator"
+              ],
+              "type": "string"
+            },
+            "branch": {
+              "description": "The records branch to merge (default: the head branch of the commit's pull request, with --from-ci)",
+              "type": "string"
+            },
+            "fromCi": {
+              "description": "In a GitHub Actions job: get the token with its identity, and read the merged branch from the commit's pull request",
+              "type": "boolean"
+            },
+            "productRev": {
+              "description": "The product commit of the default branch to land (default: HEAD)",
+              "type": "string"
+            },
+            "repo": {
+              "description": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "RemoteLandReport": {
+          "description": "`remote.land`.",
+          "properties": {
+            "id": {
+              "description": "The product commit.",
+              "type": "string"
+            },
+            "landCommit": {
+              "type": "string"
+            },
+            "nextOmitted": {
+              "description": "How many further `meta.next` steps were left out past the limit",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "recordsBranch": {
+              "description": "The records branch merged (`merge`), absent for the other shapes.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shape": {
+              "description": "`merge`, `empty` or `import`.",
+              "type": "string"
+            },
+            "status": {
+              "description": "`landed` or `unchanged`.",
+              "type": "string"
+            },
+            "unchanged": {
+              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
+              "type": "boolean"
+            },
+            "waitingOn": {
+              "additionalProperties": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
+              "type": "object"
+            }
+          },
+          "required": [
+            "id",
+            "landCommit",
+            "shape",
+            "status"
+          ],
+          "title": "RemoteLandReport",
+          "type": "object"
+        }
+      }
+    },
+    "remote.login": {
+      "kind": "schemas",
+      "operation": "remote.login",
+      "schemas": {
+        "Input": {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "description": "The role you act as: planner, implementer, reviewer or orchestrator. Overrides `CANON_ROLE`. `schema` and `context` list only the role's commands, `status` keeps its steps, and `--role` on `evidence add` / `evidence audit` / `reviews scenario` / `reviews change` is this role unless given",
+              "enum": [
+                "planner",
+                "implementer",
+                "reviewer",
+                "orchestrator"
+              ],
+              "type": "string"
+            },
+            "tokenStdin": {
+              "description": "Read the Forgejo token from stdin",
+              "type": "boolean"
+            },
+            "url": {
+              "description": "The canon server, as canon.yaml's `remote.url` names it",
+              "type": "string"
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "type": "object"
+        },
+        "RemoteLoginReport": {
+          "description": "`remote.login`.",
+          "properties": {
+            "id": {
+              "description": "The server URL.",
+              "type": "string"
+            },
+            "kind": {
+              "description": "Always `token`.",
+              "type": "string"
+            },
+            "nextOmitted": {
+              "description": "How many further `meta.next` steps were left out past the limit",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "unchanged": {
+              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
+              "type": "boolean"
+            },
+            "url": {
+              "type": "string"
+            },
+            "waitingOn": {
+              "additionalProperties": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
+              "type": "object"
+            }
+          },
+          "required": [
+            "id",
+            "url",
+            "kind"
+          ],
+          "title": "RemoteLoginReport",
+          "type": "object"
+        }
+      }
+    },
+    "remote.logout": {
+      "kind": "schemas",
+      "operation": "remote.logout",
+      "schemas": {
+        "Input": {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "description": "The role you act as: planner, implementer, reviewer or orchestrator. Overrides `CANON_ROLE`. `schema` and `context` list only the role's commands, `status` keeps its steps, and `--role` on `evidence add` / `evidence audit` / `reviews scenario` / `reviews change` is this role unless given",
+              "enum": [
+                "planner",
+                "implementer",
+                "reviewer",
+                "orchestrator"
+              ],
+              "type": "string"
+            },
+            "url": {
+              "description": "The canon server whose credential to forget",
+              "type": "string"
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "type": "object"
+        },
+        "RemoteLogoutReport": {
+          "description": "`remote.logout`.",
+          "properties": {
+            "id": {
+              "description": "The server URL.",
+              "type": "string"
+            },
+            "nextOmitted": {
+              "description": "How many further `meta.next` steps were left out past the limit",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "removed": {
+              "description": "Whether a credential was kept and is now removed.",
+              "type": "boolean"
+            },
+            "unchanged": {
+              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
+              "type": "boolean"
+            },
+            "waitingOn": {
+              "additionalProperties": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
+              "type": "object"
+            }
+          },
+          "required": [
+            "id",
+            "removed"
+          ],
+          "title": "RemoteLogoutReport",
+          "type": "object"
+        }
+      }
+    },
+    "remote.publish": {
+      "kind": "schemas",
+      "operation": "remote.publish",
+      "schemas": {
+        "Input": {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "description": "The role you act as: planner, implementer, reviewer or orchestrator. Overrides `CANON_ROLE`. `schema` and `context` list only the role's commands, `status` keeps its steps, and `--role` on `evidence add` / `evidence audit` / `reviews scenario` / `reviews change` is this role unless given",
+              "enum": [
+                "planner",
+                "implementer",
+                "reviewer",
+                "orchestrator"
+              ],
+              "type": "string"
+            },
+            "repo": {
+              "description": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "RemotePublishReport": {
+          "description": "`remote.publish`.",
+          "properties": {
+            "files": {
+              "description": "The draft paths, relative to `.canon/`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "id": {
+              "description": "The commit that holds the drafts (the branch's tip when there was nothing to send).",
+              "type": "string"
+            },
+            "nextOmitted": {
+              "description": "How many further `meta.next` steps were left out past the limit",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "pushed": {
+              "type": "boolean"
+            },
+            "unchanged": {
+              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
+              "type": "boolean"
+            },
+            "waitingOn": {
+              "additionalProperties": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
+              "type": "object"
+            }
+          },
+          "required": [
+            "id",
+            "files",
+            "pushed"
+          ],
+          "title": "RemotePublishReport",
+          "type": "object"
+        }
+      }
+    },
+    "remote.sync": {
+      "kind": "schemas",
+      "operation": "remote.sync",
+      "schemas": {
+        "Input": {
+          "additionalProperties": false,
+          "properties": {
+            "adopt": {
+              "description": "The last commit of a branch that was open when the repository moved to remote mode: its .canon/ becomes the records branch",
+              "type": "string"
+            },
+            "as": {
+              "description": "The role you act as: planner, implementer, reviewer or orchestrator. Overrides `CANON_ROLE`. `schema` and `context` list only the role's commands, `status` keeps its steps, and `--role` on `evidence add` / `evidence audit` / `reviews scenario` / `reviews change` is this role unless given",
+              "enum": [
+                "planner",
+                "implementer",
+                "reviewer",
+                "orchestrator"
+              ],
+              "type": "string"
+            },
+            "branch": {
+              "description": "The product branch (default: the branch HEAD is on)",
+              "type": "string"
+            },
+            "repo": {
+              "description": "The repo to act on (default: the nearest ancestor directory holding a canon.yaml)",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "RemoteSyncReport": {
+          "description": "`remote.sync`.",
+          "properties": {
+            "created": {
+              "description": "Whether this run made the records branch on the server.",
+              "type": "boolean"
+            },
+            "head": {
+              "description": "The records branch's tip.",
+              "type": "string"
+            },
+            "id": {
+              "description": "The records branch.",
+              "type": "string"
+            },
+            "imported": {
+              "description": "How many files `--adopt` brought from the product branch.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "merged": {
+              "description": "The land commits merged into the records branch.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "nextOmitted": {
+              "description": "How many further `meta.next` steps were left out past the limit",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "productBranch": {
+              "type": "string"
+            },
+            "unchanged": {
+              "description": "true when a repeat found its work already done with identical content and wrote nothing; absent otherwise",
+              "type": "boolean"
+            },
+            "waitingOn": {
+              "additionalProperties": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "description": "With a declared role: how many steps each other owner holds (`human` for the steps only the human takes)",
+              "type": "object"
+            }
+          },
+          "required": [
+            "id",
+            "productBranch",
+            "created",
+            "merged",
+            "imported",
+            "head"
+          ],
+          "title": "RemoteSyncReport",
           "type": "object"
         }
       }
@@ -31119,13 +34394,6 @@
         "BatchDispatchBeginReportDispatchBeginReport": {
           "description": "`canon runs create`: the run opened. Binding keys are absent when unset;\n`lineage` only when the manifest records it.",
           "properties": {
-            "hotStore": {
-              "description": "Where the run record is kept: `.canon/hot.db`.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
             "id": {
               "description": "The created item's id: the run id.",
               "type": "string"
@@ -31152,6 +34420,13 @@
               "type": "string"
             },
             "parentRunId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "progressStore": {
+              "description": "Where the run record is kept: `.canon/progress.db`.",
               "type": [
                 "string",
                 "null"
@@ -31237,13 +34512,6 @@
         "DispatchBeginReport": {
           "description": "`canon runs create`: the run opened. Binding keys are absent when unset;\n`lineage` only when the manifest records it.",
           "properties": {
-            "hotStore": {
-              "description": "Where the run record is kept: `.canon/hot.db`.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
             "id": {
               "description": "The created item's id: the run id.",
               "type": "string"
@@ -31275,6 +34543,13 @@
               "type": "integer"
             },
             "parentRunId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "progressStore": {
+              "description": "Where the run record is kept: `.canon/progress.db`.",
               "type": [
                 "string",
                 "null"
@@ -31660,15 +34935,15 @@
                 "null"
               ]
             },
-            "hotStore": {
-              "description": "Where the run record is kept: `.canon/hot.db`.",
+            "manifest": {
+              "type": "string"
+            },
+            "progressStore": {
+              "description": "Where the run record is kept: `.canon/progress.db`.",
               "type": [
                 "string",
                 "null"
               ]
-            },
-            "manifest": {
-              "type": "string"
             },
             "runId": {
               "type": "string"
@@ -31730,13 +35005,6 @@
                 "null"
               ]
             },
-            "hotStore": {
-              "description": "Where the run record is kept: `.canon/hot.db`.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
             "manifest": {
               "type": "string"
             },
@@ -31744,6 +35012,13 @@
               "description": "How many further `meta.next` steps were left out past the limit",
               "minimum": 1,
               "type": "integer"
+            },
+            "progressStore": {
+              "description": "Where the run record is kept: `.canon/progress.db`.",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "runId": {
               "type": "string"
@@ -33472,6 +36747,40 @@
           "description": "openspec change slug: kebab-case (`[a-z0-9]+(-[a-z0-9]+)*`), the directory name under `openspec/changes/` — joins: change ↔ tasks ↔ specs",
           "type": "string"
         },
+        "CopyState": {
+          "description": "The state of the local copy.",
+          "properties": {
+            "behind": {
+              "description": "How many commits of its records branch the server had, at the last fetch, that the copy has not checked out.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "dirty": {
+              "description": "Whether the copy holds drafts (files changed by hand and not yet published).",
+              "type": "boolean"
+            },
+            "fetchedAt": {
+              "description": "When the copy was last fetched, RFC 3339.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "head": {
+              "description": "The commit the copy has checked out; absent before the copy is made.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "behind",
+            "dirty"
+          ],
+          "type": "object"
+        },
         "Counts": {
           "description": "The finding counts `canon status` shows.",
           "properties": {
@@ -34010,6 +37319,17 @@
               "minimum": 0,
               "type": "integer"
             },
+            "storage": {
+              "anyOf": [
+                {
+                  "$ref": "#/schemas/StatusStorage"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the records are kept (0.51): `canon status` itself fills it; absent where canon.yaml cannot be read."
+            },
             "subjects": {
               "description": "Lifecycle order (proposed → retired), then subject id.",
               "items": {
@@ -34053,6 +37373,30 @@
             "unowned"
           ],
           "title": "StatusReport",
+          "type": "object"
+        },
+        "StatusStorage": {
+          "description": "Where the records are kept (0.51).",
+          "properties": {
+            "copy": {
+              "anyOf": [
+                {
+                  "$ref": "#/schemas/CopyState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Remote mode: the local copy of the records, absent before it is made."
+            },
+            "mode": {
+              "description": "`local` (in the product repository) or `remote` (in a records repository of a canon server).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mode"
+          ],
           "type": "object"
         },
         "SubjectApproval": {
@@ -37960,6 +41304,11 @@
         "summary": "Register and select versioned prompt bundles"
       },
       {
+        "collection": "remote",
+        "singleton": true,
+        "summary": "Remote mode: the records in a records repository of a canon server, `.canon/` its local copy"
+      },
+      {
         "collection": "report",
         "singleton": true,
         "summary": "Build, check, or snapshot the status report"
@@ -38286,6 +41635,71 @@
         "effect": "read",
         "operation": "regime-show",
         "summary": "Build a canonical regime key for hook scripts"
+      },
+      {
+        "effect": "destructive",
+        "on": "collection",
+        "operation": "remote.archive",
+        "summary": "Make the records repository read-only once the product's default branch is in local mode again"
+      },
+      {
+        "effect": "read",
+        "on": "collection",
+        "operation": "remote.check",
+        "summary": "Check the server, the layout and surface versions, the records repository, the push and the protection rules"
+      },
+      {
+        "effect": "destructive",
+        "on": "collection",
+        "operation": "remote.disable",
+        "summary": "Move the records back into the product repository: a branch that tracks .canon/ again"
+      },
+      {
+        "effect": "destructive",
+        "on": "collection",
+        "operation": "remote.enable",
+        "summary": "Move the records to a canon server: the records repository and a branch that leaves .canon/ out of the product"
+      },
+      {
+        "effect": "write",
+        "on": "collection",
+        "operation": "remote.exchange",
+        "summary": "Exchange this CI job's identity token for a token narrowed to the records repository"
+      },
+      {
+        "effect": "read",
+        "operation": "remote.get",
+        "summary": "Show the storage mode, the server, the copy of the records and the credential; sends nothing"
+      },
+      {
+        "effect": "write",
+        "on": "collection",
+        "operation": "remote.land",
+        "summary": "Write the land commit of a product commit of the default branch to the records default branch"
+      },
+      {
+        "effect": "write",
+        "on": "collection",
+        "operation": "remote.login",
+        "summary": "Keep a Forgejo token for a canon server, read from stdin"
+      },
+      {
+        "effect": "write",
+        "on": "collection",
+        "operation": "remote.logout",
+        "summary": "Forget the credential kept for a canon server"
+      },
+      {
+        "effect": "write",
+        "on": "collection",
+        "operation": "remote.publish",
+        "summary": "Send the drafts of the copy (files changed by hand) as one records commit"
+      },
+      {
+        "effect": "write",
+        "on": "collection",
+        "operation": "remote.sync",
+        "summary": "Make or update the records branch of the product branch, and put the copy on it"
       },
       {
         "effect": "write",
@@ -38652,6 +42066,11 @@
         "meaning": "the sources that records refer to could not be read, so references to missing sources were not checked"
       },
       {
+        "code": "REMOTE_STALE",
+        "fix": "Nothing to do for a read; run the command again once the server answers to see the newest records.",
+        "meaning": "remote mode: the canon server did not answer the fetch within two seconds, so the answer is read from the local copy of the records as it was last fetched (the message names when)"
+      },
+      {
         "code": "RETRIEVE_REGIME_FELL_BACK",
         "fix": "Pass the regime that holds the guidance you want with --regime, or record guidance under the requested regime.",
         "meaning": "`retrieve` served guidance from a regime derived by fallback instead of the one asked for"
@@ -38709,7 +42128,7 @@
       {
         "code": "STORAGE_ROWS_NOT_CARRIED",
         "fix": "Nothing to do for a store that never held records; otherwise export the rows with canon 0.45 first and keep them outside the repository.",
-        "meaning": "`canon migrate` removed a Postgres or S3 setting of canon.yaml: the rows or objects that setting held are not copied, and `.canon/hot.db` starts empty; the message names the schema, the bucket or the routing or aging entry"
+        "meaning": "`canon migrate` removed a Postgres or S3 setting of canon.yaml: the rows or objects that setting held are not copied, and `.canon/progress.db` starts empty; the message names the schema, the bucket or the routing or aging entry"
       },
       {
         "code": "STRATEGY_DEMOTED",

@@ -77,7 +77,7 @@ impl Server {
         let mut response = result.map_err(|e| self.unavailable(&e.to_string()))?;
         let status = response.status().as_u16();
         let text = response.body_mut().read_to_string().map_err(|e| self.unavailable(&e.to_string()))?;
-        let envelope: Value = serde_json::from_str(&text).map_err(|_| self.unavailable(&format!("HTTP {status} with a body that is not an atip envelope")))?;
+        let envelope: Value = serde_json::from_str(&text).map_err(|e| self.unavailable(&format!("HTTP {status} with a body that is not an atip envelope: {e}")))?;
         if envelope["ok"] == true {
             return Ok(envelope["data"].clone());
         }

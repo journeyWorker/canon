@@ -35,7 +35,7 @@ pub enum ConfigError {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum CiKind {
-    GithubActions {},
+    GithubActions,
 }
 
 #[derive(Debug, Deserialize)]
@@ -136,7 +136,7 @@ impl Config {
             ci_account: file.forgejo.ci_account,
             land_account: file.forgejo.land_account,
             owners: file.owners.iter().map(|owner| owner.to_ascii_lowercase()).collect(),
-            github_actions: file.ci.contains(&CiKind::GithubActions {}),
+            github_actions: file.ci.contains(&CiKind::GithubActions),
             token_ttl: ttl("tokenTtl", file.token_ttl, Duration::from_secs(3600))?,
             enable_token_ttl: ttl("enableTokenTtl", file.enable_token_ttl, Duration::from_secs(600))?,
         })
