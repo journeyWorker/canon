@@ -65,9 +65,15 @@ fn without_removed_members(value: &mut Value) {
     match value {
         Value::Object(map) => {
             map.remove("removed");
-            map.values_mut().for_each(without_removed_members);
+            for member in map.values_mut() {
+                without_removed_members(member);
+            }
         }
-        Value::Array(items) => items.iter_mut().for_each(without_removed_members),
+        Value::Array(items) => {
+            for item in items {
+                without_removed_members(item);
+            }
+        }
         _ => {}
     }
 }
