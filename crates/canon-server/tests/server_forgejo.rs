@@ -64,7 +64,8 @@ fn names(remote: &Remote, path: &str, field: &str) -> Vec<String> {
     names
 }
 
-/// F1: `prepare` run again adds no account, organization, team or token; with the token file gone it makes the token again;
+/// F1: `prepare` run again adds no account, organization, team or token; with the token file gone the server still answers
+/// `server.get`, and `prepare` makes the token again, which the running server takes up;
 /// `check` passes and names its six checks.
 #[test]
 #[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
@@ -94,8 +95,18 @@ fn remote_release051_01_prepare_twice_changes_nothing_a_lost_token_file_is_made_
     let token_file = remote.dir.path().join("admin-token");
     let old_token = std::fs::read_to_string(&token_file).expect("the token file");
     std::fs::remove_file(&token_file).expect("lose the token file");
+    // with no token file (a fresh install before its post-install hook) the server is up: server.get answers, and what
+    // needs the admin token is UPSTREAM_UNAVAILABLE until prepare writes it, which the running server then takes up
+    let alice = remote.user_token(ALICE, &["read:user", "write:repository"]);
+    let request = json!({"repository": "acme:widget", "defaultBranch": "main"});
+    let (status, answer) = remote.call("GET", "/server", &[], None);
+    assert_eq!(status, 200, "server.get without the token file: {answer}");
+    let (status, answer) = token_create(&remote, &[("Forgejo-Token", &alice)], &request);
+    assert_eq!((status, answer["error"]["code"].as_str()), (503, Some("UPSTREAM_UNAVAILABLE")), "{answer}");
     let remade = remote.server_command(&prepare);
     assert!(remade.status.success(), "{}", String::from_utf8_lossy(&remade.stdout));
+    let (status, answer) = token_create(&remote, &[("Forgejo-Token", &alice)], &request);
+    assert_eq!(status, 201, "the new token file is read with no restart: {answer}");
     let new_token = std::fs::read_to_string(&token_file).expect("the token file is written again");
     assert_ne!(new_token.trim(), old_token.trim(), "a new token");
     assert_eq!(state(&remote), before, "the token is made again, not added");
@@ -206,8 +217,7 @@ fn remote_release051_03_sweep_deletes_an_expired_token_and_git_then_refuses_it()
     let (status, _) = token_create(&remote, &[("Forgejo-Token", &alice)], &json!({"repository": "acme:widget", "defaultBranch": "main"}));
     assert_eq!(status, 201);
     let config = canon_server::config::Config::load(&remote.config).expect("the settings");
-    let admin_token = config.admin_token().expect("the admin token");
-    let service = canon_server::service::Service::new(config, admin_token, "test");
+    let service = canon_server::service::Service::new(config, "test");
     let past = chrono::Utc::now().timestamp() - 3600;
     let issued = service.issue(CI_ACCOUNT, OWNER, "widget", std::time::Duration::from_secs(60), past).expect("a token that expired an hour ago");
     let token = issued["token"].as_str().expect("the value").to_string();

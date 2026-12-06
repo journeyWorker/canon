@@ -288,7 +288,7 @@ fn remote_release051_25_one_migrate_takes_a_0_48_repository_to_0_51_and_the_reve
             repo.insert(NEW, record("run", "run_id", "01M5WJNYSXW7ZM26Q8ZJTF70C2"));
             let (preview, out) = repo.json(&["migrate-revert"]);
             assert!(out.status.success(), "{preview}");
-            let detail = effects(&preview).iter().find(|e| e["path"] == NEW).map(|e| e["detail"].to_string()).unwrap_or_default();
+            let detail = effects(&preview).iter().find(|e| e["path"] == NEW).map_or_default(|e| e["detail"].to_string());
             assert!(detail.contains("3 row(s) the retired-kinds step deleted"), "the revert says what it cannot restore: {preview}");
             repo.revert();
             let rows = repo.rows(OLD);

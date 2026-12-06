@@ -8,8 +8,8 @@ Feature: remote release051
   @remote.release051.01
   Scenario: Prepare run twice changes nothing, a lost token file is made again, and check names its six checks
     Given a local Forgejo 17.0.2 and canon-server prepared once
-    When prepare runs again, the admin token file is deleted and prepare runs once more, then check runs
-    Then the users, organizations, teams and tokens are the same after the second run, the token file is back, and check passes naming its six checks
+    When prepare runs again, the admin token file is deleted, the running server is asked for server.get and a token, prepare runs once more and a token is asked again, then check runs
+    Then the users, organizations, teams and tokens are the same after the second run; with no token file server.get answers and the token request is UPSTREAM_UNAVAILABLE; once the token file is back the same server issues the token; and check passes naming its six checks
 
   # canon: {"schema":1,"at":"2026-12-06T07:21:20Z","actor":{"agent_id":"Impl051","role":"implementer","session_id":"s-0-51-impl"}}
   @subject:remote-mode
@@ -67,7 +67,7 @@ Feature: remote release051
   @flow:canon-0-51-remote-mode.F2
   @remote.release051.07
   Scenario: Enable moves the records file by file and a fresh clone works from the copy
-    Given a product repository in local mode with records and an owner logged in
+    Given a product repository in local mode with records, an owner logged in, and commit hooks that refuse every commit
     When remote enable is previewed and committed, the move is merged, and a clone made after it writes and runs the gate
     Then the preview counts the tracked files and makes nothing, the records repository holds .canon/ file by file, the tree is clean and status says remote, the enabling folder's copy is clean again after the merge, remote get names the server and the records branch, and the fresh clone's write is pushed and its gate passes
 
@@ -119,7 +119,7 @@ Feature: remote release051
   Scenario: Writes are refused on the default branch, offline, detached and without access
     Given a repository in remote mode
     When a write runs on main, with Forgejo down, as an unsupported operation, on a detached HEAD, with a deleted token, with a read-only token and with no credential, and login, logout, remote check and exchange run without what they need
-    Then they are REMOTE_BRANCH_DENIED DEFAULT_BRANCH with no request, REMOTE_UNAVAILABLE with the copy unchanged (the gate refused and the pre-commit hook passing only when advisory), REMOTE_OPERATION_UNSUPPORTED, REMOTE_BRANCH_REQUIRED, REMOTE_DENIED, REMOTE_PUSH_FAILED DENIED after one push, and REMOTE_CREDENTIAL_REQUIRED; remote check with the read-only token fails only its push check, login without a token or a server URL and logout without a server URL are INPUT_INVALID, and exchange outside a CI job is REMOTE_CREDENTIAL_REQUIRED
+    Then they are REMOTE_BRANCH_DENIED DEFAULT_BRANCH with no request, REMOTE_UNAVAILABLE with the copy unchanged (the gate refused and the pre-commit hook passing only when advisory), REMOTE_OPERATION_UNSUPPORTED, REMOTE_BRANCH_REQUIRED, REMOTE_DENIED, REMOTE_PUSH_FAILED DENIED after one push, and REMOTE_CREDENTIAL_REQUIRED; a canon.yaml whose remote.git is not the server's git URL is CONFIG_INVALID STORAGE naming both URLs before any request to that host, remote check with the read-only token fails only its push check, login without a token or a server URL and logout without a server URL are INPUT_INVALID, and exchange outside a CI job is REMOTE_CREDENTIAL_REQUIRED
 
   # canon: {"schema":1,"at":"2026-12-06T07:23:58Z","actor":{"agent_id":"Impl051","role":"implementer","session_id":"s-0-51-impl"}}
   @subject:remote-mode
@@ -349,4 +349,4 @@ Feature: remote release051
   Scenario: The local-mode suite passes with the network shut off
     Given the workspace test suite and a network namespace of its own, with no route out
     When cargo test --workspace runs inside it
-    Then every test passes, so no local-mode command needs the network
+    Then every test passes, so no local-mode command needs the network; the four tests that run canon report with a fresh HOME run outside it, because the DuckDB CLI fetches its json extension into that HOME

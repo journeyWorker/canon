@@ -360,17 +360,28 @@ fn verify_enable(copy: &Copy, root: &Path, default: &str, head: &str) -> Result<
 
 /// The product commit on the branch `canon/enable-remote`: `.canon/` out of the index, `.gitignore` and canon.yaml rewritten.
 fn enable_branch(root: &Path, url: &str) -> Result<String, CliError> {
-    let run = |args: &[&str]| GitCall::new(root).args(args).run().map(|output| output.stdout_trimmed()).map_err(|e| git_failed("cannot make the enable branch", e));
-    run(&["checkout", "-q", "-b", remote::ENABLE_BRANCH])?;
-    run(&["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ".canon"])?;
-    let gitignore = std::fs::read_to_string(root.join(".gitignore")).unwrap_or_default();
-    std::fs::write(root.join(".gitignore"), gitignore_for_remote(&gitignore)).map_err(|e| git_failed("cannot write .gitignore", e))?;
-    let yaml = std::fs::read_to_string(root.join("canon.yaml")).unwrap_or_default();
-    std::fs::write(root.join("canon.yaml"), canon_yaml_for(&yaml, "remote", Some(url))).map_err(|e| git_failed("cannot write canon.yaml", e))?;
-    run(&["add", "--", ".gitignore", "canon.yaml"])?;
-    let message = format!("canon: move the records to {url}\n\n{}: {}\n{}: {LAYOUT}\n", remote::trailer::OP, Op::Enable.as_str(), remote::trailer::LAYOUT);
-    GitCall::new(root).args(["commit", "-q", "-F", "-"]).stdin(message.as_bytes()).run().map_err(|e| git_failed("cannot commit the enable branch", e))?;
-    run(&["rev-parse", "HEAD"])
+    // the product's own hooks do not judge canon's commit: a commit-msg or pre-commit hook would refuse or rewrite it after the push
+    let git = || GitCall::new(root).args(["-c", "core.hooksPath=/dev/null"]);
+    let run = |args: &[&str]| git().args(args).run().map(|output| output.stdout_trimmed()).map_err(|e| git_failed("cannot make the enable branch", e));
+    let start = run(&["symbolic-ref", "--quiet", "--short", "HEAD"])?;
+    let made = (|| {
+        run(&["checkout", "-q", "-b", remote::ENABLE_BRANCH])?;
+        run(&["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ".canon"])?;
+        let gitignore = std::fs::read_to_string(root.join(".gitignore")).unwrap_or_default();
+        std::fs::write(root.join(".gitignore"), gitignore_for_remote(&gitignore)).map_err(|e| git_failed("cannot write .gitignore", e))?;
+        let yaml = std::fs::read_to_string(root.join("canon.yaml")).unwrap_or_default();
+        std::fs::write(root.join("canon.yaml"), canon_yaml_for(&yaml, "remote", Some(url))).map_err(|e| git_failed("cannot write canon.yaml", e))?;
+        run(&["add", "--", ".gitignore", "canon.yaml"])?;
+        let message = format!("canon: move the records to {url}\n\n{}: {}\n{}: {LAYOUT}\n", remote::trailer::OP, Op::Enable.as_str(), remote::trailer::LAYOUT);
+        git().args(["commit", "-q", "--no-verify", "-F", "-"]).stdin(message.as_bytes()).run().map_err(|e| git_failed("cannot commit the enable branch", e))?;
+        run(&["rev-parse", "HEAD"])
+    })();
+    if made.is_err() {
+        // back on the branch the move started from, its tree as it was (it was clean), and no half-made branch
+        let _ = git().args(["checkout", "-q", "-f", &start]).run();
+        let _ = git().args(["branch", "-q", "-D", remote::ENABLE_BRANCH]).run();
+    }
+    made
 }
 
 /// `canon remote disable [--commit --plan-digest <digest>]`.

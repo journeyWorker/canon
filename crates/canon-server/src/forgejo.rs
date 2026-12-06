@@ -29,6 +29,9 @@ impl ForgejoError {
 #[derive(Debug, Clone)]
 pub enum Auth {
     Token(String),
+    /// The token in this file, read at each call: `serve` answers before `prepare` has written it, and takes up a token
+    /// `prepare` replaces.
+    TokenFile(std::path::PathBuf),
     Basic { user: String, password: String },
 }
 
@@ -109,18 +112,25 @@ impl Forgejo {
         &self.base
     }
 
-    fn authorization(&self) -> String {
+    fn authorization(&self) -> Result<String, ForgejoError> {
         use base64::Engine as _;
-        match &self.auth {
+        Ok(match &self.auth {
             Auth::Token(token) => format!("token {token}"),
+            Auth::TokenFile(path) => {
+                let token = std::fs::read_to_string(path).map(|text| text.trim().to_string()).unwrap_or_default();
+                if token.is_empty() {
+                    return Err(ForgejoError::Unavailable(format!("the admin token file {} is missing or empty; `canon-server prepare` writes it", path.display())));
+                }
+                format!("token {token}")
+            }
             Auth::Basic { user, password } => format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{user}:{password}"))),
-        }
+        })
     }
 
     /// One call: `(status, body as JSON or Null)`. No answer or a 5xx is [`ForgejoError::Unavailable`].
     pub fn call(&self, method: &'static str, path: &str, body: Option<&Value>) -> Result<(u16, Value), ForgejoError> {
         let url = format!("{}/api/v1{path}", self.base);
-        let auth = self.authorization();
+        let auth = self.authorization()?;
         let result = match (method, body) {
             ("GET", _) => self.agent.get(&url).header("Authorization", &auth).call(),
             ("DELETE", _) => self.agent.delete(&url).header("Authorization", &auth).call(),

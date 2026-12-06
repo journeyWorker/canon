@@ -73,9 +73,10 @@ fn rfc3339(seconds: i64) -> String {
 }
 
 impl Service {
-    /// The service of `config` at `version`, with the admin token `prepare` wrote.
-    pub fn new(config: Config, admin_token: String, version: &str) -> Service {
-        let forgejo = Forgejo::new(&config.forgejo_url, Auth::Token(admin_token));
+    /// The service of `config` at `version`. Its Forgejo calls carry the admin token `prepare` writes, read from
+    /// `adminTokenFile` at each call, so the server is up (and `server.get` answers) before the first `prepare` has run.
+    pub fn new(config: Config, version: &str) -> Service {
+        let forgejo = Forgejo::new(&config.forgejo_url, Auth::TokenFile(config.admin_token_file.clone()));
         Service { config, forgejo, version: version.to_string() }
     }
 

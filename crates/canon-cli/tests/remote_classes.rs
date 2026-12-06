@@ -27,6 +27,11 @@ fn remote_release051_23_canon_0_50_refuses_a_repository_in_remote_mode_with_conf
     let config = config.replace("storage:\n  mode: local\n", "storage:\n  mode: remote\n");
     assert!(config.contains("mode: remote"), "{config}");
     std::fs::write(dir.path().join("canon.yaml"), format!("{config}remote:\n  url: https://canon.example.test\n")).expect("remote mode");
+    // committed, as `canon remote enable` leaves it: a write is judged on a commit
+    for args in [&["add", "-A"][..], &["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "remote mode"][..]] {
+        let out = std::process::Command::new("git").args(args).current_dir(dir.path()).env("HOME", dir.path()).output().expect("run git");
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    }
     for args in [&["status", "--json"][..], &["evidence", "add", "--scenario", "x.y.01", "--project", "root", "--class", "test-run", "--ref", "r", "--role", "implementer", "--json"][..], &["init-check", "--json"][..]] {
         let out = run(&old, args);
         let document: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{args:?}: {e}: {}", String::from_utf8_lossy(&out.stdout)));

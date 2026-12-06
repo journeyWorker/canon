@@ -10118,6 +10118,9 @@
       "arguments": [
         "repo",
         {
+          "domain": {
+            "pattern": "^\\p{White_Space}*https?://[^/\\p{White_Space}][^\u0000]*$"
+          },
           "help": "The canon server that holds the records repository",
           "name": "url",
           "required": true
@@ -10333,6 +10336,9 @@
       "arguments": [
         "repo",
         {
+          "domain": {
+            "pattern": "^\\p{White_Space}*https?://[^/\\p{White_Space}][^\u0000]*$"
+          },
           "help": "The canon server to move the records to",
           "name": "url",
           "required": true
@@ -10431,6 +10437,9 @@
           "valueType": "boolean"
         },
         {
+          "domain": {
+            "pattern": "^\\p{White_Space}*https?://[^/\\p{White_Space}][^\u0000]*$"
+          },
           "help": "The canon server (default: canon.yaml's `remote.url`)",
           "name": "url"
         },
@@ -10599,6 +10608,9 @@
     "remote.login": {
       "arguments": [
         {
+          "domain": {
+            "pattern": "^\\p{White_Space}*https?://[^/\\p{White_Space}][^\u0000]*$"
+          },
           "help": "The canon server, as canon.yaml's `remote.url` names it",
           "name": "url",
           "required": true
@@ -10642,6 +10654,9 @@
     "remote.logout": {
       "arguments": [
         {
+          "domain": {
+            "pattern": "^\\p{White_Space}*https?://[^/\\p{White_Space}][^\u0000]*$"
+          },
           "help": "The canon server whose credential to forget",
           "name": "url",
           "required": true
@@ -31969,6 +31984,7 @@
             },
             "url": {
               "description": "The canon server that holds the records repository",
+              "pattern": "^\\p{White_Space}*https?://[^/\\p{White_Space}][^\u0000]*$",
               "type": "string"
             }
           },
@@ -32269,6 +32285,7 @@
             },
             "url": {
               "description": "The canon server to move the records to",
+              "pattern": "^\\p{White_Space}*https?://[^/\\p{White_Space}][^\u0000]*$",
               "type": "string"
             }
           },
@@ -32421,6 +32438,7 @@
             },
             "url": {
               "description": "The canon server (default: canon.yaml's `remote.url`)",
+              "pattern": "^\\p{White_Space}*https?://[^/\\p{White_Space}][^\u0000]*$",
               "type": "string"
             }
           },
@@ -32722,6 +32740,7 @@
             },
             "url": {
               "description": "The canon server, as canon.yaml's `remote.url` names it",
+              "pattern": "^\\p{White_Space}*https?://[^/\\p{White_Space}][^\u0000]*$",
               "type": "string"
             }
           },
@@ -32791,6 +32810,7 @@
             },
             "url": {
               "description": "The canon server whose credential to forget",
+              "pattern": "^\\p{White_Space}*https?://[^/\\p{White_Space}][^\u0000]*$",
               "type": "string"
             }
           },

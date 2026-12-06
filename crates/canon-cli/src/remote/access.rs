@@ -78,7 +78,16 @@ pub fn git_url(settings: &RemoteConfig, product: &Product, credential: &Entry) -
     if let Some(git) = &settings.git {
         let named = format!("{}/{}/{}.git", git.trim_end_matches('/'), product.owner, product.name);
         if !url.eq_ignore_ascii_case(&named) {
-            return Err(refused("CONFIG_INVALID", format!("canon.yaml `remote.git` gives {named}, and the canon server {} gives {url} for the records repository; the credential is sent only where the server says", settings.url)).reason("STORAGE").received(git.clone()));
+            let host = url.strip_suffix(&format!("/{}/{}.git", product.owner, product.name)).unwrap_or(&url).to_string();
+            crate::json_out::prepend_next(crate::status::NextStep {
+                command: format!("remove `remote.git` from canon.yaml, or set it to {host}"),
+                why: format!("the canon server {} keeps the records repository at {url}; with no `remote.git` canon uses that URL", settings.url),
+                actor: crate::status::StepActor::Human,
+                role: None,
+            });
+            return Err(refused("CONFIG_INVALID", format!("canon.yaml `remote.git` gives {named}, and the canon server {} gives {url} for the records repository; nothing was sent to {named}: the credential goes only where the server says", settings.url))
+                .reason("STORAGE")
+                .received(git.clone()));
         }
     }
     Ok(url)

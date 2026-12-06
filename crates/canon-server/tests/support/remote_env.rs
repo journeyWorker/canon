@@ -150,7 +150,7 @@ impl Github {
             "/jwks" => (200, serde_json::from_str(JWKS).expect("the JWKS fixture is JSON")),
             "/token" => {
                 let Some(job) = state.lock().expect("state").job.clone() else { return (404, json!({"message": "no job"})) };
-                let asked = query.split('&').find_map(|pair| pair.strip_prefix("audience=")).map(|aud| aud.replace("%3A", ":").replace("%2F", "/")).unwrap_or_default();
+                let asked = query.split('&').find_map(|pair| pair.strip_prefix("audience=")).map_or_default(|aud| aud.replace("%3A", ":").replace("%2F", "/"));
                 let now = chrono::Utc::now().timestamp();
                 let owner = job.repository.split('/').next().unwrap_or_default().to_string();
                 let claims = json!({
@@ -163,7 +163,7 @@ impl Github {
                 // /repos/<owner>/<name>/commits/<sha>/pulls
                 let parts: Vec<&str> = path.split('/').collect();
                 if let ["", "repos", _, _, "commits", sha, "pulls"] = parts.as_slice() {
-                    let pulls = state.lock().expect("state").pulls.get(*sha).map(|head| json!([{"head": {"ref": head}}])).unwrap_or_else(|| json!([]));
+                    let pulls = state.lock().expect("state").pulls.get(*sha).map_or_else(|| json!([]), |head| json!([{"head": {"ref": head}}]));
                     return (200, pulls);
                 }
                 (404, json!({"message": "not found"}))

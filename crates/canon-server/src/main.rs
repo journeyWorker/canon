@@ -41,9 +41,8 @@ impl Args {
     }
 }
 
-fn service(config: Config) -> Result<Service, String> {
-    let token = config.admin_token()?;
-    Ok(Service::new(config, token, VERSION))
+fn service(config: Config) -> Service {
+    Service::new(config, VERSION)
 }
 
 fn main() -> ExitCode {
@@ -67,7 +66,7 @@ fn run() -> Result<ExitCode, String> {
     let report = match args.command.as_str() {
         "serve" => {
             let listen = args.get("listen").unwrap_or("0.0.0.0:8080").to_string();
-            let service = service(config)?;
+            let service = service(config);
             return canon_server::http::serve(&service, &Served::new(VERSION), &listen).map(|()| ExitCode::SUCCESS);
         }
         "prepare" => {
@@ -77,13 +76,13 @@ fn run() -> Result<ExitCode, String> {
             canon_server::prepare::prepare(&config, user, password.trim())?
         }
         "check" => {
-            let outcomes = canon_server::check::check(&service(config)?)?;
+            let outcomes = canon_server::check::check(&service(config))?;
             let ok = outcomes.iter().all(|outcome| outcome.ok);
             println!("{}", json!({"ok": ok, "checks": outcomes.iter().map(canon_server::check::Outcome::value).collect::<Vec<_>>()}));
             return Ok(if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE });
         }
-        "sweep" => json!({"deleted": service(config)?.sweep(now).map_err(|e| e.to_string())?}),
-        "backup" => canon_server::backup::backup(&service(config)?, &PathBuf::from(args.need("out")?))?,
+        "sweep" => json!({"deleted": service(config).sweep(now).map_err(|e| e.to_string())?}),
+        "backup" => canon_server::backup::backup(&service(config), &PathBuf::from(args.need("out")?))?,
         other => return Err(format!("{other} is not a subcommand; {USAGE}")),
     };
     println!("{}", json!({"ok": true, "data": report}));

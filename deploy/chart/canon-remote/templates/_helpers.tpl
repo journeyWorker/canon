@@ -15,6 +15,8 @@ app.kubernetes.io/part-of: canon-remote
 - name: token
   secret:
     secretName: {{ .Values.canonServer.tokenSecret }}
+    {{- /* the post-install hook makes it; the server is up and ready before, so `helm --wait`, Flux and Argo CD finish */}}
+    optional: true
 {{- end -}}
 {{- define "canon-remote.mounts" -}}
 - name: config

@@ -215,6 +215,8 @@ jobs:
       # The suite runs in a network namespace of its own with only loopback up (0.51 F8: no local-mode command needs the network), as the
       # runner's own user (a second user namespace maps it back, so a test of file permissions does not run as root); `no_network` then
       # fails in the same namespace if it had a route out. Ubuntu's AppArmor stops an unprivileged user namespace unless the sysctl allows it.
+      # Four tests are left to the next step: they run `canon report build|snapshot` with a fresh HOME, and the DuckDB CLI those run fetches
+      # its `json` extension from extensions.duckdb.org into that HOME (the view layer's `INSTALL json`); canon itself sends nothing.
       - name: cargo test --workspace (no network)
         if: env.SEED != 'true'
         env:
@@ -228,10 +230,20 @@ jobs:
           unshare --user --map-root-user --net -- bash -euo pipefail -c '
             ip link set lo up
             exec unshare --user --map-user="$1" --map-group="$2" -- bash -euo pipefail -c "
-              cargo test --workspace --locked --offline
+              cargo test --workspace --locked --offline -- --skip a_declared_idempotent_write_leaf_is_a_no_op_the_second_time --skip every_batch_leaf_answers_a_one_element_batch_with_its_batch_report --skip ledger_naming_14_a_file_name_that_disagrees_with_its_body_changes_no_count --skip every_leaf_has_an_example_and_it_runs_in_a_scratch_repo
               cargo test -p canon-cli --locked --offline --test no_network -- --ignored
             "
           ' _ "$(id -u)" "$(id -g)"
+
+      # The four tests whose `canon report` calls let DuckDB fetch its `json` extension (the step above says why).
+      - name: the tests that run DuckDB with a fresh HOME
+        if: env.SEED != 'true'
+        env:
+          CANON_WITNESS_DIR: ${{ runner.temp }}/canon-witness
+        run: >-
+          cargo test -p canon-cli --locked --offline --test grammar_t12_refusal --test grammar_t9_witness_gaps --test ledger_naming --test schema_examples --
+          --exact a_declared_idempotent_write_leaf_is_a_no_op_the_second_time every_batch_leaf_answers_a_one_element_batch_with_its_batch_report
+          ledger_naming_14_a_file_name_that_disagrees_with_its_body_changes_no_count every_leaf_has_an_example_and_it_runs_in_a_scratch_repo
 
       # The unit tests under three callers (none, an implementer with an actor, an unknown role): a test that reads CANON_ROLE or CANON_ACTOR fails in one of them.
       # Only canon-cli has such tests, so only its lib runs here; the step above already runs every other crate's lib tests, which read no caller.

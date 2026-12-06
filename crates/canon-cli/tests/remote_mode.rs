@@ -323,8 +323,21 @@ fn remote_release051_07_enable_moves_the_records_file_by_file_and_a_fresh_clone_
     assert_eq!(envelope(&preview)["data"]["files"], tracked, "{}", text(&preview));
     assert!(product.remote.records_repo(OWNER, "widget").is_none(), "a preview makes nothing");
 
+    // the product's hooks refuse every commit (a commit-msg rule canon's subject does not meet): the move's commit is canon's own
+    let hooks = product.work.join(".git/hooks");
+    for hook in ["pre-commit", "commit-msg"] {
+        std::fs::write(hooks.join(hook), "#!/bin/sh\nexit 1\n").expect("a hook");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(hooks.join(hook), std::fs::Permissions::from_mode(0o755)).expect("an executable hook");
+        }
+    }
     let enabled = product.enable();
     assert_eq!(enabled["data"]["branch"], "canon/enable-remote", "{enabled}");
+    for hook in ["pre-commit", "commit-msg"] {
+        std::fs::remove_file(hooks.join(hook)).expect("the hook goes");
+    }
     let records = product.records("main");
     assert_eq!(
         product.listing(&records, "HEAD", &["canon-layout.json", ".gitignore"]),
@@ -577,6 +590,28 @@ fn remote_release051_12_writes_are_refused_on_the_default_branch_offline_detache
     let detached = product.evidence(&product.work, "cart.add.01", "detached");
     assert_eq!(error_of(&detached).1, "REMOTE_BRANCH_REQUIRED", "{}", text(&detached));
     product.git(&product.work, &["checkout", "-q", "feature"]);
+
+    // canon.yaml naming another git host than the server's: refused before any git request, nothing sent to that host
+    let decoy = std::net::TcpListener::bind("127.0.0.1:0").expect("a listener for the other host");
+    decoy.set_nonblocking(true).expect("non-blocking");
+    let other = format!("http://{}", decoy.local_addr().expect("its address"));
+    product.git(product.home.path(), &["clone", "-q", PRODUCT, "widget-other-host"]);
+    let clone = product.home.path().join("widget-other-host");
+    product.git(&clone, &["checkout", "-q", "-b", "other-host"]);
+    let yaml = std::fs::read_to_string(clone.join("canon.yaml")).expect("canon.yaml");
+    let url_line = format!("  url: {}\n", product.remote.server_url);
+    assert!(yaml.contains(&url_line), "{yaml}");
+    std::fs::write(clone.join("canon.yaml"), yaml.replace(&url_line, &format!("{url_line}  git: {other}\n"))).expect("remote.git");
+    let mismatch = product.evidence(&clone, "cart.add.01", "a remote.git the server does not name");
+    assert_eq!(error_of(&mismatch), (2, "CONFIG_INVALID".into(), Some("STORAGE".into())), "{}", text(&mismatch));
+    let refusal = envelope(&mismatch);
+    let message = refusal["error"]["message"].as_str().unwrap_or_default();
+    let server_git = product.git(&product.work.join(".canon"), &["config", "--get", "remote.origin.url"]);
+    assert!(message.contains(&other) && message.contains(&server_git), "both URLs are named: {message}");
+    let next = refusal["meta"]["next"][0]["command"].as_str().unwrap_or_default();
+    assert!(next.contains("remove `remote.git`"), "{refusal}");
+    assert!(matches!(decoy.accept(), Err(ref error) if error.kind() == std::io::ErrorKind::WouldBlock), "a request reached the other host");
+    assert!(!clone.join(".canon/.git").exists(), "no copy was made");
 
     // the stored token deleted on Forgejo: the fetch is refused
     product.remote.revoke_tokens(ALICE);

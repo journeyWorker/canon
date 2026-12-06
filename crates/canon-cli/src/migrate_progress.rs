@@ -229,6 +229,7 @@ impl Step {
 // ------------------------------------------------------------------ revert
 
 /// The file the progress step moves, as it was before the migrate opened it ([`Step::original`]).
+#[derive(Debug)]
 pub struct Original {
     db: Vec<u8>,
     wal: Option<Vec<u8>>,
