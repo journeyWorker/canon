@@ -245,6 +245,11 @@ fn tier_local_02_a_stale_plan_and_an_unsafe_file_write_nothing() {
 /// preview and the commit say `STORAGE_ROWS_NOT_CARRIED`, and entries of `trajectory` add no warning of their own.
 #[test]
 fn tier_local_03_remote_settings_are_applied_with_a_warning_for_the_rows_that_are_not_carried() {
+    let starts_empty = |repo: &Path, row: &str| {
+        let (out, runs) = canon(repo, &["query", "--kind", "run"]);
+        assert!(out.status.success(), "{row}: {}", text(&out));
+        assert_eq!(runs["data"]["count"], 0, "{row}: .canon/progress.db starts empty: {runs}");
+    };
     let rows: [(&str, String, &str); 4] = [
         ("postgres hot", tiers(&[LOCAL, HOT_POSTGRES]), "canon_v1"),
         ("s3 cold", tiers(&[LOCAL, COLD_S3]), "CANON_R2_BUCKET"),
@@ -262,6 +267,7 @@ fn tier_local_03_remote_settings_are_applied_with_a_warning_for_the_rows_that_ar
         assert_eq!(out.status.code(), Some(0), "{row}: {}", text(&out));
         assert_eq!(warnings_naming(&doc, field), 1, "{row}: the commit says it too, once: {doc}");
         assert_eq!(read(repo, "canon.yaml"), init_yaml, "{row}");
+        starts_empty(repo, row);
     }
 
     // `trajectory` is dropped without a word whichever rung it points at; the S3 rung's own warning is the only one.
@@ -273,11 +279,13 @@ fn tier_local_03_remote_settings_are_applied_with_a_warning_for_the_rows_that_ar
         write(repo, "canon.yaml", &format!("{init_yaml}{block}"));
         let (out, doc) = preview(repo);
         assert_eq!(out.status.code(), Some(0), "{rung}: {}", text(&out));
-        let warnings = warning_fields(&doc);
-        assert!(warnings.len() == 1 && names(&doc, "CANON_R2_BUCKET"), "{rung}: trajectory entries are dropped without a warning: {doc}");
-        let (out, _) = commit(repo, &digest_of(&doc));
+        let only_the_bucket = |doc: &Value| assert!(warning_fields(doc).len() == 1 && names(doc, "CANON_R2_BUCKET"), "{rung}: trajectory entries are dropped without a warning: {doc}");
+        only_the_bucket(&doc);
+        let (out, doc) = commit(repo, &digest_of(&doc));
         assert_eq!(out.status.code(), Some(0), "{rung}: {}", text(&out));
+        only_the_bucket(&doc);
         assert_eq!(read(repo, "canon.yaml"), init_yaml, "{rung}");
+        starts_empty(repo, rung);
     }
 
     // aging a handoff to the s3 rung warns for that entry; an artifact_store on the local backend is dropped without a word
@@ -299,9 +307,7 @@ fn tier_local_03_remote_settings_are_applied_with_a_warning_for_the_rows_that_ar
         assert_eq!(out.status.code(), Some(0), "{row}: {}", text(&out));
         warns(&doc);
         assert_eq!(read(repo, "canon.yaml"), init_yaml, "{row}: the storage block");
-        let (out, runs) = canon(repo, &["query", "--kind", "run"]);
-        assert!(out.status.success(), "{row}: {}", text(&out));
-        assert_eq!(runs["data"]["count"], 0, "{row}: .canon/progress.db starts empty: {runs}");
+        starts_empty(repo, row);
     }
 }
 
