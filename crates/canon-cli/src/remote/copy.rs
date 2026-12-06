@@ -88,7 +88,10 @@ impl Copy {
         let identity = |key: &str, fallback: &str| GitCall::new(root).args(["config", "--get", key]).run().ok().map(|output| output.stdout_trimmed()).filter(|value| !value.is_empty()).unwrap_or_else(|| fallback.to_string());
         config.push(("user.name".into(), identity("user.name", "canon")));
         config.push(("user.email".into(), identity("user.email", "canon@localhost")));
-        Copy { root: root.to_path_buf(), dir: super::copy_dir(root), config }
+        // absolute: a scratch index and a fetch from the copy name it from other directories than the work folder
+        let dir = super::copy_dir(root);
+        let dir = std::path::absolute(&dir).unwrap_or(dir);
+        Copy { root: root.to_path_buf(), dir, config }
     }
 
     /// A git call in the copy, with the credential and the identity in its environment.
@@ -156,16 +159,24 @@ impl Copy {
     /// # Errors
     /// [`Fetch`] when the server did not answer or refused.
     pub fn fetch(&self, limit: Option<Duration>) -> Result<(), Fetch> {
-        let call = self.git().args(["fetch", "--prune", "--quiet", "origin"]);
+        self.fetch_unnoted(limit)?;
+        let _ = std::fs::write(self.dir.join(".git").join(FETCHED_AT), chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+        Ok(())
+    }
+
+    /// Fetch every branch of the server within `limit`, writing nothing but the branches that moved: what a preview
+    /// fetches before it plans (ATIP-0041: a preview changes nothing).
+    ///
+    /// # Errors
+    /// [`Fetch`] when the server did not answer or refused.
+    pub fn fetch_unnoted(&self, limit: Option<Duration>) -> Result<(), Fetch> {
+        let call = self.git().args(["fetch", "--prune", "--quiet", "--no-write-fetch-head", "origin"]);
         let call = match limit {
             Some(limit) => call.within(limit),
             None => call,
         };
         match call.run() {
-            Ok(_) => {
-                let _ = std::fs::write(self.dir.join(".git").join(FETCHED_AT), chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
-                Ok(())
-            }
+            Ok(_) => Ok(()),
             Err(error) if error.is_exit() && denied(&error.stderr_text()) => Err(Fetch::Denied(error.stderr_text())),
             Err(error) => Err(Fetch::Unavailable(error.to_string())),
         }

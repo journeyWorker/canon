@@ -434,10 +434,12 @@ jobs:
         if: ${{ env.SEED != 'true' || steps.cache.outputs.cache-hit != 'true' }}
         run: cargo fetch --locked
 
+      # With the canon server in the process (`remote-fake`, which the fixture's `CANON_REMOTE=fake` selects): the previews and commits of the remote
+      # moves reach it. No release build has it (scripts/check-release-binary.py).
       - name: build the canon binary
         if: ${{ env.SEED != 'true' || steps.cache.outputs.cache-hit != 'true' }}
         id: build
-        run: cargo build --locked --offline -p canon-cli
+        run: cargo build --locked --offline -p canon-cli --features remote-fake
 
       # The checker exercises report.build and report.snapshot, including their batch outputs.
       - name: Install the pinned DuckDB CLI

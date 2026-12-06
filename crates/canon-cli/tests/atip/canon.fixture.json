@@ -67,8 +67,29 @@
       "-eu",
       "-c",
       "mkdir -p remote-seed && cd remote-seed && git init -q -b main && printf 'storage: { mode: local, attachments: git }\\n' > canon.yaml && git add canon.yaml && git -c user.name=fixture -c user.email=fixture@example.invalid commit -qm seed && git remote add origin https://github.com/fixture/widget.git && git update-ref refs/remotes/origin/main HEAD && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main"
+    ],
+    [
+      "sh",
+      "-eu",
+      "-c",
+      "printf '[user]\\n\\tname = fixture\\n\\temail = fixture@example.invalid\\n' > \"$HOME/.gitconfig\" && mkdir -p \"$HOME/.config/canon\" && printf '{\"https://canon.invalid\": {\"kind\": \"token\", \"token\": \"canon-remote-fake-owner\"}}\\n' > \"$HOME/.config/canon/remote-credentials.json\""
+    ],
+    [
+      "sh",
+      "-eu",
+      "-c",
+      "r=\"$HOME/.canon-remote-fake/fixture/gadget.git\"; w=\"$PWD/.gadget-records\"; git init -q --bare -b main \"$r\" && git init -q -b main \"$w\" && printf '{\"layout\": 1}\\n' > \"$w/canon-layout.json\" && printf '/progress.db*\\n/index/\\n/learn/\\n/audit/\\n/dispatch/\\n/ingest/\\n/r2/\\n/migrate-backup/\\n/dashboard-snapshot/\\n/REPORT.md\\n/ledger/kind=scenario/\\n/archive/kind=scenario/\\n/archive/kind=change/\\n/ledger/_staging/\\n/scenario-index.lock\\n/artifact-store.lock\\n/repo-write.lock\\n' > \"$w/.gitignore\" && mkdir -p \"$w/ledger\" && printf '{}\\n' > \"$w/ledger/fixture.json\" && git -C \"$w\" add -A && git -C \"$w\" commit -qm records && git -C \"$w\" push -q \"$r\" main && rm -rf \"$w\" && mkdir disable-seed && cd disable-seed && git init -q -b main && printf 'storage: { mode: remote, attachments: git }\\nremote:\\n  url: https://canon.invalid\\n' > canon.yaml && printf '.canon/\\n' > .gitignore && git add -A && git commit -qm seed && git remote add origin https://github.com/fixture/gadget.git && git update-ref refs/remotes/origin/main HEAD && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main && git clone -q \"$r\" .canon"
+    ],
+    [
+      "sh",
+      "-eu",
+      "-c",
+      "o=\"$PWD/.gizmo-origin.git\"; git init -q --bare -b main \"$o\" && git init -q --bare -b main \"$HOME/.canon-remote-fake/fixture/gizmo.git\" && mkdir archive-seed && cd archive-seed && git init -q -b main && printf 'storage: { mode: local, attachments: git }\\n' > canon.yaml && git add canon.yaml && git commit -qm seed && git remote add origin https://github.com/fixture/gizmo.git && git config url.\"$o\".insteadOf https://github.com/fixture/gizmo.git && git push -q origin main && git fetch -q --no-write-fetch-head origin main && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main"
     ]
   ],
+  "env": {
+    "CANON_REMOTE": "fake"
+  },
   "setup": [
     {
       "operation": "init",
@@ -180,15 +201,7 @@
     "arguments": {}
   },
   "notRun": [
-    "dashboard",
-    "remote.archive",
-    "remote.check",
-    "remote.disable",
-    "remote.exchange",
-    "remote.land",
-    "remote.login",
-    "remote.publish",
-    "remote.sync"
+    "dashboard"
   ],
   "registry": "from-schema",
   "operations": {
@@ -848,6 +861,27 @@
       },
       "allowedEffects": [
         ".canon/audit/access.jsonl"
+      ]
+    },
+    "remote.archive": {
+      "preview": [
+        {
+          "operation": "remote.archive",
+          "arguments": {
+            "repo": "archive-seed",
+            "url": "https://canon.invalid"
+          }
+        }
+      ]
+    },
+    "remote.disable": {
+      "preview": [
+        {
+          "operation": "remote.disable",
+          "arguments": {
+            "repo": "disable-seed"
+          }
+        }
       ]
     },
     "remote.enable": {

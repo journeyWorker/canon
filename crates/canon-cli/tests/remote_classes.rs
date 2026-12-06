@@ -38,3 +38,48 @@ fn remote_release051_23_canon_0_50_refuses_a_repository_in_remote_mode_with_conf
         assert_eq!((out.status.code(), document["error"]["code"].as_str(), document["error"]["reason"].as_str()), (Some(2), Some("CONFIG_INVALID"), Some("STORAGE")), "{args:?}: {document}");
     }
 }
+
+/// A canon built without the `remote-fake` feature, as every release is, has no canon server in the process:
+/// `CANON_REMOTE=fake` changes nothing, and a remote move reaches the URL canon.yaml or `--url` names (here a closed port).
+#[cfg(not(feature = "remote-fake"))]
+#[test]
+fn a_build_without_the_remote_fake_feature_ignores_canon_remote_fake() {
+    let dir = tempfile::tempdir().expect("a scratch directory");
+    let (home, origin, product) = (dir.path().join("home"), dir.path().join("origin.git"), dir.path().join("product"));
+    let url = "http://127.0.0.1:9";
+    std::fs::create_dir_all(home.join(".config/canon")).expect("the configuration directory");
+    std::fs::write(home.join(".config/canon/remote-credentials.json"), format!("{{\"{url}\": {{\"kind\": \"token\", \"token\": \"canon-remote-fake-owner\"}}}}\n")).expect("the credential");
+    std::fs::create_dir_all(&product).expect("the product");
+    std::fs::write(product.join("canon.yaml"), "storage: { mode: local, attachments: git }\n").expect("canon.yaml");
+    let git = |cwd: &std::path::Path, args: &[&str]| {
+        let out = std::process::Command::new("git").args(args).current_dir(cwd).env("HOME", &home).output().expect("run git");
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    };
+    let origin_path = origin.to_str().expect("UTF-8");
+    git(dir.path(), &["init", "-q", "--bare", "-b", "main", origin_path]);
+    git(&product, &["init", "-q", "-b", "main"]);
+    git(&product, &["add", "canon.yaml"]);
+    git(&product, &["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", "commit", "-qm", "seed"]);
+    git(&product, &["remote", "add", "origin", "https://github.com/acme/gizmo.git"]);
+    git(&product, &["config", &format!("url.{origin_path}.insteadOf"), "https://github.com/acme/gizmo.git"]);
+    git(&product, &["push", "-q", "origin", "main"]);
+    git(&product, &["fetch", "-q", "origin", "main"]);
+    git(&product, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+    let canon = |args: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_canon"))
+            .args(args)
+            .arg("--json")
+            .current_dir(&product)
+            .env("HOME", &home)
+            .env_remove("XDG_CONFIG_HOME")
+            .env("CANON_REMOTE", "fake")
+            .output()
+            .expect("run canon");
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap_or_else(|e| panic!("{args:?}: {e}: {}", String::from_utf8_lossy(&out.stdout)))
+    };
+    let preview = canon(&["remote", "archive", "--url", url]);
+    let digest = preview["data"]["planDigest"].as_str().unwrap_or_else(|| panic!("a preview: {preview}")).to_string();
+    let commit = canon(&["remote", "archive", "--url", url, "--commit", "--plan-digest", &digest]);
+    assert_eq!(commit["error"]["code"], "REMOTE_UNAVAILABLE", "no server answered in the process: {commit}");
+    assert!(!home.join(".canon-remote-fake").exists(), "the in-process server keeps nothing in a release build");
+}

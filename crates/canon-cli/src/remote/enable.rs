@@ -300,7 +300,7 @@ pub fn enable(root: &Path, url: &str, safety: &SafetyArgs, json: bool) -> Result
 /// The enable commit on the records default branch: pushed, or found from an earlier run of the same move.
 fn push_enable(copy: &Copy, root: &Path, product: &Product, default: &str, head: &str) -> Result<String, CliError> {
     let tip = copy.remote_tip(default).ok_or_else(|| refused("REPOSITORY_CONFLICT", format!("the records repository {} has no branch {default}", product.path())))?;
-    copy.git().args(["fetch", "--quiet", "--no-tags", &root.display().to_string(), head]).run().map_err(|e| git_failed("cannot read the product commit into the copy", e))?;
+    copy.git().args(["fetch", "--quiet", "--no-tags", &super::fetch_source(root), head]).run().map_err(|e| git_failed("cannot read the product commit into the copy", e))?;
     let canon = copy.text(&["rev-parse", "--verify", "--quiet", &format!("{head}:.canon")]).unwrap_or_default();
     let index = ScratchIndex::new(copy.dir.join(".git").join(format!("canon-index-{}", std::process::id())), copy.dir.join(".git/objects"), std::ffi::OsString::new());
     let built = (|| -> Result<String, CliError> {
@@ -400,7 +400,8 @@ pub fn disable(root: &Path, safety: &SafetyArgs, json: bool) -> Result<Option<Re
     let copy = Copy::new(root, Some(&credential));
     // the merge of the move deleted the copy's files in this folder: they are no drafts
     copy.restore_deleted();
-    copy.fetch(None).map_err(|failure| failure.error(&settings.url))?;
+    // the copy goes when the move back is made: no fetch time is noted, and the preview writes nothing
+    copy.fetch_unnoted(None).map_err(|failure| failure.error(&settings.url))?;
     let drafts: Vec<String> = copy.drafts()?.into_iter().map(|draft| draft.path).collect();
     if !drafts.is_empty() {
         return Err(super::copy::draft_conflict(&drafts));
@@ -453,7 +454,7 @@ pub fn disable(root: &Path, safety: &SafetyArgs, json: bool) -> Result<Option<Re
 fn disable_commit(root: &Path, copy: &Copy, default: &str, tip: &str) -> Result<String, CliError> {
     let run = |args: &[&str]| GitCall::new(root).args(args).run().map(|output| output.stdout_trimmed()).map_err(|e| git_failed("cannot make the disable branch", e));
     let enabled = run(&["log", "-1", "--format=%H", &format!("--grep=^{}: {}$", remote::trailer::OP, Op::Enable.as_str()), default])?;
-    run(&["fetch", "--quiet", "--no-tags", &copy.dir.display().to_string(), tip])?;
+    run(&["fetch", "--quiet", "--no-tags", &super::fetch_source(&copy.dir), tip])?;
     let gitignore = std::fs::read_to_string(root.join(".gitignore")).unwrap_or_default();
     let restored = if enabled.is_empty() {
         gitignore.lines().filter(|line| *line != ".canon/").map(|line| format!("{line}\n")).collect::<String>()
@@ -464,7 +465,9 @@ fn disable_commit(root: &Path, copy: &Copy, default: &str, tip: &str) -> Result<
         std::fs::read_to_string(root.join(".gitignore")).unwrap_or_default()
     };
     let yaml = std::fs::read_to_string(root.join("canon.yaml")).unwrap_or_default();
-    let index = ScratchIndex::new(root.join(".git").join(format!("canon-index-{}", std::process::id())), root.join(".git/objects"), std::ffi::OsString::new());
+    // git names the paths, absolute: `.git` of a `git worktree` folder is a file, and the calls run in the work folder
+    let git_path = |name: &str| run(&["rev-parse", "--path-format=absolute", "--git-path", name]).map(std::path::PathBuf::from);
+    let index = ScratchIndex::new(git_path(&format!("canon-index-{}", std::process::id()))?, git_path("objects")?, std::ffi::OsString::new());
     let built = (|| -> Result<String, CliError> {
         let call = |args: &[&str], stdin: Option<&[u8]>| {
             let call = GitCall::new(root).scratch(&index).args(args);
@@ -505,7 +508,7 @@ pub fn archive(root: &Path, url: &str, product: Option<&str>, safety: &SafetyArg
     let url = credentials::server_url(url)?;
     let product = super::product(root, product)?;
     let default = super::access::product_default(root).ok_or_else(|| refused("REMOTE_WORKTREE_CONFLICT", "the product repository has no `origin/HEAD`: run `git remote set-head origin --auto`"))?;
-    GitCall::new(root).args(["fetch", "--quiet", "origin", &default]).run().map_err(|e| refused("REMOTE_UNAVAILABLE", format!("cannot fetch origin/{default} to read its canon.yaml: {e}")))?;
+    GitCall::new(root).args(["fetch", "--quiet", "--no-write-fetch-head", "origin", &default]).run().map_err(|e| refused("REMOTE_UNAVAILABLE", format!("cannot fetch origin/{default} to read its canon.yaml: {e}")))?;
     let yaml = product_text(root, &["show", &format!("refs/remotes/origin/{default}:canon.yaml")]).unwrap_or_default();
     let remote_mode = canon_store::storage::StorageConfig::from_yaml(&yaml).is_ok_and(|storage| storage.is_remote());
     if remote_mode {

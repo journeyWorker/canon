@@ -183,7 +183,7 @@ fn adopt_branch(access: &Access, branch: &str, given: &str) -> Result<RemoteSync
     let enabled = super::land::enable_rev(copy, &access.default).ok_or_else(|| refused("REMOTE_LAYOUT_UNSUPPORTED", "the records default branch has no enable commit"))?;
     let base = GitCall::new(root).args(["merge-base", &enabled, &given]).run().map(|output| output.stdout_trimmed()).map_err(|e| refused("INPUT_INVALID", format!("{given} shares no history with the enable commit's product commit: {e}")).reason("INVALID_VALUE").field("/adopt"))?;
     // the product commits' objects, so the copy can read their `.canon/` trees
-    copy.git().args(["fetch", "--quiet", "--no-tags", &root.display().to_string(), &given, &base]).run().map_err(|e| failed("WRITE_FAILED", format!("cannot read the product commits into the copy: {e}")))?;
+    copy.git().args(["fetch", "--quiet", "--no-tags", &super::fetch_source(root), &given, &base]).run().map_err(|e| failed("WRITE_FAILED", format!("cannot read the product commits into the copy: {e}")))?;
     let canon_tree = |rev: &str| copy.text(&["rev-parse", "--verify", "--quiet", &format!("{rev}:.canon")]).ok().filter(|sha| !sha.is_empty());
     let empty_tree = copy.git().args(["mktree"]).stdin(b"").run().map(|output| output.stdout_trimmed()).map_err(|e| failed("WRITE_FAILED", e.to_string()))?;
     let message = |what: &str| format!("canon remote sync --adopt: {what}\n");

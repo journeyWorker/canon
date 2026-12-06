@@ -74,7 +74,7 @@ pub fn is_import(root: &Path, rev: &str) -> bool {
 pub fn import_tree(copy: &Copy, root: &Path, enabled: &str, rev: &str, parent: &str) -> Result<Result<String, Vec<String>>, CliError> {
     let first = format!("{rev}^1");
     let first = super::product_rev(root, &first).ok_or_else(|| failed("WRITE_FAILED", format!("{rev} has no first parent")))?;
-    copy.git().args(["fetch", "--quiet", "--no-tags", &root.display().to_string(), enabled, &first]).run().map_err(|e| failed("WRITE_FAILED", format!("cannot read the product commits into the copy: {e}")))?;
+    copy.git().args(["fetch", "--quiet", "--no-tags", &super::fetch_source(root), enabled, &first]).run().map_err(|e| failed("WRITE_FAILED", format!("cannot read the product commits into the copy: {e}")))?;
     let canon = |commit: &str| copy.text(&["rev-parse", "--verify", "--quiet", &format!("{commit}:.canon")]).ok().filter(|sha| !sha.is_empty());
     let empty = copy.git().args(["mktree"]).stdin(b"").run().map(|output| output.stdout_trimmed()).map_err(|e| failed("WRITE_FAILED", e.to_string()))?;
     let base = commit_tree(copy, &canon(enabled).unwrap_or_else(|| empty.clone()), &[], "canon remote land: enable's .canon/\n")?;

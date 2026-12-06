@@ -17,6 +17,8 @@ pub mod checks;
 pub mod copy;
 pub mod credentials;
 pub mod enable;
+#[cfg(feature = "remote-fake")]
+pub mod fake;
 pub mod land;
 pub mod ops;
 pub mod server;
@@ -275,6 +277,12 @@ pub fn tree_refusal(root: &Path) -> Option<CliError> {
 /// `.canon/` of the product repository at `root`: the local copy's work tree.
 pub fn copy_dir(root: &Path) -> PathBuf {
     root.join(".canon")
+}
+
+/// `path` as git takes a repository to fetch from in another directory: absolute, so a relative `--repo` names the same
+/// repository from inside the copy.
+pub fn fetch_source(path: &Path) -> String {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()).display().to_string()
 }
 
 /// `STORAGE_MIGRATION_REQUIRED` (or `STORAGE_FILE_CONFLICT`) when the work folder still holds the progress database
