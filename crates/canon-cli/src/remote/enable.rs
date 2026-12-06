@@ -364,8 +364,9 @@ fn enable_branch(root: &Path, url: &str) -> Result<String, CliError> {
     let git = || GitCall::new(root).args(["-c", "core.hooksPath=/dev/null"]);
     let run = |args: &[&str]| git().args(args).run().map(|output| output.stdout_trimmed()).map_err(|e| git_failed("cannot make the enable branch", e));
     let start = run(&["symbolic-ref", "--quiet", "--short", "HEAD"])?;
+    // a branch of that name the user already has stops the move here, before anything this run would undo
+    run(&["checkout", "-q", "-b", remote::ENABLE_BRANCH])?;
     let made = (|| {
-        run(&["checkout", "-q", "-b", remote::ENABLE_BRANCH])?;
         run(&["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ".canon"])?;
         let gitignore = std::fs::read_to_string(root.join(".gitignore")).unwrap_or_default();
         std::fs::write(root.join(".gitignore"), gitignore_for_remote(&gitignore)).map_err(|e| git_failed("cannot write .gitignore", e))?;
@@ -377,7 +378,7 @@ fn enable_branch(root: &Path, url: &str) -> Result<String, CliError> {
         run(&["rev-parse", "HEAD"])
     })();
     if made.is_err() {
-        // back on the branch the move started from, its tree as it was (it was clean), and no half-made branch
+        // back on the branch the move started from, its tree as it was (it was clean), and not the branch this run made
         let _ = git().args(["checkout", "-q", "-f", &start]).run();
         let _ = git().args(["branch", "-q", "-D", remote::ENABLE_BRANCH]).run();
     }
