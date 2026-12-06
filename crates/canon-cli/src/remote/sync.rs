@@ -60,7 +60,7 @@ fn conflict(files: &[String], during: &str) -> CliError {
 }
 
 /// The three-way merge of `ours` and `theirs` over `base` in the copy: the tree, or the conflicting paths.
-pub(super) fn merge_trees(copy: &Copy, base: Option<&str>, ours: &str, theirs: &str) -> Result<Result<String, Vec<String>>, CliError> {
+pub(crate) fn merge_trees(copy: &Copy, base: Option<&str>, ours: &str, theirs: &str) -> Result<Result<String, Vec<String>>, CliError> {
     let mut args = vec!["merge-tree".to_string(), "--write-tree".into(), "--name-only".into(), "-z".into(), "--no-messages".into()];
     if let Some(base) = base {
         args.push(format!("--merge-base={base}"));
@@ -83,7 +83,7 @@ pub(super) fn merge_trees(copy: &Copy, base: Option<&str>, ours: &str, theirs: &
     }
 }
 
-pub(super) fn commit_tree(copy: &Copy, tree: &str, parents: &[&str], message: &str) -> Result<String, CliError> {
+pub(crate) fn commit_tree(copy: &Copy, tree: &str, parents: &[&str], message: &str) -> Result<String, CliError> {
     let mut args = vec!["commit-tree".to_string(), tree.to_string()];
     for parent in parents {
         args.extend(["-p".to_string(), (*parent).to_string()]);
