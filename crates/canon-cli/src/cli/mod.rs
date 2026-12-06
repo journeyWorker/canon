@@ -26,6 +26,7 @@ pub mod plugin;
 pub mod policy;
 pub mod prompt;
 pub mod regime;
+pub mod remote;
 pub mod report;
 pub mod review;
 pub mod scenario;
@@ -61,6 +62,7 @@ pub use change::ChangeCommand;
 pub use subject::SubjectCommand;
 pub use skills::SkillsCommand;
 pub use ledger::LedgerCommand;
+pub use remote::RemoteCommand;
 pub use artifacts::ArtifactsCommand;
 
 use clap::{CommandFactory, Parser, Subcommand};
@@ -337,6 +339,12 @@ pub enum Command {
     Ledger {
         #[command(subcommand)]
         action: LedgerCommand,
+    },
+    /// Remote mode: the records in a records repository of a canon server, `.canon/` its local copy
+    #[command(after_help = "Examples:\n  canon remote get\n  canon remote login --url https://canon.example.com --token-stdin < token.txt\n  canon remote enable --url https://canon.example.com\n  canon remote sync\n  canon remote publish\n  canon remote land --from-ci\n\nIn remote mode (`storage.mode: remote` in canon.yaml) every record write is one commit\npushed to the records branch of the product branch before the command answers; reads\nfetch for two seconds and answer from the copy when the server is slow.")]
+    Remote {
+        #[command(subcommand)]
+        action: RemoteCommand,
     },
     /// Run canon's built-in fixture self-tests
     Selftest(SelftestArgs),

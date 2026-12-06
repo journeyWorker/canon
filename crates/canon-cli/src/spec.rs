@@ -69,6 +69,7 @@ pub const INTERNAL_ENV: &[&str] = &[
     "CANON_GIT_ROOT",
     "CANON_PROGRESS_ROOT",
     "CANON_LEARN_ROOT",
+    "CANON_REMOTE_BATCH_CHILD",
     "CANON_TEST_EIO",
     "CANON_TEST_GIT_DEADLINE_MS",
     "CANON_TEST_HOLD_AFTER_RUN_MS",
@@ -167,6 +168,7 @@ pub const COLLECTIONS: &[(&str, bool, Option<&str>)] = &[
     ("plugins", false, None),
     ("policy", true, None),
     ("prompts", false, None),
+    ("remote", true, None),
     ("report", true, None),
     ("reviews", false, None),
     ("runs", false, None),
@@ -231,6 +233,10 @@ pub const REQUIRED: &[(&str, &[&str])] = &[
     ("purge", &["kind", "before"]),
     ("query", &["kind"]),
     ("regime-show", &["roleSegment", "repoName", "area", "hash"]),
+    ("remote archive", &["url"]),
+    ("remote enable", &["url"]),
+    ("remote login", &["url"]),
+    ("remote logout", &["url"]),
     ("report snapshot", &["dir"]),
     ("retrieve", &["forRole"]),
     ("reviews brief", &["change", "actor", "round", "verdict", "digest"]),
@@ -453,7 +459,13 @@ fn op_of(root: &Command, relaxed: &Command, path: &str, cmd: &Command) -> Built<
         Effect::Write => Op::write(idempotency()?),
         Effect::Destructive => Op::destructive(idempotency()?),
     };
-    if let Some(note) = meta.effect_note {
+    // a records write is one commit pushed to the server in remote mode (0.51): its note says so
+    let pushes = (crate::remote::class_of(path) == Some(crate::remote::Class::Record)).then_some(crate::remote::PUSH_NOTE);
+    let note = match (meta.effect_note, pushes) {
+        (Some(own), Some(push)) => Some(format!("{own}; {push}")),
+        (own, push) => own.or(push).map(str::to_string),
+    };
+    if let Some(note) = note {
         op = op.note(note);
     }
     if let Some((_, verb)) = path.split_once(' ') {

@@ -12,6 +12,7 @@ members = [
     "crates/canon-policy",
     "crates/canon-vocab",
     "crates/canon-plugin",
+    "crates/canon-server",
 ]
 
 [workspace.package]
@@ -35,6 +36,9 @@ canon-fmt = { path = "crates/canon-fmt" }
 canon-policy = { path = "crates/canon-policy" }
 canon-vocab = { path = "crates/canon-vocab" }
 canon-plugin = { path = "crates/canon-plugin" }
+
+# HTTP client (0.51 remote mode): the CLI calls the canon server and GitHub, the server calls Forgejo and the OIDC issuer.
+ureq = { version = "3", features = ["json"] }
 
 # CLI
 clap = { version = "4.5", features = ["derive", "env"] }

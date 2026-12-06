@@ -51,6 +51,8 @@ jsonschema = { version = "0.47.0", default-features = false }
 quick-xml = "0.40"
 serde_yaml = "0.9"
 base64 = "0.22"
+# The canon server of remote mode (`remote`), the GitHub Actions identity token and the pull request a land reads: HTTP with TLS.
+ureq.workspace = true
 sha2 = { workspace = true }
 # The derived search index (`canon search`, `canon trace`): SQLite with FTS5 and its trigram tokenizer, built from the records on demand.
 rusqlite = { version = "0.32", features = ["bundled"] }

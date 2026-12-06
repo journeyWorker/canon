@@ -1,0 +1,36 @@
+[package]
+name = "canon-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The canon server of remote mode: it hands out tokens narrowed to one records repository on its Forgejo, sets records repositories up, and sweeps expired tokens."
+publish = false
+
+[lib]
+name = "canon_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "canon-server"
+path = "src/main.rs"
+
+# The server depends on the model and the atip contract only: never on canon-store, canon-gate or canon-cli (a test holds this).
+[dependencies]
+atip.workspace = true
+base64 = "0.22"
+canon-model.workspace = true
+chrono = { version = "0.4.45", features = ["serde"] }
+ring = "0.17"
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+serde_yaml = "0.9"
+thiserror.workspace = true
+tiny_http = "0.12"
+ureq = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

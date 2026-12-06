@@ -136,6 +136,17 @@ pub const META: &[CommandMeta] = &[
     row("regime-show", Read, &[O]),
     row("search", Read, EVERYONE).note("first brings the derived index up to date: writes the gitignored .canon/index/search.db (and the -wal and -shm files SQLite may add) and .canon/index/.gitignore when an input changed or the index is missing; a current index is not written"),
     row("trace", Read, EVERYONE).note("first brings the derived index up to date: writes the gitignored .canon/index/search.db (and the -wal and -shm files SQLite may add) and .canon/index/.gitignore when an input changed or the index is missing; a current index is not written"),
+    row("remote archive", Destructive, HUMAN),
+    row("remote check", Read, EVERYONE),
+    row("remote disable", Destructive, HUMAN),
+    row("remote enable", Destructive, HUMAN),
+    row("remote exchange", Write, EVERYONE),
+    row("remote get", Read, EVERYONE),
+    row("remote land", Write, EVERYONE),
+    row("remote login", Write, EVERYONE),
+    row("remote logout", Write, EVERYONE),
+    row("remote publish", Write, EVERYONE),
+    row("remote sync", Write, EVERYONE),
     row("report build", Write, &[O]).note("scratch files go under the system temp dir"),
     row("report check", Read, &[O]).note("scratch files go under the system temp dir; writes no repo file"),
     row("report snapshot", Write, &[O]).note("scratch files go under the system temp dir"),
@@ -225,11 +236,16 @@ impl crate::json_out::Report for SchemaReport {
     const SCHEMA_VERSION: &'static str = atip::CONTRACT_VERSION;
 }
 
-/// The stable error codes `path` can emit, sorted. The table is derived from
-/// the sources and kept in step by `tests/schema_codes.rs`; a path the table
-/// does not know has none.
+/// The stable error codes `path` can emit, sorted: its row of the table (derived from the sources and kept in step by
+/// `tests/schema_codes.rs`) and, for a leaf that reads or writes the records, what remote mode refuses it with before it
+/// runs ([`crate::remote::write::begin_for_call`]). A path the table does not know has none.
 pub fn error_codes(path: &str) -> Vec<&'static str> {
-    crate::schema_codes::ERROR_CODES.iter().find(|(p, _)| *p == path).map_or_else(Vec::new, |(_, codes)| codes.to_vec())
+    let Some((_, codes)) = crate::schema_codes::ERROR_CODES.iter().find(|(p, _)| *p == path) else { return Vec::new() };
+    let mut codes = codes.to_vec();
+    codes.extend(crate::remote::write::codes_of(path));
+    codes.sort_unstable();
+    codes.dedup();
+    codes
 }
 
 /// The minimal example invocation of the leaf command `path`.

@@ -449,7 +449,26 @@ fn build_meta(command: &str, schema_version: String, output: Option<String>, aft
     (meta, pushed_out)
 }
 
+/// `extra` with `meta.x-canon.<name>` set to `value`.
+fn with_x_canon(extra: Value, name: &str, value: Value) -> Value {
+    let mut extra = match extra {
+        Value::Object(map) => map,
+        _ => Map::new(),
+    };
+    let x_canon = extra.entry("x-canon").or_insert_with(|| Value::Object(Map::new()));
+    if let Value::Object(object) = x_canon {
+        object.insert(name.to_string(), value);
+    }
+    Value::Object(extra)
+}
+
 fn success_text<R: Report>(command: &str, data: &R, after: Option<&After>, extra: Value) -> String {
+    // a remote-mode write is pushed before it answers: its commit joins `meta.x-canon.remote`, or its failure is the answer
+    let extra = match crate::remote::write::seal() {
+        None => extra,
+        Some(Ok(remote)) => with_x_canon(extra, "remote", remote),
+        Some(Err(error)) => return failure_text::<NoData>(command, &error, None, Value::Null),
+    };
     let id = command_id(command);
     let mut state = State::of(after);
     let output = output_of::<R>(&id);

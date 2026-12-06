@@ -325,6 +325,9 @@ static SHARED: Tables = Tables {
         ("artifacts prune", SAFETY),
         ("migrate", SAFETY),
         ("ledger compact", SAFETY),
+        ("remote archive", SAFETY),
+        ("remote disable", SAFETY),
+        ("remote enable", SAFETY),
     ],
     validators: &[],
     domains: &[

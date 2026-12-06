@@ -234,12 +234,29 @@ pub struct GitCall<'a> {
     no_lazy_fetch: bool,
     output_limit: usize,
     deadline: Duration,
+    config: &'a [(String, String)],
 }
 
 impl<'a> GitCall<'a> {
     /// A call run in `repo` (the working directory; git finds the repository from there).
     pub fn new(repo: &'a Path) -> Self {
-        Self { repo, args: Vec::new(), stdin: None, scratch: None, no_lazy_fetch: false, output_limit: OUTPUT_LIMIT, deadline: deadline() }
+        Self { repo, args: Vec::new(), stdin: None, scratch: None, no_lazy_fetch: false, output_limit: OUTPUT_LIMIT, deadline: deadline(), config: &[] }
+    }
+
+    /// Configuration the child reads from its environment (`GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`,
+    /// `GIT_CONFIG_VALUE_<n>`), never from its command line: how a remote-mode credential reaches git (0.51), so no
+    /// process listing shows it.
+    #[must_use]
+    pub fn env_config(mut self, pairs: &'a [(String, String)]) -> Self {
+        self.config = pairs;
+        self
+    }
+
+    /// A shorter deadline than [`DEADLINE`]: a read that answers from what it has when the remote is slow (0.51).
+    #[must_use]
+    pub fn within(mut self, limit: Duration) -> Self {
+        self.deadline = self.deadline.min(limit);
+        self
     }
 
     /// The arguments after `git`: the subcommand and its options.
@@ -297,6 +314,12 @@ impl<'a> GitCall<'a> {
         }
         if let Some(scratch) = self.scratch {
             command.env("GIT_INDEX_FILE", &scratch.index).env("GIT_OBJECT_DIRECTORY", &scratch.objects).env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &scratch.alternates);
+        }
+        if !self.config.is_empty() {
+            command.env("GIT_CONFIG_COUNT", self.config.len().to_string());
+            for (at, (key, value)) in self.config.iter().enumerate() {
+                command.env(format!("GIT_CONFIG_KEY_{at}"), key).env(format!("GIT_CONFIG_VALUE_{at}"), value);
+            }
         }
         command
     }

@@ -262,10 +262,14 @@ struct Child {
     stderr: String,
 }
 
-/// One `canon … --json` child run with no stdin.
-fn spawn(exe: &std::path::Path, argv: &[String]) -> Child {
-    let output = std::process::Command::new(exe).args(argv).stdin(Stdio::null()).output();
-    match output {
+/// One `canon … --json` child run with no stdin; `remote_child`: the child of a remote-mode batch, which pushes nothing.
+fn spawn(exe: &std::path::Path, argv: &[String], remote_child: bool) -> Child {
+    let mut command = std::process::Command::new(exe);
+    command.args(argv).stdin(Stdio::null());
+    if remote_child {
+        command.env(crate::remote::BATCH_CHILD_ENV, "1");
+    }
+    match command.output() {
         Ok(out) => Child { exit: out.status.code().unwrap_or(-1), envelope: serde_json::from_slice(&out.stdout).ok(), stderr: String::from_utf8_lossy(&out.stderr).trim().to_string() },
         Err(e) => Child { exit: -1, envelope: None, stderr: format!("could not start canon: {e}") },
     }
@@ -299,6 +303,7 @@ fn run_batch(root: &Command, leaf: &Command, words: &[String], label: &str, requ
     // Preflight: the validators of every item before the first write. They read no state, so an item may name an object an
     // earlier item creates; what the state refuses is the failure of that item when it runs.
     let mut lines: Vec<Vec<String>> = Vec::with_capacity(requests.len());
+    let mut first: Option<clap::ArgMatches> = None;
     for (index, request) in requests.iter().enumerate() {
         // A child inherits the same environment and defaults. Rendering those as explicit flags instead changes
         // request constraints and validators, e.g. an inherited CANON_ACTOR is not an explicit --actor.
@@ -313,9 +318,17 @@ fn run_batch(root: &Command, leaf: &Command, words: &[String], label: &str, requ
                 return refuse(at_item(error, index));
             }
         }
+        first.get_or_insert(parsed);
         lines.push(line);
     }
 
+    // Remote mode (0.51): the batch is one records commit, made here once its children wrote their files.
+    if let Some(parsed) = &first {
+        if let Err(code) = crate::remote::write::begin_for_call(root, parsed) {
+            return code;
+        }
+    }
+    let remote = crate::remote::write::is_open();
     // Run in order; the first failure stops the run.
     let mut report: Vec<BatchItem<Value>> = Vec::with_capacity(lines.len());
     let mut failure: Option<CliError> = None;
@@ -324,7 +337,7 @@ fn run_batch(root: &Command, leaf: &Command, words: &[String], label: &str, requ
             report.push(BatchItem { index, status: ItemStatus::Skipped, data: None, error: None });
             continue;
         }
-        let child = spawn(&exe, line);
+        let child = spawn(&exe, line, remote);
         match &child.envelope {
             Some(envelope) if envelope["ok"] == true && child.exit == 0 => {
                 // `unchanged` is a member of the report, or of `meta.x-canon` for a report that cannot take one.
@@ -342,13 +355,19 @@ fn run_batch(root: &Command, leaf: &Command, words: &[String], label: &str, requ
             }
         }
     }
+    // the written elements are pushed whether the batch stopped or not; a push that fails is the answer
+    if failure.is_some() || !(wants_json || json) {
+        if let Some(Err(error)) = crate::remote::write::seal() {
+            return ExitCode::from(error.emit(label, wants_json || json));
+        }
+    }
     if wants_json || json {
         let data = BatchReport { items: report };
         return match &failure {
             Some(error) => ExitCode::from(error.emit_with_data(label, true, &data)),
             None => {
                 crate::json_out::data(label, &data);
-                ExitCode::SUCCESS
+                crate::remote::write::end_for_call(ExitCode::SUCCESS)
             }
         };
     }
