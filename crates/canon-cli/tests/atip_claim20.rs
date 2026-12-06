@@ -43,7 +43,7 @@ fn atip_claim20_01_the_live_catalog_matches_the_approved_command_table() {
         }
     }
     for row in REMOTE_BRIEF.lines().filter(|line| line.starts_with("| `remote.")) {
-        let id = row.split('|').nth(1).map(str::trim).unwrap_or_default().trim_matches('`');
+        let id = row.split('|').nth(1).map_or_default(str::trim).trim_matches('`');
         assert!(operations.insert(id), "duplicate {id}");
         singletons.insert("remote");
     }
