@@ -197,7 +197,8 @@ fn skills_install_07_an_unknown_provider_is_refused_before_anything_is_written()
     assert!(!repo.join(".canon/skills").exists());
 }
 
-/// skills.install.21: the leaves open to no agent role are exactly the human-only acts (0.46: `brief approve` is also the planner's and the orchestrator's under a delegation; 0.51: the three moves of remote mode are an organization administrator's).
+/// skills.install.21: the leaves open to no agent role are exactly the human-only acts (0.46: `brief approve` is also the planner's and the orchestrator's under a delegation; 0.51: the three moves of remote mode are an organization administrator's);
+/// `schema`, `skills get` and `skills list` carry no role list, and every other leaf names an agent role.
 #[test]
 fn skills_install_21_only_the_eight_human_acts_name_no_agent_role() {
     let dir = repo();
@@ -205,10 +206,17 @@ fn skills_install_21_only_the_eight_human_acts_name_no_agent_role() {
     let commands = listing["data"]["operations"].as_array().unwrap();
     assert!(commands.len() > 50, "the listing is the whole tree: {}", commands.len());
     let catalog = &canon_cli::spec::projection().catalog;
-    let closed: Vec<&str> = commands.iter().map(|command| command["operation"].as_str().unwrap()).filter(|id| {
-        catalog.operation(id).expect("listed operation")["x-canon"]["roles"].as_array().is_some_and(Vec::is_empty)
-    }).collect();
-    assert_eq!(closed, ["changes.defer", "changes.drop", "changes.reopen", "divergences.accept", "policy.approve", "remote.archive", "remote.disable", "remote.enable"], "every other leaf names an agent role");
+    let roles = |id: &str| catalog.operation(id).expect("listed operation")["x-canon"]["roles"].clone();
+    let ids: Vec<&str> = commands.iter().map(|command| command["operation"].as_str().unwrap()).collect();
+    let closed: Vec<&str> = ids.iter().copied().filter(|id| roles(id).as_array().is_some_and(Vec::is_empty)).collect();
+    assert_eq!(closed, ["changes.defer", "changes.drop", "changes.reopen", "divergences.accept", "policy.approve", "remote.archive", "remote.disable", "remote.enable"]);
+    // the listing and the guides carry no role list at all: they answer whoever calls
+    let mut unlisted: Vec<&str> = ids.iter().copied().filter(|id| roles(id).is_null()).collect();
+    unlisted.sort_unstable();
+    assert_eq!(unlisted, ["schema", "skills.get", "skills.list"]);
+    // a role list, or `all` for every role
+    let open = ids.iter().filter(|id| roles(id).as_array().is_some_and(|names| !names.is_empty()) || roles(id) == canon_cli::schema::ROLES_ALL).count();
+    assert_eq!(open + closed.len() + unlisted.len(), ids.len(), "every other leaf names at least one agent role");
 }
 
 /// skills.install.22: the write commands do their own bookkeeping: no format, import, index or

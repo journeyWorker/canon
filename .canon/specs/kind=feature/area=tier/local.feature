@@ -37,8 +37,8 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   Scenario: A remote setting is migrated with a warning that its rows are not carried, and a trajectory entry is dropped without one
     Given one repository each with a Postgres hot tier, an s3 cold tier, routing.evidence on cold, aging.handoff to cold, routing.trajectory on any backend, and an artifact_store of backend local
     When canon migrate runs bare and then with --commit and its planDigest on each
-    Then each applies, and every one but the trajectory and artifact_store repositories carries meta.warnings STORAGE_ROWS_NOT_CARRIED naming the schema, bucket or entry, counted once per entry
-    And the trajectory and artifact_store repositories carry no warning
+    Then each applies, and the preview and the commit of every repository but the trajectory and artifact_store ones carry meta.warnings STORAGE_ROWS_NOT_CARRIED naming the schema, bucket or entry, in one warning per entry
+    And a trajectory entry adds no warning of its own, whatever rung it names: the one warning of those repositories is their s3 rung's, and the artifact_store repository carries none
     And the resulting canon.yaml has the storage block and .canon/progress.db starts empty
 
   # canon: {"schema":1,"at":"2026-11-23T07:10:30Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
@@ -61,7 +61,7 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @tier.local.05
   Scenario: canon init writes the storage block and records land in the ledger or in .canon/progress.db by kind, with no environment variable or service
     Given an empty git repository
-    When canon init runs, then subjects create, evidence add and runs create and end, then init-check
+    When canon init runs, then subjects create, runs create and runs end, init-check, and evidence add
     Then canon.yaml parses with storage.mode local and storage.attachments git and holds none of tiers, routing, aging and artifact_store, and the gitignore has no .canon/r2 line
     And the evidence file is under .canon/ledger/kind=evidence and query --kind run --json counts one run whose row is in .canon/progress.db
     And init-check exits 0 and lists a storage line
@@ -85,7 +85,7 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @case:happy
   @flow:canon-0-47-storage-local-mode.F4
   @tier.local.07
-  Scenario: Local mode gives the same records, exit values and report values, and a read of one kind opens only the store of that kind
+  Scenario: Local mode keeps each record in the store of its kind, and a read of one kind opens only the store of that kind
     Given a repository in local mode with one evidence record in the ledger
     When query --kind evidence runs, then runs create, and query --kind run, gate check, search, report snapshot, export, runs diff, and purge --kind run bare and with --commit
     Then query --kind evidence opens no progress database, and the run is a row of .canon/progress.db that query, export and the report read
@@ -135,11 +135,11 @@ Feature: local storage mode: one place per record kind, a storage block, old set
   @case:happy
   @flow:canon-0-47-storage-local-mode.F6
   @tier.local.11
-  Scenario: The removed commands are unknown, and the schema and purge output carry the local shape
+  Scenario: The removed commands are unknown, and the schema lists none of them
     Given a repository in local mode
     When canon tier age, canon artifacts move --tier cold, query --tier and purge --tier run, then canon schema --json
     Then each removed command exits 2 with OPERATION_NOT_FOUND, the unknown-operation code, each removed option with INPUT_INVALID, and nothing is written
-    And the schema has no tier group and no artifacts move, and canon schema tier age is refused
+    And the schema's operation list, which names runs.create and the artifacts operations, has no tier operation and no artifacts.move, and canon schema tier.age and canon schema artifacts.move are refused while canon schema runs.create answers
 
   # canon: {"schema":1,"at":"2026-11-23T07:11:50Z","actor":{"agent_id":"Impl46_storage.ImplDocsScenariosCI","role":"planner"}}
   @subject:tier-storage

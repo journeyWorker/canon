@@ -113,7 +113,7 @@ Feature: skills install
     Given canon's command listing
     When the leaves that name no agent role are collected
     Then they are exactly policy approve, divergence accept, change drop, change defer, change reopen and the three moves of remote mode: remote enable, remote disable and remote archive
-    And every other leaf names at least one agent role, so no second human stop exists
+    And every other leaf names at least one agent role, but schema, skills get and skills list, which carry no role list at all, so no second human stop exists
 
   # canon: {"schema":1,"at":"2026-10-11T14:43:36Z","actor":{"agent_id":"canon"}}
   @subject:skills-install

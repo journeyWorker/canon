@@ -729,16 +729,35 @@ fn authoring_init_102_init_check_fails_a_progress_store_it_cannot_open() {
     }
 }
 
+/// ingest.plans.14: ingest-plans imports a change whose tasks it writes to the progress database, ingest-records reads the handoffs
+/// kept there, runs create writes a run there: each output names the progress store.
 #[test]
 fn ingest_plans_14_the_other_progress_writers_print_the_progress_store_location_too() {
+    fn change(repo: &Path, id: &str) {
+        let dir = repo.join("openspec/changes").join(id);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("proposal.md"), "## Why\n\nA reason.\n\n## What Changes\n\n- does the thing\n").unwrap();
+        std::fs::write(dir.join("tasks.md"), "## 1. Work\n\n- [ ] 1.1 do it\n").unwrap();
+    }
+    const LINE: &str = "progress store: .canon/progress.db";
     let dir = init_repo(WITH_PROGRESS);
     let repo = dir.path();
-    let plans = canon(&["ingest-plans", "--json"], repo);
-    assert_eq!(json(&plans)["data"]["progressStore"], ".canon/progress.db", "{}", text(&plans));
+    let plans = ["ingest-plans", "--dialect", "openspec", "--plan-source", "."];
+    change(repo, "add-widget");
+    let shown = canon(&plans, repo);
+    assert!(shown.status.success() && text(&shown).contains(LINE), "{}", text(&shown));
+    assert!(repo.join(".canon/progress.db").is_file(), "the change's tasks are rows of the progress database");
+    change(repo, "add-gadget");
+    let doc = json(&canon(&[&plans[..], &["--json"]].concat(), repo));
+    assert!(doc["data"]["changesPersisted"].as_u64().is_some_and(|n| n >= 1), "{doc}");
+    assert_eq!(doc["data"]["progressStore"], ".canon/progress.db", "{doc}");
+
     let records = canon(&["ingest-records"], repo);
-    assert!(text(&records).contains("progress store: .canon/progress.db"), "{}", text(&records));
-    let begin = canon(&["runs", "create", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a", "--json"], repo);
-    assert!(text(&begin).contains(".canon/progress.db"), "{}", text(&begin));
+    assert!(records.status.success() && text(&records).contains(LINE), "{}", text(&records));
+    let begin = canon(&["runs", "create", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a"], repo);
+    assert!(begin.status.success() && text(&begin).contains(LINE), "{}", text(&begin));
+    let runs = json(&canon(&["query", "--kind", "run", "--json"], repo));
+    assert_eq!(runs["data"]["count"], 1, "the run is a row of the progress database: {runs}");
 }
 
 /// Every `canon findings create` command written by hand in the skill guides (the generated blocks are checked by `docs_generated`)

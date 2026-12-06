@@ -107,6 +107,11 @@ fn names(doc: &Value, name: &str) -> bool {
     warning_fields(doc).iter().flatten().any(|quoted| quoted == name)
 }
 
+/// How many `STORAGE_ROWS_NOT_CARRIED` warnings name the entry: one per entry.
+fn warnings_naming(doc: &Value, name: &str) -> usize {
+    warning_fields(doc).iter().filter(|quoted| quoted.iter().any(|q| q == name)).count()
+}
+
 const OLD_BLOCKS: [(&str, &str); 4] = [
     ("tiers", "tiers:\n  local: { backend: git, root: .canon/ledger }\n  hot: { backend: sqlite, path: .canon/hot.db }\n"),
     ("routing", "routing:\n  change: local\n  task: hot\n"),
@@ -252,10 +257,10 @@ fn tier_local_03_remote_settings_are_applied_with_a_warning_for_the_rows_that_ar
         write(repo, "canon.yaml", &format!("{init_yaml}{block}"));
         let (out, doc) = preview(repo);
         assert_eq!(out.status.code(), Some(0), "{row}: {}", text(&out));
-        assert!(names(&doc, field), "{row}: {doc}");
+        assert_eq!(warnings_naming(&doc, field), 1, "{row}: one warning names the entry: {doc}");
         let (out, doc) = commit(repo, &digest_of(&doc));
         assert_eq!(out.status.code(), Some(0), "{row}: {}", text(&out));
-        assert!(names(&doc, field), "{row}: the commit says it too: {doc}");
+        assert_eq!(warnings_naming(&doc, field), 1, "{row}: the commit says it too, once: {doc}");
         assert_eq!(read(repo, "canon.yaml"), init_yaml, "{row}");
     }
 
@@ -285,12 +290,14 @@ fn tier_local_03_remote_settings_are_applied_with_a_warning_for_the_rows_that_ar
         write(repo, "canon.yaml", &format!("{init_yaml}{block}"));
         let (out, doc) = preview(repo);
         assert_eq!(out.status.code(), Some(0), "{row}: {}", text(&out));
-        match warned {
-            Some(field) => assert!(names(&doc, field), "{row}: {doc}"),
-            None => assert!(warning_fields(&doc).is_empty(), "{row}: no warning: {doc}"),
-        }
-        let (out, _) = commit(repo, &digest_of(&doc));
+        let warns = |doc: &Value| match warned {
+            Some(field) => assert_eq!(warnings_naming(doc, field), 1, "{row}: one warning names the entry: {doc}"),
+            None => assert!(warning_fields(doc).is_empty(), "{row}: no warning: {doc}"),
+        };
+        warns(&doc);
+        let (out, doc) = commit(repo, &digest_of(&doc));
         assert_eq!(out.status.code(), Some(0), "{row}: {}", text(&out));
+        warns(&doc);
         assert_eq!(read(repo, "canon.yaml"), init_yaml, "{row}: the storage block");
         let (out, runs) = canon(repo, &["query", "--kind", "run"]);
         assert!(out.status.success(), "{row}: {}", text(&out));
@@ -345,8 +352,12 @@ fn tier_local_05_init_writes_the_storage_block_and_the_records_land_where_the_ta
     assert!(out.status.success(), "{}", text(&out));
     assert!(repo.join(".canon/ledger/kind=subject").is_dir(), "a ledger kind is a file under .canon/ledger");
     assert!(!repo.join(".canon/progress.db").exists(), "a ledger kind opens no progress store");
-    let (out, _) = canon(repo, &["runs", "create", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a"]);
+    let (out, begun) = canon(repo, &["runs", "create", "--role", "implementer", "--regime", "implementer/app/api/abcdef012345", "--actor", "a"]);
     assert!(out.status.success(), "{}", text(&out));
+    let run = begun["data"]["id"].as_str().unwrap_or_else(|| panic!("a run id: {begun}")).to_string();
+    let (out, ended) = canon(repo, &["runs", "end", &run, "--run-outcome", "succeeded"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert_eq!((ended["data"]["status"].as_str(), ended["data"]["progressStore"].as_str()), (Some("succeeded"), Some(".canon/progress.db")), "{ended}");
     let (out, runs) = canon(repo, &["query", "--kind", "run"]);
     assert!(out.status.success(), "{}", text(&out));
     assert_eq!(runs["data"]["count"], 1, "{runs}");
@@ -504,14 +515,19 @@ fn tier_local_11_the_removed_commands_are_usage_errors_and_leave_the_schema() {
         assert_eq!(doc["error"]["code"], code, "{args:?}: {doc}");
         assert_eq!(tree(repo), before, "{args:?}");
     }
-    let (out, _) = canon(repo, &["schema"]);
-    let schema = String::from_utf8_lossy(&out.stdout).into_owned();
-    assert!(out.status.success());
-    for gone in ["\"tier age\"", "\"artifacts move\"", "TierAgeReport", "ArtifactsMoveReport"] {
-        assert!(!schema.contains(gone), "`canon schema --json` still names {gone}");
+    let (out, schema) = canon(repo, &["schema"]);
+    assert!(out.status.success(), "{}", text(&out));
+    let operations: Vec<&str> = schema["data"]["operations"].as_array().unwrap_or_else(|| panic!("the operation list: {schema}")).iter().filter_map(|op| op["operation"].as_str()).collect();
+    assert!(operations.contains(&"runs.create") && operations.iter().any(|op| op.starts_with("artifacts.")), "the list names operations by their dotted id: {operations:?}");
+    let left: Vec<&&str> = operations.iter().filter(|op| op.starts_with("tier.") || **op == "artifacts.move").collect();
+    assert!(left.is_empty(), "`canon schema` still lists {left:?}");
+    let (out, doc) = canon(repo, &["schema", "runs.create"]);
+    assert_eq!(out.status.code(), Some(0), "a live operation's schema answers: {doc}");
+    for gone in ["tier.age", "artifacts.move"] {
+        let (out, doc) = canon(repo, &["schema", gone]);
+        assert_eq!(out.status.code(), Some(2), "{gone}: {doc}");
+        assert_eq!(doc["error"]["refused"], true, "{gone}: {doc}");
     }
-    let (out, _) = canon(repo, &["schema", "tier", "age"]);
-    assert_eq!(out.status.code(), Some(2));
 }
 
 /// tier.local.12 (F6): the error and warning declarations lack the removed codes and carry `STORAGE_ROWS_NOT_CARRIED`, `RETENTION_STORE_*` and the
@@ -546,6 +562,8 @@ fn tier_local_12_the_declarations_lack_the_removed_codes() {
 /// read-access audit line its `effectNote` names.
 #[test]
 fn query_read_82_a_read_that_finds_no_progress_database_answers_empty_and_creates_no_file() {
+    use serde_json::json;
+
     let (dir, _) = fresh();
     let repo = dir.path();
     assert!(!repo.join(".canon/progress.db").exists());
@@ -561,7 +579,8 @@ fn query_read_82_a_read_that_finds_no_progress_database_answers_empty_and_create
         assert!(!repo.join(path).exists(), "{path} was created");
     }
     let diff = local_ok(repo, &["runs", "diff"]);
-    assert!(diff["counts"].is_object(), "{diff}");
+    assert_eq!((&diff["declared"], &diff["observed"], &diff["edges"]), (&json!(0), &json!(0), &json!([])), "{diff}");
+    assert_eq!(diff["counts"], json!({ "satisfied": 0, "declared-not-observed": 0, "observed-not-declared": 0 }), "{diff}");
     for path in [".canon/progress.db", ".canon/progress.db-wal"] {
         assert!(!repo.join(path).exists(), "runs diff created {path}");
     }
