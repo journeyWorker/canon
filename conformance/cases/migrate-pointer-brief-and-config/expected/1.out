@@ -5,4 +5,4 @@ canon migrate: plan:
   canon.yaml: every other byte kept
   rebuild the scenario index (full sync)
   left: 1 openspec change(s) not written by `canon changes create` stay where they are, read as an external plan: c-checkout
-planDigest sha256:7573044346d698af2cc199819aa1c3c2b81ed6835d59fb82e9df6170f11243df; nothing written. To act: canon migrate --commit --plan-digest=sha256:7573044346d698af2cc199819aa1c3c2b81ed6835d59fb82e9df6170f11243df
+planDigest sha256:f002c0b14d9eae038f1d1545e8acb05b0610995494b1454a0418d29a29c50085; nothing written. To act: canon migrate --commit --plan-digest=sha256:f002c0b14d9eae038f1d1545e8acb05b0610995494b1454a0418d29a29c50085

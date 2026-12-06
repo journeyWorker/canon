@@ -229,17 +229,20 @@ jobs:
           env CANON_ROLE=implementer CANON_ACTOR=impl-someone cargo test -p canon-cli --lib --locked --offline
           env -u CANON_ACTOR CANON_ROLE=no-such-role cargo test -p canon-cli --lib --locked --offline
 
+      # Remote mode (0.51) against a local Forgejo 17 and the canon server, with a stand-in for GitHub's OIDC issuer and pull-request lookup on
+      # loopback: `#[ignore]`d in the run above because they need the Forgejo binary, run here with it. Nothing leaves the machine. It records
+      # into the same witness as the run above: the `remote` operations' outputs are emitted only here.
+      - name: remote mode against a local Forgejo
+        if: env.SEED != 'true'
+        env:
+          CANON_WITNESS_DIR: ${{ runner.temp }}/canon-witness
+        run: cargo test -p canon-server -p canon-cli --locked --offline --test server_forgejo --test remote_mode -- --ignored
+
       - name: every declared output was emitted by the suite (witness)
         if: env.SEED != 'true'
         env:
           CANON_WITNESS_DIR: ${{ runner.temp }}/canon-witness
         run: cargo test -p canon-cli --locked --offline --test grammar_t9_witness -- --ignored
-
-      # Remote mode (0.51) against a local Forgejo 17 and the canon server, with a stand-in for GitHub's OIDC issuer and pull-request lookup on
-      # loopback: `#[ignore]`d in the run above because they need the Forgejo binary, run here with it. Nothing leaves the machine.
-      - name: remote mode against a local Forgejo
-        if: env.SEED != 'true'
-        run: cargo test -p canon-server -p canon-cli --locked --offline --test server_forgejo --test remote_mode -- --ignored
 
       # Main only, when no cache of this exact key was restored, and only after the build step succeeded: a failed test does not stop it, a failed
       # `cargo fetch` (before the build) does (see the top of this file).

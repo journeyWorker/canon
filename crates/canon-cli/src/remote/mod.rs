@@ -32,7 +32,7 @@ use canon_store::storage::RemoteConfig;
 use crate::cli_error::{refused, CliError};
 
 /// How a leaf whose effect is not `read` behaves in remote mode. Every such leaf of [`crate::schema::META`] is in
-/// [`CLASSES`] (a test fails on one that is not), so a new writer is judged when it is added.
+/// [`CLASSES`] (`tests/remote_classes.rs` fails on one that is not), so a new writer is judged when it is added.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Class {
     /// Writes tracked records under `.canon/`: one records commit, pushed ([`write`]).
@@ -294,10 +294,5 @@ mod tests {
             assert_eq!(parse_github(url), widget, "{url}");
         }
         assert_eq!(parse_github("https://gitlab.com/acme/widget"), None);
-    }
-
-    #[test]
-    fn every_writer_is_classified() {
-        assert_eq!(unclassified(), Vec::<&str>::new());
     }
 }

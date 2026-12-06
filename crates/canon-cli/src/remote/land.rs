@@ -117,7 +117,7 @@ pub fn land(root: &Path, from_ci: bool, branch: Option<&str>, product_rev: Optio
     let given = product_rev.unwrap_or("HEAD");
     let rev = super::product_rev(root, given).ok_or_else(|| refused("INPUT_INVALID", format!("{given} is not a commit of the product repository")).reason("INVALID_VALUE").field("/productRev").received(given.to_string()))?;
     let default = super::access::product_default(root);
-    let access = Access::open(root, settings, Need::Gate, &Branching { explicit: default.as_deref(), from_ci, adopt: false })?;
+    let access = Access::open(root, settings, Need::Gate, &Branching { explicit: default.as_deref(), from_ci, tracked_canon: false })?;
     let copy = &access.copy;
     let default = access.default.clone();
     if let Some((commit, trailers)) = land_commit_of(copy, &default, &rev) {

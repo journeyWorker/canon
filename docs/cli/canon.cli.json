@@ -16067,6 +16067,17 @@
       "to": "0.49.0"
     },
     {
+      "from": "0.50.0",
+      "kind": "file",
+      "new": ".canon/progress.db",
+      "note": "`canon migrate` moves it in every work folder, and the `.gitignore` line moves with it",
+      "old": ".canon/hot.db",
+      "rule": "the progress store is named for what it holds (canon-0-51-remote-mode)",
+      "scope": [],
+      "since": "0.51.0",
+      "to": "0.51.0"
+    },
+    {
       "from": "0.37",
       "kind": "option",
       "new": "--harness",

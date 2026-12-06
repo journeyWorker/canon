@@ -11,6 +11,9 @@ Remote mode: a product repository's records can live in a records repository on 
 Upgrade with `canon migrate` in **every repository and every work folder** (`git worktree` folders too: each has its own progress database). Run it without arguments to preview, then `canon migrate --commit --plan-digest <digest>`. It moves `.canon/hot.db` (its write-ahead log folded in) to `.canon/progress.db` and replaces the one `.gitignore` line `.canon/hot.db*` with `.canon/progress.db*`; `canon migrate-revert` moves it back. Commit the changed `.gitignore` only after every work folder of the repository ran `canon migrate`: a folder still on 0.50 sees its old file as untracked, and 0.50's `init-check` asks for the old line again. Every command that opens the progress database refuses the old name with `STORAGE_MIGRATION_REQUIRED` (exit 2); there is no alias and nothing reads both names.
 
 <!-- canon:generated removed-051 begin -->
+| 0.50.0 spelling | 0.51.0 spelling | What changed |
+|---|---|---|
+| `.canon/hot.db` | `.canon/progress.db` | `canon migrate` moves it in every work folder, and the `.gitignore` line moves with it |
 <!-- canon:generated removed-051 end -->
 
 The output names that change with it (each operation's `meta.schemaVersion` major goes up):

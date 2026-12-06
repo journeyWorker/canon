@@ -272,14 +272,28 @@ impl Copy {
         }
         let changed = self.changed(&head, target);
         let drafts = self.drafts()?;
-        let overlap: Vec<String> = drafts.iter().filter(|draft| changed.contains(&draft.path)).map(|draft| draft.path.clone()).collect();
+        // a draft that already has the bytes `target` gives its path is not overwritten: it is staged, and the update keeps it
+        let (same, overlap): (Vec<String>, Vec<String>) = drafts.iter().filter(|draft| changed.contains(&draft.path)).map(|draft| draft.path.clone()).partition(|path| self.holds(target, path));
         if !overlap.is_empty() {
             return Err(draft_conflict(&overlap));
+        }
+        if !same.is_empty() {
+            let mut args = vec!["update-index", "--add", "--"];
+            args.extend(same.iter().map(String::as_str));
+            self.git().args(args).run().map_err(|e| crate::cli_error::failed("WRITE_FAILED", format!("cannot update the copy: {e}")))?;
         }
         // a write sets the index from its commit without the files' stat data; read-tree trusts only fresh stat data
         let _ = self.git().args(["update-index", "-q", "--refresh"]).run();
         self.git().args(["read-tree", "-m", "-u", &head, target]).run().map_err(|e| crate::cli_error::failed("WRITE_FAILED", format!("cannot update the copy: {e}")))?;
         self.point(branch, target)
+    }
+
+    /// Whether the work-tree file at `path` has the bytes `rev` gives that path.
+    fn holds(&self, rev: &str, path: &str) -> bool {
+        let wanted = self.text(&["rev-parse", "--verify", "--quiet", &format!("{rev}:{path}")]).ok().filter(|sha| !sha.is_empty());
+        let file = self.dir.join(path);
+        let have = file.is_file().then(|| self.text(&["hash-object", "--", path]).ok()).flatten();
+        wanted.is_some() && wanted == have
     }
 
     /// The bytes of the work-tree files at `paths` (`None` for a missing file).

@@ -68,7 +68,7 @@ fn names(remote: &Remote, path: &str, field: &str) -> Vec<String> {
 /// `check` passes and names its six checks.
 #[test]
 #[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
-fn prepare_twice_changes_nothing_a_lost_token_file_is_made_again_and_check_names_six_checks() {
+fn remote_release051_01_prepare_twice_changes_nothing_a_lost_token_file_is_made_again_and_check_names_six_checks() {
     let remote = start();
     let (status, answer) = remote.call("GET", "/server", &[], None);
     assert_eq!(status, 200, "server.get: {answer}");
@@ -111,7 +111,7 @@ fn prepare_twice_changes_nothing_a_lost_token_file_is_made_again_and_check_names
 /// F1, F5: the two callers of `tokens.create`, the narrowed token and the errors.
 #[test]
 #[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
-fn tokens_create_gives_each_caller_the_account_its_rules_name_and_refuses_the_rest() {
+fn remote_release051_02_tokens_create_gives_each_caller_the_account_its_rules_name_and_refuses_the_rest() {
     let remote = start();
     let alice = remote.user_token(ALICE, &["read:user", "write:repository"]);
     let bob = remote.user_token(BOB, &["read:user", "write:repository"]);
@@ -200,7 +200,7 @@ fn tokens_create_gives_each_caller_the_account_its_rules_name_and_refuses_the_re
 /// F1: a token past its expiry is deleted by `sweep`, and git then answers 401.
 #[test]
 #[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
-fn sweep_deletes_an_expired_token_and_git_then_refuses_it() {
+fn remote_release051_03_sweep_deletes_an_expired_token_and_git_then_refuses_it() {
     let remote = start();
     let alice = remote.user_token(ALICE, &["read:user", "write:repository"]);
     let (status, _) = token_create(&remote, &[("Forgejo-Token", &alice)], &json!({"repository": "acme:widget", "defaultBranch": "main"}));
@@ -228,7 +228,7 @@ fn sweep_deletes_an_expired_token_and_git_then_refuses_it() {
 /// F1: with Forgejo down the server answers `UPSTREAM_UNAVAILABLE` (retryable, 503) and makes nothing.
 #[test]
 #[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
-fn a_forgejo_that_is_down_is_upstream_unavailable_and_nothing_is_made() {
+fn remote_release051_04_a_forgejo_that_is_down_is_upstream_unavailable_and_nothing_is_made() {
     let mut remote = start();
     let alice = remote.user_token(ALICE, &["read:user", "write:repository"]);
     remote.stop_forgejo();

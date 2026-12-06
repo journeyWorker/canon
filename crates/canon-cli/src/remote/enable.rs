@@ -375,6 +375,8 @@ pub fn disable(root: &Path, safety: &SafetyArgs, json: bool) -> Result<Option<Re
         return Err(refused("REMOTE_COPY_STALE", "this work folder has no copy of the records yet: run `canon remote sync` first"));
     }
     let copy = Copy::new(root, Some(&credential));
+    // the merge of the move deleted the copy's files in this folder: they are no drafts
+    copy.restore_deleted();
     copy.fetch(None).map_err(|failure| failure.error(&settings.url))?;
     let drafts: Vec<String> = copy.drafts()?.into_iter().map(|draft| draft.path).collect();
     if !drafts.is_empty() {

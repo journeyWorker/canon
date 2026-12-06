@@ -47,7 +47,7 @@ fn reachable(graph: &BTreeMap<String, Vec<String>>, from: &str) -> BTreeSet<Stri
 }
 
 #[test]
-fn the_server_reaches_none_of_canon_store_canon_gate_or_canon_cli() {
+fn remote_release051_05_the_server_reaches_none_of_canon_store_canon_gate_or_canon_cli() {
     let lock = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock")).expect("read Cargo.lock");
     let graph = graph(&lock);
     let reached = reachable(&graph, "canon-server");
@@ -57,7 +57,7 @@ fn the_server_reaches_none_of_canon_store_canon_gate_or_canon_cli() {
 }
 
 #[test]
-fn the_check_finds_a_forbidden_crate_behind_another_one() {
+fn remote_release051_06_the_check_finds_a_forbidden_crate_behind_another_one() {
     let lock = "[[package]]\nname = \"canon-server\"\ndependencies = [\n \"canon-model\",\n]\n\n[[package]]\nname = \"canon-model\"\ndependencies = [\n \"canon-store 0.1.0\",\n]\n\n[[package]]\nname = \"canon-store\"\n";
     assert!(reachable(&graph(lock), "canon-server").contains("canon-store"));
 }

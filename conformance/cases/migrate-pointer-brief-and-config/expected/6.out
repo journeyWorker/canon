@@ -5,13 +5,12 @@ warning: no policy: .canon/policy.yaml not found, so `canon gate check` requires
 subjects (1):
   proposed (1):
     checkout: 0 scenarios, 0 evidenced, 0 reviewed, 0 open blockers
-      brief: approved in .canon/changes/c-checkout/brief.md — ana 2026-10-10 — "go"
-      advisory: that approval has no digest, so it does not follow the brief's text; to bind it, show the human the brief (`canon briefs get c-checkout --body`), ask them, and on their explicit approval record it with `canon briefs approve c-checkout --approver <their name> --note "<their words>" --relayed-via <the question tool> --actor <your actor id> --digest c-checkout=<the digest shown>` (or the human approves on `canon dashboard`); never unset your role to run it
+      brief: not approved (.canon/changes/c-checkout/brief.md does not exist yet: change `c-checkout` comes from the external plan openspec/changes/c-checkout/proposal.md, which canon reads and never edits, so its approval lives in that canon file)
 
 unowned (2, no @subject): cart.add.01, cart.add.02
 
 next:
-  # checkout owns no scenario; specify its behavior, one scenario per behavior
-  canon scenarios create --id <area>.<surface>.01 --title "<behavior>" --subject checkout --case happy --actor <unit> --session <session>
+  # checkout: .canon/changes/c-checkout/brief.md does not exist yet: change `c-checkout` comes from the external plan openspec/changes/c-checkout/proposal.md, which canon reads and never edits, so its approval lives in that canon file (an older change's approval does not cover a new scope), and the approval is never assumed: `canon evidence add` refuses the scenarios tagged `@flow:c-checkout.*` and `c-checkout`'s tasks (and checkout's untagged scenarios not evidenced before checkout adopted its first change, while no adopted change is approved) until it is recorded; create .canon/changes/c-checkout/brief.md holding a `Source: openspec/changes/c-checkout/proposal.md` line; when they answer, show the human the brief (`canon briefs get c-checkout --body`), ask them, and on their explicit approval record it with `canon briefs approve c-checkout --approver <their name> --note "<their words>" --relayed-via <the question tool> --actor <your actor id> --digest c-checkout=<the digest shown>` (or the human approves on `canon dashboard`); never unset your role to run it (one call records the brief and the policy approval)
+  human: show the brief in openspec/changes/c-checkout/proposal.md to the human (`canon briefs get <change> --body`) and ask; build and attest nothing that answers to it until the human answers (one answer approves brief and policy)
   # 2 scenario(s) carry no @subject tag (first: cart.add.01); add `@subject:<id>` above each in its .feature file, then check again: status re-indexes the edited files itself
   canon status

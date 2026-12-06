@@ -34,8 +34,9 @@ pub struct Branching<'a> {
     pub explicit: Option<&'a str>,
     /// `--from-ci`: a detached HEAD reads `GITHUB_HEAD_REF`, then `GITHUB_REF_NAME`; a refused fetch gets a new token once.
     pub from_ci: bool,
-    /// `remote sync --adopt`: the product tree may still track `.canon/`.
-    pub adopt: bool,
+    /// The product tree may still track `.canon/`: `remote sync --adopt` takes it out of the index, and `gate check`
+    /// reports it as its `remote_tree` violation by name.
+    pub tracked_canon: bool,
 }
 
 /// A copy ready for the command.
@@ -119,7 +120,7 @@ impl Access {
         }
         let product = super::product(root, settings.product.as_deref())?;
         let mut credential = credentials::require(&settings.url)?;
-        if !branching.adopt {
+        if !branching.tracked_canon {
             if let Some(refusal) = super::tree_refusal(root) {
                 return Err(refusal);
             }

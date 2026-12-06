@@ -587,6 +587,9 @@ canon migrate --commit --plan-digest <digest>
 진행 상태 데이터베이스의 이름이 바뀌었다. `canon migrate`가 작업 폴더마다 파일을 옮기고, 진행 상태 데이터베이스를 여는 명령은 옛 이름을 `STORAGE_MIGRATION_REQUIRED`로 거절한다. 두 이름을 함께 읽는 길은 없다.
 
 {/* canon:generated removed-051 begin */}
+| 0.50.0 spelling | 0.51.0 spelling | What changed |
+|---|---|---|
+| `.canon/hot.db` | `.canon/progress.db` | `canon migrate` moves it in every work folder, and the `.gitignore` line moves with it |
 {/* canon:generated removed-051 end */}
 
 ## Next

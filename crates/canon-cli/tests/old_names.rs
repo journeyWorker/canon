@@ -9,14 +9,15 @@ mod hermetic;
 use std::path::Path;
 use std::process::Command;
 
-use fancy_regex::Regex;
+use regex::Regex;
 use serde_json::Value;
 
-/// The old spellings. English prose such as "hot deals" or "builds cold" does not match.
+/// The old spellings. English prose such as "hot deals" or "builds cold" does not match. The brief's `(?<![A-Za-z])` is
+/// written `(?:^|[^A-Za-z])`, which matches the same lines without a look-behind (the `regex` crate has none).
 const PATTERN: &str = concat!(
     r#"hot\.db|hot_db|hotStore|hot_store|HotStore|HotTier|HOT_DB|HOT_ROOT|hot-store|hot store|stg_hot|Placement::Hot|"hot"|'hot'|"#,
-    r#"(?<![A-Za-z])hot/|hot_root|fold_hot|materialize_hot|hot[ _-](db|tier|rung)\b|`hot`|"#,
-    r#"(?<![A-Za-z])hot (database|file|path|rows?|records?)|hot (데이터베이스|저장소)|\bhot_path|\.hot\(|"#,
+    r#"(?:^|[^A-Za-z])hot/|hot_root|fold_hot|materialize_hot|hot[ _-](db|tier|rung)\b|`hot`|"#,
+    r#"(?:^|[^A-Za-z])hot (database|file|path|rows?|records?)|hot (데이터베이스|저장소)|\bhot_path|\.hot\(|"#,
     r#"tiers\.cold|to: cold|cold[ _-]?(tier|rung|store)"#,
 );
 
@@ -84,7 +85,7 @@ fn hits(pattern: &Regex, path: &str, text: &str) -> Vec<String> {
     } else {
         without_removed_blocks(text)
     };
-    text.lines().enumerate().filter(|(_, line)| pattern.is_match(line).expect("the pattern runs")).map(|(index, line)| format!("{path}:{}: {}", index + 1, line.trim())).collect()
+    text.lines().enumerate().filter(|(_, line)| pattern.is_match(line)).map(|(index, line)| format!("{path}:{}: {}", index + 1, line.trim())).collect()
 }
 
 fn tracked_files() -> Vec<String> {
@@ -95,7 +96,7 @@ fn tracked_files() -> Vec<String> {
 
 /// F9: no tracked file outside the allowlist spells an old name; the web documents of both languages are tracked files and are read here.
 #[test]
-fn no_tracked_file_outside_the_allowlist_spells_a_name_from_before_0_51() {
+fn remote_release051_31_no_tracked_file_outside_the_allowlist_spells_a_name_from_before_0_51() {
     let (pattern, list) = (pattern(), allowlist());
     let mut found = Vec::new();
     for path in tracked_files() {
@@ -111,7 +112,7 @@ fn no_tracked_file_outside_the_allowlist_spells_a_name_from_before_0_51() {
 
 /// F9: every entry of the allowlist is a tracked file or directory, so the list cannot keep a path nothing holds.
 #[test]
-fn every_allowlist_entry_names_a_tracked_path() {
+fn remote_release051_32_every_allowlist_entry_names_a_tracked_path() {
     let files = tracked_files();
     let stale: Vec<String> = allowlist().into_iter().filter(|(entry, dir)| !files.iter().any(|path| allowed(path, &[(entry.clone(), *dir)]))).map(|(entry, _)| entry).collect();
     assert!(stale.is_empty(), "allowlist entries that name no tracked path: {stale:?}");
@@ -119,7 +120,7 @@ fn every_allowlist_entry_names_a_tracked_path() {
 
 /// F9: `canon schema --json` spells no old name outside its `removed` members.
 #[test]
-fn canon_schema_spells_no_name_from_before_0_51_outside_removed() {
+fn remote_release051_33_canon_schema_spells_no_name_from_before_0_51_outside_removed() {
     let out = hermetic::canon().args(["schema", "--json"]).output().expect("run canon schema");
     assert!(out.status.success(), "canon schema --json: {}", String::from_utf8_lossy(&out.stderr));
     let found = hits(&pattern(), "canon-schema.json", &String::from_utf8(out.stdout).expect("UTF-8"));
@@ -128,7 +129,7 @@ fn canon_schema_spells_no_name_from_before_0_51_outside_removed() {
 
 /// F9: the structural skips hide only what they name: an old name next to a `removed` member or after a removed block is still found.
 #[test]
-fn a_skipped_block_or_member_does_not_hide_the_rest_of_the_file() {
+fn remote_release051_34_a_skipped_block_or_member_does_not_hide_the_rest_of_the_file() {
     let pattern = pattern();
     let html = "intro\n<!-- canon:generated removed-049 begin -->\n| `.canon/hot.db` | gone |\n<!-- canon:generated removed-049 end -->\nthe `hotStore` member\n";
     assert_eq!(hits(&pattern, "CHANGELOG.md", html), ["CHANGELOG.md:5: the `hotStore` member"]);

@@ -64,7 +64,8 @@ pub fn push(copy: &Copy, commit: &str, branch: &str) -> Pushed {
             let lower = said.to_ascii_lowercase();
             if !error.is_exit() {
                 Pushed::Unconfirmed(error.to_string())
-            } else if lower.contains("[rejected]") && (lower.contains("fetch first") || lower.contains("non-fast-forward")) {
+            } else if (lower.contains("[rejected]") && (lower.contains("fetch first") || lower.contains("non-fast-forward"))) || lower.contains("incorrect old value provided") {
+                // the second: another push moved the branch between git's read of it and the update (Forgejo's words)
                 Pushed::Behind
             } else if lower.contains("protected") || lower.contains("pre-receive hook declined") || lower.contains("not allowed to push") || lower.contains("[remote rejected]") {
                 Pushed::Protected(said)
@@ -298,7 +299,7 @@ pub fn begin_for_call(command_tree: &clap::Command, parsed: &clap::ArgMatches) -
         Need::Read
     };
     let explicit = leaf.try_get_one::<String>("branch").ok().flatten().cloned();
-    let branching = Branching { explicit: explicit.as_deref(), from_ci: flag(leaf, "from_ci"), adopt: false };
+    let branching = Branching { explicit: explicit.as_deref(), from_ci: flag(leaf, "from_ci"), tracked_canon: need == Need::Gate };
     let access = Access::open(&root, settings, need, &branching).map_err(&refuse)?;
     if need == Need::Write {
         open(access, command, json).map_err(&refuse)?;

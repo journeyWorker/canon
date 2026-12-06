@@ -1,8 +1,9 @@
 //! `canon remote` end to end against a local Forgejo 17 and the canon server (F2 to F7 of `canon-0-51-remote-mode`): a
 //! product repository whose `origin` is `https://github.com/acme/widget.git` (an `insteadOf` rule points git at a bare
-//! repository in the temporary directory), moved to remote mode, written on a branch, landed by its CI, synced, published,
-//! moved back and archived. These tests run Forgejo, so they are `#[ignore]`d in the default run; CI's `remote` step runs
-//! them with `--ignored` (see `.github/workflows/test.yml`).
+//! repository in the temporary directory), moved to remote mode, written on its branches, landed by its CI, synced,
+//! published, moved back and archived. Each test is one scenario of `remote.release051` (the name leads with its id).
+//! The tests that run Forgejo are `#[ignore]`d in the default run; CI's remote step runs them with `--ignored` (see
+//! `.github/workflows/test.yml`).
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
@@ -210,33 +211,113 @@ fn trailer<'a>(message: &'a str, name: &str) -> Option<&'a str> {
     message.lines().find_map(|line| line.strip_prefix(&format!("{name}: ")))
 }
 
-/// F2, F3, F4: the move to remote mode, then the records written on a product branch, one commit per write, and the refusals.
+impl Product {
+    /// A product logged in as alice, an owner of `acme` (`read:user` for the Owners check, `write:repository` to write).
+    fn logged_in() -> Product {
+        let product = Product::new();
+        let alice = product.remote.user_token(ALICE, &["read:user", "write:repository"]);
+        product.login(&alice);
+        product
+    }
+
+    /// A product moved to remote mode: enabled, the move merged and pushed, and landed (`import`) by its CI. The work
+    /// folder is on main.
+    fn in_remote_mode() -> (Product, String) {
+        let product = Product::logged_in();
+        product.enable();
+        let moved = product.merge("canon/enable-remote");
+        let landed = product.land(&moved, "ci-move");
+        assert!(landed.status.success(), "{}", text(&landed));
+        (product, moved)
+    }
+
+    /// The default branch's push job of `rev` in a fresh clone: `exchange`, then `land`, as the workflow orders them. The
+    /// land's answer.
+    fn land(&self, rev: &str, name: &str) -> Output {
+        let ci = self.ci_clone(name, rev);
+        let job = self.push_job();
+        let exchanged = self.canon_in(&ci, &["remote", "exchange", "--from-ci", "--json"], &job, None);
+        assert!(exchanged.status.success(), "{}", text(&exchanged));
+        assert_eq!(envelope(&exchanged)["data"]["account"], LAND_ACCOUNT, "{}", text(&exchanged));
+        self.canon_in(&ci, &["remote", "land", "--from-ci", "--json"], &job, None)
+    }
+
+    /// The job of a push to main, its identity token set on the stand-in.
+    fn push_job(&self) -> Vec<(String, String)> {
+        self.remote.github.set_job(Job { repository: "acme/widget".into(), git_ref: "refs/heads/main".into(), event_name: "push".into(), expires_in: 300, audience: None });
+        self.job_env("acme/widget", None, "main")
+    }
+
+    /// The job of pull request `number` from `head`, its identity token set on the stand-in.
+    fn pull_job(&self, number: u32, head: &str) -> Vec<(String, String)> {
+        self.remote.github.set_job(Job { repository: "acme/widget".into(), git_ref: format!("refs/pull/{number}/merge"), event_name: "pull_request".into(), expires_in: 300, audience: None });
+        self.job_env("acme/widget", Some(head), &format!("{number}/merge"))
+    }
+
+    /// A product commit on the current branch that changes `file` outside `.canon/`, pushed: its sha.
+    fn product_change(&self, file: &str, message: &str) -> String {
+        std::fs::write(self.work.join(file), format!("{message}\n")).expect("a product change");
+        self.git(&self.work, &["add", file]);
+        self.git(&self.work, &["commit", "-q", "-m", message]);
+        let branch = self.git(&self.work, &["symbolic-ref", "--short", "HEAD"]);
+        self.git(&self.work, &["push", "-q", "origin", &branch]);
+        self.git(&self.work, &["rev-parse", "HEAD"])
+    }
+
+    /// Start `canon <args>` in `dir` without waiting for it.
+    fn spawn(&self, dir: &Path, args: &[&str]) -> std::process::Child {
+        let mut command = hermetic::canon();
+        command.args(args).current_dir(dir).stdout(Stdio::piped()).stderr(Stdio::piped());
+        self.env(&mut command);
+        command.env("CANON_ACTOR", "impl-agent");
+        command.spawn().expect("start canon")
+    }
+
+    /// The files of the records branch `branch` whose path holds `needle`.
+    fn records_files(&self, branch: &str, needle: &str) -> Vec<String> {
+        let records = self.records(branch);
+        self.listing(&records, "HEAD", &[]).into_iter().filter(|line| line.contains(needle)).collect()
+    }
+
+    /// One commit on the records branch `branch` pushed by `user` with `token` that adds `file`.
+    fn push_records_commit(&self, user: &str, token: &str, branch: &str, file: &str, message: &str) -> Output {
+        let dir = self.home.path().join(format!("by-hand-{}", remote_env::free_port()));
+        let url = self.remote.git_url(OWNER, "widget", user, token);
+        self.git(self.home.path(), &["clone", "-q", "--branch", branch, &url, dir.to_str().expect("UTF-8")]);
+        std::fs::write(dir.join(file), format!("{message}\n")).expect("a file");
+        self.git(&dir, &["add", file]);
+        self.git(&dir, &["commit", "-q", "-m", message]);
+        let mut command = Command::new("git");
+        command.args(["push", "-q", "origin", &format!("HEAD:{branch}")]).current_dir(&dir);
+        self.env(&mut command);
+        command.output().expect("run git push")
+    }
+
+    /// The copy's status: empty when it is clean.
+    fn copy_status(&self, dir: &Path) -> String {
+        self.git(&dir.join(".canon"), &["status", "--porcelain"])
+    }
+}
+
+fn violations(out: &Output) -> Vec<Value> {
+    let mut found = envelope(out)["data"]["violations"].as_array().cloned().unwrap_or_default();
+    found.sort_by_key(ToString::to_string);
+    found
+}
+
+// ── F2: the move to remote mode ──
+
+/// F2: the preview counts the tracked files and makes nothing; the commit fills the records repository file by file with
+/// the product's `.canon/`, leaves the work tree clean and the repository in remote mode; after the move is merged the
+/// enabling folder gets its deleted copy files back, and a fresh clone writes and runs the gate from acquiring the copy.
 #[test]
 #[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
-fn enable_moves_the_records_and_a_write_on_a_branch_is_one_commit_on_its_records_branch() {
-    let mut product = Product::new();
-    let alice = product.remote.user_token(ALICE, &["read:user", "write:repository"]);
-    product.login(&alice);
+fn remote_release051_07_enable_moves_the_records_file_by_file_and_a_fresh_clone_works_from_the_copy() {
+    let product = Product::logged_in();
     let tracked = product.git(&product.work, &["ls-files", "--", ".canon"]).lines().count();
     let gitignore_before = std::fs::read(product.work.join(".gitignore")).expect(".gitignore");
-
-    // a work tree that is not clean is refused
-    std::fs::write(product.work.join("README.md"), "unsaved\n").expect("a dirty file");
-    let dirty = product.canon(&product.work, &["remote", "enable", "--url", &product.remote.server_url, "--json"]);
-    assert_eq!(error_of(&dirty).1, "REMOTE_WORKTREE_CONFLICT", "{}", text(&dirty));
-    std::fs::remove_file(product.work.join("README.md")).expect("clean again");
-
-    // a preview whose product HEAD moved before the commit is stale and makes nothing
-    let stale = product.canon(&product.work, &["remote", "enable", "--url", &product.remote.server_url, "--json"]);
-    let stale_digest = envelope(&stale)["data"]["planDigest"].as_str().expect("a planDigest").to_string();
-    product.git(&product.work, &["commit", "-q", "--allow-empty", "-m", "a commit after the preview"]);
-    product.git(&product.work, &["push", "-q", "origin", "main"]);
-    let refused = product.canon(&product.work, &["remote", "enable", "--url", &product.remote.server_url, "--commit", "--plan-digest", &stale_digest, "--json"]);
-    assert_eq!(error_of(&refused).1, "PLAN_STALE", "{}", text(&refused));
-    assert!(product.remote.records_repo(OWNER, "widget").is_none(), "a stale plan makes nothing");
     let head = product.git(&product.work, &["rev-parse", "HEAD"]);
 
-    // the preview counts the files and changes nothing
     let preview = product.canon(&product.work, &["remote", "enable", "--url", &product.remote.server_url, "--json"]);
     assert!(preview.status.success(), "{}", text(&preview));
     assert_eq!(envelope(&preview)["data"]["files"], tracked, "{}", text(&preview));
@@ -256,15 +337,148 @@ fn enable_moves_the_records_and_a_write_on_a_branch_is_one_commit_on_its_records
     let enable_commit = product.git(&product.work, &["log", "-1", "--format=%B"]);
     assert_eq!(trailer(&enable_commit, "Canon-Op"), Some("enable"), "{enable_commit}");
     assert_ne!(std::fs::read(product.work.join(".gitignore")).expect(".gitignore"), gitignore_before, "the enable branch rewrites .gitignore");
+
+    // the merge of the move deletes the tracked .canon/ files in this folder; the next command gives the copy them back
     product.merge("canon/enable-remote");
+    let read = product.canon(&product.work, &["status", "--json"]);
+    assert!(read.status.success(), "{}", text(&read));
+    assert_eq!(product.copy_status(&product.work), "", "the copy is clean again");
 
-    // the default branch is refused before anything is sent
-    let before = product.git_requests();
-    let refused = product.evidence(&product.work, "cart.add.02", "cargo test twice");
-    assert_eq!(error_of(&refused), (2, "REMOTE_BRANCH_DENIED".into(), Some("DEFAULT_BRANCH".into())), "{}", text(&refused));
-    assert_eq!(product.git_requests(), before, "nothing reached the server");
+    // a clone made after the move: its first write makes the copy, and the gate reads it
+    product.git(product.home.path(), &["clone", "-q", PRODUCT, "widget-fresh"]);
+    let fresh = product.home.path().join("widget-fresh");
+    product.git(&fresh, &["checkout", "-q", "-b", "fresh-work"]);
+    let written = product.evidence(&fresh, "cart.add.02", "cargo test in a fresh clone");
+    assert!(written.status.success(), "{}", text(&written));
+    assert_eq!(envelope(&written)["meta"]["x-canon"]["remote"]["pushed"], true, "{}", text(&written));
+    let gate = product.canon(&fresh, &["gate", "check", "--json"]);
+    assert!(gate.status.success(), "{}", text(&gate));
+}
 
-    // a write on a branch: one commit on the records branch of the same name, with its trailers, one fetch and one push
+/// F2 refusals: a work tree that is not clean, a preview whose product HEAD moved, and a records repository that already
+/// holds other records; each makes nothing.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release051_08_enable_refuses_a_dirty_tree_a_stale_plan_and_a_repository_with_records() {
+    let product = Product::logged_in();
+    std::fs::write(product.work.join("README.md"), "unsaved\n").expect("a dirty file");
+    let dirty = product.canon(&product.work, &["remote", "enable", "--url", &product.remote.server_url, "--json"]);
+    assert_eq!(error_of(&dirty).1, "REMOTE_WORKTREE_CONFLICT", "{}", text(&dirty));
+    std::fs::remove_file(product.work.join("README.md")).expect("clean again");
+
+    let stale = product.canon(&product.work, &["remote", "enable", "--url", &product.remote.server_url, "--json"]);
+    let stale_digest = envelope(&stale)["data"]["planDigest"].as_str().expect("a planDigest").to_string();
+    product.git(&product.work, &["commit", "-q", "--allow-empty", "-m", "a commit after the preview"]);
+    product.git(&product.work, &["push", "-q", "origin", "main"]);
+    let refused = product.canon(&product.work, &["remote", "enable", "--url", &product.remote.server_url, "--commit", "--plan-digest", &stale_digest, "--json"]);
+    assert_eq!(error_of(&refused).1, "PLAN_STALE", "{}", text(&refused));
+    assert!(product.remote.records_repo(OWNER, "widget").is_none(), "a stale plan makes nothing");
+
+    // someone made the records repository and landed a commit on it: the move does not write over it
+    let alice = product.remote.user_token(ALICE, &["read:user", "write:repository"]);
+    let (status, made) = product.remote.call("POST", "/tokens", &[("Forgejo-Token", &alice)], Some(&json!({"repository": "acme:widget", "defaultBranch": "main"})));
+    assert_eq!(status, 201, "{made}");
+    let pushed = product.push_records_commit(LAND_ACCOUNT, made["data"]["token"].as_str().expect("a token"), "main", "other.md", "other records");
+    assert!(pushed.status.success(), "{}", text(&pushed));
+    let tip = product.remote.tip(OWNER, "widget", "main").expect("main");
+    let preview = product.canon(&product.work, &["remote", "enable", "--url", &product.remote.server_url, "--json"]);
+    let digest = envelope(&preview)["data"]["planDigest"].as_str().expect("a planDigest").to_string();
+    let conflict = product.canon(&product.work, &["remote", "enable", "--url", &product.remote.server_url, "--commit", "--plan-digest", &digest, "--json"]);
+    assert_eq!(error_of(&conflict).1, "REPOSITORY_CONFLICT", "{}", text(&conflict));
+    assert_eq!(product.remote.tip(OWNER, "widget", "main").expect("main"), tip, "the records are untouched");
+    assert_eq!(product.git(&product.work, &["status", "--porcelain"]), "", "the product is untouched");
+    assert!(!product.git(&product.work, &["branch", "--list", "canon/enable-remote"]).contains("enable-remote"), "no move branch");
+}
+
+/// F2: a move stopped after its push is run again: the server already holds the same enable commit, so the run pushes
+/// nothing and finishes the same way.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release051_09_enable_run_again_after_its_push_goes_on_without_pushing() {
+    let product = Product::logged_in();
+    product.enable();
+    let records_tip = product.remote.tip(OWNER, "widget", "main").expect("main");
+    let listing = product.listing(&product.work, "canon/enable-remote", &[]);
+    // the product as a run killed right after its push leaves it: no move branch, no copy
+    product.git(&product.work, &["checkout", "-q", "main"]);
+    product.git(&product.work, &["branch", "-q", "-D", "canon/enable-remote"]);
+    std::fs::remove_dir_all(product.work.join(".canon/.git")).expect("drop the copy");
+    product.git(&product.work, &["checkout", "-q", "--", "."]);
+    let (_, pushes_before) = product.git_requests();
+    let again = product.enable();
+    assert_eq!(again["data"]["branch"], "canon/enable-remote", "{again}");
+    assert_eq!(product.git_requests().1, pushes_before, "the second run pushes nothing");
+    assert_eq!(product.remote.tip(OWNER, "widget", "main").expect("main"), records_tip);
+    assert_eq!(product.listing(&product.work, "canon/enable-remote", &[]), listing, "the same move");
+}
+
+/// F2: a pull request merged in local mode between the move and its merge reaches the records through the `import` land
+/// commit; a branch open across the move gets its records branch from `remote sync --adopt`, and `.canon/` leaves its index.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release051_10_local_merges_before_the_move_are_imported_and_an_open_branch_is_adopted() {
+    let product = Product::logged_in();
+    product.git(&product.work, &["checkout", "-q", "-b", "open"]);
+    let open = product.evidence(&product.work, "cart.add.02", "work on an open branch");
+    assert!(open.status.success(), "{}", text(&open));
+    product.git(&product.work, &["add", "-A"]);
+    product.git(&product.work, &["commit", "-q", "-m", "records of the open branch"]);
+    let open_tip = product.git(&product.work, &["rev-parse", "HEAD"]);
+    product.git(&product.work, &["checkout", "-q", "main"]);
+    product.enable();
+
+    // another clone, still in local mode, merges a record into main before the move is merged
+    product.git(product.home.path(), &["clone", "-q", PRODUCT, "widget-2"]);
+    let other = product.home.path().join("widget-2");
+    let meanwhile = product.evidence(&other, "cart.add.01", "merged in local mode");
+    assert!(meanwhile.status.success(), "{}", text(&meanwhile));
+    product.git(&other, &["add", "-A"]);
+    product.git(&other, &["commit", "-q", "-m", "a record merged in local mode"]);
+    product.git(&other, &["push", "-q", "origin", "main"]);
+
+    // the move's merge keeps no tracked .canon/ file
+    product.git(&product.work, &["checkout", "-q", "main"]);
+    product.git(&product.work, &["pull", "-q", "--ff-only", "origin", "main"]);
+    let mut merge = Command::new("git");
+    merge.args(["merge", "-q", "--no-ff", "--no-commit", "canon/enable-remote"]).current_dir(&product.work);
+    product.env(&mut merge);
+    let _ = merge.output().expect("run git merge");
+    product.git(&product.work, &["rm", "-r", "-q", "--cached", "--ignore-unmatch", ".canon"]);
+    product.git(&product.work, &["commit", "-q", "-m", "Merge canon/enable-remote"]);
+    product.git(&product.work, &["push", "-q", "origin", "main"]);
+    let moved = product.git(&product.work, &["rev-parse", "HEAD"]);
+    let landed = product.land(&moved, "ci-move");
+    assert!(landed.status.success(), "{}", text(&landed));
+    assert_eq!(envelope(&landed)["data"]["shape"], "import", "{}", text(&landed));
+    assert_eq!(product.records_files("main", "cart.add.01").len(), 2, "the record merged in local mode is in the records");
+
+    // the open branch takes in main, the deletions win, and its records become its records branch
+    product.git(&product.work, &["checkout", "-q", "open"]);
+    let mut merge = Command::new("git");
+    merge.args(["merge", "-q", "--no-edit", "main"]).current_dir(&product.work);
+    product.env(&mut merge);
+    let merged = merge.output().expect("run git merge");
+    if !merged.status.success() {
+        for path in product.git(&product.work, &["diff", "--name-only", "--diff-filter=U"]).lines() {
+            product.git(&product.work, &["rm", "-q", "--cached", "--", path]);
+        }
+        product.git(&product.work, &["commit", "-q", "--no-edit"]);
+    }
+    let adopted = product.canon(&product.work, &["remote", "sync", "--adopt", &open_tip, "--json"]);
+    assert!(adopted.status.success(), "{}", text(&adopted));
+    assert!(product.remote.branches(OWNER, "widget").contains(&"open".to_string()), "the records branch open");
+    assert_eq!(product.records_files("open", "cart.add.02").len(), 1, "the open branch's record is on its records branch");
+    assert_eq!(product.git(&product.work, &["ls-files", "--", ".canon"]), "", ".canon/ left the product index");
+}
+
+// ── F3: writes ──
+
+/// F3: a write on a product branch is one commit with its trailers on the records branch of the same name, one fetch
+/// and one push; the same write again is `unchanged`; a batch is one commit; two writers on one branch both land.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release051_11_a_write_is_one_commit_with_one_fetch_and_one_push_and_concurrent_writers_both_land() {
+    let (product, _) = Product::in_remote_mode();
     product.git(&product.work, &["checkout", "-q", "-b", "feature"]);
     let default_tip = product.remote.tip(OWNER, "widget", "main").expect("the default branch");
     let before = product.git_requests();
@@ -282,31 +496,55 @@ fn enable_moves_the_records_and_a_write_on_a_branch_is_one_commit_on_its_records
     assert_eq!(trailer(&message, "Canon-Layout"), Some("1"), "{message}");
     assert_eq!(product.remote.tip(OWNER, "widget", "main").expect("main"), default_tip, "the default branch is untouched");
 
-    // the same write again is `unchanged` and pushes nothing
     let again = product.evidence(&product.work, "cart.add.02", "cargo test twice");
     assert!(again.status.success(), "{}", text(&again));
     assert_eq!(envelope(&again)["meta"]["x-canon"]["remote"]["pushed"], false, "{}", text(&again));
     assert_eq!(product.remote.tip(OWNER, "widget", "feature").expect("feature").0, tip);
 
-    // a batch is one commit
     let batch = json!([
         {"scenario": "cart.add.01", "project": "root", "class": "test-run", "ref": "batch one", "role": "implementer"},
         {"scenario": "cart.add.02", "project": "root", "class": "test-run", "ref": "batch two", "role": "implementer"},
     ]);
     let batched = product.canon_in(&product.work, &["evidence", "add", "--input", "-", "--json"], &[], Some(&batch.to_string()));
     assert!(batched.status.success(), "{}", text(&batched));
-    let (batch_tip, _) = product.remote.tip(OWNER, "widget", "feature").expect("feature");
     let records = product.records("feature");
     assert_eq!(product.git(&records, &["rev-parse", "HEAD^"]), tip, "the two elements are one commit on top of the last write");
 
-    // the records host down: the write is refused and nothing changes
+    // a second folder on the same branch; both write at once and both records land
+    product.git(&product.work, &["push", "-q", "origin", "feature"]);
+    product.git(product.home.path(), &["clone", "-q", "--branch", "feature", PRODUCT, "widget-2"]);
+    let other = product.home.path().join("widget-2");
+    let before = product.records_files("feature", "cart.add.01").len();
+    let first = product.spawn(&product.work, &["evidence", "add", "--scenario", "cart.add.01", "--project", "root", "--class", "test-run", "--ref", "writer one", "--role", "implementer", "--json"]);
+    let second = product.spawn(&other, &["evidence", "add", "--scenario", "cart.add.01", "--project", "root", "--class", "test-run", "--ref", "writer two", "--role", "implementer", "--json"]);
+    for child in [first, second] {
+        let out = child.wait_with_output().expect("canon ends");
+        assert!(out.status.success(), "{}", text(&out));
+    }
+    assert_eq!(product.records_files("feature", "cart.add.01").len(), before + 2, "both writers' records are on the branch");
+}
+
+/// F3 refusals: the default branch before any request; the records host down (the copy unchanged, the gate refused, the
+/// pre-commit hook advisory only by choice); the operations remote mode does not do; a detached HEAD; a fetch refused
+/// (`REMOTE_DENIED`), a push refused (`REMOTE_PUSH_FAILED`/`DENIED`), and no credential.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release051_12_writes_are_refused_on_the_default_branch_offline_detached_and_without_access() {
+    let (mut product, _) = Product::in_remote_mode();
+    let before = product.git_requests();
+    let refused = product.evidence(&product.work, "cart.add.02", "cargo test twice");
+    assert_eq!(error_of(&refused), (2, "REMOTE_BRANCH_DENIED".into(), Some("DEFAULT_BRANCH".into())), "{}", text(&refused));
+    assert_eq!(product.git_requests(), before, "nothing reached the server");
+
+    product.git(&product.work, &["checkout", "-q", "-b", "feature"]);
+    let written = product.evidence(&product.work, "cart.add.02", "a first write");
+    assert!(written.status.success(), "{}", text(&written));
     let copy_head = product.git(&product.work.join(".canon"), &["rev-parse", "HEAD"]);
     product.remote.stop_forgejo();
     let down = product.evidence(&product.work, "cart.add.01", "while the server is down");
     assert_eq!(error_of(&down).1, "REMOTE_UNAVAILABLE", "{}", text(&down));
     assert_eq!(product.git(&product.work.join(".canon"), &["rev-parse", "HEAD"]), copy_head);
-    assert_eq!(product.git(&product.work.join(".canon"), &["status", "--porcelain"]), "", "no file of the copy changed");
-    // the gate does not pass on an old copy; the pre-commit hook lets the commit through only when it is advisory
+    assert_eq!(product.copy_status(&product.work), "", "no file of the copy changed");
     let gate = product.canon(&product.work, &["gate", "check", "--json"]);
     assert_eq!(error_of(&gate).1, "REMOTE_UNAVAILABLE", "{}", text(&gate));
     let hook = Path::new(env!("CARGO_MANIFEST_DIR")).join("../canon-gate/scripts/canon-gate-pre-commit.sh");
@@ -320,235 +558,96 @@ fn enable_moves_the_records_and_a_write_on_a_branch_is_one_commit_on_its_records
         let out = command.output().expect("run the hook");
         assert_eq!(out.status.success(), passes, "CANON_GATE_ADVISORY={advisory}: {}", text(&out));
         if !passes {
-            assert!(text(&out).contains("REMOTE_UNAVAILABLE") || text(&out).contains("did not answer"), "{}", text(&out));
+            assert!(text(&out).contains("REMOTE_UNAVAILABLE"), "{}", text(&out));
         }
     }
     product.remote.start_forgejo();
-    assert_eq!(product.remote.tip(OWNER, "widget", "feature").expect("feature").0, batch_tip);
 
-    // what remote mode does not do, and the branches it does not write from
-    for args in [&["migrate", "--json"][..], &["purge", "--kind", "run", "--before", "2020-01-01T00:00:00Z", "--json"][..], &["ledger", "compact", "--json"][..], &["artifacts", "prune", "--json"][..]] {
+    for args in [&["migrate", "--json"][..], &["purge", "--kind", "run", "--before", "2020-01-01T00:00:00Z", "--json"][..], &["ledger", "compact", "--json"][..], &["artifacts", "prune", "--json"][..], &["migrate-revert", "--json"][..]] {
         let out = product.canon(&product.work, args);
         assert_eq!(error_of(&out).1, "REMOTE_OPERATION_UNSUPPORTED", "{args:?}: {}", text(&out));
     }
-    assert_eq!(product.git(&product.work.join(".canon"), &["status", "--porcelain"]), "");
-    product.git(&product.work, &["checkout", "-q", "-b", "progress/x"]);
-    let reserved = product.evidence(&product.work, "cart.add.01", "reserved");
-    assert_eq!(error_of(&reserved), (2, "REMOTE_BRANCH_DENIED".into(), Some("RESERVED".into())), "{}", text(&reserved));
+    assert_eq!(product.copy_status(&product.work), "");
     product.git(&product.work, &["checkout", "-q", "--detach", "feature"]);
     let detached = product.evidence(&product.work, "cart.add.01", "detached");
     assert_eq!(error_of(&detached).1, "REMOTE_BRANCH_REQUIRED", "{}", text(&detached));
     product.git(&product.work, &["checkout", "-q", "feature"]);
+
+    // the stored token deleted on Forgejo: the fetch is refused
+    product.remote.revoke_tokens(ALICE);
+    let denied = product.evidence(&product.work, "cart.add.01", "a token that is gone");
+    assert_eq!((error_of(&denied).0, error_of(&denied).1), (2, "REMOTE_DENIED".into()), "{}", text(&denied));
+    // a token that reads and does not write: the fetch works, the push is refused and not tried again
+    let reader = product.remote.user_token(ALICE, &["read:repository"]);
+    product.login(&reader);
+    let (_, pushes) = product.git_requests();
+    let read_only = product.evidence(&product.work, "cart.add.01", "a reader writes");
+    assert_eq!(error_of(&read_only), (1, "REMOTE_PUSH_FAILED".into(), Some("DENIED".into())), "{}", text(&read_only));
+    assert_eq!(product.git_requests().1, pushes + 1, "one push, not retried");
+
     let out = product.canon(&product.work, &["remote", "logout", "--url", &product.remote.server_url, "--json"]);
     assert!(out.status.success(), "{}", text(&out));
     let no_credential = product.evidence(&product.work, "cart.add.01", "no credential");
     assert_eq!(error_of(&no_credential).1, "REMOTE_CREDENTIAL_REQUIRED", "{}", text(&no_credential));
 }
 
-/// F5, F6: the CI of the default branch exchanges its identity for the land account, lands each merged product commit
-/// (`import` for the move, `merge` for a pull request, `empty` for a direct push) and the gate checks it; a pull request's CI
-/// reads the records of its head branch.
+/// F3: `storage.mode: remote` without the `remote:` block is a configuration error, before any request.
 #[test]
-#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
-fn the_default_branch_ci_lands_each_merged_commit_and_the_gate_checks_the_land() {
-    let product = Product::new();
-    let alice = product.remote.user_token(ALICE, &["read:user", "write:repository"]);
-    product.login(&alice);
-    product.enable();
-    // the move's own pull request: its CI writes no records on the reserved branch
-    product.git(&product.work, &["push", "-q", "origin", "canon/enable-remote"]);
-    let enable_tip = product.git(&product.work, &["rev-parse", "canon/enable-remote"]);
-    let move_pr = product.ci_clone("ci-move", &enable_tip);
-    product.remote.github.set_job(Job { repository: "acme/widget".into(), git_ref: "refs/pull/2/merge".into(), event_name: "pull_request".into(), expires_in: 300, audience: None });
-    let move_job = ci_run(&move_pr, &product.job_env("acme/widget", Some("canon/enable-remote"), "2/merge"), &enable_tip);
-    let exchanged = product.canon_in(&move_pr, &["remote", "exchange", "--from-ci", "--json"], &move_job, None);
-    assert!(exchanged.status.success(), "{}", text(&exchanged));
-    let mut args = ADD_ALL.to_vec();
-    args.push("--json");
-    let reserved = product.canon_in(&move_pr, &args, &move_job, None);
-    assert_eq!(error_of(&reserved), (2, "REMOTE_BRANCH_DENIED".into(), Some("RESERVED".into())), "{}", text(&reserved));
-    let moved = product.merge("canon/enable-remote");
-
-    // the CI job of the push to main: a fresh clone, no copy, HEAD detached
-    let ci = product.ci_clone("ci-main", &moved);
-    product.remote.github.set_job(Job { repository: "acme/widget".into(), git_ref: "refs/heads/main".into(), event_name: "push".into(), expires_in: 300, audience: None });
-    let job = product.job_env("acme/widget", None, "main");
-    let exchanged = product.canon_in(&ci, &["remote", "exchange", "--from-ci", "--json"], &job, None);
-    assert!(exchanged.status.success(), "{}", text(&exchanged));
-    assert_eq!(envelope(&exchanged)["data"]["account"], LAND_ACCOUNT, "{}", text(&exchanged));
-    let landed = product.canon_in(&ci, &["remote", "land", "--from-ci", "--json"], &job, None);
-    assert!(landed.status.success(), "{}", text(&landed));
-    let (_, message) = product.remote.tip(OWNER, "widget", "main").expect("main");
-    assert_eq!((trailer(&message, "Canon-Op"), trailer(&message, "Canon-Land")), (Some("land"), Some("import")), "{message}");
-    assert!(!product.remote.branches(OWNER, "widget").contains(&"canon/enable-remote".to_string()), "the move's branch has no records branch");
-    let gate = product.canon_in(&ci, &["gate", "check", "--from-ci", "--json"], &job, None);
-    assert!(gate.status.success(), "{}", text(&gate));
-    // the default branch's push writes no evidence: its records branch takes only land commits
-    let main_run = ci_run(&ci, &job, &moved);
-    let denied = product.canon_in(&ci, &args, &main_run, None);
-    assert_eq!(error_of(&denied), (2, "REMOTE_BRANCH_DENIED".into(), Some("DEFAULT_BRANCH".into())), "{}", text(&denied));
-    let again = product.canon_in(&ci, &["remote", "land", "--from-ci", "--json"], &job, None);
-    assert_eq!(envelope(&again)["data"]["unchanged"], true, "{}", text(&again));
-
-    // a pull request: records written on its branch, its CI reads them, the merge lands them
-    product.git(&product.work, &["checkout", "-q", "-b", "feature"]);
-    std::fs::write(product.work.join("README.md"), "widget\n").expect("a product change");
-    product.git(&product.work, &["add", "README.md"]);
-    product.git(&product.work, &["commit", "-q", "-m", "a product change"]);
-    product.git(&product.work, &["push", "-q", "origin", "feature"]);
-    let written = product.evidence(&product.work, "cart.add.02", "cargo test on the branch");
-    assert!(written.status.success(), "{}", text(&written));
-    let feature_tip = product.git(&product.work, &["rev-parse", "HEAD"]);
-    let pr = product.ci_clone("ci-pr", &feature_tip);
-    product.remote.github.set_job(Job { repository: "acme/widget".into(), git_ref: "refs/pull/1/merge".into(), event_name: "pull_request".into(), expires_in: 300, audience: None });
-    let pr_job = product.job_env("acme/widget", Some("feature"), "1/merge");
-    let exchanged = product.canon_in(&pr, &["remote", "exchange", "--from-ci", "--json"], &pr_job, None);
-    assert_eq!(envelope(&exchanged)["data"]["account"], CI_ACCOUNT, "{}", text(&exchanged));
-    let gate = product.canon_in(&pr, &["gate", "check", "--from-ci", "--json"], &pr_job, None);
-    assert!(gate.status.success(), "the PR's gate reads the records of feature: {}", text(&gate));
-    let pr_run = ci_run(&pr, &pr_job, &feature_tip);
-    let recorded = product.canon_in(&pr, &args, &pr_run, None);
-    assert!(recorded.status.success(), "{}", text(&recorded));
-    assert_eq!(envelope(&recorded)["meta"]["x-canon"]["remote"]["branch"], "feature", "{}", text(&recorded));
-    let (tip, message) = product.remote.tip(OWNER, "widget", "feature").expect("the records branch feature");
-    assert_eq!(trailer(&message, "Canon-Product-Ref"), Some("refs/heads/feature"), "{message}");
-    assert_eq!(envelope(&recorded)["meta"]["x-canon"]["remote"]["commit"], tip.as_str());
-
-    let merged = product.merge("feature");
-    product.remote.github.set_pull(&merged, "feature");
-    let ci = product.ci_clone("ci-merge", &merged);
-    // the pull request job's credential (the CI account) does not write the records default branch
-    let pushed = product.canon_in(&ci, &["remote", "land", "--branch", "feature", "--product-rev", &merged, "--json"], &pr_job, None);
-    assert_eq!(error_of(&pushed), (1, "REMOTE_PUSH_FAILED".into(), Some("PROTECTED".into())), "the CI account does not write the records default branch: {}", text(&pushed));
-    product.remote.github.set_job(Job { repository: "acme/widget".into(), git_ref: "refs/heads/main".into(), event_name: "push".into(), expires_in: 300, audience: None });
-    // without the land the default branch's gate fails on `remote-land`
-    let early = product.canon_in(&ci, &["gate", "check", "--from-ci", "--json"], &job, None);
-    assert!(!early.status.success(), "{}", text(&early));
-    assert!(String::from_utf8_lossy(&early.stdout).contains("remote-land"), "{}", text(&early));
-    let landed = product.canon_in(&ci, &["remote", "land", "--from-ci", "--json"], &job, None);
-    assert!(landed.status.success(), "{}", text(&landed));
-    let (_, message) = product.remote.tip(OWNER, "widget", "main").expect("main");
-    assert_eq!((trailer(&message, "Canon-Land"), trailer(&message, "Canon-Product-Rev")), (Some("merge"), Some(format!("git:{merged}").as_str())), "{message}");
-    let gate = product.canon_in(&ci, &["gate", "check", "--from-ci", "--json"], &job, None);
-    assert!(gate.status.success(), "{}", text(&gate));
-
-    // a direct push to main with no records: an `empty` land, and the integrity check holds
-    std::fs::write(product.work.join("README.md"), "widget, direct\n").expect("a direct change");
-    product.git(&product.work, &["commit", "-q", "-am", "a direct push"]);
-    product.git(&product.work, &["push", "-q", "origin", "main"]);
-    let direct = product.git(&product.work, &["rev-parse", "HEAD"]);
-    let ci = product.ci_clone("ci-direct", &direct);
-    let landed = product.canon_in(&ci, &["remote", "land", "--from-ci", "--json"], &job, None);
-    assert!(landed.status.success(), "{}", text(&landed));
-    let (_, message) = product.remote.tip(OWNER, "widget", "main").expect("main");
-    assert_eq!(trailer(&message, "Canon-Land"), Some("empty"), "{message}");
-    let gate = product.canon_in(&ci, &["gate", "check", "--from-ci", "--json"], &job, None);
-    assert!(gate.status.success(), "{}", text(&gate));
+fn remote_release051_13_remote_mode_without_its_remote_block_is_config_invalid() {
+    let dir = tempfile::tempdir().expect("a repository");
+    let run = |args: &[&str]| {
+        let mut command = hermetic::canon();
+        command.args(args).current_dir(dir.path()).env("CANON_ACTOR", "impl-agent").env("HOME", dir.path()).env("XDG_CONFIG_HOME", dir.path().join("config"));
+        command.output().expect("run canon")
+    };
+    let git = |args: &[&str]| {
+        let out = Command::new("git").args(["-c", "user.name=t", "-c", "user.email=t@example.test"]).args(args).current_dir(dir.path()).output().expect("run git");
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    };
+    git(&["init", "-q", "-b", "main"]);
+    let init = run(&["init", "--no-agents-md", "--no-policy"]);
+    assert!(init.status.success(), "{}", text(&init));
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "init"]);
+    // canon.yaml with its `storage:` block saying `mode: remote`, and no `remote:` block
+    let config = std::fs::read_to_string(dir.path().join("canon.yaml")).expect("canon.yaml");
+    let mut kept = Vec::new();
+    let mut in_storage = false;
+    for line in config.lines() {
+        if !line.starts_with(' ') && !line.is_empty() {
+            in_storage = line.starts_with("storage:");
+        }
+        if !in_storage {
+            kept.push(line);
+        }
+    }
+    std::fs::write(dir.path().join("canon.yaml"), format!("{}\nstorage:\n  mode: remote\n", kept.join("\n"))).expect("remote mode without remote:");
+    for args in [&["status", "--json"][..], &["evidence", "add", "--scenario", "cart.add.01", "--project", "root", "--class", "test-run", "--ref", "x", "--role", "implementer", "--json"][..]] {
+        let out = run(args);
+        assert_eq!(error_of(&out).1, "CONFIG_INVALID", "{args:?}: {}", text(&out));
+    }
 }
 
-/// F7: the move back leaves the product's `.canon/` and `.gitignore` as they were before the move; the records repository is
-/// archived, never deleted, once the move back is merged.
+// ── F4: branches, sync, publish ──
+
+/// F4: a branch's records stay on its records branch; `remote sync` takes in the default branch's new land commits once;
+/// a file changed by hand is one `remote publish` commit, and a second publish has nothing to send.
 #[test]
 #[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
-fn disable_puts_the_records_back_and_archive_follows_its_merge() {
-    let product = Product::new();
-    let alice = product.remote.user_token(ALICE, &["read:user", "write:repository"]);
-    product.login(&alice);
-    let head = product.git(&product.work, &["rev-parse", "HEAD"]);
-    let canon_before = product.listing(&product.work, &format!("{head}:.canon"), &[]);
-    let gitignore_before = std::fs::read(product.work.join(".gitignore")).expect(".gitignore");
-    product.enable();
-    let moved = product.merge("canon/enable-remote");
-    let ci = product.ci_clone("ci-main", &moved);
-    product.remote.github.set_job(Job { repository: "acme/widget".into(), git_ref: "refs/heads/main".into(), event_name: "push".into(), expires_in: 300, audience: None });
-    let job = product.job_env("acme/widget", None, "main");
-    let exchanged = product.canon_in(&ci, &["remote", "exchange", "--from-ci", "--json"], &job, None);
-    assert!(exchanged.status.success(), "{}", text(&exchanged));
-    let landed = product.canon_in(&ci, &["remote", "land", "--from-ci", "--json"], &job, None);
-    assert!(landed.status.success(), "{}", text(&landed));
-    product.git(&product.work, &["pull", "-q", "origin", "main"]);
-
-    // a records branch ahead of the default branch would be left behind
-    product.git(&product.work, &["checkout", "-q", "-b", "open-work"]);
-    let written = product.evidence(&product.work, "cart.add.02", "on a branch that is not merged");
-    assert!(written.status.success(), "{}", text(&written));
-    product.git(&product.work, &["checkout", "-q", "main"]);
-    let sync = product.canon(&product.work, &["remote", "sync", "--json"]);
-    assert!(sync.status.success(), "{}", text(&sync));
-    let conflict = product.canon(&product.work, &["remote", "disable", "--json"]);
-    assert_eq!(error_of(&conflict).1, "REMOTE_RECORDS_CONFLICT", "{}", text(&conflict));
-    assert!(String::from_utf8_lossy(&conflict.stdout).contains("open-work"), "{}", text(&conflict));
-    let (status, _) = product.remote.admin("DELETE", &format!("/repos/{OWNER}/widget/branches/open-work"), None);
-    assert_eq!(status, 204);
-
-    // archive before the move back is merged
-    let early = product.canon(&product.work, &["remote", "archive", "--url", &product.remote.server_url, "--json"]);
-    assert_eq!(error_of(&early).1, "REMOTE_MODE_CONFLICT", "{}", text(&early));
-
-    let preview = product.canon(&product.work, &["remote", "disable", "--json"]);
-    assert!(preview.status.success(), "{}", text(&preview));
-    let digest = envelope(&preview)["data"]["planDigest"].as_str().expect("a planDigest").to_string();
-    let records_tip = product.remote.tip(OWNER, "widget", "main").expect("main");
-    let done = product.canon(&product.work, &["remote", "disable", "--commit", "--plan-digest", &digest, "--json"]);
-    assert!(done.status.success(), "{}", text(&done));
-    assert_eq!(product.remote.tip(OWNER, "widget", "main").expect("main"), records_tip, "disable alone does not change the server");
-    let branch_head = product.git(&product.work, &["rev-parse", "HEAD"]);
-    let canon_after = product.listing(&product.work, &format!("{branch_head}:.canon"), &[]);
-    assert_eq!(canon_after, canon_before, "the tracked .canon/ is back as it was before the move");
-    assert_eq!(std::fs::read(product.work.join(".gitignore")).expect(".gitignore"), gitignore_before, "the bytes of .gitignore are back");
-
-    product.merge("canon/disable-remote");
-    let archived = product.canon(&product.work, &["remote", "archive", "--url", &product.remote.server_url, "--json"]);
-    assert!(archived.status.success(), "{}", text(&archived));
-    let digest = envelope(&archived)["data"]["planDigest"].as_str().expect("a planDigest").to_string();
-    let archived = product.canon(&product.work, &["remote", "archive", "--url", &product.remote.server_url, "--commit", "--plan-digest", &digest, "--json"]);
-    assert!(archived.status.success(), "{}", text(&archived));
-    let repo = product.remote.records_repo(OWNER, "widget").expect("archived, not deleted");
-    assert_eq!(repo["archived"], true, "{repo}");
-    let missing = product.canon(&product.work, &["remote", "archive", "--url", &product.remote.server_url, "--product", "github.com/acme/nothing", "--json"]);
-    let digest = envelope(&missing)["data"]["planDigest"].as_str().map(str::to_string);
-    let missing = match digest {
-        Some(digest) => product.canon(&product.work, &["remote", "archive", "--url", &product.remote.server_url, "--product", "github.com/acme/nothing", "--commit", "--plan-digest", &digest, "--json"]),
-        None => missing,
-    };
-    assert_eq!(error_of(&missing).1, "REPOSITORY_NOT_FOUND", "{}", text(&missing));
-}
-
-/// F4: a product branch's records stay on its records branch; `remote sync` brings in the default branch's new land commits
-/// once (`unchanged` the second time); a file changed by hand is one `remote publish` commit; a draft that the update would
-/// overwrite stops the sync.
-#[test]
-#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
-fn sync_brings_in_new_land_commits_once_and_publish_sends_hand_edits() {
-    let product = Product::new();
-    let alice = product.remote.user_token(ALICE, &["read:user", "write:repository"]);
-    product.login(&alice);
-    product.enable();
-    let moved = product.merge("canon/enable-remote");
-    product.remote.github.set_job(Job { repository: "acme/widget".into(), git_ref: "refs/heads/main".into(), event_name: "push".into(), expires_in: 300, audience: None });
-    let job = product.job_env("acme/widget", None, "main");
-    let land = |rev: &str, name: &str| {
-        let ci = product.ci_clone(name, rev);
-        // the default branch's workflow: `exchange`, then `land`, in one job
-        let exchanged = product.canon_in(&ci, &["remote", "exchange", "--from-ci", "--json"], &job, None);
-        assert!(exchanged.status.success(), "{}", text(&exchanged));
-        let landed = product.canon_in(&ci, &["remote", "land", "--from-ci", "--json"], &job, None);
-        assert!(landed.status.success(), "{}", text(&landed));
-    };
-    land(&moved, "ci-move");
-
-    // a developer on `feature`; another branch is merged and landed meanwhile
+fn remote_release051_14_sync_takes_in_land_commits_once_and_publish_sends_a_hand_edit_once() {
+    let (product, _) = Product::in_remote_mode();
     product.git(&product.work, &["checkout", "-q", "-b", "feature"]);
     let mine = product.evidence(&product.work, "cart.add.02", "mine");
     assert!(mine.status.success(), "{}", text(&mine));
-    assert!(!product.listing(&product.records("main"), "HEAD", &[]).iter().any(|line| line.contains("cart.add.02")), "the default branch does not hold the branch's records");
+    assert!(product.records_files("main", "cart.add.02").is_empty(), "the default branch does not hold the branch's records");
     product.git(&product.work, &["checkout", "-q", "-b", "other", "main"]);
     let theirs = product.evidence(&product.work, "cart.add.01", "theirs");
     assert!(theirs.status.success(), "{}", text(&theirs));
     product.git(&product.work, &["commit", "-q", "--allow-empty", "-m", "other's change"]);
     let merged = product.merge("other");
     product.remote.github.set_pull(&merged, "other");
-    land(&merged, "ci-other");
+    let landed = product.land(&merged, "ci-other");
+    assert!(landed.status.success(), "{}", text(&landed));
 
     product.git(&product.work, &["checkout", "-q", "feature"]);
     product.git(&product.work, &["merge", "-q", "--no-edit", "main"]);
@@ -560,7 +659,6 @@ fn sync_brings_in_new_land_commits_once_and_publish_sends_hand_edits() {
     let again = product.canon(&product.work, &["remote", "sync", "--json"]);
     assert_eq!(envelope(&again)["data"]["unchanged"], true, "{}", text(&again));
 
-    // a hand edit is one publish commit, and a second publish has nothing to send
     std::fs::write(product.work.join(".canon/notes.md"), "a note written by hand\n").expect("a hand edit");
     let published = product.canon(&product.work, &["remote", "publish", "--json"]);
     assert!(published.status.success(), "{}", text(&published));
@@ -568,12 +666,32 @@ fn sync_brings_in_new_land_commits_once_and_publish_sends_hand_edits() {
     assert_eq!(trailer(&message, "Canon-Op"), Some("publish"), "{message}");
     let again = product.canon(&product.work, &["remote", "publish", "--json"]);
     assert_eq!(envelope(&again)["data"]["unchanged"], true, "{}", text(&again));
+}
 
-    // someone else changes the same file on the server; the local draft of it stops the sync and stays
-    let other = product.home.path().join("widget-2");
+/// F4 refusals: writes from the reserved product branches; a draft that a sync or a branch switch would overwrite stops
+/// it, and the draft stays.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release051_15_reserved_branches_are_refused_and_a_draft_stops_the_update_that_would_overwrite_it() {
+    let product = Product::logged_in();
+    product.enable();
+    let on_move = product.evidence(&product.work, "cart.add.01", "on the move's branch");
+    assert_eq!(error_of(&on_move), (2, "REMOTE_BRANCH_DENIED".into(), Some("RESERVED".into())), "{}", text(&on_move));
+    let moved = product.merge("canon/enable-remote");
+    let landed = product.land(&moved, "ci-move");
+    assert!(landed.status.success(), "{}", text(&landed));
+    product.git(&product.work, &["checkout", "-q", "-b", "progress/x"]);
+    let reserved = product.evidence(&product.work, "cart.add.01", "reserved");
+    assert_eq!(error_of(&reserved), (2, "REMOTE_BRANCH_DENIED".into(), Some("RESERVED".into())), "{}", text(&reserved));
+
+    product.git(&product.work, &["checkout", "-q", "-b", "feature", "main"]);
+    std::fs::write(product.work.join(".canon/notes.md"), "mine\n").expect("a hand edit");
+    let published = product.canon(&product.work, &["remote", "publish", "--json"]);
+    assert!(published.status.success(), "{}", text(&published));
     product.git(&product.work, &["push", "-q", "origin", "feature"]);
-    product.git(product.home.path(), &["clone", "-q", PRODUCT, "widget-2"]);
-    product.git(&other, &["checkout", "-q", "feature"]);
+    // another folder publishes its own version of the file
+    product.git(product.home.path(), &["clone", "-q", "--branch", "feature", PRODUCT, "widget-2"]);
+    let other = product.home.path().join("widget-2");
     let made = product.canon(&other, &["remote", "sync", "--json"]);
     assert!(made.status.success(), "{}", text(&made));
     std::fs::write(other.join(".canon/notes.md"), "their version\n").expect("their edit");
@@ -583,4 +701,326 @@ fn sync_brings_in_new_land_commits_once_and_publish_sends_hand_edits() {
     let stopped = product.canon(&product.work, &["remote", "sync", "--json"]);
     assert_eq!(error_of(&stopped).1, "REMOTE_DRAFT_CONFLICT", "{}", text(&stopped));
     assert_eq!(std::fs::read_to_string(product.work.join(".canon/notes.md")).expect("the draft"), "my unpublished version\n", "the draft is not overwritten");
+    // a switch to a branch whose records lack the file stops the same way
+    product.git(&product.work, &["checkout", "-q", "-b", "elsewhere", "main"]);
+    let switched = product.canon(&product.work, &["status", "--json"]);
+    assert_eq!(error_of(&switched).1, "REMOTE_DRAFT_CONFLICT", "{}", text(&switched));
+    assert_eq!(std::fs::read_to_string(product.work.join(".canon/notes.md")).expect("the draft"), "my unpublished version\n");
+}
+
+// ── F5: CI ──
+
+/// F5: `remote exchange` gives the land account only to a push on the default branch; a pull request's CI reads and writes
+/// the records of its head branch; a developer's gate does not ask for the land; the gate's verdict in remote mode is the
+/// local one; the default branch's workflow (`exchange`, `land`, `gate check`) passes; `remote check` names its checks.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release051_16_ci_exchanges_by_the_rules_reads_its_branch_and_the_default_branch_workflow_passes() {
+    let product = Product::logged_in();
+    let local_gate = product.canon(&product.work, &["gate", "check", "--json"]);
+    product.enable();
+    let moved = product.merge("canon/enable-remote");
+    // before the land, a developer's gate does not run remote_land
+    let developer = product.canon(&product.work, &["gate", "check", "--json"]);
+    assert_eq!(developer.status.success(), local_gate.status.success(), "{}", text(&developer));
+    assert_eq!(violations(&developer), violations(&local_gate), "the same records give the same verdict in both modes");
+
+    let ci = product.ci_clone("ci-main", &moved);
+    let job = product.push_job();
+    let exchanged = product.canon_in(&ci, &["remote", "exchange", "--from-ci", "--json"], &job, None);
+    assert!(exchanged.status.success(), "the first command of a fresh CI job: {}", text(&exchanged));
+    assert_eq!(envelope(&exchanged)["data"]["account"], LAND_ACCOUNT, "{}", text(&exchanged));
+    let landed = product.canon_in(&ci, &["remote", "land", "--from-ci", "--json"], &job, None);
+    assert!(landed.status.success(), "{}", text(&landed));
+    let gate = product.canon_in(&ci, &["gate", "check", "--from-ci", "--json"], &job, None);
+    assert!(gate.status.success(), "{}", text(&gate));
+
+    product.git(&product.work, &["checkout", "-q", "-b", "feature"]);
+    let feature_tip = product.product_change("README.md", "a product change");
+    let written = product.evidence(&product.work, "cart.add.02", "cargo test on the branch");
+    assert!(written.status.success(), "{}", text(&written));
+    let pr = product.ci_clone("ci-pr", &feature_tip);
+    let pr_job = product.pull_job(1, "feature");
+    let exchanged = product.canon_in(&pr, &["remote", "exchange", "--from-ci", "--json"], &pr_job, None);
+    assert_eq!(envelope(&exchanged)["data"]["account"], CI_ACCOUNT, "{}", text(&exchanged));
+    let gate = product.canon_in(&pr, &["gate", "check", "--from-ci", "--json"], &pr_job, None);
+    assert!(gate.status.success(), "the PR's gate reads the records of feature: {}", text(&gate));
+    let mut args = ADD_ALL.to_vec();
+    args.push("--json");
+    let recorded = product.canon_in(&pr, &args, &ci_run(&pr, &pr_job, &feature_tip), None);
+    assert!(recorded.status.success(), "{}", text(&recorded));
+    assert_eq!(envelope(&recorded)["meta"]["x-canon"]["remote"]["branch"], "feature", "{}", text(&recorded));
+    let (tip, message) = product.remote.tip(OWNER, "widget", "feature").expect("the records branch feature");
+    assert_eq!(trailer(&message, "Canon-Product-Ref"), Some("refs/heads/feature"), "{message}");
+    assert_eq!(envelope(&recorded)["meta"]["x-canon"]["remote"]["commit"], tip.as_str());
+
+    let checked = product.canon(&product.work, &["remote", "check", "--json"]);
+    assert!(checked.status.success(), "{}", text(&checked));
+    let report = envelope(&checked);
+    let names: Vec<&str> = report["data"]["checks"].as_array().into_iter().flatten().filter_map(|check| check["name"].as_str()).collect();
+    assert_eq!(names, ["server", "layout", "repository", "push", "protections"], "{}", text(&checked));
+}
+
+/// F5 refusals: the move's own pull request and the default branch's push write no CI evidence; without the land the
+/// default branch's gate fails on `remote_land`; a tracked `.canon/` file fails `remote_tree`; a land commit whose tree
+/// is not its shape's fails `remote_land_integrity`; the server down refuses the gate.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release051_17_the_gate_fails_each_remote_check_by_name_and_ci_writes_no_evidence_where_it_must_not() {
+    let mut product = Product::logged_in();
+    product.enable();
+    product.git(&product.work, &["push", "-q", "origin", "canon/enable-remote"]);
+    let enable_tip = product.git(&product.work, &["rev-parse", "canon/enable-remote"]);
+    let move_pr = product.ci_clone("ci-move-pr", &enable_tip);
+    let move_job = product.pull_job(2, "canon/enable-remote");
+    let exchanged = product.canon_in(&move_pr, &["remote", "exchange", "--from-ci", "--json"], &move_job, None);
+    assert!(exchanged.status.success(), "{}", text(&exchanged));
+    let mut args = ADD_ALL.to_vec();
+    args.push("--json");
+    let reserved = product.canon_in(&move_pr, &args, &ci_run(&move_pr, &move_job, &enable_tip), None);
+    assert_eq!(error_of(&reserved), (2, "REMOTE_BRANCH_DENIED".into(), Some("RESERVED".into())), "{}", text(&reserved));
+
+    let moved = product.merge("canon/enable-remote");
+    let ci = product.ci_clone("ci-main", &moved);
+    let job = product.push_job();
+    let exchanged = product.canon_in(&ci, &["remote", "exchange", "--from-ci", "--json"], &job, None);
+    assert!(exchanged.status.success(), "{}", text(&exchanged));
+    let early = product.canon_in(&ci, &["gate", "check", "--from-ci", "--json"], &job, None);
+    assert!(!early.status.success(), "{}", text(&early));
+    assert!(text(&early).contains("remote_land") || text(&early).contains("remote-land"), "{}", text(&early));
+    let landed = product.canon_in(&ci, &["remote", "land", "--from-ci", "--json"], &job, None);
+    assert!(landed.status.success(), "{}", text(&landed));
+    let denied = product.canon_in(&ci, &args, &ci_run(&ci, &job, &moved), None);
+    assert_eq!(error_of(&denied), (2, "REMOTE_BRANCH_DENIED".into(), Some("DEFAULT_BRANCH".into())), "{}", text(&denied));
+
+    // a product commit that tracks a file under .canon/, made in a clone without a copy
+    product.git(product.home.path(), &["clone", "-q", PRODUCT, "stray-maker"]);
+    let maker = product.home.path().join("stray-maker");
+    std::fs::create_dir_all(maker.join(".canon")).expect(".canon/");
+    std::fs::write(maker.join(".canon/stray.md"), "tracked by mistake\n").expect("a stray file");
+    product.git(&maker, &["add", "-f", ".canon/stray.md"]);
+    product.git(&maker, &["commit", "-q", "-m", "a tracked file under .canon/"]);
+    product.git(&maker, &["push", "-q", "origin", "main"]);
+    let stray = product.git(&maker, &["rev-parse", "HEAD"]);
+    let ci = product.ci_clone("ci-stray", &stray);
+    let gate = product.canon_in(&ci, &["gate", "check", "--json"], &job, None);
+    assert!(!gate.status.success() && text(&gate).contains("remote-tree"), "{}", text(&gate));
+    product.git(&maker, &["rm", "-q", "--cached", ".canon/stray.md"]);
+    product.git(&maker, &["commit", "-q", "-m", "untrack it"]);
+    product.git(&maker, &["push", "-q", "origin", "main"]);
+    let clean = product.git(&maker, &["rev-parse", "HEAD"]);
+
+    // a land commit whose tree is not what its shape gives
+    let identity = product.remote.github.identity(&Job { repository: "acme/widget".into(), git_ref: "refs/heads/main".into(), event_name: "push".into(), expires_in: 300, audience: None }, &product.remote.server_url);
+    let (status, made) = product.remote.call("POST", "/tokens", &[("Authorization", &format!("Bearer {identity}"))], Some(&json!({"repository": "acme:widget"})));
+    assert_eq!(status, 201, "{made}");
+    let message = format!("a forged land commit\n\nCanon-Product-Rev: git:{clean}\nCanon-Product-Ref: refs/heads/main\nCanon-Op: land\nCanon-Land: empty\nCanon-Layout: 1\n");
+    let forged = product.push_records_commit(LAND_ACCOUNT, made["data"]["token"].as_str().expect("a token"), "main", "forged.md", &message);
+    assert!(forged.status.success(), "{}", text(&forged));
+    let ci = product.ci_clone("ci-forged", &clean);
+    let gate = product.canon_in(&ci, &["gate", "check", "--from-ci", "--json"], &job, None);
+    assert!(!gate.status.success() && text(&gate).contains("remote-land-integrity"), "{}", text(&gate));
+
+    product.remote.stop_forgejo();
+    let down = product.canon_in(&ci, &["gate", "check", "--from-ci", "--json"], &job, None);
+    assert_eq!(error_of(&down).1, "REMOTE_UNAVAILABLE", "an old copy does not pass the gate: {}", text(&down));
+    product.remote.start_forgejo();
+}
+
+// ── F6: land ──
+
+/// F6: each merged product commit gets one land commit with its trailers: a merge commit, a squash and a rebase merge
+/// (`merge`), a direct push (`empty`), and the gate's integrity check passes on each; the same job again is `unchanged`.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release051_18_land_makes_one_land_commit_per_merged_commit_for_every_merge_style() {
+    let (product, _) = Product::in_remote_mode();
+    let branch_with_record = |name: &str, scenario: &str| {
+        product.git(&product.work, &["checkout", "-q", "-b", name, "main"]);
+        product.product_change(&format!("{name}.txt"), &format!("work of {name}"));
+        let written = product.evidence(&product.work, scenario, &format!("cargo test on {name}"));
+        assert!(written.status.success(), "{}", text(&written));
+        product.git(&product.work, &["checkout", "-q", "main"]);
+    };
+    let land_and_gate = |rev: &str, name: &str| -> String {
+        let landed = product.land(rev, name);
+        assert!(landed.status.success(), "{}", text(&landed));
+        let ci = product.home.path().join(name);
+        let gate = product.canon_in(&ci, &["gate", "check", "--from-ci", "--json"], &product.push_job(), None);
+        assert!(gate.status.success(), "{}", text(&gate));
+        let (_, message) = product.remote.tip(OWNER, "widget", "main").expect("main");
+        assert_eq!(trailer(&message, "Canon-Product-Rev"), Some(format!("git:{rev}").as_str()), "{message}");
+        assert_eq!(trailer(&message, "Canon-Op"), Some("land"), "{message}");
+        trailer(&message, "Canon-Land").unwrap_or_default().to_string()
+    };
+
+    let evidence_before = product.records_files("main", "kind=evidence/").len();
+    branch_with_record("merged", "cart.add.02");
+    let merged = product.merge("merged");
+    product.remote.github.set_pull(&merged, "merged");
+    assert_eq!(land_and_gate(&merged, "ci-merged"), "merge");
+
+    branch_with_record("squashed", "cart.add.01");
+    product.git(&product.work, &["merge", "-q", "--squash", "squashed"]);
+    product.git(&product.work, &["commit", "-q", "-m", "squashed (#3)"]);
+    product.git(&product.work, &["push", "-q", "origin", "main"]);
+    let squashed = product.git(&product.work, &["rev-parse", "HEAD"]);
+    product.remote.github.set_pull(&squashed, "squashed");
+    assert_eq!(land_and_gate(&squashed, "ci-squashed"), "merge");
+
+    branch_with_record("rebased", "cart.add.02");
+    let commit = product.git(&product.work, &["rev-parse", "rebased"]);
+    product.git(&product.work, &["cherry-pick", &commit]);
+    product.git(&product.work, &["push", "-q", "origin", "main"]);
+    let rebased = product.git(&product.work, &["rev-parse", "HEAD"]);
+    product.remote.github.set_pull(&rebased, "rebased");
+    assert_eq!(land_and_gate(&rebased, "ci-rebased"), "merge");
+    assert_eq!(product.records_files("main", "kind=evidence/").len(), evidence_before + 3, "each merge brought its branch's record");
+
+    let direct = product.product_change("direct.txt", "a direct push");
+    assert_eq!(land_and_gate(&direct, "ci-direct"), "empty");
+    let again = product.land(&direct, "ci-direct-again");
+    assert_eq!(envelope(&again)["data"]["unchanged"], true, "{}", text(&again));
+}
+
+/// F6 refusals: a token that is not the land account's does not push the records default branch (`PROTECTED`, not
+/// retried); a records merge that conflicts is `REMOTE_MERGE_FAILED` and the server's default branch stays.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release051_19_land_refuses_a_ci_account_and_a_conflicting_merge_leaves_the_default_branch() {
+    let (product, _) = Product::in_remote_mode();
+    let hand_edit = |name: &str, content: &str| {
+        product.git(&product.work, &["checkout", "-q", "-b", name, "main"]);
+        // a read first puts the copy on this branch's records, so the edit is made there
+        let read = product.canon(&product.work, &["status", "--json"]);
+        assert!(read.status.success(), "{}", text(&read));
+        product.product_change(&format!("{name}.txt"), &format!("work of {name}"));
+        std::fs::write(product.work.join(".canon/notes.md"), content).expect("a hand edit");
+        let published = product.canon(&product.work, &["remote", "publish", "--json"]);
+        assert!(published.status.success(), "{}", text(&published));
+        product.git(&product.work, &["checkout", "-q", "main"]);
+    };
+    hand_edit("first", "the first version\n");
+    hand_edit("second", "the second version\n");
+    let first = product.merge("first");
+    product.remote.github.set_pull(&first, "first");
+
+    // the pull request job's credential (the CI account) does not write the records default branch
+    let ci = product.ci_clone("ci-first-pr", &first);
+    let pr_job = product.pull_job(4, "first");
+    let exchanged = product.canon_in(&ci, &["remote", "exchange", "--from-ci", "--json"], &pr_job, None);
+    assert_eq!(envelope(&exchanged)["data"]["account"], CI_ACCOUNT, "{}", text(&exchanged));
+    let (_, pushes) = product.git_requests();
+    let pushed = product.canon_in(&ci, &["remote", "land", "--branch", "first", "--product-rev", &first, "--json"], &pr_job, None);
+    assert_eq!(error_of(&pushed), (1, "REMOTE_PUSH_FAILED".into(), Some("PROTECTED".into())), "{}", text(&pushed));
+    assert_eq!(product.git_requests().1, pushes + 1, "a protected branch is not tried again");
+
+    let landed = product.land(&first, "ci-first");
+    assert!(landed.status.success(), "{}", text(&landed));
+    let second = product.merge("second");
+    product.remote.github.set_pull(&second, "second");
+    let tip = product.remote.tip(OWNER, "widget", "main").expect("main");
+    let conflict = product.land(&second, "ci-second");
+    assert_eq!(error_of(&conflict).1, "REMOTE_MERGE_FAILED", "{}", text(&conflict));
+    assert!(text(&conflict).contains("notes.md"), "{}", text(&conflict));
+    assert_eq!(product.remote.tip(OWNER, "widget", "main").expect("main"), tip, "the server's default branch stays");
+}
+
+// ── F7: back to local mode ──
+
+/// F7: the move back leaves the product's `.canon/` and `.gitignore` as they were before the move and changes nothing on
+/// the server; once it is merged `remote archive` makes the records repository read-only and does not delete it.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release051_20_disable_puts_the_records_back_byte_for_byte_and_archive_keeps_the_repository() {
+    let product = Product::logged_in();
+    let head = product.git(&product.work, &["rev-parse", "HEAD"]);
+    let canon_before = product.listing(&product.work, &format!("{head}:.canon"), &[]);
+    let gitignore_before = std::fs::read(product.work.join(".gitignore")).expect(".gitignore");
+    product.enable();
+    let moved = product.merge("canon/enable-remote");
+    let landed = product.land(&moved, "ci-move");
+    assert!(landed.status.success(), "{}", text(&landed));
+    // the copy takes in the land commit first (`disable` refuses a copy behind the server)
+    let synced = product.canon(&product.work, &["remote", "sync", "--json"]);
+    assert!(synced.status.success(), "{}", text(&synced));
+
+    let preview = product.canon(&product.work, &["remote", "disable", "--json"]);
+    assert!(preview.status.success(), "{}", text(&preview));
+    let digest = envelope(&preview)["data"]["planDigest"].as_str().expect("a planDigest").to_string();
+    let records_tip = product.remote.tip(OWNER, "widget", "main").expect("main");
+    let done = product.canon(&product.work, &["remote", "disable", "--commit", "--plan-digest", &digest, "--json"]);
+    assert!(done.status.success(), "{}", text(&done));
+    assert_eq!(product.remote.tip(OWNER, "widget", "main").expect("main"), records_tip, "disable alone does not change the server");
+    let branch_head = product.git(&product.work, &["rev-parse", "HEAD"]);
+    assert_eq!(product.listing(&product.work, &format!("{branch_head}:.canon"), &[]), canon_before, "the tracked .canon/ is back as it was before the move");
+    assert_eq!(std::fs::read(product.work.join(".gitignore")).expect(".gitignore"), gitignore_before, "the bytes of .gitignore are back");
+
+    product.merge("canon/disable-remote");
+    let preview = product.canon(&product.work, &["remote", "archive", "--url", &product.remote.server_url, "--json"]);
+    assert!(preview.status.success(), "{}", text(&preview));
+    let digest = envelope(&preview)["data"]["planDigest"].as_str().expect("a planDigest").to_string();
+    let archived = product.canon(&product.work, &["remote", "archive", "--url", &product.remote.server_url, "--commit", "--plan-digest", &digest, "--json"]);
+    assert!(archived.status.success(), "{}", text(&archived));
+    let repo = product.remote.records_repo(OWNER, "widget").expect("archived, not deleted");
+    assert_eq!(repo["archived"], true, "{repo}");
+}
+
+/// F7 refusals: a copy behind the server (`REMOTE_COPY_STALE`, nothing changed), a records branch ahead of the default
+/// branch (`REMOTE_RECORDS_CONFLICT` naming it), an archive before the move back is merged (`REMOTE_MODE_CONFLICT`, and
+/// remote mode goes on), and a repository the server does not have (`REPOSITORY_NOT_FOUND`).
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release051_21_disable_and_archive_refuse_a_stale_copy_open_records_an_unmerged_move_and_an_unknown_repository() {
+    let (product, _) = Product::in_remote_mode();
+    let status = product.canon(&product.work, &["status", "--json"]);
+    assert!(status.status.success(), "{}", text(&status));
+    // the server moves on while this folder's copy stays where it was
+    let direct = product.product_change("direct.txt", "a direct push");
+    let landed = product.land(&direct, "ci-direct");
+    assert!(landed.status.success(), "{}", text(&landed));
+    let product_head = product.git(&product.work, &["rev-parse", "HEAD"]);
+    let stale = product.canon(&product.work, &["remote", "disable", "--json"]);
+    assert_eq!(error_of(&stale).1, "REMOTE_COPY_STALE", "{}", text(&stale));
+    assert_eq!(product.git(&product.work, &["rev-parse", "HEAD"]), product_head, "the product is unchanged");
+    let synced = product.canon(&product.work, &["remote", "sync", "--json"]);
+    assert!(synced.status.success(), "{}", text(&synced));
+
+    product.git(&product.work, &["checkout", "-q", "-b", "open-work"]);
+    let written = product.evidence(&product.work, "cart.add.02", "on a branch that is not merged");
+    assert!(written.status.success(), "{}", text(&written));
+    product.git(&product.work, &["checkout", "-q", "main"]);
+    let conflict = product.canon(&product.work, &["remote", "disable", "--json"]);
+    assert_eq!(error_of(&conflict).1, "REMOTE_RECORDS_CONFLICT", "{}", text(&conflict));
+    assert!(text(&conflict).contains("open-work"), "{}", text(&conflict));
+    let (status, _) = product.remote.admin("DELETE", &format!("/repos/{OWNER}/widget/branches/open-work"), None);
+    assert_eq!(status, 204);
+
+    let synced = product.canon(&product.work, &["remote", "sync", "--json"]);
+    assert!(synced.status.success(), "{}", text(&synced));
+    let preview = product.canon(&product.work, &["remote", "disable", "--json"]);
+    assert!(preview.status.success(), "{}", text(&preview));
+    let digest = envelope(&preview)["data"]["planDigest"].as_str().expect("a planDigest").to_string();
+    let done = product.canon(&product.work, &["remote", "disable", "--commit", "--plan-digest", &digest, "--json"]);
+    assert!(done.status.success(), "{}", text(&done));
+    product.git(&product.work, &["checkout", "-q", "main"]);
+    let early = product.canon(&product.work, &["remote", "archive", "--url", &product.remote.server_url, "--json"]);
+    assert_eq!(error_of(&early).1, "REMOTE_MODE_CONFLICT", "{}", text(&early));
+    // remote mode goes on until the move back is merged
+    product.git(&product.work, &["checkout", "-q", "-b", "still-remote"]);
+    let written = product.evidence(&product.work, "cart.add.01", "after the disable branch");
+    assert!(written.status.success(), "{}", text(&written));
+    product.git(&product.work, &["checkout", "-q", "main"]);
+    let next = product.product_change("next.txt", "another direct push");
+    let landed = product.land(&next, "ci-next");
+    assert!(landed.status.success(), "{}", text(&landed));
+
+    // once the move back is merged, a repository the server does not have
+    product.merge("canon/disable-remote");
+    let missing = product.canon(&product.work, &["remote", "archive", "--url", &product.remote.server_url, "--product", "github.com/acme/nothing", "--json"]);
+    let missing = match envelope(&missing)["data"]["planDigest"].as_str() {
+        Some(digest) => product.canon(&product.work, &["remote", "archive", "--url", &product.remote.server_url, "--product", "github.com/acme/nothing", "--commit", "--plan-digest", digest, "--json"]),
+        None => missing,
+    };
+    assert_eq!(error_of(&missing).1, "REPOSITORY_NOT_FOUND", "{}", text(&missing));
 }

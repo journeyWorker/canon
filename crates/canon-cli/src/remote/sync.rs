@@ -111,14 +111,14 @@ pub fn sync(root: &Path, branch: Option<&str>, adopt: Option<&str>) -> Result<Re
     let current = super::product_branch(root, branch, false).ok();
     if adopt.is_none() && current.is_some() && current == super::access::product_default(root) {
         let before = Copy::exists(root).then(|| Copy::new(root, None).head()).flatten();
-        let access = Access::open(root, settings, Need::Gate, &Branching { explicit: branch, from_ci: false, adopt: false })?;
+        let access = Access::open(root, settings, Need::Gate, &Branching { explicit: branch, from_ci: false, tracked_canon: false })?;
         let head = access.copy.head().unwrap_or_default();
         if before.as_deref() == Some(head.as_str()) {
             crate::json_out::mark_unchanged();
         }
         return Ok(RemoteSyncReport { id: access.default.clone(), product_branch: access.default.clone(), created: false, merged: Vec::new(), imported: 0, head });
     }
-    let access = Access::open(root, settings, Need::Write, &Branching { explicit: branch, from_ci: false, adopt: adopt.is_some() })?;
+    let access = Access::open(root, settings, Need::Write, &Branching { explicit: branch, from_ci: false, tracked_canon: adopt.is_some() })?;
     let copy = &access.copy;
     let product_branch = access.branch.clone().unwrap_or_default();
     let default_tip = copy.remote_tip(&access.default).unwrap_or_default();

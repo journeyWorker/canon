@@ -419,6 +419,18 @@ impl Remote {
         body["sha1"].as_str().expect("the token value").to_string()
     }
 
+    /// Delete every personal token of `user`: a credential made with one of them is then refused by git.
+    pub fn revoke_tokens(&self, user: &str) {
+        let auth = basic(user, &self.passwords[user]);
+        let url = format!("{}/api/v1/users/{user}/tokens", self.forgejo_url);
+        let (status, tokens) = http("GET", &url, &[("Authorization", &auth)], None);
+        assert_eq!(status, 200, "the tokens of {user}: {tokens}");
+        for token in tokens.as_array().into_iter().flatten() {
+            let (status, body) = http("DELETE", &format!("{url}/{}", token["id"]), &[("Authorization", &auth)], None);
+            assert_eq!(status, 204, "delete a token of {user}: {body}");
+        }
+    }
+
     /// The canon server's `atip/2` call `method path` with `headers` and `body`.
     pub fn call(&self, method: &str, path: &str, headers: &[(&str, &str)], body: Option<&Value>) -> (u16, Value) {
         http(method, &format!("{}/v1{path}", self.server_url), headers, body)

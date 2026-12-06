@@ -158,7 +158,7 @@ const ROWS: [(&str, &str); 4] = [("task", "add-login#1"), ("task", "add-login#2"
 /// `.gitignore` and leaves no sidecar of the old name; a second run has nothing to do; after a new row `migrate-revert` moves the
 /// file back with it and the old line returns.
 #[test]
-fn migrate_moves_the_progress_database_and_only_its_gitignore_line_and_revert_moves_it_back() {
+fn remote_release051_24_migrate_moves_the_progress_database_and_only_its_gitignore_line_and_revert_moves_it_back() {
     let repo = Repo::v050();
     repo.plant_old_db(&ROWS);
     repo.commit_all("0.50 state");
@@ -197,7 +197,7 @@ fn migrate_moves_the_progress_database_and_only_its_gitignore_line_and_revert_mo
 /// with no row written since restores the copy, retired rows included; with a row written since it keeps that row and
 /// says how many deleted rows it cannot restore.
 #[test]
-fn the_revert_restores_the_copy_when_nothing_was_written_and_keeps_new_rows_otherwise() {
+fn remote_release051_25_the_revert_restores_the_copy_when_nothing_was_written_and_keeps_new_rows_otherwise() {
     let mut planted = ROWS.to_vec();
     planted.extend([("session", "s-1"), ("session", "s-2"), ("event", "e-1")]);
     for write_after in [false, true] {
@@ -231,7 +231,7 @@ fn the_revert_restores_the_copy_when_nothing_was_written_and_keeps_new_rows_othe
 /// F9: every path that opens the progress database refuses the old name the same way and creates nothing; the commands that
 /// do not open it answer.
 #[test]
-fn every_reader_of_the_progress_database_refuses_the_old_name_and_creates_nothing() {
+fn remote_release051_26_every_reader_of_the_progress_database_refuses_the_old_name_and_creates_nothing() {
     let repo = Repo::v050();
     repo.plant_old_db(&ROWS);
     for args in [&["query", "--kind", "task"][..], &["search", "login"][..], &["report", "build"][..], &["init-check"][..]] {
@@ -255,7 +255,7 @@ fn every_reader_of_the_progress_database_refuses_the_old_name_and_creates_nothin
 
 /// F9: the old file and the new one together, a file that is no database, and a file another connection holds.
 #[test]
-fn both_names_a_file_that_is_no_database_and_a_held_file_are_refused_and_nothing_moves() {
+fn remote_release051_27_both_names_a_file_that_is_no_database_and_a_held_file_are_refused_and_nothing_moves() {
     let repo = Repo::v050();
     repo.plant_old_db(&ROWS);
     repo.commit_all("0.50 state");
@@ -295,7 +295,7 @@ fn both_names_a_file_that_is_no_database_and_a_held_file_are_refused_and_nothing
 /// F9: a second clone pulls the committed new line while its old file is still there: migrate moves only the file and is not
 /// refused for a work tree that differs.
 #[test]
-fn a_clone_with_the_new_line_and_the_old_file_moves_only_the_file() {
+fn remote_release051_28_a_clone_with_the_new_line_and_the_old_file_moves_only_the_file() {
     let repo = Repo::v050();
     repo.write(".gitignore", &repo.gitignore().replace(OLD_LINE, NEW_LINE));
     repo.commit_all("the new line, pulled from the folder that migrated first");
@@ -311,7 +311,7 @@ fn a_clone_with_the_new_line_and_the_old_file_moves_only_the_file() {
 /// and sends nothing; without the old file migrate is `REMOTE_OPERATION_UNSUPPORTED`, and migrate-revert always is; a records
 /// write with the old file is refused before it reaches the server.
 #[test]
-fn in_remote_mode_migrate_moves_only_the_progress_database_and_touches_no_gitignore() {
+fn remote_release051_29_in_remote_mode_migrate_moves_only_the_progress_database_and_touches_no_gitignore() {
     let repo = Repo::v050();
     // a server nobody answers at: any request would be REMOTE_UNAVAILABLE
     repo.write("canon.yaml", "storage:\n  mode: remote\n  attachments: git\nremote:\n  url: http://127.0.0.1:9\n");
@@ -340,7 +340,7 @@ fn in_remote_mode_migrate_moves_only_the_progress_database_and_touches_no_gitign
 
 /// F9: `remote enable` of a repository that still has the old file is refused before it reads the server.
 #[test]
-fn remote_enable_with_the_old_file_is_refused() {
+fn remote_release051_30_remote_enable_with_the_old_file_is_refused() {
     let repo = Repo::v050();
     repo.plant_old_db(&ROWS);
     let (doc, out) = repo.json(&["remote", "enable", "--url", "http://127.0.0.1:9"]);

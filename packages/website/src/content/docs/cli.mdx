@@ -575,6 +575,9 @@ The table is generated from the one table canon refuses and migrates by. A remov
 The progress database has a new name. `canon migrate` moves the file in every work folder; every command that opens the progress database refuses the old name with `STORAGE_MIGRATION_REQUIRED`, and nothing reads both.
 
 {/* canon:generated removed-051 begin */}
+| 0.50.0 spelling | 0.51.0 spelling | What changed |
+|---|---|---|
+| `.canon/hot.db` | `.canon/progress.db` | `canon migrate` moves it in every work folder, and the `.gitignore` line moves with it |
 {/* canon:generated removed-051 end */}
 
 ## Next

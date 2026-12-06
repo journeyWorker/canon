@@ -116,7 +116,8 @@ steps:
   - run: canon gate check --from-ci
 ```
 
-Moving back is `canon remote disable` on the default branch: it leaves the branch `canon/disable-remote`, which tracks `.canon/`
+Moving back is `canon remote disable` on the default branch, after `canon remote sync` has put the copy at the records
+default branch's tip (a copy behind the server is `REMOTE_COPY_STALE`): it leaves the branch `canon/disable-remote`, which tracks `.canon/`
 again. Once that branch is merged, `canon remote archive --url <server>` makes the records repository read-only. It is
 never deleted.
 
