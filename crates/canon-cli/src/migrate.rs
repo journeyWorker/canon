@@ -284,7 +284,7 @@ fn effects(repo: &Path, plan: &Plan, progress: &migrate_progress::Step, names: &
         }
     }
     let mut backed_up = plan.legacy.backed_up();
-    backed_up.extend(names.backed_up(repo));
+    backed_up.extend(names.backed_up());
     if config_changes {
         backed_up.push("canon.yaml".to_string());
     }
@@ -490,7 +490,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
 
     // Every file the run rewrites or removes is copied first (D9), then the 0.27-era hooks, scripts and skill are rewritten.
     let mut backed_up = plan.legacy.backed_up();
-    backed_up.extend(names.backed_up(&repo));
+    backed_up.extend(names.backed_up());
     if config != text {
         backed_up.push("canon.yaml".to_string());
     }
@@ -1306,7 +1306,7 @@ fn print_names(names: &migrate_names::Plan, log: &mut crate::json_out::Log) {
         if old > 0 {
             log.line(format!("canon migrate: plan: record the 0.29 key, 12-hex digest and body of each of the {old} evidence file(s) first; the pre-0.23 review pins are judged against that record"));
         }
-        if let Some((_, rows)) = &names.sqlite {
+        if let Some(rows) = &names.sqlite {
             log.line(format!("canon migrate: plan: re-key {} sqlite row(s)", rows.rekeys.len()));
         }
     }

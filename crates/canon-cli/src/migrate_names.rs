@@ -170,7 +170,7 @@ impl Plan {
     }
 
     /// The repo-relative files [`apply`] rewrites or replaces, which the backup copies first.
-    pub fn backed_up(&self, repo: &Path) -> Vec<String> {
+    pub fn backed_up(&self) -> Vec<String> {
         let mut paths: Vec<String> = self.moves.iter().filter(|m| m.rewritten).map(|m| m.from.clone()).collect();
         if !self.gitignore_lines.is_empty() {
             paths.push(".gitignore".to_string());
