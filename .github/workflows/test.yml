@@ -139,8 +139,9 @@ jobs:
     if: ${{ !cancelled() }}
     env:
       SEED: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.tested.outputs.tested == 'true' }}
-    # The longest run measured was 36.5 minutes; the limit is three times that, rounded up to 5.
-    timeout-minutes: 110
+    # The longest run measured was 31.0 minutes (0.52.0, PR #184; the no-network step 18.2 of them); the limit is three times
+    # that, rounded up to 5.
+    timeout-minutes: 95
     steps:
       # Full history: `canon gate check` below reads each review written
       # before review pinning at the commit it pinned (0.16 D6). In a

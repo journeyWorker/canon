@@ -121,7 +121,7 @@ atip:
     cargo build --locked -p canon-cli --features remote-fake
     {{ atip_bin }} check --bin {{ target }}/debug/canon --level L2 --jobs 4 --fixture crates/canon-cli/tests/atip/canon.fixture.json
 
-# The same with `--deep` (declaration against behaviour, 13 min 34 s on the build sandbox with checker 0.9.0 at 0.52): what CI's `atip` job runs; run it once before a release.
+# The same with `--deep` (declaration against behaviour: 4.5 minutes on GitHub's runner, 13 to 17 on the build sandbox, with checker 0.9.0 at 0.52): what CI's `atip` job runs; run it once before a release.
 atip-deep:
     cargo build --locked -p canon-cli --features remote-fake
     {{ atip_bin }} check --bin {{ target }}/debug/canon --level L2 --jobs 4 --deep --fixture crates/canon-cli/tests/atip/canon.fixture.json
