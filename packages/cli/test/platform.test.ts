@@ -46,7 +46,11 @@ function runAs(
       stderr: "pipe",
       env: { ...process.env, ...env },
     });
-    return { exitCode: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
+    return {
+      exitCode: result.exitCode,
+      stdout: result.stdout.toString(),
+      stderr: result.stderr.toString(),
+    };
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -75,17 +79,24 @@ describe.skipIf(process.platform === "win32")("launcher platform packages", () =
     const run = runAs(platform, arch, []);
     expect(run.exitCode).toBe(1);
     expect(run.stderr).toContain(`canon: no binary found for ${platform}/${arch}`);
-    expect(run.stderr).toContain("no @journeykit/canon-core-<platform> package exists for this platform/arch yet");
+    expect(run.stderr).toContain(
+      "no @journeykit/canon-core-<platform> package exists for this platform/arch yet",
+    );
   });
 
   // The old launcher asked the host's libc (an override, `ldd`, the loaders) and
   // sent a musl host to no package at all: both libcs run the same binary now.
-  test.each(["musl", "gnu", "glibc", "nonsense", ""])("CANON_LIBC=%j changes nothing on linux", (libc) => {
-    for (const arch of ["x64", "arm64"]) {
-      const run = runAs("linux", arch, [], { CANON_LIBC: libc });
-      expect(run.stderr).toContain(`expected optional package: @journeykit/canon-core-linux-${arch}`);
-    }
-  });
+  test.each(["musl", "gnu", "glibc", "nonsense", ""])(
+    "CANON_LIBC=%j changes nothing on linux",
+    (libc) => {
+      for (const arch of ["x64", "arm64"]) {
+        const run = runAs("linux", arch, [], { CANON_LIBC: libc });
+        expect(run.stderr).toContain(
+          `expected optional package: @journeykit/canon-core-linux-${arch}`,
+        );
+      }
+    },
+  );
 
   test("a linux dev build is looked for in the musl target directory first", () => {
     const musl = (triple: string) => `target/${triple}/release`;

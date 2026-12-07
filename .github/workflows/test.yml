@@ -44,6 +44,10 @@ on:
       - ".canon/**"
       - "canon.yaml"
       - "packages/cli/**"
+      - "packages/dashboard/**"
+      - "package.json"
+      - ".oxlintrc.json"
+      - ".oxfmtrc.json"
       - "bun.lock"
       - "examples/platformer/**"
       - "scripts/bench/**"
@@ -67,6 +71,10 @@ on:
       - ".canon/**"
       - "canon.yaml"
       - "packages/cli/**"
+      - "packages/dashboard/**"
+      - "package.json"
+      - ".oxlintrc.json"
+      - ".oxfmtrc.json"
       - "bun.lock"
       - "examples/platformer/**"
       - "scripts/bench/**"
@@ -607,6 +615,11 @@ jobs:
       - name: bun test (launcher exit status)
         working-directory: packages/cli
         run: bun test
+
+      - name: oxlint and oxfmt check (packages/*)
+        run: |
+          bun run lint
+          bun run fmt:check
 
   platformer:
     name: examples/platformer (vitest, one test per scenario)

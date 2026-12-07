@@ -63,7 +63,10 @@ export const COLUMNS: ColumnDef[] = [
   { key: "latest_recorded_at", label: "Latest recorded at" },
 ];
 
-export async function renderRoleMemory(conn: AsyncDuckDBConnection, container: HTMLElement): Promise<void> {
+export async function renderRoleMemory(
+  conn: AsyncDuckDBConnection,
+  container: HTMLElement,
+): Promise<void> {
   const result = await conn.query(QUERY);
   const rows = result.toArray().map((row) => row.toJSON() as Record<string, unknown>);
   renderTable(container, COLUMNS, rows, NOTE);

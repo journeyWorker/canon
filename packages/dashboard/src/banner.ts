@@ -38,7 +38,11 @@ export function renderErrorBanner(banner: HTMLElement, error: unknown): void {
 
 /** The repo has no snapshot (`canon dashboard`'s /api/status says so): why,
  * and the fix, in place of panels. */
-export function renderUnavailableBanner(banner: HTMLElement, reason: string | null, fix: string | null): void {
+export function renderUnavailableBanner(
+  banner: HTMLElement,
+  reason: string | null,
+  fix: string | null,
+): void {
   banner.className = "banner banner-error";
   banner.replaceChildren();
   const title = document.createElement("p");
