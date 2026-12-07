@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Tests of scripts/start-cost.py: the verdict, the limits file and the reading of callgrind's output (no callgrind runs)."""
+"""Tests of scripts/start-cost.py: the verdict, the limits file, the reading of callgrind's output, and the binary CI names by a
+relative path (stand-ins for canon and valgrind; no callgrind runs)."""
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
+import os
 import pathlib
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("start_cost", ROOT / "start-cost.py")
@@ -48,6 +53,28 @@ class Output(unittest.TestCase):
         for text in ("", "==1== Callgrind\n==1== I   refs:      412,345,678\n", CALLGRIND + CALLGRIND):
             with self.subTest(text=text), self.assertRaises(COST.CheckFailed):
                 COST.instructions_of(text)
+
+
+class Main(unittest.TestCase):
+    def test_a_binary_named_relative_to_the_caller_is_measured(self) -> None:
+        # CI runs `start-cost.py --canon target/debug/canon` from the checkout; the calls run in a scratch repository
+        with tempfile.TemporaryDirectory() as scratch:
+            root = pathlib.Path(scratch)
+            (root / "target/debug").mkdir(parents=True)
+            (root / "bin").mkdir()
+            canon = root / "target/debug/canon"
+            canon.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            valgrind = root / "bin/valgrind"
+            # the stand-in runs the binary it is given, as callgrind does, and prints callgrind's count
+            valgrind.write_text('#!/bin/sh\nshift 2\n"$@" || exit 9\necho "==1== Collected : 1000" >&2\n', encoding="utf-8")
+            for path in (canon, valgrind):
+                path.chmod(0o755)
+            limits = root / "start-cost.json"
+            limits.write_text('{"limits": {"dev": 2000}}', encoding="utf-8")
+            printed = io.StringIO()
+            with mock.patch.dict(os.environ, {"PATH": f"{root / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}"}), contextlib.chdir(root), contextlib.redirect_stdout(printed):
+                code = COST.main(["--canon", "target/debug/canon", "--build", "dev", "--limits", str(limits)])
+            self.assertEqual((code, "1,000 instructions" in printed.getvalue()), (0, True), printed.getvalue())
 
 
 if __name__ == "__main__":

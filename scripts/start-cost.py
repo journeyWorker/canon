@@ -91,7 +91,8 @@ def measure(canon: pathlib.Path) -> int:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--canon", required=True, type=pathlib.Path, help="the canon binary")
+    # resolved here: the calls run in a scratch repository, where a path relative to the caller names nothing
+    parser.add_argument("--canon", required=True, type=lambda value: pathlib.Path(value).resolve(), help="the canon binary")
     parser.add_argument("--build", required=True, choices=["dev", "release"], help="which limit holds: the profile the binary was built with")
     parser.add_argument("--limits", type=pathlib.Path, default=LIMITS, help="the limits file (default: scripts/start-cost.json)")
     args = parser.parse_args(argv)
