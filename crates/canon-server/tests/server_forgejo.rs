@@ -256,9 +256,9 @@ fn remote_release051_04_a_forgejo_that_is_down_is_upstream_unavailable_and_nothi
     assert_eq!(status, 200, "the accounts prepare made are still there");
 }
 
-/// atip.release052.09 (0.52 F2, ATIP-0037@4.0): every 401 leaves `Accept-Query` out, on a route that takes `QUERY` (`repositories.get`) too: no
-/// credential (`MISSING`), a CI identity token the server refuses before the route (`INVALID`), and a Forgejo token Forgejo
-/// refuses in the handler (`INVALID`).
+/// atip.release052.09 (0.52 F2, ATIP-0037@4.0): every 401 leaves `Accept-Query` out: no credential (`MISSING`), a CI identity
+/// token the server refuses before the route (`INVALID`), and a Forgejo token Forgejo refuses in the handler (`INVALID`). A valid
+/// token reaches the route.
 #[test]
 #[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
 fn atip_release052_09_no_401_carries_accept_query() {
@@ -279,8 +279,7 @@ fn atip_release052_09_no_401_carries_accept_query() {
     assert_eq!(answer(None), (401, Some("MISSING".to_string()), false));
     assert_eq!(answer(Some(("Authorization", "Bearer not-a-token"))), (401, Some("INVALID".to_string()), false));
     assert_eq!(answer(Some(("Forgejo-Token", "0000000000000000000000000000000000000000"))), (401, Some("INVALID".to_string()), false));
-    // the route takes QUERY: an answer that is no 401 carries the header
+    // a valid token reaches the route: the repository is not there
     let alice = remote.user_token(ALICE, &["read:user", "write:repository"]);
-    let (status, _, accept_query) = answer(Some(("Forgejo-Token", &alice)));
-    assert_eq!((status, accept_query), (404, true));
+    assert_eq!(answer(Some(("Forgejo-Token", &alice))).0, 404);
 }

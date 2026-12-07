@@ -607,7 +607,8 @@ fn remote_release051_12_writes_are_refused_on_the_default_branch_offline_detache
     let refusal = envelope(&mismatch);
     let message = refusal["error"]["message"].as_str().unwrap_or_default();
     let server_git = product.git(&product.work.join(".canon"), &["config", "--get", "remote.origin.url"]);
-    assert!(message.contains(&other) && message.contains(&server_git), "both URLs are named: {message}");
+    // a URL can carry a credential: neither is repeated (0.52, ATIP-0006@2.0 1.1)
+    assert!(!message.contains(&other) && !message.contains(&server_git) && refusal["error"].get("received").is_none(), "no URL is named: {refusal}");
     let next = &refusal["meta"]["next"][0];
     assert_eq!(next["operation"], "remote.check", "{refusal}");
     assert!(next["reason"].as_str().unwrap_or_default().starts_with("remove `remote.git` from canon.yaml"), "{refusal}");
