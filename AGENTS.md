@@ -7,13 +7,13 @@ This repository holds Canon, a 12-crate Rust workspace (`crates/`) and Bun packa
 - `crates/`: 12 Rust crates (`canon-model`, `canon-store`, `canon-ingest`, `canon-gate`, `canon-learn`, `canon-report`, `canon-cli`, `canon-fmt`, `canon-policy`, `canon-vocab`, `canon-plugin`, `canon-server`). `atip` is an external crates.io dependency (`0.8.0`), not a workspace member.
 - `packages/`: Bun workspace for the `@journeykit/canon` launcher (`packages/cli`), prebuilt native packages (`packages/core-*`), dashboard (`packages/dashboard`), and documentation site (`packages/website`).
 - `docs/`: Design records (`docs/design/`), generated CLI spec (`docs/cli/canon.cli.json`), remote deployment guides (`docs/remote/`), and research notes (`docs/research/`).
-- Canonical sources (`ARCHITECTURE.md`, `canon.yaml`, `crates/`, `.canon/specs/`, `canon/skills/SKILL.src.md`) are authoritative. Provider projections (`.claude/`, `.agents/`, `.omp/`, `.pi/`) are generated from `canon/skills/` with `canon skills install`; edit the canonical source and regenerate instead of editing projections by hand.
+- Canonical sources (`ARCHITECTURE.md`, `canon.yaml`, `crates/`, `.canon/specs/`, `canon/skills/SKILL.src.md`) are authoritative. Provider projections (`.claude/`, `.agents/`, `.omp/`, `.pi/`) are generated from `canon/skills/` with `canon skills-install --skills-source canon/skills` (or `canon skills-install` after rebuilding `canon-cli`); edit the canonical source and regenerate instead of editing projections by hand.
 - Empirical memory in `canon-learn` is evidence-derived and never rewrites canonical policy or architecture.
 
 ## Coding and documentation rules
 
 - **Toolchain:** `rust-toolchain.toml` pins the Rust channel (`1.100.0`) shared by local builds, CI jobs, and release workflows.
-- **Lints and boundaries:** Root `Cargo.toml` (`[workspace.lints]`) and `clippy.toml` define the workspace lints (`docs/design/rust-coding-rules.md`). Production code (`--lib --bins`) forbids `unwrap()`, crate sources forbid `pub(super)` and `pub(in ..)` (`scripts/check_visibility.sh`), and every `git` invocation in `crates/*/src` goes through `canon_store::git::GitCall` (`scripts/check_git_boundary.py`).
+- **Lints and boundaries:** Root `Cargo.toml` (`[workspace.lints]`) and `clippy.toml` define the workspace lints (`docs/design/rust-coding-rules.md`). Production code (`--lib --bins`) forbids `unwrap()`, crate sources forbid `pub(super)` and `pub(in ..)` (`scripts/check_visibility.sh`), and every `git` invocation in `crates/*/src` goes through `canon_store::git::GitCall` (except `crates/canon-server/src/git.rs`, which cannot depend on `canon-store`; enforced by `scripts/check_git_boundary.py`).
 - **Generated files:** Do not hand-edit generated blocks or specs.
   - Regenerate `canon:generated` blocks (`CHANGELOG.md`, `canon/skills/reference/role-*.md`, `packages/website/src/content/docs/{,ko/}cli.mdx`) with `just docs` (`CANON_BLESS_DOCS=1 cargo test -p canon-cli --test docs_generated`).
   - Regenerate `docs/cli/canon.cli.json` with `CANON_BLESS_CLI_SPEC=1 cargo test -p canon-cli --test cli_spec`.
