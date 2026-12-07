@@ -260,7 +260,7 @@ jobs:
         env:
           CANON_WITNESS_DIR: ${{ runner.temp }}/canon-witness
         run: >-
-          cargo test -p canon-cli --locked --offline --test grammar_t12_refusal --test grammar_t9_witness_gaps --test ledger_naming --test schema_examples --
+          cargo test -p canon-cli --locked --offline --test write_refusal_idempotency --test output_witness_reads --test ledger_naming --test schema_examples --
           --exact a_declared_idempotent_write_leaf_is_a_no_op_the_second_time every_batch_leaf_answers_a_one_element_batch_with_its_batch_report
           ledger_naming_14_a_file_name_that_disagrees_with_its_body_changes_no_count every_leaf_has_an_example_and_it_runs_in_a_scratch_repo
 
@@ -300,7 +300,7 @@ jobs:
         if: env.SEED != 'true'
         env:
           CANON_WITNESS_DIR: ${{ runner.temp }}/canon-witness
-        run: cargo test -p canon-cli --locked --offline --test grammar_t9_witness -- --ignored
+        run: cargo test -p canon-cli --locked --offline --test output_witness_coverage -- --ignored
 
       # Main only, when no cache of this exact key was restored, and only after the build step succeeded: a failed test does not stop it, a failed
       # `cargo fetch` (before the build) does (see the top of this file).
