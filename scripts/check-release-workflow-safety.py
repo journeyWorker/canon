@@ -43,9 +43,8 @@ from stable versions: a hyphenated version (`0.35.0-rc.1`) publishes with
 Coverage note (the upstream lesson): a
 drift checker only guards what it is told to compare. This one compares
 the build/publish matrices, the shared `CARGO_*` env, and the package
-manifests, and that every workflow pinning `setup-bun` pins the same
-version (test.yml proves the launcher under the bun publish.yml ships it
-with).
+manifests (Bun version lives in root `package.json` `packageManager`,
+read by `setup-bun` via `bun-version-file: package.json`).
 """
 
 from __future__ import annotations
@@ -2237,20 +2236,6 @@ def main(argv: list[str] | None = None) -> int:
             found == workspace_version,
             f"version drift in {rel}: package.json={found!r} vs Cargo.toml [workspace.package]={workspace_version!r}",
         )
-
-    # 8. Every workflow that pins bun pins the SAME bun. test.yml runs the
-    #    launcher's exit-status test and publish.yml builds and publishes
-    #    it; a launcher proven under one bun and shipped under another is
-    #    the drift this file exists to catch.
-    bun_pins: dict[str, set[str]] = {}
-    for workflow in sorted((ROOT / ".github/workflows").glob("*.yml")):
-        for pin in re.findall(r"^\s*bun-version:\s*[\"']?([^\s\"'#]+)", read(workflow), re.MULTILINE):
-            bun_pins.setdefault(pin, set()).add(workflow.name)
-    check(
-        len(bun_pins) <= 1,
-        "setup-bun version drift across workflows: "
-        + ", ".join(f"{v} in {sorted(files)}" for v, files in sorted(bun_pins.items())),
-    )
 
     # 9. Every platform row embeds the one dashboard build (build-native.yml; publish.yml builds none: see
     #    `no_compile_errors`).
