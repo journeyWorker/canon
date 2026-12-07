@@ -63,7 +63,7 @@ pub fn usage_error(error: &clap::Error) -> ExitCode {
             None => {
                 let path = command_path(error, &root);
                 let collection = (!path.is_empty()).then(|| path.join("."));
-                let mut expected: Vec<String> = crate::spec::projection().catalog.expected_at(collection.as_deref()).into_iter().map(str::to_string).collect();
+                let mut expected: Vec<String> = crate::spec::structure().expected_at(collection.as_deref()).into_iter().map(str::to_string).collect();
                 // 0.50 (#168): the operation the hint names is one of `expected`, so a reader that scans `expected` for the new name finds it.
                 if let Some(operation) = hint.operation.as_ref().filter(|operation| !expected.contains(operation)) {
                     expected.push(operation.clone());
@@ -164,7 +164,7 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
     let path = command_path(error, root);
     let node = crate::suggest::node_at(root, &path).unwrap_or(root);
     let first_word = |arg: String| arg.split_whitespace().next().unwrap_or_default().to_string();
-    let children: Vec<String> = crate::spec::projection().catalog.expected_at((!path.is_empty()).then(|| path.join(".")).as_deref()).into_iter().map(str::to_string).collect();
+    let children: Vec<String> = crate::spec::structure().expected_at((!path.is_empty()).then(|| path.join(".")).as_deref()).into_iter().map(str::to_string).collect();
     let joined = path.join(" ");
     let at = if joined.is_empty() { "canon".to_string() } else { format!("canon {joined}") };
     let mut usage = crate::cli_error::refused("INPUT_INVALID", message.clone()).reason(reason_of(error.kind()));

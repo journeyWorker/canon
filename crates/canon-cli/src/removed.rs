@@ -400,7 +400,9 @@ pub fn step_hint(root: &Command, removed: &Removed, args: &[String]) -> Option<a
         .filter_map(|word| option_row(word.split('=').next().unwrap_or(word), renamed))
         .find(|row| row.operand && !row.scope.contains(&row.new)).map_or(renamed, |row| row.new);
     let operation = crate::spec::op_id(target);
-    crate::spec::projection().catalog.operations.get(&operation)?;
+    if !crate::spec::structure().is_operation(&operation) {
+        return None;
+    }
     let mut root = root.clone();
     root.build();
     let leaf = target.split(' ').try_fold(&root, |cmd, word| cmd.find_subcommand(word))?;

@@ -12,8 +12,12 @@ name: Test
 # scenarios' evidence binds. `bench-shape` (0.29) holds the cost of `canon
 # gate check`, `canon status` and batch `canon evidence add` to the size of
 # the corpus: 10x the corpus may not cost more than 20x the CPU or memory.
+# `offline` and `bench-shape` (0.52, #180) hold the start cost of one call to the instructions callgrind counts for `canon status --json`
+# (`scripts/start-cost.py`, limits in `scripts/start-cost.json`), in the build each job makes: from 0.49 to 0.51 every call built the whole
+# catalog, and the tests took ten times as long with no test failing.
 #
-# Caches (0.42): every cache job restores on every run, by `canon-test-<job>-deps-<hash of rust-toolchain.toml>-<hash of Cargo.lock>`, else the newest
+# Caches (0.42): every cache job restores on every run, by `canon-test-<job>-deps-<hash of rust-toolchain.toml>-<hash of Cargo.lock>-<hash of Cargo.toml>`
+# (its profiles, since 0.52: a profile change builds the dependencies anew), else the newest
 # `canon-test-<job>-deps-<same toolchain hash>-` one; a run on a new toolchain restores nothing and builds cold. Only a push to main saves one, and only when the restore was no exact match and the
 # job's build step succeeded: the dependencies' build alone, `scripts/ci-strip-workspace-build.sh` having taken the workspace crates' own output out. A pull
 # request run never saves, so it cannot fill the repository's cache quota with a copy of main's. Every job has a `timeout-minutes` (three times the longest run
@@ -51,6 +55,9 @@ on:
       - ".github/workflows/test.yml"
       - "scripts/ci-strip-workspace-build.sh"
       - "scripts/ci-tested.py"
+      - "scripts/start-cost.py"
+      - "scripts/start-cost.json"
+      - "scripts/test-start-cost.py"
       - "tools/atip-check/**"
   pull_request:
     paths:
@@ -71,6 +78,9 @@ on:
       - ".github/workflows/test.yml"
       - "scripts/ci-strip-workspace-build.sh"
       - "scripts/ci-tested.py"
+      - "scripts/start-cost.py"
+      - "scripts/start-cost.json"
+      - "scripts/test-start-cost.py"
       - "tools/atip-check/**"
   workflow_dispatch:
 
@@ -152,7 +162,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: canon-test-offline-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
+          key: canon-test-offline-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('Cargo.toml') }}
           restore-keys: |
             canon-test-offline-deps-${{ hashFiles('rust-toolchain.toml') }}-
 
@@ -208,6 +218,14 @@ jobs:
           cargo build --locked --offline -p canon-cli
           ./target/debug/canon inventory sync
           ./target/debug/canon gate check
+
+      # The start cost of one call in the build the tests run (dev profile): `scripts/start-cost.py` fails over the limit (see the top of this file).
+      - name: the start cost holds (callgrind, dev build)
+        if: env.SEED != 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq valgrind > /dev/null
+          python3 scripts/start-cost.py --canon target/debug/canon --build dev
 
       # `CANON_WITNESS_DIR`: a debug `canon` records each JSON document it prints there (T9),
       # and the witness step below holds the recording against the outputs the spec declares.
@@ -288,7 +306,7 @@ jobs:
       - name: Keep only the dependency build
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' && steps.build.outcome == 'success' }}
         env:
-          CACHE_KEY: canon-test-offline-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
+          CACHE_KEY: canon-test-offline-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('Cargo.toml') }}
         run: scripts/ci-strip-workspace-build.sh
 
       - name: Save cargo cache
@@ -300,7 +318,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: canon-test-offline-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
+          key: canon-test-offline-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('Cargo.toml') }}
 
   # 0.30: the lint gate for rust-coding-rules.md. Every Rust job here runs the
   # toolchain `rust-toolchain.toml` pins; a floating stable adds lints
@@ -332,7 +350,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: canon-test-clippy-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
+          key: canon-test-clippy-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('Cargo.toml') }}
           restore-keys: |
             canon-test-clippy-deps-${{ hashFiles('rust-toolchain.toml') }}-
 
@@ -361,7 +379,7 @@ jobs:
       - name: Keep only the dependency build
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' && steps.build.outcome == 'success' }}
         env:
-          CACHE_KEY: canon-test-clippy-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
+          CACHE_KEY: canon-test-clippy-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('Cargo.toml') }}
         run: scripts/ci-strip-workspace-build.sh
 
       - name: Save cargo cache
@@ -373,7 +391,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: canon-test-clippy-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
+          key: canon-test-clippy-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('Cargo.toml') }}
 
   # Canon declares ATIP 2.0 CLI L2. This job runs the pre-built @journeykit/atip-check 0.7.0
   # (pinned in tools/atip-check/bun.lock) against the binary linked with atip 0.6.0 from crates.io.
@@ -403,7 +421,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: canon-test-atip-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
+          key: canon-test-atip-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('Cargo.toml') }}
           restore-keys: |
             canon-test-atip-deps-${{ hashFiles('rust-toolchain.toml') }}-
 
@@ -454,7 +472,7 @@ jobs:
       - name: Keep only the dependency build
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' && steps.build.outcome == 'success' }}
         env:
-          CACHE_KEY: canon-test-atip-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
+          CACHE_KEY: canon-test-atip-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('Cargo.toml') }}
         run: scripts/ci-strip-workspace-build.sh
 
       - name: Save cargo cache
@@ -466,7 +484,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: canon-test-atip-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
+          key: canon-test-atip-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('Cargo.toml') }}
 
   # 0.29 D1: the corpus-size shape gate. Every other job here proves what canon
   # does; none noticed that `gate check` re-derived whole-corpus data once per
@@ -500,7 +518,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: canon-test-bench-shape-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
+          key: canon-test-bench-shape-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('Cargo.toml') }}
           restore-keys: |
             canon-test-bench-shape-deps-${{ hashFiles('rust-toolchain.toml') }}-
 
@@ -523,6 +541,15 @@ jobs:
         if: env.SEED != 'true'
         run: python3 scripts/bench/check_shape.py "$RUNNER_TEMP/bench.tsv" --max-factor 20
 
+      # The start cost of one call in the release build, and the check's own tests (see the top of this file).
+      - name: the start cost holds (callgrind, release build)
+        if: env.SEED != 'true'
+        run: |
+          set -euo pipefail
+          python3 scripts/test-start-cost.py
+          sudo apt-get update -qq && sudo apt-get install -y -qq valgrind > /dev/null
+          python3 scripts/start-cost.py --canon target/release/canon --build release
+
       - name: Upload the measurements
         if: ${{ always() && env.SEED != 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -536,7 +563,7 @@ jobs:
       - name: Keep only the dependency build
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' && steps.build.outcome == 'success' }}
         env:
-          CACHE_KEY: canon-test-bench-shape-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
+          CACHE_KEY: canon-test-bench-shape-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('Cargo.toml') }}
         run: scripts/ci-strip-workspace-build.sh --release
 
       - name: Save cargo cache
@@ -548,7 +575,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: canon-test-bench-shape-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}
+          key: canon-test-bench-shape-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('Cargo.toml') }}
 
   launcher:
     name: "@journeykit/canon launcher (bun test)"

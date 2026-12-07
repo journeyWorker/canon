@@ -90,9 +90,14 @@ fn member_names(schemas: &Map<String, Value>, name: &str, records: &str) -> Vec<
 /// # Errors
 /// When the report has no schema, or a kept member is not one the record declares: a defect of [`OUTPUTS`].
 pub fn resolve(output: &Output) -> Result<Resolved, String> {
-    let report = crate::reports::schemas_of(output.command).into_iter().find(|report| report.name == output.report).ok_or_else(|| format!("`{}` has no report `{}`", output.command, output.report))?;
+    let report = crate::reports::rows_of(output.command).find(|row| row.name() == output.report).ok_or_else(|| format!("`{}` has no report `{}`", output.command, output.report))?.schema();
+    resolve_with(output, report.schema)
+}
+
+/// [`resolve`] against `schema`, the output's report schema already built.
+fn resolve_with(output: &Output, schema: Value) -> Result<Resolved, String> {
     let mut schemas = Map::new();
-    atip::project::add_schema(&mut schemas, output.report, report.schema).map_err(|problem| problem.clone())?;
+    atip::project::add_schema(&mut schemas, output.report, schema).map_err(|problem| problem.clone())?;
     let members = member_names(&schemas, output.report, output.records);
     if let Some(missing) = output.keep.iter().find(|name| !members.iter().any(|member| member == *name)) {
         return Err(format!("`{}` keeps `{missing}`, which its record does not declare", output.command));
@@ -112,13 +117,20 @@ pub fn resolve(output: &Output) -> Result<Resolved, String> {
     Ok(Resolved { fields, declared })
 }
 
-/// The `fields` the operation document of `command` publishes for the output named `report`, when it declares one.
+/// Whether the output named `report` of `command` declares `fields`: its operation document then lists the selectable
+/// paths, read off the report's schema, so even a catalog that holds no other report schema builds this one.
+pub fn declares(command: &str, report: &str) -> bool {
+    OUTPUTS.iter().any(|output| output.command == command && output.report == report)
+}
+
+/// The `fields` the operation document of `command` publishes for the output named `report`, when it declares one, read off
+/// `schema`, the report's schema.
 ///
 /// # Panics
 /// When [`OUTPUTS`] is wrong for the report (`tests/atip_paging_fields.rs` finds it first).
-pub fn doc_for(command: &str, report: &str) -> Option<Fields> {
+pub fn doc_for(command: &str, report: &str, schema: &Value) -> Option<Fields> {
     let output = OUTPUTS.iter().find(|output| output.command == command && output.report == report)?;
-    Some(resolve(output).unwrap_or_else(|problem| panic!("the `fields` of `canon {command}`: {problem}")).fields)
+    Some(resolve_with(output, schema.clone()).unwrap_or_else(|problem| panic!("the `fields` of `canon {command}`: {problem}")).fields)
 }
 
 /// What a run projects: the plan of the projection (the kept paths), which `meta.fields` lists.
@@ -173,10 +185,12 @@ pub fn choose(command: &str, raw: Option<&str>, hint: Option<&str>) -> Result<Op
 /// # Errors
 /// As [`choose`].
 pub fn choose_output(command: &str, report: Option<&str>, raw: Option<&str>, hint: Option<&str>) -> Result<Option<Chosen>, CliError> {
+    // No selection is made without `--fields`: the declaration has no default (`Fields::default` is empty).
+    let Some(raw) = raw else { return Ok(None) };
     let Some(output) = OUTPUTS.iter().find(|output| output.command == command && report.is_none_or(|report| output.report == report)) else { return Ok(None) };
     let resolved = resolve(output).unwrap_or_else(|problem| panic!("the `fields` of `canon {command}`: {problem}"));
-    let requested = raw.map(atip::fields::split_list);
-    let selection = resolved.declared.select(requested.as_deref()).map_err(|error| refusal(command, error, hint))?;
+    let requested = atip::fields::split_list(raw);
+    let selection = resolved.declared.select(Some(requested.as_slice())).map_err(|error| refusal(command, error, hint))?;
     Ok(selection.map(|selection| {
         let projection = Plan::new(&crate::spec::projection().catalog, &crate::spec::op_id(command), output.records, Some(&resolved.declared), Some(&selection), None);
         Chosen { active: Active { projection } }

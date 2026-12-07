@@ -51,11 +51,12 @@ pub struct NextExt {
     pub role: Option<Role>,
 }
 
-/// The clap tree, built once: what the command line of a step parses on.
-static TREE: std::sync::LazyLock<clap::Command> = std::sync::LazyLock::new(|| {
+/// The clap tree, built once: what the command line of a step parses on, in place (cloning it per step cost most of a write
+/// that names several, 0.52 #180).
+static TREE: std::sync::LazyLock<std::sync::Mutex<clap::Command>> = std::sync::LazyLock::new(|| {
     let mut tree = crate::cli::command();
     tree.build();
-    tree
+    std::sync::Mutex::new(tree)
 });
 
 /// The step the canon command line `command` makes: its operation and the input document its arguments give (ATIP-0034
@@ -69,9 +70,10 @@ pub fn step_from(command: &str, reason: &str, x_canon: Option<NextExt>) -> Optio
         return None;
     }
     let read = || -> Result<Step, String> {
-        let matches = TREE.clone().try_get_matches_from(crate::shell::split_argv(command)).map_err(|error| error.kind().to_string())?;
-        let leaf = atip::help::leaf(&TREE, &matches);
-        let operation = atip::help::require_operation(&crate::spec::projection().catalog, &leaf.words).map_err(|(_, error)| error.message().to_string())?;
+        let mut tree = TREE.lock().expect("the step tree is not poisoned");
+        let matches = tree.try_get_matches_from_mut(crate::shell::split_argv(command)).map_err(|error| error.kind().to_string())?;
+        let leaf = atip::help::leaf(&tree, &matches);
+        let operation = atip::help::require_operation(crate::spec::structure().for_crate(), &leaf.words).map_err(|(_, error)| error.message().to_string())?;
         let spec = crate::spec::input_spec(&operation).ok_or("no catalog entry")?;
         let arguments = atip::input::argv_document(&spec, leaf.command, leaf.matches).map_err(|error| error.message().to_string())?;
         atip::input::document(&spec, &arguments).map_err(|error| error.message().to_string())?;
@@ -104,7 +106,8 @@ pub fn step_of(step: &NextStep) -> Option<Step> {
 /// (`--name=value`), the operands after `--`, every word quoted as a shell reads it.
 pub fn command_line(step: &Step) -> String {
     let words: Vec<String> = atip::id::words(&step.operation).map(str::to_string).collect();
-    let line = match words.iter().try_fold(&*TREE, |node, word| node.find_subcommand(word)) {
+    let tree = TREE.lock().expect("the step tree is not poisoned");
+    let line = match words.iter().try_fold(&*tree, |node, word| node.find_subcommand(word)) {
         Some(leaf) => crate::input::render(leaf, &words, &step.arguments, false),
         None => step.to_argv(),
     };

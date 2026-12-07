@@ -92,7 +92,7 @@ fn run() -> ExitCode {
         Read::Exit(code) => return code,
     };
     // The request, written back as a command line, parses on the real tree for the typed arguments the handlers read.
-    let mut matches = match command.clone().try_get_matches_from(argv) {
+    let mut matches = match command.try_get_matches_from_mut(argv) {
         Ok(matches) => matches,
         Err(error) => {
             canon_cli::run::entry::record_context(&command, &first);

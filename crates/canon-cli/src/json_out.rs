@@ -175,8 +175,8 @@ pub fn operation_of(command: &str) -> Option<String> {
     let id = crate::spec::op_id(&id);
     debug_assert!(
         {
-            let catalog = &crate::spec::projection().catalog;
-            catalog.operation_ids().contains(&id.as_str()) || catalog.collection_names().contains(&id.as_str())
+            let structure = crate::spec::structure();
+            structure.is_operation(&id) || structure.is_collection(&id)
         },
         "the command label `{command}` names no operation or collection of the tree"
     );
@@ -558,7 +558,7 @@ fn failure_text<R: Report>(command: &str, error: &CliError, data: Option<&R>, ex
         None => (crate::reports::declared_version(&id, BATCH_INPUT.load(std::sync::atomic::Ordering::Relaxed)).unwrap_or_else(|| DEFAULT_SCHEMA_VERSION.to_string()), None),
     };
     let mut meta = build_meta(command, schema_version, output, None, extra_meta).0;
-    if error.code() != "OPERATION_REQUIRED" && meta.operation.as_ref().is_some_and(|id| crate::spec::projection().catalog.collections.contains_key(id)) {
+    if error.code() != "OPERATION_REQUIRED" && meta.operation.as_ref().is_some_and(|id| crate::spec::structure().is_collection(id)) {
         meta.operation = None;
     }
     let document = Failure { ok: false, error: crate::cli_error::with_usage_hint(error, command).body(), data, meta };

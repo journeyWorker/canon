@@ -114,8 +114,12 @@ wildcard_imports = "warn"
 [profile.dev]
 debug = "line-tables-only"
 
+# Dependencies only are optimized (0.52, #180): canon's own crates stay unoptimized, so the tests keep their debug assertions and
+# the witness records (`CANON_WITNESS_DIR`), while the code a call spends most of its start in (clap, serde_json, schemars, the
+# `atip` projection) runs about twice as fast. A first build from an empty target directory takes about twice as long.
 [profile.dev.package."*"]
 debug = false
+opt-level = 2
 
 # Size-optimized release profile. `panic = "abort"` is deliberately NOT
 # set: canon-policy wraps the CEL compiler/interpreter in

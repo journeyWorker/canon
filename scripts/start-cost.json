@@ -1,0 +1,7 @@
+{
+  "_about": "The instruction limits of scripts/start-cost.py: one `canon status --json` in an empty repository, counted by callgrind. 0.51.0 took 3,260,000,000 in the dev build (0.52, #180); a limit is the measured value with room for the libc routines a runner's CPU selects.",
+  "limits": {
+    "dev": 500000000,
+    "release": 250000000
+  }
+}

@@ -709,11 +709,11 @@ fn collect_families() -> Vec<FamilySurface> {
         .collect()
 }
 
-/// `commands`: the operations of the catalog ([`crate::spec::projection`]), by their command words, so the index can never
+/// `commands`: the operations of the catalog ([`crate::spec::structure`]), by their command words, so the index can never
 /// name a command the parser lacks. `role` keeps only the operations that role's steps use.
 fn collect_commands(role: Option<crate::role::Role>) -> Vec<CommandSurface> {
-    crate::spec::projection()
-        .tree
+    crate::spec::structure()
+        .tree()
         .operations
         .iter()
         .filter(|entry| role.is_none_or(|role| crate::spec::roles_of(&entry.operation).contains(&role)))
