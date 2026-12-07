@@ -580,7 +580,7 @@ fn parse_sha256(s: &str) -> Result<String, String> {
     if s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
         Ok(s.to_string())
     } else {
-        Err(format!("--evaluator-digest `{s}` is not a sha256 — expected 64 lowercase hex characters"))
+        Err("not a sha256: expected 64 lowercase hex characters".to_string())
     }
 }
 

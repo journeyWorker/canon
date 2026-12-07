@@ -67,10 +67,10 @@ Feature: ATIP 1.1 contract
   @case:happy
   @flow:canon-0-34-atip-1-1.F4
   @atip.contract11.08
-  Scenario: An empty value the caller sent is received empty, and a value never sent has no received
+  Scenario: A value the caller sent, empty or not, is never repeated
     Given a repo
-    When canon findings create runs with --change given as an empty string, and again with no --change
-    Then the first is INPUT_INVALID with received empty string, the second is INPUT_INVALID with no received member
+    When canon findings create runs with --change given as an empty string, as --change= and as --change with no value, and again with no --change
+    Then each is INPUT_INVALID at /change, and none carries a received member
 
   # canon: {"schema":1,"at":"2026-11-01T07:34:15Z","actor":{"agent_id":"impl-atip-1-1","role":"implementer","session_id":"s-0-34-atip-1-1"}}
   @subject:atip-contract

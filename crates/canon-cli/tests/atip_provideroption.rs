@@ -257,7 +257,7 @@ fn atip_provideroption_02_a_name_that_is_not_one_of_the_four_is_refused_with_its
         let (dir, call) = init_fresh(&[&given]);
         assert_eq!((call.exit, call.code(), call.field()), (2, "INPUT_INVALID", "/harness"), "init `{value}`: {}", call.document);
         assert_eq!(call.document["error"]["expected"], json!(NAMES), "init `{value}`: {}", call.document);
-        assert_eq!(call.document["error"]["received"], value, "init `{value}`: {}", call.document);
+        assert!(call.document["error"].get("received").is_none(), "init `{value}`: {}", call.document);
         assert!(call.changed.is_empty(), "init `{value}` wrote {:?}", call.changed);
         assert!(!dir.path().join("canon.yaml").exists());
         for command in SKILLS_COMMANDS {
@@ -383,7 +383,8 @@ fn atip_provideroption_06_check_and_doctor_refuse_what_install_refuses() {
         assert_refused(&[command, "--harness", "claude", "--no-harness"], "INPUT_INVALID", "/noHarness");
         // A list in the old spelling is a removed spelling, not a harness.
         let got = assert_refused(&[command, "--providers", "claude"], "INPUT_INVALID", "/providers");
-        assert!(got.document["error"]["hint"]["text"].as_str().unwrap_or_default().contains("--harness claude"), "{}", got.document);
+        assert_eq!((got.document["error"]["hint"]["operation"].as_str(), &got.document["error"]["hint"]["arguments"]), (Some(command), &json!({"harness": ["claude"]})), "{}", got.document);
+        assert!(!got.document["error"]["hint"]["text"].as_str().unwrap_or_default().contains("claude"), "the text repeats no value: {}", got.document);
     }
 }
 
@@ -464,20 +465,23 @@ fn atip_provideroption_08_an_empty_harness_list_is_omitted_and_invalid_choices_a
 // ===========================================================================
 // atip.provideroption.09 - 11 (F5): the old spelling.
 
-/// The command line a hint offers: the text between the first pair of backticks, without its `canon`.
-fn hinted_line(hint: &str) -> Vec<String> {
-    let line = hint.split('`').nth(1).unwrap_or_else(|| panic!("a command line in the hint: {hint}"));
-    line.strip_prefix("canon ").unwrap_or_else(|| panic!("a canon command line: {line}")).split(' ').map(str::to_string).collect()
+/// The hint of a removed `--providers`: its text names the replacement and no value the caller sent (0.52, ATIP-0006@2.0 1.1), and its
+/// step, `operation` with the corrected `arguments`, is the call to run.
+fn hinted_step(doc: &Value) -> Vec<String> {
+    let hint = &doc["error"]["hint"];
+    let text = hint["text"].as_str().unwrap_or_default();
+    assert!(text.contains("`--harness`") && !text.contains("codex") && !text.contains("omp"), "{doc}");
+    harness::step::argv(hint)
 }
 
 #[test]
-fn atip_provideroption_09_the_old_providers_is_refused_with_a_hint_whose_line_runs() {
+fn atip_provideroption_09_the_old_providers_is_refused_with_a_hint_whose_step_runs() {
     // init: a comma list, the `=` form, and none.
-    for (typed, expected_line) in [
-        (vec!["init", "--providers", "claude,omp", "--json"], "init --harness claude --harness omp --json"),
-        (vec!["init", "--providers=omp,claude", "--json"], "init --harness omp --harness claude --json"),
-        (vec!["init", "--providers", "none", "--json"], "init --no-harness --json"),
-        (vec!["init", "--providers", "pi,pi", "--json"], "init --harness pi --harness pi --json"),
+    for (typed, expected) in [
+        (vec!["init", "--providers", "claude,omp", "--json"], json!({"harness": ["claude", "omp"]})),
+        (vec!["init", "--providers=omp,claude", "--json"], json!({"harness": ["omp", "claude"]})),
+        (vec!["init", "--providers", "none", "--json"], json!({"noHarness": true})),
+        (vec!["init", "--providers", "pi,pi", "--json"], json!({"harness": ["pi", "pi"]})),
     ] {
         let dir = fresh();
         let before = harness::tree(dir.path());
@@ -485,15 +489,14 @@ fn atip_provideroption_09_the_old_providers_is_refused_with_a_hint_whose_line_ru
         let doc = document(&output);
         assert_eq!((output.status.code(), doc["error"]["code"].as_str(), doc["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/providers")), "{typed:?}: {doc}");
         assert_eq!(harness::changed(&before, &harness::tree(dir.path())), Vec::<PathBuf>::new(), "{typed:?} wrote");
-        let hint = doc["error"]["hint"]["text"].as_str().unwrap_or_default();
-        let line = hinted_line(hint);
-        assert_eq!(line.join(" "), expected_line, "{typed:?}: {hint}");
-        // The corrected line, as the hint gives it, runs.
+        assert_eq!((doc["error"]["hint"]["operation"].as_str(), &doc["error"]["hint"]["arguments"]), (Some("init"), &expected), "{typed:?}: {doc}");
+        // The corrected call, as the hint's step gives it, runs.
+        let line = hinted_step(&doc);
         let output = run_strings(dir.path(), &line);
         assert!(output.status.success(), "`canon {}`: {}{}", line.join(" "), String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
         assert!(dir.path().join("canon.yaml").is_file());
     }
-    // The three skills commands, with the other options kept in place.
+    // The three skills commands, with the other options kept.
     for command in SKILLS_COMMANDS {
         let mut typed = vec![command, "--providers", "codex,pi"];
         if command == "skills-install" {
@@ -504,8 +507,8 @@ fn atip_provideroption_09_the_old_providers_is_refused_with_a_hint_whose_line_ru
         let output = run(&repo, &typed);
         let doc = document(&output);
         assert_eq!((output.status.code(), doc["error"]["code"].as_str(), doc["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("/providers")), "{typed:?}: {doc}");
-        let line = hinted_line(doc["error"]["hint"]["text"].as_str().unwrap_or_default());
-        assert!(line.join(" ").starts_with(&format!("{command} --harness codex --harness pi")), "{line:?}");
+        assert_eq!((doc["error"]["hint"]["operation"].as_str(), &doc["error"]["hint"]["arguments"]["harness"]), (Some(command), &json!(["codex", "pi"])), "{doc}");
+        let line = hinted_step(&doc);
         let output = run_strings(&repo, &line);
         assert!(output.status.code().is_some_and(|code| code != 2), "`canon {}` is no longer a usage error: {}", line.join(" "), String::from_utf8_lossy(&output.stdout));
     }

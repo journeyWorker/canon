@@ -16,11 +16,9 @@ storage:
   mode: local
   attachments: git
 
-# canon's own changes live in .canon/changes/<slug>/ (`canon change new`
-# writes brief.md there); every reader reads them with no entry here.
-# Since 0.30 this repo keeps no external plans, so `sources` is empty.
-# Keep the key: without it the gate falls back to an openspec source at
-# the repo root.
+# canon's own changes live in .canon/changes/<slug>/ (`canon changes
+# create` writes brief.md there); every reader reads them with no entry
+# here. Since 0.30 this repo keeps no external plans, so `sources` is empty.
 plans:
   sources: []
 

@@ -634,7 +634,7 @@ fn authoring_init_94_an_unknown_provider_is_refused_and_nothing_is_written() {
     assert!(refusal.lines().any(|line| line == "  field: /harness") && refusal.lines().any(|line| line == "  expected: claude, codex, omp, pi"), "{refusal}");
     let json = init_with_source(&["--harness", "claude", "--harness", "gemini", "--json"], &repo, &source);
     let document: serde_json::Value = serde_json::from_slice(&json.stdout).expect("one JSON document");
-    assert_eq!((document["error"]["code"].as_str(), document["error"]["field"].as_str(), document["error"]["received"].as_str()), (Some("INPUT_INVALID"), Some("/harness"), Some("gemini")), "{document}");
+    assert_eq!((document["error"]["code"].as_str(), document["error"]["field"].as_str(), document["error"].get("received")), (Some("INPUT_INVALID"), Some("/harness"), None), "{document}");
     assert_eq!(document["error"]["expected"], serde_json::json!(["claude", "codex", "omp", "pi"]), "{document}");
     assert_eq!(std::fs::read_dir(&repo).unwrap().count(), 0, "nothing is written");
 }

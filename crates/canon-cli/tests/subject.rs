@@ -1432,6 +1432,32 @@ fn evidence_add_72_an_external_change_is_answered_in_a_canon_brief_and_its_rows_
     assert!(std::fs::read_to_string(&tasks).unwrap().contains("- [x] 1.1 Build the demo"), "the external task row flips");
 }
 
+/// plans.release052.11: with no `plans:` key (0.52 #178) the external proposal is not read, so the change has no brief and the
+/// subject's evidence is recorded with no hold; once `canon migrate` writes the openspec source the hold is back, as in 0.51.
+#[test]
+fn plans_release052_11_an_external_proposal_holds_evidence_only_once_migrate_names_its_source() {
+    let dir = repo();
+    seed_subject_with_changes(dir.path(), "demo-subject", SubjectStatus::Building, &["world.demo.01"], &["c-ext"]);
+    let ext = dir.path().join("openspec/changes/c-ext");
+    std::fs::create_dir_all(&ext).unwrap();
+    std::fs::write(ext.join("proposal.md"), "## Why\n\nA human's plan.\n").unwrap();
+    std::fs::write(ext.join("tasks.md"), "- [ ] 1 Build the demo\n").unwrap();
+    let brief = run(dir.path(), &["briefs", "get", "c-ext", "--json"]);
+    let body: serde_json::Value = serde_json::from_slice(&brief.stdout).expect("one JSON document");
+    assert!(body["data"].get("source").is_none() && body["error"].get("source").is_none(), "no external proposal is found: {body}");
+
+    let out = attest_scenario(dir.path(), &[]);
+    assert!(out.status.success(), "no brief holds the evidence: {}", stderr(&out));
+
+    let preview: serde_json::Value = serde_json::from_slice(&run(dir.path(), &["migrate", "--json"]).stdout).expect("one JSON document");
+    let digest = preview["data"]["planDigest"].as_str().unwrap_or_else(|| panic!("{preview}")).to_string();
+    let done = run(dir.path(), &["migrate", "--commit", "--plan-digest", &digest, "--json"]);
+    assert!(done.status.success(), "{}{}", stdout(&done), stderr(&done));
+    let out = attest_scenario(dir.path(), &[]);
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    assert!(stderr(&out).contains("BRIEF_APPROVAL_REQUIRED"), "{}", stderr(&out));
+}
+
 /// subject.lifecycle.28: the ship guard refuses a subject whose newest
 /// change comes from an external openspec plan with no canon brief,
 /// naming the canon `brief.md` to create with its `Source:` pointer;

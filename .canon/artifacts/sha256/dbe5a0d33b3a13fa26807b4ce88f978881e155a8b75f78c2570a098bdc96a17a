@@ -1,0 +1,10 @@
+test-release-workflow-safety exit 0
+test-check-release-binary exit 0
+test-build-scope exit 0
+test-ci-tested exit 0
+test-release-build exit 0
+test-next-dist-tag exit 0
+test-pr-aggregate exit 0
+test-start-cost exit 0
+check-release-workflow-safety: OK — build/publish matrices, env, and manifests are coherent
+check-release-workflow-safety exit 0

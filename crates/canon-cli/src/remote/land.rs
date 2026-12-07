@@ -115,7 +115,7 @@ fn pull_request_branch(rev: &str) -> Result<Option<String>, CliError> {
 pub fn land(root: &Path, from_ci: bool, branch: Option<&str>, product_rev: Option<&str>) -> Result<RemoteLandReport, CliError> {
     let settings = super::require(root)?;
     let given = product_rev.unwrap_or("HEAD");
-    let rev = super::product_rev(root, given).ok_or_else(|| refused("INPUT_INVALID", format!("{given} is not a commit of the product repository")).reason("INVALID_VALUE").field("/productRev").received(given.to_string()))?;
+    let rev = super::product_rev(root, given).ok_or_else(|| refused("INPUT_INVALID", "the value is not a commit of the product repository").reason("INVALID_VALUE").field("/productRev"))?;
     let default = super::access::product_default(root);
     let access = Access::open(root, settings, Need::Gate, &Branching { explicit: default.as_deref(), from_ci, tracked_canon: false })?;
     let copy = &access.copy;

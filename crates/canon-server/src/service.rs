@@ -45,12 +45,12 @@ fn upstream(problem: &ForgejoError) -> atip::Error {
 }
 
 fn not_found(id: &str) -> atip::Error {
-    error("REPOSITORY_NOT_FOUND", format!("the server has no records repository {id}")).received(id)
+    error("REPOSITORY_NOT_FOUND", format!("the server has no records repository {id}"))
 }
 
 /// The owner and name of a repository id the operation's domain already admitted.
 fn split(id: &str) -> Result<(&str, &str), atip::Error> {
-    remote::parse_repository_id(id).ok_or_else(|| error("INPUT_INVALID", format!("{id} is not <owner>:<name>")).reason("INVALID_VALUE").received(id))
+    remote::parse_repository_id(id).ok_or_else(|| error("INPUT_INVALID", "the repository id is not <owner>:<name>").reason("INVALID_VALUE"))
 }
 
 /// A random suffix of a token name: 16 hex digits.
@@ -101,7 +101,7 @@ impl Service {
         if self.config.serves(owner) {
             Ok(())
         } else {
-            Err(error("OWNER_DENIED", format!("this server does not serve the owner {owner}")).reason("NOT_ALLOWED").received(owner))
+            Err(error("OWNER_DENIED", format!("this server does not serve the owner {owner}")).reason("NOT_ALLOWED"))
         }
     }
 
@@ -132,7 +132,7 @@ impl Service {
             Caller::Ci(claims) => {
                 let named = claims.repository.to_ascii_lowercase();
                 if named != format!("{owner}/{name}") {
-                    return Err(error("OWNER_DENIED", format!("the identity token is for {named}, not {owner}/{name}")).reason("NOT_ALLOWED").received(id));
+                    return Err(error("OWNER_DENIED", format!("the identity token is for {named}, not {owner}/{name}")).reason("NOT_ALLOWED"));
                 }
             }
             Caller::Forgejo { token } => {
@@ -236,7 +236,7 @@ impl Service {
                 self.served(&claims.repository_owner.to_ascii_lowercase())?;
                 let named = claims.repository.to_ascii_lowercase();
                 if named != format!("{owner}/{name}") {
-                    return Err(error("OWNER_DENIED", format!("the identity token is for {named}, not {owner}/{name}")).reason("NOT_ALLOWED").received(id));
+                    return Err(error("OWNER_DENIED", format!("the identity token is for {named}, not {owner}/{name}")).reason("NOT_ALLOWED"));
                 }
                 let repo = self.forgejo.repo(owner, name).map_err(|e| upstream(&e))?.ok_or_else(|| not_found(id))?;
                 let branch = repo["default_branch"].as_str().unwrap_or_default();
@@ -248,16 +248,16 @@ impl Service {
                 self.served(owner)?;
                 let login = &self.login_of(token)?;
                 if !self.forgejo.is_org_owner(owner, login).map_err(|e| upstream(&e))? {
-                    return Err(error("OWNER_DENIED", format!("{login} is not in the Owners team of {owner}")).reason("NOT_ORG_OWNER").received(login.as_str()));
+                    return Err(error("OWNER_DENIED", format!("{login} is not in the Owners team of {owner}")).reason("NOT_ORG_OWNER"));
                 }
                 let existing = self.forgejo.repo(owner, name).map_err(|e| upstream(&e))?;
                 // the caller's default branch wins: a rerun puts back a default branch someone else's push changed
                 let branch = match (default_branch, &existing) {
                     (Some(branch), _) => branch.to_string(),
                     (None, Some(repo)) => repo["default_branch"].as_str().unwrap_or_default().to_string(),
-                    (None, None) => return Err(error("INPUT_INVALID", format!("{id} does not exist yet; making it needs defaultBranch")).reason("MISSING_ARGUMENT").field("/defaultBranch")),
+                    (None, None) => return Err(error("INPUT_INVALID", "the repository does not exist yet; making it needs defaultBranch").reason("MISSING_ARGUMENT").field("/defaultBranch")),
                 };
-                let conflict = |why: &str| error("REPOSITORY_CONFLICT", format!("{id} {why}; remote enable does not write over it")).received(id);
+                let conflict = |why: &str| error("REPOSITORY_CONFLICT", format!("{id} {why}; remote enable does not write over it"));
                 // a repository that holds other records is refused before anything of it changes
                 if let Some(repo) = &existing {
                     if repo["archived"] == true {
@@ -282,7 +282,7 @@ impl Service {
         self.served(owner)?;
         let login = self.login_of(token)?;
         if !self.forgejo.is_org_owner(owner, &login).map_err(|e| upstream(&e))? {
-            return Err(error("OWNER_DENIED", format!("{login} is not in the Owners team of {owner}")).reason("NOT_ORG_OWNER").received(login.as_str()));
+            return Err(error("OWNER_DENIED", format!("{login} is not in the Owners team of {owner}")).reason("NOT_ORG_OWNER"));
         }
         let repo = self.forgejo.repo(owner, name).map_err(|e| upstream(&e))?.ok_or_else(|| not_found(id))?;
         if repo["archived"].as_bool() != Some(true) {

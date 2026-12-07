@@ -102,6 +102,15 @@ bench:
     python3 scripts/bench/run.py --canon {{ target }}/release/canon --grid small --out {{ target }}/bench.tsv
     python3 scripts/bench/check_shape.py {{ target }}/bench.tsv --max-factor 20
 
+# The start cost of one call held to its limits (test.yml `offline` and `bench-shape`): `canon status --json` under callgrind in the dev and
+# the release build, and the check's own tests. Needs valgrind.
+start-cost:
+    python3 scripts/test-start-cost.py
+    cargo build --locked -p canon-cli --bin canon
+    python3 scripts/start-cost.py --canon {{ target }}/debug/canon --build dev
+    cargo build --release --locked -p canon-cli --bin canon
+    python3 scripts/start-cost.py --canon {{ target }}/release/canon --build release
+
 # Install the checker canon is held to: the pre-built `@journeykit/atip-check` (atip repo, `atip check`) from the lockfile in `tools/atip-check/`, which pins its
 # version and the sha512 of its platform packages. The CI job `atip` runs the same command.
 atip-install:
@@ -112,7 +121,7 @@ atip:
     cargo build --locked -p canon-cli --features remote-fake
     {{ atip_bin }} check --bin {{ target }}/debug/canon --level L2 --jobs 4 --fixture crates/canon-cli/tests/atip/canon.fixture.json
 
-# The same with `--deep` (declaration against behaviour, about two minutes): what CI's `atip` job runs; run it once before a release.
+# The same with `--deep` (declaration against behaviour: 4.5 minutes on GitHub's runner, 13 to 17 on the build sandbox, with checker 0.9.0 at 0.52): what CI's `atip` job runs; run it once before a release.
 atip-deep:
     cargo build --locked -p canon-cli --features remote-fake
     {{ atip_bin }} check --bin {{ target }}/debug/canon --level L2 --jobs 4 --deep --fixture crates/canon-cli/tests/atip/canon.fixture.json

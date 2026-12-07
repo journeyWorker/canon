@@ -83,7 +83,7 @@ pub fn server_url(url: &str) -> Result<String, CliError> {
     let key = key(url);
     let host = key.strip_prefix("https://").or_else(|| key.strip_prefix("http://")).unwrap_or_default();
     if host.is_empty() || host.starts_with('/') {
-        return Err(refused("INPUT_INVALID", format!("`{url}` is not the URL of a canon server: give it as https://<host>")).reason("INVALID_VALUE").field("/url").received(url.to_string()));
+        return Err(refused("INPUT_INVALID", "the value is not the URL of a canon server: give it as https://<host>").reason("INVALID_VALUE").field("/url"));
     }
     Ok(key)
 }
@@ -172,8 +172,8 @@ pub fn state(url: &str, now: chrono::DateTime<chrono::Utc>) -> State {
 pub fn require(url: &str) -> Result<Entry, CliError> {
     match state(url, chrono::Utc::now()) {
         State::Valid(entry) => Ok(entry),
-        State::None => Err(refused("REMOTE_CREDENTIAL_REQUIRED", format!("canon keeps no credential for {}", key(url))).received(key(url))),
-        State::Expired(entry) => Err(refused("REMOTE_CREDENTIAL_EXPIRED", format!("the credential for {} expired at {}", key(url), entry.expires_at.unwrap_or_default())).received(key(url))),
+        State::None => Err(refused("REMOTE_CREDENTIAL_REQUIRED", "canon keeps no credential for this canon server")),
+        State::Expired(entry) => Err(refused("REMOTE_CREDENTIAL_EXPIRED", format!("the credential for this canon server expired at {}", entry.expires_at.unwrap_or_default()))),
     }
 }
 

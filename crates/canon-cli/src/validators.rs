@@ -30,7 +30,7 @@ use crate::cli_error::{CliError, CliErrorExt as _};
 pub fn parse(args: Vec<std::ffi::OsString>) -> Result<(clap::Command, clap::ArgMatches), ExitCode> {
     let mut relaxed = crate::arg_rules::relaxed::tree(crate::cli::command());
     relaxed.build();
-    match relaxed.clone().try_get_matches_from(args.clone()) {
+    match relaxed.try_get_matches_from_mut(args.clone()) {
         Ok(matches) => Ok((relaxed, matches)),
         Err(error) => {
             // `--help --json` and `--version --json` answer a refusal, after the path is resolved (ATIP-0035 1.2).
@@ -72,12 +72,12 @@ fn as_validator(error: CliError, node: &clap::Command, path: &str, given: &Map<S
 }
 
 fn check_change_slug(slug: &str) -> Result<(), CliError> {
-    let reserved = crate::spec::projection().operations.iter().any(|doc| {
+    let reserved = crate::spec::structure().operations().iter().any(|doc| {
         let (collection, verb) = atip::id::split(&doc.operation);
         matches!(collection, Some("changes" | "briefs")) && slug == verb
     });
     if reserved {
-        return Err(crate::cli_error::refused("INPUT_INVALID", format!("`{slug}` is an operation verb of changes or briefs, not a change id")).field("/id").received(slug));
+        return Err(crate::cli_error::refused("INPUT_INVALID", "the id is an operation verb of changes or briefs, not a change id").field("/id"));
     }
     Ok(())
 }

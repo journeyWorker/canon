@@ -815,7 +815,7 @@ fn refused_places(value: &str) -> Vec<(String, String, String)> {
             let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
             let got = call(&argv);
             assert_eq!((got.exit, got.code(), got.field()), (2, "INPUT_INVALID", pointer(option).as_str()), "`canon {command} --{option} {value}`: {}", got.envelope);
-            assert_eq!(got.envelope["error"]["received"], value, "`canon {command} --{option} {value}`: {}", got.envelope);
+            assert!(got.envelope["error"].get("received").is_none(), "`canon {command} --{option} {value}`: {}", got.envelope);
             assert!(got.changed.is_empty(), "`canon {command} --{option} {value}` wrote {:?}", got.changed);
             (option.to_string(), command.to_string(), got.envelope["error"]["message"].as_str().unwrap_or_default().to_string())
         })

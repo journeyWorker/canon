@@ -217,7 +217,8 @@ fn context_capability_16_a_removed_flag_spelling_is_refused_with_the_flag_that_r
     let body = usage_error(&old);
     assert_eq!(body["error"]["hint"]["arguments"]["subject"], "demo", "{body}");
     assert_eq!(body["error"]["field"], "/subjectId", "{body}");
-    assert!(body["error"]["hint"]["text"].as_str().unwrap().contains("`canon changes create --id add-search --subject demo --title 'Add search' --json`"), "{body}");
+    assert_eq!((body["error"]["hint"]["operation"].as_str(), &body["error"]["hint"]["arguments"]), (Some("changes.create"), &serde_json::json!({"id": "add-search", "subject": "demo", "title": "Add search"})), "{body}");
+    assert!(body["error"]["hint"]["text"].as_str().unwrap().contains("`--subject`") && !body["error"]["hint"]["text"].as_str().unwrap().contains("Add search"), "{body}");
     assert!(!repo.join(".canon/changes/add-search").exists(), "a refused spelling runs nothing");
 
     let new = canon_in(repo, &["changes", "create", "--id", "add-cart", "--subject", "demo", "--title", "Add cart", "--json"]);

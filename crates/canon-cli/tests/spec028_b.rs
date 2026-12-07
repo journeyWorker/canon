@@ -158,7 +158,7 @@ fn scaffold_15_a_batch_with_an_invalid_case_writes_nothing_and_points_at_the_ele
     let body = json(&out);
     assert_eq!(body["ok"], false, "{body}");
     assert_eq!(body["error"]["field"], "/1/case", "{body}");
-    assert_eq!(body["error"]["received"], "Not A Slug", "{body}");
+    assert!(body["error"].get("received").is_none(), "{body}");
     assert!(!repo.join(".canon/specs/kind=feature/area=demo").exists(), "element 0 was not written");
     assert_eq!(tree(repo), before, "the refused batch changed nothing");
 
@@ -179,7 +179,7 @@ fn skills_install_04_the_content_hash_is_stable_and_content_addressed() {
     assert!(a.starts_with("sha256:"), "{a}");
 }
 
-/// skills.install.07: an unknown provider fails naming it, before any projection or lock is written.
+/// skills.install.07: an unknown provider is refused at `--harness`, before any projection or lock is written.
 #[test]
 fn skills_install_07_an_unknown_provider_is_refused_before_anything_is_written() {
     let dir = repo();
@@ -190,7 +190,7 @@ fn skills_install_07_an_unknown_provider_is_refused_before_anything_is_written()
     let body = json(&out);
     assert_eq!(body["ok"], false, "{body}");
     assert_eq!(body["error"]["code"], "INPUT_INVALID", "{body}");
-    assert_eq!(body["error"]["received"], "gemini", "the provider is named: {body}");
+    assert!(body["error"].get("received").is_none(), "the provider is not repeated: {body}");
     assert_eq!(body["error"]["field"], "/harness", "{body}");
     assert_eq!(body["error"]["expected"], serde_json::json!(["claude", "codex", "omp", "pi"]), "the names are listed: {body}");
     assert_eq!(tree(repo), before, "no projection and no lock were written");

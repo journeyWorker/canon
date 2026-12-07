@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="20" skipped="0" failures="0" errors="0" uuid="45215782-ebae-4a4f-9551-67b2ddff6701" timestamp="2026-12-07T12:32:35.697+00:00" time="97.304">
+    <testsuite name="canon-cli::remote_classes" tests="1" skipped="0" errors="0" failures="0">
+        <testcase name="remote_release051_23_canon_0_50_refuses_a_repository_in_remote_mode_with_config_invalid" classname="canon-cli::remote_classes" timestamp="2026-12-07T12:32:35.698+00:00" time="1.416"/>
+    </testsuite>
+    <testsuite name="canon-cli::remote_mode" tests="14" skipped="0" errors="0" failures="0">
+        <testcase name="remote_release051_08_enable_refuses_a_dirty_tree_a_stale_plan_and_a_repository_with_records" classname="canon-cli::remote_mode" timestamp="2026-12-07T12:32:35.698+00:00" time="23.905"/>
+        <testcase name="remote_release051_09_enable_run_again_after_its_push_goes_on_without_pushing" classname="canon-cli::remote_mode" timestamp="2026-12-07T12:32:35.698+00:00" time="29.441"/>
+        <testcase name="remote_release051_07_enable_moves_the_records_file_by_file_and_a_fresh_clone_works_from_the_copy" classname="canon-cli::remote_mode" timestamp="2026-12-07T12:32:35.698+00:00" time="42.042"/>
+        <testcase name="remote_release051_10_local_merges_before_the_move_are_imported_and_an_open_branch_is_adopted" classname="canon-cli::remote_mode" timestamp="2026-12-07T12:32:35.698+00:00" time="51.630"/>
+        <testcase name="remote_release051_15_reserved_branches_are_refused_and_a_draft_stops_the_update_that_would_overwrite_it" classname="canon-cli::remote_mode" timestamp="2026-12-07T12:32:35.699+00:00" time="55.654"/>
+        <testcase name="remote_release051_12_writes_are_refused_on_the_default_branch_offline_detached_and_without_access" classname="canon-cli::remote_mode" timestamp="2026-12-07T12:32:35.698+00:00" time="64.588"/>
+        <testcase name="remote_release051_17_the_gate_fails_each_remote_check_by_name_and_ci_writes_no_evidence_where_it_must_not" classname="canon-cli::remote_mode" timestamp="2026-12-07T12:32:35.698+00:00" time="65.903"/>
+        <testcase name="remote_release051_16_ci_exchanges_by_the_rules_reads_its_branch_and_the_default_branch_workflow_passes" classname="canon-cli::remote_mode" timestamp="2026-12-07T12:32:35.699+00:00" time="71.698"/>
+        <testcase name="remote_release051_11_a_write_is_one_commit_with_one_fetch_and_one_push_and_concurrent_writers_both_land" classname="canon-cli::remote_mode" timestamp="2026-12-07T12:32:35.699+00:00" time="75.072"/>
+        <testcase name="remote_release051_20_disable_puts_the_records_back_byte_for_byte_and_archive_keeps_the_repository" classname="canon-cli::remote_mode" timestamp="2026-12-07T12:32:59.606+00:00" time="56.178"/>
+        <testcase name="remote_release051_14_sync_takes_in_land_commits_once_and_publish_sends_a_hand_edit_once" classname="canon-cli::remote_mode" timestamp="2026-12-07T12:32:35.698+00:00" time="80.488"/>
+        <testcase name="remote_release051_19_land_refuses_a_ci_account_and_a_conflicting_merge_leaves_the_default_branch" classname="canon-cli::remote_mode" timestamp="2026-12-07T12:32:37.119+00:00" time="80.298"/>
+        <testcase name="remote_release051_18_land_makes_one_land_commit_per_merged_commit_for_every_merge_style" classname="canon-cli::remote_mode" timestamp="2026-12-07T12:32:35.699+00:00" time="96.979"/>
+        <testcase name="remote_release051_21_disable_and_archive_refuse_a_stale_copy_open_records_an_unmerged_move_and_an_unknown_repository" classname="canon-cli::remote_mode" timestamp="2026-12-07T12:33:05.142+00:00" time="67.859"/>
+    </testsuite>
+    <testsuite name="canon-server::server_forgejo" tests="5" skipped="0" errors="0" failures="0">
+        <testcase name="atip_release052_09_no_401_carries_accept_query" classname="canon-server::server_forgejo" timestamp="2026-12-07T12:33:17.744+00:00" time="10.913"/>
+        <testcase name="remote_release051_04_a_forgejo_that_is_down_is_upstream_unavailable_and_nothing_is_made" classname="canon-server::server_forgejo" timestamp="2026-12-07T12:33:40.291+00:00" time="12.396"/>
+        <testcase name="remote_release051_03_sweep_deletes_an_expired_token_and_git_then_refuses_it" classname="canon-server::server_forgejo" timestamp="2026-12-07T12:33:31.360+00:00" time="23.579"/>
+        <testcase name="remote_release051_02_tokens_create_gives_each_caller_the_account_its_rules_name_and_refuses_the_rest" classname="canon-server::server_forgejo" timestamp="2026-12-07T12:33:28.665+00:00" time="31.822"/>
+        <testcase name="remote_release051_01_prepare_twice_changes_nothing_a_lost_token_file_is_made_again_and_check_names_six_checks" classname="canon-server::server_forgejo" timestamp="2026-12-07T12:33:27.337+00:00" time="38.074"/>
+    </testsuite>
+</testsuites>

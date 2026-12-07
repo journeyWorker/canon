@@ -53,8 +53,10 @@ pub struct ReportSchema {
     pub schema: Value,
 }
 
-/// A [`ReportSchema`] without its schema, which costs to build: what the output of a run is named by.
-struct ReportRow {
+/// A [`ReportSchema`] without its schema, which costs to build: what the output of a run is named by, and all a catalog
+/// that holds no report schema ([`crate::spec::structure`]) reads of a report.
+#[derive(Debug)]
+pub struct ReportRow {
     command: &'static str,
     name: String,
     schema_version: String,
@@ -120,10 +122,26 @@ pub fn schema_of<R: JsonSchema>() -> Value {
     serde_json::to_value(generator.into_root_schema_for::<R>()).expect("a JSON Schema serializes")
 }
 
-/// The typed reports of `command` (one entry per output, the batch output included), each with its schema: the
-/// schemas a command document carries. Only this command's schemas are built.
-pub fn schemas_of(command: &str) -> Vec<ReportSchema> {
-    report_rows().iter().filter(|row| row.command == command).map(row_schema).collect()
+impl ReportRow {
+    /// `<PascalCaseCommandId>Report`, the name the per-leaf table gives it.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// `"<major>.<minor>"` of the report's shape.
+    pub fn schema_version(&self) -> &str {
+        &self.schema_version
+    }
+
+    /// The report with its schema, built now.
+    pub fn schema(&self) -> ReportSchema {
+        row_schema(self)
+    }
+}
+
+/// The typed reports of `command` (one entry per output, the batch output included), their schemas not built.
+pub fn rows_of(command: &str) -> impl Iterator<Item = &'static ReportRow> + '_ {
+    report_rows().iter().filter(move |row| row.command == command)
 }
 
 fn row_schema(row: &ReportRow) -> ReportSchema {

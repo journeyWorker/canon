@@ -152,7 +152,7 @@ pub fn read(root: &Command, relaxed: &Command, first: &ArgMatches, program: OsSt
         crate::run::entry::record_context(root, first);
         Read::Exit(ExitCode::from(error.emit(label, json)))
     };
-    let operation = match atip::help::require_operation(&crate::spec::projection().catalog, &leaf.words) {
+    let operation = match atip::help::require_operation(crate::spec::structure().for_crate(), &leaf.words) {
         Ok(operation) => operation,
         Err((_, error)) => return fail(error, &label),
     };

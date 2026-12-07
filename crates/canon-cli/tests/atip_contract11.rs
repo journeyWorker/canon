@@ -1,5 +1,5 @@
 //! atip/1 1.1 adoption (canon 0.34, `canon-0-34-atip-1-1`), the parts that need the built binary:
-//! `meta.contractVersion` on every envelope, the empty `received`, the `USAGE` hint when no argument can be
+//! `meta.contractVersion` on every envelope, no `received` of what the caller sent, the `USAGE` hint when no argument can be
 //! named, and the tool-wide options after a group word. Tests are named after the scenario they prove
 //! (`atip.contract11.NN`).
 
@@ -51,12 +51,12 @@ fn atip_contract11_01_every_envelope_declares_the_contract_and_its_version_and_a
 }
 
 #[test]
-fn atip_contract11_08_an_empty_value_the_caller_sent_is_received_empty_and_a_value_never_sent_has_no_received() {
+fn atip_contract11_08_a_value_the_caller_sent_empty_or_not_is_never_repeated() {
     let dir = repo();
     let empty = json(&canon(dir.path(), &["findings", "create", "--change", "", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "a", "--summary", "s", "--json"]));
     assert_eq!(empty["error"]["code"], "INPUT_INVALID", "{empty}");
     assert_eq!(empty["error"]["field"], "/change", "{empty}");
-    assert_eq!(empty["error"]["received"], "", "{empty}");
+    assert!(empty["error"].get("received").is_none(), "a value the caller sent is not repeated (ATIP-0006@2.0 1.1): {empty}");
     assert_eq!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &empty, None), Vec::<String>::new());
     let absent = json(&canon(dir.path(), &["findings", "create", "--json"]));
     assert_eq!(absent["error"]["code"], "INPUT_INVALID", "{absent}");
@@ -69,7 +69,7 @@ fn atip_contract11_08_an_empty_value_the_caller_sent_is_received_empty_and_a_val
     }
     // The value is judged by the domain stage (after `required`, spec 11.7 step 6), so the rest of the call is whole.
     let equals = json(&canon(dir.path(), &["findings", "create", "--change=", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "a", "--summary", "s", "--json"]));
-    assert_eq!(equals["error"]["received"], "", "an explicit empty value keeps received: {equals}");
+    assert_eq!((equals["error"]["field"].as_str(), equals["error"].get("received")), (Some("/change"), None), "{equals}");
     // An empty key is distinct from the document root; this refusal names that key, not an argument value.
     let document = json(&canon(dir.path(), &["scenarios", "create", "--input", r#"{"id":"auth.login.01","title":"t","":1}"#, "--json"]));
     assert_eq!((document["error"]["code"].as_str(), document["error"]["reason"].as_str(), document["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("UNKNOWN_ARGUMENT"), Some("/")), "{document}");
@@ -143,15 +143,15 @@ fn atip_contract11_16_a_group_option_that_is_not_tool_wide_or_has_no_value_is_st
         assert_eq!(atip::check::envelope_problems(&canon_cli::spec::projection().catalog, &document, None), Vec::<String>::new(), "{args:?}");
     }
     // A malformed tool-wide option with no value is refused before the group can run.
-    for (args, field, reason, received) in [
-        (vec!["findings", "--repo", "--json"], "/repo", "UNKNOWN_ARGUMENT", Some("--repo")),
-        (vec!["findings", "--as", "--json"], "", "INVALID_VALUE", None),
+    for (args, field, reason) in [
+        (vec!["findings", "--repo", "--json"], "/repo", "UNKNOWN_ARGUMENT"),
+        (vec!["findings", "--as", "--json"], "", "INVALID_VALUE"),
     ] {
         let out = canon(dir.path(), &args);
         assert_eq!(out.status.code(), Some(2), "{args:?}");
         let document = json(&out);
-        assert_eq!((document["error"]["code"].as_str(), document["error"]["field"].as_str(), document["error"]["reason"].as_str(), document["error"]["received"].as_str()),
-            (Some("INPUT_INVALID"), Some(field), Some(reason), received), "{args:?}: {document}");
+        assert_eq!((document["error"]["code"].as_str(), document["error"]["field"].as_str(), document["error"]["reason"].as_str(), document["error"].get("received")),
+            (Some("INPUT_INVALID"), Some(field), Some(reason), None), "{args:?}: {document}");
         assert_ne!(document["error"]["code"], "OPERATION_REQUIRED", "{args:?}");
     }
     // After a leaf nothing is hoisted: a leaf that does not take the option refuses it as USAGE, naming it.

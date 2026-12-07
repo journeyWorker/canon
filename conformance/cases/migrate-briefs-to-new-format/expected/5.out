@@ -1,4 +1,2 @@
-canon migrate: plan:
-  left: .canon stays where it is: the openspec reader cannot read it (invalid-change-id-grammar)
-  left: .git stays where it is: the openspec reader cannot read it (invalid-change-id-grammar)
+canon migrate: nothing to migrate; the repo is on the 0.17 layout, the 0.30 names and the `storage:` setting
 planDigest sha256:5f90d38281743865886d9ebda7b2f375fc6bd33872823a9cb61dbefd0fa8fdbb; nothing written. To act: canon migrate --commit --plan-digest=sha256:5f90d38281743865886d9ebda7b2f375fc6bd33872823a9cb61dbefd0fa8fdbb

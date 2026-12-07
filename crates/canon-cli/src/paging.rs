@@ -131,7 +131,7 @@ pub fn paginate<T>(scope: &str, items: Vec<T>, key: impl Fn(&T) -> String, page:
                     found = Some(keys.len() - 1);
                 }
             }
-            found.ok_or_else(|| atip::cursor::expired(&operation, &page.arguments))? + 1
+            found.ok_or_else(atip::cursor::expired)? + 1
         }
     };
 

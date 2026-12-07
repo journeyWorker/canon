@@ -551,6 +551,13 @@ fn run_case(case: &Case, bless: bool) -> Result<(), String> {
                 );
             }
         }
+        // The structure stage of the catalog stands a marked object schema in for each report schema it does not build
+        // (0.52, #180): no answer, whatever it is, may reach one.
+        for (stream, actual) in [("out", &stdout), ("err", &stderr)] {
+            if actual.contains(canon_cli::spec::STUB_MARKER) {
+                let _ = writeln!(failures, "step {n} (`{invocation}`): std{stream} carries the structure stage's stand-in schema ({}):\n{actual}", canon_cli::spec::STUB_MARKER);
+            }
+        }
 
         for (stream, actual) in [("out", &stdout), ("err", &stderr)] {
             let path = expected_dir.join(format!("{n}.{stream}"));

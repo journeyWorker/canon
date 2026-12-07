@@ -604,7 +604,7 @@ fn gate_check_108_selftest_refuses_an_unknown_suite_and_runs_nothing() {
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
     assert!(out.stdout.is_empty(), "no suite ran, so no result line: {}", text(&out));
     let message = text(&out);
-    assert!(message.contains("no-such-suite") && message.contains("policy-expressions") && message.contains("trust-spine-gate"), "the refusal lists the suites: {message}");
+    assert!(!message.contains("no-such-suite") && message.contains("policy-expressions") && message.contains("trust-spine-gate"), "the refusal lists the suites and repeats no value: {message}");
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "nothing was written");
 
     // A named suite, by contrast, runs and exits 0.

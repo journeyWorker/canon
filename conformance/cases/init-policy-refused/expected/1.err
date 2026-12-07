@@ -1,4 +1,4 @@
-canon: INPUT_INVALID: invalid value 'extreme' for '--policy <LEVEL>'
+canon: INPUT_INVALID: the value given for `--policy` is not one it takes
   field: /policy
   expected: light, standard, strict
   hint: a working call: canon init; `canon schema init --json` lists every argument

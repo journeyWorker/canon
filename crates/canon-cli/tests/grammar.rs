@@ -269,7 +269,7 @@ fn an_unknown_canon_role_is_refused_with_unknown_role() {
     let out = canon_with(dir.path(), &["status", "--json"], &[("CANON_ROLE", "janitor")]);
     assert_eq!(out.status.code(), Some(2), "{}{}", stdout(&out), stderr(&out));
     assert_eq!(json_of(&out)["error"]["code"], "ROLE_INVALID");
-    assert!(json_of(&out)["error"]["message"].as_str().unwrap().contains("janitor"), "{}", stdout(&out));
+    assert!(!stdout(&out).contains("janitor"), "the variable's value is not repeated: {}", stdout(&out));
     assert!(stderr(&out).is_empty(), "--json writes nothing to stderr: {}", stderr(&out));
 
     let schema = canon_with(dir.path(), &["schema", "--json"], &[("CANON_ROLE", "janitor")]);

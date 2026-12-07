@@ -186,6 +186,7 @@ const INCOMPLETE: &[(&str, bool, &[&str])] = &[
         &[
             "CONFIG_INVALID",
             "SKILLS_SOURCE_NOT_FOUND",
+            "SKILLS_TARGET_INVALID",
         ],
     ),
     ("INVENTORY_INCOMPLETE", false, &["INVENTORY_FAILED", "INVENTORY_INVALID"]),
@@ -708,16 +709,15 @@ fn atip_midway_04_a_skill_directory_that_cannot_be_written_after_the_writes_is_w
 }
 
 /// atip.midway.05: a stop that is not a refusal of `canon skills install` is a failure of the skills category and keeps its own code
-/// (`SKILLS_FAILED`, exit 1), with no reason; it is not `INIT_INCOMPLETE`.
+/// (`SKILLS_FAILED`, exit 1), with no reason; it is not `INIT_INCOMPLETE`. A link at the skills directory is a refusal since 0.52
+/// (`SKILLS_TARGET_INVALID`, `skills_release052_14`); an install lock that is not JSON stops the install.
 #[test]
 fn atip_midway_05_a_skill_install_failure_that_is_not_a_refusal_keeps_the_skills_failure_code() {
     let dir = tempfile::tempdir().expect("a temp dir");
     let source = skill_source(dir.path());
     let repo = pi_repo(dir.path(), "repo");
-    let elsewhere = dir.path().join("elsewhere");
-    std::fs::create_dir_all(&elsewhere).expect("a directory");
-    std::os::unix::fs::symlink(&elsewhere, repo.join(".pi/skills"))
-        .expect("a symlink at the skills directory");
+    std::fs::create_dir_all(repo.join(".canon/skills")).expect("a directory");
+    std::fs::write(repo.join(".canon/skills/.install-lock.json"), "{ not json").expect("a lock that is not JSON");
     let out = canon(&repo, &["init", "--json"], &source);
     assert_eq!(
         out.status.code(),

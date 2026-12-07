@@ -390,12 +390,12 @@ impl BriefStatus {
 }
 
 /// The `openspec` plan source roots an external change's `proposal.md`
-/// is found under, resolved the way `canon tasks done` resolves plan
-/// sources (an absent `plans:` section falls back to the repo root).
+/// is found under: the `openspec` entries of `plans.sources`, read the
+/// way every command reads them (an absent `plans:` key names none, #178).
 /// `Err` names why `canon.yaml`'s `plans:` section cannot be read; then
 /// no external proposal is found.
 pub fn plan_roots(repo: &Path) -> Result<Vec<PathBuf>, crate::plans::PlansError> {
-    crate::plans::load_plan_sources_for_gate(repo)
+    crate::plans::load_plan_sources_from_config(&repo.join("canon.yaml"), repo)
         .map(|sources| sources.iter().filter(|source| source.dialect() == "openspec").map(|source| source.root().to_path_buf()).collect())
 }
 

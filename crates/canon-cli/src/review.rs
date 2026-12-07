@@ -502,7 +502,7 @@ impl crate::reports::Report for ReviewBriefReport {}
 pub(crate) fn plan_digest_of(change: &ChangeId, given: &str) -> Result<String, CliError> {
     let digest = given.split_once('=').filter(|(named, digest)| *named == change.as_str() && digest.starts_with("sha256:")).map(|(_, digest)| digest.to_string());
     digest.ok_or_else(|| {
-        crate::cli_error::refused("INPUT_INVALID", format!("--digest takes `{}=sha256:<digest>`, got `{given}`", change.as_str())).reason("INVALID_VALUE").field("--digest").hint(atip::Hint::text(format!("copy the `digest:` line `canon briefs get {} --body` printed, after `{}=`", change.as_str(), change.as_str())))
+        crate::cli_error::refused("INPUT_INVALID", "--digest takes `<change>=sha256:<digest>`, the change being the one reviewed").reason("INVALID_VALUE").field("--digest").hint(atip::Hint::text("copy the `digest:` line `canon briefs get <change> --body` printed, after `<change>=`"))
     })
 }
 

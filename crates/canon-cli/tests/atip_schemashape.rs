@@ -189,7 +189,7 @@ fn atip_schemashape_02_a_trace_operand_that_is_refused_names_trace_id_and_is_ref
         assert_eq!(error["field"], "/trace", "{operand}: {error}");
         if code == "INPUT_INVALID" {
             assert_eq!(error["reason"], "INVALID_VALUE", "{operand}: {error}");
-            assert_eq!(error["received"], operand, "the value as given: {error}");
+            assert!(error.get("received").is_none(), "the value is not repeated: {error}");
         }
     }
     assert_eq!(files(dir.path()), before, "a refusal writes nothing");
@@ -228,7 +228,7 @@ fn atip_schemashape_06_a_value_the_three_options_refuse_is_refused_with_the_code
     let audit = canon_in(dir.path(), &["evidence", "audit", "auth.login.01", "--ref", "r", "--evaluator", " a", "--evaluator-version", "1", "--evaluator-digest", digest, "--audit-result", "confirmed", "--role", "implementer", "--json"]);
     assert_eq!(audit.status.code(), Some(2), "{}", text(&audit));
     let error = document(&audit)["error"].clone();
-    assert_eq!((error["code"].as_str(), error["reason"].as_str(), error["field"].as_str(), error["received"].as_str()), (Some("INPUT_INVALID"), Some("INVALID_VALUE"), Some("/evaluator"), Some(" a")), "{error}");
+    assert_eq!((error["code"].as_str(), error["reason"].as_str(), error["field"].as_str(), error.get("received")), (Some("INPUT_INVALID"), Some("INVALID_VALUE"), Some("/evaluator"), None), "{error}");
     let begin = canon_in(dir.path(), &["runs", "create", "--regime", "implementer/canon/core/abc123", "--skill-digest", digest, "--json"]);
     assert_eq!(begin.status.code(), Some(2), "{}", text(&begin));
     let error = document(&begin)["error"].clone();

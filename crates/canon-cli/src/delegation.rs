@@ -170,7 +170,7 @@ pub(crate) fn check_arguments(actor: Option<&str>) -> Result<(), CliError> {
         return Err(crate::cli_error::refused("INPUT_INVALID", format!("{FLAG} names the agent that records the approval: pass --actor <your actor id> (or set {})", crate::relay::ACTOR_ENV)).reason("VALIDATOR").field(FLAG).hint(atip::Hint::text("give the actor id of your unit, as on every record you write")));
     }
     if !crate::relay::is_token(actor) {
-        return Err(crate::cli_error::refused("INPUT_INVALID", format!("--actor must be one word under {FLAG}, got `{actor}`")).reason("VALIDATOR").field("--actor").hint(atip::Hint::text("use your unit's actor id, without spaces, parentheses or quotes")));
+        return Err(crate::cli_error::refused("INPUT_INVALID", format!("--actor must be one word under {FLAG}")).reason("VALIDATOR").field("--actor").hint(atip::Hint::text("use your unit's actor id, without spaces, parentheses or quotes")));
     }
     Ok(())
 }

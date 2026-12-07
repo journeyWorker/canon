@@ -71,6 +71,7 @@ pub mod plugin_sync;
 pub mod policy_approval;
 pub mod relay;
 pub mod policy_level;
+pub mod scaffold_comments;
 pub mod query;
 pub mod references;
 pub mod retention;

@@ -116,7 +116,7 @@ fn unknown_kind_is_a_clean_cli_error() {
     let output = fixture.run_canon(&["query", "--kind", "not-a-real-kind"]);
     assert!(!output.status.success());
     let stderr = support::stderr(&output);
-    assert!(stderr.starts_with("canon: INPUT_INVALID: ") && stderr.contains("not-a-real-kind"), "stderr: {stderr}");
+    assert!(stderr.starts_with("canon: INPUT_INVALID: ") && !stderr.contains("not-a-real-kind"), "the value is not repeated: {stderr}");
     assert!(stderr.contains("\n  field: /kind\n") && stderr.contains("\n  expected: change, task, scenario,") && stderr.contains("trajectory"), "the closed set is the `expected` member: {stderr}");
     assert!(support::stdout(&output).is_empty(), "a text-mode error leaves stdout empty");
 }

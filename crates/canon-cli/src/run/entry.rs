@@ -63,7 +63,7 @@ pub fn usage_error(error: &clap::Error) -> ExitCode {
             None => {
                 let path = command_path(error, &root);
                 let collection = (!path.is_empty()).then(|| path.join("."));
-                let mut expected: Vec<String> = crate::spec::projection().catalog.expected_at(collection.as_deref()).into_iter().map(str::to_string).collect();
+                let mut expected: Vec<String> = crate::spec::structure().expected_at(collection.as_deref()).into_iter().map(str::to_string).collect();
                 // 0.50 (#168): the operation the hint names is one of `expected`, so a reader that scans `expected` for the new name finds it.
                 if let Some(operation) = hint.operation.as_ref().filter(|operation| !expected.contains(operation)) {
                     expected.push(operation.clone());
@@ -147,15 +147,15 @@ fn reason_of(kind: clap::error::ErrorKind) -> &'static str {
 }
 
 /// The command path and the error a clap parse failure becomes: the refused
-/// argument (`field`, `received`), what would have parsed (`expected`), the
-/// nearest valid words (`suggestions`), and a working invocation (`hint`), all
-/// read from the clap tree, never clap's usage text. The code is
-/// `OPERATION_NOT_FOUND` for a command word the tree lacks, `OPERATION_REQUIRED` for
-/// a group or the bare tool, `INPUT_INVALID` otherwise.
+/// argument (`field`), what would have parsed (`expected`), the nearest valid
+/// words (`suggestions`), and a working invocation (`hint`), all read from the
+/// clap tree, never clap's usage text. The code is `OPERATION_NOT_FOUND` for a
+/// command word the tree lacks, `OPERATION_REQUIRED` for a group or the bare
+/// tool, `INPUT_INVALID` otherwise. Nothing of what the caller sent is repeated
+/// (ATIP-0006@2.0 1.1): the message names the argument by its declared name and
+/// says the rule, and an unknown option is named only by the pointer in `field`.
 pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String, CliError) {
     use clap::error::{ContextKind, ContextValue, ErrorKind};
-    let text = error.render().to_string();
-    let message = text.lines().find(|line| !line.trim().is_empty()).unwrap_or_default().trim().trim_start_matches("error: ").to_string();
     let string = |kind: ContextKind| match error.get(kind) {
         Some(ContextValue::String(value)) => Some(value.clone()),
         Some(ContextValue::Strings(values)) => values.first().cloned(),
@@ -164,7 +164,10 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
     let path = command_path(error, root);
     let node = crate::suggest::node_at(root, &path).unwrap_or(root);
     let first_word = |arg: String| arg.split_whitespace().next().unwrap_or_default().to_string();
-    let children: Vec<String> = crate::spec::projection().catalog.expected_at((!path.is_empty()).then(|| path.join(".")).as_deref()).into_iter().map(str::to_string).collect();
+    // The declared argument a value failure is about (`--limit`, `<ID>`): canon's own name, not the caller's word.
+    let declared = string(ContextKind::InvalidArg).map_or_else(String::new, first_word);
+    let message = usage_message(error, &declared);
+    let children: Vec<String> = crate::spec::structure().expected_at((!path.is_empty()).then(|| path.join(".")).as_deref()).into_iter().map(str::to_string).collect();
     let joined = path.join(" ");
     let at = if joined.is_empty() { "canon".to_string() } else { format!("canon {joined}") };
     let mut usage = crate::cli_error::refused("INPUT_INVALID", message.clone()).reason(reason_of(error.kind()));
@@ -176,7 +179,7 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
         ErrorKind::InvalidSubcommand => {
             let word = string(ContextKind::InvalidSubcommand).unwrap_or_default();
             suggested = crate::suggest::commands(root, &path, &word);
-            usage = crate::cli_error::refused("OPERATION_NOT_FOUND", format!("`{word}` is not a command of `{at}`")).received(word).expected(children);
+            usage = crate::cli_error::refused("OPERATION_NOT_FOUND", format!("the word after `{at}` is not one of its commands")).expected(children);
         }
         _ if missing_command => usage = crate::cli_error::refused("OPERATION_REQUIRED", format!("`{at}` needs a command")).expected(children),
         ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => usage = crate::cli_error::refused("INPUT_INVALID", format!("`{at}` needs arguments")).reason("MISSING_ARGUMENT"),
@@ -185,10 +188,10 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
             if arg.starts_with("--") {
                 suggested = crate::suggest::options(root, &path, &arg);
                 unknown_option = Some(arg.clone());
-                usage = usage.field(crate::input::field_for_body(&arg).into_owned()).received(arg);
+                usage = crate::cli_error::refused("INPUT_INVALID", format!("`{at}` takes no option of that name")).reason("UNKNOWN_ARGUMENT").field(crate::input::field_for_body(&arg).into_owned());
             } else {
                 // A word the operation has no operand for: the command line does not parse.
-                usage = crate::cli_error::refused("INPUT_INVALID", message.clone()).reason("SYNTAX").field("").received(arg);
+                usage = crate::cli_error::refused("INPUT_INVALID", format!("`{at}` takes no further operand")).reason("SYNTAX").field("");
             }
         }
         // `--input` twice is a framing failure of the request (`SYNTAX` at the document), not two arguments held exclusive.
@@ -200,18 +203,15 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
             if let Some(arg) = &raw {
                 usage = usage.field(crate::arg_rules::pointer_of(node, arg).unwrap_or_default());
             }
-            if let Some(value) = string(ContextKind::InvalidValue) {
-                // clap reports an option with no value (`--change --json`) as an empty value too: only a value the
-                // caller sent, empty or not, is `received` (ATIP-0002 1.1); a value never sent leaves it out.
-                if !value.is_empty() || raw.as_deref().is_none_or(|arg| sent_empty_value(arg, &std::env::args().collect::<Vec<_>>())) {
-                    usage = usage.received(value);
-                }
-            }
             let valid: Vec<String> = match error.get(ContextKind::ValidValue) {
                 Some(ContextValue::Strings(values)) => values.clone(),
                 _ => raw.as_deref().map_or_default(|arg| possible_values(node, arg)),
             };
             if !valid.is_empty() {
+                // The close matches are worked out here, from the value, and only the matches (names of `expected`) are kept.
+                if let Some(value) = string(ContextKind::InvalidValue).filter(|value| !value.is_empty()) {
+                    usage = usage.suggestions(crate::suggest::nearest(&value, valid.iter().map(String::as_str)));
+                }
                 usage = usage.expected(valid);
             }
         }
@@ -242,6 +242,24 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
         hint = "`--kind` takes `run` or `trajectory`; `session` and `event` are removed, and `canon migrate` deletes the records of those kinds an older canon stored: `canon purge --kind run --before <date>`".to_string();
     }
     (joined, usage.hint(atip::Hint::text(hint)))
+}
+
+/// The message of a clap parse failure. clap's own text quotes the value or the word the caller sent for the kinds that judge one,
+/// and a value parser's own text may too, so those are said here by the declared argument (`declared`, `--limit` or `<ID>`) and
+/// the rule it breaks, which `canon schema` states as the argument's domain. The other kinds quote only the tree (an argument's
+/// declared name, a count) and keep clap's first line.
+fn usage_message(error: &clap::Error, declared: &str) -> String {
+    use clap::error::ErrorKind;
+    match error.kind() {
+        ErrorKind::InvalidValue | ErrorKind::ValueValidation => format!("the value given for `{declared}` is not one it takes"),
+        ErrorKind::InvalidUtf8 => format!("the value given for `{declared}` is not UTF-8"),
+        ErrorKind::TooManyValues => format!("`{declared}` was given more values than it takes"),
+        ErrorKind::NoEquals => format!("`{declared}` takes its value after `=`"),
+        _ => {
+            let text = error.render().to_string();
+            text.lines().find(|line| !line.trim().is_empty()).unwrap_or_default().trim().trim_start_matches("error: ").to_string()
+        }
+    }
 }
 
 /// Tool-wide options a group (or the bare tool) takes without using them (spec 9.13): `--repo` and `--as`, with their
@@ -339,17 +357,6 @@ fn unknown_role_option(hoisted: &[std::ffi::OsString]) -> Vec<std::ffi::OsString
         }
     }
     Vec::new()
-}
-
-/// Whether `args` give the option `field` an empty value (`--change ""`, `--change=`). An operand (`field` not
-/// starting with `--`) has no value to leave out: clap reports its absence as a missing argument, not an empty value.
-fn sent_empty_value(field: &str, args: &[String]) -> bool {
-    if !field.starts_with("--") {
-        return true;
-    }
-    let end = args.iter().position(|arg| arg == "--").unwrap_or(args.len());
-    let words = &args[..end];
-    words.iter().enumerate().any(|(at, word)| (word == field && words.get(at + 1).is_some_and(String::is_empty)) || *word == format!("{field}="))
 }
 
 /// The accepted values of the option `--name` of `node`, when it takes a closed set.
@@ -470,17 +477,7 @@ pub fn refuse_without_config(command_tree: &clap::Command, parsed: &clap::ArgMat
 mod tests {
     use std::ffi::OsString;
 
-    use super::{hoist_tool_wide_options, leaf_takes_repo, sent_empty_value};
-
-    #[test]
-    fn atip_contract11_08_an_option_with_no_value_is_not_an_empty_value_the_caller_sent() {
-        let args = |words: &[&str]| words.iter().map(|w| (*w).to_string()).collect::<Vec<_>>();
-        assert!(sent_empty_value("--change", &args(&["canon", "findings", "create", "--change", "", "--json"])));
-        assert!(sent_empty_value("--change", &args(&["canon", "findings", "create", "--change=", "--json"])));
-        assert!(!sent_empty_value("--change", &args(&["canon", "findings", "create", "--change", "--json"])));
-        assert!(!sent_empty_value("--change", &args(&["canon", "findings", "create", "--json", "--change"])));
-        assert!(!sent_empty_value("--change", &args(&["canon", "findings", "create", "--", "--change", ""])));
-    }
+    use super::{hoist_tool_wide_options, leaf_takes_repo};
 
     fn hoisted(args: &[&str]) -> Vec<String> {
         let tree = crate::cli::command();

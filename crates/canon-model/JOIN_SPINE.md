@@ -7,7 +7,7 @@ The ten keys that join every canon-model record kind together (S1 design D3, ext
 
 | Key | Grammar | Joins |
 |---|---|---|
-| `change_id` | openspec change slug: kebab-case (`[a-z0-9]+(-[a-z0-9]+)*`), the directory name under `openspec/changes/` | change ↔ tasks ↔ specs |
+| `change_id` | change slug: kebab-case (`[a-z0-9]+(-[a-z0-9]+)*`), the directory name under `.canon/changes/` (or an external plan's change) | change ↔ tasks ↔ specs |
 | `task_id` | `<change_id>#<n>`, where `<n>` is one or more dot-separated integers (`1`, `1.1`, `6.2`) matching `tasks.md`'s own numbering | task ↔ evidence ↔ trajectory |
 | `scenario_id` | `<area>.<surface>.<nn>` — `[a-z0-9-]+\.[a-z0-9-]+\.\d{2,}`; never renumbered once assigned | spec ↔ test ↔ ledger ↔ divergence |
 | `session_id` | opaque, non-empty agent-CLI session token — this type validates shape only, never a single fixed format | run ↔ actor |

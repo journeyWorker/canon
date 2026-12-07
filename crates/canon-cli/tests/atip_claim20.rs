@@ -214,17 +214,17 @@ fn atip_claim20_19_the_declaration_fixture_and_ci_agree() {
     assert_eq!(canon_cli::spec::LEVEL, atip::doc::Level::L2);
     assert_eq!(check_declaration(CONTRACT, FIXTURE, CI), Ok(()));
     let checker: Value = serde_json::from_str(include_str!("../../../tools/atip-check/package.json")).unwrap();
-    assert_eq!(checker["dependencies"]["@journeykit/atip-check"], "0.7.0");
+    assert_eq!(checker["dependencies"]["@journeykit/atip-check"], "0.9.0");
     let lock = include_str!("../../../Cargo.lock");
     let atip = lock.split("[[package]]").find(|package| package.contains("\nname = \"atip\"\n")).unwrap();
-    assert!(atip.contains("\nversion = \"0.6.0\"\n"));
+    assert!(atip.contains("\nversion = \"0.8.0\"\n"));
     // Every place that names a version names the same two: the manifest, both lockfiles, the CI comment and the README.
-    assert!(include_str!("../../../Cargo.toml").contains("\natip = \"0.6.0\"\n"));
+    assert!(include_str!("../../../Cargo.toml").contains("\natip = \"0.8.0\"\n"));
     let bun_lock = include_str!("../../../tools/atip-check/bun.lock");
-    assert!(bun_lock.contains("\"@journeykit/atip-check\": \"0.7.0\"") && bun_lock.contains("@journeykit/atip-check@0.7.0") && !bun_lock.contains("0.5.3"));
-    assert!(CI.contains("@journeykit/atip-check 0.7.0") && CI.contains("linked with atip 0.6.0"));
+    assert!(bun_lock.contains("\"@journeykit/atip-check\": \"0.9.0\"") && bun_lock.contains("@journeykit/atip-check@0.9.0") && !bun_lock.contains("0.7.0"));
+    assert!(CI.contains("@journeykit/atip-check 0.9.0") && CI.contains("linked with atip 0.8.0"));
     let readme = include_str!("../../../README.md");
-    assert!(readme.contains("`atip` crate at 0.6.0") && readme.contains("`@journeykit/atip-check` 0.7.0"));
+    assert!(readme.contains("`atip` crate at 0.8.0") && readme.contains("`@journeykit/atip-check` 0.9.0"));
     assert!(atip.contains("\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n"));
 }
 

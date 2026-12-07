@@ -168,7 +168,7 @@ fn atip_skillsshow_05_an_unknown_id_refuses_with_the_guide_ids() {
         let document: Value = serde_json::from_str(&outcome.stdout).expect("a failure envelope");
         let expected: Vec<String> = document["error"]["expected"].as_array().expect("expected").iter().map(|name| name.as_str().expect("a name").to_string()).collect();
         assert_eq!(expected, guide_names(), "`{value}`");
-        assert_eq!(document["error"]["received"], value);
+        assert!(document["error"].get("received").is_none(), "`{value}`: {document}");
         assert!(outcome.changed.is_empty());
     }
     for value in ["role implementer", ""] {

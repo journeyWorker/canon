@@ -15,13 +15,16 @@
 //! [`projection`] is the catalog every `canon schema` answer is served from ([`atip::Catalog::schema_answer`]), and
 //! [`generate`] the checked-in `docs/cli/canon.cli.json`, which holds the same answers; `tests/cli_spec.rs` regenerates it and
 //! byte-diffs it (`CANON_BLESS_CLI_SPEC=1` rewrites it).
+//!
+//! Every other call reads the catalog's structure only: [`structure`] is the same projection from the same table with no
+//! report schema built (0.52, #180), which is most of what the whole catalog costs.
 
 use std::any::TypeId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
-use atip::doc::{Constraint, Effect, Level, On, Output, Validator, ValueType};
-use atip::{ArgRow, Collection, Op, Projection, Table};
+use atip::doc::{Constraint, Effect, Level, On, OperationDoc, Output, TreeDoc, Validator, ValueType};
+use atip::{ArgRow, Catalog, Collection, Op, Projection, Table};
 use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use serde_json::{json, Map, Value};
@@ -402,10 +405,12 @@ fn constraint_of(cmd: &Command, rule: &crate::arg_rules::Rule) -> Built<Constrai
 }
 
 /// The input document (ATIP-0034) the command line `line` gives: each argument given on it, by its catalog name, typed.
-/// Examples and `rejects` are written as command lines in canon's tables and published as documents.
-fn document_of(root: &Command, line: &str) -> Built<Value> {
+/// Examples and `rejects` are written as command lines in canon's tables and published as documents. `root` is parsed on in
+/// place: one built tree reads every line, as cloning it per line cost most of a call (0.52, #180).
+fn document_of(root: &mut Command, line: &str) -> Built<Value> {
     let words = crate::shell::split_argv(line);
-    let matches = root.clone().try_get_matches_from(&words).map_err(|error| format!("`{line}` does not parse: {}", error.kind()))?;
+    let matches = root.try_get_matches_from_mut(&words).map_err(|error| format!("`{line}` does not parse: {}", error.kind()))?;
+    let root: &Command = root;
     let (mut cmd, mut leaf): (&Command, &ArgMatches) = (root, &matches);
     while let Some((name, sub)) = leaf.subcommand() {
         cmd = cmd.find_subcommand(name).ok_or_else(|| format!("`{line}`: no command `{name}`"))?;
@@ -444,19 +449,40 @@ fn typed_value(arg: &Arg, raw: &str) -> Value {
     Value::String(raw.to_string())
 }
 
-/// The output `output` of `path` as the catalog declares it.
-fn output_of(path: &str, output: &OutputMeta, schema_version: &str) -> Built<Output> {
+/// The output `output` of `path` as the catalog declares it, with the `fields` read off its schema.
+fn output_of(path: &str, output: &OutputMeta, schema_version: &str, fields: Option<atip::doc::Fields>) -> Built<Output> {
     let schema_ref = atip::doc::schema_ref(output.report);
     let when = output.when.map(str::to_string);
     Ok(match output.kind {
-        OutputKind::Report => Output::Report { schema_ref, schema_version: schema_version.to_string(), batch: false, when, fields: crate::fields::doc_for(path, output.report) },
+        OutputKind::Report => Output::Report { schema_ref, schema_version: schema_version.to_string(), batch: false, when, fields },
         OutputKind::Artifact => Output::Artifact { schema_ref, media_type: output.media_type.ok_or_else(|| format!("`{path}`: the artifact `{}` names no media type", output.report))?.to_string(), schema_version: schema_version.to_string(), when },
     })
 }
 
-/// The row of the operation `path` (whose command is `cmd`) in canon's table. `relaxed` is the tree of the first parse
-/// ([`crate::arg_rules::relaxed::tree`]): a validator's `rejects` are values its own parser would refuse, so they are read there.
-fn op_of(root: &Command, relaxed: &Command, path: &str, cmd: &Command) -> Built<Op> {
+/// Which report schemas a catalog holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    /// Only the ones an operation document reads (the outputs that declare `fields`); every other output's is [`stub`].
+    Structure,
+    /// All of them.
+    Full,
+}
+
+/// The mark of the stand-in for a report schema the structure stage does not build: no answer may carry it
+/// (`tests/conformance.rs`), so a reader of the structure that reaches a report schema through the crate is found.
+pub const STUB_MARKER: &str = "canon-structure-stage-stub";
+
+/// The stand-in the structure stage hands the projection for a report schema it does not build: an object schema.
+fn stub() -> Value {
+    json!({ "type": "object", "$comment": STUB_MARKER })
+}
+
+/// The row of the operation `path` in canon's table. Its example is read on `root` (built) before its command is borrowed from it;
+/// `relaxed` is the tree of the first parse ([`crate::arg_rules::relaxed::tree`]): a validator's `rejects` are values its own
+/// parser would refuse, so they are read there.
+fn op_of(root: &mut Command, relaxed: &mut Command, path: &str, stage: Stage) -> Built<Op> {
+    let example = document_of(root, example_for(path).ok_or_else(|| format!("`{path}` has no example"))?)?;
+    let cmd = path.split(' ').try_fold(&*root, |node, word| node.find_subcommand(word)).ok_or_else(|| format!("`{path}` is no command of the tree"))?;
     let meta = meta_for(path).ok_or_else(|| format!("`{path}` has no row in the metadata table"))?;
     let facts = facts_for(path).ok_or_else(|| format!("`{path}` has no row in the facts table"))?;
     let idempotency = || facts.idempotency.ok_or_else(|| format!("`{path}` writes and declares no idempotency"));
@@ -485,20 +511,24 @@ fn op_of(root: &Command, relaxed: &Command, path: &str, cmd: &Command) -> Built<
             op = op.argument(atip::id::clap_argument_name(arg), row);
         }
     }
-    let reports = crate::reports::schemas_of(path);
     let mut schemas = Map::new();
-    let add = |name: &str, schemas: &mut Map<String, Value>| -> Built<String> {
-        let report = reports.iter().find(|report| report.name == name).ok_or_else(|| format!("`{path}` names the report `{name}`, which has no schema"))?;
-        atip::project::add_schema(schemas, name, report.schema.clone()).map_err(|problem| format!("`{path}`: {problem}"))?;
-        Ok(report.schema_version.clone())
+    // A report's schema, or the stand-in for it; built once, as it is the most of what an operation costs.
+    let schema_of = |name: &str| -> Built<(String, Value)> {
+        let report = crate::reports::rows_of(path).find(|report| report.name() == name).ok_or_else(|| format!("`{path}` names the report `{name}`, which has no schema"))?;
+        let schema = if stage == Stage::Full || crate::fields::declares(path, name) { report.schema().schema } else { stub() };
+        Ok((report.schema_version().to_string(), schema))
     };
+    let add = |name: &str, schema: Value, schemas: &mut Map<String, Value>| atip::project::add_schema(schemas, name, schema).map_err(|problem| format!("`{path}`: {problem}"));
     for output in facts.outputs {
-        let version = add(output.report, &mut schemas)?;
-        op = op.output(output_of(path, output, &version)?);
+        let (version, schema) = schema_of(output.report)?;
+        let fields = crate::fields::doc_for(path, output.report, &schema);
+        add(output.report, schema, &mut schemas)?;
+        op = op.output(output_of(path, output, &version, fields)?);
     }
     if crate::input::batch_supported(path) {
         let name = crate::reports::batch_output_name(path).ok_or_else(|| format!("`{path}` takes a batch and has no batch report"))?;
-        let version = add(&name, &mut schemas)?;
+        let (version, schema) = schema_of(&name)?;
+        add(&name, schema, &mut schemas)?;
         op = op.output(Output::Report { schema_ref: atip::doc::schema_ref(&name), schema_version: version, batch: true, when: Some(BATCH_WHEN.to_string()), fields: None }).batch(crate::input::MAX_ELEMENTS as u64);
     }
     op = op.schemas(schemas).max_bytes(crate::input::MAX_BYTES);
@@ -517,8 +547,7 @@ fn op_of(root: &Command, relaxed: &Command, path: &str, cmd: &Command) -> Built<
         let arguments = validator.arguments.iter().map(|name| catalog_name(cmd, name)).collect();
         op = op.validator(Validator { arguments, code: validator.code.to_string(), description: validator.description.to_string(), extensions: BTreeMap::new() }, rejects);
     }
-    let example = example_for(path).ok_or_else(|| format!("`{path}` has no example"))?;
-    op = op.example(document_of(root, example)?);
+    op = op.example(example);
     Ok(op.extension("x-canon", json!({ "roles": meta.roles_value() })))
 }
 
@@ -527,6 +556,11 @@ fn op_of(root: &Command, relaxed: &Command, path: &str, cmd: &Command) -> Built<
 /// # Errors
 /// A row the tables cannot fill (a leaf without metadata, facts or an example, an unlisted parser).
 pub fn table(root: &Command) -> Built<Table> {
+    table_at(&mut root.clone(), Stage::Full)
+}
+
+/// [`table`] holding the report schemas `stage` says. `root` (built) is parsed on in place, for the examples.
+fn table_at(root: &mut Command, stage: Stage) -> Built<Table> {
     let mut table = Table::new("canon", env!("CARGO_PKG_VERSION"), LEVEL)
         .errors(crate::cli_error::all_codes().iter().copied())
         .warnings(crate::cli_error::all_warnings().iter().copied())
@@ -548,9 +582,10 @@ pub fn table(root: &Command) -> Built<Table> {
         }
         table = table.collection(*name, collection);
     }
-    let relaxed = crate::arg_rules::relaxed::tree(root.clone());
-    for (path, cmd) in leaves(root) {
-        table = table.op(op_id(&path), op_of(root, &relaxed, &path, cmd)?);
+    let mut relaxed = crate::arg_rules::relaxed::tree(root.clone());
+    let paths: Vec<String> = leaves(root).into_iter().map(|(path, _)| path).collect();
+    for path in paths {
+        table = table.op(op_id(&path), op_of(root, &mut relaxed, &path, stage)?);
     }
     Ok(table)
 }
@@ -560,17 +595,73 @@ pub fn table(root: &Command) -> Built<Table> {
 /// # Errors
 /// What the projection or the table finds wrong.
 pub fn try_projection() -> Built<Projection> {
-    let root = built_root();
-    table(&root)?.project(&root).map_err(|problem| problem.to_string())
+    project_at(Stage::Full)
 }
 
-/// The catalog every `canon schema` answer is served from, built once per process.
+fn project_at(stage: Stage) -> Built<Projection> {
+    let mut root = built_root();
+    table_at(&mut root, stage)?.project(&root).map_err(|problem| problem.to_string())
+}
+
+/// The whole catalog, report schemas included, built once per process: what a `canon schema` answer, the plan of `--fields`
+/// and [`generate`] read. Every other reader reads [`structure`].
 ///
 /// # Panics
 /// When the tree or a table is incomplete: a defect of this build, which `tests/cli_spec.rs` finds.
 pub fn projection() -> &'static Projection {
     static PROJECTION: OnceLock<Projection> = OnceLock::new();
     PROJECTION.get_or_init(|| try_projection().unwrap_or_else(|problem| panic!("the catalog is built from tables the tests keep whole: {problem}")))
+}
+
+/// The catalog without the report schemas: its tree, collection and operation documents and its two registries are the
+/// whole catalog's ([`projection`]), projected from the same table, and each report schema no operation document reads is a
+/// stand-in marked [`STUB_MARKER`]. The type gives canon's code no `schemas` to read; the crate reads the catalog it is
+/// handed ([`Structure::for_crate`]) as it reads any.
+#[derive(Debug)]
+pub struct Structure(Projection);
+
+impl Structure {
+    /// The `tree` document.
+    pub fn tree(&self) -> &TreeDoc {
+        &self.0.tree
+    }
+
+    /// The `operation` documents, sorted by id.
+    pub fn operations(&self) -> &[OperationDoc] {
+        &self.0.operations
+    }
+
+    /// Whether `id` names an operation.
+    pub fn is_operation(&self, id: &str) -> bool {
+        self.0.catalog.operations.contains_key(id)
+    }
+
+    /// Whether `id` names a collection.
+    pub fn is_collection(&self, id: &str) -> bool {
+        self.0.catalog.collections.contains_key(id)
+    }
+
+    /// The ids valid at `collection` (the root operations and the collections at the root): what a refusal of a command
+    /// word expects.
+    pub fn expected_at(&self, collection: Option<&str>) -> Vec<&str> {
+        self.0.catalog.expected_at(collection)
+    }
+
+    /// The catalog to hand to the crate's functions (`atip::input`, `atip::help`), which take one whole.
+    pub fn for_crate(&self) -> &Catalog {
+        &self.0.catalog
+    }
+}
+
+/// The catalog's structure, built once per process: what every call reads before and after its handler runs.
+static STRUCTURE: std::sync::LazyLock<Structure> = std::sync::LazyLock::new(|| Structure(project_at(Stage::Structure).unwrap_or_else(|problem| panic!("the catalog is built from tables the tests keep whole: {problem}"))));
+
+/// [`STRUCTURE`].
+///
+/// # Panics
+/// As [`projection`].
+pub fn structure() -> &'static Structure {
+    &STRUCTURE
 }
 
 /// What `atip::input::read` needs of one operation: its full argument set (ATIP-0019 5.1: its own, the shared ones it
@@ -582,14 +673,14 @@ struct OperationSpec {
 }
 
 static OPERATION_SPECS: std::sync::LazyLock<BTreeMap<String, OperationSpec>> = std::sync::LazyLock::new(|| {
-    let projection = projection();
-    let catalog = &projection.catalog;
-    projection
-        .operations
+    let structure = structure();
+    let catalog = structure.for_crate();
+    structure
+        .operations()
         .iter()
         .map(|doc| {
             let item = catalog.operation(&doc.operation).is_some_and(|operation| catalog.is_item_operation(operation));
-            let arguments = atip::input::full_arguments(&doc.arguments, &doc.outputs, &projection.tree.arguments, item, true);
+            let arguments = atip::input::full_arguments(&doc.arguments, &doc.outputs, &structure.tree().arguments, item, true);
             (doc.operation.clone(), OperationSpec { arguments, constraints: doc.constraints.clone(), input: doc.input })
         })
         .collect()
@@ -598,7 +689,7 @@ static OPERATION_SPECS: std::sync::LazyLock<BTreeMap<String, OperationSpec>> = s
 /// The request processing of the operation `id` (ATIP-0034 3.2), or none for an id the catalog lacks.
 pub fn input_spec(id: &str) -> Option<atip::input::Spec<'static>> {
     let (operation, spec) = OPERATION_SPECS.get_key_value(id)?;
-    Some(atip::input::Spec { operation, arguments: &spec.arguments, constraints: &spec.constraints, input: spec.input, errors: crate::cli_error::all_codes(), catalog: &projection().catalog })
+    Some(atip::input::Spec { operation, arguments: &spec.arguments, constraints: &spec.constraints, input: spec.input, errors: crate::cli_error::all_codes(), catalog: structure().for_crate() })
 }
 
 /// The full set of input argument names for an argument refusal.

@@ -176,7 +176,7 @@ pub fn unknown_env_role() -> Option<CliError> {
         return None;
     }
     Some(
-        crate::cli_error::refused("ROLE_INVALID", format!("{ENV}=`{value}` is not a role"))
+        crate::cli_error::refused("ROLE_INVALID", format!("{ENV} holds a value that is not a role"))
             .expected(["planner", "implementer", "reviewer", "orchestrator"]).hint(atip::Hint::text(format!("use one of: {}; or pass --as <role>", ALL.iter().map(|r| r.as_str()).collect::<Vec<_>>().join(", ")))),
     )
 }

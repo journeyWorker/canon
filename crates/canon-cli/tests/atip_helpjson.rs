@@ -99,7 +99,7 @@ fn assert_unknown_command(dir: &Path, args: &[&str], word: &str, expected_has: &
     let error = &body["error"];
     assert_eq!(error["code"], "OPERATION_NOT_FOUND", "{args:?}: {body}");
     assert!(error.get("field").is_none(), "{args:?}: no operation resolved: {body}");
-    assert_eq!(error["received"], word, "{args:?}");
+    assert!(error.get("received").is_none() && !error["message"].as_str().unwrap_or_default().contains(word), "{args:?}: the word is not repeated: {body}");
     assert!(error["expected"].as_array().is_some_and(|words| words.iter().any(|w| w == expected_has)), "{args:?}: expected holds `{expected_has}`: {body}");
 }
 

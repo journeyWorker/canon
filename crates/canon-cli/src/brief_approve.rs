@@ -358,7 +358,7 @@ fn check_one(repo: &Path, item: Item<'_>, by: &str, note: &str, policy_approved:
 /// digest of the brief file now: a relayed approval is of what they read.
 fn verify_shown(change: &ChangeId, brief: &str, path: &Path, shown: &BTreeMap<String, String>) -> Result<(), CliError> {
     let Some(digest) = shown.get(change.as_str()) else {
-        return Err(crate::cli_error::refused("INPUT_INVALID", format!("a relayed approval of `{0}` needs the digest the human was shown: pass --digest {0}=<the digest `canon briefs get {0} --body` printed>", change.as_str())).reason("VALIDATOR").field("--digest").hint(atip::Hint::text(hint_for("RELAY_DIGEST_STALE"))));
+        return Err(crate::cli_error::refused("INPUT_INVALID", "a relayed approval needs, for each change it approves, the digest the human was shown: pass --digest <change>=<the digest `canon briefs get <change> --body` printed>").reason("VALIDATOR").field("--digest").hint(atip::Hint::text(hint_for("RELAY_DIGEST_STALE"))));
     };
     let text = canon_store::eio::read_to_string(path).map_err(|e| crate::read_cause::brief_unreadable(refuse(crate::read_cause::brief_code(&e), &format!("cannot read `{brief}`: {e}"))))?;
     let now = approval_digest(&text);
@@ -606,8 +606,8 @@ pub(crate) fn check_approve(args: &crate::cli::brief::BriefApproveArgs, given: &
         let missing = args.change_ids.iter().find(|c| !shown.contains_key(c.as_str()));
         let stray = shown.keys().find(|k| !args.change_ids.is_empty() && !args.change_ids.iter().any(|c| c.as_str() == k.as_str()));
         let refusal = match (missing, stray) {
-            (Some(c), _) => Some(format!("a relayed approval of `{0}` needs the digest the human was shown: pass --digest {0}=<the digest `canon briefs get {0} --body` printed>", c.as_str())),
-            (_, Some(k)) => Some(format!("--digest names `{k}`, which is not one of the changes approved")),
+            (Some(_), _) => Some("a relayed approval needs, for each change it approves, the digest the human was shown: pass --digest <change>=<the digest `canon briefs get <change> --body` printed>"),
+            (_, Some(_)) => Some("--digest names a change that is not one of the changes approved"),
             _ => None,
         };
         if let Some(message) = refusal {
@@ -623,10 +623,10 @@ pub(crate) fn shown_digests(entries: &[String]) -> Result<BTreeMap<String, Strin
     let mut shown: BTreeMap<String, String> = BTreeMap::new();
     for entry in entries {
         let Some((change, digest)) = entry.split_once('=').filter(|(c, d)| !c.is_empty() && d.starts_with("sha256:")) else {
-            return Err(crate::cli_error::refused("INPUT_INVALID", format!("--digest takes `<change>=<sha256:digest>`, got `{entry}`")).reason("INVALID_VALUE").field("--digest").hint(atip::Hint::text("copy the change id and the `digest:` line `canon briefs get <change> --body` printed")));
+            return Err(crate::cli_error::refused("INPUT_INVALID", "--digest takes `<change>=<sha256:digest>`").reason("INVALID_VALUE").field("--digest").hint(atip::Hint::text("copy the change id and the `digest:` line `canon briefs get <change> --body` printed")));
         };
-        if let Some(earlier) = shown.insert(change.to_string(), digest.to_string()).filter(|earlier| earlier != digest) {
-            return Err(crate::cli_error::refused("INPUT_INVALID", format!("--digest names `{change}` twice with different digests ({earlier} and {digest})")).reason("INVALID_VALUE").field("--digest").hint(atip::Hint::text("pass one digest per change")));
+        if shown.insert(change.to_string(), digest.to_string()).is_some_and(|earlier| earlier != digest) {
+            return Err(crate::cli_error::refused("INPUT_INVALID", "--digest names one change twice with different digests").reason("INVALID_VALUE").field("--digest").hint(atip::Hint::text("pass one digest per change")));
         }
     }
     Ok(shown)

@@ -249,7 +249,7 @@ fn atip_input13_07_the_largest_safe_integer_passes_the_integer_check_and_the_nex
         let document = format!(r#"{{"change":"add-login","round":{value},"seq":1,"severity":"note","actor":"bob","summary":"m"}}"#);
         let (exit, code, reason, field, body) = refusal(&canon(repo, &["findings", "create", "--input", &document, "--json"]));
         assert_eq!((exit, code.as_str(), reason.as_deref(), field.as_deref()), (Some(2), "INPUT_INVALID", Some("INVALID_VALUE"), Some("/round")), "{value} as a number: {body}");
-        assert_eq!(body["error"]["received"].to_string(), value, "{value} as a number: the value as written: {body}");
+        assert!(body["error"].get("received").is_none(), "{value} as a number: the value is not repeated: {body}");
         assert!(body["error"]["message"].as_str().is_some_and(|message| message.contains("2^53")), "{value}: the refusal names the range: {body}");
     }
     // A number is a JSON number: its digits in a string are refused, whatever they spell.
@@ -257,7 +257,7 @@ fn atip_input13_07_the_largest_safe_integer_passes_the_integer_check_and_the_nex
         let document = format!(r#"{{"change":"add-login","round":"{value}","seq":1,"severity":"note","actor":"bob","summary":"m"}}"#);
         let (exit, code, reason, field, body) = refusal(&canon(repo, &["findings", "create", "--input", &document, "--json"]));
         assert_eq!((exit, code.as_str(), reason.as_deref(), field.as_deref()), (Some(2), "INPUT_INVALID", Some("INVALID_VALUE"), Some("/round")), "{value} as a string: {body}");
-        assert_eq!(body["error"]["received"], value, "{value} as a string: the value as written: {body}");
+        assert!(body["error"].get("received").is_none(), "{value} as a string: the value is not repeated: {body}");
     }
     // In a batch the pointer carries the index.
     let batch = r#"[{"change":"add-login","round":1,"seq":9,"severity":"note","actor":"bob","summary":"m"},{"change":"add-login","round":1,"seq":9007199254740993,"severity":"note","actor":"bob","summary":"m"}]"#;
@@ -274,8 +274,8 @@ fn atip_input13_08_argv_refuses_the_same_integers_as_the_same_spelling_in_a_docu
     for value in ["9007199254740992", "9007199254740993", "-9007199254740993"] {
         let (exit, code, _, field, body) = refusal(&canon(repo, &["findings", "create", "--change", "add-login", "--round", value, "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "m", "--json"]));
         assert_eq!((exit, code.as_str(), field.as_deref()), (Some(2), "INPUT_INVALID", Some("/round")), "{value}: {body}");
-        assert_eq!(body["error"]["received"], value, "{value}: {body}");
-        assert!(body["error"]["message"].as_str().unwrap().contains("9007199254740991"), "{value}: the refusal names the range: {body}");
+        assert!(body["error"].get("received").is_none(), "{value}: {body}");
+        assert!(!body.to_string().contains(value.trim_start_matches('-')), "{value}: the value is not repeated: {body}");
     }
     // The largest safe integer is not refused as out of range on argv either: it reaches the domain.
     let (exit, code, _, field, body) = refusal(&canon(repo, &["findings", "create", "--change", "add-login", "--round", MAX_SAFE, "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "m", "--json"]));

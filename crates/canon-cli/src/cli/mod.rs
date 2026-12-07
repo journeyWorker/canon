@@ -363,14 +363,14 @@ fn safe_uint(text: &str, min: u64) -> Result<u64, String> {
     let unsigned = text.strip_prefix('+').unwrap_or(text);
     let (negative, digits) = unsigned.strip_prefix('-').map_or((false, unsigned), |digits| (true, digits));
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(format!("`{text}` is not an integer from {min} to {SAFE_INTEGER}"));
+        return Err(format!("not an integer from {min} to {SAFE_INTEGER}"));
     }
     let value = digits.parse::<u128>().ok().filter(|value| *value <= u128::from(SAFE_INTEGER));
     match value {
-        Some(value) if negative && value != 0 => Err(format!("`{text}` is negative: an integer from {min} to {SAFE_INTEGER}")),
-        Some(value) if value < u128::from(min) => Err(format!("`{text}` is below {min}: an integer from {min} to {SAFE_INTEGER}")),
+        Some(value) if negative && value != 0 => Err(format!("negative: an integer from {min} to {SAFE_INTEGER}")),
+        Some(value) if value < u128::from(min) => Err(format!("below {min}: an integer from {min} to {SAFE_INTEGER}")),
         Some(value) => Ok(u64::try_from(value).unwrap_or(SAFE_INTEGER)),
-        None => Err(format!("`{text}` is beyond 9007199254740991 (2^53-1): an integer from {min} to {SAFE_INTEGER}")),
+        None => Err(format!("beyond 9007199254740991 (2^53-1): an integer from {min} to {SAFE_INTEGER}")),
     }
 }
 

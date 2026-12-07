@@ -92,8 +92,9 @@ pub(crate) fn error_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schem
 
 /// The renderings of a [`CliError`] that print canon's envelope.
 pub trait CliErrorExt {
-    /// The error as the envelope carries it: `field` a pointer into the input document and the close matches of
-    /// `received` among `expected` as `suggestions`, for the error and each of its `details`.
+    /// The error as the envelope carries it: `field` a pointer into the input document, for the error and each of its
+    /// `details`. `suggestions` are the site's: the close matches are worked out where the refusal is built, from the value,
+    /// which is then dropped (ATIP-0006@2.0 1.1).
     fn body(&self) -> CliError;
 
     /// The failure envelope for `command`, as a value: for a caller that
@@ -124,10 +125,6 @@ pub trait CliErrorExt {
 impl CliErrorExt for CliError {
     fn body(&self) -> CliError {
         let mut error = self.clone();
-        let received = self.received_value().and_then(Value::as_str);
-        if let (true, Some(received)) = (self.suggested().is_empty() && !self.expected_values().is_empty(), received) {
-            error = error.suggestions(crate::suggest::nearest(received, self.expected_values().iter().map(String::as_str)));
-        }
         if let Some(field) = self.field_pointer() {
             error = error.field(crate::input::field_for_body(field).into_owned());
         }
@@ -353,6 +350,13 @@ const FINDING_INCOMPLETE_REASONS: &[ReasonInfo] = &[
 const INIT_INCOMPLETE_REASONS: &[ReasonInfo] = &[
     ReasonInfo { reason: "CONFIG_INVALID", meaning: "`canon init` wrote canon.yaml and the files beside it, then its last step could not install the canon skill because the `skills:` section of canon.yaml is malformed (the reason of the refusal `canon skills-install` makes before it starts)", fix: "Read what init wrote (`canon status`), make the `skills:` section of canon.yaml a mapping whose `providers` is a list of claude, codex, omp, pi (`[]` for none), then run `canon skills-install`; do not run `canon init` again." },
     ReasonInfo { reason: "SKILLS_SOURCE_NOT_FOUND", meaning: "`canon init` wrote canon.yaml and the files beside it, then its last step could not install the canon skill because the skill source (the directory CANON_SKILLS_SOURCE names) does not exist or holds no SKILL.src.md", fix: "Read what init wrote (`canon status`), point CANON_SKILLS_SOURCE at a directory that holds a SKILL.src.md or unset it, then run `canon skills-install`; do not run `canon init` again." },
+    ReasonInfo { reason: "SKILLS_TARGET_INVALID", meaning: "`canon init` wrote canon.yaml and the files beside it, then its last step could not install the canon skill because a link on the way to a projection is not the one layout canon accepts (the refusal `canon skills-install` makes before it writes)", fix: "Read what init wrote (`canon status`), make each provider's `skills` directory a directory or a link to another provider's `skills` directory inside the repository, then run `canon skills-install`; do not run `canon init` again." },
+];
+
+const SKILLS_TARGET_INVALID_REASONS: &[ReasonInfo] = &[
+    ReasonInfo { reason: "SYMLINK_LEAF", meaning: "a projected file or a directory under `<provider>/skills/canon`, the install lock or canon.yaml is a symlink", fix: "Replace the symlink with the file or directory it stands for, then run the command again." },
+    ReasonInfo { reason: "SYMLINK_OUTSIDE", meaning: "a provider's `skills` directory is a symlink that resolves outside the repository or does not resolve (broken, or a loop)", fix: "Point the link at another provider's `skills` directory inside the repository, or replace it with a directory, then run the command again." },
+    ReasonInfo { reason: "SYMLINK_UNMANAGED", meaning: "a link canon does not write through: a provider's `skills` directory links inside the repository to a directory that is no other provider's `skills` directory, the provider directory or the link's target path holds a symlink, or the repository directory is one", fix: "Point the link at another provider's `skills` directory (`.claude/skills`, `.agents/skills`, `.omp/skills`, `.pi/skills`), which is a plain directory, or replace it with a directory, then run the command again." },
 ];
 
 const INVENTORY_INCOMPLETE_REASONS: &[ReasonInfo] = &[
@@ -685,6 +689,7 @@ const CODES: &[CodeInfo] = &[
     CodeInfo::of("SKILLS_CHECK_FAILED", Condition::Failed, "`skills-check` ran and its answer is that the installed skills differ from the bundle", "Run `canon skills-install` to refresh the installed skills.", SKILLS_CHECK_FAILED_REASONS).verdict(),
     CodeInfo::of("SKILLS_FAILED", Condition::Failed, "a skills command failed", "Read the error message, fix its cause, then run the skills command again.", &[]),
     CodeInfo::of("SKILLS_SOURCE_NOT_FOUND", Condition::NotFound, "the `--skills-source` directory does not exist or holds no SKILL.src.md", "Point --skills-source at a directory that holds SKILL.src.md, or drop it to use the text built into canon.", &[]),
+    CodeInfo::of("SKILLS_TARGET_INVALID", Condition::Invalid, "a link on the way to a skill projection is not the one layout canon writes through (a provider's `skills` directory linking to another provider's inside the repository); nothing was written", "Make the link one canon accepts or replace it with a directory, then run the command again; `reason` says which link.", SKILLS_TARGET_INVALID_REASONS),
     CodeInfo::of("SKILL_NOT_FOUND", Condition::NotFound, "no guide has that name; `expected` lists the guides", "Name one of the guides `expected` lists; `canon skills get` without a name prints the main guide.", &[]),
     CodeInfo::of("SPEC_ROOT_DENIED", Condition::Denied, "a spec root directory of canon.yaml exists but this user may not read it, so a brief's flow steps cannot be matched to scenarios", "Make the spec root directory the error names readable by this user, then run the command again.", &[]),
     CodeInfo::of("SPEC_ROOT_INVALID", Condition::Invalid, "a spec root directory of canon.yaml is no directory (a file stands there), so a brief's flow steps cannot be matched to scenarios", "Make the spec root path a directory, or fix `specs.roots` in canon.yaml, then run the command again.", &[]),
