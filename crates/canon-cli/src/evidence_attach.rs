@@ -1094,17 +1094,17 @@ pub fn parse_junit(text: &str) -> Result<Vec<ReportCase>, ReportParseError> {
     let mut system_out: Option<String> = None;
     loop {
         match reader.read_event()? {
-            Event::Start(e) if e.local_name().as_ref() == b"testcase" => open = Some(testcase(&e)?),
-            Event::Empty(e) if e.local_name().as_ref() == b"testcase" => cases.push(testcase(&e)?),
-            Event::Start(e) if e.local_name().as_ref() == b"system-out" && open.is_some() => system_out = Some(String::new()),
+            Event::Start(e) if e.local_name().as_ref() == "testcase" => open = Some(testcase(&e)?),
+            Event::Empty(e) if e.local_name().as_ref() == "testcase" => cases.push(testcase(&e)?),
+            Event::Start(e) if e.local_name().as_ref() == "system-out" && open.is_some() => system_out = Some(String::new()),
             Event::Text(t) => {
                 if let Some(buffer) = system_out.as_mut() {
-                    buffer.push_str(&t.decode()?);
+                    buffer.push_str(&t);
                 }
             }
             Event::CData(c) => {
                 if let Some(buffer) = system_out.as_mut() {
-                    buffer.push_str(&c.decode()?);
+                    buffer.push_str(&c);
                 }
             }
             Event::GeneralRef(r) => {
@@ -1112,7 +1112,7 @@ pub fn parse_junit(text: &str) -> Result<Vec<ReportCase>, ReportParseError> {
                     if let Some(c) = r.resolve_char_ref()? {
                         buffer.push(c);
                     } else {
-                        match r.decode()?.as_ref() {
+                        match r.as_ref() {
                             "amp" => buffer.push('&'),
                             "lt" => buffer.push('<'),
                             "gt" => buffer.push('>'),
@@ -1123,7 +1123,7 @@ pub fn parse_junit(text: &str) -> Result<Vec<ReportCase>, ReportParseError> {
                     }
                 }
             }
-            Event::End(e) if e.local_name().as_ref() == b"system-out" => {
+            Event::End(e) if e.local_name().as_ref() == "system-out" => {
                 if let (Some(text), Some(case)) = (system_out.take(), open.as_mut()) {
                     case.attachments.extend(attachment_lines(&text));
                 }
@@ -1131,15 +1131,15 @@ pub fn parse_junit(text: &str) -> Result<Vec<ReportCase>, ReportParseError> {
             Event::Start(e) | Event::Empty(e) => {
                 if let Some(case) = open.as_mut() {
                     match e.local_name().as_ref() {
-                        b"failure" | b"error" => case.outcome = ReportOutcome::Failed,
-                        b"skipped" if case.outcome != ReportOutcome::Failed => {
+                        "failure" | "error" => case.outcome = ReportOutcome::Failed,
+                        "skipped" if case.outcome != ReportOutcome::Failed => {
                             case.outcome = ReportOutcome::Skipped;
                         }
                         _ => {}
                     }
                 }
             }
-            Event::End(e) if e.local_name().as_ref() == b"testcase" => {
+            Event::End(e) if e.local_name().as_ref() == "testcase" => {
                 if let Some(case) = open.take() {
                     cases.push(case);
                 }
