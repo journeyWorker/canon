@@ -1,0 +1,6 @@
+Ran 6 tests in 0.006s
+
+OK
+canon status --json (dev): 378,275,961 instructions, limit 500,000,000 (76%)
+byte-equal: 19, different: 0
+canon status --json (release): 191,826,899 instructions, limit 250,000,000 (77%)
