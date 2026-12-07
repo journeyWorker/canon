@@ -2,6 +2,44 @@
 
 The full release notes before 0.32 are readable with `git show e304d13b:README.md`.
 
+## 0.52.0 — 2026-12-07
+
+A call starts in a sixth of the work it took in 0.51, refusals no longer repeat what the caller sent, the implicit openspec plan source is gone, `canon skills-install` writes through a provider's linked `skills` directory, and `canon migrate` mends the scaffold comments an older `canon init` wrote (`canon-0-52`, approved in 단두대 #312).
+
+### Breaking
+
+Run `canon migrate` once as a preview in **every repository** after upgrading, before any other command, and commit it with `canon migrate --commit --plan-digest <digest>` when it plans anything. A repository without a `plans:` key that still keeps change material under `openspec/changes/` gets the line `plans.sources: [{dialect: openspec, root: .}]` written into `canon.yaml`; after that canon reads it as 0.51 did.
+
+- Refusals of the input checks no longer carry `error.received` or `details[].received` (ATIP-0006@2.0 1.1, ATIP-0002@3.0): `INPUT_INVALID` (an unknown option, a spare operand, a bad value, a broken rule between arguments, a value a validator refuses: `/id`, `--regime`, `/url`, `/productRev`, `/adopt`), `OPERATION_NOT_FOUND` and `PLAN_STALE`. Read `error.field`, the pointer of the argument, and the request you sent.
+- Canon's own refusals that carried a value from the call's arguments, `--input`, the environment or `canon.yaml` no longer carry `received`: `SKILL_NOT_FOUND` (`expected` and `suggestions` stay), `REMOTE_UNAVAILABLE`, `REMOTE_DENIED`, `REMOTE_CREDENTIAL_REQUIRED`, `REMOTE_CREDENTIAL_EXPIRED`, `REMOTE_FORGE_UNSUPPORTED`, `REMOTE_BRANCH_DENIED` (`RESERVED`, `DEFAULT_BRANCH`), `CONFIG_INVALID` (`STORAGE`), and the canon server's `REPOSITORY_NOT_FOUND`, `INPUT_INVALID`, `OWNER_DENIED` and `REPOSITORY_CONFLICT`. `received` stays where it is a constant of canon or a value the server or the install lock states about itself: `STORAGE_MIGRATION_REQUIRED` and `STORAGE_FILE_CONFLICT` (`.canon/hot.db`), `SKILLS_ARGUMENT_INVALID` (the harness name in the install lock), `REMOTE_SERVER_UNSUPPORTED` (the server's status code or surface), and what a batch element or the server itself carries when canon relays its error. The `received:` line of the text-mode refusal goes with it.
+- `CURSOR_INVALID`'s `error.hint` is text ("Restart the listing without a cursor.") instead of a step with `operation` and `arguments`. The preview step `PLAN_STALE` offers in `error.hint` and `meta.next` no longer carries `cursor`: the new plan is read from its first page.
+- Removed-spelling refusals no longer repeat the caller's values: `error.hint.text` names the replacement spelling (`--harness`, `canon changes create`) instead of the corrected command line, and the hint's step keeps the call's arguments only when the corrected line parses on the replacement command; otherwise it names the operation alone.
+- The canon server's 401 that Forgejo's refusal of a `Forgejo-Token` causes on a path that takes `QUERY` (`repositories.get`) no longer sends `Accept-Query` (ATIP-0037@4.0); no 401 carries it now.
+- Without a `plans:` key canon reads only `.canon/changes/`; an external plan is read only from a source `plans.sources` names. In a repository that kept `openspec/changes/` without that key, `canon tasks done <n> --parent <change>` refuses with `TASK_NOT_FOUND` (exit 2) and leaves `tasks.md` alone, an external `proposal.md` is no longer found, so the evidence of a subject that adopted such a change is no longer held for its approval, and `canon status` and subject transitions no longer report its brief. `canon migrate` writes the source back as above. Only `canon migrate` still looks at `openspec/` without a source.
+- A symlink on the way to a skill projection is refused with the new `SKILLS_TARGET_INVALID` (`refused: true`, exit 2) and its reason `SYMLINK_LEAF`, `SYMLINK_OUTSIDE` or `SYMLINK_UNMANAGED`, before anything is written. In 0.51 `canon skills-install` and the preview of `canon init` refused it as `SKILLS_FAILED` (exit 1); `canon init` after it wrote `canon.yaml` answered `SKILLS_FAILED` (exit 1) and now answers `INIT_INCOMPLETE` with reason `SKILLS_TARGET_INVALID`; `canon migrate` answered `MIGRATION_INVALID` (exit 2).
+
+### Added
+
+- A provider's `skills` directory that is a link, inside the repository, to another selected or unselected provider's `skills` directory (`.claude/skills -> ../.agents/skills`) is written through: `canon skills-install` writes the projection once, under the real path, and `canon skills-check` is clean. The install lock, the `skills-install` report and the `skills-check` report have the optional member `links`, `[{provider, path, target}]`, present only when such a link is there; a lock without links is byte for byte that of 0.51. Both reports' `meta.schemaVersion` minor goes up. When the link is replaced with a directory, the next install writes there and lists the files under the old target in `retained_files`.
+- The error code `SKILLS_TARGET_INVALID` with the reasons `SYMLINK_LEAF`, `SYMLINK_OUTSIDE` and `SYMLINK_UNMANAGED`, and the reason `SKILLS_TARGET_INVALID` of `INIT_INCOMPLETE`.
+- `canon migrate` plans two more edits of `canon.yaml`: the `plans.sources` entry above, and the scaffold comment lines an older `canon init` wrote, each replaced with the line canon writes now only when its bytes are exactly the old line. The preview names each by line number. Neither runs in remote mode.
+
+### Changed
+
+- A call no longer builds the whole catalog: commands read a structure-only stage, and only `canon schema`, `--fields` and the generated documents build the report schemas; the command tree is kept and parsed in place. `canon status --json` in an empty repository runs 378 million instructions in the dev build (3.26 billion in 0.51.0) and 192 million in the release build, measured with callgrind; the change itself left every output byte for byte as 0.51 wrote it. CI fails a build that passes the limits in `scripts/start-cost.json` (500 million dev, 250 million release).
+- The dev profile compiles dependencies at `opt-level = 2`; canon's own crates stay at debug.
+- The `atip` crate is 0.8.0 and the checker pinned in `tools/atip-check` is 0.9.0.
+- `canon init` writes "`canon changes create` writes brief.md there" in its `plans` comment instead of `canon change new`.
+- A refusal of a value clap or a validator judges names the argument and its rule, never the value ("the value given for `--policy` is not one it takes"); `canon schema` states the rule as the argument's domain.
+
+### Fixed
+
+- `canon migrate` in a repository without `openspec/changes/` no longer lists `.canon` and `.git` as openspec material it cannot read.
+
+### Upgrading
+
+Preview and commit `canon migrate` in every repository, as above. A script that read `error.received` reads `error.field` and the request it sent instead, and `error.suggestions` for the close names. A repository in remote mode is not migrated by canon: add `plans.sources: [{dialect: openspec, root: .}]` to `canon.yaml` by hand when it keeps change material under `openspec/changes/` without a `plans:` key, and replace the old scaffold comment lines `canon migrate` lists for a local repository by hand.
+
 ## 0.51.0 — 2026-12-06
 
 Remote mode: a product repository's records can live in a records repository on a Forgejo instance instead of in `.canon/` of the product, with the new canon server handing out tokens narrowed to that one repository (`canon-0-51-remote-mode`, approved in 단두대 #257). The progress database is renamed, which breaks every repository until `canon migrate` runs.
