@@ -399,11 +399,11 @@ jobs:
             jq --arg v "$VERSION" '.version = $v' "$pkg/package.json" > "$pkg/package.json.tmp"
             mv "$pkg/package.json.tmp" "$pkg/package.json"
           done
-          # Rewrite the workspace:* optionalDependency ranges to the literal
-          # release version — npm has no workspace: protocol, unlike bun's
-          # local dev resolution (rust-bun-workspace spec).
-          jq --arg v "$VERSION" \
-            '.optionalDependencies = (.optionalDependencies | with_entries(.value = $v))' \
+          # Rewrite workspace:* optionalDependencies and catalog: devDependencies
+          # to literal versions — npm has no workspace:/catalog: protocol, unlike
+          # bun's local dev resolution (rust-bun-workspace spec).
+          jq --arg v "$VERSION" --slurpfile root package.json \
+            '.optionalDependencies = (.optionalDependencies | with_entries(.value = $v)) | .devDependencies = (.devDependencies | with_entries(if .value == "catalog:" then .value = $root[0].workspaces.catalog[.key] else . end))' \
             packages/cli/package.json > packages/cli/package.json.tmp
           mv packages/cli/package.json.tmp packages/cli/package.json
           echo "Packing all packages at $VERSION"

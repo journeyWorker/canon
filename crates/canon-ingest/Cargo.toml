@@ -12,16 +12,16 @@ path = "src/lib.rs"
 
 [dependencies]
 # `MalformedEntry` is part of `canon ingest-plans --json`, a typed report.
-schemars = { version = "1.2.1" }
+schemars.workspace = true
 canon-model.workspace = true
-chrono = { version = "0.4.45", features = ["serde"] }
+chrono = { workspace = true, features = ["serde"] }
 rayon = "1.10"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
-serde_yaml = "0.9"
+serde_yaml.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
-walkdir = "2"
+walkdir.workspace = true
 
 [dev-dependencies]
 # S4 wave-2 handoff-adapter fixture (`tests/handoff_fixture.rs`) ONLY:
@@ -35,7 +35,7 @@ walkdir = "2"
 # dependency inside `canon-ingest`" still holds for `cargo build`;
 # only `cargo test` links this.
 canon-store.workspace = true
-tempfile = "3"
+tempfile.workspace = true
 
 [lints]
 workspace = true

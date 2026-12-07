@@ -23,9 +23,9 @@
     "apache-arrow": "17.0.0"
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
+    "@types/node": "catalog:",
     "puppeteer-core": "25.3.0",
-    "typescript": "^5.0.0",
+    "typescript": "catalog:",
     "vite": "^7.1.0"
   },
   "keywords": [

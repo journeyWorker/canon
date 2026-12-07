@@ -12,8 +12,8 @@
         "canon": "./bin.js",
       },
       "devDependencies": {
-        "@types/node": "^20.0.0",
-        "typescript": "^5.0.0",
+        "@types/node": "catalog:",
+        "typescript": "catalog:",
       },
       "optionalDependencies": {
         "@journeykit/canon-core-darwin-arm64": "workspace:*",
@@ -46,9 +46,9 @@
         "apache-arrow": "17.0.0",
       },
       "devDependencies": {
-        "@types/node": "^20.0.0",
+        "@types/node": "catalog:",
         "puppeteer-core": "25.3.0",
-        "typescript": "^5.0.0",
+        "typescript": "catalog:",
         "vite": "^7.1.0",
       },
     },
@@ -64,6 +64,10 @@
         "sharp": "^0.34.2",
       },
     },
+  },
+  "catalog": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0",
   },
   "packages": {
     "@astrojs/compiler": ["@astrojs/compiler@2.13.1", "", {}, "sha512-f3FN83d2G/v32ipNClRKgYv30onQlMZX1vCeZMjPsMMPl1mDpmbl0+N5BYo4S/ofzqJyS5hvwacEo0CCVDn/Qg=="],
