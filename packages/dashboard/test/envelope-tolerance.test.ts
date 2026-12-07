@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { approvedChanges, approveFailure, refusedIds, renderApproveError, renderBrief, type Brief, type BriefHandlers } from "../src/briefs-render";
+import {
+  approvedChanges,
+  approveFailure,
+  refusedIds,
+  renderApproveError,
+  renderBrief,
+  type Brief,
+  type BriefHandlers,
+} from "../src/briefs-render";
 import { toHtml } from "../src/vnode";
 
 // atip/1 15.6: a caller ignores the members it does not know, in every object, and does not reject a
@@ -21,10 +29,25 @@ const failure = {
     hint: "run it again",
     "x-future": { anything: true },
     futureMember: [1, 2, 3],
-    details: [{ code: "BRIEF_CHECK_FAILED", message: "`add-login`: blockers", also: "unknown member of a detail" }],
+    details: [
+      {
+        code: "BRIEF_CHECK_FAILED",
+        message: "`add-login`: blockers",
+        also: "unknown member of a detail",
+      },
+    ],
   },
   data: { newMember: 1 },
-  meta: { schemaVersion: "1.9", tool: "canon", toolVersion: "9.9.9", contract: "atip/1", contractVersion: "1.9", command: "brief approve", "x-canon": {}, futureMeta: { a: 1 } },
+  meta: {
+    schemaVersion: "1.9",
+    tool: "canon",
+    toolVersion: "9.9.9",
+    contract: "atip/1",
+    contractVersion: "1.9",
+    command: "brief approve",
+    "x-canon": {},
+    futureMeta: { a: 1 },
+  },
 };
 
 test("a failure with members it does not know is read: code, message, hint and each refused brief", () => {
@@ -49,7 +72,11 @@ test("a failure with no hint and a reason it does not know still reads", () => {
 test("an approval whose outcome is a string this page does not know is left out, the others count", () => {
   const approvals = [
     { change: "add-login", outcome: "written" },
-    { change: "add-cart", outcome: "queued-for-a-later-canon", note: "a member the page does not know" },
+    {
+      change: "add-cart",
+      outcome: "queued-for-a-later-canon",
+      note: "a member the page does not know",
+    },
     { change: "add-pay", outcome: "unchanged" },
     { change: "add-ship", outcome: "failed" },
   ];
@@ -67,12 +94,42 @@ function brief(over: Partial<Brief> = {}): Brief {
     changedSinceApproval: false,
     legacy: false,
     sections: [
-      { key: "intent", role: "context", heading: "Intent", line: 3, body: ["Add login"], steps: [] },
-      { key: "appendix", role: "a-role-from-a-later-canon", heading: "Appendix", line: 9, body: ["read it"], steps: [] },
+      {
+        key: "intent",
+        role: "context",
+        heading: "Intent",
+        line: 3,
+        body: ["Add login"],
+        steps: [],
+      },
+      {
+        key: "appendix",
+        role: "a-role-from-a-later-canon",
+        heading: "Appendix",
+        line: 9,
+        body: ["read it"],
+        steps: [],
+      },
     ],
     findings: [
-      { severity: "advisory", rule: "prose.long-sentence", line: 5, message: "a long one", hint: "split it", section: "intent", blocksApproval: false },
-      { severity: "catastrophic", rule: "brief.from-a-later-canon", line: 7, message: "new kind", hint: "fix it", section: "intent", blocksApproval: true },
+      {
+        severity: "advisory",
+        rule: "prose.long-sentence",
+        line: 5,
+        message: "a long one",
+        hint: "split it",
+        section: "intent",
+        blocksApproval: false,
+      },
+      {
+        severity: "catastrophic",
+        rule: "brief.from-a-later-canon",
+        line: 7,
+        message: "new kind",
+        hint: "fix it",
+        section: "intent",
+        blocksApproval: true,
+      },
     ],
     counts: { blockers: 1, advisories: 1 },
     approvable: false,

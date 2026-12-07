@@ -1,6 +1,21 @@
 import "./style.css";
 import { renderNav } from "./nav";
-import { advisoryTotal, approvalRequest, approvedChanges, approveDisabled, approveFailure, refusedIds, renderApproveError, renderBriefsPage, type DelegatedBrief, type RelayedBrief, selectionText, type Brief, type BriefHandlers, type Refusal } from "./briefs-render";
+import {
+  advisoryTotal,
+  approvalRequest,
+  approvedChanges,
+  approveDisabled,
+  approveFailure,
+  refusedIds,
+  renderApproveError,
+  renderBriefsPage,
+  type DelegatedBrief,
+  type RelayedBrief,
+  selectionText,
+  type Brief,
+  type BriefHandlers,
+  type Refusal,
+} from "./briefs-render";
 import { h, toDom } from "./vnode";
 
 // The briefs page: the changes whose brief awaits the human, and the form
@@ -49,7 +64,11 @@ function say(node: ReturnType<typeof h> | null): void {
 
 /** The briefs whose selection box is ticked. */
 function selected(): Brief[] {
-  const ticked = new Set([...main!.querySelectorAll<HTMLInputElement>(".brief-select:checked")].map((box) => box.dataset.change));
+  const ticked = new Set(
+    [...main!.querySelectorAll<HTMLInputElement>(".brief-select:checked")].map(
+      (box) => box.dataset.change,
+    ),
+  );
   return shown.filter((b) => ticked.has(b.changeId));
 }
 
@@ -57,12 +76,18 @@ function refresh(busy = false): void {
   const form = bar();
   const picked = selected();
   (form.querySelector(".selected-count") as HTMLElement).textContent = selectionText(picked.length);
-  (form.querySelector(".approve-button") as HTMLButtonElement).disabled = approveDisabled(picked.length, input("approve-by").value, input("approve-note").value, busy);
+  (form.querySelector(".approve-button") as HTMLButtonElement).disabled = approveDisabled(
+    picked.length,
+    input("approve-by").value,
+    input("approve-note").value,
+    busy,
+  );
 }
 
 function afterApproval(data: ApprovalsData): void {
   const done = new Set(approvedChanges(data));
-  for (const card of main!.querySelectorAll<HTMLElement>(".brief")) if (done.has(card.dataset.change ?? "")) card.remove();
+  for (const card of main!.querySelectorAll<HTMLElement>(".brief"))
+    if (done.has(card.dataset.change ?? "")) card.remove();
   notices!.append(
     toDom(
       h(
@@ -88,17 +113,34 @@ async function approve(): Promise<void> {
   if (picked.length === 0) return;
   refresh(true);
   say(null);
-  const body = JSON.stringify(approvalRequest(picked, input("approve-by").value, input("approve-note").value));
+  const body = JSON.stringify(
+    approvalRequest(picked, input("approve-by").value, input("approve-note").value),
+  );
   try {
-    const response = await fetch("/api/briefs/approve", { method: "POST", headers: { "content-type": "application/json" }, body });
-    const json = (await response.json()) as { data?: ApprovalsData & { refused?: Refusal[] } } & Partial<ApiError>;
+    const response = await fetch("/api/briefs/approve", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    });
+    const json = (await response.json()) as {
+      data?: ApprovalsData & { refused?: Refusal[] };
+    } & Partial<ApiError>;
     if (response.ok && json.data && json.data.approvals) return afterApproval(json.data);
     const failure = approveFailure(json, response.status);
-    for (const id of refusedIds(failure)) main!.querySelector(`.brief[data-change="${CSS.escape(id)}"]`)?.classList.add("brief-refused");
+    for (const id of refusedIds(failure))
+      main!
+        .querySelector(`.brief[data-change="${CSS.escape(id)}"]`)
+        ?.classList.add("brief-refused");
     const stale = failure.refused.length > 0 || failure.code === "BRIEF_PAGE_STALE";
     say(renderApproveError(failure, stale ? withReload() : null));
   } catch (e) {
-    say(h("div", { class: "approve-error", role: "alert" }, h("p", {}, `The request failed: ${e instanceof Error ? e.message : String(e)}`)));
+    say(
+      h(
+        "div",
+        { class: "approve-error", role: "alert" },
+        h("p", {}, `The request failed: ${e instanceof Error ? e.message : String(e)}`),
+      ),
+    );
   }
   refresh();
 }
@@ -120,7 +162,11 @@ let relayedShown: RelayedBrief[] = [];
 
 let delegatedShown: DelegatedBrief[] = [];
 
-function render(briefs: Brief[], relayed: RelayedBrief[] = relayedShown, delegated: DelegatedBrief[] = delegatedShown): void {
+function render(
+  briefs: Brief[],
+  relayed: RelayedBrief[] = relayedShown,
+  delegated: DelegatedBrief[] = delegatedShown,
+): void {
   shown = briefs;
   relayedShown = relayed;
   delegatedShown = delegated;
@@ -130,15 +176,37 @@ function render(briefs: Brief[], relayed: RelayedBrief[] = relayedShown, delegat
 async function load(): Promise<void> {
   try {
     const response = await fetch("/api/briefs", { headers: { accept: "application/json" } });
-    const json = (await response.json()) as { data?: { briefs: Brief[]; relayed?: RelayedBrief[]; delegated?: DelegatedBrief[]; unreadable: { changeId: string; message: string }[] } } & Partial<ApiError>;
-    if (!response.ok || !json.data) throw new Error(json.error ? `${json.error.code}: ${json.error.message}` : `the server answered ${response.status}`);
+    const json = (await response.json()) as {
+      data?: {
+        briefs: Brief[];
+        relayed?: RelayedBrief[];
+        delegated?: DelegatedBrief[];
+        unreadable: { changeId: string; message: string }[];
+      };
+    } & Partial<ApiError>;
+    if (!response.ok || !json.data)
+      throw new Error(
+        json.error
+          ? `${json.error.code}: ${json.error.message}`
+          : `the server answered ${response.status}`,
+      );
     render(json.data.briefs, json.data.relayed ?? [], json.data.delegated ?? []);
     for (const skipped of json.data.unreadable) {
-      notices!.append(toDom(h("div", { class: "banner" }, `${skipped.changeId}: ${skipped.message}`)));
+      notices!.append(
+        toDom(h("div", { class: "banner" }, `${skipped.changeId}: ${skipped.message}`)),
+      );
     }
     document.body.dataset.status = "ready";
   } catch (error) {
-    main!.replaceChildren(toDom(h("div", { class: "banner banner-error" }, `Failed to load the briefs: ${error instanceof Error ? error.message : String(error)}`)));
+    main!.replaceChildren(
+      toDom(
+        h(
+          "div",
+          { class: "banner banner-error" },
+          `Failed to load the briefs: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      ),
+    );
     document.body.dataset.status = "error";
   }
 }

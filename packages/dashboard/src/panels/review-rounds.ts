@@ -87,7 +87,9 @@ export const FIX_OF_FIX_MEANING =
  * individual match either.
  */
 export const NOTE =
-  "One row per `(change_id, round)` over `Finding` records, folded to the latest version of each finding first. A round that found NOTHING wrote no `Finding` and so has no row: this table counts the rounds that FOUND something, never the rounds RUN. s42's round 12 returned MERGEABLE with zero findings and is absent. canon has no record kind for a review round, so the rounds-run count is not derivable from this corpus at all. `fix_of_fix` counts the findings in this round whose SOURCED `introduced_by` equals the `resolution_sha` of a finding earlier in the SAME change, ordered strictly by `(round, seq)` — a commit-id equality join over two recorded fields, which reads no git history and is exactly as sound as the sourcing of `introduced_by`, a field canon never infers and a reviewer may leave unsourced. `introduced_by_unsourced` is the UNKNOWN bucket: a finding with no sourced `introduced_by` is counted there and NEVER as not-a-fix-of-fix. " + FIX_OF_FIX_MEANING + " Both are live in canon's own v0.4.0 rows: round 9's six counted findings record `f438c610`, which closed round 8 AND shipped s42's whole feature, so they cannot be attributed either way, while rounds 10 and 11's introducing commits held no work but the fix — a narrower commit, and still not an attributable match, because the predicate compared two RECORDED ids and whether `introduced_by` names the true cause is the author's sourcing, which canon never checks.";
+  "One row per `(change_id, round)` over `Finding` records, folded to the latest version of each finding first. A round that found NOTHING wrote no `Finding` and so has no row: this table counts the rounds that FOUND something, never the rounds RUN. s42's round 12 returned MERGEABLE with zero findings and is absent. canon has no record kind for a review round, so the rounds-run count is not derivable from this corpus at all. `fix_of_fix` counts the findings in this round whose SOURCED `introduced_by` equals the `resolution_sha` of a finding earlier in the SAME change, ordered strictly by `(round, seq)` — a commit-id equality join over two recorded fields, which reads no git history and is exactly as sound as the sourcing of `introduced_by`, a field canon never infers and a reviewer may leave unsourced. `introduced_by_unsourced` is the UNKNOWN bucket: a finding with no sourced `introduced_by` is counted there and NEVER as not-a-fix-of-fix. " +
+  FIX_OF_FIX_MEANING +
+  " Both are live in canon's own v0.4.0 rows: round 9's six counted findings record `f438c610`, which closed round 8 AND shipped s42's whole feature, so they cannot be attributed either way, while rounds 10 and 11's introducing commits held no work but the fix — a narrower commit, and still not an attributable match, because the predicate compared two RECORDED ids and whether `introduced_by` names the true cause is the author's sourcing, which canon never checks.";
 
 export const COLUMNS: ColumnDef[] = [
   { key: "change_id", label: "Change" },
@@ -131,7 +133,10 @@ export const COLUMNS: ColumnDef[] = [
   },
 ];
 
-export async function renderReviewRounds(conn: AsyncDuckDBConnection, container: HTMLElement): Promise<void> {
+export async function renderReviewRounds(
+  conn: AsyncDuckDBConnection,
+  container: HTMLElement,
+): Promise<void> {
   const result = await conn.query(QUERY);
   const rows = result.toArray().map((row) => row.toJSON() as Record<string, unknown>);
   renderTable(container, COLUMNS, rows, NOTE);

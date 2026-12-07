@@ -2329,6 +2329,9 @@ def main(argv: list[str] | None = None) -> int:
         # The Orca "Forca" workspace recipe (#66); Orca reads it from the root.
         "orca.yaml",
         "package.json",
+        # The oxlint and oxfmt configurations; both tools read them from the root.
+        ".oxlintrc.json",
+        ".oxfmtrc.json",
     }
     # `check=False` + reading only stdout would pass VACUOUSLY: in a source
     # tarball with git installed, `git ls-files` exits 128 with empty stdout,

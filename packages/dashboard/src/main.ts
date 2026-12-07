@@ -2,7 +2,11 @@ import "./style.css";
 import { loadSnapshot } from "./snapshot";
 import { renderNav } from "./nav";
 import { fetchSnapshotStatus } from "./status";
-import { renderFreshnessBanner, renderErrorBanner, renderUnavailableBanner as renderUnavailable } from "./banner";
+import {
+  renderFreshnessBanner,
+  renderErrorBanner,
+  renderUnavailableBanner as renderUnavailable,
+} from "./banner";
 import { renderTrustMatrix } from "./panels/trust-matrix";
 import { renderRoleMemory } from "./panels/role-memory";
 import { renderFlywheelFunnel } from "./panels/flywheel-funnel";

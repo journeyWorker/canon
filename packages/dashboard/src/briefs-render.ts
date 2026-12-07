@@ -63,7 +63,13 @@ export interface DelegatedBrief {
   changeId: string;
   brief: string;
   approval: string;
-  delegation: { approver: string; role: string; actor: string; policyDigest: string; reviewId: string };
+  delegation: {
+    approver: string;
+    role: string;
+    actor: string;
+    policyDigest: string;
+    reviewId: string;
+  };
 }
 
 export const EMPTY_MESSAGE = "No brief awaits approval";
@@ -74,8 +80,10 @@ export function inline(text: string): Child[] {
   const parts = text.split(/(`[^`]+`|\*\*[^*]+\*\*|==)/);
   for (const part of parts) {
     if (part === "" || part === "==") continue;
-    if (part.length > 4 && part.startsWith("**") && part.endsWith("**")) out.push(h("strong", {}, part.slice(2, -2)));
-    else if (part.length > 2 && part.startsWith("`") && part.endsWith("`")) out.push(h("code", {}, part.slice(1, -1)));
+    if (part.length > 4 && part.startsWith("**") && part.endsWith("**"))
+      out.push(h("strong", {}, part.slice(2, -2)));
+    else if (part.length > 2 && part.startsWith("`") && part.endsWith("`"))
+      out.push(h("code", {}, part.slice(1, -1)));
     else out.push(part);
   }
   return out;
@@ -140,10 +148,27 @@ export function renderSection(section: Section): VNode {
       ? h(
           "ol",
           { class: "flow-steps" },
-          section.steps.map((step) => h("li", { "data-step": step.id }, h("strong", {}, step.id), " ", inline(step.text.startsWith(step.id) ? step.text.slice(step.id.length).trimStart() : step.text))),
+          section.steps.map((step) =>
+            h(
+              "li",
+              { "data-step": step.id },
+              h("strong", {}, step.id),
+              " ",
+              inline(
+                step.text.startsWith(step.id)
+                  ? step.text.slice(step.id.length).trimStart()
+                  : step.text,
+              ),
+            ),
+          ),
         )
       : renderBody(section.body);
-  return h("section", { class: "brief-section", "data-section": section.key }, h("h3", {}, title), body);
+  return h(
+    "section",
+    { class: "brief-section", "data-section": section.key },
+    h("h3", {}, title),
+    body,
+  );
 }
 
 export function renderFinding(finding: Finding): VNode {
@@ -176,25 +201,46 @@ export function groupAdvisories(findings: Finding[]): RuleGroup[] {
   }
   return [...by.entries()]
     .map(([rule, list]) => ({ rule, findings: [...list].sort((a, b) => a.line - b.line) }))
-    .sort((a, b) => b.findings.length - a.findings.length || (a.rule < b.rule ? -1 : a.rule > b.rule ? 1 : 0));
+    .sort(
+      (a, b) =>
+        b.findings.length - a.findings.length || (a.rule < b.rule ? -1 : a.rule > b.rule ? 1 : 0),
+    );
 }
 
 export function renderRuleGroup(group: RuleGroup): VNode {
   return h(
     "section",
     { class: "rule-group", "data-rule-group": group.rule },
-    h("h4", {}, h("code", {}, group.rule), " ", h("span", { class: "badge badge-advisory rule-count" }, String(group.findings.length))),
+    h(
+      "h4",
+      {},
+      h("code", {}, group.rule),
+      " ",
+      h("span", { class: "badge badge-advisory rule-count" }, String(group.findings.length)),
+    ),
     h(
       "ul",
       { class: "findings" },
-      group.findings.map((f) => h("li", { class: "finding finding-advisory", "data-rule": f.rule }, `line ${f.line}: ${f.message}`, f.hint ? h("div", { class: "finding-hint" }, f.hint) : null)),
+      group.findings.map((f) =>
+        h(
+          "li",
+          { class: "finding finding-advisory", "data-rule": f.rule },
+          `line ${f.line}: ${f.message}`,
+          f.hint ? h("div", { class: "finding-hint" }, f.hint) : null,
+        ),
+      ),
     ),
   );
 }
 
 /** The one Approve button is off until a brief is selected, while a request
  * is in flight, and until both the name and the note hold something. */
-export function approveDisabled(selected: number, by: string, note: string, busy: boolean): boolean {
+export function approveDisabled(
+  selected: number,
+  by: string,
+  note: string,
+  busy: boolean,
+): boolean {
   return selected === 0 || busy || by.trim() === "" || note.trim() === "";
 }
 
@@ -205,7 +251,11 @@ export function selectionText(count: number): string {
 
 /** The `POST /api/briefs/approve` body: one name and answer, and for each
  * selected brief its change id and the sha256 of the file this page read. */
-export function approvalRequest(selected: Pick<Brief, "changeId" | "sha256">[], by: string, note: string): { by: string; note: string; briefs: { changeId: string; sha256: string }[] } {
+export function approvalRequest(
+  selected: Pick<Brief, "changeId" | "sha256">[],
+  by: string,
+  note: string,
+): { by: string; note: string; briefs: { changeId: string; sha256: string }[] } {
   return { by, note, briefs: selected.map((b) => ({ changeId: b.changeId, sha256: b.sha256 })) };
 }
 
@@ -235,7 +285,14 @@ export interface ApproveFailure {
  * that named several briefs and had several refused answers with the first refused brief's own code and one
  * `error.details` entry per refused brief, whose message starts with the change id in backquotes. */
 export function approveFailure(
-  json: { error?: { code: string; message: string; hint?: string | null; details?: { code: string; message: string }[] } },
+  json: {
+    error?: {
+      code: string;
+      message: string;
+      hint?: string | null;
+      details?: { code: string; message: string }[];
+    };
+  },
   status: number,
 ): ApproveFailure {
   const error = json.error ?? { code: "UNKNOWN", message: `the server answered ${status}` };
@@ -255,7 +312,18 @@ export function renderApproveError(failure: ApproveFailure, reload: VNode | null
     { class: "approve-error", role: "alert" },
     h("p", {}, failure.message),
     failure.refused.length > 0
-      ? h("ul", { class: "refused-briefs" }, failure.refused.map((r) => h("li", { "data-change": r.changeId }, h("strong", {}, r.changeId), ` ${r.code}: ${r.message}`)))
+      ? h(
+          "ul",
+          { class: "refused-briefs" },
+          failure.refused.map((r) =>
+            h(
+              "li",
+              { "data-change": r.changeId },
+              h("strong", {}, r.changeId),
+              ` ${r.code}: ${r.message}`,
+            ),
+          ),
+        )
       : null,
     failure.hint ? h("p", { class: "finding-hint" }, failure.hint) : null,
     reload,
@@ -265,8 +333,12 @@ export function renderApproveError(failure: ApproveFailure, reload: VNode | null
 /** The changes an approval answer recorded: an entry whose `outcome` is `written` or `unchanged`. An entry
  * with an outcome this page does not know is left out and the others are read (atip/1 15.6): a newer
  * canon may name a new outcome, and that one entry is not this page's to count as done. */
-export function approvedChanges(data: { approvals: { change: string; outcome: string }[] }): string[] {
-  return data.approvals.filter((a) => a.outcome === "written" || a.outcome === "unchanged").map((a) => a.change);
+export function approvedChanges(data: {
+  approvals: { change: string; outcome: string }[];
+}): string[] {
+  return data.approvals
+    .filter((a) => a.outcome === "written" || a.outcome === "unchanged")
+    .map((a) => a.change);
 }
 
 /** The change ids a refusal names, for marking their cards. */
@@ -279,9 +351,23 @@ export function renderApproveBar(handlers: BriefHandlers): VNode {
     "form",
     { class: "approve-form approve-bar", autocomplete: "off" },
     h("p", { class: "selected-count", role: "status" }, selectionText(0)),
-    h("label", {}, "Your name", h("input", { type: "text", class: "approve-by", autocomplete: "off", maxlength: "200" })),
-    h("label", {}, "Your answer", h("input", { type: "text", class: "approve-note", autocomplete: "off", maxlength: "2000" })),
-    h("button", { type: "submit", class: "approve-button", disabled: approveDisabled(0, "", "", false) }, "Approve selected"),
+    h(
+      "label",
+      {},
+      "Your name",
+      h("input", { type: "text", class: "approve-by", autocomplete: "off", maxlength: "200" }),
+    ),
+    h(
+      "label",
+      {},
+      "Your answer",
+      h("input", { type: "text", class: "approve-note", autocomplete: "off", maxlength: "2000" }),
+    ),
+    h(
+      "button",
+      { type: "submit", class: "approve-button", disabled: approveDisabled(0, "", "", false) },
+      "Approve selected",
+    ),
     h("div", { class: "approve-message", role: "status" }),
   );
   return withOn(form, {
@@ -297,45 +383,103 @@ export function renderBrief(brief: Brief, handlers: BriefHandlers): VNode {
   const blockers = brief.findings.filter((f) => f.blocksApproval).length;
   const others = brief.findings.filter((f) => f.severity !== "advisory");
   const groups = groupAdvisories(brief.findings);
-  const select = h("input", { type: "checkbox", class: "brief-select", "data-change": brief.changeId, disabled: !brief.approvable, "aria-label": `Select ${brief.changeId}` });
+  const select = h("input", {
+    type: "checkbox",
+    class: "brief-select",
+    "data-change": brief.changeId,
+    disabled: !brief.approvable,
+    "aria-label": `Select ${brief.changeId}`,
+  });
   withOn(select, { change: () => handlers.onChange() });
   const card = h(
     "article",
-    { class: "panel brief", "data-change": brief.changeId, "data-sha256": brief.sha256, "data-approvable": brief.approvable ? "true" : "false" },
+    {
+      class: "panel brief",
+      "data-change": brief.changeId,
+      "data-sha256": brief.sha256,
+      "data-approvable": brief.approvable ? "true" : "false",
+    },
     h(
       "header",
       {},
       h("label", { class: "brief-select-label" }, select, " ", h("h2", {}, brief.changeId)),
-      h("p", { class: "panel-source" }, brief.brief, brief.subjects.length ? ` · subjects: ${brief.subjects.join(", ")}` : " · no subject adopts it"),
+      h(
+        "p",
+        { class: "panel-source" },
+        brief.brief,
+        brief.subjects.length
+          ? ` · subjects: ${brief.subjects.join(", ")}`
+          : " · no subject adopts it",
+      ),
       brief.counts.blockers > 0 || brief.counts.advisories > 0
         ? h(
             "p",
             { class: "brief-counts" },
-            brief.counts.blockers > 0 ? h("span", { class: "badge badge-blocker" }, `${brief.counts.blockers} blocker${brief.counts.blockers === 1 ? "" : "s"}`) : null,
+            brief.counts.blockers > 0
+              ? h(
+                  "span",
+                  { class: "badge badge-blocker" },
+                  `${brief.counts.blockers} blocker${brief.counts.blockers === 1 ? "" : "s"}`,
+                )
+              : null,
             brief.counts.blockers > 0 && brief.counts.advisories > 0 ? " " : null,
-            brief.counts.advisories > 0 ? h("span", { class: "badge badge-advisory" }, advisoryText(brief.counts.advisories)) : null,
+            brief.counts.advisories > 0
+              ? h("span", { class: "badge badge-advisory" }, advisoryText(brief.counts.advisories))
+              : null,
           )
         : null,
       h("p", { class: "brief-language" }, languageText(brief)),
-      brief.changedSinceApproval ? h("p", { class: "brief-changed" }, "Edited since it was approved: the approval no longer covers it.", brief.previousRelay ? ` (that approval was ${relayText(brief.previousRelay)})` : "") : null,
-      blockers > 0 ? h("p", { class: "approve-blocked" }, `Not approvable yet: ${blockers} blocker${blockers === 1 ? "" : "s"} to clear in the brief.`) : null,
+      brief.changedSinceApproval
+        ? h(
+            "p",
+            { class: "brief-changed" },
+            "Edited since it was approved: the approval no longer covers it.",
+            brief.previousRelay ? ` (that approval was ${relayText(brief.previousRelay)})` : "",
+          )
+        : null,
+      blockers > 0
+        ? h(
+            "p",
+            { class: "approve-blocked" },
+            `Not approvable yet: ${blockers} blocker${blockers === 1 ? "" : "s"} to clear in the brief.`,
+          )
+        : null,
     ),
-    brief.sections.length > 0 ? brief.sections.map(renderSection) : h("pre", { class: "brief-raw" }, brief.text),
+    brief.sections.length > 0
+      ? brief.sections.map(renderSection)
+      : h("pre", { class: "brief-raw" }, brief.text),
     h(
       "section",
       { class: "brief-section brief-check" },
       h("h3", {}, "Checks"),
       brief.findings.length === 0 ? h("p", { class: "empty" }, "No findings.") : null,
-      others.length > 0 ? h("ul", { class: "findings" }, [...others].sort((a, b) => Number(b.blocksApproval) - Number(a.blocksApproval)).map(renderFinding)) : null,
+      others.length > 0
+        ? h(
+            "ul",
+            { class: "findings" },
+            [...others]
+              .sort((a, b) => Number(b.blocksApproval) - Number(a.blocksApproval))
+              .map(renderFinding),
+          )
+        : null,
       groups.map(renderRuleGroup),
     ),
-    brief.sections.length > 0 ? h("details", { class: "brief-raw-details" }, h("summary", {}, "Raw brief"), h("pre", { class: "brief-raw" }, brief.text)) : null,
+    brief.sections.length > 0
+      ? h(
+          "details",
+          { class: "brief-raw-details" },
+          h("summary", {}, "Raw brief"),
+          h("pre", { class: "brief-raw" }, brief.text),
+        )
+      : null,
   );
   return card;
 }
 
 /** "language: ko (detected)" / "language: en (configured; the text reads as ko)". */
-export function languageText(brief: Pick<Brief, "language" | "languageSource" | "languageNote">): string {
+export function languageText(
+  brief: Pick<Brief, "language" | "languageSource" | "languageNote">,
+): string {
   const source = brief.languageSource ?? "detected";
   return `language: ${brief.language} (${source}${brief.languageNote ? `; ${brief.languageNote}` : ""})`;
 }
@@ -355,7 +499,13 @@ export function advisoryTotal(briefs: Pick<Brief, "counts">[]): string {
 
 export function renderBriefs(briefs: Brief[], handlers: BriefHandlers): VNode {
   if (briefs.length === 0) return h("p", { class: "empty briefs-empty" }, EMPTY_MESSAGE);
-  return h("div", { class: "briefs-list" }, h("p", { class: "briefs-total" }, advisoryTotal(briefs)), renderApproveBar(handlers), briefs.map((brief) => renderBrief(brief, handlers)));
+  return h(
+    "div",
+    { class: "briefs-list" },
+    h("p", { class: "briefs-total" }, advisoryTotal(briefs)),
+    renderApproveBar(handlers),
+    briefs.map((brief) => renderBrief(brief, handlers)),
+  );
 }
 
 /** "relayed by planner `impl-1` via ask": how an agent recorded the human's answer. */
@@ -370,7 +520,18 @@ export function renderRelayed(relayed: RelayedBrief[]): VNode | null {
     "section",
     { class: "panel briefs-relayed" },
     h("h2", {}, "Approved through an agent"),
-    h("ul", { class: "relayed-list" }, relayed.map((one) => h("li", { "data-change": one.changeId }, h("strong", {}, one.changeId), ` · ${one.brief} · ${relayText(one.relay)}`))),
+    h(
+      "ul",
+      { class: "relayed-list" },
+      relayed.map((one) =>
+        h(
+          "li",
+          { "data-change": one.changeId },
+          h("strong", {}, one.changeId),
+          ` · ${one.brief} · ${relayText(one.relay)}`,
+        ),
+      ),
+    ),
   );
 }
 
@@ -386,13 +547,33 @@ export function renderDelegated(delegated: DelegatedBrief[]): VNode | null {
     "section",
     { class: "panel briefs-delegated" },
     h("h2", {}, "Approved under a delegation"),
-    h("ul", { class: "delegated-list" }, delegated.map((one) => h("li", { "data-change": one.changeId }, h("strong", {}, one.changeId), ` · ${one.brief} · ${delegationText(one.delegation)}`))),
+    h(
+      "ul",
+      { class: "delegated-list" },
+      delegated.map((one) =>
+        h(
+          "li",
+          { "data-change": one.changeId },
+          h("strong", {}, one.changeId),
+          ` · ${one.brief} · ${delegationText(one.delegation)}`,
+        ),
+      ),
+    ),
   );
 }
 
 /** The whole page body: the waiting briefs (or the empty message), then the relayed approvals, then the delegated ones. Both panels stay when the last waiting brief is approved. */
-export function renderBriefsPage(briefs: Brief[], relayed: RelayedBrief[], handlers: BriefHandlers, delegated: DelegatedBrief[] = []): VNode[] {
+export function renderBriefsPage(
+  briefs: Brief[],
+  relayed: RelayedBrief[],
+  handlers: BriefHandlers,
+  delegated: DelegatedBrief[] = [],
+): VNode[] {
   const panel = renderRelayed(relayed);
   const delegatedPanel = renderDelegated(delegated);
-  return [renderBriefs(briefs, handlers), ...(panel ? [panel] : []), ...(delegatedPanel ? [delegatedPanel] : [])];
+  return [
+    renderBriefs(briefs, handlers),
+    ...(panel ? [panel] : []),
+    ...(delegatedPanel ? [delegatedPanel] : []),
+  ];
 }

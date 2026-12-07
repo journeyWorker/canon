@@ -72,8 +72,21 @@ describe.skipIf(process.platform === "win32")("launcher exit status", () => {
 describe.skipIf(process.platform === "win32")("launcher output", () => {
   const document = JSON.stringify({
     ok: false,
-    error: { code: "INPUT_INVALID", reason: "A_REASON_FROM_A_LATER_CANON", message: "m", retryable: false, "x-future": { a: 1 } },
-    meta: { schemaVersion: "9.9", tool: "canon", toolVersion: "9.9.9", contract: "atip/1", contractVersion: "9.9", futureMember: [1, 2] },
+    error: {
+      code: "INPUT_INVALID",
+      reason: "A_REASON_FROM_A_LATER_CANON",
+      message: "m",
+      retryable: false,
+      "x-future": { a: 1 },
+    },
+    meta: {
+      schemaVersion: "9.9",
+      tool: "canon",
+      toolVersion: "9.9.9",
+      contract: "atip/1",
+      contractVersion: "9.9",
+      futureMember: [1, 2],
+    },
   });
 
   test("an envelope with members and enum strings it does not know goes through unchanged, with the binary's exit", () => {
@@ -86,7 +99,20 @@ describe.skipIf(process.platform === "win32")("launcher output", () => {
       const stub = join(cliDir, "bin", "canon");
       writeFileSync(stub, `#!/bin/sh\ncat <<'EOF'\n${document}\nEOF\nexit 2\n`);
       chmodSync(stub, 0o755);
-      const result = Bun.spawnSync([process.execPath, join(cliDir, "src", "index.ts"), "scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--json"], { stdout: "pipe", stderr: "pipe" });
+      const result = Bun.spawnSync(
+        [
+          process.execPath,
+          join(cliDir, "src", "index.ts"),
+          "scenarios",
+          "create",
+          "--id",
+          "auth.login.01",
+          "--title",
+          "Sign in",
+          "--json",
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      );
       expect(result.exitCode).toBe(2);
       expect(result.stdout.toString()).toBe(`${document}\n`);
       expect(result.stderr.toString()).toBe("");
