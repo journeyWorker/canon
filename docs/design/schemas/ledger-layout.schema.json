@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/journeyWorker/canon/docs/design/schemas/ledger-layout.schema.json",
+  "title": "Ledger file naming tables",
+  "type": "object",
+  "required": [
+    "$schema",
+    "schemaVersion",
+    "today",
+    "components",
+    "examples",
+    "parts"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "today": {
+      "title": "Today",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "area",
+          "naturalKeyToday"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "naturalKeyToday": {
+            "title": "Natural key today",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "components": {
+      "title": "Component table",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "components"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "components": {
+            "title": "Components",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "examples": {
+      "title": "Examples",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "today",
+          "new"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "today": {
+            "title": "Today",
+            "type": "string"
+          },
+          "new": {
+            "title": "New",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "parts": {
+      "title": "Why each part is there",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "part",
+          "neededFor",
+          "measured"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "part": {
+            "title": "Part",
+            "type": "string"
+          },
+          "neededFor": {
+            "title": "Needed for",
+            "type": "string"
+          },
+          "measured": {
+            "title": "Measured",
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

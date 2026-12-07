@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/journeyWorker/canon/docs/design/schemas/rust-coding-rules.schema.json",
+  "title": "Rust coding rules tables",
+  "type": "object",
+  "required": [
+    "$schema",
+    "schemaVersion",
+    "decisions",
+    "measuredCost",
+    "notEnabled",
+    "panics"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "decisions": {
+      "title": "0. Decisions",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "topic",
+          "decision",
+          "sameAsLute"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          },
+          "decision": {
+            "title": "Decision",
+            "type": "string"
+          },
+          "sameAsLute": {
+            "title": "Same as lute?",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "measuredCost": {
+      "title": "1. Lints: Measured cost",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "lint",
+          "source",
+          "src",
+          "tests"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "lint": {
+            "title": "Lint",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "src": {
+            "title": "src",
+            "type": "string"
+          },
+          "tests": {
+            "title": "tests",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "notEnabled": {
+      "title": "1. Lints: Not enabled, and why",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "lintOrGroup",
+          "srcSites",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "lintOrGroup": {
+            "title": "Lint or group",
+            "type": "string"
+          },
+          "srcSites": {
+            "title": "src sites",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "panics": {
+      "title": "5. Panics, expect and unwrap",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "situation",
+          "response"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "situation": {
+            "title": "Situation",
+            "type": "string"
+          },
+          "response": {
+            "title": "Response",
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

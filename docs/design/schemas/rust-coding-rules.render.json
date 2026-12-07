@@ -1,0 +1,87 @@
+{
+  "$schema": "https://github.com/KantoRegion/skills/skills/document-standard/schemas/render.schema.json",
+  "schemaVersion": 1,
+  "kind": "rust-coding-rules",
+  "tables": [
+    {
+      "id": "decisions",
+      "title": "0. Decisions",
+      "rows": "$.decisions[*]",
+      "anchor": "decision",
+      "columns": [
+        {
+          "title": "Topic",
+          "value": "$.topic"
+        },
+        {
+          "title": "Decision",
+          "value": "$.decision"
+        },
+        {
+          "title": "Same as lute?",
+          "value": "$.sameAsLute"
+        }
+      ]
+    },
+    {
+      "id": "measured-cost",
+      "title": "1. Lints: Measured cost",
+      "rows": "$.measuredCost[*]",
+      "anchor": "cost",
+      "columns": [
+        {
+          "title": "Lint",
+          "value": "$.lint"
+        },
+        {
+          "title": "Source",
+          "value": "$.source"
+        },
+        {
+          "title": "src",
+          "value": "$.src"
+        },
+        {
+          "title": "tests",
+          "value": "$.tests"
+        }
+      ]
+    },
+    {
+      "id": "not-enabled",
+      "title": "1. Lints: Not enabled, and why",
+      "rows": "$.notEnabled[*]",
+      "anchor": "not-enabled",
+      "columns": [
+        {
+          "title": "Lint or group",
+          "value": "$.lintOrGroup"
+        },
+        {
+          "title": "src sites",
+          "value": "$.srcSites"
+        },
+        {
+          "title": "Reason",
+          "value": "$.reason"
+        }
+      ]
+    },
+    {
+      "id": "panics",
+      "title": "5. Panics, expect and unwrap",
+      "rows": "$.panics[*]",
+      "anchor": "panic",
+      "columns": [
+        {
+          "title": "Situation",
+          "value": "$.situation"
+        },
+        {
+          "title": "Response",
+          "value": "$.response"
+        }
+      ]
+    }
+  ]
+}
