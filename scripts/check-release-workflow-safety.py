@@ -2312,6 +2312,8 @@ def main(argv: list[str] | None = None) -> int:
     #    build.
     allowed_root = {
         "ARCHITECTURE.md",
+        # Repository agent instructions (root entry point).
+        "AGENTS.md",
         ".gitignore",
         "Cargo.lock",
         "Cargo.toml",
