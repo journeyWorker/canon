@@ -96,10 +96,10 @@ Feature: atip harness option: the harnesses are chosen by a repeatable --harness
   @case:happy
   @flow:canon-0-38-provider-option.F5
   @atip.provideroption.09
-  Scenario: The old --providers is refused with a hint whose line runs
+  Scenario: The old --providers is refused with a hint whose step runs
     Given --providers claude,omp, --providers=omp,claude, --providers none and --providers pi,pi on init, and --providers codex,pi with the other options of each skills command
-    When each runs, and then the line the hint shows runs
-    Then each exits 2 with INPUT_INVALID at /providers and nothing is written, the hint is the typed line with one --harness for each name or --no-harness and every other option in place, and that line, run as the hint shows it, is no usage error
+    When each runs, and then the call the hint's step names runs
+    Then each exits 2 with INPUT_INVALID at /providers and nothing is written, the hint's step is the same command with one harness argument for each name or noHarness, and that call, run as the step gives it, is no usage error
 
   # canon: {"schema":1,"at":"2026-11-06T11:03:13Z","actor":{"agent_id":"impl-provider-option","role":"implementer","session_id":"s-0-38-provider-option"}}
   @subject:atip-schema
