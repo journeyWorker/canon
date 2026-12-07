@@ -25,7 +25,7 @@ Run `canon migrate` once as a preview in **every repository** after upgrading, b
 
 ### Changed
 
-- A call no longer builds the whole catalog: commands read a structure-only stage, and only `canon schema`, `--fields` and the generated documents build the report schemas; the command tree is kept and parsed in place. `canon status --json` in an empty repository runs 378 million instructions in the dev build (3.26 billion in 0.51.0) and 192 million in the release build, measured with callgrind; the change itself left every output byte for byte as 0.51 wrote it. CI fails a build that passes the limits in `scripts/start-cost.json` (500 million dev, 250 million release).
+- A call no longer builds the whole catalog: commands read a structure-only stage, and only `canon schema`, `--fields` and the generated documents build the report schemas; the command tree is kept and parsed in place. `canon status --json` in an empty repository runs 380 million instructions in the dev build (3.26 billion in 0.51.0) and 192 million in the release build, measured with callgrind; the change itself left every output byte for byte as 0.51 wrote it. CI fails a build that passes the limits in `scripts/start-cost.json` (500 million dev, 250 million release).
 - The dev profile compiles dependencies at `opt-level = 2`; canon's own crates stay at debug.
 - The `atip` crate is 0.8.0 and the checker pinned in `tools/atip-check` is 0.9.0.
 - `canon init` writes "`canon changes create` writes brief.md there" in its `plans` comment instead of `canon change new`.
@@ -34,6 +34,10 @@ Run `canon migrate` once as a preview in **every repository** after upgrading, b
 ### Fixed
 
 - `canon migrate` in a repository without `openspec/changes/` no longer lists `.canon` and `.git` as openspec material it cannot read.
+
+### Security
+
+- serde_json is 1.0.157 (RUSTSEC-2026-0649 covers 1.0.131 to 1.0.156; 0.51.0 shipped 1.0.150), and the workspace requires at least that version. The other Rust dependencies are at their latest semver-compatible versions.
 
 ### Upgrading
 
