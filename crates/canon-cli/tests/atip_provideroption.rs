@@ -9,8 +9,6 @@
 #[path = "support/hermetic.rs"]
 mod hermetic;
 mod harness;
-#[path = "support/step.rs"]
-mod step;
 mod rule_support;
 
 use std::collections::BTreeSet;
@@ -473,7 +471,7 @@ fn hinted_step(doc: &Value) -> Vec<String> {
     let hint = &doc["error"]["hint"];
     let text = hint["text"].as_str().unwrap_or_default();
     assert!(text.contains("`--harness`") && !text.contains("codex") && !text.contains("omp"), "{doc}");
-    step::argv(hint)
+    harness::step::argv(hint)
 }
 
 #[test]
