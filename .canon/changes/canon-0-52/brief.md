@@ -371,3 +371,5 @@ GitHub 코드 검색으로 기본 브랜치에 `canon.yaml`이 있는 저장소 
 - 별칭, 두 철자를 함께 받는 동작, 경고 기간을 두는 전환.
 - 기록의 필드 이름 `openspec_change_slug`를 바꾸는 일. 기록 스키마의 필드 이름이어서 바꾸려면 기록의 migrate가 따로 필요하다.
 - 다른 저장소의 파일을 고치는 일. bard와 eevee의 `canon.yaml`과 링크는 각 저장소의 담당자가 0.52로 올릴 때 migrate와 설치로 바꾼다.
+
+Approved: journey 2026-12-07T06:44:34Z — "journey approved in guillotine #312: option approve, all questions at defaults" (relayed by orchestrator canon-PER via guillotine) (brief sha256:dd76700d8ee7201a02adcc2cf5acecb780eea839e5d52b7d964356d747680639)
