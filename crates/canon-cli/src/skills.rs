@@ -1769,6 +1769,8 @@ pub fn install_canonical(
         reject_symlink_path(path)?;
     }
     let mut manifest = manifest_for(&files, &selected, &layout);
+    // The lock is judged before it is read: a link there is the leaf link `SYMLINK_LEAF`, never a lock that fails to parse.
+    reject_symlink_path_under(target_dir, &manifest_path(target_dir))?;
     let previous = load_manifest(target_dir)?;
     if let Some(previous) = &previous {
         // A directory a selected provider reaches through a link holds `files`, whichever provider it belongs to.
@@ -1794,7 +1796,6 @@ pub fn install_canonical(
     for (path, _) in &writes {
         reject_symlink_path_under(target_dir, path)?;
     }
-    reject_symlink_path_under(target_dir, &manifest_path(target_dir))?;
     let removals = legacy_codex_removals(target_dir, previous.as_ref());
     let orphans = find_orphans(target_dir, previous.as_ref(), &manifest, &layout);
     let lock_current = match &previous {

@@ -745,7 +745,7 @@ fn atip_constraints_24_the_semantic_checks_clap_ran_answer_after_the_domains_and
     assert_refused(&empty("canon query --kind change --since tomorrow", None), "INPUT_INVALID", "/since");
     let calendar = empty("canon query --kind change --since 2026-02-30", None);
     assert_refused(&calendar, "INPUT_INVALID", "/since");
-    assert!(calendar.message.unwrap_or_default().contains("2026-02-30"));
+    assert!(!calendar.message.unwrap_or_default().contains("2026-02-30"), "the value is not repeated (ATIP-0006@2.0 1.1)");
     // The divergence options too: `--expiry` and `--as-of` are judged by the stage (the constraint first, then the calendar).
     assert_refused(&empty("canon divergences add auth.login.01 --state deferred --expiry 2026-02-30 --actor a", implementer), "DIVERGENCE_ARGUMENT_INVALID", "/reason");
     assert_refused(&empty("canon divergences list --as-of 2026-02-30 --limit 1 --all", None), "INPUT_INVALID", "/all");

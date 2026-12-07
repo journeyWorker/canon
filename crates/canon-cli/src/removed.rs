@@ -555,16 +555,18 @@ pub fn schema_words(args: &[String]) -> Option<(String, atip::Hint)> {
 }
 
 /// `canon tasks done <change>#<n>`: the 0.48 task id on the 0.49 command, which takes `<n>` and `--parent <change>`. The message
-/// names neither part; the step carries them only when both have the form of their argument (a change id, a task number).
+/// and the hint's text name neither part (ATIP-0006@2.0 1.1); the step carries them only when both have the form of their argument
+/// (a change id, a task number).
 pub fn task_operand(args: &[String]) -> Option<(String, atip::Hint)> {
     let at = args.windows(2).position(|pair| pair[0] == "tasks" && pair[1] == "done")?;
     let operand = args[at + 2..].iter().find(|arg| !arg.starts_with('-'))?;
     let (parent, number) = operand.split_once('#')?;
     let is_number = !number.is_empty() && number.split('.').all(|level| !level.is_empty() && level.bytes().all(|byte| byte.is_ascii_digit()));
+    const SPELLING: &str = "canon tasks done <N> --parent <CHANGE>";
     let hint = if is_number && canon_model::ChangeId::parse(parent).is_ok() {
-        atip::Hint::operation("tasks.done", Map::from_iter([("id".to_string(), Value::String(number.to_string())), ("parent".to_string(), Value::String(parent.to_string()))])).with_text(format!("canon tasks done {number} --parent {parent}"))
+        atip::Hint::operation("tasks.done", Map::from_iter([("id".to_string(), Value::String(number.to_string())), ("parent".to_string(), Value::String(parent.to_string()))])).with_text(SPELLING)
     } else {
-        atip::Hint::text("canon tasks done <N> --parent <CHANGE>")
+        atip::Hint::text(SPELLING)
     };
     Some(("the operand is a 0.48 task id (`<change>#<n>`): the task is `<n>`, and its change is `--parent <change>`".to_string(), hint))
 }
@@ -676,6 +678,17 @@ mod tests {
         let removed = find_in(&["changes", "create", "--id", "x", "--subject-id", "demo", "--title", "Add search"]).unwrap();
         assert!(removed.hint().contains("`--subject`") && !removed.hint().contains("demo") && !removed.hint().contains("Add search"), "{}", removed.hint());
         assert_eq!(removed.expected(), "--subject");
+    }
+
+    #[test]
+    fn a_0_48_task_id_is_named_only_in_the_hints_step() {
+        let args: Vec<String> = ["tasks", "done", "add-login#2", "--json"].iter().map(ToString::to_string).collect();
+        let (message, hint) = task_operand(&args).expect("a 0.48 task id");
+        let hint = serde_json::to_value(&hint).unwrap();
+        assert_eq!(hint["arguments"], serde_json::json!({"id": "2", "parent": "add-login"}), "{hint}");
+        for said in [message.as_str(), hint["text"].as_str().unwrap_or_default()] {
+            assert!(!said.contains("add-login") && !said.contains(" 2 "), "{said}");
+        }
     }
 
     /// A tree with `init` (a leaf that once took `--providers`) and `skills-install`, which also renamed `--source`.

@@ -104,7 +104,7 @@ fn atip_release052_07_no_framework_refusal_repeats_what_the_caller_sent() {
 }
 
 /// atip.release052.08: `SKILL_NOT_FOUND` carries no `received` and lists every guide id as `expected`; `CURSOR_INVALID`'s hint is
-/// prose with no step. (`STORAGE_MIGRATION_REQUIRED` keeps the constant `.canon/hot.db`: `remote_release051_26`.)
+/// prose with no step. (`STORAGE_MIGRATION_REQUIRED` keeps its constant `received`, the old database's path: `remote_release051_26`.)
 #[test]
 fn atip_release052_08_the_guide_and_cursor_refusals_carry_no_value() {
     let dir = tempfile::tempdir().expect("a temp dir");

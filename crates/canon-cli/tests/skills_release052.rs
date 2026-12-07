@@ -176,8 +176,8 @@ fn target_invalid(reason: &str) -> (Option<i32>, String, String, bool) {
     (Some(2), "SKILLS_TARGET_INVALID".into(), reason.into(), true)
 }
 
-/// skills.release052.14: a link at a projected file, a link out of the repository and a link to a directory that is no provider's
-/// `skills` are `SKILLS_TARGET_INVALID` with their reason, and nothing is written.
+/// skills.release052.14: a link at a projected file or at the install lock, a link out of the repository and a link to a
+/// directory that is no provider's `skills` are `SKILLS_TARGET_INVALID` with their reason, and nothing is written.
 #[test]
 fn skills_release052_14_every_other_link_is_refused_before_anything_is_written() {
     let leaf = repo("claude", false);
@@ -193,7 +193,13 @@ fn skills_release052_14_every_other_link_is_refused_before_anything_is_written()
     fs::create_dir_all(unmanaged.path().join("docs/skills")).unwrap();
     symlink("../docs/skills", unmanaged.path().join(".claude/skills")).unwrap();
 
-    for (dir, reason) in [(&leaf, "SYMLINK_LEAF"), (&outside, "SYMLINK_OUTSIDE"), (&unmanaged, "SYMLINK_UNMANAGED")] {
+    // The lock a link stands for is judged as a link, before it is read: a target that is no lock is not `SKILLS_FAILED`.
+    let lock_link = repo("claude", false);
+    fs::create_dir_all(lock_link.path().join(".canon/skills")).unwrap();
+    fs::write(lock_link.path().join("notes.txt"), "not a lock\n").unwrap();
+    symlink("../../notes.txt", lock_link.path().join(LOCK)).unwrap();
+
+    for (dir, reason) in [(&leaf, "SYMLINK_LEAF"), (&lock_link, "SYMLINK_LEAF"), (&outside, "SYMLINK_OUTSIDE"), (&unmanaged, "SYMLINK_UNMANAGED")] {
         let before = snapshot(dir.path());
         let away_before = snapshot(away.path());
         assert_eq!(refusal(&canon(dir.path(), &["skills-install", "--json"])), target_invalid(reason));

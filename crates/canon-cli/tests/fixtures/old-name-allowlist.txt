@@ -14,6 +14,11 @@ docs/research/2026-10-22-cli-audit-surface.md
 # The repositories of older canon versions the tests start from.
 crates/canon-cli/tests/fixtures/ledger-0.29/
 crates/canon-cli/tests/fixtures/v0_48/
+crates/canon-cli/tests/fixtures/v0_50/
+
+# The scaffold comment lines earlier `canon init`s wrote (0.52 #182): the table `canon migrate` replaces them from, and its test.
+crates/canon-cli/src/scaffold_comments.rs
+crates/canon-cli/tests/migrate_release052.rs
 
 # The code that reads and removes the settings of before 0.47 (`tiers`, `routing`, `aging`), its tests and the documents of that removal.
 crates/canon-store/src/storage.rs
