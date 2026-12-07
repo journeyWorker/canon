@@ -1,0 +1,4 @@
+canon status --json (dev): 379,946,878 instructions, limit 500,000,000 (76%)
+dev exit 0
+canon status --json (release): 191,702,896 instructions, limit 250,000,000 (77%)
+release exit 0
