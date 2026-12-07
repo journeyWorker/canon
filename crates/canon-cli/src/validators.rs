@@ -77,7 +77,7 @@ fn check_change_slug(slug: &str) -> Result<(), CliError> {
         matches!(collection, Some("changes" | "briefs")) && slug == verb
     });
     if reserved {
-        return Err(crate::cli_error::refused("INPUT_INVALID", format!("`{slug}` is an operation verb of changes or briefs, not a change id")).field("/id").received(slug));
+        return Err(crate::cli_error::refused("INPUT_INVALID", "the id is an operation verb of changes or briefs, not a change id").field("/id"));
     }
     Ok(())
 }

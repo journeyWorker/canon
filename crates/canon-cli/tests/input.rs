@@ -594,7 +594,7 @@ fn a_value_that_starts_with_a_dash_survives_and_is_never_parsed_as_a_flag() {
     let out = canon(dir.path(), home.path(), &["subjects", "create", "--input", r#"{"id":"-dashed","domain":"dev","title":"T"}"#, "--json"], None);
     let body = json_of(&out);
     assert_eq!(body["error"]["field"], "/id", "{body}");
-    assert_eq!(body["error"]["received"], "-dashed", "{body}");
+    assert!(body["error"].get("received").is_none(), "{body}");
 }
 
 // ---------------------------------------------------------------- batches

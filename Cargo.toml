@@ -23,7 +23,7 @@ license = "MIT"
 
 [workspace.dependencies]
 # The atip/2 contract crate from crates.io. The checker is its pre-built npm package, pinned in `tools/atip-check/`.
-atip = "0.6.0"
+atip = "0.8.0"
 
 # Internal crates
 canon-model = { path = "crates/canon-model" }

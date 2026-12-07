@@ -233,7 +233,7 @@ fn is_session_id(s: &str) -> bool {
 
 join_key_newtype!(
     ChangeId,
-    grammar: "openspec change slug: kebab-case (`[a-z0-9]+(-[a-z0-9]+)*`), the directory name under `openspec/changes/`",
+    grammar: "change slug: kebab-case (`[a-z0-9]+(-[a-z0-9]+)*`), the directory name under `.canon/changes/` (or an external plan's change)",
     joins: "change ↔ tasks ↔ specs"
 );
 

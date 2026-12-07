@@ -346,7 +346,7 @@ fn context_capability_46_schema_of_an_unknown_command_or_a_leaf_with_a_sub_path_
     let unknown = canon(repo.path(), &["schema", "nope", "--json"]);
     assert_eq!(unknown.status.code(), Some(2));
     assert_eq!(error_code(&unknown), "OPERATION_NOT_FOUND");
-    assert!(json(&unknown)["error"]["message"].as_str().unwrap().contains("nope"));
+    assert!(!json(&unknown).to_string().contains("nope"), "the name is not repeated: {}", json(&unknown));
     let sub_path = canon(repo.path(), &["schema", "subjects.get", "nope", "extra", "--json"]);
     assert_eq!(sub_path.status.code(), Some(2));
     assert_eq!(error_code(&sub_path), "INPUT_INVALID");

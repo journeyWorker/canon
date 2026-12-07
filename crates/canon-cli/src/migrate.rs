@@ -182,6 +182,11 @@ struct Plan {
     drop_source: Option<usize>,
     /// `openspec/changes/.gitkeep`, removed with that source.
     gitkeep: Option<PathBuf>,
+    /// `canon.yaml` has no `plans:` key and change material stays under `openspec/changes/` after this run: the
+    /// `{ dialect: openspec, root: . }` source to write, since 0.52 reads only the external plans `plans.sources` names (#178).
+    add_source: bool,
+    /// The scaffold comment lines of an earlier `canon init` to bring to the current ones (0.52 #182), numbered as in the file.
+    comments: Vec<crate::scaffold_comments::Rewrite>,
     providers: Option<Vec<Provider>>,
     gitignore: Vec<&'static str>,
     /// `attachments: lfs` and `.canon/artifacts/.gitattributes` lacks the filter line.
@@ -202,6 +207,8 @@ impl Plan {
             || !self.renames.is_empty()
             || !self.reimport.is_empty()
             || self.drop_source.is_some()
+            || self.add_source
+            || !self.comments.is_empty()
             || self.providers.is_some()
             || !self.gitignore.is_empty()
             || self.lfs_attributes
@@ -264,6 +271,12 @@ fn effects(repo: &Path, plan: &Plan, progress: &migrate_progress::Step, names: &
             Some(detail) => rewrite.detail(detail),
             None => rewrite,
         });
+    }
+    if plan.add_source {
+        out.push(Effect::path("rewrite", "canon.yaml").detail("add the plans source `{ dialect: openspec, root: . }`"));
+    }
+    for line in &plan.comments {
+        out.push(Effect::path("rewrite", "canon.yaml").detail(format!("line {}: `{}` becomes `{}`", line.line, line.old.trim_start(), line.new.trim_start())));
     }
     if !plan.gitignore.is_empty() {
         out.push(Effect::path("rewrite", ".gitignore").detail(format!("add {}", plan.gitignore.join(", "))));
@@ -382,11 +395,10 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
             if progress.replaces_gitignore_line() {
                 plan.gitignore.retain(|line| *line != canon_model::paths::PROGRESS_DB_GITIGNORE);
             }
+            plan.comments = crate::scaffold_comments::rewrite(&text).1;
             plan
         }
-        Err(e) => {
-            return preview_refusal(e.clone(), "fix what the message names, then run `canon migrate` again").emit("canon migrate", json);
-        }
+        Err(refusal) => return refusal.emit("canon migrate", json),
     };
     let config = match render_config(&renamed_config, &plan, plan.roots.len(), plan.drop_source.is_some()) {
         Ok(config) => config,
@@ -723,18 +735,23 @@ fn run_remote(repo: &Path, progress: &migrate_progress::Step, mode: &Mode, mut l
     0
 }
 
-/// The plan for `repo` with `canon.yaml` `text`, or why it is refused.
-fn plan(repo: &Path, text: &str) -> Result<Plan, String> {
-    let doc: Value = serde_yaml::from_str(text).map_err(|e| format!("canon.yaml is not valid YAML: {e}"))?;
+/// The plan for `repo` with `canon.yaml` `text`, or its refusal: `SKILLS_TARGET_INVALID` when the skill stub it installs again
+/// meets a link canon does not write through (0.52 #181), else the preview's refusal of what the message names.
+fn plan(repo: &Path, text: &str) -> Result<Plan, CliError> {
+    let refuse = |message: String| preview_refusal(message, "fix what the message names, then run `canon migrate` again");
+    let doc: Value = serde_yaml::from_str(text).map_err(|e| refuse(format!("canon.yaml is not valid YAML: {e}")))?;
     let mut plan = Plan::default();
-    plan_roots(repo, &doc, &mut plan)?;
-    plan_changes(repo, &doc, &mut plan)?;
-    let selection = skills::select_providers(repo, None).map_err(|e| e.to_string())?;
+    plan_roots(repo, &doc, &mut plan).map_err(refuse)?;
+    plan_changes(repo, &doc, &mut plan).map_err(refuse)?;
+    let selection = skills::select_providers(repo, None).map_err(|e| refuse(e.to_string()))?;
     if selection.origin == ProviderOrigin::Lock {
         plan.providers = Some(selection.providers);
     }
     plan.gitignore = crate::init::missing_gitignore_lines(repo).into_iter().map(|(_, line)| line).collect();
-    plan.legacy = crate::legacy::plan(repo).map_err(|e| e.to_string())?;
+    plan.legacy = crate::legacy::plan(repo).map_err(|e| match &e {
+        crate::legacy::LegacyError::PlanStub(cause) if crate::run::skills::skills_error(cause).code() == "SKILLS_TARGET_INVALID" => crate::run::skills::skills_error(cause),
+        _ => refuse(e.to_string()),
+    })?;
     plan.lfs_attributes = canon_store::storage::StorageConfig::from_yaml(text).is_ok_and(|storage| storage.attachments == canon_store::storage::Attachments::Lfs) && !canon_gate::artifact_store::has_lfs_attributes(repo).unwrap_or(false);
     Ok(plan)
 }
@@ -849,7 +866,14 @@ const UNREAD_DIR_REASONS: [&str; 3] = ["missing-proposal-md", "invalid-change-id
 /// [`ChangeMove`]s, [`PointerBrief`]s, what an interrupted run left
 /// unfinished, and the openspec source to drop (module doc).
 fn plan_changes(repo: &Path, doc: &Value, plan: &mut Plan) -> Result<(), String> {
-    let sources = crate::plans::load_plan_sources_for_gate(repo).map_err(|e| e.to_string())?;
+    // A `canon.yaml` with no `plans:` key: migrate alone still reads the repository's `openspec/changes/` as 0.51 did, the one
+    // command that knows the old layout, to move what canon wrote and to name what stays. Only that directory: the reader
+    // takes a root without it as a changes directory itself, and every directory of the repository would read as material.
+    let mut sources = crate::plans::load_plan_sources_from_config(&repo.join("canon.yaml"), repo).map_err(|e| e.to_string())?;
+    let no_plans_key = doc.get("plans").is_none();
+    if no_plans_key && repo.join("openspec/changes").is_dir() {
+        sources.push(crate::plans::PlanSource { dialect: "openspec".to_string(), root: repo.to_path_buf() });
+    }
     let Some(entry) = find_plan_adapter("openspec") else { return Ok(()) };
     let versions = change_versions(repo);
     let canon_changes = repo.join(paths::CHANGES_DIR);
@@ -941,6 +965,9 @@ fn plan_changes(repo: &Path, doc: &Value, plan: &mut Plan) -> Result<(), String>
         }
         break;
     }
+    // No `plans:` key, and change material that this run does not move stays under `openspec/changes/` (archive included):
+    // the source that keeps reading it. A file that is no change is not counted.
+    plan.add_source = no_plans_key && staying.get("").copied().unwrap_or_default() > 0;
     Ok(())
 }
 
@@ -1075,8 +1102,10 @@ fn canon_written(dir: &Path, adopted: Option<bool>) -> Result<(), Option<String>
 }
 
 /// `text` with the plan's `canon.yaml` edits: the first `roots_done`
-/// root moves', the openspec source removal when `drop_source`, and
-/// `skills.providers`. Each edit checks its own result.
+/// root moves', the openspec source removal when `drop_source`, the
+/// openspec source an absent `plans:` key needs, `skills.providers`, and
+/// last the scaffold comment lines. Each edit checks its own result; the
+/// comment lines change no value of the file, read once more.
 fn render_config(text: &str, plan: &Plan, roots_done: usize, drop_source: bool) -> Result<String, String> {
     let mut out = text.to_string();
     for root in plan.roots.iter().take(roots_done) {
@@ -1089,8 +1118,19 @@ fn render_config(text: &str, plan: &Plan, roots_done: usize, drop_source: bool) 
             out = drop_plan_source(&out, index)?;
         }
     }
+    if plan.add_source {
+        out = add_plan_source(&out)?;
+    }
     if let Some(providers) = &plan.providers {
         out = skills::rewrite_skills_section(&out, providers).map_err(|e| e.to_string())?;
+    }
+    let (commented, lines) = crate::scaffold_comments::rewrite(&out);
+    if !lines.is_empty() {
+        let value = |text: &str| serde_yaml::from_str::<Value>(text).ok();
+        if value(&commented).is_none() || value(&commented) != value(&out) {
+            return Err("bringing the scaffold comment lines up to date would change a value of canon.yaml (a line that reads as one of them stands inside a value); change those lines by hand".to_string());
+        }
+        out = commented;
     }
     Ok(out)
 }
@@ -1299,6 +1339,34 @@ fn drop_plan_source(text: &str, index: usize) -> Result<String, String> {
     Ok(rewritten)
 }
 
+/// `text` with `plans: { sources: [{ dialect: openspec, root: . }] }` appended in block form, in the file's newline: the
+/// file has no `plans:` key. Checked like [`edit_spec_root`]: the result parses to the document with that key and no other
+/// key changed.
+fn add_plan_source(text: &str) -> Result<String, String> {
+    let refuse = || "could not add the plans source `{ dialect: openspec, root: . }` to canon.yaml safely; add it by hand".to_string();
+    let newline = newline_of(text);
+    let mut rewritten = text.to_string();
+    if !rewritten.is_empty() && !rewritten.ends_with('\n') {
+        rewritten.push_str(newline);
+    }
+    for line in ["plans:", "  sources:", "    - dialect: openspec", "      root: ."] {
+        rewritten.push_str(line);
+        rewritten.push_str(newline);
+    }
+    let expected = (|| -> Option<Value> {
+        let mut doc: Value = if text.trim().is_empty() { Value::Mapping(serde_yaml::Mapping::new()) } else { serde_yaml::from_str(text).ok()? };
+        let source = Value::Mapping(serde_yaml::Mapping::from_iter([("dialect".into(), "openspec".into()), ("root".into(), ".".into())]));
+        let plans = Value::Mapping(serde_yaml::Mapping::from_iter([("sources".into(), Value::Sequence(vec![source]))]));
+        doc.as_mapping_mut()?.insert("plans".into(), plans);
+        Some(doc)
+    })();
+    let parsed: Option<Value> = serde_yaml::from_str(&rewritten).ok();
+    if parsed.is_none() || parsed != expected {
+        return Err(refuse());
+    }
+    Ok(rewritten)
+}
+
 fn rel(repo: &Path, path: &Path) -> String {
     path.strip_prefix(repo).unwrap_or(path).display().to_string()
 }
@@ -1389,6 +1457,12 @@ fn print_plan(repo: &Path, plan: &Plan, progress: &migrate_progress::Step, names
     }
     if plan.drop_source.is_some() {
         log.line("  canon.yaml: remove the plans source `{ dialect: openspec, root: . }` canon init wrote; no change is left under it".to_string());
+    }
+    if plan.add_source {
+        log.line("  canon.yaml: add the plans source `{ dialect: openspec, root: . }`: change material stays under openspec/changes/, and canon reads external plans only from `plans.sources`".to_string());
+    }
+    for line in &plan.comments {
+        log.line(format!("  canon.yaml line {}: `{}` -> `{}` (a scaffold comment an earlier `canon init` wrote)", line.line, line.old.trim_start(), line.new.trim_start()));
     }
     if let Some(gitkeep) = &plan.gitkeep {
         log.line(format!("  remove {} (canon init's placeholder for that source)", rel(repo, gitkeep)));

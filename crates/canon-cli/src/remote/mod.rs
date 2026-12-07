@@ -205,7 +205,8 @@ pub fn product(root: &Path, given: Option<&str>) -> Result<Product, CliError> {
     let Some(named) = named else {
         return Err(refused("REMOTE_FORGE_UNSUPPORTED", "the product repository has no `origin` and canon.yaml no `remote.product`"));
     };
-    parse_github(&named).ok_or_else(|| refused("REMOTE_FORGE_UNSUPPORTED", format!("the product repository {named} is not a github.com repository")).received(named.clone()))
+    // The name is not repeated: an `origin` URL can carry a credential.
+    parse_github(&named).ok_or_else(|| refused("REMOTE_FORGE_UNSUPPORTED", "the product repository (its `origin`, or canon.yaml `remote.product`) is not a github.com repository"))
 }
 
 /// The commit `rev` names in the product repository, a full sha.
@@ -243,17 +244,9 @@ pub fn product_branch(root: &Path, explicit: Option<&str>, from_ci: bool) -> Res
 /// The refusal of a records write from `branch` when the product's default branch is `default`.
 pub fn branch_refusal(branch: &str, default: &str) -> Option<CliError> {
     if remote::reserved_branch(branch) {
-        return Some(
-            refused("REMOTE_BRANCH_DENIED", format!("`{branch}` is a name remote mode reserves (`progress`, `progress/…`, `{}`, `{}`): canon writes no records from it", remote::ENABLE_BRANCH, remote::DISABLE_BRANCH))
-                .reason("RESERVED")
-                .received(branch),
-        );
+        return Some(refused("REMOTE_BRANCH_DENIED", format!("`{branch}` is a name remote mode reserves (`progress`, `progress/…`, `{}`, `{}`): canon writes no records from it", remote::ENABLE_BRANCH, remote::DISABLE_BRANCH)).reason("RESERVED"));
     }
-    (branch == default).then(|| {
-        refused("REMOTE_BRANCH_DENIED", format!("`{branch}` is the product's default branch: its records change only by `canon remote land`"))
-            .reason("DEFAULT_BRANCH")
-            .received(branch)
-    })
+    (branch == default).then(|| refused("REMOTE_BRANCH_DENIED", format!("`{branch}` is the product's default branch: its records change only by `canon remote land`")).reason("DEFAULT_BRANCH"))
 }
 
 /// The files the product tree at `root` tracks under `.canon/`.

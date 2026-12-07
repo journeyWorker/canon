@@ -219,15 +219,15 @@ fn evidence_add_83_a_batch_with_nothing_to_record_or_a_marker_is_refused() {
 
     let before = evidence_files(repo);
 
-    for (extra, flag) in [
-        (vec!["--scenario", "shop.cart.01"], "--scenario"),
-        (vec!["--task", "c-demo#1.1"], "--task"),
-        (vec!["--report-case", "x"], "--report-case"),
-        (vec!["--approver", "alice", "--approval-role", "human"], "--approver, --approval-role"),
+    for (extra, pointer) in [
+        (vec!["--scenario", "shop.cart.01"], "/scenario"),
+        (vec!["--task", "c-demo#1.1"], "/task"),
+        (vec!["--report-case", "x"], "/reportCase"),
+        (vec!["--approver", "alice", "--approval-role", "human"], "/approver"),
     ] {
         let out = attest_all(repo, "junit:reports/junit.xml", &extra);
-        assert_eq!(out.status.code(), Some(2), "{flag}: {}", stderr(&out));
-        assert!(stderr(&out).contains("INPUT_INVALID") && stderr(&out).contains(flag.split(", ").next().unwrap()), "{flag}: {}", stderr(&out));
+        assert_eq!(out.status.code(), Some(2), "{pointer}: {}", stderr(&out));
+        assert!(stderr(&out).contains("INPUT_INVALID") && stderr(&out).contains(&format!("field: {pointer}")), "{pointer}: {}", stderr(&out));
     }
     let bare = canon(repo, &["evidence", "add-all", "--project", "root", "--class", "test-run", "--ref", "x", "--role", "implementer", "--json"]);
     assert_eq!(bare.status.code(), Some(2));
@@ -308,7 +308,7 @@ fn evidence_add_91_the_drop_flags_are_gone() {
 
     let out = attest_all(repo, "junit:reports/junit.xml", &["--drop-attachment", "shots/a.png", "--drop-reason", "frame a was retaken elsewhere"]);
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
-    assert!(stderr(&out).contains("--drop-attachment"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("field: /dropAttachment"), "{}", stderr(&out));
     assert_eq!(evidence_files(repo), before, "a refused flag writes nothing");
 }
 

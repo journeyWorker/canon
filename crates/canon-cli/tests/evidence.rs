@@ -214,12 +214,9 @@ fn evidence_add_refuses_a_task_the_plan_corpus_does_not_carry() {
     assert!(staging_is_empty(repo), "a refused add must stage nothing");
 }
 
-/// The other half of the shared admission: `canon evidence add` takes no
-/// compat default. A repo configuring no `plans:` section has nowhere
-/// for any id to be right, and says so distinctly from "your id is
-/// wrong" — `canon gate task`'s openspec@repo fallback deliberately does
-/// NOT apply here, because binding evidence asserts a `Task` RECORD
-/// while flipping a row only edits a document.
+/// The other half of the shared admission: a repo configuring no `plans:`
+/// section has nowhere for any id to be right, and says so distinctly
+/// from "your id is wrong".
 #[test]
 fn evidence_add_refuses_a_repo_that_configures_no_plan_sources() {
     let dir = tempfile::tempdir().expect("a temp dir");

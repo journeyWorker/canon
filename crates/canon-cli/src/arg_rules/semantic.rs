@@ -40,12 +40,11 @@ pub fn check(root: &Command, matches: &ArgMatches) -> Option<(String, CliError)>
             continue;
         };
         for raw in leaf.try_get_raw(id).ok().flatten().into_iter().flatten() {
-            let text = raw.to_string_lossy();
-            if let Err(problem) = judge(&text) {
-                let field = format!("--{long}");
-                let error = crate::cli_error::refused("INPUT_INVALID", format!("invalid value '{text}' for '{field}': {problem}")).hint(atip::Hint::text(format!("`canon schema {} --json` lists the validators of the command", words.join("."))))
+            if let Err(broken) = judge(&raw.to_string_lossy()) {
+                // The refusal names the argument and the rule it breaks, never the value (ATIP-0006 1.1): the caller has the value, and
+                // the judges' texts say only the rule (a leap second's names canon's reading of the instant, not the value).
+                let error = crate::cli_error::refused("INPUT_INVALID", format!("the value of `--{long}` breaks its rule: {broken}")).hint(atip::Hint::text(format!("`canon schema {} --json` lists the validators of the command", words.join("."))))
                     .field(atip::pointer([atip::id::clap_argument_name(arg).as_str()]))
-                    .received(text.to_string())
                     .reason("INVALID_VALUE");
                 return Some((label, error));
             }

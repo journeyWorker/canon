@@ -656,7 +656,7 @@ pub(crate) struct ChangeRefresh {
 /// [`PlanAdapter::parse_change`]: canon_ingest::PlanAdapter::parse_change
 pub(crate) fn refresh_change(repo: &Path, change_id: &ChangeId) -> Result<ChangeRefresh, PlansError> {
     let repo = resolve_repo_root(repo);
-    let sources = load_plan_sources_for_gate(&repo)?;
+    let sources = load_plan_sources_from_config(&repo.join("canon.yaml"), &repo)?;
     let (store, _) = open_store(&repo, &repo.join("canon.yaml"))?;
     let mut adoptions = Adoptions::default();
     let mut seen_change_ids: BTreeSet<ChangeId> = BTreeSet::new();
@@ -849,54 +849,6 @@ fn configured_plan_sources(canon_yaml_path: &Path, repo: &Path) -> Result<Vec<Pl
         sources.push(PlanSource { dialect: s.dialect, root });
     }
     Ok(sources)
-}
-
-/// Whether `canon.yaml` carries a `plans:` key AT ALL — the signal
-/// [`load_plan_sources_for_gate`] needs to tell "a pre-s35 repo that
-/// never knew about `plans:`" apart from "a repo that configured
-/// `plans.sources: []` on purpose". Both resolve to zero configured
-/// sources through [`configured_plan_sources`], but only the former
-/// earns the openspec compat default. Unreadable/non-YAML both answer
-/// `false`; the loud parse error is
-/// [`configured_plan_sources`]'s job, and this is only ever
-/// consulted after that call already returned `Ok`.
-fn plans_section_present(canon_yaml_path: &Path) -> bool {
-    let Ok(text) = std::fs::read_to_string(canon_yaml_path) else {
-        return false;
-    };
-    serde_yaml::from_str::<serde_yaml::Value>(&text).is_ok_and(|doc| doc.get("plans").is_some())
-}
-
-/// The plan sources `canon tasks done` resolves a flip through (s35
-/// `gate-plan-dialect-seam`, design "Compat default"): canon's own
-/// `.canon/changes/` first when it exists, then `canon.yaml`'s `plans:`
-/// sources exactly like `canon ingest-plans`
-/// ([`load_plan_sources_from_config`]) — but where that command treats
-/// an ABSENT `plans:` section as zero configured sources (a clean no-op
-/// scan), `canon tasks done` instead falls back to the documented compat
-/// default `[{ dialect: openspec, root: <repo> }]` so every consumer
-/// that worked before s35 (a repo with no `plans:` section, whose
-/// `tasks.md` lives at `<repo>/openspec/changes/<change_id>/`) keeps
-/// working — the dependence moves from hardcoded to configured-default,
-/// never removed. A PRESENT-but-malformed `plans:` section still fails
-/// loud here, exactly as for `canon ingest-plans`.
-///
-/// The fallback is keyed on the section's ABSENCE
-/// ([`plans_section_present`]), never on "zero sources resolved". A
-/// repo that writes `plans:\n  sources: []` — which is exactly what
-/// `canon init` scaffolds — has configured its external plans and
-/// declared there are none, so synthesizing an openspec source under it
-/// would make `canon tasks done` report `consulted: openspec @ <repo>`
-/// against a dialect the operator never named. That is the same
-/// misleading shape `crate::dispatch`'s `--task` validation already
-/// refuses via `DispatchError::NoPlanSources`; the two commands agree.
-pub(crate) fn load_plan_sources_for_gate(repo: &Path) -> Result<Vec<PlanSource>, PlansError> {
-    let canon_yaml_path = repo.join("canon.yaml");
-    let mut configured = configured_plan_sources(&canon_yaml_path, repo)?;
-    if configured.is_empty() && !plans_section_present(&canon_yaml_path) {
-        configured.push(PlanSource { dialect: "openspec".to_string(), root: repo.to_path_buf() });
-    }
-    Ok(PlanSource::native(repo).into_iter().chain(configured).collect())
 }
 
 /// A malformed CONFIGURATION fails loud BEFORE any scan (spec

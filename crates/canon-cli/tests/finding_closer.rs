@@ -91,14 +91,14 @@ fn close(repo: &Path, role: Option<&str>, seq: &str, disposition: &str, extra: &
 }
 
 #[test]
-fn a_zero_round_or_sequence_names_the_finding_id_operand() {
+fn a_zero_round_or_sequence_is_refused_at_the_finding_id_operand() {
     let dir = repo();
     for id in ["c-demo_0_1", "c-demo_1_0"] {
         let out = canon(dir.path(), None, &["findings", "close", id, "--disposition", "fixed", "--json"]);
         assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
         let body = json(&out);
         assert_eq!(body["error"]["field"], "/id", "{body}");
-        assert!(body["error"]["message"].as_str().unwrap().contains(id), "{body}");
+        assert!(!body.to_string().contains(id), "the id is not repeated: {body}");
     }
 }
 

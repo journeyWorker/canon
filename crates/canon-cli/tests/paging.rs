@@ -116,7 +116,7 @@ fn fields_projects_records_and_an_unknown_field_is_refused() {
     assert_eq!(bad.status.code(), Some(2));
     assert_eq!(error_code(&bad), "INPUT_INVALID");
     assert_eq!(json(&bad)["error"]["field"], "/fields/1");
-    assert!(json(&bad)["error"]["message"].as_str().unwrap().contains("nope"));
+    assert!(!json(&bad).to_string().contains("nope"), "the name is not repeated: {}", json(&bad));
 }
 
 #[test]

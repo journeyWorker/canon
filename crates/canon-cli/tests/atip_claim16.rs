@@ -210,18 +210,18 @@ fn atip_claim16_05_a_comma_list_is_refused_whole_and_one_option_per_value_passes
     let dir = TempDir::new().unwrap();
     let harness = refusal(dir.path(), &["init", "--harness", "claude,omp", "--json"]);
     let error = &harness["error"];
-    assert_eq!((error["code"].as_str(), error["field"].as_str(), error["received"].as_str()), (Some("INPUT_INVALID"), Some("/harness"), Some("claude,omp")), "{harness}");
+    assert_eq!((error["code"].as_str(), error["field"].as_str(), error["received"].as_str()), (Some("INPUT_INVALID"), Some("/harness"), None), "{harness}");
     assert_eq!(error["expected"], json!(["claude", "codex", "omp", "pi"]), "{harness}");
     let kind = refusal(dir.path(), &["search", "x", "--node-kind", "change,task", "--json"]);
     let error = &kind["error"];
-    assert_eq!((error["code"].as_str(), error["field"].as_str(), error["received"].as_str()), (Some("INPUT_INVALID"), Some("/nodeKind"), Some("change,task")), "{kind}");
+    assert_eq!((error["code"].as_str(), error["field"].as_str(), error["received"].as_str()), (Some("INPUT_INVALID"), Some("/nodeKind"), None), "{kind}");
     let expected: Vec<&str> = error["expected"].as_array().expect("the allowed values").iter().map(|value| value.as_str().expect("a value")).collect();
     assert!(expected.contains(&"change") && expected.contains(&"task") && expected.iter().all(|value| !value.contains(',')), "{kind}");
     let input = dir.path().join("input.json");
     std::fs::write(&input, r#"{"harness":["claude,omp"]}"#).unwrap();
     let from_input = refusal(dir.path(), &["init", "--input", input.to_str().unwrap(), "--json"]);
     let error = &from_input["error"];
-    assert_eq!((error["code"].as_str(), error["field"].as_str(), error["received"].as_str()), (Some("INPUT_INVALID"), Some("/harness/0"), Some("claude,omp")), "{from_input}");
+    assert_eq!((error["code"].as_str(), error["field"].as_str(), error["received"].as_str()), (Some("INPUT_INVALID"), Some("/harness/0"), None), "{from_input}");
     // The call that gives one option per value passes, in a directory with nothing set up.
     let fresh = TempDir::new().unwrap();
     let ok = canon(fresh.path(), &["init", "--harness", "claude", "--harness", "omp", "--no-agents-md", "--json"]);

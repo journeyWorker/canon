@@ -627,7 +627,7 @@ pub fn pack_id_usage_error(id: &str) -> Option<CliError> {
     if well_formed {
         return None;
     }
-    Some(crate::cli_error::refused("INPUT_INVALID", format!("invalid value `{id}` for <ID>: expected `sha256:` followed by 64 lower-case hex digits")).reason("INVALID_VALUE").hint(atip::Hint::text("pass the pack id `canon context-packs create` printed (sha256:<64 lower-case hex digits>)")).field("/id"))
+    Some(crate::cli_error::refused("INPUT_INVALID", "the pack id is `sha256:` followed by 64 lower-case hex digits").reason("INVALID_VALUE").hint(atip::Hint::text("pass the pack id `canon context-packs create` printed (sha256:<64 lower-case hex digits>)")).field("/id"))
 }
 
 fn pack_path(repo: &Path, id: &str) -> PathBuf { repo.join(CONTEXT_PACK_DIR).join("manifests").join(format!("{id}.json")) }

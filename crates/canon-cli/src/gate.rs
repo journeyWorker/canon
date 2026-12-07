@@ -15,11 +15,11 @@
 //!
 //! # `canon tasks done` is dialect-agnostic (s35 `gate-plan-dialect-seam`)
 //! [`run_task`] no longer hardcodes one plan dialect's directory layout.
-//! It resolves the task's plan document from `canon.yaml`'s `plans:`
-//! sources ([`crate::plans::load_plan_sources_for_gate`]; an absent
-//! `plans:` section falls back to the documented compat default
-//! `[{ dialect: openspec, root: <repo> }]`, so every pre-s35 consumer
-//! keeps working). Each source's dialect is looked up in
+//! It resolves the task's plan document from canon's own `.canon/changes/`
+//! and `canon.yaml`'s `plans.sources`
+//! ([`crate::plans::load_plan_sources_from_config`]; an absent `plans:`
+//! key names no external plan, as for every other command, #178). Each
+//! source's dialect is looked up in
 //! `canon_ingest::plan_registry`; the FIRST source whose
 //! `PlanWriteBack::locate_task` finds the task's document wins, and the
 //! flip (and the typed-atoms-file resolution) is delegated to THAT
@@ -496,18 +496,16 @@ pub(crate) struct LocatedTask {
 /// location failure is a usage failure (exit `2`) for the flip, so the
 /// caller needs no further discrimination between them.
 fn locate_task(repo: &Path, task_id: &TaskId) -> Result<LocatedTask, LocateFailure> {
-    let sources = crate::plans::load_plan_sources_for_gate(repo).map_err(|plans_err| match plans_err.cli_error() {
+    let sources = crate::plans::load_plan_sources_from_config(&repo.join("canon.yaml"), repo).map_err(|plans_err| match plans_err.cli_error() {
         Some(error) => LocateFailure::Corpus(error),
         None => LocateFailure::NotFound(plans_err.to_string()),
     })?;
     if sources.is_empty() {
         // Distinct from "consulted N sources, none held it": this repo
-        // has no `.canon/changes/` and declares `plans.sources: []`
-        // (what `canon init` scaffolds), so there is no plan corpus for
-        // ANY task id to live in. Naming a synthesized openspec source
-        // here would blame a dialect the operator never configured —
-        // the same refusal `crate::dispatch::DispatchError::NoPlanSources`
-        // already makes for `--task`.
+        // has no `.canon/changes/` and names no external plan in
+        // `plans.sources` (an absent `plans:` key names none either, #178),
+        // so there is no plan corpus for ANY task id to live in — the same
+        // refusal `crate::dispatch::DispatchError::NoPlanSources` makes for `--task`.
         return Err(LocateFailure::NotFound(format!(
             "this repo configures no plan sources (no `{}` and no `plans.sources` entries in canon.yaml), so no plan document exists for {task_id} to live in — write the change with `canon changes create`, or list your external plans under `plans.sources`",
             canon_model::paths::CHANGES_DIR
@@ -560,15 +558,15 @@ pub fn parse_task_number(s: &str) -> Result<String, String> {
     if !s.is_empty() && s.split('.').all(|level| !level.is_empty() && level.bytes().all(|b| b.is_ascii_digit())) {
         Ok(s.to_string())
     } else {
-        Err(format!("`{s}` is not a task number (`3`, `3.1`): give the number as the id and the change as --parent"))
+        Err("not a task number (`3`, `3.1`): give the number as the id and the change as --parent".to_string())
     }
 }
 
 /// `canon tasks done <n> --parent <change> [--repo]` (task 3.2's CLI wiring, extended
 /// by S10 part2 task 4.4, made dialect-agnostic by s35 `gate-plan-
 /// dialect-seam`): resolves the task's plan document via the configured
-/// plan sources' [`PlanWriteBack::locate_task`] (first hit wins, compat
-/// default openspec@repo when `plans:` is absent — module doc), loads
+/// plan sources' [`PlanWriteBack::locate_task`] (first hit wins: canon's own
+/// `.canon/changes/`, then `plans.sources` — module doc), loads
 /// the repo's `GateContext` for its evidence, runs the pure dialect-free
 /// `canon_gate::gate_task` decision, and delegates the file mutation to
 /// the winning dialect's [`PlanWriteBack::flip_task`]. The row-state
@@ -581,7 +579,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
     let task_id = match TaskId::parse(task_id_str) {
         Ok(t) => t,
         Err(e) => {
-            return crate::cli_error::refused("INPUT_INVALID", e.to_string()).reason("INVALID_VALUE").hint(atip::Hint::text("`canon schema tasks.done` lists the accepted arguments and their forms")).field("/id").emit("canon tasks done", json);
+            return crate::cli_error::refused("INPUT_INVALID", format!("the task does not match the grammar `{}`", e.grammar)).reason("INVALID_VALUE").hint(atip::Hint::text("`canon schema tasks.done` lists the accepted arguments and their forms")).field("/id").emit("canon tasks done", json);
         }
     };
 

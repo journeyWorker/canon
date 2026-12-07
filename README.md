@@ -59,8 +59,8 @@ Canon with `canon skills-install --source canon/skills-dev`.
 
 Contributors: run `just` to list the recipes for the build, the tests, the lint,
 canon's own gate and the other CI checks (`just ci` runs every check). Canon
-declares ATIP 2.0 CLI L2 and links the crates.io `atip` crate at 0.6.0, pinned
-by `Cargo.lock`. `just atip-install` installs `@journeykit/atip-check` 0.7.0
+declares ATIP 2.0 CLI L2 and links the crates.io `atip` crate at 0.8.0, pinned
+by `Cargo.lock`. `just atip-install` installs `@journeykit/atip-check` 0.9.0
 from the lockfile in `tools/atip-check/`. `just atip-deep` runs the L2 check
 against the built canon binary, as CI does; `just atip` omits `--deep` and
 checks only the interface.
@@ -112,7 +112,6 @@ crates/            Rust workspace (canon-model, canon-store, canon-ingest,
                    canon-gate, canon-learn, canon-report, canon-cli)
 packages/          Bun workspace (cli launcher + prebuilt native binaries)
 docs/              Design docs and specs
-openspec/          Imported plan dialect (openspec change dirs) — scaffolded at plan time
 ```
 
 ## Storage

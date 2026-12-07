@@ -78,18 +78,17 @@ pub fn git_url(settings: &RemoteConfig, product: &Product, credential: &Entry) -
     if let Some(git) = &settings.git {
         let named = format!("{}/{}/{}.git", git.trim_end_matches('/'), product.owner, product.name);
         if !url.eq_ignore_ascii_case(&named) {
-            let host = url.strip_suffix(&format!("/{}/{}.git", product.owner, product.name)).unwrap_or(&url).to_string();
-            let fix = format!("remove `remote.git` from canon.yaml (canon then uses the server's URL), or set it to {host}");
+            let fix = "remove `remote.git` from canon.yaml (canon then uses the server's URL), or set it to the host of the URL the server gives for the records repository".to_string();
             crate::json_out::prepend_next(crate::status::NextStep {
                 command: "canon remote check".to_string(),
                 why: format!("{fix}; then its push check passes"),
                 actor: crate::status::StepActor::Human,
                 role: None,
             });
-            return Err(refused("CONFIG_INVALID", format!("canon.yaml `remote.git` gives {named}, and the canon server {} gives {url} for the records repository; nothing was sent to {named}: the credential goes only where the server says", settings.url))
+            // The URLs are not repeated: a URL can carry a credential.
+            return Err(refused("CONFIG_INVALID", "canon.yaml `remote.git` names another host than the canon server gives for the records repository; nothing was sent to it: the credential goes only where the server says")
                 .reason("STORAGE")
-                .hint(atip::Hint::text(fix))
-                .received(git.clone()));
+                .hint(atip::Hint::text(fix)));
         }
     }
     Ok(url)

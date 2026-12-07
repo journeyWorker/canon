@@ -145,17 +145,17 @@ fn init_over_a_finished_repo_is_unchanged_and_demo_init_over_it_is_refused() {
 }
 
 #[test]
-fn an_unknown_flag_with_json_is_a_usage_error_on_stdout_and_without_it_clap_speaks() {
+fn an_unknown_flag_is_a_usage_error_named_by_its_pointer_with_and_without_json() {
     let dir = TempDir::new().unwrap();
     let out = run(dir.path(), &["status", "--no-such-flag", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     let error = json_error(&out);
-    assert_eq!(error["code"], "INPUT_INVALID");
-    assert!(error["message"].as_str().unwrap().contains("--no-such-flag"), "{error}");
+    assert_eq!((error["code"].as_str(), error["field"].as_str()), (Some("INPUT_INVALID"), Some("/noSuchFlag")), "{error}");
+    assert!(!error.to_string().contains("--no-such-flag"), "the option is named only by its pointer: {error}");
 
     let out = run(dir.path(), &["status", "--no-such-flag"]);
     assert_eq!(out.status.code(), Some(2));
-    assert!(stdout(&out).is_empty() && stderr(&out).contains("--no-such-flag"), "{}", stderr(&out));
+    assert!(stdout(&out).is_empty() && stderr(&out).contains("field: /noSuchFlag") && !stderr(&out).contains("--no-such-flag"), "{}", stderr(&out));
 
     // Help is text for people: without --json it exits 0, and with --json it is refused (atip_helpjson_*).
     let out = run(dir.path(), &["status", "--help"]);

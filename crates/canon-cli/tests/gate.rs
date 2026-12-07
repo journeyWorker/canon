@@ -525,7 +525,13 @@ fn risk_gate_accepts_a_known_unaffected_docs_artifact_without_approvals() {
 
 // ── canon gate task ──
 
+/// `body` as the `tasks.md` of the external openspec change `change_id`, and, in a repo with no `canon.yaml` yet, one that names
+/// the openspec source (0.52 #178: with no `plans:` key canon reads no external plan).
 fn write_tasks_md(repo: &Path, change_id: &str, body: &str) -> PathBuf {
+    let config = repo.join("canon.yaml");
+    if !config.exists() {
+        std::fs::write(&config, "storage:\n  mode: local\n  attachments: git\nplans:\n  sources:\n    - dialect: openspec\n      root: .\n").unwrap();
+    }
     let dir = repo.join("openspec/changes").join(change_id);
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("tasks.md");
@@ -594,20 +600,22 @@ fn write_tasks_under(root: &Path, change_id: &str, body: &str) -> PathBuf {
     path
 }
 
-/// s35 compat default: a repo whose `canon.yaml` EXISTS but has no
-/// `plans:` section still resolves the flip through the documented
-/// `[{ dialect: openspec, root: <repo> }]` default — the dependence
-/// moved from hardcoded to configured-default, never removed.
+/// plans.release052.11 (#178): a `canon.yaml` with no `plans:` key names no external plan, so a `tasks.md` under
+/// `openspec/changes/` is not read: `canon tasks done` refuses with `TASK_NOT_FOUND` (exit 2), as 0.51 did for
+/// `plans: { sources: [] }`, and the row is left as it was.
 #[test]
-fn gate_task_compat_default_resolves_openspec_at_repo_when_plans_is_absent() {
+fn plans_release052_11_tasks_done_reads_no_openspec_source_without_a_plans_key() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap();
-    let tasks_path = write_tasks_md(dir.path(), "it-compat-default", "- [ ] 1 Do the thing\n");
-    write_evidence(&dir.path().join(".canon/ledger"), "it-compat-default#1", "implementer", EvidenceVerdict::Faithful);
+    let tasks_path = write_tasks_md(dir.path(), "it-no-plans-key", "- [ ] 1 Do the thing\n");
+    write_evidence(&dir.path().join(".canon/ledger"), "it-no-plans-key#1", "implementer", EvidenceVerdict::Faithful);
 
-    let output = run_canon(&["tasks", "done", "1", "--parent", "it-compat-default", "--repo", "."], dir.path());
-    assert!(output.status.success(), "compat default must flip via openspec@repo; stderr: {}", stderr(&output));
-    assert!(std::fs::read_to_string(&tasks_path).unwrap().starts_with("- [x] 1 Do the thing"));
+    let output = run_canon(&["tasks", "done", "1", "--parent", "it-no-plans-key", "--repo", "."], dir.path());
+    assert_eq!(output.status.code(), Some(2), "stdout: {}", stdout(&output));
+    let err = stderr(&output);
+    assert!(err.contains("TASK_NOT_FOUND"), "{err}");
+    assert!(!err.contains("openspec"), "no openspec source is consulted: {err}");
+    assert_eq!(std::fs::read_to_string(&tasks_path).unwrap(), "- [ ] 1 Do the thing\n", "the row must stay byte-unchanged");
 }
 
 /// s35 multi-source resolution: sources are consulted in config order,
@@ -666,19 +674,16 @@ fn gate_task_reports_when_no_plan_source_locates_the_task() {
     assert!(stderr(&output).contains("TASK_NOT_FOUND"), "{}", stderr(&output));
 }
 
-/// The compat default is keyed on the `plans:` section's ABSENCE, not
-/// on "zero sources resolved". A repo that declares `plans.sources: []`
-/// — exactly what `canon init` scaffolds — has configured a plan corpus
-/// and declared it empty, so no openspec source may be synthesized
-/// under it: the failure must say "this repo configures no plan
-/// sources" rather than blaming a dialect the operator never named.
-/// Matches `canon dispatch begin --task`'s `NoPlanSources` refusal.
+/// A repo that declares `plans.sources: []` — exactly what `canon init`
+/// scaffolds — has configured a plan corpus and declared it empty: the
+/// failure says "this repo configures no plan sources" rather than
+/// blaming a dialect the operator never named. Matches `canon dispatch
+/// begin --task`'s `NoPlanSources` refusal.
 #[test]
 fn gate_task_refuses_without_naming_openspec_when_plan_sources_is_explicitly_empty() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\nplans:\n  sources: []\n").unwrap();
-    // A tasks.md sitting at the compat default's exact location: the
-    // pre-fix code synthesized `openspec @ <repo>` and would locate it.
+    // A tasks.md sitting where an openspec source at the repo root would read it.
     let tasks_path = write_tasks_md(dir.path(), "it-empty-sources", "- [ ] 1 Do the thing\n");
     write_evidence(&dir.path().join(".canon/ledger"), "it-empty-sources#1", "implementer", EvidenceVerdict::Faithful);
 

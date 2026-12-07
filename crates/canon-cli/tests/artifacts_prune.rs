@@ -266,12 +266,13 @@ fn artifacts_prune_03_the_list_is_cut_at_the_limit_and_continues_by_cursor() {
     assert_eq!(digests(&everything["data"]["blobs"]), all);
     assert_eq!(everything["meta"]["next"][0]["arguments"]["all"], true);
 
-    // A stale commit preserves the page controls in the step that refreshes the preview.
+    // A stale commit keeps the limit in the step that refreshes the preview and starts it again at the first page: a
+    // cursor of the old plan pages a list that has changed.
     let mut stale = second.clone();
     stale["meta"]["next"][0]["arguments"]["planDigest"] = serde_json::json!(format!("sha256:{:064x}", 0));
     let refused = json(&repo.commit(&stale));
     assert_eq!(refused["error"]["code"], "PLAN_STALE", "{refused}");
-    assert_eq!(refused["meta"]["next"][0]["arguments"], serde_json::json!({"limit": 2, "cursor": cursor}), "{refused}");
+    assert_eq!(refused["meta"]["next"][0]["arguments"], serde_json::json!({"limit": 2}), "{refused}");
 
     // Replaying the exact commit from the second page still deletes all three blobs.
     let done = repo.commit(&second);

@@ -55,7 +55,8 @@ impl Server {
     }
 
     fn unavailable(&self, why: &str) -> CliError {
-        refused("REMOTE_UNAVAILABLE", format!("the canon server {} did not answer: {why}", self.base)).received(self.base.clone())
+        // The URL is not repeated, git's or the transport's words included: a URL can carry a credential.
+        refused("REMOTE_UNAVAILABLE", format!("the canon server did not answer: {}", why.replace(&self.base, "<canon server>")))
     }
 
     fn call(&self, method: &str, path: &str, auth: Auth<'_>, body: Option<&Value>) -> Result<Value, CliError> {
@@ -98,7 +99,7 @@ impl Server {
         let code = error["code"].as_str().unwrap_or_default();
         let message = error["message"].as_str().unwrap_or("the canon server refused the request");
         let Some(code) = PASSED.iter().copied().find(|known| *known == code) else {
-            return refused("REMOTE_SERVER_UNSUPPORTED", format!("the canon server {} answered {code}: {message}", self.base)).received(code.to_string());
+            return refused("REMOTE_SERVER_UNSUPPORTED", format!("the canon server answered {code}: {message}")).received(code.to_string());
         };
         let mut built = refused(code, format!("the canon server: {message}"));
         let reason = error["reason"].as_str().and_then(|name| crate::cli_error::code_info(code).and_then(|row| row.reasons.iter().find(|reason| reason.reason == name)));
@@ -125,10 +126,10 @@ impl Server {
             forgejo_version: data["forgejoVersion"].as_str().unwrap_or_default().to_string(),
         };
         if info.surface != remote::SURFACE {
-            return Err(refused("REMOTE_SERVER_UNSUPPORTED", format!("the canon server {} speaks surface {} and this canon {}", self.base, info.surface, remote::SURFACE)).received(info.surface.clone()));
+            return Err(refused("REMOTE_SERVER_UNSUPPORTED", format!("the canon server speaks surface {} and this canon {}", info.surface, remote::SURFACE)).received(info.surface.clone()));
         }
         if !info.layouts.contains(&u64::from(remote::LAYOUT)) {
-            return Err(refused("REMOTE_LAYOUT_UNSUPPORTED", format!("the canon server {} serves layouts {:?} and this canon reads layout {}", self.base, info.layouts, remote::LAYOUT)));
+            return Err(refused("REMOTE_LAYOUT_UNSUPPORTED", format!("the canon server serves layouts {:?} and this canon reads layout {}", info.layouts, remote::LAYOUT)));
         }
         Ok(info)
     }

@@ -181,9 +181,9 @@ fn the_drop_flags_are_refused_as_unknown() {
     let dir = setup();
     let repo = dir.path();
     scenario(repo, "game.run.01", None);
-    for flag in ["--drop-attachment", "--drop-reason"] {
+    for (flag, pointer) in [("--drop-attachment", "/dropAttachment"), ("--drop-reason", "/dropReason")] {
         let out = refused(repo, &attest_args("game.run.01", &[flag, "reports/a.txt"]));
-        assert!(out.contains(flag), "{out}");
+        assert!(out.contains(&format!("field: {pointer}")), "{out}");
     }
     assert_eq!(staged(repo), 0);
 }

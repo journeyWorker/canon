@@ -47,7 +47,8 @@ pub struct Removed {
     pub field: String,
     /// The release that removed the spelling.
     pub since: &'static str,
-    /// The corrected argv without `canon`, when the removed arguments can be translated without asking for values.
+    /// The corrected argv without `canon`, when the removed arguments can be translated without asking for values: the
+    /// source of the hint's step, never of its text.
     pub line: Option<Vec<String>>,
     /// Set when the spelling is a record kind that no longer exists (`--kind session`), not a renamed one: the
     /// refusal says so, lists the thirteen kinds that remain, and points at `canon migrate` for the rows already stored.
@@ -95,11 +96,9 @@ impl Removed {
             let reason = if self.note.is_empty() { String::new() } else { format!(": {}", self.note) };
             return format!("{} was removed in {} and nothing replaces it{reason}", self.used, self.since);
         }
-        let shown = match &self.line {
-            Some(line) => format!("canon {}", line.iter().map(|word| shell_word(word)).collect::<Vec<_>>().join(" ")),
-            None if self.replacement.starts_with('-') => self.replacement.clone(),
-            None => format!("canon {}", self.replacement),
-        };
+        // The replacement spelling from the table, never the caller's line: a refusal repeats no value the caller sent
+        // (ATIP-0006@2.0 1.1). The corrected line is the hint's step ([`step_hint`]), with arguments that parse.
+        let shown = if self.replacement.starts_with('-') { self.replacement.clone() } else { format!("canon {}", self.replacement) };
         // A hint that starts with `canon ` is one command line (spec 7.1.2); this one is a sentence, so a removed
         // command (`canon brief` run bare) is quoted instead of leading it.
         let used = match self.used.strip_suffix(" without a subcommand") {
@@ -172,9 +171,7 @@ impl Removed {
             });
             i += 1;
         }
-        // The note of a `--providers` row says what the corrected line already shows.
-        let note = if row.old == "--providers" { "" } else { row.note };
-        Removed { command, used: used.clone(), replacement: row.new.to_string(), note, field: used, since: row.since, line: Some(words), retired_kind: false }
+        Removed { command, used: used.clone(), replacement: row.new.to_string(), note: row.note, field: used, since: row.since, line: Some(words), retired_kind: false }
     }
 }
 
@@ -197,15 +194,6 @@ fn take_option(args: &[String], name: &str, taken: &mut [bool]) -> Option<String
         }
     }
     None
-}
-
-/// `word` as one shell word: as it is when it is plain, else in single quotes.
-fn shell_word(word: &str) -> String {
-    if !word.is_empty() && word.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_./:@=,+%".contains(&b)) {
-        word.to_string()
-    } else {
-        format!("'{}'", word.replace('\'', "'\\''"))
-    }
 }
 
 /// Whether `row` removed the option `old` on the command at `path`.
@@ -287,8 +275,8 @@ pub fn find(root: &Command, args: &[String]) -> Option<Removed> {
                         }
                     }
                     if name == "kind" && KIND_COMMANDS.contains(&here.as_str()) && hits.is_empty() {
-                        if let Some((old, new)) = value.and_then(|v| kind_replacement(v).map(|n| (v, n))) {
-                            return Some(Removed { command: here, used: format!("--kind {old}"), replacement: format!("--kind {new}"), note: "", field: "--kind".into(), since: "0.24.0", line: None, retired_kind: false });
+                        if let Some(new) = value.and_then(kind_replacement) {
+                            return Some(Removed { command: here, used: format!("--kind {new}_record"), replacement: format!("--kind {new}"), note: "", field: "--kind".into(), since: "0.24.0", line: None, retired_kind: false });
                         }
                     }
                     if arg.get_action().takes_values() && inline.is_none() {
@@ -522,15 +510,29 @@ pub fn step_hint(root: &Command, removed: &Removed, args: &[String]) -> Option<a
             }
         }
     }
+    // The step carries the caller's values only as arguments that parse on the replacement leaf: a hint's step holds arguments
+    // that were checked (ATIP-0006@2.0 1.1). A line that does not parse leaves the step with the operation alone.
+    let arguments = if parses(leaf, &arguments) { arguments } else { Map::new() };
     let required: &[&str] = crate::spec::REQUIRED.iter().find(|(command, _)| *command == target).map_or(&[], |(_, names)| names);
     let missing: Vec<String> = required.iter().filter(|name| !arguments.contains_key(**name)).map(|name| (*name).to_string()).collect();
     let hint = atip::Hint::operation(operation, arguments).missing(missing);
     Some(if path == target { hint.with_text(removed.hint()) } else { hint.with_text(format!("{}; use `canon {target}`", removed.message())) })
 }
 
+/// Whether `arguments` parse on `leaf`: every value through its parser and no two that conflict. A required argument the step
+/// leaves out is no fault here: the step names it in `missing`, and clap checks it after the values and the conflicts.
+fn parses(leaf: &Command, arguments: &Map<String, Value>) -> bool {
+    let line = crate::input::render(leaf, &[], arguments, false);
+    match leaf.clone().try_get_matches_from(std::iter::once(leaf.get_name().to_string()).chain(line)) {
+        Ok(_) => true,
+        Err(error) => matches!(error.kind(), clap::error::ErrorKind::MissingRequiredArgument | clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand),
+    }
+}
+
 /// `canon schema` with more than one word (`canon schema evidence add`): the 0.48 path of a command, which 0.49 names by one
-/// operation id. The refusal's step is `schema` with the id the words spell, through the 0.49 table when they are an old
-/// spelling. `None` when the call is no such line.
+/// operation id. The message names no word of the call (ATIP-0006@2.0 1.1); the refusal's step is `schema` with the id the words
+/// spell (through the 0.49 table when they are an old spelling) only when that id is an operation or a collection of the catalog,
+/// an argument checked before it is carried. `None` when the call is no such line.
 pub fn schema_words(args: &[String]) -> Option<(String, atip::Hint)> {
     let at = args.iter().position(|arg| arg == "schema")?;
     if args[..at].iter().any(|arg| !arg.starts_with('-')) {
@@ -541,19 +543,30 @@ pub fn schema_words(args: &[String]) -> Option<(String, atip::Hint)> {
         return None;
     }
     let spelled = words.join(" ");
-    let path = ROWS.iter().find(|row| row.since == V49 && row.kind == Kind::Command && row.old == spelled).map_or(spelled.clone(), |row| row.new.to_string());
-    let id = crate::spec::op_id(&path);
-    let hint = atip::Hint::operation("schema", Map::from_iter([("operation".to_string(), Value::String(id.clone()))])).with_text(format!("canon schema {id} --json"));
-    Some((format!("`schema` names one operation or collection by its id, `{id}`, not by the words `{spelled}`"), hint))
+    let path = ROWS.iter().find(|row| row.since == V49 && row.kind == Kind::Command && row.old == spelled).map_or(spelled.as_str(), |row| row.new);
+    let id = crate::spec::op_id(path);
+    let structure = crate::spec::structure();
+    let hint = if structure.is_operation(&id) || structure.is_collection(&id) {
+        atip::Hint::operation("schema", Map::from_iter([("operation".to_string(), Value::String(id.clone()))])).with_text(format!("canon schema {id} --json"))
+    } else {
+        atip::Hint::text("canon schema --json lists the operation ids: `canon schema <OPERATION> --json`")
+    };
+    Some(("`schema` names one operation or collection by its id (`briefs.get`), not by command words".to_string(), hint))
 }
 
-/// `canon tasks done <change>#<n>`: the 0.48 task id on the 0.49 command, which takes `<n>` and `--parent <change>`.
+/// `canon tasks done <change>#<n>`: the 0.48 task id on the 0.49 command, which takes `<n>` and `--parent <change>`. The message
+/// names neither part; the step carries them only when both have the form of their argument (a change id, a task number).
 pub fn task_operand(args: &[String]) -> Option<(String, atip::Hint)> {
     let at = args.windows(2).position(|pair| pair[0] == "tasks" && pair[1] == "done")?;
     let operand = args[at + 2..].iter().find(|arg| !arg.starts_with('-'))?;
     let (parent, number) = operand.split_once('#')?;
-    let hint = atip::Hint::operation("tasks.done", Map::from_iter([("id".to_string(), Value::String(number.to_string())), ("parent".to_string(), Value::String(parent.to_string()))])).with_text(format!("canon tasks done {number} --parent {parent}"));
-    Some((format!("`{operand}` is the 0.48 task id: the task is `{number}` of the change `{parent}`"), hint))
+    let is_number = !number.is_empty() && number.split('.').all(|level| !level.is_empty() && level.bytes().all(|byte| byte.is_ascii_digit()));
+    let hint = if is_number && canon_model::ChangeId::parse(parent).is_ok() {
+        atip::Hint::operation("tasks.done", Map::from_iter([("id".to_string(), Value::String(number.to_string())), ("parent".to_string(), Value::String(parent.to_string()))])).with_text(format!("canon tasks done {number} --parent {parent}"))
+    } else {
+        atip::Hint::text("canon tasks done <N> --parent <CHANGE>")
+    };
+    Some(("the operand is a 0.48 task id (`<change>#<n>`): the task is `<n>`, and its change is `--parent <change>`".to_string(), hint))
 }
 
 /// `new` when it is one long option and nothing else (`--actor`), the only replacement a token can be rewritten to in place.
@@ -659,9 +672,9 @@ mod tests {
     }
 
     #[test]
-    fn the_hint_is_the_typed_line_with_every_removed_spelling_replaced() {
+    fn the_hint_names_the_replacement_and_no_value_the_caller_typed() {
         let removed = find_in(&["changes", "create", "--id", "x", "--subject-id", "demo", "--title", "Add search"]).unwrap();
-        assert!(removed.hint().contains("`canon changes create --id x --subject demo --title 'Add search'`"), "{}", removed.hint());
+        assert!(removed.hint().contains("`--subject`") && !removed.hint().contains("demo") && !removed.hint().contains("Add search"), "{}", removed.hint());
         assert_eq!(removed.expected(), "--subject");
     }
 
@@ -682,7 +695,7 @@ mod tests {
         let found = find_init(&["init", "--providers", "claude,omp", "--json"]).expect("removed");
         assert_eq!((found.used.as_str(), found.since), ("--providers", "0.38.0"));
         assert_eq!(found.line.as_ref().map(|words| words.join(" ")).as_deref(), Some("init --harness claude --harness omp --json"));
-        assert!(found.hint().contains("`canon init --harness claude --harness omp --json`"), "{}", found.hint());
+        assert!(found.hint().contains("`--harness`") && !found.hint().contains("omp"), "{}", found.hint());
         let joined = find_init(&["init", "--providers=pi,pi", "--repo", "r"]).expect("removed");
         assert_eq!(joined.line.as_ref().map(|words| words.join(" ")).as_deref(), Some("init --harness pi --harness pi --repo r"));
         let none = find_init(&["init", "--providers", "none"]).expect("removed");

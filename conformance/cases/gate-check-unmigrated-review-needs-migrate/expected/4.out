@@ -3,8 +3,6 @@ canon migrate: plan: record the 0.29 key, 12-hex digest and body of each of the 
 canon migrate: plan:
   .gitignore: add .canon/progress.db*, .canon/audit/, .canon/ledger/kind=scenario/, .canon/archive/kind=scenario/, .canon/scenario-index.lock, .canon/artifact-store.lock, .canon/repo-write.lock, .canon/dashboard-snapshot/, .canon/learn/, .canon/migrate-backup/, .canon/index/
   rebuild the scenario index (full sync)
-  left: .canon stays where it is: the openspec reader cannot read it (invalid-change-id-grammar)
-  left: .git stays where it is: the openspec reader cannot read it (invalid-change-id-grammar)
 canon migrate: backed up 2 file(s) it rewrites under .canon/migrate-backup/
 canon migrate: renamed 10 record file(s) to the 0.30 rule (kind=<kind>/<components>_<digest8>.json)
 canon migrate: added to .gitignore: .canon/progress.db*, .canon/audit/, .canon/ledger/kind=scenario/, .canon/archive/kind=scenario/, .canon/scenario-index.lock, .canon/artifact-store.lock, .canon/repo-write.lock, .canon/dashboard-snapshot/, .canon/learn/, .canon/migrate-backup/, .canon/index/

@@ -865,8 +865,10 @@ first whenever the directory exists, with no `plans:` entry) and then
 `canon.yaml`'s `plans.sources` — the first dialect whose `PlanWriteBack`
 locates the task's document wins, so the flip is plan-dialect agnostic
 (canon's own `tasks.md`, external `openspec` change dirs, `superpowers`
-plan docs). A repo with no `plans:` section falls back to the compat
-default `[{ dialect: openspec, root: <repo> }]`; no source locating the
+plan docs). External plans are read only from the sources `plans.sources`
+names: a repo with no `plans:` key has none (`canon migrate` writes the
+`openspec` entry for one that still keeps changes under
+`openspec/changes/`). No source locating the
 task at all is a loud failure naming every source consulted. A repo with
 no `.canon/changes/` and `sources: []` is refused: "this repo configures
 no plan sources (no `.canon/changes` and no `plans.sources` entries in

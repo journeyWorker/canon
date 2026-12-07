@@ -127,12 +127,12 @@ fn repo_with_roots(roots: &[&str]) -> TempDir {
     dir
 }
 
-/// The command line a hint names between backticks, as argv without `canon`.
+/// The call a removed spelling's hint offers, as argv without `canon`: its step (`operation`, `arguments`), since the text names only
+/// the replacement spelling and repeats no value of the call (0.52, ATIP-0006@2.0 1.1).
 fn hint_line(body: &Value) -> Vec<String> {
-    let hint = body["error"]["hint"]["text"].as_str().unwrap_or_default();
-    let line = hint.split('`').nth(1).unwrap_or_else(|| panic!("no command line in the hint: {hint}"));
-    let line = line.strip_prefix("canon ").unwrap_or(line);
-    harness::words(line)
+    let hint = &body["error"]["hint"];
+    assert!(hint["operation"].is_string(), "the hint is a step: {body}");
+    step::argv(hint)
 }
 
 fn usage_error(out: &Output) -> Value {
@@ -280,7 +280,11 @@ fn context_capability_48_the_old_change_spelling_on_the_same_line_exits_2_and_th
     let old: Vec<&str> = args.iter().map(|a| if *a == "--change" { "--change-id" } else { *a }).collect();
     let body = usage_error(&canon(repo, &old));
     assert_eq!(body["error"]["field"], "/changeId", "{body}");
-    assert_eq!(hint_line(&body), args.to_vec(), "{body}");
+    assert_eq!(
+        body["error"]["hint"]["arguments"],
+        serde_json::json!({"change": "add-login", "round": 1, "seq": 1, "severity": "note", "introducedUnknown": true, "actor": "rev-1", "summary": "s"}),
+        "{body}"
+    );
     unchanged(repo, &before, "the refused line");
     ok(repo, &args);
     assert_eq!(stored_records(repo, "ledger", "finding").len(), 1);
@@ -307,7 +311,7 @@ fn context_capability_49_every_removed_id_spelling_is_a_usage_error_naming_the_b
                 assert_eq!(body["error"]["field"], pointer(row.old), "{scope} {form}: {body}");
                 assert!(body["error"]["expected"].as_array().unwrap().contains(&serde_json::json!(pointer(row.new).trim_start_matches('/'))), "{scope} {form}: {body}");
                 let line = hint_line(&body);
-                assert!(line.iter().any(|w| w.split('=').next() == Some(row.new)), "{scope} {form}: the hint line names {}: {line:?}", row.new);
+                assert!(body["error"]["hint"]["text"].as_str().unwrap_or_default().contains(&format!("`{}`", row.new)), "{scope} {form}: the hint names {}: {body}", row.new);
                 assert!(old_spellings(&line.join(" ")).is_empty(), "{scope} {form}: {line:?}");
                 exercised += 1;
             }
@@ -351,7 +355,7 @@ fn context_capability_51_a_line_with_several_old_id_spellings_is_refused_once_an
     assert_eq!(body["error"]["field"], "/subjectId", "the message names the first spelling in the line: {body}");
     let line = hint_line(&body);
     assert!(old_spellings(&line.join(" ")).is_empty(), "{line:?}");
-    assert!(line.contains(&"--change=add-login".to_string()), "{line:?}");
+    assert_eq!(body["error"]["hint"]["arguments"]["change"], "add-login", "{body}");
     unchanged(repo, &before, "the refused line");
     let refs: Vec<&str> = line.iter().map(String::as_str).collect();
     ok(repo, &refs);
@@ -368,7 +372,7 @@ fn context_capability_51_a_line_with_several_old_id_spellings_is_refused_once_an
         let body = usage_error(&canon(repo, typed));
         assert_eq!(body["error"]["field"], pointer(first), "{typed:?}: {body}");
         let line = hint_line(&body);
-        assert_eq!(line, [typed[0], typed[1], "demo", "--change", "add-login", "--json"], "{typed:?}: {body}");
+        assert_eq!((body["error"]["hint"]["operation"].as_str(), &body["error"]["hint"]["arguments"]), (Some(format!("{}.{}", typed[0], typed[1]).as_str()), &serde_json::json!({"id": "demo", "change": "add-login"})), "{typed:?}: {body}");
         unchanged(repo, &before, "the refused line");
         let refs: Vec<&str> = line.iter().map(String::as_str).collect();
         ok(repo, &refs);

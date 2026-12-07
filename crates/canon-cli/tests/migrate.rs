@@ -389,6 +389,22 @@ fn authoring_migrate_05_an_external_approval_moves_into_a_pointer_brief() {
     assert!(!again.contains(".canon/changes/checkout/brief.md"), "a second run writes no brief: {again}");
 }
 
+/// plans.release052.12: a `canon.yaml` with no `plans:` key whose `openspec/changes/` holds only a change `canon change new` wrote:
+/// migrate moves it into `.canon/changes/` as before and, with no change material left, writes no plans source (0.52 #178).
+#[test]
+fn plans_release052_12_a_repo_whose_only_openspec_change_canon_wrote_gets_no_source() {
+    let dir = old_repo();
+    let repo = dir.path();
+    let plans = "plans:\n  # Where changes and their tasks live: `canon change new` scaffolds\n  # openspec/changes/<slug>/, `canon ingest plans` imports it.\n  sources:\n    - dialect: openspec\n      root: .\n";
+    assert!(OLD_YAML.contains(plans));
+    write(repo, "canon.yaml", &OLD_YAML.replace(plans, ""));
+    commit_all(repo, "no plans key");
+    ok_commit(repo);
+    assert!(repo.join(".canon/changes/add-cart/brief.md").is_file(), "the change canon wrote moves");
+    let config: serde_yaml::Value = serde_yaml::from_str(&read(repo, "canon.yaml")).unwrap();
+    assert!(config.get("plans").is_none(), "{config:?}");
+}
+
 /// authoring.migrate.06: a change that carries only one of the two
 /// signals `canon change new` leaves (its scaffold, its first stored
 /// version adopted) is never guessed at: it stays where it is and the

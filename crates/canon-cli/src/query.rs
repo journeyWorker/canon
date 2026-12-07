@@ -177,7 +177,7 @@ impl ScopeError {
         match self {
             ScopeError::UnsupportedKind { flag, .. } => crate::cli_error::refused("QUERY_ARGUMENT_INVALID", self.to_string()).hint(atip::Hint::text("`canon schema query` lists the accepted filters and their values")).field(*flag),
             // A change_state's states are a closed set of the kind (the brief's F4): a value outside it is a usage fault that lists the three.
-            ScopeError::InvalidStatus { kind: RecordKind::ChangeState, valid, .. } => crate::cli_error::refused("INPUT_INVALID", self.to_string()).reason("INVALID_VALUE").hint(atip::Hint::text("`canon schema query` lists the accepted filters and their values")).field("--status").expected(valid.iter().cloned()),
+            ScopeError::InvalidStatus { kind: RecordKind::ChangeState, valid, .. } => crate::cli_error::refused("INPUT_INVALID", format!("`--status` for `--kind {}` is one of: {}", RecordKind::ChangeState.as_str(), valid.join(", "))).reason("INVALID_VALUE").hint(atip::Hint::text("`canon schema query` lists the accepted filters and their values")).field("--status").expected(valid.iter().cloned()),
             ScopeError::InvalidStatus { valid, .. } => crate::cli_error::refused("QUERY_ARGUMENT_INVALID", self.to_string()).hint(atip::Hint::text("`canon schema query` lists the accepted filters and their values")).field("--status").expected(valid.iter().cloned()),
         }
     }

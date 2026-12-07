@@ -553,17 +553,10 @@ fn sha256_digest(bytes: &[u8]) -> String {
 /// corpus through the one registry, so neither can consult a plan tree
 /// the other cannot see.
 ///
-/// Three deliberate departures from `canon tasks done`, all because
+/// Two deliberate departures from `canon tasks done`, both because
 /// this is a READ:
 ///
-/// 1. **No compat default.** `crate::plans::load_plan_sources_for_gate`
-///    substitutes `[{ dialect: openspec, root: <repo> }]` when `plans:`
-///    is absent, so pre-s35 gate consumers keep working. `--task` is
-///    new in s40 and has no such consumer, and reporting "no task `x`
-///    in openspec @ <repo>" against a source the operator never
-///    configured is misleading. Zero configured sources is therefore
-///    its own error, [`DispatchError::NoPlanSources`].
-/// 2. **The PARSED task set, never the write-back.** Membership is
+/// 1. **The PARSED task set, never the write-back.** Membership is
 ///    `task_id ∈ PlanParseOutcome::tasks` — the very `Task` candidates
 ///    `canon ingest-plans` would persist for this source, so a
 ///    bindable id is by construction an id the corpus actually
@@ -575,7 +568,7 @@ fn sha256_digest(bytes: &[u8]) -> String {
 ///    the shipped superpowers dialect, which would accept
 ///    `<real-change>#999` and persist exactly the dangling
 ///    `Run.task_id` this validation exists to prevent.
-/// 3. **Every source is considered — under the IMPORTER's admission,
+/// 2. **Every source is considered — under the IMPORTER's admission,
 ///    not "somebody parsed it".** A change id may legitimately appear
 ///    in more than one configured source (the plan-import driver's own
 ///    `duplicate_change_id` diagnostic exists because that happens),

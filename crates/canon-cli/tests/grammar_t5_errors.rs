@@ -129,7 +129,7 @@ fn schema_explains_every_code_and_lists_them_all() {
     assert_eq!(unknown.status.code(), Some(2));
     let refused = document(&unknown);
     assert_eq!((refused["error"]["code"].as_str(), refused["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/error")), "an unknown code is a usage error naming `--error`: {refused}");
-    assert_eq!(refused["error"]["received"], "NO_SUCH_CODE");
+    assert!(refused["error"].get("received").is_none(), "{refused}");
 }
 
 /// The warning registry answers like the error registry: the same entries from the list and from `--warning <CODE>`.
@@ -170,10 +170,10 @@ fn atip_contract11_06_a_registry_option_the_other_registry_owns_or_does_not_know
         document(&out)
     };
     let unknown = run(&["schema", "--warning", "NOSUCH", "--json"]);
-    assert_eq!((unknown["error"]["code"].as_str(), unknown["error"]["field"].as_str(), unknown["error"]["received"].as_str()), (Some("INPUT_INVALID"), Some("/warning"), Some("NOSUCH")), "{unknown}");
+    assert_eq!((unknown["error"]["code"].as_str(), unknown["error"]["field"].as_str(), unknown["error"].get("received")), (Some("INPUT_INVALID"), Some("/warning"), None), "{unknown}");
     let warning_only = run(&["schema", "--error", "OLD_LAYOUT_FOUND", "--json"]);
     assert_eq!((warning_only["error"]["code"].as_str(), warning_only["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/error")), "{warning_only}");
-    assert_eq!(warning_only["error"]["received"], "OLD_LAYOUT_FOUND");
+    assert!(warning_only["error"].get("received").is_none(), "{warning_only}");
     let nothing = run(&["schema", "--error", "NOSUCH", "--json"]);
     assert_eq!((nothing["error"]["code"].as_str(), nothing["error"]["field"].as_str()), (Some("INPUT_INVALID"), Some("/error")), "{nothing}");
     for exclusive in [vec!["schema", "--errors", "--warnings"], vec!["schema", "--error", "INPUT_INVALID", "--warning", "OLD_LAYOUT_FOUND"], vec!["schema", "--warnings", "--warning", "OLD_LAYOUT_FOUND"], vec!["schema", "status", "--warnings"], vec!["schema", "status", "--warning", "OLD_LAYOUT_FOUND"], vec!["schema", "--errors", "--warning", "OLD_LAYOUT_FOUND"]] {

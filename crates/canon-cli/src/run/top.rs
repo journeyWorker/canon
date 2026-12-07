@@ -238,7 +238,7 @@ pub(crate) fn run_retrieve(repo: &std::path::Path, role: &RoleId, regime: Option
                 E::NoScope => crate::cli_error::refused("INPUT_INVALID", e.to_string()).reason("VALIDATOR").field("--regime").expected(["--regime", "--domain"]).hint(atip::Hint::text("canon retrieve --for-role <ROLE> --domain <DOMAIN>")),
                 E::ScopeConflict => crate::cli_error::refused("INPUT_INVALID", e.to_string()).reason("VALIDATOR").field(if domain.is_none() { "--subject" } else { "--regime" }).expected(["--regime", "--domain"]).hint(atip::Hint::text("pass --regime or --domain, not both")),
                 E::SubjectWithoutDomain => crate::cli_error::refused("INPUT_INVALID", e.to_string()).reason("VALIDATOR").field("--subject").hint(atip::Hint::text("add --domain <DOMAIN>, or drop --subject")),
-                E::RoleRegimeMismatch { regime_role, .. } => crate::cli_error::refused("INPUT_INVALID", e.to_string()).reason("VALIDATOR").field("--regime").received(regime_role.clone()).hint(atip::Hint::text("pass the same role to --for-role and --regime (`canon regime-show` prints a valid key)")),
+                E::RoleRegimeMismatch { .. } => crate::cli_error::refused("INPUT_INVALID", "the role segment of --regime is not the role --for-role names").reason("VALIDATOR").field("--regime").hint(atip::Hint::text("pass the same role to --for-role and --regime (`canon regime-show` prints a valid key)")),
                 E::DerivationFailed { .. } => crate::cli_error::refused("RETRIEVE_INVALID", e.to_string()).hint(atip::Hint::text("check --domain and --subject (`canon regime-show` prints a valid key) and that the repo directory has a usable name")),
             };
             ExitCode::from(error.emit("canon retrieve", json))
@@ -265,7 +265,7 @@ pub(crate) fn run_regime_show(role: &str, repo: &str, area: &str, hash: &str, js
             }
             ExitCode::SUCCESS
         }
-        Err(err) => {
+        Err(_) => {
             // The argument at fault: a segment that canonicalizing leaves empty, else the hash.
             let empty = |segment: &str| segment.chars().all(|c| c.is_whitespace() || c == '/');
             let field = if empty(role) {
@@ -277,7 +277,7 @@ pub(crate) fn run_regime_show(role: &str, repo: &str, area: &str, hash: &str, js
             } else {
                 "--hash"
             };
-            ExitCode::from(crate::cli_error::refused("INPUT_INVALID", err.to_string()).reason("INVALID_VALUE").field(field).hint(atip::Hint::text("a regime key is <role>/<repo>/<area>/<hash>; `canon schema regime-show` lists the inputs")).emit("canon regime-show", json))
+            ExitCode::from(crate::cli_error::refused("INPUT_INVALID", format!("the regime key is not valid: `{field}` is empty once canonicalized, or the hash is not one")).reason("INVALID_VALUE").field(field).hint(atip::Hint::text("a regime key is <role>/<repo>/<area>/<hash>; `canon schema regime-show` lists the inputs")).emit("canon regime-show", json))
         }
     }
 }

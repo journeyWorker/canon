@@ -56,10 +56,10 @@ fn two_generations_are_byte_identical() {
     assert!(spec::render().ends_with("}\n"));
 }
 
-/// The structure stage (0.52, #180) is the whole catalog less the report schemas: every document a call reads without them is
-/// the whole catalog's.
+/// perf.release052.02 (#180): the structure stage is the whole catalog less the report schemas: every document a call reads
+/// without them is the whole catalog's.
 #[test]
-fn the_structure_stage_is_the_whole_catalog_but_the_report_schemas() {
+fn perf_release052_02_the_structure_stage_is_the_whole_catalog_but_the_report_schemas() {
     let whole = &spec::projection().catalog;
     let structure = spec::structure().for_crate();
     assert_eq!(structure.tree, whole.tree);

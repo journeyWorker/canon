@@ -340,7 +340,7 @@ fn atip_l0_15_an_unknown_command_answers_unknown_command() {
     let document = json(&out);
     let error = &document["error"];
     assert_eq!(error["code"], "OPERATION_NOT_FOUND");
-    assert_eq!(error["received"], "nosuch");
+    assert!(error.get("received").is_none() && !error["message"].as_str().unwrap().contains("nosuch"), "the word is not repeated: {document}");
     let expected: Vec<&str> = error["expected"].as_array().unwrap().iter().map(|w| w.as_str().unwrap()).collect();
     assert!(expected.contains(&"status") && expected.contains(&"findings") && expected.contains(&"gate"), "{expected:?}");
     let half = json(&canon(dir.path(), &["findings", "lisst", "--json"]));
@@ -369,7 +369,7 @@ fn atip_l0_16_a_bare_tool_or_group_answers_command_required() {
     for group in ["findings", "briefs", "report"] {
         let document = json(&canon(dir.path(), &[group, "nosuch", "--json"]));
         assert_eq!(document["error"]["code"], "OPERATION_NOT_FOUND", "{group}: {document}");
-        assert_eq!(document["error"]["received"], "nosuch");
+        assert!(document["error"].get("received").is_none(), "{group}: {document}");
     }
 }
 

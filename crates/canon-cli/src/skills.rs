@@ -287,6 +287,10 @@ pub struct CanonicalInstallReport {
     pub rewritten: Vec<PathBuf>,
     /// Whether the install lock differs from the one this install writes.
     pub lock_changed: bool,
+    /// The provider directories the projection was written to, each once ([`Layout::roots`]).
+    pub roots: Vec<Provider>,
+    /// The selected providers' `skills` directories that link to another provider's.
+    pub links: Vec<SkillsLink>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -319,6 +323,10 @@ pub struct SkillsCheckOutcome {
     /// Set when the install lock exists but was written by a canon other
     /// than this one.
     pub outdated: Option<OutdatedLock>,
+    /// The provider directories the projection lives in, each once ([`Layout::roots`]).
+    pub roots: Vec<Provider>,
+    /// The selected providers' `skills` directories that link to another provider's.
+    pub links: Vec<SkillsLink>,
 }
 
 /// An install lock another canon wrote (0.16, #9).
@@ -388,6 +396,9 @@ pub enum SkillsError {
     /// anything was changed (`WRITE_DENIED` or `WRITE_INVALID`).
     #[error("{}", .0.message())]
     Unavailable(crate::cli_error::CliError),
+    /// A link on the way to a projection canon does not accept (0.52 #181): `SKILLS_TARGET_INVALID` with `reason`.
+    #[error("{message}")]
+    TargetInvalid { reason: &'static str, message: String },
 }
 
 fn read_bytes(path: &Path) -> Result<Vec<u8>, SkillsError> {
@@ -667,6 +678,128 @@ pub fn provider_bundle_root(target_dir: &Path, provider: Provider) -> PathBuf {
     provider_skill_root(target_dir, provider).join("canon")
 }
 
+/// A selected provider's `skills` directory that is a link to another provider's (0.52 #181), as the install lock and the
+/// reports of `skills-install` and `skills-check` record it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+pub struct SkillsLink {
+    /// The selected provider whose `skills` directory is the link.
+    pub provider: String,
+    /// The link, repo-relative (`.claude/skills`).
+    pub path: String,
+    /// The provider `skills` directory it resolves to, repo-relative (`.agents/skills`).
+    pub target: String,
+}
+
+/// Where the selected providers' projections land (0.52 #181): each selected provider reaches its own `skills` directory, or
+/// the one of another provider its `skills` directory links to. Install, check, doctor, the owned paths, the lock's `files`
+/// and `retained_files` and the orphans all read this one answer.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Layout {
+    /// `(selected, owner)`: the provider whose `skills` directory the selected one's resolves to, itself without a link.
+    reach: Vec<(Provider, Provider)>,
+    links: Vec<SkillsLink>,
+}
+
+impl Layout {
+    /// The provider directories the projection is written to, each once, in the order of the selection.
+    pub fn roots(&self) -> Vec<Provider> {
+        self.pairs().into_iter().map(|(_, owner)| owner).collect()
+    }
+
+    /// `(selected, owner)` for each owner once: the first selected provider that reaches it.
+    fn pairs(&self) -> Vec<(Provider, Provider)> {
+        let mut pairs: Vec<(Provider, Provider)> = Vec::with_capacity(self.reach.len());
+        for &(provider, owner) in &self.reach {
+            if !pairs.iter().any(|(_, seen)| *seen == owner) {
+                pairs.push((provider, owner));
+            }
+        }
+        pairs
+    }
+
+    /// The provider directory `provider`'s projection lands in.
+    fn owner(&self, provider: Provider) -> Provider {
+        self.reach.iter().find(|(selected, _)| *selected == provider).map_or(provider, |(_, owner)| *owner)
+    }
+
+    /// Whether a selected provider's projection lands in `provider`'s directory.
+    fn reached(&self, provider: Provider) -> bool {
+        self.reach.iter().any(|(_, owner)| *owner == provider)
+    }
+}
+
+/// `SKILLS_TARGET_INVALID` with `reason` and the message.
+fn target_invalid(reason: &'static str, message: String) -> SkillsError {
+    SkillsError::TargetInvalid { reason, message }
+}
+
+fn is_symlink(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink())
+}
+
+/// The provider whose `skills` directory `provider`'s resolves to in `target_dir` (`real_repo` is the repository's real
+/// path, resolved once), and the link when it is one. The one layout canon accepts: the provider root (`.claude`) is a
+/// directory, its `skills` is a link whose real path is, inside the repository, the `skills` directory of another of the
+/// four providers, and that path's components are directories (one link, one step). Anything else on the way is refused.
+fn resolve_provider(target_dir: &Path, real_repo: &mut Option<PathBuf>, provider: Provider) -> Result<(Provider, Option<SkillsLink>), SkillsError> {
+    let root = provider.descriptor().root;
+    if is_symlink(&target_dir.join(root)) {
+        return Err(target_invalid("SYMLINK_UNMANAGED", format!("{root} is a symlink; canon accepts a link only at `{root}/skills`, to the skills directory of another provider")));
+    }
+    let skills = target_dir.join(root).join("skills");
+    if !is_symlink(&skills) {
+        return Ok((provider, None));
+    }
+    let link = format!("{root}/skills");
+    let real_repo = match real_repo {
+        Some(real) => real,
+        None => real_repo.insert(fs::canonicalize(target_dir).map_err(|e| target_invalid("SYMLINK_OUTSIDE", format!("{link} is a symlink and the repository's real path cannot be read: {e}")))?),
+    };
+    let real = fs::canonicalize(&skills).map_err(|e| target_invalid("SYMLINK_OUTSIDE", format!("{link} is a symlink that does not resolve (broken, or a loop): {e}")))?;
+    if !real.starts_with(&*real_repo) {
+        return Err(target_invalid("SYMLINK_OUTSIDE", format!("{link} is a symlink to {}, outside the repository", real.display())));
+    }
+    let owner = ALL_PROVIDERS
+        .into_iter()
+        .filter(|other| *other != provider)
+        .find(|other| real == real_repo.join(other.descriptor().root).join("skills"))
+        .ok_or_else(|| target_invalid("SYMLINK_UNMANAGED", format!("{link} is a symlink to {}, which is not the skills directory of another provider", real.strip_prefix(&*real_repo).unwrap_or(&real).display())))?;
+    let target_root = owner.descriptor().root;
+    if is_symlink(&target_dir.join(target_root)) || is_symlink(&target_dir.join(target_root).join("skills")) {
+        return Err(target_invalid("SYMLINK_UNMANAGED", format!("{link} links to {target_root}/skills through another symlink; canon follows one link, one step")));
+    }
+    Ok((owner, Some(SkillsLink { provider: provider.as_str().to_string(), path: link, target: format!("{target_root}/skills") })))
+}
+
+/// The [`Layout`] of `selected` in `target_dir`, refusing (`SKILLS_TARGET_INVALID`) a repository directory that is a
+/// symlink and every link [`resolve_provider`] does not accept. What an install writes through.
+pub fn resolve_layout(target_dir: &Path, selected: &[Provider]) -> Result<Layout, SkillsError> {
+    if is_symlink(target_dir) {
+        return Err(target_invalid("SYMLINK_UNMANAGED", "the repository directory is a symlink; canon writes into a real directory".to_string()));
+    }
+    let mut real_repo = None;
+    let mut layout = Layout::default();
+    for &provider in selected {
+        let (owner, link) = resolve_provider(target_dir, &mut real_repo, provider)?;
+        layout.reach.push((provider, owner));
+        layout.links.extend(link);
+    }
+    Ok(layout)
+}
+
+/// [`resolve_layout`] for a reader (`skills-check`, `skills-doctor`): a provider whose link canon does not accept reads its
+/// own directory, as 0.51 did.
+fn read_layout(target_dir: &Path, selected: &[Provider]) -> Layout {
+    let mut real_repo = None;
+    let mut layout = Layout::default();
+    for &provider in selected {
+        let (owner, link) = resolve_provider(target_dir, &mut real_repo, provider).unwrap_or((provider, None));
+        layout.reach.push((provider, owner));
+        layout.links.extend(link);
+    }
+    layout
+}
+
 /// The provider names an option takes: `claude`, `codex`, `omp`, `pi`, in stable order (the `possibleValues` of `--harness`).
 pub fn harness_option_names() -> Vec<&'static str> {
     ALL_PROVIDERS.into_iter().map(Provider::as_str).collect()
@@ -889,6 +1022,10 @@ struct CanonicalManifest {
     source_commit: Option<String>,
     source_hash: String,
     providers: Vec<String>,
+    /// The selected providers' `skills` directories that link to another provider's (0.52 #181); left out when none does,
+    /// so a lock without a link is the bytes 0.51 wrote.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    links: Vec<SkillsLink>,
     files: BTreeMap<String, String>,
     /// Files of providers an explicit `--harness` install did not select
     /// (0.25): their projections are untouched, so the lock keeps what it
@@ -899,10 +1036,10 @@ struct CanonicalManifest {
 }
 
 impl CanonicalManifest {
-    /// Whether both record the same projection: the same bundle, providers
-    /// and file hashes, whichever canon wrote them.
+    /// Whether both record the same projection: the same bundle, providers,
+    /// links and file hashes, whichever canon wrote them.
     fn same_projection(&self, other: &Self) -> bool {
-        self.version == other.version && self.source_hash == other.source_hash && self.providers == other.providers && self.files == other.files
+        self.version == other.version && self.source_hash == other.source_hash && self.providers == other.providers && self.links == other.links && self.files == other.files
     }
 }
 
@@ -1108,12 +1245,14 @@ fn projected_relative(relative: &Path) -> PathBuf {
     }
 }
 
-fn manifest_for(files: &[BundleFile], providers: &[Provider]) -> CanonicalManifest {
+/// The lock a fresh install of `files` for `selected` writes: the files keyed by the real path, under each directory of
+/// `layout` once (0.52 #181).
+fn manifest_for(files: &[BundleFile], selected: &[Provider], layout: &Layout) -> CanonicalManifest {
     let source_hash = bundle_hash(files);
     let mut hashes = BTreeMap::new();
-    for provider in providers {
+    for root in layout.roots() {
         for file in files {
-            let path = Path::new(provider.descriptor().root)
+            let path = Path::new(root.descriptor().root)
                 .join("skills/canon")
                 .join(projected_relative(&file.relative));
             hashes.insert(
@@ -1127,7 +1266,8 @@ fn manifest_for(files: &[BundleFile], providers: &[Provider]) -> CanonicalManife
         canon_version: Some(CANON_VERSION.to_string()),
         source_commit: None,
         source_hash,
-        providers: providers.iter().map(|p| p.as_str().into()).collect(),
+        providers: selected.iter().map(|p| p.as_str().into()).collect(),
+        links: layout.links.clone(),
         files: hashes,
         retained_files: BTreeMap::new(),
     }
@@ -1259,24 +1399,24 @@ struct FoundOrphan<'m> {
     hash: &'m str,
 }
 
-/// The files of `selected` providers' canon projections that `previous`
+/// The files of the canon projections `layout` writes that `previous`
 /// lists, `expected` (the lock a fresh install would write) does not, and
-/// that exist on disk. An unselected provider's projection and a file the
-/// lock never listed are never named. A file whose bytes still match the
-/// lock's hash is unmodified; a changed, replaced or symlinked one is
-/// `modified`.
+/// that exist on disk, each with the selected provider that reaches it. A
+/// directory no selected provider reaches and a file the lock never listed
+/// are never named. A file whose bytes still match the lock's hash is
+/// unmodified; a changed, replaced or symlinked one is `modified`.
 fn find_orphans<'m>(
     target_dir: &Path,
     previous: Option<&'m CanonicalManifest>,
     expected: &CanonicalManifest,
-    selected: &[Provider],
+    layout: &Layout,
 ) -> Vec<FoundOrphan<'m>> {
     let Some(previous) = previous else {
         return Vec::new();
     };
     let mut found = Vec::new();
-    for provider in selected {
-        let root = projection_key_root(*provider);
+    for (provider, owner) in layout.pairs() {
+        let root = projection_key_root(owner);
         for (key, hash) in previous.files.iter().chain(&previous.retained_files) {
             if !is_projection_key(&root, key) || expected.files.contains_key(key) {
                 continue;
@@ -1286,7 +1426,7 @@ fn find_orphans<'m>(
                 continue;
             }
             let modified = legacy_fs::read(target_dir, key).is_none_or(|bytes| content_hash(&bytes) != *hash);
-            found.push(FoundOrphan { orphan: Orphan { provider: *provider, path, modified }, key, hash });
+            found.push(FoundOrphan { orphan: Orphan { provider, path, modified }, key, hash });
         }
     }
     found
@@ -1295,13 +1435,13 @@ fn find_orphans<'m>(
 /// Removes the unmodified orphans, then the directories that leaves empty
 /// inside each canon projection. Returns `(pruned, kept)`; a file that
 /// changed between detection and removal moves to `kept`.
-fn prune_orphans(target_dir: &Path, found: Vec<FoundOrphan<'_>>, selected: &[Provider]) -> Result<(Vec<Orphan>, Vec<Orphan>), SkillsError> {
+fn prune_orphans(target_dir: &Path, found: Vec<FoundOrphan<'_>>, layout: &Layout) -> Result<(Vec<Orphan>, Vec<Orphan>), SkillsError> {
     let mut pruned = Vec::new();
     let mut kept = Vec::new();
-    for provider in selected {
-        let (mine, _): (Vec<_>, Vec<_>) = found.iter().partition(|f| f.orphan.provider == *provider);
+    for (provider, owner) in layout.pairs() {
+        let (mine, _): (Vec<_>, Vec<_>) = found.iter().partition(|f| f.orphan.provider == provider);
         let removals: Vec<(&str, &str)> = mine.iter().filter(|f| !f.orphan.modified).map(|f| (f.key, f.hash)).collect();
-        let removed = remove_proven(target_dir, &removals, &projection_key_root(*provider))?;
+        let removed = remove_proven(target_dir, &removals, &projection_key_root(owner))?;
         for found in mine {
             if removed.contains(&found.key) {
                 pruned.push(found.orphan.clone());
@@ -1618,6 +1758,8 @@ pub fn install_canonical(
 ) -> Result<CanonicalInstallReport, SkillsError> {
     let selection = select_providers(target_dir, providers)?;
     let selected = selection.providers;
+    // Every link on the way is judged before anything is read or written (0.52 #181).
+    let layout = resolve_layout(target_dir, &selected)?;
     let files = canonical_bundle(source_dir)?;
     let config = match selection.origin {
         ProviderOrigin::Flag => planned_config(target_dir, &selected)?,
@@ -1626,11 +1768,12 @@ pub fn install_canonical(
     if let Some((path, _)) = &config {
         reject_symlink_path(path)?;
     }
-    let mut manifest = manifest_for(&files, &selected);
+    let mut manifest = manifest_for(&files, &selected, &layout);
     let previous = load_manifest(target_dir)?;
     if let Some(previous) = &previous {
+        // A directory a selected provider reaches through a link holds `files`, whichever provider it belongs to.
         let unselected_roots: Vec<String> =
-            ALL_PROVIDERS.into_iter().filter(|p| !selected.contains(p)).map(projection_key_root).collect();
+            ALL_PROVIDERS.into_iter().filter(|p| !layout.reached(*p)).map(projection_key_root).collect();
         manifest.retained_files = previous
             .files
             .iter()
@@ -1640,10 +1783,10 @@ pub fn install_canonical(
             .collect();
     }
     let mut writes: Vec<(PathBuf, Vec<u8>)> = Vec::new();
-    for provider in &selected {
+    for root in layout.roots() {
         for file in &files {
             writes.push((
-                project_path(target_dir, *provider, &file.relative),
+                project_path(target_dir, root, &file.relative),
                 file.bytes.clone(),
             ));
         }
@@ -1653,7 +1796,7 @@ pub fn install_canonical(
     }
     reject_symlink_path_under(target_dir, &manifest_path(target_dir))?;
     let removals = legacy_codex_removals(target_dir, previous.as_ref());
-    let orphans = find_orphans(target_dir, previous.as_ref(), &manifest, &selected);
+    let orphans = find_orphans(target_dir, previous.as_ref(), &manifest, &layout);
     let lock_current = match &previous {
         Some(previous) => previous.same_projection(&manifest) && previous.retained_files == manifest.retained_files && previous.canon_version == manifest.canon_version,
         // Nothing selected and nothing recorded: there is nothing to lock.
@@ -1679,7 +1822,7 @@ pub fn install_canonical(
             write_bytes_under(target_dir, &path, &bytes)?;
         }
         remove_proven(target_dir, &removals, ".codex")?;
-        (pruned, kept) = prune_orphans(target_dir, orphans, &selected)?;
+        (pruned, kept) = prune_orphans(target_dir, orphans, &layout)?;
         manifest.source_commit = source_commit(source_dir);
         let mut json =
             serde_json::to_string_pretty(&manifest).expect("manifest serialization is infallible");
@@ -1696,6 +1839,8 @@ pub fn install_canonical(
         None => None,
     };
     Ok(CanonicalInstallReport {
+        roots: layout.roots(),
+        links: manifest.links,
         providers: selected,
         origin: selection.origin,
         source_hash: manifest.source_hash,
@@ -1790,12 +1935,13 @@ pub fn check(
     let selection = select_providers(target_dir, providers)?;
     let selected = selection.providers;
     let files = canonical_bundle(source_dir)?;
-    let expected = manifest_for(&files, &selected);
+    let layout = read_layout(target_dir, &selected);
+    let expected = manifest_for(&files, &selected, &layout);
     let actual = load_manifest(target_dir)?;
     let mut statuses = Vec::new();
     for provider in &selected {
         for file in &files {
-            let path = project_path(target_dir, *provider, &file.relative);
+            let path = project_path(target_dir, layout.owner(*provider), &file.relative);
             let expected_bytes = file.bytes.as_slice();
             let state = match fs::read(&path) {
                 _ if !path.is_file() => "missing",
@@ -1815,12 +1961,14 @@ pub fn check(
         // Nothing selected needs no lock.
         None => selected.is_empty(),
     };
-    let orphans = find_orphans(target_dir, actual.as_ref(), &expected, &selected).into_iter().map(|found| found.orphan).collect();
+    let orphans = find_orphans(target_dir, actual.as_ref(), &expected, &layout).into_iter().map(|found| found.orphan).collect();
     let invalid_entries = invalid_projection_keys(actual.as_ref());
     let outdated = actual
         .filter(|actual| actual.canon_version != expected.canon_version)
         .map(|actual| OutdatedLock { path: manifest_path(target_dir), installed_by: actual.canon_version });
     Ok(SkillsCheckOutcome {
+        roots: layout.roots(),
+        links: expected.links,
         providers: selected,
         origin: selection.origin,
         source_hash: expected.source_hash,
@@ -1834,12 +1982,14 @@ pub fn check(
 }
 
 /// The canon projection directories (`<root>/skills/canon`) present for a
-/// provider outside `selected`, with that provider. Canon no longer
-/// updates them; `doctor` names them, `check` ignores them.
+/// provider outside `selected` that no selected provider reaches through a
+/// link ([`Layout`]), with that provider. Canon no longer updates them;
+/// `doctor` names them, `check` ignores them.
 pub fn stray_projections(target_dir: &Path, selected: &[Provider]) -> Vec<(Provider, PathBuf)> {
+    let layout = read_layout(target_dir, selected);
     ALL_PROVIDERS
         .into_iter()
-        .filter(|provider| !selected.contains(provider))
+        .filter(|provider| !selected.contains(provider) && !layout.reached(*provider))
         .map(|provider| (provider, provider_bundle_root(target_dir, provider)))
         .filter(|(_, dir)| fs::symlink_metadata(dir).is_ok())
         .collect()
@@ -1963,7 +2113,7 @@ pub fn doctor(
         lines.push("status: healthy".into());
     }
     lines.extend(advisories);
-    lines.extend(owned_paths_lines(&report.providers));
+    lines.extend(owned_paths_lines(&report.roots));
     Ok(lines)
 }
 
@@ -2023,6 +2173,9 @@ pub struct BundleInstall {
     pub pruned: Vec<PrunedEntry>,
     pub kept: Vec<KeptEntry>,
     pub owned_paths: Vec<String>,
+    /// The selected providers' `skills` directories that link to another provider's (0.52 #181); absent when none does.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<SkillsLink>,
 }
 
 /// `canon skills-install`'s report (`SkillsInstallReport`): the bundle install,
@@ -2034,7 +2187,10 @@ pub enum SkillsInstallReport<'a> {
     Legacy(LegacyInstall<'a>),
 }
 
-impl crate::json_out::Report for SkillsInstallReport<'_> {}
+impl crate::json_out::Report for SkillsInstallReport<'_> {
+    // 1.1 (0.52 #181): the optional `links`.
+    const SCHEMA_VERSION: &'static str = "1.1";
+}
 
 /// The state of one installed skill file.
 #[derive(Debug, Serialize, schemars::JsonSchema)]
@@ -2077,9 +2233,15 @@ pub struct SkillsCheckReport {
     pub orphans: Vec<OrphanEntry>,
     pub remnants: Vec<String>,
     pub outdated: Option<OutdatedEntry>,
+    /// The selected providers' `skills` directories that link to another provider's (0.52 #181); absent when none does.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<SkillsLink>,
 }
 
-impl crate::json_out::Report for SkillsCheckReport {}
+impl crate::json_out::Report for SkillsCheckReport {
+    // 1.1 (0.52 #181): the optional `links`.
+    const SCHEMA_VERSION: &'static str = "1.1";
+}
 
 /// `canon skills-doctor`'s report (`SkillsDoctorReport`).
 #[derive(Debug, Serialize, schemars::JsonSchema)]
@@ -2191,6 +2353,7 @@ mod tests {
                 source_commit: None,
                 source_hash: "sha256:legacy".into(),
                 providers: vec!["codex".into()],
+                links: Vec::new(),
                 files: BTreeMap::from([(key.to_string(), content_hash(b"# topic\n"))]),
                 retained_files: BTreeMap::new(),
             };

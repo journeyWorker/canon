@@ -114,6 +114,9 @@ pub fn answer(service: &Service, served: &Served, incoming: &Incoming, now: i64)
     let meta = Meta::new(TOOL, &service.version, catalog.schema_version(&id)).operation(&id);
     let envelope: Envelope = match run(service, caller.as_ref(), &id, &request.arguments, now) {
         Ok(data) => Envelope::success(data, meta),
+        // A credential Forgejo refused is a 401 like the ones answered before the route (ATIP-0037@4.0): no `Accept-Query`,
+        // whatever the route takes.
+        Err(failure) if failure.code() == "AUTHENTICATION_REQUIRED" => return Refusal::of_error(failure).on(&id, false).respond(catalog, &deployment),
         Err(failure) => Envelope::failure(failure, meta),
     };
     http::respond(catalog, &deployment, &call, &head, &request.arguments, &envelope)

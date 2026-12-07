@@ -83,6 +83,20 @@ byte-identical no-op. Existing symlinks are never overwritten. `doctor`
 reports stale/missing projections and old `canon-*` remnants in all four
 managed roots and in `.codex/skills` without deleting user data.
 
+One link is written through (0.52): a selected provider's `skills`
+directory (`.claude/skills`) that links, inside the repository, to the
+`skills` directory of another provider (`.agents/skills`), which is a plain
+directory. The projection is written once, under the real path; the lock's
+`files` keys are real paths, and its `links` member (also in the reports of
+`skills-install` and `skills-check`) records
+`{provider, path, target}` for each such link. Every other link on the way
+is refused before anything is written with `SKILLS_TARGET_INVALID`, exit 2:
+`SYMLINK_LEAF` for a link at `skills/canon` or under it, the install lock or
+`canon.yaml`; `SYMLINK_OUTSIDE` for a link that resolves outside the
+repository or not at all; `SYMLINK_UNMANAGED` for a link to any other
+directory, a provider directory that is a link, or a link through another
+link. Canon never creates or removes a link.
+
 `doctor` also names a canon projection directory (`.claude/skills/canon`,
 `.agents/skills/canon`, `.omp/skills/canon`, `.pi/skills/canon`) whose
 provider is not selected. Canon no longer updates it; the line is advisory,

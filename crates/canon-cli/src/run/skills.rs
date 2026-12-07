@@ -85,7 +85,7 @@ fn run_skills_install(source: Option<&std::path::Path>, target: &std::path::Path
             for orphan in &report.kept {
                 crate::say!(json, "kept: {} ({}) — the bundle no longer ships it; {}; {}", orphan.path.display(), orphan.provider.as_str(), orphan.reason(), orphan.by_hand());
             }
-            let owned = crate::skills::owned_paths_lines(&report.providers);
+            let owned = crate::skills::owned_paths_lines(&report.roots);
             for line in &owned {
                 crate::say!(json, "{line}");
             }
@@ -99,6 +99,7 @@ fn run_skills_install(source: Option<&std::path::Path>, target: &std::path::Path
                     pruned: report.pruned.iter().map(|o| crate::skills::PrunedEntry { path: o.path.display().to_string(), provider: o.provider.as_str(), reason: o.reason() }).collect(),
                     kept: report.kept.iter().map(|o| crate::skills::KeptEntry { path: o.path.display().to_string(), provider: o.provider.as_str(), reason: o.reason(), hint: o.by_hand() }).collect(),
                     owned_paths: owned,
+                    links: report.links.clone(),
                 };
                 crate::json_out::data("skills-install", &crate::skills::SkillsInstallReport::Bundle(data));
             }
@@ -135,6 +136,7 @@ fn run_skills_check(source: Option<&std::path::Path>, target: &std::path::Path, 
                 orphans: report.orphans.iter().map(|o| crate::skills::OrphanEntry { path: o.path.display().to_string(), provider: o.provider.as_str(), modified: o.modified, reason: o.reason(), hint: o.fix(&report.providers) }).collect(),
                 remnants: report.remnants.iter().map(|r| r.display().to_string()).collect(),
                 outdated: report.outdated.as_ref().map(|o| crate::skills::OutdatedEntry { path: o.path.display().to_string(), installed_by: o.installed_by.clone(), message: o.describe(&report.providers) }),
+                links: report.links.clone(),
             };
             let mut coverage = crate::coverage::Coverage::new();
             coverage.count("providers", report.providers.len()).count("skillFiles", report.statuses.len());
@@ -183,7 +185,8 @@ fn run_skills_get(id: Option<&str>, full: bool, json: bool) -> ExitCode {
         return ExitCode::from(crate::cli_error::refused("INPUT_INVALID", "`skills get` needs the id of a guide").reason("MISSING_ARGUMENT").field("/id").expected(crate::spec::argument_names("skills.get")).hint(atip::Hint::text("canon skills list")).emit(CMD, json));
     };
     let (Some(text), Some(description)) = (crate::guide::guide(id), crate::guide::description(id)) else {
-        return ExitCode::from(crate::cli_error::refused("SKILL_NOT_FOUND", format!("no guide has the id `{id}`")).field("/id").received(id).expected(ids.iter().copied()).hint(atip::Hint::text("canon skills list")).emit(CMD, json));
+        // The id is not repeated (ATIP-0006@2.0 1.1); the close matches among the guide ids are worked out from it here.
+        return ExitCode::from(crate::cli_error::refused("SKILL_NOT_FOUND", "no guide has this id").field("/id").expected(ids.iter().copied()).suggestions(crate::suggest::nearest(id, ids.iter().copied())).hint(atip::Hint::text("canon skills list")).emit(CMD, json));
     };
     let full = full && id == crate::guide::CORE;
     let text: std::borrow::Cow<'static, str> = if full { crate::guide::full().into() } else { text.into() };
@@ -226,9 +229,16 @@ pub(crate) fn skills_error(err: &crate::skills::SkillsError) -> CliError {
     use crate::skills::SkillsError;
     match err {
         SkillsError::Unavailable(error) => error.clone(),
-        SkillsError::InvalidProvider(value) => crate::cli_error::refused("SKILLS_ARGUMENT_INVALID", err.to_string()).received(value.clone()).expected(["claude", "codex", "omp", "pi"]).hint(atip::Hint::text(format!("the install lock names a harness this canon does not ship for; {}", crate::skills::CHOOSE_PROVIDERS))),
+        SkillsError::InvalidProvider(value) => crate::cli_error::refused("SKILLS_ARGUMENT_INVALID", err.to_string()).received(value.clone()).expected(["claude", "codex", "omp", "pi"]).suggestions(crate::suggest::nearest(value, ["claude", "codex", "omp", "pi"])).hint(atip::Hint::text(format!("the install lock names a harness this canon does not ship for; {}", crate::skills::CHOOSE_PROVIDERS))),
         SkillsError::Config(_) => crate::cli_error::refused("CONFIG_INVALID", err.to_string()).reason("SKILLS").hint(atip::Hint::text("fix the `skills:` section of canon.yaml (`skills: { providers: [claude, codex, omp, pi] }`, any subset, `[]` for none), or pass `--harness` once for each provider, or `--no-harness`")),
         SkillsError::SourceNotFound(_) | SkillsError::CanonicalSourceMissing(_) => crate::cli_error::refused("SKILLS_SOURCE_NOT_FOUND", err.to_string()).field("--skills-source").hint(atip::Hint::text("point `--skills-source` at a directory that holds `SKILL.src.md`, or drop it to use the text built into canon")),
+        SkillsError::TargetInvalid { reason, .. } => crate::cli_error::refused("SKILLS_TARGET_INVALID", err.to_string()).reason(reason).hint(atip::Hint::text(TARGET_LAYOUT)),
+        // A symlink at the projection's own files or directories, the install lock or canon.yaml (0.52 #181).
+        SkillsError::RefuseSymlink(_) => crate::cli_error::refused("SKILLS_TARGET_INVALID", err.to_string()).reason("SYMLINK_LEAF").hint(atip::Hint::text(TARGET_LAYOUT)),
+        SkillsError::PathOutsideTarget { .. } => crate::cli_error::refused("SKILLS_TARGET_INVALID", err.to_string()).reason("SYMLINK_OUTSIDE").hint(atip::Hint::text(TARGET_LAYOUT)),
         _ => crate::cli_error::failed("SKILLS_FAILED", err.to_string()).hint(atip::Hint::text("check that the target directory is writable; `canon skills-doctor` diagnoses the installation")),
     }
 }
+
+/// The one layout of links canon installs through (0.52 #181), as `SKILLS_TARGET_INVALID`'s hint says it.
+const TARGET_LAYOUT: &str = "canon writes through one kind of link: a provider's `skills` directory (`.claude/skills`, `.agents/skills`, `.omp/skills`, `.pi/skills`) that links, inside the repository, to another of those directories, which is a plain directory; the provider directory, `skills/canon` and the files under it are not links. Replace the link with a directory or point it at one of those, then run the command again";

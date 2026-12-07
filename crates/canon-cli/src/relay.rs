@@ -108,7 +108,7 @@ pub struct Call<'a> {
 fn check_via(tool: &str) -> Result<(), crate::cli_error::CliError> {
     
     if !is_token(tool) {
-        return Err(crate::cli_error::refused("INPUT_INVALID", format!("{FLAG} names the tool the human was asked with as one word, got `{tool}`")).reason("INVALID_VALUE")
+        return Err(crate::cli_error::refused("INPUT_INVALID", format!("{FLAG} names the tool the human was asked with as one word")).reason("INVALID_VALUE")
             .field(FLAG).hint(atip::Hint::text("pass the question tool's name without spaces, parentheses or quotes: `ask` (omp), `AskUserQuestion` (Claude Code) or `chat`")));
     }
     Ok(())
@@ -122,7 +122,7 @@ fn check_actor(actor: &str) -> Result<(), crate::cli_error::CliError> {
             .field("--actor").hint(atip::Hint::text("give the actor id of your unit, as on every record you write")));
     }
     if !is_token(actor) {
-        return Err(crate::cli_error::refused("INPUT_INVALID", format!("--actor must be one word for a relayed approval, got `{actor}`")).reason("VALIDATOR").field("--actor").hint(atip::Hint::text("use your unit's actor id, without spaces, parentheses or quotes")));
+        return Err(crate::cli_error::refused("INPUT_INVALID", "--actor must be one word for a relayed approval").reason("VALIDATOR").field("--actor").hint(atip::Hint::text("use your unit's actor id, without spaces, parentheses or quotes")));
     }
     Ok(())
 }

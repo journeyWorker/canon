@@ -32,11 +32,12 @@ pub enum Fetch {
 }
 
 impl Fetch {
-    /// The refusal of a command that needs the server's branches.
+    /// The refusal of a command that needs the server's branches. `url` is never repeated, git's own words included: a URL can
+    /// carry a credential.
     pub fn error(&self, url: &str) -> CliError {
         match self {
-            Fetch::Unavailable(why) => refused("REMOTE_UNAVAILABLE", format!("the records repository {url} did not answer the fetch: {why}")).received(url.to_string()),
-            Fetch::Denied(why) => refused("REMOTE_DENIED", format!("the records repository {url} refused the fetch: {why}")).received(url.to_string()),
+            Fetch::Unavailable(why) => refused("REMOTE_UNAVAILABLE", format!("the records repository did not answer the fetch: {}", why.replace(url, "<records repository>"))),
+            Fetch::Denied(why) => refused("REMOTE_DENIED", format!("the records repository refused the fetch: {}", why.replace(url, "<records repository>"))),
         }
     }
 }

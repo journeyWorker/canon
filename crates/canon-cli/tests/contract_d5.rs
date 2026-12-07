@@ -177,9 +177,9 @@ fn usage_errors_name_the_argument_and_its_possible_values() {
     assert_eq!(e["field"], "/verdict");
     assert_eq!(strings(&e["expected"]), ["faithful", "not-applicable", "divergent"]);
 
-    // An unknown flag reports the word it received and names the operation's arguments.
+    // An unknown flag is named by its pointer, not repeated, and the refusal names the operation's arguments.
     let e = error_of(dir.path(), &["status", "--bogus"]);
-    assert_eq!((e["code"].as_str(), e["field"].as_str(), e["received"].as_str()), (Some("INPUT_INVALID"), Some("/bogus"), Some("--bogus")));
+    assert_eq!((e["code"].as_str(), e["field"].as_str(), e.get("received")), (Some("INPUT_INVALID"), Some("/bogus"), None));
     assert_eq!(strings(&e["expected"]), ["repo", "as", "fields"], "{e}");
 }
 

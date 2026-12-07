@@ -117,8 +117,8 @@ fn skeleton_yaml() -> String {
     out.push_str("    - id: root\n");
     out.push_str(&format!("      root: {}\n", paths::SPECS_DIR));
     out.push_str("plans:\n");
-    out.push_str("  # canon's own changes live in .canon/changes/<slug>/ (`canon change\n");
-    out.push_str("  # new` writes brief.md there); every reader reads them\n");
+    out.push_str("  # canon's own changes live in .canon/changes/<slug>/ (`canon changes\n");
+    out.push_str("  # create` writes brief.md there); every reader reads them\n");
     out.push_str("  # with no entry here. `sources` lists external plans you prepare,\n");
     out.push_str("  # which canon only reads: it never writes into them, except that\n");
     out.push_str("  # `canon tasks done` flips a task's checkbox in their tasks.md.\n");
@@ -519,7 +519,7 @@ fn install_chosen_skills(repo: &Path, canon_yaml_path: &Path, chosen: &InitSkill
     match skills::install_canonical(source.as_deref(), repo, dry_run.then_some(chosen.providers.as_slice()), dry_run) {
         Ok(report) => {
             let dirs = report
-                .providers
+                .roots
                 .iter()
                 .map(|provider| skills::provider_bundle_root(repo, *provider).display().to_string())
                 .collect::<Vec<_>>()
@@ -534,25 +534,29 @@ fn install_chosen_skills(repo: &Path, canon_yaml_path: &Path, chosen: &InitSkill
 }
 
 /// What a failed skill install of a fresh `init` is. `canon skills-install` says of the same error a refusal before its work
-/// (`SKILLS_SOURCE_NOT_FOUND`: the skill source, `CONFIG_INVALID`: the `skills:` section; `WRITE_DENIED` or `WRITE_INVALID`: a target that
-/// cannot be written) or a failure (`SKILLS_FAILED`), and `init` says the same with what its step order changes (spec 8.3,
-/// 8.3.2): by this step the run has written `canon.yaml` and the files beside it, so nothing can be an exit 2 any more.
-/// - the refusal of an argument (`SKILLS_SOURCE_NOT_FOUND`, `CONFIG_INVALID`) is `INIT_INCOMPLETE` with that code as its reason;
+/// (`SKILLS_SOURCE_NOT_FOUND`: the skill source, `CONFIG_INVALID`: the `skills:` section; `SKILLS_TARGET_INVALID`: a link on the
+/// way to the projection canon does not accept; `WRITE_DENIED` or `WRITE_INVALID`: a target that cannot be written) or a failure
+/// (`SKILLS_FAILED`), and `init` says the same with what its step order changes (spec 8.3, 8.3.2): by this step the run has
+/// written `canon.yaml` and the files beside it, so nothing can be an exit 2 any more.
+/// - the refusal of an argument or of the layout (`SKILLS_SOURCE_NOT_FOUND`, `CONFIG_INVALID`, `SKILLS_TARGET_INVALID`) is
+///   `INIT_INCOMPLETE` with that code as its reason;
 /// - a target that cannot be written is the I/O category's code for the work, `WRITE_FAILED`, which keeps its name;
 /// - any other failure is `SKILLS_FAILED`.
 ///
 /// `meta.next` leads with the command that reads what `init` wrote. A preview (`--dry-run`) wrote nothing, so there a
 /// refusal stays what it is, exit 2 with its own code.
 fn skill_install_error(error: &skills::SkillsError, canon_yaml_path: &Path, chosen: &InitSkills, dry_run: bool) -> CliError {
-    let said = crate::run::skills::skills_error(error).code();
+    let said = crate::run::skills::skills_error(error);
     if dry_run {
         let hint = format!("fix what the message names (the override {} must name a directory with a SKILL.src.md, or be unset), then run the command again", skills::CANONICAL_SOURCE_ENV);
-        return match said {
+        return match said.code() {
             "CONFIG_INVALID" => crate::cli_error::refused("CONFIG_INVALID", error.to_string()).reason("SKILLS").hint(atip::Hint::text(hint)),
             code @ ("SKILLS_SOURCE_NOT_FOUND" | "WRITE_DENIED" | "WRITE_INVALID") => crate::cli_error::refused(code, error.to_string()).hint(atip::Hint::text(hint)),
+            "SKILLS_TARGET_INVALID" => said,
             _ => crate::cli_error::failed("SKILLS_FAILED", error.to_string()).hint(atip::Hint::text(hint)),
         };
     }
+    let said = said.code();
     let message = format!(
         "wrote `skills: {{ providers: [{}] }}` to {} but did not install the canon skill: {error}",
         chosen.providers.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", "),
@@ -572,7 +576,7 @@ fn skill_install_error(error: &skills::SkillsError, canon_yaml_path: &Path, chos
     });
     let hint = format!("read what init wrote with `canon status`, fix what the message names (the override {} must name a directory with a SKILL.src.md, or be unset; the skill directories must be writable), then run `canon skills-install`; it follows skills.providers", skills::CANONICAL_SOURCE_ENV);
     match said {
-        "CONFIG_INVALID" | "SKILLS_SOURCE_NOT_FOUND" => crate::cli_error::failed("INIT_INCOMPLETE", message).hint(atip::Hint::text(hint)).reason(said),
+        "CONFIG_INVALID" | "SKILLS_SOURCE_NOT_FOUND" | "SKILLS_TARGET_INVALID" => crate::cli_error::failed("INIT_INCOMPLETE", message).hint(atip::Hint::text(hint)).reason(said),
         "WRITE_DENIED" | "WRITE_INVALID" => crate::cli_error::failed("WRITE_FAILED", message).hint(atip::Hint::text(hint)),
         _ => crate::cli_error::failed("SKILLS_FAILED", message).hint(atip::Hint::text(hint)),
     }
@@ -669,11 +673,8 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
     let dry_run = options.dry_run;
     let mut log = InitLog::new(json, dry_run, emit_data);
     let agents_path = repo.join("AGENTS.md");
-    let language = match options.language.as_deref().map(crate::language::Language::parse).transpose() {
-        Ok(language) => language,
-        Err(e) => {
-            return crate::cli_error::refused("INPUT_INVALID", format!("--language: {e}")).reason("INVALID_VALUE").field("--language").hint(atip::Hint::text("`canon schema init` lists the accepted arguments and their forms")).emit(log.command(), json);
-        }
+    let Ok(language) = options.language.as_deref().map(crate::language::Language::parse).transpose() else {
+        return crate::cli_error::refused("INPUT_INVALID", "--language takes a BCP 47 language tag such as `en` or `ko`").reason("INVALID_VALUE").field("--language").hint(atip::Hint::text("`canon schema init` lists the accepted arguments and their forms")).emit(log.command(), json);
     };
     let agents = if options.agents_md {
         let existing = match fs::read_to_string(&agents_path) {
