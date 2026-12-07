@@ -10,3 +10,12 @@ packs:
     version: 1.1.1
     config:
       baseline: .writing-baseline.json
+      exclude:
+        - "**/.git/**"
+        - "**/node_modules/**"
+        - "**/vendor/**"
+        - "**/dist/**"
+        - "**/build/**"
+        - "**/target/**"
+        - "**/.canon/**"
+        - "**/*.gen.md"
