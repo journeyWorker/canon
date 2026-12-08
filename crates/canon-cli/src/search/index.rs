@@ -46,6 +46,17 @@ impl From<rusqlite::Error> for IndexError {
     }
 }
 
+/// A count or index as the SQLite integer that stores it; one past the largest SQLite integer is an error, never a clamp.
+fn to_sql(value: usize) -> Result<i64, IndexError> {
+    i64::try_from(value).map_err(|error| IndexError(format!("the index database cannot hold {value}: {error}")))
+}
+
+/// The count or index stored in `column` of a row; a negative value is an error, never a zero.
+fn count_at(row: &rusqlite::Row<'_>, column: usize) -> rusqlite::Result<usize> {
+    let stored: i64 = row.get(column)?;
+    usize::try_from(stored).map_err(|error| rusqlite::Error::FromSqlConversionFailure(column, rusqlite::types::Type::Integer, Box::new(error)))
+}
+
 /// What a report says about the index.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -202,7 +213,7 @@ fn populate(conn: &Connection, graph: &Graph, corpus: &Corpus) -> Result<(), Ind
     let mut node = conn.prepare("INSERT INTO node (id, kind, title, body, placeholder, refs) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
     let mut fts = conn.prepare("INSERT INTO fts (rowid, title, body) VALUES (?1, ?2, ?3)")?;
     for n in &graph.nodes {
-        node.execute(params![n.id, n.kind, n.title, n.body, n.placeholder, n.refs])?;
+        node.execute(params![n.id, n.kind, n.title, n.body, n.placeholder, to_sql(n.refs)?])?;
         if !n.placeholder || !n.body.is_empty() {
             fts.execute(params![conn.last_insert_rowid(), n.title, n.body])?;
         }
@@ -213,11 +224,11 @@ fn populate(conn: &Connection, graph: &Graph, corpus: &Corpus) -> Result<(), Ind
     }
     let mut item = conn.prepare("INSERT INTO item (idx, id, kind, role, version, at, sha, sha_alt, review_id, current) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)")?;
     for (idx, i) in graph.items.iter().enumerate() {
-        item.execute(params![idx, i.id, i.kind.as_str(), i.role, i.version, i.at, i.sha, i.sha_alt, i.review_id, i.current])?;
+        item.execute(params![to_sql(idx)?, i.id, i.kind.as_str(), i.role, i.version, i.at, i.sha, i.sha_alt, i.review_id, i.current])?;
     }
     let mut link = conn.prepare("INSERT INTO link (src, dst, rel) VALUES (?1, ?2, ?3)")?;
     for l in &graph.links {
-        link.execute(params![l.from, l.to, l.rel])?;
+        link.execute(params![to_sql(l.from)?, to_sql(l.to)?, l.rel])?;
     }
     let mut meta = conn.prepare("INSERT INTO meta (key, value) VALUES (?1, ?2)")?;
     meta.execute(params!["fingerprint", corpus.fingerprint])?;
@@ -281,10 +292,10 @@ impl Index {
         if query.chars().count() >= 3 {
             // The query is one phrase of literal text: a quote inside it is doubled, nothing else is syntax.
             let phrase = format!("\"{}\"", query.replace('"', "\"\""));
-            let matched: usize = self.conn.query_row(&format!("SELECT count(*) FROM fts JOIN node n ON n.rowid = fts.rowid WHERE fts MATCH ?1{kind_filter}"), [&phrase], |row| row.get(0))?;
+            let matched: usize = self.conn.query_row(&format!("SELECT count(*) FROM fts JOIN node n ON n.rowid = fts.rowid WHERE fts MATCH ?1{kind_filter}"), [&phrase], |row| count_at(row, 0))?;
             let mut statement = self.conn.prepare(&format!("SELECT n.id, n.kind, n.title, n.body, bm25(fts, 4.0, 1.0) AS score FROM fts JOIN node n ON n.rowid = fts.rowid WHERE fts MATCH ?1{kind_filter} ORDER BY score, n.id LIMIT ?2"))?;
             let seeds = statement
-                .query_map(params![phrase, limit], |row| Ok(Seed { id: row.get(0)?, kind: row.get(1)?, title: row.get(2)?, body: row.get(3)?, score: -row.get::<_, f64>(4)? }))?
+                .query_map(params![phrase, to_sql(limit)?], |row| Ok(Seed { id: row.get(0)?, kind: row.get(1)?, title: row.get(2)?, body: row.get(3)?, score: -row.get::<_, f64>(4)? }))?
                 .collect::<Result<Vec<_>, _>>()?;
             return Ok((seeds, matched));
         }
@@ -307,7 +318,7 @@ impl Index {
 
     /// What the index holds of one node.
     pub fn node(&self, id: &str) -> Result<Option<NodeInfo>, IndexError> {
-        match self.conn.query_row("SELECT kind, title, placeholder, refs FROM node WHERE id = ?1", [id], |row| Ok(NodeInfo { kind: row.get(0)?, title: row.get(1)?, placeholder: row.get::<_, i64>(2)? != 0, refs: row.get::<_, usize>(3)? })) {
+        match self.conn.query_row("SELECT kind, title, placeholder, refs FROM node WHERE id = ?1", [id], |row| Ok(NodeInfo { kind: row.get(0)?, title: row.get(1)?, placeholder: row.get::<_, i64>(2)? != 0, refs: count_at(row, 3)? })) {
             Ok(info) => Ok(Some(info)),
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(error) => Err(error.into()),
@@ -336,7 +347,7 @@ impl Index {
         let mut statement = self.conn.prepare("SELECT idx, id, kind, role, version, at, sha, sha_alt, review_id, current FROM item ORDER BY idx")?;
         let items = statement
             .query_map([], |row| {
-                Ok(StoredItem { idx: row.get(0)?, id: row.get(1)?, kind: row.get(2)?, role: row.get(3)?, version: row.get(4)?, at: row.get(5)?, sha: row.get(6)?, sha_alt: row.get(7)?, review_id: row.get(8)?, current: row.get::<_, i64>(9)? != 0 })
+                Ok(StoredItem { idx: count_at(row, 0)?, id: row.get(1)?, kind: row.get(2)?, role: row.get(3)?, version: row.get(4)?, at: row.get(5)?, sha: row.get(6)?, sha_alt: row.get(7)?, review_id: row.get(8)?, current: row.get::<_, i64>(9)? != 0 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(items)
@@ -345,7 +356,7 @@ impl Index {
     /// Every join of the review chain: `(from, to, rel)` over item indexes.
     pub fn links(&self) -> Result<Vec<(usize, usize, String)>, IndexError> {
         let mut statement = self.conn.prepare("SELECT src, dst, rel FROM link ORDER BY src, dst, rel")?;
-        let links = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?.collect::<Result<Vec<_>, _>>()?;
+        let links = statement.query_map([], |row| Ok((count_at(row, 0)?, count_at(row, 1)?, row.get(2)?)))?.collect::<Result<Vec<_>, _>>()?;
         Ok(links)
     }
 }

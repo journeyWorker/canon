@@ -1,0 +1,83 @@
+{
+  "$schema": "https://github.com/KantoRegion/skills/skills/document-standard/schemas/render.schema.json",
+  "schemaVersion": 1,
+  "kind": "ledger-layout",
+  "tables": [
+    {
+      "id": "today",
+      "title": "Today",
+      "rows": "$.today[*]",
+      "anchor": "today",
+      "columns": [
+        {
+          "title": "Kind",
+          "value": "$.kind"
+        },
+        {
+          "title": "Area",
+          "value": "$.area"
+        },
+        {
+          "title": "Natural key today",
+          "value": "$.naturalKeyToday"
+        }
+      ]
+    },
+    {
+      "id": "components",
+      "title": "Component table",
+      "rows": "$.components[*]",
+      "anchor": "component",
+      "columns": [
+        {
+          "title": "Kind",
+          "value": "$.kind"
+        },
+        {
+          "title": "Components",
+          "value": "$.components"
+        }
+      ]
+    },
+    {
+      "id": "examples",
+      "title": "Examples",
+      "rows": "$.examples[*]",
+      "anchor": "example",
+      "columns": [
+        {
+          "title": "Kind",
+          "value": "$.kind"
+        },
+        {
+          "title": "Today",
+          "value": "$.today"
+        },
+        {
+          "title": "New",
+          "value": "$.new"
+        }
+      ]
+    },
+    {
+      "id": "parts",
+      "title": "Why each part is there",
+      "rows": "$.parts[*]",
+      "anchor": "part",
+      "columns": [
+        {
+          "title": "Part",
+          "value": "$.part"
+        },
+        {
+          "title": "Needed for",
+          "value": "$.neededFor"
+        },
+        {
+          "title": "Measured",
+          "value": "$.measured"
+        }
+      ]
+    }
+  ]
+}

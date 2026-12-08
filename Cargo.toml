@@ -16,7 +16,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.52.0"
+version = "0.52.1"
 edition = "2021"
 rust-version = "1.100.0"
 license = "MIT"
@@ -63,7 +63,9 @@ base64 = "0.22"
 chrono = "0.4.45"
 jsonschema = { version = "0.47.0", default-features = false }
 parquet = "59.1.0"
+quick-xml = "0.42"
 ring = "0.17"
+rusqlite = { version = "0.43", features = ["bundled"] }
 schemars = "1.2.1"
 serde_yaml = "0.9"
 tempfile = "3"

@@ -2315,6 +2315,10 @@ def main(argv: list[str] | None = None) -> int:
         # Repository agent instructions (root entry point).
         "AGENTS.md",
         ".gitignore",
+        # Agent pack configuration and the pack-docs and pack-writing baselines.
+        ".agent-packs.yaml",
+        ".docs-baseline.json",
+        ".writing-baseline.json",
         "Cargo.lock",
         "Cargo.toml",
         # Workspace clippy configuration (rust-coding-rules.md §1); clippy reads it from the root.
