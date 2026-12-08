@@ -84,6 +84,33 @@ unsafe_op_in_unsafe_fn = "warn"
 unused_lifetimes = "warn"
 
 [workspace.lints.clippy]
+# groups; priority -1 lets the single lints below keep their own level
+cargo = { level = "warn", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+correctness = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+# nursery, one by one
+redundant_clone = "warn"
+# Allowed repo-wide. Each has its reason in a row of docs/design/rust-coding-rules.gen.md ("Not enabled, and why"),
+# the decisions note of pack-rust (`packs.rust.decisions` in .agent-packs.yaml).
+assert_is_empty = "allow"
+cast_precision_loss = "allow"
+doc_markdown = "allow"
+format_collect = "allow"
+format_push_string = "allow"
+items_after_statements = "allow"
+match_same_arms = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+multiple_crate_versions = "allow"
+must_use_candidate = "allow"
+return_self_not_must_use = "allow"
+similar_names = "allow"
+too_long_first_doc_paragraph = "allow"
+too_many_lines = "allow"
 # restriction
 allow_attributes = "warn"
 allow_attributes_without_reason = "warn"
