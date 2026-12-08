@@ -2,6 +2,15 @@
 
 The full release notes before 0.32 are readable with `git show e304d13b:README.md`.
 
+## 0.52.1 — 2026-12-08
+
+A security patch: no command, report, schema or stored file changes (`canon-0-52-1-security`).
+
+### Security
+
+- quick-xml is 0.42, which reads the JUnit reports of `canon evidence add --report junit:<path>` (RUSTSEC-2026-0194, RUSTSEC-2026-0195).
+- rusqlite is 0.43 and its bundled SQLite (libsqlite3-sys) is 0.40, behind the derived search index and the progress store (RUSTSEC-2026-0459).
+
 ## 0.52.0 — 2026-12-07
 
 A call starts in a sixth of the work it took in 0.51, refusals no longer repeat what the caller sent, the implicit openspec plan source is gone, `canon skills-install` writes through a provider's linked `skills` directory, and `canon migrate` mends the scaffold comments an older `canon init` wrote (`canon-0-52`, approved in 단두대 #312).
