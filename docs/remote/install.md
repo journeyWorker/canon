@@ -63,7 +63,9 @@ Sign-in sources and quotas are Forgejo's own settings.
    the Secret `canonServer.tokenSecret`. It makes the CI and land accounts, and each organization with its `writers` team.
    Running it again adds nothing. The pod's readiness probe is `GET /v1/openapi.json`, which needs neither Forgejo nor that Secret, so the pod is ready before the hook runs and `--wait`, Flux and Argo CD finish.
    Until the hook has run, every call that needs Forgejo, `server.get` (`GET /v1/server`) included, answers `UPSTREAM_UNAVAILABLE` naming the missing token file;
-   Forgejo's `REQUIRE_SIGNIN_VIEW` refuses anonymous calls, so the server reads Forgejo only with its admin token.
+   Forgejo's `REQUIRE_SIGNIN_VIEW` refuses anonymous calls, so the server reads Forgejo only with a credential: its admin token, or the caller's `Forgejo-Token`.
+   The probe does not follow Forgejo or the token, so an upgrade's new pod becomes ready (and replaces the old one) even if it cannot reach Forgejo
+   or holds a token Forgejo refuses. After every install and upgrade, check that `GET /v1/server` answers 200 (`canon remote check` reads it); monitor that URL too.
 4. `kubectl exec deploy/canon-remote-canon-server -- canon-server check --config /etc/canon/canon-server.yaml` runs the
    conformance check (below).
 
