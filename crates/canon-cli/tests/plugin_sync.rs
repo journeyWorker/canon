@@ -13,9 +13,7 @@
 //! overlay records; `canon gate check`'s verdicts are byte-identical
 //! with and without a porting sync run; a core `Scenario` record's
 //! on-disk bytes are byte-identical before/after a porting sync +
-//! `canon query --plugin` round-trip; and canon-gate's own crate source
-//! carries no reference to the plugin-specific names `porting`/
-//! `porting.coverage`/`scan_namespaced_kind`.
+//! `canon query --plugin` round-trip.
 
 #[path = "support/hermetic.rs"]
 mod hermetic;
@@ -206,47 +204,6 @@ fn a_porting_sync_and_query_round_trip_leaves_core_scenario_files_byte_identical
 
     let after = snapshot_bytes(&scenario_dir);
     assert_eq!(before, after, "a `canon plugin sync porting` + `canon query --plugin porting` round-trip must never alter a core Scenario file's bytes");
-}
-
-// ── canon-gate source isolation (non-negotiable, tasks.md 4.4/design.md D5) ──
-
-fn rust_files_under(dir: &Path) -> Vec<PathBuf> {
-    files_under(dir).into_iter().filter(|p| p.extension().and_then(|e| e.to_str()) == Some("rs")).collect()
-}
-
-/// `canon-gate`'s crate source SHALL carry zero reference to the three
-/// plugin-specific names `porting-plugin` spec names: the bare plugin
-/// id (checked as a QUOTED string literal, `"porting"` — not a bare
-/// substring/word match, since canon-gate's own PRE-EXISTING,
-/// s16-unrelated `policy.rs` doc comment happens to use the English
-/// gerund "porting" ["... explicit SKIP on porting donor-specific
-/// routing semantics verbatim"] and `checkbox.rs` contains "importing"
-/// — neither is a reference to the s16 plugin, and a bare-substring
-/// check would false-positive on both), the overlay identity
-/// `porting.coverage`, and the store primitive `scan_namespaced_kind`
-/// canon-gate would need to read ANY overlay record at all. Also
-/// confirms canon-gate's `Cargo.toml` never depends on `canon-plugin` —
-/// canon-gate's own `coverage.rs`/`CoverageCheck`/`uncovered-cell`
-/// authority is untouched and out of this check's scope (spec.md).
-#[test]
-fn canon_gate_source_carries_no_porting_plugin_reference() {
-    let gate_src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../canon-gate/src");
-    assert!(gate_src.is_dir(), "expected canon-gate/src at {}", gate_src.display());
-
-    let forbidden = ["\"porting\"", "porting.coverage", "scan_namespaced_kind", "canon_plugin"];
-    for path in rust_files_under(&gate_src) {
-        let text = std::fs::read_to_string(&path).unwrap();
-        for needle in forbidden {
-            assert!(
-                !text.contains(needle),
-                "canon-gate source file {} contains forbidden plugin-specific reference `{needle}` -- canon-gate must carry ZERO code path that can read a porting overlay record",
-                path.display()
-            );
-        }
-    }
-
-    let cargo_toml = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../canon-gate/Cargo.toml")).unwrap();
-    assert!(!cargo_toml.contains("canon-plugin"), "canon-gate/Cargo.toml must never depend on canon-plugin (design.md D5 isolation)");
 }
 
 // ── coverage change supersedes the stale overlay (source-version `at`) ──

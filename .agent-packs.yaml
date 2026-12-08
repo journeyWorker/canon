@@ -1,13 +1,13 @@
 schema: agent-packs/1
 packs:
   docs:
-    version: 2.0.0
+    version: 3.1.0
     config:
       baseline: .docs-baseline.json
       exclude:
         - "docs/design/schemas/**"
   writing:
-    version: 1.1.1
+    version: 1.1.3
     config:
       baseline: .writing-baseline.json
       exclude:
@@ -19,3 +19,31 @@ packs:
         - "**/target/**"
         - "**/.canon/**"
         - "**/*.gen.md"
+  rust:
+    version: 1.2.0
+    config:
+      # Crate layers, read from the normal and build dependencies of `cargo metadata` (dev-dependencies are not in the graph).
+      # Crates of one layer may depend on each other. `store` holds the crates that rest on the model alone; `plugin` is its own
+      # layer so that canon-gate cannot depend on canon-plugin; the server depends on the model and the atip contract only.
+      layers:
+        - name: model
+          paths: ["crates/canon-model"]
+          externals:
+            deny: ["tokio", "reqwest", "rusqlite"]
+        - name: store
+          paths: ["crates/canon-store", "crates/canon-policy", "crates/canon-ingest", "crates/canon-fmt"]
+          mayImport: [model]
+        - name: services
+          paths: ["crates/canon-gate", "crates/canon-report", "crates/canon-learn", "crates/canon-vocab"]
+          mayImport: [model, store]
+        - name: plugin
+          paths: ["crates/canon-plugin"]
+          mayImport: [model, store]
+        - name: cli
+          paths: ["crates/canon-cli"]
+          mayImport: [model, store, services, plugin]
+        - name: server
+          paths: ["crates/canon-server"]
+          mayImport: [model]
+  cli-design:
+    version: 1.3.3
