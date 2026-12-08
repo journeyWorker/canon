@@ -1,0 +1,215 @@
+{
+  "$schema": "schemas/ledger-layout.schema.json",
+  "schemaVersion": 1,
+  "today": [
+    {
+      "id": "change",
+      "kind": "change",
+      "area": "—",
+      "naturalKeyToday": "`<change_id>`"
+    },
+    {
+      "id": "task",
+      "kind": "task",
+      "area": "—",
+      "naturalKeyToday": "`<task_id>`"
+    },
+    {
+      "id": "scenario",
+      "kind": "scenario",
+      "area": "scenario area",
+      "naturalKeyToday": "`<project_id>__<scenario_id>`"
+    },
+    {
+      "id": "session",
+      "kind": "session",
+      "area": "—",
+      "naturalKeyToday": "`<session_id>` with `/` → `_`"
+    },
+    {
+      "id": "run",
+      "kind": "run",
+      "area": "—",
+      "naturalKeyToday": "`<run_id>`"
+    },
+    {
+      "id": "event",
+      "kind": "event",
+      "area": "—",
+      "naturalKeyToday": "`<run_id>-<seq:010>`"
+    },
+    {
+      "id": "handoff",
+      "kind": "handoff",
+      "area": "—",
+      "naturalKeyToday": "`<id>`"
+    },
+    {
+      "id": "review-scenario",
+      "kind": "review (scenario)",
+      "area": "scenario area",
+      "naturalKeyToday": "`<project_id>__<scenario_id>__<pin>`"
+    },
+    {
+      "id": "review-change",
+      "kind": "review (change)",
+      "area": "literal `change`",
+      "naturalKeyToday": "`<project_id>__change-<change_id>__<pin>`"
+    },
+    {
+      "id": "divergence",
+      "kind": "divergence",
+      "area": "scenario area",
+      "naturalKeyToday": "`<project_id>__<scenario_id>__<run_seq:010>__<round:06>`"
+    },
+    {
+      "id": "trajectory",
+      "kind": "trajectory",
+      "area": "—",
+      "naturalKeyToday": "`<run_id>`"
+    },
+    {
+      "id": "strategy-item",
+      "kind": "strategy_item",
+      "area": "—",
+      "naturalKeyToday": "`<regime_key>` with `/` → `_`"
+    },
+    {
+      "id": "evidence-record",
+      "kind": "evidence_record",
+      "area": "—",
+      "naturalKeyToday": "first of `task_id`, `scenario_id`, `run_id`, else `unscoped`"
+    },
+    {
+      "id": "subject",
+      "kind": "subject",
+      "area": "—",
+      "naturalKeyToday": "`<subject_id>`"
+    },
+    {
+      "id": "finding",
+      "kind": "finding",
+      "area": "—",
+      "naturalKeyToday": "`<change_id>__<round:04>__<seq:04>`"
+    },
+    {
+      "id": "overlay-ns-kind",
+      "kind": "overlay `<ns.kind>`",
+      "area": "—",
+      "naturalKeyToday": "join-key values joined by `__`"
+    }
+  ],
+  "components": [
+    {
+      "id": "change",
+      "kind": "change",
+      "components": "`change_id`"
+    },
+    {
+      "id": "task",
+      "kind": "task",
+      "components": "`task_id`"
+    },
+    {
+      "id": "scenario",
+      "kind": "scenario",
+      "components": "`project_id`, `scenario_id`"
+    },
+    {
+      "id": "run",
+      "kind": "run",
+      "components": "`run_id`"
+    },
+    {
+      "id": "handoff",
+      "kind": "handoff",
+      "components": "`id`"
+    },
+    {
+      "id": "review",
+      "kind": "review",
+      "components": "`project_id`, `scenario` + `scenario_id` | `change` + `change_id`"
+    },
+    {
+      "id": "divergence",
+      "kind": "divergence",
+      "components": "`project_id`, `scenario_id`, `run_seq`, `round`"
+    },
+    {
+      "id": "trajectory",
+      "kind": "trajectory",
+      "components": "`run_id`"
+    },
+    {
+      "id": "strategy-item",
+      "kind": "strategy_item",
+      "components": "`regime_key`"
+    },
+    {
+      "id": "evidence",
+      "kind": "evidence",
+      "components": "`project_id`, `task` + `task_id` | `scenario` + `scenario_id` | `run` + `run_id`"
+    },
+    {
+      "id": "subject",
+      "kind": "subject",
+      "components": "`subject_id`"
+    },
+    {
+      "id": "finding",
+      "kind": "finding",
+      "components": "`change_id`, `round`, `seq`"
+    },
+    {
+      "id": "overlay-ns-kind",
+      "kind": "overlay `<ns.kind>`",
+      "components": "its declared join-key fields, in declaration order"
+    }
+  ],
+  "examples": [
+    {
+      "id": "evidence",
+      "kind": "evidence",
+      "today": "`kind=evidence_record/vocab.typed.01__570796b2d76a.json`",
+      "new": "`kind=evidence/canon_scenario_vocab.typed.01_<d8>.json`"
+    },
+    {
+      "id": "review-scenario",
+      "kind": "review (scenario)",
+      "today": "`kind=review/area=gate/canon__gate.check.104__addf4e86…f9ae__e7f52dd152fe.json`",
+      "new": "`kind=review/canon_scenario_gate.check.104_e7f52dd1.json`"
+    },
+    {
+      "id": "review-change",
+      "kind": "review (change)",
+      "today": "`kind=review/area=change/canon__change-canon-0-28__<pin>__<d12>.json`",
+      "new": "`kind=review/canon_change_canon-0-28_<d8>.json`"
+    },
+    {
+      "id": "finding",
+      "kind": "finding",
+      "today": "`kind=finding/canon-0-28__0002__0002__b10258db7621.json`",
+      "new": "`kind=finding/canon-0-28_2_2_b10258db.json`"
+    }
+  ],
+  "parts": [
+    {
+      "id": "kind",
+      "part": "`kind=`",
+      "neededFor": "one directory per kind; readers scan one kind",
+      "measured": "—"
+    },
+    {
+      "id": "project",
+      "part": "project",
+      "neededFor": "the project id, not the tool name; scenario ids are unique only per project",
+      "measured": "this repo: `canon` 1,546 records, `platformer` 48"
+    },
+    {
+      "id": "digest",
+      "part": "digest",
+      "neededFor": "two worktrees appending for the same key produce two files, not a git add/add conflict; the archive keeps every superseded version; an identical resubmission lands on the same path",
+      "measured": "live ledger: 2,083 of 2,085 keys hold one file; ledger + archive: up to 9"
+    }
+  ]
+}

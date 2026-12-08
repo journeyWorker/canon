@@ -1,0 +1,199 @@
+{
+  "$schema": "https://github.com/KantoRegion/skills/skills/document-standard/schemas/render.schema.json",
+  "schemaVersion": 1,
+  "kind": "cli-commands-0-28",
+  "tables": [
+    {
+      "id": "shared-options",
+      "title": "Shared options",
+      "rows": "$.sharedOptions[*]",
+      "anchor": "shared",
+      "columns": [
+        {
+          "title": "Option",
+          "value": "$.option"
+        },
+        {
+          "title": "Where",
+          "value": "$.where"
+        },
+        {
+          "title": "Meaning",
+          "value": "$.meaning"
+        }
+      ]
+    },
+    {
+      "id": "batch-examples",
+      "title": "Batch output examples",
+      "rows": "$.batchExamples[*]",
+      "anchor": "batch",
+      "columns": [
+        {
+          "title": "Leaf",
+          "value": "$.leaf"
+        },
+        {
+          "title": "Example",
+          "value": "$.example"
+        }
+      ]
+    },
+    {
+      "id": "leaves",
+      "title": "Leaves",
+      "rows": "$.leaves[*]",
+      "anchor": "leaf",
+      "columns": [
+        {
+          "title": "Group",
+          "value": "$.group"
+        },
+        {
+          "title": "Command",
+          "value": "$.command"
+        },
+        {
+          "title": "Operand",
+          "value": "$.operand"
+        },
+        {
+          "title": "Required options",
+          "value": "$.requiredOptions"
+        },
+        {
+          "title": "Optional options",
+          "value": "$.optionalOptions"
+        },
+        {
+          "title": "Exclusive, dependent, notes",
+          "value": "$.constraintsAndNotes"
+        },
+        {
+          "title": "Effect; idempotency; roles",
+          "value": "$.effect"
+        },
+        {
+          "title": "Output",
+          "value": "$.output"
+        },
+        {
+          "title": "Example",
+          "value": "$.example"
+        }
+      ]
+    },
+    {
+      "id": "migrated-commands",
+      "title": "0.27 → 0.28: Commands",
+      "rows": "$.migratedCommands[*]",
+      "anchor": "mig-cmd",
+      "columns": [
+        {
+          "title": "0.27",
+          "value": "$.v027"
+        },
+        {
+          "title": "0.28",
+          "value": "$.v028"
+        },
+        {
+          "title": "Rule",
+          "value": "$.rule"
+        }
+      ]
+    },
+    {
+      "id": "migrated-options",
+      "title": "0.27 → 0.28: Options and behaviours",
+      "rows": "$.migratedOptions[*]",
+      "anchor": "mig-opt",
+      "columns": [
+        {
+          "title": "0.27",
+          "value": "$.v027"
+        },
+        {
+          "title": "0.28",
+          "value": "$.v028"
+        },
+        {
+          "title": "Rule",
+          "value": "$.rule"
+        }
+      ]
+    },
+    {
+      "id": "resolved-questions",
+      "title": "Resolved questions",
+      "rows": "$.resolvedQuestions[*]",
+      "anchor": "resolved",
+      "columns": [
+        {
+          "title": "#",
+          "value": "$.number"
+        },
+        {
+          "title": "Question (source)",
+          "value": "$.question"
+        },
+        {
+          "title": "Answer",
+          "value": "$.answer"
+        },
+        {
+          "title": "Decided by",
+          "value": "$.decidedBy"
+        }
+      ]
+    },
+    {
+      "id": "round2-decisions",
+      "title": "Decided in round 2",
+      "rows": "$.round2Decisions[*]",
+      "anchor": "round2",
+      "columns": [
+        {
+          "title": "#",
+          "value": "$.number"
+        },
+        {
+          "title": "Was",
+          "value": "$.was"
+        },
+        {
+          "title": "Decision",
+          "value": "$.decision"
+        },
+        {
+          "title": "Rows",
+          "value": "$.rows"
+        }
+      ]
+    },
+    {
+      "id": "owner-decisions",
+      "title": "Decided by the owner (2026-10-23)",
+      "rows": "$.ownerDecisions[*]",
+      "anchor": "owner",
+      "columns": [
+        {
+          "title": "#",
+          "value": "$.number"
+        },
+        {
+          "title": "Question",
+          "value": "$.question"
+        },
+        {
+          "title": "Recommendation",
+          "value": "$.recommendation"
+        },
+        {
+          "title": "Rows that change",
+          "value": "$.rowsThatChange"
+        }
+      ]
+    }
+  ]
+}

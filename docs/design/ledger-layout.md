@@ -26,24 +26,7 @@ Path: `kind=<kind>/[area=<area>/]<natural_key>__<digest12>.json`, with
 `natural_key` written kind by kind in `canon-store/src/partition.rs:88-162`.
 Area-scoped kinds: scenario, review, divergence.
 
-| Kind | Area | Natural key today |
-|---|---|---|
-| change | — | `<change_id>` |
-| task | — | `<task_id>` |
-| scenario | scenario area | `<project_id>__<scenario_id>` |
-| session | — | `<session_id>` with `/` → `_` |
-| run | — | `<run_id>` |
-| event | — | `<run_id>-<seq:010>` |
-| handoff | — | `<id>` |
-| review (scenario) | scenario area | `<project_id>__<scenario_id>__<pin>` |
-| review (change) | literal `change` | `<project_id>__change-<change_id>__<pin>` |
-| divergence | scenario area | `<project_id>__<scenario_id>__<run_seq:010>__<round:06>` |
-| trajectory | — | `<run_id>` |
-| strategy_item | — | `<regime_key>` with `/` → `_` |
-| evidence_record | — | first of `task_id`, `scenario_id`, `run_id`, else `unscoped` |
-| subject | — | `<subject_id>` |
-| finding | — | `<change_id>__<round:04>__<seq:04>` |
-| overlay `<ns.kind>` | — | join-key values joined by `__` |
+See the per-kind pre-0.30 paths in [Today](ledger-layout.gen.md#today-change) (`ledger-layout.json`).
 
 ### What is inconsistent
 
@@ -136,43 +119,20 @@ plain number 1. Example: today's review path is 48 tokens, the new one 18.
 
 ### Component table
 
-| Kind | Components |
-|---|---|
-| change | `change_id` |
-| task | `task_id` |
-| scenario | `project_id`, `scenario_id` |
-| run | `run_id` |
-| handoff | `id` |
-| review | `project_id`, `scenario` + `scenario_id` \| `change` + `change_id` |
-| divergence | `project_id`, `scenario_id`, `run_seq`, `round` |
-| trajectory | `run_id` |
-| strategy_item | `regime_key` |
-| evidence | `project_id`, `task` + `task_id` \| `scenario` + `scenario_id` \| `run` + `run_id` |
-| subject | `subject_id` |
-| finding | `change_id`, `round`, `seq` |
-| overlay `<ns.kind>` | its declared join-key fields, in declaration order |
+See the typed components per kind in [Component table](ledger-layout.gen.md#component-change) (`ledger-layout.json`).
 
 The review's 40-hex `pin` leaves the name: it is in the body, and the digest
 separates two reviews of the same target.
 
 ### Examples
 
-| Kind | Today | New |
-|---|---|---|
-| evidence | `kind=evidence_record/vocab.typed.01__570796b2d76a.json` | `kind=evidence/canon_scenario_vocab.typed.01_<d8>.json` |
-| review (scenario) | `kind=review/area=gate/canon__gate.check.104__addf4e86…f9ae__e7f52dd152fe.json` | `kind=review/canon_scenario_gate.check.104_e7f52dd1.json` |
-| review (change) | `kind=review/area=change/canon__change-canon-0-28__<pin>__<d12>.json` | `kind=review/canon_change_canon-0-28_<d8>.json` |
-| finding | `kind=finding/canon-0-28__0002__0002__b10258db7621.json` | `kind=finding/canon-0-28_2_2_b10258db.json` |
+See before-and-after paths in [Examples](ledger-layout.gen.md#example-evidence) (`ledger-layout.json`).
 
 (The evidence digest is recomputed because R8 changes the body.)
 
 ### Why each part is there
 
-| Part | Needed for | Measured |
-|---|---|---|
-| `kind=` | one directory per kind; readers scan one kind | — |
-| project | the project id, not the tool name; scenario ids are unique only per project | this repo: `canon` 1,546 records, `platformer` 48 |
-| digest | two worktrees appending for the same key produce two files, not a git add/add conflict; the archive keeps every superseded version; an identical resubmission lands on the same path | live ledger: 2,083 of 2,085 keys hold one file; ledger + archive: up to 9 |
+See the role and measured counts for each path segment in [Why each part is there](ledger-layout.gen.md#part-kind) (`ledger-layout.json`).
 
 A sequence number would not separate concurrent branches (both pick the same
 next number), and a timestamp costs more tokens than 8 hex digits.

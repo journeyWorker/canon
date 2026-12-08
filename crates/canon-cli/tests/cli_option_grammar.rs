@@ -117,7 +117,7 @@ fn a_value_is_named_from_the_placeholder_list_and_a_flag_names_none() {
 /// table and the leaf rows; the prose paragraphs under them describe). `--as` is a closed set; attribution `--role` is an open
 /// slug (owner decision 2026-10-23), so it has no possible values and is never listed here.
 fn closed_options() -> BTreeSet<String> {
-    let text = std::fs::read_to_string(repo_root().join("docs/design/cli-commands-0.28.md")).unwrap();
+    let text = std::fs::read_to_string(repo_root().join("docs/design/cli-commands-0-28.gen.md")).unwrap();
     let mut out = BTreeSet::new();
     for line in text.lines().take_while(|l| !l.starts_with("## 0.27")).filter(|l| l.starts_with('|')) {
         for (i, span) in line.split('`').enumerate() {

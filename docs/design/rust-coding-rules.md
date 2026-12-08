@@ -33,16 +33,7 @@ status: Accepted
 
 ## 0. Decisions
 
-| Topic | Decision | Same as lute? |
-|---|---|---|
-| Lints | Declared once in `[workspace.lints]`; every crate sets `lints.workspace = true`. `clippy.toml` holds the configuration. The pedantic group is not enabled as a whole; the lints in §1 are. A `clippy` CI job runs with `-D warnings` on the toolchain pinned in `rust-toolchain.toml`. | yes, plus the CI job canon lacks |
-| Module files | `foo/mod.rs` for every module with submodules. Already true: 10 `mod.rs`, 0 self-named. The lint keeps it that way. | yes |
-| Visibility | Private, `pub(crate)`, `pub`. No `pub(super)` or `pub(in …)`. | yes |
-| Error types | User mistakes are `CliError`s with stable codes. Rust error types are per failure domain, implement `std::error::Error`, and are written with `thiserror`. A `pub fn` does not return `Result<_, String>`. No `anyhow`. | differs: canon keeps `thiserror` |
-| Panics | A panic means a bug. No `unwrap()` outside tests. `expect`/`unreachable!` say why the failure cannot happen. Poisoned locks propagate. No new `catch_unwind`. | yes |
-| `unsafe` | `unsafe_code = "deny"`; each existing block gets `#[expect(unsafe_code, reason = "…")]` and a `SAFETY:` comment. | differs: canon has blocks today |
-| Newtypes | Required for confusable values, units, invariants. Wire bytes do not change. | yes |
-| Shared derived data | Data derived from the whole corpus is computed once per command and borrowed; a per-item query never refolds a kind (§7). | canon-specific (lute #173 analogue) |
+See the summary decisions table in [0. Decisions](rust-coding-rules.gen.md#decision-lints) (`rust-coding-rules.json`).
 
 ## 1. Lints
 
@@ -144,39 +135,7 @@ cargo clippy --workspace --lib --bins --locked -- -D warnings -D clippy::unwrap_
 
 `src` includes inline `#[cfg(test)]` modules; `tests` is `crates/*/tests/`.
 
-| Lint | Source | src | tests |
-|---|---|---:|---:|
-| `missing_debug_implementations` | MS M-PUBLIC-DEBUG | 263 | 0 |
-| `cast_possible_truncation` | §5 panic policy | 151 | 1 |
-| `cast_sign_loss` | §5 panic policy | 131 | 1 |
-| `redundant_closure_for_method_calls` | pedantic | 102 | 34 |
-| `assertions_on_result_states` | MS | 100 | 3 |
-| `map_unwrap_or` | pedantic | 60 | 6 |
-| `redundant_imports` | MS | 47 | 0 |
-| `implicit_clone` | pedantic | 45 | 0 |
-| `clone_on_ref_ptr` | MS M-AVOID-WRAPPERS | 23 | 19 |
-| `allow_attributes_without_reason` | MS M-LINT-OVERRIDE-EXPECT | 30 | 4 |
-| `wildcard_imports` | Google, MS M-NO-GLOB-REEXPORTS | 31 | 0 |
-| `allow_attributes` | MS M-LINT-OVERRIDE-EXPECT | 30 | 0 |
-| `redundant_type_annotations` | MS | 1 | 24 |
-| `map_err_ignore` | MS M-FROM-ERROR | 20 | 0 |
-| `manual_let_else` | pedantic | 15 | 0 |
-| `unwrap_used` (production job) | Google, MS M-PANIC-ON-BUG | 14 | — |
-| `unsafe_code` | MS M-UNSAFE | 10 | 0 |
-| `unneeded_field_pattern` | MS | 9 | 0 |
-| `disallowed_methods` (`for_each`) | Google, Ed Page F-COMBINATOR | 7 | 0 |
-| `undocumented_unsafe_blocks` | MS M-UNSAFE | 5 | 0 |
-| `unnested_or_patterns` | pedantic | 5 | 0 |
-| `uninlined_format_args` | pedantic | 4 | 1 |
-| `explicit_iter_loop` | pedantic | 4 | 1 |
-| `cast_possible_wrap` | §5 panic policy | 3 | 2 |
-| `semicolon_outside_block` | MS | 4 | 0 |
-| `semicolon_if_nothing_returned` | pedantic | 3 | 0 |
-| `as_pointer_underscore` | MS | 3 | 0 |
-| `if_then_some_else_none` | MS | 2 | 0 |
-| `enum_glob_use` | Google | 2 | 0 |
-| `deref_by_slicing`, `needless_for_each`, `unnecessary_safety_comment` | | 1 each | 0 |
-| the remaining lints in the block | | 0 | 0 |
+See the per-lint measured counts in [Measured cost](rust-coding-rules.gen.md#cost-missing-debug-implementations) (`rust-coding-rules.json`).
 
 Total: 1,113 sites in `src` plus 96 in `tests`, plus the 14 production
 `unwrap()` calls. `canon-cli` holds 748 of the 1,113; `canon-ingest` 103,
@@ -184,21 +143,7 @@ Total: 1,113 sites in `src` plus 96 in `tests`, plus the 14 production
 
 ### Not enabled, and why
 
-| Lint or group | src sites | Reason |
-|---|---:|---|
-| `clippy::pedantic` as a group | 5,820 (all candidates) | Most of it is the lints below; the useful pedantic lints are enabled one by one. |
-| `indexing_slicing` | 1,141 | Indexes whose bounds the code itself establishes; `get(..).expect(..)` adds noise without finding bugs. |
-| `too_long_first_doc_paragraph` | 738 | Rustdoc is not published; the long module docs are deliberate design records. |
-| `must_use_candidate`, `return_self_not_must_use` | 725 / 47 | Crates have no external consumers (§4). |
-| `expect_used`, `panic`, `unreachable` | 611 / 85 / 8 | The sanctioned panic forms (§5). |
-| `missing_errors_doc`, `missing_panics_doc` | 334 / 67 | Internal crates; conditions are documented where not obvious. |
-| `doc_markdown` | 272 | Prose-heavy docs quote spec terms and ids that are not code. |
-| `assert_is_empty` | 179 | Test-only style. |
-| `format_push_string` | 146 | `write!` into a `String` returns a `Result` §5 would then need an `expect` for. Hot spots are found by profiling. |
-| `result_large_err` | 43 | Not in the block, but on by default. 0.30 fixed it at the root rather than allowing it: `CliError` keeps its hot fields inline and boxes the optional detail, and the few other large `Err`s are boxed. |
-| `cast_precision_loss` | 17 | Integer-to-float feeds metrics and report ratios; the narrowing directions are covered. |
-| `clippy::cargo` | — | Crates are not published to crates.io; the npm package ships the binary. |
-| `mod_module_files` | — | The opposite of §2. |
+See the skipped lints and reasons in [Not enabled, and why](rust-coding-rules.gen.md#not-enabled-clippy-pedantic-as-a-group) (`rust-coding-rules.json`).
 
 ## 2. Module files
 
@@ -260,12 +205,7 @@ for library errors (MS M-ERRORS-CANONICAL-STRUCTS) do not apply.
 
 ## 5. Panics, `expect` and `unwrap`
 
-| Situation | Response |
-|---|---|
-| User input: flags, `canon.yaml`, spec files, briefs, policy | A `CliError` or a diagnostic. Never a panic. |
-| Input from outside: ledger records, session logs, tier backends, git, file system | An `Err` of a typed error (§4). |
-| A broken internal invariant (a bug) | A panic whose message states the invariant. |
-| Tests | `unwrap()` is fine. |
+See the panic and error policy by situation in [Panics, expect and unwrap](rust-coding-rules.gen.md#panic-user-input-flags-canon-yaml-spec-files-briefs-po) (`rust-coding-rules.json`).
 
 - **No `unwrap()` outside tests.** 14 production sites today:
   `canon-cli/src/evidence.rs` 8, `canon-store/src/r2_tier.rs` 3, and one
