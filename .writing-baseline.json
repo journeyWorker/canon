@@ -83,7 +83,7 @@
     "crates/canon-ingest/tests/fixtures/plan_openspec/openspec/changes/missing-proposal-change/tasks.md": 1,
     "crates/canon-ingest/tests/fixtures/plan_openspec/openspec/changes/proposal-only-change/proposal.md": 1,
     "crates/canon-model/JOIN_SPINE.md": 4,
-    "docs/design/cli-commands-0.28.md": 43,
+    "docs/design/cli-commands-0.28.md": 4,
     "docs/design/rust-coding-rules.md": 1,
     "docs/research/2026-10-09-canon-bard-weekly-briefing.md": 9,
     "docs/research/2026-10-14-compared-tools-research.md": 3,
