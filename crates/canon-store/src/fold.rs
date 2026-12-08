@@ -106,7 +106,7 @@ where
 ///
 /// # Why this lives here
 /// It was private to `canon-report`, which `canon-gate` may not depend
-/// on (`canon-report/tests/gate_independence.rs` forbids it by name).
+/// on (the `gate` and `report` layers of `.agent-packs.yaml` forbid it).
 /// s44's `spec_coverage` check needs the identical map, and a second
 /// copy in canon-gate would be exactly the divergent derivation the
 /// shared fold exists to prevent — the two surfaces would disagree

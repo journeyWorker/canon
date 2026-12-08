@@ -26,8 +26,9 @@ packs:
     decisions: docs/design/rust-coding-rules.gen.md
     config:
       # Crate layers, read from the normal and build dependencies of `cargo metadata` (dev-dependencies are not in the graph).
-      # Crates of one layer may depend on each other. `store` holds the crates that rest on the model alone; `plugin` is its own
-      # layer so that canon-gate cannot depend on canon-plugin; the server depends on the model and the atip contract only.
+      # Crates of one layer may depend on each other. `store` holds the crates that rest on the model alone. `gate`, `report` and
+      # `plugin` are one layer each, so canon-gate cannot depend on canon-report or canon-plugin and canon-report cannot depend
+      # on canon-gate; `services` holds what is built on the gate. The server depends on the model and the atip contract only.
       layers:
         - name: model
           paths: ["crates/canon-model"]
@@ -36,15 +37,21 @@ packs:
         - name: store
           paths: ["crates/canon-store", "crates/canon-policy", "crates/canon-ingest", "crates/canon-fmt"]
           mayImport: [model]
-        - name: services
-          paths: ["crates/canon-gate", "crates/canon-report", "crates/canon-learn", "crates/canon-vocab"]
+        - name: gate
+          paths: ["crates/canon-gate"]
           mayImport: [model, store]
+        - name: report
+          paths: ["crates/canon-report"]
+          mayImport: [model, store]
+        - name: services
+          paths: ["crates/canon-learn", "crates/canon-vocab"]
+          mayImport: [model, store, gate]
         - name: plugin
           paths: ["crates/canon-plugin"]
           mayImport: [model, store]
         - name: cli
           paths: ["crates/canon-cli"]
-          mayImport: [model, store, services, plugin]
+          mayImport: [model, store, gate, report, services, plugin]
         - name: server
           paths: ["crates/canon-server"]
           mayImport: [model]
