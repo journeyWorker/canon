@@ -672,12 +672,13 @@ fn review_release053_05_briefs_get_and_status_judge_each_entry_on_its_own_scope(
     assert!(!mentions(&steps, "orchestrator", "briefs.approve", true), "{steps:?}");
     let shown = json(&ok(r, &["briefs", "get", "a", "--json"]));
     assert_eq!((shown["data"]["delegation"][0]["ready"].clone(), shown["data"]["delegation"][0]["unmet"].clone()), (false.into(), "SCOPE_KINDS".into()), "{shown}");
-    // The change is the subject's scope once a scenario answers to it; then the status asks the human, and the delegation names no step.
-    ok(r, &["scenarios", "create", "--id", "cart.add.01", "--title", "t", "--subject", "s", "--flow", "F1", "--change", "a", "--json"]);
-    let status = json(&ok(r, &["status", "--json"]));
-    let next = status["meta"]["next"].as_array().cloned().unwrap_or_default();
-    assert!(next.iter().any(|step| step["x-canon"]["actor"] == "human"), "the human's step stays: {next:?}");
-    assert!(!mentions(&next, "orchestrator", "briefs.approve", true), "{next:?}");
+    // The human's step stays (the text status prints it as `human: ...`), and no role is named a delegated step.
+    let plain = String::from_utf8_lossy(&ok(r, &["status"]).stdout).to_string();
+    assert!(plain.lines().any(|line| line.trim_start().starts_with("human: ")), "the human's step stays: {plain}");
+    for role in ["orchestrator", "planner", "reviewer"] {
+        let next = next_steps(r, role);
+        assert!(!mentions(&next, role, "briefs.approve", true) && !mentions(&next, "reviewer", "briefs.get", false), "{role}: {next:?}");
+    }
 }
 
 /// review.release053.06 (F1): editing the scope changes the policy digest, so the delegation gives nothing (`POLICY_UNAPPROVED`) until a human approves
