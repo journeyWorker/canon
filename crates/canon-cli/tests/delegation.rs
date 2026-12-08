@@ -672,7 +672,7 @@ fn review_release053_05_briefs_get_and_status_judge_each_entry_on_its_own_scope(
     assert!(!mentions(&steps, "orchestrator", "briefs.approve", true), "{steps:?}");
     let shown = json(&ok(r, &["briefs", "get", "a", "--json"]));
     assert_eq!((shown["data"]["delegation"][0]["ready"].clone(), shown["data"]["delegation"][0]["unmet"].clone()), (false.into(), "SCOPE_KINDS".into()), "{shown}");
-    let status = json(&ok(r, &["status", "--json"]));
+    let status = json(&ok(r, &["status", "--as", "orchestrator", "--json"]));
     assert!(status["meta"]["next"].as_array().is_some_and(|next| next.iter().any(|step| step["x-canon"]["actor"] == "human")), "the human's step stays: {}", status["meta"]["next"]);
 }
 
