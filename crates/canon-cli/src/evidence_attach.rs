@@ -1094,17 +1094,17 @@ pub fn parse_junit(text: &str) -> Result<Vec<ReportCase>, ReportParseError> {
     let mut system_out: Option<String> = None;
     loop {
         match reader.read_event()? {
-            Event::Start(e) if e.local_name().as_ref() == b"testcase" => open = Some(testcase(&e)?),
-            Event::Empty(e) if e.local_name().as_ref() == b"testcase" => cases.push(testcase(&e)?),
-            Event::Start(e) if e.local_name().as_ref() == b"system-out" && open.is_some() => system_out = Some(String::new()),
+            Event::Start(e) if e.local_name().as_ref() == "testcase" => open = Some(testcase(&e)?),
+            Event::Empty(e) if e.local_name().as_ref() == "testcase" => cases.push(testcase(&e)?),
+            Event::Start(e) if e.local_name().as_ref() == "system-out" && open.is_some() => system_out = Some(String::new()),
             Event::Text(t) => {
                 if let Some(buffer) = system_out.as_mut() {
-                    buffer.push_str(&t.decode()?);
+                    buffer.push_str(&t);
                 }
             }
             Event::CData(c) => {
                 if let Some(buffer) = system_out.as_mut() {
-                    buffer.push_str(&c.decode()?);
+                    buffer.push_str(&c);
                 }
             }
             Event::GeneralRef(r) => {
@@ -1112,7 +1112,7 @@ pub fn parse_junit(text: &str) -> Result<Vec<ReportCase>, ReportParseError> {
                     if let Some(c) = r.resolve_char_ref()? {
                         buffer.push(c);
                     } else {
-                        match r.decode()?.as_ref() {
+                        match r.as_ref() {
                             "amp" => buffer.push('&'),
                             "lt" => buffer.push('<'),
                             "gt" => buffer.push('>'),
@@ -1123,7 +1123,7 @@ pub fn parse_junit(text: &str) -> Result<Vec<ReportCase>, ReportParseError> {
                     }
                 }
             }
-            Event::End(e) if e.local_name().as_ref() == b"system-out" => {
+            Event::End(e) if e.local_name().as_ref() == "system-out" => {
                 if let (Some(text), Some(case)) = (system_out.take(), open.as_mut()) {
                     case.attachments.extend(attachment_lines(&text));
                 }
@@ -1131,15 +1131,15 @@ pub fn parse_junit(text: &str) -> Result<Vec<ReportCase>, ReportParseError> {
             Event::Start(e) | Event::Empty(e) => {
                 if let Some(case) = open.as_mut() {
                     match e.local_name().as_ref() {
-                        b"failure" | b"error" => case.outcome = ReportOutcome::Failed,
-                        b"skipped" if case.outcome != ReportOutcome::Failed => {
+                        "failure" | "error" => case.outcome = ReportOutcome::Failed,
+                        "skipped" if case.outcome != ReportOutcome::Failed => {
                             case.outcome = ReportOutcome::Skipped;
                         }
                         _ => {}
                     }
                 }
             }
-            Event::End(e) if e.local_name().as_ref() == b"testcase" => {
+            Event::End(e) if e.local_name().as_ref() == "testcase" => {
                 if let Some(case) = open.take() {
                     cases.push(case);
                 }
@@ -1914,6 +1914,58 @@ mod tests {
         assert_eq!(paths(&cases[0]), ["x/1.png", "x/2.png"]);
         assert_eq!(paths(&cases[1]), ["a&b.png"]);
         assert!(cases[2].attachments.is_empty());
+    }
+
+    /// A report the way a JUnit writer with a namespace prefix emits it: entities and character references in attribute values and in
+    /// `<system-out>` text, CDATA that stays literal, a literal line break in an attribute, and `[[ATTACHMENT|..]]` text outside a
+    /// case's own `<system-out>`. The names, groups, outcomes and attachments come out decoded exactly once.
+    #[test]
+    fn junit_entities_cdata_attributes_and_namespaces_decode_once() {
+        let report = r##"<?xml version="1.0" encoding="UTF-8"?>
+<j:testsuites xmlns:j="urn:junit:report">
+  <j:testsuite name="cart &amp; checkout" tests="5" failures="2" skipped="1">
+    <j:system-out>[[ATTACHMENT|suite-level.png]]</j:system-out>
+    <j:testcase classname="cart &gt; totals" name="cart.add.01 adds &quot;a&quot; &amp; &apos;b&apos; &#x41;&#66;" time="0.012"/>
+    <j:testcase classname="cart" name="cart.add.02 two&#10;lines, one
+literal break">
+      <j:system-out>stock &lt;low&gt; &amp; &#35;ok
+[[ATTACHMENT|shots/a&amp;b.png]]
+<![CDATA[
+[[ATTACHMENT|shots/<raw>&amp;.png]]
+not an attachment: &amp;
+]]>&#10;[[ATTACHMENT|shots/c&#x2f;d.png]]</j:system-out>
+    </j:testcase>
+    <j:testcase classname="cart" name="cart.add.03 fails &lt;1&gt;">
+      <j:failure message="expected &lt;1&gt; but was &lt;2&gt;" type="AssertionError"><![CDATA[
+at cart.rs:10 <1> != <2> && more
+[[ATTACHMENT|inside-failure.png]]
+]]></j:failure>
+    </j:testcase>
+    <j:testcase classname="cart" name="cart.add.04 skipped"><j:skipped message="not on &amp;ios"/></j:testcase>
+    <j:testcase name="cart.add.05 error &amp; skip"><j:skipped/><j:error message="x &#38; y"/></j:testcase>
+  </j:testsuite>
+</j:testsuites>"##;
+        let cases = parse_junit(report).unwrap();
+
+        let rows: Vec<(&str, &str, ReportOutcome)> = cases.iter().map(|c| (c.name.as_str(), c.group.as_str(), c.outcome)).collect();
+        assert_eq!(
+            rows,
+            vec![
+                ("cart.add.01 adds \"a\" & 'b' AB", "cart > totals", ReportOutcome::Passed),
+                ("cart.add.02 two\nlines, one literal break", "cart", ReportOutcome::Passed),
+                ("cart.add.03 fails <1>", "cart", ReportOutcome::Failed),
+                ("cart.add.04 skipped", "cart", ReportOutcome::Skipped),
+                ("cart.add.05 error & skip", "", ReportOutcome::Failed),
+            ]
+        );
+        let count = |outcome: ReportOutcome| cases.iter().filter(|c| c.outcome == outcome).count();
+        assert_eq!((count(ReportOutcome::Passed), count(ReportOutcome::Failed), count(ReportOutcome::Skipped)), (2, 2, 1));
+
+        let paths = |case: &ReportCase| -> Vec<String> { case.attachments.iter().map(|f| match f { CaseFile::Path(p) => p.clone(), CaseFile::Embedded { .. } => unreachable!() }).collect() };
+        assert_eq!(paths(&cases[1]), ["shots/a&b.png", "shots/<raw>&amp;.png", "shots/c/d.png"], "text and references decode, CDATA stays literal");
+        for (i, case) in cases.iter().enumerate().filter(|(i, _)| *i != 1) {
+            assert!(case.attachments.is_empty(), "case {i} owns no attachment: the suite's and a failure body's lines are not its own");
+        }
     }
 
     /// `<id>=<path>` scopes only when the prefix is shaped like a scenario id.
