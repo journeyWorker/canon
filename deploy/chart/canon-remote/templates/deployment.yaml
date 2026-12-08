@@ -27,7 +27,7 @@ spec:
             - name: http
               containerPort: 8080
           readinessProbe:
-            httpGet: {path: /v1/schema, port: http}
+            httpGet: {path: /v1/openapi.json, port: http}
             periodSeconds: 10
           livenessProbe:
             tcpSocket: {port: http}

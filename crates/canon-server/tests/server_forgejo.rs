@@ -64,8 +64,7 @@ fn names(remote: &Remote, path: &str, field: &str) -> Vec<String> {
     names
 }
 
-/// F1: `prepare` run again adds no account, organization, team or token; with the token file gone `server.get` is `UPSTREAM_UNAVAILABLE` while
-/// `/schema` (the readiness probe) answers, and `prepare` makes the token again, which the running server takes up;
+/// F1: `prepare` run again adds no account, organization, team or token; with the token file gone the server stays up and `prepare` makes the token again, which the running server takes up;
 /// `check` passes and names its six checks.
 #[test]
 #[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
@@ -101,15 +100,10 @@ fn remote_release051_01_prepare_twice_changes_nothing_a_lost_token_file_is_made_
     let request = json!({"repository": "acme:widget", "defaultBranch": "main"});
     let (status, answer) = remote.call("GET", "/server", &[], None);
     assert_eq!((status, answer["error"]["code"].as_str()), (503, Some("UPSTREAM_UNAVAILABLE")), "server.get without the token file: {answer}");
-    assert!(answer["error"]["message"].as_str().is_some_and(|message| message.contains("admin token file") && message.contains("prepare")), "{answer}");
-    let (status, _) = remote.call("GET", "/schema", &[], None);
-    assert_eq!(status, 200, "the readiness probe route answers before prepare has written the token");
     let (status, answer) = token_create(&remote, &[("Forgejo-Token", &alice)], &request);
     assert_eq!((status, answer["error"]["code"].as_str()), (503, Some("UPSTREAM_UNAVAILABLE")), "{answer}");
     let remade = remote.server_command(&prepare);
     assert!(remade.status.success(), "{}", String::from_utf8_lossy(&remade.stdout));
-    let (status, answer) = remote.call("GET", "/server", &[], None);
-    assert_eq!(status, 200, "server.get once prepare has written the token: {answer}");
     let (status, answer) = token_create(&remote, &[("Forgejo-Token", &alice)], &request);
     assert_eq!(status, 201, "the new token file is read with no restart: {answer}");
     let new_token = std::fs::read_to_string(&token_file).expect("the token file is written again");
@@ -300,4 +294,26 @@ fn remote_release0522_01_server_get_answers_when_forgejo_requires_sign_in_to_vie
     let (status, answer) = remote.call("GET", "/server", &[], None);
     assert_eq!(status, 200, "server.get: {answer}");
     assert!(answer["data"]["forgejoVersion"].as_str().is_some_and(|version| !version.is_empty()), "{answer}");
+}
+
+/// A fresh install before its `prepare` hook: the pod's readiness probe (`GET /v1/openapi.json`) passes, so `helm --wait`, Flux and
+/// Argo CD go on to run `prepare`; `server.get` is `UPSTREAM_UNAVAILABLE` and names the missing token file until `prepare` has
+/// written it, then answers.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release0522_02_before_prepare_the_probe_passes_and_server_get_names_the_missing_token_file() {
+    let remote = start();
+    let token_file = remote.dir.path().join("admin-token");
+    std::fs::remove_file(&token_file).expect("lose the token file");
+    let (status, _) = remote.call("GET", "/openapi.json", &[], None);
+    assert_eq!(status, 200, "the readiness probe route needs no token");
+    let (status, answer) = remote.call("GET", "/server", &[], None);
+    assert_eq!((status, answer["error"]["code"].as_str()), (503, Some("UPSTREAM_UNAVAILABLE")), "{answer}");
+    let message = answer["error"]["message"].as_str().unwrap_or_default();
+    assert!(message.contains("admin token file") && message.contains("prepare"), "{answer}");
+    let password_file = remote.dir.path().join(format!("{ADMIN}.password"));
+    let prepared = remote.server_command(&["prepare", "--admin-user", ADMIN, "--admin-password-file", password_file.to_str().expect("UTF-8")]);
+    assert!(prepared.status.success(), "{}", String::from_utf8_lossy(&prepared.stderr));
+    let (status, answer) = remote.call("GET", "/server", &[], None);
+    assert_eq!(status, 200, "server.get once prepare has written the token: {answer}");
 }
