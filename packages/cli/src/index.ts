@@ -174,7 +174,9 @@ if (!binary) {
   if (platformPkgName) {
     console.error(`  expected optional package: ${platformPkgName}`);
   } else {
-    console.error("  no @journeykit/canon-core-<platform> package exists for this platform/arch yet");
+    console.error(
+      "  no @journeykit/canon-core-<platform> package exists for this platform/arch yet",
+    );
   }
   console.error("  build from source: cargo build --release -p canon-cli");
   process.exit(1);
@@ -182,7 +184,9 @@ if (!binary) {
 
 const bundledSkills = join(cliDir, "dist", "skills");
 const checkoutSkills = join(workspaceRoot, "canon", "skills");
-const skillsSource = existsSync(join(bundledSkills, "SKILL.src.md")) ? bundledSkills : checkoutSkills;
+const skillsSource = existsSync(join(bundledSkills, "SKILL.src.md"))
+  ? bundledSkills
+  : checkoutSkills;
 const args = process.argv.slice(2);
 const env = { ...process.env, CANON_SKILLS_SOURCE: skillsSource };
 
@@ -195,7 +199,12 @@ const env = { ...process.env, CANON_SKILLS_SOURCE: skillsSource };
 // its exit status on.
 function replaceWith(bin: string, argv: string[]): void {
   // @types/node ^20 predates process.execve, so it is found with a guard.
-  if (process.platform === "win32" || !("execve" in process) || typeof process.execve !== "function") return;
+  if (
+    process.platform === "win32" ||
+    !("execve" in process) ||
+    typeof process.execve !== "function"
+  )
+    return;
   // Before Node 26.1 a failed execve(2) aborts the process (SIGABRT, exit 134)
   // instead of throwing (nodejs/node#62878); Bun 1.3 (reporting Node 24) too.
   const [major = 0, minor = 0] = process.versions.node.split(".").map(Number);

@@ -39,14 +39,19 @@ export default defineConfig({
           frames: {
             frameBoxShadowCssValue: "none",
             editorTabBarBackground: ({ theme }) => (theme.type === "dark" ? "#151b23" : "#ffffff"),
-            editorActiveTabBackground: ({ theme }) => (theme.type === "dark" ? "#0a0d12" : "#f6f8fa"),
+            editorActiveTabBackground: ({ theme }) =>
+              theme.type === "dark" ? "#0a0d12" : "#f6f8fa",
             editorActiveTabIndicatorTopColor: "transparent",
             editorActiveTabIndicatorBottomColor: "transparent",
-            editorTabBarBorderBottomColor: ({ theme }) => (theme.type === "dark" ? "#30363d" : "#d1d9e0"),
+            editorTabBarBorderBottomColor: ({ theme }) =>
+              theme.type === "dark" ? "#30363d" : "#d1d9e0",
             terminalBackground: ({ theme }) => (theme.type === "dark" ? "#0a0d12" : "#f6f8fa"),
-            terminalTitlebarBackground: ({ theme }) => (theme.type === "dark" ? "#151b23" : "#ffffff"),
-            terminalTitlebarBorderBottomColor: ({ theme }) => (theme.type === "dark" ? "#30363d" : "#d1d9e0"),
-            terminalTitlebarForeground: ({ theme }) => (theme.type === "dark" ? "#9198a1" : "#59636e"),
+            terminalTitlebarBackground: ({ theme }) =>
+              theme.type === "dark" ? "#151b23" : "#ffffff",
+            terminalTitlebarBorderBottomColor: ({ theme }) =>
+              theme.type === "dark" ? "#30363d" : "#d1d9e0",
+            terminalTitlebarForeground: ({ theme }) =>
+              theme.type === "dark" ? "#9198a1" : "#59636e",
             terminalTitlebarDotsOpacity: "0",
           },
         },

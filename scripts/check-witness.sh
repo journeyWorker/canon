@@ -3,7 +3,7 @@
 #
 # A debug build of `canon` records each JSON document it prints (command, ok, report type) into
 # $CANON_WITNESS_DIR when that variable is set. This runs the whole workspace suite that way,
-# then the check in crates/canon-cli/tests/grammar_t9_witness.rs, which compares what was
+# then the check in crates/canon-cli/tests/output_witness_coverage.rs, which compares what was
 # recorded with the spec's `outputs`. What the suite cannot reach is listed, with a reason, in
 # that file's UNWITNESSED allowlist, which only shrinks.
 #
@@ -23,4 +23,4 @@ export CANON_WITNESS_DIR
 cargo test --workspace --no-fail-fast "$@"
 # the remote-mode tests need a Forgejo 17 binary (`forgejo` on PATH or CANON_TEST_FORGEJO); they emit the `remote` outputs
 cargo test -p canon-server -p canon-cli --no-fail-fast --test server_forgejo --test remote_mode -- --ignored
-cargo test -p canon-cli --test grammar_t9_witness -- --ignored
+cargo test -p canon-cli --test output_witness_coverage -- --ignored

@@ -11,7 +11,8 @@ export interface SnapshotStatus {
 export async function fetchSnapshotStatus(): Promise<SnapshotStatus | null> {
   try {
     const response = await fetch("/api/status", { headers: { accept: "application/json" } });
-    if (!response.ok || !(response.headers.get("content-type") ?? "").includes("application/json")) return null;
+    if (!response.ok || !(response.headers.get("content-type") ?? "").includes("application/json"))
+      return null;
     const body = (await response.json()) as { data?: { snapshot?: SnapshotStatus } };
     return body.data?.snapshot ?? null;
   } catch {

@@ -16,7 +16,9 @@
     "preview": "vite preview --port 4173",
     "test": "bun test",
     "fixture:build": "bun scripts/build-fixture-snapshot.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint --deny-warnings .",
+    "fmt:check": "oxfmt --check src test scripts vite.config.ts"
   },
   "dependencies": {
     "@duckdb/duckdb-wasm": "1.32.0",

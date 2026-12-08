@@ -49,7 +49,9 @@ function findChromeExecutable(): string {
   ].filter((candidate): candidate is string => Boolean(candidate));
   const found = candidates.find((candidate) => existsSync(candidate));
   if (!found) {
-    throw new Error("no Chrome/Chromium executable found for the smoke test; set PUPPETEER_EXECUTABLE_PATH");
+    throw new Error(
+      "no Chrome/Chromium executable found for the smoke test; set PUPPETEER_EXECUTABLE_PATH",
+    );
   }
   return found;
 }
@@ -61,7 +63,10 @@ function findChromeExecutable(): string {
 // guessed delay).
 function waitForServerReady(server: Subprocess<"ignore", "pipe", "pipe">): Promise<void> {
   const { promise, resolve, reject } = Promise.withResolvers<void>();
-  const timeout = setTimeout(() => reject(new Error("vite preview did not become ready in time")), 20_000);
+  const timeout = setTimeout(
+    () => reject(new Error("vite preview did not become ready in time")),
+    20_000,
+  );
 
   (async () => {
     const reader = server.stdout.getReader();
@@ -185,7 +190,9 @@ test("renders all 6 panels from the fixture snapshot with zero third-party netwo
     ths.map((th) => th.getAttribute("title") ?? ""),
   );
   expect(funnelHeaders).toEqual(
-    FUNNEL_COLUMNS.filter((column) => column.description).map((column) => column.description as string),
+    FUNNEL_COLUMNS.filter((column) => column.description).map(
+      (column) => column.description as string,
+    ),
   );
 
   const nonLocalUrls = requestedUrls.filter((url) => {

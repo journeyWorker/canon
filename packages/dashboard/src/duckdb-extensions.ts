@@ -33,7 +33,10 @@ const PARQUET_EXTENSION_URL: Record<BundleVariant, string> = {
 
 let loaded = false;
 
-export async function ensureParquetExtension(conn: AsyncDuckDBConnection, variant: BundleVariant): Promise<void> {
+export async function ensureParquetExtension(
+  conn: AsyncDuckDBConnection,
+  variant: BundleVariant,
+): Promise<void> {
   if (loaded) return;
   await conn.query("SET autoinstall_known_extensions=false");
   await conn.query("SET autoload_known_extensions=false");

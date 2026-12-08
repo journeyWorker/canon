@@ -47,14 +47,23 @@ jobs:
         uses: ./.github/actions/setup-rust
 
       - name: Cache cargo
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-            target/
-          key: canon-pr-guard-man-check-cargo-${{ hashFiles('Cargo.lock') }}
+          shared-key: canon-pr-guard-man-check
+
+      - name: What the cache restored
+        env:
+          EXACT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          size() { if [ -e "$1" ]; then du -sh "$1" | cut -f1; else echo none; fi; }
+          {
+            echo '### cargo cache (restored)'
+            echo "- exact match: \`${EXACT:-false}\`"
+            echo "- target/: $(size target)"
+            echo "- ~/.cargo: $(size "$HOME/.cargo")"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: cargo check the man-page generator
         run: cargo check --locked -p canon-cli --features man --example canon-man
