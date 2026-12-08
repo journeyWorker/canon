@@ -24,7 +24,7 @@ name: Test
 # measured, rounded up to 5) and a pull request run is cancelled by the next push to the same pull request. The runners are pinned to `ubuntu-26.04`, the image
 # every time and size measured here comes from (the floating label moves to it between 2026-10-19 and 2026-11-19).
 #
-# Tested trees (0.44, `canon-0-44-ci-optimize`): a pull request run whose six jobs (`offline`, `clippy`, `atip`, `bench-shape`, `launcher`, `platformer`)
+# Tested trees (0.44, `canon-0-44-ci-optimize`): a pull request run whose seven jobs (`offline`, `clippy`, `atip`, `bench-shape`, `deny`, `launcher`, `platformer`)
 # are all green ends with the job `record`, which uploads the artifact `tested-<tree of the merge ref>` (14 days). The first job `tested`
 # runs on every run; on a push to main it asks `scripts/ci-tested.py` whether that artifact exists for the tree of the pushed commit and came from a green
 # `pull_request` run of this repository's test.yml, and says so in its output `tested`. Only `true` (not `false`, not empty, not a failed job) makes the run a
@@ -51,6 +51,7 @@ on:
       - "bun.lock"
       - "examples/platformer/**"
       - "scripts/bench/**"
+      - "deny.toml"
       - "clippy.toml"
       - "rust-toolchain.toml"
       - ".github/actions/**"
@@ -78,6 +79,7 @@ on:
       - "bun.lock"
       - "examples/platformer/**"
       - "scripts/bench/**"
+      - "deny.toml"
       - "clippy.toml"
       - "rust-toolchain.toml"
       - ".github/actions/**"
@@ -631,6 +633,34 @@ jobs:
             target/
           key: canon-test-bench-shape-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('Cargo.toml') }}
 
+  # `cargo deny --locked check` over `deny.toml` (rust-dev-guide DEP-1, DEP-2): RustSec advisories (`unmaintained = "all"` reaches transitive
+  # dependencies too; an ignored advisory carries its id and a reason in `deny.toml`), licenses, bans and sources. cargo-deny is the released 0.22.3
+  # (static musl build), checked against its sha256 before it runs. It reads the crate graph with `cargo metadata`, so the pinned toolchain is installed.
+  deny:
+    name: cargo deny check (advisories, licenses, bans, sources)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    needs: tested
+    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.tested.outputs.tested == 'true') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Fetch cargo-deny 0.22.3
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/cargo-deny"
+          mkdir -p "$dir"
+          curl -fsSLo "$dir/cargo-deny.tgz" https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz
+          echo "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  $dir/cargo-deny.tgz" | sha256sum -c -
+          tar -xzf "$dir/cargo-deny.tgz" -C "$dir" --strip-components=1 cargo-deny-0.22.3-x86_64-unknown-linux-musl/cargo-deny
+          echo "$dir" >> "$GITHUB_PATH"
+
+      - name: cargo deny --locked check
+        run: cargo deny --locked check
+
   launcher:
     name: "@journeykit/canon launcher (bun test)"
     runs-on: ubuntu-26.04
@@ -693,11 +723,11 @@ jobs:
         working-directory: examples/platformer
         run: bun run test:junit
 
-  # The last job of a pull request run: when the six jobs above are all green, the tree of this merge ref is recorded as tested (see the top of this
+  # The last job of a pull request run: when the seven jobs above are all green, the tree of this merge ref is recorded as tested (see the top of this
   # file). Re-running failed jobs until they are green runs it again and replaces the marker. Nothing else uploads a `tested-` artifact.
   record:
     name: Record that this tree was tested
-    needs: [offline, clippy, atip, bench-shape, launcher, platformer]
+    needs: [offline, clippy, atip, bench-shape, deny, launcher, platformer]
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
