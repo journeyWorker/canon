@@ -223,3 +223,78 @@ fn migrate_release052_16_init_writes_the_current_line_of_every_row() {
         assert!(!lines.contains(&old), "{old:?} is written");
     }
 }
+
+/// The two lines of the `skills:` comment `canon init` writes from 0.53, after the line that names the harnesses.
+const SKILLS_COMMENT: [&str; 2] = [
+    "# (`[]` for none). `canon skills-install`, `canon skills-check` and `canon skills-doctor`",
+    "# follow this list; `canon skills-install --harness <name>` (once per name) or `--no-harness` rewrites it.",
+];
+
+/// The index of the first of the two skills comment lines in `text` (`# (`[]` for none).`).
+fn skills_comment_at(text: &str) -> usize {
+    text.lines().position(|line| line.starts_with("# (`[]` for none).")).expect("the skills comment")
+}
+
+/// migrate.release053.09 (#195): the 0.48.1 and 0.50.0 scaffolds' two `skills:` comment lines are planned with their numbers, the old
+/// line and the new one, and written; every command name is in the result and no old line is; the second run has nothing to do; the
+/// rewrite of the `skills:` section (`canon skills-install --harness`) and `canon init` write the same lines. Lines changed by hand
+/// (words added, indent changed) stay, and `\r\n` endings stay.
+#[test]
+fn migrate_release053_09_the_skills_comment_names_all_three_commands_and_migrate_brings_the_old_lines_up() {
+    for yaml in [V0_50, V0_48] {
+        let dir = repo(&[("canon.yaml", yaml)]);
+        let root = dir.path();
+        let at = skills_comment_at(yaml);
+        let old: Vec<&str> = yaml.lines().skip(at).take(2).collect();
+        let planned = preview(root);
+        let details = line_details(&planned);
+        for k in 0..2 {
+            assert!(details.contains(&format!("line {}: `{}` becomes `{}`", at + k + 1, old[k].trim(), SKILLS_COMMENT[k].trim())), "{details:?}");
+        }
+        assert_eq!(read(root, "canon.yaml"), yaml, "a preview writes nothing");
+        migrate(root);
+        let written = read(root, "canon.yaml");
+        assert_eq!(written.lines().skip(at).take(2).collect::<Vec<_>>(), SKILLS_COMMENT);
+        for name in ["canon skills-install", "canon skills-check", "canon skills-doctor"] {
+            assert!(written.contains(name), "{name}");
+        }
+        for line in old_lines() {
+            assert!(!written.lines().any(|l| l == line), "{line:?} is left");
+        }
+        assert_eq!(config_effects(&preview(root)), Vec::<Value>::new(), "a second run has nothing to do");
+    }
+
+    // The rewrite of the `skills:` section appends the same comment to a canon.yaml that has none.
+    let dir = repo(&[("canon.yaml", STORAGE)]);
+    ok(dir.path(), &["skills-install", "--harness", "claude", "--json"]);
+    let written = read(dir.path(), "canon.yaml");
+    assert_eq!(written.lines().skip(skills_comment_at(&written)).take(2).collect::<Vec<_>>(), SKILLS_COMMENT, "{written}");
+
+    // `canon init` leaves no old line.
+    let dir = tempfile::tempdir().unwrap();
+    ok(dir.path(), &["init", "--repo", ".", "--no-harness", "--no-agents-md", "--no-policy", "--json"]);
+    let written = read(dir.path(), "canon.yaml");
+    assert_eq!(written.lines().skip(skills_comment_at(&written)).take(2).collect::<Vec<_>>(), SKILLS_COMMENT);
+    for line in old_lines() {
+        assert!(!written.lines().any(|l| l == line), "{line:?} is written by init");
+    }
+
+    // Failure paths: a line with words added and a line with its indent changed are the user's; `\r\n` stays.
+    let at = skills_comment_at(V0_50);
+    let old: Vec<&str> = V0_50.lines().skip(at).take(2).collect();
+    let edited = V0_50.replace(old[0], &format!("{} (mine)", old[0])).replace(old[1], &format!("  {}", old[1]));
+    let dir = repo(&[("canon.yaml", &edited)]);
+    let details = line_details(&preview(dir.path()));
+    assert!(!details.iter().any(|d| d.starts_with(&format!("line {}:", at + 1)) || d.starts_with(&format!("line {}:", at + 2))), "{details:?}");
+    migrate(dir.path());
+    let written = read(dir.path(), "canon.yaml");
+    assert!(written.contains(&format!("{} (mine)", old[0])) && written.contains(&format!("  {}", old[1])), "{written}");
+
+    let crlf = V0_50.replace('\n', "\r\n");
+    let dir = repo(&[("canon.yaml", &crlf)]);
+    migrate(dir.path());
+    let written = read(dir.path(), "canon.yaml");
+    assert_eq!(written.lines().skip(at).take(2).collect::<Vec<_>>(), SKILLS_COMMENT);
+    assert_eq!(written.matches("\r\n").count(), crlf.matches("\r\n").count(), "every ending stays \\r\\n");
+    assert!(written.contains(&format!("{}\r\n{}\r\n", SKILLS_COMMENT[0], SKILLS_COMMENT[1])));
+}
