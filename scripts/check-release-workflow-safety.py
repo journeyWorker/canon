@@ -2323,12 +2323,16 @@ def main(argv: list[str] | None = None) -> int:
         "Cargo.toml",
         # Workspace clippy configuration (rust-coding-rules.md §1); clippy reads it from the root.
         "clippy.toml",
+        # The cargo-deny configuration (advisories, licenses, bans, sources); `cargo deny` reads it from the root.
+        "deny.toml",
         # The one Rust toolchain pin; rustup and cargo read it from the root.
         "rust-toolchain.toml",
         "README.md",
         # The release notes (README.md only introduces the project); read by the docs tests and the README's Changelog link.
         "CHANGELOG.md",
         "bun.lock",
+        # The bun install configuration (the hoisted linker of the root workspace); bun reads it from the root.
+        "bunfig.toml",
         "canon.yaml",
         # The contributor command recipes (`just --list`); each mirrors a CI step.
         "justfile",

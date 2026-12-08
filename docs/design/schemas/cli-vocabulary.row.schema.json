@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/journeyWorker/canon/docs/design/schemas/cli-vocabulary.row.schema.json",
+  "title": "CLI option vocabulary row",
+  "type": "object",
+  "required": ["id", "concept"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "title": "Option",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "The option name without the leading dashes"
+    },
+    "valueName": {
+      "title": "Value name",
+      "type": "string",
+      "minLength": 1,
+      "description": "The placeholder shown for the option's value; absent for a flag"
+    },
+    "concept": {
+      "title": "Concept",
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

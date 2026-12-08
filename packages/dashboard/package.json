@@ -26,9 +26,9 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "puppeteer-core": "25.3.0",
+    "puppeteer-core": "25.19.0",
     "typescript": "catalog:",
-    "vite": "^7.1.0"
+    "vite": "^7.3.8"
   },
   "keywords": [
     "canon",
