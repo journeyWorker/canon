@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/KantoRegion/skills/skills/document-standard/schemas/meta.schema.json",
+  "$id": "https://github.com/journeyWorker/canon/docs/design/schemas/meta.schema.json",
   "title": "행 데이터 사이드카",
   "description": "JSONL 파일 `<이름>.jsonl` 옆의 `<이름>.meta.json`. 본문을 열지 않고 그 데이터가 무엇인지, 행이 어떤 스키마를 따르는지, 어디서 왔는지 알게 한다.",
   "type": "object",
