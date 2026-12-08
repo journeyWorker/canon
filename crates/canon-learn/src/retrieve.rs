@@ -31,13 +31,21 @@ use crate::strategy::StrategyItem;
 /// writes — persisted bytes — would not be reproducible. Sorting by
 /// the derived id keeps the choice a pure function of the stored
 /// content.
-pub fn retrieve(strategy_store: &dyn StrategyStore, regime_key: &RegimeKey, limit: Option<usize>) -> Result<Vec<StrategyItem>, LearnError> {
+pub fn retrieve(
+    strategy_store: &dyn StrategyStore,
+    regime_key: &RegimeKey,
+    limit: Option<usize>,
+) -> Result<Vec<StrategyItem>, LearnError> {
     let mut items: Vec<_> = strategy_store
         .query_by_regime_key(regime_key)?
         .into_iter()
         .filter(StrategyItem::is_retrievable)
         .collect();
-    items.sort_by(|a, b| b.recorded_at.cmp(&a.recorded_at).then_with(|| a.id.cmp(&b.id)));
+    items.sort_by(|a, b| {
+        b.recorded_at
+            .cmp(&a.recorded_at)
+            .then_with(|| a.id.cmp(&b.id))
+    });
     if let Some(limit) = limit {
         items.truncate(limit);
     }
@@ -51,15 +59,24 @@ mod tests {
 
     use super::*;
     use crate::ids::{StrategyId, TrajectoryId};
-    use crate::strategy::StrategyItemFields;
     use crate::store::ParquetStrategyStore;
+    use crate::strategy::StrategyItemFields;
 
     fn regime(role: &str) -> RegimeKey {
         RegimeKey::parse(canon_model::ids::regime_key(role, "repo", "auth", "abc123")).unwrap()
     }
 
     fn strategy_at(role: &str, title: &str, at: DateTime<Utc>) -> StrategyItem {
-        StrategyItem::new(StrategyItemFields { id: StrategyId::new(), regime_key: regime(role), role: RoleId::parse(role).unwrap(), title: title.into(), description: "d".into(), content: "c".into(), source_trajectory_ids: vec![TrajectoryId::new()], recorded_at: at })
+        StrategyItem::new(StrategyItemFields {
+            id: StrategyId::new(),
+            regime_key: regime(role),
+            role: RoleId::parse(role).unwrap(),
+            title: title.into(),
+            description: "d".into(),
+            content: "c".into(),
+            source_trajectory_ids: vec![TrajectoryId::new()],
+            recorded_at: at,
+        })
     }
 
     #[test]
@@ -67,12 +84,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = ParquetStrategyStore::open(dir.path());
         let now = Utc::now();
-        store.append(&strategy_at("dev", "older", now - Duration::hours(1))).unwrap();
+        store
+            .append(&strategy_at("dev", "older", now - Duration::hours(1)))
+            .unwrap();
         store.append(&strategy_at("dev", "newer", now)).unwrap();
-        store.append(&strategy_at("content", "other namespace", now)).unwrap();
+        store
+            .append(&strategy_at("content", "other namespace", now))
+            .unwrap();
 
         let items = retrieve(&store, &regime("dev"), None).unwrap();
-        assert_eq!(items.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(), vec!["newer", "older"]);
+        assert_eq!(
+            items.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(),
+            vec!["newer", "older"]
+        );
     }
 
     #[test]
@@ -81,7 +105,13 @@ mod tests {
         let store = ParquetStrategyStore::open(dir.path());
         let now = Utc::now();
         for i in 0..5i64 {
-            store.append(&strategy_at("dev", &format!("s{i}"), now - Duration::minutes(i))).unwrap();
+            store
+                .append(&strategy_at(
+                    "dev",
+                    &format!("s{i}"),
+                    now - Duration::minutes(i),
+                ))
+                .unwrap();
         }
         let items = retrieve(&store, &regime("dev"), Some(2)).unwrap();
         assert_eq!(items.len(), 2);
@@ -98,12 +128,21 @@ mod tests {
         let store = ParquetStrategyStore::open(dir.path());
         let at = Utc::now();
         for i in 0..6 {
-            store.append(&strategy_at("dev", &format!("tied-{i}"), at)).unwrap();
+            store
+                .append(&strategy_at("dev", &format!("tied-{i}"), at))
+                .unwrap();
         }
 
-        let ids: Vec<StrategyId> = retrieve(&store, &regime("dev"), None).unwrap().into_iter().map(|i| i.id).collect();
+        let ids: Vec<StrategyId> = retrieve(&store, &regime("dev"), None)
+            .unwrap()
+            .into_iter()
+            .map(|i| i.id)
+            .collect();
         let mut sorted = ids.clone();
         sorted.sort();
-        assert_eq!(ids, sorted, "tied rows must come back in ascending id order");
+        assert_eq!(
+            ids, sorted,
+            "tied rows must come back in ascending id order"
+        );
     }
 }

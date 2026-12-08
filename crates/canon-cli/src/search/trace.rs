@@ -80,7 +80,12 @@ fn is_hex(text: &str) -> bool {
 }
 
 fn is_ulid(text: &str) -> bool {
-    text.len() == 26 && text.bytes().all(|b| b.is_ascii_digit() || (b.is_ascii_alphabetic() && !matches!(b.to_ascii_uppercase(), b'I' | b'L' | b'O' | b'U')))
+    text.len() == 26
+        && text.bytes().all(|b| {
+            b.is_ascii_digit()
+                || (b.is_ascii_alphabetic()
+                    && !matches!(b.to_ascii_uppercase(), b'I' | b'L' | b'O' | b'U'))
+        })
 }
 
 /// `<change>_<round>_<seq>`.
@@ -114,7 +119,10 @@ pub fn trace(index: &Index, operand: &str) -> Result<Result<Chain, TraceError>, 
     // The two items of one finding, the version that recorded it and the one that fixed it, are one finding:
     // reaching either reaches both. (Versions of a review or of evidence are not: each is joined on its own.)
     for a in items.iter().filter(|i| i.kind == "finding") {
-        for b in items.iter().filter(|b| b.kind == "finding" && b.id == a.id && b.idx != a.idx) {
+        for b in items
+            .iter()
+            .filter(|b| b.kind == "finding" && b.id == a.id && b.idx != a.idx)
+        {
             adjacent.entry(a.idx).or_default().insert(b.idx);
         }
     }
@@ -129,20 +137,54 @@ pub fn trace(index: &Index, operand: &str) -> Result<Result<Chain, TraceError>, 
     }
 
     let by_idx: BTreeMap<usize, &StoredItem> = items.iter().map(|item| (item.idx, item)).collect();
-    let mut chain: Vec<&StoredItem> = reached.iter().filter_map(|idx| by_idx.get(idx).copied()).collect();
-    chain.sort_by(|a, b| (&a.at, &a.id, &a.role, &a.version).cmp(&(&b.at, &b.id, &b.role, &b.version)));
+    let mut chain: Vec<&StoredItem> = reached
+        .iter()
+        .filter_map(|idx| by_idx.get(idx).copied())
+        .collect();
+    chain.sort_by(|a, b| {
+        (&a.at, &a.id, &a.role, &a.version).cmp(&(&b.at, &b.id, &b.role, &b.version))
+    });
     let items = chain
         .into_iter()
         .map(|item| {
             let mut edges: Vec<TraceEdge> = Vec::new();
             for (from, to, rel) in &links {
-                let (direction, other) = if *from == item.idx { ("out", *to) } else if *to == item.idx { ("in", *from) } else { continue };
+                let (direction, other) = if *from == item.idx {
+                    ("out", *to)
+                } else if *to == item.idx {
+                    ("in", *from)
+                } else {
+                    continue;
+                };
                 if let Some(other) = by_idx.get(&other) {
-                    edges.push(TraceEdge { rel: rel.clone(), direction, id: other.id.clone(), role: other.role.clone(), version: other.version.clone() });
+                    edges.push(TraceEdge {
+                        rel: rel.clone(),
+                        direction,
+                        id: other.id.clone(),
+                        role: other.role.clone(),
+                        version: other.version.clone(),
+                    });
                 }
             }
-            edges.sort_by(|a, b| (&a.rel, a.direction, &a.id, &a.role, &a.version).cmp(&(&b.rel, b.direction, &b.id, &b.role, &b.version)));
-            TraceItem { at: item.at.clone(), id: item.id.clone(), kind: item.kind.clone(), role: item.role.clone(), sha: item.sha.clone(), version: item.version.clone(), archived: !item.current, edges }
+            edges.sort_by(|a, b| {
+                (&a.rel, a.direction, &a.id, &a.role, &a.version).cmp(&(
+                    &b.rel,
+                    b.direction,
+                    &b.id,
+                    &b.role,
+                    &b.version,
+                ))
+            });
+            TraceItem {
+                at: item.at.clone(),
+                id: item.id.clone(),
+                kind: item.kind.clone(),
+                role: item.role.clone(),
+                sha: item.sha.clone(),
+                version: item.version.clone(),
+                archived: !item.current,
+                edges,
+            }
         })
         .collect();
     Ok(Ok(Chain { resolved_as, items }))
@@ -151,7 +193,16 @@ pub fn trace(index: &Index, operand: &str) -> Result<Result<Chain, TraceError>, 
 /// The items an operand starts from.
 fn starts_of(items: &[StoredItem], operand: &str) -> Result<(Vec<usize>, ResolvedAs), TraceError> {
     if is_ulid(operand) {
-        let reviews: Vec<usize> = items.iter().filter(|i| i.role == "review" && i.review_id.as_deref().is_some_and(|id| id.eq_ignore_ascii_case(operand))).map(|i| i.idx).collect();
+        let reviews: Vec<usize> = items
+            .iter()
+            .filter(|i| {
+                i.role == "review"
+                    && i.review_id
+                        .as_deref()
+                        .is_some_and(|id| id.eq_ignore_ascii_case(operand))
+            })
+            .map(|i| i.idx)
+            .collect();
         if !reviews.is_empty() {
             return Ok((reviews, ResolvedAs::Review));
         }
@@ -161,20 +212,40 @@ fn starts_of(items: &[StoredItem], operand: &str) -> Result<(Vec<usize>, Resolve
     }
     if (7..=40).contains(&operand.len()) && is_hex(operand) {
         let prefix = operand.to_ascii_lowercase();
-        let shas: BTreeSet<&str> = items.iter().flat_map(|i| [i.sha.as_deref(), i.sha_alt.as_deref()]).flatten().filter(|sha| sha.starts_with(&prefix)).collect();
+        let shas: BTreeSet<&str> = items
+            .iter()
+            .flat_map(|i| [i.sha.as_deref(), i.sha_alt.as_deref()])
+            .flatten()
+            .filter(|sha| sha.starts_with(&prefix))
+            .collect();
         return match shas.len() {
             0 => Err(TraceError::NotFound),
             1 => {
                 let sha = *shas.iter().next().expect("one sha");
-                Ok((items.iter().filter(|i| i.sha.as_deref() == Some(sha) || i.sha_alt.as_deref() == Some(sha)).map(|i| i.idx).collect(), ResolvedAs::Commit))
+                Ok((
+                    items
+                        .iter()
+                        .filter(|i| {
+                            i.sha.as_deref() == Some(sha) || i.sha_alt.as_deref() == Some(sha)
+                        })
+                        .map(|i| i.idx)
+                        .collect(),
+                    ResolvedAs::Commit,
+                ))
             }
-            _ => Err(TraceError::Ambiguous(shas.into_iter().map(str::to_string).collect())),
+            _ => Err(TraceError::Ambiguous(
+                shas.into_iter().map(str::to_string).collect(),
+            )),
         };
     }
     if is_finding_key(operand) {
         let id = format!("finding:{operand}");
         let found: Vec<usize> = items.iter().filter(|i| i.id == id).map(|i| i.idx).collect();
-        return if found.is_empty() { Err(TraceError::NotFound) } else { Ok((found, ResolvedAs::Finding)) };
+        return if found.is_empty() {
+            Err(TraceError::NotFound)
+        } else {
+            Ok((found, ResolvedAs::Finding))
+        };
     }
     Err(TraceError::Unrecognized)
 }
@@ -184,34 +255,107 @@ mod tests {
     use super::*;
 
     fn item(idx: usize, id: &str, role: &str, sha: Option<&str>) -> StoredItem {
-        StoredItem { idx, id: id.to_string(), kind: "x".to_string(), role: role.to_string(), version: "v".to_string(), at: "t".to_string(), sha: sha.map(str::to_string), sha_alt: None, review_id: None, current: true }
+        StoredItem {
+            idx,
+            id: id.to_string(),
+            kind: "x".to_string(),
+            role: role.to_string(),
+            version: "v".to_string(),
+            at: "t".to_string(),
+            sha: sha.map(str::to_string),
+            sha_alt: None,
+            review_id: None,
+            current: true,
+        }
     }
 
     #[test]
     fn the_three_shapes_are_told_apart() {
         let sha = "0123456789abcdef0123456789abcdef01234567";
-        let items = vec![item(0, "finding:a-b_1_2", "finding", Some(sha)), item(1, "finding:a-b_1_2", "fix", Some("89abcdef0123456789abcdef0123456789abcdef"))];
-        assert_eq!(starts_of(&items, "a-b_1_2").unwrap(), (vec![0, 1], ResolvedAs::Finding));
-        assert_eq!(starts_of(&items, "0123456").unwrap(), (vec![0], ResolvedAs::Commit));
-        assert_eq!(starts_of(&items, &sha.to_uppercase()).unwrap(), (vec![0], ResolvedAs::Commit));
+        let items = vec![
+            item(0, "finding:a-b_1_2", "finding", Some(sha)),
+            item(
+                1,
+                "finding:a-b_1_2",
+                "fix",
+                Some("89abcdef0123456789abcdef0123456789abcdef"),
+            ),
+        ];
+        assert_eq!(
+            starts_of(&items, "a-b_1_2").unwrap(),
+            (vec![0, 1], ResolvedAs::Finding)
+        );
+        assert_eq!(
+            starts_of(&items, "0123456").unwrap(),
+            (vec![0], ResolvedAs::Commit)
+        );
+        assert_eq!(
+            starts_of(&items, &sha.to_uppercase()).unwrap(),
+            (vec![0], ResolvedAs::Commit)
+        );
         assert_eq!(starts_of(&items, "a-b_1_3"), Err(TraceError::NotFound));
         assert_eq!(starts_of(&items, "0123450"), Err(TraceError::NotFound));
-        assert_eq!(starts_of(&items, "01ARZ3NDEKTSV4RRFFQ69G5FAV"), Err(TraceError::NotFound));
-        for unrecognized in ["", "abc", "change:x", "a-b", "a-b_x_2", "_1_2", "01ARZ3NDEKTSV4RRFFQ69G5FAV0"] {
-            assert_eq!(starts_of(&items, unrecognized), Err(TraceError::Unrecognized), "{unrecognized:?}");
+        assert_eq!(
+            starts_of(&items, "01ARZ3NDEKTSV4RRFFQ69G5FAV"),
+            Err(TraceError::NotFound)
+        );
+        for unrecognized in [
+            "",
+            "abc",
+            "change:x",
+            "a-b",
+            "a-b_x_2",
+            "_1_2",
+            "01ARZ3NDEKTSV4RRFFQ69G5FAV0",
+        ] {
+            assert_eq!(
+                starts_of(&items, unrecognized),
+                Err(TraceError::Unrecognized),
+                "{unrecognized:?}"
+            );
         }
-        let twin = vec![item(0, "x", "evidence", Some("abcdef0123456789abcdef0123456789abcdef01")), item(1, "y", "evidence", Some("abcdef0aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))];
-        assert!(matches!(starts_of(&twin, "abcdef0"), Err(TraceError::Ambiguous(shas)) if shas.len() == 2));
+        let twin = vec![
+            item(
+                0,
+                "x",
+                "evidence",
+                Some("abcdef0123456789abcdef0123456789abcdef01"),
+            ),
+            item(
+                1,
+                "y",
+                "evidence",
+                Some("abcdef0aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+            ),
+        ];
+        assert!(
+            matches!(starts_of(&twin, "abcdef0"), Err(TraceError::Ambiguous(shas)) if shas.len() == 2)
+        );
         assert_eq!(starts_of(&twin, "abcdef01").unwrap().1, ResolvedAs::Commit);
     }
 
     #[test]
     fn a_26_character_hex_operand_that_is_no_review_id_is_a_sha_prefix() {
-        let mut review = item(0, "review:r", "review", Some("0123456789abcdef0123456789abcdef01234567"));
+        let mut review = item(
+            0,
+            "review:r",
+            "review",
+            Some("0123456789abcdef0123456789abcdef01234567"),
+        );
         review.review_id = Some("01ARZ3NDEKTSV4RRFFQ69G5FAV".to_string());
         let items = vec![review];
-        assert_eq!(starts_of(&items, "01arz3ndektsv4rrffq69g5fav").unwrap().1, ResolvedAs::Review, "a review id matches in either case");
-        assert_eq!(starts_of(&items, "0123456789abcdef0123456789").unwrap().1, ResolvedAs::Commit);
-        assert_eq!(starts_of(&items, "01ARZ3NDEKTSV4RRFFQ69G5FAW"), Err(TraceError::NotFound));
+        assert_eq!(
+            starts_of(&items, "01arz3ndektsv4rrffq69g5fav").unwrap().1,
+            ResolvedAs::Review,
+            "a review id matches in either case"
+        );
+        assert_eq!(
+            starts_of(&items, "0123456789abcdef0123456789").unwrap().1,
+            ResolvedAs::Commit
+        );
+        assert_eq!(
+            starts_of(&items, "01ARZ3NDEKTSV4RRFFQ69G5FAW"),
+            Err(TraceError::NotFound)
+        );
     }
 }

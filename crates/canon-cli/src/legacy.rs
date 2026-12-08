@@ -46,7 +46,10 @@ const RETRIEVE_SCRIPT: &str = "canon-retrieve-pre-dispatch.sh";
 
 /// The embedded retrieve script (`scripts/canon-retrieve-pre-dispatch.sh`).
 fn retrieve_script() -> &'static str {
-    crate::guide::scripts().find(|(path, _)| path.ends_with(RETRIEVE_SCRIPT)).map(|(_, text)| text).expect("the build embeds the retrieve hook script")
+    crate::guide::scripts()
+        .find(|(path, _)| path.ends_with(RETRIEVE_SCRIPT))
+        .map(|(_, text)| text)
+        .expect("the build embeds the retrieve hook script")
 }
 
 /// Removed commands whose replacement depends on an argument (`review add` is `reviews scenario` or
@@ -57,7 +60,16 @@ const NOT_A_RENAME: [&str; 2] = ["review add", "subject status"];
 /// Removed commands whose replacement is more than a word: a `create` takes the id as `--id`, a task is the
 /// operand `<n>` and `--parent <change>`, a finding is one operand `<change>_<round>_<seq>`. A hook line that
 /// calls one with an operand is listed and never rewritten.
-const NOT_WORD_ONLY: [&str; 8] = ["change new", "feature new", "prompt add", "scenario new", "subject new", "task done", "gate task", "finding close"];
+const NOT_WORD_ONLY: [&str; 8] = [
+    "change new",
+    "feature new",
+    "prompt add",
+    "scenario new",
+    "subject new",
+    "task done",
+    "gate task",
+    "finding close",
+];
 
 /// Removed commands whose replacement needs the operand the old command defaulted: called without one, the line is listed.
 const NEEDS_OPERAND: [&str; 3] = ["brief show", "brief check", "skills show"];
@@ -73,7 +85,8 @@ pub enum Rewrite {
 
 /// The 0.49 option rows: the removed options of the commands they were typed on.
 fn removed_options() -> impl Iterator<Item = &'static crate::removed_028::Row> {
-    ROWS.iter().filter(|row| row.kind == Kind::Option && row.since == V49)
+    ROWS.iter()
+        .filter(|row| row.kind == Kind::Option && row.since == V49)
 }
 
 /// The removed 0.49 option `words` (the command without `canon`, already in the 0.49 command spelling) carries, if any.
@@ -81,7 +94,14 @@ fn removed_option_in(words: &[&str]) -> Option<&'static crate::removed_028::Row>
     removed_options().find(|row| {
         row.scope.iter().any(|scope| {
             let path: Vec<&str> = scope.split_whitespace().collect();
-            words.len() >= path.len() && words[..path.len()] == path[..] && words[path.len()..].iter().any(|word| word.trim_matches(|c| c == '"' || c == '\'').split('=').next() == Some(row.old))
+            words.len() >= path.len()
+                && words[..path.len()] == path[..]
+                && words[path.len()..].iter().any(|word| {
+                    word.trim_matches(|c| c == '"' || c == '\'')
+                        .split('=')
+                        .next()
+                        == Some(row.old)
+                })
         })
     })
 }
@@ -94,25 +114,64 @@ pub fn classify_command(command: &str) -> Option<Rewrite> {
     let rest = command.strip_prefix("canon ")?;
     let found = ROWS
         .iter()
-        .filter(|row| row.kind == Kind::Command && row.new != crate::removed_028::NONE && !row.new.contains("--") && !NOT_A_RENAME.contains(&row.old))
-        .filter_map(|row| rest.strip_prefix(row.old).filter(|tail| tail.is_empty() || tail.starts_with(char::is_whitespace)).map(|tail| (row, tail)))
+        .filter(|row| {
+            row.kind == Kind::Command
+                && row.new != crate::removed_028::NONE
+                && !row.new.contains("--")
+                && !NOT_A_RENAME.contains(&row.old)
+        })
+        .filter_map(|row| {
+            rest.strip_prefix(row.old)
+                .filter(|tail| tail.is_empty() || tail.starts_with(char::is_whitespace))
+                .map(|tail| (row, tail))
+        })
         .max_by_key(|(row, _)| row.old.len());
     let Some((row, tail)) = found else {
         let words: Vec<&str> = rest.split_whitespace().collect();
-        return removed_option_in(&words).map(|option| Rewrite::Listed(format!("`{}` is gone from `{}`: {}", option.old, option.scope.join("`, `"), option_fix(option))));
+        return removed_option_in(&words).map(|option| {
+            Rewrite::Listed(format!(
+                "`{}` is gone from `{}`: {}",
+                option.old,
+                option.scope.join("`, `"),
+                option_fix(option)
+            ))
+        });
     };
     // A line with no operand has none to move: `canon task done`, the entry `gate install-hooks` wrote, is a word change.
-    let operand = tail.split_whitespace().next().is_some_and(|word| !word.starts_with('-'));
+    let operand = tail
+        .split_whitespace()
+        .next()
+        .is_some_and(|word| !word.starts_with('-'));
     if NOT_WORD_ONLY.contains(&row.old) && operand {
-        return Some(Rewrite::Listed(format!("`{}` is `{}` now and {}", row.old, row.new, not_word_only(row.old))));
+        return Some(Rewrite::Listed(format!(
+            "`{}` is `{}` now and {}",
+            row.old,
+            row.new,
+            not_word_only(row.old)
+        )));
     }
     if NEEDS_OPERAND.contains(&row.old) && !operand {
-        return Some(Rewrite::Listed(format!("`{}` is `{}` now and takes the {} as a required operand it did not take before", row.old, row.new, if row.old == "skills show" { "guide" } else { "change" })));
+        return Some(Rewrite::Listed(format!(
+            "`{}` is `{}` now and takes the {} as a required operand it did not take before",
+            row.old,
+            row.new,
+            if row.old == "skills show" {
+                "guide"
+            } else {
+                "change"
+            }
+        )));
     }
     let renamed = format!("{}{tail}", row.new);
     let words: Vec<&str> = renamed.split_whitespace().collect();
     if let Some(option) = removed_option_in(&words) {
-        return Some(Rewrite::Listed(format!("`{}` is `{}` now and `{}` is gone from it: {}", row.old, row.new, option.old, option_fix(option))));
+        return Some(Rewrite::Listed(format!(
+            "`{}` is `{}` now and `{}` is gone from it: {}",
+            row.old,
+            row.new,
+            option.old,
+            option_fix(option)
+        )));
     }
     Some(Rewrite::To(format!("canon {renamed}")))
 }
@@ -120,7 +179,9 @@ pub fn classify_command(command: &str) -> Option<Rewrite> {
 /// What a line that calls one of [`NOT_WORD_ONLY`] needs besides the new word.
 fn not_word_only(old: &str) -> &'static str {
     match old {
-        "task done" | "gate task" => "the task `<change>#<n>` is the operand `<n>` and `--parent <change>`",
+        "task done" | "gate task" => {
+            "the task `<change>#<n>` is the operand `<n>` and `--parent <change>`"
+        }
         "finding close" => "the finding is one operand, `<change>_<round>_<seq>`",
         _ => "the id is `--id`",
     }
@@ -143,16 +204,27 @@ fn line_uses_removed(line: &str) -> bool {
     if line.starts_with('#') {
         return false;
     }
-    let word_end = |tail: &str| tail.is_empty() || !tail.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    let word_end = |tail: &str| {
+        tail.is_empty()
+            || !tail.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    };
     // The 0.31 id options are not 0.27-era state: no script canon installed ever spelled them.
-    ROWS.iter().filter(|row| row.since != V31).any(|row| match row.kind {
-        Kind::Command => line.match_indices(&format!("canon {}", row.old)).any(|(at, hit)| word_end(&line[at + hit.len()..])),
-        Kind::Option => {
-            let words = || line.split(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == '=');
-            row.scope.iter().any(|scope| line.contains(&format!("canon {scope}"))) && words().any(|word| word == row.old)
-        }
-        Kind::Bare | Kind::File => false,
-    })
+    ROWS.iter()
+        .filter(|row| row.since != V31)
+        .any(|row| match row.kind {
+            Kind::Command => line
+                .match_indices(&format!("canon {}", row.old))
+                .any(|(at, hit)| word_end(&line[at + hit.len()..])),
+            Kind::Option => {
+                let words =
+                    || line.split(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == '=');
+                row.scope
+                    .iter()
+                    .any(|scope| line.contains(&format!("canon {scope}")))
+                    && words().any(|word| word == row.old)
+            }
+            Kind::Bare | Kind::File => false,
+        })
 }
 
 /// Whether `text` runs a removed canon spelling outside its comments.
@@ -198,7 +270,9 @@ fn map_commands(value: &mut Value, f: &impl Fn(&str) -> Option<String>) -> bool 
             }
             changed
         }
-        Value::Array(items) => items.iter_mut().fold(false, |changed, item| map_commands(item, f) | changed),
+        Value::Array(items) => items
+            .iter_mut()
+            .fold(false, |changed, item| map_commands(item, f) | changed),
         _ => false,
     }
 }
@@ -216,7 +290,10 @@ pub struct HookFile {
 
 /// The settings files with a hook command to rewrite, and what they become.
 pub fn hook_files(repo: &Path) -> Vec<HookFile> {
-    HOOK_FILES.iter().filter_map(|path| hook_file(repo, path)).collect()
+    HOOK_FILES
+        .iter()
+        .filter_map(|path| hook_file(repo, path))
+        .collect()
 }
 
 fn hook_file(repo: &Path, path: &'static str) -> Option<HookFile> {
@@ -248,7 +325,10 @@ fn hook_file(repo: &Path, path: &'static str) -> Option<HookFile> {
         text = text.replace(&literal(from), &literal(to));
     }
     if serde_json::from_str::<Value>(&text).ok().as_ref() != Some(&expected) {
-        text = format!("{}\n", serde_json::to_string_pretty(&expected).expect("settings serialize"));
+        text = format!(
+            "{}\n",
+            serde_json::to_string_pretty(&expected).expect("settings serialize")
+        );
     }
     Some(HookFile { path, edits, text })
 }
@@ -257,7 +337,12 @@ fn hook_file(repo: &Path, path: &'static str) -> Option<HookFile> {
 pub fn listed_hook_lines(repo: &Path) -> Vec<String> {
     let mut out = Vec::new();
     for path in HOOK_FILES {
-        let Some(parsed) = fs::read_to_string(repo.join(path)).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok()) else { continue };
+        let Some(parsed) = fs::read_to_string(repo.join(path))
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        else {
+            continue;
+        };
         let mut found = Vec::new();
         commands(&parsed, &mut found);
         let mut seen: Vec<String> = Vec::new();
@@ -287,19 +372,37 @@ pub struct ScriptFile {
 pub fn script_files(repo: &Path) -> Vec<ScriptFile> {
     let mut out = Vec::new();
     let mut consider = |path: String, shipped: &'static str| {
-        let Ok(current) = fs::read_to_string(repo.join(&path)) else { return };
-        if current != shipped && uses_removed_spelling(&current) && !out.iter().any(|script: &ScriptFile| script.path == path) {
-            out.push(ScriptFile { path, text: shipped });
+        let Ok(current) = fs::read_to_string(repo.join(&path)) else {
+            return;
+        };
+        if current != shipped
+            && uses_removed_spelling(&current)
+            && !out.iter().any(|script: &ScriptFile| script.path == path)
+        {
+            out.push(ScriptFile {
+                path,
+                text: shipped,
+            });
         }
     };
-    consider(canon_model::paths::PRE_COMMIT_SCRIPT.to_string(), canon_gate::PRE_COMMIT_SCRIPT);
+    consider(
+        canon_model::paths::PRE_COMMIT_SCRIPT.to_string(),
+        canon_gate::PRE_COMMIT_SCRIPT,
+    );
     let mut found = Vec::new();
     for file in HOOK_FILES {
-        if let Some(parsed) = fs::read_to_string(repo.join(file)).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok()) {
+        if let Some(parsed) = fs::read_to_string(repo.join(file))
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        {
             commands(&parsed, &mut found);
         }
     }
-    let mut named: Vec<String> = found.iter().flat_map(|command| command.split_whitespace()).filter_map(retrieve_script_path).collect();
+    let mut named: Vec<String> = found
+        .iter()
+        .flat_map(|command| command.split_whitespace())
+        .filter_map(retrieve_script_path)
+        .collect();
     named.sort();
     named.dedup();
     for path in named {
@@ -314,15 +417,29 @@ pub fn script_files(repo: &Path) -> Vec<ScriptFile> {
 pub fn old_retrieve_scripts(repo: &Path) -> Vec<String> {
     let mut found = Vec::new();
     for file in HOOK_FILES {
-        if let Some(parsed) = fs::read_to_string(repo.join(file)).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok()) {
+        if let Some(parsed) = fs::read_to_string(repo.join(file))
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        {
             commands(&parsed, &mut found);
         }
     }
-    let mut paths: Vec<String> = found.iter().flat_map(|command| command.split_whitespace()).filter_map(retrieve_script_path).collect();
-    paths.extend(skills::locked_files(repo).into_iter().filter(|path| path.ends_with(RETRIEVE_SCRIPT)));
+    let mut paths: Vec<String> = found
+        .iter()
+        .flat_map(|command| command.split_whitespace())
+        .filter_map(retrieve_script_path)
+        .collect();
+    paths.extend(
+        skills::locked_files(repo)
+            .into_iter()
+            .filter(|path| path.ends_with(RETRIEVE_SCRIPT)),
+    );
     paths.sort();
     paths.dedup();
-    paths.retain(|path| fs::read_to_string(repo.join(path)).is_ok_and(|current| current != retrieve_script() && uses_removed_spelling(&current)));
+    paths.retain(|path| {
+        fs::read_to_string(repo.join(path))
+            .is_ok_and(|current| current != retrieve_script() && uses_removed_spelling(&current))
+    });
     paths
 }
 
@@ -330,9 +447,14 @@ pub fn old_retrieve_scripts(repo: &Path) -> Vec<String> {
 /// under `$CLAUDE_PROJECT_DIR`; `None` for any other word.
 fn retrieve_script_path(word: &str) -> Option<String> {
     let word = word.trim_matches(|c| c == '"' || c == '\'');
-    let word = ["${CLAUDE_PROJECT_DIR}/", "$CLAUDE_PROJECT_DIR/"].iter().find_map(|prefix| word.strip_prefix(prefix)).unwrap_or(word);
+    let word = ["${CLAUDE_PROJECT_DIR}/", "$CLAUDE_PROJECT_DIR/"]
+        .iter()
+        .find_map(|prefix| word.strip_prefix(prefix))
+        .unwrap_or(word);
     let word = word.strip_prefix("./").unwrap_or(word);
-    let safe = word.ends_with(RETRIEVE_SCRIPT) && !word.starts_with('/') && !word.split('/').any(|part| part == ".." || part.is_empty());
+    let safe = word.ends_with(RETRIEVE_SCRIPT)
+        && !word.starts_with('/')
+        && !word.split('/').any(|part| part == ".." || part.is_empty());
     safe.then(|| word.to_string())
 }
 
@@ -373,8 +495,12 @@ fn agents_left(repo: &Path) -> Option<String> {
     let current = fs::read_to_string(repo.join("AGENTS.md")).ok()?;
     match crate::init::marker_lines(&current) {
         Ok((begins, ends)) if begins.is_empty() && ends.is_empty() => None,
-        Ok(_) => crate::init::merge_agents_md(Some(&current)).err().map(|why| format!("AGENTS.md: the canon block is left as it is: {why}")),
-        Err(why) => Some(format!("AGENTS.md: the canon block is left as it is: {why}")),
+        Ok(_) => crate::init::merge_agents_md(Some(&current))
+            .err()
+            .map(|why| format!("AGENTS.md: the canon block is left as it is: {why}")),
+        Err(why) => Some(format!(
+            "AGENTS.md: the canon block is left as it is: {why}"
+        )),
     }
 }
 
@@ -393,31 +519,48 @@ pub struct SkillStub {
 
 impl Plan {
     pub fn is_empty(&self) -> bool {
-        self.hooks.is_empty() && self.scripts.is_empty() && self.skill.is_none() && self.agents.is_none()
+        self.hooks.is_empty()
+            && self.scripts.is_empty()
+            && self.skill.is_none()
+            && self.agents.is_none()
     }
 
     /// The effects, in a fixed order: hooks, scripts, the skill's files, the lock.
     pub fn effects(&self) -> Vec<Effect> {
         let mut out = Vec::new();
         for file in &self.hooks {
-            let detail = file.edits.iter().map(|(from, to)| format!("hook command `{from}` becomes `{to}`")).collect::<Vec<_>>().join("; ");
+            let detail = file
+                .edits
+                .iter()
+                .map(|(from, to)| format!("hook command `{from}` becomes `{to}`"))
+                .collect::<Vec<_>>()
+                .join("; ");
             out.push(Effect::path("rewrite", file.path).detail(detail));
         }
         for script in &self.scripts {
-            out.push(Effect::path("rewrite", script.path.clone()).detail("regenerated from the script this canon ships; it called a removed spelling"));
+            out.push(Effect::path("rewrite", script.path.clone()).detail(
+                "regenerated from the script this canon ships; it called a removed spelling",
+            ));
         }
         if self.agents.is_some() {
             out.push(Effect::path("rewrite", "AGENTS.md").detail("the canon block between its markers becomes the one this canon's `init` writes; text outside the markers is untouched"));
         }
         if let Some(skill) = &self.skill {
             for (path, existed) in &skill.rewritten {
-                out.push(Effect::path(if *existed { "rewrite" } else { "write" }, path.clone()).detail("the stub that points to `canon skills get canon`"));
+                out.push(
+                    Effect::path(if *existed { "rewrite" } else { "write" }, path.clone())
+                        .detail("the stub that points to `canon skills get canon`"),
+                );
             }
             for path in &skill.pruned {
-                out.push(Effect::path("remove", path.clone()).detail("the guide is built into the binary now; its bytes match the install lock"));
+                out.push(Effect::path("remove", path.clone()).detail(
+                    "the guide is built into the binary now; its bytes match the install lock",
+                ));
             }
             if skill.lock {
-                out.push(Effect::path("rewrite", SKILLS_LOCK).detail("records this canon's version"));
+                out.push(
+                    Effect::path("rewrite", SKILLS_LOCK).detail("records this canon's version"),
+                );
             }
         }
         out
@@ -425,12 +568,23 @@ impl Plan {
 
     /// The files [`Plan::apply`] overwrites or removes, repo-relative: what [`backup`] copies.
     pub fn backed_up(&self) -> Vec<String> {
-        let mut out: Vec<String> = self.hooks.iter().map(|file| file.path.to_string()).chain(self.scripts.iter().map(|script| script.path.clone())).collect();
+        let mut out: Vec<String> = self
+            .hooks
+            .iter()
+            .map(|file| file.path.to_string())
+            .chain(self.scripts.iter().map(|script| script.path.clone()))
+            .collect();
         if self.agents.is_some() {
             out.push("AGENTS.md".to_string());
         }
         if let Some(skill) = &self.skill {
-            out.extend(skill.rewritten.iter().filter(|(_, existed)| *existed).map(|(path, _)| path.clone()));
+            out.extend(
+                skill
+                    .rewritten
+                    .iter()
+                    .filter(|(_, existed)| *existed)
+                    .map(|(path, _)| path.clone()),
+            );
             out.extend(skill.pruned.iter().cloned());
             if skill.lock {
                 out.push(SKILLS_LOCK.to_string());
@@ -456,14 +610,20 @@ impl Plan {
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).map_err(|source| LegacyError::MakeExecutable { path: script.path.clone(), source })?;
+                fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).map_err(
+                    |source| LegacyError::MakeExecutable {
+                        path: script.path.clone(),
+                        source,
+                    },
+                )?;
             }
         }
         if let Some(agents) = &self.agents {
             write_file(&repo.join("AGENTS.md"), agents.text.as_bytes())?;
         }
         if self.skill.is_some() {
-            skills::install_canonical(skills::resolve_source(None).as_deref(), repo, None, false).map_err(LegacyError::InstallStub)?;
+            skills::install_canonical(skills::resolve_source(None).as_deref(), repo, None, false)
+                .map_err(LegacyError::InstallStub)?;
         }
         Ok(())
     }
@@ -519,25 +679,52 @@ pub enum LegacyError {
 }
 
 fn write_file(path: &Path, bytes: &[u8]) -> Result<(), LegacyError> {
-    canon_store::write_atomic(path, bytes).map_err(|source| LegacyError::Write { path: path.to_path_buf(), source })
+    canon_store::write_atomic(path, bytes).map_err(|source| LegacyError::Write {
+        path: path.to_path_buf(),
+        source,
+    })
 }
 
 /// The repo-relative `/`-separated form of `path` under `repo`.
 fn relative(repo: &Path, path: &Path) -> String {
-    path.strip_prefix(repo).unwrap_or(path).components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
+    path.strip_prefix(repo)
+        .unwrap_or(path)
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// The plan for `repo`: empty when nothing is 0.27-era.
 pub fn plan(repo: &Path) -> Result<Plan, LegacyError> {
     let skill = if skills::has_full_projection(repo) || skills::stub_outdated(repo) {
-        let preview = skills::install_canonical(skills::resolve_source(None).as_deref(), repo, None, true).map_err(LegacyError::PlanStub)?;
-        let mut rewritten: Vec<(String, bool)> = preview.rewritten.iter().map(|path| (relative(repo, path), path.exists())).collect();
+        let preview =
+            skills::install_canonical(skills::resolve_source(None).as_deref(), repo, None, true)
+                .map_err(LegacyError::PlanStub)?;
+        let mut rewritten: Vec<(String, bool)> = preview
+            .rewritten
+            .iter()
+            .map(|path| (relative(repo, path), path.exists()))
+            .collect();
         rewritten.sort();
-        let mut pruned: Vec<String> = preview.pruned.iter().map(|orphan| relative(repo, &orphan.path)).collect();
+        let mut pruned: Vec<String> = preview
+            .pruned
+            .iter()
+            .map(|orphan| relative(repo, &orphan.path))
+            .collect();
         pruned.sort();
-        let mut kept: Vec<String> = preview.kept.iter().map(|orphan| relative(repo, &orphan.path)).collect();
+        let mut kept: Vec<String> = preview
+            .kept
+            .iter()
+            .map(|orphan| relative(repo, &orphan.path))
+            .collect();
         kept.sort();
-        (preview.changed || preview.lock_changed).then_some(SkillStub { rewritten, pruned, kept, lock: preview.lock_changed })
+        (preview.changed || preview.lock_changed).then_some(SkillStub {
+            rewritten,
+            pruned,
+            kept,
+            lock: preview.lock_changed,
+        })
     } else {
         None
     };
@@ -548,14 +735,23 @@ pub fn plan(repo: &Path) -> Result<Plan, LegacyError> {
     }
     let mut left = listed_hook_lines(repo);
     left.extend(agents_left(repo));
-    Ok(Plan { hooks: hook_files(repo), scripts, skill, agents: agents_file(repo), left })
+    Ok(Plan {
+        hooks: hook_files(repo),
+        scripts,
+        skill,
+        agents: agents_file(repo),
+        left,
+    })
 }
 
 /// Copies each of `paths` (repo-relative, regular files that exist) to
 /// `<repo>/.canon/migrate-backup/<stamp>/<path>`, bytes unchanged. Returns the directory, or `None`
 /// when there was nothing to copy.
 pub fn backup(repo: &Path, paths: &[String]) -> Result<Option<PathBuf>, LegacyError> {
-    let existing: Vec<&String> = paths.iter().filter(|path| fs::symlink_metadata(repo.join(path)).is_ok_and(|meta| meta.is_file())).collect();
+    let existing: Vec<&String> = paths
+        .iter()
+        .filter(|path| fs::symlink_metadata(repo.join(path)).is_ok_and(|meta| meta.is_file()))
+        .collect();
     if existing.is_empty() {
         return Ok(None);
     }
@@ -568,14 +764,26 @@ pub fn backup(repo: &Path, paths: &[String]) -> Result<Option<PathBuf>, LegacyEr
         dir = base.join(format!("{stamp}-{n}"));
         n += 1;
     }
-    ensure_backup_ignored(&base).map_err(|source| LegacyError::BackupDir { path: base.clone(), source })?;
+    ensure_backup_ignored(&base).map_err(|source| LegacyError::BackupDir {
+        path: base.clone(),
+        source,
+    })?;
     for path in existing {
         let to = dir.join(path);
-        let bytes = fs::read(repo.join(path)).map_err(|source| LegacyError::BackupRead { path: path.clone(), source })?;
+        let bytes = fs::read(repo.join(path)).map_err(|source| LegacyError::BackupRead {
+            path: path.clone(),
+            source,
+        })?;
         if let Some(parent) = to.parent() {
-            fs::create_dir_all(parent).map_err(|source| LegacyError::BackupDir { path: parent.to_path_buf(), source })?;
+            fs::create_dir_all(parent).map_err(|source| LegacyError::BackupDir {
+                path: parent.to_path_buf(),
+                source,
+            })?;
         }
-        fs::write(&to, bytes).map_err(|source| LegacyError::BackupWrite { path: to.clone(), source })?;
+        fs::write(&to, bytes).map_err(|source| LegacyError::BackupWrite {
+            path: to.clone(),
+            source,
+        })?;
     }
     Ok(Some(dir))
 }
@@ -634,9 +842,18 @@ impl Detected {
 pub fn detect(repo: &Path) -> Option<Detected> {
     let skill = skills::has_full_projection(repo);
     // A stub of a canon older than 0.49 counts only when the install would write something: the lock names the canon that wrote it.
-    let stub = !skill && skills::stub_outdated(repo) && plan(repo).is_ok_and(|plan| plan.skill.is_some());
-    let found = Detected { hooks: !hook_files(repo).is_empty(), scripts: !script_files(repo).is_empty(), skill, stub, retrieve: !old_retrieve_scripts(repo).is_empty(), agents: agents_file(repo).is_some() };
-    (found.hooks || found.scripts || found.skill || found.stub || found.retrieve || found.agents).then_some(found)
+    let stub =
+        !skill && skills::stub_outdated(repo) && plan(repo).is_ok_and(|plan| plan.skill.is_some());
+    let found = Detected {
+        hooks: !hook_files(repo).is_empty(),
+        scripts: !script_files(repo).is_empty(),
+        skill,
+        stub,
+        retrieve: !old_retrieve_scripts(repo).is_empty(),
+        agents: agents_file(repo).is_some(),
+    };
+    (found.hooks || found.scripts || found.skill || found.stub || found.retrieve || found.agents)
+        .then_some(found)
 }
 
 /// Said whenever the full 0.27 skill projection is on disk: those files are the old guide and still name removed
@@ -645,7 +862,11 @@ const STALE_GUIDE: &str = "the canon skill files installed in this repo (.claude
 
 /// The `canon migrate --json` step that comes first in `meta.next`.
 fn migrate_step(found: &Detected) -> NextStep {
-    let stale = if found.skill { format!("; {STALE_GUIDE}") } else { String::new() };
+    let stale = if found.skill {
+        format!("; {STALE_GUIDE}")
+    } else {
+        String::new()
+    };
     NextStep {
         command: "canon migrate --json".into(),
         why: format!("this repo holds canon state from before 0.49 ({}); the preview lists what it rewrites and the exact command that applies it{stale}", found.what()),
@@ -663,8 +884,18 @@ pub fn announce(repo: &Path) {
     // 0.31 `brief-format`: a brief in the 0.30 format.
     crate::old_briefs::announce(repo);
     if let Some(found) = legacy {
-        let stale = if found.skill { format!("; {STALE_GUIDE}") } else { "; run `canon migrate --json` to preview the upgrade".to_string() };
-        crate::json_out::warn("LEGACY_STATE_FOUND", format!("this repo holds canon state from before 0.49 ({}){stale}", found.what()));
+        let stale = if found.skill {
+            format!("; {STALE_GUIDE}")
+        } else {
+            "; run `canon migrate --json` to preview the upgrade".to_string()
+        };
+        crate::json_out::warn(
+            "LEGACY_STATE_FOUND",
+            format!(
+                "this repo holds canon state from before 0.49 ({}){stale}",
+                found.what()
+            ),
+        );
         crate::json_out::prepend_next(migrate_step(&found));
     }
 }
@@ -704,12 +935,30 @@ mod tests {
 
     #[test]
     fn a_removed_command_prefix_is_rewritten_and_its_arguments_kept() {
-        assert_eq!(to("canon skills install").as_deref(), Some("canon skills-install"));
-        assert_eq!(to("canon skills install --harness claude --repo .").as_deref(), Some("canon skills-install --harness claude --repo ."));
-        assert_eq!(to("canon regime show --hash abc").as_deref(), Some("canon regime-show --hash abc"));
-        assert_eq!(to("canon subject move alpha --to verifying").as_deref(), Some("canon subjects move alpha --to verifying"));
-        assert_eq!(to("canon brief show add-login --body").as_deref(), Some("canon briefs get add-login --body"));
-        assert_eq!(to("canon skills show canon").as_deref(), Some("canon skills get canon"));
+        assert_eq!(
+            to("canon skills install").as_deref(),
+            Some("canon skills-install")
+        );
+        assert_eq!(
+            to("canon skills install --harness claude --repo .").as_deref(),
+            Some("canon skills-install --harness claude --repo .")
+        );
+        assert_eq!(
+            to("canon regime show --hash abc").as_deref(),
+            Some("canon regime-show --hash abc")
+        );
+        assert_eq!(
+            to("canon subject move alpha --to verifying").as_deref(),
+            Some("canon subjects move alpha --to verifying")
+        );
+        assert_eq!(
+            to("canon brief show add-login --body").as_deref(),
+            Some("canon briefs get add-login --body")
+        );
+        assert_eq!(
+            to("canon skills show canon").as_deref(),
+            Some("canon skills get canon")
+        );
         assert_eq!(classify_command("canon gate check"), None);
         assert_eq!(classify_command("canon skills installer"), None);
         assert_eq!(classify_command("other skills install"), None);
@@ -718,48 +967,102 @@ mod tests {
     #[test]
     fn a_line_a_word_change_would_not_mend_is_listed_and_not_rewritten() {
         // The id is `--id`, the task is `<n>` and `--parent`, the finding is one operand.
-        for command in ["canon change new add-login", "canon feature new auth", "canon prompt add reviewer@v1 --manifest m.json", "canon scenario new a.b.01 --title T", "canon subject new alpha --domain d --title T"] {
+        for command in [
+            "canon change new add-login",
+            "canon feature new auth",
+            "canon prompt add reviewer@v1 --manifest m.json",
+            "canon scenario new a.b.01 --title T",
+            "canon subject new alpha --domain d --title T",
+        ] {
             assert!(listed(command), "{command}");
         }
-        for command in ["canon task done add-login#2", "canon gate task add-login#2 --repo .", "canon finding close add-login --round 1 --seq 2 --disposition fixed"] {
+        for command in [
+            "canon task done add-login#2",
+            "canon gate task add-login#2 --repo .",
+            "canon finding close add-login --round 1 --seq 2 --disposition fixed",
+        ] {
             assert!(listed(command), "{command}");
         }
         // The operand the old command defaulted is required now.
-        for command in ["canon brief show", "canon brief show --body", "canon brief check --json", "canon skills show"] {
+        for command in [
+            "canon brief show",
+            "canon brief show --body",
+            "canon brief check --json",
+            "canon skills show",
+        ] {
             assert!(listed(command), "{command}");
         }
         // A removed option of 0.49, on a command that kept its word or on one that changed it.
-        for command in ["canon init --check", "canon migrate --revert", "canon evidence add --all-scenarios --project root", "canon evidence add --from-ci --task t", "canon artifacts verify --full", "canon search x --limit 3", "canon retrieve --for-role dev --limit 3", "canon gate install-hooks --timeout 30"] {
+        for command in [
+            "canon init --check",
+            "canon migrate --revert",
+            "canon evidence add --all-scenarios --project root",
+            "canon evidence add --from-ci --task t",
+            "canon artifacts verify --full",
+            "canon search x --limit 3",
+            "canon retrieve --for-role dev --limit 3",
+            "canon gate install-hooks --timeout 30",
+        ] {
             assert!(listed(command), "{command}");
         }
         assert!(listed("canon search x --kind finding"));
         assert_eq!(to("canon task done add-login#2"), None);
         // The entry `canon gate install-hooks` wrote has no operand to move.
         assert_eq!(to("canon task done").as_deref(), Some("canon tasks done"));
-        assert_eq!(to("canon task done --repo .").as_deref(), Some("canon tasks done --repo ."));
+        assert_eq!(
+            to("canon task done --repo .").as_deref(),
+            Some("canon tasks done --repo .")
+        );
     }
 
     #[test]
     fn an_option_of_another_command_is_not_a_removed_option() {
         assert_eq!(classify_command("canon query --kind task --limit 3"), None);
-        assert_eq!(classify_command("canon search x --top 3 --node-kind finding"), None);
-        assert_eq!(classify_command("canon gate install-hooks --hook-timeout 30"), None);
+        assert_eq!(
+            classify_command("canon search x --top 3 --node-kind finding"),
+            None
+        );
+        assert_eq!(
+            classify_command("canon gate install-hooks --hook-timeout 30"),
+            None
+        );
         assert_eq!(classify_command("canon init"), None);
     }
 
     #[test]
     fn a_script_line_with_a_removed_spelling_is_found_and_comments_are_not() {
-        assert!(uses_removed_spelling("REGIME=\"$(canon regime-key --role a --repo b)\"\n"));
-        assert!(uses_removed_spelling("canon retrieve --role \"$ROLE\" --json\n"));
-        assert!(!uses_removed_spelling("# canon regime-key is how it used to be built\ncanon retrieve --for-role \"$ROLE\"\n"));
+        assert!(uses_removed_spelling(
+            "REGIME=\"$(canon regime-key --role a --repo b)\"\n"
+        ));
+        assert!(uses_removed_spelling(
+            "canon retrieve --role \"$ROLE\" --json\n"
+        ));
+        assert!(!uses_removed_spelling(
+            "# canon regime-key is how it used to be built\ncanon retrieve --for-role \"$ROLE\"\n"
+        ));
         assert!(!uses_removed_spelling("canon gate check || true\n"));
     }
 
     #[test]
     fn a_retrieve_script_word_is_taken_only_inside_the_repo() {
-        assert_eq!(retrieve_script_path("\"$CLAUDE_PROJECT_DIR/.claude/hooks/canon-retrieve-pre-dispatch.sh\"").as_deref(), Some(".claude/hooks/canon-retrieve-pre-dispatch.sh"));
-        assert_eq!(retrieve_script_path("./hooks/canon-retrieve-pre-dispatch.sh").as_deref(), Some("hooks/canon-retrieve-pre-dispatch.sh"));
-        assert_eq!(retrieve_script_path("/etc/canon-retrieve-pre-dispatch.sh"), None);
-        assert_eq!(retrieve_script_path("../x/canon-retrieve-pre-dispatch.sh"), None);
+        assert_eq!(
+            retrieve_script_path(
+                "\"$CLAUDE_PROJECT_DIR/.claude/hooks/canon-retrieve-pre-dispatch.sh\""
+            )
+            .as_deref(),
+            Some(".claude/hooks/canon-retrieve-pre-dispatch.sh")
+        );
+        assert_eq!(
+            retrieve_script_path("./hooks/canon-retrieve-pre-dispatch.sh").as_deref(),
+            Some("hooks/canon-retrieve-pre-dispatch.sh")
+        );
+        assert_eq!(
+            retrieve_script_path("/etc/canon-retrieve-pre-dispatch.sh"),
+            None
+        );
+        assert_eq!(
+            retrieve_script_path("../x/canon-retrieve-pre-dispatch.sh"),
+            None
+        );
     }
 }

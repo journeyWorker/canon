@@ -40,7 +40,11 @@ pub struct OldBrief {
 
 /// The warning of a read command and the reason of a refused write, for `(change, what)` pairs.
 pub fn message(found: &[(&str, &str)]) -> String {
-    let each = found.iter().map(|(change, what)| format!("the brief of change `{change}` ({what})")).collect::<Vec<_>>().join("; ");
+    let each = found
+        .iter()
+        .map(|(change, what)| format!("the brief of change `{change}` ({what})"))
+        .collect::<Vec<_>>()
+        .join("; ");
     format!(
         "{each} is in the format canon 0.30 and earlier wrote; canon 0.31 finds sections by their English `##` heading and keeps waivers in the frontmatter. Hint: run `canon migrate --json` to preview the rewrite (a bare run only previews, and `--commit --plan-digest <digest>` applies it; re-binding an `Approved:` line takes the human's explicit answer, recorded with `--relayed-via <tool>` or by the human running it)"
     )
@@ -50,25 +54,46 @@ fn read(repo: &Path, change: &ChangeId) -> Option<OldBrief> {
     let path = crate::brief::canon_brief(repo, change)?;
     let text = std::fs::read_to_string(&path).ok()?;
     let old = canon_ingest::brief::parse(&text).old_format?;
-    Some(OldBrief { change: change.as_str().to_string(), path: path.strip_prefix(repo).unwrap_or(&path).display().to_string(), what: old.describe() })
+    Some(OldBrief {
+        change: change.as_str().to_string(),
+        path: path
+            .strip_prefix(repo)
+            .unwrap_or(&path)
+            .display()
+            .to_string(),
+        what: old.describe(),
+    })
 }
 
 /// The old-format briefs among `changes`' (a change with no brief has none).
 pub fn among(repo: &Path, changes: &[ChangeId]) -> Vec<OldBrief> {
-    changes.iter().filter_map(|change| read(repo, change)).collect()
+    changes
+        .iter()
+        .filter_map(|change| read(repo, change))
+        .collect()
 }
 
 /// Every old-format brief under `.canon/changes/` and its `archive/`, by change id.
 pub fn all(repo: &Path) -> Vec<OldBrief> {
     let mut found = Vec::new();
-    for base in [repo.join(paths::CHANGES_DIR), repo.join(paths::CHANGES_DIR).join("archive")] {
+    for base in [
+        repo.join(paths::CHANGES_DIR),
+        repo.join(paths::CHANGES_DIR).join("archive"),
+    ] {
         let Ok(entries) = std::fs::read_dir(&base) else {
             continue;
         };
-        let mut dirs: Vec<_> = entries.filter_map(Result::ok).filter(|e| e.path().join("brief.md").is_file()).collect();
+        let mut dirs: Vec<_> = entries
+            .filter_map(Result::ok)
+            .filter(|e| e.path().join("brief.md").is_file())
+            .collect();
         dirs.sort_by_key(std::fs::DirEntry::file_name);
         for entry in dirs {
-            let Some(change) = entry.file_name().to_str().and_then(|name| ChangeId::parse(name).ok()) else {
+            let Some(change) = entry
+                .file_name()
+                .to_str()
+                .and_then(|name| ChangeId::parse(name).ok())
+            else {
                 continue;
             };
             if let Some(brief) = read(repo, &change) {
@@ -84,7 +109,10 @@ pub fn refusal(found: &[OldBrief]) -> Option<CliError> {
     if found.is_empty() {
         return None;
     }
-    let pairs: Vec<(&str, &str)> = found.iter().map(|b| (b.change.as_str(), b.what.as_str())).collect();
+    let pairs: Vec<(&str, &str)> = found
+        .iter()
+        .map(|b| (b.change.as_str(), b.what.as_str()))
+        .collect();
     Some(
         crate::cli_error::refused(CODE, message(&pairs)).hint(atip::Hint::text("run `canon migrate --json` to preview the rewrite, then the human runs `canon migrate --commit --plan-digest <digest>` when it re-binds an approval; nothing was written")),
     )
@@ -112,8 +140,17 @@ pub fn announce(repo: &Path) {
     if found.is_empty() {
         return;
     }
-    let names = found.iter().take(3).map(|b| format!("`{}`", b.change)).collect::<Vec<_>>().join(", ");
-    let more = if found.len() > 3 { format!(" and {} more", found.len() - 3) } else { String::new() };
+    let names = found
+        .iter()
+        .take(3)
+        .map(|b| format!("`{}`", b.change))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let more = if found.len() > 3 {
+        format!(" and {} more", found.len() - 3)
+    } else {
+        String::new()
+    };
     crate::json_out::warn("OLD_BRIEF_FORMAT_FOUND", format!(
         "{} brief(s) are in the format canon 0.30 and earlier wrote ({names}{more}); commands that write and judge them are refused until `canon migrate` rewrites them. Hint: run `canon migrate --json` to preview the rewrite",
         found.len()
@@ -137,15 +174,36 @@ mod tests {
     fn only_markers_and_shipped_korean_headings_make_a_brief_old() {
         let dir = tempfile::tempdir().unwrap();
         brief(dir.path(), "new", "# t\n\n## Intent\n\nx\n\n## Out of scope\n\ny\n\n<!-- The human records their answer -->\n");
-        brief(dir.path(), "marked", "# t\n\n<!-- canon:section intent role=context -->\n## Intent\n\nx\n");
+        brief(
+            dir.path(),
+            "marked",
+            "# t\n\n<!-- canon:section intent role=context -->\n## Intent\n\nx\n",
+        );
         brief(dir.path(), "korean", "# t\n\n## 의도\n\nx\n");
         let found = all(dir.path());
-        assert_eq!(found.iter().map(|b| b.change.as_str()).collect::<Vec<_>>(), vec!["korean", "marked"]);
+        assert_eq!(
+            found.iter().map(|b| b.change.as_str()).collect::<Vec<_>>(),
+            vec!["korean", "marked"]
+        );
         assert!(found[0].path.ends_with("korean/brief.md"));
         let refused = refusal_among(dir.path(), &[ChangeId::parse("new").unwrap()]);
-        assert!(refused.is_none(), "a change the command does not judge, or a new brief, never blocks");
-        let refused = refusal_among(dir.path(), &[ChangeId::parse("marked").unwrap(), ChangeId::parse("new").unwrap()]).unwrap();
+        assert!(
+            refused.is_none(),
+            "a change the command does not judge, or a new brief, never blocks"
+        );
+        let refused = refusal_among(
+            dir.path(),
+            &[
+                ChangeId::parse("marked").unwrap(),
+                ChangeId::parse("new").unwrap(),
+            ],
+        )
+        .unwrap();
         assert_eq!(refused.code(), CODE);
-        assert!(refused.message().contains("canon migrate"), "{}", refused.message());
+        assert!(
+            refused.message().contains("canon migrate"),
+            "{}",
+            refused.message()
+        );
     }
 }

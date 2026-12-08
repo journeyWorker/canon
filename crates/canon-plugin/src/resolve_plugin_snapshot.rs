@@ -34,7 +34,11 @@ pub fn resolve_plugin_snapshot(project_dir: &Path) -> (PluginSnapshot, Vec<Diagn
     let plugins_dir = project_dir.join(PLUGINS_DIR_RELATIVE_PATH);
 
     let (installed, load_errs) = load_plugins_dir(&plugins_dir);
-    diags.extend(load_errs.iter().map(super::manifest::loader::PluginLoadError::diagnostic));
+    diags.extend(
+        load_errs
+            .iter()
+            .map(super::manifest::loader::PluginLoadError::diagnostic),
+    );
 
     let (snapshot, assemble_diags) = assemble_snapshot(&installed);
     diags.extend(assemble_diags);
@@ -57,12 +61,19 @@ mod tests {
     #[test]
     fn a_well_formed_manifest_resolves_its_declared_shape() {
         let tmp = tempfile::TempDir::new().unwrap();
-        write(tmp.path(), ".canon/plugins/porting/plugin.yaml", PORTING_YAML);
+        write(
+            tmp.path(),
+            ".canon/plugins/porting/plugin.yaml",
+            PORTING_YAML,
+        );
         let (snap, diags) = resolve_plugin_snapshot(tmp.path());
         assert!(diags.is_empty(), "diags: {diags:?}");
         let decl = snap.overlay("porting.coverage").expect("overlay present");
         assert_eq!(decl.core_kind, "scenario");
-        assert_eq!(decl.join_key, vec!["project_id".to_string(), "scenario_id".to_string()]);
+        assert_eq!(
+            decl.join_key,
+            vec!["project_id".to_string(), "scenario_id".to_string()]
+        );
         assert_eq!(decl.fields.len(), 2);
     }
 
@@ -105,7 +116,13 @@ mod tests {
         );
         let (snap, diags) = resolve_plugin_snapshot(tmp.path());
         assert!(snap.is_empty());
-        assert_eq!(diags.iter().filter(|d| d.code == "E-PLUGIN-GRAMMAR").count(), 2);
+        assert_eq!(
+            diags
+                .iter()
+                .filter(|d| d.code == "E-PLUGIN-GRAMMAR")
+                .count(),
+            2
+        );
     }
 
     #[test]
@@ -147,7 +164,11 @@ mod tests {
         // a well-formed `.canon/plugins/<id>/plugin.yaml` is entirely
         // ignored -- this crate's loader only ever globs `.canon/plugins/`.
         let tmp = tempfile::TempDir::new().unwrap();
-        write(tmp.path(), ".canon/plugins/porting/plugin.yaml", PORTING_YAML);
+        write(
+            tmp.path(),
+            ".canon/plugins/porting/plugin.yaml",
+            PORTING_YAML,
+        );
         write(
             tmp.path(),
             ".canon/vocab/my-tasks/plugin.yaml",

@@ -133,10 +133,17 @@ impl Candidate<'_> {
     /// nothing is known to be absent then, unless a tombstone for this very scenario was read (the last `.feature`
     /// file was deleted and synced: the tombstone is the fact, an empty list is not), and a record with no `project_id` names no scenario, so both are judged as before.
     fn of_an_undeclared_scenario(&self, ctx: &GateContext) -> bool {
-        match (self.scenario, &self.record.project_id, &self.record.scenario_id) {
+        match (
+            self.scenario,
+            &self.record.project_id,
+            &self.record.scenario_id,
+        ) {
             (true, Some(project), Some(scenario)) => {
                 latest_scenario(ctx, project, scenario).is_none()
-                    && (!ctx.scenarios.is_empty() || ctx.tombstoned_scenarios.contains(&(project.clone(), scenario.clone())))
+                    && (!ctx.scenarios.is_empty()
+                        || ctx
+                            .tombstoned_scenarios
+                            .contains(&(project.clone(), scenario.clone())))
             }
             _ => false,
         }
@@ -144,7 +151,11 @@ impl Candidate<'_> {
 
     /// The cell is a scenario's and a closed change set that scenario aside (0.42): its old evidence is not judged.
     fn of_a_set_aside_scenario(&self, ctx: &GateContext) -> bool {
-        match (self.scenario, &self.record.project_id, &self.record.scenario_id) {
+        match (
+            self.scenario,
+            &self.record.project_id,
+            &self.record.scenario_id,
+        ) {
             (true, Some(project), Some(scenario)) => ctx.set_aside.is_set_aside(project, scenario),
             _ => false,
         }
@@ -171,11 +182,18 @@ fn fold_latest_green_cells(ctx: &GateContext) -> Vec<GreenCell> {
     // task+scenario record's staleness degrades its scenario cell too.
     let stamps = &ctx.evidence_index().stamps;
     let candidates = ctx.evidence.iter().enumerate().flat_map(|(i, record)| {
-        let role = record.envelope.actor.role.as_ref().map(|r| r.as_str().to_string());
+        let role = record
+            .envelope
+            .actor
+            .role
+            .as_ref()
+            .map(|r| r.as_str().to_string());
         // The record's digest is the one the shared stamp already holds.
         let digest = match &stamps[i] {
             Some(stamp) => stamp.digest.clone(),
-            None => canon_store::partition::content_digest(&serde_json::to_value(record).unwrap_or_default()),
+            None => canon_store::partition::content_digest(
+                &serde_json::to_value(record).unwrap_or_default(),
+            ),
         };
         CellSubject::all_of(record).map(move |subject| Candidate {
             scenario: matches!(subject, CellSubject::Scenario(_)),
@@ -188,18 +206,24 @@ fn fold_latest_green_cells(ctx: &GateContext) -> Vec<GreenCell> {
         })
     });
 
-    fold_latest_by_key(candidates, |c| (c.subject.clone(), c.role.clone()), |c| c.at, |c| c.schema, |c| c.digest.as_str())
-        .into_values()
-        .filter(|c| matches!(c.record.verdict, EvidenceVerdict::Faithful))
-        .filter(|c| !c.of_an_undeclared_scenario(ctx) && !c.of_a_set_aside_scenario(ctx))
-        .map(|c| GreenCell {
-            subject: c.subject,
-            evidence_sha: c.record.evidence_sha.clone(),
-            code_tree: c.record.code_tree.clone(),
-            surface_ref: c.record.surface_ref.clone(),
-            raw: serde_json::to_value(c.record).unwrap_or(serde_json::Value::Null),
-        })
-        .collect()
+    fold_latest_by_key(
+        candidates,
+        |c| (c.subject.clone(), c.role.clone()),
+        |c| c.at,
+        |c| c.schema,
+        |c| c.digest.as_str(),
+    )
+    .into_values()
+    .filter(|c| matches!(c.record.verdict, EvidenceVerdict::Faithful))
+    .filter(|c| !c.of_an_undeclared_scenario(ctx) && !c.of_a_set_aside_scenario(ctx))
+    .map(|c| GreenCell {
+        subject: c.subject,
+        evidence_sha: c.record.evidence_sha.clone(),
+        code_tree: c.record.code_tree.clone(),
+        surface_ref: c.record.surface_ref.clone(),
+        raw: serde_json::to_value(c.record).unwrap_or(serde_json::Value::Null),
+    })
+    .collect()
 }
 
 /// Why the base commit of a cell could not be read (module doc).
@@ -254,26 +278,56 @@ impl Unresolvable {
 
     /// The cells of each reason, the ones that are counted, in the order of [`Unresolved`].
     pub fn reasons(&self) -> Vec<(Unresolved, usize)> {
-        [(Unresolved::BaseMissing, self.base_missing), (Unresolved::BaseNotAncestor, self.base_not_ancestor), (Unresolved::GitUnavailable, self.git_unavailable)]
-            .into_iter()
-            .filter(|(_, count)| *count > 0)
-            .collect()
+        [
+            (Unresolved::BaseMissing, self.base_missing),
+            (Unresolved::BaseNotAncestor, self.base_not_ancestor),
+            (Unresolved::GitUnavailable, self.git_unavailable),
+        ]
+        .into_iter()
+        .filter(|(_, count)| *count > 0)
+        .collect()
     }
 
     /// The lines under the advisory of `canon gate check`: the cells of each reason, then the first subjects.
     pub fn items(&self) -> Vec<String> {
-        let mut lines: Vec<String> = self.reasons().iter().map(|(reason, count)| format!("{}: {count} cell(s)", reason.as_str())).collect();
-        let more = if self.first.len() < self.subjects { ", ..." } else { "" };
+        let mut lines: Vec<String> = self
+            .reasons()
+            .iter()
+            .map(|(reason, count)| format!("{}: {count} cell(s)", reason.as_str()))
+            .collect();
+        let more = if self.first.len() < self.subjects {
+            ", ..."
+        } else {
+            ""
+        };
         lines.push(format!("first subjects: {}{more}", self.first.join(", ")));
         lines
     }
 
     /// The sentence `canon gate check` (its advisory) and `canon status` (its warning) both say.
     pub fn message(&self) -> String {
-        let reasons = self.reasons().iter().map(|(reason, count)| format!("{} {count}", reason.as_str())).collect::<Vec<_>>().join(", ");
-        let named = self.first.iter().map(|subject| format!("`{subject}`")).collect::<Vec<_>>().join(", ");
-        let more = if self.first.len() < self.subjects { ", ..." } else { "" };
-        let hint = if self.shallow { " This is a shallow clone: run `git fetch --unshallow` to read the base commits." } else { "" };
+        let reasons = self
+            .reasons()
+            .iter()
+            .map(|(reason, count)| format!("{} {count}", reason.as_str()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let named = self
+            .first
+            .iter()
+            .map(|subject| format!("`{subject}`"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let more = if self.first.len() < self.subjects {
+            ", ..."
+        } else {
+            ""
+        };
+        let hint = if self.shallow {
+            " This is a shallow clone: run `git fetch --unshallow` to read the base commits."
+        } else {
+            ""
+        };
         format!(
             "{} (subject, role) cell(s) of passing evidence could not be checked against their base commit ({reasons}); first: {named}{more}.{hint} Their verdicts are unchanged.",
             self.total()
@@ -378,7 +432,8 @@ impl GitMemo {
 
     /// Whether the repository is a shallow clone, asked when a report needs it.
     fn shallow(&mut self, repo: &Path) -> bool {
-        self.run_git(repo, &["rev-parse", "--is-shallow-repository"]).is_some_and(|out| out.trim() == "true")
+        self.run_git(repo, &["rev-parse", "--is-shallow-repository"])
+            .is_some_and(|out| out.trim() == "true")
     }
 
     /// The ONE subprocess boundary this module ever crosses — swallows
@@ -408,7 +463,11 @@ impl GitMemo {
         args.extend(NAMES_SHAPE);
         args.push(&range);
         let out = self.run_git(repo, &args)?;
-        let mut names: Vec<String> = out.split('\0').filter(|name| !name.is_empty()).map(str::to_string).collect();
+        let mut names: Vec<String> = out
+            .split('\0')
+            .filter(|name| !name.is_empty())
+            .map(str::to_string)
+            .collect();
         names.sort_unstable();
         names.dedup();
         Some(names)
@@ -433,8 +492,14 @@ struct Matched<'a> {
 /// match: a declaration is a pattern from the root ([`Anchor::Root`]), and a value identical to a path matches it.
 fn match_surface<'a>(declared: &'a [String], changed: &'a [String]) -> Matched<'a> {
     let mut hit = vec![false; changed.len()];
-    let mut matched = Matched { declared: Vec::new(), paths: Vec::new() };
-    for declaration in declared.iter().filter(|value| !value.starts_with("effect:")) {
+    let mut matched = Matched {
+        declared: Vec::new(),
+        paths: Vec::new(),
+    };
+    for declaration in declared
+        .iter()
+        .filter(|value| !value.starts_with("effect:"))
+    {
         let glob = Glob::new(declaration, Anchor::Root);
         let mut any = false;
         for (i, path) in changed.iter().enumerate() {
@@ -447,13 +512,23 @@ fn match_surface<'a>(declared: &'a [String], changed: &'a [String]) -> Matched<'
             matched.declared.push(declaration);
         }
     }
-    matched.paths = changed.iter().zip(&hit).filter(|(_, hit)| **hit).map(|(path, _)| path.as_str()).collect();
+    matched.paths = changed
+        .iter()
+        .zip(&hit)
+        .filter(|(_, hit)| **hit)
+        .map(|(path, _)| path.as_str())
+        .collect();
     matched
 }
 
 /// `items`, the first [`SHOWN`] of them in backticks and how many more.
 fn first_of(items: &[&str]) -> String {
-    let shown = items.iter().take(SHOWN).map(|item| format!("`{item}`")).collect::<Vec<_>>().join(", ");
+    let shown = items
+        .iter()
+        .take(SHOWN)
+        .map(|item| format!("`{item}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
     match items.len().checked_sub(SHOWN).filter(|more| *more > 0) {
         Some(more) => format!("{shown} and {more} more"),
         None => shown,
@@ -487,7 +562,10 @@ pub(crate) fn compute(ctx: &GateContext) -> Staleness {
 /// check` does, and asks git two questions per base commit and nothing else. `code_tree` is the code tree now
 /// (the one `canon gate check` sets on its context); it is asked for only when a cell is unread without it, since
 /// a cell whose record's code tree is the current one never reaches git.
-pub fn unresolvable_cells(ctx: &GateContext, code_tree: impl FnOnce() -> Option<String>) -> Unresolvable {
+pub fn unresolvable_cells(
+    ctx: &GateContext,
+    code_tree: impl FnOnce() -> Option<String>,
+) -> Unresolvable {
     let without = evaluate(ctx, None).unresolvable;
     if without.is_empty() {
         return without;
@@ -508,7 +586,9 @@ fn evaluate(ctx: &GateContext, code_tree: Option<&str>) -> Staleness {
         // No `evidence_sha` at all: neither tier has a starting
         // ref to query. Unresolvable, never assumed stale (module
         // doc).
-        let Some(sha) = cell.evidence_sha.as_ref() else { continue };
+        let Some(sha) = cell.evidence_sha.as_ref() else {
+            continue;
+        };
         // The code is what it was when the evidence was recorded (D7b):
         // commits since then (docs, specs, briefs) did not move it, so no
         // surface changed and the ceiling is not about code.
@@ -537,7 +617,10 @@ fn evaluate(ctx: &GateContext, code_tree: Option<&str>) -> Staleness {
 
         let mut reasons: Vec<String> = Vec::new();
 
-        let surface_scoped = ctx.policy.surface_scoped(&cell.raw, now).unwrap_or(DEFAULT_SURFACE_SCOPED);
+        let surface_scoped = ctx
+            .policy
+            .surface_scoped(&cell.raw, now)
+            .unwrap_or(DEFAULT_SURFACE_SCOPED);
         if surface_scoped && !cell.surface_ref.is_empty() {
             // `None` (unresolvable diff query) contributes nothing
             // to this tier — never assumed stale.
@@ -563,9 +646,14 @@ fn evaluate(ctx: &GateContext, code_tree: Option<&str>) -> Staleness {
         let commits_behind = memo.commits_behind(repo, sha.as_str());
         unanswered |= commits_behind.is_none();
         if let Some(commits_behind) = commits_behind {
-            let ceiling = ctx.policy.max_commits_behind(&cell.raw, now).unwrap_or(DEFAULT_MAX_COMMITS_BEHIND);
+            let ceiling = ctx
+                .policy
+                .max_commits_behind(&cell.raw, now)
+                .unwrap_or(DEFAULT_MAX_COMMITS_BEHIND);
             if commits_behind > ceiling {
-                reasons.push(format!("{commits_behind} commits behind HEAD (max_commits_behind={ceiling})"));
+                reasons.push(format!(
+                    "{commits_behind} commits behind HEAD (max_commits_behind={ceiling})"
+                ));
             }
         }
 
@@ -577,7 +665,11 @@ fn evaluate(ctx: &GateContext, code_tree: Option<&str>) -> Staleness {
         }
 
         if !reasons.is_empty() {
-            violations.push(Violation::new(FailureClass::StaleEvidence, cell.subject.clone(), reasons.join("; ")));
+            violations.push(Violation::new(
+                FailureClass::StaleEvidence,
+                cell.subject.clone(),
+                reasons.join("; "),
+            ));
         }
     }
 
@@ -594,11 +686,18 @@ fn evaluate(ctx: &GateContext, code_tree: Option<&str>) -> Staleness {
         subjects.sort_unstable();
         subjects.dedup();
         unresolvable.subjects = subjects.len();
-        unresolvable.first = subjects.iter().take(SHOWN).map(|subject| (*subject).to_string()).collect();
+        unresolvable.first = subjects
+            .iter()
+            .take(SHOWN)
+            .map(|subject| (*subject).to_string())
+            .collect();
         unresolvable.shallow = memo.shallow(repo);
     }
 
-    Staleness { violations, unresolvable }
+    Staleness {
+        violations,
+        unresolvable,
+    }
 }
 
 #[cfg(test)]
@@ -611,12 +710,15 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use canon_policy::SchemaRegistry;
     use crate::context::GateCtx;
     use crate::policy::{PolicyField, PolicyResolution, StalenessPolicy};
+    use canon_policy::SchemaRegistry;
 
     fn git(repo: &Path, args: &[&str]) {
-        GitCall::new(repo).args(args).run().unwrap_or_else(|error| panic!("{error}"));
+        GitCall::new(repo)
+            .args(args)
+            .run()
+            .unwrap_or_else(|error| panic!("{error}"));
     }
 
     fn init_repo(repo: &Path) {
@@ -631,19 +733,47 @@ mod tests {
         std::fs::write(&path, content).unwrap();
         git(repo, &["add", "-A"]);
         git(repo, &["commit", "-q", "-m", message]);
-        GitCall::new(repo).args(["rev-parse", "HEAD"]).run().unwrap().stdout_trimmed()
+        GitCall::new(repo)
+            .args(["rev-parse", "HEAD"])
+            .run()
+            .unwrap()
+            .stdout_trimmed()
     }
 
     /// Writes one green `EvidenceRecord` with its NATIVE
     /// `evidence_sha`/`surface_ref` fields set (s15 P3b — no longer a
     /// raw-JSON companion, module doc) into `ledger_root`, through the
     /// ordinary typed write path.
-    fn write_green_record(ledger_root: &Path, task: &str, role: &str, evidence_sha: &str, surface_ref: &[&str]) {
-        let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("agent", RoleId::parse(role).unwrap()));
-        let record = EvidenceRecord::new(envelope, Some(TaskId::parse(task).unwrap()), None, None, EvidenceVerdict::Faithful)
-            .with_evidence_sha(Sha::parse(evidence_sha).unwrap())
-            .with_surface_ref(surface_ref.iter().map(std::string::ToString::to_string).collect());
-        GitTier::new(ledger_root).write(&record).expect("write evidence record");
+    fn write_green_record(
+        ledger_root: &Path,
+        task: &str,
+        role: &str,
+        evidence_sha: &str,
+        surface_ref: &[&str],
+    ) {
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Evidence,
+            Utc::now(),
+            Actor::new("agent", RoleId::parse(role).unwrap()),
+        );
+        let record = EvidenceRecord::new(
+            envelope,
+            Some(TaskId::parse(task).unwrap()),
+            None,
+            None,
+            EvidenceVerdict::Faithful,
+        )
+        .with_evidence_sha(Sha::parse(evidence_sha).unwrap())
+        .with_surface_ref(
+            surface_ref
+                .iter()
+                .map(std::string::ToString::to_string)
+                .collect(),
+        );
+        GitTier::new(ledger_root)
+            .write(&record)
+            .expect("write evidence record");
     }
 
     /// Same as [`write_green_record`] but with an explicit `verdict`
@@ -651,19 +781,48 @@ mod tests {
     /// SAME (subject, role) cell where the caller controls which one
     /// is "latest" by `at`, rather than relying on `Utc::now()`'s
     /// natural ordering across two calls a few nanoseconds apart.
-    fn write_record_at(ledger_root: &Path, task: &str, role: &str, verdict: EvidenceVerdict, at: DateTime<Utc>, evidence_sha: &str, surface_ref: &[&str]) {
-        let envelope = Envelope::new(1, RecordKind::Evidence, at, Actor::new("agent", RoleId::parse(role).unwrap()));
-        let record = EvidenceRecord::new(envelope, Some(TaskId::parse(task).unwrap()), None, None, verdict)
-            .with_evidence_sha(Sha::parse(evidence_sha).unwrap())
-            .with_surface_ref(surface_ref.iter().map(std::string::ToString::to_string).collect());
-        GitTier::new(ledger_root).write(&record).expect("write evidence record");
+    fn write_record_at(
+        ledger_root: &Path,
+        task: &str,
+        role: &str,
+        verdict: EvidenceVerdict,
+        at: DateTime<Utc>,
+        evidence_sha: &str,
+        surface_ref: &[&str],
+    ) {
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Evidence,
+            at,
+            Actor::new("agent", RoleId::parse(role).unwrap()),
+        );
+        let record = EvidenceRecord::new(
+            envelope,
+            Some(TaskId::parse(task).unwrap()),
+            None,
+            None,
+            verdict,
+        )
+        .with_evidence_sha(Sha::parse(evidence_sha).unwrap())
+        .with_surface_ref(
+            surface_ref
+                .iter()
+                .map(std::string::ToString::to_string)
+                .collect(),
+        );
+        GitTier::new(ledger_root)
+            .write(&record)
+            .expect("write evidence record");
     }
 
     fn policy_with(max_commits_behind: u32, surface_scoped: bool) -> PolicyResolution {
         PolicyResolution {
             trust_required: Default::default(),
             trust_sample: Default::default(),
-            staleness: StalenessPolicy { max_commits_behind: PolicyField::Flat(max_commits_behind), surface_scoped: PolicyField::Flat(surface_scoped) },
+            staleness: StalenessPolicy {
+                max_commits_behind: PolicyField::Flat(max_commits_behind),
+                surface_scoped: PolicyField::Flat(surface_scoped),
+            },
             risk_routing: Default::default(),
             risk_tiers: Default::default(),
             spec_coverage: None,
@@ -678,7 +837,9 @@ mod tests {
     /// policy (`policy_with` builds `Flat`-only fields), so any fixed
     /// instant is equally valid here.
     fn fixed_now() -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z").unwrap().with_timezone(&Utc)
+        DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc)
     }
 
     /// Builds a `GateContext` around a caller-supplied `policy`
@@ -687,11 +848,22 @@ mod tests {
     /// `GateContext::load` itself would (s15 P3b: `StalenessCheck` now
     /// reads `ctx.evidence` directly, so this fixture must actually
     /// populate it, never leave it empty).
-    fn ctx_for(repo: &Path, ledger_root: &Path, policy: PolicyResolution, now: DateTime<Utc>) -> GateContext {
-        let read = GitTier::new(ledger_root).read(&TierQuery::kind(RecordKind::Evidence)).unwrap_or_default();
-        let (evidence, _validation_violations) = canon_model::validate_evidence_batch(&read.records);
+    fn ctx_for(
+        repo: &Path,
+        ledger_root: &Path,
+        policy: PolicyResolution,
+        now: DateTime<Utc>,
+    ) -> GateContext {
+        let read = GitTier::new(ledger_root)
+            .read(&TierQuery::kind(RecordKind::Evidence))
+            .unwrap_or_default();
+        let (evidence, _validation_violations) =
+            canon_model::validate_evidence_batch(&read.records);
         GateContext {
-            ctx: GateCtx { repo: repo.to_path_buf(), ledger_root: ledger_root.to_path_buf() },
+            ctx: GateCtx {
+                repo: repo.to_path_buf(),
+                ledger_root: ledger_root.to_path_buf(),
+            },
             policy,
             evidence,
             audits: Vec::new(),
@@ -720,10 +892,21 @@ mod tests {
         let sha = write_and_commit(repo, "crates/foo/src/bar.rs", "fn bar() {}", "initial");
 
         let ledger_root = repo.join(".canon/ledger");
-        write_green_record(&ledger_root, "s5#1.7", "implementer", &sha, &["crates/foo/src/bar.rs"]);
+        write_green_record(
+            &ledger_root,
+            "s5#1.7",
+            "implementer",
+            &sha,
+            &["crates/foo/src/bar.rs"],
+        );
 
         // Move HEAD by touching the DECLARED surface file.
-        write_and_commit(repo, "crates/foo/src/bar.rs", "fn bar() { /* changed */ }", "surface changed");
+        write_and_commit(
+            repo,
+            "crates/foo/src/bar.rs",
+            "fn bar() { /* changed */ }",
+            "surface changed",
+        );
 
         let ctx = ctx_for(repo, &ledger_root, policy_with(50, true), fixed_now());
         let violations = StalenessCheck.run(&ctx);
@@ -745,7 +928,12 @@ mod tests {
             write_green_record(&ledger_root, "s5#1.7", "implementer", &sha, &[name]);
             write_and_commit(repo, name, "fn a() { /* changed */ }", "surface changed");
 
-            let violations = StalenessCheck.run(&ctx_for(repo, &ledger_root, policy_with(50, true), fixed_now()));
+            let violations = StalenessCheck.run(&ctx_for(
+                repo,
+                &ledger_root,
+                policy_with(50, true),
+                fixed_now(),
+            ));
             assert_eq!(violations.len(), 1, "{name}: {violations:?}");
         }
     }
@@ -753,24 +941,60 @@ mod tests {
     /// A commit that adds a file whose name is no UTF-8 string: the diff answer is unknown, never "stale" and never
     /// "clean" for the surface it also changed.
     #[test]
-    fn gate_git_boundary_07_a_name_that_is_not_utf8_leaves_the_surface_query_unanswered_and_the_evidence_not_stale() {
+    fn gate_git_boundary_07_a_name_that_is_not_utf8_leaves_the_surface_query_unanswered_and_the_evidence_not_stale(
+    ) {
         let dir = TempDir::new().unwrap();
         let repo = dir.path();
         init_repo(repo);
         let sha = write_and_commit(repo, "crates/foo/src/bar.rs", "fn bar() {}", "initial");
         let ledger_root = repo.join(".canon/ledger");
-        write_green_record(&ledger_root, "s5#1.7", "implementer", &sha, &["crates/foo/src/bar.rs"]);
+        write_green_record(
+            &ledger_root,
+            "s5#1.7",
+            "implementer",
+            &sha,
+            &["crates/foo/src/bar.rs"],
+        );
 
-        std::fs::write(repo.join("crates/foo/src/bar.rs"), "fn bar() { /* changed */ }").unwrap();
+        std::fs::write(
+            repo.join("crates/foo/src/bar.rs"),
+            "fn bar() { /* changed */ }",
+        )
+        .unwrap();
         git(repo, &["add", "-A"]);
-        let blob = GitCall::new(repo).args(["hash-object", "-w", "--stdin"]).stdin(b"x").run().unwrap().stdout_trimmed();
+        let blob = GitCall::new(repo)
+            .args(["hash-object", "-w", "--stdin"])
+            .stdin(b"x")
+            .run()
+            .unwrap()
+            .stdout_trimmed();
         let mut entry = format!("100644 {blob}\tcrates/").into_bytes();
         entry.extend_from_slice(b"\xff.rs\n");
-        GitCall::new(repo).args(["update-index", "--add", "--index-info"]).stdin(&entry).run().unwrap();
-        git(repo, &["commit", "-q", "-m", "changes the surface and adds a name that is not UTF-8"]);
+        GitCall::new(repo)
+            .args(["update-index", "--add", "--index-info"])
+            .stdin(&entry)
+            .run()
+            .unwrap();
+        git(
+            repo,
+            &[
+                "commit",
+                "-q",
+                "-m",
+                "changes the surface and adds a name that is not UTF-8",
+            ],
+        );
 
-        let violations = StalenessCheck.run(&ctx_for(repo, &ledger_root, policy_with(50, true), fixed_now()));
-        assert!(violations.is_empty(), "the query has no answer, so nothing is asserted: {violations:?}");
+        let violations = StalenessCheck.run(&ctx_for(
+            repo,
+            &ledger_root,
+            policy_with(50, true),
+            fixed_now(),
+        ));
+        assert!(
+            violations.is_empty(),
+            "the query has no answer, so nothing is asserted: {violations:?}"
+        );
     }
 
     #[test]
@@ -781,10 +1005,21 @@ mod tests {
         let sha = write_and_commit(repo, "crates/foo/src/bar.rs", "fn bar() {}", "initial");
 
         let ledger_root = repo.join(".canon/ledger");
-        write_green_record(&ledger_root, "s5#1.7", "implementer", &sha, &["crates/foo/src/bar.rs"]);
+        write_green_record(
+            &ledger_root,
+            "s5#1.7",
+            "implementer",
+            &sha,
+            &["crates/foo/src/bar.rs"],
+        );
 
         // Move HEAD via an UNRELATED file — the declared surface never changes.
-        write_and_commit(repo, "crates/other/src/unrelated.rs", "fn unrelated() {}", "unrelated change");
+        write_and_commit(
+            repo,
+            "crates/other/src/unrelated.rs",
+            "fn unrelated() {}",
+            "unrelated change",
+        );
 
         let ctx = ctx_for(repo, &ledger_root, policy_with(50, true), fixed_now());
         assert!(StalenessCheck.run(&ctx).is_empty());
@@ -801,10 +1036,26 @@ mod tests {
         let sha = write_and_commit(repo, "crates/foo/src/bar.rs", "fn bar() {}", "initial");
 
         let ledger_root = repo.join(".canon/ledger");
-        write_green_record(&ledger_root, "s5#1.7", "implementer", &sha, &["crates/foo/src/bar.rs"]);
+        write_green_record(
+            &ledger_root,
+            "s5#1.7",
+            "implementer",
+            &sha,
+            &["crates/foo/src/bar.rs"],
+        );
 
-        write_and_commit(repo, "crates/other/src/unrelated.rs", "fn unrelated() {}", "unrelated change 1");
-        write_and_commit(repo, "crates/other/src/unrelated2.rs", "fn unrelated() {}", "unrelated change 2");
+        write_and_commit(
+            repo,
+            "crates/other/src/unrelated.rs",
+            "fn unrelated() {}",
+            "unrelated change 1",
+        );
+        write_and_commit(
+            repo,
+            "crates/other/src/unrelated2.rs",
+            "fn unrelated() {}",
+            "unrelated change 2",
+        );
 
         // Ceiling of 1: two unrelated commits already exceed it, even
         // though the declared surface file is untouched.
@@ -841,10 +1092,19 @@ mod tests {
         let ledger_root = repo.join(".canon/ledger");
         // Well-formed 40-hex sha grammar, but it never existed in this repo's history.
         let fake_sha = "0".repeat(40);
-        write_green_record(&ledger_root, "s5#1.7", "implementer", &fake_sha, &["README.md"]);
+        write_green_record(
+            &ledger_root,
+            "s5#1.7",
+            "implementer",
+            &fake_sha,
+            &["README.md"],
+        );
 
         let ctx = ctx_for(repo, &ledger_root, policy_with(50, true), fixed_now());
-        assert!(StalenessCheck.run(&ctx).is_empty(), "an unresolvable sha must never be treated as stale");
+        assert!(
+            StalenessCheck.run(&ctx).is_empty(),
+            "an unresolvable sha must never be treated as stale"
+        );
     }
 
     #[test]
@@ -855,13 +1115,29 @@ mod tests {
         write_and_commit(repo, "README.md", "hello", "initial");
 
         let ledger_root = repo.join(".canon/ledger");
-        let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("agent", RoleId::parse("implementer").unwrap()));
-        let record = EvidenceRecord::new(envelope, Some(TaskId::parse("s5#1.7").unwrap()), None, None, EvidenceVerdict::Faithful);
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Evidence,
+            Utc::now(),
+            Actor::new("agent", RoleId::parse("implementer").unwrap()),
+        );
+        let record = EvidenceRecord::new(
+            envelope,
+            Some(TaskId::parse("s5#1.7").unwrap()),
+            None,
+            None,
+            EvidenceVerdict::Faithful,
+        );
         let value = serde_json::to_value(&record).unwrap();
-        GitTier::new(&ledger_root).write(&RawWrite(RawRecord(value))).unwrap();
+        GitTier::new(&ledger_root)
+            .write(&RawWrite(RawRecord(value)))
+            .unwrap();
 
         let ctx = ctx_for(repo, &ledger_root, policy_with(0, true), fixed_now());
-        assert!(StalenessCheck.run(&ctx).is_empty(), "no evidence_sha at all means neither tier can be evaluated");
+        assert!(
+            StalenessCheck.run(&ctx).is_empty(),
+            "no evidence_sha at all means neither tier can be evaluated"
+        );
     }
 
     #[test]
@@ -872,21 +1148,49 @@ mod tests {
         let sha = write_and_commit(repo, "crates/foo/src/bar.rs", "fn bar() {}", "initial");
 
         let ledger_root = repo.join(".canon/ledger");
-        let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("agent", RoleId::parse("implementer").unwrap()));
-        let record = EvidenceRecord::new(envelope, Some(TaskId::parse("s5#1.7").unwrap()), None, None, EvidenceVerdict::Divergent);
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Evidence,
+            Utc::now(),
+            Actor::new("agent", RoleId::parse("implementer").unwrap()),
+        );
+        let record = EvidenceRecord::new(
+            envelope,
+            Some(TaskId::parse("s5#1.7").unwrap()),
+            None,
+            None,
+            EvidenceVerdict::Divergent,
+        );
         let mut value = serde_json::to_value(&record).unwrap();
-        value.as_object_mut().unwrap().insert("evidence_sha".to_string(), serde_json::json!(sha));
-        value.as_object_mut().unwrap().insert("surface_ref".to_string(), serde_json::json!(["crates/foo/src/bar.rs"]));
-        GitTier::new(&ledger_root).write(&RawWrite(RawRecord(value))).unwrap();
+        value
+            .as_object_mut()
+            .unwrap()
+            .insert("evidence_sha".to_string(), serde_json::json!(sha));
+        value.as_object_mut().unwrap().insert(
+            "surface_ref".to_string(),
+            serde_json::json!(["crates/foo/src/bar.rs"]),
+        );
+        GitTier::new(&ledger_root)
+            .write(&RawWrite(RawRecord(value)))
+            .unwrap();
 
-        write_and_commit(repo, "crates/foo/src/bar.rs", "fn bar() { /* changed */ }", "surface changed");
+        write_and_commit(
+            repo,
+            "crates/foo/src/bar.rs",
+            "fn bar() { /* changed */ }",
+            "surface changed",
+        );
 
         let ctx = ctx_for(repo, &ledger_root, policy_with(0, true), fixed_now());
-        assert!(StalenessCheck.run(&ctx).is_empty(), "staleness only ever degrades an ALREADY-green record");
+        assert!(
+            StalenessCheck.run(&ctx).is_empty(),
+            "staleness only ever degrades an ALREADY-green record"
+        );
     }
 
     #[test]
-    fn a_newer_non_green_latest_verdict_suppresses_staleness_for_an_older_superseded_green_record() {
+    fn a_newer_non_green_latest_verdict_suppresses_staleness_for_an_older_superseded_green_record()
+    {
         // Reordering regression: `fold_latest_green_cells` must fold
         // to the LATEST record per cell FIRST, THEN test verdict —
         // never filter to `Faithful` records before the last-wins
@@ -903,15 +1207,36 @@ mod tests {
         let new_at = Utc::now();
 
         // OLD Faithful record for this cell...
-        write_record_at(&ledger_root, "s5#1.7", "implementer", EvidenceVerdict::Faithful, old_at, &sha, &["crates/foo/src/bar.rs"]);
+        write_record_at(
+            &ledger_root,
+            "s5#1.7",
+            "implementer",
+            EvidenceVerdict::Faithful,
+            old_at,
+            &sha,
+            &["crates/foo/src/bar.rs"],
+        );
         // ...superseded by a NEWER Divergent record for the SAME
         // (subject, role) cell — last-wins makes this the cell's
         // current answer, and it is not green.
-        write_record_at(&ledger_root, "s5#1.7", "implementer", EvidenceVerdict::Divergent, new_at, &sha, &["crates/foo/src/bar.rs"]);
+        write_record_at(
+            &ledger_root,
+            "s5#1.7",
+            "implementer",
+            EvidenceVerdict::Divergent,
+            new_at,
+            &sha,
+            &["crates/foo/src/bar.rs"],
+        );
 
         // Move HEAD by touching the declared surface file — would
         // trip staleness for a genuinely green cell.
-        write_and_commit(repo, "crates/foo/src/bar.rs", "fn bar() { /* changed */ }", "surface changed");
+        write_and_commit(
+            repo,
+            "crates/foo/src/bar.rs",
+            "fn bar() { /* changed */ }",
+            "surface changed",
+        );
 
         let ctx = ctx_for(repo, &ledger_root, policy_with(50, true), fixed_now());
         assert!(
@@ -931,7 +1256,9 @@ mod tests {
     // time), so this test's own expected verdict is reproducible.
 
     fn evidence_at() -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z").unwrap().with_timezone(&Utc)
+        DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc)
     }
 
     /// Age = 1 day: below the fixture's `age_days(record.at) > 5` threshold.
@@ -961,12 +1288,29 @@ mod tests {
         let sha = write_and_commit(&repo, "crates/foo/src/bar.rs", "fn bar() {}", "initial");
 
         let ledger_root = repo.join(canon_store::storage::LEDGER_ROOT);
-        write_record_at(&ledger_root, "s5#1.7", "implementer", EvidenceVerdict::Faithful, evidence_at(), &sha, &["crates/foo/src/bar.rs"]);
+        write_record_at(
+            &ledger_root,
+            "s5#1.7",
+            "implementer",
+            EvidenceVerdict::Faithful,
+            evidence_at(),
+            &sha,
+            &["crates/foo/src/bar.rs"],
+        );
 
-        write_and_commit(&repo, "crates/foo/src/bar.rs", "fn bar() { /* changed */ }", "surface changed");
+        write_and_commit(
+            &repo,
+            "crates/foo/src/bar.rs",
+            "fn bar() { /* changed */ }",
+            "surface changed",
+        );
 
         std::fs::create_dir_all(repo.join(".canon")).unwrap();
-        std::fs::write(repo.join(".canon").join("policy.yaml"), "staleness:\n  surface_scoped:\n    cel: \"age_days(record.at) > 5\"\n").unwrap();
+        std::fs::write(
+            repo.join(".canon").join("policy.yaml"),
+            "staleness:\n  surface_scoped:\n    cel: \"age_days(record.at) > 5\"\n",
+        )
+        .unwrap();
 
         (dir, repo)
     }
@@ -978,7 +1322,11 @@ mod tests {
         let now = now_after_threshold();
 
         let ctx1 = GateContext::load(GateCtx::from_repo(&repo), &registry, now).unwrap();
-        assert!(ctx1.policy.is_clean(), "diagnostics: {:?}", ctx1.policy.diagnostics);
+        assert!(
+            ctx1.policy.is_clean(),
+            "diagnostics: {:?}",
+            ctx1.policy.diagnostics
+        );
         let report1 = StalenessCheck.run(&ctx1);
         assert!(!report1.is_empty(), "sanity: this fixture at now_after_threshold must actually fire a violation, or this test proves nothing");
 
@@ -994,9 +1342,17 @@ mod tests {
         let registry = SchemaRegistry::load();
         let now = now_after_threshold();
 
-        let reports: Vec<_> = (0..3).map(|_| StalenessCheck.run(&GateContext::load(GateCtx::from_repo(&repo), &registry, now).unwrap())).collect();
+        let reports: Vec<_> = (0..3)
+            .map(|_| {
+                StalenessCheck
+                    .run(&GateContext::load(GateCtx::from_repo(&repo), &registry, now).unwrap())
+            })
+            .collect();
         assert_eq!(reports[0], reports[1], "run 1 vs run 2 must agree");
-        assert_eq!(reports[1], reports[2], "run 2 vs run 3 must agree — no run-to-run drift at a fixed now");
+        assert_eq!(
+            reports[1], reports[2],
+            "run 2 vs run 3 must agree — no run-to-run drift at a fixed now"
+        );
     }
 
     #[test]
@@ -1004,14 +1360,21 @@ mod tests {
         let (_dir, repo) = time_bearing_fixture();
         let registry = SchemaRegistry::load();
 
-        let ctx_before = GateContext::load(GateCtx::from_repo(&repo), &registry, now_before_threshold()).unwrap();
-        assert!(ctx_before.policy.is_clean(), "diagnostics: {:?}", ctx_before.policy.diagnostics);
+        let ctx_before =
+            GateContext::load(GateCtx::from_repo(&repo), &registry, now_before_threshold())
+                .unwrap();
+        assert!(
+            ctx_before.policy.is_clean(),
+            "diagnostics: {:?}",
+            ctx_before.policy.diagnostics
+        );
         assert!(
             StalenessCheck.run(&ctx_before).is_empty(),
             "age below the age_days threshold: surface_scoped resolves false, the surface-changed reason is never checked"
         );
 
-        let ctx_after = GateContext::load(GateCtx::from_repo(&repo), &registry, now_after_threshold()).unwrap();
+        let ctx_after =
+            GateContext::load(GateCtx::from_repo(&repo), &registry, now_after_threshold()).unwrap();
         let violations = StalenessCheck.run(&ctx_after);
         assert_eq!(violations.len(), 1, "age above the age_days threshold: surface_scoped resolves true and the declared surface changed since the evidence sha");
         assert_eq!(violations[0].class, FailureClass::StaleEvidence);
@@ -1020,14 +1383,20 @@ mod tests {
 
     /// The subjects a set of fixed-task records is about, as the check names them.
     fn stale_subjects(violations: &[Violation]) -> Vec<&str> {
-        let mut subjects: Vec<&str> = violations.iter().map(|violation| violation.subject.as_str()).collect();
+        let mut subjects: Vec<&str> = violations
+            .iter()
+            .map(|violation| violation.subject.as_str())
+            .collect();
         subjects.sort_unstable();
         subjects
     }
 
     /// A repository with one commit holding `files`, and a green record per `(task, declared)` pair of `declarations`
     /// whose base is that commit. Returns the repository, its ledger root and the base.
-    fn repo_with_records(files: &[&str], declarations: &[(&str, &[&str])]) -> (TempDir, PathBuf, String) {
+    fn repo_with_records(
+        files: &[&str],
+        declarations: &[(&str, &[&str])],
+    ) -> (TempDir, PathBuf, String) {
         let dir = TempDir::new().unwrap();
         let repo = dir.path().to_path_buf();
         init_repo(&repo);
@@ -1038,7 +1407,11 @@ mod tests {
         }
         git(&repo, &["add", "-A"]);
         git(&repo, &["commit", "-q", "-m", "base"]);
-        let base = GitCall::new(&repo).args(["rev-parse", "HEAD"]).run().unwrap().stdout_trimmed();
+        let base = GitCall::new(&repo)
+            .args(["rev-parse", "HEAD"])
+            .run()
+            .unwrap()
+            .stdout_trimmed();
         let ledger_root = repo.join(".canon/ledger");
         for (task, declared) in declarations {
             write_green_record(&ledger_root, task, "implementer", &base, declared);
@@ -1047,29 +1420,67 @@ mod tests {
     }
 
     fn violations_of(dir: &TempDir, ledger_root: &Path) -> Vec<Violation> {
-        StalenessCheck.run(&ctx_for(dir.path(), ledger_root, policy_with(50, true), fixed_now()))
+        StalenessCheck.run(&ctx_for(
+            dir.path(),
+            ledger_root,
+            policy_with(50, true),
+            fixed_now(),
+        ))
     }
 
     #[test]
     fn a_directory_and_a_glob_declared_as_the_surface_go_stale_when_a_file_under_them_changes() {
-        let declarations: [(&str, &[&str]); 4] = [("s1#1.1", &["src/"]), ("s1#1.2", &["src"]), ("s1#1.3", &["src/**"]), ("s1#1.4", &["src/*.rs"])];
+        let declarations: [(&str, &[&str]); 4] = [
+            ("s1#1.1", &["src/"]),
+            ("s1#1.2", &["src"]),
+            ("s1#1.3", &["src/**"]),
+            ("s1#1.4", &["src/*.rs"]),
+        ];
         let (dir, ledger_root, _) = repo_with_records(&["src/a.rs", "lib/z.rs"], &declarations);
         write_and_commit(dir.path(), "src/a.rs", "2", "edit");
 
         let violations = violations_of(&dir, &ledger_root);
-        assert_eq!(stale_subjects(&violations), ["s1#1.1", "s1#1.2", "s1#1.3", "s1#1.4"], "{violations:?}");
+        assert_eq!(
+            stale_subjects(&violations),
+            ["s1#1.1", "s1#1.2", "s1#1.3", "s1#1.4"],
+            "{violations:?}"
+        );
         for (violation, (_, declared)) in stale_subjects(&violations).iter().zip(&declarations) {
-            let detail = &violations.iter().find(|v| v.subject == *violation).unwrap().detail;
-            assert!(detail.contains(&format!("`{}`", declared[0])) && detail.contains("`src/a.rs`"), "the reason names the declaration and the path: {detail}");
+            let detail = &violations
+                .iter()
+                .find(|v| v.subject == *violation)
+                .unwrap()
+                .detail;
+            assert!(
+                detail.contains(&format!("`{}`", declared[0])) && detail.contains("`src/a.rs`"),
+                "the reason names the declaration and the path: {detail}"
+            );
         }
     }
 
     #[test]
     fn a_glob_that_does_not_cross_a_slash_is_not_stale_for_a_file_in_a_subdirectory() {
-        let declarations: [(&str, &[&str]); 3] = [("s1#1.1", &["src/*.rs"]), ("s1#1.2", &["src/"]), ("s1#1.3", &["Cargo.toml"])];
-        let (dir, ledger_root, _) = repo_with_records(&["src/a.rs", "src/x/b.rs", "Cargo.toml", "crates/x/Cargo.toml"], &declarations);
+        let declarations: [(&str, &[&str]); 3] = [
+            ("s1#1.1", &["src/*.rs"]),
+            ("s1#1.2", &["src/"]),
+            ("s1#1.3", &["Cargo.toml"]),
+        ];
+        let (dir, ledger_root, _) = repo_with_records(
+            &[
+                "src/a.rs",
+                "src/x/b.rs",
+                "Cargo.toml",
+                "crates/x/Cargo.toml",
+            ],
+            &declarations,
+        );
         write_and_commit(dir.path(), "src/x/b.rs", "2", "edit one below src");
-        write_and_commit(dir.path(), "crates/x/Cargo.toml", "2", "edit another crate's manifest");
+        write_and_commit(
+            dir.path(),
+            "crates/x/Cargo.toml",
+            "2",
+            "edit another crate's manifest",
+        );
 
         let violations = violations_of(&dir, &ledger_root);
         assert_eq!(stale_subjects(&violations), ["s1#1.2"], "only the directory covers src/x/b.rs; `src/*.rs` stops at the slash and `Cargo.toml` is the root manifest: {violations:?}");
@@ -1077,27 +1488,54 @@ mod tests {
 
     #[test]
     fn an_exact_file_and_an_effect_give_the_answer_they_gave_before() {
-        let declarations: [(&str, &[&str]); 3] = [("s1#1.1", &["src/a.rs"]), ("s1#1.2", &["effect:payments"]), ("s1#1.3", &["src/a.rs", "effect:payments"])];
+        let declarations: [(&str, &[&str]); 3] = [
+            ("s1#1.1", &["src/a.rs"]),
+            ("s1#1.2", &["effect:payments"]),
+            ("s1#1.3", &["src/a.rs", "effect:payments"]),
+        ];
         let (dir, ledger_root, _) = repo_with_records(&["src/a.rs", "src/b.rs"], &declarations);
         write_and_commit(dir.path(), "src/b.rs", "2", "edit another file");
         assert!(violations_of(&dir, &ledger_root).is_empty());
 
         write_and_commit(dir.path(), "src/a.rs", "2", "edit the declared file");
         let violations = violations_of(&dir, &ledger_root);
-        assert_eq!(stale_subjects(&violations), ["s1#1.1", "s1#1.3"], "{violations:?}");
+        assert_eq!(
+            stale_subjects(&violations),
+            ["s1#1.1", "s1#1.3"],
+            "{violations:?}"
+        );
     }
 
     #[test]
     fn a_base_commit_the_repository_does_not_have_is_counted_and_adds_nothing() {
         let (dir, ledger_root, _) = repo_with_records(&["src/a.rs"], &[]);
-        write_green_record(&ledger_root, "s1#1.1", "implementer", &"1".repeat(40), &["src/"]);
-        write_green_record(&ledger_root, "s1#1.2", "implementer", &"2".repeat(40), &["src/a.rs"]);
+        write_green_record(
+            &ledger_root,
+            "s1#1.1",
+            "implementer",
+            &"1".repeat(40),
+            &["src/"],
+        );
+        write_green_record(
+            &ledger_root,
+            "s1#1.2",
+            "implementer",
+            &"2".repeat(40),
+            &["src/a.rs"],
+        );
         write_and_commit(dir.path(), "src/a.rs", "2", "edit");
 
         let ctx = ctx_for(dir.path(), &ledger_root, policy_with(0, true), fixed_now());
         assert!(StalenessCheck.run(&ctx).is_empty());
         let unresolvable = ctx.staleness_unresolvable();
-        assert_eq!((unresolvable.base_missing, unresolvable.base_not_ancestor, unresolvable.git_unavailable), (2, 0, 0));
+        assert_eq!(
+            (
+                unresolvable.base_missing,
+                unresolvable.base_not_ancestor,
+                unresolvable.git_unavailable
+            ),
+            (2, 0, 0)
+        );
         assert_eq!(unresolvable.first, ["s1#1.1", "s1#1.2"]);
         assert!(!unresolvable.shallow);
     }
@@ -1114,9 +1552,20 @@ mod tests {
 
         let ctx = ctx_for(repo, &ledger_root, policy_with(50, true), fixed_now());
         let violations = StalenessCheck.run(&ctx);
-        assert_eq!(stale_subjects(&violations), ["s1#1.1"], "`<base>..HEAD` differs in src/a.rs, as it did before: {violations:?}");
+        assert_eq!(
+            stale_subjects(&violations),
+            ["s1#1.1"],
+            "`<base>..HEAD` differs in src/a.rs, as it did before: {violations:?}"
+        );
         let unresolvable = ctx.staleness_unresolvable();
-        assert_eq!((unresolvable.base_missing, unresolvable.base_not_ancestor, unresolvable.git_unavailable), (0, 1, 0));
+        assert_eq!(
+            (
+                unresolvable.base_missing,
+                unresolvable.base_not_ancestor,
+                unresolvable.git_unavailable
+            ),
+            (0, 1, 0)
+        );
     }
 
     #[test]
@@ -1126,7 +1575,14 @@ mod tests {
         let ctx = ctx_for(&gone, &ledger_root, policy_with(0, true), fixed_now());
         assert!(StalenessCheck.run(&ctx).is_empty());
         let unresolvable = ctx.staleness_unresolvable();
-        assert_eq!((unresolvable.base_missing, unresolvable.base_not_ancestor, unresolvable.git_unavailable), (0, 0, 1));
+        assert_eq!(
+            (
+                unresolvable.base_missing,
+                unresolvable.base_not_ancestor,
+                unresolvable.git_unavailable
+            ),
+            (0, 0, 1)
+        );
     }
 
     #[test]
@@ -1136,14 +1592,29 @@ mod tests {
         let ctx = ctx_for(dir.path(), &ledger_root, policy_with(50, true), fixed_now());
         assert_eq!(StalenessCheck.run(&ctx).len(), 1);
         assert!(ctx.staleness_unresolvable().is_empty());
-        assert!(unresolvable_cells(&ctx, || panic!("the code tree is not asked for when nothing is unread")).is_empty());
+        assert!(unresolvable_cells(&ctx, || panic!(
+            "the code tree is not asked for when nothing is unread"
+        ))
+        .is_empty());
     }
 
     #[test]
     fn the_report_without_queries_counts_the_cells_the_check_counts() {
         let (dir, ledger_root, _) = repo_with_records(&["src/a.rs"], &[("s1#1.1", &["src/"])]);
-        write_green_record(&ledger_root, "s1#1.2", "implementer", &"3".repeat(40), &["src/"]);
-        write_green_record(&ledger_root, "s1#1.3", "reviewer", &"4".repeat(40), &["src/"]);
+        write_green_record(
+            &ledger_root,
+            "s1#1.2",
+            "implementer",
+            &"3".repeat(40),
+            &["src/"],
+        );
+        write_green_record(
+            &ledger_root,
+            "s1#1.3",
+            "reviewer",
+            &"4".repeat(40),
+            &["src/"],
+        );
         let ctx = ctx_for(dir.path(), &ledger_root, policy_with(50, true), fixed_now());
         let asked = std::cell::Cell::new(0);
         let alone = unresolvable_cells(&ctx, || {
@@ -1162,11 +1633,24 @@ mod tests {
         init_repo(repo);
         let sha = write_and_commit(repo, "code.rs", "0", "initial");
         let ledger_root = repo.join(".canon/ledger");
-        let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("agent", RoleId::parse("implementer").unwrap()));
-        let record = EvidenceRecord::new(envelope, None, Some(canon_model::ScenarioId::parse("gone.leaf.01").unwrap()), None, EvidenceVerdict::Faithful)
-            .with_project_id(canon_model::ProjectId::parse("root").unwrap())
-            .with_evidence_sha(Sha::parse(&sha).unwrap());
-        GitTier::new(&ledger_root).write(&record).expect("write evidence record");
+        let envelope = Envelope::new(
+            1,
+            RecordKind::Evidence,
+            Utc::now(),
+            Actor::new("agent", RoleId::parse("implementer").unwrap()),
+        );
+        let record = EvidenceRecord::new(
+            envelope,
+            None,
+            Some(canon_model::ScenarioId::parse("gone.leaf.01").unwrap()),
+            None,
+            EvidenceVerdict::Faithful,
+        )
+        .with_project_id(canon_model::ProjectId::parse("root").unwrap())
+        .with_evidence_sha(Sha::parse(&sha).unwrap());
+        GitTier::new(&ledger_root)
+            .write(&record)
+            .expect("write evidence record");
         for n in 0..behind {
             write_and_commit(repo, "code.rs", &format!("{}", n + 1), "later");
         }
@@ -1176,7 +1660,8 @@ mod tests {
 
     /// gate.tombstone-corpus.02 (F1, failure path): an empty corpus with no tombstone is not read as a deleted scenario, so the evidence is judged as in 0.39.
     #[test]
-    fn gate_tombstone_corpus_02_an_empty_corpus_with_an_empty_tombstone_set_does_not_make_a_scenario_undeclared() {
+    fn gate_tombstone_corpus_02_an_empty_corpus_with_an_empty_tombstone_set_does_not_make_a_scenario_undeclared(
+    ) {
         let (_dir, ctx) = scenario_ctx(3);
         assert!(ctx.scenarios.is_empty() && ctx.tombstoned_scenarios.is_empty());
         let violations = StalenessCheck.run(&ctx);
@@ -1187,14 +1672,24 @@ mod tests {
     /// gate.tombstone-corpus.01 (F1): the same context with the scenario's tombstone read is absent for the gate; a tombstone of another scenario is not this one's.
     #[test]
     fn gate_tombstone_corpus_01_a_tombstone_in_an_empty_corpus_makes_the_scenario_undeclared() {
-        let key = |id: &str| (canon_model::ProjectId::parse("root").unwrap(), canon_model::ScenarioId::parse(id).unwrap());
+        let key = |id: &str| {
+            (
+                canon_model::ProjectId::parse("root").unwrap(),
+                canon_model::ScenarioId::parse(id).unwrap(),
+            )
+        };
         // The context caches what it derives from the corpus on first use, so each tombstone set gets a context of its own.
         let (_other_dir, mut other) = scenario_ctx(3);
         other.tombstoned_scenarios.insert(key("other.leaf.01"));
-        assert_eq!(StalenessCheck.run(&other).len(), 1, "the tombstone of another scenario does not free this one");
+        assert_eq!(
+            StalenessCheck.run(&other).len(),
+            1,
+            "the tombstone of another scenario does not free this one"
+        );
         let (_dir, mut ctx) = scenario_ctx(3);
         ctx.tombstoned_scenarios.insert(key("gone.leaf.01"));
-        let (violations, unresolvable) = (StalenessCheck.run(&ctx), unresolvable_cells(&ctx, || None));
+        let (violations, unresolvable) =
+            (StalenessCheck.run(&ctx), unresolvable_cells(&ctx, || None));
         assert!(violations.is_empty(), "{violations:?}");
         assert!(unresolvable.is_empty(), "{unresolvable:?}");
     }

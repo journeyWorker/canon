@@ -123,7 +123,11 @@ pub fn brief(kind: ChangeKind, title: &str) -> String {
 
 /// The heading `canon briefs check` and its hints name a section by.
 pub fn heading_of(key: &str) -> &'static str {
-    FEATURE_SECTIONS.iter().chain(CHORE_SECTIONS.iter()).find(|s| s.key == key).map_or("", |s| s.heading)
+    FEATURE_SECTIONS
+        .iter()
+        .chain(CHORE_SECTIONS.iter())
+        .find(|s| s.key == key)
+        .map_or("", |s| s.heading)
 }
 
 #[cfg(test)]
@@ -141,15 +145,32 @@ mod tests {
         let feature = brief(ChangeKind::Feature, "Add login");
         assert_eq!(feature, "# Add login\n\n## Intent\n\nAdd login\n\n## Desired outcome\n\n## User flow\n\n## Step detail\n\n## Acceptance\n\n## Questions and assumptions\n\n## Out of scope\n");
         let chore = brief(ChangeKind::Chore, "Tidy");
-        assert!(chore.starts_with("---\nkind: chore\n---\n\n# Tidy\n\n## Intent\n\nTidy\n\n## Category\n"), "{chore}");
+        assert!(
+            chore.starts_with(
+                "---\nkind: chore\n---\n\n# Tidy\n\n## Intent\n\nTidy\n\n## Category\n"
+            ),
+            "{chore}"
+        );
         assert!(!feature.contains("<!--") && !chore.contains("<!--"));
     }
 
     #[test]
     fn every_section_of_both_kinds_has_guidance_in_both_languages() {
-        for language in [Language { tag: "en".to_string() }, Language { tag: "ko".to_string() }] {
+        for language in [
+            Language {
+                tag: "en".to_string(),
+            },
+            Language {
+                tag: "ko".to_string(),
+            },
+        ] {
             for def in FEATURE_SECTIONS.iter().chain(CHORE_SECTIONS.iter()) {
-                assert!(!guidance(&language, def.key).is_empty(), "{} in {}", def.key, language.tag);
+                assert!(
+                    !guidance(&language, def.key).is_empty(),
+                    "{} in {}",
+                    def.key,
+                    language.tag
+                );
             }
         }
     }

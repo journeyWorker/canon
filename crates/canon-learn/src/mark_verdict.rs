@@ -55,12 +55,28 @@ mod tests {
     use crate::trajectory::Trajectory;
 
     fn regime() -> RegimeKey {
-        RegimeKey::parse(canon_model::ids::regime_key("dev", "repo", "auth", "abc123")).unwrap()
+        RegimeKey::parse(canon_model::ids::regime_key(
+            "dev", "repo", "auth", "abc123",
+        ))
+        .unwrap()
     }
 
     fn trajectory() -> Trajectory {
-        let verdict = VerdictRow { role: RoleId::parse("dev").unwrap(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate };
-        Trajectory::new(TrajectoryId::new(), regime(), "task", "ctx", vec![verdict], Utc::now(), vec![]).unwrap()
+        let verdict = VerdictRow {
+            role: RoleId::parse("dev").unwrap(),
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+        };
+        Trajectory::new(
+            TrajectoryId::new(),
+            regime(),
+            "task",
+            "ctx",
+            vec![verdict],
+            Utc::now(),
+            vec![],
+        )
+        .unwrap()
     }
 
     #[test]
@@ -83,7 +99,10 @@ mod tests {
         store.append(&t).unwrap();
 
         let written = mark_trajectory_verdict(&store, &t.id, VerdictOutcome::Success, 0.9).unwrap();
-        assert_eq!(written, TrajectoryVerdict::new(VerdictOutcome::Success, 0.9));
+        assert_eq!(
+            written,
+            TrajectoryVerdict::new(VerdictOutcome::Success, 0.9)
+        );
 
         let found = store.find_by_id(&t.id).unwrap().unwrap();
         assert!(!found.verdict_record.is_pending());
@@ -98,7 +117,8 @@ mod tests {
         let t = trajectory();
         store.append(&t).unwrap();
 
-        let written = mark_trajectory_verdict(&store, &t.id, VerdictOutcome::Failure, -8.0).unwrap();
+        let written =
+            mark_trajectory_verdict(&store, &t.id, VerdictOutcome::Failure, -8.0).unwrap();
         assert_eq!(written.reward, 0.0);
         let found = store.find_by_id(&t.id).unwrap().unwrap();
         assert_eq!(found.verdict_record.reward, 0.0);
@@ -126,7 +146,8 @@ mod tests {
         let store = ParquetTrajectoryStore::open(dir.path());
         let unknown_id = TrajectoryId::new();
 
-        let err = mark_trajectory_verdict(&store, &unknown_id, VerdictOutcome::Success, 0.9).unwrap_err();
+        let err =
+            mark_trajectory_verdict(&store, &unknown_id, VerdictOutcome::Success, 0.9).unwrap_err();
         assert!(matches!(err, LearnError::UnknownTrajectoryId(id) if id == unknown_id.to_string()));
     }
 

@@ -41,12 +41,12 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use crate::json_out::Report;
 use crate::brief::brief_digest;
 use crate::brief_check::{check, Severity};
 use crate::cli_error::{CliError, CliErrorExt as _};
 use crate::context::resolve_repo_root;
 use crate::delegation::ApprovalDelegation;
+use crate::json_out::Report;
 use crate::policy_approval::ApprovalState;
 use crate::role::Role;
 use canon_ingest::markdown::{field, without_field};
@@ -65,11 +65,26 @@ pub enum ApprovedTextError {
 /// approval) puts `(code tree <id>)` after the marker, before the digest
 /// and outside it, so it never changes what the approval binds. `Err` when the
 /// line would not be read back (the brief ends inside an open code fence or HTML comment).
-pub fn approved_text(text: &str, by: &str, when: &str, note: &str, relay: Option<&ApprovalRelay>, delegation: Option<&ApprovalDelegation>, tree: Option<&str>) -> Result<String, ApprovedTextError> {
+pub fn approved_text(
+    text: &str,
+    by: &str,
+    when: &str,
+    note: &str,
+    relay: Option<&ApprovalRelay>,
+    delegation: Option<&ApprovalDelegation>,
+    tree: Option<&str>,
+) -> Result<String, ApprovedTextError> {
     let body = format!("{}\n\n", without_field(text, "Approved:").trim_end());
-    let value = format!("{by} {when} — \"{note}\"{}{} (brief {})", mark_part(relay, delegation), tree_part(tree), brief_digest(&body));
+    let value = format!(
+        "{by} {when} — \"{note}\"{}{} (brief {})",
+        mark_part(relay, delegation),
+        tree_part(tree),
+        brief_digest(&body)
+    );
     let approved = format!("{body}Approved: {value}\n");
-    if field(&approved, "Approved:") != Some(value.as_str()) || brief_digest(&approved) != brief_digest(&body) {
+    if field(&approved, "Approved:") != Some(value.as_str())
+        || brief_digest(&approved) != brief_digest(&body)
+    {
         return Err(ApprovedTextError::UnreadableLine);
     }
     Ok(approved)
@@ -94,7 +109,10 @@ fn tree_part(tree: Option<&str>) -> String {
 /// text without its `Approved:` lines, normalised the way the approval writes
 /// it (one blank line at the end), so trailing whitespace does not change it.
 pub fn approval_digest(text: &str) -> String {
-    brief_digest(&format!("{}\n\n", without_field(text, "Approved:").trim_end()))
+    brief_digest(&format!(
+        "{}\n\n",
+        without_field(text, "Approved:").trim_end()
+    ))
 }
 
 /// What one approval recorded: the `briefs approve --json` data of one id.
@@ -129,7 +147,10 @@ pub struct RelayAnswer {
 
 impl RelayAnswer {
     fn new(relay: &ApprovalRelay, reference: Option<&str>) -> Self {
-        Self { relay: relay.clone(), reference: reference.map(str::to_string) }
+        Self {
+            relay: relay.clone(),
+            reference: reference.map(str::to_string),
+        }
     }
 }
 
@@ -237,7 +258,12 @@ impl DelegatedCall {
     /// The call as `role` and `actor`, reading the policy and the ledger under `repo` (a resolved repo root).
     pub fn load(repo: &Path, role: Role, actor: &str) -> Result<Self, CliError> {
         let ctx = crate::delegation::load_context(repo)?;
-        Ok(Self { role, actor: actor.to_string(), standing: crate::delegation::Standing::read(repo), ctx })
+        Ok(Self {
+            role,
+            actor: actor.to_string(),
+            standing: crate::delegation::Standing::read(repo),
+            ctx,
+        })
     }
 }
 
@@ -279,7 +305,15 @@ struct Checked {
 /// the brief exists and reads, `canon briefs check` has no blocker, the page's
 /// copy (when there is one) is the file, and an `Approved:` line can be
 /// appended where it will be read.
-fn check_one(repo: &Path, item: Item<'_>, by: &str, note: &str, policy_approved: bool, opts: Opts<'_>, tree: Option<&str>) -> Result<Checked, CliError> {
+fn check_one(
+    repo: &Path,
+    item: Item<'_>,
+    by: &str,
+    note: &str,
+    policy_approved: bool,
+    opts: Opts<'_>,
+    tree: Option<&str>,
+) -> Result<Checked, CliError> {
     let checked = check(repo, item.change)?;
     // A deferred or dropped change takes no approval (0.42 `canon changes defer|drop`): refused with nothing written.
     if let Some(error) = crate::change_state::closed_refusal(repo, &checked.change) {
@@ -290,28 +324,48 @@ fn check_one(repo: &Path, item: Item<'_>, by: &str, note: &str, policy_approved:
         verify_shown(&checked.change, &checked.brief, &path, shown)?;
     }
     if let Some(expected) = item.expected_sha256 {
-        verify_bytes(&checked.brief, std::fs::read(&path).ok().as_deref(), expected)?;
+        verify_bytes(
+            &checked.brief,
+            std::fs::read(&path).ok().as_deref(),
+            expected,
+        )?;
     }
     // Coverage rules (a flow step with no scenario or no failure case) gate
     // shipping, not approval: the human approves the scope before its
     // scenarios exist, and re-approves a changed scope mid-build (0.19 D3).
     let blockers = approval_blockers(&checked.evaluation.findings);
     if !blockers.is_empty() {
-        let listed = blockers.iter().map(|f| format!("{} line {}", f.rule, f.line)).collect::<Vec<_>>().join(", ");
+        let listed = blockers
+            .iter()
+            .map(|f| format!("{} line {}", f.rule, f.line))
+            .collect::<Vec<_>>()
+            .join(", ");
         return Err(refuse(
             "BRIEF_INVALID",
             &format!("{} has {} blocker finding(s): {listed}; `canon briefs check` shows them, and the human approves a brief only once they are cleared", checked.brief, blockers.len()),
         )
         .reason("BLOCKERS").hint(atip::Hint::text("run `canon briefs check`, clear the blockers it lists, then ask the human to approve")));
     }
-    let text = canon_store::eio::read_to_string(&path).map_err(|e| crate::read_cause::brief_unreadable(refuse(crate::read_cause::brief_code(&e), &format!("cannot read `{}`: {e}", checked.brief))))?;
+    let text = canon_store::eio::read_to_string(&path).map_err(|e| {
+        crate::read_cause::brief_unreadable(refuse(
+            crate::read_cause::brief_code(&e),
+            &format!("cannot read `{}`: {e}", checked.brief),
+        ))
+    })?;
     if let Some(expected) = item.expected_sha256 {
         verify_bytes(&checked.brief, Some(text.as_bytes()), expected)?;
     }
     // Under a delegation (0.46) the name, the words and the marker are canon's, read per id from the plan review the approval rests on; the
     // conditions are checked here, after the refusals every approval makes, so an unmet one writes nothing.
     let granted = match opts.delegated {
-        Some(call) => Some(crate::delegation::evaluate(&call.ctx, &call.standing, &checked.change, &approval_digest(&text), call.role, &call.actor)?),
+        Some(call) => Some(crate::delegation::evaluate(
+            &call.ctx,
+            &call.standing,
+            &checked.change,
+            &approval_digest(&text),
+            call.role,
+            &call.actor,
+        )?),
         None => None,
     };
     let (by, note) = match &granted {
@@ -322,21 +376,40 @@ fn check_one(repo: &Path, item: Item<'_>, by: &str, note: &str, policy_approved:
     // The same approval again, by the same human, on a brief and a policy
     // that already carry it: nothing to write. A line older than the change's reopening (`canon changes reopen`)
     // is no approval, so the same words are written again.
-    let predates_reopening = field(&text, "Approved:").is_some_and(|line| crate::change_state::reopened_since(repo, &checked.change, line).is_some());
-    let line_same = !predates_reopening && already_approved_so(&text, by, note, opts.relay, delegation, tree);
-    let policy_current = !policy_approved || crate::policy_approval::matching_approval(repo, by, Some(note), opts.relay).is_some();
+    let predates_reopening = field(&text, "Approved:").is_some_and(|line| {
+        crate::change_state::reopened_since(repo, &checked.change, line).is_some()
+    });
+    let line_same =
+        !predates_reopening && already_approved_so(&text, by, note, opts.relay, delegation, tree);
+    let policy_current = !policy_approved
+        || crate::policy_approval::matching_approval(repo, by, Some(note), opts.relay).is_some();
     // The ref is part of "the same approval" (0.50): the entry of this digest is compared, and a call with no ref and no entry touches nothing.
     let digest = approval_digest(&text);
     let want_ref = opts.relay_ref.map(str::to_string);
-    let entry = (crate::approval_relay::reference_of(&path, &digest) != want_ref).then(|| want_ref.clone());
+    let entry =
+        (crate::approval_relay::reference_of(&path, &digest) != want_ref).then(|| want_ref.clone());
     let unchanged = line_same && policy_current && entry.is_none();
     let write_line = !(line_same && policy_current);
     if write_line {
-        approved_text(&text, by, "1970-01-01T00:00:00Z", note, opts.relay, delegation, tree).map_err(|e| refuse("BRIEF_INVALID", &format!("{}: {e}", checked.brief)).reason("UNAPPROVABLE"))?;
+        approved_text(
+            &text,
+            by,
+            "1970-01-01T00:00:00Z",
+            note,
+            opts.relay,
+            delegation,
+            tree,
+        )
+        .map_err(|e| {
+            refuse("BRIEF_INVALID", &format!("{}: {e}", checked.brief)).reason("UNAPPROVABLE")
+        })?;
     }
     // What the approval will write is checked here, with the rest, so an unwritable brief, approval or relay file refuses before any id is written.
     let approval_file = repo.join(canon_model::paths::POLICY_APPROVAL_FILE);
-    let (relay_file, relay_temp) = (crate::approval_relay::path(&path), crate::approval_relay::temp_path(&path));
+    let (relay_file, relay_temp) = (
+        crate::approval_relay::path(&path),
+        crate::approval_relay::temp_path(&path),
+    );
     let mut targets: Vec<&Path> = Vec::new();
     if write_line {
         if policy_approved {
@@ -348,19 +421,44 @@ fn check_one(repo: &Path, item: Item<'_>, by: &str, note: &str, policy_approved:
         targets.extend([relay_file.as_path(), relay_temp.as_path()]);
     }
     for target in targets {
-        crate::write_mode::check_writable(target).map_err(|e| crate::write_mode::unwritable(target, &e))?;
+        crate::write_mode::check_writable(target)
+            .map_err(|e| crate::write_mode::unwritable(target, &e))?;
     }
     let (by, note, delegation) = (by.to_string(), note.to_string(), delegation.cloned());
-    Ok(Checked { change: checked.change, brief: checked.brief, path, text, unchanged, tree: tree.map(str::to_string), by, note, delegation, digest, want_ref, entry, write_line })
+    Ok(Checked {
+        change: checked.change,
+        brief: checked.brief,
+        path,
+        text,
+        unchanged,
+        tree: tree.map(str::to_string),
+        by,
+        note,
+        delegation,
+        digest,
+        want_ref,
+        entry,
+        write_line,
+    })
 }
 
 /// `Err` unless the digest the human was shown for `change` (`shown`) is the
 /// digest of the brief file now: a relayed approval is of what they read.
-fn verify_shown(change: &ChangeId, brief: &str, path: &Path, shown: &BTreeMap<String, String>) -> Result<(), CliError> {
+fn verify_shown(
+    change: &ChangeId,
+    brief: &str,
+    path: &Path,
+    shown: &BTreeMap<String, String>,
+) -> Result<(), CliError> {
     let Some(digest) = shown.get(change.as_str()) else {
         return Err(crate::cli_error::refused("INPUT_INVALID", "a relayed approval needs, for each change it approves, the digest the human was shown: pass --digest <change>=<the digest `canon briefs get <change> --body` printed>").reason("VALIDATOR").field("--digest").hint(atip::Hint::text(hint_for("RELAY_DIGEST_STALE"))));
     };
-    let text = canon_store::eio::read_to_string(path).map_err(|e| crate::read_cause::brief_unreadable(refuse(crate::read_cause::brief_code(&e), &format!("cannot read `{brief}`: {e}"))))?;
+    let text = canon_store::eio::read_to_string(path).map_err(|e| {
+        crate::read_cause::brief_unreadable(refuse(
+            crate::read_cause::brief_code(&e),
+            &format!("cannot read `{brief}`: {e}"),
+        ))
+    })?;
     let now = approval_digest(&text);
     if digest.eq_ignore_ascii_case(&now) {
         return Ok(());
@@ -373,31 +471,71 @@ fn answer(by: &str, note: &str) -> Result<(String, String), CliError> {
     let (by, note) = (by.trim(), note.trim());
     for (flag, value) in [("--approver", by), ("--note", note)] {
         if value.is_empty() {
-            return Err(refuse("APPROVAL_INVALID", &format!("{flag} must carry the human's answer, not be empty")).field(flag));
+            return Err(refuse(
+                "APPROVAL_INVALID",
+                &format!("{flag} must carry the human's answer, not be empty"),
+            )
+            .field(flag));
         }
         if value.contains(['\n', '\r']) {
-            return Err(refuse("APPROVAL_INVALID", &format!("{flag} must be one line")).field(flag));
+            return Err(
+                refuse("APPROVAL_INVALID", &format!("{flag} must be one line")).field(flag),
+            );
         }
     }
     Ok((by.to_string(), note.to_string()))
 }
 
 /// Writes one approved brief (and, first, the policy approval) at `when`, recording the code tree `checked` saw.
-fn write_one(repo: &Path, checked: Checked, when: &str, policy_approved: bool, relay: Option<&ApprovalRelay>) -> Result<Approved, CliError> {
+fn write_one(
+    repo: &Path,
+    checked: Checked,
+    when: &str,
+    policy_approved: bool,
+    relay: Option<&ApprovalRelay>,
+) -> Result<Approved, CliError> {
     let answer = relay.map(|relay| RelayAnswer::new(relay, checked.want_ref.as_deref()));
-    let line = if checked.write_line { Some(approved_text(&checked.text, &checked.by, when, &checked.note, relay, checked.delegation.as_ref(), checked.tree.as_deref()).map_err(|e| refuse("BRIEF_INVALID", &e.to_string()).reason("UNAPPROVABLE"))?) } else { None };
+    let line = if checked.write_line {
+        Some(
+            approved_text(
+                &checked.text,
+                &checked.by,
+                when,
+                &checked.note,
+                relay,
+                checked.delegation.as_ref(),
+                checked.tree.as_deref(),
+            )
+            .map_err(|e| refuse("BRIEF_INVALID", &e.to_string()).reason("UNAPPROVABLE"))?,
+        )
+    } else {
+        None
+    };
     // Policy first: a failed policy write leaves the brief untouched, and a
     // failed brief write leaves a policy approval that is true on its own.
     if checked.write_line && policy_approved {
-        crate::policy_approval::record_at(repo, &checked.by, Some(&checked.note), when, relay).map_err(|e| refuse("POLICY_APPROVAL_FAILED", &e.to_string()))?;
+        crate::policy_approval::record_at(repo, &checked.by, Some(&checked.note), when, relay)
+            .map_err(|e| refuse("POLICY_APPROVAL_FAILED", &e.to_string()))?;
     }
     // The ref (0.50): the new entries go to a temporary file, then the line, then the file is renamed over `approval-relay.json`; a failure
     // after the line undoes the line, so the brief and the file are never of two approvals.
     let staged = match &checked.entry {
         Some(want) => {
-            let (temp, target) = (crate::approval_relay::temp_path(&checked.path), crate::approval_relay::path(&checked.path));
-            let entries = crate::approval_relay::replaced(crate::approval_relay::read(&checked.path), &checked.digest, want.as_deref());
-            std::fs::write(&temp, crate::approval_relay::render(&entries)).map_err(|e| refuse("BRIEF_WRITE_FAILED", &format!("cannot write `{}`: {e}", temp.display())))?;
+            let (temp, target) = (
+                crate::approval_relay::temp_path(&checked.path),
+                crate::approval_relay::path(&checked.path),
+            );
+            let entries = crate::approval_relay::replaced(
+                crate::approval_relay::read(&checked.path),
+                &checked.digest,
+                want.as_deref(),
+            );
+            std::fs::write(&temp, crate::approval_relay::render(&entries)).map_err(|e| {
+                refuse(
+                    "BRIEF_WRITE_FAILED",
+                    &format!("cannot write `{}`: {e}", temp.display()),
+                )
+            })?;
             Some((temp, target))
         }
         None => None,
@@ -407,7 +545,10 @@ fn write_one(repo: &Path, checked: Checked, when: &str, policy_approved: bool, r
             if let Some((temp, _)) = &staged {
                 let _ = std::fs::remove_file(temp);
             }
-            return Err(refuse("BRIEF_WRITE_FAILED", &format!("cannot write `{}`: {e}", checked.brief)));
+            return Err(refuse(
+                "BRIEF_WRITE_FAILED",
+                &format!("cannot write `{}`: {e}", checked.brief),
+            ));
         }
     }
     if let Some((temp, target)) = &staged {
@@ -416,16 +557,37 @@ fn write_one(repo: &Path, checked: Checked, when: &str, policy_approved: bool, r
             if line.is_some() {
                 let _ = std::fs::write(&checked.path, &checked.text);
             }
-            return Err(refuse("BRIEF_WRITE_FAILED", &format!("cannot write `{}`: {e}", target.display())));
+            return Err(refuse(
+                "BRIEF_WRITE_FAILED",
+                &format!("cannot write `{}`: {e}", target.display()),
+            ));
         }
     }
     let digest = brief_digest(line.as_deref().unwrap_or(&checked.text));
-    Ok(Approved { change: checked.change.as_str().to_string(), brief: checked.brief, digest, approved_by: checked.by, policy_approved, policy_held: None, relay: answer, delegation: checked.delegation })
+    Ok(Approved {
+        change: checked.change.as_str().to_string(),
+        brief: checked.brief,
+        digest,
+        approved_by: checked.by,
+        policy_approved,
+        policy_held: None,
+        relay: answer,
+        delegation: checked.delegation,
+    })
 }
 
 fn already(checked: Checked, policy_approved: bool, relay: Option<&ApprovalRelay>) -> Approved {
     let answer = relay.map(|relay| RelayAnswer::new(relay, checked.want_ref.as_deref()));
-    Approved { change: checked.change.as_str().to_string(), brief: checked.brief, digest: brief_digest(&checked.text), approved_by: checked.by, policy_approved, policy_held: None, relay: answer, delegation: checked.delegation }
+    Approved {
+        change: checked.change.as_str().to_string(),
+        brief: checked.brief,
+        digest: brief_digest(&checked.text),
+        approved_by: checked.by,
+        policy_approved,
+        policy_held: None,
+        relay: answer,
+        delegation: checked.delegation,
+    }
 }
 
 /// The one approval: used by `canon briefs approve` and by the dashboard's
@@ -434,23 +596,61 @@ fn already(checked: Checked, policy_approved: bool, relay: Option<&ApprovalRelay
 /// the caller showed the human), the approval is refused with
 /// [`crate::dashboard_briefs::CHANGED_SINCE_PAGE_LOAD`] when the file's
 /// bytes differ, and nothing is written.
-pub fn approve(repo: &Path, change: Option<&ChangeId>, by: &str, note: &str, expected_sha256: Option<&str>) -> Result<Approved, CliError> {
+pub fn approve(
+    repo: &Path,
+    change: Option<&ChangeId>,
+    by: &str,
+    note: &str,
+    expected_sha256: Option<&str>,
+) -> Result<Approved, CliError> {
     approve_checked(repo, change, by, note, expected_sha256).map(|(approved, _)| approved)
 }
 
 /// [`approve`], also saying whether the brief and the policy already carried
 /// this very approval, in which case nothing was written.
-fn approve_checked(repo: &Path, change: Option<&ChangeId>, by: &str, note: &str, expected_sha256: Option<&str>) -> Result<(Approved, bool), CliError> {
+fn approve_checked(
+    repo: &Path,
+    change: Option<&ChangeId>,
+    by: &str,
+    note: &str,
+    expected_sha256: Option<&str>,
+) -> Result<(Approved, bool), CliError> {
     let (by, note) = answer(by, note)?;
     let (policy_approved, held) = policy_plan(repo);
     // The code tree of the work tree now (0.37), `None` without a git commit: the approval records the code it saw.
     let tree = crate::git_rev::code_tree_if_committed(repo)?;
-    let checked = check_one(repo, Item { change, expected_sha256 }, &by, &note, policy_approved, Opts::default(), tree.as_deref())?;
+    let checked = check_one(
+        repo,
+        Item {
+            change,
+            expected_sha256,
+        },
+        &by,
+        &note,
+        policy_approved,
+        Opts::default(),
+        tree.as_deref(),
+    )?;
     if checked.unchanged {
-        return Ok((Approved { policy_held: held, ..already(checked, policy_approved, None) }, true));
+        return Ok((
+            Approved {
+                policy_held: held,
+                ..already(checked, policy_approved, None)
+            },
+            true,
+        ));
     }
-    let when = crate::change_state::approval_time(repo, &checked.change, Utc::now()).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
-    write_one(repo, checked, &when, policy_approved, None).map(|approved| (Approved { policy_held: held, ..approved }, false))
+    let when = crate::change_state::approval_time(repo, &checked.change, Utc::now())
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    write_one(repo, checked, &when, policy_approved, None).map(|approved| {
+        (
+            Approved {
+                policy_held: held,
+                ..approved
+            },
+            false,
+        )
+    })
 }
 
 /// The error of a call with several ids when any is refused (0.31): the first refused id's own code and reason, with an
@@ -458,7 +658,8 @@ fn approve_checked(repo: &Path, change: Option<&ChangeId>, by: &str, note: &str,
 fn refused_many(refused: Vec<(String, CliError)>) -> CliError {
     let hint = "fix what each refused id names (`canon briefs check` lists blocker findings, a missing brief needs `canon changes create`, an unclosed fence needs closing, a deferred or dropped change takes no approval), then ask the human to approve again";
     let named = |id: &str, e: &CliError| {
-        let error = crate::cli_error::refused(e.code(), format!("`{id}`: {}", e.message())).hint(atip::Hint::text(hint));
+        let error = crate::cli_error::refused(e.code(), format!("`{id}`: {}", e.message()))
+            .hint(atip::Hint::text(hint));
         match e.reason_name() {
             Some(reason) => error.reason(reason),
             None => error,
@@ -487,29 +688,62 @@ pub struct Many {
 /// with `details` for each refused id. Then the ids are written in the order given,
 /// exactly as one id is; a write failure (exit 1) leaves the ids already
 /// written approved and skips the rest. A repeated id counts once.
-pub fn approve_all(repo: &Path, items: &[Item<'_>], by: &str, note: &str) -> Result<Many, CliError> {
+pub fn approve_all(
+    repo: &Path,
+    items: &[Item<'_>],
+    by: &str,
+    note: &str,
+) -> Result<Many, CliError> {
     approve_all_with(repo, items, by, note, Opts::default())
 }
 
 /// [`approve_all`] with [`Opts`]: a relayed call (0.32) writes the marker and
 /// refuses an id whose shown digest is missing or differs.
-pub fn approve_all_with(repo: &Path, items: &[Item<'_>], by: &str, note: &str, opts: Opts<'_>) -> Result<Many, CliError> {
+pub fn approve_all_with(
+    repo: &Path,
+    items: &[Item<'_>],
+    by: &str,
+    note: &str,
+    opts: Opts<'_>,
+) -> Result<Many, CliError> {
     // A delegated call has no answer of a human's: the name and the words are the policy's and canon's, read per id.
-    let (by, note) = if opts.delegated.is_some() { (String::new(), String::new()) } else { answer(by, note)? };
+    let (by, note) = if opts.delegated.is_some() {
+        (String::new(), String::new())
+    } else {
+        answer(by, note)?
+    };
     let mut distinct: Vec<Item<'_>> = Vec::new();
     for item in items {
         if item.change.is_none() || !distinct.iter().any(|seen| seen.change == item.change) {
             distinct.push(*item);
         }
     }
-    let (policy_approved, held) = if opts.delegated.is_some() { (false, None) } else { policy_plan(repo) };
+    let (policy_approved, held) = if opts.delegated.is_some() {
+        (false, None)
+    } else {
+        policy_plan(repo)
+    };
     let tree = crate::git_rev::code_tree_if_committed(repo)?;
     let mut checked: Vec<Checked> = Vec::new();
     let mut refused: Vec<(String, CliError)> = Vec::new();
     for item in &distinct {
-        match check_one(repo, *item, &by, &note, policy_approved, opts, tree.as_deref()) {
+        match check_one(
+            repo,
+            *item,
+            &by,
+            &note,
+            policy_approved,
+            opts,
+            tree.as_deref(),
+        ) {
             Ok(one) => checked.push(one),
-            Err(e) => refused.push((item.change.map_or_else(|| "<the only live change>".to_string(), |c| c.as_str().to_string()), e)),
+            Err(e) => refused.push((
+                item.change.map_or_else(
+                    || "<the only live change>".to_string(),
+                    |c| c.as_str().to_string(),
+                ),
+                e,
+            )),
         }
     }
     if distinct.len() == 1 {
@@ -520,34 +754,96 @@ pub fn approve_all_with(repo: &Path, items: &[Item<'_>], by: &str, note: &str, o
         return Err(refused_many(refused));
     }
     let now = Utc::now();
-    let when = checked.iter().map(|one| crate::change_state::approval_time(repo, &one.change, now)).max().unwrap_or(now).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
-    let approved_by = checked.first().map_or_else(|| by.clone(), |one| one.by.clone());
+    let when = checked
+        .iter()
+        .map(|one| crate::change_state::approval_time(repo, &one.change, now))
+        .max()
+        .unwrap_or(now)
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let approved_by = checked
+        .first()
+        .map_or_else(|| by.clone(), |one| one.by.clone());
     let mut entries: Vec<(ApprovalEntry, Option<Approved>)> = Vec::new();
     let mut failure: Option<CliError> = None;
     for one in checked {
         let change = one.change.as_str().to_string();
         if failure.is_some() {
-            entries.push((ApprovalEntry { change, outcome: Outcome::Skipped, brief: None, digest: None, error: None, delegation: None }, None));
+            entries.push((
+                ApprovalEntry {
+                    change,
+                    outcome: Outcome::Skipped,
+                    brief: None,
+                    digest: None,
+                    error: None,
+                    delegation: None,
+                },
+                None,
+            ));
             continue;
         }
         if one.unchanged {
-            let done = Approved { policy_held: held.clone(), ..already(one, policy_approved, opts.relay) };
-            entries.push((ApprovalEntry { change, outcome: Outcome::Unchanged, brief: Some(done.brief.clone()), digest: Some(done.digest.clone()), error: None, delegation: done.delegation.clone() }, Some(done)));
+            let done = Approved {
+                policy_held: held.clone(),
+                ..already(one, policy_approved, opts.relay)
+            };
+            entries.push((
+                ApprovalEntry {
+                    change,
+                    outcome: Outcome::Unchanged,
+                    brief: Some(done.brief.clone()),
+                    digest: Some(done.digest.clone()),
+                    error: None,
+                    delegation: done.delegation.clone(),
+                },
+                Some(done),
+            ));
             continue;
         }
         let brief = one.brief.clone();
         match write_one(repo, one, &when, policy_approved, opts.relay) {
             Ok(done) => {
-                let done = Approved { policy_held: held.clone(), ..done };
-                entries.push((ApprovalEntry { change, outcome: Outcome::Written, brief: Some(done.brief.clone()), digest: Some(done.digest.clone()), error: None, delegation: done.delegation.clone() }, Some(done)));
+                let done = Approved {
+                    policy_held: held.clone(),
+                    ..done
+                };
+                entries.push((
+                    ApprovalEntry {
+                        change,
+                        outcome: Outcome::Written,
+                        brief: Some(done.brief.clone()),
+                        digest: Some(done.digest.clone()),
+                        error: None,
+                        delegation: done.delegation.clone(),
+                    },
+                    Some(done),
+                ));
             }
             Err(e) => {
-                entries.push((ApprovalEntry { change, outcome: Outcome::Failed, brief: Some(brief), digest: None, error: Some(e.message().to_string()), delegation: None }, None));
+                entries.push((
+                    ApprovalEntry {
+                        change,
+                        outcome: Outcome::Failed,
+                        brief: Some(brief),
+                        digest: None,
+                        error: Some(e.message().to_string()),
+                        delegation: None,
+                    },
+                    None,
+                ));
                 failure = Some(e);
             }
         }
     }
-    Ok(Many { approved_by, policy_approved, policy_held: held, relay: opts.relay.map(|relay| RelayAnswer::new(relay, opts.relay_ref)), entries, failure })
+    Ok(Many {
+        approved_by,
+        policy_approved,
+        policy_held: held,
+        relay: opts
+            .relay
+            .map(|relay| RelayAnswer::new(relay, opts.relay_ref)),
+        entries,
+        failure,
+    })
 }
 
 /// Whether the call records the policy's approval, and the policy keys that keep it from doing so: the `code_scopes` keys (0.38) and `delegation`
@@ -555,25 +851,44 @@ pub fn approve_all_with(repo: &Path, items: &[Item<'_>], by: &str, note: &str, o
 /// re-approves it with `canon policy approve`, having been shown them, so an agent cannot widen the scopes or write itself a delegation with its
 /// next brief approval.
 fn policy_plan(repo: &Path) -> (bool, Option<Vec<String>>) {
-    let mut held: Vec<String> = crate::code_scopes::changed_since_approval(repo).unwrap_or_default();
+    let mut held: Vec<String> =
+        crate::code_scopes::changed_since_approval(repo).unwrap_or_default();
     held.extend(crate::delegation::held_keys(repo).unwrap_or_default());
     if !held.is_empty() {
         held.sort();
         held.dedup();
         return (false, Some(held));
     }
-    (!matches!(crate::policy_approval::approval_state(repo), ApprovalState::NoPolicy), None)
+    (
+        !matches!(
+            crate::policy_approval::approval_state(repo),
+            ApprovalState::NoPolicy
+        ),
+        None,
+    )
 }
 
 /// What the output says when the policy approval was held back ([`policy_plan`]).
 fn held_note(keys: &[String]) -> String {
-    let named = keys.iter().map(|k| format!("`{k}`")).collect::<Vec<_>>().join(", ");
+    let named = keys
+        .iter()
+        .map(|k| format!("`{k}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
     format!("; the policy approval was NOT recorded: the policy's `code_scopes` or `delegation` differs from the last approved policy ({named}), so the policy stays unapproved and the gate fails closed until a human reads it and runs `canon policy approve --approver <human> --note \"<words>\"`")
 }
 
 /// The findings that stop an approval: blockers, coverage rules excluded.
-pub fn approval_blockers(findings: &[crate::brief_check::Finding]) -> Vec<&crate::brief_check::Finding> {
-    findings.iter().filter(|f| f.severity == Severity::Blocker && !crate::brief_check::COVERAGE_RULES.contains(&f.rule.as_ref())).collect()
+pub fn approval_blockers(
+    findings: &[crate::brief_check::Finding],
+) -> Vec<&crate::brief_check::Finding> {
+    findings
+        .iter()
+        .filter(|f| {
+            f.severity == Severity::Blocker
+                && !crate::brief_check::COVERAGE_RULES.contains(&f.rule.as_ref())
+        })
+        .collect()
 }
 
 /// `Err` unless `bytes` (the brief as read now) hash to `expected`.
@@ -589,29 +904,51 @@ fn verify_bytes(brief: &str, bytes: Option<&[u8]>, expected: &str) -> Result<(),
 /// and no digest of another change. A delegated approval (0.46) is an agent's under a role, with no answer of a human's:
 /// [`crate::delegation::check_arguments`]; `--actor` belongs to a relayed or a delegated approval only. `given` is what the request gave:
 /// an actor the `CANON_ACTOR` variable filled is no `--actor` of the caller's (ATIP-0023 1.1), so a human's shell that exports it still approves.
-pub(crate) fn check_approve(args: &crate::cli::brief::BriefApproveArgs, given: &serde_json::Map<String, serde_json::Value>) -> Result<(), CliError> {
+pub(crate) fn check_approve(
+    args: &crate::cli::brief::BriefApproveArgs,
+    given: &serde_json::Map<String, serde_json::Value>,
+) -> Result<(), CliError> {
     if args.delegated {
         return crate::delegation::check_arguments(args.actor.as_deref());
     }
     if given.contains_key("actor") && args.relayed_via.is_none() {
         return Err(crate::cli_error::refused("INPUT_INVALID", "--actor names the agent that records a relayed or a delegated approval: pass it with --relayed-via or --delegated").reason("VALIDATOR").field("--actor").hint(atip::Hint::text("drop --actor in the human's own shell, or add --relayed-via <the question tool> (a human's answer) or --delegated (the policy's delegation)")));
     }
-    let (approver, note) = (args.approver.as_deref().unwrap_or_default(), args.note.as_deref().unwrap_or_default());
-    crate::relay::check_arguments("canon briefs approve", &crate::relay::Call { via: args.relayed_via.as_deref(), actor: args.actor.as_deref(), approver: Some(approver), note: Some(note) })?;
+    let (approver, note) = (
+        args.approver.as_deref().unwrap_or_default(),
+        args.note.as_deref().unwrap_or_default(),
+    );
+    crate::relay::check_arguments(
+        "canon briefs approve",
+        &crate::relay::Call {
+            via: args.relayed_via.as_deref(),
+            actor: args.actor.as_deref(),
+            approver: Some(approver),
+            note: Some(note),
+        },
+    )?;
     // The human's answer: one line each, not blank (a relayed blank answer was refused above, with its own code).
     answer(approver, note)?;
     let shown = shown_digests(&args.digests)?;
     if args.relayed_via.is_some() {
         // Every id names the digest its brief showed, and nothing else.
-        let missing = args.change_ids.iter().find(|c| !shown.contains_key(c.as_str()));
-        let stray = shown.keys().find(|k| !args.change_ids.is_empty() && !args.change_ids.iter().any(|c| c.as_str() == k.as_str()));
+        let missing = args
+            .change_ids
+            .iter()
+            .find(|c| !shown.contains_key(c.as_str()));
+        let stray = shown.keys().find(|k| {
+            !args.change_ids.is_empty() && !args.change_ids.iter().any(|c| c.as_str() == k.as_str())
+        });
         let refusal = match (missing, stray) {
             (Some(_), _) => Some("a relayed approval needs, for each change it approves, the digest the human was shown: pass --digest <change>=<the digest `canon briefs get <change> --body` printed>"),
             (_, Some(_)) => Some("--digest names a change that is not one of the changes approved"),
             _ => None,
         };
         if let Some(message) = refusal {
-            return Err(crate::cli_error::refused("INPUT_INVALID", message).reason("INVALID_VALUE").field("--digest").hint(atip::Hint::text(hint_for("RELAY_DIGEST_STALE"))));
+            return Err(crate::cli_error::refused("INPUT_INVALID", message)
+                .reason("INVALID_VALUE")
+                .field("--digest")
+                .hint(atip::Hint::text(hint_for("RELAY_DIGEST_STALE"))));
         }
     }
     Ok(())
@@ -622,11 +959,23 @@ pub(crate) fn check_approve(args: &crate::cli::brief::BriefApproveArgs, given: &
 pub(crate) fn shown_digests(entries: &[String]) -> Result<BTreeMap<String, String>, CliError> {
     let mut shown: BTreeMap<String, String> = BTreeMap::new();
     for entry in entries {
-        let Some((change, digest)) = entry.split_once('=').filter(|(c, d)| !c.is_empty() && d.starts_with("sha256:")) else {
+        let Some((change, digest)) = entry
+            .split_once('=')
+            .filter(|(c, d)| !c.is_empty() && d.starts_with("sha256:"))
+        else {
             return Err(crate::cli_error::refused("INPUT_INVALID", "--digest takes `<change>=<sha256:digest>`").reason("INVALID_VALUE").field("--digest").hint(atip::Hint::text("copy the change id and the `digest:` line `canon briefs get <change> --body` printed")));
         };
-        if shown.insert(change.to_string(), digest.to_string()).is_some_and(|earlier| earlier != digest) {
-            return Err(crate::cli_error::refused("INPUT_INVALID", "--digest names one change twice with different digests").reason("INVALID_VALUE").field("--digest").hint(atip::Hint::text("pass one digest per change")));
+        if shown
+            .insert(change.to_string(), digest.to_string())
+            .is_some_and(|earlier| earlier != digest)
+        {
+            return Err(crate::cli_error::refused(
+                "INPUT_INVALID",
+                "--digest names one change twice with different digests",
+            )
+            .reason("INVALID_VALUE")
+            .field("--digest")
+            .hint(atip::Hint::text("pass one digest per change")));
         }
     }
     Ok(shown)
@@ -635,9 +984,29 @@ pub(crate) fn shown_digests(entries: &[String]) -> Result<BTreeMap<String, Strin
 /// `canon briefs approve`. Returns the process exit code. One id (or none: the
 /// only live change) prints what it always printed; several print one entry
 /// each.
-pub fn run_approve(repo: &Path, changes: &[ChangeId], by: &str, note: &str, opts: Opts<'_>, json: bool) -> u8 {
+pub fn run_approve(
+    repo: &Path,
+    changes: &[ChangeId],
+    by: &str,
+    note: &str,
+    opts: Opts<'_>,
+    json: bool,
+) -> u8 {
     let repo = resolve_repo_root(repo);
-    let items: Vec<Item<'_>> = if changes.is_empty() { vec![Item { change: None, expected_sha256: None }] } else { changes.iter().map(|change| Item { change: Some(change), expected_sha256: None }).collect() };
+    let items: Vec<Item<'_>> = if changes.is_empty() {
+        vec![Item {
+            change: None,
+            expected_sha256: None,
+        }]
+    } else {
+        changes
+            .iter()
+            .map(|change| Item {
+                change: Some(change),
+                expected_sha256: None,
+            })
+            .collect()
+    };
     let many = match approve_all_with(&repo, &items, by, note, opts) {
         Ok(many) => many,
         Err(e) => return e.emit("canon briefs approve", json),
@@ -651,30 +1020,68 @@ pub fn run_approve(repo: &Path, changes: &[ChangeId], by: &str, note: &str, opts
             let policy = match (&approved.policy_held, approved.policy_approved) {
                 (Some(keys), _) => held_note(keys),
                 (None, true) => "; policy approval recorded too".to_string(),
-                (None, false) if approved.delegation.is_some() => "; a delegated approval records no policy approval".to_string(),
+                (None, false) if approved.delegation.is_some() => {
+                    "; a delegated approval records no policy approval".to_string()
+                }
                 (None, false) => "; no policy file, so no policy approval".to_string(),
             };
-            let verb = if unchanged { "already approved, unchanged" } else { "approved" };
-            let via = mark_note(approved.relay.as_ref().map(|answer| &answer.relay), approved.delegation.as_ref());
-            println!("canon briefs approve: {} {verb} by `{}`{via} ({}){policy}", approved.brief, approved.approved_by, approved.digest);
+            let verb = if unchanged {
+                "already approved, unchanged"
+            } else {
+                "approved"
+            };
+            let via = mark_note(
+                approved.relay.as_ref().map(|answer| &answer.relay),
+                approved.delegation.as_ref(),
+            );
+            println!(
+                "canon briefs approve: {} {verb} by `{}`{via} ({}){policy}",
+                approved.brief, approved.approved_by, approved.digest
+            );
         }
-        crate::next::finish(&repo, "briefs approve", &crate::next::Scope::Change(approved.change.clone()), false, json, approved);
+        crate::next::finish(
+            &repo,
+            "briefs approve",
+            &crate::next::Scope::Change(approved.change.clone()),
+            false,
+            json,
+            approved,
+        );
         return 0;
     }
     if let (Some(e), 1) = (&many.failure, many.entries.len()) {
         return e.emit("canon briefs approve", json);
     }
-    let all_unchanged = many.failure.is_none() && many.entries.iter().all(|(entry, _)| entry.outcome == Outcome::Unchanged);
+    let all_unchanged = many.failure.is_none()
+        && many
+            .entries
+            .iter()
+            .all(|(entry, _)| entry.outcome == Outcome::Unchanged);
     if all_unchanged {
         crate::json_out::mark_unchanged();
     }
-    let report = ApprovedMany { approved_by: many.approved_by.clone(), policy_approved: many.policy_approved, policy_held: many.policy_held.clone(), relay: many.relay.clone(), approvals: many.entries.into_iter().map(|(entry, _)| entry).collect() };
+    let report = ApprovedMany {
+        approved_by: many.approved_by.clone(),
+        policy_approved: many.policy_approved,
+        policy_held: many.policy_held.clone(),
+        relay: many.relay.clone(),
+        approvals: many.entries.into_iter().map(|(entry, _)| entry).collect(),
+    };
     if !json {
         let policy = match (&report.policy_held, report.policy_approved, &many.failure) {
             (Some(keys), _, _) => held_note(keys),
             (None, true, None) => "; policy approval recorded too".to_string(),
-            (None, true, Some(_)) => "; the policy approval may not be recorded (see the error)".to_string(),
-            (None, false, _) if report.approvals.iter().any(|entry| entry.delegation.is_some()) => "; a delegated approval records no policy approval".to_string(),
+            (None, true, Some(_)) => {
+                "; the policy approval may not be recorded (see the error)".to_string()
+            }
+            (None, false, _)
+                if report
+                    .approvals
+                    .iter()
+                    .any(|entry| entry.delegation.is_some()) =>
+            {
+                "; a delegated approval records no policy approval".to_string()
+            }
             (None, false, _) => "; no policy file, so no policy approval".to_string(),
         };
         for entry in &report.approvals {
@@ -684,19 +1091,59 @@ pub fn run_approve(repo: &Path, changes: &[ChangeId], by: &str, note: &str, opts
                 Outcome::Failed => "failed",
                 Outcome::Skipped => "skipped",
             };
-            println!("canon briefs approve: {} {what} by `{}`{}", entry.change, report.approved_by, entry.error.as_ref().map_or_default(|e| format!(" — {e}")));
+            println!(
+                "canon briefs approve: {} {what} by `{}`{}",
+                entry.change,
+                report.approved_by,
+                entry.error.as_ref().map_or_default(|e| format!(" — {e}"))
+            );
         }
-        let via = report.relay.as_ref().map_or_default(|r| format!(" ({})", crate::relay::describe(&r.relay)));
-        println!("canon briefs approve: {} change(s){via}{policy}", report.approvals.len());
+        let via = report
+            .relay
+            .as_ref()
+            .map_or_default(|r| format!(" ({})", crate::relay::describe(&r.relay)));
+        println!(
+            "canon briefs approve: {} change(s){via}{policy}",
+            report.approvals.len()
+        );
     }
     if let Some(e) = many.failure {
-        let named = report.approvals.iter().map(|entry| format!("`{}` {}", entry.change, match entry.outcome { Outcome::Written => "written", Outcome::Unchanged => "unchanged", Outcome::Failed => "failed", Outcome::Skipped => "skipped" })).collect::<Vec<_>>().join(", ");
-        crate::incomplete::read_status("read the current brief approvals before retrying the changes that did not finish");
+        let named = report
+            .approvals
+            .iter()
+            .map(|entry| {
+                format!(
+                    "`{}` {}",
+                    entry.change,
+                    match entry.outcome {
+                        Outcome::Written => "written",
+                        Outcome::Unchanged => "unchanged",
+                        Outcome::Failed => "failed",
+                        Outcome::Skipped => "skipped",
+                    }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        crate::incomplete::read_status(
+            "read the current brief approvals before retrying the changes that did not finish",
+        );
         let error = crate::cli_error::failed("BRIEF_APPROVAL_INCOMPLETE", format!("{}; {named}", e.message()))
             .reason(e.code()).hint(atip::Hint::text("`data.approvals` says what each change did: fix the failed one, then run the command again (the written ones report `unchanged`)"));
-        return if json { error.emit_with_data("canon briefs approve", true, &report) } else { error.emit("canon briefs approve", false) };
+        return if json {
+            error.emit_with_data("canon briefs approve", true, &report)
+        } else {
+            error.emit("canon briefs approve", false)
+        };
     }
-    crate::next::finish(&repo, "briefs approve", &crate::next::Scope::Repo, false, json, &report);
+    crate::next::finish(
+        &repo,
+        "briefs approve",
+        &crate::next::Scope::Repo,
+        false,
+        json,
+        &report,
+    );
     0
 }
 
@@ -705,9 +1152,21 @@ pub fn run_approve(repo: &Path, changes: &[ChangeId], by: &str, note: &str, opts
 /// line a repeat of the same approval would write, up to the time it was
 /// written. The same words over other code are a new approval (0.37): it
 /// records the tree it saw.
-fn already_approved_so(text: &str, by: &str, note: &str, relay: Option<&ApprovalRelay>, delegation: Option<&ApprovalDelegation>, tree: Option<&str>) -> bool {
+fn already_approved_so(
+    text: &str,
+    by: &str,
+    note: &str,
+    relay: Option<&ApprovalRelay>,
+    delegation: Option<&ApprovalDelegation>,
+    tree: Option<&str>,
+) -> bool {
     let body = format!("{}\n\n", without_field(text, "Approved:").trim_end());
-    let tail = format!(" — \"{note}\"{}{} (brief {})", mark_part(relay, delegation), tree_part(tree), brief_digest(&body));
+    let tail = format!(
+        " — \"{note}\"{}{} (brief {})",
+        mark_part(relay, delegation),
+        tree_part(tree),
+        brief_digest(&body)
+    );
     field(text, "Approved:")
         .and_then(|value| value.strip_prefix(by))
         .and_then(|value| value.strip_prefix(' '))
@@ -730,6 +1189,15 @@ mod tests {
 
     #[test]
     fn a_brief_ending_inside_a_fence_is_refused_in_its_old_words() {
-        approved_text("# Brief\n\n```\nunclosed\n", "me", "2026-01-01T00:00:00Z", "ok", None, None, None).unwrap_err();
+        approved_text(
+            "# Brief\n\n```\nunclosed\n",
+            "me",
+            "2026-01-01T00:00:00Z",
+            "ok",
+            None,
+            None,
+            None,
+        )
+        .unwrap_err();
     }
 }

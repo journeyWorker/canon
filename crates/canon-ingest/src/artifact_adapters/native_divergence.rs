@@ -76,7 +76,8 @@ use canon_model::envelope::RecordKind;
 use canon_model::records::Divergence;
 
 use crate::artifact_adapter::{
-    ArtifactAdapter, ArtifactEvent, ArtifactEventKind, ArtifactJoinKey, ArtifactParseOutcome, ArtifactSourceConfig, ArtifactSourceHandle,
+    ArtifactAdapter, ArtifactEvent, ArtifactEventKind, ArtifactJoinKey, ArtifactParseOutcome,
+    ArtifactSourceConfig, ArtifactSourceHandle,
 };
 
 #[derive(Debug)]
@@ -88,7 +89,8 @@ impl NativeDivergenceFlywheelAdapter {
     /// history the way `handoff.rs`'s `events_for` does; each stored
     /// `Divergence` row IS one review-round observation already.
     fn event(record: &Divergence) -> ArtifactEvent {
-        let status = serde_json::to_value(&record.status).expect("DivergenceStatus always serializes");
+        let status =
+            serde_json::to_value(&record.status).expect("DivergenceStatus always serializes");
         let mut detail = serde_json::json!({
             "native_kind": "divergence",
             "status": status,
@@ -102,7 +104,10 @@ impl NativeDivergenceFlywheelAdapter {
             detail
                 .as_object_mut()
                 .expect("object literal always serializes to a JSON object")
-                .insert("detail".to_string(), serde_json::Value::String(record.detail.clone()));
+                .insert(
+                    "detail".to_string(),
+                    serde_json::Value::String(record.detail.clone()),
+                );
         }
         ArtifactEvent {
             adapter_id: "divergence-native",
@@ -152,7 +157,9 @@ impl ArtifactAdapter for NativeDivergenceFlywheelAdapter {
         let mut skipped = 0usize;
         for raw in raws {
             match serde_json::from_value::<Divergence>(raw.0.clone()) {
-                Ok(record) if record.envelope.kind == RecordKind::Divergence => events.push(Self::event(&record)),
+                Ok(record) if record.envelope.kind == RecordKind::Divergence => {
+                    events.push(Self::event(&record))
+                }
                 _ => skipped += 1,
             }
         }
@@ -169,7 +176,12 @@ mod tests {
 
     use super::*;
 
-    fn divergence(scenario: &str, role: Option<&str>, status: DivergenceStatus, run_seq: u64) -> Divergence {
+    fn divergence(
+        scenario: &str,
+        role: Option<&str>,
+        status: DivergenceStatus,
+        run_seq: u64,
+    ) -> Divergence {
         let at = "2026-07-01T09:00:00Z".parse().unwrap();
         let actor = match role {
             Some(r) => Actor::new("s15-fixture", RoleId::parse(r).unwrap()),
@@ -191,32 +203,55 @@ mod tests {
     }
 
     fn records(divergences: &[Divergence]) -> ArtifactSourceHandle {
-        ArtifactSourceHandle::Records(divergences.iter().map(|d| RawRecord(serde_json::to_value(d).unwrap())).collect())
+        ArtifactSourceHandle::Records(
+            divergences
+                .iter()
+                .map(|d| RawRecord(serde_json::to_value(d).unwrap()))
+                .collect(),
+        )
     }
 
     #[test]
     fn resolve_source_is_always_none() {
-        assert_eq!(NativeDivergenceFlywheelAdapter.resolve_source(&ArtifactSourceConfig::default()), None);
+        assert_eq!(
+            NativeDivergenceFlywheelAdapter.resolve_source(&ArtifactSourceConfig::default()),
+            None
+        );
     }
 
     #[test]
     fn path_handle_yields_empty_outcome_never_a_crash() {
-        let outcome = NativeDivergenceFlywheelAdapter.parse(&ArtifactSourceHandle::Path("nope".into()));
+        let outcome =
+            NativeDivergenceFlywheelAdapter.parse(&ArtifactSourceHandle::Path("nope".into()));
         assert_eq!(outcome, ArtifactParseOutcome::empty());
     }
 
     #[test]
     fn a_resolved_divergence_emits_one_nonverdict_event_carrying_status_and_role() {
-        let d = divergence("world.firstbuy-hotdeal.26", Some("dev"), DivergenceStatus::Resolved, 3);
+        let d = divergence(
+            "world.firstbuy-hotdeal.26",
+            Some("dev"),
+            DivergenceStatus::Resolved,
+            3,
+        );
         let outcome = NativeDivergenceFlywheelAdapter.parse(&records(&[d]));
         assert_eq!(outcome.skipped, 0);
         assert_eq!(outcome.events.len(), 1);
         let event = &outcome.events[0];
         assert_eq!(event.adapter_id, "divergence-native");
         assert_eq!(event.kind, ArtifactEventKind::NonVerdict);
-        assert_eq!(event.join_key, ArtifactJoinKey::Scenario(ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap()));
+        assert_eq!(
+            event.join_key,
+            ArtifactJoinKey::Scenario(ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap())
+        );
         assert_eq!(event.area.as_deref(), Some("world"));
-        assert_eq!(event.authoring_role.as_ref().map(canon_model::RoleId::as_str), Some("dev"));
+        assert_eq!(
+            event
+                .authoring_role
+                .as_ref()
+                .map(canon_model::RoleId::as_str),
+            Some("dev")
+        );
         assert_eq!(event.detail["native_kind"], "divergence");
         assert_eq!(event.detail["status"], "resolved");
     }
@@ -224,7 +259,10 @@ mod tests {
     #[test]
     fn a_deferred_divergence_serializes_its_reason_and_expiry_into_status() {
         let expiry: chrono::DateTime<chrono::Utc> = "2026-08-01T00:00:00Z".parse().unwrap();
-        let status = DivergenceStatus::Deferred { reason: "waiting on design".to_string(), expiry };
+        let status = DivergenceStatus::Deferred {
+            reason: "waiting on design".to_string(),
+            expiry,
+        };
         let d = divergence("world.firstbuy-hotdeal.26", Some("design"), status, 1);
         let outcome = NativeDivergenceFlywheelAdapter.parse(&records(&[d]));
         let detail_status = &outcome.events[0].detail["status"];
@@ -236,11 +274,22 @@ mod tests {
         // s38-evidence-bearing-memory: the record's own review prose is
         // what a distilled guardrail quotes; before this it was dropped
         // and the pitfall could only describe canon's ingest plumbing.
-        let mut d = divergence("world.firstbuy-hotdeal.26", Some("dev"), DivergenceStatus::StillDivergent, 2);
-        d.detail = "SHIP-BLOCKER PixiStage.tsx:28-32 assigns app before awaiting loadTextures.".to_string();
+        let mut d = divergence(
+            "world.firstbuy-hotdeal.26",
+            Some("dev"),
+            DivergenceStatus::StillDivergent,
+            2,
+        );
+        d.detail = "SHIP-BLOCKER PixiStage.tsx:28-32 assigns app before awaiting loadTextures."
+            .to_string();
         let outcome = NativeDivergenceFlywheelAdapter.parse(&records(&[d]));
         let event = &outcome.events[0];
-        assert_eq!(event.detail["detail"], serde_json::json!("SHIP-BLOCKER PixiStage.tsx:28-32 assigns app before awaiting loadTextures."));
+        assert_eq!(
+            event.detail["detail"],
+            serde_json::json!(
+                "SHIP-BLOCKER PixiStage.tsx:28-32 assigns app before awaiting loadTextures."
+            )
+        );
         assert_eq!(
             event.evidence_line(),
             "still-divergent divergence: SHIP-BLOCKER PixiStage.tsx:28-32 assigns app before awaiting loadTextures.",
@@ -253,17 +302,27 @@ mod tests {
         // Byte-identical `detail` to the pre-s38 shape (mirrors the
         // model's own `skip_serializing_if`), so re-ingesting an
         // unchanged prose-less corpus stays idempotent.
-        let d = divergence("world.firstbuy-hotdeal.26", Some("dev"), DivergenceStatus::Open, 2);
+        let d = divergence(
+            "world.firstbuy-hotdeal.26",
+            Some("dev"),
+            DivergenceStatus::Open,
+            2,
+        );
         let outcome = NativeDivergenceFlywheelAdapter.parse(&records(&[d]));
         let event = &outcome.events[0];
         assert!(event.detail.get("detail").is_none());
-        assert_eq!(event.evidence_line(), "open divergence", "no prose -> name the record and its status, never dump the record");
+        assert_eq!(
+            event.evidence_line(),
+            "open divergence",
+            "no prose -> name the record and its status, never dump the record"
+        );
     }
 
     #[test]
     fn a_malformed_record_is_skipped_and_counted() {
         let raw = RawRecord(serde_json::json!({"not": "a divergence"}));
-        let outcome = NativeDivergenceFlywheelAdapter.parse(&ArtifactSourceHandle::Records(vec![raw]));
+        let outcome =
+            NativeDivergenceFlywheelAdapter.parse(&ArtifactSourceHandle::Records(vec![raw]));
         assert_eq!(outcome.skipped, 1);
         assert!(outcome.events.is_empty());
     }

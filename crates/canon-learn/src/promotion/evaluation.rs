@@ -185,7 +185,9 @@ impl PromotionEvaluation {
         if self.candidate_digest != strategy_digest(candidate) {
             return Err(PromotionEvidenceError::EvaluationCandidateDigest);
         }
-        if self.source_trajectory_ids.is_empty() || self.source_trajectory_ids != candidate.source_trajectory_ids {
+        if self.source_trajectory_ids.is_empty()
+            || self.source_trajectory_ids != candidate.source_trajectory_ids
+        {
             return Err(PromotionEvidenceError::EvaluationSourceTrajectories);
         }
         if self.baseline_result_digests.is_empty()
@@ -194,34 +196,83 @@ impl PromotionEvaluation {
         {
             return Err(PromotionEvidenceError::PairedResultsUnpaired);
         }
-        let result_digests = self.baseline_result_digests.iter().chain(self.candidate_result_digests.iter());
-        if result_digests.clone().any(|digest| digest.trim().is_empty()) {
+        let result_digests = self
+            .baseline_result_digests
+            .iter()
+            .chain(self.candidate_result_digests.iter());
+        if result_digests
+            .clone()
+            .any(|digest| digest.trim().is_empty())
+        {
             return Err(PromotionEvidenceError::PairedEmptyDigest);
         }
-        if self.baseline_result_digests.iter().any(|digest| self.candidate_result_digests.contains(digest))
-            || self.baseline_result_digests.iter().chain(self.candidate_result_digests.iter()).any(|digest| {
-                self.baseline_result_digests.iter().filter(|other| *other == digest).count() > 1
-                    || self.candidate_result_digests.iter().filter(|other| *other == digest).count() > 1
-            })
+        if self
+            .baseline_result_digests
+            .iter()
+            .any(|digest| self.candidate_result_digests.contains(digest))
+            || self
+                .baseline_result_digests
+                .iter()
+                .chain(self.candidate_result_digests.iter())
+                .any(|digest| {
+                    self.baseline_result_digests
+                        .iter()
+                        .filter(|other| *other == digest)
+                        .count()
+                        > 1
+                        || self
+                            .candidate_result_digests
+                            .iter()
+                            .filter(|other| *other == digest)
+                            .count()
+                            > 1
+                })
         {
             return Err(PromotionEvidenceError::PairedDuplicateDigests);
         }
-        for provenance in [&self.corpus_version, &self.eval_version, &self.context_digest, &self.policy_digest, &self.model_digest, &self.tool_digest] {
+        for provenance in [
+            &self.corpus_version,
+            &self.eval_version,
+            &self.context_digest,
+            &self.policy_digest,
+            &self.model_digest,
+            &self.tool_digest,
+        ] {
             if provenance.trim().is_empty() {
                 return Err(PromotionEvidenceError::EvaluationProvenanceMissing);
             }
         }
-        if self.paired_metrics.is_empty() || self.paired_metrics.values().any(|value| !value.is_finite()) {
+        if self.paired_metrics.is_empty()
+            || self.paired_metrics.values().any(|value| !value.is_finite())
+        {
             return Err(PromotionEvidenceError::PairedMetricsMissing);
         }
-        let pairs = self.paired_metrics.get("pairs").copied().ok_or(PromotionEvidenceError::PairCountMissing)?;
-        let uplift = self.paired_metrics.get("uplift").copied().ok_or(PromotionEvidenceError::UpliftMissing)?;
-        let regressions = self.paired_metrics.get("regressions").copied().ok_or(PromotionEvidenceError::RegressionCountMissing)?;
-        if pairs <= 0.0 || pairs != self.baseline_result_digests.len() as f64 || uplift <= 0.0 || regressions != 0.0 {
+        let pairs = self
+            .paired_metrics
+            .get("pairs")
+            .copied()
+            .ok_or(PromotionEvidenceError::PairCountMissing)?;
+        let uplift = self
+            .paired_metrics
+            .get("uplift")
+            .copied()
+            .ok_or(PromotionEvidenceError::UpliftMissing)?;
+        let regressions = self
+            .paired_metrics
+            .get("regressions")
+            .copied()
+            .ok_or(PromotionEvidenceError::RegressionCountMissing)?;
+        if pairs <= 0.0
+            || pairs != self.baseline_result_digests.len() as f64
+            || uplift <= 0.0
+            || regressions != 0.0
+        {
             return Err(PromotionEvidenceError::NoMeasuredUplift);
         }
         let derived_pass = pairs > 0.0 && uplift > 0.0 && regressions == 0.0;
-        if self.passed != derived_pass || !matches!(self.decision.as_str(), "pass" | "promote" | "approved") {
+        if self.passed != derived_pass
+            || !matches!(self.decision.as_str(), "pass" | "promote" | "approved")
+        {
             return Err(PromotionEvidenceError::DecisionMismatch);
         }
         if self.integrity_digest != self.recomputed_integrity_digest() {
@@ -232,7 +283,14 @@ impl PromotionEvaluation {
 }
 
 impl PromotionApproval {
-    pub fn new(candidate_strategy_id: StrategyId, evaluation_digest: impl Into<String>, approver_identity: impl Into<String>, approver_role: impl Into<String>, verified: bool, approved_at: DateTime<Utc>) -> Self {
+    pub fn new(
+        candidate_strategy_id: StrategyId,
+        evaluation_digest: impl Into<String>,
+        approver_identity: impl Into<String>,
+        approver_role: impl Into<String>,
+        verified: bool,
+        approved_at: DateTime<Utc>,
+    ) -> Self {
         let mut value = Self {
             schema_version: PROMOTION_APPROVAL_VERSION,
             candidate_strategy_id,
@@ -263,15 +321,28 @@ impl PromotionApproval {
         })
     }
 
-
-    pub fn validate_for(&self, candidate: &StrategyItem, evaluation: &PromotionEvaluation) -> Result<(), PromotionEvidenceError> {
+    pub fn validate_for(
+        &self,
+        candidate: &StrategyItem,
+        evaluation: &PromotionEvaluation,
+    ) -> Result<(), PromotionEvidenceError> {
         if self.schema_version != PROMOTION_APPROVAL_VERSION {
             return Err(PromotionEvidenceError::ApprovalVersion);
         }
-        if self.signature.as_ref().is_none_or(std::string::String::is_empty) || self.signer_key.as_ref().is_none_or(std::string::String::is_empty) {
+        if self
+            .signature
+            .as_ref()
+            .is_none_or(std::string::String::is_empty)
+            || self
+                .signer_key
+                .as_ref()
+                .is_none_or(std::string::String::is_empty)
+        {
             return Err(PromotionEvidenceError::ApprovalSignatureRequired);
         }
-        if self.candidate_strategy_id != candidate.id || self.evaluation_digest != evaluation.digest() {
+        if self.candidate_strategy_id != candidate.id
+            || self.evaluation_digest != evaluation.digest()
+        {
             return Err(PromotionEvidenceError::ApprovalNotBound);
         }
         if self.approver_identity.trim().is_empty() || self.approver_role != "human" {
@@ -286,21 +357,26 @@ impl PromotionApproval {
         Ok(())
     }
 
-    pub fn verify_signature(&self, candidate: &StrategyItem, allowed_signers: &Path) -> Result<(), PromotionEvidenceError> {
+    pub fn verify_signature(
+        &self,
+        candidate: &StrategyItem,
+        allowed_signers: &Path,
+    ) -> Result<(), PromotionEvidenceError> {
         if self.signature.is_none() || self.signer_key.is_none() {
             return Err(PromotionEvidenceError::ApprovalSignatureMissing);
         }
-        let payload = canon_model::approval::approval_payload_bytes(&canon_model::ApprovalPayload {
-            namespace: "canon-learning-approval-v1",
-            subject: &format!("strategy:{}", candidate.id),
-            project: None,
-            artifact_sha: &self.evaluation_digest,
-            run_id: None,
-            surface: &[],
-            effects: &[],
-            actor: &self.approver_identity,
-            timestamp: &self.approved_at,
-        });
+        let payload =
+            canon_model::approval::approval_payload_bytes(&canon_model::ApprovalPayload {
+                namespace: "canon-learning-approval-v1",
+                subject: &format!("strategy:{}", candidate.id),
+                project: None,
+                artifact_sha: &self.evaluation_digest,
+                run_id: None,
+                surface: &[],
+                effects: &[],
+                actor: &self.approver_identity,
+                timestamp: &self.approved_at,
+            });
         Ok(canon_gate::verify_ssh_signature(
             "canon-learning-approval-v1",
             &payload,
@@ -324,7 +400,6 @@ pub fn strategy_digest(candidate: &StrategyItem) -> String {
     }))
 }
 
-
 #[cfg(test)]
 mod tests {
     use canon_model::ids::{regime_key, RegimeKey, RoleId};
@@ -333,14 +408,44 @@ mod tests {
     use crate::strategy::StrategyItemFields;
 
     fn candidate() -> StrategyItem {
-        let rk = RegimeKey::parse(regime_key("dev", "canon", "join-spine", "9c93d024b1a2")).unwrap();
-        StrategyItem::new(StrategyItemFields { id: StrategyId::new(), regime_key: rk, role: RoleId::parse("dev").unwrap(), title: "title".into(), description: "description".into(), content: "content".into(), source_trajectory_ids: vec![TrajectoryId::new()], recorded_at: Utc::now() })
-            .with_lifecycle(StrategyLifecycle::Quarantined)
+        let rk =
+            RegimeKey::parse(regime_key("dev", "canon", "join-spine", "9c93d024b1a2")).unwrap();
+        StrategyItem::new(StrategyItemFields {
+            id: StrategyId::new(),
+            regime_key: rk,
+            role: RoleId::parse("dev").unwrap(),
+            title: "title".into(),
+            description: "description".into(),
+            content: "content".into(),
+            source_trajectory_ids: vec![TrajectoryId::new()],
+            recorded_at: Utc::now(),
+        })
+        .with_lifecycle(StrategyLifecycle::Quarantined)
     }
 
     fn evaluation(candidate: &StrategyItem) -> PromotionEvaluation {
-        let metrics = BTreeMap::from([("pairs".to_string(), 1.0), ("uplift".to_string(), 0.1), ("regressions".to_string(), 0.0)]);
-        PromotionEvaluation::new(candidate, PromotionEvaluationFields { candidate_version: "v2".into(), baseline_result_digests: vec!["b0".into()], candidate_result_digests: vec!["c0".into()], corpus_version: "corpus".into(), eval_version: "eval".into(), context_digest: "ctx".into(), policy_digest: "policy".into(), model_digest: "model".into(), tool_digest: "tool".into(), paired_metrics: metrics, passed: true, decision: "pass".into() })
+        let metrics = BTreeMap::from([
+            ("pairs".to_string(), 1.0),
+            ("uplift".to_string(), 0.1),
+            ("regressions".to_string(), 0.0),
+        ]);
+        PromotionEvaluation::new(
+            candidate,
+            PromotionEvaluationFields {
+                candidate_version: "v2".into(),
+                baseline_result_digests: vec!["b0".into()],
+                candidate_result_digests: vec!["c0".into()],
+                corpus_version: "corpus".into(),
+                eval_version: "eval".into(),
+                context_digest: "ctx".into(),
+                policy_digest: "policy".into(),
+                model_digest: "model".into(),
+                tool_digest: "tool".into(),
+                paired_metrics: metrics,
+                passed: true,
+                decision: "pass".into(),
+            },
+        )
     }
 
     #[test]
@@ -376,10 +481,23 @@ mod tests {
     fn approval_validate_for_and_verify_signature_refuse_a_bad_approval() {
         let candidate = candidate();
         let evaluation = evaluation(&candidate);
-        let approval = || PromotionApproval::new(candidate.id, evaluation.digest(), "alice", "human", true, Utc::now());
+        let approval = || {
+            PromotionApproval::new(
+                candidate.id,
+                evaluation.digest(),
+                "alice",
+                "human",
+                true,
+                Utc::now(),
+            )
+        };
 
-        approval().validate_for(&candidate, &evaluation).unwrap_err();
-        approval().verify_signature(&candidate, Path::new("signers")).unwrap_err();
+        approval()
+            .validate_for(&candidate, &evaluation)
+            .unwrap_err();
+        approval()
+            .verify_signature(&candidate, Path::new("signers"))
+            .unwrap_err();
 
         let mut signed = approval();
         signed.signature = Some("sig".into());
@@ -403,12 +521,19 @@ mod tests {
 
         let mut bad_version = approval();
         bad_version.schema_version = 0;
-        bad_version.validate_for(&candidate, &evaluation).unwrap_err();
+        bad_version
+            .validate_for(&candidate, &evaluation)
+            .unwrap_err();
 
         let mut unsigned_path = approval();
         unsigned_path.signature = Some("sig".into());
         unsigned_path.signer_key = Some("alice".into());
-        let err = unsigned_path.verify_signature(&candidate, Path::new("/nonexistent/allowed_signers")).unwrap_err();
-        assert!(std::error::Error::source(&err).is_none(), "transparent wrapper forwards the inner source, which has none");
+        let err = unsigned_path
+            .verify_signature(&candidate, Path::new("/nonexistent/allowed_signers"))
+            .unwrap_err();
+        assert!(
+            std::error::Error::source(&err).is_none(),
+            "transparent wrapper forwards the inner source, which has none"
+        );
     }
 }

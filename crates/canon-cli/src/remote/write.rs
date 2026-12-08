@@ -57,19 +57,44 @@ pub enum Pushed {
 
 /// Push `commit` to `branch` of the server.
 pub fn push(copy: &Copy, commit: &str, branch: &str) -> Pushed {
-    match copy.git().args(["push", "--quiet", "origin", &format!("{commit}:refs/heads/{branch}")]).run() {
+    match copy
+        .git()
+        .args([
+            "push",
+            "--quiet",
+            "origin",
+            &format!("{commit}:refs/heads/{branch}"),
+        ])
+        .run()
+    {
         Ok(_) => Pushed::Landed,
         Err(error) => {
             let said = error.stderr_text();
             let lower = said.to_ascii_lowercase();
             if !error.is_exit() {
                 Pushed::Unconfirmed(error.to_string())
-            } else if (lower.contains("[rejected]") && (lower.contains("fetch first") || lower.contains("non-fast-forward"))) || lower.contains("incorrect old value provided") {
+            } else if (lower.contains("[rejected]")
+                && (lower.contains("fetch first") || lower.contains("non-fast-forward")))
+                || lower.contains("incorrect old value provided")
+            {
                 // the second: another push moved the branch between git's read of it and the update (Forgejo's words)
                 Pushed::Behind
-            } else if lower.contains("protected") || lower.contains("pre-receive hook declined") || lower.contains("not allowed to push") || lower.contains("[remote rejected]") {
+            } else if lower.contains("protected")
+                || lower.contains("pre-receive hook declined")
+                || lower.contains("not allowed to push")
+                || lower.contains("[remote rejected]")
+            {
                 Pushed::Protected(said)
-            } else if ["403", "401", "authentication failed", "could not read username", "permission denied"].iter().any(|word| lower.contains(word)) {
+            } else if [
+                "403",
+                "401",
+                "authentication failed",
+                "could not read username",
+                "permission denied",
+            ]
+            .iter()
+            .any(|word| lower.contains(word))
+            {
                 Pushed::Denied(said)
             } else {
                 Pushed::Unconfirmed(said)
@@ -81,9 +106,21 @@ pub fn push(copy: &Copy, commit: &str, branch: &str) -> Pushed {
 /// The error of a push that did not land; an unconfirmed one also leads `meta.next` with the steps that tell whether it did.
 pub fn push_error(pushed: &Pushed, branch: &str) -> CliError {
     match pushed {
-        Pushed::Protected(said) => failed("REMOTE_PUSH_FAILED", format!("the server's protection of `{branch}` refused the records commit: {said}")).reason("PROTECTED"),
-        Pushed::Denied(said) => failed("REMOTE_PUSH_FAILED", format!("the server refused the credential for the push to `{branch}`: {said}")).reason("DENIED"),
-        Pushed::Behind => failed("REMOTE_PUSH_INCOMPLETE", format!("{ATTEMPTS} pushes to `{branch}` each found another commit landed first")).reason("RETRIES_EXHAUSTED"),
+        Pushed::Protected(said) => failed(
+            "REMOTE_PUSH_FAILED",
+            format!("the server's protection of `{branch}` refused the records commit: {said}"),
+        )
+        .reason("PROTECTED"),
+        Pushed::Denied(said) => failed(
+            "REMOTE_PUSH_FAILED",
+            format!("the server refused the credential for the push to `{branch}`: {said}"),
+        )
+        .reason("DENIED"),
+        Pushed::Behind => failed(
+            "REMOTE_PUSH_INCOMPLETE",
+            format!("{ATTEMPTS} pushes to `{branch}` each found another commit landed first"),
+        )
+        .reason("RETRIES_EXHAUSTED"),
         Pushed::Unconfirmed(said) => {
             unconfirmed_next();
             failed("REMOTE_PUSH_INCOMPLETE", format!("the push to `{branch}` ended without an answer, so whether it landed is unknown: {said}")).reason("UNCONFIRMED")
@@ -95,20 +132,33 @@ pub fn push_error(pushed: &Pushed, branch: &str) -> CliError {
 /// The steps that follow `REMOTE_PUSH_INCOMPLETE` with `UNCONFIRMED` (round-3 F1, approved): `canon status` first (it
 /// fetches within two seconds and shows the copy), then `remote.get`, then the same command again.
 pub fn unconfirmed_next() {
-    let again = std::iter::once("canon".to_string()).chain(std::env::args().skip(1)).map(|word| crate::shell::quote(&word)).collect::<Vec<_>>().join(" ");
+    let again = std::iter::once("canon".to_string())
+        .chain(std::env::args().skip(1))
+        .map(|word| crate::shell::quote(&word))
+        .collect::<Vec<_>>()
+        .join(" ");
     let steps = [
         ("canon status".to_string(), "see whether the records commit reached the server: status fetches the records and shows the copy"),
         ("canon remote get".to_string(), "see the copy's head and when it was fetched"),
         (again, "run the command again: a repeat adds nothing twice"),
     ];
     for (command, why) in steps {
-        crate::json_out::prepend_next(crate::status::NextStep { command, why: why.to_string(), actor: crate::status::StepActor::Agent, role: None });
+        crate::json_out::prepend_next(crate::status::NextStep {
+            command,
+            why: why.to_string(),
+            actor: crate::status::StepActor::Agent,
+            role: None,
+        });
     }
 }
 
 fn scratch(copy: &Copy) -> ScratchIndex {
     let git = copy.dir.join(".git");
-    ScratchIndex::new(git.join(format!("canon-index-{}", std::process::id())), git.join("objects"), std::ffi::OsString::new())
+    ScratchIndex::new(
+        git.join(format!("canon-index-{}", std::process::id())),
+        git.join("objects"),
+        std::ffi::OsString::new(),
+    )
 }
 
 fn mode(file: &Path) -> &'static str {
@@ -129,15 +179,32 @@ fn mode(file: &Path) -> &'static str {
 ///
 /// # Errors
 /// `WRITE_FAILED` when git cannot write the objects.
-pub fn commit_on(copy: &Copy, parent: &str, others: &[&str], paths: &[String], message: &str) -> Result<Option<String>, CliError> {
+pub fn commit_on(
+    copy: &Copy,
+    parent: &str,
+    others: &[&str],
+    paths: &[String],
+    message: &str,
+) -> Result<Option<String>, CliError> {
     let index = scratch(copy);
     let done = (|| -> Result<Option<String>, GitError> {
-        copy.git().scratch(&index).args(["read-tree", parent]).run()?;
+        copy.git()
+            .scratch(&index)
+            .args(["read-tree", parent])
+            .run()?;
         let mut lines = String::new();
-        let present: Vec<&String> = paths.iter().filter(|path| copy.dir.join(path).is_file()).collect();
+        let present: Vec<&String> = paths
+            .iter()
+            .filter(|path| copy.dir.join(path).is_file())
+            .collect();
         if !present.is_empty() {
             let list: String = present.iter().map(|path| format!("{path}\n")).collect();
-            let blobs = copy.git().args(["hash-object", "-w", "--stdin-paths", "--no-filters"]).stdin(list.as_bytes()).run()?.stdout_trimmed();
+            let blobs = copy
+                .git()
+                .args(["hash-object", "-w", "--stdin-paths", "--no-filters"])
+                .stdin(list.as_bytes())
+                .run()?
+                .stdout_trimmed();
             for (path, blob) in present.iter().zip(blobs.lines()) {
                 lines.push_str(&format!("{} {blob}\t{path}\n", mode(&copy.dir.join(path))));
             }
@@ -146,21 +213,46 @@ pub fn commit_on(copy: &Copy, parent: &str, others: &[&str], paths: &[String], m
             lines.push_str(&format!("0 {}\t{path}\n", "0".repeat(40)));
         }
         if !lines.is_empty() {
-            copy.git().scratch(&index).args(["update-index", "--index-info"]).stdin(lines.as_bytes()).run()?;
+            copy.git()
+                .scratch(&index)
+                .args(["update-index", "--index-info"])
+                .stdin(lines.as_bytes())
+                .run()?;
         }
-        let tree = copy.git().scratch(&index).args(["write-tree"]).run()?.stdout_trimmed();
+        let tree = copy
+            .git()
+            .scratch(&index)
+            .args(["write-tree"])
+            .run()?
+            .stdout_trimmed();
         if others.is_empty() && copy.tree(parent).as_deref() == Some(tree.as_str()) {
             return Ok(None);
         }
-        let mut args = vec!["commit-tree".to_string(), tree, "-p".into(), parent.to_string()];
+        let mut args = vec![
+            "commit-tree".to_string(),
+            tree,
+            "-p".into(),
+            parent.to_string(),
+        ];
         for other in others {
             args.extend(["-p".to_string(), (*other).to_string()]);
         }
         args.extend(["-F".into(), "-".into()]);
-        Ok(Some(copy.git().args(&args).stdin(message.as_bytes()).run()?.stdout_trimmed()))
+        Ok(Some(
+            copy.git()
+                .args(&args)
+                .stdin(message.as_bytes())
+                .run()?
+                .stdout_trimmed(),
+        ))
     })();
     let _ = std::fs::remove_file(index.index_file());
-    done.map_err(|e| failed("WRITE_FAILED", format!("cannot build the records commit: {e}")))
+    done.map_err(|e| {
+        failed(
+            "WRITE_FAILED",
+            format!("cannot build the records commit: {e}"),
+        )
+    })
 }
 
 /// What [`land_paths`] made: the commit on the server, and the tip it was built on.
@@ -176,16 +268,31 @@ pub struct Landed {
 ///
 /// # Errors
 /// `REMOTE_PUSH_FAILED`, `REMOTE_PUSH_INCOMPLETE`, `REMOTE_UNAVAILABLE` for a fetch between attempts, `WRITE_FAILED`.
-pub fn land_paths(copy: &Copy, branch: &str, start: &str, others: &[&str], paths: &[String], message: &str) -> Result<Option<Landed>, CliError> {
+pub fn land_paths(
+    copy: &Copy,
+    branch: &str,
+    start: &str,
+    others: &[&str],
+    paths: &[String],
+    message: &str,
+) -> Result<Option<Landed>, CliError> {
     let mut last = Pushed::Behind;
     for attempt in 0..ATTEMPTS {
         if attempt > 0 {
-            let jitter = u64::from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.subsec_nanos()) % 400);
+            let jitter = u64::from(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |time| time.subsec_nanos())
+                    % 400,
+            );
             std::thread::sleep(Duration::from_millis(100 + jitter));
-            copy.fetch(None).map_err(|failure| failure.error(copy.origin().as_deref().unwrap_or_default()))?;
+            copy.fetch(None)
+                .map_err(|failure| failure.error(copy.origin().as_deref().unwrap_or_default()))?;
         }
         let parent = copy.remote_tip(branch).unwrap_or_else(|| start.to_string());
-        let Some(commit) = commit_on(copy, &parent, others, paths, message)? else { return Ok(None) };
+        let Some(commit) = commit_on(copy, &parent, others, paths, message)? else {
+            return Ok(None);
+        };
         last = push(copy, &commit, branch);
         match last {
             Pushed::Landed => return Ok(Some(Landed { commit, parent })),
@@ -199,12 +306,28 @@ pub fn land_paths(copy: &Copy, branch: &str, start: &str, others: &[&str], paths
 /// After a push of `landed` from a copy at `base`: the branch, the index and the work tree at the commit, the drafts
 /// kept, and the files another write changed in between brought in.
 pub fn advance(copy: &Copy, branch: &str, base: &str, landed: &Landed, drafts: &[String]) {
-    let _ = copy.git().args(["update-ref", &format!("refs/heads/{branch}"), &landed.commit]).run();
-    let _ = copy.git().args(["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")]).run();
+    let _ = copy
+        .git()
+        .args([
+            "update-ref",
+            &format!("refs/heads/{branch}"),
+            &landed.commit,
+        ])
+        .run();
+    let _ = copy
+        .git()
+        .args(["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")])
+        .run();
     let _ = copy.git().args(["read-tree", &landed.commit]).run();
     if landed.parent != base {
-        let theirs: Vec<String> = copy.changed(base, &landed.parent).into_iter().filter(|path| !drafts.contains(path)).collect();
-        let (present, gone): (Vec<String>, Vec<String>) = theirs.into_iter().partition(|path| copy.files(&landed.commit).contains(path));
+        let theirs: Vec<String> = copy
+            .changed(base, &landed.parent)
+            .into_iter()
+            .filter(|path| !drafts.contains(path))
+            .collect();
+        let (present, gone): (Vec<String>, Vec<String>) = theirs
+            .into_iter()
+            .partition(|path| copy.files(&landed.commit).contains(path));
         if !present.is_empty() {
             let mut args = vec!["checkout-index", "-f", "--"];
             args.extend(present.iter().map(String::as_str));
@@ -218,7 +341,13 @@ pub fn advance(copy: &Copy, branch: &str, base: &str, landed: &Landed, drafts: &
 
 /// The trailers of a records commit of `op` for the product at `root` on `branch`.
 pub fn trailers(root: &Path, branch: &str, op: Op) -> Trailers {
-    Trailers { product_rev: super::product_rev(root, "HEAD").unwrap_or_default(), product_branch: branch.to_string(), op, land: None, layout: LAYOUT }
+    Trailers {
+        product_rev: super::product_rev(root, "HEAD").unwrap_or_default(),
+        product_branch: branch.to_string(),
+        op,
+        land: None,
+        layout: LAYOUT,
+    }
 }
 
 fn leaf_of(parsed: &clap::ArgMatches) -> (String, &clap::ArgMatches, Vec<&str>) {
@@ -232,22 +361,61 @@ fn leaf_of(parsed: &clap::ArgMatches) -> (String, &clap::ArgMatches, Vec<&str>) 
 }
 
 fn flag(leaf: &clap::ArgMatches, name: &str) -> bool {
-    leaf.try_get_one::<bool>(name).ok().flatten().copied().unwrap_or(false)
+    leaf.try_get_one::<bool>(name)
+        .ok()
+        .flatten()
+        .copied()
+        .unwrap_or(false)
 }
 
 /// The leaves that do their own remote work or read nothing of the copy.
-const NO_COPY: &[&str] = &["completion", "remote archive", "remote check", "remote disable", "remote enable", "remote exchange", "remote get", "remote land", "remote login", "remote logout", "remote publish", "remote sync", "init", "skills-install"];
+const NO_COPY: &[&str] = &[
+    "completion",
+    "remote archive",
+    "remote check",
+    "remote disable",
+    "remote enable",
+    "remote exchange",
+    "remote get",
+    "remote land",
+    "remote login",
+    "remote logout",
+    "remote publish",
+    "remote sync",
+    "init",
+    "skills-install",
+];
 
 /// What a read of the records can be refused with in remote mode before it runs: the progress database's earlier name,
 /// the product repository, the credential, the product tree, the copy and the server.
 const READ_CODES: &[&str] = &[
-    "AUTHENTICATION_REQUIRED", "OWNER_DENIED", "REMOTE_CREDENTIAL_EXPIRED", "REMOTE_CREDENTIAL_REQUIRED", "REMOTE_DENIED", "REMOTE_DRAFT_CONFLICT", "REMOTE_FORGE_UNSUPPORTED", "REMOTE_LAYOUT_UNSUPPORTED",
-    "REMOTE_SERVER_UNSUPPORTED", "REMOTE_TREE_CONFLICT", "REMOTE_UNAVAILABLE", "REMOTE_WORKTREE_CONFLICT", "REPOSITORY_NOT_FOUND", "REPO_UNAVAILABLE", "STORAGE_FILE_CONFLICT", "STORAGE_MIGRATION_REQUIRED",
+    "AUTHENTICATION_REQUIRED",
+    "OWNER_DENIED",
+    "REMOTE_CREDENTIAL_EXPIRED",
+    "REMOTE_CREDENTIAL_REQUIRED",
+    "REMOTE_DENIED",
+    "REMOTE_DRAFT_CONFLICT",
+    "REMOTE_FORGE_UNSUPPORTED",
+    "REMOTE_LAYOUT_UNSUPPORTED",
+    "REMOTE_SERVER_UNSUPPORTED",
+    "REMOTE_TREE_CONFLICT",
+    "REMOTE_UNAVAILABLE",
+    "REMOTE_WORKTREE_CONFLICT",
+    "REPOSITORY_NOT_FOUND",
+    "REPO_UNAVAILABLE",
+    "STORAGE_FILE_CONFLICT",
+    "STORAGE_MIGRATION_REQUIRED",
     "UPSTREAM_UNAVAILABLE",
 ];
 
 /// What a records write adds: the product branch, the copy's own write, and the push.
-const WRITE_CODES: &[&str] = &["REMOTE_BRANCH_DENIED", "REMOTE_BRANCH_REQUIRED", "REMOTE_PUSH_FAILED", "REMOTE_PUSH_INCOMPLETE", "WRITE_FAILED"];
+const WRITE_CODES: &[&str] = &[
+    "REMOTE_BRANCH_DENIED",
+    "REMOTE_BRANCH_REQUIRED",
+    "REMOTE_PUSH_FAILED",
+    "REMOTE_PUSH_INCOMPLETE",
+    "WRITE_FAILED",
+];
 
 /// The codes remote mode adds to the leaf `path` ([`begin_for_call`], the seal of a write).
 pub fn codes_of(path: &str) -> Vec<&'static str> {
@@ -265,15 +433,22 @@ pub fn codes_of(path: &str) -> Vec<&'static str> {
 /// `main`'s start of a call in remote mode: refuse what remote mode does not do, make the copy ready for a read, the gate
 /// or a records write, and open the write. Nothing for a local-mode repository. The refusal is the exit code of the
 /// answer already printed.
-pub fn begin_for_call(command_tree: &clap::Command, parsed: &clap::ArgMatches) -> Result<(), ExitCode> {
+pub fn begin_for_call(
+    command_tree: &clap::Command,
+    parsed: &clap::ArgMatches,
+) -> Result<(), ExitCode> {
     if super::batch_child() {
         return Ok(());
     }
     let (command, leaf, names) = leaf_of(parsed);
-    if NO_COPY.contains(&command.as_str()) || !crate::run::entry::leaf_takes_repo(command_tree, &names) {
+    if NO_COPY.contains(&command.as_str())
+        || !crate::run::entry::leaf_takes_repo(command_tree, &names)
+    {
         return Ok(());
     }
-    let repo = leaf.get_one::<PathBuf>("repo").map_or_else(|| Path::new("."), PathBuf::as_path);
+    let repo = leaf
+        .get_one::<PathBuf>("repo")
+        .map_or_else(|| Path::new("."), PathBuf::as_path);
     let root = crate::context::resolve_repo_root(repo);
     let json = flag(leaf, "json");
     let label = format!("canon {command}");
@@ -282,7 +457,9 @@ pub fn begin_for_call(command_tree: &clap::Command, parsed: &clap::ArgMatches) -
         return Ok(());
     }
     // a canon.yaml that does not read is the leaf's own refusal, with the code of its subject
-    let Ok(Some(settings)) = super::settings(&root) else { return Ok(()) };
+    let Ok(Some(settings)) = super::settings(&root) else {
+        return Ok(());
+    };
     let class = super::class_of(&command);
     if class == Some(Class::Unsupported) {
         // `migrate` runs its progress store step in remote mode and refuses the rest itself, `migrate-revert` refuses itself
@@ -294,7 +471,9 @@ pub fn begin_for_call(command_tree: &clap::Command, parsed: &clap::ArgMatches) -
     if matches!(class, Some(Class::Local | Class::Product | Class::Remote)) {
         return Ok(());
     }
-    let writes = class == Some(Class::Record) && !flag(leaf, "dry_run") && crate::write_lock::holds(&command, |name| flag(leaf, name)).unwrap_or(true);
+    let writes = class == Some(Class::Record)
+        && !flag(leaf, "dry_run")
+        && crate::write_lock::holds(&command, |name| flag(leaf, name)).unwrap_or(true);
     let need = if command == "gate check" {
         Need::Gate
     } else if writes {
@@ -303,13 +482,23 @@ pub fn begin_for_call(command_tree: &clap::Command, parsed: &clap::ArgMatches) -
         Need::Read
     };
     let explicit = leaf.try_get_one::<String>("branch").ok().flatten().cloned();
-    let branching = Branching { explicit: explicit.as_deref(), from_ci: flag(leaf, "from_ci"), tracked_canon: need == Need::Gate };
+    let branching = Branching {
+        explicit: explicit.as_deref(),
+        from_ci: flag(leaf, "from_ci"),
+        tracked_canon: need == Need::Gate,
+    };
     let access = Access::open(&root, settings, need, &branching)
         .map_err(|error| {
             // a read and the gate change nothing of the user's: the copy that could not be made ready is a read that failed and
             // may pass again, never the exit 1 of a gate that ran
             if need != Need::Write && error.code() == "WRITE_FAILED" {
-                refused("REPO_UNAVAILABLE", format!("the records copy could not be made ready for this read: {}", error.message()))
+                refused(
+                    "REPO_UNAVAILABLE",
+                    format!(
+                        "the records copy could not be made ready for this read: {}",
+                        error.message()
+                    ),
+                )
             } else {
                 error
             }
@@ -326,9 +515,19 @@ pub fn begin_for_call(command_tree: &clap::Command, parsed: &clap::ArgMatches) -
 /// # Errors
 /// `REPO_UNAVAILABLE` when the copy's status cannot be read.
 pub fn open(access: Access, command: String, json: bool) -> Result<(), CliError> {
-    let drafts: Vec<String> = access.copy.drafts()?.into_iter().map(|draft| draft.path).collect();
+    let drafts: Vec<String> = access
+        .copy
+        .drafts()?
+        .into_iter()
+        .map(|draft| draft.path)
+        .collect();
     let before = access.copy.contents(&drafts);
-    *SESSION.lock().expect("the session is not poisoned") = Some(Session { access, command, json, before });
+    *SESSION.lock().expect("the session is not poisoned") = Some(Session {
+        access,
+        command,
+        json,
+        before,
+    });
     Ok(())
 }
 
@@ -339,7 +538,9 @@ pub fn open(access: Access, command: String, json: bool) -> Result<(), CliError>
 /// # Errors
 /// The refusals of a records write ([`Access::open`]).
 pub fn open_at(root: &Path, command: &str) -> Result<bool, CliError> {
-    let Ok(Some(settings)) = super::settings(root) else { return Ok(false) };
+    let Ok(Some(settings)) = super::settings(root) else {
+        return Ok(false);
+    };
     let access = Access::open(root, settings, Need::Write, &Branching::default())?;
     open(access, command.to_string(), true)?;
     Ok(true)
@@ -365,7 +566,10 @@ pub fn abandon() {
 
 /// Whether a write is open.
 pub fn is_open() -> bool {
-    SESSION.lock().expect("the session is not poisoned").is_some()
+    SESSION
+        .lock()
+        .expect("the session is not poisoned")
+        .is_some()
 }
 
 /// The files the leaf changed: what the status lists now and did not list before with these bytes.
@@ -373,7 +577,10 @@ fn written(session: &Session) -> Result<Vec<String>, CliError> {
     let now = session.access.copy.drafts()?;
     let paths: Vec<String> = now.into_iter().map(|draft| draft.path).collect();
     let bytes = session.access.copy.contents(&paths);
-    Ok(paths.into_iter().filter(|path| session.before.get(path) != bytes.get(path)).collect())
+    Ok(paths
+        .into_iter()
+        .filter(|path| session.before.get(path) != bytes.get(path))
+        .collect())
 }
 
 /// Put the files the leaf wrote back as they were before it ran.
@@ -389,7 +596,14 @@ fn put_back(session: &Session, paths: &[String]) {
             Some(None) => {
                 let _ = std::fs::remove_file(&file);
             }
-            None if copy.git().args(["ls-files", "--error-unmatch", "--", path]).run().is_ok() => from_index.push(path.as_str()),
+            None if copy
+                .git()
+                .args(["ls-files", "--error-unmatch", "--", path])
+                .run()
+                .is_ok() =>
+            {
+                from_index.push(path.as_str())
+            }
             None => {
                 let _ = std::fs::remove_file(&file);
             }
@@ -405,7 +619,10 @@ fn put_back(session: &Session, paths: &[String]) {
 /// Commit and push what the open write's leaf changed: `None` with no write open, else `meta.x-canon.remote` or the
 /// error that takes the success answer's place (the leaf's files put back).
 pub fn seal() -> Option<Result<Value, CliError>> {
-    let session = SESSION.lock().expect("the session is not poisoned").take()?;
+    let session = SESSION
+        .lock()
+        .expect("the session is not poisoned")
+        .take()?;
     let result = seal_session(&session);
     if let Err(error) = &result {
         *FAILED.lock().expect("the failure is not poisoned") = Some(error.exit());
@@ -422,7 +639,8 @@ fn seal_session(session: &Session) -> Result<Value, CliError> {
     if paths.is_empty() {
         return Ok(json!({"branch": branch, "commit": base, "pushed": false}));
     }
-    let message = trailers(&access.root, &branch, Op::Write).message(&format!("canon {}", session.command));
+    let message =
+        trailers(&access.root, &branch, Op::Write).message(&format!("canon {}", session.command));
     match land_paths(copy, &branch, &base, &[], &paths, &message) {
         Ok(Some(landed)) => {
             let drafts: Vec<String> = session.before.keys().cloned().collect();
@@ -457,5 +675,9 @@ pub fn end_for_call(code: ExitCode) -> ExitCode {
             put_back(&session, &paths);
         }
     }
-    FAILED.lock().expect("the failure is not poisoned").take().map_or(code, ExitCode::from)
+    FAILED
+        .lock()
+        .expect("the failure is not poisoned")
+        .take()
+        .map_or(code, ExitCode::from)
 }

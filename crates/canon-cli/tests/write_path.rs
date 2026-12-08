@@ -9,7 +9,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 fn canon(repo: &Path, args: &[&str]) -> Output {
-    hermetic::canon().args(args).env("CANON_ACTOR", "canon").current_dir(repo).output().expect("spawn canon")
+    hermetic::canon()
+        .args(args)
+        .env("CANON_ACTOR", "canon")
+        .current_dir(repo)
+        .output()
+        .expect("spawn canon")
 }
 
 fn stdout(out: &Output) -> String {
@@ -18,7 +23,10 @@ fn stdout(out: &Output) -> String {
 
 /// A write command's stdout without its closing `next:` line (0.21 D2).
 fn without_next(text: &str) -> String {
-    text.lines().filter(|line| !line.starts_with("next: ")).map(|line| format!("{line}\n")).collect()
+    text.lines()
+        .filter(|line| !line.starts_with("next: "))
+        .map(|line| format!("{line}\n"))
+        .collect()
 }
 
 fn stderr(out: &Output) -> String {
@@ -27,18 +35,34 @@ fn stderr(out: &Output) -> String {
 
 fn ok(repo: &Path, args: &[&str]) -> Output {
     let out = canon(repo, args);
-    assert!(out.status.success(), "canon {args:?} failed:\n{}{}", stdout(&out), stderr(&out));
+    assert!(
+        out.status.success(),
+        "canon {args:?} failed:\n{}{}",
+        stdout(&out),
+        stderr(&out)
+    );
     out
 }
 
 fn git(repo: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"])
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "commit.gpgsign=false",
+        ])
         .args(args)
         .current_dir(repo)
         .output()
         .expect("spawn git");
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
@@ -84,15 +108,35 @@ fn staged(repo: &Path) -> usize {
 
 fn committed(repo: &Path, kind: &str) -> usize {
     // Versions committed: the ledger's and the archive's.
-    files_under(repo.join(format!(".canon/ledger/kind={kind}"))).len() + files_under(repo.join(format!(".canon/archive/kind={kind}"))).len()
+    files_under(repo.join(format!(".canon/ledger/kind={kind}"))).len()
+        + files_under(repo.join(format!(".canon/archive/kind={kind}"))).len()
 }
 
 fn scenario_records(repo: &Path) -> Vec<serde_json::Value> {
-    files_under(repo.join(".canon/ledger/kind=scenario")).iter().chain(files_under(repo.join(".canon/archive/kind=scenario")).iter()).map(|p| serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()).collect()
+    files_under(repo.join(".canon/ledger/kind=scenario"))
+        .iter()
+        .chain(files_under(repo.join(".canon/archive/kind=scenario")).iter())
+        .map(|p| serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap())
+        .collect()
 }
 
 fn evidence(id: &str) -> Vec<&str> {
-    vec!["evidence", "add", "--scenario", id, "--project", "root", "--class", "test-run", "--ref", "cargo test", "--role", "implementer", "--actor", "impl"]
+    vec![
+        "evidence",
+        "add",
+        "--scenario",
+        id,
+        "--project",
+        "root",
+        "--class",
+        "test-run",
+        "--ref",
+        "cargo test",
+        "--role",
+        "implementer",
+        "--actor",
+        "impl",
+    ]
 }
 
 fn with<'a>(mut args: Vec<&'a str>, extra: &[&'a str]) -> Vec<&'a str> {
@@ -109,18 +153,44 @@ fn with<'a>(mut args: Vec<&'a str>, extra: &[&'a str]) -> Vec<&'a str> {
 fn promote_flag_commits_in_the_same_run_and_a_later_gate_promote_is_a_no_op() {
     let dir = manual_repo();
     let repo = dir.path();
-    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends", "--case", "failure"]);
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.run.01",
+            "--title",
+            "A run ends",
+            "--case",
+            "failure",
+        ],
+    );
 
     let out = ok(repo, &with(evidence("game.run.01"), &["--promote"]));
     let text = stdout(&out);
-    assert_eq!(without_next(&text).lines().count(), 1, "one success line:\n{text}");
-    assert!(text.contains("kind=evidence/root_scenario_game.run.01_"), "the success line names the committed record:\n{text}");
-    assert!(!text.contains("canon gate promote:"), "a promote on write reports its own record, not a batch tally:\n{text}");
+    assert_eq!(
+        without_next(&text).lines().count(),
+        1,
+        "one success line:\n{text}"
+    );
+    assert!(
+        text.contains("kind=evidence/root_scenario_game.run.01_"),
+        "the success line names the committed record:\n{text}"
+    );
+    assert!(
+        !text.contains("canon gate promote:"),
+        "a promote on write reports its own record, not a batch tally:\n{text}"
+    );
     assert_eq!(staged(repo), 0);
     assert_eq!(committed(repo, "evidence"), 1);
 
     ok(repo, &["gate", "promote"]);
-    assert_eq!(committed(repo, "evidence"), 1, "a second promote commits nothing");
+    assert_eq!(
+        committed(repo, "evidence"),
+        1,
+        "a second promote commits nothing"
+    );
 }
 
 /// evidence.add.61: an absent `write:` key keeps today's behavior — the
@@ -129,7 +199,19 @@ fn promote_flag_commits_in_the_same_run_and_a_later_gate_promote_is_a_no_op() {
 fn without_a_write_key_a_staged_write_stays_staged() {
     let dir = manual_repo();
     let repo = dir.path();
-    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends", "--case", "failure"]);
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.run.01",
+            "--title",
+            "A run ends",
+            "--case",
+            "failure",
+        ],
+    );
 
     ok(repo, &evidence("game.run.01"));
     assert_eq!((staged(repo), committed(repo, "evidence")), (1, 0));
@@ -145,18 +227,88 @@ fn auto_promotes_every_staged_write_and_no_promote_keeps_one_staged() {
     let dir = init_repo();
     let repo = dir.path();
     let yaml = std::fs::read_to_string(repo.join("canon.yaml")).unwrap();
-    assert!(yaml.contains("write:\n") && yaml.contains("  promote: auto\n"), "init writes auto:\n{yaml}");
-    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends", "--case", "failure"]);
+    assert!(
+        yaml.contains("write:\n") && yaml.contains("  promote: auto\n"),
+        "init writes auto:\n{yaml}"
+    );
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.run.01",
+            "--title",
+            "A run ends",
+            "--case",
+            "failure",
+        ],
+    );
 
     ok(repo, &evidence("game.run.01"));
-    ok(repo, &["findings", "create", "--change", "c-run", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "r", "--summary", "s"]);
-    ok(repo, &["findings", "close", "c-run_1_1", "--disposition", "rejected", "--reason", "by design"]);
-    ok(repo, &["divergences", "add", "game.run.01", "--project", "root", "--actor", "r", "--role", "reviewer"]);
+    ok(
+        repo,
+        &[
+            "findings",
+            "create",
+            "--change",
+            "c-run",
+            "--round",
+            "1",
+            "--seq",
+            "1",
+            "--severity",
+            "note",
+            "--actor",
+            "r",
+            "--summary",
+            "s",
+        ],
+    );
+    ok(
+        repo,
+        &[
+            "findings",
+            "close",
+            "c-run_1_1",
+            "--disposition",
+            "rejected",
+            "--reason",
+            "by design",
+        ],
+    );
+    ok(
+        repo,
+        &[
+            "divergences",
+            "add",
+            "game.run.01",
+            "--project",
+            "root",
+            "--actor",
+            "r",
+            "--role",
+            "reviewer",
+        ],
+    );
     assert_eq!(staged(repo), 0, "nothing waits for a promote");
-    assert_eq!((committed(repo, "evidence"), committed(repo, "finding"), committed(repo, "divergence")), (1, 2, 1));
+    assert_eq!(
+        (
+            committed(repo, "evidence"),
+            committed(repo, "finding"),
+            committed(repo, "divergence")
+        ),
+        (1, 2, 1)
+    );
 
     // A second, different attestation (an identical one is a repeat and writes nothing).
-    ok(repo, &with(evidence("game.run.01"), &["--summary", "attested again", "--no-promote"]));
+    ok(
+        repo,
+        &with(
+            evidence("game.run.01"),
+            &["--summary", "attested again", "--no-promote"],
+        ),
+    );
     assert_eq!(staged(repo), 1);
     ok(repo, &["gate", "promote"]);
     assert_eq!((staged(repo), committed(repo, "evidence")), (0, 2));
@@ -169,22 +321,67 @@ fn auto_promotes_every_staged_write_and_no_promote_keeps_one_staged() {
 fn a_malformed_write_section_or_both_flags_are_refused_before_anything_is_staged() {
     let dir = manual_repo();
     let repo = dir.path();
-    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends", "--case", "failure"]);
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.run.01",
+            "--title",
+            "A run ends",
+            "--case",
+            "failure",
+        ],
+    );
     let yaml = std::fs::read_to_string(repo.join("canon.yaml")).unwrap();
-    std::fs::write(repo.join("canon.yaml"), format!("{yaml}write:\n  promote: always\n")).unwrap();
+    std::fs::write(
+        repo.join("canon.yaml"),
+        format!("{yaml}write:\n  promote: always\n"),
+    )
+    .unwrap();
 
     let out = canon(repo, &evidence("game.run.01"));
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
-    let out = canon(repo, &["findings", "create", "--change", "c-run", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "r", "--summary", "s"]);
+    let out = canon(
+        repo,
+        &[
+            "findings",
+            "create",
+            "--change",
+            "c-run",
+            "--round",
+            "1",
+            "--seq",
+            "1",
+            "--severity",
+            "note",
+            "--actor",
+            "r",
+            "--summary",
+            "s",
+        ],
+    );
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     assert_eq!(staged(repo), 0);
 
     let check = canon(repo, &["init-check", "--repo", "."]);
-    assert_eq!(check.status.code(), Some(1), "a failed section is a failed check: CONFIG_CHECK_FAILED exits 1");
-    assert!(stdout(&check).contains("[FAIL] write:"), "{}", stdout(&check));
+    assert_eq!(
+        check.status.code(),
+        Some(1),
+        "a failed section is a failed check: CONFIG_CHECK_FAILED exits 1"
+    );
+    assert!(
+        stdout(&check).contains("[FAIL] write:"),
+        "{}",
+        stdout(&check)
+    );
 
     std::fs::write(repo.join("canon.yaml"), &yaml).unwrap();
-    let out = canon(repo, &with(evidence("game.run.01"), &["--promote", "--no-promote"]));
+    let out = canon(
+        repo,
+        &with(evidence("game.run.01"), &["--promote", "--no-promote"]),
+    );
     assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
     assert_eq!(staged(repo), 0);
 }
@@ -197,33 +394,94 @@ fn a_malformed_write_section_or_both_flags_are_refused_before_anything_is_staged
 fn a_promote_on_write_commits_only_its_own_record() {
     let dir = init_repo();
     let repo = dir.path();
-    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends", "--case", "failure"]);
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.run.01",
+            "--title",
+            "A run ends",
+            "--case",
+            "failure",
+        ],
+    );
 
-    ok(repo, &[
-        "evidence", "add", "--scenario", "game.run.01", "--project", "root", "--class", "test-run", "--ref", "cargo test other", "--role", "reviewer",
-        "--actor", "other", "--no-promote",
-    ]);
+    ok(
+        repo,
+        &[
+            "evidence",
+            "add",
+            "--scenario",
+            "game.run.01",
+            "--project",
+            "root",
+            "--class",
+            "test-run",
+            "--ref",
+            "cargo test other",
+            "--role",
+            "reviewer",
+            "--actor",
+            "other",
+            "--no-promote",
+        ],
+    );
     assert_eq!(staged(repo), 1);
     let out = ok(repo, &evidence("game.run.01"));
     let text = stdout(&out);
-    assert_eq!(without_next(&text).lines().count(), 1, "one success line, for this run's own record:\n{text}");
+    assert_eq!(
+        without_next(&text).lines().count(),
+        1,
+        "one success line, for this run's own record:\n{text}"
+    );
     assert!(text.contains("kind=evidence/"), "{text}");
-    assert_eq!((staged(repo), committed(repo, "evidence")), (1, 1), "the other author's record is still staged");
+    assert_eq!(
+        (staged(repo), committed(repo, "evidence")),
+        (1, 1),
+        "the other author's record is still staged"
+    );
 
     let stage = |actor: &str, extra: &[&str]| {
-        let mut args = vec!["divergences", "add", "game.run.01", "--project", "root", "--role", "reviewer", "--actor", actor];
+        let mut args = vec![
+            "divergences",
+            "add",
+            "game.run.01",
+            "--project",
+            "root",
+            "--role",
+            "reviewer",
+            "--actor",
+            actor,
+        ];
         args.extend_from_slice(extra);
         ok(repo, &args)
     };
     stage("other", &["--no-promote"]);
     assert_eq!(staged(repo), 2);
     stage("mine", &[]);
-    assert_eq!((staged(repo), committed(repo, "divergence")), (2, 1), "the other reviewer's candidate is still staged");
+    assert_eq!(
+        (staged(repo), committed(repo, "divergence")),
+        (2, 1),
+        "the other reviewer's candidate is still staged"
+    );
 
     let all = ok(repo, &["gate", "promote"]);
-    assert!(stdout(&all).contains("canon gate promote: promoted evidence=1"), "{}", stdout(&all));
+    assert!(
+        stdout(&all).contains("canon gate promote: promoted evidence=1"),
+        "{}",
+        stdout(&all)
+    );
     ok(repo, &["gate", "promote", "--kind", "divergence"]);
-    assert_eq!((staged(repo), committed(repo, "evidence"), committed(repo, "divergence")), (0, 2, 2));
+    assert_eq!(
+        (
+            staged(repo),
+            committed(repo, "evidence"),
+            committed(repo, "divergence")
+        ),
+        (0, 2, 2)
+    );
 }
 
 /// evidence.add.67: under `write: { promote: auto }` every staged write
@@ -235,35 +493,151 @@ fn a_promote_on_write_commits_only_its_own_record() {
 fn evidence_add_67_a_promoted_write_names_only_its_committed_record() {
     let dir = init_repo();
     let repo = dir.path();
-    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends", "--case", "failure"]);
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.run.01",
+            "--title",
+            "A run ends",
+            "--case",
+            "failure",
+        ],
+    );
     let writes: [(&str, Vec<&str>); 4] = [
         ("canon evidence add", evidence("game.run.01")),
-        ("canon findings create", vec!["findings", "create", "--change", "c-run", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "r", "--summary", "s"]),
-        ("canon findings close", vec!["findings", "close", "c-run_1_1", "--disposition", "rejected", "--reason", "by design"]),
-        ("canon divergences add", vec!["divergences", "add", "game.run.01", "--project", "root", "--actor", "r", "--role", "reviewer"]),
+        (
+            "canon findings create",
+            vec![
+                "findings",
+                "create",
+                "--change",
+                "c-run",
+                "--round",
+                "1",
+                "--seq",
+                "1",
+                "--severity",
+                "note",
+                "--actor",
+                "r",
+                "--summary",
+                "s",
+            ],
+        ),
+        (
+            "canon findings close",
+            vec![
+                "findings",
+                "close",
+                "c-run_1_1",
+                "--disposition",
+                "rejected",
+                "--reason",
+                "by design",
+            ],
+        ),
+        (
+            "canon divergences add",
+            vec![
+                "divergences",
+                "add",
+                "game.run.01",
+                "--project",
+                "root",
+                "--actor",
+                "r",
+                "--role",
+                "reviewer",
+            ],
+        ),
     ];
     for (command, args) in writes {
         let text = stdout(&ok(repo, &args));
-        let lines: Vec<&str> = text.lines().filter(|l| !l.starts_with("canon findings create: note") && !l.starts_with("next: ")).collect();
+        let lines: Vec<&str> = text
+            .lines()
+            .filter(|l| !l.starts_with("canon findings create: note") && !l.starts_with("next: "))
+            .collect();
         assert_eq!(lines.len(), 1, "{command}: one success line:\n{text}");
-        let path = lines[0].strip_prefix(&format!("{command}: wrote ")).unwrap_or_else(|| panic!("{command} names what it wrote: {text}"));
+        let path = lines[0]
+            .strip_prefix(&format!("{command}: wrote "))
+            .unwrap_or_else(|| panic!("{command} names what it wrote: {text}"));
         let path = path.split([' ']).next().unwrap();
-        assert!(repo.join(".canon/ledger").join(path).is_file(), "{command}: {path} is the committed file");
-        assert!(!text.contains("_staging"), "{command}: no staged path:\n{text}");
+        assert!(
+            repo.join(".canon/ledger").join(path).is_file(),
+            "{command}: {path} is the committed file"
+        );
+        assert!(
+            !text.contains("_staging"),
+            "{command}: no staged path:\n{text}"
+        );
     }
     assert_eq!(staged(repo), 0);
 
     let kept: [(&str, Vec<&str>); 3] = [
-        ("canon evidence add", with(evidence("game.run.01"), &["--summary", "attested again", "--no-promote"])),
-        ("canon findings create", vec!["findings", "create", "--change", "c-run", "--round", "1", "--seq", "2", "--severity", "note", "--actor", "r", "--summary", "s", "--no-promote"]),
-        ("canon divergences add", vec!["divergences", "add", "game.run.01", "--project", "root", "--actor", "r", "--role", "reviewer", "--detail", "looked again", "--no-promote"]),
+        (
+            "canon evidence add",
+            with(
+                evidence("game.run.01"),
+                &["--summary", "attested again", "--no-promote"],
+            ),
+        ),
+        (
+            "canon findings create",
+            vec![
+                "findings",
+                "create",
+                "--change",
+                "c-run",
+                "--round",
+                "1",
+                "--seq",
+                "2",
+                "--severity",
+                "note",
+                "--actor",
+                "r",
+                "--summary",
+                "s",
+                "--no-promote",
+            ],
+        ),
+        (
+            "canon divergences add",
+            vec![
+                "divergences",
+                "add",
+                "game.run.01",
+                "--project",
+                "root",
+                "--actor",
+                "r",
+                "--role",
+                "reviewer",
+                "--detail",
+                "looked again",
+                "--no-promote",
+            ],
+        ),
     ];
     for (command, args) in kept {
         let text = stdout(&ok(repo, &args));
         let line = text.lines().next().unwrap_or_default();
-        let path = line.strip_prefix(&format!("{command}: staged ")).and_then(|rest| rest.split(' ').next()).unwrap_or_else(|| panic!("{command} names the staged file: {text}"));
-        let staged_file = if Path::new(path).is_absolute() { PathBuf::from(path) } else { repo.join(".canon/ledger/_staging").join(path) };
-        assert!(staged_file.is_file(), "{command}: {path} is the staged file");
+        let path = line
+            .strip_prefix(&format!("{command}: staged "))
+            .and_then(|rest| rest.split(' ').next())
+            .unwrap_or_else(|| panic!("{command} names the staged file: {text}"));
+        let staged_file = if Path::new(path).is_absolute() {
+            PathBuf::from(path)
+        } else {
+            repo.join(".canon/ledger/_staging").join(path)
+        };
+        assert!(
+            staged_file.is_file(),
+            "{command}: {path} is the staged file"
+        );
     }
     assert_eq!(staged(repo), 3);
 }
@@ -278,17 +652,57 @@ fn evidence_add_67_a_promoted_write_names_only_its_committed_record() {
 fn a_writer_refreshes_a_stale_index_once_and_a_reader_never_does() {
     let dir = init_repo();
     let repo = dir.path();
-    ok(repo, &["subjects", "create", "--id", "runs", "--domain", "dev", "--title", "Runs", "--actor", "lead"]);
-    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends", "--case", "failure", "--subject", "runs"]);
-    assert!(scenario_records(repo).is_empty(), "scenario new writes no index record");
+    ok(
+        repo,
+        &[
+            "subjects", "create", "--id", "runs", "--domain", "dev", "--title", "Runs", "--actor",
+            "lead",
+        ],
+    );
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.run.01",
+            "--title",
+            "A run ends",
+            "--case",
+            "failure",
+            "--subject",
+            "runs",
+        ],
+    );
+    assert!(
+        scenario_records(repo).is_empty(),
+        "scenario new writes no index record"
+    );
 
     let out = ok(repo, &["status", "--json"]);
-    assert!(scenario_records(repo).is_empty(), "status writes no index record");
-    let report: serde_json::Value = serde_json::from_slice::<serde_json::Value>(&out.stdout).expect("stdout stays JSON")["data"].clone();
-    let runs = report["subjects"].as_array().unwrap().iter().find(|s| s["id"] == "runs").unwrap();
-    assert_eq!(runs["scenarios"], 1, "status counts the scenario the index does not hold yet: {report}");
+    assert!(
+        scenario_records(repo).is_empty(),
+        "status writes no index record"
+    );
+    let report: serde_json::Value = serde_json::from_slice::<serde_json::Value>(&out.stdout)
+        .expect("stdout stays JSON")["data"]
+        .clone();
+    let runs = report["subjects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == "runs")
+        .unwrap();
+    assert_eq!(
+        runs["scenarios"], 1,
+        "status counts the scenario the index does not hold yet: {report}"
+    );
     let gate = ok(repo, &["gate", "check"]);
-    assert!(scenario_records(repo).is_empty(), "the gate writes no index record: {}", stderr(&gate));
+    assert!(
+        scenario_records(repo).is_empty(),
+        "the gate writes no index record: {}",
+        stderr(&gate)
+    );
 
     ok(repo, &["artifacts", "store"]);
     assert_eq!(scenario_records(repo).len(), 1);
@@ -304,26 +718,75 @@ fn a_writer_refreshes_a_stale_index_once_and_a_reader_never_does() {
 fn an_edited_feature_file_is_reindexed_by_the_next_writer_and_only_that_file() {
     let dir = init_repo();
     let repo = dir.path();
-    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends", "--case", "failure"]);
-    ok(repo, &["scenarios", "create", "--id", "game.shop.01", "--title", "A shop opens", "--case", "failure"]);
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.run.01",
+            "--title",
+            "A run ends",
+            "--case",
+            "failure",
+        ],
+    );
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.shop.01",
+            "--title",
+            "A shop opens",
+            "--case",
+            "failure",
+        ],
+    );
     ok(repo, &["inventory", "sync"]);
     assert_eq!(scenario_records(repo).len(), 2);
 
-    let feature = files_under(repo.join(".canon/specs/kind=feature")).into_iter().find(|p| p.to_string_lossy().contains("run")).expect("the run feature file");
+    let feature = files_under(repo.join(".canon/specs/kind=feature"))
+        .into_iter()
+        .find(|p| p.to_string_lossy().contains("run"))
+        .expect("the run feature file");
     let text = std::fs::read_to_string(&feature).unwrap();
-    std::fs::write(&feature, text.replace("A run ends", "A run ends at zero health")).unwrap();
+    std::fs::write(
+        &feature,
+        text.replace("A run ends", "A run ends at zero health"),
+    )
+    .unwrap();
 
     let gate = canon(repo, &["gate", "check"]);
-    assert_eq!(scenario_records(repo).len(), 2, "the gate writes nothing: {}", stderr(&gate));
+    assert_eq!(
+        scenario_records(repo).len(),
+        2,
+        "the gate writes nothing: {}",
+        stderr(&gate)
+    );
 
     ok(repo, &["artifacts", "store"]);
     let records = scenario_records(repo);
-    assert_eq!(records.len(), 3, "one new record for the edited scenario, none for the untouched one");
-    assert!(records.iter().any(|r| r["title"] == "A run ends at zero health"), "{records:?}");
+    assert_eq!(
+        records.len(),
+        3,
+        "one new record for the edited scenario, none for the untouched one"
+    );
+    assert!(
+        records
+            .iter()
+            .any(|r| r["title"] == "A run ends at zero health"),
+        "{records:?}"
+    );
 
     let indexed = scenario_records(repo).len();
     ok(repo, &["inventory", "sync"]);
-    assert_eq!(scenario_records(repo).len(), indexed, "the refresh wrote what sync would");
+    assert_eq!(
+        scenario_records(repo).len(),
+        indexed,
+        "the refresh wrote what sync would"
+    );
 }
 
 /// inventory.sync.41: `review scenario` and `subject status` see a scenario
@@ -332,17 +795,56 @@ fn an_edited_feature_file_is_reindexed_by_the_next_writer_and_only_that_file() {
 fn review_add_and_subject_status_need_no_sync_step() {
     let dir = init_repo();
     let repo = dir.path();
-    ok(repo, &["subjects", "create", "--id", "runs", "--domain", "dev", "--title", "Runs", "--actor", "lead"]);
-    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends", "--case", "failure", "--subject", "runs"]);
-    ok(repo, &[
-        "reviews", "scenario", "game.run.01", "--project", "root", "--original-spec-ref", "specs/x.feature",
-        "--role", "reviewer", "--actor", "rev",
-    ]);
+    ok(
+        repo,
+        &[
+            "subjects", "create", "--id", "runs", "--domain", "dev", "--title", "Runs", "--actor",
+            "lead",
+        ],
+    );
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.run.01",
+            "--title",
+            "A run ends",
+            "--case",
+            "failure",
+            "--subject",
+            "runs",
+        ],
+    );
+    ok(
+        repo,
+        &[
+            "reviews",
+            "scenario",
+            "game.run.01",
+            "--project",
+            "root",
+            "--original-spec-ref",
+            "specs/x.feature",
+            "--role",
+            "reviewer",
+            "--actor",
+            "rev",
+        ],
+    );
 
-    let feature = files_under(repo.join(".canon/specs/kind=feature")).pop().unwrap();
+    let feature = files_under(repo.join(".canon/specs/kind=feature"))
+        .pop()
+        .unwrap();
     let text = std::fs::read_to_string(&feature).unwrap();
     std::fs::write(&feature, text.replace("A run ends", "A run ends cleanly")).unwrap();
-    ok(repo, &["subjects", "move", "runs", "--to", "specced", "--actor", "lead"]);
+    ok(
+        repo,
+        &[
+            "subjects", "move", "runs", "--to", "specced", "--actor", "lead",
+        ],
+    );
 }
 
 /// inventory.sync.42 (@case:failure): a root with format violations is
@@ -352,25 +854,65 @@ fn review_add_and_subject_status_need_no_sync_step() {
 fn a_root_that_cannot_sync_is_named_and_a_dir_without_canon_yaml_is_never_written() {
     let dir = init_repo();
     let repo = dir.path();
-    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends", "--case", "failure"]);
-    let feature = files_under(repo.join(".canon/specs/kind=feature")).pop().unwrap();
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.run.01",
+            "--title",
+            "A run ends",
+            "--case",
+            "failure",
+        ],
+    );
+    let feature = files_under(repo.join(".canon/specs/kind=feature"))
+        .pop()
+        .unwrap();
     let text = std::fs::read_to_string(&feature).unwrap();
     // Drop the provenance comment `canon format` requires on the header.
-    let broken: String = text.lines().filter(|l| !l.trim_start().starts_with("# canon:")).map(|l| format!("{l}\n")).collect();
-    assert_ne!(broken, text, "the fixture must actually lose its provenance comments");
+    let broken: String = text
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("# canon:"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    assert_ne!(
+        broken, text,
+        "the fixture must actually lose its provenance comments"
+    );
     std::fs::write(&feature, broken).unwrap();
 
     canon(repo, &["artifacts", "store"]);
-    assert!(scenario_records(repo).is_empty(), "an aborted root writes nothing");
+    assert!(
+        scenario_records(repo).is_empty(),
+        "an aborted root writes nothing"
+    );
 
     let bare = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(bare.path().join(".canon/specs/kind=feature")).unwrap();
-    std::fs::copy(&feature, bare.path().join(".canon/specs/kind=feature/run.feature")).unwrap();
-    for args in [&["gate", "check", "--repo", "."][..], &["status", "--repo", "."][..], &["artifacts", "store", "--repo", "."][..]] {
+    std::fs::copy(
+        &feature,
+        bare.path().join(".canon/specs/kind=feature/run.feature"),
+    )
+    .unwrap();
+    for args in [
+        &["gate", "check", "--repo", "."][..],
+        &["status", "--repo", "."][..],
+        &["artifacts", "store", "--repo", "."][..],
+    ] {
         let refused = canon(bare.path(), args);
-        assert_eq!(refused.status.code(), Some(2), "{args:?}: {}", stderr(&refused));
+        assert_eq!(
+            refused.status.code(),
+            Some(2),
+            "{args:?}: {}",
+            stderr(&refused)
+        );
     }
-    assert!(!bare.path().join(".canon/ledger").exists(), "no canon.yaml, no refresh");
+    assert!(
+        !bare.path().join(".canon/ledger").exists(),
+        "no canon.yaml, no refresh"
+    );
 }
 
 /// Every scenario index record of `repo` without its `at` stamp, sorted:
@@ -395,11 +937,42 @@ fn repo_with_a_deleted_scenario() -> tempfile::TempDir {
     let dir = init_repo();
     let repo = dir.path();
     std::fs::create_dir_all(repo.join(".canon")).unwrap();
-    std::fs::write(repo.join(".canon/policy.yaml"), "spec_coverage:\n  require_evidence: true\n").unwrap();
-    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends", "--case", "failure"]);
-    ok(repo, &["scenarios", "create", "--id", "game.shop.01", "--title", "A shop opens", "--case", "failure"]);
+    std::fs::write(
+        repo.join(".canon/policy.yaml"),
+        "spec_coverage:\n  require_evidence: true\n",
+    )
+    .unwrap();
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.run.01",
+            "--title",
+            "A run ends",
+            "--case",
+            "failure",
+        ],
+    );
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.shop.01",
+            "--title",
+            "A shop opens",
+            "--case",
+            "failure",
+        ],
+    );
     ok(repo, &["inventory", "sync"]);
-    let shop = files_under(repo.join(".canon/specs/kind=feature")).into_iter().find(|p| p.to_string_lossy().contains("shop")).expect("the shop feature file");
+    let shop = files_under(repo.join(".canon/specs/kind=feature"))
+        .into_iter()
+        .find(|p| p.to_string_lossy().contains("shop"))
+        .expect("the shop feature file");
     std::fs::remove_file(shop).unwrap();
     dir
 }
@@ -416,27 +989,67 @@ fn a_deleted_scenario_is_removed_the_same_way_by_a_refresh_and_by_a_full_sync() 
     // different source digests, which made the comparison below flaky.
     let refreshed = repo_with_a_deleted_scenario();
     let synced = tempfile::tempdir().unwrap();
-    let copied = Command::new("cp").arg("-R").arg(refreshed.path().join(".")).arg(synced.path()).status().unwrap();
+    let copied = Command::new("cp")
+        .arg("-R")
+        .arg(refreshed.path().join("."))
+        .arg(synced.path())
+        .status()
+        .unwrap();
     assert!(copied.success());
 
     canon(refreshed.path(), &["artifacts", "store"]);
     ok(synced.path(), &["inventory", "sync"]);
-    assert_eq!(scenario_records_without_at(refreshed.path()), scenario_records_without_at(synced.path()), "the refresh writes exactly what a full sync writes");
-    assert!(scenario_records(synced.path()).iter().any(|r| r["scenario_id"] == "game.shop.01" && r["removed"] == true), "{:?}", scenario_records(synced.path()));
+    assert_eq!(
+        scenario_records_without_at(refreshed.path()),
+        scenario_records_without_at(synced.path()),
+        "the refresh writes exactly what a full sync writes"
+    );
+    assert!(
+        scenario_records(synced.path())
+            .iter()
+            .any(|r| r["scenario_id"] == "game.shop.01" && r["removed"] == true),
+        "{:?}",
+        scenario_records(synced.path())
+    );
 
     for repo in [refreshed.path(), synced.path()] {
         let indexed = scenario_records(repo).len();
         ok(repo, &["inventory", "sync"]);
-        assert_eq!(scenario_records(repo).len(), indexed, "nothing is left for a sync to do");
+        assert_eq!(
+            scenario_records(repo).len(),
+            indexed,
+            "nothing is left for a sync to do"
+        );
         let graded = stdout(&canon(repo, &["gate", "check"]));
-        assert!(graded.contains("game.run.01") && !graded.contains("game.shop"), "the gate grades only the scenario still specified:\n{graded}");
+        assert!(
+            graded.contains("game.run.01") && !graded.contains("game.shop"),
+            "the gate grades only the scenario still specified:\n{graded}"
+        );
         let listed = stdout(&ok(repo, &["query", "--kind", "scenario", "--json"]));
-        assert!(listed.contains("game.run.01") && !listed.contains("game.shop.01"), "{listed}");
+        assert!(
+            listed.contains("game.run.01") && !listed.contains("game.shop.01"),
+            "{listed}"
+        );
     }
 
-    ok(refreshed.path(), &["scenarios", "create", "--id", "game.shop.01", "--title", "A shop opens", "--case", "failure"]);
+    ok(
+        refreshed.path(),
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.shop.01",
+            "--title",
+            "A shop opens",
+            "--case",
+            "failure",
+        ],
+    );
     let graded = stdout(&canon(refreshed.path(), &["gate", "check"]));
-    assert!(graded.contains("game.shop.01"), "a re-added scenario is graded again:\n{graded}");
+    assert!(
+        graded.contains("game.shop.01"),
+        "a re-added scenario is graded again:\n{graded}"
+    );
 }
 
 /// inventory.sync.44 (@case:failure): a root that refuses to sync marks
@@ -447,16 +1060,32 @@ fn a_deleted_scenario_is_removed_the_same_way_by_a_refresh_and_by_a_full_sync() 
 fn a_root_that_cannot_sync_marks_no_scenario_removed() {
     let dir = repo_with_a_deleted_scenario();
     let repo = dir.path();
-    let run = files_under(repo.join(".canon/specs/kind=feature")).pop().expect("the run feature file");
+    let run = files_under(repo.join(".canon/specs/kind=feature"))
+        .pop()
+        .expect("the run feature file");
     let text = std::fs::read_to_string(&run).unwrap();
-    std::fs::write(&run, text.lines().filter(|l| !l.trim_start().starts_with("# canon:")).map(|l| format!("{l}\n")).collect::<String>()).unwrap();
+    std::fs::write(
+        &run,
+        text.lines()
+            .filter(|l| !l.trim_start().starts_with("# canon:"))
+            .map(|l| format!("{l}\n"))
+            .collect::<String>(),
+    )
+    .unwrap();
 
     canon(repo, &["artifacts", "store"]);
     let sync = canon(repo, &["inventory", "sync"]);
     assert_eq!(sync.status.code(), Some(2), "{}", stdout(&sync));
     let records = scenario_records(repo);
-    assert_eq!(records.len(), 2, "no tombstone and no new generation: {records:?}");
-    assert!(records.iter().all(|r| r.get("removed").is_none()), "{records:?}");
+    assert_eq!(
+        records.len(),
+        2,
+        "no tombstone and no new generation: {records:?}"
+    );
+    assert!(
+        records.iter().all(|r| r.get("removed").is_none()),
+        "{records:?}"
+    );
 }
 
 /// inventory.sync.47 (@case:failure): a root the readers' refresh cannot
@@ -470,36 +1099,101 @@ fn inventory_sync_47_an_unrefreshable_root_fails_the_gate_the_ship_guard_and_sta
     let dir = init_repo();
     let repo = dir.path();
     std::fs::create_dir_all(repo.join(".canon")).unwrap();
-    std::fs::write(repo.join(".canon/policy.yaml"), "spec_coverage:\n  require_evidence: true\n").unwrap();
-    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "game", "--title", "Demo", "--actor", "lead"]);
-    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends", "--subject", "demo", "--case", "failure"]);
+    std::fs::write(
+        repo.join(".canon/policy.yaml"),
+        "spec_coverage:\n  require_evidence: true\n",
+    )
+    .unwrap();
+    ok(
+        repo,
+        &[
+            "subjects", "create", "--id", "demo", "--domain", "game", "--title", "Demo", "--actor",
+            "lead",
+        ],
+    );
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.run.01",
+            "--title",
+            "A run ends",
+            "--subject",
+            "demo",
+            "--case",
+            "failure",
+        ],
+    );
     ok(repo, &evidence("game.run.01"));
     for state in ["specced", "building", "verifying"] {
-        ok(repo, &["subjects", "move", "demo", "--to", state, "--actor", "lead"]);
+        ok(
+            repo,
+            &["subjects", "move", "demo", "--to", state, "--actor", "lead"],
+        );
     }
-    let feature = files_under(repo.join(".canon/specs/kind=feature")).pop().unwrap();
+    let feature = files_under(repo.join(".canon/specs/kind=feature"))
+        .pop()
+        .unwrap();
     let clean = std::fs::read_to_string(&feature).unwrap();
     let mut lines: Vec<&str> = clean.lines().collect();
     let provenance = lines.iter().rposition(|l| l.contains("# canon:")).unwrap();
     lines.remove(provenance);
-    std::fs::write(&feature, lines.join("\n").replace("A run ends", "A run ends at zero health") + "\n").unwrap();
+    std::fs::write(
+        &feature,
+        lines
+            .join("\n")
+            .replace("A run ends", "A run ends at zero health")
+            + "\n",
+    )
+    .unwrap();
 
     let gate = canon(repo, &["gate", "check"]);
-    assert_eq!(gate.status.code(), Some(1), "{}{}", stdout(&gate), stderr(&gate));
-    assert!(stdout(&gate).contains("uncovered-cell root") && stdout(&gate).contains("canon inventory sync"), "{}", stdout(&gate));
+    assert_eq!(
+        gate.status.code(),
+        Some(1),
+        "{}{}",
+        stdout(&gate),
+        stderr(&gate)
+    );
+    assert!(
+        stdout(&gate).contains("uncovered-cell root")
+            && stdout(&gate).contains("canon inventory sync"),
+        "{}",
+        stdout(&gate)
+    );
 
-    let ship = canon(repo, &["subjects", "move", "demo", "--to", "shipped", "--actor", "lead"]);
+    let ship = canon(
+        repo,
+        &[
+            "subjects", "move", "demo", "--to", "shipped", "--actor", "lead",
+        ],
+    );
     assert_eq!(ship.status.code(), Some(2), "{}", stderr(&ship));
-    assert!(stderr(&ship).contains("uncovered-cell root"), "{}", stderr(&ship));
-    let doc: serde_json::Value = serde_json::from_slice(&ok(repo, &["status", "--json"]).stdout).unwrap();
+    assert!(
+        stderr(&ship).contains("uncovered-cell root"),
+        "{}",
+        stderr(&ship)
+    );
+    let doc: serde_json::Value =
+        serde_json::from_slice(&ok(repo, &["status", "--json"]).stdout).unwrap();
     let report = &doc["data"];
-    assert_eq!(report["subjects"][0]["status"], "verifying", "a refused ship leaves the subject: {report}");
+    assert_eq!(
+        report["subjects"][0]["status"], "verifying",
+        "a refused ship leaves the subject: {report}"
+    );
     let next = doc["meta"]["next"].as_array().unwrap();
     assert_eq!(next.len(), 1, "the sync is the only step: {report}");
     assert_eq!(next[0]["operation"], "inventory.sync");
 
     std::fs::write(&feature, &clean).unwrap();
-    ok(repo, &["subjects", "move", "demo", "--to", "shipped", "--actor", "lead"]);
+    ok(
+        repo,
+        &[
+            "subjects", "move", "demo", "--to", "shipped", "--actor", "lead",
+        ],
+    );
 }
 
 /// inventory.sync.45: `canon inventory sync` and every writer's refresh
@@ -513,26 +1207,78 @@ fn inventory_sync_47_an_unrefreshable_root_fails_the_gate_the_ship_guard_and_sta
 fn concurrent_syncs_and_refreshes_write_each_index_record_once() {
     let dir = init_repo();
     let repo = dir.path();
-    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends", "--case", "failure"]);
-    ok(repo, &["scenarios", "create", "--id", "game.shop.01", "--title", "A shop opens", "--case", "failure"]);
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.run.01",
+            "--title",
+            "A run ends",
+            "--case",
+            "failure",
+        ],
+    );
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.shop.01",
+            "--title",
+            "A shop opens",
+            "--case",
+            "failure",
+        ],
+    );
 
     std::fs::create_dir_all(repo.join(".canon")).unwrap();
-    let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(repo.join(".canon/scenario-index.lock")).unwrap();
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(repo.join(".canon/scenario-index.lock"))
+        .unwrap();
     lock.lock().unwrap();
     let spawn = |args: &[&str]| {
-        hermetic::canon().args(args).env("CANON_ACTOR", "canon").current_dir(repo).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("spawn canon")
+        hermetic::canon()
+            .args(args)
+            .env("CANON_ACTOR", "canon")
+            .current_dir(repo)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn canon")
     };
-    let children = [spawn(&["inventory", "sync"]), spawn(&["inventory", "sync"]), spawn(&["artifacts", "store"]), spawn(&["artifacts", "store"])];
+    let children = [
+        spawn(&["inventory", "sync"]),
+        spawn(&["inventory", "sync"]),
+        spawn(&["artifacts", "store"]),
+        spawn(&["artifacts", "store"]),
+    ];
     std::thread::sleep(std::time::Duration::from_millis(500));
-    assert!(scenario_records(repo).is_empty(), "nothing writes the index while another process holds the lock");
+    assert!(
+        scenario_records(repo).is_empty(),
+        "nothing writes the index while another process holds the lock"
+    );
     lock.unlock().unwrap();
     drop(lock);
 
-    let outputs: Vec<Output> = children.into_iter().map(|child| child.wait_with_output().unwrap()).collect();
+    let outputs: Vec<Output> = children
+        .into_iter()
+        .map(|child| child.wait_with_output().unwrap())
+        .collect();
     for sync in &outputs[..2] {
         assert!(sync.status.success(), "{}{}", stdout(sync), stderr(sync));
     }
-    assert_eq!(scenario_records(repo).len(), 2, "one record per scenario: {:?}", scenario_records(repo));
+    assert_eq!(
+        scenario_records(repo).len(),
+        2,
+        "one record per scenario: {:?}",
+        scenario_records(repo)
+    );
 }
 
 // ── #8: the audit log stays out of git ──
@@ -544,13 +1290,23 @@ fn a_fresh_init_then_a_query_leaves_git_status_clean() {
     let dir = init_repo();
     let repo = dir.path();
     let gitignore = std::fs::read_to_string(repo.join(".gitignore")).unwrap();
-    assert!(gitignore.lines().any(|l| l.trim() == ".canon/audit/"), "{gitignore}");
+    assert!(
+        gitignore.lines().any(|l| l.trim() == ".canon/audit/"),
+        "{gitignore}"
+    );
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "init"]);
 
     ok(repo, &["query", "--kind", "subject"]);
-    assert!(repo.join(".canon/audit/access.jsonl").is_file(), "the query was audited");
-    assert_eq!(git(repo, &["status", "--porcelain"]), "", "the audit log must not show up as untracked");
+    assert!(
+        repo.join(".canon/audit/access.jsonl").is_file(),
+        "the query was audited"
+    );
+    assert_eq!(
+        git(repo, &["status", "--porcelain"]),
+        "",
+        "the audit log must not show up as untracked"
+    );
 }
 
 /// authoring.init.71: `canon init` also ignores the derived scenario
@@ -561,15 +1317,36 @@ fn the_scenario_index_a_writer_rebuilds_stays_out_of_git() {
     let dir = init_repo();
     let repo = dir.path();
     let gitignore = std::fs::read_to_string(repo.join(".gitignore")).unwrap();
-    assert!(gitignore.lines().any(|l| l.trim() == ".canon/ledger/kind=scenario/"), "{gitignore}");
-    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends", "--case", "failure"]);
+    assert!(
+        gitignore
+            .lines()
+            .any(|l| l.trim() == ".canon/ledger/kind=scenario/"),
+        "{gitignore}"
+    );
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.run.01",
+            "--title",
+            "A run ends",
+            "--case",
+            "failure",
+        ],
+    );
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "spec"]);
 
     ok(repo, &["artifacts", "store"]);
     assert_eq!(scenario_records(repo).len(), 1);
     ok(repo, &["query", "--kind", "subject"]);
-    assert_eq!(git(repo, &["status", "--porcelain"]), "", "neither the rebuilt index nor the audit log shows up as untracked");
+    assert_eq!(
+        git(repo, &["status", "--porcelain"]),
+        "",
+        "neither the rebuilt index nor the audit log shows up as untracked"
+    );
 }
 
 /// authoring.init.72: `canon init` ignores the scenario-index lock file,
@@ -580,12 +1357,36 @@ fn the_scenario_index_lock_stays_out_of_git() {
     let dir = init_repo();
     let repo = dir.path();
     let gitignore = std::fs::read_to_string(repo.join(".gitignore")).unwrap();
-    assert!(gitignore.lines().any(|l| l.trim() == ".canon/scenario-index.lock"), "{gitignore}");
-    ok(repo, &["scenarios", "create", "--id", "game.run.01", "--title", "A run ends", "--case", "failure"]);
+    assert!(
+        gitignore
+            .lines()
+            .any(|l| l.trim() == ".canon/scenario-index.lock"),
+        "{gitignore}"
+    );
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "game.run.01",
+            "--title",
+            "A run ends",
+            "--case",
+            "failure",
+        ],
+    );
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "spec"]);
 
     ok(repo, &["artifacts", "store"]);
-    assert!(repo.join(".canon/scenario-index.lock").is_file(), "the refresh took the lock");
-    assert_eq!(git(repo, &["status", "--porcelain"]), "", "the lock file must not show up as untracked");
+    assert!(
+        repo.join(".canon/scenario-index.lock").is_file(),
+        "the refresh took the lock"
+    );
+    assert_eq!(
+        git(repo, &["status", "--porcelain"]),
+        "",
+        "the lock file must not show up as untracked"
+    );
 }

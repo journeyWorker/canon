@@ -36,15 +36,36 @@ impl Fetch {
     /// carry a credential.
     pub fn error(&self, url: &str) -> CliError {
         match self {
-            Fetch::Unavailable(why) => refused("REMOTE_UNAVAILABLE", format!("the records repository did not answer the fetch: {}", why.replace(url, "<records repository>"))),
-            Fetch::Denied(why) => refused("REMOTE_DENIED", format!("the records repository refused the fetch: {}", why.replace(url, "<records repository>"))),
+            Fetch::Unavailable(why) => refused(
+                "REMOTE_UNAVAILABLE",
+                format!(
+                    "the records repository did not answer the fetch: {}",
+                    why.replace(url, "<records repository>")
+                ),
+            ),
+            Fetch::Denied(why) => refused(
+                "REMOTE_DENIED",
+                format!(
+                    "the records repository refused the fetch: {}",
+                    why.replace(url, "<records repository>")
+                ),
+            ),
         }
     }
 }
 
 fn denied(stderr: &str) -> bool {
     let lower = stderr.to_ascii_lowercase();
-    ["403", "401", "authentication failed", "could not read username", "permission denied", "access denied"].iter().any(|said| lower.contains(said))
+    [
+        "403",
+        "401",
+        "authentication failed",
+        "could not read username",
+        "permission denied",
+        "access denied",
+    ]
+    .iter()
+    .any(|said| lower.contains(said))
 }
 
 /// One path of `git status` in the copy, relative to `.canon/`.
@@ -65,7 +86,11 @@ pub struct Copy {
 
 /// The names of the NUL-separated output `bytes`.
 pub fn names(bytes: &[u8]) -> Vec<String> {
-    bytes.split(|byte| *byte == 0).filter(|name| !name.is_empty()).map(|name| String::from_utf8_lossy(name).into_owned()).collect()
+    bytes
+        .split(|byte| *byte == 0)
+        .filter(|name| !name.is_empty())
+        .map(|name| String::from_utf8_lossy(name).into_owned())
+        .collect()
 }
 
 impl Copy {
@@ -76,7 +101,12 @@ impl Copy {
 
     /// The copy of `root`, sending `credential` to the records repository its `origin` names.
     pub fn new(root: &Path, credential: Option<&Entry>) -> Copy {
-        let origin = GitCall::new(&super::copy_dir(root)).args(["config", "--get", "remote.origin.url"]).run().ok().map(|output| output.stdout_trimmed()).filter(|url| !url.is_empty() && Copy::exists(root));
+        let origin = GitCall::new(&super::copy_dir(root))
+            .args(["config", "--get", "remote.origin.url"])
+            .run()
+            .ok()
+            .map(|output| output.stdout_trimmed())
+            .filter(|url| !url.is_empty() && Copy::exists(root));
         Copy::with_origin(root, credential, origin.as_deref())
     }
 
@@ -86,13 +116,28 @@ impl Copy {
             (Some(credential), Some(origin)) => credential.git_config(origin),
             _ => Vec::new(),
         };
-        let identity = |key: &str, fallback: &str| GitCall::new(root).args(["config", "--get", key]).run().ok().map(|output| output.stdout_trimmed()).filter(|value| !value.is_empty()).unwrap_or_else(|| fallback.to_string());
+        let identity = |key: &str, fallback: &str| {
+            GitCall::new(root)
+                .args(["config", "--get", key])
+                .run()
+                .ok()
+                .map(|output| output.stdout_trimmed())
+                .filter(|value| !value.is_empty())
+                .unwrap_or_else(|| fallback.to_string())
+        };
         config.push(("user.name".into(), identity("user.name", "canon")));
-        config.push(("user.email".into(), identity("user.email", "canon@localhost")));
+        config.push((
+            "user.email".into(),
+            identity("user.email", "canon@localhost"),
+        ));
         // absolute: a scratch index and a fetch from the copy name it from other directories than the work folder
         let dir = super::copy_dir(root);
         let dir = std::path::absolute(&dir).unwrap_or(dir);
-        Copy { root: root.to_path_buf(), dir, config }
+        Copy {
+            root: root.to_path_buf(),
+            dir,
+            config,
+        }
     }
 
     /// A git call in the copy, with the credential and the identity in its environment.
@@ -102,27 +147,53 @@ impl Copy {
 
     /// The first line git answered, trimmed.
     pub fn text(&self, args: &[&str]) -> Result<String, GitError> {
-        self.git().args(args).run().map(|output| output.stdout_trimmed())
+        self.git()
+            .args(args)
+            .run()
+            .map(|output| output.stdout_trimmed())
     }
 
     /// The commit `rev` names in the copy.
     pub fn rev(&self, rev: &str) -> Option<String> {
-        self.text(&["rev-parse", "--verify", "--quiet", &format!("{rev}^{{commit}}")]).ok().filter(|sha| !sha.is_empty())
+        self.text(&[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{rev}^{{commit}}"),
+        ])
+        .ok()
+        .filter(|sha| !sha.is_empty())
     }
 
     /// The tree of the commit `rev`.
     pub fn tree(&self, rev: &str) -> Option<String> {
-        self.text(&["rev-parse", "--verify", "--quiet", &format!("{rev}^{{tree}}")]).ok().filter(|sha| !sha.is_empty())
+        self.text(&[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{rev}^{{tree}}"),
+        ])
+        .ok()
+        .filter(|sha| !sha.is_empty())
     }
 
     /// The copy's `origin` URL.
     pub fn origin(&self) -> Option<String> {
-        self.text(&["remote", "get-url", "origin"]).ok().filter(|url| !url.is_empty())
+        self.text(&["remote", "get-url", "origin"])
+            .ok()
+            .filter(|url| !url.is_empty())
     }
 
     /// The records repository's default branch, as the copy was made with it.
     pub fn default_branch(&self) -> Option<String> {
-        self.text(&["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).ok().and_then(|name| name.strip_prefix("origin/").map(str::to_string))
+        self.text(&[
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "refs/remotes/origin/HEAD",
+        ])
+        .ok()
+        .and_then(|name| name.strip_prefix("origin/").map(str::to_string))
     }
 
     /// The tip of `branch` on the server, as the last fetch saw it.
@@ -132,7 +203,9 @@ impl Copy {
 
     /// The branch the copy has checked out.
     pub fn branch(&self) -> Option<String> {
-        self.text(&["symbolic-ref", "--quiet", "--short", "HEAD"]).ok().filter(|name| !name.is_empty())
+        self.text(&["symbolic-ref", "--quiet", "--short", "HEAD"])
+            .ok()
+            .filter(|name| !name.is_empty())
     }
 
     /// The commit the copy has checked out.
@@ -142,17 +215,26 @@ impl Copy {
 
     /// The branches on the server, as the last fetch saw them: (name, tip).
     pub fn remote_branches(&self) -> Vec<(String, String)> {
-        self.text(&["for-each-ref", "--format=%(refname:strip=3) %(objectname)", "refs/remotes/origin"])
-            .unwrap_or_default()
-            .lines()
-            .filter_map(|line| line.split_once(' ').map(|(name, sha)| (name.to_string(), sha.to_string())))
-            .filter(|(name, _)| name != "HEAD")
-            .collect()
+        self.text(&[
+            "for-each-ref",
+            "--format=%(refname:strip=3) %(objectname)",
+            "refs/remotes/origin",
+        ])
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| {
+            line.split_once(' ')
+                .map(|(name, sha)| (name.to_string(), sha.to_string()))
+        })
+        .filter(|(name, _)| name != "HEAD")
+        .collect()
     }
 
     /// When the copy was last fetched, RFC 3339.
     pub fn fetched_at(&self) -> Option<String> {
-        std::fs::read_to_string(self.dir.join(".git").join(FETCHED_AT)).ok().map(|text| text.trim().to_string())
+        std::fs::read_to_string(self.dir.join(".git").join(FETCHED_AT))
+            .ok()
+            .map(|text| text.trim().to_string())
     }
 
     /// Fetch every branch of the server within `limit`, and note the time; `origin/HEAD` stays as [`Copy::make`] set it.
@@ -161,7 +243,10 @@ impl Copy {
     /// [`Fetch`] when the server did not answer or refused.
     pub fn fetch(&self, limit: Option<Duration>) -> Result<(), Fetch> {
         self.fetch_unnoted(limit)?;
-        let _ = std::fs::write(self.dir.join(".git").join(FETCHED_AT), chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+        let _ = std::fs::write(
+            self.dir.join(".git").join(FETCHED_AT),
+            chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        );
         Ok(())
     }
 
@@ -171,14 +256,22 @@ impl Copy {
     /// # Errors
     /// [`Fetch`] when the server did not answer or refused.
     pub fn fetch_unnoted(&self, limit: Option<Duration>) -> Result<(), Fetch> {
-        let call = self.git().args(["fetch", "--prune", "--quiet", "--no-write-fetch-head", "origin"]);
+        let call = self.git().args([
+            "fetch",
+            "--prune",
+            "--quiet",
+            "--no-write-fetch-head",
+            "origin",
+        ]);
         let call = match limit {
             Some(limit) => call.within(limit),
             None => call,
         };
         match call.run() {
             Ok(_) => Ok(()),
-            Err(error) if error.is_exit() && denied(&error.stderr_text()) => Err(Fetch::Denied(error.stderr_text())),
+            Err(error) if error.is_exit() && denied(&error.stderr_text()) => {
+                Err(Fetch::Denied(error.stderr_text()))
+            }
             Err(error) => Err(Fetch::Unavailable(error.to_string())),
         }
     }
@@ -191,17 +284,32 @@ impl Copy {
     /// `REMOTE_UNAVAILABLE`, `REMOTE_DENIED`, `REMOTE_WORKTREE_CONFLICT`, `WRITE_FAILED`.
     pub fn make(root: &Path, url: &str, credential: Option<&Entry>) -> Result<Copy, CliError> {
         let copy = Copy::with_origin(root, credential, Some(url));
-        std::fs::create_dir_all(&copy.dir).map_err(|e| crate::cli_error::failed("WRITE_FAILED", format!("cannot make {}: {e}", copy.dir.display())))?;
+        std::fs::create_dir_all(&copy.dir).map_err(|e| {
+            crate::cli_error::failed(
+                "WRITE_FAILED",
+                format!("cannot make {}: {e}", copy.dir.display()),
+            )
+        })?;
         let undo = |copy: &Copy| {
             let _ = std::fs::remove_dir_all(copy.dir.join(".git"));
         };
         let made = (|| {
-            copy.text(&["init", "--quiet"]).map_err(|e| crate::cli_error::failed("WRITE_FAILED", format!("cannot make the copy: {e}")))?;
-            copy.text(&["remote", "add", "origin", url]).map_err(|e| crate::cli_error::failed("WRITE_FAILED", format!("cannot make the copy: {e}")))?;
+            copy.text(&["init", "--quiet"]).map_err(|e| {
+                crate::cli_error::failed("WRITE_FAILED", format!("cannot make the copy: {e}"))
+            })?;
+            copy.text(&["remote", "add", "origin", url]).map_err(|e| {
+                crate::cli_error::failed("WRITE_FAILED", format!("cannot make the copy: {e}"))
+            })?;
             copy.fetch(None).map_err(|failure| failure.error(url))?;
             // the records default branch is named once, by the move, and never changes: asked once, not on every fetch,
             // so that a write is one fetch and one push
-            copy.text(&["remote", "set-head", "origin", "--auto"]).map_err(|e| crate::cli_error::failed("WRITE_FAILED", format!("cannot read the records repository's default branch: {e}")))?;
+            copy.text(&["remote", "set-head", "origin", "--auto"])
+                .map_err(|e| {
+                    crate::cli_error::failed(
+                        "WRITE_FAILED",
+                        format!("cannot read the records repository's default branch: {e}"),
+                    )
+                })?;
             Ok::<(), CliError>(())
         })();
         if let Err(error) = made {
@@ -213,7 +321,11 @@ impl Copy {
 
     /// The paths `rev` holds, relative to `.canon/`.
     pub fn files(&self, rev: &str) -> Vec<String> {
-        self.git().args(["ls-tree", "-r", "-z", "--name-only", rev]).tree_listing().run().map_or_default(|output| names(&output.stdout))
+        self.git()
+            .args(["ls-tree", "-r", "-z", "--name-only", rev])
+            .tree_listing()
+            .run()
+            .map_or_default(|output| names(&output.stdout))
     }
 
     /// Put a copy with nothing checked out on `branch` at `target`: a file already in the work tree at a path `target`
@@ -229,7 +341,9 @@ impl Copy {
                 continue;
             }
             let held = self.text(&["hash-object", "--", &path]).unwrap_or_default();
-            let wanted = self.text(&["rev-parse", &format!("{target}:{path}")]).unwrap_or_default();
+            let wanted = self
+                .text(&["rev-parse", &format!("{target}:{path}")])
+                .unwrap_or_default();
             if held != wanted {
                 differ.push(path);
             }
@@ -239,15 +353,31 @@ impl Copy {
             return Err(refused("REMOTE_WORKTREE_CONFLICT", format!("{} file(s) under .canon/ differ from the records repository, so the copy was not made: {}", differ.len(), differ.iter().take(10).cloned().collect::<Vec<_>>().join(", "))));
         }
         self.point(branch, target)?;
-        self.git().args(["read-tree", "--reset", "-u", target]).run().map_err(|e| crate::cli_error::failed("WRITE_FAILED", format!("cannot check out the copy: {e}")))?;
+        self.git()
+            .args(["read-tree", "--reset", "-u", target])
+            .run()
+            .map_err(|e| {
+                crate::cli_error::failed("WRITE_FAILED", format!("cannot check out the copy: {e}"))
+            })?;
         Ok(())
     }
 
     /// `HEAD` on `branch`, and `branch` at `target`, without touching the index or the work tree.
     fn point(&self, branch: &str, target: &str) -> Result<(), CliError> {
-        let failed = |e: GitError| crate::cli_error::failed("WRITE_FAILED", format!("cannot move the copy to {branch}: {e}"));
-        self.git().args(["update-ref", &format!("refs/heads/{branch}"), target]).run().map_err(failed)?;
-        self.git().args(["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")]).run().map_err(failed)?;
+        let failed = |e: GitError| {
+            crate::cli_error::failed(
+                "WRITE_FAILED",
+                format!("cannot move the copy to {branch}: {e}"),
+            )
+        };
+        self.git()
+            .args(["update-ref", &format!("refs/heads/{branch}"), target])
+            .run()
+            .map_err(failed)?;
+        self.git()
+            .args(["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")])
+            .run()
+            .map_err(failed)?;
         Ok(())
     }
 
@@ -258,17 +388,41 @@ impl Copy {
     pub fn drafts(&self) -> Result<Vec<Draft>, CliError> {
         let output = self
             .git()
-            .args(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=none"])
+            .args([
+                "status",
+                "--porcelain=v1",
+                "-z",
+                "--untracked-files=all",
+                "--no-renames",
+                "--ignore-submodules=none",
+            ])
             .tree_listing()
             .run()
-            .map_err(|e| refused("REPO_UNAVAILABLE", format!("cannot read the copy's status: {e}")))?;
-        Ok(names(&output.stdout).into_iter().filter(|entry| entry.len() > 3).map(|entry| Draft { status: entry[..2].to_string(), path: entry[3..].to_string() }).collect())
+            .map_err(|e| {
+                refused(
+                    "REPO_UNAVAILABLE",
+                    format!("cannot read the copy's status: {e}"),
+                )
+            })?;
+        Ok(names(&output.stdout)
+            .into_iter()
+            .filter(|entry| entry.len() > 3)
+            .map(|entry| Draft {
+                status: entry[..2].to_string(),
+                path: entry[3..].to_string(),
+            })
+            .collect())
     }
 
     /// Give back the tracked files the work tree lost (not staged as deletions): the pull of the move to remote mode
     /// deletes them, and they are no drafts.
     pub fn restore_deleted(&self) {
-        let lost = self.git().args(["ls-files", "-d", "-z"]).tree_listing().run().map_or_default(|output| names(&output.stdout));
+        let lost = self
+            .git()
+            .args(["ls-files", "-d", "-z"])
+            .tree_listing()
+            .run()
+            .map_or_default(|output| names(&output.stdout));
         if lost.is_empty() {
             return;
         }
@@ -279,7 +433,11 @@ impl Copy {
 
     /// The paths that differ between the commits `from` and `to`.
     pub fn changed(&self, from: &str, to: &str) -> Vec<String> {
-        self.git().args(["diff", "--name-only", "-z", "--no-renames", from, to]).tree_listing().run().map_or_default(|output| names(&output.stdout))
+        self.git()
+            .args(["diff", "--name-only", "-z", "--no-renames", from, to])
+            .tree_listing()
+            .run()
+            .map_or_default(|output| names(&output.stdout))
     }
 
     /// Move the copy to `branch` at `target`, keeping every draft as it is.
@@ -287,44 +445,84 @@ impl Copy {
     /// # Errors
     /// `REMOTE_DRAFT_CONFLICT` naming the drafts the move would change, before anything changed; `WRITE_FAILED`.
     pub fn switch(&self, branch: &str, target: &str) -> Result<(), CliError> {
-        let Some(head) = self.head() else { return self.check_out_first(branch, target) };
+        let Some(head) = self.head() else {
+            return self.check_out_first(branch, target);
+        };
         if head == target {
-            return if self.branch().as_deref() == Some(branch) { Ok(()) } else { self.point(branch, target) };
+            return if self.branch().as_deref() == Some(branch) {
+                Ok(())
+            } else {
+                self.point(branch, target)
+            };
         }
         let changed = self.changed(&head, target);
         let drafts = self.drafts()?;
         // a draft that already has the bytes `target` gives its path is not overwritten: it is staged, and the update keeps it
-        let (same, overlap): (Vec<String>, Vec<String>) = drafts.iter().filter(|draft| changed.contains(&draft.path)).map(|draft| draft.path.clone()).partition(|path| self.holds(target, path));
+        let (same, overlap): (Vec<String>, Vec<String>) = drafts
+            .iter()
+            .filter(|draft| changed.contains(&draft.path))
+            .map(|draft| draft.path.clone())
+            .partition(|path| self.holds(target, path));
         if !overlap.is_empty() {
             return Err(draft_conflict(&overlap));
         }
         if !same.is_empty() {
             let mut args = vec!["update-index", "--add", "--"];
             args.extend(same.iter().map(String::as_str));
-            self.git().args(args).run().map_err(|e| crate::cli_error::failed("WRITE_FAILED", format!("cannot update the copy: {e}")))?;
+            self.git().args(args).run().map_err(|e| {
+                crate::cli_error::failed("WRITE_FAILED", format!("cannot update the copy: {e}"))
+            })?;
         }
         // a write sets the index from its commit without the files' stat data; read-tree trusts only fresh stat data
         let _ = self.git().args(["update-index", "-q", "--refresh"]).run();
-        self.git().args(["read-tree", "-m", "-u", &head, target]).run().map_err(|e| crate::cli_error::failed("WRITE_FAILED", format!("cannot update the copy: {e}")))?;
+        self.git()
+            .args(["read-tree", "-m", "-u", &head, target])
+            .run()
+            .map_err(|e| {
+                crate::cli_error::failed("WRITE_FAILED", format!("cannot update the copy: {e}"))
+            })?;
         self.point(branch, target)
     }
 
     /// Whether the work-tree file at `path` has the bytes `rev` gives that path.
     fn holds(&self, rev: &str, path: &str) -> bool {
-        let wanted = self.text(&["rev-parse", "--verify", "--quiet", &format!("{rev}:{path}")]).ok().filter(|sha| !sha.is_empty());
+        let wanted = self
+            .text(&["rev-parse", "--verify", "--quiet", &format!("{rev}:{path}")])
+            .ok()
+            .filter(|sha| !sha.is_empty());
         let file = self.dir.join(path);
-        let have = file.is_file().then(|| self.text(&["hash-object", "--", path]).ok()).flatten();
+        let have = file
+            .is_file()
+            .then(|| self.text(&["hash-object", "--", path]).ok())
+            .flatten();
         wanted.is_some() && wanted == have
     }
 
     /// The bytes of the work-tree files at `paths` (`None` for a missing file).
     pub fn contents(&self, paths: &[String]) -> BTreeMap<String, Option<Vec<u8>>> {
-        paths.iter().map(|path| (path.clone(), std::fs::read(self.dir.join(path)).ok())).collect()
+        paths
+            .iter()
+            .map(|path| (path.clone(), std::fs::read(self.dir.join(path)).ok()))
+            .collect()
     }
 }
 
 /// `REMOTE_DRAFT_CONFLICT` for the drafts `paths`.
 pub fn draft_conflict(paths: &[String]) -> CliError {
-    refused("REMOTE_DRAFT_CONFLICT", format!("{} draft(s) in .canon/ would be changed by the update: {}", paths.len(), paths.iter().take(10).cloned().collect::<Vec<_>>().join(", ")))
-        .hint(atip::Hint::text("send the drafts with `canon remote publish`, or undo them, then run the command again"))
+    refused(
+        "REMOTE_DRAFT_CONFLICT",
+        format!(
+            "{} draft(s) in .canon/ would be changed by the update: {}",
+            paths.len(),
+            paths
+                .iter()
+                .take(10)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    )
+    .hint(atip::Hint::text(
+        "send the drafts with `canon remote publish`, or undo them, then run the command again",
+    ))
 }

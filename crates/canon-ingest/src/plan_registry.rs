@@ -30,10 +30,10 @@
 //! `canon.yaml` cannot name it and [`find`] never returns it.
 
 use crate::plan_adapter::PlanAdapter;
-use crate::plan_writeback::PlanWriteBack;
 use crate::plan_adapters::canon::CanonPlanAdapter;
 use crate::plan_adapters::openspec::OpenspecPlanAdapter;
 use crate::plan_adapters::superpowers::SuperpowersPlanAdapter;
+use crate::plan_writeback::PlanWriteBack;
 
 /// The dialect id of canon's own plan source ([`native`]).
 pub const NATIVE_DIALECT: &str = "canon";
@@ -76,8 +76,14 @@ pub fn registry() -> &'static [PlanAdapterEntry] {
     static OPENSPEC: OpenspecPlanAdapter = OpenspecPlanAdapter;
     static SUPERPOWERS: SuperpowersPlanAdapter = SuperpowersPlanAdapter;
     const REGISTRY: &[PlanAdapterEntry] = &[
-        PlanAdapterEntry { adapter: &OPENSPEC, write_back: Some(&OPENSPEC) },
-        PlanAdapterEntry { adapter: &SUPERPOWERS, write_back: Some(&SUPERPOWERS) },
+        PlanAdapterEntry {
+            adapter: &OPENSPEC,
+            write_back: Some(&OPENSPEC),
+        },
+        PlanAdapterEntry {
+            adapter: &SUPERPOWERS,
+            write_back: Some(&SUPERPOWERS),
+        },
     ];
     REGISTRY
 }
@@ -89,7 +95,9 @@ pub fn registry() -> &'static [PlanAdapterEntry] {
 /// a loud, operator-facing error is the CLI driver's job (P3), not
 /// this registry's (task 1.4).
 pub fn find(dialect_id: &str) -> Option<&'static PlanAdapterEntry> {
-    registry().iter().find(|entry| entry.dialect_id() == dialect_id)
+    registry()
+        .iter()
+        .find(|entry| entry.dialect_id() == dialect_id)
 }
 
 /// Canon's own plan source's adapter, `.canon/changes/<slug>/`
@@ -97,7 +105,10 @@ pub fn find(dialect_id: &str) -> Option<&'static PlanAdapterEntry> {
 /// doc); the plan readers read it ahead of the configured sources.
 pub fn native() -> &'static PlanAdapterEntry {
     static CANON: CanonPlanAdapter = CanonPlanAdapter;
-    static NATIVE: PlanAdapterEntry = PlanAdapterEntry { adapter: &CANON, write_back: Some(&CANON) };
+    static NATIVE: PlanAdapterEntry = PlanAdapterEntry {
+        adapter: &CANON,
+        write_back: Some(&CANON),
+    };
     &NATIVE
 }
 
@@ -137,8 +148,14 @@ mod tests {
     #[test]
     fn the_native_canon_dialect_is_never_found_through_the_registry() {
         assert_eq!(native().dialect_id(), NATIVE_DIALECT);
-        assert!(native().write_back.is_some(), "canon tasks done flips canon's own tasks.md rows");
-        assert!(find(NATIVE_DIALECT).is_none(), "plans.sources cannot name canon's own source");
+        assert!(
+            native().write_back.is_some(),
+            "canon tasks done flips canon's own tasks.md rows"
+        );
+        assert!(
+            find(NATIVE_DIALECT).is_none(),
+            "plans.sources cannot name canon's own source"
+        );
     }
 
     #[test]
@@ -146,8 +163,14 @@ mod tests {
         // "Never HashMap-iteration-order dependent" — two calls (or two
         // passes, per the connector spec's "Registry iteration order is
         // deterministic" scenario) enumerate identically.
-        let first: Vec<&str> = registry().iter().map(super::PlanAdapterEntry::dialect_id).collect();
-        let second: Vec<&str> = registry().iter().map(super::PlanAdapterEntry::dialect_id).collect();
+        let first: Vec<&str> = registry()
+            .iter()
+            .map(super::PlanAdapterEntry::dialect_id)
+            .collect();
+        let second: Vec<&str> = registry()
+            .iter()
+            .map(super::PlanAdapterEntry::dialect_id)
+            .collect();
         assert_eq!(first, second);
         assert_eq!(first, vec!["openspec", "superpowers"]);
     }

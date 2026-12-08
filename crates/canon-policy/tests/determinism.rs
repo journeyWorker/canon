@@ -11,5 +11,9 @@
 #[test]
 fn repeated_evaluation_of_the_same_expression_against_the_same_facts_is_byte_identical() {
     let result = canon_policy::selftest();
-    assert!(result.is_ok(), "canon-policy selftest failures: {:#?}", result.err());
+    assert!(
+        result.is_ok(),
+        "canon-policy selftest failures: {:#?}",
+        result.err()
+    );
 }

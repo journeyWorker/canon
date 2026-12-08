@@ -6,13 +6,26 @@ use std::path::Path;
 
 use serde_json::Value;
 
-const COMMAND_TABLE: &str = include_str!("../../../.canon/changes/canon-0-49-atip-2/command-table.md");
+const COMMAND_TABLE: &str =
+    include_str!("../../../.canon/changes/canon-0-49-atip-2/command-table.md");
 /// 0.51 added the `remote` singleton's operations: the rows of the approved brief's F3 table whose operation is `remote.*`.
 const REMOTE_BRIEF: &str = include_str!("../../../.canon/changes/canon-0-51-remote-mode/brief.md");
 
 fn call(repo: &Path, args: &[&str], exit: i32) -> Value {
-    let output = hermetic::canon().args(args).arg("--json").current_dir(repo).env_remove("CANON_ROLE").output().unwrap();
-    assert_eq!(output.status.code(), Some(exit), "{args:?}: {}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    let output = hermetic::canon()
+        .args(args)
+        .arg("--json")
+        .current_dir(repo)
+        .env_remove("CANON_ROLE")
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(exit),
+        "{args:?}: {}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
@@ -36,22 +49,51 @@ fn atip_claim20_01_the_live_catalog_matches_the_approved_command_table() {
         assert!(operations.insert(id), "duplicate {id}");
         if let Some((name, _)) = id.split_once('.') {
             match kind {
-                "collection" => { collections.insert(name); }
-                "singleton" => { singletons.insert(name); }
+                "collection" => {
+                    collections.insert(name);
+                }
+                "singleton" => {
+                    singletons.insert(name);
+                }
                 _ => panic!("unexpected scope {kind} for {id}"),
             }
         }
     }
-    for row in REMOTE_BRIEF.lines().filter(|line| line.starts_with("| `remote.")) {
-        let id = row.split('|').nth(1).map_or_default(str::trim).trim_matches('`');
+    for row in REMOTE_BRIEF
+        .lines()
+        .filter(|line| line.starts_with("| `remote."))
+    {
+        let id = row
+            .split('|')
+            .nth(1)
+            .map_or_default(str::trim)
+            .trim_matches('`');
         assert!(operations.insert(id), "duplicate {id}");
         singletons.insert("remote");
     }
-    assert_eq!((operations.len(), collections.len(), singletons.len()), (95, 17, 6));
-    assert_eq!(tree["data"]["operations"].as_array().unwrap().iter().map(|op| op["operation"].as_str().unwrap()).collect::<BTreeSet<_>>(), operations);
+    assert_eq!(
+        (operations.len(), collections.len(), singletons.len()),
+        (95, 17, 6)
+    );
+    assert_eq!(
+        tree["data"]["operations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|op| op["operation"].as_str().unwrap())
+            .collect::<BTreeSet<_>>(),
+        operations
+    );
     let actual = tree["data"]["collections"].as_array().unwrap();
     for (singleton, expected) in [(false, collections), (true, singletons)] {
-        assert_eq!(actual.iter().filter(|row| row["singleton"].as_bool().unwrap_or(false) == singleton).map(|row| row["collection"].as_str().unwrap()).collect::<BTreeSet<_>>(), expected);
+        assert_eq!(
+            actual
+                .iter()
+                .filter(|row| row["singleton"].as_bool().unwrap_or(false) == singleton)
+                .map(|row| row["collection"].as_str().unwrap())
+                .collect::<BTreeSet<_>>(),
+            expected
+        );
     }
     assert_eq!(tree["data"]["arguments"].as_array().unwrap().len(), 33);
 }
@@ -60,13 +102,32 @@ fn atip_claim20_01_the_live_catalog_matches_the_approved_command_table() {
 fn atip_claim20_03_collection_verbs_cannot_be_change_ids() {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path();
-    for id in ["approve", "check", "create", "defer", "drop", "get", "reopen"] {
-        let reply = call(repo, &["changes", "create", "--id", id, "--subject", "example", "--title", "Example"], 2);
+    for id in [
+        "approve", "check", "create", "defer", "drop", "get", "reopen",
+    ] {
+        let reply = call(
+            repo,
+            &[
+                "changes",
+                "create",
+                "--id",
+                id,
+                "--subject",
+                "example",
+                "--title",
+                "Example",
+            ],
+            2,
+        );
         assert_eq!(reply["error"]["code"], "INPUT_INVALID", "{reply}");
         assert_eq!(reply["error"]["reason"], "INVALID_VALUE", "{reply}");
         assert_eq!(reply["error"]["field"], "/id", "{reply}");
     }
-    for args in [["briefs", "get", "approve"], ["briefs", "check", "approve"], ["runs", "end", "diff"]] {
+    for args in [
+        ["briefs", "get", "approve"],
+        ["briefs", "check", "approve"],
+        ["runs", "end", "diff"],
+    ] {
         let reply = call(repo, &args, 2);
         assert_eq!(reply["error"]["code"], "INPUT_INVALID", "{reply}");
         assert_eq!(reply["error"]["field"], "/id", "{reply}");
@@ -82,36 +143,127 @@ fn atip_claim20_05_batch_output_schemas_declare_only_items() {
     let spec = canon_cli::spec::generate();
     let mut checked = false;
     for (id, operation) in spec["operations"].as_object().unwrap() {
-        for output in operation["outputs"].as_array().unwrap().iter().filter(|output| output["batch"] == true) {
-            let name = output["schemaRef"].as_str().unwrap().strip_prefix("#/schemas/").unwrap();
+        for output in operation["outputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|output| output["batch"] == true)
+        {
+            let name = output["schemaRef"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("#/schemas/")
+                .unwrap();
             let schema = &spec["schemas"][id]["schemas"][name];
             let properties = schema["properties"].as_object().unwrap();
-            assert_eq!(properties.keys().map(String::as_str).collect::<Vec<_>>(), ["items"], "{id}: {name}");
+            assert_eq!(
+                properties.keys().map(String::as_str).collect::<Vec<_>>(),
+                ["items"],
+                "{id}: {name}"
+            );
             checked = true;
         }
     }
     assert!(checked);
     let dir = tempfile::tempdir().unwrap();
     call(dir.path(), &["init"], 0);
-    let reply = call(dir.path(), &["features", "create", "--input", r#"[{"id":"auth.login","title":"Login"}]"#], 0);
+    let reply = call(
+        dir.path(),
+        &[
+            "features",
+            "create",
+            "--input",
+            r#"[{"id":"auth.login","title":"Login"}]"#,
+        ],
+        0,
+    );
     let output = reply["meta"]["output"].as_str().unwrap();
     let schema = serde_json::json!({"$ref": format!("#/schemas/{output}"), "schemas": spec["schemas"]["features.create"]["schemas"]});
-    assert!(atip::schema::compile(&schema).unwrap().is_valid(&reply["data"]), "{reply}");
-    assert_eq!(reply["data"].as_object().unwrap().keys().map(String::as_str).collect::<Vec<_>>(), ["items"]);
+    assert!(
+        atip::schema::compile(&schema)
+            .unwrap()
+            .is_valid(&reply["data"]),
+        "{reply}"
+    );
+    assert_eq!(
+        reply["data"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["items"]
+    );
 }
 
 #[test]
 fn atip_claim20_06_legacy_input_names_and_invalid_numbers_are_refused() {
     let dir = tempfile::tempdir().unwrap();
     for (args, reason, field) in [
-        (&["briefs", "get", "a", "--input", r#"{"operands":["a"]}"#][..], "UNKNOWN_ARGUMENT", "/operands"),
-        (&["divergences", "add", "auth.login.01", "--actor", "alice", "--input", r#"{"round":"1"}"#][..], "INVALID_VALUE", "/round"),
-        (&["findings", "list", "--input", r#"{"limit":5}"#][..], "CONTROL_IN_DOCUMENT", "/limit"),
-        (&["divergences", "add", "auth.login.01", "--actor", "alice", "--round", "+1"][..], "INVALID_VALUE", "/round"),
-        (&["divergences", "add", "auth.login.01", "--actor", "alice", "--round", "01"][..], "INVALID_VALUE", "/round"),
-        (&["search", "x", "--limit", "3"][..], "UNKNOWN_ARGUMENT", "/limit"),
-        (&["gate", "install-hooks", "--timeout", "30"][..], "UNKNOWN_ARGUMENT", "/timeout"),
-        (&["artifacts", "verify", "--full"][..], "UNKNOWN_ARGUMENT", "/full"),
+        (
+            &["briefs", "get", "a", "--input", r#"{"operands":["a"]}"#][..],
+            "UNKNOWN_ARGUMENT",
+            "/operands",
+        ),
+        (
+            &[
+                "divergences",
+                "add",
+                "auth.login.01",
+                "--actor",
+                "alice",
+                "--input",
+                r#"{"round":"1"}"#,
+            ][..],
+            "INVALID_VALUE",
+            "/round",
+        ),
+        (
+            &["findings", "list", "--input", r#"{"limit":5}"#][..],
+            "CONTROL_IN_DOCUMENT",
+            "/limit",
+        ),
+        (
+            &[
+                "divergences",
+                "add",
+                "auth.login.01",
+                "--actor",
+                "alice",
+                "--round",
+                "+1",
+            ][..],
+            "INVALID_VALUE",
+            "/round",
+        ),
+        (
+            &[
+                "divergences",
+                "add",
+                "auth.login.01",
+                "--actor",
+                "alice",
+                "--round",
+                "01",
+            ][..],
+            "INVALID_VALUE",
+            "/round",
+        ),
+        (
+            &["search", "x", "--limit", "3"][..],
+            "UNKNOWN_ARGUMENT",
+            "/limit",
+        ),
+        (
+            &["gate", "install-hooks", "--timeout", "30"][..],
+            "UNKNOWN_ARGUMENT",
+            "/timeout",
+        ),
+        (
+            &["artifacts", "verify", "--full"][..],
+            "UNKNOWN_ARGUMENT",
+            "/full",
+        ),
     ] {
         let reply = call(dir.path(), args, 2);
         assert_eq!(reply["error"]["code"], "INPUT_INVALID", "{reply}");
@@ -124,10 +276,14 @@ fn atip_claim20_06_legacy_input_names_and_invalid_numbers_are_refused() {
 fn atip_claim20_12_the_envelope_schema_rejects_data_on_a_refusal() {
     let dir = tempfile::tempdir().unwrap();
     let mut reply = call(dir.path(), &["nosuch"], 2);
-    let problems = |answer: &Value| atip::check::envelope_problems(&canon_cli::spec::projection().catalog, answer, None);
+    let problems = |answer: &Value| {
+        atip::check::envelope_problems(&canon_cli::spec::projection().catalog, answer, None)
+    };
     assert!(problems(&reply).is_empty());
     reply["data"] = serde_json::json!({"items": []});
-    assert!(problems(&reply).iter().any(|problem| problem.contains("a refusal carries no data")));
+    assert!(problems(&reply)
+        .iter()
+        .any(|problem| problem.contains("a refusal carries no data")));
 }
 
 #[test]
@@ -136,10 +292,21 @@ fn ci_refusals_are_declared_by_evidence_add_all_only() {
     let add = call(dir.path(), &["schema", "evidence.add"], 0);
     let add_all = call(dir.path(), &["schema", "evidence.add-all"], 0);
     for code in ["CI_ENV_REQUIRED", "CI_WORKTREE_CONFLICT"] {
-        assert!(!add["data"]["errors"].as_array().unwrap().iter().any(|error| error == code));
-        assert!(add_all["data"]["errors"].as_array().unwrap().iter().any(|error| error == code));
+        assert!(!add["data"]["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|error| error == code));
+        assert!(add_all["data"]["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|error| error == code));
         let entry = call(dir.path(), &["schema", "--error", code], 0);
-        assert!(entry["data"]["error"]["meaning"].as_str().unwrap().contains("`evidence add-all --from-ci`"));
+        assert!(entry["data"]["error"]["meaning"]
+            .as_str()
+            .unwrap()
+            .contains("`evidence add-all --from-ci`"));
     }
 }
 
@@ -147,8 +314,18 @@ fn assert_expected(op: &str, reply: &Value, reason: &str) {
     assert_eq!(reply["error"]["code"], "INPUT_INVALID", "{op}: {reply}");
     assert_eq!(reply["error"]["reason"], reason, "{op}: {reply}");
     assert_eq!(reply["error"]["refused"], true);
-    let expected = canon_cli::spec::input_spec(op).unwrap().arguments.iter().map(|arg| arg.name.as_str()).collect::<BTreeSet<_>>();
-    let actual = reply["error"]["expected"].as_array().unwrap_or_else(|| panic!("{op}: no expected list in {reply}")).iter().map(|arg| arg.as_str().unwrap()).collect::<BTreeSet<_>>();
+    let expected = canon_cli::spec::input_spec(op)
+        .unwrap()
+        .arguments
+        .iter()
+        .map(|arg| arg.name.as_str())
+        .collect::<BTreeSet<_>>();
+    let actual = reply["error"]["expected"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{op}: no expected list in {reply}"))
+        .iter()
+        .map(|arg| arg.as_str().unwrap())
+        .collect::<BTreeSet<_>>();
     assert_eq!(expected, actual, "{op}");
 }
 
@@ -161,11 +338,50 @@ fn atip_claim20_10_unknown_and_missing_arguments_list_the_operations_arguments()
         args.push("--unrecognized-claim20-option");
         assert_expected(&op.operation, &call(repo, &args, 2), "UNKNOWN_ARGUMENT");
     }
-    assert_expected("skills.get", &call(repo, &["skills", "get"], 2), "MISSING_ARGUMENT");
-    assert_expected("export", &call(repo, &["export", "--fields", "id", "--input", r#"[{"kind":"change"}]"#], 2), "UNKNOWN_ARGUMENT");
+    assert_expected(
+        "skills.get",
+        &call(repo, &["skills", "get"], 2),
+        "MISSING_ARGUMENT",
+    );
+    assert_expected(
+        "export",
+        &call(
+            repo,
+            &[
+                "export",
+                "--fields",
+                "id",
+                "--input",
+                r#"[{"kind":"change"}]"#,
+            ],
+            2,
+        ),
+        "UNKNOWN_ARGUMENT",
+    );
     call(repo, &["init"], 0);
-    assert_expected("evidence.add", &call(repo, &["evidence", "add", "--scenario", "x.y.01", "--class", "test-run", "--ref", "run"], 2), "MISSING_ARGUMENT");
-    assert_expected("schema", &call(repo, &["schema", "evidence", "add"], 2), "UNKNOWN_ARGUMENT");
+    assert_expected(
+        "evidence.add",
+        &call(
+            repo,
+            &[
+                "evidence",
+                "add",
+                "--scenario",
+                "x.y.01",
+                "--class",
+                "test-run",
+                "--ref",
+                "run",
+            ],
+            2,
+        ),
+        "MISSING_ARGUMENT",
+    );
+    assert_expected(
+        "schema",
+        &call(repo, &["schema", "evidence", "add"], 2),
+        "UNKNOWN_ARGUMENT",
+    );
 }
 
 #[test]
@@ -183,7 +399,10 @@ fn atip_claim20_15_discovery_refusals_identify_the_bad_request() {
     assert_eq!(reply["error"]["field"], "/id");
     let reply = call(repo, &["schema", "evidence", "add"], 2);
     assert_eq!(reply["error"]["hint"]["operation"], "schema");
-    assert_eq!(reply["error"]["hint"]["arguments"]["operation"], "evidence.add");
+    assert_eq!(
+        reply["error"]["hint"]["arguments"]["operation"],
+        "evidence.add"
+    );
     assert_expected("schema", &reply, "UNKNOWN_ARGUMENT");
     assert_eq!(repo.read_dir().unwrap().count(), 0);
 }
@@ -198,7 +417,11 @@ fn check_declaration(contract: &str, fixture: &str, ci: &str) -> Result<(), &'st
     let Ok(document) = serde_json::from_str::<Value>(fixture) else {
         return Err("fixture");
     };
-    if fixture.contains("atip/1") || document["registry"] != "from-schema" || document["probe"]["operation"] != "status" || !document["operations"].is_object() {
+    if fixture.contains("atip/1")
+        || document["registry"] != "from-schema"
+        || document["probe"]["operation"] != "status"
+        || !document["operations"].is_object()
+    {
         return Err("fixture");
     }
     if ci.contains("atip/1") || !ci.contains("ATIP 2.0 CLI L2") || !ci.contains("atip check --bin target/debug/canon --level L2 --jobs 4 --deep --fixture crates/canon-cli/tests/atip/canon.fixture.json") {
@@ -213,18 +436,29 @@ fn atip_claim20_19_the_declaration_fixture_and_ci_agree() {
     assert_eq!(DECLARED_MINOR, "2.0");
     assert_eq!(canon_cli::spec::LEVEL, atip::doc::Level::L2);
     assert_eq!(check_declaration(CONTRACT, FIXTURE, CI), Ok(()));
-    let checker: Value = serde_json::from_str(include_str!("../../../tools/atip-check/package.json")).unwrap();
+    let checker: Value =
+        serde_json::from_str(include_str!("../../../tools/atip-check/package.json")).unwrap();
     assert_eq!(checker["dependencies"]["@journeykit/atip-check"], "0.9.0");
     let lock = include_str!("../../../Cargo.lock");
-    let atip = lock.split("[[package]]").find(|package| package.contains("\nname = \"atip\"\n")).unwrap();
+    let atip = lock
+        .split("[[package]]")
+        .find(|package| package.contains("\nname = \"atip\"\n"))
+        .unwrap();
     assert!(atip.contains("\nversion = \"0.8.0\"\n"));
     // Every place that names a version names the same two: the manifest, both lockfiles, the CI comment and the README.
     assert!(include_str!("../../../Cargo.toml").contains("\natip = \"0.8.0\"\n"));
     let bun_lock = include_str!("../../../tools/atip-check/bun.lock");
-    assert!(bun_lock.contains("\"@journeykit/atip-check\": \"0.9.0\"") && bun_lock.contains("@journeykit/atip-check@0.9.0") && !bun_lock.contains("0.7.0"));
+    assert!(
+        bun_lock.contains("\"@journeykit/atip-check\": \"0.9.0\"")
+            && bun_lock.contains("@journeykit/atip-check@0.9.0")
+            && !bun_lock.contains("0.7.0")
+    );
     assert!(CI.contains("@journeykit/atip-check 0.9.0") && CI.contains("linked with atip 0.8.0"));
     let readme = include_str!("../../../README.md");
-    assert!(readme.contains("`atip` crate at 0.8.0") && readme.contains("`@journeykit/atip-check` 0.9.0"));
+    assert!(
+        readme.contains("`atip` crate at 0.8.0")
+            && readme.contains("`@journeykit/atip-check` 0.9.0")
+    );
     assert!(atip.contains("\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n"));
 }
 
@@ -243,9 +477,21 @@ fn atip_claim20_04_the_input_document_can_supply_repo_role_and_operands() {
     let repo = dir.path();
     call(repo, &["init"], 0);
     let path = repo.to_str().unwrap();
-    call(repo, &["subjects", "create", "--id", "example", "--domain", "core", "--title", "Example"], 0);
+    call(
+        repo,
+        &[
+            "subjects", "create", "--id", "example", "--domain", "core", "--title", "Example",
+        ],
+        0,
+    );
     let document = serde_json::json!({"id": "example", "repo": path, "as": "planner"}).to_string();
-    let argv = call(repo, &["subjects", "get", "example", "--repo", path, "--as", "planner"], 0);
+    let argv = call(
+        repo,
+        &[
+            "subjects", "get", "example", "--repo", path, "--as", "planner",
+        ],
+        0,
+    );
     let input = call(repo, &["subjects", "get", "--input", &document], 0);
     assert_eq!(input["data"], argv["data"]);
     assert_eq!(input["meta"]["context"]["as"], "planner");
@@ -261,11 +507,25 @@ fn atip_claim20_07_a_successful_listing_returns_a_runnable_next_step() {
     assert_eq!(first["meta"]["operation"], "skills.list");
     assert!(first["meta"].get("command").is_none());
     let step = &first["meta"]["next"][0];
-    assert!(atip::check::contract_problem(atip::schema::Shape::Step, step).is_none(), "{step}");
-    let argv = atip::Step::new(step["operation"].as_str().unwrap(), step["arguments"].as_object().unwrap().clone()).to_argv();
-    let args: Vec<_> = argv.iter().map(String::as_str).filter(|arg| *arg != "--json").collect();
+    assert!(
+        atip::check::contract_problem(atip::schema::Shape::Step, step).is_none(),
+        "{step}"
+    );
+    let argv = atip::Step::new(
+        step["operation"].as_str().unwrap(),
+        step["arguments"].as_object().unwrap().clone(),
+    )
+    .to_argv();
+    let args: Vec<_> = argv
+        .iter()
+        .map(String::as_str)
+        .filter(|arg| *arg != "--json")
+        .collect();
     let second = call(repo, &args, 0);
-    assert_ne!(first["data"]["items"][0]["id"], second["data"]["items"][0]["id"]);
+    assert_ne!(
+        first["data"]["items"][0]["id"],
+        second["data"]["items"][0]["id"]
+    );
 }
 
 #[test]
@@ -275,16 +535,39 @@ fn atip_claim20_11_registry_declares_outcomes_without_exit_codes() {
     let mut verdicts = BTreeSet::new();
     for row in registry["data"]["errors"].as_array().unwrap() {
         let code = row["code"].as_str().unwrap();
-        assert!(!["USAGE", "UNKNOWN_COMMAND", "COMMAND_REQUIRED"].contains(&code), "{row}");
+        assert!(
+            !["USAGE", "UNKNOWN_COMMAND", "COMMAND_REQUIRED"].contains(&code),
+            "{row}"
+        );
         assert!(row.get("exit").is_none(), "{row}");
         assert!(row["refused"].is_boolean(), "{row}");
         if row["verdict"] == true {
             verdicts.insert(code);
         }
     }
-    assert_eq!(verdicts, BTreeSet::from(["ADAPTER_AUTHORIZATION_FAILED", "ADAPTER_VALIDATION_FAILED", "ARTIFACTS_VERIFY_FAILED", "BRIEF_CHECK_FAILED", "CONFIG_CHECK_FAILED", "CONTEXT_PACK_VERIFY_FAILED", "FORMAT_CHECK_FAILED", "GATE_CHECK_FAILED", "REPORT_CHECK_FAILED", "SELFTEST_FAILED", "SKILLS_CHECK_FAILED"]));
-    assert_eq!(call(dir.path(), &["briefs"], 2)["meta"]["operation"], "briefs");
-    assert!(call(dir.path(), &["nosuch"], 2)["meta"].get("operation").is_none());
+    assert_eq!(
+        verdicts,
+        BTreeSet::from([
+            "ADAPTER_AUTHORIZATION_FAILED",
+            "ADAPTER_VALIDATION_FAILED",
+            "ARTIFACTS_VERIFY_FAILED",
+            "BRIEF_CHECK_FAILED",
+            "CONFIG_CHECK_FAILED",
+            "CONTEXT_PACK_VERIFY_FAILED",
+            "FORMAT_CHECK_FAILED",
+            "GATE_CHECK_FAILED",
+            "REPORT_CHECK_FAILED",
+            "SELFTEST_FAILED",
+            "SKILLS_CHECK_FAILED"
+        ])
+    );
+    assert_eq!(
+        call(dir.path(), &["briefs"], 2)["meta"]["operation"],
+        "briefs"
+    );
+    assert!(call(dir.path(), &["nosuch"], 2)["meta"]
+        .get("operation")
+        .is_none());
 }
 
 #[test]
@@ -293,13 +576,34 @@ fn atip_claim20_13_the_live_catalog_matches_the_generated_spec_and_filters_roles
     let repo = dir.path();
     let spec = canon_cli::spec::generate();
     assert_eq!(call(repo, &["schema"], 0)["data"], spec["tree"]);
-    assert_eq!(call(repo, &["schema", "--errors"], 0)["data"], spec["errors"]);
-    assert_eq!(call(repo, &["schema", "changes.create"], 0)["data"], spec["operations"]["changes.create"]);
+    assert_eq!(
+        call(repo, &["schema", "--errors"], 0)["data"],
+        spec["errors"]
+    );
+    assert_eq!(
+        call(repo, &["schema", "changes.create"], 0)["data"],
+        spec["operations"]["changes.create"]
+    );
     let reviewer = call(repo, &["schema", "--as", "reviewer"], 0);
-    let ids: BTreeSet<_> = reviewer["data"]["operations"].as_array().unwrap().iter().map(|op| op["operation"].as_str().unwrap()).collect();
-    let expected: BTreeSet<_> = spec["operations"].as_object().unwrap().iter().filter_map(|(id, doc)| {
-        let roles = &doc["x-canon"]["roles"];
-        (matches!(id.as_str(), "schema" | "skills.list" | "skills.get") || roles == "all" || roles.as_array().is_some_and(|roles| roles.iter().any(|role| role == "reviewer"))).then_some(id.as_str())
-    }).collect();
+    let ids: BTreeSet<_> = reviewer["data"]["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|op| op["operation"].as_str().unwrap())
+        .collect();
+    let expected: BTreeSet<_> = spec["operations"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter_map(|(id, doc)| {
+            let roles = &doc["x-canon"]["roles"];
+            (matches!(id.as_str(), "schema" | "skills.list" | "skills.get")
+                || roles == "all"
+                || roles
+                    .as_array()
+                    .is_some_and(|roles| roles.iter().any(|role| role == "reviewer")))
+            .then_some(id.as_str())
+        })
+        .collect();
     assert_eq!(ids, expected);
 }

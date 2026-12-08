@@ -18,15 +18,26 @@ const YAML: &str = "storage:\n  mode: local\n  attachments: git\nspecs:\n  roots
 const IGNORE: &str = ".canon/index/\n.canon/progress.db*\n";
 
 fn canon(args: &[&str], cwd: &Path) -> Output {
-    hermetic::canon().args(args).current_dir(cwd).env_remove("CANON_ROLE").env("CANON_ACTOR", "change-state-test").output().expect("spawn canon")
+    hermetic::canon()
+        .args(args)
+        .current_dir(cwd)
+        .env_remove("CANON_ROLE")
+        .env("CANON_ACTOR", "change-state-test")
+        .output()
+        .expect("spawn canon")
 }
 
 fn text(output: &Output) -> String {
-    format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
 }
 
 fn json_of(output: &Output) -> Value {
-    serde_json::from_slice(&output.stdout).unwrap_or_else(|e| panic!("not JSON ({e}): {}", text(output)))
+    serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|e| panic!("not JSON ({e}): {}", text(output)))
 }
 
 fn data(output: &Output) -> Value {
@@ -36,15 +47,32 @@ fn data(output: &Output) -> Value {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let out = Command::new("git").args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "gc.auto=0"]).args(args).current_dir(dir).output().expect("git");
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    let out = Command::new("git")
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "gc.auto=0",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .expect("git");
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 /// One record straight into the ledger.
 fn put(repo: &Path, body: Value) {
     use canon_store::tier::{RawWrite, Tier};
     let tier = canon_store::git_tier::GitTier::new(repo.join(".canon/ledger"));
-    tier.write(&RawWrite(canon_model::RawRecord(body))).expect("write the record");
+    tier.write(&RawWrite(canon_model::RawRecord(body)))
+        .expect("write the record");
 }
 
 fn state(change: &str, state: &str, at: &str, reason: &str, refs: &[&str]) -> Value {
@@ -71,13 +99,50 @@ fn repo_with(yaml: &str) -> TempDir {
     std::fs::create_dir_all(repo.join(".canon/specs")).unwrap();
     std::fs::write(repo.join(".canon/specs/.keep"), "").unwrap();
     let actor = json!({"agent_id": "plan", "role": "planner"});
-    for (change, subjects) in [("alpha-change", json!(["alpha-subject"])), ("beta-change", json!([])), ("gamma-change", json!([]))] {
-        put(repo, json!({"actor": actor, "at": "2026-11-01T00:00:00Z", "change_id": change, "kind": "change", "schema": 2, "status": "proposed", "subject_ids": subjects, "summary": change, "title": change}));
+    for (change, subjects) in [
+        ("alpha-change", json!(["alpha-subject"])),
+        ("beta-change", json!([])),
+        ("gamma-change", json!([])),
+    ] {
+        put(
+            repo,
+            json!({"actor": actor, "at": "2026-11-01T00:00:00Z", "change_id": change, "kind": "change", "schema": 2, "status": "proposed", "subject_ids": subjects, "summary": change, "title": change}),
+        );
     }
-    put(repo, json!({"actor": actor, "at": "2026-11-01T00:00:00Z", "change_ids": ["alpha-change"], "domain": "dev", "kind": "subject", "owner_role": "implementer", "schema": 1, "status": "building", "subject_id": "alpha-subject", "summary": "the alpha subject", "title": "alpha subject"}));
-    put(repo, state("alpha-change", "deferred", "2026-11-14T09:00:00Z", "the offline job exceeds budgetword minutes", &["https://example.com/pull/147"]));
-    put(repo, state("alpha-change", "reopened", "2026-11-15T09:00:00Z", "the owner chose revivalword scope reduction", &["see refword in the run log"]));
-    put(repo, state("beta-change", "dropped", "2026-11-14T10:00:00Z", "the plan was cancelled", &["chat 2026-11-14"]));
+    put(
+        repo,
+        json!({"actor": actor, "at": "2026-11-01T00:00:00Z", "change_ids": ["alpha-change"], "domain": "dev", "kind": "subject", "owner_role": "implementer", "schema": 1, "status": "building", "subject_id": "alpha-subject", "summary": "the alpha subject", "title": "alpha subject"}),
+    );
+    put(
+        repo,
+        state(
+            "alpha-change",
+            "deferred",
+            "2026-11-14T09:00:00Z",
+            "the offline job exceeds budgetword minutes",
+            &["https://example.com/pull/147"],
+        ),
+    );
+    put(
+        repo,
+        state(
+            "alpha-change",
+            "reopened",
+            "2026-11-15T09:00:00Z",
+            "the owner chose revivalword scope reduction",
+            &["see refword in the run log"],
+        ),
+    );
+    put(
+        repo,
+        state(
+            "beta-change",
+            "dropped",
+            "2026-11-14T10:00:00Z",
+            "the plan was cancelled",
+            &["chat 2026-11-14"],
+        ),
+    );
     git(repo, &["init", "-q", "-b", "main"]);
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "base"]);
@@ -93,7 +158,17 @@ fn query(repo: &Path, extra: &[&str]) -> Output {
 
 /// `(change_id, state)` of each record of a query answer, in order.
 fn pairs(data: &Value) -> Vec<(String, String)> {
-    data["records"].as_array().expect("records").iter().map(|r| (r["change_id"].as_str().unwrap().to_string(), r["state"].as_str().unwrap().to_string())).collect()
+    data["records"]
+        .as_array()
+        .expect("records")
+        .iter()
+        .map(|r| {
+            (
+                r["change_id"].as_str().unwrap().to_string(),
+                r["state"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
 }
 
 fn pair(change: &str, state: &str) -> (String, String) {
@@ -108,50 +183,138 @@ fn change_drop_16_query_reads_the_current_state_by_change_by_state_and_with_hist
 
     let all = data(&query(r, &[]));
     assert_eq!(all["kind"], "change_state");
-    assert_eq!(pairs(&all), [pair("alpha-change", "reopened"), pair("beta-change", "dropped")], "one current record per change: the reopen replaced the deferral: {all}");
+    assert_eq!(
+        pairs(&all),
+        [
+            pair("alpha-change", "reopened"),
+            pair("beta-change", "dropped")
+        ],
+        "one current record per change: the reopen replaced the deferral: {all}"
+    );
 
     let alpha = data(&query(r, &["--change", "alpha-change"]));
     assert_eq!(pairs(&alpha), [pair("alpha-change", "reopened")], "{alpha}");
     assert_eq!(alpha["records"][0]["approver"], "journey");
-    assert_eq!(alpha["records"][0]["refs"], json!(["see refword in the run log"]));
+    assert_eq!(
+        alpha["records"][0]["refs"],
+        json!(["see refword in the run log"])
+    );
 
     let dropped = data(&query(r, &["--status", "dropped"]));
-    assert_eq!(pairs(&dropped), [pair("beta-change", "dropped")], "{dropped}");
+    assert_eq!(
+        pairs(&dropped),
+        [pair("beta-change", "dropped")],
+        "{dropped}"
+    );
     let deferred = data(&query(r, &["--status", "deferred"]));
-    assert!(pairs(&deferred).is_empty(), "alpha is no longer deferred, its latest record is the reopen: {deferred}");
+    assert!(
+        pairs(&deferred).is_empty(),
+        "alpha is no longer deferred, its latest record is the reopen: {deferred}"
+    );
 
     let history = data(&query(r, &["--change", "alpha-change", "--history"]));
-    assert_eq!(pairs(&history), [pair("alpha-change", "deferred"), pair("alpha-change", "reopened")], "the archive keeps the record the reopen superseded, oldest first: {history}");
-    let old = data(&query(r, &["--change", "alpha-change", "--history", "--status", "deferred"]));
+    assert_eq!(
+        pairs(&history),
+        [
+            pair("alpha-change", "deferred"),
+            pair("alpha-change", "reopened")
+        ],
+        "the archive keeps the record the reopen superseded, oldest first: {history}"
+    );
+    let old = data(&query(
+        r,
+        &[
+            "--change",
+            "alpha-change",
+            "--history",
+            "--status",
+            "deferred",
+        ],
+    ));
     assert_eq!(pairs(&old), [pair("alpha-change", "deferred")], "{old}");
-    assert_eq!(old["records"][0]["reason"], "the offline job exceeds budgetword minutes");
+    assert_eq!(
+        old["records"][0]["reason"],
+        "the offline job exceeds budgetword minutes"
+    );
 }
 
 /// change.drop.16: `canon search` finds the current record by a word of its reason or of its refs, and the change and its subject are
 /// among the neighbours; a superseded version is no hit.
 #[test]
-fn change_drop_16_search_finds_the_record_by_reason_and_refs_with_its_change_and_subject_as_neighbours() {
+fn change_drop_16_search_finds_the_record_by_reason_and_refs_with_its_change_and_subject_as_neighbours(
+) {
     let dir = repo_with(YAML);
     let r = dir.path();
 
     for word in ["revivalword", "refword"] {
-        let out = canon(&["search", word, "--node-kind", "change_state", "--json"], r);
+        let out = canon(
+            &["search", word, "--node-kind", "change_state", "--json"],
+            r,
+        );
         let doc = data(&out);
-        let hits: Vec<&str> = doc["hits"].as_array().unwrap().iter().map(|h| h["id"].as_str().unwrap()).collect();
+        let hits: Vec<&str> = doc["hits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| h["id"].as_str().unwrap())
+            .collect();
         assert_eq!(hits, ["change_state:alpha-change"], "{word}: {doc}");
         assert_eq!(doc["hits"][0]["kind"], "change_state");
-        let neighbors: Vec<&str> = doc["neighbors"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();
-        assert!(neighbors.contains(&"change:alpha-change") && neighbors.contains(&"subject:alpha-subject"), "{word}: the change and its subject: {doc}");
+        let neighbors: Vec<&str> = doc["neighbors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n["id"].as_str().unwrap())
+            .collect();
+        assert!(
+            neighbors.contains(&"change:alpha-change")
+                && neighbors.contains(&"subject:alpha-subject"),
+            "{word}: the change and its subject: {doc}"
+        );
         let edges = doc["edges"].as_array().unwrap();
-        assert!(edges.iter().any(|e| e["from"] == "change_state:alpha-change" && e["to"] == "change:alpha-change" && e["rel"] == "change_id"), "{edges:?}");
-        assert!(edges.iter().any(|e| e["from"] == "change_state:alpha-change" && e["to"] == "subject:alpha-subject"), "{edges:?}");
+        assert!(
+            edges
+                .iter()
+                .any(|e| e["from"] == "change_state:alpha-change"
+                    && e["to"] == "change:alpha-change"
+                    && e["rel"] == "change_id"),
+            "{edges:?}"
+        );
+        assert!(
+            edges
+                .iter()
+                .any(|e| e["from"] == "change_state:alpha-change"
+                    && e["to"] == "subject:alpha-subject"),
+            "{edges:?}"
+        );
     }
 
-    let dropped = data(&canon(&["search", "cancelled", "--node-kind", "change_state", "--json"], r));
-    assert_eq!(dropped["hits"][0]["id"], "change_state:beta-change", "{dropped}");
+    let dropped = data(&canon(
+        &[
+            "search",
+            "cancelled",
+            "--node-kind",
+            "change_state",
+            "--json",
+        ],
+        r,
+    ));
+    assert_eq!(
+        dropped["hits"][0]["id"], "change_state:beta-change",
+        "{dropped}"
+    );
 
     // Failure path: the reason of the record the reopen replaced is history, not a hit.
-    let old = data(&canon(&["search", "budgetword", "--node-kind", "change_state", "--json"], r));
+    let old = data(&canon(
+        &[
+            "search",
+            "budgetword",
+            "--node-kind",
+            "change_state",
+            "--json",
+        ],
+        r,
+    ));
     assert!(old["hits"].as_array().unwrap().is_empty(), "{old}");
 }
 
@@ -167,10 +330,17 @@ fn change_drop_17_an_unknown_status_is_a_usage_error_listing_the_three_states() 
         assert_eq!(doc["ok"], false, "{doc}");
         assert_eq!(doc["error"]["code"], "INPUT_INVALID", "{value}: {doc}");
         assert_eq!(doc["error"]["field"], "/status", "{doc}");
-        assert_eq!(doc["error"]["expected"], json!(["deferred", "dropped", "reopened"]), "{doc}");
+        assert_eq!(
+            doc["error"]["expected"],
+            json!(["deferred", "dropped", "reopened"]),
+            "{doc}"
+        );
     }
     // The other kinds keep their own code for a status outside their domain.
-    let task = canon(&["query", "--kind", "task", "--status", "deferred", "--json"], r);
+    let task = canon(
+        &["query", "--kind", "task", "--status", "deferred", "--json"],
+        r,
+    );
     assert_eq!(json_of(&task)["error"]["code"], "QUERY_ARGUMENT_INVALID");
     // `--domain` is a subject's alone.
     let domain = query(r, &["--domain", "dev"]);

@@ -35,12 +35,18 @@ fn every_generated_block_is_what_the_spec_renders() {
 #[test]
 fn the_files_that_need_blocks_have_them() {
     let spec = canon_cli::spec::generate();
-    let files: Vec<String> = doc_gen::doc_files().iter().map(|p| doc_gen::rel_of(p)).collect();
+    let files: Vec<String> = doc_gen::doc_files()
+        .iter()
+        .map(|p| doc_gen::rel_of(p))
+        .collect();
     for role in ["planner", "implementer", "reviewer", "orchestrator"] {
         let rel = format!("canon/skills/reference/role-{role}.md");
         assert!(files.contains(&rel), "{rel} is missing");
     }
-    for rel in ["packages/website/src/content/docs/cli.mdx", "packages/website/src/content/docs/ko/cli.mdx"] {
+    for rel in [
+        "packages/website/src/content/docs/cli.mdx",
+        "packages/website/src/content/docs/ko/cli.mdx",
+    ] {
         assert!(files.iter().any(|f| f == rel), "{rel} is missing");
         let groups = doc_gen::groups(&spec);
         assert!(!groups.is_empty(), "{groups:?}");
@@ -59,15 +65,21 @@ fn atip_release050_07_the_removed_tables_are_byte_identical_to_the_generated_one
         let text = fs::read_to_string(&path).expect("read doc");
         let mdx = path.extension().is_some_and(|e| e == "mdx");
         for name in ["removed", "removed-031", "removed-049", "removed-051"] {
-            let Some(body) = doc_gen::block_body(&text, name, mdx) else { continue };
+            let Some(body) = doc_gen::block_body(&text, name, mdx) else {
+                continue;
+            };
             seen += 1;
-            let generated = doc_gen::render(&spec, name, false).expect("a removed block is generated");
+            let generated =
+                doc_gen::render(&spec, name, false).expect("a removed block is generated");
             if body != generated && !bless {
                 drifted.push(format!("{} {name}", doc_gen::rel_of(&path)));
             }
         }
     }
-    assert!(seen >= 4, "the CHANGELOG carries the removed, removed-031, removed-049 and removed-051 blocks");
+    assert!(
+        seen >= 4,
+        "the CHANGELOG carries the removed, removed-031, removed-049 and removed-051 blocks"
+    );
     assert!(drifted.is_empty(), "generated removed tables differ from the files in {drifted:?}; run CANON_BLESS_DOCS=1 cargo test -p canon-cli --test docs_generated and commit");
 }
 
@@ -80,7 +92,13 @@ fn atip_release050_08_a_row_with_no_successor_prints_none_and_its_reason() {
     ] });
     let table = doc_gen::removed_table(&spec, "0.49.0");
     let rows: Vec<&str> = table.lines().collect();
-    assert_eq!(rows[0], "| 0.48.1 spelling | 0.49.0 spelling | What changed |");
-    assert_eq!(rows[2], "| `canon old thing` | none | nothing does that now |");
+    assert_eq!(
+        rows[0],
+        "| 0.48.1 spelling | 0.49.0 spelling | What changed |"
+    );
+    assert_eq!(
+        rows[2],
+        "| `canon old thing` | none | nothing does that now |"
+    );
     assert_eq!(rows[3], "| `canon old other` | `canon other get` |  |");
 }

@@ -35,9 +35,9 @@ use serde_json::Value;
 
 use crate::json_out::Report;
 
+use crate::cli_error::CliError;
 use crate::context::resolve_canon_yaml;
 use crate::paging::{self, Page, PageMeta};
-use crate::cli_error::CliError;
 use crate::stores::{self, StoreCliError};
 
 #[derive(Debug, thiserror::Error)]
@@ -77,13 +77,22 @@ pub enum ReferenceCheck {
 }
 
 /// Check the references of `records` (of `kind`), when `kind` has any worth checking.
-fn check_references(repo: &Path, kind: RecordKind, records: &[RawRecord]) -> Option<ReferenceCheck> {
+fn check_references(
+    repo: &Path,
+    kind: RecordKind,
+    records: &[RawRecord],
+) -> Option<ReferenceCheck> {
     if !crate::references::is_checked(kind) {
         return None;
     }
     let repo = crate::context::resolve_repo_root(repo);
     Some(match crate::references::Sources::load(&repo) {
-        Ok(sources) => ReferenceCheck::Scanned(crate::references::QueryScan::of(&sources, kind, records, |raw| record_key(kind, raw))),
+        Ok(sources) => ReferenceCheck::Scanned(crate::references::QueryScan::of(
+            &sources,
+            kind,
+            records,
+            |raw| record_key(kind, raw),
+        )),
         Err(error) => ReferenceCheck::Unchecked(error.to_string()),
     })
 }
@@ -93,7 +102,10 @@ fn check_references(repo: &Path, kind: RecordKind, records: &[RawRecord]) -> Opt
 /// one name every surface uses, the record's own `kind` field, the ledger
 /// directory and `canon.yaml`'s `routing`/`aging` keys (0.30).
 pub fn parse_kind(s: &str) -> Result<RecordKind, RecordKindError> {
-    RecordKind::ALL.into_iter().find(|k| k.as_str() == s).ok_or_else(|| RecordKindError::Unknown(s.to_string()))
+    RecordKind::ALL
+        .into_iter()
+        .find(|k| k.as_str() == s)
+        .ok_or_else(|| RecordKindError::Unknown(s.to_string()))
 }
 
 /// `--kind` named no record kind.
@@ -106,19 +118,27 @@ pub enum RecordKindError {
 /// `--kind`'s clap parser: one of the record kinds, known to clap. The
 /// removed `<kind>_record` spellings do not parse ([`crate::removed`]).
 pub fn kind_parser() -> impl clap::builder::TypedValueParser<Value = RecordKind> {
-    let visible = RecordKind::ALL.iter().map(|k| clap::builder::PossibleValue::new(k.as_str()));
+    let visible = RecordKind::ALL
+        .iter()
+        .map(|k| clap::builder::PossibleValue::new(k.as_str()));
     crate::cli_error::closed_set(visible.collect::<Vec<_>>(), parse_kind)
 }
 
 /// `purge --kind`'s clap parser: the record kinds purge accepts ([`canon_store::tier::PURGEABLE_KINDS`]).
 pub fn purge_kind_parser() -> impl clap::builder::TypedValueParser<Value = RecordKind> {
-    let kinds = canon_store::tier::PURGEABLE_KINDS.iter().map(|k| clap::builder::PossibleValue::new(k.as_str()));
+    let kinds = canon_store::tier::PURGEABLE_KINDS
+        .iter()
+        .map(|k| clap::builder::PossibleValue::new(k.as_str()));
     crate::cli_error::closed_set(kinds.collect::<Vec<_>>(), parse_purge_kind)
 }
 
 /// `purge --kind`'s value: a purgeable record kind.
 pub fn parse_purge_kind(s: &str) -> Result<RecordKind, PurgeKindError> {
-    canon_store::tier::PURGEABLE_KINDS.iter().copied().find(|k| k.as_str() == s).ok_or_else(|| PurgeKindError::Unknown(s.to_string()))
+    canon_store::tier::PURGEABLE_KINDS
+        .iter()
+        .copied()
+        .find(|k| k.as_str() == s)
+        .ok_or_else(|| PurgeKindError::Unknown(s.to_string()))
 }
 
 /// `purge --kind` named no kind purge accepts.
@@ -142,7 +162,14 @@ const CHANGE_STATUSES: [&str; 4] = ["proposed", "in_progress", "completed", "arc
 /// s36 `subject-domain-loop`: the closed [`canon_model::SubjectStatus`]
 /// vocabulary — `--status`'s valid domain for `--kind subject`, the
 /// same snake_case wire strings the model serializes.
-const SUBJECT_STATUSES: [&str; 6] = ["proposed", "specced", "building", "verifying", "shipped", "retired"];
+const SUBJECT_STATUSES: [&str; 6] = [
+    "proposed",
+    "specced",
+    "building",
+    "verifying",
+    "shipped",
+    "retired",
+];
 
 /// 0.42 `change-drop`: the closed [`canon_model::ChangeDecision`] vocabulary, `--status`'s domain for `--kind change_state`
 /// (the record's `state` member).
@@ -165,9 +192,17 @@ fn status_domain(kind: RecordKind) -> &'static [&'static str] {
 #[derive(Debug, thiserror::Error)]
 pub enum ScopeError {
     #[error("`{flag}` applies only to {supported} (got `--kind {}`)", .kind.as_str())]
-    UnsupportedKind { flag: &'static str, supported: &'static str, kind: RecordKind },
+    UnsupportedKind {
+        flag: &'static str,
+        supported: &'static str,
+        kind: RecordKind,
+    },
     #[error("`--status {value}` is not valid for `--kind {}` (expected one of: {})", .kind.as_str(), .valid.join(", "))]
-    InvalidStatus { kind: RecordKind, value: String, valid: Vec<String> },
+    InvalidStatus {
+        kind: RecordKind,
+        value: String,
+        valid: Vec<String>,
+    },
 }
 
 impl ScopeError {
@@ -175,10 +210,40 @@ impl ScopeError {
     /// `--status` the values the queried kind accepts.
     pub fn to_cli_error(&self) -> CliError {
         match self {
-            ScopeError::UnsupportedKind { flag, .. } => crate::cli_error::refused("QUERY_ARGUMENT_INVALID", self.to_string()).hint(atip::Hint::text("`canon schema query` lists the accepted filters and their values")).field(*flag),
+            ScopeError::UnsupportedKind { flag, .. } => {
+                crate::cli_error::refused("QUERY_ARGUMENT_INVALID", self.to_string())
+                    .hint(atip::Hint::text(
+                        "`canon schema query` lists the accepted filters and their values",
+                    ))
+                    .field(*flag)
+            }
             // A change_state's states are a closed set of the kind (the brief's F4): a value outside it is a usage fault that lists the three.
-            ScopeError::InvalidStatus { kind: RecordKind::ChangeState, valid, .. } => crate::cli_error::refused("INPUT_INVALID", format!("`--status` for `--kind {}` is one of: {}", RecordKind::ChangeState.as_str(), valid.join(", "))).reason("INVALID_VALUE").hint(atip::Hint::text("`canon schema query` lists the accepted filters and their values")).field("--status").expected(valid.iter().cloned()),
-            ScopeError::InvalidStatus { valid, .. } => crate::cli_error::refused("QUERY_ARGUMENT_INVALID", self.to_string()).hint(atip::Hint::text("`canon schema query` lists the accepted filters and their values")).field("--status").expected(valid.iter().cloned()),
+            ScopeError::InvalidStatus {
+                kind: RecordKind::ChangeState,
+                valid,
+                ..
+            } => crate::cli_error::refused(
+                "INPUT_INVALID",
+                format!(
+                    "`--status` for `--kind {}` is one of: {}",
+                    RecordKind::ChangeState.as_str(),
+                    valid.join(", ")
+                ),
+            )
+            .reason("INVALID_VALUE")
+            .hint(atip::Hint::text(
+                "`canon schema query` lists the accepted filters and their values",
+            ))
+            .field("--status")
+            .expected(valid.iter().cloned()),
+            ScopeError::InvalidStatus { valid, .. } => {
+                crate::cli_error::refused("QUERY_ARGUMENT_INVALID", self.to_string())
+                    .hint(atip::Hint::text(
+                        "`canon schema query` lists the accepted filters and their values",
+                    ))
+                    .field("--status")
+                    .expected(valid.iter().cloned())
+            }
         }
     }
 }
@@ -189,31 +254,71 @@ impl ScopeError {
 /// own domain (design D5, task 3.3). `--change` applies to
 /// `change`/`task`/`change_state`/`review` (a change's plan or chore reviews); `--status` to `change`/`task`/`subject` (s36);
 /// `--domain` to `subject` only (s36).
-pub fn validate_scope(kind: RecordKind, change_id: Option<&ChangeId>, status: Option<&str>, domain: Option<&str>) -> Result<(), ScopeError> {
-    if change_id.is_some() && !matches!(kind, RecordKind::Change | RecordKind::Task | RecordKind::ChangeState | RecordKind::Review) {
-        return Err(ScopeError::UnsupportedKind { flag: "--change", supported: "`--kind change`/`--kind task`/`--kind change_state`/`--kind review`", kind });
+pub fn validate_scope(
+    kind: RecordKind,
+    change_id: Option<&ChangeId>,
+    status: Option<&str>,
+    domain: Option<&str>,
+) -> Result<(), ScopeError> {
+    if change_id.is_some()
+        && !matches!(
+            kind,
+            RecordKind::Change | RecordKind::Task | RecordKind::ChangeState | RecordKind::Review
+        )
+    {
+        return Err(ScopeError::UnsupportedKind {
+            flag: "--change",
+            supported: "`--kind change`/`--kind task`/`--kind change_state`/`--kind review`",
+            kind,
+        });
     }
-    if status.is_some() && !matches!(kind, RecordKind::Change | RecordKind::Task | RecordKind::Subject | RecordKind::ChangeState) {
-        return Err(ScopeError::UnsupportedKind { flag: "--status", supported: "`--kind change`/`--kind task`/`--kind subject`/`--kind change_state`", kind });
+    if status.is_some()
+        && !matches!(
+            kind,
+            RecordKind::Change | RecordKind::Task | RecordKind::Subject | RecordKind::ChangeState
+        )
+    {
+        return Err(ScopeError::UnsupportedKind {
+            flag: "--status",
+            supported: "`--kind change`/`--kind task`/`--kind subject`/`--kind change_state`",
+            kind,
+        });
     }
     if domain.is_some() && kind != RecordKind::Subject {
-        return Err(ScopeError::UnsupportedKind { flag: "--domain", supported: "`--kind subject`", kind });
+        return Err(ScopeError::UnsupportedKind {
+            flag: "--domain",
+            supported: "`--kind subject`",
+            kind,
+        });
     }
     if let Some(value) = status {
         let allowed = status_domain(kind);
         if !allowed.contains(&value) {
-            return Err(ScopeError::InvalidStatus { kind, value: value.to_string(), valid: allowed.iter().map(std::string::ToString::to_string).collect() });
+            return Err(ScopeError::InvalidStatus {
+                kind,
+                value: value.to_string(),
+                valid: allowed
+                    .iter()
+                    .map(std::string::ToString::to_string)
+                    .collect(),
+            });
         }
     }
     Ok(())
 }
 
 fn record_change_id(raw: &RawRecord) -> Option<ChangeId> {
-    raw.0.get("change_id").and_then(Value::as_str).and_then(|s| ChangeId::parse(s).ok())
+    raw.0
+        .get("change_id")
+        .and_then(Value::as_str)
+        .and_then(|s| ChangeId::parse(s).ok())
 }
 
 fn record_task_id(raw: &RawRecord) -> Option<TaskId> {
-    raw.0.get("task_id").and_then(Value::as_str).and_then(|s| TaskId::parse(s).ok())
+    raw.0
+        .get("task_id")
+        .and_then(Value::as_str)
+        .and_then(|s| TaskId::parse(s).ok())
 }
 
 /// `--change`'s per-record match (design D5/spec Requirement 2):
@@ -223,7 +328,9 @@ fn record_task_id(raw: &RawRecord) -> Option<TaskId> {
 /// parsing of the task id string.
 fn matches_change_id(kind: RecordKind, raw: &RawRecord, change_id: &ChangeId) -> bool {
     match kind {
-        RecordKind::Change | RecordKind::ChangeState | RecordKind::Review => record_change_id(raw).as_ref() == Some(change_id),
+        RecordKind::Change | RecordKind::ChangeState | RecordKind::Review => {
+            record_change_id(raw).as_ref() == Some(change_id)
+        }
         RecordKind::Task => record_task_id(raw).map(|t| t.change_id()).as_ref() == Some(change_id),
         _ => true,
     }
@@ -231,7 +338,11 @@ fn matches_change_id(kind: RecordKind, raw: &RawRecord, change_id: &ChangeId) ->
 
 /// `--status <s>`'s per-record match: the record's `status` member, or for a `change_state` its `state` member.
 fn matches_status(kind: RecordKind, raw: &RawRecord, status: &str) -> bool {
-    let member = if kind == RecordKind::ChangeState { "state" } else { "status" };
+    let member = if kind == RecordKind::ChangeState {
+        "state"
+    } else {
+        "status"
+    };
     raw.0.get(member).and_then(Value::as_str) == Some(status)
 }
 
@@ -255,7 +366,10 @@ fn matches_domain(raw: &RawRecord, domain: &str) -> bool {
 /// conventions for reading one id.
 pub(crate) fn task_number_key(task_id: &str) -> (String, Vec<u64>) {
     let (change, number) = task_id.split_once('#').unwrap_or((task_id, ""));
-    (change.to_string(), number.split('.').filter_map(|s| s.parse().ok()).collect())
+    (
+        change.to_string(),
+        number.split('.').filter_map(|s| s.parse().ok()).collect(),
+    )
 }
 
 /// `--kind change`/`--kind task`'s deterministic sort key (design D6):
@@ -264,7 +378,8 @@ pub(crate) fn task_number_key(task_id: &str) -> (String, Vec<u64>) {
 /// these two kinds (`format_human`'s own per-row call) — a `Task`'s
 /// own decomposition is [`task_number_key`]'s.
 fn scope_sort_key(kind: RecordKind, raw: &RawRecord) -> (String, Vec<u64>) {
-    let natural_key = canon_store::partition::resolve_partition(kind, &raw.0).map_or_default(|p| p.natural_key);
+    let natural_key =
+        canon_store::partition::resolve_partition(kind, &raw.0).map_or_default(|p| p.natural_key);
     match kind {
         RecordKind::Task => task_number_key(&natural_key),
         _ => (natural_key, Vec::new()),
@@ -344,14 +459,24 @@ pub(crate) fn current_of<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>
 /// both are history to read, not versions of one. Folding by key would
 /// silently drop every attestation but the newest.
 fn fold_rewritten_kind<R: Borrow<RawRecord>>(kind: RecordKind, records: Vec<R>) -> Vec<R> {
-    if !matches!(kind, RecordKind::Subject | RecordKind::Finding | RecordKind::Scenario | RecordKind::Change | RecordKind::ChangeState) {
+    if !matches!(
+        kind,
+        RecordKind::Subject
+            | RecordKind::Finding
+            | RecordKind::Scenario
+            | RecordKind::Change
+            | RecordKind::ChangeState
+    ) {
         return records;
     }
     let folded = fold_latest_by_natural_key(kind, records);
     if kind != RecordKind::Scenario {
         return folded;
     }
-    folded.into_iter().filter(|record| record.borrow().0.get("removed").and_then(Value::as_bool) != Some(true)).collect()
+    folded
+        .into_iter()
+        .filter(|record| record.borrow().0.get("removed").and_then(Value::as_bool) != Some(true))
+        .collect()
 }
 
 /// The shared fold-to-latest-per-natural-key body (design D11/s21 D3,
@@ -381,11 +506,18 @@ fn fold_latest_by_natural_key<R: Borrow<RawRecord>>(kind: RecordKind, records: V
     }
     let candidates = records.into_iter().map(|record| {
         let raw: &RawRecord = record.borrow();
-        let key = canon_store::partition::resolve_partition(kind, &raw.0).map_or_default(|p| p.natural_key);
+        let key = canon_store::partition::resolve_partition(kind, &raw.0)
+            .map_or_default(|p| p.natural_key);
         let at = canon_store::tier::raw_record_at(raw);
         let schema = canon_store::tier::raw_record_schema(raw);
         let digest = canon_store::partition::content_digest(&raw.0);
-        Candidate { key, at, schema, digest, record }
+        Candidate {
+            key,
+            at,
+            schema,
+            digest,
+            record,
+        }
     });
     fold_latest_by_key(
         candidates,
@@ -456,7 +588,13 @@ fn latest_order(
 /// ascending by [`scope_sort_key`]. Every other kind's records pass
 /// through completely untouched (order and all), preserving
 /// `Store::query`'s native `at`-merge order (design D6).
-fn apply_scope(kind: RecordKind, records: Vec<RawRecord>, change_id: Option<&ChangeId>, status: Option<&str>, domain: Option<&str>) -> Vec<RawRecord> {
+fn apply_scope(
+    kind: RecordKind,
+    records: Vec<RawRecord>,
+    change_id: Option<&ChangeId>,
+    status: Option<&str>,
+    domain: Option<&str>,
+) -> Vec<RawRecord> {
     let mut records: Vec<RawRecord> = records
         .into_iter()
         .filter(|r| change_id.is_none_or(|c| matches_change_id(kind, r, c)))
@@ -476,7 +614,10 @@ fn rollup_for(kind: RecordKind, records: &[RawRecord]) -> Option<(usize, usize)>
     if kind != RecordKind::Task {
         return None;
     }
-    let done = records.iter().filter(|r| matches_status(kind, r, "done")).count();
+    let done = records
+        .iter()
+        .filter(|r| matches_status(kind, r, "done"))
+        .count();
     Some((done, records.len()))
 }
 
@@ -495,7 +636,11 @@ pub fn run(
 ) -> Result<QueryOutcome, QueryError> {
     let canon_yaml_path = resolve_canon_yaml(repo);
     let registry = stores::open_store_for_read(&canon_yaml_path)?;
-    let archive = if history && canon_store::archive::is_archived_kind(kind) { registry.ledger().archive_tier() } else { None };
+    let archive = if history && canon_store::archive::is_archived_kind(kind) {
+        registry.ledger().archive_tier()
+    } else {
+        None
+    };
 
     let mut query = TierQuery::kind(kind);
     if let Some(since) = since {
@@ -507,7 +652,9 @@ pub fn run(
         let archived = canon_store::tier::Tier::read(&archive, &query)?;
         result.records.extend(archived.records);
         result.violations.extend(archived.violations);
-        result.records.sort_by_cached_key(|raw| canon_store::partition::record_order(kind, raw));
+        result
+            .records
+            .sort_by_cached_key(|raw| canon_store::partition::record_order(kind, raw));
     }
     let violation_count = result.violations.len();
     let records = if history {
@@ -520,7 +667,15 @@ pub fn run(
     let records = apply_scope(kind, records, change_id, status, domain);
     let rollup = rollup_for(kind, &records);
     let references = check_references(repo, kind, &records);
-    Ok(QueryOutcome { kind, since, records, violation_count, rollup, page: None, references })
+    Ok(QueryOutcome {
+        kind,
+        since,
+        records,
+        violation_count,
+        rollup,
+        page: None,
+        references,
+    })
 }
 
 /// The top-level members of every kind's record (`--kind` aside), each with the kinds that carry it: what `QueryRecord`
@@ -542,7 +697,13 @@ fn kind_members(kind: RecordKind, plugin: bool) -> BTreeSet<String> {
     let registry = canon_policy::SchemaRegistry::load();
     let mut members: BTreeSet<String> = registry
         .get(kind)
-        .and_then(|schema| schema.as_value().get("properties").and_then(Value::as_object).map(|props| props.keys().cloned().collect()))
+        .and_then(|schema| {
+            schema
+                .as_value()
+                .get("properties")
+                .and_then(Value::as_object)
+                .map(|props| props.keys().cloned().collect())
+        })
         .unwrap_or_default();
     if kind == RecordKind::Change {
         members.insert("subject_ids".to_string());
@@ -556,8 +717,13 @@ fn kind_members(kind: RecordKind, plugin: bool) -> BTreeSet<String> {
 /// The key a cursor names a record by: `at`, id and content digest, the
 /// same three the human table shows.
 fn record_key(kind: RecordKind, raw: &RawRecord) -> String {
-    let id = canon_store::partition::resolve_partition(kind, &raw.0).map_or_default(|p| p.natural_key);
-    format!("{}|{id}|{}", canon_store::tier::raw_record_at(raw).to_rfc3339(), canon_store::partition::content_digest(&raw.0))
+    let id =
+        canon_store::partition::resolve_partition(kind, &raw.0).map_or_default(|p| p.natural_key);
+    format!(
+        "{}|{id}|{}",
+        canon_store::tier::raw_record_at(raw).to_rfc3339(),
+        canon_store::partition::content_digest(&raw.0)
+    )
 }
 
 /// Applies `--limit`/`--cursor`/`--all` and `--fields` to a finished query:
@@ -565,11 +731,29 @@ fn record_key(kind: RecordKind, raw: &RawRecord) -> String {
 /// returned them, and `page` records what remains. `--fields` is checked
 /// before anything is cut, so a typo fails on the first call, not the last.
 /// A path the declaration holds but this `--kind` has no member for selects nothing: the records simply lack it.
-pub fn page_outcome(mut outcome: QueryOutcome, page: &Page, fields: Option<&str>, plugin: bool) -> Result<QueryOutcome, CliError> {
+pub fn page_outcome(
+    mut outcome: QueryOutcome,
+    page: &Page,
+    fields: Option<&str>,
+    plugin: bool,
+) -> Result<QueryOutcome, CliError> {
     let kind = outcome.kind;
     let own: Vec<String> = kind_members(kind, plugin).into_iter().collect();
-    crate::fields::select("query", fields, Some(&format!("`--kind {}` records carry: {}", kind.as_str(), own.join(", "))))?;
-    let (records, meta) = paging::paginate("query", std::mem::take(&mut outcome.records), |raw| record_key(kind, raw), page)?;
+    crate::fields::select(
+        "query",
+        fields,
+        Some(&format!(
+            "`--kind {}` records carry: {}",
+            kind.as_str(),
+            own.join(", ")
+        )),
+    )?;
+    let (records, meta) = paging::paginate(
+        "query",
+        std::mem::take(&mut outcome.records),
+        |raw| record_key(kind, raw),
+        page,
+    )?;
     outcome.records = records;
     outcome.page = Some(meta);
     Ok(outcome)
@@ -585,19 +769,34 @@ pub fn format_human(outcome: &QueryOutcome) -> String {
 
 /// Human output is intentionally a metadata table: ids and digests, never record bodies.
 pub fn format_human_with_sensitive(outcome: &QueryOutcome, _include_sensitive: bool) -> String {
-    let since_desc = outcome.since.map_or_else(|| "none".to_string(), |s| s.to_rfc3339());
-    let mut out = format!("canon query --kind {} --since {}: {} record(s)", outcome.kind.as_str(), since_desc, outcome.records.len());
+    let since_desc = outcome
+        .since
+        .map_or_else(|| "none".to_string(), |s| s.to_rfc3339());
+    let mut out = format!(
+        "canon query --kind {} --since {}: {} record(s)",
+        outcome.kind.as_str(),
+        since_desc,
+        outcome.records.len()
+    );
     if outcome.violation_count > 0 {
-        out.push_str(&format!("  ({} violation(s) reported, excluded)", outcome.violation_count));
+        out.push_str(&format!(
+            "  ({} violation(s) reported, excluded)",
+            outcome.violation_count
+        ));
     }
     out.push('\n');
     match &outcome.references {
         Some(ReferenceCheck::Scanned(scan)) => {
             if let Some(kinds) = scan.summary.describe() {
-                out.push_str(&format!("{} reference(s) to a source nothing committed holds ({kinds})\n", scan.summary.count));
+                out.push_str(&format!(
+                    "{} reference(s) to a source nothing committed holds ({kinds})\n",
+                    scan.summary.count
+                ));
             }
         }
-        Some(ReferenceCheck::Unchecked(reason)) => out.push_str(&format!("references not checked: {reason}\n")),
+        Some(ReferenceCheck::Unchecked(reason)) => {
+            out.push_str(&format!("references not checked: {reason}\n"))
+        }
         None => {}
     }
     if let Some((done, total)) = outcome.rollup {
@@ -611,12 +810,21 @@ pub fn format_human_with_sensitive(outcome: &QueryOutcome, _include_sensitive: b
     out.push_str("\nAT                             ID                              DIGEST\n");
     for raw in &outcome.records {
         let at = canon_store::tier::raw_record_at(raw);
-        let id = canon_store::partition::resolve_partition(outcome.kind, &raw.0).map_or_else(|_| "-".to_string(), |p| p.natural_key);
+        let id = canon_store::partition::resolve_partition(outcome.kind, &raw.0)
+            .map_or_else(|_| "-".to_string(), |p| p.natural_key);
         let digest = canon_store::partition::content_digest(&raw.0);
         out.push_str(&format!("{:<30} {:<30} {}", at.to_rfc3339(), id, digest));
         if let Some(ReferenceCheck::Scanned(scan)) = &outcome.references {
-            for reference in scan.by_record.get(&record_key(outcome.kind, raw)).into_iter().flatten() {
-                out.push_str(&format!("  <- {} `{}` ({}) has no committed source", reference.target, reference.id, reference.field));
+            for reference in scan
+                .by_record
+                .get(&record_key(outcome.kind, raw))
+                .into_iter()
+                .flatten()
+            {
+                out.push_str(&format!(
+                    "  <- {} `{}` ({}) has no committed source",
+                    reference.target, reference.id, reference.field
+                ));
             }
         }
         out.push('\n');
@@ -707,14 +915,30 @@ fn dangling_of(outcome: &QueryOutcome, check: &ReferenceCheck) -> QueryDangling 
                 .iter()
                 .filter_map(|raw| {
                     let unresolved = scan.by_record.get(&record_key(outcome.kind, raw))?;
-                    let record = canon_store::partition::resolve_partition(outcome.kind, &raw.0).map_or_default(|p| p.natural_key);
-                    Some(unresolved.iter().map(move |reference| DanglingRecord { record: record.clone(), field: reference.field, target: reference.target, id: reference.id.clone() }))
+                    let record = canon_store::partition::resolve_partition(outcome.kind, &raw.0)
+                        .map_or_default(|p| p.natural_key);
+                    Some(unresolved.iter().map(move |reference| DanglingRecord {
+                        record: record.clone(),
+                        field: reference.field,
+                        target: reference.target,
+                        id: reference.id.clone(),
+                    }))
                 })
                 .flatten()
                 .collect();
-            QueryDangling { count: scan.summary.count, by_reference: scan.summary.by_reference.clone(), references, unchecked: None }
+            QueryDangling {
+                count: scan.summary.count,
+                by_reference: scan.summary.by_reference.clone(),
+                references,
+                unchecked: None,
+            }
         }
-        ReferenceCheck::Unchecked(reason) => QueryDangling { count: 0, by_reference: BTreeMap::new(), references: Vec::new(), unchecked: Some(reason.clone()) },
+        ReferenceCheck::Unchecked(reason) => QueryDangling {
+            count: 0,
+            by_reference: BTreeMap::new(),
+            references: Vec::new(),
+            unchecked: Some(reason.clone()),
+        },
     }
 }
 
@@ -730,7 +954,11 @@ pub struct QueryRollup {
 /// gone), so `--include-sensitive` changes nothing here; the flag stays accepted
 /// and validated against policy.
 pub fn report(outcome: &QueryOutcome, _include_sensitive: bool) -> QueryReport {
-    let records = outcome.records.iter().map(|r| QueryRecord(query_record(outcome.kind, r))).collect();
+    let records = outcome
+        .records
+        .iter()
+        .map(|r| QueryRecord(query_record(outcome.kind, r)))
+        .collect();
     base_report(outcome, records)
 }
 
@@ -743,8 +971,13 @@ fn base_report(outcome: &QueryOutcome, records: Vec<QueryRecord>) -> QueryReport
         plugin: None,
         overlays: None,
         records,
-        dangling: outcome.references.as_ref().map(|check| dangling_of(outcome, check)),
-        rollup: outcome.rollup.map(|(done, total)| QueryRollup { done, total }),
+        dangling: outcome
+            .references
+            .as_ref()
+            .map(|check| dangling_of(outcome, check)),
+        rollup: outcome
+            .rollup
+            .map(|(done, total)| QueryRollup { done, total }),
     }
 }
 
@@ -764,7 +997,11 @@ impl schemars::JsonSchema for QueryRecord {
         let members: BTreeMap<String, Value> = all_record_members()
             .into_iter()
             .map(|(name, kinds)| {
-                let description = if name == "overlay" { "with --plugin, the plugin's projected members of the record".to_string() } else { format!("a member of the records of: {}", kinds.join(", ")) };
+                let description = if name == "overlay" {
+                    "with --plugin, the plugin's projected members of the record".to_string()
+                } else {
+                    format!("a member of the records of: {}", kinds.join(", "))
+                };
                 (name, serde_json::json!({ "description": description }))
             })
             .collect();
@@ -832,33 +1069,61 @@ fn format_plugin_diag(d: &PluginDiagnostic) -> String {
 /// actually equals `kind.as_str()` — so a mismatched `--kind` never
 /// even reaches [`project_overlay`], and the core view is guaranteed
 /// untouched.
-fn resolve_and_project(project_dir: &Path, git: &GitTier, kind: RecordKind, plugin_id: &str, core: &[RawRecord]) -> PluginQueryOutcome {
+fn resolve_and_project(
+    project_dir: &Path,
+    git: &GitTier,
+    kind: RecordKind,
+    plugin_id: &str,
+    core: &[RawRecord],
+) -> PluginQueryOutcome {
     let mut diagnostics = Vec::new();
     let (snapshot, resolve_diags) = resolve_plugin_snapshot(project_dir);
     diagnostics.extend(resolve_diags.iter().map(format_plugin_diag));
 
     let Some(resolved) = snapshot.plugins.get(plugin_id) else {
         diagnostics.push(format!("plugin `{plugin_id}` has no installed manifest under `.canon/plugins/` -- unmodified core view"));
-        return PluginQueryOutcome { projections: Vec::new(), diagnostics };
+        return PluginQueryOutcome {
+            projections: Vec::new(),
+            diagnostics,
+        };
     };
 
     // Select overlays this plugin OWNS (by identity), never every overlay
     // sharing its namespace -- two installed plugins may share a namespace
     // with different kinds, and `--plugin a` must never scan/project `b`'s
     // records (ReviewS16P3 F2).
-    let mut owned_overlays: Vec<&OverlayDecl> = resolved.overlays.iter().filter_map(|id| snapshot.overlays.get(id)).collect();
+    let mut owned_overlays: Vec<&OverlayDecl> = resolved
+        .overlays
+        .iter()
+        .filter_map(|id| snapshot.overlays.get(id))
+        .collect();
     owned_overlays.sort_by(|a, b| a.identity.cmp(&b.identity));
 
     if owned_overlays.is_empty() {
-        diagnostics.push(format!("plugin `{plugin_id}` declares no overlay -- unmodified core view"));
-        return PluginQueryOutcome { projections: Vec::new(), diagnostics };
+        diagnostics.push(format!(
+            "plugin `{plugin_id}` declares no overlay -- unmodified core view"
+        ));
+        return PluginQueryOutcome {
+            projections: Vec::new(),
+            diagnostics,
+        };
     }
 
-    let matching: Vec<&OverlayDecl> = owned_overlays.iter().filter(|d| d.core_kind == kind.as_str()).copied().collect();
+    let matching: Vec<&OverlayDecl> = owned_overlays
+        .iter()
+        .filter(|d| d.core_kind == kind.as_str())
+        .copied()
+        .collect();
     if matching.is_empty() {
         let declared = owned_overlays[0].core_kind.clone();
-        diagnostics.push(format!("plugin `{plugin_id}` overlays core_kind=`{declared}`, not `{}`; no projection applied", kind.as_str()));
-        return PluginQueryOutcome { projections: Vec::new(), diagnostics };
+        diagnostics.push(format!(
+            "plugin `{plugin_id}` overlays core_kind=`{declared}`, not `{}`; no projection applied",
+            kind.as_str()
+        ));
+        return PluginQueryOutcome {
+            projections: Vec::new(),
+            diagnostics,
+        };
     }
 
     let scenarios: Vec<Scenario> = core
@@ -875,13 +1140,23 @@ fn resolve_and_project(project_dir: &Path, git: &GitTier, kind: RecordKind, plug
     let mut projections = Vec::new();
     for decl in matching {
         let (overlay_raw, scan_violations) = match git.scan_namespaced_kind(&decl.identity) {
-            Ok((records, violations)) => (records.into_iter().map(|(_, r)| r).collect::<Vec<_>>(), violations),
+            Ok((records, violations)) => (
+                records.into_iter().map(|(_, r)| r).collect::<Vec<_>>(),
+                violations,
+            ),
             Err(e) => {
-                diagnostics.push(format!("scanning overlay records for `{}`: {e}", decl.identity));
+                diagnostics.push(format!(
+                    "scanning overlay records for `{}`: {e}",
+                    decl.identity
+                ));
                 (Vec::new(), Vec::new())
             }
         };
-        diagnostics.extend(scan_violations.iter().map(|v| format!("overlay scan violation ({}): {v}", decl.identity)));
+        diagnostics.extend(
+            scan_violations
+                .iter()
+                .map(|v| format!("overlay scan violation ({}): {v}", decl.identity)),
+        );
 
         let (projected, project_diags) = project_overlay(&scenarios, &overlay_raw, decl);
         diagnostics.extend(project_diags.iter().map(format_plugin_diag));
@@ -892,11 +1167,17 @@ fn resolve_and_project(project_dir: &Path, git: &GitTier, kind: RecordKind, plug
         // per-record no-overlay case is unaffected (its projected map is
         // non-empty for the keys that DID match).
         if !projected.is_empty() {
-            projections.push(OverlayProjection { identity: decl.identity.clone(), projected });
+            projections.push(OverlayProjection {
+                identity: decl.identity.clone(),
+                projected,
+            });
         }
     }
 
-    PluginQueryOutcome { projections, diagnostics }
+    PluginQueryOutcome {
+        projections,
+        diagnostics,
+    }
 }
 
 /// `--plugin <id>`'s `(project_id, scenario_id)` key, extracted from a
@@ -904,8 +1185,14 @@ fn resolve_and_project(project_dir: &Path, git: &GitTier, kind: RecordKind, plug
 /// isn't a well-formed `Scenario` shape.
 fn scenario_key(raw: &RawRecord) -> Option<(ProjectId, ScenarioId)> {
     let obj = raw.0.as_object()?;
-    let project_id = obj.get("project_id").and_then(Value::as_str).and_then(|s| ProjectId::parse(s).ok())?;
-    let scenario_id = obj.get("scenario_id").and_then(Value::as_str).and_then(|s| ScenarioId::parse(s).ok())?;
+    let project_id = obj
+        .get("project_id")
+        .and_then(Value::as_str)
+        .and_then(|s| ProjectId::parse(s).ok())?;
+    let scenario_id = obj
+        .get("scenario_id")
+        .and_then(Value::as_str)
+        .and_then(|s| ScenarioId::parse(s).ok())?;
     Some((project_id, scenario_id))
 }
 
@@ -943,9 +1230,23 @@ pub fn run_with_plugin(
     let records = apply_scope(kind, records, change_id, status, domain);
     let rollup = rollup_for(kind, &records);
     let references = check_references(repo, kind, &records);
-    let outcome = QueryOutcome { kind, since, records, violation_count, rollup, page: None, references };
+    let outcome = QueryOutcome {
+        kind,
+        since,
+        records,
+        violation_count,
+        rollup,
+        page: None,
+        references,
+    };
 
-    let plugin_outcome = resolve_and_project(&project_dir, registry.ledger(), kind, plugin_id, &outcome.records);
+    let plugin_outcome = resolve_and_project(
+        &project_dir,
+        registry.ledger(),
+        kind,
+        plugin_id,
+        &outcome.records,
+    );
 
     Ok((outcome, plugin_outcome))
 }
@@ -960,16 +1261,31 @@ pub fn run_with_plugin(
 /// (spec.md: "no default or guessed value is invented"). Never called
 /// by `main.rs::run_query` unless `projections` is non-empty — the
 /// empty case calls [`report`] verbatim instead.
-pub fn report_with_overlay(outcome: &QueryOutcome, plugin_id: &str, projections: &[OverlayProjection], _include_sensitive: bool) -> QueryReport {
-    let records = outcome.records.iter().map(|raw| QueryRecord(merge_overlay_fields(outcome.kind, raw, projections))).collect();
+pub fn report_with_overlay(
+    outcome: &QueryOutcome,
+    plugin_id: &str,
+    projections: &[OverlayProjection],
+    _include_sensitive: bool,
+) -> QueryReport {
+    let records = outcome
+        .records
+        .iter()
+        .map(|raw| QueryRecord(merge_overlay_fields(outcome.kind, raw, projections)))
+        .collect();
     let mut report = base_report(outcome, records);
     report.plugin = Some(plugin_id.to_string());
     report.overlays = Some(projections.iter().map(|p| p.identity.clone()).collect());
     report
 }
 
-fn merge_overlay_fields(kind: RecordKind, raw: &RawRecord, projections: &[OverlayProjection]) -> Value {
-    let Some(key) = scenario_key(raw) else { return query_record(kind, raw) };
+fn merge_overlay_fields(
+    kind: RecordKind,
+    raw: &RawRecord,
+    projections: &[OverlayProjection],
+) -> Value {
+    let Some(key) = scenario_key(raw) else {
+        return query_record(kind, raw);
+    };
     let mut overlay_obj = serde_json::Map::new();
     for projection in projections {
         if let Some(fields) = projection.projected.get(&key) {
@@ -997,16 +1313,35 @@ fn merge_overlay_fields(kind: RecordKind, raw: &RawRecord, projections: &[Overla
 /// the digest column lie about what is actually stored (design.md D3).
 /// Never called by `main.rs::run_query` unless `projections` is
 /// non-empty — the empty case calls [`format_human`] verbatim instead.
-pub fn format_human_with_overlay(outcome: &QueryOutcome, plugin_id: &str, projections: &[OverlayProjection]) -> String {
+pub fn format_human_with_overlay(
+    outcome: &QueryOutcome,
+    plugin_id: &str,
+    projections: &[OverlayProjection],
+) -> String {
     format_human_with_overlay_and_sensitive(outcome, plugin_id, projections, false)
 }
 
-pub fn format_human_with_overlay_and_sensitive(outcome: &QueryOutcome, plugin_id: &str, projections: &[OverlayProjection], _include_sensitive: bool) -> String {
-    let since_desc = outcome.since.map_or_else(|| "none".to_string(), |s| s.to_rfc3339());
-    let mut out =
-        format!("canon query --kind {} --since {} --plugin {}: {} record(s)", outcome.kind.as_str(), since_desc, plugin_id, outcome.records.len());
+pub fn format_human_with_overlay_and_sensitive(
+    outcome: &QueryOutcome,
+    plugin_id: &str,
+    projections: &[OverlayProjection],
+    _include_sensitive: bool,
+) -> String {
+    let since_desc = outcome
+        .since
+        .map_or_else(|| "none".to_string(), |s| s.to_rfc3339());
+    let mut out = format!(
+        "canon query --kind {} --since {} --plugin {}: {} record(s)",
+        outcome.kind.as_str(),
+        since_desc,
+        plugin_id,
+        outcome.records.len()
+    );
     if outcome.violation_count > 0 {
-        out.push_str(&format!("  ({} violation(s) reported, excluded)", outcome.violation_count));
+        out.push_str(&format!(
+            "  ({} violation(s) reported, excluded)",
+            outcome.violation_count
+        ));
     }
     out.push('\n');
     if let Some((done, total)) = outcome.rollup {
@@ -1020,18 +1355,32 @@ pub fn format_human_with_overlay_and_sensitive(outcome: &QueryOutcome, plugin_id
     out.push_str("\nAT                             ID                              DIGEST           OVERLAY\n");
     for raw in &outcome.records {
         let at = canon_store::tier::raw_record_at(raw);
-        let id = canon_store::partition::resolve_partition(outcome.kind, &raw.0).map_or_else(|_| "-".to_string(), |p| p.natural_key);
+        let id = canon_store::partition::resolve_partition(outcome.kind, &raw.0)
+            .map_or_else(|_| "-".to_string(), |p| p.natural_key);
         let digest = canon_store::partition::content_digest(&raw.0);
-        let overlay_desc = scenario_key(raw).map_or_else(|| "-".to_string(), |key| {
+        let overlay_desc = scenario_key(raw).map_or_else(
+            || "-".to_string(),
+            |key| {
                 let mut obj = serde_json::Map::new();
                 for projection in projections {
                     if let Some(fields) = projection.projected.get(&key) {
                         obj.insert(projection.identity.clone(), Value::Object(fields.clone()));
                     }
                 }
-                if obj.is_empty() { "-".to_string() } else { Value::Object(obj).to_string() }
-            });
-        out.push_str(&format!("{:<30} {:<30} {:<16} {}\n", at.to_rfc3339(), id, digest, overlay_desc));
+                if obj.is_empty() {
+                    "-".to_string()
+                } else {
+                    Value::Object(obj).to_string()
+                }
+            },
+        );
+        out.push_str(&format!(
+            "{:<30} {:<30} {:<16} {}\n",
+            at.to_rfc3339(),
+            id,
+            digest,
+            overlay_desc
+        ));
     }
     finish_human(out, outcome)
 }

@@ -70,7 +70,12 @@ pub enum TaskFlipDecision {
 }
 
 fn default_evidence_text(record: &EvidenceRecord) -> String {
-    format!("{:?} evidence recorded {} by {}", record.verdict, record.envelope.at.to_rfc3339(), record.envelope.actor.agent_id)
+    format!(
+        "{:?} evidence recorded {} by {}",
+        record.verdict,
+        record.envelope.at.to_rfc3339(),
+        record.envelope.actor.agent_id
+    )
 }
 
 /// The one-line row suffix (0.14 D5): every record bound to the task,
@@ -91,8 +96,16 @@ fn aggregate_note(records: &[&EvidenceRecord], latest: &str) -> String {
         n => Some(format!("{n} {name}")),
     })
     .collect();
-    let noun = if records.len() == 1 { "record" } else { "records" };
-    format!("{} evidence {noun} ({}); latest: {latest}", records.len(), counts.join(", "))
+    let noun = if records.len() == 1 {
+        "record"
+    } else {
+        "records"
+    };
+    format!(
+        "{} evidence {noun} ({}); latest: {latest}",
+        records.len(),
+        counts.join(", ")
+    )
 }
 
 /// `canon tasks done <n> --parent <change>`'s pure evidence decision (design decision
@@ -112,9 +125,20 @@ fn aggregate_note(records: &[&EvidenceRecord], latest: &str) -> String {
 /// This function knows NOTHING about the plan document: locating the
 /// row, detecting an already-flipped/absent row, and applying the flip
 /// are the caller's job (via `canon-ingest`'s `PlanWriteBack`, s35).
-pub fn gate_task(task_id: &TaskId, evidence: &[EvidenceRecord], notes: &[EvidenceNote]) -> TaskFlipDecision {
-    let records: Vec<&EvidenceRecord> = evidence.iter().filter(|record| record.task_id.as_ref() == Some(task_id)).collect();
-    let latest_passing = records.iter().copied().filter(|record| record.verdict != EvidenceVerdict::Divergent).max_by_key(|record| record.envelope.at);
+pub fn gate_task(
+    task_id: &TaskId,
+    evidence: &[EvidenceRecord],
+    notes: &[EvidenceNote],
+) -> TaskFlipDecision {
+    let records: Vec<&EvidenceRecord> = evidence
+        .iter()
+        .filter(|record| record.task_id.as_ref() == Some(task_id))
+        .collect();
+    let latest_passing = records
+        .iter()
+        .copied()
+        .filter(|record| record.verdict != EvidenceVerdict::Divergent)
+        .max_by_key(|record| record.envelope.at);
 
     let Some(record) = latest_passing else {
         let violation = Violation::new(
@@ -122,17 +146,32 @@ pub fn gate_task(task_id: &TaskId, evidence: &[EvidenceRecord], notes: &[Evidenc
             task_id.to_string(),
             "no matching, non-divergent EvidenceRecord found — missing or malformed evidence is no evidence".to_string(),
         );
-        return TaskFlipDecision::Blocked { violations: vec![violation] };
+        return TaskFlipDecision::Blocked {
+            violations: vec![violation],
+        };
     };
 
-    let task_notes: Vec<&EvidenceNote> = notes.iter().filter(|note| &note.task_id == task_id).collect();
-    let scan_violations: Vec<Violation> = task_notes.iter().flat_map(|note| scan_fake_markers(note)).collect();
+    let task_notes: Vec<&EvidenceNote> = notes
+        .iter()
+        .filter(|note| &note.task_id == task_id)
+        .collect();
+    let scan_violations: Vec<Violation> = task_notes
+        .iter()
+        .flat_map(|note| scan_fake_markers(note))
+        .collect();
     if !scan_violations.is_empty() {
-        return TaskFlipDecision::Blocked { violations: scan_violations };
+        return TaskFlipDecision::Blocked {
+            violations: scan_violations,
+        };
     }
 
-    let latest = task_notes.last().map_or_else(|| default_evidence_text(record), |note| note.summary.clone());
-    TaskFlipDecision::Approved { evidence_note: aggregate_note(&records, &latest) }
+    let latest = task_notes.last().map_or_else(
+        || default_evidence_text(record),
+        |note| note.summary.clone(),
+    );
+    TaskFlipDecision::Approved {
+        evidence_note: aggregate_note(&records, &latest),
+    }
 }
 
 #[cfg(test)]
@@ -143,7 +182,12 @@ mod tests {
 
     fn evidence_record(task_id: &TaskId, verdict: EvidenceVerdict) -> EvidenceRecord {
         EvidenceRecord::new(
-            Envelope::new(1, RecordKind::Evidence, chrono::Utc::now(), Actor::new("implementer", RoleId::parse("implementer").unwrap())),
+            Envelope::new(
+                1,
+                RecordKind::Evidence,
+                chrono::Utc::now(),
+                Actor::new("implementer", RoleId::parse("implementer").unwrap()),
+            ),
             Some(task_id.clone()),
             None,
             None,
@@ -153,7 +197,9 @@ mod tests {
 
     fn blocked_classes(decision: &TaskFlipDecision) -> Vec<FailureClass> {
         match decision {
-            TaskFlipDecision::Blocked { violations } => violations.iter().map(|v| v.class).collect(),
+            TaskFlipDecision::Blocked { violations } => {
+                violations.iter().map(|v| v.class).collect()
+            }
             TaskFlipDecision::Approved { .. } => Vec::new(),
         }
     }
@@ -162,7 +208,10 @@ mod tests {
     fn fails_closed_with_no_evidence_record() {
         let task_id = TaskId::parse("s5-trust-spine-gate#3.2").unwrap();
         let decision = gate_task(&task_id, &[], &[]);
-        assert_eq!(blocked_classes(&decision), vec![FailureClass::UnevidencedFlip]);
+        assert_eq!(
+            blocked_classes(&decision),
+            vec![FailureClass::UnevidencedFlip]
+        );
     }
 
     #[test]
@@ -170,18 +219,32 @@ mod tests {
         let task_id = TaskId::parse("s5-trust-spine-gate#3.2").unwrap();
         let record = evidence_record(&task_id, EvidenceVerdict::Divergent);
         let decision = gate_task(&task_id, &[record], &[]);
-        assert_eq!(blocked_classes(&decision), vec![FailureClass::UnevidencedFlip]);
+        assert_eq!(
+            blocked_classes(&decision),
+            vec![FailureClass::UnevidencedFlip]
+        );
     }
 
     #[test]
     fn approves_with_clean_faithful_evidence_and_carries_the_note_text() {
         let task_id = TaskId::parse("s5-trust-spine-gate#3.2").unwrap();
         let record = evidence_record(&task_id, EvidenceVerdict::Faithful);
-        let note = EvidenceNote::new(task_id.clone(), "cargo test -p canon-gate: 40 passed", Some("40 passed; 0 failed".to_string()));
+        let note = EvidenceNote::new(
+            task_id.clone(),
+            "cargo test -p canon-gate: 40 passed",
+            Some("40 passed; 0 failed".to_string()),
+        );
 
         let decision = gate_task(&task_id, &[record], &[note]);
 
-        assert_eq!(decision, TaskFlipDecision::Approved { evidence_note: "1 evidence record (1 faithful); latest: cargo test -p canon-gate: 40 passed".to_string() });
+        assert_eq!(
+            decision,
+            TaskFlipDecision::Approved {
+                evidence_note:
+                    "1 evidence record (1 faithful); latest: cargo test -p canon-gate: 40 passed"
+                        .to_string()
+            }
+        );
     }
 
     #[test]
@@ -204,7 +267,10 @@ mod tests {
         let task_id = TaskId::parse("s5-trust-spine-gate#3.2").unwrap();
         let record = evidence_record(&task_id, EvidenceVerdict::NotApplicable);
         let decision = gate_task(&task_id, &[record], &[]);
-        assert!(matches!(decision, TaskFlipDecision::Approved { .. }), "NotApplicable is not Divergent — it passes");
+        assert!(
+            matches!(decision, TaskFlipDecision::Approved { .. }),
+            "NotApplicable is not Divergent — it passes"
+        );
     }
 
     #[test]
@@ -217,7 +283,12 @@ mod tests {
 
         let classes = blocked_classes(&decision);
         assert!(!classes.is_empty());
-        assert!(classes.iter().all(|c| *c == FailureClass::FabricatedEvidence), "{classes:?}");
+        assert!(
+            classes
+                .iter()
+                .all(|c| *c == FailureClass::FabricatedEvidence),
+            "{classes:?}"
+        );
     }
 
     /// 0.14 D5 (dogfood F8): the row names every record bound to the task
@@ -230,7 +301,10 @@ mod tests {
             evidence_record(&task_id, EvidenceVerdict::NotApplicable),
             evidence_record(&task_id, EvidenceVerdict::Faithful),
         ];
-        let notes = vec![EvidenceNote::new(task_id.clone(), "1 vitest case", None), EvidenceNote::new(task_id.clone(), "9 vitest cases, 2 smoke checks", None)];
+        let notes = vec![
+            EvidenceNote::new(task_id.clone(), "1 vitest case", None),
+            EvidenceNote::new(task_id.clone(), "9 vitest cases, 2 smoke checks", None),
+        ];
         assert_eq!(
             gate_task(&task_id, &records, &notes),
             TaskFlipDecision::Approved { evidence_note: "3 evidence records (2 faithful, 1 not-applicable); latest: 9 vitest cases, 2 smoke checks".to_string() }
@@ -241,7 +315,13 @@ mod tests {
     fn a_fabricated_note_on_any_record_blocks_the_aggregated_flip() {
         let task_id = TaskId::parse("s5-trust-spine-gate#3.2").unwrap();
         let record = evidence_record(&task_id, EvidenceVerdict::Faithful);
-        let notes = vec![EvidenceNote::new(task_id.clone(), "TBD", None), EvidenceNote::new(task_id.clone(), "cargo test: ok", None)];
-        assert_eq!(blocked_classes(&gate_task(&task_id, &[record], &notes)), vec![FailureClass::FabricatedEvidence]);
+        let notes = vec![
+            EvidenceNote::new(task_id.clone(), "TBD", None),
+            EvidenceNote::new(task_id.clone(), "cargo test: ok", None),
+        ];
+        assert_eq!(
+            blocked_classes(&gate_task(&task_id, &[record], &notes)),
+            vec![FailureClass::FabricatedEvidence]
+        );
     }
 }

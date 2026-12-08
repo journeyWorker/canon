@@ -24,7 +24,9 @@ use crate::error::LearnError;
 /// to canon's wider domain set
 /// (`docs/superpowers/specs/2026-07-10-canon-design.md`, S6 design
 /// decision 1).
-pub const BUILTIN_ROLES: &[&str] = &["planning", "design", "dev", "test", "review", "content", "sim"];
+pub const BUILTIN_ROLES: &[&str] = &[
+    "planning", "design", "dev", "test", "review", "content", "sim",
+];
 
 /// The set of roles registered for one repo — always a superset of
 /// [`BUILTIN_ROLES`], optionally widened by that repo's own
@@ -40,7 +42,10 @@ impl RoleRegistry {
     /// construction (asserted in this module's own tests), so this
     /// never fails.
     pub fn builtin() -> Self {
-        let roles = BUILTIN_ROLES.iter().map(|s| RoleId::parse(*s).expect("BUILTIN_ROLES are valid kebab slugs")).collect();
+        let roles = BUILTIN_ROLES
+            .iter()
+            .map(|s| RoleId::parse(*s).expect("BUILTIN_ROLES are valid kebab slugs"))
+            .collect();
         Self { roles }
     }
 
@@ -66,7 +71,11 @@ impl RoleRegistry {
     /// Fail loud (design decision 1 / risk section) — `Err` rather than
     /// a silent no-op when `role` is not registered.
     pub fn validate(&self, role: &RoleId) -> Result<(), LearnError> {
-        if self.is_registered(role) { Ok(()) } else { Err(LearnError::UnregisteredRole(role.as_str().to_string())) }
+        if self.is_registered(role) {
+            Ok(())
+        } else {
+            Err(LearnError::UnregisteredRole(role.as_str().to_string()))
+        }
     }
 
     pub fn registered_roles(&self) -> impl Iterator<Item = &RoleId> {
@@ -87,7 +96,9 @@ mod tests {
     #[test]
     fn every_builtin_role_slug_is_a_valid_role_id() {
         for slug in BUILTIN_ROLES {
-            RoleId::parse(*slug).unwrap_or_else(|e| panic!("BUILTIN_ROLES entry {slug:?} must parse as RoleId: {e}"));
+            RoleId::parse(*slug).unwrap_or_else(|e| {
+                panic!("BUILTIN_ROLES entry {slug:?} must parse as RoleId: {e}")
+            });
         }
     }
 
@@ -104,13 +115,17 @@ mod tests {
         let registry = RoleRegistry::builtin();
         let role = RoleId::parse("triage").unwrap();
         assert!(!registry.is_registered(&role));
-        assert!(matches!(registry.validate(&role), Err(LearnError::UnregisteredRole(s)) if s == "triage"));
+        assert!(
+            matches!(registry.validate(&role), Err(LearnError::UnregisteredRole(s)) if s == "triage")
+        );
     }
 
     #[test]
     fn extra_roles_widen_the_registry() {
         let registry = RoleRegistry::builtin().with_extra_roles([RoleId::parse("triage").unwrap()]);
-        registry.validate(&RoleId::parse("triage").unwrap()).unwrap();
+        registry
+            .validate(&RoleId::parse("triage").unwrap())
+            .unwrap();
         // still registers every built-in role too.
         registry.validate(&RoleId::parse("dev").unwrap()).unwrap();
     }

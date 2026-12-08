@@ -31,10 +31,14 @@ use canon_model::ids::{ChangeId, TaskId};
 use canon_model::records::{Change, ChangeStatus, Task, TaskStatus};
 use chrono::{DateTime, TimeZone, Utc};
 
-use crate::task_rows::{self, TaskRow, format_line, parse_line};
-use crate::plan_writeback::{FlipDocOutcome, PlanTaskLocation, PlanWriteBack, WriteBackError, reject_multi_line_note};
-use crate::plan_adapter::{PlanAdapter, PlanParseOutcome, PlanSourceConfig, PlanSourceHandle, resolve_path_source};
+use crate::plan_adapter::{
+    resolve_path_source, PlanAdapter, PlanParseOutcome, PlanSourceConfig, PlanSourceHandle,
+};
+use crate::plan_writeback::{
+    reject_multi_line_note, FlipDocOutcome, PlanTaskLocation, PlanWriteBack, WriteBackError,
+};
 use crate::scanner::scan_dir;
+use crate::task_rows::{self, format_line, parse_line, TaskRow};
 
 /// Where one dialect of the change-dir grammar keeps its files (0.17
 /// D2). openspec's `openspec/changes/<change>/proposal.md` and canon's
@@ -175,7 +179,12 @@ pub(crate) fn parse_root(layout: &ChangeDirLayout, root: &Path) -> PlanParseOutc
 pub(crate) fn layout_source_files(layout: &ChangeDirLayout, root: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     for dir in discover_change_dirs(layout, root) {
-        files.extend([layout.brief, "tasks.md", "design.md"].into_iter().map(|name| dir.join(name)).filter(|path| path.is_file()));
+        files.extend(
+            [layout.brief, "tasks.md", "design.md"]
+                .into_iter()
+                .map(|name| dir.join(name))
+                .filter(|path| path.is_file()),
+        );
         files.extend(spec_delta_files(&dir));
     }
     files.sort_unstable();
@@ -183,9 +192,16 @@ pub(crate) fn layout_source_files(layout: &ChangeDirLayout, root: &Path) -> Vec<
 }
 
 /// Only the change dir named `change_id` ([`PlanAdapter::parse_change`]).
-pub(crate) fn parse_one(layout: &ChangeDirLayout, root: &Path, change_id: &ChangeId) -> PlanParseOutcome {
+pub(crate) fn parse_one(
+    layout: &ChangeDirLayout,
+    root: &Path,
+    change_id: &ChangeId,
+) -> PlanParseOutcome {
     let mut outcome = PlanParseOutcome::empty();
-    for dir in discover_change_dirs(layout, root).into_iter().filter(|dir| dir.file_name() == Some(OsStr::new(change_id.as_str()))) {
+    for dir in discover_change_dirs(layout, root)
+        .into_iter()
+        .filter(|dir| dir.file_name() == Some(OsStr::new(change_id.as_str())))
+    {
         parse_change_dir(layout, &dir, root, &mut outcome);
     }
     outcome
@@ -204,7 +220,12 @@ impl PlanWriteBack for OpenspecPlanAdapter {
         locate(&OPENSPEC_LAYOUT, root, task_id)
     }
 
-    fn flip_task(&self, document: &str, task_id: &TaskId, evidence_note: &str) -> Result<FlipDocOutcome, WriteBackError> {
+    fn flip_task(
+        &self,
+        document: &str,
+        task_id: &TaskId,
+        evidence_note: &str,
+    ) -> Result<FlipDocOutcome, WriteBackError> {
         flip(document, task_id, evidence_note)
     }
 
@@ -219,17 +240,27 @@ impl PlanWriteBack for OpenspecPlanAdapter {
 /// "no matching row", never a "no source located it" usage error. A
 /// pointer brief's directory is no change ([`ChangeDirLayout::pointer_briefs`]),
 /// so it locates nothing.
-pub(crate) fn locate(layout: &ChangeDirLayout, root: &Path, task_id: &TaskId) -> Option<PlanTaskLocation> {
+pub(crate) fn locate(
+    layout: &ChangeDirLayout,
+    root: &Path,
+    task_id: &TaskId,
+) -> Option<PlanTaskLocation> {
     let dir = change_dir(layout, root, &task_id.change_id());
     if layout.pointer_briefs && is_pointer_brief(layout, &dir) {
         return None;
     }
     let path = dir.join("tasks.md");
-    path.is_file().then_some(PlanTaskLocation { document_path: path })
+    path.is_file().then_some(PlanTaskLocation {
+        document_path: path,
+    })
 }
 
 /// [`PlanWriteBack::flip_task`], the same for every change-dir layout.
-pub(crate) fn flip(document: &str, task_id: &TaskId, evidence_note: &str) -> Result<FlipDocOutcome, WriteBackError> {
+pub(crate) fn flip(
+    document: &str,
+    task_id: &TaskId,
+    evidence_note: &str,
+) -> Result<FlipDocOutcome, WriteBackError> {
     // FIRST, before the document is even split (trait-method doc):
     // `evidence_note` is untrusted caller-supplied text, and a line
     // separator inside it would not lengthen this row — `lines.join`
@@ -242,20 +273,29 @@ pub(crate) fn flip(document: &str, task_id: &TaskId, evidence_note: &str) -> Res
     reject_multi_line_note(task_id, evidence_note)?;
     let want_id = row_number(task_id);
     let mut lines: Vec<String> = document.split('\n').map(str::to_string).collect();
-    let row_idx = lines.iter().position(|line| parse_line(line).is_some_and(|row| row.id == want_id));
+    let row_idx = lines
+        .iter()
+        .position(|line| parse_line(line).is_some_and(|row| row.id == want_id));
     let Some(row_idx) = row_idx else {
         return Err(WriteBackError::RowNotFound(task_id.clone()));
     };
-    let row = parse_line(&lines[row_idx]).expect("row_idx was located via a successful parse_line above");
+    let row =
+        parse_line(&lines[row_idx]).expect("row_idx was located via a successful parse_line above");
     if row.checked {
         // Already `[x]` — idempotent no-op, document byte-identical.
-        return Ok(FlipDocOutcome { document: document.to_string(), flipped: false });
+        return Ok(FlipDocOutcome {
+            document: document.to_string(),
+            flipped: false,
+        });
     }
     let mut flipped = row;
     flipped.checked = true;
     flipped.evidence = Some(evidence_note.to_string());
     lines[row_idx] = format_line(&flipped);
-    Ok(FlipDocOutcome { document: lines.join("\n"), flipped: true })
+    Ok(FlipDocOutcome {
+        document: lines.join("\n"),
+        flipped: true,
+    })
 }
 
 /// `<root>/openspec/changes/<change_id>` — the openspec dialect's
@@ -287,7 +327,10 @@ pub(crate) fn change_dir(layout: &ChangeDirLayout, root: &Path, change_id: &Chan
     if !layout.nested {
         return direct;
     }
-    let canonical = root.join("openspec").join("changes").join(change_id.as_str());
+    let canonical = root
+        .join("openspec")
+        .join("changes")
+        .join(change_id.as_str());
     if canonical.is_dir() {
         return canonical;
     }
@@ -309,18 +352,29 @@ pub fn proposal_path(root: &Path, change_id: &ChangeId) -> Option<PathBuf> {
 
 /// `layout`'s brief of the change dir named `change_id` under `root`,
 /// a live dir before an archived one ([`proposal_path`]).
-pub(crate) fn brief_path(layout: &ChangeDirLayout, root: &Path, change_id: &ChangeId) -> Option<PathBuf> {
-    let mut dirs: Vec<PathBuf> =
-        discover_change_dirs(layout, root).into_iter().filter(|dir| dir.file_name() == Some(OsStr::new(change_id.as_str()))).collect();
+pub(crate) fn brief_path(
+    layout: &ChangeDirLayout,
+    root: &Path,
+    change_id: &ChangeId,
+) -> Option<PathBuf> {
+    let mut dirs: Vec<PathBuf> = discover_change_dirs(layout, root)
+        .into_iter()
+        .filter(|dir| dir.file_name() == Some(OsStr::new(change_id.as_str())))
+        .collect();
     dirs.sort_by_key(|dir| is_archived(dir));
-    dirs.into_iter().map(|dir| dir.join(layout.brief)).find(|path| path.is_file())
+    dirs.into_iter()
+        .map(|dir| dir.join(layout.brief))
+        .find(|path| path.is_file())
 }
 
 /// The `<n>` half of a `<change_id>#<n>` join-spine [`TaskId`] — the row
 /// id token a `tasks.md` row carries (mirrors the pre-s35 `gate_task`'s
 /// own `rsplit_once('#')` extraction).
 fn row_number(task_id: &TaskId) -> &str {
-    task_id.as_str().rsplit_once('#').map_or_else(|| task_id.as_str(), |(_, n)| n)
+    task_id
+        .as_str()
+        .rsplit_once('#')
+        .map_or_else(|| task_id.as_str(), |(_, n)| n)
 }
 
 fn actor(layout: &ChangeDirLayout) -> Actor {
@@ -331,7 +385,8 @@ fn actor(layout: &ChangeDirLayout) -> Actor {
 /// comments: a pointer to an external plan's change (0.17 D3), not a
 /// change of its own.
 fn is_pointer_brief(layout: &ChangeDirLayout, dir: &Path) -> bool {
-    fs::read_to_string(dir.join(layout.brief)).is_ok_and(|text| crate::markdown::field(&text, "Source:").is_some())
+    fs::read_to_string(dir.join(layout.brief))
+        .is_ok_and(|text| crate::markdown::field(&text, "Source:").is_some())
 }
 
 /// Find every change directory this adapter should read from `root`:
@@ -350,10 +405,16 @@ fn is_pointer_brief(layout: &ChangeDirLayout, dir: &Path) -> bool {
 /// tree enumerate identically.
 fn discover_change_dirs(layout: &ChangeDirLayout, root: &Path) -> Vec<PathBuf> {
     let changes_dir = root.join("openspec").join("changes");
-    let scan_root: PathBuf = if layout.nested && changes_dir.is_dir() { changes_dir } else { root.to_path_buf() };
+    let scan_root: PathBuf = if layout.nested && changes_dir.is_dir() {
+        changes_dir
+    } else {
+        root.to_path_buf()
+    };
 
-    let mut dirs: Vec<PathBuf> =
-        list_subdirs(&scan_root).into_iter().filter(|p| p.file_name() != Some(OsStr::new("archive"))).collect();
+    let mut dirs: Vec<PathBuf> = list_subdirs(&scan_root)
+        .into_iter()
+        .filter(|p| p.file_name() != Some(OsStr::new("archive")))
+        .collect();
     dirs.extend(list_subdirs(&scan_root.join("archive")));
     if layout.pointer_briefs {
         dirs.retain(|dir| !is_pointer_brief(layout, dir));
@@ -370,7 +431,11 @@ fn list_subdirs(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
-    let mut dirs: Vec<PathBuf> = entries.filter_map(std::result::Result::ok).map(|entry| entry.path()).filter(|p| p.is_dir()).collect();
+    let mut dirs: Vec<PathBuf> = entries
+        .filter_map(std::result::Result::ok)
+        .map(|entry| entry.path())
+        .filter(|p| p.is_dir())
+        .collect();
     dirs.sort_unstable();
     dirs
 }
@@ -393,14 +458,22 @@ fn is_archived(dir: &Path) -> bool {
 /// (should-be-unreachable) failure case is a defensive never-panic,
 /// never the ordinary path.
 fn relative_to_root(path: &Path, root: &Path) -> String {
-    path.strip_prefix(root).unwrap_or(path).display().to_string()
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .display()
+        .to_string()
 }
 
 /// Parse one change directory into `outcome`: at most one `Change`
 /// candidate plus zero or more `Task` candidates, or a `malformed`
 /// increment when the directory itself is structurally broken (task
 /// 2.2). Never a crash — every failure mode here is skip-and-count.
-fn parse_change_dir(layout: &ChangeDirLayout, dir: &Path, root: &Path, outcome: &mut PlanParseOutcome) {
+fn parse_change_dir(
+    layout: &ChangeDirLayout,
+    dir: &Path,
+    root: &Path,
+    outcome: &mut PlanParseOutcome,
+) {
     let Some(basename) = dir.file_name().and_then(|n| n.to_str()) else {
         outcome.record_malformed(relative_to_root(dir, root), "unreadable-directory");
         return;
@@ -423,7 +496,9 @@ fn parse_change_dir(layout: &ChangeDirLayout, dir: &Path, root: &Path, outcome: 
         // `openspec/changes` itself.
         let dir_rel = relative_to_root(dir, root);
         if layout.nested && basename == "changes" {
-            let parent_rel = dir.parent().map_or_else(|| dir_rel.clone(), |p| relative_to_root(p, root));
+            let parent_rel = dir
+                .parent()
+                .map_or_else(|| dir_rel.clone(), |p| relative_to_root(p, root));
             let hint = format!(
                 "the configured `root:` may be pointing at `{parent_rel}`, this directory's parent, rather than at (or above) `openspec/changes` itself — point it at `{dir_rel}` (or a directory whose own `openspec/changes` resolves there) instead",
             );
@@ -441,11 +516,14 @@ fn parse_change_dir(layout: &ChangeDirLayout, dir: &Path, root: &Path, outcome: 
     }
 
     let archived = is_archived(dir);
-    let (tasks, done_count, open_count, change_at) = parse_tasks_file(layout, dir, root, &change_id, proposal_mtime, outcome);
+    let (tasks, done_count, open_count, change_at) =
+        parse_tasks_file(layout, dir, root, &change_id, proposal_mtime, outcome);
 
     let status = derive_status(archived, done_count, open_count);
     let envelope = Envelope::current(RecordKind::Change, change_at, actor(layout));
-    outcome.changes.push(Change::new(envelope, change_id, basename, summary, status));
+    outcome
+        .changes
+        .push(Change::new(envelope, change_id, basename, summary, status));
     outcome.tasks.extend(tasks);
 
     count_drop_diagnostics(dir, outcome);
@@ -501,19 +579,33 @@ fn parse_tasks_file(
     // declared dependency reference is resolved against (s37).
     // Membership IS the validation, so it must be complete before the
     // first `Task` is built.
-    let known_rows: BTreeSet<String> =
-        pending.iter().filter(|p| task_rows::task_id_for(change_id, &p.row.id).is_some()).map(|p| p.row.id.clone()).collect();
+    let known_rows: BTreeSet<String> = pending
+        .iter()
+        .filter(|p| task_rows::task_id_for(change_id, &p.row.id).is_some())
+        .map(|p| p.row.id.clone())
+        .collect();
 
     let mut tasks = Vec::new();
     for RowWithBody { row, dep_text } in pending {
         let Some(task_id) = task_rows::task_id_for(change_id, &row.id) else {
             // A row whose `<n>` fails the task-number grammar is
             // skipped and counted (task 2.4) — never emitted as a Task.
-            outcome.record_malformed(format!("{}#{}", relative_to_root(&tasks_path, root), row.id), "invalid-task-number-grammar");
+            outcome.record_malformed(
+                format!("{}#{}", relative_to_root(&tasks_path, root), row.id),
+                "invalid-task-number-grammar",
+            );
             continue;
         };
-        let status = if row.checked { TaskStatus::Done } else { TaskStatus::Open };
-        let evidence_note = row.evidence.map(|ev| ev.trim().to_string()).or_else(|| row.annotation.as_ref().map(super::super::task_rows::Annotation::marker_text));
+        let status = if row.checked {
+            TaskStatus::Done
+        } else {
+            TaskStatus::Open
+        };
+        let evidence_note = row.evidence.map(|ev| ev.trim().to_string()).or_else(|| {
+            row.annotation
+                .as_ref()
+                .map(super::super::task_rows::Annotation::marker_text)
+        });
         let title = row.title.trim().to_string();
         for _ in &row.malformed_scenario_refs {
             // One malformed `[covers: …]` token, scoped to THIS row's
@@ -521,18 +613,33 @@ fn parse_tasks_file(
             // flat count cannot tell an operator WHICH row to fix) —
             // the row's other well-formed refs, and the row's own
             // Task import, both still succeed.
-            outcome.record_unmapped(&format!("{DIAG_MALFORMED_SCENARIO_REF}:{}", task_id.as_str()));
+            outcome.record_unmapped(&format!(
+                "{DIAG_MALFORMED_SCENARIO_REF}:{}",
+                task_id.as_str()
+            ));
         }
-        let (depends_on, unresolvable) = task_rows::resolve_declared_deps(change_id, &task_id, &dependency_refs(&dep_text), &known_rows);
+        let (depends_on, unresolvable) = task_rows::resolve_declared_deps(
+            change_id,
+            &task_id,
+            &dependency_refs(&dep_text),
+            &known_rows,
+        );
         for _ in &unresolvable {
             // One dependency reference naming no row this change has —
             // dropped, counted against THIS row's task_id, and never an
             // import failure (s37: prose is ambiguous, so a mis-read
             // candidate must fail soft and stay visible).
-            outcome.record_unmapped(&format!("{DIAG_UNRESOLVABLE_TASK_DEP}:{}", task_id.as_str()));
+            outcome.record_unmapped(&format!(
+                "{DIAG_UNRESOLVABLE_TASK_DEP}:{}",
+                task_id.as_str()
+            ));
         }
         let envelope = Envelope::current(RecordKind::Task, tasks_mtime, actor(layout));
-        tasks.push(Task::new(envelope, task_id, title, status, evidence_note).with_scenario_refs(row.scenario_refs).with_depends_on(depends_on));
+        tasks.push(
+            Task::new(envelope, task_id, title, status, evidence_note)
+                .with_scenario_refs(row.scenario_refs)
+                .with_depends_on(depends_on),
+        );
     }
 
     (tasks, done_count, open_count, change_at)
@@ -597,7 +704,16 @@ fn collect_rows(text: &str) -> Vec<RowWithBody> {
 /// after 4.2/4.3", "before and after the 4.2 import pass"). Matched
 /// case-insensitively and only on both-side word boundaries, so
 /// `hereafter` is not `after`.
-const DEP_MARKERS: [&str; 8] = ["depends on", "depends upon", "depend on", "blocked by", "blocked on", "requires", "needs", "after"];
+const DEP_MARKERS: [&str; 8] = [
+    "depends on",
+    "depends upon",
+    "depend on",
+    "blocked by",
+    "blocked on",
+    "requires",
+    "needs",
+    "after",
+];
 
 /// Filler words tolerated between a marker and the reference it
 /// governs — "after THE 4.2 import pass", "depends on TASKS 1.1, 1.2".
@@ -676,7 +792,8 @@ fn scan_ref_list(bytes: &[u8], start: usize, refs: &mut Vec<String>) -> Option<u
     let (first, mut end) = dotted_ref_at(bytes, skip_ref_prefix(bytes, start))?;
     refs.push(first);
     while let Some(after_sep) = task_rows::list_separator(bytes, end) {
-        let Some((token, token_end)) = dotted_ref_at(bytes, skip_ref_prefix(bytes, after_sep)) else {
+        let Some((token, token_end)) = dotted_ref_at(bytes, skip_ref_prefix(bytes, after_sep))
+        else {
             break;
         };
         refs.push(token);
@@ -793,7 +910,10 @@ fn count_drop_diagnostics(dir: &Path, outcome: &mut PlanParseOutcome) {
         let Ok(text) = fs::read_to_string(&spec_file) else {
             continue; // an unreadable spec-delta file drops nothing to diagnose, never a crash
         };
-        for _ in text.lines().filter(|line| line.trim_start().starts_with("#### Scenario:")) {
+        for _ in text
+            .lines()
+            .filter(|line| line.trim_start().starts_with("#### Scenario:"))
+        {
             outcome.record_unmapped(DIAG_SPEC_DELTA_SCENARIO);
         }
     }
@@ -805,7 +925,9 @@ fn spec_delta_files(dir: &Path) -> Vec<PathBuf> {
     if !specs_dir.is_dir() {
         return Vec::new();
     }
-    scan_dir(&specs_dir, |p| p.file_name().and_then(|n| n.to_str()) == Some("spec.md"))
+    scan_dir(&specs_dir, |p| {
+        p.file_name().and_then(|n| n.to_str()) == Some("spec.md")
+    })
 }
 
 /// `tasks.md`/proposal.md carry no per-record timestamp of their own —
@@ -820,8 +942,14 @@ fn file_modified_at(path: &Path) -> DateTime<Utc> {
     let ms = fs::metadata(path)
         .and_then(|meta| meta.modified())
         .ok()
-        .and_then(|time| time.duration_since(std::time::SystemTime::UNIX_EPOCH).ok()).map_or_else(|| Utc::now().timestamp_millis(), |duration| i64::try_from(duration.as_millis()).expect("epoch millis fit in i64"));
-    Utc.timestamp_millis_opt(ms).single().unwrap_or_else(Utc::now)
+        .and_then(|time| time.duration_since(std::time::SystemTime::UNIX_EPOCH).ok())
+        .map_or_else(
+            || Utc::now().timestamp_millis(),
+            |duration| i64::try_from(duration.as_millis()).expect("epoch millis fit in i64"),
+        );
+    Utc.timestamp_millis_opt(ms)
+        .single()
+        .unwrap_or_else(Utc::now)
 }
 
 #[cfg(test)]
@@ -852,14 +980,23 @@ mod tests {
 
     #[test]
     fn resolve_source_is_none_when_unconfigured() {
-        assert!(OpenspecPlanAdapter.resolve_source(&PlanSourceConfig::default()).is_none());
+        assert!(OpenspecPlanAdapter
+            .resolve_source(&PlanSourceConfig::default())
+            .is_none());
     }
 
     #[test]
     fn resolve_source_wraps_a_configured_root() {
-        let config = PlanSourceConfig { root: Some(PathBuf::from("/tmp/some-openspec-root")) };
+        let config = PlanSourceConfig {
+            root: Some(PathBuf::from("/tmp/some-openspec-root")),
+        };
         let source = OpenspecPlanAdapter.resolve_source(&config);
-        assert_eq!(source, Some(PlanSourceHandle::Path(PathBuf::from("/tmp/some-openspec-root"))));
+        assert_eq!(
+            source,
+            Some(PlanSourceHandle::Path(PathBuf::from(
+                "/tmp/some-openspec-root"
+            )))
+        );
     }
 
     /// 0.16 D1: `proposal_path` finds a change's proposal.md in both
@@ -869,16 +1006,31 @@ mod tests {
     fn proposal_path_follows_discovery_and_prefers_the_live_dir() {
         let tmp = tempfile::tempdir().unwrap();
         let changes = tmp.path().join("openspec/changes");
-        for dir in ["add-login", "archive/add-login", "archive/old-change", "no-proposal"] {
+        for dir in [
+            "add-login",
+            "archive/add-login",
+            "archive/old-change",
+            "no-proposal",
+        ] {
             fs::create_dir_all(changes.join(dir)).unwrap();
         }
         for dir in ["add-login", "archive/add-login", "archive/old-change"] {
             fs::write(changes.join(dir).join("proposal.md"), "## Why\nx\n").unwrap();
         }
         let id = |s: &str| ChangeId::parse(s).unwrap();
-        assert_eq!(proposal_path(tmp.path(), &id("add-login")), Some(changes.join("add-login/proposal.md")));
-        assert_eq!(proposal_path(&changes, &id("add-login")), Some(changes.join("add-login/proposal.md")), "a changes dir passed directly");
-        assert_eq!(proposal_path(tmp.path(), &id("old-change")), Some(changes.join("archive/old-change/proposal.md")));
+        assert_eq!(
+            proposal_path(tmp.path(), &id("add-login")),
+            Some(changes.join("add-login/proposal.md"))
+        );
+        assert_eq!(
+            proposal_path(&changes, &id("add-login")),
+            Some(changes.join("add-login/proposal.md")),
+            "a changes dir passed directly"
+        );
+        assert_eq!(
+            proposal_path(tmp.path(), &id("old-change")),
+            Some(changes.join("archive/old-change/proposal.md"))
+        );
         assert_eq!(proposal_path(tmp.path(), &id("no-proposal")), None);
         assert_eq!(proposal_path(tmp.path(), &id("absent")), None);
     }
@@ -886,7 +1038,10 @@ mod tests {
     #[test]
     fn parse_over_a_nonexistent_root_is_an_honest_empty_outcome() {
         let source = PlanSourceHandle::Path(PathBuf::from("/tmp/definitely-does-not-exist-s17-p2"));
-        assert_eq!(OpenspecPlanAdapter.parse(&source), PlanParseOutcome::empty());
+        assert_eq!(
+            OpenspecPlanAdapter.parse(&source),
+            PlanParseOutcome::empty()
+        );
     }
 
     // ── fixture tree (task 2.7) ──
@@ -897,17 +1052,29 @@ mod tests {
 
     fn parse_fixture() -> PlanParseOutcome {
         let adapter = OpenspecPlanAdapter;
-        let config = PlanSourceConfig { root: Some(fixture_root()) };
-        let source = adapter.resolve_source(&config).expect("fixture root configured");
+        let config = PlanSourceConfig {
+            root: Some(fixture_root()),
+        };
+        let source = adapter
+            .resolve_source(&config)
+            .expect("fixture root configured");
         adapter.parse(&source)
     }
 
     fn find_change<'a>(outcome: &'a PlanParseOutcome, change_id: &str) -> &'a Change {
-        outcome.changes.iter().find(|c| c.change_id.as_str() == change_id).unwrap_or_else(|| panic!("{change_id} not found"))
+        outcome
+            .changes
+            .iter()
+            .find(|c| c.change_id.as_str() == change_id)
+            .unwrap_or_else(|| panic!("{change_id} not found"))
     }
 
     fn find_task<'a>(outcome: &'a PlanParseOutcome, task_id: &str) -> &'a Task {
-        outcome.tasks.iter().find(|t| t.task_id.as_str() == task_id).unwrap_or_else(|| panic!("{task_id} not found"))
+        outcome
+            .tasks
+            .iter()
+            .find(|t| t.task_id.as_str() == task_id)
+            .unwrap_or_else(|| panic!("{task_id} not found"))
     }
 
     #[test]
@@ -917,21 +1084,38 @@ mod tests {
         let change = find_change(&outcome, "add-widget");
         assert_eq!(change.title, "add-widget");
         assert_eq!(change.summary, "Adds a widget capability to the demo surface, closing a gap flagged during the s17 fixture design review.");
-        assert_eq!(change.status, ChangeStatus::InProgress, "2 done + 3 open (bad-id row excluded from Task emission but still open) -> mixed");
-        assert_eq!(change.envelope.actor, Actor::new_unattributed("canon-plan-import-openspec"));
+        assert_eq!(
+            change.status,
+            ChangeStatus::InProgress,
+            "2 done + 3 open (bad-id row excluded from Task emission but still open) -> mixed"
+        );
+        assert_eq!(
+            change.envelope.actor,
+            Actor::new_unattributed("canon-plan-import-openspec")
+        );
 
         let done_with_evidence = find_task(&outcome, "add-widget#1.1");
         assert_eq!(done_with_evidence.status, TaskStatus::Done);
         assert_eq!(done_with_evidence.title, "wire the driver");
-        assert_eq!(done_with_evidence.evidence_note.as_deref(), Some("crates/canon-cli tests green"));
+        assert_eq!(
+            done_with_evidence.evidence_note.as_deref(),
+            Some("crates/canon-cli tests green")
+        );
 
         let done_without_evidence = find_task(&outcome, "add-widget#1.2");
         assert_eq!(done_without_evidence.status, TaskStatus::Done);
         assert_eq!(done_without_evidence.evidence_note, None);
 
         let deferred = find_task(&outcome, "add-widget#1.3");
-        assert_eq!(deferred.status, TaskStatus::Open, "checkbox state wins, never invented from the annotation");
-        assert_eq!(deferred.evidence_note.as_deref(), Some("**DEFERRED to §2.1**"));
+        assert_eq!(
+            deferred.status,
+            TaskStatus::Open,
+            "checkbox state wins, never invented from the annotation"
+        );
+        assert_eq!(
+            deferred.evidence_note.as_deref(),
+            Some("**DEFERRED to §2.1**")
+        );
 
         let dropped = find_task(&outcome, "add-widget#1.4");
         assert_eq!(dropped.status, TaskStatus::Open);
@@ -941,22 +1125,39 @@ mod tests {
         assert_eq!(untouched.status, TaskStatus::Open);
         assert_eq!(untouched.evidence_note, None);
 
-        assert!(outcome.tasks.iter().all(|t| t.task_id.as_str() != "add-widget#1.a"), "the bad-id row never emits a Task");
+        assert!(
+            outcome
+                .tasks
+                .iter()
+                .all(|t| t.task_id.as_str() != "add-widget#1.a"),
+            "the bad-id row never emits a Task"
+        );
     }
 
     #[test]
     fn an_archived_change_dir_imports_as_archived_regardless_of_tallies() {
         let outcome = parse_fixture();
         let change = find_change(&outcome, "archived-change");
-        assert_eq!(change.status, ChangeStatus::Archived, "archive location wins unconditionally, even with every row open");
+        assert_eq!(
+            change.status,
+            ChangeStatus::Archived,
+            "archive location wins unconditionally, even with every row open"
+        );
         let task = find_task(&outcome, "archived-change#1.1");
-        assert_eq!(task.status, TaskStatus::Open, "Task status is still the checkbox state verbatim, unaffected by archive location");
+        assert_eq!(
+            task.status,
+            TaskStatus::Open,
+            "Task status is still the checkbox state verbatim, unaffected by archive location"
+        );
     }
 
     #[test]
     fn an_all_done_change_dir_imports_as_completed() {
         let outcome = parse_fixture();
-        assert_eq!(find_change(&outcome, "all-done-change").status, ChangeStatus::Completed);
+        assert_eq!(
+            find_change(&outcome, "all-done-change").status,
+            ChangeStatus::Completed
+        );
     }
 
     #[test]
@@ -964,44 +1165,81 @@ mod tests {
         let outcome = parse_fixture();
         let change = find_change(&outcome, "proposal-only-change");
         assert_eq!(change.status, ChangeStatus::Proposed);
-        assert!(outcome.tasks.iter().all(|t| !t.task_id.as_str().starts_with("proposal-only-change#")));
+        assert!(outcome
+            .tasks
+            .iter()
+            .all(|t| !t.task_id.as_str().starts_with("proposal-only-change#")));
     }
 
     /// 0.19 D1, 0.31: a PRD brief has no `## Why`; its summary is the first
     /// paragraph of the Intent section, and an empty section is no summary.
     #[test]
     fn a_prd_brief_summary_is_the_intent_sections_first_paragraph() {
-        let brief = "# 제목\n\n## Intent\n\n로그인 추가\n\n더 긴 설명.\n\n## Desired outcome\n\n본문.\n";
+        let brief =
+            "# 제목\n\n## Intent\n\n로그인 추가\n\n더 긴 설명.\n\n## Desired outcome\n\n본문.\n";
         assert_eq!(why_summary(brief), ("로그인 추가".to_string(), true));
         let empty = "# t\n\n## Intent\n\n## Desired outcome\n\nbody\n";
-        assert_eq!(why_summary(empty), (String::new(), true), "an empty section is not a summary");
+        assert_eq!(
+            why_summary(empty),
+            (String::new(), true),
+            "an empty section is not a summary"
+        );
         let one_heading = "# t\n\n## Intent\n\nnote\n";
-        assert_eq!(why_summary(one_heading), (String::new(), false), "one matching heading is a pre-PRD note, not a PRD brief");
+        assert_eq!(
+            why_summary(one_heading),
+            (String::new(), false),
+            "one matching heading is a pre-PRD note, not a PRD brief"
+        );
     }
 
     #[test]
     fn a_missing_why_heading_yields_empty_summary_and_a_named_diagnostic() {
         let outcome = parse_fixture();
         let change = find_change(&outcome, "missing-why-change");
-        assert_eq!(change.summary, "", "never invented prose when the heading is absent");
-        assert_eq!(change.status, ChangeStatus::Proposed, "none of its rows are done");
+        assert_eq!(
+            change.summary, "",
+            "never invented prose when the heading is absent"
+        );
+        assert_eq!(
+            change.status,
+            ChangeStatus::Proposed,
+            "none of its rows are done"
+        );
         assert_eq!(outcome.unmapped.get(DIAG_PROPOSAL_MISSING_WHY), Some(&1));
     }
 
     #[test]
     fn a_bad_basename_skips_the_whole_dir_counted_malformed_siblings_unaffected() {
         let outcome = parse_fixture();
-        assert!(outcome.changes.iter().all(|c| c.change_id.as_str() != "Bad_Slug!"));
+        assert!(outcome
+            .changes
+            .iter()
+            .all(|c| c.change_id.as_str() != "Bad_Slug!"));
         // Every well-formed sibling still imports.
-        assert!(outcome.changes.iter().any(|c| c.change_id.as_str() == "add-widget"));
-        assert!(outcome.changes.iter().any(|c| c.change_id.as_str() == "all-done-change"));
+        assert!(outcome
+            .changes
+            .iter()
+            .any(|c| c.change_id.as_str() == "add-widget"));
+        assert!(outcome
+            .changes
+            .iter()
+            .any(|c| c.change_id.as_str() == "all-done-change"));
     }
 
     #[test]
     fn a_missing_proposal_md_skips_the_whole_dir_even_with_a_readable_tasks_md() {
         let outcome = parse_fixture();
-        assert!(outcome.changes.iter().all(|c| c.change_id.as_str() != "missing-proposal-change"));
-        assert!(outcome.tasks.iter().all(|t| !t.task_id.as_str().starts_with("missing-proposal-change#")), "no proposal.md means no Change, so its tasks.md rows never surface either");
+        assert!(outcome
+            .changes
+            .iter()
+            .all(|c| c.change_id.as_str() != "missing-proposal-change"));
+        assert!(
+            outcome
+                .tasks
+                .iter()
+                .all(|t| !t.task_id.as_str().starts_with("missing-proposal-change#")),
+            "no proposal.md means no Change, so its tasks.md rows never surface either"
+        );
     }
 
     #[test]
@@ -1015,9 +1253,16 @@ mod tests {
     #[test]
     fn a_missing_proposal_md_is_named_by_path_and_reason() {
         let outcome = parse_fixture();
-        let entry = outcome.malformed.iter().find(|e| e.path.ends_with("missing-proposal-change")).expect("missing-proposal-change must be a named malformed entry");
+        let entry = outcome
+            .malformed
+            .iter()
+            .find(|e| e.path.ends_with("missing-proposal-change"))
+            .expect("missing-proposal-change must be a named malformed entry");
         assert_eq!(entry.reason, "missing-proposal-md");
-        assert_eq!(entry.hint, None, "an ordinary (non-`changes`-basename) near-miss carries no hint");
+        assert_eq!(
+            entry.hint, None,
+            "an ordinary (non-`changes`-basename) near-miss carries no hint"
+        );
         assert!(
             !entry.path.starts_with(fixture_root().to_str().unwrap()),
             "the path must be RELATIVE to the source root, never the absolute fixture path: {}",
@@ -1028,7 +1273,11 @@ mod tests {
     #[test]
     fn an_invalid_change_id_basename_is_named_by_path_and_reason() {
         let outcome = parse_fixture();
-        let entry = outcome.malformed.iter().find(|e| e.path.ends_with("Bad_Slug!")).expect("Bad_Slug! must be a named malformed entry");
+        let entry = outcome
+            .malformed
+            .iter()
+            .find(|e| e.path.ends_with("Bad_Slug!"))
+            .expect("Bad_Slug! must be a named malformed entry");
         assert_eq!(entry.reason, "invalid-change-id-grammar");
     }
 
@@ -1038,8 +1287,14 @@ mod tests {
         // The malformed entries above sit ALONGSIDE, never instead of,
         // every well-formed sibling's successful import (s18 spec: "A
         // malformed change dir still does not sink sibling imports").
-        assert!(outcome.changes.iter().any(|c| c.change_id.as_str() == "add-widget"));
-        assert!(outcome.changes.iter().any(|c| c.change_id.as_str() == "all-done-change"));
+        assert!(outcome
+            .changes
+            .iter()
+            .any(|c| c.change_id.as_str() == "add-widget"));
+        assert!(outcome
+            .changes
+            .iter()
+            .any(|c| c.change_id.as_str() == "all-done-change"));
         assert!(!outcome.malformed.is_empty());
     }
 
@@ -1059,9 +1314,18 @@ mod tests {
         let entry = &outcome.malformed[0];
         assert_eq!(entry.reason, "missing-proposal-md");
         assert!(entry.path.ends_with("changes"), "path: {}", entry.path);
-        assert_eq!(entry.path, "changes", "must be relative to `root`, never the tmpdir's absolute path");
-        let hint = entry.hint.as_deref().expect("the `changes`-basename near-miss must carry the root hint");
-        assert!(hint.contains("root:"), "hint must reference the `root:` config key: {hint}");
+        assert_eq!(
+            entry.path, "changes",
+            "must be relative to `root`, never the tmpdir's absolute path"
+        );
+        let hint = entry
+            .hint
+            .as_deref()
+            .expect("the `changes`-basename near-miss must carry the root hint");
+        assert!(
+            hint.contains("root:"),
+            "hint must reference the `root:` config key: {hint}"
+        );
         assert!(
             !hint.contains(tmp.path().to_str().unwrap()),
             "the hint text must never leak the tmpdir's absolute host path: {hint}"
@@ -1077,18 +1341,40 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("changes");
         fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("proposal.md"), "## Why\nA legitimately named change dir.\n").unwrap();
+        fs::write(
+            dir.join("proposal.md"),
+            "## Why\nA legitimately named change dir.\n",
+        )
+        .unwrap();
 
         let outcome = OpenspecPlanAdapter.parse(&PlanSourceHandle::Path(tmp.path().to_path_buf()));
-        assert!(outcome.malformed.is_empty(), "a well-formed `changes` dir must never be flagged malformed: {:?}", outcome.malformed);
-        assert!(outcome.changes.iter().any(|c| c.change_id.as_str() == "changes"), "it must import as an ordinary Change record");
+        assert!(
+            outcome.malformed.is_empty(),
+            "a well-formed `changes` dir must never be flagged malformed: {:?}",
+            outcome.malformed
+        );
+        assert!(
+            outcome
+                .changes
+                .iter()
+                .any(|c| c.change_id.as_str() == "changes"),
+            "it must import as an ordinary Change record"
+        );
     }
 
     #[test]
     fn spec_delta_scenarios_and_design_docs_produce_no_scenario_records_and_exact_named_counts() {
         let outcome = parse_fixture();
-        assert_eq!(outcome.unmapped.get(DIAG_SPEC_DELTA_SCENARIO), Some(&3), "add-widget/specs/widget/spec.md carries exactly 3 `#### Scenario:` blocks");
-        assert_eq!(outcome.unmapped.get(DIAG_DESIGN_DOC), Some(&1), "exactly one design.md across the fixture tree");
+        assert_eq!(
+            outcome.unmapped.get(DIAG_SPEC_DELTA_SCENARIO),
+            Some(&3),
+            "add-widget/specs/widget/spec.md carries exactly 3 `#### Scenario:` blocks"
+        );
+        assert_eq!(
+            outcome.unmapped.get(DIAG_DESIGN_DOC),
+            Some(&1),
+            "exactly one design.md across the fixture tree"
+        );
         // No Scenario records exist to emit in the first place — this
         // crate's `canon_model::records::Scenario` type is never
         // referenced anywhere in this adapter (structural proof: the
@@ -1101,16 +1387,36 @@ mod tests {
     fn a_covers_bearing_row_maps_onto_task_scenario_refs_with_task_id_parity_preserved() {
         let outcome = parse_fixture();
         let task = find_task(&outcome, "covers-change#1.1");
-        assert_eq!(task.task_id.as_str(), "covers-change#1.1", "the covers segment never perturbs task_id derivation");
-        assert_eq!(task.scenario_refs, vec![ScenarioId::parse("world.hotdeal.01").unwrap(), ScenarioId::parse("world.hotdeal.02").unwrap()]);
-        assert_eq!(task.title, "wire the hotdeal surface", "title excludes the bracket segment");
+        assert_eq!(
+            task.task_id.as_str(),
+            "covers-change#1.1",
+            "the covers segment never perturbs task_id derivation"
+        );
+        assert_eq!(
+            task.scenario_refs,
+            vec![
+                ScenarioId::parse("world.hotdeal.01").unwrap(),
+                ScenarioId::parse("world.hotdeal.02").unwrap()
+            ]
+        );
+        assert_eq!(
+            task.title, "wire the hotdeal surface",
+            "title excludes the bracket segment"
+        );
     }
 
     #[test]
-    fn one_malformed_covers_token_is_dropped_and_counted_under_a_named_diagnostic_without_sinking_the_row() {
+    fn one_malformed_covers_token_is_dropped_and_counted_under_a_named_diagnostic_without_sinking_the_row(
+    ) {
         let outcome = parse_fixture();
         let task = find_task(&outcome, "covers-change#1.2");
-        assert_eq!(task.scenario_refs, vec![ScenarioId::parse("world.hotdeal.03").unwrap(), ScenarioId::parse("world.hotdeal.04").unwrap()]);
+        assert_eq!(
+            task.scenario_refs,
+            vec![
+                ScenarioId::parse("world.hotdeal.03").unwrap(),
+                ScenarioId::parse("world.hotdeal.04").unwrap()
+            ]
+        );
         assert_eq!(
             outcome.unmapped.get(&format!("{DIAG_MALFORMED_SCENARIO_REF}:covers-change#1.2")),
             Some(&1),
@@ -1128,7 +1434,10 @@ mod tests {
     // ── declared dependencies -> Task.depends_on (s37 execution-graph-topology) ──
 
     fn dep_ids(task: &Task) -> Vec<&str> {
-        task.depends_on.iter().map(canon_model::TaskId::as_str).collect()
+        task.depends_on
+            .iter()
+            .map(canon_model::TaskId::as_str)
+            .collect()
     }
 
     #[test]
@@ -1136,7 +1445,10 @@ mod tests {
         let outcome = parse_fixture();
         let task = find_task(&outcome, "deps-change#1.2");
         assert_eq!(dep_ids(task), vec!["deps-change#1.1"]);
-        assert_eq!(task.title, "wire the extractor, depends on 1.1", "the marker prose stays in the title verbatim — extraction never rewrites the row");
+        assert_eq!(
+            task.title, "wire the extractor, depends on 1.1",
+            "the marker prose stays in the title verbatim — extraction never rewrites the row"
+        );
     }
 
     #[test]
@@ -1146,7 +1458,10 @@ mod tests {
         // line, the shape the live corpus uses
         // (`s3-session-ingest#6.3`'s own "depends on 6.2" is three lines
         // below its checkbox).
-        assert_eq!(dep_ids(find_task(&outcome, "deps-change#1.3")), vec!["deps-change#1.1", "deps-change#1.2"]);
+        assert_eq!(
+            dep_ids(find_task(&outcome, "deps-change#1.3")),
+            vec!["deps-change#1.1", "deps-change#1.2"]
+        );
     }
 
     #[test]
@@ -1158,7 +1473,10 @@ mod tests {
         // either: `1.1` under section `1` is nesting, not a dependency.
         assert!(find_task(&outcome, "deps-change#1.1").depends_on.is_empty());
         assert!(
-            !outcome.unmapped.keys().any(|k| k.starts_with(DIAG_UNRESOLVABLE_TASK_DEP) && k.ends_with("#1.4")),
+            !outcome
+                .unmapped
+                .keys()
+                .any(|k| k.starts_with(DIAG_UNRESOLVABLE_TASK_DEP) && k.ends_with("#1.4")),
             "a row with no dependency prose must produce no diagnostic at all"
         );
     }
@@ -1167,8 +1485,15 @@ mod tests {
     fn an_unresolvable_dependency_reference_is_dropped_and_counted_without_sinking_the_row() {
         let outcome = parse_fixture();
         let task = find_task(&outcome, "deps-change#1.5");
-        assert!(task.depends_on.is_empty(), "`depends on 9.9` names no row this change has, so nothing is carried");
-        assert_eq!(task.status, TaskStatus::Open, "the row itself still imports — a dropped reference is never an import failure");
+        assert!(
+            task.depends_on.is_empty(),
+            "`depends on 9.9` names no row this change has, so nothing is carried"
+        );
+        assert_eq!(
+            task.status,
+            TaskStatus::Open,
+            "the row itself still imports — a dropped reference is never an import failure"
+        );
         assert_eq!(
             outcome.unmapped.get(&format!("{DIAG_UNRESOLVABLE_TASK_DEP}:deps-change#1.5")),
             Some(&1),
@@ -1219,24 +1544,62 @@ mod tests {
     fn dependency_refs_reads_every_marker_shape_the_live_corpus_uses() {
         // Each string below is (a paraphrase of) a real
         // `openspec/changes/**/tasks.md` occurrence — see DEP_MARKERS.
-        assert_eq!(dependency_refs("(Wave 2/whole-change scope — not implemented, depends on 6.2.)"), vec!["6.2"]);
-        assert_eq!(dependency_refs("the `natural_key` the caller derives immediately after 2.4's validation succeeds"), vec!["2.4"]);
-        assert_eq!(dependency_refs("Re-run `canon ingest-plans` immediately after 4.2/4.3 with no"), vec!["4.2", "4.3"]);
-        assert_eq!(dependency_refs("Run `canon gate check` before and after the 4.2 import pass"), vec!["4.2"]);
-        assert_eq!(dependency_refs("Blocked by 3.1 and 3.2"), vec!["3.1", "3.2"]);
-        assert_eq!(dependency_refs("depends on tasks 1.1, 1.2 and 1.3"), vec!["1.1", "1.2", "1.3"]);
-        assert_eq!(dependency_refs("requires §4.1"), vec!["4.1"], "the `§` sigil `**DEFERRED to §<n>**` uses is tolerated too");
+        assert_eq!(
+            dependency_refs("(Wave 2/whole-change scope — not implemented, depends on 6.2.)"),
+            vec!["6.2"]
+        );
+        assert_eq!(
+            dependency_refs(
+                "the `natural_key` the caller derives immediately after 2.4's validation succeeds"
+            ),
+            vec!["2.4"]
+        );
+        assert_eq!(
+            dependency_refs("Re-run `canon ingest-plans` immediately after 4.2/4.3 with no"),
+            vec!["4.2", "4.3"]
+        );
+        assert_eq!(
+            dependency_refs("Run `canon gate check` before and after the 4.2 import pass"),
+            vec!["4.2"]
+        );
+        assert_eq!(
+            dependency_refs("Blocked by 3.1 and 3.2"),
+            vec!["3.1", "3.2"]
+        );
+        assert_eq!(
+            dependency_refs("depends on tasks 1.1, 1.2 and 1.3"),
+            vec!["1.1", "1.2", "1.3"]
+        );
+        assert_eq!(
+            dependency_refs("requires §4.1"),
+            vec!["4.1"],
+            "the `§` sigil `**DEFERRED to §<n>**` uses is tolerated too"
+        );
     }
 
     #[test]
     fn dependency_refs_never_reads_a_version_number_a_flat_number_or_a_phase_label() {
         assert!(dependency_refs("depends on `cel` 0.14.0, not the").is_empty(), "an intervening token between marker and number kills the match — this is the version-number guard");
-        assert!(dependency_refs("transitively depends on `cel-parser` 0.10.1, the EXACT").is_empty());
-        assert!(dependency_refs("P5 (tests) depends on P1-P3. P6 (closure) depends on all.").is_empty(), "a phase label is not a TaskId");
-        assert!(dependency_refs("gives up after 3 seconds").is_empty(), "a FLAT number is never a reference");
+        assert!(
+            dependency_refs("transitively depends on `cel-parser` 0.10.1, the EXACT").is_empty()
+        );
+        assert!(
+            dependency_refs("P5 (tests) depends on P1-P3. P6 (closure) depends on all.").is_empty(),
+            "a phase label is not a TaskId"
+        );
+        assert!(
+            dependency_refs("gives up after 3 seconds").is_empty(),
+            "a FLAT number is never a reference"
+        );
         assert!(dependency_refs("before and after the migration").is_empty());
-        assert!(dependency_refs("hereafter 1.1 is the rule").is_empty(), "`after` matches only on a word boundary, never inside `hereafter`");
-        assert!(dependency_refs("depends on 1..2").is_empty(), "a token failing the `<n>` grammar is dropped at the lexer");
+        assert!(
+            dependency_refs("hereafter 1.1 is the rule").is_empty(),
+            "`after` matches only on a word boundary, never inside `hereafter`"
+        );
+        assert!(
+            dependency_refs("depends on 1..2").is_empty(),
+            "a token failing the `<n>` grammar is dropped at the lexer"
+        );
     }
 
     #[test]
@@ -1281,7 +1644,11 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("openspec/changes/s20-plan-corpus-join");
         fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("proposal.md"), "# s20\n\n## Why\nSelf-hosted plan import.\n").unwrap();
+        fs::write(
+            dir.join("proposal.md"),
+            "# s20\n\n## Why\nSelf-hosted plan import.\n",
+        )
+        .unwrap();
         fs::write(
             dir.join("tasks.md"),
             "## 4. Self-hosting\n\
@@ -1314,7 +1681,8 @@ mod tests {
             "`before and after the 4.2 import pass` on the row line of a CHECKED row — the exact row a live-store read reported as unpopulated"
         );
         assert!(
-            dep_ids(find_task(&outcome, "s20-plan-corpus-join#4.2")).is_empty() && dep_ids(find_task(&outcome, "s20-plan-corpus-join#4.3")).is_empty(),
+            dep_ids(find_task(&outcome, "s20-plan-corpus-join#4.2")).is_empty()
+                && dep_ids(find_task(&outcome, "s20-plan-corpus-join#4.3")).is_empty(),
             "neither stand-in row declares anything"
         );
         assert!(
@@ -1338,12 +1706,25 @@ mod tests {
         let plan_outcome = parse_fixture();
 
         let verdict_adapter = OpenspecTaskAdapter;
-        let verdict_config = ArtifactSourceConfig { openspec_root: Some(fixture_root()), ..Default::default() };
-        let verdict_source = verdict_adapter.resolve_source(&verdict_config).expect("fixture root configured");
+        let verdict_config = ArtifactSourceConfig {
+            openspec_root: Some(fixture_root()),
+            ..Default::default()
+        };
+        let verdict_source = verdict_adapter
+            .resolve_source(&verdict_config)
+            .expect("fixture root configured");
         let verdict_outcome = verdict_adapter.parse(&verdict_source);
 
-        let plan_task_ids: BTreeSet<TaskId> = plan_outcome.tasks.iter().map(|t| t.task_id.clone()).collect();
-        let plan_change_ids: BTreeSet<ChangeId> = plan_outcome.changes.iter().map(|c| c.change_id.clone()).collect();
+        let plan_task_ids: BTreeSet<TaskId> = plan_outcome
+            .tasks
+            .iter()
+            .map(|t| t.task_id.clone())
+            .collect();
+        let plan_change_ids: BTreeSet<ChangeId> = plan_outcome
+            .changes
+            .iter()
+            .map(|c| c.change_id.clone())
+            .collect();
         let all_verdict_task_ids: BTreeSet<TaskId> = verdict_outcome
             .events
             .iter()
@@ -1360,10 +1741,16 @@ mod tests {
         // whole (task 2.2) — so it is deliberately excluded here, and
         // separately asserted below to prove that exclusion is real,
         // not silently vacuous.
-        let verdict_task_ids: BTreeSet<TaskId> =
-            all_verdict_task_ids.iter().filter(|task_id| plan_change_ids.contains(&task_id.change_id())).cloned().collect();
+        let verdict_task_ids: BTreeSet<TaskId> = all_verdict_task_ids
+            .iter()
+            .filter(|task_id| plan_change_ids.contains(&task_id.change_id()))
+            .cloned()
+            .collect();
 
-        assert!(!verdict_task_ids.is_empty(), "the fixture must actually exercise the verdict adapter's event path");
+        assert!(
+            !verdict_task_ids.is_empty(),
+            "the fixture must actually exercise the verdict adapter's event path"
+        );
         for task_id in &verdict_task_ids {
             assert!(
                 plan_task_ids.contains(task_id),
@@ -1374,8 +1761,14 @@ mod tests {
             verdict_task_ids.is_subset(&plan_task_ids) && verdict_task_ids != plan_task_ids,
             "the verdict adapter's emitted task_id set must be a PROPER subset — the plan side also emits untouched-open rows (e.g. add-widget#1.5) the verdict adapter skips via NotApplicable"
         );
-        assert!(plan_task_ids.contains(&TaskId::parse("add-widget#1.5").unwrap()), "the untouched-open row is plan-only, proving the subset is proper");
-        assert!(!verdict_task_ids.contains(&TaskId::parse("add-widget#1.5").unwrap()), "the verdict adapter never emits an event for an untouched-open row");
+        assert!(
+            plan_task_ids.contains(&TaskId::parse("add-widget#1.5").unwrap()),
+            "the untouched-open row is plan-only, proving the subset is proper"
+        );
+        assert!(
+            !verdict_task_ids.contains(&TaskId::parse("add-widget#1.5").unwrap()),
+            "the verdict adapter never emits an event for an untouched-open row"
+        );
 
         let missing_proposal_task_id = TaskId::parse("missing-proposal-change#1.1").unwrap();
         assert!(
@@ -1407,7 +1800,6 @@ mod tests {
         assert_eq!(change.status, ChangeStatus::InProgress);
     }
 
-
     #[test]
     fn malformed_entry_paths_never_leak_the_absolute_source_root() {
         // s18 `loud-plan-import-diagnostics` spec + `MalformedEntry
@@ -1419,12 +1811,26 @@ mod tests {
         let outcome = parse_fixture();
         let root = fixture_root();
         let root_str = root.to_str().unwrap();
-        assert!(!outcome.malformed.is_empty(), "the fixture must exercise at least one malformed entry");
+        assert!(
+            !outcome.malformed.is_empty(),
+            "the fixture must exercise at least one malformed entry"
+        );
         for entry in &outcome.malformed {
-            assert!(!entry.path.starts_with(root_str), "malformed entry path leaked the absolute fixture root: {}", entry.path);
-            assert!(!entry.path.starts_with('/'), "malformed entry path must never be absolute: {}", entry.path);
+            assert!(
+                !entry.path.starts_with(root_str),
+                "malformed entry path leaked the absolute fixture root: {}",
+                entry.path
+            );
+            assert!(
+                !entry.path.starts_with('/'),
+                "malformed entry path must never be absolute: {}",
+                entry.path
+            );
             if let Some(hint) = &entry.hint {
-                assert!(!hint.contains(root_str), "malformed entry hint leaked the absolute fixture root: {hint}");
+                assert!(
+                    !hint.contains(root_str),
+                    "malformed entry hint leaked the absolute fixture root: {hint}"
+                );
             }
         }
     }
@@ -1442,19 +1848,31 @@ mod tests {
             fs::write(path, text).unwrap();
         };
         write("openspec/changes/demo/proposal.md", "## Why\nA demo.\n");
-        write("openspec/changes/demo/tasks.md", "- [ ] 1 First\n- [x] 2 Second\n");
+        write(
+            "openspec/changes/demo/tasks.md",
+            "- [ ] 1 First\n- [x] 2 Second\n",
+        );
         write("openspec/changes/demo/design.md", "# Design\n");
-        write("openspec/changes/demo/specs/cap/spec.md", "#### Scenario: x\n");
+        write(
+            "openspec/changes/demo/specs/cap/spec.md",
+            "#### Scenario: x\n",
+        );
         write("openspec/changes/other/proposal.md", "## Why\nAnother.\n");
         write("openspec/changes/archive/old/proposal.md", "## Why\nOld.\n");
         for pkg in 0..40 {
             for depth in ["", "lib/", "lib/deep/", "lib/deep/er/"] {
-                write(&format!("node_modules/pkg-{pkg}/{depth}index.js"), "module.exports = 1;\n");
+                write(
+                    &format!("node_modules/pkg-{pkg}/{depth}index.js"),
+                    "module.exports = 1;\n",
+                );
             }
         }
         write("node_modules/pkg-0/proposal.md", "## Why\nnot a change\n");
         write("node_modules/pkg-0/tasks.md", "- [ ] 1 not a task\n");
-        write("node_modules/pkg-0/specs/x/spec.md", "#### Scenario: not a delta\n");
+        write(
+            "node_modules/pkg-0/specs/x/spec.md",
+            "#### Scenario: not a delta\n",
+        );
         write("target/debug/build/out.txt", "x\n");
         write("src/main.ts", "export {}\n");
         tmp
@@ -1469,7 +1887,10 @@ mod tests {
         let tmp = repo_with_unrelated_trees();
         let root = tmp.path().to_path_buf();
         let files = OpenspecPlanAdapter.source_files(&PlanSourceHandle::Path(root.clone()));
-        let relative: Vec<String> = files.iter().map(|path| path.strip_prefix(&root).unwrap().display().to_string()).collect();
+        let relative: Vec<String> = files
+            .iter()
+            .map(|path| path.strip_prefix(&root).unwrap().display().to_string())
+            .collect();
         assert_eq!(
             relative,
             [
@@ -1490,11 +1911,19 @@ mod tests {
     fn parse_at_a_repository_root_reads_only_openspec_changes() {
         let tmp = repo_with_unrelated_trees();
         let outcome = OpenspecPlanAdapter.parse(&PlanSourceHandle::Path(tmp.path().to_path_buf()));
-        let ids: BTreeSet<&str> = outcome.changes.iter().map(|c| c.change_id.as_str()).collect();
+        let ids: BTreeSet<&str> = outcome
+            .changes
+            .iter()
+            .map(|c| c.change_id.as_str())
+            .collect();
         assert_eq!(ids, BTreeSet::from(["demo", "old", "other"]));
         assert_eq!(outcome.tasks.len(), 2);
         assert!(outcome.malformed.is_empty(), "{:?}", outcome.malformed);
-        assert_eq!(outcome.unmapped.get(DIAG_SPEC_DELTA_SCENARIO), Some(&1), "only the change's own spec delta counts");
+        assert_eq!(
+            outcome.unmapped.get(DIAG_SPEC_DELTA_SCENARIO),
+            Some(&1),
+            "only the change's own spec delta counts"
+        );
     }
 
     /// `parse_change` (what `canon tasks done` re-imports) reads only the
@@ -1504,10 +1933,25 @@ mod tests {
         let tmp = repo_with_unrelated_trees();
         let source = PlanSourceHandle::Path(tmp.path().to_path_buf());
         let demo = OpenspecPlanAdapter.parse_change(&source, &ChangeId::parse("demo").unwrap());
-        assert_eq!(demo.changes.iter().map(|c| c.change_id.as_str()).collect::<Vec<_>>(), ["demo"]);
+        assert_eq!(
+            demo.changes
+                .iter()
+                .map(|c| c.change_id.as_str())
+                .collect::<Vec<_>>(),
+            ["demo"]
+        );
         assert_eq!(demo.tasks.len(), 2);
         let old = OpenspecPlanAdapter.parse_change(&source, &ChangeId::parse("old").unwrap());
-        assert_eq!(old.changes.iter().map(|c| (c.change_id.as_str(), c.status)).collect::<Vec<_>>(), [("old", ChangeStatus::Archived)]);
-        assert_eq!(OpenspecPlanAdapter.parse_change(&source, &ChangeId::parse("absent").unwrap()), PlanParseOutcome::empty());
+        assert_eq!(
+            old.changes
+                .iter()
+                .map(|c| (c.change_id.as_str(), c.status))
+                .collect::<Vec<_>>(),
+            [("old", ChangeStatus::Archived)]
+        );
+        assert_eq!(
+            OpenspecPlanAdapter.parse_change(&source, &ChangeId::parse("absent").unwrap()),
+            PlanParseOutcome::empty()
+        );
     }
 }

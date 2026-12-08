@@ -53,11 +53,12 @@ pub struct NextExt {
 
 /// The clap tree, built once: what the command line of a step parses on, in place (cloning it per step cost most of a write
 /// that names several, 0.52 #180).
-static TREE: std::sync::LazyLock<std::sync::Mutex<clap::Command>> = std::sync::LazyLock::new(|| {
-    let mut tree = crate::cli::command();
-    tree.build();
-    std::sync::Mutex::new(tree)
-});
+static TREE: std::sync::LazyLock<std::sync::Mutex<clap::Command>> =
+    std::sync::LazyLock::new(|| {
+        let mut tree = crate::cli::command();
+        tree.build();
+        std::sync::Mutex::new(tree)
+    });
 
 /// The step the canon command line `command` makes: its operation and the input document its arguments give (ATIP-0034
 /// 3.2 step 2), with `reason` and who takes it; none for a line that is no canon command or still holds a placeholder.
@@ -71,26 +72,41 @@ pub fn step_from(command: &str, reason: &str, x_canon: Option<NextExt>) -> Optio
     }
     let read = || -> Result<Step, String> {
         let mut tree = TREE.lock().expect("the step tree is not poisoned");
-        let matches = tree.try_get_matches_from_mut(crate::shell::split_argv(command)).map_err(|error| error.kind().to_string())?;
+        let matches = tree
+            .try_get_matches_from_mut(crate::shell::split_argv(command))
+            .map_err(|error| error.kind().to_string())?;
         let leaf = atip::help::leaf(&tree, &matches);
-        let operation = atip::help::require_operation(crate::spec::structure().for_crate(), &leaf.words).map_err(|(_, error)| error.message().to_string())?;
+        let operation =
+            atip::help::require_operation(crate::spec::structure().for_crate(), &leaf.words)
+                .map_err(|(_, error)| error.message().to_string())?;
         let spec = crate::spec::input_spec(&operation).ok_or("no catalog entry")?;
-        let arguments = atip::input::argv_document(&spec, leaf.command, leaf.matches).map_err(|error| error.message().to_string())?;
+        let arguments = atip::input::argv_document(&spec, leaf.command, leaf.matches)
+            .map_err(|error| error.message().to_string())?;
         atip::input::document(&spec, &arguments).map_err(|error| error.message().to_string())?;
         Ok(Step::new(operation, arguments))
     };
     let step = match read() {
         Ok(step) => step,
         Err(problem) => {
-            debug_assert!(false, "canon wrote the step `{command}`, which is no request: {problem}");
+            debug_assert!(
+                false,
+                "canon wrote the step `{command}`, which is no request: {problem}"
+            );
             return None;
         }
     };
-    let step = if reason.is_empty() { step } else { step.reason(reason) };
+    let step = if reason.is_empty() {
+        step
+    } else {
+        step.reason(reason)
+    };
     Some(match x_canon {
         Some(x_canon) => {
             let mut step = step;
-            step.extensions.insert("x-canon".to_string(), serde_json::to_value(x_canon).expect("the extension serializes"));
+            step.extensions.insert(
+                "x-canon".to_string(),
+                serde_json::to_value(x_canon).expect("the extension serializes"),
+            );
             step
         }
         None => step,
@@ -99,19 +115,34 @@ pub fn step_from(command: &str, reason: &str, x_canon: Option<NextExt>) -> Optio
 
 /// The step of a status step, or none when it is not a runnable canon command line.
 pub fn step_of(step: &NextStep) -> Option<Step> {
-    step_from(&step.command, &step.why, Some(NextExt { actor: step.actor, role: step.role }))
+    step_from(
+        &step.command,
+        &step.why,
+        Some(NextExt {
+            actor: step.actor,
+            role: step.role,
+        }),
+    )
 }
 
 /// `step` as the command line a person types: `canon`, the words of its operation, each argument as its flag
 /// (`--name=value`), the operands after `--`, every word quoted as a shell reads it.
 pub fn command_line(step: &Step) -> String {
-    let words: Vec<String> = atip::id::words(&step.operation).map(str::to_string).collect();
+    let words: Vec<String> = atip::id::words(&step.operation)
+        .map(str::to_string)
+        .collect();
     let tree = TREE.lock().expect("the step tree is not poisoned");
-    let line = match words.iter().try_fold(&*tree, |node, word| node.find_subcommand(word)) {
+    let line = match words
+        .iter()
+        .try_fold(&*tree, |node, word| node.find_subcommand(word))
+    {
         Some(leaf) => crate::input::render(leaf, &words, &step.arguments, false),
         None => step.to_argv(),
     };
-    std::iter::once("canon".to_string()).chain(line.iter().map(|word| crate::shell::quote(word))).collect::<Vec<_>>().join(" ")
+    std::iter::once("canon".to_string())
+        .chain(line.iter().map(|word| crate::shell::quote(word)))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// What a write touched, to narrow the status steps to it.
@@ -138,7 +169,14 @@ pub struct After {
 
 /// Steps that block every subject, so a scoped list keeps them.
 fn blocks_everything(step: &NextStep) -> bool {
-    matches!(step.command.as_str(), "canon init" | "canon init-check" | "canon migrate" | "canon inventory sync" | "canon gate check")
+    matches!(
+        step.command.as_str(),
+        "canon init"
+            | "canon init-check"
+            | "canon migrate"
+            | "canon inventory sync"
+            | "canon gate check"
+    )
 }
 
 /// The report's steps narrowed to `scope`.
@@ -148,12 +186,17 @@ fn scoped(report: &StatusReport, scope: &Scope) -> Vec<NextStep> {
         Scope::Subject(id) => Some(vec![id.clone()]),
         Scope::Change(id) => Some(report.change_subjects.get(id).cloned().unwrap_or_default()),
         Scope::Scenarios(ids) => {
-            let mut owners: Vec<String> = ids.iter().filter_map(|id| report.scenario_owner.get(id).cloned()).collect();
+            let mut owners: Vec<String> = ids
+                .iter()
+                .filter_map(|id| report.scenario_owner.get(id).cloned())
+                .collect();
             owners.dedup();
             (!owners.is_empty()).then_some(owners)
         }
     };
-    let Some(subjects) = subjects else { return report.all_next.clone() };
+    let Some(subjects) = subjects else {
+        return report.all_next.clone();
+    };
     report
         .all_next
         .iter()
@@ -176,9 +219,20 @@ fn present(steps: Vec<NextStep>, role: Option<Role>) -> After {
         None => (steps, None),
     };
     // JSON mode lists only steps a caller can run as they are, so the limit counts those.
-    let steps: Vec<NextStep> = if atip::json_mode() { steps.into_iter().filter(|step| step_of(step).is_some()).collect() } else { steps };
+    let steps: Vec<NextStep> = if atip::json_mode() {
+        steps
+            .into_iter()
+            .filter(|step| step_of(step).is_some())
+            .collect()
+    } else {
+        steps
+    };
     let omitted = steps.len().saturating_sub(NEXT_LIMIT);
-    After { steps: steps.into_iter().take(NEXT_LIMIT).collect(), omitted, waiting_on }
+    After {
+        steps: steps.into_iter().take(NEXT_LIMIT).collect(),
+        omitted,
+        waiting_on,
+    }
 }
 
 /// The steps after `command` wrote under `repo`, from the state now.
@@ -230,7 +284,11 @@ impl After {
     pub fn lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
         if let Some(step) = self.steps.first() {
-            let more = if self.steps.len() + self.omitted > 1 { format!(" (+{} more)", self.steps.len() + self.omitted - 1) } else { String::new() };
+            let more = if self.steps.len() + self.omitted > 1 {
+                format!(" (+{} more)", self.steps.len() + self.omitted - 1)
+            } else {
+                String::new()
+            };
             let command = match step.actor {
                 StepActor::Agent => step.command.clone(),
                 StepActor::Human => format!("human: {}", step.command),
@@ -246,13 +304,39 @@ impl After {
 
 /// A write's last output: its JSON result with `meta.next` (JSON mode), or
 /// the human `next:` line.
-pub fn finish<R: Report>(repo: &Path, command: &str, scope: &Scope, staged: bool, json: bool, data: &R) {
+pub fn finish<R: Report>(
+    repo: &Path,
+    command: &str,
+    scope: &Scope,
+    staged: bool,
+    json: bool,
+    data: &R,
+) {
     finish_with_meta(repo, command, scope, staged, json, data, Value::Null);
 }
 
 /// [`finish`] with extra `meta` keys beside `next` (a page's cursor).
-pub fn finish_with_meta<R: Report>(repo: &Path, command: &str, scope: &Scope, staged: bool, json: bool, data: &R, extra_meta: Value) {
-    finish_with_steps(repo, command, scope, staged, json, data, Extras { meta: extra_meta, steps: Vec::new() });
+pub fn finish_with_meta<R: Report>(
+    repo: &Path,
+    command: &str,
+    scope: &Scope,
+    staged: bool,
+    json: bool,
+    data: &R,
+    extra_meta: Value,
+) {
+    finish_with_steps(
+        repo,
+        command,
+        scope,
+        staged,
+        json,
+        data,
+        Extras {
+            meta: extra_meta,
+            steps: Vec::new(),
+        },
+    );
 }
 
 /// What [`finish_with_steps`] adds beside the scope's own `next:`.
@@ -265,7 +349,15 @@ pub struct Extras {
 }
 
 /// [`finish_with_meta`] with extra steps ([`after_with`]).
-pub fn finish_with_steps<R: Report>(repo: &Path, command: &str, scope: &Scope, staged: bool, json: bool, data: &R, extras: Extras) {
+pub fn finish_with_steps<R: Report>(
+    repo: &Path,
+    command: &str,
+    scope: &Scope,
+    staged: bool,
+    json: bool,
+    data: &R,
+    extras: Extras,
+) {
     let Extras { meta, steps } = extras;
     let after = after_with(repo, scope, staged, steps);
     if json {

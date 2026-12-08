@@ -17,20 +17,71 @@ use super::{DomainRow, Scope, Tables, KEBAB, LINE_TEXT, NOT_BLANK, REGIME_KEY};
 
 /// Values the one-line text domain takes: the white space around is the parser's to trim, the middle keeps its spaces and its no-break
 /// spaces, and any script is text.
-const TEXT_INSIDE: &[&str] = &["alice", " alice ", "\talice\n", "a b", "a\u{a0}b", "a\u{3000}b", "알리스", "a\u{2028}", "\u{85}a"];
+const TEXT_INSIDE: &[&str] = &[
+    "alice",
+    " alice ",
+    "\talice\n",
+    "a b",
+    "a\u{a0}b",
+    "a\u{3000}b",
+    "알리스",
+    "a\u{2028}",
+    "\u{85}a",
+];
 /// Values it refuses: nothing, only white space, and a control character, a line separator or a paragraph separator inside the text.
-const TEXT_OUTSIDE: &[&str] = &["", " ", "\t", "\n", "\u{85}", "\u{2028}", "a\nb", "a\rb", "a\tb", "a\u{b}b", "a\u{c}b", "a\u{1b}b", "a\u{7f}b", "a\u{1}b", "a\u{8}b", "a\u{e}b", "a\u{1a}b", "a\u{1c}b", "a\u{1f}b", "a\u{80}b", "a\u{85}b", "a\u{2028}b", "a\u{2029}b"];
+const TEXT_OUTSIDE: &[&str] = &[
+    "",
+    " ",
+    "\t",
+    "\n",
+    "\u{85}",
+    "\u{2028}",
+    "a\nb",
+    "a\rb",
+    "a\tb",
+    "a\u{b}b",
+    "a\u{c}b",
+    "a\u{1b}b",
+    "a\u{7f}b",
+    "a\u{1}b",
+    "a\u{8}b",
+    "a\u{e}b",
+    "a\u{1a}b",
+    "a\u{1c}b",
+    "a\u{1f}b",
+    "a\u{80}b",
+    "a\u{85}b",
+    "a\u{2028}b",
+    "a\u{2029}b",
+];
 /// The sentence rows' own: a sentence with spaces in it.
-const SENTENCE_INSIDE: &[&str] = &["the engine drops the event", " a ", "\ta\n", "a\u{a0}b", "한 줄의 이유", "a\u{2029}"];
+const SENTENCE_INSIDE: &[&str] = &[
+    "the engine drops the event",
+    " a ",
+    "\ta\n",
+    "a\u{a0}b",
+    "한 줄의 이유",
+    "a\u{2029}",
+];
 
 /// A name option's row: [`LINE_TEXT`].
 const fn name(commands: &'static [&'static str], option: &'static str) -> DomainRow {
-    DomainRow::new(Scope::Arguments(commands, option), Domain::matching(LINE_TEXT)).inside(TEXT_INSIDE).outside(TEXT_OUTSIDE)
+    DomainRow::new(
+        Scope::Arguments(commands, option),
+        Domain::matching(LINE_TEXT),
+    )
+    .inside(TEXT_INSIDE)
+    .outside(TEXT_OUTSIDE)
 }
 
 /// A sentence option's row: [`LINE_TEXT`].
 const fn sentence(commands: &'static [&'static str], option: &'static str) -> DomainRow {
-    DomainRow::new(Scope::Arguments(commands, option), Domain::matching(LINE_TEXT)).inside(SENTENCE_INSIDE).outside(TEXT_OUTSIDE)
+    DomainRow::new(
+        Scope::Arguments(commands, option),
+        Domain::matching(LINE_TEXT),
+    )
+    .inside(SENTENCE_INSIDE)
+    .outside(TEXT_OUTSIDE)
 }
 
 pub(crate) static TABLES: Tables = Tables {
@@ -39,17 +90,55 @@ pub(crate) static TABLES: Tables = Tables {
     domains: &[
         // ---------------------------------------------------------------------------------------------- a name: --actor
         // The relay's actor is also one word: that is the validator of the four relayed commands, not this domain, so its inside values are one word.
-        DomainRow::new(Scope::Arguments(&["briefs approve", "policy approve", "migrate", "changes defer", "changes drop", "changes reopen"], "actor"), Domain::matching(LINE_TEXT)).inside(&["impl", " impl ", "impl\n", "\timpl"]).outside(TEXT_OUTSIDE),
+        DomainRow::new(
+            Scope::Arguments(
+                &[
+                    "briefs approve",
+                    "policy approve",
+                    "migrate",
+                    "changes defer",
+                    "changes drop",
+                    "changes reopen",
+                ],
+                "actor",
+            ),
+            Domain::matching(LINE_TEXT),
+        )
+        .inside(&["impl", " impl ", "impl\n", "\timpl"])
+        .outside(TEXT_OUTSIDE),
         name(&["runs create"], "actor"),
-        name(&["divergences add", "divergences defer", "divergences resolve", "divergences accept"], "actor"),
-        name(&["evidence add", "evidence add-all", "evidence audit"], "actor"),
+        name(
+            &[
+                "divergences add",
+                "divergences defer",
+                "divergences resolve",
+                "divergences accept",
+            ],
+            "actor",
+        ),
+        name(
+            &["evidence add", "evidence add-all", "evidence audit"],
+            "actor",
+        ),
         name(&["features create", "scenarios create"], "actor"),
         name(&["findings create", "findings close"], "actor"),
-        name(&["reviews brief", "reviews change", "reviews scenario"], "actor"),
+        name(
+            &["reviews brief", "reviews change", "reviews scenario"],
+            "actor",
+        ),
         name(&["strategies rollback"], "actor"),
         name(&["subjects move", "subjects create"], "actor"),
         // ------------------------------------------------------------------------------------------- a name: --approver
-        name(&["briefs approve", "policy approve", "changes defer", "changes drop", "changes reopen"], "approver"),
+        name(
+            &[
+                "briefs approve",
+                "policy approve",
+                "changes defer",
+                "changes drop",
+                "changes reopen",
+            ],
+            "approver",
+        ),
         name(&["divergences accept"], "approver"),
         name(&["migrate"], "approver"),
         name(&["evidence approval-payload"], "approver"),
@@ -57,36 +146,115 @@ pub(crate) static TABLES: Tables = Tables {
         name(&["evidence add"], "approver"),
         // --------------------------------------------------------------------------------------- a name: --relayed-via
         // That it is one word (no white space, parenthesis or quote) is the validator of the four commands.
-        DomainRow::new(Scope::Arguments(&["briefs approve", "policy approve", "divergences accept", "migrate", "changes defer", "changes drop", "changes reopen"], "relayed-via"), Domain::matching(LINE_TEXT)).inside(&["ask", "AskUserQuestion", " chat "]).outside(TEXT_OUTSIDE),
+        DomainRow::new(
+            Scope::Arguments(
+                &[
+                    "briefs approve",
+                    "policy approve",
+                    "divergences accept",
+                    "migrate",
+                    "changes defer",
+                    "changes drop",
+                    "changes reopen",
+                ],
+                "relayed-via",
+            ),
+            Domain::matching(LINE_TEXT),
+        )
+        .inside(&["ask", "AskUserQuestion", " chat "])
+        .outside(TEXT_OUTSIDE),
         // 0.50 (#167): where a relayed approval says the human answered, one word like the tool (`guillotine#169`); the white space around it is the parser's to trim.
-        DomainRow::new(Scope::Arguments(&["briefs approve"], "relay-ref"), Domain::matching("^\\p{White_Space}*[^\\p{White_Space}()\"']+\\p{White_Space}*$")).inside(&["guillotine#169", "ask-1", " ref "]).outside(&["", " ", "a b", "a(b)", "a)b", "a\"b", "a'b", "a\tb"]),
+        DomainRow::new(
+            Scope::Arguments(&["briefs approve"], "relay-ref"),
+            Domain::matching("^\\p{White_Space}*[^\\p{White_Space}()\"']+\\p{White_Space}*$"),
+        )
+        .inside(&["guillotine#169", "ask-1", " ref "])
+        .outside(&["", " ", "a b", "a(b)", "a)b", "a\"b", "a'b", "a\tb"]),
         // ------------------------------------------------------------------------------------------ a sentence: --reason
-        sentence(&["divergences add", "divergences defer", "divergences accept"], "reason"),
-        sentence(&["changes defer", "changes drop", "changes reopen"], "reason"),
+        sentence(
+            &["divergences add", "divergences defer", "divergences accept"],
+            "reason",
+        ),
+        sentence(
+            &["changes defer", "changes drop", "changes reopen"],
+            "reason",
+        ),
         // A reference is what a reader can open (a link, a commit, a file, the date of a conversation): the domain `evidence add --ref` has (one domain per option name, atip.optionvalues.12).
-        DomainRow::new(Scope::Arguments(&["changes defer", "changes drop", "changes reopen"], "ref"), Domain::matching(NOT_BLANK)).inside(&["https://example.com/pr/147", " a "]).outside(&["", " ", "\t"]),
+        DomainRow::new(
+            Scope::Arguments(&["changes defer", "changes drop", "changes reopen"], "ref"),
+            Domain::matching(NOT_BLANK),
+        )
+        .inside(&["https://example.com/pr/147", " a "])
+        .outside(&["", " ", "\t"]),
         sentence(&["findings close"], "reason"),
         sentence(&["strategies rollback"], "reason"),
         sentence(&["subjects move"], "reason"),
         // ---------------------------------------------------------------------------------------- a sentence: --summary
-        sentence(&["evidence add", "evidence add-all", "evidence audit"], "summary"),
+        sentence(
+            &["evidence add", "evidence add-all", "evidence audit"],
+            "summary",
+        ),
         sentence(&["findings create"], "summary"),
         sentence(&["subjects create"], "summary"),
         // ------------------------------------------------------------------------------------ a sentence: --override-reason
-        sentence(&["evidence add", "evidence add-all", "evidence audit"], "override-reason"),
+        sentence(
+            &["evidence add", "evidence add-all", "evidence audit"],
+            "override-reason",
+        ),
         sentence(&["subjects move"], "override-reason"),
         // ---------------------------------------------------------------------------------------------- an id: --domain
         // The subject's domain is a kebab slug wherever it is given; whether it is in the repo's vocabulary is state.
-        DomainRow::new(Scope::Arguments(&["subjects create"], "domain"), Domain::matching(KEBAB)).inside(&["dev", "a-1"]).outside(&["Dev", "a_b", "-a", "a-", "a--b", "d e", ""]),
-        DomainRow::new(Scope::Arguments(&["reviews brief"], "round"), Domain::at_least(1)),
-        DomainRow::new(Scope::Arguments(&["query"], "domain"), Domain::matching(KEBAB)).inside(&["dev", "a-1"]).outside(&["Dev", "a_b", "-a", "a-", "a--b", "d e", ""]),
-        DomainRow::new(Scope::Arguments(&["retrieve"], "domain"), Domain::matching(KEBAB)).inside(&["join-spine", "a-1"]).outside(&["Join", "a_b", "-a", "a-", "a--b", "d e", ""]),
+        DomainRow::new(
+            Scope::Arguments(&["subjects create"], "domain"),
+            Domain::matching(KEBAB),
+        )
+        .inside(&["dev", "a-1"])
+        .outside(&["Dev", "a_b", "-a", "a-", "a--b", "d e", ""]),
+        DomainRow::new(
+            Scope::Arguments(&["reviews brief"], "round"),
+            Domain::at_least(1),
+        ),
+        DomainRow::new(
+            Scope::Arguments(&["query"], "domain"),
+            Domain::matching(KEBAB),
+        )
+        .inside(&["dev", "a-1"])
+        .outside(&["Dev", "a_b", "-a", "a-", "a--b", "d e", ""]),
+        DomainRow::new(
+            Scope::Arguments(&["retrieve"], "domain"),
+            Domain::matching(KEBAB),
+        )
+        .inside(&["join-spine", "a-1"])
+        .outside(&["Join", "a_b", "-a", "a-", "a--b", "d e", ""]),
         // ----------------------------------------------------------------------------------------------- the bounds
         // `--round` is 1-based wherever it is given; `findings create` and `findings close` hold it in `evidence.rs`.
-        DomainRow::new(Scope::Arguments(&["divergences add", "divergences defer", "divergences resolve"], "round"), Domain::at_least(1)),
+        DomainRow::new(
+            Scope::Arguments(
+                &[
+                    "divergences add",
+                    "divergences defer",
+                    "divergences resolve",
+                ],
+                "round",
+            ),
+            Domain::at_least(1),
+        ),
         // The regime key is one rule for both commands that take it; `runs create` also holds `--role` to its first segment (its validator).
-        DomainRow::new(Scope::Arguments(&["retrieve", "runs create"], "regime"), Domain::matching(REGIME_KEY))
-            .inside(&["reviewer/canon/join-spine/9c93d024b1a2", "reviewer/b/c/abcdef"])
-            .outside(&["reviewer/b/c", "reviewer/b/c/d/abcdef", "reviewer//c/abcdef", "reviewer/b/c/ABCDEF", "reviewer/b/c/abcde", "reviewer/b c/c/abcdef"]),
+        DomainRow::new(
+            Scope::Arguments(&["retrieve", "runs create"], "regime"),
+            Domain::matching(REGIME_KEY),
+        )
+        .inside(&[
+            "reviewer/canon/join-spine/9c93d024b1a2",
+            "reviewer/b/c/abcdef",
+        ])
+        .outside(&[
+            "reviewer/b/c",
+            "reviewer/b/c/d/abcdef",
+            "reviewer//c/abcdef",
+            "reviewer/b/c/ABCDEF",
+            "reviewer/b/c/abcde",
+            "reviewer/b c/c/abcdef",
+        ]),
     ],
 };

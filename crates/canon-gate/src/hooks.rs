@@ -63,8 +63,18 @@ pub struct HookEntry {
 }
 
 impl HookEntry {
-    pub fn new(event: impl Into<String>, matcher: Option<String>, command: impl Into<String>, timeout: u32) -> Self {
-        Self { event: event.into(), matcher, command: command.into(), timeout }
+    pub fn new(
+        event: impl Into<String>,
+        matcher: Option<String>,
+        command: impl Into<String>,
+        timeout: u32,
+    ) -> Self {
+        Self {
+            event: event.into(),
+            matcher,
+            command: command.into(),
+            timeout,
+        }
     }
 }
 
@@ -105,38 +115,55 @@ pub fn install_hooks(settings: &mut Value, entry: &HookEntry) -> InstallOutcome 
     if !settings.is_object() {
         *settings = json!({});
     }
-    let root = settings.as_object_mut().expect("normalized to an object above");
+    let root = settings
+        .as_object_mut()
+        .expect("normalized to an object above");
 
     let hooks = root.entry("hooks".to_string()).or_insert_with(|| json!({}));
     if !hooks.is_object() {
         *hooks = json!({});
     }
-    let hooks_obj = hooks.as_object_mut().expect("normalized to an object above");
+    let hooks_obj = hooks
+        .as_object_mut()
+        .expect("normalized to an object above");
 
-    let event_array = hooks_obj.entry(entry.event.clone()).or_insert_with(|| json!([]));
+    let event_array = hooks_obj
+        .entry(entry.event.clone())
+        .or_insert_with(|| json!([]));
     if !event_array.is_array() {
         *event_array = json!([]);
     }
-    let event_array = event_array.as_array_mut().expect("normalized to an array above");
+    let event_array = event_array
+        .as_array_mut()
+        .expect("normalized to an array above");
 
     for group in event_array.iter_mut() {
         let group_matcher = group.get("matcher").and_then(Value::as_str);
         if group_matcher != entry.matcher.as_deref() {
             continue;
         }
-        let Some(group_obj) = group.as_object_mut() else { continue };
-        let hooks_list = group_obj.entry("hooks".to_string()).or_insert_with(|| json!([]));
+        let Some(group_obj) = group.as_object_mut() else {
+            continue;
+        };
+        let hooks_list = group_obj
+            .entry("hooks".to_string())
+            .or_insert_with(|| json!([]));
         if !hooks_list.is_array() {
             *hooks_list = json!([]);
         }
-        let hooks_list = hooks_list.as_array_mut().expect("normalized to an array above");
+        let hooks_list = hooks_list
+            .as_array_mut()
+            .expect("normalized to an array above");
 
-        let already_present = hooks_list.iter().any(|h| h.get("command").and_then(Value::as_str) == Some(entry.command.as_str()));
+        let already_present = hooks_list
+            .iter()
+            .any(|h| h.get("command").and_then(Value::as_str) == Some(entry.command.as_str()));
         if already_present {
             return InstallOutcome::Unchanged;
         }
 
-        hooks_list.push(json!({ "type": "command", "command": entry.command, "timeout": entry.timeout }));
+        hooks_list
+            .push(json!({ "type": "command", "command": entry.command, "timeout": entry.timeout }));
         return InstallOutcome::Installed;
     }
 
@@ -144,7 +171,10 @@ pub fn install_hooks(settings: &mut Value, entry: &HookEntry) -> InstallOutcome 
     if let Some(matcher) = &entry.matcher {
         new_group.insert("matcher".to_string(), json!(matcher));
     }
-    new_group.insert("hooks".to_string(), json!([{ "type": "command", "command": entry.command, "timeout": entry.timeout }]));
+    new_group.insert(
+        "hooks".to_string(),
+        json!([{ "type": "command", "command": entry.command, "timeout": entry.timeout }]),
+    );
     event_array.push(Value::Object(new_group));
 
     InstallOutcome::Installed
@@ -159,7 +189,12 @@ mod tests {
     use super::*;
 
     fn bash_entry() -> HookEntry {
-        HookEntry::new("PreToolUse", Some("Bash".to_string()), "canon tasks done", 5)
+        HookEntry::new(
+            "PreToolUse",
+            Some("Bash".to_string()),
+            "canon tasks done",
+            5,
+        )
     }
 
     // ── install_hooks: idempotent, diff-only (spec.md "Installing hooks is idempotent") ──
@@ -207,9 +242,22 @@ mod tests {
 
         assert_eq!(outcome, InstallOutcome::Installed);
         let group = &settings["hooks"]["PreToolUse"][0];
-        let commands: Vec<&str> = group["hooks"].as_array().unwrap().iter().map(|h| h["command"].as_str().unwrap()).collect();
-        assert_eq!(commands, vec!["other-cli hook run pre-bash-guard", "canon tasks done"], "the existing third-party entry stays, ours is appended");
-        assert_eq!(settings["hooks"]["PreToolUse"].as_array().unwrap().len(), 1, "same matcher merges into the SAME group, not a second one");
+        let commands: Vec<&str> = group["hooks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| h["command"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            commands,
+            vec!["other-cli hook run pre-bash-guard", "canon tasks done"],
+            "the existing third-party entry stays, ours is appended"
+        );
+        assert_eq!(
+            settings["hooks"]["PreToolUse"].as_array().unwrap().len(),
+            1,
+            "same matcher merges into the SAME group, not a second one"
+        );
     }
 
     #[test]
@@ -221,12 +269,21 @@ mod tests {
                 ]
             }
         });
-        let entry = HookEntry::new("PostToolUse", Some("Bash".to_string()), "canon tasks done", 5);
+        let entry = HookEntry::new(
+            "PostToolUse",
+            Some("Bash".to_string()),
+            "canon tasks done",
+            5,
+        );
 
         install_hooks(&mut settings, &entry);
 
         let groups = settings["hooks"]["PostToolUse"].as_array().unwrap();
-        assert_eq!(groups.len(), 2, "a different matcher is a SEPARATE group, never merged into an unrelated one");
+        assert_eq!(
+            groups.len(),
+            2,
+            "a different matcher is a SEPARATE group, never merged into an unrelated one"
+        );
         assert_eq!(groups[0]["matcher"], "Edit|Write|MultiEdit|NotebookEdit");
         assert_eq!(groups[1]["matcher"], "Bash");
     }
@@ -239,7 +296,10 @@ mod tests {
         install_hooks(&mut settings, &entry);
 
         let group = &settings["hooks"]["Stop"][0];
-        assert!(group.get("matcher").is_none(), "matcher-less entries must never gain a null/absent-but-present matcher key");
+        assert!(
+            group.get("matcher").is_none(),
+            "matcher-less entries must never gain a null/absent-but-present matcher key"
+        );
     }
 
     #[test]
@@ -278,7 +338,10 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn run_script(path_dir: Option<&std::path::Path>, advisory: Option<&str>) -> std::process::ExitStatus {
+    fn run_script(
+        path_dir: Option<&std::path::Path>,
+        advisory: Option<&str>,
+    ) -> std::process::ExitStatus {
         // One directory per call: the tests run as threads of one process under `cargo test`, and a shared
         // path let one test truncate the script while another's `sh` was reading it (an empty script exits 0).
         let script_dir = tempfile::tempdir().unwrap();
@@ -292,10 +355,16 @@ mod tests {
 
         let mut cmd = Command::new("/bin/sh");
         cmd.arg(&script_path);
-        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
 
         let path_var = match path_dir {
-            Some(dir) => format!("{}:{}", dir.display(), std::env::var("PATH").unwrap_or_default()),
+            Some(dir) => format!(
+                "{}:{}",
+                dir.display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
             None => "/nonexistent-canon-gate-test-path".to_string(),
         };
         cmd.env("PATH", path_var);
@@ -309,14 +378,18 @@ mod tests {
             }
         }
 
-        cmd.status().expect("sh must be available to run the pre-commit script")
+        cmd.status()
+            .expect("sh must be available to run the pre-commit script")
     }
 
     #[cfg(unix)]
     #[test]
     fn exits_zero_when_canon_is_not_installed() {
         let status = run_script(None, None);
-        assert!(status.success(), "a missing canon binary must never block a commit (fail-soft, §7)");
+        assert!(
+            status.success(),
+            "a missing canon binary must never block a commit (fail-soft, §7)"
+        );
     }
 
     #[cfg(unix)]
@@ -325,7 +398,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         write_stub_canon(dir.path(), 1);
         let status = run_script(Some(dir.path()), None); // default is advisory (1)
-        assert!(status.success(), "CANON_GATE_ADVISORY defaults to 1 — a gate failure must not block the commit");
+        assert!(
+            status.success(),
+            "CANON_GATE_ADVISORY defaults to 1 — a gate failure must not block the commit"
+        );
     }
 
     #[cfg(unix)]
@@ -334,7 +410,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         write_stub_canon(dir.path(), 1);
         let status = run_script(Some(dir.path()), Some("0"));
-        assert!(!status.success(), "CANON_GATE_ADVISORY=0 must propagate a gate failure");
+        assert!(
+            !status.success(),
+            "CANON_GATE_ADVISORY=0 must propagate a gate failure"
+        );
     }
 
     #[cfg(unix)]

@@ -46,7 +46,11 @@ use chrono::Utc;
 use serde::Deserialize;
 
 fn run_canon(args: &[&str], cwd: &Path) -> Output {
-    hermetic::canon().args(args).current_dir(cwd).output().expect("spawn canon binary")
+    hermetic::canon()
+        .args(args)
+        .current_dir(cwd)
+        .output()
+        .expect("spawn canon binary")
 }
 
 fn stdout(output: &Output) -> String {
@@ -65,7 +69,12 @@ fn duckdb_available() -> bool {
 /// committed `packages/dashboard/fixtures/snapshot` is this file's
 /// EXPECTED oracle (module doc).
 fn canon_repo_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap().to_path_buf()
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf()
 }
 
 #[derive(Debug, Deserialize)]
@@ -81,8 +90,10 @@ struct Manifest {
 }
 
 fn read_manifest(dir: &Path) -> Manifest {
-    let text = std::fs::read_to_string(dir.join("manifest.json")).unwrap_or_else(|e| panic!("read {}: {e}", dir.join("manifest.json").display()));
-    serde_json::from_str(&text).unwrap_or_else(|e| panic!("parse {}: {e}", dir.join("manifest.json").display()))
+    let text = std::fs::read_to_string(dir.join("manifest.json"))
+        .unwrap_or_else(|e| panic!("read {}: {e}", dir.join("manifest.json").display()));
+    serde_json::from_str(&text)
+        .unwrap_or_else(|e| panic!("parse {}: {e}", dir.join("manifest.json").display()))
 }
 
 /// Every declared table's own Parquet column names, in order — shells
@@ -93,12 +104,29 @@ fn read_manifest(dir: &Path) -> Manifest {
 /// reasoning).
 fn parquet_columns(file: &Path) -> Vec<String> {
     let output = Command::new("duckdb")
-        .args(["-json", "-c", &format!("DESCRIBE SELECT * FROM read_parquet('{}')", file.display())])
+        .args([
+            "-json",
+            "-c",
+            &format!("DESCRIBE SELECT * FROM read_parquet('{}')", file.display()),
+        ])
         .output()
         .unwrap_or_else(|e| panic!("spawn duckdb DESCRIBE over {}: {e}", file.display()));
-    assert!(output.status.success(), "duckdb DESCRIBE {} failed: {}", file.display(), String::from_utf8_lossy(&output.stderr));
-    let rows: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout).unwrap_or_else(|e| panic!("duckdb -json DESCRIBE output for {}: {e}", file.display()));
-    rows.iter().map(|row| row["column_name"].as_str().expect("column_name field").to_string()).collect()
+    assert!(
+        output.status.success(),
+        "duckdb DESCRIBE {} failed: {}",
+        file.display(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let rows: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|e| panic!("duckdb -json DESCRIBE output for {}: {e}", file.display()));
+    rows.iter()
+        .map(|row| {
+            row["column_name"]
+                .as_str()
+                .expect("column_name field")
+                .to_string()
+        })
+        .collect()
 }
 
 /// Task 7.2's core selftest (module doc): a FRESH `canon report
@@ -138,18 +166,47 @@ fn fresh_snapshot_matches_the_committed_dashboard_fixture_contract() {
     );
 
     let fresh_repo = tempfile::tempdir().unwrap();
-    std::fs::write(fresh_repo.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap(); // `canon report` refuses a directory canon was never set up in
+    std::fs::write(
+        fresh_repo.path().join("canon.yaml"),
+        "storage:\n  mode: local\n  attachments: git\n",
+    )
+    .unwrap(); // `canon report` refuses a directory canon was never set up in
     let snapshot_dir = fresh_repo.path().join("snap-out");
-    let output = run_canon(&["report", "snapshot", "--repo", ".", snapshot_dir.to_str().unwrap()], fresh_repo.path());
-    assert!(output.status.success(), "canon report --snapshot must succeed over a fresh empty repo; stderr: {}", stderr(&output));
+    let output = run_canon(
+        &[
+            "report",
+            "snapshot",
+            "--repo",
+            ".",
+            snapshot_dir.to_str().unwrap(),
+        ],
+        fresh_repo.path(),
+    );
+    assert!(
+        output.status.success(),
+        "canon report --snapshot must succeed over a fresh empty repo; stderr: {}",
+        stderr(&output)
+    );
 
     let fresh_manifest = read_manifest(&snapshot_dir);
 
-    let fixture_tables: Vec<&str> = fixture_manifest.tables.iter().map(|t| t.table.as_str()).collect();
-    let fresh_tables: Vec<&str> = fresh_manifest.tables.iter().map(|t| t.table.as_str()).collect();
+    let fixture_tables: Vec<&str> = fixture_manifest
+        .tables
+        .iter()
+        .map(|t| t.table.as_str())
+        .collect();
+    let fresh_tables: Vec<&str> = fresh_manifest
+        .tables
+        .iter()
+        .map(|t| t.table.as_str())
+        .collect();
     assert_eq!(fresh_tables, fixture_tables, "a fresh snapshot's table list/order must match the committed dashboard fixture's SHARED SNAPSHOT CONTRACT exactly");
 
-    for (fixture_table, fresh_table) in fixture_manifest.tables.iter().zip(fresh_manifest.tables.iter()) {
+    for (fixture_table, fresh_table) in fixture_manifest
+        .tables
+        .iter()
+        .zip(fresh_manifest.tables.iter())
+    {
         let fixture_columns = parquet_columns(&fixture_dir.join(&fixture_table.file));
         let fresh_columns = parquet_columns(&snapshot_dir.join(&fresh_table.file));
         assert_eq!(
@@ -161,9 +218,22 @@ fn fresh_snapshot_matches_the_committed_dashboard_fixture_contract() {
 }
 
 fn write_evidence(ledger_root: &Path, task_id: &str) {
-    let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("selftest-agent", RoleId::parse("implementer").unwrap()));
-    let record = EvidenceRecord::new(envelope, Some(TaskId::parse(task_id).unwrap()), None, None, EvidenceVerdict::Faithful);
-    GitTier::new(ledger_root).write(&record).expect("write evidence record");
+    let envelope = Envelope::new(
+        1,
+        RecordKind::Evidence,
+        Utc::now(),
+        Actor::new("selftest-agent", RoleId::parse("implementer").unwrap()),
+    );
+    let record = EvidenceRecord::new(
+        envelope,
+        Some(TaskId::parse(task_id).unwrap()),
+        None,
+        None,
+        EvidenceVerdict::Faithful,
+    );
+    GitTier::new(ledger_root)
+        .write(&record)
+        .expect("write evidence record");
 }
 
 /// Task 7.2's other named half (module doc): `canon report`'s
@@ -185,9 +255,17 @@ fn report_and_snapshot_share_a_stable_digest_across_independent_runs() {
         return;
     }
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("canon.yaml"), "storage:\n  mode: local\n  attachments: git\n").unwrap(); // `canon report` refuses a directory canon was never set up in
+    std::fs::write(
+        dir.path().join("canon.yaml"),
+        "storage:\n  mode: local\n  attachments: git\n",
+    )
+    .unwrap(); // `canon report` refuses a directory canon was never set up in
     std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
-    std::fs::write(dir.path().join(".canon/policy.yaml"), "risk_routing:\n  reviewer: true\n").unwrap();
+    std::fs::write(
+        dir.path().join(".canon/policy.yaml"),
+        "risk_routing:\n  reviewer: true\n",
+    )
+    .unwrap();
     write_evidence(&dir.path().join(".canon/ledger"), "selftest-change#1");
 
     // `canon report --check` is byte-stable immediately after a write
@@ -198,19 +276,45 @@ fn report_and_snapshot_share_a_stable_digest_across_independent_runs() {
     let write = run_canon(&["report", "build", "--repo", "."], dir.path());
     assert!(write.status.success(), "stderr: {}", stderr(&write));
     let check = run_canon(&["report", "check", "--repo", "."], dir.path());
-    assert_eq!(check.status.code(), Some(0), "no-drift must exit 0 immediately after a write; stderr: {}", stderr(&check));
+    assert_eq!(
+        check.status.code(),
+        Some(0),
+        "no-drift must exit 0 immediately after a write; stderr: {}",
+        stderr(&check)
+    );
 
     // Two independent --snapshot runs against the SAME unchanged input.
     let snap_a = dir.path().join("snap-a");
-    let out_a = run_canon(&["report", "snapshot", "--repo", ".", snap_a.to_str().unwrap()], dir.path());
+    let out_a = run_canon(
+        &[
+            "report",
+            "snapshot",
+            "--repo",
+            ".",
+            snap_a.to_str().unwrap(),
+        ],
+        dir.path(),
+    );
     assert!(out_a.status.success(), "{}", stdout(&out_a));
     let manifest_a = read_manifest(&snap_a);
 
     let snap_b = dir.path().join("snap-b");
-    let out_b = run_canon(&["report", "snapshot", "--repo", ".", snap_b.to_str().unwrap()], dir.path());
+    let out_b = run_canon(
+        &[
+            "report",
+            "snapshot",
+            "--repo",
+            ".",
+            snap_b.to_str().unwrap(),
+        ],
+        dir.path(),
+    );
     assert!(out_b.status.success(), "{}", stdout(&out_b));
     let manifest_b = read_manifest(&snap_b);
 
-    assert_ne!(manifest_a.source_digest, "—", "a repo with real evidence + policy must never digest to the empty-corpus placeholder");
+    assert_ne!(
+        manifest_a.source_digest, "—",
+        "a repo with real evidence + policy must never digest to the empty-corpus placeholder"
+    );
     assert_eq!(manifest_a.source_digest, manifest_b.source_digest, "source_digest must be byte-stable across two independent --snapshot runs over unchanged input — the same property canon report --check's byte-diff gate depends on");
 }

@@ -19,7 +19,12 @@ fn spec_leaves() -> BTreeSet<String> {
     let path = repo_root().join("docs/cli/canon.cli.json");
     let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
     let spec: serde_json::Value = serde_json::from_str(&text).expect("command spec is JSON");
-    spec["operations"].as_object().expect("catalog has operations").keys().cloned().collect()
+    spec["operations"]
+        .as_object()
+        .expect("catalog has operations")
+        .keys()
+        .cloned()
+        .collect()
 }
 
 struct Row {
@@ -50,7 +55,10 @@ fn table() -> BTreeMap<String, Row> {
             cells.len()
         );
         let leaf = cells[0].trim().to_string();
-        let row = Row { happy: ids(cells[1]), failure: ids(cells[2]) };
+        let row = Row {
+            happy: ids(cells[1]),
+            failure: ids(cells[2]),
+        };
         assert!(
             rows.insert(leaf.clone(), row).is_none(),
             "leaf-scenarios.tsv line {}: leaf `{leaf}` appears twice",
@@ -61,7 +69,9 @@ fn table() -> BTreeMap<String, Row> {
 }
 
 fn feature_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else { return };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
     let mut entries: Vec<_> = entries.flatten().map(|e| e.path()).collect();
     entries.sort();
     for path in entries {
@@ -93,11 +103,15 @@ fn corpus() -> BTreeMap<String, BTreeSet<String>> {
     let mut files = Vec::new();
     feature_files(&root.join(".canon/specs"), &mut files);
     feature_files(&root.join("examples/platformer/specs"), &mut files);
-    assert!(!files.is_empty(), "no .feature files found under either spec root");
+    assert!(
+        !files.is_empty(),
+        "no .feature files found under either spec root"
+    );
 
     let mut scenarios: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for file in files {
-        let text = fs::read_to_string(&file).unwrap_or_else(|e| panic!("read {}: {e}", file.display()));
+        let text =
+            fs::read_to_string(&file).unwrap_or_else(|e| panic!("read {}: {e}", file.display()));
         let mut feature_tags: Vec<&str> = Vec::new();
         let mut pending: Vec<&str> = Vec::new();
         for line in text.lines().map(str::trim) {
@@ -114,7 +128,10 @@ fn corpus() -> BTreeMap<String, BTreeSet<String>> {
                     .map(str::to_string)
                     .collect();
                 for id in tags.iter().filter_map(|t| scenario_id(t)) {
-                    scenarios.entry(id.to_string()).or_default().extend(cases.iter().cloned());
+                    scenarios
+                        .entry(id.to_string())
+                        .or_default()
+                        .extend(cases.iter().cloned());
                 }
             } else if !line.is_empty() && !line.starts_with('#') {
                 pending.clear();
@@ -139,31 +156,43 @@ fn every_leaf_has_a_success_and_a_failure_scenario() {
     }
     for leaf in rows.keys() {
         if !leaves.contains(leaf) {
-            problems.push(format!("leaf `{leaf}`: row in leaf-scenarios.tsv but no such leaf in the command spec"));
+            problems.push(format!(
+                "leaf `{leaf}`: row in leaf-scenarios.tsv but no such leaf in the command spec"
+            ));
         }
     }
 
     for (leaf, row) in &rows {
         if row.happy.is_empty() {
-            problems.push(format!("leaf `{leaf}`: no success-path (happy) scenario id"));
+            problems.push(format!(
+                "leaf `{leaf}`: no success-path (happy) scenario id"
+            ));
         }
         if row.failure.is_empty() {
             problems.push(format!("leaf `{leaf}`: no failure-path scenario id"));
         }
         for id in &row.happy {
             match corpus.get(id) {
-                None => problems.push(format!("leaf `{leaf}`: happy scenario `{id}` does not exist in the corpus")),
+                None => problems.push(format!(
+                    "leaf `{leaf}`: happy scenario `{id}` does not exist in the corpus"
+                )),
                 Some(cases) if cases.contains("failure") => {
-                    problems.push(format!("leaf `{leaf}`: happy scenario `{id}` is tagged @case:failure"));
+                    problems.push(format!(
+                        "leaf `{leaf}`: happy scenario `{id}` is tagged @case:failure"
+                    ));
                 }
                 Some(_) => {}
             }
         }
         for id in &row.failure {
             match corpus.get(id) {
-                None => problems.push(format!("leaf `{leaf}`: failure scenario `{id}` does not exist in the corpus")),
+                None => problems.push(format!(
+                    "leaf `{leaf}`: failure scenario `{id}` does not exist in the corpus"
+                )),
                 Some(cases) if !cases.contains("failure") => {
-                    problems.push(format!("leaf `{leaf}`: failure scenario `{id}` is not tagged @case:failure"));
+                    problems.push(format!(
+                        "leaf `{leaf}`: failure scenario `{id}` is not tagged @case:failure"
+                    ));
                 }
                 Some(_) => {}
             }

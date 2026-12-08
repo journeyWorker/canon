@@ -85,7 +85,11 @@ impl Literal {
             Value::Bool(b) => Some(Literal::Bool(*b)),
             Value::Number(n) => n.as_f64().map(Literal::Num),
             Value::String(s) => Some(Literal::Str(s.clone())),
-            Value::Sequence(items) => items.iter().map(Literal::from_yaml).collect::<Option<Vec<_>>>().map(Literal::List),
+            Value::Sequence(items) => items
+                .iter()
+                .map(Literal::from_yaml)
+                .collect::<Option<Vec<_>>>()
+                .map(Literal::List),
             Value::Mapping(m) => {
                 let mut out = std::collections::BTreeMap::new();
                 for (k, val) in m {
@@ -120,7 +124,9 @@ pub fn type_accepts(ty: &Type, lit: &Literal) -> bool {
         (Type::List(inner), Literal::List(items)) => items.iter().all(|i| type_accepts(inner, i)),
         (Type::Domain(_), Literal::Str(_)) => true,
         (Type::Evidence, Literal::Map(m)) => {
-            m.len() == 2 && matches!(m.get("kind"), Some(Literal::Str(_))) && matches!(m.get("ref"), Some(Literal::Str(_)))
+            m.len() == 2
+                && matches!(m.get("kind"), Some(Literal::Str(_)))
+                && matches!(m.get("ref"), Some(Literal::Str(_)))
         }
         _ => false,
     }
@@ -199,16 +205,31 @@ mod tests {
     #[test]
     fn bare_scalar_types_parse_from_plain_strings() {
         assert_eq!(serde_yaml::from_str::<Type>("bool").unwrap(), Type::Bool);
-        assert_eq!(serde_yaml::from_str::<Type>("number").unwrap(), Type::Number);
+        assert_eq!(
+            serde_yaml::from_str::<Type>("number").unwrap(),
+            Type::Number
+        );
         assert_eq!(serde_yaml::from_str::<Type>("string").unwrap(), Type::Str);
-        assert_eq!(serde_yaml::from_str::<Type>("evidence").unwrap(), Type::Evidence);
+        assert_eq!(
+            serde_yaml::from_str::<Type>("evidence").unwrap(),
+            Type::Evidence
+        );
     }
 
     #[test]
     fn inline_enum_and_list_and_domain_parse_from_single_key_maps() {
-        assert_eq!(serde_yaml::from_str::<Type>("enum: [a, b]").unwrap(), Type::Enum(vec!["a".into(), "b".into()]));
-        assert_eq!(serde_yaml::from_str::<Type>("list: string").unwrap(), Type::List(Box::new(Type::Str)));
-        assert_eq!(serde_yaml::from_str::<Type>("domain: task-status").unwrap(), Type::Domain("task-status".into()));
+        assert_eq!(
+            serde_yaml::from_str::<Type>("enum: [a, b]").unwrap(),
+            Type::Enum(vec!["a".into(), "b".into()])
+        );
+        assert_eq!(
+            serde_yaml::from_str::<Type>("list: string").unwrap(),
+            Type::List(Box::new(Type::Str))
+        );
+        assert_eq!(
+            serde_yaml::from_str::<Type>("domain: task-status").unwrap(),
+            Type::Domain("task-status".into())
+        );
     }
 
     #[test]

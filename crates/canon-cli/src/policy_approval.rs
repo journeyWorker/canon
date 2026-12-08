@@ -26,8 +26,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use canon_model::{paths, ApprovalRelay};
-use schemars::JsonSchema;
 use chrono::{SecondsFormat, Utc};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -60,7 +60,10 @@ pub enum ApprovalState {
     /// A policy exists and no approval file does.
     Unapproved,
     /// The policy's bytes changed after the recorded approval.
-    Changed { approval: PolicyApproval, current_digest: String },
+    Changed {
+        approval: PolicyApproval,
+        current_digest: String,
+    },
     /// The approval file exists but is not a readable approval record.
     Unreadable { detail: String },
 }
@@ -79,17 +82,28 @@ pub fn approval_state(repo: &Path) -> ApprovalState {
     let text = match canon_store::eio::read_to_string(repo.join(paths::POLICY_APPROVAL_FILE)) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return ApprovalState::Unapproved,
-        Err(e) => return ApprovalState::Unreadable { detail: e.to_string() },
+        Err(e) => {
+            return ApprovalState::Unreadable {
+                detail: e.to_string(),
+            }
+        }
     };
     let approval: PolicyApproval = match serde_json::from_str(&text) {
         Ok(approval) => approval,
-        Err(e) => return ApprovalState::Unreadable { detail: e.to_string() },
+        Err(e) => {
+            return ApprovalState::Unreadable {
+                detail: e.to_string(),
+            }
+        }
     };
     let current_digest = policy_digest(&policy);
     if approval.policy_digest == current_digest {
         ApprovalState::Approved(approval)
     } else {
-        ApprovalState::Changed { approval, current_digest }
+        ApprovalState::Changed {
+            approval,
+            current_digest,
+        }
     }
 }
 
@@ -167,7 +181,11 @@ pub const REAPPROVE_HINT: &str = "the human re-approves the policy in force with
 /// [`closed_failure`] as the violation `canon gate check` reports.
 pub fn violation(repo: &Path) -> Option<canon_gate::Violation> {
     let (closed, detail) = closed_failure(repo)?;
-    Some(canon_gate::Violation::new(canon_gate::FailureClass::UnreviewedPromotion, "policy", format!("{}: {detail}; {REAPPROVE_HINT}", closed.label())))
+    Some(canon_gate::Violation::new(
+        canon_gate::FailureClass::UnreviewedPromotion,
+        "policy",
+        format!("{}: {detail}; {REAPPROVE_HINT}", closed.label()),
+    ))
 }
 
 /// `canon policy get`: the policy's digest and what its approval says.
@@ -214,7 +232,9 @@ impl crate::reports::Report for PolicyApproveReport<'_> {}
 pub fn run_show(repo: &Path, json: bool) -> u8 {
     let repo = resolve_repo_root(repo);
     let state = approval_state(&repo);
-    let current = fs::read(repo.join(paths::POLICY_FILE)).ok().map(|bytes| policy_digest(&bytes));
+    let current = fs::read(repo.join(paths::POLICY_FILE))
+        .ok()
+        .map(|bytes| policy_digest(&bytes));
     let (name, approval, detail) = match &state {
         ApprovalState::NoPolicy => ("none", None, None),
         ApprovalState::Approved(a) => ("approved", Some(a), None),
@@ -240,7 +260,10 @@ pub fn run_show(repo: &Path, json: bool) -> u8 {
     }
     println!("policy: {}", paths::POLICY_FILE);
     println!("digest: {}", current.as_deref().unwrap_or("-"));
-    println!("approval: {name}{}", detail.map_or_default(|d| format!(" ({d})")));
+    println!(
+        "approval: {name}{}",
+        detail.map_or_default(|d| format!(" ({d})"))
+    );
     if let Some(a) = approval {
         println!("approved by: {}", a.approved_by);
         println!("approved at: {}", a.approved_at);
@@ -260,9 +283,20 @@ pub fn run_show(repo: &Path, json: bool) -> u8 {
 
 /// The recorded approval when it already covers the policy's current bytes
 /// and says what a repeat of `by` with `note` would record, up to its time.
-pub fn matching_approval(repo: &Path, by: &str, note: Option<&str>, relay: Option<&ApprovalRelay>) -> Option<PolicyApproval> {
+pub fn matching_approval(
+    repo: &Path,
+    by: &str,
+    note: Option<&str>,
+    relay: Option<&ApprovalRelay>,
+) -> Option<PolicyApproval> {
     match approval_state(repo) {
-        ApprovalState::Approved(approval) if approval.approved_by == by && approval.note.as_deref() == note && approval.relay.as_ref() == relay => Some(approval),
+        ApprovalState::Approved(approval)
+            if approval.approved_by == by
+                && approval.note.as_deref() == note
+                && approval.relay.as_ref() == relay =>
+        {
+            Some(approval)
+        }
         _ => None,
     }
 }
@@ -296,13 +330,30 @@ pub enum PolicyApprovalError {
 /// repo root. `Err` carries the refusal (no policy to approve, an
 /// empty `by`, or a read/write failure). Shared by `canon policy approve`
 /// and `canon briefs approve`, which records both in one call.
-pub fn record(repo: &Path, by: &str, note: Option<&str>, relay: Option<&ApprovalRelay>) -> Result<PolicyApproval, PolicyApprovalError> {
-    record_at(repo, by, note, &Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true), relay)
+pub fn record(
+    repo: &Path,
+    by: &str,
+    note: Option<&str>,
+    relay: Option<&ApprovalRelay>,
+) -> Result<PolicyApproval, PolicyApprovalError> {
+    record_at(
+        repo,
+        by,
+        note,
+        &Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true),
+        relay,
+    )
 }
 
 /// [`record`] at `approved_at` (an RFC 3339 time to the second): `canon briefs
 /// approve` writes the brief and the policy approval with one time.
-pub fn record_at(repo: &Path, by: &str, note: Option<&str>, approved_at: &str, relay: Option<&ApprovalRelay>) -> Result<PolicyApproval, PolicyApprovalError> {
+pub fn record_at(
+    repo: &Path,
+    by: &str,
+    note: Option<&str>,
+    approved_at: &str,
+    relay: Option<&ApprovalRelay>,
+) -> Result<PolicyApproval, PolicyApprovalError> {
     if by.trim().is_empty() {
         return Err(PolicyApprovalError::BlankApprover);
     }
@@ -312,36 +363,59 @@ pub fn record_at(repo: &Path, by: &str, note: Option<&str>, approved_at: &str, r
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             return Err(PolicyApprovalError::NoPolicy { path: policy_path });
         }
-        Err(source) => return Err(PolicyApprovalError::ReadPolicy { path: policy_path, source }),
+        Err(source) => {
+            return Err(PolicyApprovalError::ReadPolicy {
+                path: policy_path,
+                source,
+            })
+        }
     };
     // Approving what is approved already, by the same approver in the same words, writes nothing: the record keeps its time.
     if let ApprovalState::Approved(existing) = approval_state(repo) {
-        if existing.approved_by == by && existing.note.as_deref() == note && existing.relay.as_ref() == relay {
+        if existing.approved_by == by
+            && existing.note.as_deref() == note
+            && existing.relay.as_ref() == relay
+        {
             return Ok(existing);
         }
     }
     let approval = PolicyApproval {
         policy_digest: policy_digest(&policy),
         approved_by: by.to_string(),
-        approved_at: approved_at.to_string(), note: note.map(str::to_string),
+        approved_at: approved_at.to_string(),
+        note: note.map(str::to_string),
         relay: relay.cloned(),
     };
     let approval_path = repo.join(paths::POLICY_APPROVAL_FILE);
-    let mut body = serde_json::to_string_pretty(&approval).expect("a PolicyApproval always serializes");
+    let mut body =
+        serde_json::to_string_pretty(&approval).expect("a PolicyApproval always serializes");
     body.push('\n');
-    fs::write(&approval_path, body).map_err(|source| PolicyApprovalError::WriteApproval { path: approval_path, source })?;
+    fs::write(&approval_path, body).map_err(|source| PolicyApprovalError::WriteApproval {
+        path: approval_path,
+        source,
+    })?;
     Ok(approval)
 }
 
 /// `canon policy approve`. Returns the process exit code: `0` written,
 /// `2` refused (no policy to approve, an empty `--approver`, or an approval
 /// file that cannot be written), `1` when the write of the approval failed.
-pub fn run_approve(repo: &Path, by: &str, note: Option<&str>, relay: Option<&ApprovalRelay>, json: bool) -> u8 {
+pub fn run_approve(
+    repo: &Path,
+    by: &str,
+    note: Option<&str>,
+    relay: Option<&ApprovalRelay>,
+    json: bool,
+) -> u8 {
     let repo = resolve_repo_root(repo);
     let existing = matching_approval(&repo, by, note, relay);
     let unchanged = existing.is_some();
     if !unchanged && !by.trim().is_empty() && repo.join(paths::POLICY_FILE).is_file() {
-        if let Some(code) = crate::write_mode::refuse_unwritable(&[&repo.join(paths::POLICY_APPROVAL_FILE)], "canon policy approve", json) {
+        if let Some(code) = crate::write_mode::refuse_unwritable(
+            &[&repo.join(paths::POLICY_APPROVAL_FILE)],
+            "canon policy approve",
+            json,
+        ) {
             return code;
         }
     }
@@ -361,8 +435,22 @@ pub fn run_approve(repo: &Path, by: &str, note: Option<&str>, relay: Option<&App
                     crate::write_mode::DIRECT
                 );
             }
-            let data = PolicyApproveReport { policy: paths::POLICY_FILE, policy_digest: &approval.policy_digest, approved_by: &approval.approved_by, approved_at: &approval.approved_at, approval: paths::POLICY_APPROVAL_FILE, relay: approval.relay.as_ref() };
-            crate::next::finish(&repo, "policy approve", &crate::next::Scope::Repo, false, json, &data);
+            let data = PolicyApproveReport {
+                policy: paths::POLICY_FILE,
+                policy_digest: &approval.policy_digest,
+                approved_by: &approval.approved_by,
+                approved_at: &approval.approved_at,
+                approval: paths::POLICY_APPROVAL_FILE,
+                relay: approval.relay.as_ref(),
+            };
+            crate::next::finish(
+                &repo,
+                "policy approve",
+                &crate::next::Scope::Repo,
+                false,
+                json,
+                &data,
+            );
             0
         }
         Err(e) => {
@@ -370,11 +458,17 @@ pub fn run_approve(repo: &Path, by: &str, note: Option<&str>, relay: Option<&App
             let code = match &e {
                 PolicyApprovalError::WriteApproval { .. } => "POLICY_APPROVAL_FAILED",
                 PolicyApprovalError::NoPolicy { .. } => "POLICY_REQUIRED",
-                PolicyApprovalError::ReadPolicy { source, .. } => crate::read_cause::policy_code(source),
+                PolicyApprovalError::ReadPolicy { source, .. } => {
+                    crate::read_cause::policy_code(source)
+                }
                 PolicyApprovalError::BlankApprover => "APPROVAL_INVALID",
             };
             let refusal = crate::cli_error::refused(code, e.to_string()).hint(atip::Hint::text("with no policy, `canon init` writes a starter one; otherwise check that .canon/policy.yaml is readable and writable, then run `canon policy approve --approver <name>` again"));
-            let refusal = if matches!(e, PolicyApprovalError::BlankApprover) { refusal.field("--approver") } else { refusal };
+            let refusal = if matches!(e, PolicyApprovalError::BlankApprover) {
+                refusal.field("--approver")
+            } else {
+                refusal
+            };
             refusal.emit("canon policy approve", json)
         }
     }
@@ -406,13 +500,26 @@ mod tests {
     fn approval_tracks_the_policy_bytes() {
         let dir = repo_with_policy("spec_coverage: {}\n");
         assert_eq!(approval_state(dir.path()), ApprovalState::Unapproved);
-        assert_eq!(run_approve(dir.path(), "alice", Some("first look"), None, false), 0);
-        assert!(matches!(&approval_state(dir.path()), ApprovalState::Approved(a) if a.approved_by == "alice" && a.note.as_deref() == Some("first look")));
+        assert_eq!(
+            run_approve(dir.path(), "alice", Some("first look"), None, false),
+            0
+        );
+        assert!(
+            matches!(&approval_state(dir.path()), ApprovalState::Approved(a) if a.approved_by == "alice" && a.note.as_deref() == Some("first look"))
+        );
         assert_eq!(advisory(dir.path()), None);
 
-        fs::write(dir.path().join(paths::POLICY_FILE), "spec_coverage: { require_evidence: true }\n").unwrap();
-        assert!(matches!(approval_state(dir.path()), ApprovalState::Changed { .. }));
-        assert!(advisory(dir.path()).is_some_and(|warning| warning.code == "POLICY_CHANGED_SINCE_APPROVAL"));
+        fs::write(
+            dir.path().join(paths::POLICY_FILE),
+            "spec_coverage: { require_evidence: true }\n",
+        )
+        .unwrap();
+        assert!(matches!(
+            approval_state(dir.path()),
+            ApprovalState::Changed { .. }
+        ));
+        assert!(advisory(dir.path())
+            .is_some_and(|warning| warning.code == "POLICY_CHANGED_SINCE_APPROVAL"));
     }
 
     #[test]
@@ -431,6 +538,9 @@ mod tests {
             r#"{"policy_digest":"sha256:00","approved_by":"a","approved_at":"t","note":null,"extra":1}"#,
         )
         .unwrap();
-        assert!(matches!(approval_state(dir.path()), ApprovalState::Unreadable { .. }));
+        assert!(matches!(
+            approval_state(dir.path()),
+            ApprovalState::Unreadable { .. }
+        ));
     }
 }

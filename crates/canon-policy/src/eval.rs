@@ -141,7 +141,12 @@ pub enum PolicyError {
     #[error(
         "estimated comprehension work ({longest_list}^{nesting} = {estimated}) exceeds canon-policy's {limit}-iteration evaluation bound — evaluation was never started"
     )]
-    EvalWorkTooLarge { estimated: u64, limit: u64, longest_list: usize, nesting: usize },
+    EvalWorkTooLarge {
+        estimated: u64,
+        limit: u64,
+        longest_list: usize,
+        nesting: usize,
+    },
 }
 
 /// A defensive bound on the total JSON node count (every array element,
@@ -162,7 +167,10 @@ fn count_json_nodes(value: &serde_json::Value) -> usize {
     match value {
         serde_json::Value::Array(items) => 1 + items.iter().map(count_json_nodes).sum::<usize>(),
         serde_json::Value::Object(map) => 1 + map.values().map(count_json_nodes).sum::<usize>(),
-        serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) | serde_json::Value::String(_) => 1,
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_) => 1,
     }
 }
 
@@ -196,7 +204,10 @@ fn max_list_len(value: &serde_json::Value) -> usize {
             items.len().max(deepest)
         }
         serde_json::Value::Object(map) => map.values().map(max_list_len).max().unwrap_or(0),
-        serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) | serde_json::Value::String(_) => 0,
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_) => 0,
     }
 }
 
@@ -204,14 +215,24 @@ fn max_list_len(value: &serde_json::Value) -> usize {
 /// representation — `serde_json::to_value(&some_canon_model_record)`) and
 /// `now` (the caller-supplied "current time" `age_days` uses, design D4 —
 /// never read from the wall clock internally), bounded by `budget`.
-pub fn evaluate(compiled: &CompiledPolicy, record: &serde_json::Value, now: DateTime<Utc>, budget: EvalBudget) -> Result<PolicyValue, PolicyError> {
+pub fn evaluate(
+    compiled: &CompiledPolicy,
+    record: &serde_json::Value,
+    now: DateTime<Utc>,
+    budget: EvalBudget,
+) -> Result<PolicyValue, PolicyError> {
     let nodes = count_json_nodes(record);
     if nodes > MAX_RECORD_JSON_NODES {
-        return Err(PolicyError::RecordTooLarge { nodes, limit: MAX_RECORD_JSON_NODES });
+        return Err(PolicyError::RecordTooLarge {
+            nodes,
+            limit: MAX_RECORD_JSON_NODES,
+        });
     }
     if compiled.comprehension_nesting > 0 {
         let longest_list = max_list_len(record);
-        let estimated = (longest_list as u64).checked_pow(u32::try_from(compiled.comprehension_nesting).unwrap_or(u32::MAX)).unwrap_or(u64::MAX);
+        let estimated = (longest_list as u64)
+            .checked_pow(u32::try_from(compiled.comprehension_nesting).unwrap_or(u32::MAX))
+            .unwrap_or(u64::MAX);
         if estimated > MAX_ESTIMATED_COMPREHENSION_WORK {
             return Err(PolicyError::EvalWorkTooLarge {
                 estimated,
@@ -227,12 +248,16 @@ pub fn evaluate(compiled: &CompiledPolicy, record: &serde_json::Value, now: Date
     let record_json = record.clone();
 
     let (tx, rx) = mpsc::channel();
-    let spawned = thread::Builder::new().name("canon-policy-eval".to_string()).spawn(move || {
-        let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| run(&program, &record_fields, &record_json, now)));
-        // The receiver may already be gone (budget exceeded, caller moved
-        // on) — a dropped-receiver send error is expected, not a bug.
-        let _ = tx.send(outcome);
-    });
+    let spawned = thread::Builder::new()
+        .name("canon-policy-eval".to_string())
+        .spawn(move || {
+            let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                run(&program, &record_fields, &record_json, now)
+            }));
+            // The receiver may already be gone (budget exceeded, caller moved
+            // on) — a dropped-receiver send error is expected, not a bug.
+            let _ = tx.send(outcome);
+        });
     let Ok(handle) = spawned else {
         return Err(PolicyError::Panicked);
     };
@@ -257,7 +282,12 @@ pub fn evaluate(compiled: &CompiledPolicy, record: &serde_json::Value, now: Date
     }
 }
 
-fn run(program: &cel::Program, record_fields: &BTreeMap<String, CelType>, record_json: &serde_json::Value, now: DateTime<Utc>) -> cel::ResolveResult {
+fn run(
+    program: &cel::Program,
+    record_fields: &BTreeMap<String, CelType>,
+    record_json: &serde_json::Value,
+    now: DateTime<Utc>,
+) -> cel::ResolveResult {
     let mut ctx = cel::Context::empty();
     let record_value = json_map_to_cel(record_json, record_fields);
     ctx.add_variable_from_value("record", record_value);
@@ -287,7 +317,10 @@ pub(crate) fn json_to_cel(json: &serde_json::Value, ty: &CelType) -> cel::Value 
         return cel::Value::Null;
     }
     match ty {
-        CelType::Timestamp => match json.as_str().and_then(|s| DateTime::parse_from_rfc3339(s).ok()) {
+        CelType::Timestamp => match json
+            .as_str()
+            .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+        {
             Some(dt) => cel::Value::Timestamp(dt),
             None => cel::Value::Null,
         },
@@ -300,7 +333,9 @@ pub(crate) fn json_to_cel(json: &serde_json::Value, ty: &CelType) -> cel::Value 
         CelType::Double => json.as_f64().map_or(cel::Value::Null, cel::Value::Float),
         CelType::Bool => json.as_bool().map_or(cel::Value::Null, cel::Value::Bool),
         CelType::List(inner) => match json.as_array() {
-            Some(items) => cel::Value::List(Arc::new(items.iter().map(|item| json_to_cel(item, inner)).collect())),
+            Some(items) => cel::Value::List(Arc::new(
+                items.iter().map(|item| json_to_cel(item, inner)).collect(),
+            )),
             None => cel::Value::Null,
         },
         CelType::Map(fields) => json_map_to_cel(json, fields),
@@ -341,9 +376,14 @@ fn json_dyn_to_cel(json: &serde_json::Value) -> cel::Value {
             }
         }
         serde_json::Value::String(s) => cel::Value::String(Arc::new(s.clone())),
-        serde_json::Value::Array(items) => cel::Value::List(Arc::new(items.iter().map(json_dyn_to_cel).collect())),
+        serde_json::Value::Array(items) => {
+            cel::Value::List(Arc::new(items.iter().map(json_dyn_to_cel).collect()))
+        }
         serde_json::Value::Object(obj) => {
-            let map: HashMap<String, cel::Value> = obj.iter().map(|(k, v)| (k.clone(), json_dyn_to_cel(v))).collect();
+            let map: HashMap<String, cel::Value> = obj
+                .iter()
+                .map(|(k, v)| (k.clone(), json_dyn_to_cel(v)))
+                .collect();
             map.into()
         }
     }
@@ -383,7 +423,9 @@ mod tests {
     fn age_days_uses_caller_supplied_now_not_the_wall_clock() {
         let bindings = bindings_for(RecordKind::Task, &SchemaRegistry::load());
         let compiled = compile("age_days(record.at)", &bindings).unwrap();
-        let now = DateTime::parse_from_rfc3339("2026-01-11T00:00:00Z").unwrap().with_timezone(&Utc);
+        let now = DateTime::parse_from_rfc3339("2026-01-11T00:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
         let result = evaluate(&compiled, &task_record(), now, EvalBudget::default()).unwrap();
         assert_eq!(result, PolicyValue::Int(10));
     }
@@ -397,17 +439,29 @@ mod tests {
         // main push of 0.41.0); an already-sent result is returned. So one call
         // cannot prove the timeout path; many calls can: every answer is either
         // the timeout or the true result, and the timeout is reached.
-        let compiled = compile("[1,2,3,4,5,6,7,8,9,10].map(x, x * 2).map(x, x * 2).map(x, x * 2) != []", &bindings).unwrap();
+        let compiled = compile(
+            "[1,2,3,4,5,6,7,8,9,10].map(x, x * 2).map(x, x * 2).map(x, x * 2) != []",
+            &bindings,
+        )
+        .unwrap();
         let now = Utc::now();
         let mut timed_out = 0;
         for _ in 0..200 {
-            match evaluate(&compiled, &task_record(), now, EvalBudget(Duration::from_nanos(1))) {
+            match evaluate(
+                &compiled,
+                &task_record(),
+                now,
+                EvalBudget(Duration::from_nanos(1)),
+            ) {
                 Err(PolicyError::BudgetExceeded(_)) => timed_out += 1,
                 Ok(PolicyValue::Bool(true)) => {}
                 other => panic!("expected BudgetExceeded or the true result, got {other:?}"),
             }
         }
-        assert!(timed_out > 0, "200 evaluations with a 1 ns budget never reached the timeout");
+        assert!(
+            timed_out > 0,
+            "200 evaluations with a 1 ns budget never reached the timeout"
+        );
     }
 
     #[test]
@@ -421,10 +475,17 @@ mod tests {
         let bindings = bindings_for(RecordKind::Task, &SchemaRegistry::load());
         let compiled = compile("record.status == 'completed'", &bindings).unwrap();
         let mut record = task_record();
-        record["pathological"] = serde_json::Value::Array((0..i64::try_from(MAX_RECORD_JSON_NODES + 1).expect("node cap fits i64")).map(serde_json::Value::from).collect());
+        record["pathological"] = serde_json::Value::Array(
+            (0..i64::try_from(MAX_RECORD_JSON_NODES + 1).expect("node cap fits i64"))
+                .map(serde_json::Value::from)
+                .collect(),
+        );
         let now = Utc::now();
         let result = evaluate(&compiled, &record, now, EvalBudget::default());
-        assert!(matches!(result, Err(PolicyError::RecordTooLarge { .. })), "expected RecordTooLarge, got {result:?}");
+        assert!(
+            matches!(result, Err(PolicyError::RecordTooLarge { .. })),
+            "expected RecordTooLarge, got {result:?}"
+        );
     }
 
     #[test]
@@ -435,7 +496,8 @@ mod tests {
         // never becomes a `CompiledPolicy` this module could even call
         // `evaluate` on, let alone spawn a thread for.
         let bindings = bindings_for(RecordKind::Task, &SchemaRegistry::load());
-        let pathological = "[1,2,3].map(a, [1,2,3].map(b, [1,2,3].map(c, [1,2,3].map(d, a + b + c + d)))) != []";
+        let pathological =
+            "[1,2,3].map(a, [1,2,3].map(b, [1,2,3].map(c, [1,2,3].map(d, a + b + c + d)))) != []";
         assert!(compile(pathological, &bindings).is_err(), "a pathologically nested comprehension must be rejected at compile(), not reach evaluate()");
     }
 
@@ -452,12 +514,21 @@ mod tests {
         // individually-generous bounds is what this check exists to
         // catch.
         let bindings = bindings_for(RecordKind::Handoff, &SchemaRegistry::load());
-        let compiled = compile("record.tags.map(a, record.tags.map(b, a + b)) != []", &bindings).unwrap();
-        let tags: Vec<serde_json::Value> = (0..500).map(|i| serde_json::Value::String(format!("t{i}"))).collect();
+        let compiled = compile(
+            "record.tags.map(a, record.tags.map(b, a + b)) != []",
+            &bindings,
+        )
+        .unwrap();
+        let tags: Vec<serde_json::Value> = (0..500)
+            .map(|i| serde_json::Value::String(format!("t{i}")))
+            .collect();
         let record = json!({ "tags": tags });
         let now = Utc::now();
         let result = evaluate(&compiled, &record, now, EvalBudget::default());
-        assert!(matches!(result, Err(PolicyError::EvalWorkTooLarge { .. })), "expected EvalWorkTooLarge, got {result:?}");
+        assert!(
+            matches!(result, Err(PolicyError::EvalWorkTooLarge { .. })),
+            "expected EvalWorkTooLarge, got {result:?}"
+        );
     }
 
     #[test]
@@ -470,7 +541,9 @@ mod tests {
         // this check runs (the size cap above already rejected it).
         let bindings = bindings_for(RecordKind::Handoff, &SchemaRegistry::load());
         let compiled = compile("record.tags.exists(a, a == 't1')", &bindings).unwrap();
-        let tags: Vec<serde_json::Value> = (0..5000).map(|i| serde_json::Value::String(format!("t{i}"))).collect();
+        let tags: Vec<serde_json::Value> = (0..5000)
+            .map(|i| serde_json::Value::String(format!("t{i}")))
+            .collect();
         let record = json!({ "tags": tags });
         let now = Utc::now();
         let result = evaluate(&compiled, &record, now, EvalBudget::default());

@@ -120,12 +120,19 @@ pub const PUSH_NOTE: &str = "in remote mode (`storage.mode: remote`) the write i
 
 /// The class of the leaf `command`, `None` for a leaf that reads.
 pub fn class_of(command: &str) -> Option<Class> {
-    CLASSES.iter().find(|(path, ..)| *path == command).map(|(_, class, _)| *class)
+    CLASSES
+        .iter()
+        .find(|(path, ..)| *path == command)
+        .map(|(_, class, _)| *class)
 }
 
 /// The leaves of [`crate::schema::META`] whose effect is not `read` and that [`CLASSES`] does not judge.
 pub fn unclassified() -> Vec<&'static str> {
-    crate::schema::META.iter().filter(|row| row.effect != crate::schema::Effect::Read && class_of(row.path).is_none()).map(|row| row.path).collect()
+    crate::schema::META
+        .iter()
+        .filter(|row| row.effect != crate::schema::Effect::Read && class_of(row.path).is_none())
+        .map(|row| row.path)
+        .collect()
 }
 
 /// The internal variable a batch run sets for its children: the parent holds the records commit of the whole batch, so a
@@ -142,7 +149,8 @@ pub fn batch_child() -> bool {
 /// # Errors
 /// What reading `canon.yaml` refuses with.
 pub fn settings(root: &Path) -> Result<Option<RemoteConfig>, CliError> {
-    let storage = crate::stores::read_storage(&root.join("canon.yaml")).map_err(|e| crate::read_cause::store_cli_error(&e))?;
+    let storage = crate::stores::read_storage(&root.join("canon.yaml"))
+        .map_err(|e| crate::read_cause::store_cli_error(&e))?;
     Ok(storage.remote)
 }
 
@@ -151,7 +159,12 @@ pub fn settings(root: &Path) -> Result<Option<RemoteConfig>, CliError> {
 /// # Errors
 /// `REMOTE_MODE_REQUIRED` in local mode.
 pub fn require(root: &Path) -> Result<RemoteConfig, CliError> {
-    settings(root)?.ok_or_else(|| refused("REMOTE_MODE_REQUIRED", "this repository is in local mode: canon.yaml has no `storage.mode: remote`"))
+    settings(root)?.ok_or_else(|| {
+        refused(
+            "REMOTE_MODE_REQUIRED",
+            "this repository is in local mode: canon.yaml has no `storage.mode: remote`",
+        )
+    })
 }
 
 /// A product repository on GitHub: its owner and name, lowercased.
@@ -186,14 +199,27 @@ pub fn parse_github(text: &str) -> Option<Product> {
     let rest = rest.trim_end_matches('/');
     let rest = rest.strip_suffix(".git").unwrap_or(rest);
     let (owner, name) = rest.split_once('/')?;
-    let valid = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
-    (valid(owner) && valid(name)).then(|| Product { owner: owner.to_ascii_lowercase(), name: name.to_ascii_lowercase() })
+    let valid = |part: &str| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    };
+    (valid(owner) && valid(name)).then(|| Product {
+        owner: owner.to_ascii_lowercase(),
+        name: name.to_ascii_lowercase(),
+    })
 }
 
 /// The URL of `origin` in the product repository at `root`, as configured, when it has one: the name of the repository, before an
 /// `insteadOf` rule points git elsewhere (a mirror, ssh).
 pub fn origin_url(root: &Path) -> Option<String> {
-    GitCall::new(root).args(["config", "--get", "remote.origin.url"]).run().ok().map(|output| output.stdout_trimmed()).filter(|url| !url.is_empty())
+    GitCall::new(root)
+        .args(["config", "--get", "remote.origin.url"])
+        .run()
+        .ok()
+        .map(|output| output.stdout_trimmed())
+        .filter(|url| !url.is_empty())
 }
 
 /// The product repository: `remote.product` when set (or `given`), else `origin`.
@@ -203,7 +229,10 @@ pub fn origin_url(root: &Path) -> Option<String> {
 pub fn product(root: &Path, given: Option<&str>) -> Result<Product, CliError> {
     let named = given.map(str::to_string).or_else(|| origin_url(root));
     let Some(named) = named else {
-        return Err(refused("REMOTE_FORGE_UNSUPPORTED", "the product repository has no `origin` and canon.yaml no `remote.product`"));
+        return Err(refused(
+            "REMOTE_FORGE_UNSUPPORTED",
+            "the product repository has no `origin` and canon.yaml no `remote.product`",
+        ));
     };
     // The name is not repeated: an `origin` URL can carry a credential.
     parse_github(&named).ok_or_else(|| refused("REMOTE_FORGE_UNSUPPORTED", "the product repository (its `origin`, or canon.yaml `remote.product`) is not a github.com repository"))
@@ -211,12 +240,27 @@ pub fn product(root: &Path, given: Option<&str>) -> Result<Product, CliError> {
 
 /// The commit `rev` names in the product repository, a full sha.
 pub fn product_rev(root: &Path, rev: &str) -> Option<String> {
-    GitCall::new(root).args(["rev-parse", "--verify", "--quiet", &format!("{rev}^{{commit}}")]).run().ok().map(|output| output.stdout_trimmed()).filter(|sha| !sha.is_empty())
+    GitCall::new(root)
+        .args([
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{rev}^{{commit}}"),
+        ])
+        .run()
+        .ok()
+        .map(|output| output.stdout_trimmed())
+        .filter(|sha| !sha.is_empty())
 }
 
 /// The branch HEAD points at in the product repository, `None` when it is detached.
 pub fn current_branch(root: &Path) -> Option<String> {
-    GitCall::new(root).args(["symbolic-ref", "--quiet", "--short", "HEAD"]).run().ok().map(|output| output.stdout_trimmed()).filter(|branch| !branch.is_empty())
+    GitCall::new(root)
+        .args(["symbolic-ref", "--quiet", "--short", "HEAD"])
+        .run()
+        .ok()
+        .map(|output| output.stdout_trimmed())
+        .filter(|branch| !branch.is_empty())
 }
 
 /// The product branch a command works for: `explicit` (`gate check --branch`), the branch HEAD points at, and with
@@ -224,7 +268,11 @@ pub fn current_branch(root: &Path) -> Option<String> {
 ///
 /// # Errors
 /// `REMOTE_BRANCH_REQUIRED` on a detached HEAD without a branch from any of them.
-pub fn product_branch(root: &Path, explicit: Option<&str>, from_ci: bool) -> Result<String, CliError> {
+pub fn product_branch(
+    root: &Path,
+    explicit: Option<&str>,
+    from_ci: bool,
+) -> Result<String, CliError> {
     if let Some(branch) = explicit.filter(|branch| !branch.is_empty()) {
         return Ok(branch.to_string());
     }
@@ -238,7 +286,10 @@ pub fn product_branch(root: &Path, explicit: Option<&str>, from_ci: bool) -> Res
             }
         }
     }
-    Err(refused("REMOTE_BRANCH_REQUIRED", "HEAD is detached, so there is no product branch whose records to write"))
+    Err(refused(
+        "REMOTE_BRANCH_REQUIRED",
+        "HEAD is detached, so there is no product branch whose records to write",
+    ))
 }
 
 /// The refusal of a records write from `branch` when the product's default branch is `default`.
@@ -255,7 +306,14 @@ pub fn tracked_canon_files(root: &Path) -> Vec<String> {
         .args(["ls-files", "-z", "--", ".canon"])
         .tree_listing()
         .run()
-        .map_or_default(|output| output.stdout.split(|byte| *byte == 0).filter(|name| !name.is_empty()).map(|name| String::from_utf8_lossy(name).into_owned()).collect())
+        .map_or_default(|output| {
+            output
+                .stdout
+                .split(|byte| *byte == 0)
+                .filter(|name| !name.is_empty())
+                .map(|name| String::from_utf8_lossy(name).into_owned())
+                .collect()
+        })
 }
 
 /// `REMOTE_TREE_CONFLICT` when the product tree at `root` still tracks files under `.canon/`.
@@ -275,7 +333,10 @@ pub fn copy_dir(root: &Path) -> PathBuf {
 /// `path` as git takes a repository to fetch from in another directory: absolute, so a relative `--repo` names the same
 /// repository from inside the copy.
 pub fn fetch_source(path: &Path) -> String {
-    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()).display().to_string()
+    std::path::absolute(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .display()
+        .to_string()
 }
 
 /// `STORAGE_MIGRATION_REQUIRED` (or `STORAGE_FILE_CONFLICT`) when the work folder still holds the progress database
@@ -290,8 +351,17 @@ mod tests {
 
     #[test]
     fn every_github_spelling_names_the_same_repository() {
-        let widget = Some(Product { owner: "acme".into(), name: "widget".into() });
-        for url in ["https://github.com/Acme/Widget.git", "git@github.com:acme/widget.git", "ssh://git@github.com/acme/widget", "github.com/acme/widget", "https://github.com/acme/widget/"] {
+        let widget = Some(Product {
+            owner: "acme".into(),
+            name: "widget".into(),
+        });
+        for url in [
+            "https://github.com/Acme/Widget.git",
+            "git@github.com:acme/widget.git",
+            "ssh://git@github.com/acme/widget",
+            "github.com/acme/widget",
+            "https://github.com/acme/widget/",
+        ] {
             assert_eq!(parse_github(url), widget, "{url}");
         }
         assert_eq!(parse_github("https://gitlab.com/acme/widget"), None);

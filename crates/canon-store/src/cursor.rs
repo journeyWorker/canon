@@ -157,7 +157,12 @@ pub struct CursorDiff {
 impl SourceCursor {
     /// A fresh, empty cursor for `source_id` (first run / after reset).
     pub fn empty(source_id: impl Into<String>) -> Self {
-        Self { source_id: source_id.into(), last_seen_at: None, last_seen_digest: String::new(), files: BTreeMap::new() }
+        Self {
+            source_id: source_id.into(),
+            last_seen_at: None,
+            last_seen_digest: String::new(),
+            files: BTreeMap::new(),
+        }
     }
 
     fn key(path: &Path) -> String {
@@ -171,7 +176,9 @@ impl SourceCursor {
     /// parsing/normalizing/persisting it. Any unseen path, or any byte
     /// change, returns `false` (no false exclusion).
     pub fn is_ingested_unchanged(&self, path: &Path, digest: &str) -> bool {
-        self.files.get(&Self::key(path)).is_some_and(|f| f.digest == digest)
+        self.files
+            .get(&Self::key(path))
+            .is_some_and(|f| f.digest == digest)
     }
 
     /// The SOURCE-granularity gate (module doc deviation 2): `true` iff
@@ -183,7 +190,11 @@ impl SourceCursor {
     /// when `false` the source is re-parsed as a complete set so no
     /// multi-file session is ever partially re-normalized.
     pub fn source_unchanged(&self, present: &BTreeMap<String, String>) -> bool {
-        self.files.len() == present.len() && self.files.iter().all(|(k, seen)| present.get(k) == Some(&seen.digest))
+        self.files.len() == present.len()
+            && self
+                .files
+                .iter()
+                .all(|(k, seen)| present.get(k) == Some(&seen.digest))
     }
 
     /// Per-FILE partition of `present` against this cursor (s31 D1,
@@ -210,13 +221,23 @@ impl SourceCursor {
                 changed_or_new.insert(path.clone());
             }
         }
-        CursorDiff { changed_or_new, unchanged }
+        CursorDiff {
+            changed_or_new,
+            unchanged,
+        }
     }
 
     /// Record `path` as ingested at the given stat + digest (call for
     /// every file actually persisted this pass).
     pub fn record(&mut self, path: &Path, mtime_ms: i64, size: u64, digest: String) {
-        self.files.insert(Self::key(path), FileSeen { mtime_ms, size, digest });
+        self.files.insert(
+            Self::key(path),
+            FileSeen {
+                mtime_ms,
+                size,
+                digest,
+            },
+        );
     }
 
     /// Drop any indexed path NOT in `present` — a deleted transcript
@@ -234,7 +255,12 @@ impl SourceCursor {
     /// [`retain_present`](Self::retain_present) mutations, before
     /// persisting.
     pub fn refresh_summary(&mut self) {
-        self.last_seen_at = self.files.values().map(|f| f.mtime_ms).max().and_then(|ms| Utc.timestamp_millis_opt(ms).single());
+        self.last_seen_at = self
+            .files
+            .values()
+            .map(|f| f.mtime_ms)
+            .max()
+            .and_then(|ms| Utc.timestamp_millis_opt(ms).single());
         // BTreeMap iterates in sorted key order, so this digest is
         // deterministic across runs over an unchanged index.
         let mut hasher = Sha256::new();
@@ -355,7 +381,10 @@ mod tests {
         let mut present: BTreeMap<String, String> = BTreeMap::new();
         present.insert("/x/a.jsonl".to_string(), file_digest(b"aaa"));
         present.insert("/x/b.jsonl".to_string(), file_digest(b"bbb"));
-        assert!(c.source_unchanged(&present), "identical present set + digests => skip source");
+        assert!(
+            c.source_unchanged(&present),
+            "identical present set + digests => skip source"
+        );
 
         // one file's content changed => re-parse the whole source
         present.insert("/x/b.jsonl".to_string(), file_digest(b"bbb-CHANGED"));
@@ -390,7 +419,10 @@ mod tests {
     fn store_round_trips_and_fail_softs_on_corrupt() {
         let dir = tempfile::tempdir().unwrap();
         let store = CursorStore::open(dir.path().join("cursors"));
-        assert!(store.read("omp").is_none(), "never-written source reads as None (first run)");
+        assert!(
+            store.read("omp").is_none(),
+            "never-written source reads as None (first run)"
+        );
 
         let mut c = SourceCursor::empty("omp");
         c.record(&p("/x/a.jsonl"), 1000, 5, file_digest(b"hello"));
@@ -428,7 +460,11 @@ mod tests {
             BTreeSet::from(["/x/a.jsonl".to_string(), "/x/c.jsonl".to_string()]),
             "a grown file and a brand-new file both need (re)parsing"
         );
-        assert_eq!(diff.unchanged, BTreeSet::from(["/x/b.jsonl".to_string()]), "a byte-identical file is safe to skip");
+        assert_eq!(
+            diff.unchanged,
+            BTreeSet::from(["/x/b.jsonl".to_string()]),
+            "a byte-identical file is safe to skip"
+        );
         // A deleted file (indexed, but absent from `present`) appears
         // in NEITHER set — s31 D1 needs no tombstone work for it.
         assert!(!diff.changed_or_new.contains("/x/gone.jsonl"));
@@ -457,7 +493,10 @@ mod tests {
         present.insert("/x/a.jsonl".to_string(), file_digest(b"aaa"));
 
         let diff = c.diff(&present);
-        assert_eq!(diff.changed_or_new, BTreeSet::from(["/x/a.jsonl".to_string()]));
+        assert_eq!(
+            diff.changed_or_new,
+            BTreeSet::from(["/x/a.jsonl".to_string()])
+        );
         assert!(diff.unchanged.is_empty());
     }
 }

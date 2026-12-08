@@ -11,23 +11,53 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 fn run(repo: &Path, args: &[&str]) -> Output {
-    hermetic::canon().args(args).arg("--json").current_dir(repo).env("CANON_ACTOR", "tester").output().expect("spawn canon binary")
+    hermetic::canon()
+        .args(args)
+        .arg("--json")
+        .current_dir(repo)
+        .env("CANON_ACTOR", "tester")
+        .output()
+        .expect("spawn canon binary")
 }
 
 fn json(out: &Output) -> Value {
-    serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("stdout is one JSON document ({e}): {}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+    serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
+        panic!(
+            "stdout is one JSON document ({e}): {}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    })
 }
 
 fn ok(repo: &Path, args: &[&str]) -> Value {
     let out = run(repo, args);
-    assert!(out.status.success(), "{args:?}: {}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{args:?}: {}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
     json(&out)
 }
 
 fn git_seed(repo: &Path) {
-    for args in [&["init", "-q", "-b", "main"][..], &["config", "user.name", "t"], &["config", "user.email", "t@example.com"], &["commit", "-q", "--allow-empty", "-m", "x"]] {
-        let out = Command::new("git").args(args).current_dir(repo).output().expect("spawn git");
-        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.name", "t"],
+        &["config", "user.email", "t@example.com"],
+        &["commit", "-q", "--allow-empty", "-m", "x"],
+    ] {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .output()
+            .expect("spawn git");
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 }
 
@@ -54,26 +84,67 @@ fn repo() -> TempDir {
     let repo = dir.path();
     git_seed(repo);
     ok(repo, &["init", "--no-harness"]);
-    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(
+        repo,
+        &[
+            "subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo",
+        ],
+    );
+    ok(
+        repo,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "add-login",
+            "--subject",
+            "demo",
+            "--title",
+            "Add login",
+        ],
+    );
     std::fs::write(brief_path(repo), BRIEF).unwrap();
     dir
 }
 
 fn shown_digest(repo: &Path) -> String {
-    ok(repo, &["briefs", "get", "add-login", "--body"])["data"]["digest"].as_str().expect("a digest").to_string()
+    ok(repo, &["briefs", "get", "add-login", "--body"])["data"]["digest"]
+        .as_str()
+        .expect("a digest")
+        .to_string()
 }
 
 /// The relayed approval of `add-login` as the planner role records it for `Ana`.
 fn relayed(repo: &Path, extra: &[&str]) -> Output {
     let digest = format!("add-login={}", shown_digest(repo));
-    let mut args = vec!["briefs", "approve", "add-login", "--approver", "Ana", "--note", "yes", "--relayed-via", "ask", "--as", "planner", "--actor", "plan-1", "--digest", digest.as_str()];
+    let mut args = vec![
+        "briefs",
+        "approve",
+        "add-login",
+        "--approver",
+        "Ana",
+        "--note",
+        "yes",
+        "--relayed-via",
+        "ask",
+        "--as",
+        "planner",
+        "--actor",
+        "plan-1",
+        "--digest",
+        digest.as_str(),
+    ];
     args.extend_from_slice(extra);
     run(repo, &args)
 }
 
 fn subject_of(report: &Value) -> &Value {
-    report["data"]["subjects"].as_array().unwrap().iter().find(|subject| subject["id"] == "demo").expect("subject demo")
+    report["data"]["subjects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|subject| subject["id"] == "demo")
+        .expect("subject demo")
 }
 
 fn status(repo: &Path) -> Value {
@@ -81,35 +152,66 @@ fn status(repo: &Path) -> Value {
 }
 
 #[test]
-fn atip_release050_11_a_relayed_approval_carries_its_ref_in_the_answer_and_in_status_and_not_on_the_line() {
+fn atip_release050_11_a_relayed_approval_carries_its_ref_in_the_answer_and_in_status_and_not_on_the_line(
+) {
     let dir = repo();
     let repo = dir.path();
     let out = relayed(repo, &["--relay-ref", "guillotine#169"]);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
     assert_eq!(json(&out)["data"]["relay"]["ref"], "guillotine#169");
-    assert!(!std::fs::read_to_string(brief_path(repo)).unwrap().contains("guillotine"), "the Approved: line has no ref");
+    assert!(
+        !std::fs::read_to_string(brief_path(repo))
+            .unwrap()
+            .contains("guillotine"),
+        "the Approved: line has no ref"
+    );
     let entries: Value = serde_json::from_slice(&std::fs::read(relay_path(repo)).unwrap()).unwrap();
     assert_eq!(entries.as_array().unwrap().len(), 1);
     assert_eq!(entries[0]["ref"], "guillotine#169");
     let report = status(repo);
     let approval = &subject_of(&report)["approval"];
     assert_eq!(approval["approvedBy"], "Ana");
-    assert_eq!(approval["relay"], serde_json::json!({ "tool": "ask", "ref": "guillotine#169" }));
+    assert_eq!(
+        approval["relay"],
+        serde_json::json!({ "tool": "ask", "ref": "guillotine#169" })
+    );
 }
 
 #[test]
-fn atip_release050_11_the_same_approval_again_writes_nothing_and_another_ref_replaces_the_ref_only() {
+fn atip_release050_11_the_same_approval_again_writes_nothing_and_another_ref_replaces_the_ref_only()
+{
     let dir = repo();
     let repo = dir.path();
     assert!(relayed(repo, &["--relay-ref", "one#1"]).status.success());
-    let (brief, relay) = (std::fs::read(brief_path(repo)).unwrap(), std::fs::read(relay_path(repo)).unwrap());
+    let (brief, relay) = (
+        std::fs::read(brief_path(repo)).unwrap(),
+        std::fs::read(relay_path(repo)).unwrap(),
+    );
     let again = relayed(repo, &["--relay-ref", "one#1"]);
     assert!(again.status.success());
-    assert_eq!((std::fs::read(brief_path(repo)).unwrap(), std::fs::read(relay_path(repo)).unwrap()), (brief.clone(), relay), "nothing was written");
+    assert_eq!(
+        (
+            std::fs::read(brief_path(repo)).unwrap(),
+            std::fs::read(relay_path(repo)).unwrap()
+        ),
+        (brief.clone(), relay),
+        "nothing was written"
+    );
     let other = relayed(repo, &["--relay-ref", "two#2"]);
     assert_eq!(json(&other)["data"]["relay"]["ref"], "two#2");
-    assert_eq!(std::fs::read(brief_path(repo)).unwrap(), brief, "a new ref leaves the Approved: line as it was");
-    assert_eq!(subject_of(&status(repo))["approval"]["relay"]["ref"], "two#2");
+    assert_eq!(
+        std::fs::read(brief_path(repo)).unwrap(),
+        brief,
+        "a new ref leaves the Approved: line as it was"
+    );
+    assert_eq!(
+        subject_of(&status(repo))["approval"]["relay"]["ref"],
+        "two#2"
+    );
 }
 
 #[test]
@@ -125,16 +227,45 @@ fn atip_release050_12_an_approval_without_a_ref_drops_the_earlier_ref() {
     // The same digest approved by someone else with no ref has none either.
     assert!(relayed(repo, &["--relay-ref", "three#3"]).status.success());
     let digest = format!("add-login={}", shown_digest(repo));
-    let args = ["briefs", "approve", "add-login", "--approver", "Bo", "--note", "fine", "--relayed-via", "ask", "--as", "planner", "--actor", "plan-1", "--digest", digest.as_str()];
+    let args = [
+        "briefs",
+        "approve",
+        "add-login",
+        "--approver",
+        "Bo",
+        "--note",
+        "fine",
+        "--relayed-via",
+        "ask",
+        "--as",
+        "planner",
+        "--actor",
+        "plan-1",
+        "--digest",
+        digest.as_str(),
+    ];
     assert!(run(repo, &args).status.success());
-    assert!(subject_of(&status(repo))["approval"]["relay"].get("ref").is_none());
+    assert!(subject_of(&status(repo))["approval"]["relay"]
+        .get("ref")
+        .is_none());
 }
 
 #[test]
 fn atip_release050_12_no_ref_and_no_entry_creates_no_file_and_a_human_approval_has_no_relay() {
     let dir = repo();
     let repo = dir.path();
-    ok(repo, &["briefs", "approve", "add-login", "--approver", "Ana", "--note", "yes"]);
+    ok(
+        repo,
+        &[
+            "briefs",
+            "approve",
+            "add-login",
+            "--approver",
+            "Ana",
+            "--note",
+            "yes",
+        ],
+    );
     assert!(!relay_path(repo).exists());
     let report = status(repo);
     let approval = &subject_of(&report)["approval"];
@@ -143,16 +274,52 @@ fn atip_release050_12_no_ref_and_no_entry_creates_no_file_and_a_human_approval_h
 }
 
 #[test]
-fn atip_release050_12_a_ref_without_relayed_via_and_a_ref_with_a_space_are_refused_and_nothing_is_written() {
+fn atip_release050_12_a_ref_without_relayed_via_and_a_ref_with_a_space_are_refused_and_nothing_is_written(
+) {
     let dir = repo();
     let repo = dir.path();
     let before = std::fs::read(brief_path(repo)).unwrap();
-    let alone = run(repo, &["briefs", "approve", "add-login", "--approver", "Ana", "--note", "yes", "--relay-ref", "x#1"]);
+    let alone = run(
+        repo,
+        &[
+            "briefs",
+            "approve",
+            "add-login",
+            "--approver",
+            "Ana",
+            "--note",
+            "yes",
+            "--relay-ref",
+            "x#1",
+        ],
+    );
     let body = json(&alone);
-    assert_eq!((alone.status.code(), body["error"]["code"].as_str(), body["error"]["reason"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("CONSTRAINT"), Some("/relayedVia")), "{body}");
+    assert_eq!(
+        (
+            alone.status.code(),
+            body["error"]["code"].as_str(),
+            body["error"]["reason"].as_str(),
+            body["error"]["field"].as_str()
+        ),
+        (
+            Some(2),
+            Some("INPUT_INVALID"),
+            Some("CONSTRAINT"),
+            Some("/relayedVia")
+        ),
+        "{body}"
+    );
     let spaced = relayed(repo, &["--relay-ref", "a b"]);
     let body = json(&spaced);
-    assert_eq!((spaced.status.code(), body["error"]["code"].as_str(), body["error"]["reason"].as_str()), (Some(2), Some("INPUT_INVALID"), Some("INVALID_VALUE")), "{body}");
+    assert_eq!(
+        (
+            spaced.status.code(),
+            body["error"]["code"].as_str(),
+            body["error"]["reason"].as_str()
+        ),
+        (Some(2), Some("INPUT_INVALID"), Some("INVALID_VALUE")),
+        "{body}"
+    );
     assert_eq!(std::fs::read(brief_path(repo)).unwrap(), before);
     assert!(!relay_path(repo).exists());
 }
@@ -168,8 +335,16 @@ fn atip_release050_12_a_relay_file_that_cannot_be_written_refuses_before_the_lin
     let before = std::fs::read(brief_path(repo)).unwrap();
     let out = relayed(repo, &["--relay-ref", "x#1"]);
     let body = json(&out);
-    assert_eq!((out.status.code(), body["error"]["code"].as_str()), (Some(2), Some("WRITE_DENIED")), "{body}");
-    assert_eq!(std::fs::read(brief_path(repo)).unwrap(), before, "the line is as it was");
+    assert_eq!(
+        (out.status.code(), body["error"]["code"].as_str()),
+        (Some(2), Some("WRITE_DENIED")),
+        "{body}"
+    );
+    assert_eq!(
+        std::fs::read(brief_path(repo)).unwrap(),
+        before,
+        "the line is as it was"
+    );
 }
 
 #[test]
@@ -181,26 +356,86 @@ fn atip_release050_12_a_write_that_fails_after_the_checks_puts_the_line_back() {
     let before = std::fs::read(brief_path(repo)).unwrap();
     let out = relayed(repo, &["--relay-ref", "x#1"]);
     let body = json(&out);
-    assert_eq!((out.status.code(), body["error"]["code"].as_str()), (Some(1), Some("BRIEF_WRITE_FAILED")), "{body}");
-    assert_eq!(std::fs::read(brief_path(repo)).unwrap(), before, "the line is as it was");
-    assert!(!relay_path(repo).with_extension("json.tmp").exists(), "the temporary file is gone");
+    assert_eq!(
+        (out.status.code(), body["error"]["code"].as_str()),
+        (Some(1), Some("BRIEF_WRITE_FAILED")),
+        "{body}"
+    );
+    assert_eq!(
+        std::fs::read(brief_path(repo)).unwrap(),
+        before,
+        "the line is as it was"
+    );
+    assert!(
+        !relay_path(repo).with_extension("json.tmp").exists(),
+        "the temporary file is gone"
+    );
 }
 
 /// One scenario of `demo` with a JUnit report of 12 tests, 2 of them failed, bound to its evidence.
 fn repo_with_junit() -> TempDir {
     let dir = repo();
     let repo = dir.path();
-    ok(repo, &["briefs", "approve", "add-login", "--approver", "Ana", "--note", "yes"]);
-    ok(repo, &["scenarios", "create", "--id", "auth.login.01", "--subject", "demo", "--title", "Sign in", "--case", "happy"]);
+    ok(
+        repo,
+        &[
+            "briefs",
+            "approve",
+            "add-login",
+            "--approver",
+            "Ana",
+            "--note",
+            "yes",
+        ],
+    );
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "auth.login.01",
+            "--subject",
+            "demo",
+            "--title",
+            "Sign in",
+            "--case",
+            "happy",
+        ],
+    );
     ok(repo, &["inventory", "sync"]);
     let mut cases = String::from("<testcase classname=\"auth\" name=\"auth.login.01 signs in\"/>");
     for n in 0..9 {
-        cases.push_str(&format!("<testcase classname=\"other\" name=\"other {n}\"/>"));
+        cases.push_str(&format!(
+            "<testcase classname=\"other\" name=\"other {n}\"/>"
+        ));
     }
     cases.push_str("<testcase classname=\"other\" name=\"broken one\"><failure/></testcase><testcase classname=\"other\" name=\"broken two\"><failure/></testcase>");
     std::fs::create_dir_all(repo.join("reports")).unwrap();
-    std::fs::write(repo.join("reports/junit.xml"), format!("<testsuite>{cases}</testsuite>")).unwrap();
-    ok(repo, &["evidence", "add", "--scenario", "auth.login.01", "--project", "root", "--class", "test-run", "--ref", "cargo test", "--role", "implementer", "--report", "junit:reports/junit.xml"]);
+    std::fs::write(
+        repo.join("reports/junit.xml"),
+        format!("<testsuite>{cases}</testsuite>"),
+    )
+    .unwrap();
+    ok(
+        repo,
+        &[
+            "evidence",
+            "add",
+            "--scenario",
+            "auth.login.01",
+            "--project",
+            "root",
+            "--class",
+            "test-run",
+            "--ref",
+            "cargo test",
+            "--role",
+            "implementer",
+            "--report",
+            "junit:reports/junit.xml",
+        ],
+    );
     ok(repo, &["gate", "promote"]);
     dir
 }
@@ -214,19 +449,32 @@ fn remove_report(repo: &Path) {
 }
 
 #[test]
-fn atip_release050_09_a_subject_sums_the_tests_and_failures_of_the_junit_report_its_evidence_binds() {
+fn atip_release050_09_a_subject_sums_the_tests_and_failures_of_the_junit_report_its_evidence_binds()
+{
     let dir = repo_with_junit();
     let report = status(dir.path());
     let evidence = &subject_of(&report)["evidence"];
-    assert_eq!((evidence["tests"].as_u64(), evidence["failures"].as_u64()), (Some(12), Some(2)), "{evidence}");
-    assert!(evidence["runAt"].as_str().is_some_and(|at| at.ends_with('Z')), "{evidence}");
+    assert_eq!(
+        (evidence["tests"].as_u64(), evidence["failures"].as_u64()),
+        (Some(12), Some(2)),
+        "{evidence}"
+    );
+    assert!(
+        evidence["runAt"]
+            .as_str()
+            .is_some_and(|at| at.ends_with('Z')),
+        "{evidence}"
+    );
 }
 
 #[test]
 fn atip_release050_10_a_subject_with_no_junit_evidence_has_no_evidence_member() {
     let dir = repo();
     let subject = subject_of(&status(dir.path())).clone();
-    assert!(subject.get("evidence").is_none() && subject.get("approval").is_none(), "{subject}");
+    assert!(
+        subject.get("evidence").is_none() && subject.get("approval").is_none(),
+        "{subject}"
+    );
 }
 
 #[test]
@@ -235,9 +483,23 @@ fn atip_release050_10_an_unreadable_report_leaves_the_total_out_and_warns_once()
     let repo = dir.path();
     remove_report(repo);
     let report = status(repo);
-    assert!(subject_of(&report).get("evidence").is_none(), "{}", subject_of(&report));
-    let warnings = report["meta"]["warnings"].as_array().cloned().unwrap_or_default();
-    assert_eq!(warnings.iter().filter(|warning| warning["code"] == "EVIDENCE_ARTIFACT_UNREADABLE").count(), 1, "{warnings:?}");
+    assert!(
+        subject_of(&report).get("evidence").is_none(),
+        "{}",
+        subject_of(&report)
+    );
+    let warnings = report["meta"]["warnings"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(
+        warnings
+            .iter()
+            .filter(|warning| warning["code"] == "EVIDENCE_ARTIFACT_UNREADABLE")
+            .count(),
+        1,
+        "{warnings:?}"
+    );
 }
 
 #[test]
@@ -246,28 +508,71 @@ fn atip_release050_17_the_inputs_digest_is_stable_and_follows_a_read_file() {
     let repo = dir.path();
     let first = status(repo);
     let inputs = first["data"]["inputs"].clone();
-    let files: Vec<&str> = inputs["files"].as_array().unwrap().iter().map(|file| file.as_str().unwrap()).collect();
-    assert!(!files.is_empty() && files.windows(2).all(|pair| pair[0] < pair[1]), "sorted: {files:?}");
-    assert!(files.iter().all(|file| !file.starts_with('/')), "repository-relative: {files:?}");
-    assert!(inputs["digest"].as_str().is_some_and(|digest| digest.starts_with("sha256:")));
-    assert_eq!(status(repo)["data"]["inputs"], inputs, "the same state gives the same inputs");
+    let files: Vec<&str> = inputs["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|file| file.as_str().unwrap())
+        .collect();
+    assert!(
+        !files.is_empty() && files.windows(2).all(|pair| pair[0] < pair[1]),
+        "sorted: {files:?}"
+    );
+    assert!(
+        files.iter().all(|file| !file.starts_with('/')),
+        "repository-relative: {files:?}"
+    );
+    assert!(inputs["digest"]
+        .as_str()
+        .is_some_and(|digest| digest.starts_with("sha256:")));
+    assert_eq!(
+        status(repo)["data"]["inputs"],
+        inputs,
+        "the same state gives the same inputs"
+    );
     let only = ok(repo, &["status", "--fields", "inputs.digest"]);
-    assert_eq!(only["data"]["inputs"], serde_json::json!({ "digest": inputs["digest"] }));
+    assert_eq!(
+        only["data"]["inputs"],
+        serde_json::json!({ "digest": inputs["digest"] })
+    );
     let read = std::fs::read_to_string(repo.join("canon.yaml")).unwrap();
     std::fs::write(repo.join("canon.yaml"), format!("{read}\n# a line\n")).unwrap();
-    assert!(files.contains(&"canon.yaml"), "canon.yaml was read: {files:?}");
-    assert_ne!(status(repo)["data"]["inputs"]["digest"], inputs["digest"], "a read file that changed changes it");
+    assert!(
+        files.contains(&"canon.yaml"),
+        "canon.yaml was read: {files:?}"
+    );
+    assert_ne!(
+        status(repo)["data"]["inputs"]["digest"],
+        inputs["digest"],
+        "a read file that changed changes it"
+    );
 }
 
 #[test]
-fn atip_release050_18_a_file_nothing_read_leaves_the_digest_and_an_unreadable_file_is_not_in_the_list() {
+fn atip_release050_18_a_file_nothing_read_leaves_the_digest_and_an_unreadable_file_is_not_in_the_list(
+) {
     let dir = repo_with_junit();
     let repo = dir.path();
     let first = status(repo)["data"]["inputs"].clone();
     std::fs::write(repo.join("unrelated.txt"), "nothing reads this").unwrap();
-    assert_eq!(status(repo)["data"]["inputs"]["digest"], first["digest"], "a file nothing read does not change it");
+    assert_eq!(
+        status(repo)["data"]["inputs"]["digest"],
+        first["digest"],
+        "a file nothing read does not change it"
+    );
     // The stored copy of the report is read when the evidence totals are computed; with every copy gone it is not in `files`.
-    let stored = |inputs: &Value| inputs["files"].as_array().unwrap().iter().filter(|file| file.as_str().unwrap().starts_with(".canon/artifacts/sha256/")).count();
+    let stored = |inputs: &Value| {
+        inputs["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|file| {
+                file.as_str()
+                    .unwrap()
+                    .starts_with(".canon/artifacts/sha256/")
+            })
+            .count()
+    };
     assert_eq!(stored(&first), 1, "{first}");
     remove_report(repo);
     let after = status(repo)["data"]["inputs"].clone();
@@ -281,9 +586,20 @@ fn atip_release050_17_a_new_ref_alone_changes_the_digest_because_approval_relay_
     let repo = dir.path();
     assert!(relayed(repo, &["--relay-ref", "one#1"]).status.success());
     let first = status(repo)["data"]["inputs"].clone();
-    assert!(first["files"].as_array().unwrap().iter().any(|file| file == ".canon/changes/add-login/approval-relay.json"), "{first}");
+    assert!(
+        first["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|file| file == ".canon/changes/add-login/approval-relay.json"),
+        "{first}"
+    );
     let brief = std::fs::read(brief_path(repo)).unwrap();
     assert!(relayed(repo, &["--relay-ref", "two#2"]).status.success());
-    assert_eq!(std::fs::read(brief_path(repo)).unwrap(), brief, "only approval-relay.json changed");
+    assert_eq!(
+        std::fs::read(brief_path(repo)).unwrap(),
+        brief,
+        "only approval-relay.json changed"
+    );
     assert_ne!(status(repo)["data"]["inputs"]["digest"], first["digest"]);
 }

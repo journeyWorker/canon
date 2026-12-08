@@ -112,14 +112,23 @@ pub fn compile(source: &str, bindings: &BindingSet) -> Result<CompiledPolicy, Ve
     let program = match compiled {
         Ok(Ok(program)) => program,
         Ok(Err(errors)) => return Err(vec![Diagnostic::Syntax(format_parse_errors(&errors))]),
-        Err(_) => return Err(vec![Diagnostic::Syntax(format!("CEL parser panicked on input: {source:?}"))]),
+        Err(_) => {
+            return Err(vec![Diagnostic::Syntax(format!(
+                "CEL parser panicked on input: {source:?}"
+            ))])
+        }
     };
 
     let mut diagnostics = Vec::new();
     let complexity = measure_complexity(program.expression());
     push_complexity_diagnostics(&complexity, &mut diagnostics);
     let mut locals = BTreeSet::new();
-    walk(program.expression(), bindings, &mut locals, &mut diagnostics);
+    walk(
+        program.expression(),
+        bindings,
+        &mut locals,
+        &mut diagnostics,
+    );
 
     if diagnostics.is_empty() {
         Ok(CompiledPolicy {
@@ -146,13 +155,19 @@ fn format_parse_errors(errors: &ParseErrors) -> String {
 /// module path.
 fn is_identifier_like(name: &str) -> bool {
     let mut chars = name.chars();
-    matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_') && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+    matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// Recursively walks every node of the AST, collecting every diagnostic
 /// found (not just the first) — a caller sees every mistake in one
 /// rejection, not one-error-per-fix-and-resubmit cycle.
-fn walk(node: &IdedExpr, bindings: &BindingSet, locals: &mut BTreeSet<String>, diagnostics: &mut Vec<Diagnostic>) {
+fn walk(
+    node: &IdedExpr,
+    bindings: &BindingSet,
+    locals: &mut BTreeSet<String>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
     match &node.expr {
         Expr::Unspecified => {}
         Expr::Literal(_) => {}
@@ -185,11 +200,18 @@ fn walk(node: &IdedExpr, bindings: &BindingSet, locals: &mut BTreeSet<String>, d
                 walk_entry(&entry.expr, bindings, locals, diagnostics);
             }
         }
-        Expr::Comprehension(comprehension) => walk_comprehension(comprehension, bindings, locals, diagnostics),
+        Expr::Comprehension(comprehension) => {
+            walk_comprehension(comprehension, bindings, locals, diagnostics)
+        }
     }
 }
 
-fn walk_entry(entry: &EntryExpr, bindings: &BindingSet, locals: &mut BTreeSet<String>, diagnostics: &mut Vec<Diagnostic>) {
+fn walk_entry(
+    entry: &EntryExpr,
+    bindings: &BindingSet,
+    locals: &mut BTreeSet<String>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
     match entry {
         EntryExpr::MapEntry(map_entry) => {
             walk(&map_entry.key, bindings, locals, diagnostics);
@@ -199,14 +221,26 @@ fn walk_entry(entry: &EntryExpr, bindings: &BindingSet, locals: &mut BTreeSet<St
     }
 }
 
-fn walk_comprehension(comprehension: &ComprehensionExpr, bindings: &BindingSet, locals: &mut BTreeSet<String>, diagnostics: &mut Vec<Diagnostic>) {
+fn walk_comprehension(
+    comprehension: &ComprehensionExpr,
+    bindings: &BindingSet,
+    locals: &mut BTreeSet<String>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
     // `iter_range`/`accu_init` are evaluated in the OUTER scope — the loop
     // variables are not bound yet.
     walk(&comprehension.iter_range, bindings, locals, diagnostics);
     walk(&comprehension.accu_init, bindings, locals, diagnostics);
 
     let mut added = Vec::new();
-    for var in [Some(&comprehension.iter_var), comprehension.iter_var2.as_ref(), Some(&comprehension.accu_var)].into_iter().flatten() {
+    for var in [
+        Some(&comprehension.iter_var),
+        comprehension.iter_var2.as_ref(),
+        Some(&comprehension.accu_var),
+    ]
+    .into_iter()
+    .flatten()
+    {
         if locals.insert(var.clone()) {
             added.push(var.clone());
         }
@@ -227,7 +261,10 @@ fn check_ident(name: &str, locals: &BTreeSet<String>, diagnostics: &mut Vec<Diag
     }
     let mut expected: Vec<String> = vec!["record".to_string()];
     expected.extend(locals.iter().cloned());
-    diagnostics.push(Diagnostic::UndeclaredVariable { name: name.to_string(), expected });
+    diagnostics.push(Diagnostic::UndeclaredVariable {
+        name: name.to_string(),
+        expected,
+    });
 }
 
 /// Resolves the statically-known [`CelType`] of an expression, following
@@ -235,7 +272,11 @@ fn check_ident(name: &str, locals: &BTreeSet<String>, diagnostics: &mut Vec<Diag
 /// `None` when the type genuinely cannot be determined at write time (a
 /// macro-local variable, a `Dyn` field, an arbitrary sub-expression) — in
 /// which case the caller skips the check rather than guessing.
-fn resolve_static_type(node: &IdedExpr, bindings: &BindingSet, locals: &BTreeSet<String>) -> Option<CelType> {
+fn resolve_static_type(
+    node: &IdedExpr,
+    bindings: &BindingSet,
+    locals: &BTreeSet<String>,
+) -> Option<CelType> {
     match &node.expr {
         Expr::Literal(literal) => Some(literal_type(literal)),
         Expr::Ident(name) if name == "record" => Some(CelType::Map(bindings.record_fields.clone())),
@@ -244,7 +285,9 @@ fn resolve_static_type(node: &IdedExpr, bindings: &BindingSet, locals: &BTreeSet
             CelType::Map(fields) => fields.get(&select.field).cloned(),
             _ => None,
         },
-        Expr::Call(call) if call.target.is_none() => bindings.function(&call.func_name).map(|sig| sig.returns.clone()),
+        Expr::Call(call) if call.target.is_none() => bindings
+            .function(&call.func_name)
+            .map(|sig| sig.returns.clone()),
         _ => None,
     }
 }
@@ -261,7 +304,12 @@ fn literal_type(literal: &cel::common::ast::LiteralValue) -> CelType {
     }
 }
 
-fn check_select(select: &cel::common::ast::SelectExpr, bindings: &BindingSet, locals: &BTreeSet<String>, diagnostics: &mut Vec<Diagnostic>) {
+fn check_select(
+    select: &cel::common::ast::SelectExpr,
+    bindings: &BindingSet,
+    locals: &BTreeSet<String>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
     let Some(operand_ty) = resolve_static_type(&select.operand, bindings, locals) else {
         // Operand type is genuinely unresolvable at write time (a
         // macro-local variable, an arbitrary sub-expression) — defer to
@@ -277,7 +325,10 @@ fn check_select(select: &cel::common::ast::SelectExpr, bindings: &BindingSet, lo
             // where `title` is `string` can never resolve `foo` at
             // runtime either. Unlike the `Dyn` case above, there is no
             // ambiguity to defer: reject now, at write time.
-            diagnostics.push(Diagnostic::SelectOnNonObject { field: select.field.clone(), on_type: other });
+            diagnostics.push(Diagnostic::SelectOnNonObject {
+                field: select.field.clone(),
+                on_type: other,
+            });
             return;
         }
     };
@@ -286,7 +337,11 @@ fn check_select(select: &cel::common::ast::SelectExpr, bindings: &BindingSet, lo
     }
     let mut expected: Vec<String> = fields.keys().cloned().collect();
     expected.sort();
-    diagnostics.push(Diagnostic::UndeclaredField { field: select.field.clone(), kind: bindings.kind, expected });
+    diagnostics.push(Diagnostic::UndeclaredField {
+        field: select.field.clone(),
+        kind: bindings.kind,
+        expected,
+    });
 }
 
 /// The coarse operand shape [`check_operator`] statically types CEL's
@@ -340,7 +395,14 @@ fn operand_class(ty: CelType) -> Option<OperandClass> {
 fn binary_operand_pair(func_name: &str) -> Option<(&'static str, &'static [OperandClass])> {
     use cel::common::ast::operators;
     if func_name == operators::ADD {
-        Some(("+", &[OperandClass::Numeric, OperandClass::Text, OperandClass::List]))
+        Some((
+            "+",
+            &[
+                OperandClass::Numeric,
+                OperandClass::Text,
+                OperandClass::List,
+            ],
+        ))
     } else if func_name == operators::SUBSTRACT {
         Some(("-", &[OperandClass::Numeric]))
     } else if func_name == operators::MULTIPLY {
@@ -350,13 +412,41 @@ fn binary_operand_pair(func_name: &str) -> Option<(&'static str, &'static [Opera
     } else if func_name == operators::MODULO {
         Some(("%", &[OperandClass::Numeric]))
     } else if func_name == operators::LESS {
-        Some(("<", &[OperandClass::Numeric, OperandClass::Text, OperandClass::Timestamp]))
+        Some((
+            "<",
+            &[
+                OperandClass::Numeric,
+                OperandClass::Text,
+                OperandClass::Timestamp,
+            ],
+        ))
     } else if func_name == operators::LESS_EQUALS {
-        Some(("<=", &[OperandClass::Numeric, OperandClass::Text, OperandClass::Timestamp]))
+        Some((
+            "<=",
+            &[
+                OperandClass::Numeric,
+                OperandClass::Text,
+                OperandClass::Timestamp,
+            ],
+        ))
     } else if func_name == operators::GREATER {
-        Some((">", &[OperandClass::Numeric, OperandClass::Text, OperandClass::Timestamp]))
+        Some((
+            ">",
+            &[
+                OperandClass::Numeric,
+                OperandClass::Text,
+                OperandClass::Timestamp,
+            ],
+        ))
     } else if func_name == operators::GREATER_EQUALS {
-        Some((">=", &[OperandClass::Numeric, OperandClass::Text, OperandClass::Timestamp]))
+        Some((
+            ">=",
+            &[
+                OperandClass::Numeric,
+                OperandClass::Text,
+                OperandClass::Timestamp,
+            ],
+        ))
     } else {
         None
     }
@@ -369,7 +459,9 @@ fn binary_operand_pair(func_name: &str) -> Option<(&'static str, &'static [Opera
 /// itself). Returns the argument INDICES this operator requires to be
 /// `expected`, e.g. `&&`/`||` check indices `[0, 1]`, the ternary checks
 /// only `[0]`.
-fn single_class_operand_indices(func_name: &str) -> Option<(&'static str, OperandClass, &'static [usize])> {
+fn single_class_operand_indices(
+    func_name: &str,
+) -> Option<(&'static str, OperandClass, &'static [usize])> {
     use cel::common::ast::operators;
     if func_name == operators::LOGICAL_AND {
         Some(("&&", OperandClass::Bool, &[0, 1]))
@@ -401,7 +493,13 @@ fn single_class_operand_indices(func_name: &str) -> Option<(&'static str, Operan
 /// can't be resolved (a macro-local variable, another operator call's
 /// result — `resolve_static_type` deliberately does not attempt to
 /// infer THOSE) or resolves to `Dyn`.
-fn check_operator(func_name: &str, call: &CallExpr, bindings: &BindingSet, locals: &BTreeSet<String>, diagnostics: &mut Vec<Diagnostic>) {
+fn check_operator(
+    func_name: &str,
+    call: &CallExpr,
+    bindings: &BindingSet,
+    locals: &BTreeSet<String>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
     if let Some((symbol, allowed)) = binary_operand_pair(func_name) {
         let [left, right] = call.args.as_slice() else {
             // The parser only ever builds these operator nodes with
@@ -410,30 +508,56 @@ fn check_operator(func_name: &str, call: &CallExpr, bindings: &BindingSet, local
             // exists to catch, not user-rejectable input.
             return;
         };
-        let Some(left_ty) = resolve_static_type(left, bindings, locals) else { return };
-        let Some(right_ty) = resolve_static_type(right, bindings, locals) else { return };
-        let (Some(left_class), Some(right_class)) = (operand_class(left_ty.clone()), operand_class(right_ty.clone())) else {
+        let Some(left_ty) = resolve_static_type(left, bindings, locals) else {
+            return;
+        };
+        let Some(right_ty) = resolve_static_type(right, bindings, locals) else {
+            return;
+        };
+        let (Some(left_class), Some(right_class)) = (
+            operand_class(left_ty.clone()),
+            operand_class(right_ty.clone()),
+        ) else {
             return;
         };
         if left_class != right_class || !allowed.contains(&left_class) {
-            diagnostics.push(Diagnostic::OperatorTypeMismatch { operator: symbol, left: left_ty, right: right_ty });
+            diagnostics.push(Diagnostic::OperatorTypeMismatch {
+                operator: symbol,
+                left: left_ty,
+                right: right_ty,
+            });
         }
         return;
     }
 
     if let Some((symbol, expected, indices)) = single_class_operand_indices(func_name) {
         for &index in indices {
-            let Some(arg) = call.args.get(index) else { continue };
-            let Some(ty) = resolve_static_type(arg, bindings, locals) else { continue };
-            let Some(class) = operand_class(ty.clone()) else { continue };
+            let Some(arg) = call.args.get(index) else {
+                continue;
+            };
+            let Some(ty) = resolve_static_type(arg, bindings, locals) else {
+                continue;
+            };
+            let Some(class) = operand_class(ty.clone()) else {
+                continue;
+            };
             if class != expected {
-                diagnostics.push(Diagnostic::OperandTypeMismatch { operator: symbol, expected: expected.name(), got: ty });
+                diagnostics.push(Diagnostic::OperandTypeMismatch {
+                    operator: symbol,
+                    expected: expected.name(),
+                    got: ty,
+                });
             }
         }
     }
 }
 
-fn check_call(call: &CallExpr, bindings: &BindingSet, locals: &BTreeSet<String>, diagnostics: &mut Vec<Diagnostic>) {
+fn check_call(
+    call: &CallExpr,
+    bindings: &BindingSet,
+    locals: &BTreeSet<String>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
     if !is_identifier_like(&call.func_name) {
         // CEL's own operator grammar (`_==_`, `_&&_`, `@in`, …) — always
         // available, never allowlist-checked. A closed subset gets a
@@ -445,16 +569,26 @@ fn check_call(call: &CallExpr, bindings: &BindingSet, locals: &BTreeSet<String>,
         // Method-call syntax: `Context::empty()` (design's closed
         // profile, this module's doc) has no built-in methods to back it.
         let expected = bindings.callable_function_names();
-        diagnostics.push(Diagnostic::UnknownFunction { name: call.func_name.clone(), expected });
+        diagnostics.push(Diagnostic::UnknownFunction {
+            name: call.func_name.clone(),
+            expected,
+        });
         return;
     }
     let Some(sig) = bindings.function(&call.func_name) else {
         let expected = bindings.callable_function_names();
-        diagnostics.push(Diagnostic::UnknownFunction { name: call.func_name.clone(), expected });
+        diagnostics.push(Diagnostic::UnknownFunction {
+            name: call.func_name.clone(),
+            expected,
+        });
         return;
     };
     if call.args.len() != sig.args.len() {
-        diagnostics.push(Diagnostic::ArityMismatch { function: sig.name.to_string(), expected: sig.args.len(), got: call.args.len() });
+        diagnostics.push(Diagnostic::ArityMismatch {
+            function: sig.name.to_string(),
+            expected: sig.args.len(),
+            got: call.args.len(),
+        });
         return;
     }
     for (index, (arg, expected_ty)) in call.args.iter().zip(&sig.args).enumerate() {
@@ -463,7 +597,12 @@ fn check_call(call: &CallExpr, bindings: &BindingSet, locals: &BTreeSet<String>,
         }
         if let Some(actual) = resolve_static_type(arg, bindings, locals) {
             if actual != CelType::Dyn && &actual != expected_ty {
-                diagnostics.push(Diagnostic::TypeMismatch { function: sig.name.to_string(), arg_index: index, expected: expected_ty.clone(), got: actual });
+                diagnostics.push(Diagnostic::TypeMismatch {
+                    function: sig.name.to_string(),
+                    arg_index: index,
+                    expected: expected_ty.clone(),
+                    got: actual,
+                });
             }
         }
     }
@@ -540,8 +679,18 @@ fn measure(node: &IdedExpr, depth: usize, comprehension_depth: usize, out: &mut 
             // `result` run PER ITERATION — nesting a comprehension
             // inside one of THOSE is the multiplicative-cost dimension
             // this bound exists to catch.
-            measure(&comprehension.iter_range, depth + 1, comprehension_depth, out);
-            measure(&comprehension.accu_init, depth + 1, comprehension_depth, out);
+            measure(
+                &comprehension.iter_range,
+                depth + 1,
+                comprehension_depth,
+                out,
+            );
+            measure(
+                &comprehension.accu_init,
+                depth + 1,
+                comprehension_depth,
+                out,
+            );
             measure(&comprehension.loop_cond, depth + 1, nested_depth, out);
             measure(&comprehension.loop_step, depth + 1, nested_depth, out);
             measure(&comprehension.result, depth + 1, nested_depth, out);
@@ -549,7 +698,12 @@ fn measure(node: &IdedExpr, depth: usize, comprehension_depth: usize, out: &mut 
     }
 }
 
-fn measure_entry(entry: &EntryExpr, depth: usize, comprehension_depth: usize, out: &mut Complexity) {
+fn measure_entry(
+    entry: &EntryExpr,
+    depth: usize,
+    comprehension_depth: usize,
+    out: &mut Complexity,
+) {
     match entry {
         EntryExpr::MapEntry(map_entry) => {
             measure(&map_entry.key, depth, comprehension_depth, out);
@@ -564,11 +718,19 @@ fn push_complexity_diagnostics(c: &Complexity, diagnostics: &mut Vec<Diagnostic>
         ("node count", MAX_AST_NODES, c.nodes),
         ("nesting depth", MAX_AST_DEPTH, c.max_depth),
         ("comprehension count", MAX_COMPREHENSIONS, c.comprehensions),
-        ("comprehension nesting depth", MAX_COMPREHENSION_NESTING, c.max_comprehension_nesting),
+        (
+            "comprehension nesting depth",
+            MAX_COMPREHENSION_NESTING,
+            c.max_comprehension_nesting,
+        ),
     ];
     for (metric, limit, actual) in bounds {
         if actual > limit {
-            diagnostics.push(Diagnostic::TooComplex { metric, limit, actual });
+            diagnostics.push(Diagnostic::TooComplex {
+                metric,
+                limit,
+                actual,
+            });
         }
     }
 }
@@ -594,7 +756,10 @@ mod tests {
         let bindings = task_bindings();
         let errors = compile("record.severty == 'x'", &bindings).unwrap_err();
         assert_eq!(errors.len(), 1);
-        let Diagnostic::UndeclaredField { field, expected, .. } = &errors[0] else {
+        let Diagnostic::UndeclaredField {
+            field, expected, ..
+        } = &errors[0]
+        else {
             panic!("expected UndeclaredField, got {:?}", errors[0]);
         };
         assert_eq!(field, "severty");
@@ -605,14 +770,28 @@ mod tests {
     fn rejects_wrong_arity() {
         let bindings = task_bindings();
         let errors = compile("age_days()", &bindings).unwrap_err();
-        assert!(matches!(errors[0], Diagnostic::ArityMismatch { expected: 1, got: 0, .. }));
+        assert!(matches!(
+            errors[0],
+            Diagnostic::ArityMismatch {
+                expected: 1,
+                got: 0,
+                ..
+            }
+        ));
     }
 
     #[test]
     fn rejects_wrong_argument_type() {
         let bindings = task_bindings();
         let errors = compile("age_days(record.title)", &bindings).unwrap_err();
-        assert!(matches!(&errors[0], Diagnostic::TypeMismatch { expected: CelType::Timestamp, got: CelType::String, .. }));
+        assert!(matches!(
+            &errors[0],
+            Diagnostic::TypeMismatch {
+                expected: CelType::Timestamp,
+                got: CelType::String,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -625,21 +804,27 @@ mod tests {
     fn rejects_unknown_function() {
         let bindings = task_bindings();
         let errors = compile("mystery(record.title)", &bindings).unwrap_err();
-        assert!(matches!(&errors[0], Diagnostic::UnknownFunction { name, .. } if name == "mystery"));
+        assert!(
+            matches!(&errors[0], Diagnostic::UnknownFunction { name, .. } if name == "mystery")
+        );
     }
 
     #[test]
     fn rejects_method_call_syntax() {
         let bindings = task_bindings();
         let errors = compile("record.title.contains('x')", &bindings).unwrap_err();
-        assert!(matches!(&errors[0], Diagnostic::UnknownFunction { name, .. } if name == "contains"));
+        assert!(
+            matches!(&errors[0], Diagnostic::UnknownFunction { name, .. } if name == "contains")
+        );
     }
 
     #[test]
     fn rejects_bare_undeclared_variable() {
         let bindings = task_bindings();
         let errors = compile("mystery_var == 1", &bindings).unwrap_err();
-        assert!(matches!(&errors[0], Diagnostic::UndeclaredVariable { name, .. } if name == "mystery_var"));
+        assert!(
+            matches!(&errors[0], Diagnostic::UndeclaredVariable { name, .. } if name == "mystery_var")
+        );
     }
 
     #[test]
@@ -647,7 +832,9 @@ mod tests {
         let bindings = task_bindings();
         compile("has(record.title)", &bindings).unwrap();
         let errors = compile("has(record.severty)", &bindings).unwrap_err();
-        assert!(matches!(&errors[0], Diagnostic::UndeclaredField { field, .. } if field == "severty"));
+        assert!(
+            matches!(&errors[0], Diagnostic::UndeclaredField { field, .. } if field == "severty")
+        );
     }
 
     #[test]
@@ -672,14 +859,18 @@ mod tests {
         // not a map — `.foo` can never resolve, at write time OR runtime.
         let bindings = task_bindings();
         let errors = compile("record.title.foo == 'x'", &bindings).unwrap_err();
-        assert!(matches!(&errors[0], Diagnostic::SelectOnNonObject { field, on_type: CelType::String } if field == "foo"));
+        assert!(
+            matches!(&errors[0], Diagnostic::SelectOnNonObject { field, on_type: CelType::String } if field == "foo")
+        );
     }
 
     #[test]
     fn rejects_select_on_a_list_field() {
         let bindings = bindings_for(RecordKind::Handoff, &SchemaRegistry::load());
         let errors = compile("record.tags.foo", &bindings).unwrap_err();
-        assert!(matches!(&errors[0], Diagnostic::SelectOnNonObject { field, on_type: CelType::List(_) } if field == "foo"));
+        assert!(
+            matches!(&errors[0], Diagnostic::SelectOnNonObject { field, on_type: CelType::List(_) } if field == "foo")
+        );
     }
 
     #[test]
@@ -699,7 +890,9 @@ mod tests {
         // fail only at evaluation.
         let bindings = task_bindings();
         let errors = compile("record.status > 5", &bindings).unwrap_err();
-        assert!(matches!(&errors[0], Diagnostic::OperatorTypeMismatch { operator, .. } if *operator == ">"));
+        assert!(
+            matches!(&errors[0], Diagnostic::OperatorTypeMismatch { operator, .. } if *operator == ">")
+        );
     }
 
     #[test]
@@ -708,7 +901,9 @@ mod tests {
         // added to a string literal.
         let bindings = task_bindings();
         let errors = compile("record.schema + 'x' == 'x'", &bindings).unwrap_err();
-        assert!(matches!(&errors[0], Diagnostic::OperatorTypeMismatch { operator, .. } if *operator == "+"));
+        assert!(
+            matches!(&errors[0], Diagnostic::OperatorTypeMismatch { operator, .. } if *operator == "+")
+        );
     }
 
     #[test]
@@ -730,7 +925,8 @@ mod tests {
         // rejected at write time instead — it must never reach
         // `crate::eval::evaluate` at all.
         let bindings = task_bindings();
-        let pathological = "[1,2,3].map(a, [1,2,3].map(b, [1,2,3].map(c, [1,2,3].map(d, a + b + c + d)))) != []";
+        let pathological =
+            "[1,2,3].map(a, [1,2,3].map(b, [1,2,3].map(c, [1,2,3].map(d, a + b + c + d)))) != []";
         let errors = compile(pathological, &bindings).unwrap_err();
         assert!(
             errors.iter().any(|d| matches!(d, Diagnostic::TooComplex { metric, .. } if *metric == "comprehension nesting depth")),
@@ -746,7 +942,11 @@ mod tests {
         // budget_exceeded_never_blocks_the_caller`) uses exactly this
         // shape.
         let bindings = task_bindings();
-        compile("[1,2,3,4,5,6,7,8,9,10].map(x, x * 2).map(x, x * 2).map(x, x * 2) != []", &bindings).unwrap();
+        compile(
+            "[1,2,3,4,5,6,7,8,9,10].map(x, x * 2).map(x, x * 2).map(x, x * 2) != []",
+            &bindings,
+        )
+        .unwrap();
     }
 
     #[test]
@@ -757,25 +957,35 @@ mod tests {
         // time, not defer to runtime.
         let bindings = task_bindings();
         let and_errors = compile("record.title && true", &bindings).unwrap_err();
-        assert!(matches!(&and_errors[0], Diagnostic::OperandTypeMismatch { operator, expected, .. } if *operator == "&&" && *expected == "bool"));
+        assert!(
+            matches!(&and_errors[0], Diagnostic::OperandTypeMismatch { operator, expected, .. } if *operator == "&&" && *expected == "bool")
+        );
         let or_errors = compile("true || record.title", &bindings).unwrap_err();
-        assert!(matches!(&or_errors[0], Diagnostic::OperandTypeMismatch { operator, .. } if *operator == "||"));
+        assert!(
+            matches!(&or_errors[0], Diagnostic::OperandTypeMismatch { operator, .. } if *operator == "||")
+        );
     }
 
     #[test]
     fn rejects_logical_not_and_unary_negate_on_a_known_wrong_type() {
         let bindings = task_bindings();
         let not_errors = compile("!record.title == 'x'", &bindings).unwrap_err();
-        assert!(matches!(&not_errors[0], Diagnostic::OperandTypeMismatch { operator, expected, .. } if *operator == "!" && *expected == "bool"));
+        assert!(
+            matches!(&not_errors[0], Diagnostic::OperandTypeMismatch { operator, expected, .. } if *operator == "!" && *expected == "bool")
+        );
         let negate_errors = compile("-record.title == 'x'", &bindings).unwrap_err();
-        assert!(matches!(&negate_errors[0], Diagnostic::OperandTypeMismatch { operator, expected, .. } if *operator == "-" && *expected == "numeric"));
+        assert!(
+            matches!(&negate_errors[0], Diagnostic::OperandTypeMismatch { operator, expected, .. } if *operator == "-" && *expected == "numeric")
+        );
     }
 
     #[test]
     fn rejects_a_non_bool_ternary_condition() {
         let bindings = task_bindings();
         let errors = compile("record.title ? 'a' : 'b'", &bindings).unwrap_err();
-        assert!(matches!(&errors[0], Diagnostic::OperandTypeMismatch { operator, expected, .. } if *operator == "?:" && *expected == "bool"));
+        assert!(
+            matches!(&errors[0], Diagnostic::OperandTypeMismatch { operator, expected, .. } if *operator == "?:" && *expected == "bool")
+        );
     }
 
     #[test]
@@ -783,7 +993,11 @@ mod tests {
         // Same operators, VALID operand shapes — proves the new checks
         // don't over-reject.
         let bindings = task_bindings();
-        compile("record.status == 'done' && !(record.title == 'x')", &bindings).unwrap();
+        compile(
+            "record.status == 'done' && !(record.title == 'x')",
+            &bindings,
+        )
+        .unwrap();
         compile("(record.schema > 0) ? record.title : 'default'", &bindings).unwrap();
         compile("-1 == record.schema", &bindings).unwrap();
     }
@@ -796,6 +1010,10 @@ mod tests {
         // infer operator-call return types, so this must NOT be
         // rejected (mirrors `check_operator`'s own doc rationale).
         let bindings = task_bindings();
-        compile("record.status == 'done' && age_days(record.at) > 7", &bindings).unwrap();
+        compile(
+            "record.status == 'done' && age_days(record.at) > 7",
+            &bindings,
+        )
+        .unwrap();
     }
 }

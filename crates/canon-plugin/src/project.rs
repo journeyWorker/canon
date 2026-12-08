@@ -39,8 +39,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use canon_model::{ProjectId, RawRecord, ScenarioId};
 use canon_model::records::Scenario;
+use canon_model::{ProjectId, RawRecord, ScenarioId};
 use canon_store::fold_latest_by_key;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -92,26 +92,54 @@ struct Survivor {
 /// every one of its records fails the lookup below and is skipped with
 /// a diagnostic -- fail-soft, never a panic, never a misattributed
 /// join.
-fn extract_key(obj: &serde_json::Map<String, Value>, decl: &OverlayDecl, diags: &mut Vec<Diagnostic>) -> Option<ScenarioKey> {
-    let project_id = match obj.get("project_id").and_then(Value::as_str).map(ProjectId::parse) {
+fn extract_key(
+    obj: &serde_json::Map<String, Value>,
+    decl: &OverlayDecl,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<ScenarioKey> {
+    let project_id = match obj
+        .get("project_id")
+        .and_then(Value::as_str)
+        .map(ProjectId::parse)
+    {
         Some(Ok(id)) => id,
         Some(Err(e)) => {
-            diags.push(diag(E_PLUGIN_BODY_TYPE, format!("join-key field `project_id` is not a valid ProjectId: {e}"), decl.identity.clone()));
+            diags.push(diag(
+                E_PLUGIN_BODY_TYPE,
+                format!("join-key field `project_id` is not a valid ProjectId: {e}"),
+                decl.identity.clone(),
+            ));
             return None;
         }
         None => {
-            diags.push(diag(E_PLUGIN_BODY_TYPE, "join-key field `project_id` is absent or not a string", decl.identity.clone()));
+            diags.push(diag(
+                E_PLUGIN_BODY_TYPE,
+                "join-key field `project_id` is absent or not a string",
+                decl.identity.clone(),
+            ));
             return None;
         }
     };
-    let scenario_id = match obj.get("scenario_id").and_then(Value::as_str).map(ScenarioId::parse) {
+    let scenario_id = match obj
+        .get("scenario_id")
+        .and_then(Value::as_str)
+        .map(ScenarioId::parse)
+    {
         Some(Ok(id)) => id,
         Some(Err(e)) => {
-            diags.push(diag(E_PLUGIN_BODY_TYPE, format!("join-key field `scenario_id` is not a valid ScenarioId: {e}"), decl.identity.clone()));
+            diags.push(diag(
+                E_PLUGIN_BODY_TYPE,
+                format!("join-key field `scenario_id` is not a valid ScenarioId: {e}"),
+                decl.identity.clone(),
+            ));
             return None;
         }
         None => {
-            diags.push(diag(E_PLUGIN_BODY_TYPE, "join-key field `scenario_id` is absent or not a string", decl.identity.clone()));
+            diags.push(diag(
+                E_PLUGIN_BODY_TYPE,
+                "join-key field `scenario_id` is absent or not a string",
+                decl.identity.clone(),
+            ));
             return None;
         }
     };
@@ -141,7 +169,10 @@ pub fn project_overlay(
     decl: &OverlayDecl,
 ) -> (ProjectedOverlay, Vec<Diagnostic>) {
     let mut diags = Vec::new();
-    let core_keys: BTreeSet<ScenarioKey> = core.iter().map(|s| (s.project_id.clone(), s.scenario_id.clone())).collect();
+    let core_keys: BTreeSet<ScenarioKey> = core
+        .iter()
+        .map(|s| (s.project_id.clone(), s.scenario_id.clone()))
+        .collect();
 
     let mut survivors = Vec::new();
     for raw in overlay_raw {
@@ -152,9 +183,14 @@ pub fn project_overlay(
         // `validate_overlay_body` already confirmed `raw.0` is a JSON
         // object (a non-object body fails validation before this
         // point, via `check_envelope_fields`).
-        let obj = raw.0.as_object().expect("validate_overlay_body confirmed the body is a JSON object");
+        let obj = raw
+            .0
+            .as_object()
+            .expect("validate_overlay_body confirmed the body is a JSON object");
 
-        let Some(key) = extract_key(obj, decl, &mut diags) else { continue };
+        let Some(key) = extract_key(obj, decl, &mut diags) else {
+            continue;
+        };
 
         // `validate_overlay_body` also already confirmed `at` is a
         // present, RFC3339-valid string and `schema` a present integer
@@ -165,16 +201,37 @@ pub fn project_overlay(
         let schema = canon_store::tier::raw_record_schema(raw);
         let digest = canon_store::partition::content_digest(&raw.0);
 
-        let fields: serde_json::Map<String, Value> =
-            decl.fields.iter().filter_map(|field| obj.get(&field.name).map(|v| (field.name.clone(), v.clone()))).collect();
+        let fields: serde_json::Map<String, Value> = decl
+            .fields
+            .iter()
+            .filter_map(|field| {
+                obj.get(&field.name)
+                    .map(|v| (field.name.clone(), v.clone()))
+            })
+            .collect();
 
-        survivors.push(Survivor { key, at, schema, digest, fields });
+        survivors.push(Survivor {
+            key,
+            at,
+            schema,
+            digest,
+            fields,
+        });
     }
 
-    let folded = fold_latest_by_key(survivors, |s| s.key.clone(), |s| s.at, |s| s.schema, |s| s.digest.as_str());
+    let folded = fold_latest_by_key(
+        survivors,
+        |s| s.key.clone(),
+        |s| s.at,
+        |s| s.schema,
+        |s| s.digest.as_str(),
+    );
 
-    let projected =
-        folded.into_iter().filter(|(key, _)| core_keys.contains(key)).map(|(key, survivor)| (key, survivor.fields)).collect();
+    let projected = folded
+        .into_iter()
+        .filter(|(key, _)| core_keys.contains(key))
+        .map(|(key, survivor)| (key, survivor.fields))
+        .collect();
 
     (projected, diags)
 }
@@ -188,7 +245,7 @@ mod tests {
     use super::*;
     use crate::manifest::schema::FieldDecl;
     use crate::manifest::types::Type;
-    use crate::overlay::{OverlayEnvelope, compose_overlay_body};
+    use crate::overlay::{compose_overlay_body, OverlayEnvelope};
 
     fn actor() -> Actor {
         Actor::new("test-agent", RoleId::parse("implementer").unwrap())
@@ -202,8 +259,14 @@ mod tests {
             core_kind: "scenario".to_string(),
             join_key: vec!["project_id".to_string(), "scenario_id".to_string()],
             fields: vec![
-                FieldDecl { name: "covered".to_string(), ty: Type::Bool },
-                FieldDecl { name: "surface_ref".to_string(), ty: Type::List(Box::new(Type::Str)) },
+                FieldDecl {
+                    name: "covered".to_string(),
+                    ty: Type::Bool,
+                },
+                FieldDecl {
+                    name: "surface_ref".to_string(),
+                    ty: Type::List(Box::new(Type::Str)),
+                },
             ],
         }
     }
@@ -219,7 +282,13 @@ mod tests {
         )
     }
 
-    fn overlay_body(project_id: &str, scenario_id: &str, at: DateTime<Utc>, covered: bool, surface_ref: &[&str]) -> RawRecord {
+    fn overlay_body(
+        project_id: &str,
+        scenario_id: &str,
+        at: DateTime<Utc>,
+        covered: bool,
+        surface_ref: &[&str],
+    ) -> RawRecord {
         let envelope = OverlayEnvelope::new(1, "porting.coverage", at, actor());
         let mut fields = serde_json::Map::new();
         fields.insert("project_id".to_string(), json!(project_id));
@@ -236,13 +305,27 @@ mod tests {
     #[test]
     fn a_core_record_with_a_matching_overlay_record_projects_the_declared_fields() {
         let core = vec![scenario("root", "world.hotdeal.01", at(0))];
-        let overlay = vec![overlay_body("root", "world.hotdeal.01", at(1), true, &["world.hotdeal.01"])];
+        let overlay = vec![overlay_body(
+            "root",
+            "world.hotdeal.01",
+            at(1),
+            true,
+            &["world.hotdeal.01"],
+        )];
         let (projected, diags) = project_overlay(&core, &overlay, &coverage_decl());
         assert!(diags.is_empty(), "unexpected diagnostics: {diags:?}");
-        let key = (ProjectId::parse("root").unwrap(), canon_model::ScenarioId::parse("world.hotdeal.01").unwrap());
-        let fields = projected.get(&key).expect("projected fields for the matching key");
+        let key = (
+            ProjectId::parse("root").unwrap(),
+            canon_model::ScenarioId::parse("world.hotdeal.01").unwrap(),
+        );
+        let fields = projected
+            .get(&key)
+            .expect("projected fields for the matching key");
         assert_eq!(fields.get("covered"), Some(&json!(true)));
-        assert_eq!(fields.get("surface_ref"), Some(&json!(["world.hotdeal.01"])));
+        assert_eq!(
+            fields.get("surface_ref"),
+            Some(&json!(["world.hotdeal.01"]))
+        );
         // Exactly the declared fields -- no envelope/join-key leakage.
         assert_eq!(fields.len(), 2);
     }
@@ -252,12 +335,18 @@ mod tests {
         let core = vec![scenario("root", "world.hotdeal.01", at(0))];
         let (projected, diags) = project_overlay(&core, &[], &coverage_decl());
         assert!(diags.is_empty());
-        assert!(projected.is_empty(), "no overlay record exists for this key -- the projected map must carry no entry for it");
+        assert!(
+            projected.is_empty(),
+            "no overlay record exists for this key -- the projected map must carry no entry for it"
+        );
     }
 
     #[test]
     fn a_malformed_overlay_record_is_skipped_while_siblings_still_project() {
-        let core = vec![scenario("root", "world.hotdeal.01", at(0)), scenario("root", "world.hotdeal.02", at(0))];
+        let core = vec![
+            scenario("root", "world.hotdeal.01", at(0)),
+            scenario("root", "world.hotdeal.02", at(0)),
+        ];
         let malformed = {
             let envelope = OverlayEnvelope::new(1, "porting.coverage", at(1), actor());
             let mut fields = serde_json::Map::new();
@@ -269,15 +358,28 @@ mod tests {
         };
         let well_formed = overlay_body("root", "world.hotdeal.02", at(1), true, &[]);
 
-        let (projected, diags) = project_overlay(&core, &[malformed, well_formed], &coverage_decl());
+        let (projected, diags) =
+            project_overlay(&core, &[malformed, well_formed], &coverage_decl());
         assert!(!diags.is_empty(), "the malformed record must be diagnosed");
         assert!(diags.iter().any(|d| d.code == "E-PLUGIN-BODY-TYPE"));
 
-        let malformed_key = (ProjectId::parse("root").unwrap(), canon_model::ScenarioId::parse("world.hotdeal.01").unwrap());
-        assert!(!projected.contains_key(&malformed_key), "the malformed record must never contribute a projected entry");
+        let malformed_key = (
+            ProjectId::parse("root").unwrap(),
+            canon_model::ScenarioId::parse("world.hotdeal.01").unwrap(),
+        );
+        assert!(
+            !projected.contains_key(&malformed_key),
+            "the malformed record must never contribute a projected entry"
+        );
 
-        let sibling_key = (ProjectId::parse("root").unwrap(), canon_model::ScenarioId::parse("world.hotdeal.02").unwrap());
-        assert_eq!(projected.get(&sibling_key).and_then(|f| f.get("covered")), Some(&json!(true)));
+        let sibling_key = (
+            ProjectId::parse("root").unwrap(),
+            canon_model::ScenarioId::parse("world.hotdeal.02").unwrap(),
+        );
+        assert_eq!(
+            projected.get(&sibling_key).and_then(|f| f.get("covered")),
+            Some(&json!(true))
+        );
     }
 
     #[test]
@@ -289,8 +391,14 @@ mod tests {
         // must still pick `newer`, not "whichever came last in the slice".
         let (projected, diags) = project_overlay(&core, &[newer, older], &coverage_decl());
         assert!(diags.is_empty());
-        let key = (ProjectId::parse("root").unwrap(), canon_model::ScenarioId::parse("world.hotdeal.01").unwrap());
-        assert_eq!(projected.get(&key).and_then(|f| f.get("covered")), Some(&json!(true)));
+        let key = (
+            ProjectId::parse("root").unwrap(),
+            canon_model::ScenarioId::parse("world.hotdeal.01").unwrap(),
+        );
+        assert_eq!(
+            projected.get(&key).and_then(|f| f.get("covered")),
+            Some(&json!(true))
+        );
     }
 
     #[test]
@@ -301,7 +409,10 @@ mod tests {
         let orphan = overlay_body("root", "world.hotdeal.99", at(1), true, &[]);
         let (projected, diags) = project_overlay(&core, &[orphan], &coverage_decl());
         assert!(diags.is_empty());
-        assert!(projected.is_empty(), "an overlay record with no matching core key must never appear in the projected map");
+        assert!(
+            projected.is_empty(),
+            "an overlay record with no matching core key must never appear in the projected map"
+        );
     }
 
     #[test]

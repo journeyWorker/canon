@@ -40,20 +40,26 @@ pub mod artifact_registry;
 pub mod brief;
 pub mod digest;
 pub mod markdown;
-pub mod plan_writeback;
-pub mod task_rows;
 pub mod plan_adapter;
 pub mod plan_adapters;
 pub mod plan_registry;
 pub mod plan_selftest;
+pub mod plan_writeback;
 pub mod scanner;
+pub mod task_rows;
 pub mod verdict;
 
 pub use artifact_adapter::{
-    ArtifactAdapter, ArtifactEvent, ArtifactEventKind, ArtifactJoinKey, ArtifactParseOutcome, ArtifactSourceConfig, ArtifactSourceHandle,
+    ArtifactAdapter, ArtifactEvent, ArtifactEventKind, ArtifactJoinKey, ArtifactParseOutcome,
+    ArtifactSourceConfig, ArtifactSourceHandle,
 };
-pub use artifact_registry::{ArtifactAdapterEntry, registry as artifact_adapter_registry};
+pub use artifact_registry::{registry as artifact_adapter_registry, ArtifactAdapterEntry};
 pub use plan_adapter::{PlanAdapter, PlanParseOutcome, PlanSourceConfig, PlanSourceHandle};
-pub use plan_registry::{NATIVE_DIALECT, PlanAdapterEntry, find as find_plan_adapter, native as native_plan_adapter, registry as plan_adapter_registry};
-pub use plan_writeback::{FlipDocOutcome, PlanTaskLocation, PlanWriteBack, WriteBackError, reject_multi_line_note};
-pub use verdict::{Becomes, Polarity, Verdict, VerdictRow, attach_regime_key, derive_verdict};
+pub use plan_registry::{
+    find as find_plan_adapter, native as native_plan_adapter, registry as plan_adapter_registry,
+    PlanAdapterEntry, NATIVE_DIALECT,
+};
+pub use plan_writeback::{
+    reject_multi_line_note, FlipDocOutcome, PlanTaskLocation, PlanWriteBack, WriteBackError,
+};
+pub use verdict::{attach_regime_key, derive_verdict, Becomes, Polarity, Verdict, VerdictRow};

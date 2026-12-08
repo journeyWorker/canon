@@ -29,7 +29,11 @@ pub enum PluginLoadError {
     /// A second `.canon/plugins/<dir>/plugin.yaml` declared the same
     /// manifest `id` as an earlier (directory-sort order) package.
     #[error("duplicate plugin id `{id}`: keeping {first_dir}, dropping {second_dir}")]
-    DuplicateId { id: String, first_dir: String, second_dir: String },
+    DuplicateId {
+        id: String,
+        first_dir: String,
+        second_dir: String,
+    },
 }
 
 impl PluginLoadError {
@@ -52,11 +56,19 @@ impl PluginLoadError {
 /// Read one plugin package. `dir` MUST contain `plugin.yaml`.
 pub fn load_plugin_dir(dir: &Path) -> Result<LoadedPlugin, PluginLoadError> {
     let manifest_path = dir.join("plugin.yaml");
-    let text = std::fs::read_to_string(&manifest_path)
-        .map_err(|e| PluginLoadError::Manifest { dir: dir.display().to_string(), msg: e.to_string() })?;
-    let manifest: PluginManifest = serde_yaml::from_str(&text)
-        .map_err(|e| PluginLoadError::Manifest { dir: dir.display().to_string(), msg: e.to_string() })?;
-    Ok(LoadedPlugin { manifest, dir: dir.to_path_buf() })
+    let text = std::fs::read_to_string(&manifest_path).map_err(|e| PluginLoadError::Manifest {
+        dir: dir.display().to_string(),
+        msg: e.to_string(),
+    })?;
+    let manifest: PluginManifest =
+        serde_yaml::from_str(&text).map_err(|e| PluginLoadError::Manifest {
+            dir: dir.display().to_string(),
+            msg: e.to_string(),
+        })?;
+    Ok(LoadedPlugin {
+        manifest,
+        dir: dir.to_path_buf(),
+    })
 }
 
 /// Scan `dir` for plugin packages (each immediate subdirectory
@@ -68,7 +80,10 @@ pub fn load_plugins_dir(dir: &Path) -> (BTreeMap<String, LoadedPlugin>, Vec<Plug
     let mut out = BTreeMap::new();
     let mut errs = Vec::new();
     let mut subs: Vec<PathBuf> = match std::fs::read_dir(dir) {
-        Ok(rd) => rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_dir()).collect(),
+        Ok(rd) => rd
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.is_dir())
+            .collect(),
         Err(_) => return (out, errs),
     };
     subs.sort();
@@ -145,7 +160,11 @@ mod tests {
     fn load_plugins_dir_scans_sorted_and_dedupes_by_id() {
         let tmp = tempfile::TempDir::new().unwrap();
         write(tmp.path(), "porting/plugin.yaml", PORTING_YAML);
-        write(tmp.path(), "unrelated/plugin.yaml", "id: unrelated\nnamespace: unrelated\noverlays: []\n");
+        write(
+            tmp.path(),
+            "unrelated/plugin.yaml",
+            "id: unrelated\nnamespace: unrelated\noverlays: []\n",
+        );
         let (reg, errs) = load_plugins_dir(tmp.path());
         assert!(errs.is_empty(), "errs: {errs:?}");
         assert_eq!(reg.len(), 2);
@@ -157,8 +176,16 @@ mod tests {
     fn a_duplicate_id_drops_the_later_directory_and_reports_a_diagnostic() {
         let tmp = tempfile::TempDir::new().unwrap();
         // "pkg-a" sorts before "pkg-b" -- pkg-a's package must survive.
-        write(tmp.path(), "pkg-a/plugin.yaml", "id: porting\nnamespace: porting-a\noverlays: []\n");
-        write(tmp.path(), "pkg-b/plugin.yaml", "id: porting\nnamespace: porting-b\noverlays: []\n");
+        write(
+            tmp.path(),
+            "pkg-a/plugin.yaml",
+            "id: porting\nnamespace: porting-a\noverlays: []\n",
+        );
+        write(
+            tmp.path(),
+            "pkg-b/plugin.yaml",
+            "id: porting\nnamespace: porting-b\noverlays: []\n",
+        );
         let (reg, errs) = load_plugins_dir(tmp.path());
         assert_eq!(reg.len(), 1);
         assert_eq!(reg["porting"].manifest.namespace, "porting-a");

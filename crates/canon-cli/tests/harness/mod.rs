@@ -3,7 +3,10 @@
 //! parsed, and a scratch repository the leaves run in.
 //!
 //! Each test binary uses a subset, so dead-code warnings are expected here.
-#![expect(dead_code, reason = "each test binary that includes this module uses a subset")]
+#![expect(
+    dead_code,
+    reason = "each test binary that includes this module uses a subset"
+)]
 
 use crate::hermetic;
 
@@ -35,26 +38,41 @@ pub fn catalog() -> &'static atip::Catalog {
 
 /// An operation's command path as a person types it (`evidence add`, `init-check`): its id with the dot a space.
 pub fn path_of(node: &Value) -> String {
-    node["operation"].as_str().expect("a node names its operation").replace('.', " ")
+    node["operation"]
+        .as_str()
+        .expect("a node names its operation")
+        .replace('.', " ")
 }
 
 /// Every operation document of the spec.
 pub fn leaves() -> Vec<&'static Value> {
-    spec()["operations"].as_object().expect("operations").values().collect()
+    spec()["operations"]
+        .as_object()
+        .expect("operations")
+        .values()
+        .collect()
 }
 
 pub fn leaf(path: &str) -> &'static Value {
-    leaves().into_iter().find(|n| path_of(n) == path).unwrap_or_else(|| panic!("`{path}` is not an operation of the spec"))
+    leaves()
+        .into_iter()
+        .find(|n| path_of(n) == path)
+        .unwrap_or_else(|| panic!("`{path}` is not an operation of the spec"))
 }
 
 /// Operations whose spec `effect` is one of `effects`.
 pub fn leaves_with_effect(effects: &[&str]) -> Vec<&'static Value> {
-    leaves().into_iter().filter(|n| effects.contains(&n["effect"].as_str().unwrap_or_default())).collect()
+    leaves()
+        .into_iter()
+        .filter(|n| effects.contains(&n["effect"].as_str().unwrap_or_default()))
+        .collect()
 }
 
 /// The arguments of an operation as objects: its own, and the shared ones it names, which the tree defines once, and the reserved ones (ATIP-0019 4.1).
 pub fn arguments(node: &Value) -> Vec<Value> {
-    let shared = spec()["tree"]["arguments"].as_array().expect("the tree's shared arguments");
+    let shared = spec()["tree"]["arguments"]
+        .as_array()
+        .expect("the tree's shared arguments");
     node["arguments"]
         .as_array()
         .expect("an operation lists its arguments")
@@ -64,7 +82,10 @@ pub fn arguments(node: &Value) -> Vec<Value> {
                 .iter()
                 .find(|s| s["name"] == name)
                 .cloned()
-                .or_else(|| atip::catalog::reserved_argument(name).map(|reserved| reserved_view(name, reserved.to_value())))
+                .or_else(|| {
+                    atip::catalog::reserved_argument(name)
+                        .map(|reserved| reserved_view(name, reserved.to_value()))
+                })
                 .unwrap_or_else(|| panic!("`{name}` is neither a shared nor a reserved argument")),
             None => argument.clone(),
         })
@@ -83,7 +104,10 @@ fn reserved_view(name: &str, mut argument: Value) -> Value {
 
 /// The arguments given by name (`--limit`), not by position.
 pub fn options(node: &Value) -> Vec<Value> {
-    arguments(node).into_iter().filter(|a| a["cli"]["position"].is_null()).collect()
+    arguments(node)
+        .into_iter()
+        .filter(|a| a["cli"]["position"].is_null())
+        .collect()
 }
 
 pub fn option(node: &Value, name: &str) -> Option<Value> {
@@ -91,12 +115,17 @@ pub fn option(node: &Value, name: &str) -> Option<Value> {
 }
 
 pub fn strings(value: &Value) -> Vec<String> {
-    value.as_array().map_or_default(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect())
+    value.as_array().map_or_default(|a| {
+        a.iter()
+            .filter_map(|s| s.as_str().map(str::to_string))
+            .collect()
+    })
 }
 
 /// Splits a command line into words: whitespace separates; single and double quotes group.
 pub fn words(line: &str) -> Vec<String> {
-    let (mut out, mut current, mut quote, mut any) = (Vec::new(), String::new(), None::<char>, false);
+    let (mut out, mut current, mut quote, mut any) =
+        (Vec::new(), String::new(), None::<char>, false);
     for c in line.chars() {
         match (c, quote) {
             ('"' | '\'', None) => {
@@ -125,7 +154,10 @@ pub fn words(line: &str) -> Vec<String> {
 /// An operation's example as argv without the leading `canon`: the step `{operation, arguments}` the example document makes, rendered (ATIP-0034 Table T9).
 pub fn example_argv(node: &Value) -> Vec<String> {
     let id = node["operation"].as_str().expect("an operation id");
-    let document = node["examples"][0].as_object().unwrap_or_else(|| panic!("`{id}` has no example")).clone();
+    let document = node["examples"][0]
+        .as_object()
+        .unwrap_or_else(|| panic!("`{id}` has no example"))
+        .clone();
     atip::Step::new(id, document).to_argv()
 }
 
@@ -147,10 +179,19 @@ pub fn kebab(name: &str) -> String {
 /// arguments as options (`--plan-digest <v>`, a flag alone, a list as repeated options).
 pub fn example_words(node: &Value) -> Vec<String> {
     let id = node["operation"].as_str().expect("an operation id");
-    let document = node["examples"][0].as_object().unwrap_or_else(|| panic!("`{id}` has no example"));
-    let text = |value: &Value| value.as_str().map_or_else(|| value.to_string(), str::to_string);
+    let document = node["examples"][0]
+        .as_object()
+        .unwrap_or_else(|| panic!("`{id}` has no example"));
+    let text = |value: &Value| {
+        value
+            .as_str()
+            .map_or_else(|| value.to_string(), str::to_string)
+    };
     let mut line: Vec<String> = path_of(node).split(' ').map(str::to_string).collect();
-    let mut operands: Vec<Value> = arguments(node).into_iter().filter(|a| !a["cli"]["position"].is_null()).collect();
+    let mut operands: Vec<Value> = arguments(node)
+        .into_iter()
+        .filter(|a| !a["cli"]["position"].is_null())
+        .collect();
     operands.sort_by_key(|operand| operand["cli"]["position"].as_u64());
     for operand in &operands {
         match document.get(operand["name"].as_str().unwrap_or_default()) {
@@ -161,7 +202,9 @@ pub fn example_words(node: &Value) -> Vec<String> {
     }
     for option in options(node) {
         let name = option["name"].as_str().unwrap_or_default();
-        let Some(value) = document.get(name) else { continue };
+        let Some(value) = document.get(name) else {
+            continue;
+        };
         let flag = format!("--{}", kebab(name));
         match value {
             Value::Bool(true) => line.push(flag),
@@ -208,12 +251,25 @@ pub const EXAMPLE_TOKEN: &str = "0123456789abcdef0123456789abcdef01234567";
 /// [`EXAMPLE_TOKEN`] there; any other call gets an empty stdin.
 pub fn output_with_example_stdin(command: &mut Command, args: &[String]) -> Output {
     use std::io::Write as _;
-    let login = args.iter().position(|arg| arg == "remote").is_some_and(|at| args.get(at + 1).is_some_and(|next| next == "login"));
+    let login = args
+        .iter()
+        .position(|arg| arg == "remote")
+        .is_some_and(|at| args.get(at + 1).is_some_and(|next| next == "login"));
     if !login {
         return command.output().expect("spawn the canon binary");
     }
-    let mut child = command.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().expect("spawn the canon binary");
-    child.stdin.take().expect("piped stdin").write_all(format!("{EXAMPLE_TOKEN}\n").as_bytes()).expect("write the token");
+    let mut child = command
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn the canon binary");
+    child
+        .stdin
+        .take()
+        .expect("piped stdin")
+        .write_all(format!("{EXAMPLE_TOKEN}\n").as_bytes())
+        .expect("write the token");
     child.wait_with_output().expect("wait for the canon binary")
 }
 
@@ -224,13 +280,23 @@ pub fn strs(args: &[&str]) -> Vec<String> {
 /// `canon <args>` that must exit 0.
 pub fn ok(dir: &Path, home: &Path, args: &[&str]) -> Output {
     let out = canon_in(dir, home, &strs(args), &[]);
-    assert!(out.status.success(), "canon {args:?}: {}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "canon {args:?}: {}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
     out
 }
 
 /// The JSON document on stdout.
 pub fn document(out: &Output) -> Value {
-    serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("stdout is not one JSON document ({e}): {}", String::from_utf8_lossy(&out.stdout)))
+    serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
+        panic!(
+            "stdout is not one JSON document ({e}): {}",
+            String::from_utf8_lossy(&out.stdout)
+        )
+    })
 }
 
 /// Background maintenance is off: `git commit` may start `git gc --auto`, which deletes files while a tree is walked.
@@ -245,7 +311,11 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
         .env("GIT_COMMITTER_EMAIL", "t@example.com")
         .output()
         .expect("spawn git");
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
@@ -257,22 +327,118 @@ pub fn fixture(home: &Path) -> TempDir {
     let repo = dir.path();
     git(repo, &["init", "-q", "."]);
     ok(repo, home, &["init", "--no-harness"]);
-    ok(repo, home, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, home, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
-    ok(repo, home, &["features", "create", "--id", "auth.login", "--title", "Login"]);
+    ok(
+        repo,
+        home,
+        &[
+            "subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo",
+        ],
+    );
+    ok(
+        repo,
+        home,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "add-login",
+            "--subject",
+            "demo",
+            "--title",
+            "Add login",
+        ],
+    );
+    ok(
+        repo,
+        home,
+        &[
+            "features",
+            "create",
+            "--id",
+            "auth.login",
+            "--title",
+            "Login",
+        ],
+    );
     let feature = ".canon/specs/kind=feature/area=auth/login.feature";
-    ok(repo, home, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--feature", feature]);
+    ok(
+        repo,
+        home,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "auth.login.01",
+            "--title",
+            "Sign in",
+            "--feature",
+            feature,
+        ],
+    );
     ok(repo, home, &["inventory", "sync"]);
     // Records about a commit need one.
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "seed"]);
-    ok(repo, home, &["findings", "create", "--change", "add-login", "--round", "1", "--seq", "1", "--severity", "note", "--actor", "bob", "--summary", "Naming nit"]);
     ok(
         repo,
         home,
-        &["evidence", "add", "--project", "root", "--scenario", "auth.login.01", "--class", "test-run", "--ref", "npm test", "--verdict", "faithful", "--summary", "1 passed", "--actor", "impl", "--session", "s1", "--role", "implementer"],
+        &[
+            "findings",
+            "create",
+            "--change",
+            "add-login",
+            "--round",
+            "1",
+            "--seq",
+            "1",
+            "--severity",
+            "note",
+            "--actor",
+            "bob",
+            "--summary",
+            "Naming nit",
+        ],
     );
-    ok(repo, home, &["scenarios", "create", "--id", "auth.login.02", "--title", "Sign out", "--feature", feature]);
+    ok(
+        repo,
+        home,
+        &[
+            "evidence",
+            "add",
+            "--project",
+            "root",
+            "--scenario",
+            "auth.login.01",
+            "--class",
+            "test-run",
+            "--ref",
+            "npm test",
+            "--verdict",
+            "faithful",
+            "--summary",
+            "1 passed",
+            "--actor",
+            "impl",
+            "--session",
+            "s1",
+            "--role",
+            "implementer",
+        ],
+    );
+    ok(
+        repo,
+        home,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "auth.login.02",
+            "--title",
+            "Sign out",
+            "--feature",
+            feature,
+        ],
+    );
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "fixture"]);
     dir
@@ -315,9 +481,16 @@ pub fn tree(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
 }
 
 /// The paths whose presence or content differs.
-pub fn changed(before: &BTreeMap<PathBuf, Option<Vec<u8>>>, after: &BTreeMap<PathBuf, Option<Vec<u8>>>) -> Vec<PathBuf> {
+pub fn changed(
+    before: &BTreeMap<PathBuf, Option<Vec<u8>>>,
+    after: &BTreeMap<PathBuf, Option<Vec<u8>>>,
+) -> Vec<PathBuf> {
     let paths: BTreeSet<&PathBuf> = before.keys().chain(after.keys()).collect();
-    paths.into_iter().filter(|p| before.get(*p) != after.get(*p)).cloned().collect()
+    paths
+        .into_iter()
+        .filter(|p| before.get(*p) != after.get(*p))
+        .cloned()
+        .collect()
 }
 
 /// A copy of `base` in a fresh directory; keep the guard alive while using the path.
@@ -341,7 +514,11 @@ pub fn run_on_copy(base: &Path, home: &Path, args: &[String]) -> (Vec<PathBuf>, 
 
 /// The report name an output of a command document refers to (`#/schemas/FindingCloseReport`).
 pub fn report_of(output: &Value) -> String {
-    output["schemaRef"].as_str().and_then(|reference| reference.strip_prefix("#/schemas/")).unwrap_or_else(|| panic!("an output names a #/schemas ref: {output}")).to_string()
+    output["schemaRef"]
+        .as_str()
+        .and_then(|reference| reference.strip_prefix("#/schemas/"))
+        .unwrap_or_else(|| panic!("an output names a #/schemas ref: {output}"))
+        .to_string()
 }
 
 /// A validator of the schema `name` of the operation `node`: the `$ref`s of its `schemas` answer resolve inside it, as a reader of
@@ -350,7 +527,10 @@ pub fn schema_validator(node: &Value, name: &str) -> jsonschema::Validator {
     let id = node["operation"].as_str().expect("an operation id");
     let schemas = &spec()["schemas"][id]["schemas"];
     assert!(schemas.get(name).is_some(), "`{id}`: no schema `{name}`");
-    atip::schema::compile(&serde_json::json!({ "$ref": format!("#/schemas/{name}"), "schemas": schemas })).unwrap_or_else(|e| panic!("`{id}`: the schema `{name}` does not compile: {e}"))
+    atip::schema::compile(
+        &serde_json::json!({ "$ref": format!("#/schemas/{name}"), "schemas": schemas }),
+    )
+    .unwrap_or_else(|e| panic!("`{id}`: the schema `{name}` does not compile: {e}"))
 }
 
 /// Whether an option takes no value (a `boolean` flag).
@@ -362,7 +542,13 @@ pub fn is_flag(option: &Value) -> bool {
 pub fn default_strings(argument: &Value) -> Vec<String> {
     match &argument["default"] {
         Value::Null | Value::Bool(false) => Vec::new(),
-        Value::Array(items) => items.iter().map(|item| item.as_str().map_or_else(|| item.to_string(), str::to_string)).collect(),
+        Value::Array(items) => items
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .map_or_else(|| item.to_string(), str::to_string)
+            })
+            .collect(),
         Value::String(text) => vec![text.clone()],
         other if other == &serde_json::json!(0) && is_flag(argument) => Vec::new(),
         other => vec![other.to_string()],
@@ -428,27 +614,66 @@ pub const STORY_STRATEGY_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 /// A strategy `id` in the warm tier and the trajectories that corroborate it: what `strategy promote` re-renders.
 pub fn seed_strategy(repo: &Path, id: &str) {
     use canon_ingest::verdict::{Becomes, Polarity, VerdictRow};
-    use canon_learn::{ParquetStrategyStore, ParquetTrajectoryStore, StrategyId, StrategyItem, StrategyItemFields, StrategyLifecycle, StrategyStore, Trajectory, TrajectoryId, TrajectoryStore, TrajectoryVerdict, VerdictOutcome};
+    use canon_learn::{
+        ParquetStrategyStore, ParquetTrajectoryStore, StrategyId, StrategyItem, StrategyItemFields,
+        StrategyLifecycle, StrategyStore, Trajectory, TrajectoryId, TrajectoryStore,
+        TrajectoryVerdict, VerdictOutcome,
+    };
     use canon_model::ids::{regime_key, RegimeKey, RoleId};
     use chrono::{Duration, Utc};
 
-    let regime = RegimeKey::parse(regime_key("dev", "canon", "join-spine", "9c93d024b1a2")).unwrap();
+    let regime =
+        RegimeKey::parse(regime_key("dev", "canon", "join-spine", "9c93d024b1a2")).unwrap();
     let role = RoleId::parse("dev").unwrap();
     let id = StrategyId::parse(id).expect("a strategy id");
-    let item = StrategyItem::new(StrategyItemFields { id, regime_key: regime.clone(), role: role.clone(), title: "review guidance".into(), description: "one-liner".into(), content: "prefer the boring, correct option".into(), source_trajectory_ids: vec![TrajectoryId::new()], recorded_at: Utc::now() }).with_lifecycle(StrategyLifecycle::Active);
-    ParquetStrategyStore::open(repo.join(".canon").join("learn").join("strategies")).append(&item).expect("seed strategy");
-    let store = ParquetTrajectoryStore::open(repo.join(".canon").join("learn").join("trajectories"));
+    let item = StrategyItem::new(StrategyItemFields {
+        id,
+        regime_key: regime.clone(),
+        role: role.clone(),
+        title: "review guidance".into(),
+        description: "one-liner".into(),
+        content: "prefer the boring, correct option".into(),
+        source_trajectory_ids: vec![TrajectoryId::new()],
+        recorded_at: Utc::now(),
+    })
+    .with_lifecycle(StrategyLifecycle::Active);
+    ParquetStrategyStore::open(repo.join(".canon").join("learn").join("strategies"))
+        .append(&item)
+        .expect("seed strategy");
+    let store =
+        ParquetTrajectoryStore::open(repo.join(".canon").join("learn").join("trajectories"));
     let now = Utc::now();
     for i in 0..5 {
-        let row = VerdictRow { role: role.clone(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate };
-        let trajectory = Trajectory::new(TrajectoryId::new(), regime.clone(), "landed the change", "fixture", vec![row], now - Duration::days(5 - i), vec![]).expect("a well formed trajectory");
-        store.append(&trajectory.with_verdict_record(TrajectoryVerdict::new(VerdictOutcome::Success, 0.9))).expect("seed trajectory");
+        let row = VerdictRow {
+            role: role.clone(),
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+        };
+        let trajectory = Trajectory::new(
+            TrajectoryId::new(),
+            regime.clone(),
+            "landed the change",
+            "fixture",
+            vec![row],
+            now - Duration::days(5 - i),
+            vec![],
+        )
+        .expect("a well formed trajectory");
+        store
+            .append(
+                &trajectory
+                    .with_verdict_record(TrajectoryVerdict::new(VerdictOutcome::Success, 0.9)),
+            )
+            .expect("seed trajectory");
     }
 }
 
 /// The first `--manifest` value of an example.
 pub fn manifest_of(argv: &[String]) -> String {
-    let at = argv.iter().position(|a| a == "--manifest").expect("the example names a manifest");
+    let at = argv
+        .iter()
+        .position(|a| a == "--manifest")
+        .expect("the example names a manifest");
     argv[at + 1].clone()
 }
 
@@ -464,7 +689,10 @@ pub fn story_argv_of(node: &Value) -> Vec<String> {
         "briefs approve" => swapped(argv, "add-search", "add-login"),
         "plugins sync" => swapped(argv, "my-plugin", "porting"),
         "strategies promote" => {
-            assert!(argv.iter().any(|token| token == STORY_STRATEGY_ID), "the example names the story's strategy: {argv:?}");
+            assert!(
+                argv.iter().any(|token| token == STORY_STRATEGY_ID),
+                "the example names the story's strategy: {argv:?}"
+            );
             argv
         }
         _ => argv,
@@ -479,13 +707,27 @@ pub fn story_argv(name: &str) -> Vec<String> {
 /// Prepare actual report and backup inputs used by the published examples.
 pub fn prepare_report_example(repo: &Path, home: &Path, operation: &str) {
     match operation {
-        "evidence.add-all" => put(repo, "test-results.xml", "<testsuite><testcase name=\"auth.login.01 signs in\"/></testsuite>"),
+        "evidence.add-all" => put(
+            repo,
+            "test-results.xml",
+            "<testsuite><testcase name=\"auth.login.01 signs in\"/></testsuite>",
+        ),
         "migrate-revert" => {
             let ignore = std::fs::read_to_string(repo.join(".gitignore")).unwrap();
-            put(repo, ".gitignore", &format!("{ignore}\n.canon/ledger/kind=evidence_record/\n"));
+            put(
+                repo,
+                ".gitignore",
+                &format!("{ignore}\n.canon/ledger/kind=evidence_record/\n"),
+            );
             let preview = document(&ok(repo, home, &["migrate", "--json"]));
-            let digest = preview["data"]["planDigest"].as_str().expect("migration preview has a digest");
-            ok(repo, home, &["migrate", "--commit", "--plan-digest", digest]);
+            let digest = preview["data"]["planDigest"]
+                .as_str()
+                .expect("migration preview has a digest");
+            ok(
+                repo,
+                home,
+                &["migrate", "--commit", "--plan-digest", digest],
+            );
         }
         _ => {}
     }
@@ -499,7 +741,11 @@ pub fn case(name: &str, base: &Path, home: &Path) -> Case {
     let mut guards = Vec::new();
     let (guard, repo) = copy_of(base);
     guards.push(guard);
-    prepare_report_example(&repo, home, leaf(name)["operation"].as_str().expect("operation id"));
+    prepare_report_example(
+        &repo,
+        home,
+        leaf(name)["operation"].as_str().expect("operation id"),
+    );
     let mut dir = repo.clone();
     match name {
         // A fresh directory: the second `init` finds what the first wrote.
@@ -509,40 +755,111 @@ pub fn case(name: &str, base: &Path, home: &Path) -> Case {
             guards.push(fresh);
         }
         "reviews change" => {
-            ok(&repo, home, &["changes", "create", "--id", "tidy", "--subject", "demo", "--title", "Tidy", "--change-kind", "chore"]);
+            ok(
+                &repo,
+                home,
+                &[
+                    "changes",
+                    "create",
+                    "--id",
+                    "tidy",
+                    "--subject",
+                    "demo",
+                    "--title",
+                    "Tidy",
+                    "--change-kind",
+                    "chore",
+                ],
+            );
         }
         "context-packs create" | "prompts create" => put(&repo, &manifest_of(&argv), MANIFEST),
         "runs end" => {
             let mut begin = example_argv(leaf("runs create"));
             begin.push("--json".into());
             let out = canon_in(&repo, home, &begin, &[]);
-            assert!(out.status.success(), "dispatch begin: {}", String::from_utf8_lossy(&out.stdout));
-            let run_id = document(&out)["data"]["runId"].as_str().expect("the run id").to_string();
+            assert!(
+                out.status.success(),
+                "dispatch begin: {}",
+                String::from_utf8_lossy(&out.stdout)
+            );
+            let run_id = document(&out)["data"]["runId"]
+                .as_str()
+                .expect("the run id")
+                .to_string();
             argv = swapped(argv, "01ARZ3NDEKTSV4RRFFQ69G5FAV", &run_id);
         }
         "briefs approve" => put(&repo, ".canon/changes/add-login/brief.md", &clean_brief()),
         "tasks done" => {
             put(&repo, ".canon/changes/add-login/brief.md", &clean_brief());
-            put(&repo, ".canon/changes/add-login/tasks.md", "# Tasks: Add login\n\n- [ ] 1 Write the failure-path scenarios\n");
+            put(
+                &repo,
+                ".canon/changes/add-login/tasks.md",
+                "# Tasks: Add login\n\n- [ ] 1 Write the failure-path scenarios\n",
+            );
             ok(&repo, home, &["ingest-plans"]);
-            ok(&repo, home, &["briefs", "approve", "add-login", "--approver", "alice", "--note", "approved as written"]);
-            ok(&repo, home, &["evidence", "add", "--task", "add-login#1", "--class", "test-run", "--ref", "npm test", "--verdict", "faithful", "--summary", "1 passed", "--role", "implementer", "--actor", "impl"]);
+            ok(
+                &repo,
+                home,
+                &[
+                    "briefs",
+                    "approve",
+                    "add-login",
+                    "--approver",
+                    "alice",
+                    "--note",
+                    "approved as written",
+                ],
+            );
+            ok(
+                &repo,
+                home,
+                &[
+                    "evidence",
+                    "add",
+                    "--task",
+                    "add-login#1",
+                    "--class",
+                    "test-run",
+                    "--ref",
+                    "npm test",
+                    "--verdict",
+                    "faithful",
+                    "--summary",
+                    "1 passed",
+                    "--role",
+                    "implementer",
+                    "--actor",
+                    "impl",
+                ],
+            );
         }
         "plugins sync" => {
             put(&repo, ".canon/plugins/porting/plugin.yaml", PORTING_YAML);
-            put(&repo, ".canon/specs/inventory/kind=inventory/area=auth/surface=login/login.yaml", INVENTORY_YAML);
+            put(
+                &repo,
+                ".canon/specs/inventory/kind=inventory/area=auth/surface=login/login.yaml",
+                INVENTORY_YAML,
+            );
             ok(&repo, home, &["inventory", "sync"]);
         }
         "strategies promote" => seed_strategy(&repo, STORY_STRATEGY_ID),
         _ => {}
     }
-    Case { dir, argv, envs, _guards: guards }
+    Case {
+        dir,
+        argv,
+        envs,
+        _guards: guards,
+    }
 }
 
 pub fn run_case(c: &Case, home: &Path) -> Output {
     let mut argv = c.argv.clone();
     argv.push("--json".into());
-    let envs: Vec<(&str, &str)> = c.envs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    let envs: Vec<(&str, &str)> = c
+        .envs
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
     canon_in(&c.dir, home, &argv, &envs)
 }
-

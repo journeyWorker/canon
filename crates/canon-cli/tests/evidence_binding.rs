@@ -76,8 +76,10 @@ fn require_mode_holds_a_scenario_to_a_passing_report_and_warn_never_fails() {
     let scenario = canon(
         repo,
         &[
-            "scenarios", "create",
-            "--id", "cart.add.01",
+            "scenarios",
+            "create",
+            "--id",
+            "cart.add.01",
             "--title",
             "An out-of-stock item is refused",
             "--case",
@@ -101,14 +103,26 @@ fn require_mode_holds_a_scenario_to_a_passing_report_and_warn_never_fails() {
     // A faithful claim over a FAILED case is refused and stages nothing.
     std::fs::create_dir_all(repo.join("reports")).unwrap();
     std::fs::write(repo.join("reports/junit.xml"), FAILING).unwrap();
-    let contradicted = attest(repo, &["--report", "junit:reports/junit.xml", "--verdict", "faithful"]);
+    let contradicted = attest(
+        repo,
+        &[
+            "--report",
+            "junit:reports/junit.xml",
+            "--verdict",
+            "faithful",
+        ],
+    );
     assert_eq!(
         contradicted.status.code(),
         Some(2),
         "{}",
         text(&contradicted)
     );
-    assert!(text(&contradicted).contains("EVIDENCE_REPORT_CONFLICT"), "{}", text(&contradicted));
+    assert!(
+        text(&contradicted).contains("EVIDENCE_REPORT_CONFLICT"),
+        "{}",
+        text(&contradicted)
+    );
     assert_eq!(
         canon(repo, &["gate", "check"]).status.code(),
         Some(1),
@@ -126,7 +140,10 @@ fn require_mode_holds_a_scenario_to_a_passing_report_and_warn_never_fails() {
     // A record binds only what it names (0.23 D1): naming nothing leaves
     // the scenario's latest evidence unbound.
     policy(repo, "warn");
-    assert!(attest(repo, &[]).status.success(), "an attestation naming no file binds nothing");
+    assert!(
+        attest(repo, &[]).status.success(),
+        "an attestation naming no file binds nothing"
+    );
     let warn = canon(repo, &["gate", "check"]);
     assert!(
         warn.status.success(),
@@ -138,7 +155,17 @@ fn require_mode_holds_a_scenario_to_a_passing_report_and_warn_never_fails() {
 
 /// Commit the fixture so revision-taking commands have a commit to bind.
 fn commit_all(repo: &std::path::Path) {
-    for args in [&["config", "user.name", "t"][..], &["config", "user.email", "t@example.com"], &["add", "-A"], &["commit", "-q", "-m", "x"]] {
-        assert!(std::process::Command::new("git").args(args).current_dir(repo).status().unwrap().success());
+    for args in [
+        &["config", "user.name", "t"][..],
+        &["config", "user.email", "t@example.com"],
+        &["add", "-A"],
+        &["commit", "-q", "-m", "x"],
+    ] {
+        assert!(std::process::Command::new("git")
+            .args(args)
+            .current_dir(repo)
+            .status()
+            .unwrap()
+            .success());
     }
 }

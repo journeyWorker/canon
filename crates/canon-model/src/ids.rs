@@ -26,7 +26,7 @@
 use std::borrow::Cow;
 use std::fmt;
 
-use schemars::{JsonSchema, SchemaGenerator, json_schema};
+use schemars::{json_schema, JsonSchema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 use sha2::Digest;
 
@@ -125,7 +125,8 @@ pub(crate) fn is_kebab_slug(s: &str) -> bool {
         && !s.starts_with('-')
         && !s.ends_with('-')
         && !s.contains("--")
-        && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && s.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 /// `[a-z0-9][a-z0-9-]*` — lowercase alnum + hyphen, first character
@@ -150,7 +151,10 @@ fn is_scenario_id(s: &str) -> bool {
         return false;
     }
     let ok_segment = |seg: &str| {
-        !seg.is_empty() && seg.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        !seg.is_empty()
+            && seg
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     };
     ok_segment(parts[0])
         && ok_segment(parts[1])
@@ -166,7 +170,10 @@ fn is_task_id(s: &str) -> bool {
     let Some((change, n)) = s.split_once('#') else {
         return false;
     };
-    is_kebab_slug(change) && !n.is_empty() && n.split('.').all(|seg| !seg.is_empty() && seg.chars().all(|c| c.is_ascii_digit()))
+    is_kebab_slug(change)
+        && !n.is_empty()
+        && n.split('.')
+            .all(|seg| !seg.is_empty() && seg.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// The donor CLI's handoff-id grammar — `YYYYMMDD-HHmm-<topic-slug>-<nonce>`:
@@ -179,7 +186,11 @@ fn is_handoff_id(s: &str) -> bool {
         return false;
     }
     let all_digits = |s: &str, n: usize| s.len() == n && s.chars().all(|c| c.is_ascii_digit());
-    let lower_alnum = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
+    let lower_alnum = |s: &str| {
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+    };
     let nonce = parts[parts.len() - 1];
     let slug_tokens = &parts[2..parts.len() - 1];
     all_digits(parts[0], 8)
@@ -195,7 +206,9 @@ fn is_handoff_id(s: &str) -> bool {
 /// "reject a non-40-char `app_sha` at parse/schema time rather than the
 /// donor's non-blocking advisory").
 fn is_sha(s: &str) -> bool {
-    s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+    s.len() == 40
+        && s.chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
 }
 
 /// 64 lowercase-hex chars — a full sha256 digest over a `.feature`
@@ -203,7 +216,9 @@ fn is_sha(s: &str) -> bool {
 /// from [`Sha`]'s 40-hex git commit sha1 — the two grammars must
 /// never be interchangeable even though both are "a hex digest".
 fn is_spec_digest(s: &str) -> bool {
-    s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+    s.len() == 64
+        && s.chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
 }
 
 /// `<role>/<repo>/<area>/<hash>` — four non-empty, whitespace-free,
@@ -216,9 +231,14 @@ fn is_regime_key(s: &str) -> bool {
     if parts.len() != 4 {
         return false;
     }
-    let plain_segment = |seg: &str| !seg.is_empty() && !seg.chars().any(|c| c.is_whitespace() || c == '/');
-    let hex_digest =
-        |seg: &str| (6..=64).contains(&seg.len()) && seg.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase());
+    let plain_segment =
+        |seg: &str| !seg.is_empty() && !seg.chars().any(|c| c.is_whitespace() || c == '/');
+    let hex_digest = |seg: &str| {
+        (6..=64).contains(&seg.len())
+            && seg
+                .chars()
+                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+    };
     parts[..3].iter().all(|p| plain_segment(p)) && hex_digest(parts[3])
 }
 
@@ -301,7 +321,11 @@ impl ChangeId {
     pub fn parse(s: impl Into<String>) -> Result<Self, JoinKeyError> {
         let s = s.into();
         if !is_kebab_slug(&s) {
-            return Err(JoinKeyError { key: "ChangeId", value: s, grammar: Self::GRAMMAR });
+            return Err(JoinKeyError {
+                key: "ChangeId",
+                value: s,
+                grammar: Self::GRAMMAR,
+            });
         }
         Ok(Self(s))
     }
@@ -311,7 +335,11 @@ impl SubjectId {
     pub fn parse(s: impl Into<String>) -> Result<Self, JoinKeyError> {
         let s = s.into();
         if !is_kebab_slug(&s) {
-            return Err(JoinKeyError { key: "SubjectId", value: s, grammar: Self::GRAMMAR });
+            return Err(JoinKeyError {
+                key: "SubjectId",
+                value: s,
+                grammar: Self::GRAMMAR,
+            });
         }
         Ok(Self(s))
     }
@@ -321,7 +349,11 @@ impl TaskId {
     pub fn parse(s: impl Into<String>) -> Result<Self, JoinKeyError> {
         let s = s.into();
         if !is_task_id(&s) {
-            return Err(JoinKeyError { key: "TaskId", value: s, grammar: Self::GRAMMAR });
+            return Err(JoinKeyError {
+                key: "TaskId",
+                value: s,
+                grammar: Self::GRAMMAR,
+            });
         }
         Ok(Self(s))
     }
@@ -332,7 +364,10 @@ impl TaskId {
     /// or `EvidenceRecord` carries a `TaskId`; this is the single
     /// source, mirroring `ScenarioId::area()`'s decomposition pattern.
     pub fn change_id(&self) -> ChangeId {
-        let (change, _n) = self.0.split_once('#').expect("is_task_id validated a '#' separator");
+        let (change, _n) = self
+            .0
+            .split_once('#')
+            .expect("is_task_id validated a '#' separator");
         ChangeId(change.to_string())
     }
 }
@@ -341,7 +376,11 @@ impl ScenarioId {
     pub fn parse(s: impl Into<String>) -> Result<Self, JoinKeyError> {
         let s = s.into();
         if !is_scenario_id(&s) {
-            return Err(JoinKeyError { key: "ScenarioId", value: s, grammar: Self::GRAMMAR });
+            return Err(JoinKeyError {
+                key: "ScenarioId",
+                value: s,
+                grammar: Self::GRAMMAR,
+            });
         }
         Ok(Self(s))
     }
@@ -354,18 +393,27 @@ impl ScenarioId {
     /// documents six real cases where a directory and its scenarios'
     /// computed area diverge).
     pub fn area(&self) -> &str {
-        self.0.split('.').next().expect("is_scenario_id validated 3 dot-segments")
+        self.0
+            .split('.')
+            .next()
+            .expect("is_scenario_id validated 3 dot-segments")
     }
 
     /// The middle dot-segment (`world.firstbuy-hotdeal.26` → `firstbuy-hotdeal`).
     pub fn surface(&self) -> &str {
-        self.0.split('.').nth(1).expect("is_scenario_id validated 3 dot-segments")
+        self.0
+            .split('.')
+            .nth(1)
+            .expect("is_scenario_id validated 3 dot-segments")
     }
 
     /// The trailing numeric segment, kept as a string to preserve
     /// leading zeros (`world.place-lock.01` → `"01"`).
     pub fn nn(&self) -> &str {
-        self.0.split('.').nth(2).expect("is_scenario_id validated 3 dot-segments")
+        self.0
+            .split('.')
+            .nth(2)
+            .expect("is_scenario_id validated 3 dot-segments")
     }
 
     /// `world.place-lock.01` → `world-place-lock` — the audit surface
@@ -380,7 +428,11 @@ impl SessionId {
     pub fn parse(s: impl Into<String>) -> Result<Self, JoinKeyError> {
         let s = s.into();
         if !is_session_id(&s) {
-            return Err(JoinKeyError { key: "SessionId", value: s, grammar: Self::GRAMMAR });
+            return Err(JoinKeyError {
+                key: "SessionId",
+                value: s,
+                grammar: Self::GRAMMAR,
+            });
         }
         Ok(Self(s))
     }
@@ -390,7 +442,11 @@ impl HandoffId {
     pub fn parse(s: impl Into<String>) -> Result<Self, JoinKeyError> {
         let s = s.into();
         if !is_handoff_id(&s) {
-            return Err(JoinKeyError { key: "HandoffId", value: s, grammar: Self::GRAMMAR });
+            return Err(JoinKeyError {
+                key: "HandoffId",
+                value: s,
+                grammar: Self::GRAMMAR,
+            });
         }
         Ok(Self(s))
     }
@@ -400,7 +456,11 @@ impl Sha {
     pub fn parse(s: impl Into<String>) -> Result<Self, JoinKeyError> {
         let s = s.into();
         if !is_sha(&s) {
-            return Err(JoinKeyError { key: "Sha", value: s, grammar: Self::GRAMMAR });
+            return Err(JoinKeyError {
+                key: "Sha",
+                value: s,
+                grammar: Self::GRAMMAR,
+            });
         }
         Ok(Self(s))
     }
@@ -410,25 +470,41 @@ impl RegimeKey {
     pub fn parse(s: impl Into<String>) -> Result<Self, JoinKeyError> {
         let s = s.into();
         if !is_regime_key(&s) {
-            return Err(JoinKeyError { key: "RegimeKey", value: s, grammar: Self::GRAMMAR });
+            return Err(JoinKeyError {
+                key: "RegimeKey",
+                value: s,
+                grammar: Self::GRAMMAR,
+            });
         }
         Ok(Self(s))
     }
 
     pub fn role(&self) -> &str {
-        self.0.split('/').next().expect("is_regime_key validated 4 segments")
+        self.0
+            .split('/')
+            .next()
+            .expect("is_regime_key validated 4 segments")
     }
 
     pub fn repo(&self) -> &str {
-        self.0.split('/').nth(1).expect("is_regime_key validated 4 segments")
+        self.0
+            .split('/')
+            .nth(1)
+            .expect("is_regime_key validated 4 segments")
     }
 
     pub fn area(&self) -> &str {
-        self.0.split('/').nth(2).expect("is_regime_key validated 4 segments")
+        self.0
+            .split('/')
+            .nth(2)
+            .expect("is_regime_key validated 4 segments")
     }
 
     pub fn hash(&self) -> &str {
-        self.0.split('/').nth(3).expect("is_regime_key validated 4 segments")
+        self.0
+            .split('/')
+            .nth(3)
+            .expect("is_regime_key validated 4 segments")
     }
 }
 
@@ -502,7 +578,11 @@ impl RoleId {
     pub fn parse(s: impl Into<String>) -> Result<Self, JoinKeyError> {
         let s = s.into();
         if !is_kebab_slug(&s) {
-            return Err(JoinKeyError { key: "RoleId", value: s, grammar: Self::GRAMMAR });
+            return Err(JoinKeyError {
+                key: "RoleId",
+                value: s,
+                grammar: Self::GRAMMAR,
+            });
         }
         Ok(Self(s))
     }
@@ -512,7 +592,11 @@ impl ProjectId {
     pub fn parse(s: impl Into<String>) -> Result<Self, JoinKeyError> {
         let s = s.into();
         if !is_project_id(&s) {
-            return Err(JoinKeyError { key: "ProjectId", value: s, grammar: Self::GRAMMAR });
+            return Err(JoinKeyError {
+                key: "ProjectId",
+                value: s,
+                grammar: Self::GRAMMAR,
+            });
         }
         Ok(Self(s))
     }
@@ -522,7 +606,11 @@ impl SpecDigest {
     pub fn parse(s: impl Into<String>) -> Result<Self, JoinKeyError> {
         let s = s.into();
         if !is_spec_digest(&s) {
-            return Err(JoinKeyError { key: "SpecDigest", value: s, grammar: Self::GRAMMAR });
+            return Err(JoinKeyError {
+                key: "SpecDigest",
+                value: s,
+                grammar: Self::GRAMMAR,
+            });
         }
         Ok(Self(s))
     }
@@ -559,8 +647,15 @@ impl RunId {
     }
 
     pub fn parse(s: impl AsRef<str>) -> Result<Self, JoinKeyError> {
-        #[expect(clippy::map_err_ignore, reason = "`JoinKeyError` names the key, value and grammar and has no field for a cause; the ULID decoder's error says nothing more than that the value is not a ULID")]
-        let ulid = ulid::Ulid::from_string(s.as_ref()).map_err(|_| JoinKeyError { key: "RunId", value: s.as_ref().to_string(), grammar: Self::GRAMMAR })?;
+        #[expect(
+            clippy::map_err_ignore,
+            reason = "`JoinKeyError` names the key, value and grammar and has no field for a cause; the ULID decoder's error says nothing more than that the value is not a ULID"
+        )]
+        let ulid = ulid::Ulid::from_string(s.as_ref()).map_err(|_| JoinKeyError {
+            key: "RunId",
+            value: s.as_ref().to_string(),
+            grammar: Self::GRAMMAR,
+        })?;
         Ok(Self(ulid))
     }
 
@@ -626,8 +721,15 @@ impl ReviewId {
     }
 
     pub fn parse(s: impl AsRef<str>) -> Result<Self, JoinKeyError> {
-        #[expect(clippy::map_err_ignore, reason = "`JoinKeyError` names the key, value and grammar and has no field for a cause; the ULID decoder's error says nothing more than that the value is not a ULID")]
-        let ulid = ulid::Ulid::from_string(s.as_ref()).map_err(|_| JoinKeyError { key: "ReviewId", value: s.as_ref().to_string(), grammar: Self::GRAMMAR })?;
+        #[expect(
+            clippy::map_err_ignore,
+            reason = "`JoinKeyError` names the key, value and grammar and has no field for a cause; the ULID decoder's error says nothing more than that the value is not a ULID"
+        )]
+        let ulid = ulid::Ulid::from_string(s.as_ref()).map_err(|_| JoinKeyError {
+            key: "ReviewId",
+            value: s.as_ref().to_string(),
+            grammar: Self::GRAMMAR,
+        })?;
         Ok(Self(ulid))
     }
 }
@@ -682,7 +784,11 @@ pub struct PrNumber(u32);
 impl PrNumber {
     pub fn parse(n: u32) -> Result<Self, JoinKeyError> {
         if n == 0 {
-            return Err(JoinKeyError { key: "PrNumber", value: n.to_string(), grammar: "positive integer (git/GitHub PR number)" });
+            return Err(JoinKeyError {
+                key: "PrNumber",
+                value: n.to_string(),
+                grammar: "positive integer (git/GitHub PR number)",
+            });
         }
         Ok(Self(n))
     }
@@ -787,14 +893,28 @@ mod tests {
 
     #[test]
     fn change_id_accepts_real_slugs() {
-        for slug in ["s1-state-model-join-spine", "s13-policy-expressions", "s6-role-strategy-memory"] {
-            assert!(ChangeId::parse(slug).is_ok(), "{slug} should be a valid ChangeId");
+        for slug in [
+            "s1-state-model-join-spine",
+            "s13-policy-expressions",
+            "s6-role-strategy-memory",
+        ] {
+            assert!(
+                ChangeId::parse(slug).is_ok(),
+                "{slug} should be a valid ChangeId"
+            );
         }
     }
 
     #[test]
     fn change_id_rejects_malformed() {
-        for bad in ["", "Has-Caps", "trailing-", "-leading", "double--dash", "has space"] {
+        for bad in [
+            "",
+            "Has-Caps",
+            "trailing-",
+            "-leading",
+            "double--dash",
+            "has space",
+        ] {
             assert!(ChangeId::parse(bad).is_err(), "{bad:?} should be rejected");
         }
     }
@@ -802,9 +922,20 @@ mod tests {
     #[test]
     fn subject_id_accepts_and_rejects_like_a_kebab_slug() {
         for good in ["subject-domain-loop", "payments", "auth-v2", "a1b2"] {
-            assert!(SubjectId::parse(good).is_ok(), "{good} should be a valid SubjectId");
+            assert!(
+                SubjectId::parse(good).is_ok(),
+                "{good} should be a valid SubjectId"
+            );
         }
-        for bad in ["", "Has-Caps", "trailing-", "-leading", "double--dash", "has space", "under_score"] {
+        for bad in [
+            "",
+            "Has-Caps",
+            "trailing-",
+            "-leading",
+            "double--dash",
+            "has space",
+            "under_score",
+        ] {
             assert!(SubjectId::parse(bad).is_err(), "{bad:?} should be rejected");
         }
     }
@@ -829,8 +960,17 @@ mod tests {
 
     #[test]
     fn scenario_id_rejects_malformed() {
-        for bad in ["world.place-lock.1", "world.place-lock", "World.place-lock.01", "world..01", "world.place-lock.0a"] {
-            assert!(ScenarioId::parse(bad).is_err(), "{bad:?} should be rejected");
+        for bad in [
+            "world.place-lock.1",
+            "world.place-lock",
+            "World.place-lock.01",
+            "world..01",
+            "world.place-lock.0a",
+        ] {
+            assert!(
+                ScenarioId::parse(bad).is_err(),
+                "{bad:?} should be rejected"
+            );
         }
     }
 
@@ -927,7 +1067,10 @@ mod tests {
         let s: String = id.into();
         assert_eq!(s.len(), 26);
         assert_eq!(ReviewId::parse(&s).unwrap(), id);
-        assert_eq!(serde_json::to_value(id).unwrap(), serde_json::Value::String(s));
+        assert_eq!(
+            serde_json::to_value(id).unwrap(),
+            serde_json::Value::String(s)
+        );
         ReviewId::parse("not-a-ulid").unwrap_err();
     }
 
@@ -945,7 +1088,10 @@ mod tests {
     #[test]
     fn project_id_accepts_lowercase_alnum_hyphen() {
         for good in ["root", "app-a", "app-b", "world-app", "a1b2"] {
-            assert!(ProjectId::parse(good).is_ok(), "{good} should be a valid ProjectId");
+            assert!(
+                ProjectId::parse(good).is_ok(),
+                "{good} should be a valid ProjectId"
+            );
         }
     }
 
@@ -959,7 +1105,10 @@ mod tests {
     #[test]
     fn spec_digest_of_computes_stable_sha256_hex() {
         let digest = SpecDigest::of(b"hello world");
-        assert_eq!(digest.as_str(), "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9");
+        assert_eq!(
+            digest.as_str(),
+            "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
+        );
         SpecDigest::parse(digest.as_str()).unwrap();
         SpecDigest::parse("too-short").unwrap_err();
         // Distinct grammar from `Sha`'s 40-hex git sha1 — a well-formed
@@ -973,6 +1122,9 @@ mod tests {
         assert_eq!(TotalOrder::from(7).get(), 7);
         let json = serde_json::to_value(TotalOrder::new(9)).unwrap();
         assert_eq!(json, serde_json::json!(9));
-        assert_eq!(serde_json::from_value::<TotalOrder>(json).unwrap(), TotalOrder::new(9));
+        assert_eq!(
+            serde_json::from_value::<TotalOrder>(json).unwrap(),
+            TotalOrder::new(9)
+        );
     }
 }

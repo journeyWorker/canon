@@ -25,7 +25,13 @@ use tempfile::TempDir;
 
 fn run(dir: &Path, glob: Option<&str>, envs: &[(&str, &str)], args: &[&str]) -> Output {
     let mut command = hermetic::canon();
-    command.args(args).arg("--json").current_dir(dir).env_remove("CANON_ROLE").env_remove("CANON_ACTOR").env_remove("CANON_TEST_EIO");
+    command
+        .args(args)
+        .arg("--json")
+        .current_dir(dir)
+        .env_remove("CANON_ROLE")
+        .env_remove("CANON_ACTOR")
+        .env_remove("CANON_TEST_EIO");
     if let Some(glob) = glob {
         command.env("CANON_TEST_EIO", glob);
     }
@@ -36,17 +42,37 @@ fn run(dir: &Path, glob: Option<&str>, envs: &[(&str, &str)], args: &[&str]) -> 
 }
 
 fn body(out: &Output) -> Value {
-    serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("stdout is one JSON document ({e}): {}\nstderr: {}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+    serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
+        panic!(
+            "stdout is one JSON document ({e}): {}\nstderr: {}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    })
 }
 
 fn ok(dir: &Path, args: &[&str]) -> Value {
     let out = run(dir, None, &[], args);
-    assert!(out.status.success(), "{args:?}: {}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{args:?}: {}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
     body(&out)
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    assert!(Command::new("git").args(["-c", "user.name=t", "-c", "user.email=t@example.com"]).args(args).current_dir(dir).status().unwrap().success(), "git {args:?}");
+    assert!(
+        Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+            .args(args)
+            .current_dir(dir)
+            .status()
+            .unwrap()
+            .success(),
+        "git {args:?}"
+    );
 }
 
 /// Whether `canon schema <command> --json` lists `code` among the codes the command can emit.
@@ -54,8 +80,16 @@ fn schema_lists(command: &[&str], code: &str) -> bool {
     let id = command.join(".");
     let args = ["schema", id.as_str(), "--json"];
     let out = hermetic::canon().args(args).output().expect("spawn canon");
-    assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stdout));
-    body(&out)["data"]["errors"].as_array().unwrap_or_else(|| panic!("{args:?} has no errors")).iter().any(|listed| listed == code)
+    assert!(
+        out.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    body(&out)["data"]["errors"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{args:?} has no errors"))
+        .iter()
+        .any(|listed| listed == code)
 }
 
 /// The answer of a call that the system failed in a way a repeat can pass: a refusal (exit 2, no `data`), the code, the `retryable` of its registry
@@ -63,14 +97,28 @@ fn schema_lists(command: &[&str], code: &str) -> bool {
 fn unavailable(out: &Output, code: &str, command: &[&str]) -> Value {
     let document = body(out);
     let row = code_info(code).unwrap_or_else(|| panic!("{code} is not registered"));
-    assert!(row.retryable && row.refused, "{code}: a read a repeat can pass is exit 2 and retryable");
+    assert!(
+        row.retryable && row.refused,
+        "{code}: a read a repeat can pass is exit 2 and retryable"
+    );
     assert_eq!(out.status.code(), Some(2), "{code}: {document}");
     assert_eq!(document["ok"], false, "{document}");
     assert_eq!(document["error"]["code"], code, "{document}");
     assert_eq!(document["error"]["retryable"], true, "{document}");
-    assert!(document.get("data").is_none(), "{code}: a refusal carries no data: {document}");
-    assert!(document["error"]["hint"]["text"].as_str().is_some_and(|h| !h.is_empty()), "{code}: the answer says what to do: {document}");
-    assert!(schema_lists(command, code), "canon schema {command:?} does not list {code}");
+    assert!(
+        document.get("data").is_none(),
+        "{code}: a refusal carries no data: {document}"
+    );
+    assert!(
+        document["error"]["hint"]["text"]
+            .as_str()
+            .is_some_and(|h| !h.is_empty()),
+        "{code}: the answer says what to do: {document}"
+    );
+    assert!(
+        schema_lists(command, code),
+        "canon schema {command:?} does not list {code}"
+    );
     document
 }
 
@@ -91,17 +139,77 @@ fn repo() -> TempDir {
     let dir = TempDir::new().unwrap();
     let repo = dir.path();
     ok(repo, &["init", "--no-harness"]);
-    ok(repo, &["subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo"]);
-    ok(repo, &["changes", "create", "--id", "add-login", "--subject", "demo", "--title", "Add login"]);
+    ok(
+        repo,
+        &[
+            "subjects", "create", "--id", "demo", "--domain", "dev", "--title", "Demo",
+        ],
+    );
+    ok(
+        repo,
+        &[
+            "changes",
+            "create",
+            "--id",
+            "add-login",
+            "--subject",
+            "demo",
+            "--title",
+            "Add login",
+        ],
+    );
     fs::write(repo.join(".canon/changes/add-login/brief.md"), BRIEF).unwrap();
-    ok(repo, &["features", "create", "--id", "auth.login", "--title", "Login"]);
-    ok(repo, &["scenarios", "create", "--id", "auth.login.01", "--title", "Sign in", "--feature", ".canon/specs/kind=feature/area=auth/login.feature"]);
+    ok(
+        repo,
+        &[
+            "features",
+            "create",
+            "--id",
+            "auth.login",
+            "--title",
+            "Login",
+        ],
+    );
+    ok(
+        repo,
+        &[
+            "scenarios",
+            "create",
+            "--id",
+            "auth.login.01",
+            "--title",
+            "Sign in",
+            "--feature",
+            ".canon/specs/kind=feature/area=auth/login.feature",
+        ],
+    );
     ok(repo, &["inventory", "sync"]);
     git(repo, &["init", "-q", "-b", "main"]);
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "fixture"]);
     fs::write(repo.join("art.txt"), "hello\n").unwrap();
-    ok(repo, &["evidence", "add", "--scenario", "auth.login.01", "--project", "root", "--class", "test-run", "--ref", "npm test", "--role", "implementer", "--artifact", "art.txt", "--promote", "--override-reason", "fixture"]);
+    ok(
+        repo,
+        &[
+            "evidence",
+            "add",
+            "--scenario",
+            "auth.login.01",
+            "--project",
+            "root",
+            "--class",
+            "test-run",
+            "--ref",
+            "npm test",
+            "--role",
+            "implementer",
+            "--artifact",
+            "art.txt",
+            "--promote",
+            "--override-reason",
+            "fixture",
+        ],
+    );
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-q", "-m", "evidence"]);
     dir
@@ -142,28 +250,57 @@ fn atip_reasons_10_the_seam_fails_a_read_with_eio_and_the_cause_is_the_one_a_rep
 /// atip.reasons.11: a ledger read the system fails is `REPO_UNAVAILABLE` (exit 2, retryable) for `canon query`, with or without `--plugin`, and not
 /// `QUERY_FAILED` (exit 1); the same call with no seam answers.
 #[test]
-fn atip_reasons_11_a_query_whose_ledger_read_fails_for_a_repeat_to_pass_is_repo_unavailable_not_query_failed() {
+fn atip_reasons_11_a_query_whose_ledger_read_fails_for_a_repeat_to_pass_is_repo_unavailable_not_query_failed(
+) {
     let dir = repo();
     let d = dir.path();
     let answered = run(d, None, &[], &["query", "--kind", "evidence"]);
-    assert_eq!(answered.status.code(), Some(0), "{}", String::from_utf8_lossy(&answered.stdout));
-    let out = run(d, Some("*/.canon/ledger*"), &[], &["query", "--kind", "evidence"]);
+    assert_eq!(
+        answered.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&answered.stdout)
+    );
+    let out = run(
+        d,
+        Some("*/.canon/ledger*"),
+        &[],
+        &["query", "--kind", "evidence"],
+    );
     unavailable(&out, "REPO_UNAVAILABLE", &["query"]);
     // The registry has QUERY_FAILED as exit 1 still, for a failure that is not a read a repeat can pass.
     assert_eq!(code_info("QUERY_FAILED").map(exit_of), Some(1));
     // Nothing the call read changed.
-    assert_eq!(body(&run(d, None, &[], &["query", "--kind", "evidence"]))["data"]["count"], 1);
+    assert_eq!(
+        body(&run(d, None, &[], &["query", "--kind", "evidence"]))["data"]["count"],
+        1
+    );
 }
 
 /// atip.reasons.11: the same for `canon migrate`: a canon.yaml the system fails to read is `CONFIG_UNAVAILABLE` (it was `CONFIG_REQUIRED`, "does
 /// not exist"), a file of the plan is `MIGRATION_UNAVAILABLE` and not `MIGRATION_INVALID`; `CONFIG_REQUIRED` stays for a canon.yaml that is not there.
 #[test]
-fn atip_reasons_11_a_migrate_whose_reads_fail_for_a_repeat_to_pass_is_unavailable_and_a_missing_canon_yaml_is_still_required() {
+fn atip_reasons_11_a_migrate_whose_reads_fail_for_a_repeat_to_pass_is_unavailable_and_a_missing_canon_yaml_is_still_required(
+) {
     let dir = repo();
     let d = dir.path();
-    unavailable(&run(d, Some("*/canon.yaml"), &[], &["migrate", "--as", "orchestrator"]), "CONFIG_UNAVAILABLE", &["migrate"]);
+    unavailable(
+        &run(
+            d,
+            Some("*/canon.yaml"),
+            &[],
+            &["migrate", "--as", "orchestrator"],
+        ),
+        "CONFIG_UNAVAILABLE",
+        &["migrate"],
+    );
     let bare = TempDir::new().unwrap();
-    let missing = body(&run(bare.path(), None, &[], &["migrate", "--as", "orchestrator"]));
+    let missing = body(&run(
+        bare.path(),
+        None,
+        &[],
+        &["migrate", "--as", "orchestrator"],
+    ));
     assert_eq!(missing["error"]["code"], "CONFIG_REQUIRED", "{missing}");
 }
 
@@ -176,49 +313,180 @@ fn atip_reasons_12_every_call_site_that_reads_answers_its_subjects_unavailable_c
     let d = dir.path();
 
     // CONFIG: canon.yaml, read by every command that loads the repository's settings.
-    unavailable(&run(d, Some("*/canon.yaml"), &[], &["divergences", "list"]), "CONFIG_UNAVAILABLE", &["divergences", "list"]);
-    unavailable(&run(d, Some("*/canon.yaml"), &[], &["gate", "check"]), "CONFIG_UNAVAILABLE", &["gate", "check"]);
+    unavailable(
+        &run(d, Some("*/canon.yaml"), &[], &["divergences", "list"]),
+        "CONFIG_UNAVAILABLE",
+        &["divergences", "list"],
+    );
+    unavailable(
+        &run(d, Some("*/canon.yaml"), &[], &["gate", "check"]),
+        "CONFIG_UNAVAILABLE",
+        &["gate", "check"],
+    );
 
     // REPO: the ledger.
-    unavailable(&run(d, Some("*/.canon/ledger*"), &[], &["query", "--kind", "evidence"]), "REPO_UNAVAILABLE", &["query"]);
+    unavailable(
+        &run(
+            d,
+            Some("*/.canon/ledger*"),
+            &[],
+            &["query", "--kind", "evidence"],
+        ),
+        "REPO_UNAVAILABLE",
+        &["query"],
+    );
 
     // BRIEF: brief.md.
-    for command in [&["briefs", "get", "add-login", "--body"][..], &["briefs", "check", "add-login"]] {
-        unavailable(&run(d, Some("*/.canon/changes/add-login/brief.md"), &[], command), "BRIEF_UNAVAILABLE", &command[..2]);
+    for command in [
+        &["briefs", "get", "add-login", "--body"][..],
+        &["briefs", "check", "add-login"],
+    ] {
+        unavailable(
+            &run(d, Some("*/.canon/changes/add-login/brief.md"), &[], command),
+            "BRIEF_UNAVAILABLE",
+            &command[..2],
+        );
     }
 
     // SPEC_ROOT: the spec root a building change's flow steps are matched against (`brief check` of an approved brief reads it).
     let building = TempDir::new().unwrap();
-    copy_tree(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/cases/subject-ship-allowed/repo"), building.path());
-    let judged = run(building.path(), None, &[], &["briefs", "check", "c-checkout"]);
-    assert_eq!(body(&judged)["data"]["phase"], "building", "the brief is judged against its flow scenarios: {}", String::from_utf8_lossy(&judged.stdout));
-    unavailable(&run(building.path(), Some("*/specs"), &[], &["briefs", "check", "c-checkout"]), "SPEC_ROOT_UNAVAILABLE", &["briefs", "check"]);
+    copy_tree(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../conformance/cases/subject-ship-allowed/repo"),
+        building.path(),
+    );
+    let judged = run(
+        building.path(),
+        None,
+        &[],
+        &["briefs", "check", "c-checkout"],
+    );
+    assert_eq!(
+        body(&judged)["data"]["phase"],
+        "building",
+        "the brief is judged against its flow scenarios: {}",
+        String::from_utf8_lossy(&judged.stdout)
+    );
+    unavailable(
+        &run(
+            building.path(),
+            Some("*/specs"),
+            &[],
+            &["briefs", "check", "c-checkout"],
+        ),
+        "SPEC_ROOT_UNAVAILABLE",
+        &["briefs", "check"],
+    );
 
     // ADAPTER_FILE: the response file the caller names.
     fs::write(d.join("resp.json"), "{}").unwrap();
-    unavailable(&run(d, Some("*/resp.json"), &[], &["adapter-validate", "--response", "resp.json"]), "ADAPTER_FILE_UNAVAILABLE", &["adapter-validate"]);
+    unavailable(
+        &run(
+            d,
+            Some("*/resp.json"),
+            &[],
+            &["adapter-validate", "--response", "resp.json"],
+        ),
+        "ADAPTER_FILE_UNAVAILABLE",
+        &["adapter-validate"],
+    );
 
     // EVIDENCE_BINDING and REVIEW_ARTIFACT: a file the caller binds.
     unavailable(
-        &run(d, Some("*/art.txt"), &[], &["evidence", "add", "--scenario", "auth.login.01", "--project", "root", "--class", "test-run", "--ref", "x", "--role", "implementer", "--artifact", "art.txt"]),
+        &run(
+            d,
+            Some("*/art.txt"),
+            &[],
+            &[
+                "evidence",
+                "add",
+                "--scenario",
+                "auth.login.01",
+                "--project",
+                "root",
+                "--class",
+                "test-run",
+                "--ref",
+                "x",
+                "--role",
+                "implementer",
+                "--artifact",
+                "art.txt",
+            ],
+        ),
         "EVIDENCE_BINDING_UNAVAILABLE",
         &["evidence", "add"],
     );
     unavailable(
-        &run(d, Some("*/art.txt"), &[], &["reviews", "scenario", "auth.login.01", "--project", "root", "--actor", "rv", "--role", "reviewer", "--original-spec-ref", "docs/prd.md", "--artifact", "art.txt"]),
+        &run(
+            d,
+            Some("*/art.txt"),
+            &[],
+            &[
+                "reviews",
+                "scenario",
+                "auth.login.01",
+                "--project",
+                "root",
+                "--actor",
+                "rv",
+                "--role",
+                "reviewer",
+                "--original-spec-ref",
+                "docs/prd.md",
+                "--artifact",
+                "art.txt",
+            ],
+        ),
         "REVIEW_ARTIFACT_UNAVAILABLE",
         &["reviews", "scenario"],
     );
 
     // HOOKS_FILE: the settings file `gate install-hooks` reads before it writes.
-    unavailable(&run(d, Some("*/.claude/settings.json"), &[], &["gate", "install-hooks"]), "HOOKS_FILE_UNAVAILABLE", &["gate", "install-hooks"]);
+    unavailable(
+        &run(
+            d,
+            Some("*/.claude/settings.json"),
+            &[],
+            &["gate", "install-hooks"],
+        ),
+        "HOOKS_FILE_UNAVAILABLE",
+        &["gate", "install-hooks"],
+    );
 
     // POLICY: the policy file `policy approve` hashes.
-    unavailable(&run(d, Some("*/.canon/policy.yaml"), &[], &["policy", "approve", "--approver", "alice"]), "POLICY_UNAVAILABLE", &["policy", "approve"]);
+    unavailable(
+        &run(
+            d,
+            Some("*/.canon/policy.yaml"),
+            &[],
+            &["policy", "approve", "--approver", "alice"],
+        ),
+        "POLICY_UNAVAILABLE",
+        &["policy", "approve"],
+    );
 
     // RETENTION_STORE: the canon.yaml a purge or an export reads.
-    unavailable(&run(d, Some("*/canon.yaml"), &[], &["export", "--kind", "run", "--output", "out.json"]), "RETENTION_STORE_UNAVAILABLE", &["export"]);
-    unavailable(&run(d, Some("*/canon.yaml"), &[], &["purge", "--kind", "run", "--before", "2020-01-01T00:00:00Z"]), "RETENTION_STORE_UNAVAILABLE", &["purge"]);
+    unavailable(
+        &run(
+            d,
+            Some("*/canon.yaml"),
+            &[],
+            &["export", "--kind", "run", "--output", "out.json"],
+        ),
+        "RETENTION_STORE_UNAVAILABLE",
+        &["export"],
+    );
+    unavailable(
+        &run(
+            d,
+            Some("*/canon.yaml"),
+            &[],
+            &["purge", "--kind", "run", "--before", "2020-01-01T00:00:00Z"],
+        ),
+        "RETENTION_STORE_UNAVAILABLE",
+        &["purge"],
+    );
 }
 
 /// atip.reasons.12: `POLICY_APPROVAL_UNAVAILABLE`: the approval of the policy, read by the transition that ships (the gate fails closed on it).
@@ -229,52 +497,129 @@ fn atip_reasons_12_a_policy_approval_the_system_fails_to_read_refuses_the_ship_a
     for to in ["specced", "building", "verifying"] {
         ok(d, &["subjects", "move", "demo", "--to", to]);
     }
-    let out = run(d, Some("*/.canon/policy.approval.json"), &[], &["subjects", "move", "demo", "--to", "shipped"]);
+    let out = run(
+        d,
+        Some("*/.canon/policy.approval.json"),
+        &[],
+        &["subjects", "move", "demo", "--to", "shipped"],
+    );
     unavailable(&out, "POLICY_APPROVAL_UNAVAILABLE", &["subjects", "move"]);
     let moved = body(&run(d, None, &[], &["subjects", "get", "demo"]));
-    assert_eq!(moved["data"]["status"], "verifying", "the refused ship moved nothing: {moved}");
+    assert_eq!(
+        moved["data"]["status"], "verifying",
+        "the refused ship moved nothing: {moved}"
+    );
 }
 
 /// atip.reasons.12: the artifact store: the directory is read before a blob is deleted (`ARTIFACTS_STORE_UNAVAILABLE`).
 #[test]
-fn atip_reasons_12_the_local_artifact_store_the_system_fails_to_read_is_artifacts_store_unavailable() {
+fn atip_reasons_12_the_local_artifact_store_the_system_fails_to_read_is_artifacts_store_unavailable(
+) {
     let dir = repo();
     let d = dir.path();
-    let out = run(d, Some("*/.canon/artifacts/sha256"), &[], &["artifacts", "prune"]);
+    let out = run(
+        d,
+        Some("*/.canon/artifacts/sha256"),
+        &[],
+        &["artifacts", "prune"],
+    );
     let document = unavailable(&out, "ARTIFACTS_STORE_UNAVAILABLE", &["artifacts", "prune"]);
-    assert!(document["error"].get("reason").is_none(), "ARTIFACTS_STORE_UNAVAILABLE has one situation and no reason: {document}");
+    assert!(
+        document["error"].get("reason").is_none(),
+        "ARTIFACTS_STORE_UNAVAILABLE has one situation and no reason: {document}"
+    );
 }
 
 /// atip.reasons.12: the dispatch manifest of a run (`DISPATCH_MANIFEST_UNAVAILABLE`), the plan corpus `--task` is resolved against
 /// (`PLAN_CORPUS_UNAVAILABLE`), and a run whose end another process holds (`DISPATCH_RUN_UNAVAILABLE`, a lock and not a read).
 #[test]
-fn atip_reasons_12_the_dispatch_manifest_the_plan_corpus_and_the_run_lock_are_unavailable_for_a_repeat() {
+fn atip_reasons_12_the_dispatch_manifest_the_plan_corpus_and_the_run_lock_are_unavailable_for_a_repeat(
+) {
     let dir = repo();
     let d = dir.path();
     let regime = "dev/canon/join-spine/9c93d024b1a2";
     let begun = ok(d, &["runs", "create", "--regime", regime, "--role", "dev"]);
     let run_id = begun["data"]["runId"].as_str().unwrap().to_string();
 
-    unavailable(&run(d, Some("*/.canon/dispatch/*"), &[], &["runs", "end", &run_id, "--run-outcome", "succeeded"]), "DISPATCH_MANIFEST_UNAVAILABLE", &["runs", "end"]);
+    unavailable(
+        &run(
+            d,
+            Some("*/.canon/dispatch/*"),
+            &[],
+            &["runs", "end", &run_id, "--run-outcome", "succeeded"],
+        ),
+        "DISPATCH_MANIFEST_UNAVAILABLE",
+        &["runs", "end"],
+    );
 
     // The plan corpus: canon.yaml's `plans:` section is read for every `--task`.
     for command in [
-        &["runs", "create", "--regime", regime, "--role", "dev", "--task", "add-login#1"][..],
-        &["evidence", "add", "--task", "add-login#1", "--class", "test-run", "--ref", "x", "--role", "implementer"],
-        &["evidence", "approval-payload", "--task", "add-login#1", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z"],
+        &[
+            "runs",
+            "create",
+            "--regime",
+            regime,
+            "--role",
+            "dev",
+            "--task",
+            "add-login#1",
+        ][..],
+        &[
+            "evidence",
+            "add",
+            "--task",
+            "add-login#1",
+            "--class",
+            "test-run",
+            "--ref",
+            "x",
+            "--role",
+            "implementer",
+        ],
+        &[
+            "evidence",
+            "approval-payload",
+            "--task",
+            "add-login#1",
+            "--approver",
+            "alice",
+            "--approval-at",
+            "2030-01-01T00:00:00Z",
+        ],
         &["tasks", "done", "1", "--parent", "add-login"],
         &["ingest-plans"],
     ] {
         let leaf: Vec<&str> = command.iter().take(2).copied().collect();
-        unavailable(&run(d, Some("*/canon.yaml"), &[], command), "PLAN_CORPUS_UNAVAILABLE", &leaf);
+        unavailable(
+            &run(d, Some("*/canon.yaml"), &[], command),
+            "PLAN_CORPUS_UNAVAILABLE",
+            &leaf,
+        );
     }
 
     // A run another process is closing: it holds the OS lock of the close lock file; nothing is read, and the answer is retryable all the same.
     let manifest = d.join(".canon/dispatch").join(format!("{run_id}.json"));
-    let _holder = canon_store::file_lock::FileLock::acquire(&manifest.with_extension("json.lock"), std::time::Duration::ZERO).expect("hold the close lock");
-    let out = run(d, None, &[], &["runs", "end", &run_id, "--run-outcome", "succeeded"]);
+    let _holder = canon_store::file_lock::FileLock::acquire(
+        &manifest.with_extension("json.lock"),
+        std::time::Duration::ZERO,
+    )
+    .expect("hold the close lock");
+    let out = run(
+        d,
+        None,
+        &[],
+        &["runs", "end", &run_id, "--run-outcome", "succeeded"],
+    );
     let document = body(&out);
-    assert_eq!((out.status.code(), document["error"]["code"].as_str(), document["error"]["retryable"].as_bool()), (Some(2), Some("DISPATCH_RUN_UNAVAILABLE"), Some(true)), "{document}");
+    assert_eq!(
+        (
+            out.status.code(),
+            document["error"]["code"].as_str(),
+            document["error"]["retryable"].as_bool()
+        ),
+        (Some(2), Some("DISPATCH_RUN_UNAVAILABLE"), Some(true)),
+        "{document}"
+    );
     assert!(schema_lists(&["runs", "end"], "DISPATCH_RUN_UNAVAILABLE"));
 }
 
@@ -282,16 +627,58 @@ fn atip_reasons_12_the_dispatch_manifest_the_plan_corpus_and_the_run_lock_are_un
 /// `EIO`, `CONFIG_DENIED` for a read the system refuses, `CONFIG_INVALID` (reason `CANON_YAML`) for a directory or text that is not UTF-8, and never
 /// "no plan sources" (`PLAN_SOURCES_REQUIRED`), `TASK_NOT_FOUND` or `INGEST_FAILED`; a canon.yaml that is not there is still the first-run state.
 #[test]
-fn atip_reasons_12_every_reader_of_the_plan_corpus_answers_by_the_cause_of_an_unreadable_canon_yaml() {
+fn atip_reasons_12_every_reader_of_the_plan_corpus_answers_by_the_cause_of_an_unreadable_canon_yaml(
+) {
     use std::os::unix::fs::PermissionsExt as _;
     let dir = repo();
     let d = dir.path();
     let regime = "dev/canon/join-spine/9c93d024b1a2";
     let readers: [(&[&str], &[&str]); 5] = [
-        (&["runs", "create", "--regime", regime, "--role", "dev", "--task", "add-login#1"], &["runs", "create"]),
-        (&["evidence", "add", "--task", "add-login#1", "--class", "test-run", "--ref", "x", "--role", "implementer"], &["evidence", "add"]),
-        (&["evidence", "approval-payload", "--task", "add-login#1", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z"], &["evidence", "approval-payload"]),
-        (&["tasks", "done", "1", "--parent", "add-login"], &["tasks", "done"]),
+        (
+            &[
+                "runs",
+                "create",
+                "--regime",
+                regime,
+                "--role",
+                "dev",
+                "--task",
+                "add-login#1",
+            ],
+            &["runs", "create"],
+        ),
+        (
+            &[
+                "evidence",
+                "add",
+                "--task",
+                "add-login#1",
+                "--class",
+                "test-run",
+                "--ref",
+                "x",
+                "--role",
+                "implementer",
+            ],
+            &["evidence", "add"],
+        ),
+        (
+            &[
+                "evidence",
+                "approval-payload",
+                "--task",
+                "add-login#1",
+                "--approver",
+                "alice",
+                "--approval-at",
+                "2030-01-01T00:00:00Z",
+            ],
+            &["evidence", "approval-payload"],
+        ),
+        (
+            &["tasks", "done", "1", "--parent", "add-login"],
+            &["tasks", "done"],
+        ),
         (&["ingest-plans"], &["ingest-plans"]),
     ];
     let canon_yaml = d.join("canon.yaml");
@@ -299,18 +686,46 @@ fn atip_reasons_12_every_reader_of_the_plan_corpus_answers_by_the_cause_of_an_un
     let refusal = |out: &Output, code: &str, reason: Option<&str>, leaf: &[&str]| {
         let document = body(out);
         let row = code_info(code).unwrap();
-        assert_eq!((out.status.code(), document["error"]["code"].as_str(), document["error"].get("reason").and_then(Value::as_str)), (Some(2), Some(code), reason), "{leaf:?}: {document}");
-        assert_eq!(document["error"]["retryable"].as_bool(), Some(row.retryable), "{leaf:?}: {document}");
-        assert!(document.get("data").is_none(), "a refusal carries no data: {document}");
-        assert!(schema_lists(leaf, code), "canon schema {leaf:?} does not list {code}");
+        assert_eq!(
+            (
+                out.status.code(),
+                document["error"]["code"].as_str(),
+                document["error"].get("reason").and_then(Value::as_str)
+            ),
+            (Some(2), Some(code), reason),
+            "{leaf:?}: {document}"
+        );
+        assert_eq!(
+            document["error"]["retryable"].as_bool(),
+            Some(row.retryable),
+            "{leaf:?}: {document}"
+        );
+        assert!(
+            document.get("data").is_none(),
+            "a refusal carries no data: {document}"
+        );
+        assert!(
+            schema_lists(leaf, code),
+            "canon schema {leaf:?} does not list {code}"
+        );
     };
     for (command, leaf) in readers {
         // Not UTF-8 text, and a directory where the file belongs: the file is no canon.yaml, whatever the command.
         fs::write(&canon_yaml, b"\xff\xfe not utf-8").unwrap();
-        refusal(&run(d, None, &[], command), "CONFIG_INVALID", Some("CANON_YAML"), leaf);
+        refusal(
+            &run(d, None, &[], command),
+            "CONFIG_INVALID",
+            Some("CANON_YAML"),
+            leaf,
+        );
         fs::remove_file(&canon_yaml).unwrap();
         fs::create_dir(&canon_yaml).unwrap();
-        refusal(&run(d, None, &[], command), "CONFIG_INVALID", Some("CANON_YAML"), leaf);
+        refusal(
+            &run(d, None, &[], command),
+            "CONFIG_INVALID",
+            Some("CANON_YAML"),
+            leaf,
+        );
         fs::remove_dir(&canon_yaml).unwrap();
         fs::write(&canon_yaml, &original).unwrap();
         // A read the system refuses (`evidence add` and `evidence approval-payload` take the code tree of the repository first, which git cannot take
@@ -319,54 +734,106 @@ fn atip_reasons_12_every_reader_of_the_plan_corpus_answers_by_the_cause_of_an_un
             fs::set_permissions(&canon_yaml, fs::Permissions::from_mode(0o000)).unwrap();
             let refused = run(d, None, &[], command);
             fs::set_permissions(&canon_yaml, fs::Permissions::from_mode(0o644)).unwrap();
-            if fs::read(&canon_yaml).is_ok() && fs::File::open(&canon_yaml).is_ok() && refused.status.code() == Some(2) {
+            if fs::read(&canon_yaml).is_ok()
+                && fs::File::open(&canon_yaml).is_ok()
+                && refused.status.code() == Some(2)
+            {
                 // The test runs as a user the mode binds (root is not bound by it, and reads the file).
                 refusal(&refused, "CONFIG_DENIED", None, leaf);
             }
         }
         // An EIO: the same refusal for all five, retryable.
-        unavailable(&run(d, Some("*/canon.yaml"), &[], command), "PLAN_CORPUS_UNAVAILABLE", leaf);
+        unavailable(
+            &run(d, Some("*/canon.yaml"), &[], command),
+            "PLAN_CORPUS_UNAVAILABLE",
+            leaf,
+        );
     }
     // `task done` for a task the corpus does not hold is still `TASK_NOT_FOUND`, and `ingest plans` with canon.yaml readable is still the import.
-    let absent = body(&run(d, None, &[], &["tasks", "done", "9", "--parent", "add-login"]));
+    let absent = body(&run(
+        d,
+        None,
+        &[],
+        &["tasks", "done", "9", "--parent", "add-login"],
+    ));
     assert_eq!(absent["error"]["code"], "TASK_NOT_FOUND", "{absent}");
 }
 
 /// atip.reasons.12: `MIGRATION_UNAVAILABLE`: the files the plan reads (a record in the old layout) and the files the preview copies into its scratch
 /// directory (every file of the ledger, so a file the plan does not read is read only there).
 #[test]
-fn atip_reasons_12_the_files_a_migrate_plan_and_its_preview_read_are_migration_unavailable_for_an_eio() {
+fn atip_reasons_12_the_files_a_migrate_plan_and_its_preview_read_are_migration_unavailable_for_an_eio(
+) {
     let dir = repo();
     let d = dir.path();
     // A record in the 0.29 layout: `kind=evidence_record/<key>__<12 hex>.json`, its body's kind `evidence_record`.
     let ledger = d.join(".canon/ledger/kind=evidence");
-    let record = fs::read_dir(&ledger).unwrap().flatten().next().unwrap().path();
+    let record = fs::read_dir(&ledger)
+        .unwrap()
+        .flatten()
+        .next()
+        .unwrap()
+        .path();
     let legacy = d.join(".canon/ledger/kind=evidence_record");
     fs::create_dir_all(&legacy).unwrap();
-    let text = fs::read_to_string(&record).unwrap().replace("\"kind\": \"evidence\"", "\"kind\": \"evidence_record\"");
-    fs::write(legacy.join("root_scenario_auth.login.01__93c486cc1234.json"), text).unwrap();
+    let text = fs::read_to_string(&record)
+        .unwrap()
+        .replace("\"kind\": \"evidence\"", "\"kind\": \"evidence_record\"");
+    fs::write(
+        legacy.join("root_scenario_auth.login.01__93c486cc1234.json"),
+        text,
+    )
+    .unwrap();
     fs::remove_file(&record).unwrap();
     git(d, &["add", "-A"]);
     git(d, &["commit", "-q", "-m", "legacy"]);
 
     // The plan reads the record to rename it.
-    unavailable(&run(d, Some("*/kind=evidence_record/*"), &[], &["migrate", "--as", "orchestrator"]), "MIGRATION_UNAVAILABLE", &["migrate"]);
+    unavailable(
+        &run(
+            d,
+            Some("*/kind=evidence_record/*"),
+            &[],
+            &["migrate", "--as", "orchestrator"],
+        ),
+        "MIGRATION_UNAVAILABLE",
+        &["migrate"],
+    );
     // The preview copies every file of the ledger; a file the plan does not read is read there only.
     fs::write(d.join(".canon/ledger/notes.txt"), "kept\n").unwrap();
-    unavailable(&run(d, Some("*/.canon/ledger/notes.txt"), &[], &["migrate", "--as", "orchestrator"]), "MIGRATION_UNAVAILABLE", &["migrate"]);
+    unavailable(
+        &run(
+            d,
+            Some("*/.canon/ledger/notes.txt"),
+            &[],
+            &["migrate", "--as", "orchestrator"],
+        ),
+        "MIGRATION_UNAVAILABLE",
+        &["migrate"],
+    );
     // With no seam the plan is made (a preview, nothing written).
     let planned = run(d, None, &[], &["migrate", "--as", "orchestrator"]);
-    assert_eq!(planned.status.code(), Some(0), "{}", String::from_utf8_lossy(&planned.stdout));
+    assert_eq!(
+        planned.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&planned.stdout)
+    );
 }
 
 /// atip.reasons.12: `STRATEGY_SIGNATURE_UNAVAILABLE`: the detached signature of a promotion and of a rollback.
 #[test]
-fn atip_reasons_12_a_detached_signature_the_system_fails_to_read_is_strategy_signature_unavailable() {
-    use canon_learn::{ParquetStrategyStore, PromotionApproval, PromotionEvaluation, PromotionEvaluationFields, StrategyId, StrategyItem, StrategyItemFields, StrategyStore, TrajectoryId};
+fn atip_reasons_12_a_detached_signature_the_system_fails_to_read_is_strategy_signature_unavailable()
+{
+    use canon_learn::{
+        ParquetStrategyStore, PromotionApproval, PromotionEvaluation, PromotionEvaluationFields,
+        StrategyId, StrategyItem, StrategyItemFields, StrategyStore, TrajectoryId,
+    };
     use canon_model::ids::{regime_key, RegimeKey, RoleId};
     let dir = repo();
     let d = dir.path();
-    let regime = RegimeKey::parse(regime_key("dev", "canon", "join-spine", "9c93d024b1a2")).unwrap();
+    let regime =
+        RegimeKey::parse(regime_key("dev", "canon", "join-spine", "9c93d024b1a2")).unwrap();
     let store = ParquetStrategyStore::open(d.join(".canon").join("learn").join("strategies"));
     let candidate = StrategyItem::new(StrategyItemFields {
         id: StrategyId::new(),
@@ -397,18 +864,65 @@ fn atip_reasons_12_a_detached_signature_the_system_fails_to_read_is_strategy_sig
             decision: "promote".into(),
         },
     );
-    let approval = PromotionApproval::new(candidate.id, evaluation.digest(), "alice", "human", true, chrono::Utc::now());
-    fs::write(d.join("evaluation.json"), serde_json::to_vec_pretty(&evaluation).unwrap()).unwrap();
-    fs::write(d.join("approval.json"), serde_json::to_vec_pretty(&approval).unwrap()).unwrap();
+    let approval = PromotionApproval::new(
+        candidate.id,
+        evaluation.digest(),
+        "alice",
+        "human",
+        true,
+        chrono::Utc::now(),
+    );
+    fs::write(
+        d.join("evaluation.json"),
+        serde_json::to_vec_pretty(&evaluation).unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        d.join("approval.json"),
+        serde_json::to_vec_pretty(&approval).unwrap(),
+    )
+    .unwrap();
     fs::write(d.join("approval.sig"), "-----BEGIN SSH SIGNATURE-----\n").unwrap();
 
     unavailable(
-        &run(d, Some("*/approval.sig"), &[], &["strategies", "promote", &id, "--evaluation", "evaluation.json", "--approval", "approval.json", "--signature-file", "approval.sig"]),
+        &run(
+            d,
+            Some("*/approval.sig"),
+            &[],
+            &[
+                "strategies",
+                "promote",
+                &id,
+                "--evaluation",
+                "evaluation.json",
+                "--approval",
+                "approval.json",
+                "--signature-file",
+                "approval.sig",
+            ],
+        ),
         "STRATEGY_SIGNATURE_UNAVAILABLE",
         &["strategies", "promote"],
     );
     unavailable(
-        &run(d, Some("*/approval.sig"), &[], &["strategies", "rollback", &id, "--reason", "r", "--actor", "a", "--signature-file", "approval.sig", "--approval-at", "2030-01-01T00:00:00Z"]),
+        &run(
+            d,
+            Some("*/approval.sig"),
+            &[],
+            &[
+                "strategies",
+                "rollback",
+                &id,
+                "--reason",
+                "r",
+                "--actor",
+                "a",
+                "--signature-file",
+                "approval.sig",
+                "--approval-at",
+                "2030-01-01T00:00:00Z",
+            ],
+        ),
         "STRATEGY_SIGNATURE_UNAVAILABLE",
         &["strategies", "rollback"],
     );
@@ -419,23 +933,61 @@ fn atip_reasons_12_a_detached_signature_the_system_fails_to_read_is_strategy_sig
 #[test]
 fn atip_reasons_12_every_unavailable_code_is_driven_by_a_test_here_or_is_no_read() {
     const DRIVEN: &[&str] = &[
-        "ADAPTER_FILE_UNAVAILABLE", "ARTIFACTS_STORE_UNAVAILABLE", "BRIEF_UNAVAILABLE", "CONFIG_UNAVAILABLE", "DISPATCH_MANIFEST_UNAVAILABLE", "DISPATCH_RUN_UNAVAILABLE",
-        "EVIDENCE_BINDING_UNAVAILABLE", "HOOKS_FILE_UNAVAILABLE", "MIGRATION_UNAVAILABLE", "PLAN_CORPUS_UNAVAILABLE", "POLICY_APPROVAL_UNAVAILABLE", "POLICY_UNAVAILABLE", "REPO_UNAVAILABLE",
-        "RETENTION_STORE_UNAVAILABLE", "REVIEW_ARTIFACT_UNAVAILABLE", "SPEC_ROOT_UNAVAILABLE", "STRATEGY_SIGNATURE_UNAVAILABLE",
+        "ADAPTER_FILE_UNAVAILABLE",
+        "ARTIFACTS_STORE_UNAVAILABLE",
+        "BRIEF_UNAVAILABLE",
+        "CONFIG_UNAVAILABLE",
+        "DISPATCH_MANIFEST_UNAVAILABLE",
+        "DISPATCH_RUN_UNAVAILABLE",
+        "EVIDENCE_BINDING_UNAVAILABLE",
+        "HOOKS_FILE_UNAVAILABLE",
+        "MIGRATION_UNAVAILABLE",
+        "PLAN_CORPUS_UNAVAILABLE",
+        "POLICY_APPROVAL_UNAVAILABLE",
+        "POLICY_UNAVAILABLE",
+        "REPO_UNAVAILABLE",
+        "RETENTION_STORE_UNAVAILABLE",
+        "REVIEW_ARTIFACT_UNAVAILABLE",
+        "SPEC_ROOT_UNAVAILABLE",
+        "STRATEGY_SIGNATURE_UNAVAILABLE",
     ];
     // Not an operating-system read: another process holds a lock (`REPO_LOCK_UNAVAILABLE`, `INVENTORY_INDEX_UNAVAILABLE`, `STORAGE_UNAVAILABLE`),
     // the port is taken (`DASHBOARD_PORT_UNAVAILABLE`), the dashboard's snapshot warning (`DASHBOARD_SNAPSHOT_UNAVAILABLE`), the sqlite file
     // `dispatch diff` reads does not answer (`DISPATCH_DIFF_RECORDS_UNAVAILABLE`), or a server on the network does not answer
     // (`REMOTE_UNAVAILABLE`, and the canon server's Forgejo, `UPSTREAM_UNAVAILABLE`), each proved by the tests of its command.
     const NOT_A_READ: &[&str] = &[
-        "DASHBOARD_PORT_UNAVAILABLE", "DASHBOARD_SNAPSHOT_UNAVAILABLE", "DISPATCH_DIFF_RECORDS_UNAVAILABLE", "INVENTORY_INDEX_UNAVAILABLE", "REMOTE_UNAVAILABLE", "REPO_LOCK_UNAVAILABLE",
-        "STORAGE_UNAVAILABLE", "UPSTREAM_UNAVAILABLE",
+        "DASHBOARD_PORT_UNAVAILABLE",
+        "DASHBOARD_SNAPSHOT_UNAVAILABLE",
+        "DISPATCH_DIFF_RECORDS_UNAVAILABLE",
+        "INVENTORY_INDEX_UNAVAILABLE",
+        "REMOTE_UNAVAILABLE",
+        "REPO_LOCK_UNAVAILABLE",
+        "STORAGE_UNAVAILABLE",
+        "UPSTREAM_UNAVAILABLE",
     ];
-    let registry: Vec<&str> = all_codes().iter().map(|info| info.code).chain(canon_cli::cli_error::all_warnings().iter().map(|info| info.code)).filter(|code| code.ends_with("_UNAVAILABLE")).collect();
-    let unproved: Vec<&&str> = registry.iter().filter(|code| !DRIVEN.contains(code) && !NOT_A_READ.contains(code)).collect();
-    assert!(unproved.is_empty(), "`_UNAVAILABLE` codes with no test that drives them: {unproved:?}");
+    let registry: Vec<&str> = all_codes()
+        .iter()
+        .map(|info| info.code)
+        .chain(
+            canon_cli::cli_error::all_warnings()
+                .iter()
+                .map(|info| info.code),
+        )
+        .filter(|code| code.ends_with("_UNAVAILABLE"))
+        .collect();
+    let unproved: Vec<&&str> = registry
+        .iter()
+        .filter(|code| !DRIVEN.contains(code) && !NOT_A_READ.contains(code))
+        .collect();
+    assert!(
+        unproved.is_empty(),
+        "`_UNAVAILABLE` codes with no test that drives them: {unproved:?}"
+    );
     for code in DRIVEN.iter().chain(NOT_A_READ) {
-        assert!(registry.contains(code), "{code} is listed here and is no longer registered");
+        assert!(
+            registry.contains(code),
+            "{code} is listed here and is no longer registered"
+        );
     }
 }
 
@@ -444,25 +996,69 @@ fn atip_reasons_12_every_unavailable_code_is_driven_by_a_test_here_or_is_no_read
 /// atip.reasons.13: `canon schema evidence approval-payload` and `canon schema evidence add` list `TASK_NOT_FOUND` and `PLAN_SOURCES_REQUIRED` (and the
 /// three `PLAN_CORPUS_*` codes), the codes `--task` answers through `DispatchError::to_cli_error`, and each command answers them.
 #[test]
-fn atip_reasons_13_every_code_the_plan_corpus_admission_of_task_answers_is_listed_for_both_commands() {
+fn atip_reasons_13_every_code_the_plan_corpus_admission_of_task_answers_is_listed_for_both_commands(
+) {
     let dir = repo();
     let d = dir.path();
-    let approval = ["evidence", "approval-payload", "--task", "add-login#9", "--approver", "alice", "--approval-at", "2030-01-01T00:00:00Z"];
-    let add = ["evidence", "add", "--task", "add-login#9", "--class", "test-run", "--ref", "x", "--role", "implementer"];
-    for (command, leaf) in [(&approval[..], &["evidence", "approval-payload"][..]), (&add[..], &["evidence", "add"][..])] {
+    let approval = [
+        "evidence",
+        "approval-payload",
+        "--task",
+        "add-login#9",
+        "--approver",
+        "alice",
+        "--approval-at",
+        "2030-01-01T00:00:00Z",
+    ];
+    let add = [
+        "evidence",
+        "add",
+        "--task",
+        "add-login#9",
+        "--class",
+        "test-run",
+        "--ref",
+        "x",
+        "--role",
+        "implementer",
+    ];
+    for (command, leaf) in [
+        (&approval[..], &["evidence", "approval-payload"][..]),
+        (&add[..], &["evidence", "add"][..]),
+    ] {
         let out = run(d, None, &[], command);
         let document = body(&out);
-        assert_eq!((out.status.code(), document["error"]["code"].as_str()), (Some(2), Some("TASK_NOT_FOUND")), "{leaf:?}: {document}");
-        for code in ["TASK_NOT_FOUND", "PLAN_SOURCES_REQUIRED", "PLAN_CORPUS_DENIED", "PLAN_CORPUS_INVALID", "PLAN_CORPUS_UNAVAILABLE"] {
-            assert!(schema_lists(leaf, code), "canon schema {leaf:?} does not list {code}");
+        assert_eq!(
+            (out.status.code(), document["error"]["code"].as_str()),
+            (Some(2), Some("TASK_NOT_FOUND")),
+            "{leaf:?}: {document}"
+        );
+        for code in [
+            "TASK_NOT_FOUND",
+            "PLAN_SOURCES_REQUIRED",
+            "PLAN_CORPUS_DENIED",
+            "PLAN_CORPUS_INVALID",
+            "PLAN_CORPUS_UNAVAILABLE",
+        ] {
+            assert!(
+                schema_lists(leaf, code),
+                "canon schema {leaf:?} does not list {code}"
+            );
         }
     }
     // A repository with no plan source at all: `PLAN_SOURCES_REQUIRED`.
     fs::remove_dir_all(d.join(".canon/changes")).unwrap();
-    for (command, leaf) in [(&approval[..], &["evidence", "approval-payload"][..]), (&add[..], &["evidence", "add"][..])] {
+    for (command, leaf) in [
+        (&approval[..], &["evidence", "approval-payload"][..]),
+        (&add[..], &["evidence", "add"][..]),
+    ] {
         let out = run(d, None, &[], command);
         let document = body(&out);
-        assert_eq!((out.status.code(), document["error"]["code"].as_str()), (Some(2), Some("PLAN_SOURCES_REQUIRED")), "{leaf:?}: {document}");
+        assert_eq!(
+            (out.status.code(), document["error"]["code"].as_str()),
+            (Some(2), Some("PLAN_SOURCES_REQUIRED")),
+            "{leaf:?}: {document}"
+        );
     }
 }
 

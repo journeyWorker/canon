@@ -62,7 +62,10 @@ impl<'a> EvidenceHistory<'a> {
 /// The ledger's and the archive's declared evidence, borrowed. The archive
 /// is read the first time any rule asks and held by the context.
 pub fn evidence_history(ctx: &GateContext) -> EvidenceHistory<'_> {
-    EvidenceHistory { ledger: &ctx.evidence, archive: archived_evidence(ctx) }
+    EvidenceHistory {
+        ledger: &ctx.evidence,
+        archive: archived_evidence(ctx),
+    }
 }
 
 /// The archive's declared evidence records alone, read once per context. A
@@ -80,16 +83,42 @@ pub fn archived_evidence(ctx: &GateContext) -> &[EvidenceRecord] {
 pub fn scenario_history<'a>(ctx: &'a GateContext, scenario: &Scenario) -> Vec<&'a EvidenceRecord> {
     let id = scenario.scenario_id.as_str();
     let archive = ctx.archive();
-    let ledger_rows = ctx.evidence_index().by_scenario.get(id).into_iter().flatten().map(|&i| &ctx.evidence[i]);
-    let archive_rows = archive.by_scenario.get(id).into_iter().flatten().map(|&i| &archive.records[i]);
-    ledger_rows.chain(archive_rows).filter(|e| e.project_id.as_ref().is_none_or(|p| *p == scenario.project_id)).collect()
+    let ledger_rows = ctx
+        .evidence_index()
+        .by_scenario
+        .get(id)
+        .into_iter()
+        .flatten()
+        .map(|&i| &ctx.evidence[i]);
+    let archive_rows = archive
+        .by_scenario
+        .get(id)
+        .into_iter()
+        .flatten()
+        .map(|&i| &archive.records[i]);
+    ledger_rows
+        .chain(archive_rows)
+        .filter(|e| {
+            e.project_id
+                .as_ref()
+                .is_none_or(|p| *p == scenario.project_id)
+        })
+        .collect()
 }
 
 /// What [`archived_evidence`] caches: read the archive and drop what the
 /// ledger would have refused or classed as audit.
 pub(crate) fn read_archive(ctx: &GateContext) -> Vec<EvidenceRecord> {
-    let Some(archive) = canon_store::git_tier::GitTier::new(&ctx.ctx.ledger_root).archive_tier() else { return Vec::new() };
-    let Ok(read) = archive.read(&TierQuery::kind(RecordKind::Evidence)) else { return Vec::new() };
+    let Some(archive) = canon_store::git_tier::GitTier::new(&ctx.ctx.ledger_root).archive_tier()
+    else {
+        return Vec::new();
+    };
+    let Ok(read) = archive.read(&TierQuery::kind(RecordKind::Evidence)) else {
+        return Vec::new();
+    };
     let (records, _violations) = validate_evidence_batch(&read.records);
-    records.into_iter().filter(|record| !record.is_audit()).collect()
+    records
+        .into_iter()
+        .filter(|record| !record.is_audit())
+        .collect()
 }

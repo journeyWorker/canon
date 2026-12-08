@@ -100,21 +100,32 @@ struct Scratch {
 /// exit + stderr, verified directly), so a pin that could not be taken
 /// surfaces as a [`ReportError::QueryFailed`] rather than as a silent
 /// fall-back to unpinned reads.
-fn base_command(roots: &Roots, json: bool, pin_corpus: bool) -> Result<(Command, Scratch), ReportError> {
+fn base_command(
+    roots: &Roots,
+    json: bool,
+    pin_corpus: bool,
+) -> Result<(Command, Scratch), ReportError> {
     if !duckdb_available() {
         return Err(ReportError::DuckDbMissing);
     }
-    let seed_root = tempfile::Builder::new().prefix("canon-report-seed-").tempdir()?;
+    let seed_root = tempfile::Builder::new()
+        .prefix("canon-report-seed-")
+        .tempdir()?;
     let roots = &roots.seeded_in(seed_root.path())?;
 
-    let mut init_file = tempfile::Builder::new().prefix("canon-report-views-").suffix(".sql").tempfile()?;
+    let mut init_file = tempfile::Builder::new()
+        .prefix("canon-report-views-")
+        .suffix(".sql")
+        .tempfile()?;
     init_file.write_all(canon_store::VIEWS_SQL.as_bytes())?;
     if pin_corpus {
         init_file.write_all(PIN_CORPUS_SQL.as_bytes())?;
     }
     init_file.flush()?;
 
-    let progress_root = tempfile::Builder::new().prefix("canon-report-progress-").tempdir()?;
+    let progress_root = tempfile::Builder::new()
+        .prefix("canon-report-progress-")
+        .tempdir()?;
     roots.materialize_progress(progress_root.path())?;
 
     let mut cmd = Command::new("duckdb");
@@ -126,7 +137,14 @@ fn base_command(roots: &Roots, json: bool, pin_corpus: bool) -> Result<(Command,
         cmd.env(key, value);
     }
     cmd.env(canon_store::CANON_PROGRESS_ROOT_ENV, progress_root.path());
-    Ok((cmd, Scratch { _init_file: init_file, _progress_root: progress_root, _seed_root: seed_root }))
+    Ok((
+        cmd,
+        Scratch {
+            _init_file: init_file,
+            _progress_root: progress_root,
+            _seed_root: seed_root,
+        },
+    ))
 }
 
 fn parse_rows(stdout: &str) -> Result<Vec<Row>, ReportError> {
@@ -156,7 +174,9 @@ pub fn run_query(roots: &Roots, sql: &str) -> Result<Vec<Row>, ReportError> {
     cmd.arg("-c").arg(sql);
     let output = cmd.output()?;
     if !output.status.success() {
-        return Err(ReportError::QueryFailed { stderr: String::from_utf8_lossy(&output.stderr).into_owned() });
+        return Err(ReportError::QueryFailed {
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        });
     }
 
     parse_rows(&String::from_utf8_lossy(&output.stdout))
@@ -175,13 +195,22 @@ pub fn run_query(roots: &Roots, sql: &str) -> Result<Vec<Row>, ReportError> {
 /// than a silently shifted mart. Every element must therefore produce
 /// EXACTLY one result set: a `COPY`/DDL statement prints nothing and
 /// would shift the whole batch.
-pub fn run_pinned_queries<S: AsRef<str>>(roots: &Roots, statements: &[S]) -> Result<Vec<Vec<Row>>, ReportError> {
+pub fn run_pinned_queries<S: AsRef<str>>(
+    roots: &Roots,
+    statements: &[S],
+) -> Result<Vec<Vec<Row>>, ReportError> {
     let (mut cmd, _scratch) = base_command(roots, true, true)?;
-    let script = statements.iter().map(AsRef::as_ref).collect::<Vec<_>>().join("\n");
+    let script = statements
+        .iter()
+        .map(AsRef::as_ref)
+        .collect::<Vec<_>>()
+        .join("\n");
     cmd.arg("-c").arg(script);
     let output = cmd.output()?;
     if !output.status.success() {
-        return Err(ReportError::QueryFailed { stderr: String::from_utf8_lossy(&output.stderr).into_owned() });
+        return Err(ReportError::QueryFailed {
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        });
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -190,7 +219,10 @@ pub fn run_pinned_queries<S: AsRef<str>>(roots: &Roots, statements: &[S]) -> Res
         sets.push(set?);
     }
     if sets.len() != statements.len() {
-        return Err(ReportError::ResultSetArity { want: statements.len(), got: sets.len() });
+        return Err(ReportError::ResultSetArity {
+            want: statements.len(),
+            got: sets.len(),
+        });
     }
     Ok(sets)
 }
@@ -223,7 +255,9 @@ fn run(roots: &Roots, sql: &str, pin_corpus: bool) -> Result<(), ReportError> {
     cmd.arg("-c").arg(sql);
     let output = cmd.output()?;
     if !output.status.success() {
-        return Err(ReportError::QueryFailed { stderr: String::from_utf8_lossy(&output.stderr).into_owned() });
+        return Err(ReportError::QueryFailed {
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        });
     }
     Ok(())
 }

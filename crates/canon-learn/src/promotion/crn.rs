@@ -60,9 +60,15 @@ use crate::trajectory::Trajectory;
 /// `panel_size == 0` (`makeSeedPanels`'s own `panelSize must be a
 /// positive integer` guard — a caller contract violation, not a
 /// gracefully-degradable input).
-pub fn seed_panels(k: usize, panel_size: usize, start: Option<u64>) -> Result<Vec<Vec<u64>>, LearnError> {
+pub fn seed_panels(
+    k: usize,
+    panel_size: usize,
+    start: Option<u64>,
+) -> Result<Vec<Vec<u64>>, LearnError> {
     if panel_size == 0 {
-        return Err(LearnError::InvalidCrnInput(format!("seed_panels: panel_size must be a positive integer (got {panel_size})")));
+        return Err(LearnError::InvalidCrnInput(format!(
+            "seed_panels: panel_size must be a positive integer (got {panel_size})"
+        )));
     }
     let start = start.unwrap_or(1);
     Ok((0..k as u64)
@@ -90,8 +96,9 @@ pub const F_THRESHOLD: f64 = 4.0;
 /// `T_CRIT_2SIDED_TABLE` via the identity F(1,df) = t(df)² (locked by
 /// `f_and_t_tables_satisfy_the_f_equals_t_squared_identity` below).
 const F_CRIT_1_TABLE: [f64; 30] = [
-    161.448, 18.513, 10.128, 7.709, 6.608, 5.987, 5.591, 5.318, 5.117, 4.965, 4.844, 4.747, 4.667, 4.6, 4.543, 4.494, 4.451, 4.414,
-    4.381, 4.351, 4.325, 4.301, 4.279, 4.26, 4.242, 4.225, 4.21, 4.196, 4.183, 4.171,
+    161.448, 18.513, 10.128, 7.709, 6.608, 5.987, 5.591, 5.318, 5.117, 4.965, 4.844, 4.747, 4.667,
+    4.6, 4.543, 4.494, 4.451, 4.414, 4.381, 4.351, 4.325, 4.301, 4.279, 4.26, 4.242, 4.225, 4.21,
+    4.196, 4.183, 4.171,
 ];
 const F_CRIT_1_ASYMPTOTE: f64 = 3.8415;
 
@@ -186,7 +193,9 @@ pub struct VarianceDecomposition {
 /// handled gracefully: every field is populated (no `NaN`/`Infinity`
 /// leaks besides the documented `f_ratio` case above) and
 /// `config_effect_real` is `false`.
-pub fn decompose_band_variance(samples_by_config: &[Vec<f64>]) -> Result<VarianceDecomposition, LearnError> {
+pub fn decompose_band_variance(
+    samples_by_config: &[Vec<f64>],
+) -> Result<VarianceDecomposition, LearnError> {
     let n_configs = samples_by_config.len();
     let n_panels = samples_by_config.first().map_or(0, Vec::len);
     for row in samples_by_config {
@@ -201,20 +210,44 @@ pub fn decompose_band_variance(samples_by_config: &[Vec<f64>]) -> Result<Varianc
     }
 
     let flat: Vec<f64> = samples_by_config.iter().flatten().copied().collect();
-    let grand_mean = if flat.is_empty() { 0.0 } else { flat.iter().sum::<f64>() / flat.len() as f64 };
+    let grand_mean = if flat.is_empty() {
+        0.0
+    } else {
+        flat.iter().sum::<f64>() / flat.len() as f64
+    };
 
-    let config_means: Vec<f64> =
-        samples_by_config.iter().map(|row| if row.is_empty() { 0.0 } else { row.iter().sum::<f64>() / row.len() as f64 }).collect();
+    let config_means: Vec<f64> = samples_by_config
+        .iter()
+        .map(|row| {
+            if row.is_empty() {
+                0.0
+            } else {
+                row.iter().sum::<f64>() / row.len() as f64
+            }
+        })
+        .collect();
 
     let panel_means: Vec<f64> = (0..n_panels)
         .map(|p| {
             let sum: f64 = samples_by_config.iter().map(|row| row[p]).sum();
-            if n_configs > 0 { sum / n_configs as f64 } else { 0.0 }
+            if n_configs > 0 {
+                sum / n_configs as f64
+            } else {
+                0.0
+            }
         })
         .collect();
 
-    let ss_config = n_panels as f64 * config_means.iter().map(|m| (m - grand_mean).powi(2)).sum::<f64>();
-    let ss_panel = n_configs as f64 * panel_means.iter().map(|m| (m - grand_mean).powi(2)).sum::<f64>();
+    let ss_config = n_panels as f64
+        * config_means
+            .iter()
+            .map(|m| (m - grand_mean).powi(2))
+            .sum::<f64>();
+    let ss_panel = n_configs as f64
+        * panel_means
+            .iter()
+            .map(|m| (m - grand_mean).powi(2))
+            .sum::<f64>();
 
     let mut ss_residual = 0.0;
     for (c, row) in samples_by_config.iter().enumerate() {
@@ -228,15 +261,27 @@ pub fn decompose_band_variance(samples_by_config: &[Vec<f64>]) -> Result<Varianc
     let df_panel = n_panels.saturating_sub(1);
     let df_residual = df_config * df_panel;
 
-    let ms_config = if df_config > 0 { ss_config / df_config as f64 } else { 0.0 };
-    let ms_residual = if df_residual > 0 { ss_residual / df_residual as f64 } else { 0.0 };
+    let ms_config = if df_config > 0 {
+        ss_config / df_config as f64
+    } else {
+        0.0
+    };
+    let ms_residual = if df_residual > 0 {
+        ss_residual / df_residual as f64
+    } else {
+        0.0
+    };
 
     let mut f_ratio = if df_residual == 0 {
         // n_configs<2 or n_panels<2 — no residual (noise) estimate to test against; graceful "no effect".
         0.0
     } else if ms_residual == 0.0 {
         // Zero measured noise: any real spread is unambiguous.
-        if ss_config > 0.0 { f64::INFINITY } else { 0.0 }
+        if ss_config > 0.0 {
+            f64::INFINITY
+        } else {
+            0.0
+        }
     } else {
         ms_config / ms_residual
     };
@@ -279,8 +324,9 @@ pub const Z_PAIRED: f64 = 2.0;
 /// `[df - 1]`. See `F_CRIT_1_TABLE`'s doc for the t(df)² = F(1,df)
 /// cross-check between the two tables.
 const T_CRIT_2SIDED_TABLE: [f64; 30] = [
-    12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145, 2.131, 2.12, 2.11, 2.101,
-    2.093, 2.086, 2.08, 2.074, 2.069, 2.064, 2.06, 2.056, 2.052, 2.048, 2.045, 2.042,
+    12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16,
+    2.145, 2.131, 2.12, 2.11, 2.101, 2.093, 2.086, 2.08, 2.074, 2.069, 2.064, 2.06, 2.056, 2.052,
+    2.048, 2.045, 2.042,
 ];
 const T_CRIT_2SIDED_ASYMPTOTE: f64 = 1.96;
 
@@ -350,11 +396,22 @@ pub fn paired_contrast(a: &[f64], b: &[f64]) -> Result<PairedContrast, LearnErro
     }
     let n_panels = a.len();
     let diffs: Vec<f64> = a.iter().zip(b).map(|(x, y)| x - y).collect();
-    let mean_diff = if n_panels > 0 { diffs.iter().sum::<f64>() / n_panels as f64 } else { 0.0 };
+    let mean_diff = if n_panels > 0 {
+        diffs.iter().sum::<f64>() / n_panels as f64
+    } else {
+        0.0
+    };
     let df_paired = n_panels.saturating_sub(1);
-    let var_diff =
-        if df_paired > 0 { diffs.iter().map(|d| (d - mean_diff).powi(2)).sum::<f64>() / df_paired as f64 } else { 0.0 };
-    let se_paired_mean = if n_panels > 0 { (var_diff / n_panels as f64).sqrt() } else { 0.0 };
+    let var_diff = if df_paired > 0 {
+        diffs.iter().map(|d| (d - mean_diff).powi(2)).sum::<f64>() / df_paired as f64
+    } else {
+        0.0
+    };
+    let se_paired_mean = if n_panels > 0 {
+        (var_diff / n_panels as f64).sqrt()
+    } else {
+        0.0
+    };
     let significant = if n_panels < MIN_PANELS_FOR_SIGNIFICANCE {
         false
     } else if se_paired_mean > 0.0 {
@@ -362,7 +419,14 @@ pub fn paired_contrast(a: &[f64], b: &[f64]) -> Result<PairedContrast, LearnErro
     } else {
         mean_diff != 0.0
     };
-    Ok(PairedContrast { n_panels, diffs, mean_diff, var_diff, se_paired_mean, significant })
+    Ok(PairedContrast {
+        n_panels,
+        diffs,
+        mean_diff,
+        var_diff,
+        se_paired_mean,
+        significant,
+    })
 }
 
 /// Fixed variance-floor tolerance for [`should_stop_scaling`], in the
@@ -397,12 +461,21 @@ pub fn should_stop_scaling(panel_means: &[f64], tolerance: Option<f64>) -> StopS
     let tolerance = tolerance.unwrap_or(DEFAULT_STOP_TOLERANCE);
     let n = panel_means.len();
     if n < 2 {
-        return StopScaling { stop: false, between_panel_variance: 0.0, se_mean: 0.0 };
+        return StopScaling {
+            stop: false,
+            between_panel_variance: 0.0,
+            se_mean: 0.0,
+        };
     }
     let mean = panel_means.iter().sum::<f64>() / n as f64;
-    let between_panel_variance = panel_means.iter().map(|b| (b - mean).powi(2)).sum::<f64>() / n as f64;
+    let between_panel_variance =
+        panel_means.iter().map(|b| (b - mean).powi(2)).sum::<f64>() / n as f64;
     let se_mean = (between_panel_variance / n as f64).sqrt();
-    StopScaling { stop: se_mean <= tolerance, between_panel_variance, se_mean }
+    StopScaling {
+        stop: se_mean <= tolerance,
+        between_panel_variance,
+        se_mean,
+    }
 }
 
 /// One batch's `[config][panel]` panel-mean samples + its decomposition
@@ -430,7 +503,11 @@ impl ContrastBatch {
     /// Propagates [`decompose_band_variance`]'s ragged-input error.
     pub fn new(labels: Vec<String>, samples_by_config: Vec<Vec<f64>>) -> Result<Self, LearnError> {
         let decomposition = decompose_band_variance(&samples_by_config)?;
-        Ok(Self { labels, samples_by_config, decomposition })
+        Ok(Self {
+            labels,
+            samples_by_config,
+            decomposition,
+        })
     }
 }
 
@@ -489,8 +566,17 @@ fn crn_sample(t: &Trajectory) -> Option<(String, usize, f64)> {
     if t.verdict_record.is_pending() {
         return None;
     }
-    let config = t.tags.iter().find_map(|tag| tag.strip_prefix(CRN_CONFIG_TAG_PREFIX))?.to_string();
-    let panel = t.tags.iter().find_map(|tag| tag.strip_prefix(CRN_PANEL_TAG_PREFIX))?.parse::<usize>().ok()?;
+    let config = t
+        .tags
+        .iter()
+        .find_map(|tag| tag.strip_prefix(CRN_CONFIG_TAG_PREFIX))?
+        .to_string();
+    let panel = t
+        .tags
+        .iter()
+        .find_map(|tag| tag.strip_prefix(CRN_PANEL_TAG_PREFIX))?
+        .parse::<usize>()
+        .ok()?;
     Some((config, panel, t.verdict_record.reward))
 }
 
@@ -536,7 +622,10 @@ fn batch_from_trajectories(samples: &[Trajectory]) -> Result<ContrastBatch, Stri
         }
     }
 
-    let samples_by_config: Vec<Vec<f64>> = by_config.values().map(|panels| panels.values().copied().collect()).collect();
+    let samples_by_config: Vec<Vec<f64>> = by_config
+        .values()
+        .map(|panels| panels.values().copied().collect())
+        .collect();
     ContrastBatch::new(labels, samples_by_config).map_err(|e| e.to_string())
 }
 
@@ -611,14 +700,27 @@ fn promotion_reason(regime_key: &RegimeKey, batch: &ContrastBatch, promoted: boo
 pub struct CrnPromotionGate;
 
 impl PromotionGate for CrnPromotionGate {
-    fn evaluate(&self, regime_key: &RegimeKey, samples: &[Trajectory], _as_of: DateTime<Utc>) -> PromotionDecision {
+    fn evaluate(
+        &self,
+        regime_key: &RegimeKey,
+        samples: &[Trajectory],
+        _as_of: DateTime<Utc>,
+    ) -> PromotionDecision {
         let batch = match batch_from_trajectories(samples) {
             Ok(batch) => batch,
-            Err(reason) => return PromotionDecision::Reject { reason: format!("{regime_key}: {reason}") },
+            Err(reason) => {
+                return PromotionDecision::Reject {
+                    reason: format!("{regime_key}: {reason}"),
+                }
+            }
         };
         let promoted = corroborated_effect(&batch);
         let reason = promotion_reason(regime_key, &batch, promoted);
-        if promoted { PromotionDecision::Promote { reason } } else { PromotionDecision::Reject { reason } }
+        if promoted {
+            PromotionDecision::Promote { reason }
+        } else {
+            PromotionDecision::Reject { reason }
+        }
     }
 }
 
@@ -638,7 +740,10 @@ mod tests {
     #[test]
     fn seed_panels_yields_k_disjoint_panel_size_length_runs() {
         let panels = seed_panels(3, 4, None).unwrap();
-        assert_eq!(panels, vec![vec![1, 2, 3, 4], vec![5, 6, 7, 8], vec![9, 10, 11, 12]]);
+        assert_eq!(
+            panels,
+            vec![vec![1, 2, 3, 4], vec![5, 6, 7, 8], vec![9, 10, 11, 12]]
+        );
     }
 
     #[test]
@@ -686,7 +791,10 @@ mod tests {
         let b = vec![0.60, 0.80];
         let d = decompose_band_variance(&[a, b]).unwrap();
         assert_eq!(d.df_residual, 1);
-        assert!(!d.config_effect_real, "df_residual=1 < MIN_DF_RESIDUAL=2 must never read config_effect_real: true");
+        assert!(
+            !d.config_effect_real,
+            "df_residual=1 < MIN_DF_RESIDUAL=2 must never read config_effect_real: true"
+        );
     }
 
     #[test]
@@ -758,7 +866,11 @@ mod tests {
 
     #[test]
     fn corroborated_effect_the_matts_counter_example_stays_rejected() {
-        let batch = ContrastBatch::new(vec!["A".into(), "B".into()], vec![vec![0.50, 0.50], vec![0.60, 0.80]]).unwrap();
+        let batch = ContrastBatch::new(
+            vec!["A".into(), "B".into()],
+            vec![vec![0.50, 0.50], vec![0.60, 0.80]],
+        )
+        .unwrap();
         assert!(!corroborated_effect(&batch));
     }
 
@@ -786,7 +898,8 @@ mod tests {
         let a = vec![0.30, 0.35, 0.25, 0.33, 0.27];
         let b = vec![0.65, 0.72, 0.60, 0.68, 0.65];
         let c = vec![0.45, 0.50, 0.40, 0.48, 0.42];
-        let batch = ContrastBatch::new(vec!["A".into(), "B".into(), "C".into()], vec![a, b, c]).unwrap();
+        let batch =
+            ContrastBatch::new(vec!["A".into(), "B".into(), "C".into()], vec![a, b, c]).unwrap();
         assert!(batch.decomposition.config_effect_real);
         assert!(corroborated_effect(&batch));
     }
@@ -796,11 +909,21 @@ mod tests {
     // ---------------------------------------------------------------
 
     fn regime(role: &str) -> RegimeKey {
-        RegimeKey::parse(canon_model::ids::regime_key(role, "repo", "tuning", "abc123def456")).unwrap()
+        RegimeKey::parse(canon_model::ids::regime_key(
+            role,
+            "repo",
+            "tuning",
+            "abc123def456",
+        ))
+        .unwrap()
     }
 
     fn verdict(role: &str) -> VerdictRow {
-        VerdictRow { role: RoleId::parse(role).unwrap(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate }
+        VerdictRow {
+            role: RoleId::parse(role).unwrap(),
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+        }
     }
 
     /// One resolved (non-pending) CRN-tagged fixture trajectory.
@@ -812,7 +935,10 @@ mod tests {
             "panel evaluation",
             vec![verdict(role)],
             fixed_as_of(),
-            vec![format!("{CRN_CONFIG_TAG_PREFIX}{config}"), format!("{CRN_PANEL_TAG_PREFIX}{panel}")],
+            vec![
+                format!("{CRN_CONFIG_TAG_PREFIX}{config}"),
+                format!("{CRN_PANEL_TAG_PREFIX}{panel}"),
+            ],
         )
         .unwrap()
         .with_verdict_record(TrajectoryVerdict::new(VerdictOutcome::Success, reward))
@@ -838,7 +964,11 @@ mod tests {
             crn_trajectory("sim", "B", 1, 0.80),
         ];
         let decision = CrnPromotionGate.evaluate(&regime("sim"), &samples, fixed_as_of());
-        assert!(!decision.is_promote(), "counter-example must reject, got: {}", decision.reason());
+        assert!(
+            !decision.is_promote(),
+            "counter-example must reject, got: {}",
+            decision.reason()
+        );
     }
 
     #[test]
@@ -856,7 +986,11 @@ mod tests {
             crn_trajectory("sim", "B", 4, 0.50),
         ];
         let decision = CrnPromotionGate.evaluate(&regime("sim"), &samples, fixed_as_of());
-        assert!(!decision.is_promote(), "non-significant contrast must reject, got: {}", decision.reason());
+        assert!(
+            !decision.is_promote(),
+            "non-significant contrast must reject, got: {}",
+            decision.reason()
+        );
     }
 
     #[test]
@@ -874,7 +1008,11 @@ mod tests {
             crn_trajectory("sim", "B", 4, 0.65),
         ];
         let decision = CrnPromotionGate.evaluate(&regime("sim"), &samples, fixed_as_of());
-        assert!(decision.is_promote(), "clearly significant contrast must promote, got: {}", decision.reason());
+        assert!(
+            decision.is_promote(),
+            "clearly significant contrast must promote, got: {}",
+            decision.reason()
+        );
     }
 
     #[test]
@@ -915,11 +1053,18 @@ mod tests {
                 "panel not yet resolved",
                 vec![verdict("sim")],
                 fixed_as_of(),
-                vec![format!("{CRN_CONFIG_TAG_PREFIX}A"), format!("{CRN_PANEL_TAG_PREFIX}3")],
+                vec![
+                    format!("{CRN_CONFIG_TAG_PREFIX}A"),
+                    format!("{CRN_PANEL_TAG_PREFIX}3"),
+                ],
             )
             .unwrap(),
         );
         let decision = CrnPromotionGate.evaluate(&regime("sim"), &samples, fixed_as_of());
-        assert!(decision.is_promote(), "pending sample must not block an otherwise-significant contrast, got: {}", decision.reason());
+        assert!(
+            decision.is_promote(),
+            "pending sample must not block an otherwise-significant contrast, got: {}",
+            decision.reason()
+        );
     }
 }

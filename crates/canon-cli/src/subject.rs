@@ -108,10 +108,13 @@ use std::path::Path;
 
 use canon_gate::review_gate::{active_require_review, malformed_findings, subject_guard};
 use canon_gate::spec_coverage::{case_gaps, subject_change_ids, subject_scenarios};
-use canon_gate::{latest_verdicts, FailureClass, GateContext, GateCtx, LedgerEntry, PolicyResolution, RequireReview, SpecCoverage, Violation};
+use canon_gate::{
+    latest_verdicts, FailureClass, GateContext, GateCtx, LedgerEntry, PolicyResolution,
+    RequireReview, SpecCoverage, Violation,
+};
 use canon_model::{
-    Change, ChangeId, Envelope, EvidenceVerdict, RawRecord, RecordKind, Reopen, RoleId, StatusOverride, StatusReason, Subject, SubjectId,
-    SubjectStatus, WaivedViolation,
+    Change, ChangeId, Envelope, EvidenceVerdict, RawRecord, RecordKind, Reopen, RoleId,
+    StatusOverride, StatusReason, Subject, SubjectId, SubjectStatus, WaivedViolation,
 };
 use canon_policy::SchemaRegistry;
 use canon_store::store::Store;
@@ -138,7 +141,17 @@ pub fn parse_change_id(s: &str) -> Result<ChangeId, canon_model::ids::JoinKeyErr
 /// vocabulary, snake_case wire spelling (mirrors the model's
 /// `#[serde(rename_all = "snake_case")]`), never a second casing.
 pub fn status_parser() -> impl clap::builder::TypedValueParser<Value = SubjectStatus> {
-    crate::cli_error::closed_set(["proposed", "specced", "building", "verifying", "shipped", "retired"], parse_status)
+    crate::cli_error::closed_set(
+        [
+            "proposed",
+            "specced",
+            "building",
+            "verifying",
+            "shipped",
+            "retired",
+        ],
+        parse_status,
+    )
 }
 
 /// `<state>` named no subject status.
@@ -185,12 +198,17 @@ fn status_str(status: SubjectStatus) -> &'static str {
 /// shipped` EVIDENCE gate is a SEPARATE, additional requirement layered
 /// on top of this pure step check (see [`ship_gate_violations`]).
 pub fn is_valid_transition(from: SubjectStatus, to: SubjectStatus) -> bool {
-    use SubjectStatus::{Retired, Proposed, Specced, Building, Verifying, Shipped};
+    use SubjectStatus::{Building, Proposed, Retired, Shipped, Specced, Verifying};
     if to == Retired {
         return from != Retired;
     }
-    matches!((from, to), (Proposed, Specced) | (Specced, Building) | (Building | Shipped, Verifying) |
-(Verifying, Shipped))
+    matches!(
+        (from, to),
+        (Proposed, Specced)
+            | (Specced, Building)
+            | (Building | Shipped, Verifying)
+            | (Verifying, Shipped)
+    )
 }
 
 /// Fold every retained version of `kind` to one latest row per natural
@@ -211,21 +229,37 @@ fn fold_latest(kind: RecordKind, records: Vec<RawRecord>) -> Vec<RawRecord> {
         record: RawRecord,
     }
     let candidates = records.into_iter().map(|record| {
-        let key = canon_store::partition::resolve_partition(kind, &record.0).map_or_default(|p| p.natural_key);
+        let key = canon_store::partition::resolve_partition(kind, &record.0)
+            .map_or_default(|p| p.natural_key);
         let at = canon_store::tier::raw_record_at(&record);
         let schema = canon_store::tier::raw_record_schema(&record);
         let digest = canon_store::partition::content_digest(&record.0);
-        Candidate { key, at, schema, digest, record }
+        Candidate {
+            key,
+            at,
+            schema,
+            digest,
+            record,
+        }
     });
-    canon_store::fold_latest_by_key(candidates, |c| c.key.clone(), |c| c.at, |c| c.schema, |c| c.digest.as_str())
-        .into_values()
-        .map(|c| c.record)
-        .collect()
+    canon_store::fold_latest_by_key(
+        candidates,
+        |c| c.key.clone(),
+        |c| c.at,
+        |c| c.schema,
+        |c| c.digest.as_str(),
+    )
+    .into_values()
+    .map(|c| c.record)
+    .collect()
 }
 
 /// The current, folded-to-latest set of `kind` records read through
 /// `registry` (also `crate::plans`' adoption read).
-pub(crate) fn latest_records(registry: &Store, kind: RecordKind) -> Result<Vec<RawRecord>, StoreError> {
+pub(crate) fn latest_records(
+    registry: &Store,
+    kind: RecordKind,
+) -> Result<Vec<RawRecord>, StoreError> {
     let result = registry.query(&TierQuery::kind(kind))?;
     Ok(fold_latest(kind, result.records))
 }
@@ -235,7 +269,8 @@ fn find_subject(registry: &Store, id: &SubjectId) -> Result<Option<Subject>, Str
     let target = id.as_str();
     for raw in latest_records(registry, RecordKind::Subject).map_err(|e| e.to_string())? {
         if raw.0.get("subject_id").and_then(Value::as_str) == Some(target) {
-            let subject: Subject = serde_json::from_value(raw.0.clone()).map_err(|e| format!("stored subject `{target}` is malformed: {e}"))?;
+            let subject: Subject = serde_json::from_value(raw.0.clone())
+                .map_err(|e| format!("stored subject `{target}` is malformed: {e}"))?;
             return Ok(Some(subject));
         }
     }
@@ -249,7 +284,8 @@ fn find_change(registry: &Store, id: &ChangeId) -> Result<Option<Change>, String
     let target = id.as_str();
     for raw in latest_records(registry, RecordKind::Change).map_err(|e| e.to_string())? {
         if raw.0.get("change_id").and_then(Value::as_str) == Some(target) {
-            let change: Change = serde_json::from_value(raw.0.clone()).map_err(|e| format!("stored change `{target}` is malformed: {e}"))?;
+            let change: Change = serde_json::from_value(raw.0.clone())
+                .map_err(|e| format!("stored change `{target}` is malformed: {e}"))?;
             return Ok(Some(change));
         }
     }
@@ -259,7 +295,14 @@ fn find_change(registry: &Store, id: &ChangeId) -> Result<Option<Change>, String
 /// Report a written subject: `human` and the `next:` line, or on `--json`
 /// the full record body (the updated record) with `meta.next` for the
 /// subject.
-fn report_subject(repo: &Path, subject: &Subject, verb: &str, written: Option<bool>, json: bool, human: &str) {
+fn report_subject(
+    repo: &Path,
+    subject: &Subject,
+    verb: &str,
+    written: Option<bool>,
+    json: bool,
+    human: &str,
+) {
     report_subject_warning(repo, subject, verb, written, json, human, &[]);
 }
 
@@ -286,16 +329,58 @@ fn report_subject_warning(
     let scope = crate::next::Scope::Subject(subject.subject_id.as_str().to_string());
     if dry_run {
         // A preview marks itself: the subject as it would stand, plus `dryRun`.
-        crate::next::finish_with_meta(repo, &format!("subjects {verb}"), &scope, false, json, &SubjectPreviewReport { subject: SubjectReport::of(subject), dry_run: true }, meta);
+        crate::next::finish_with_meta(
+            repo,
+            &format!("subjects {verb}"),
+            &scope,
+            false,
+            json,
+            &SubjectPreviewReport {
+                subject: SubjectReport::of(subject),
+                dry_run: true,
+            },
+            meta,
+        );
     } else if verb == "move" {
-        let overrides = subject.status_override.iter().flat_map(|waiver| {
-            // One entry per distinct code of the refusals the waiver waived: the code each of them answers with.
-            let codes: std::collections::BTreeSet<&'static str> = waiver.waived.iter().filter_map(|waived| canon_gate::FailureClass::from_str_exact(&waived.class)).map(crate::gate_refusal::subject_code).collect();
-            codes.into_iter().map(|code| crate::reports::Override { code: code.to_string(), reason: waiver.reason.clone() }).collect::<Vec<_>>()
-        }).collect();
-        crate::next::finish_with_meta(repo, "subjects move", &scope, false, json, &SubjectMoveReport { subject, overrides }, meta);
+        let overrides = subject
+            .status_override
+            .iter()
+            .flat_map(|waiver| {
+                // One entry per distinct code of the refusals the waiver waived: the code each of them answers with.
+                let codes: std::collections::BTreeSet<&'static str> = waiver
+                    .waived
+                    .iter()
+                    .filter_map(|waived| canon_gate::FailureClass::from_str_exact(&waived.class))
+                    .map(crate::gate_refusal::subject_code)
+                    .collect();
+                codes
+                    .into_iter()
+                    .map(|code| crate::reports::Override {
+                        code: code.to_string(),
+                        reason: waiver.reason.clone(),
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        crate::next::finish_with_meta(
+            repo,
+            "subjects move",
+            &scope,
+            false,
+            json,
+            &SubjectMoveReport { subject, overrides },
+            meta,
+        );
     } else {
-        crate::next::finish_with_meta(repo, &format!("subjects {verb}"), &scope, false, json, &SubjectReport::of(subject), meta);
+        crate::next::finish_with_meta(
+            repo,
+            &format!("subjects {verb}"),
+            &scope,
+            false,
+            json,
+            &SubjectReport::of(subject),
+            meta,
+        );
     }
 }
 
@@ -310,7 +395,10 @@ pub struct SubjectReport<'a> {
 
 impl<'a> SubjectReport<'a> {
     pub fn of(subject: &'a Subject) -> Self {
-        Self { id: subject.subject_id.as_str(), subject }
+        Self {
+            id: subject.subject_id.as_str(),
+            subject,
+        }
     }
 }
 
@@ -423,12 +511,19 @@ pub fn enum_membership_violation(repo: &Path, enum_name: &str, value: &str) -> O
 
 /// [`enum_membership_violation`] against enums already resolved, for a
 /// caller that checks many values and resolves the snapshot once.
-pub fn enum_membership_in(enums: &std::collections::BTreeMap<String, Vec<String>>, enum_name: &str, value: &str) -> Option<String> {
+pub fn enum_membership_in(
+    enums: &std::collections::BTreeMap<String, Vec<String>>,
+    enum_name: &str,
+    value: &str,
+) -> Option<String> {
     let members = enums.get(enum_name)?;
     if members.is_empty() || members.iter().any(|m| m == value) {
         return None;
     }
-    Some(format!("`{value}` is not a valid value for `{enum_name}` (expected one of: {})", members.join(", ")))
+    Some(format!(
+        "`{value}` is not a valid value for `{enum_name}` (expected one of: {})",
+        members.join(", ")
+    ))
 }
 
 /// Is `domain` a member of this repo's ACTIVATED domain vocabulary?
@@ -467,14 +562,31 @@ pub struct NewSubject<'a> {
 /// present in the store is a loud refusal (exit `2`), never a silent
 /// second append.
 pub fn run_new(repo: &Path, new: &NewSubject, actor: Actor, json: bool) -> u8 {
-    let NewSubject { subject_id, domain, title, summary, owner_role } = *new;
-    let Actor { id: actor_id, session } = actor;
+    let NewSubject {
+        subject_id,
+        domain,
+        title,
+        summary,
+        owner_role,
+    } = *new;
+    let Actor {
+        id: actor_id,
+        session,
+    } = actor;
     // `domain` shares `SubjectId`'s kebab-slug grammar (design D2: the
     // model validates the SAME shape via `is_kebab_slug`); validate it
     // BEFORE `Subject::new` so a malformed value is a clean refusal
     // here, never the model's debug-assert panic.
     if SubjectId::parse(domain).is_err() {
-        return crate::cli_error::refused("SUBJECT_ARGUMENT_INVALID", format!("domain `{domain}` is not a kebab-case slug (`[a-z0-9]+(-[a-z0-9]+)*`)")).hint(atip::Hint::text("`canon schema subjects.create` lists the accepted arguments and their forms")).field("--domain").emit("canon subjects create", json);
+        return crate::cli_error::refused(
+            "SUBJECT_ARGUMENT_INVALID",
+            format!("domain `{domain}` is not a kebab-case slug (`[a-z0-9]+(-[a-z0-9]+)*`)"),
+        )
+        .hint(atip::Hint::text(
+            "`canon schema subjects.create` lists the accepted arguments and their forms",
+        ))
+        .field("--domain")
+        .emit("canon subjects create", json);
     }
 
     // Membership is a SEPARATE question from shape, and needs the
@@ -483,7 +595,11 @@ pub fn run_new(repo: &Path, new: &NewSubject, actor: Actor, json: bool) -> u8 {
 
     let repo = resolve_repo_root(repo);
     if let Some(violation) = domain_membership_violation(&repo, domain) {
-        return crate::cli_error::refused("SUBJECT_ARGUMENT_INVALID", violation.clone()).hint(atip::Hint::text("`canon schema subjects.create` lists the accepted arguments and their forms")).emit("canon subjects create", json);
+        return crate::cli_error::refused("SUBJECT_ARGUMENT_INVALID", violation.clone())
+            .hint(atip::Hint::text(
+                "`canon schema subjects.create` lists the accepted arguments and their forms",
+            ))
+            .emit("canon subjects create", json);
     }
     let canon_yaml_path = resolve_canon_yaml(&repo);
     let registry = match crate::stores::open_store(&canon_yaml_path) {
@@ -504,22 +620,48 @@ pub fn run_new(repo: &Path, new: &NewSubject, actor: Actor, json: bool) -> u8 {
     }
 
     // The routed store must take the record before it is built: a refusal here changes nothing.
-    if let Some(code) = crate::write_mode::refuse_unwritable_kinds(&canon_yaml_path, &[RecordKind::Subject], "canon subjects create", json) {
+    if let Some(code) = crate::write_mode::refuse_unwritable_kinds(
+        &canon_yaml_path,
+        &[RecordKind::Subject],
+        "canon subjects create",
+        json,
+    ) {
         return code;
     }
 
-    let envelope = Envelope::new(1, RecordKind::Subject, Utc::now(), crate::role::attributed(actor_id, Some(owner_role), session));
-    let subject = Subject::new(envelope, subject_id.clone(), title, summary, domain, SubjectStatus::Proposed, owner_role.clone());
+    let envelope = Envelope::new(
+        1,
+        RecordKind::Subject,
+        Utc::now(),
+        crate::role::attributed(actor_id, Some(owner_role), session),
+    );
+    let subject = Subject::new(
+        envelope,
+        subject_id.clone(),
+        title,
+        summary,
+        domain,
+        SubjectStatus::Proposed,
+        owner_role.clone(),
+    );
 
     match registry.persist(&subject) {
         Ok(_) => {
-            let human = format!("canon subjects create: {} ({}, {}) — {}", subject.subject_id.as_str(), subject.domain, status_str(subject.status), crate::write_mode::DIRECT);
+            let human = format!(
+                "canon subjects create: {} ({}, {}) — {}",
+                subject.subject_id.as_str(),
+                subject.domain,
+                status_str(subject.status),
+                crate::write_mode::DIRECT
+            );
             report_subject(&repo, &subject, "create", Some(true), json, &human);
             0
         }
-        Err(e) => {
-            crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon subjects create", json)
-        }
+        Err(e) => crate::cli_error::refused("WRITE_FAILED", e.to_string())
+            .hint(atip::Hint::text(
+                "check that the path is writable and the disk has room, then run the command again",
+            ))
+            .emit("canon subjects create", json),
     }
 }
 
@@ -530,15 +672,32 @@ pub fn run_new(repo: &Path, new: &NewSubject, actor: Actor, json: bool) -> u8 {
 /// may belong to several subjects (0.18 D4): adopting it under a second
 /// one adds that subject and says the change now belongs to each, never
 /// re-points it.
-pub fn run_adopt(repo: &Path, change_id: &ChangeId, subject_id: &SubjectId, dry_run: bool, json: bool) -> u8 {
+pub fn run_adopt(
+    repo: &Path,
+    change_id: &ChangeId,
+    subject_id: &SubjectId,
+    dry_run: bool,
+    json: bool,
+) -> u8 {
     // 0.31: the adoption judges the change's brief (the warning it owes), so one in the 0.30 format refuses it.
-    if let Some(error) = crate::old_briefs::refusal_among(&crate::context::resolve_repo_root(repo), std::slice::from_ref(change_id)) {
+    if let Some(error) = crate::old_briefs::refusal_among(
+        &crate::context::resolve_repo_root(repo),
+        std::slice::from_ref(change_id),
+    ) {
         return error.emit("canon subjects adopt", json);
     }
     match adopt_change(repo, change_id, subject_id, dry_run) {
         Ok((subject, owners, wrote)) => {
-            let (link, now_belongs) = if dry_run { ("would link", "would belong") } else { ("linked", "now belongs") };
-            let mode = if dry_run { "dry run, nothing written" } else { crate::write_mode::DIRECT };
+            let (link, now_belongs) = if dry_run {
+                ("would link", "would belong")
+            } else {
+                ("linked", "now belongs")
+            };
+            let mode = if dry_run {
+                "dry run, nothing written"
+            } else {
+                crate::write_mode::DIRECT
+            };
             let human = if wrote && owners.len() > 1 {
                 format!(
                     "canon subjects adopt: {link} change `{}` to subject `{}` as well; the change {now_belongs} to {} — {mode}",
@@ -547,15 +706,28 @@ pub fn run_adopt(repo: &Path, change_id: &ChangeId, subject_id: &SubjectId, dry_
                     quoted_list(&owners),
                 )
             } else if wrote {
-                format!("canon subjects adopt: {link} change `{}` to subject `{}` — {mode}", change_id.as_str(), subject_id.as_str())
+                format!(
+                    "canon subjects adopt: {link} change `{}` to subject `{}` — {mode}",
+                    change_id.as_str(),
+                    subject_id.as_str()
+                )
             } else {
                 crate::json_out::mark_unchanged();
                 format!("canon subjects adopt: change `{}` is already linked to subject `{}`; nothing written", change_id.as_str(), subject_id.as_str())
             };
-            let warnings: Vec<crate::json_out::Warning> = crate::brief::adoption_warning(repo, &subject, change_id)
-                .into_iter()
-                .collect();
-            report_subject_warning(repo, &subject, "adopt", (!dry_run).then_some(wrote), json, &human, &warnings);
+            let warnings: Vec<crate::json_out::Warning> =
+                crate::brief::adoption_warning(repo, &subject, change_id)
+                    .into_iter()
+                    .collect();
+            report_subject_warning(
+                repo,
+                &subject,
+                "adopt",
+                (!dry_run).then_some(wrote),
+                json,
+                &human,
+                &warnings,
+            );
             0
         }
         Err(error) => error.emit("canon subjects adopt", json),
@@ -566,19 +738,45 @@ pub fn run_adopt(repo: &Path, change_id: &ChangeId, subject_id: &SubjectId, dry_
 /// the link [`run_adopt`] made back, on both sides. Refused for a change
 /// whose canon brief carries an `Approved:` line: it is the subject's
 /// approved scope. An unlinked pair writes nothing and exits `0`.
-pub fn run_unadopt(repo: &Path, change_id: &ChangeId, subject_id: &SubjectId, dry_run: bool, json: bool) -> u8 {
+pub fn run_unadopt(
+    repo: &Path,
+    change_id: &ChangeId,
+    subject_id: &SubjectId,
+    dry_run: bool,
+    json: bool,
+) -> u8 {
     match unadopt_change(repo, change_id, subject_id, dry_run) {
-        Ok(UnadoptOutcome::Refused(reason, message, hint)) => crate::cli_error::refused("SUBJECT_CONFLICT", message).reason(reason).hint(atip::Hint::text(hint)).emit("canon subjects unadopt", json),
+        Ok(UnadoptOutcome::Refused(reason, message, hint)) => {
+            crate::cli_error::refused("SUBJECT_CONFLICT", message)
+                .reason(reason)
+                .hint(atip::Hint::text(hint))
+                .emit("canon subjects unadopt", json)
+        }
         Ok(UnadoptOutcome::Failed(error)) => error.emit("canon subjects unadopt", json),
         Ok(UnadoptOutcome::Done(subject, wrote)) => {
             let human = if wrote {
-                let (unlink, mode) = if dry_run { ("would unlink", "dry run, nothing written") } else { ("unlinked", crate::write_mode::DIRECT) };
-                format!("canon subjects unadopt: {unlink} change `{}` from subject `{}` — {mode}", change_id.as_str(), subject_id.as_str())
+                let (unlink, mode) = if dry_run {
+                    ("would unlink", "dry run, nothing written")
+                } else {
+                    ("unlinked", crate::write_mode::DIRECT)
+                };
+                format!(
+                    "canon subjects unadopt: {unlink} change `{}` from subject `{}` — {mode}",
+                    change_id.as_str(),
+                    subject_id.as_str()
+                )
             } else {
                 crate::json_out::mark_unchanged();
                 format!("canon subjects unadopt: change `{}` is not linked to subject `{}`; nothing written", change_id.as_str(), subject_id.as_str())
             };
-            report_subject(repo, &subject, "unadopt", (!dry_run).then_some(wrote), json, &human);
+            report_subject(
+                repo,
+                &subject,
+                "unadopt",
+                (!dry_run).then_some(wrote),
+                json,
+                &human,
+            );
             0
         }
         Err(e) => e.emit("canon subjects unadopt", json),
@@ -607,8 +805,12 @@ fn unadopt_change(
     dry_run: bool,
 ) -> Result<UnadoptOutcome, CliError> {
     let hint = "fix what the message names, then run `canon subjects unadopt` again";
-    let unreadable = |message: String| crate::read_cause::repo_error(message).hint(atip::Hint::text(hint));
-    let unwritten = |message: String| crate::cli_error::refused(crate::read_cause::write_code_of_text(&message), message).hint(atip::Hint::text(hint));
+    let unreadable =
+        |message: String| crate::read_cause::repo_error(message).hint(atip::Hint::text(hint));
+    let unwritten = |message: String| {
+        crate::cli_error::refused(crate::read_cause::write_code_of_text(&message), message)
+            .hint(atip::Hint::text(hint))
+    };
     let (subject, change) = lookup_adoption(repo, subject_id, change_id).map_err(unreadable)?;
     let Some(mut subject) = subject else {
         return Err(crate::cli_error::refused("SUBJECT_NOT_FOUND", format!("subject `{}` does not exist (author it with `canon subjects create` first)", subject_id.as_str())).hint(atip::Hint::text("author the subject with `canon subjects create --id <id> --domain <domain> --title <title>`, or check the id against the subjects `canon status` lists, then run `canon subjects unadopt` again")));
@@ -655,10 +857,16 @@ fn unadopt_change(
         ));
     }
     let canon_yaml_path = resolve_canon_yaml(&resolved);
-    let registry = crate::stores::open_store(&canon_yaml_path)
-        .map_err(|e| unreadable(e.to_string()))?;
+    let registry =
+        crate::stores::open_store(&canon_yaml_path).map_err(|e| unreadable(e.to_string()))?;
     // Both sides must be writable before either is: a refusal here changes nothing.
-    let sides: Vec<RecordKind> = [(on_subject, RecordKind::Subject), (on_change, RecordKind::Change)].into_iter().filter_map(|(carries, kind)| carries.then_some(kind)).collect();
+    let sides: Vec<RecordKind> = [
+        (on_subject, RecordKind::Subject),
+        (on_change, RecordKind::Change),
+    ]
+    .into_iter()
+    .filter_map(|(carries, kind)| carries.then_some(kind))
+    .collect();
     if let Err(error) = crate::write_mode::check_kinds_writable(&canon_yaml_path, &sides) {
         return Ok(UnadoptOutcome::Failed(error));
     }
@@ -667,26 +875,48 @@ fn unadopt_change(
         subject.change_ids.retain(|id| id != change_id);
         subject.envelope.at = now;
         if dry_run {
-            registry.check_persist::<Subject>().map_err(|e| unwritten(format!("failed to record the unadoption: {e}; nothing was written")))?;
+            registry.check_persist::<Subject>().map_err(|e| {
+                unwritten(format!(
+                    "failed to record the unadoption: {e}; nothing was written"
+                ))
+            })?;
         } else {
-            registry
-                .persist(&subject)
-                .map_err(|e| unwritten(format!("failed to record the unadoption: {e}; nothing was written")))?;
+            registry.persist(&subject).map_err(|e| {
+                unwritten(format!(
+                    "failed to record the unadoption: {e}; nothing was written"
+                ))
+            })?;
         }
     }
     if on_change {
         change.subject_ids.retain(|id| id != subject_id);
         change.envelope.at = now;
         change.envelope.schema = RecordKind::Change.schema_version();
-        let written = if dry_run { registry.check_persist::<Change>() } else { registry.persist(&change).map(drop) };
+        let written = if dry_run {
+            registry.check_persist::<Change>()
+        } else {
+            registry.persist(&change).map(drop)
+        };
         if let Err(e) = written {
-            let repair = format!("canon subjects unadopt {} --change {}", subject_id.as_str(), change_id.as_str());
+            let repair = format!(
+                "canon subjects unadopt {} --change {}",
+                subject_id.as_str(),
+                change_id.as_str()
+            );
             // Past the subject's write, the unlink is half done: a failure after the work began (exit 1), with the repair that finishes it.
             if on_subject && !dry_run {
                 let message = format!("subject `{}` no longer lists change `{}`, but the change record could not be written: {e}; complete the unlink with `{repair}`", subject_id.as_str(), change_id.as_str());
-                return Ok(UnadoptOutcome::Failed(crate::cli_error::failed("CHANGE_ADOPTION_INCOMPLETE", message).reason("WRITE_FAILED").hint(atip::Hint::text(format!("finish the unlink: run `{repair}`")))));
+                return Ok(UnadoptOutcome::Failed(
+                    crate::cli_error::failed("CHANGE_ADOPTION_INCOMPLETE", message)
+                        .reason("WRITE_FAILED")
+                        .hint(atip::Hint::text(format!(
+                            "finish the unlink: run `{repair}`"
+                        ))),
+                ));
             }
-            return Err(unwritten(format!("failed to record the unadoption: {e}; nothing was written")));
+            return Err(unwritten(format!(
+                "failed to record the unadoption: {e}; nothing was written"
+            )));
         }
     }
     Ok(UnadoptOutcome::Done(Box::new(subject), true))
@@ -694,13 +924,22 @@ fn unadopt_change(
 
 /// The ids of the scenarios `subject_id` owns that carry a
 /// `@flow:<change_id>.*` tag.
-fn tagged_scenarios(resolved: &Path, subject_id: &SubjectId, change_id: &ChangeId) -> Result<Vec<String>, String> {
+fn tagged_scenarios(
+    resolved: &Path,
+    subject_id: &SubjectId,
+    change_id: &ChangeId,
+) -> Result<Vec<String>, String> {
     let schemas = SchemaRegistry::load();
-    let ctx = GateContext::load(GateCtx::from_repo(resolved), &schemas, Utc::now()).map_err(|e| e.to_string())?;
+    let ctx = GateContext::load(GateCtx::from_repo(resolved), &schemas, Utc::now())
+        .map_err(|e| e.to_string())?;
     let flow_changes = crate::brief_check::FlowChangesIndex::lazy();
     Ok(subject_scenarios(&ctx, subject_id)
         .into_iter()
-        .filter(|s| flow_changes.changes_of(resolved, &s.project_id, &s.scenario_id).contains(change_id))
+        .filter(|s| {
+            flow_changes
+                .changes_of(resolved, &s.project_id, &s.scenario_id)
+                .contains(change_id)
+        })
         .map(|s| s.scenario_id.as_str().to_string())
         .collect())
 }
@@ -721,16 +960,33 @@ fn quoted_list(ids: &[SubjectId]) -> String {
 /// the write. `Ok` carries the subject, every subject the change now
 /// belongs to ([`change_owners`]), and whether anything was written
 /// (`false`: both sides already carried the link).
-pub(crate) fn adopt_change(repo: &Path, change_id: &ChangeId, subject_id: &SubjectId, dry_run: bool) -> Result<(Subject, Vec<SubjectId>, bool), CliError> {
-    let refused = |code: &'static str, message: String| crate::cli_error::refused(code, message).hint(atip::Hint::text("fix what the message names, then run `canon subjects adopt` again"));
-    let (subject, change) = lookup_adoption(repo, subject_id, change_id).map_err(|message| crate::read_cause::repo_error(message).hint(atip::Hint::text("fix what the message names, then run `canon subjects adopt` again")))?;
+pub(crate) fn adopt_change(
+    repo: &Path,
+    change_id: &ChangeId,
+    subject_id: &SubjectId,
+    dry_run: bool,
+) -> Result<(Subject, Vec<SubjectId>, bool), CliError> {
+    let refused = |code: &'static str, message: String| {
+        crate::cli_error::refused(code, message).hint(atip::Hint::text(
+            "fix what the message names, then run `canon subjects adopt` again",
+        ))
+    };
+    let (subject, change) = lookup_adoption(repo, subject_id, change_id).map_err(|message| {
+        crate::read_cause::repo_error(message).hint(atip::Hint::text(
+            "fix what the message names, then run `canon subjects adopt` again",
+        ))
+    })?;
     let Some(subject) = subject else {
         return Err(crate::cli_error::refused("SUBJECT_NOT_FOUND", format!("subject `{}` does not exist (author it with `canon subjects create` first)", subject_id.as_str())).hint(atip::Hint::text("author the subject with `canon subjects create --id <id> --domain <domain> --title <title>`, or check the id against the subjects `canon status` lists, then run `canon subjects adopt` again")));
     };
     let Some(change) = change else {
         return Err(crate::cli_error::refused("CHANGE_NOT_FOUND", format!("change `{}` does not exist (import it with `canon ingest-plans` first)", change_id.as_str())).hint(atip::Hint::text("import the change with `canon ingest-plans`, or check the id against the changes `canon status` lists, then run `canon subjects adopt` again")));
     };
-    let adopted = if dry_run { preview_adoption(repo, change, subject) } else { persist_adoption(repo, change, subject) };
+    let adopted = if dry_run {
+        preview_adoption(repo, change, subject)
+    } else {
+        persist_adoption(repo, change, subject)
+    };
     let (subject, change, wrote) = adopted.map_err(|e| {
         if let Some(error) = e.unavailable {
             return error;
@@ -739,7 +995,11 @@ pub(crate) fn adopt_change(repo: &Path, change_id: &ChangeId, subject_id: &Subje
         let message = e.describe(change_id, subject_id, &repair);
         // One record written and the other not is a failure after the work began (exit 1), with the repair that finishes it.
         if e.subject_written {
-            crate::cli_error::failed("CHANGE_ADOPTION_INCOMPLETE", message).reason("WRITE_FAILED").hint(atip::Hint::text(format!("finish the adoption: run `{repair}`")))
+            crate::cli_error::failed("CHANGE_ADOPTION_INCOMPLETE", message)
+                .reason("WRITE_FAILED")
+                .hint(atip::Hint::text(format!(
+                    "finish the adoption: run `{repair}`"
+                )))
         } else {
             refused(crate::read_cause::write_code_of_text(&message), message)
         }
@@ -758,7 +1018,8 @@ pub(crate) fn adopt_change(repo: &Path, change_id: &ChangeId, subject_id: &Subje
 /// subject side.
 pub(crate) fn change_owners(repo: &Path, change: &Change) -> Result<Vec<SubjectId>, String> {
     let repo = resolve_repo_root(repo);
-    let registry = crate::stores::open_store(&resolve_canon_yaml(&repo)).map_err(|e| e.to_string())?;
+    let registry =
+        crate::stores::open_store(&resolve_canon_yaml(&repo)).map_err(|e| e.to_string())?;
     let mut owners = change.subject_ids.clone();
     let mut listing: Vec<SubjectId> = latest_records(&registry, RecordKind::Subject)
         .map_err(|e| e.to_string())?
@@ -775,11 +1036,18 @@ pub(crate) fn change_owners(repo: &Path, change: &Change) -> Result<Vec<SubjectI
 /// The latest `subject_id` Subject and `change_id` Change (fold-latest),
 /// each `None` when absent — read through the stores the adopt
 /// write uses.
-pub(crate) fn lookup_adoption(repo: &Path, subject_id: &SubjectId, change_id: &ChangeId) -> Result<(Option<Subject>, Option<Change>), String> {
+pub(crate) fn lookup_adoption(
+    repo: &Path,
+    subject_id: &SubjectId,
+    change_id: &ChangeId,
+) -> Result<(Option<Subject>, Option<Change>), String> {
     let repo = resolve_repo_root(repo);
     let canon_yaml_path = resolve_canon_yaml(&repo);
     let registry = crate::stores::open_store(&canon_yaml_path).map_err(|e| e.to_string())?;
-    Ok((find_subject(&registry, subject_id)?, find_change(&registry, change_id)?))
+    Ok((
+        find_subject(&registry, subject_id)?,
+        find_change(&registry, change_id)?,
+    ))
 }
 
 /// `canon subjects adopt <subject> --change <change>`: the command that
@@ -787,7 +1055,11 @@ pub(crate) fn lookup_adoption(repo: &Path, subject_id: &SubjectId, change_id: &C
 /// writes only the side that still lacks the link, and nothing once both
 /// carry it.
 pub(crate) fn adopt_command(change_id: &ChangeId, subject_id: &SubjectId) -> String {
-    format!("canon subjects adopt {} --change {}", subject_id.as_str(), change_id.as_str())
+    format!(
+        "canon subjects adopt {} --change {}",
+        subject_id.as_str(),
+        change_id.as_str()
+    )
 }
 
 /// A failed [`persist_adoption`]: the store error, and whether the
@@ -806,19 +1078,32 @@ pub(crate) struct AdoptionWriteError {
 
 impl AdoptionWriteError {
     fn new(subject_written: bool, source: impl std::error::Error + Send + Sync + 'static) -> Self {
-        Self { subject_written, source: Box::new(source), unavailable: None }
+        Self {
+            subject_written,
+            source: Box::new(source),
+            unavailable: None,
+        }
     }
 
     /// A store the write lands in cannot be written, known before either record is.
     fn unavailable(error: CliError) -> Self {
-        Self { subject_written: false, source: Box::new(std::io::Error::other(error.message())), unavailable: Some(error) }
+        Self {
+            subject_written: false,
+            source: Box::new(std::io::Error::other(error.message())),
+            unavailable: Some(error),
+        }
     }
 
     /// The operator-facing message (no command prefix). Before any write:
     /// the error and that nothing was written. Between the two writes:
     /// which record exists, and `repair`, the command that completes the
     /// link.
-    pub(crate) fn describe(&self, change_id: &ChangeId, subject_id: &SubjectId, repair: &str) -> String {
+    pub(crate) fn describe(
+        &self,
+        change_id: &ChangeId,
+        subject_id: &SubjectId,
+        repair: &str,
+    ) -> String {
         if self.subject_written {
             format!(
                 "subject `{}` now lists change `{}`, but the change record could not be written: {}; complete the link with `{repair}`",
@@ -827,7 +1112,10 @@ impl AdoptionWriteError {
                 self.source
             )
         } else {
-            format!("failed to record the adoption: {}; nothing was written", self.source)
+            format!(
+                "failed to record the adoption: {}; nothing was written",
+                self.source
+            )
         }
     }
 }
@@ -835,9 +1123,20 @@ impl AdoptionWriteError {
 /// The stores an adoption writes (the subject's for a subject still lacking
 /// the link, the change's for a change still lacking it) can take a record,
 /// checked before either is written.
-fn adoption_writable(canon_yaml_path: &Path, needs_subject: bool, needs_change: bool) -> Result<(), AdoptionWriteError> {
-    let kinds: Vec<RecordKind> = [(needs_subject, RecordKind::Subject), (needs_change, RecordKind::Change)].into_iter().filter_map(|(needed, kind)| needed.then_some(kind)).collect();
-    crate::write_mode::check_kinds_writable(canon_yaml_path, &kinds).map_err(AdoptionWriteError::unavailable)
+fn adoption_writable(
+    canon_yaml_path: &Path,
+    needs_subject: bool,
+    needs_change: bool,
+) -> Result<(), AdoptionWriteError> {
+    let kinds: Vec<RecordKind> = [
+        (needs_subject, RecordKind::Subject),
+        (needs_change, RecordKind::Change),
+    ]
+    .into_iter()
+    .filter_map(|(needed, kind)| needed.then_some(kind))
+    .collect();
+    crate::write_mode::check_kinds_writable(canon_yaml_path, &kinds)
+        .map_err(AdoptionWriteError::unavailable)
 }
 
 /// The adopt write, shared by `canon subjects adopt` and `canon changes
@@ -866,7 +1165,11 @@ fn adoption_writable(canon_yaml_path: &Path, needs_subject: bool, needs_change: 
 ///   not rewritten, and nothing is written once both do, so
 ///   [`adopt_command`] completes a half-written adoption and is a no-op
 ///   on a whole one.
-pub(crate) fn persist_adoption(repo: &Path, mut change: Change, mut subject: Subject) -> Result<(Subject, Change, bool), AdoptionWriteError> {
+pub(crate) fn persist_adoption(
+    repo: &Path,
+    mut change: Change,
+    mut subject: Subject,
+) -> Result<(Subject, Change, bool), AdoptionWriteError> {
     let needs_subject = !subject.change_ids.contains(&change.change_id);
     let needs_change = !change.subject_ids.contains(&subject.subject_id);
     if !needs_subject && !needs_change {
@@ -883,20 +1186,28 @@ pub(crate) fn persist_adoption(repo: &Path, mut change: Change, mut subject: Sub
     if needs_subject {
         subject.change_ids.push(change.change_id.clone());
         subject.envelope.at = now;
-        registry.persist(&subject).map_err(|e| AdoptionWriteError::new(false, e))?;
+        registry
+            .persist(&subject)
+            .map_err(|e| AdoptionWriteError::new(false, e))?;
     }
     if needs_change {
         change.subject_ids.push(subject.subject_id.clone());
         change.envelope.at = now;
         change.envelope.schema = RecordKind::Change.schema_version();
-        registry.persist(&change).map_err(|e| AdoptionWriteError::new(needs_subject, e))?;
+        registry
+            .persist(&change)
+            .map_err(|e| AdoptionWriteError::new(needs_subject, e))?;
     }
     Ok((subject, change, true))
 }
 
 /// [`persist_adoption`] under `--dry-run`: the same decision and the same
 /// tier refusals, the records as they would stand, nothing written.
-fn preview_adoption(repo: &Path, mut change: Change, mut subject: Subject) -> Result<(Subject, Change, bool), AdoptionWriteError> {
+fn preview_adoption(
+    repo: &Path,
+    mut change: Change,
+    mut subject: Subject,
+) -> Result<(Subject, Change, bool), AdoptionWriteError> {
     let needs_subject = !subject.change_ids.contains(&change.change_id);
     let needs_change = !change.subject_ids.contains(&subject.subject_id);
     if !needs_subject && !needs_change {
@@ -907,11 +1218,15 @@ fn preview_adoption(repo: &Path, mut change: Change, mut subject: Subject) -> Re
         .map_err(|e| AdoptionWriteError::new(false, e))?;
     adoption_writable(&resolve_canon_yaml(&repo), needs_subject, needs_change)?;
     if needs_subject {
-        registry.check_persist::<Subject>().map_err(|e| AdoptionWriteError::new(false, e))?;
+        registry
+            .check_persist::<Subject>()
+            .map_err(|e| AdoptionWriteError::new(false, e))?;
         subject.change_ids.push(change.change_id.clone());
     }
     if needs_change {
-        registry.check_persist::<Change>().map_err(|e| AdoptionWriteError::new(false, e))?;
+        registry
+            .check_persist::<Change>()
+            .map_err(|e| AdoptionWriteError::new(false, e))?;
         change.subject_ids.push(subject.subject_id.clone());
     }
     Ok((subject, change, true))
@@ -941,9 +1256,16 @@ pub fn run_move(
     actor: Actor,
     json: bool,
 ) -> u8 {
-    let Actor { id: actor_id, session } = actor;
+    let Actor {
+        id: actor_id,
+        session,
+    } = actor;
     for (flag, text, recorded) in [
-        ("--override-reason", override_reason, "the accountable reason"),
+        (
+            "--override-reason",
+            override_reason,
+            "the accountable reason",
+        ),
         ("--reason", reason, "the transition note, with the actor"),
     ] {
         if text.is_some_and(|text| text.trim().is_empty() || text.contains(['\n', '\r'])) {
@@ -985,7 +1307,12 @@ pub fn run_move(
         .field("--reason").hint(atip::Hint::text(format!("canon subjects move {} --to verifying --reason <REASON> --as <ROLE>", subject_id.as_str())))
         .emit("canon subjects move", json);
     }
-    if let Some(code) = crate::write_mode::refuse_unwritable_kinds(&canon_yaml_path, &[RecordKind::Subject], "canon subjects move", json) {
+    if let Some(code) = crate::write_mode::refuse_unwritable_kinds(
+        &canon_yaml_path,
+        &[RecordKind::Subject],
+        "canon subjects move",
+        json,
+    ) {
         return code;
     }
 
@@ -1000,10 +1327,17 @@ pub fn run_move(
             let error = match closed {
                 crate::policy_approval::Closed::Unreadable => {
                     let code = crate::read_cause::policy_approval_code_of_text(&detail);
-                    let hint = if code == "POLICY_APPROVAL_UNAVAILABLE" { "the system failed the read of the approval in a way a repeat can pass: wait a moment, then run `canon subjects move` again" } else { crate::policy_approval::REAPPROVE_HINT };
+                    let hint = if code == "POLICY_APPROVAL_UNAVAILABLE" {
+                        "the system failed the read of the approval in a way a repeat can pass: wait a moment, then run `canon subjects move` again"
+                    } else {
+                        crate::policy_approval::REAPPROVE_HINT
+                    };
                     crate::cli_error::failed(code, detail).hint(atip::Hint::text(hint))
                 }
-                crate::policy_approval::Closed::Changed => crate::cli_error::failed("POLICY_APPROVAL_STALE", detail).hint(atip::Hint::text(crate::policy_approval::REAPPROVE_HINT)),
+                crate::policy_approval::Closed::Changed => {
+                    crate::cli_error::failed("POLICY_APPROVAL_STALE", detail)
+                        .hint(atip::Hint::text(crate::policy_approval::REAPPROVE_HINT))
+                }
             };
             return error.emit("canon subjects move", json);
         }
@@ -1013,11 +1347,16 @@ pub fn run_move(
     // shipping again runs it.
     let reviews = !reopens
         && match &policy.spec_coverage {
-            Some(SpecCoverage::Active { require_review: Some(rr), .. }) => rr.covers(target),
+            Some(SpecCoverage::Active {
+                require_review: Some(rr),
+                ..
+            }) => rr.covers(target),
             _ => false,
         };
     let gate_context = if ships || reviews || reopens {
-        match GateContext::load(GateCtx::from_repo(&repo), &schemas, Utc::now()).map_err(|e| e.to_string()) {
+        match GateContext::load(GateCtx::from_repo(&repo), &schemas, Utc::now())
+            .map_err(|e| e.to_string())
+        {
             Ok(mut ctx) => {
                 // The index a refresh would write, in memory: a refusal below must leave the files as they were (spec 8.2).
                 crate::inventory::overlay_stale_index(&mut ctx);
@@ -1031,13 +1370,22 @@ pub fn run_move(
         None
     };
     // The subject's adopted changes, joined from both sides (0.18 D4).
-    let changes = gate_context.as_ref().map_or_else(|| subject.change_ids.clone(), |ctx| subject_change_ids(ctx, &subject));
+    let changes = gate_context.as_ref().map_or_else(
+        || subject.change_ids.clone(),
+        |ctx| subject_change_ids(ctx, &subject),
+    );
     // The subject-level brief rules judge every change the subject answers
     // for (tagged, approved or chore); a pending draft blocks nothing.
     let adopted = changes.len();
     let (judged, pending_drafts) = match &gate_context {
         Some(ctx) if ships || reopens => {
-            let governing = crate::brief::governing(&repo, ctx, &crate::brief_check::FlowChangesIndex::lazy(), &subject, &changes);
+            let governing = crate::brief::governing(
+                &repo,
+                ctx,
+                &crate::brief_check::FlowChangesIndex::lazy(),
+                &subject,
+                &changes,
+            );
             (governing.judged(), governing.drafts)
         }
         _ => (changes, Vec::new()),
@@ -1048,7 +1396,10 @@ pub fn run_move(
             return error.emit("canon subjects move", json);
         }
     }
-    let pending_note: Vec<String> = (!pending_drafts.is_empty()).then(|| crate::brief::pending_draft_line(&pending_drafts)).into_iter().collect();
+    let pending_note: Vec<String> = (!pending_drafts.is_empty())
+        .then(|| crate::brief::pending_draft_line(&pending_drafts))
+        .into_iter()
+        .collect();
 
     let code_tree = crate::reverify::CodeTreeMemo::lazy();
     // With several briefs to approve, the one call that answers them all.
@@ -1060,11 +1411,23 @@ pub fn run_move(
     // The same decision `canon gate check` fails on (0.16 M6): shipping on
     // an index the `.feature` edits are not in would ship ungraded specs.
     if ships {
-        blocking.extend(crate::inventory::unrefreshable_roots(&repo).into_iter().map(|root| root.violation("verifying → shipped: ")));
+        blocking.extend(
+            crate::inventory::unrefreshable_roots(&repo)
+                .into_iter()
+                .map(|root| root.violation("verifying → shipped: ")),
+        );
         blocking.extend(brief_check_violations(&repo, subject_id, &judged));
         if let Some(ctx) = &gate_context {
-            blocking.extend(crate::reverify::chore_violations(&repo, ctx, &code_tree, &subject));
-            blocking.extend(ci_run_violations(&repo, ctx, &code_tree, subject_id, "verifying → shipped: "));
+            blocking.extend(crate::reverify::chore_violations(
+                &repo, ctx, &code_tree, &subject,
+            ));
+            blocking.extend(ci_run_violations(
+                &repo,
+                ctx,
+                &code_tree,
+                subject_id,
+                "verifying → shipped: ",
+            ));
         }
     }
     if reopens {
@@ -1075,24 +1438,45 @@ pub fn run_move(
     let mut waivable = Vec::new();
     report_review_guard(&policy, current, target, adopted);
     if let (true, Some(ctx)) = (reviews, &gate_context) {
-        let (rr, exclude_lanes) = active_require_review(ctx).expect("`reviews` implies an active require_review");
+        let (rr, exclude_lanes) =
+            active_require_review(ctx).expect("`reviews` implies an active require_review");
         let (unwaivable, gaps) = review_checks(ctx, rr, exclude_lanes, &subject);
         blocking.extend(unwaivable);
         waivable.extend(gaps);
         for violation in &mut waivable {
-            violation.detail = format!("{} → {}: {}", status_str(current), status_str(target), violation.detail);
+            violation.detail = format!(
+                "{} → {}: {}",
+                status_str(current),
+                status_str(target),
+                violation.detail
+            );
         }
         if let Some(note) = canon_gate::review_gate::unmigrated_review_note(ctx) {
-            crate::warn_err!("REVIEW_RECORDS_UNMIGRATED", "canon subjects move: advisory: {note}");
+            crate::warn_err!(
+                "REVIEW_RECORDS_UNMIGRATED",
+                "canon subjects move: advisory: {note}"
+            );
         }
     }
-    let brief_gap = if ships { brief_violation(&repo, &subject, &judged) } else { None };
+    let brief_gap = if ships {
+        brief_violation(&repo, &subject, &judged)
+    } else {
+        None
+    };
     approve_call = approve_call.or_else(|| brief_gap.as_ref().and_then(|gap| gap.call.clone()));
     let review_gaps = !waivable.is_empty();
     waivable.extend(brief_gap.iter().map(|gap| gap.violation.clone()));
 
     if !blocking.is_empty() {
-        let mut hints: Vec<String> = crate::reverify::hint(&repo, gate_context.as_ref(), &code_tree, &subject, &blocking.iter().chain(&waivable).collect::<Vec<_>>()).into_iter().collect();
+        let mut hints: Vec<String> = crate::reverify::hint(
+            &repo,
+            gate_context.as_ref(),
+            &code_tree,
+            &subject,
+            &blocking.iter().chain(&waivable).collect::<Vec<_>>(),
+        )
+        .into_iter()
+        .collect();
         if let Some(ctx) = &gate_context {
             let divergent = divergent_cells(ctx, subject_id, &blocking);
             if !divergent.is_empty() {
@@ -1102,13 +1486,20 @@ pub fn run_move(
         if override_reason.is_some() {
             hints.push("--override-reason waives only the review checks (unreviewed-promotion, open-blocker); the violations above that are not review checks still refuse this transition".to_string());
         }
-        hints.extend(approve_call.iter().map(|call| format!("the human answers every brief named above with one call: {call}")));
+        hints.extend(approve_call.iter().map(|call| {
+            format!("the human answers every brief named above with one call: {call}")
+        }));
         if hints.is_empty() {
             hints.push("fix each violation above (`canon gate check` lists them with their causes), then run this transition again".to_string());
         }
         hints.extend(pending_note.iter().cloned());
-        let causes = blocking.iter().chain(&waivable).map(|v| crate::gate_refusal::Cause::of_class(v.class, v.line())).collect();
-        return crate::gate_refusal::refusal(causes, &hints.join("; ")).emit("canon subjects move", json);
+        let causes = blocking
+            .iter()
+            .chain(&waivable)
+            .map(|v| crate::gate_refusal::Cause::of_class(v.class, v.line()))
+            .collect();
+        return crate::gate_refusal::refusal(causes, &hints.join("; "))
+            .emit("canon subjects move", json);
     }
 
     // A waiver, a reopen note, and a transition reason belong to the
@@ -1129,9 +1520,17 @@ pub fn run_move(
                     None => "get the human's answer to the brief (show it with `canon briefs get --body`, ask, and record an explicit approval with `canon briefs approve --relayed-via <tool>`)".to_string(),
                 });
             }
-            let reverify: Vec<&Violation> = waivable.iter().filter(|v| canon_gate::review_gate::is_reverify(v)).collect();
-            if reverify.iter().any(|v| !canon_gate::review_gate::is_scoped_reverify(v)) {
-                let commands = gate_context.as_ref().map_or_default(|ctx| crate::reverify::batch_commands_of(&repo, ctx, &code_tree, &subject));
+            let reverify: Vec<&Violation> = waivable
+                .iter()
+                .filter(|v| canon_gate::review_gate::is_reverify(v))
+                .collect();
+            if reverify
+                .iter()
+                .any(|v| !canon_gate::review_gate::is_scoped_reverify(v))
+            {
+                let commands = gate_context.as_ref().map_or_default(|ctx| {
+                    crate::reverify::batch_commands_of(&repo, ctx, &code_tree, &subject)
+                });
                 fixes.push(match commands.as_slice() {
                     [] => "record the suite again with `canon evidence add-all` and a --report for each test report of the suite (a review stays current while the verdicts and checks are the same)".to_string(),
                     many => format!("record the suite again for the scenarios named with {} (a review stays current while the verdicts and checks are the same)", many.iter().map(|c| format!("`{c}`")).collect::<Vec<_>>().join("; ")),
@@ -1139,7 +1538,10 @@ pub fn run_move(
             } else if !reverify.is_empty() {
                 fixes.push("record evidence again for the scenarios named with `canon evidence add --project <root> --scenario <id> --report <junit|cucumber|swift-testing>:<path> --role implementer`, one each (a review stays current while the verdicts and checks are the same)".to_string());
             }
-            let causes = waivable.iter().map(|v| crate::gate_refusal::Cause::of_class(v.class, v.line())).collect();
+            let causes = waivable
+                .iter()
+                .map(|v| crate::gate_refusal::Cause::of_class(v.class, v.line()))
+                .collect();
             return crate::gate_refusal::refusal(
                 causes,
                 &format!(
@@ -1151,12 +1553,26 @@ pub fn run_move(
                 .emit("canon subjects move", json);
         };
         for v in &waivable {
-            crate::warn_err!("OVERRIDE_REFUSAL_WAIVED", "canon subjects move: waived {}", v.line());
+            crate::warn_err!(
+                "OVERRIDE_REFUSAL_WAIVED",
+                "canon subjects move: waived {}",
+                v.line()
+            );
         }
-        let waived: std::collections::BTreeSet<WaivedViolation> =
-            waivable.iter().map(|v| WaivedViolation { class: v.class.as_str().to_string(), subject: v.subject.clone() }).collect();
+        let waived: std::collections::BTreeSet<WaivedViolation> = waivable
+            .iter()
+            .map(|v| WaivedViolation {
+                class: v.class.as_str().to_string(),
+                subject: v.subject.clone(),
+            })
+            .collect();
         let count = waived.len();
-        subject.status_override = Some(StatusOverride { to: target, reason: reason.to_string(), waived: waived.into_iter().collect(), actor: crate::role::attributed(actor_id, None, session) });
+        subject.status_override = Some(StatusOverride {
+            to: target,
+            reason: reason.to_string(),
+            waived: waived.into_iter().collect(),
+            actor: crate::role::attributed(actor_id, None, session),
+        });
         crate::warn_err!(
             "OVERRIDE_RECORDED",
             "canon subjects move: override recorded by `{actor_id}` for the {count} violation(s) above: {reason}; a gap that appears later is not covered"
@@ -1167,7 +1583,10 @@ pub fn run_move(
     if let (true, Some(reason)) = (reopens, reason) {
         let change = judged.last().cloned();
         let into = match &change {
-            Some(change) => format!("keep the follow-up in its approved change `{}`", change.as_str()),
+            Some(change) => format!(
+                "keep the follow-up in its approved change `{}`",
+                change.as_str()
+            ),
             None => "keep the follow-up in its change".to_string(),
         };
         crate::warn_err!(
@@ -1175,10 +1594,17 @@ pub fn run_move(
             "canon subjects move: reopened `{}` from shipped, recorded by `{actor_id}`: {reason}; {into}, then scenario, evidence and review; shipping again runs every guard",
             subject_id.as_str()
         );
-        subject.reopen = Some(Reopen { reason: reason.to_string(), change, actor: crate::role::attributed(actor_id, None, session) });
+        subject.reopen = Some(Reopen {
+            reason: reason.to_string(),
+            change,
+            actor: crate::role::attributed(actor_id, None, session),
+        });
     }
     if let Some(reason) = reason {
-        subject.status_reason = Some(StatusReason { reason: reason.to_string(), actor: crate::role::attributed(actor_id, None, session) });
+        subject.status_reason = Some(StatusReason {
+            reason: reason.to_string(),
+            actor: crate::role::attributed(actor_id, None, session),
+        });
     }
 
     subject.status = target;
@@ -1188,13 +1614,31 @@ pub fn run_move(
     crate::inventory::refresh_stale_index(&repo, "canon subjects move");
     match registry.persist(&subject) {
         Ok(_) => {
-            let pending: Vec<crate::json_out::Warning> = pending_note.iter().map(|note| crate::json_out::Warning::new("BRIEF_DRAFT_PENDING", note.clone())).collect();
-            report_subject_warning(&repo, &subject, "move", Some(true), json, &format!("canon subjects move: {} → {} — {}", subject_id.as_str(), status_str(target), crate::write_mode::DIRECT), &pending);
+            let pending: Vec<crate::json_out::Warning> = pending_note
+                .iter()
+                .map(|note| crate::json_out::Warning::new("BRIEF_DRAFT_PENDING", note.clone()))
+                .collect();
+            report_subject_warning(
+                &repo,
+                &subject,
+                "move",
+                Some(true),
+                json,
+                &format!(
+                    "canon subjects move: {} → {} — {}",
+                    subject_id.as_str(),
+                    status_str(target),
+                    crate::write_mode::DIRECT
+                ),
+                &pending,
+            );
             0
         }
-        Err(e) => {
-            crate::cli_error::refused("WRITE_FAILED", e.to_string()).hint(atip::Hint::text("check that the path is writable and the disk has room, then run the command again")).emit("canon subjects move", json)
-        }
+        Err(e) => crate::cli_error::refused("WRITE_FAILED", e.to_string())
+            .hint(atip::Hint::text(
+                "check that the path is writable and the disk has room, then run the command again",
+            ))
+            .emit("canon subjects move", json),
     }
 }
 
@@ -1217,13 +1661,27 @@ pub fn run_show(repo: &Path, subject_id: &SubjectId, json: bool) -> u8 {
     if json {
         crate::json_out::data("subjects get", &SubjectReport::of(&subject));
     } else {
-        println!("canon subjects get: {} ({}, {}) — {}", subject.subject_id.as_str(), subject.domain, status_str(subject.status), subject.title);
+        println!(
+            "canon subjects get: {} ({}, {}) — {}",
+            subject.subject_id.as_str(),
+            subject.domain,
+            status_str(subject.status),
+            subject.title
+        );
         if !subject.summary.is_empty() {
             println!("  summary: {}", subject.summary);
         }
         println!("  owner: {}", subject.owner_role.as_str());
         if !subject.change_ids.is_empty() {
-            println!("  changes: {}", subject.change_ids.iter().map(canon_model::ChangeId::as_str).collect::<Vec<_>>().join(", "));
+            println!(
+                "  changes: {}",
+                subject
+                    .change_ids
+                    .iter()
+                    .map(canon_model::ChangeId::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
         }
         if let Some(reopen) = &subject.reopen {
             println!("  reopened: {}", reopen.reason);
@@ -1238,16 +1696,32 @@ pub fn run_show(repo: &Path, subject_id: &SubjectId, json: bool) -> u8 {
 /// Print, on stderr, which review checks this transition runs and which
 /// it skips. Silent when `policy.yaml` has no `require_review`, so a repo
 /// that never opted in sees exactly the pre-0.12 output.
-fn report_review_guard(policy: &PolicyResolution, from: SubjectStatus, to: SubjectStatus, changes: usize) {
+fn report_review_guard(
+    policy: &PolicyResolution,
+    from: SubjectStatus,
+    to: SubjectStatus,
+    changes: usize,
+) {
     let rr: &RequireReview = match &policy.spec_coverage {
-        Some(SpecCoverage::Active { require_review: Some(rr), .. }) => rr,
+        Some(SpecCoverage::Active {
+            require_review: Some(rr),
+            ..
+        }) => rr,
         Some(SpecCoverage::Invalid { .. }) => {
             crate::warn_err!("POLICY_SPEC_COVERAGE_INVALID", "canon subjects move: review guard skipped — policy.yaml's `spec_coverage` section is invalid, so whether review is required cannot be read; `canon gate check` reports why");
             return;
         }
         _ => return,
     };
-    let scope = if rr.scope.is_empty() { "every status".to_string() } else { rr.scope.iter().map(|s| status_str(*s)).collect::<Vec<_>>().join(", ") };
+    let scope = if rr.scope.is_empty() {
+        "every status".to_string()
+    } else {
+        rr.scope
+            .iter()
+            .map(|s| status_str(*s))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     crate::human_err!("canon subjects move: review guard for {} → {} (spec_coverage.require_review, scope: {scope})", status_str(from), status_str(to));
     if from == SubjectStatus::Shipped && to == SubjectStatus::Verifying {
         crate::human_err!("canon subjects move:   skipped unreviewed-promotion — a reopen moves the subject back to fix its gaps; shipping again runs it");
@@ -1256,7 +1730,10 @@ fn report_review_guard(policy: &PolicyResolution, from: SubjectStatus, to: Subje
     }
     if !rr.covers(to) {
         crate::human_err!("canon subjects move:   skipped unreviewed-promotion — `{}` is not in require_review.scope", status_str(to));
-        crate::human_err!("canon subjects move:   skipped open-blocker — `{}` is not in require_review.scope", status_str(to));
+        crate::human_err!(
+            "canon subjects move:   skipped open-blocker — `{}` is not in require_review.scope",
+            status_str(to)
+        );
         return;
     }
     let rule = if rr.distinct_actor {
@@ -1264,7 +1741,9 @@ fn report_review_guard(policy: &PolicyResolution, from: SubjectStatus, to: Subje
     } else {
         "a signed review, current with the spec and evidence it pinned"
     };
-    crate::human_err!("canon subjects move:   ran unreviewed-promotion — every owned scenario needs {rule}");
+    crate::human_err!(
+        "canon subjects move:   ran unreviewed-promotion — every owned scenario needs {rule}"
+    );
     if rr.block_on_findings {
         crate::human_err!("canon subjects move:   ran open-blocker — {changes} adopted change(s) checked for open blocker findings");
     } else {
@@ -1276,8 +1755,16 @@ fn report_review_guard(policy: &PolicyResolution, from: SubjectStatus, to: Subje
 /// `subject`: `(unwaivable, waivable)` — every malformed finding
 /// (unwaivable: it might be an open blocker) and [`subject_guard`]'s
 /// review and open-blocker gaps (waivable).
-fn review_checks(ctx: &GateContext, rr: &RequireReview, exclude_lanes: &[String], subject: &Subject) -> (Vec<Violation>, Vec<Violation>) {
-    (malformed_findings(ctx, rr), subject_guard(ctx, rr, exclude_lanes, subject))
+fn review_checks(
+    ctx: &GateContext,
+    rr: &RequireReview,
+    exclude_lanes: &[String],
+    subject: &Subject,
+) -> (Vec<Violation>, Vec<Violation>) {
+    (
+        malformed_findings(ctx, rr),
+        subject_guard(ctx, rr, exclude_lanes, subject),
+    )
 }
 
 /// What the `verifying → shipped` guard would refuse `subject` on, from
@@ -1289,15 +1776,37 @@ fn review_checks(ctx: &GateContext, rr: &RequireReview, exclude_lanes: &[String]
 /// status`'s red flag on a shipped subject (0.18 D3) and the ship guard
 /// cannot disagree. The brief and the unrefreshable-index check are not
 /// here: status reports both on their own.
-pub(crate) fn shipped_gate_gaps(repo: &Path, ctx: &GateContext, code_tree: &crate::reverify::CodeTreeMemo, subject: &Subject) -> Vec<Violation> {
+pub(crate) fn shipped_gate_gaps(
+    repo: &Path,
+    ctx: &GateContext,
+    code_tree: &crate::reverify::CodeTreeMemo,
+    subject: &Subject,
+) -> Vec<Violation> {
     let mut gaps = ship_gate_violations(ctx, &subject.subject_id);
-    gaps.extend(crate::reverify::chore_violations(repo, ctx, code_tree, subject));
-    gaps.extend(ci_run_violations(repo, ctx, code_tree, &subject.subject_id, ""));
-    if let Some((rr, exclude_lanes)) = active_require_review(ctx).filter(|(rr, _)| rr.covers(SubjectStatus::Shipped)) {
+    gaps.extend(crate::reverify::chore_violations(
+        repo, ctx, code_tree, subject,
+    ));
+    gaps.extend(ci_run_violations(
+        repo,
+        ctx,
+        code_tree,
+        &subject.subject_id,
+        "",
+    ));
+    if let Some((rr, exclude_lanes)) =
+        active_require_review(ctx).filter(|(rr, _)| rr.covers(SubjectStatus::Shipped))
+    {
         let (unwaivable, waivable) = review_checks(ctx, rr, exclude_lanes, subject);
-        let waiver = subject.status_override.as_ref().filter(|waiver| waiver.to == subject.status);
+        let waiver = subject
+            .status_override
+            .as_ref()
+            .filter(|waiver| waiver.to == subject.status);
         gaps.extend(unwaivable);
-        gaps.extend(waivable.into_iter().filter(|v| !waiver.is_some_and(|waiver| waiver.covers(v.class.as_str(), &v.subject))));
+        gaps.extend(
+            waivable.into_iter().filter(|v| {
+                !waiver.is_some_and(|waiver| waiver.covers(v.class.as_str(), &v.subject))
+            }),
+        );
     }
     gaps
 }
@@ -1305,14 +1814,22 @@ pub(crate) fn shipped_gate_gaps(repo: &Path, ctx: &GateContext, code_tree: &crat
 /// `spec_coverage.require_ci_run` when it covers `shipped` (0.40): the one rule `canon gate check` applies
 /// ([`canon_gate::ci_run::scenario_violation`]), as of the code tree `code_tree` holds. `--override-reason`
 /// does not waive it, so it is a blocking gap. `prefix` leads each detail (the guard's transition).
-fn ci_run_violations(repo: &Path, ctx: &GateContext, code_tree: &crate::reverify::CodeTreeMemo, subject_id: &SubjectId, prefix: &str) -> Vec<Violation> {
-    canon_gate::ci_run::subject_violations(ctx, subject_id, SubjectStatus::Shipped, || code_tree.get(repo).map(str::to_string))
-        .into_iter()
-        .map(|mut violation| {
-            violation.detail = format!("{prefix}{}", violation.detail);
-            violation
-        })
-        .collect()
+fn ci_run_violations(
+    repo: &Path,
+    ctx: &GateContext,
+    code_tree: &crate::reverify::CodeTreeMemo,
+    subject_id: &SubjectId,
+    prefix: &str,
+) -> Vec<Violation> {
+    canon_gate::ci_run::subject_violations(ctx, subject_id, SubjectStatus::Shipped, || {
+        code_tree.get(repo).map(str::to_string)
+    })
+    .into_iter()
+    .map(|mut violation| {
+        violation.detail = format!("{prefix}{}", violation.detail);
+        violation
+    })
+    .collect()
 }
 
 /// The `verifying → shipped` evidence gate (contract, fail-closed). The
@@ -1344,56 +1861,105 @@ fn ship_gate_violations(gate_context: &GateContext, subject_id: &SubjectId) -> V
 
     let owned = subject_scenarios(gate_context, subject_id);
     if owned.is_empty() {
-        let set_aside = canon_gate::spec_coverage::all_scenarios(gate_context).into_iter().filter(|s| s.subject_id.as_ref() == Some(subject_id)).count();
+        let set_aside = canon_gate::spec_coverage::all_scenarios(gate_context)
+            .into_iter()
+            .filter(|s| s.subject_id.as_ref() == Some(subject_id))
+            .count();
         let why = if set_aside > 0 {
             format!("every scenario tagged `@subject:{subject}` ({set_aside}) was set aside by a closed change — shipping needs evidence, not an empty set; tag the scenarios of a change that is still planned")
         } else {
             format!("no scenario is tagged `@subject:{subject}` — tag its scenarios and run `canon inventory sync`; shipping needs evidence, not an empty set")
         };
-        return vec![Violation::new(FailureClass::UncoveredCell, subject, format!("verifying → shipped: {why}"))];
+        return vec![Violation::new(
+            FailureClass::UncoveredCell,
+            subject,
+            format!("verifying → shipped: {why}"),
+        )];
     }
 
     let verdicts = latest_verdicts(gate_context);
     let mut violations = Vec::new();
     for scenario in &owned {
         let sid = scenario.scenario_id.as_str().to_string();
-        let entries: Vec<&LedgerEntry> = canon_gate::verdicts_of(verdicts, &sid).map(|(_, entry)| entry).collect();
+        let entries: Vec<&LedgerEntry> = canon_gate::verdicts_of(verdicts, &sid)
+            .map(|(_, entry)| entry)
+            .collect();
         if entries.is_empty() {
-            violations.push(Violation::new(FailureClass::UncoveredCell, sid.clone(), "verifying → shipped: no ledger verdict for this linked scenario"));
-        } else if let Some(divergent) = entries.iter().find(|e| e.verdict == EvidenceVerdict::Divergent).filter(|_| !canon_gate::acceptance::is_accepted(gate_context, scenario)) {
             violations.push(Violation::new(
                 FailureClass::UncoveredCell,
                 sid.clone(),
-                format!("verifying → shipped: {}", canon_gate::acceptance::divergent_detail(gate_context, scenario, &divergent.agent_id)),
+                "verifying → shipped: no ledger verdict for this linked scenario",
+            ));
+        } else if let Some(divergent) = entries
+            .iter()
+            .find(|e| e.verdict == EvidenceVerdict::Divergent)
+            .filter(|_| !canon_gate::acceptance::is_accepted(gate_context, scenario))
+        {
+            violations.push(Violation::new(
+                FailureClass::UncoveredCell,
+                sid.clone(),
+                format!(
+                    "verifying → shipped: {}",
+                    canon_gate::acceptance::divergent_detail(
+                        gate_context,
+                        scenario,
+                        &divergent.agent_id
+                    )
+                ),
             ));
         }
     }
 
-    if let Some(SpecCoverage::Active { exclude_lanes, require_cases, .. }) = &gate_context.policy.spec_coverage {
-        let counted = owned.iter().copied().filter(|s| !s.lane.as_ref().is_some_and(|lane| exclude_lanes.contains(lane)));
+    if let Some(SpecCoverage::Active {
+        exclude_lanes,
+        require_cases,
+        ..
+    }) = &gate_context.policy.spec_coverage
+    {
+        let counted = owned.iter().copied().filter(|s| {
+            !s.lane
+                .as_ref()
+                .is_some_and(|lane| exclude_lanes.contains(lane))
+        });
         for gap in case_gaps(counted, require_cases) {
             let mut violation = gap.violation();
             violation.detail = format!("verifying → shipped: {}", violation.detail);
             violations.push(violation);
         }
     }
-    violations.extend(canon_gate::audit::subject_audit_gaps(gate_context, subject_id, SubjectStatus::Shipped).into_iter().map(|mut violation| {
-        violation.detail = format!("verifying → shipped: {}", violation.detail);
-        violation
-    }));
+    violations.extend(
+        canon_gate::audit::subject_audit_gaps(gate_context, subject_id, SubjectStatus::Shipped)
+            .into_iter()
+            .map(|mut violation| {
+                violation.detail = format!("verifying → shipped: {}", violation.detail);
+                violation
+            }),
+    );
     violations
 }
 
 /// The `(project_id, scenario_id)` of each divergent-verdict refusal among
 /// `blocking` ([`canon_gate::acceptance::DIVERGENT_DETAIL`]), for the hint
 /// that names the way out.
-fn divergent_cells(ctx: &GateContext, subject_id: &SubjectId, blocking: &[Violation]) -> Vec<(String, String)> {
+fn divergent_cells(
+    ctx: &GateContext,
+    subject_id: &SubjectId,
+    blocking: &[Violation],
+) -> Vec<(String, String)> {
     let owned = subject_scenarios(ctx, subject_id);
     blocking
         .iter()
-        .filter(|v| v.class == FailureClass::UncoveredCell && v.detail.contains(canon_gate::acceptance::DIVERGENT_DETAIL))
+        .filter(|v| {
+            v.class == FailureClass::UncoveredCell
+                && v.detail.contains(canon_gate::acceptance::DIVERGENT_DETAIL)
+        })
         .filter_map(|v| owned.iter().find(|s| s.scenario_id.as_str() == v.subject))
-        .map(|s| (s.project_id.as_str().to_string(), s.scenario_id.as_str().to_string()))
+        .map(|s| {
+            (
+                s.project_id.as_str().to_string(),
+                s.scenario_id.as_str().to_string(),
+            )
+        })
         .collect()
 }
 
@@ -1403,7 +1969,11 @@ fn divergent_cells(ctx: &GateContext, subject_id: &SubjectId, blocking: &[Violat
 /// each finding. Not waivable by `--override-reason`: the brief waives its
 /// own findings, one rule in one section (`canon:waive`). Nothing for a
 /// change with no such brief, a pre-0.19 brief, or no blocker.
-fn brief_check_violations(repo: &Path, subject_id: &SubjectId, judged: &[ChangeId]) -> Vec<Violation> {
+fn brief_check_violations(
+    repo: &Path,
+    subject_id: &SubjectId,
+    judged: &[ChangeId],
+) -> Vec<Violation> {
     judged
         .iter()
         .filter_map(|change| {
@@ -1455,7 +2025,13 @@ struct BriefGap {
 
 /// The brief check of `transition` (`verb` is how its advisory names
 /// it): [`brief_violation`] and [`reopen_violation`].
-fn brief_gap(repo: &Path, subject: &Subject, judged: &[ChangeId], transition: &str, verb: &str) -> Option<BriefGap> {
+fn brief_gap(
+    repo: &Path,
+    subject: &Subject,
+    judged: &[ChangeId],
+    transition: &str,
+    verb: &str,
+) -> Option<BriefGap> {
     let (roots, unreadable) = match crate::brief::plan_roots(repo) {
         Ok(roots) => (roots, None),
         Err(e) => (Vec::new(), Some(e)),
@@ -1463,9 +2039,16 @@ fn brief_gap(repo: &Path, subject: &Subject, judged: &[ChangeId], transition: &s
     let id = subject.subject_id.as_str();
     // No adopted change at all: one status with no change, an advisory only.
     let briefs: Vec<crate::brief::BriefStatus> = if judged.is_empty() {
-        crate::brief::brief_of(repo, &roots, subject, &[]).into_iter().collect()
+        crate::brief::brief_of(repo, &roots, subject, &[])
+            .into_iter()
+            .collect()
     } else {
-        judged.iter().filter_map(|change| crate::brief::brief_of(repo, &roots, subject, std::slice::from_ref(change))).collect()
+        judged
+            .iter()
+            .filter_map(|change| {
+                crate::brief::brief_of(repo, &roots, subject, std::slice::from_ref(change))
+            })
+            .collect()
     };
     let mut blockers: Vec<&crate::brief::BriefStatus> = Vec::new();
     for brief in briefs.iter().filter(|brief| !brief.approved) {
@@ -1484,15 +2067,25 @@ fn brief_gap(repo: &Path, subject: &Subject, judged: &[ChangeId], transition: &s
     if blockers.is_empty() {
         return None;
     }
-    let named = blockers.iter().map(|brief| brief.unanswered()).collect::<Vec<_>>().join("; ");
+    let named = blockers
+        .iter()
+        .map(|brief| brief.unanswered())
+        .collect::<Vec<_>>()
+        .join("; ");
     let record = crate::brief::record_all(&blockers);
     let lead = match (verb, blockers.len()) {
         ("reopening", 1) => "reopening needs the approved scope, and the brief is not approved",
-        ("reopening", _) => "reopening needs every brief the subject answers for approved, and these are not",
+        ("reopening", _) => {
+            "reopening needs every brief the subject answers for approved, and these are not"
+        }
         _ => "brief not approved",
     };
     let call = (blockers.len() > 1).then(|| crate::brief::approve_all_call(&blockers));
-    let violation = Violation::new(FailureClass::UnreviewedPromotion, id, format!("{transition}: {lead} — {named}; a human must answer the brief; {record}"));
+    let violation = Violation::new(
+        FailureClass::UnreviewedPromotion,
+        id,
+        format!("{transition}: {lead} — {named}; a human must answer the brief; {record}"),
+    );
     Some(BriefGap { violation, call })
 }
 
@@ -1521,7 +2114,10 @@ mod tests {
     fn any_non_retired_state_may_retire_but_retired_is_terminal() {
         use SubjectStatus::*;
         for from in [Proposed, Specced, Building, Verifying, Shipped] {
-            assert!(is_valid_transition(from, Retired), "{from:?} must be allowed to retire");
+            assert!(
+                is_valid_transition(from, Retired),
+                "{from:?} must be allowed to retire"
+            );
         }
         assert!(!is_valid_transition(Retired, Retired));
         assert!(!is_valid_transition(Retired, Proposed));

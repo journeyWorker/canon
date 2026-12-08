@@ -64,8 +64,16 @@ impl Found {
     fn what(&self) -> String {
         let mut parts = Vec::new();
         if self.files > 0 {
-            let examples = self.examples.iter().map(|e| format!("`{e}`")).collect::<Vec<_>>().join(", ");
-            parts.push(format!("{} record file(s) named by the 0.29 rule, e.g. {examples}", self.files));
+            let examples = self
+                .examples
+                .iter()
+                .map(|e| format!("`{e}`"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            parts.push(format!(
+                "{} record file(s) named by the 0.29 rule, e.g. {examples}",
+                self.files
+            ));
         }
         if self.gitignore_lines > 0 {
             parts.push("a .gitignore line naming `kind=evidence_record`".to_string());
@@ -95,7 +103,9 @@ fn roots(repo: &Path) -> Vec<PathBuf> {
 
 /// Every regular file below `dir`, symlinks not followed.
 fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         match entry.file_type() {
             Ok(t) if t.is_dir() => files_under(&entry.path(), out),
@@ -108,7 +118,9 @@ fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
 /// Every record file under `root` named by the 0.29 rule: below an `area=`
 /// level, with a `__<12 hex>` stem, or under `kind=evidence_record/`.
 fn old_files(root: &Path) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(root) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
     let mut found = Vec::new();
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -124,9 +136,17 @@ fn old_files(root: &Path) -> Vec<String> {
         files_under(&entry.path(), &mut files);
         for file in files {
             let relative = file.strip_prefix(root).unwrap_or(&file);
-            let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
-            let under_area = relative.components().any(|c| c.as_os_str().to_string_lossy().starts_with("area="));
-            if legacy_dir || under_area || (file.extension().is_some_and(|e| e == "json") && is_old_stem(stem)) {
+            let stem = file
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default();
+            let under_area = relative
+                .components()
+                .any(|c| c.as_os_str().to_string_lossy().starts_with("area="));
+            if legacy_dir
+                || under_area
+                || (file.extension().is_some_and(|e| e == "json") && is_old_stem(stem))
+            {
                 found.push(relative.to_string_lossy().replace('\\', "/"));
             }
         }
@@ -144,7 +164,11 @@ pub fn detect(repo: &Path) -> Option<Found> {
         let room = 3 - found.examples.len().min(3);
         found.examples.extend(files.into_iter().take(room));
     }
-    found.gitignore_lines = std::fs::read_to_string(repo.join(".gitignore")).map_or(0, |text| text.lines().filter(|line| line.contains(LEGACY_KIND_DIR)).count());
+    found.gitignore_lines = std::fs::read_to_string(repo.join(".gitignore")).map_or(0, |text| {
+        text.lines()
+            .filter(|line| line.contains(LEGACY_KIND_DIR))
+            .count()
+    });
     (found.files > 0 || found.gitignore_lines > 0).then_some(found)
 }
 
@@ -171,7 +195,11 @@ pub fn announce(repo: &Path, lead: bool) {
 
 /// Whether the leaf `command` (`evidence add`) is refused in a 0.29 repo: it writes, and not only its own files.
 pub fn refuses_in_old_layout(command: &str) -> bool {
-    crate::schema::META.iter().find(|row| row.path == command).is_some_and(|row| row.effect != crate::schema::Effect::Read) && !WRITES_NO_RECORDS.contains(&command)
+    crate::schema::META
+        .iter()
+        .find(|row| row.path == command)
+        .is_some_and(|row| row.effect != crate::schema::Effect::Read)
+        && !WRITES_NO_RECORDS.contains(&command)
 }
 
 /// A command that writes records is refused in a 0.29 repo, with the hint of [`Found::message`]: the new-rule
@@ -184,7 +212,8 @@ pub fn refuse_write(command_tree: &clap::Command, parsed: &clap::ArgMatches) -> 
         leaf = sub;
     }
     let command = names.join(" ");
-    if !refuses_in_old_layout(&command) || !crate::run::entry::leaf_takes_repo(command_tree, &names) {
+    if !refuses_in_old_layout(&command) || !crate::run::entry::leaf_takes_repo(command_tree, &names)
+    {
         return None;
     }
     let repo = leaf.get_one::<PathBuf>("repo");
@@ -193,9 +222,16 @@ pub fn refuse_write(command_tree: &clap::Command, parsed: &clap::ArgMatches) -> 
         return None;
     }
     let found = detect(&root)?;
-    let json = leaf.try_get_one::<bool>("json").ok().flatten().copied().unwrap_or(false);
+    let json = leaf
+        .try_get_one::<bool>("json")
+        .ok()
+        .flatten()
+        .copied()
+        .unwrap_or(false);
     let error = crate::cli_error::refused("LAYOUT_MIGRATION_REQUIRED", found.message()).hint(atip::Hint::text("run `canon migrate --json` to preview the move, then `canon migrate --commit --plan-digest <digest>`; nothing was written"));
-    Some(ExitCode::from(error.emit(&format!("canon {command}"), json)))
+    Some(ExitCode::from(
+        error.emit(&format!("canon {command}"), json),
+    ))
 }
 
 #[cfg(test)]
@@ -213,11 +249,27 @@ mod tests {
     fn only_the_files_named_by_the_old_rule_are_found() {
         let dir = tempfile::tempdir().unwrap();
         write(dir.path(), "canon.yaml", "write:\n  promote: auto\n");
-        write(dir.path(), ".canon/ledger/kind=change/add-login_0123abcd.json", "{}");
+        write(
+            dir.path(),
+            ".canon/ledger/kind=change/add-login_0123abcd.json",
+            "{}",
+        );
         assert_eq!(detect(dir.path()), None, "a 0.30 file is not old");
-        write(dir.path(), ".canon/ledger/kind=review/area=gate/canon__gate.check.01__aaaa__0123456789ab.json", "{}");
-        write(dir.path(), ".canon/archive/kind=evidence_record/x__0123456789ab.json", "{}");
-        write(dir.path(), ".canon/ledger/_staging/kind=finding/c__0001__0001__0123456789ab.json", "{}");
+        write(
+            dir.path(),
+            ".canon/ledger/kind=review/area=gate/canon__gate.check.01__aaaa__0123456789ab.json",
+            "{}",
+        );
+        write(
+            dir.path(),
+            ".canon/archive/kind=evidence_record/x__0123456789ab.json",
+            "{}",
+        );
+        write(
+            dir.path(),
+            ".canon/ledger/_staging/kind=finding/c__0001__0001__0123456789ab.json",
+            "{}",
+        );
         let found = detect(dir.path()).unwrap();
         assert_eq!(found.files, 3);
         assert!(found.message().contains("canon migrate"));
@@ -226,7 +278,11 @@ mod tests {
     #[test]
     fn the_gitignore_line_alone_makes_an_old_repo() {
         let dir = tempfile::tempdir().unwrap();
-        write(dir.path(), ".gitignore", "!.canon/ledger/kind=evidence_record/\n");
+        write(
+            dir.path(),
+            ".gitignore",
+            "!.canon/ledger/kind=evidence_record/\n",
+        );
         let found = detect(dir.path()).unwrap();
         assert_eq!((found.files, found.gitignore_lines), (0, 1));
     }

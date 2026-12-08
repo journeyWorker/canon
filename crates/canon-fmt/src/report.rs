@@ -117,8 +117,16 @@ pub struct Violation {
 }
 
 impl Violation {
-    pub fn new(class: FmtFailureClass, path: impl Into<PathBuf>, detail: impl Into<String>) -> Self {
-        Self { class, path: path.into(), detail: detail.into() }
+    pub fn new(
+        class: FmtFailureClass,
+        path: impl Into<PathBuf>,
+        detail: impl Into<String>,
+    ) -> Self {
+        Self {
+            class,
+            path: path.into(),
+            detail: detail.into(),
+        }
     }
 }
 
@@ -154,13 +162,25 @@ impl FmtReport {
     /// `canon format`'s stdout.
     pub fn format_human(&self) -> String {
         let mut out = String::new();
-        out.push_str(&format!("canon format: {} file(s) checked, {} violation(s)\n", self.files_checked, self.violations.len()));
+        out.push_str(&format!(
+            "canon format: {} file(s) checked, {} violation(s)\n",
+            self.files_checked,
+            self.violations.len()
+        ));
         for class in FmtFailureClass::ALL {
-            let matching: Vec<&Violation> = self.violations.iter().filter(|v| v.class == class).collect();
+            let matching: Vec<&Violation> = self
+                .violations
+                .iter()
+                .filter(|v| v.class == class)
+                .collect();
             if matching.is_empty() {
                 continue;
             }
-            out.push_str(&format!("\n[{}] {} occurrence(s)\n", class.as_str(), matching.len()));
+            out.push_str(&format!(
+                "\n[{}] {} occurrence(s)\n",
+                class.as_str(),
+                matching.len()
+            ));
             for v in matching {
                 out.push_str(&format!("  {} — {}\n", v.path.display(), v.detail));
             }

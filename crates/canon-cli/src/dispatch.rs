@@ -104,7 +104,9 @@ use canon_learn::guidance::retrieve_guidance;
 use canon_learn::{LearnConfig, ParquetStrategyStore};
 use canon_model::envelope::{Actor, Envelope, RecordKind};
 use canon_model::ids::{ChangeId, RunId, TaskId};
-use canon_model::records::{ContextSnapshot, PolicySnapshot, Run, RunLineage, RunStatus, SkillSnapshot};
+use canon_model::records::{
+    ContextSnapshot, PolicySnapshot, Run, RunLineage, RunStatus, SkillSnapshot,
+};
 use canon_model::{RegimeKey, RoleId};
 use canon_store::file_lock::{FileLock, FileLockError};
 use canon_store::store::Store;
@@ -116,8 +118,13 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::cli_error::{CliError, CliErrorExt as _};
-use crate::context::{render_json, resolve_canon_yaml, resolve_repo_root, resolve_surface, ContextOptions};
-use crate::context_pack::{create_dispatch_pack, load_manifest_spec, ContextPackError, ContextPackSpec, PromptBundleSelection};
+use crate::context::{
+    render_json, resolve_canon_yaml, resolve_repo_root, resolve_surface, ContextOptions,
+};
+use crate::context_pack::{
+    create_dispatch_pack, load_manifest_spec, ContextPackError, ContextPackSpec,
+    PromptBundleSelection,
+};
 
 /// The private side-channel directory a dispatch record lands under,
 /// relative to the repo root. NOT the record's only home since s42
@@ -135,7 +142,11 @@ pub enum DispatchError {
     #[error(
         "--role `{role}` does not match --regime `{regime_key}`'s own leading role segment `{regime_role}` — pass the SAME role to both"
     )]
-    RoleRegimeMismatch { role: String, regime_key: String, regime_role: String },
+    RoleRegimeMismatch {
+        role: String,
+        regime_key: String,
+        regime_role: String,
+    },
 
     /// A digest without a declared skill cannot identify an input.
     #[error("--skill-digest requires --skill — declare the skill id, or omit the digest")]
@@ -212,7 +223,11 @@ pub enum DispatchError {
     #[error(
         "run `{run_id}` already ended at {ended_at} with status `{status}` — ended_at is provenance and re-closing would silently rewrite it; remove the manifest deliberately if the first close was wrong"
     )]
-    AlreadyEnded { run_id: String, ended_at: String, status: &'static str },
+    AlreadyEnded {
+        run_id: String,
+        ended_at: String,
+        status: &'static str,
+    },
 
     /// `canon runs end` on a manifest that is not in the ONE
     /// closeable lifecycle state ([`end`]'s transition predicate:
@@ -230,7 +245,10 @@ pub enum DispatchError {
     #[error(
         "run `{run_id}` records status `{status}`, which is not a run this command can close — `runs end` performs exactly one transition, `running` (with no ended_at) -> a terminal status; repair or remove the manifest deliberately"
     )]
-    NotRunning { run_id: String, status: &'static str },
+    NotRunning {
+        run_id: String,
+        status: &'static str,
+    },
 
     /// The manifest at `<run_id>.json` names a DIFFERENT `run_id`
     /// inside. The filename is the side-channel's only index, so a
@@ -240,7 +258,11 @@ pub enum DispatchError {
     #[error(
         "the dispatch manifest at {path} records run_id `{found}` but is filed under `{expected}` — the filename is this side-channel's only index, so closing it would stamp a terminal status onto a run you did not name"
     )]
-    RunIdMismatch { path: String, expected: String, found: String },
+    RunIdMismatch {
+        path: String,
+        expected: String,
+        found: String,
+    },
 
     /// Another `canon runs end` holds this run's close lock. NOT a
     /// usage error (exit `1`): the invocation is perfectly well-formed and
@@ -302,10 +324,12 @@ impl DispatchError {
             | Self::Denied { .. }
             | Self::ManifestUnavailable { .. }
             | Self::Open(_)
-            | Self::ContextPack(ContextPackError::UnsafePath(_)
+            | Self::ContextPack(
+                ContextPackError::UnsafePath(_)
                 | ContextPackError::MissingInput(_)
                 | ContextPackError::SecretDetected { .. }
-                | ContextPackError::PromptBundle { .. }) => true,
+                | ContextPackError::PromptBundle { .. },
+            ) => true,
             Self::ContextPack(_) => false,
             // A concurrent close and a filesystem failure are both
             // "the invocation was fine, the machine was busy or
@@ -365,7 +389,11 @@ impl DispatchError {
             Self::Open(_) => String::new(),
             Self::Store(_) => "check that `.canon/progress.db` can be opened and written, then run the command again".to_string(),
         };
-        let mut error = if self.is_usage() { crate::cli_error::refused(code, self.to_string()).hint(atip::Hint::text(hint)) } else { crate::cli_error::failed(code, self.to_string()).hint(atip::Hint::text(hint)) };
+        let mut error = if self.is_usage() {
+            crate::cli_error::refused(code, self.to_string()).hint(atip::Hint::text(hint))
+        } else {
+            crate::cli_error::failed(code, self.to_string()).hint(atip::Hint::text(hint))
+        };
         if let Self::RoleRegimeMismatch { regime_role, .. } = self {
             error = error.field("--role").expected([regime_role.clone()]);
         }
@@ -426,8 +454,10 @@ pub struct Begun {
 /// convention).
 fn open_strategy_store(repo: &Path) -> ParquetStrategyStore {
     let canon_yaml = repo.join("canon.yaml");
-    let learn_config =
-        std::fs::read_to_string(&canon_yaml).ok().and_then(|text| LearnConfig::from_manifest(&text).ok()).unwrap_or_default();
+    let learn_config = std::fs::read_to_string(&canon_yaml)
+        .ok()
+        .and_then(|text| LearnConfig::from_manifest(&text).ok())
+        .unwrap_or_default();
     ParquetStrategyStore::open(repo.join(learn_config.root).join("strategies"))
 }
 
@@ -489,11 +519,16 @@ pub enum DispatchArgError {
 
 /// Parse the CLI's `name@version` prompt bundle selector.
 pub fn parse_prompt_bundle(value: &str) -> Result<PromptBundleSelection, DispatchArgError> {
-    let (name, version) = value.split_once('@').ok_or(DispatchArgError::PromptBundleShape)?;
+    let (name, version) = value
+        .split_once('@')
+        .ok_or(DispatchArgError::PromptBundleShape)?;
     if name.is_empty() || version.is_empty() || version.contains('@') {
         return Err(DispatchArgError::PromptBundleParts);
     }
-    Ok(PromptBundleSelection { name: name.to_string(), version: version.to_string() })
+    Ok(PromptBundleSelection {
+        name: name.to_string(),
+        version: version.to_string(),
+    })
 }
 
 /// Capture the canonical capability surface AND its immutable ContextPack.
@@ -531,13 +566,25 @@ fn capture_lineage(
     spec.task_ref = task_ref;
     spec.injected_guidance = guidance.to_vec();
     let (pack, _) = create_dispatch_pack(repo, &spec, &context_bytes, surface.capability_version)?;
-    let policy_digest = pack.policy.as_ref().map_or_else(|| "sha256:absent".to_string(), |file| file.content.digest.clone());
+    let policy_digest = pack.policy.as_ref().map_or_else(
+        || "sha256:absent".to_string(),
+        |file| file.content.digest.clone(),
+    );
     Ok(RunLineage {
         provider: metadata.provider.clone().or(pack.provider.clone()),
         model: metadata.model.clone().or(pack.model.clone()),
-        skill: metadata.skill_id.as_ref().map(|id| SkillSnapshot { id: id.clone(), digest: metadata.skill_digest.clone() }),
-        context: Some(ContextSnapshot { digest: context_digest, capability_version: surface.capability_version, pack_id: Some(pack.id) }),
-        policy: Some(PolicySnapshot { digest: policy_digest }),
+        skill: metadata.skill_id.as_ref().map(|id| SkillSnapshot {
+            id: id.clone(),
+            digest: metadata.skill_digest.clone(),
+        }),
+        context: Some(ContextSnapshot {
+            digest: context_digest,
+            capability_version: surface.capability_version,
+            pack_id: Some(pack.id),
+        }),
+        policy: Some(PolicySnapshot {
+            digest: policy_digest,
+        }),
     })
 }
 
@@ -627,8 +674,14 @@ pub(crate) fn validate_task_binding(repo: &Path, task_id: &TaskId) -> Result<(),
     let named = || task_id.as_str().to_string();
     let sources = crate::plans::load_plan_sources_from_config(&repo.join("canon.yaml"), repo)
         .map_err(|e| match e.cli_error() {
-            Some(error) => DispatchError::PlanConfig { task_id: named(), error },
-            None => DispatchError::PlanCorpus { task_id: named(), detail: e.to_string() },
+            Some(error) => DispatchError::PlanConfig {
+                task_id: named(),
+                error,
+            },
+            None => DispatchError::PlanCorpus {
+                task_id: named(),
+                detail: e.to_string(),
+            },
         })?;
     if sources.is_empty() {
         return Err(DispatchError::NoPlanSources { task_id: named() });
@@ -645,7 +698,9 @@ pub(crate) fn validate_task_binding(repo: &Path, task_id: &TaskId) -> Result<(),
         // dialect before returning, so this lookup cannot miss — the
         // same reasoning (and the same `expect`) `crate::plans`' own
         // scan loop already states.
-        let entry = src.entry().expect("dialect validated by load_plan_sources_from_config");
+        let entry = src
+            .entry()
+            .expect("dialect validated by load_plan_sources_from_config");
         // An unresolvable source (only possible for an unconfigured
         // root, which `load_plan_sources_from_config` cannot produce)
         // contributes no candidates AND claims no `change_id`, exactly
@@ -657,14 +712,23 @@ pub(crate) fn validate_task_binding(repo: &Path, task_id: &TaskId) -> Result<(),
         // (`PlanParseOutcome::malformed`), never a panic and never a
         // corpus-level failure — so an unreadable neighbouring
         // document cannot make a perfectly good task id unbindable.
-        let handle = entry.adapter.resolve_source(&PlanSourceConfig { root: Some(src.root().to_path_buf()) });
+        let handle = entry.adapter.resolve_source(&PlanSourceConfig {
+            root: Some(src.root().to_path_buf()),
+        });
         let parsed = handle.map_or_default(|h| entry.adapter.parse(&h));
-        let admitted = crate::plans::admit_source_candidates(&mut seen_change_ids, parsed.changes, parsed.tasks);
+        let admitted = crate::plans::admit_source_candidates(
+            &mut seen_change_ids,
+            parsed.changes,
+            parsed.tasks,
+        );
         if admitted.tasks.iter().any(|task| task.task_id == *task_id) {
             return Ok(());
         }
     }
-    Err(DispatchError::TaskNotFound { task_id: named(), consulted: consulted.join("; ") })
+    Err(DispatchError::TaskNotFound {
+        task_id: named(),
+        consulted: consulted.join("; "),
+    })
 }
 
 /// Mint a `Run` (status `Running`), retrieve the role+regime guidance,
@@ -707,7 +771,9 @@ pub fn begin(
     }
     // The manifest directory must take the run before the context pack or the manifest is written.
     let dispatch_dir = repo.join(DISPATCH_DIR);
-    crate::write_mode::check_writable(&dispatch_dir).map_err(|cause| DispatchError::Unavailable(crate::write_mode::unwritable(&dispatch_dir, &cause)))?;
+    crate::write_mode::check_writable(&dispatch_dir).map_err(|cause| {
+        DispatchError::Unavailable(crate::write_mode::unwritable(&dispatch_dir, &cause))
+    })?;
     let run_store = open_run_store(&repo)?;
     let store = open_strategy_store(&repo);
     let guidance = retrieve_guidance(&store, role, regime_key, None);
@@ -718,7 +784,10 @@ pub fn begin(
         metadata,
         &guidance,
         Some(regime_key.as_str().to_string()),
-        binding.task_id.as_ref().map(|task| task.as_str().to_string()),
+        binding
+            .task_id
+            .as_ref()
+            .map(|task| task.as_str().to_string()),
     )?;
     let run_id = RunId::new();
     let now = Utc::now();
@@ -726,10 +795,17 @@ pub fn begin(
     if let Some(session) = &binding.session_id {
         actor = actor.with_session(session.clone());
     }
-    let run =
-        Run::new(Envelope::current(RecordKind::Run, now, actor), run_id, None, binding.task_id.clone(), RunStatus::Running, now, None)
-            .with_injected_guidance(guidance)
-            .with_lineage(lineage);
+    let run = Run::new(
+        Envelope::current(RecordKind::Run, now, actor),
+        run_id,
+        None,
+        binding.task_id.clone(),
+        RunStatus::Running,
+        now,
+        None,
+    )
+    .with_injected_guidance(guidance)
+    .with_lineage(lineage);
     // The builder, not a field poke — `Run::with_parent_run_id`'s own
     // doc is that the edge is recorded exactly once, at the moment it
     // becomes known; a root dispatch must leave the field untouched so
@@ -740,14 +816,19 @@ pub fn begin(
     };
 
     let manifest_path = repo.join(DISPATCH_DIR).join(format!("{run_id}.json"));
-    let json = serde_json::to_string_pretty(&run).map_err(|e| DispatchError::Serialize(e.to_string()))?;
+    let json =
+        serde_json::to_string_pretty(&run).map_err(|e| DispatchError::Serialize(e.to_string()))?;
     // Atomic write (canon-store's shared tempfile+rename primitive): a
     // replay depends on this manifest being complete, so a mid-write
     // kill must never leave a torn `.canon/dispatch/<run_id>.json`.
     write_atomic(&manifest_path, json.as_bytes())?;
 
     persist_run(&run_store, &run)?;
-    Ok(Begun { run_id, manifest_path, run })
+    Ok(Begun {
+        run_id,
+        manifest_path,
+        run,
+    })
 }
 
 /// `canon runs create`: the run opened. Binding keys are absent when unset;
@@ -876,12 +957,17 @@ pub fn run_begin(
                 parent_run_id: begun.run.parent_run_id.map(|parent| parent.to_string()),
                 progress_store: Some(progress.location()),
             };
-            crate::next::finish(repo, "runs create", &crate::next::Scope::Repo, false, json, &report);
+            crate::next::finish(
+                repo,
+                "runs create",
+                &crate::next::Scope::Repo,
+                false,
+                json,
+                &report,
+            );
             ExitCode::SUCCESS
         }
-        Err(err) => {
-            ExitCode::from(err.to_cli_error().emit("canon runs create", json))
-        }
+        Err(err) => ExitCode::from(err.to_cli_error().emit("canon runs create", json)),
     }
 }
 
@@ -992,7 +1078,9 @@ impl EndLock {
         let path = manifest_path.with_extension("json.lock");
         match FileLock::acquire(&path, Duration::ZERO) {
             Ok(lock) => Ok(Self { path, _lock: lock }),
-            Err(FileLockError::Busy(_)) => Err(DispatchError::EndInProgress { run_id: run_id.to_string() }),
+            Err(FileLockError::Busy(_)) => Err(DispatchError::EndInProgress {
+                run_id: run_id.to_string(),
+            }),
             Err(FileLockError::Io(e)) => Err(DispatchError::Io(e)),
         }
     }
@@ -1039,21 +1127,44 @@ impl Drop for EndLock {
 /// attribution) only needs the run to have been dispatched at all. Both
 /// share this function's identity rungs, which is where a false
 /// attribution would actually come from.
-pub(crate) fn read_dispatched_manifest(manifest_path: &Path, run_id: RunId) -> Result<Run, DispatchError> {
+pub(crate) fn read_dispatched_manifest(
+    manifest_path: &Path,
+    run_id: RunId,
+) -> Result<Run, DispatchError> {
     let text = match canon_store::eio::read_to_string(manifest_path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Err(DispatchError::NoSuchRun { run_id: run_id.to_string(), path: manifest_path.display().to_string() });
+            return Err(DispatchError::NoSuchRun {
+                run_id: run_id.to_string(),
+                path: manifest_path.display().to_string(),
+            });
         }
         Err(e) => match crate::read_cause::of_io(&e) {
-            crate::read_cause::Cause::Denied => return Err(DispatchError::Denied { path: manifest_path.display().to_string(), detail: e.to_string() }),
-            crate::read_cause::Cause::Unavailable => return Err(DispatchError::ManifestUnavailable { path: manifest_path.display().to_string(), detail: e.to_string() }),
+            crate::read_cause::Cause::Denied => {
+                return Err(DispatchError::Denied {
+                    path: manifest_path.display().to_string(),
+                    detail: e.to_string(),
+                })
+            }
+            crate::read_cause::Cause::Unavailable => {
+                return Err(DispatchError::ManifestUnavailable {
+                    path: manifest_path.display().to_string(),
+                    detail: e.to_string(),
+                })
+            }
             // Not UTF-8 text, a directory where the file belongs, a path that is no directory: a manifest canon wrote that cannot be read as a run record.
-            _ => return Err(DispatchError::Unreadable { path: manifest_path.display().to_string(), detail: e.to_string() }),
+            _ => {
+                return Err(DispatchError::Unreadable {
+                    path: manifest_path.display().to_string(),
+                    detail: e.to_string(),
+                })
+            }
         },
     };
-    let run: Run = serde_json::from_str(&text)
-        .map_err(|e| DispatchError::Unreadable { path: manifest_path.display().to_string(), detail: e.to_string() })?;
+    let run: Run = serde_json::from_str(&text).map_err(|e| DispatchError::Unreadable {
+        path: manifest_path.display().to_string(),
+        detail: e.to_string(),
+    })?;
     if run.run_id != run_id {
         return Err(DispatchError::RunIdMismatch {
             path: manifest_path.display().to_string(),
@@ -1096,7 +1207,9 @@ pub(crate) fn read_dispatched_manifest(manifest_path: &Path, run_id: RunId) -> R
 /// because no strictly greater instant is representable at all —
 /// every other input yields a strict successor.
 fn close_version_at(recorded: DateTime<Utc>, observed: DateTime<Utc>) -> DateTime<Utc> {
-    let successor = recorded.checked_add_signed(TimeDelta::nanoseconds(1)).unwrap_or(DateTime::<Utc>::MAX_UTC);
+    let successor = recorded
+        .checked_add_signed(TimeDelta::nanoseconds(1))
+        .unwrap_or(DateTime::<Utc>::MAX_UTC);
     observed.max(successor)
 }
 
@@ -1244,7 +1357,9 @@ pub fn end(repo: &Path, run_id: RunId, status: RunStatus) -> Result<Ended, Dispa
     let store = open_run_store(&repo)?;
     // The close rewrites the manifest (a temp file beside it, then a rename) and takes a lock beside it: the directory and the manifest must take them.
     for target in [repo.join(DISPATCH_DIR), manifest_path.clone()] {
-        crate::write_mode::check_writable(&target).map_err(|cause| DispatchError::Unavailable(crate::write_mode::unwritable(&target, &cause)))?;
+        crate::write_mode::check_writable(&target).map_err(|cause| {
+            DispatchError::Unavailable(crate::write_mode::unwritable(&target, &cause))
+        })?;
     }
     let _lock = EndLock::acquire(&manifest_path, run_id)?;
 
@@ -1270,7 +1385,10 @@ pub fn end(repo: &Path, run_id: RunId, status: RunStatus) -> Result<Ended, Dispa
         // Undated, but not a running run: `pending`, or a terminal
         // status with no timestamp to prove when it closed.
         (recorded, None) => {
-            return Err(DispatchError::NotRunning { run_id: run_id.to_string(), status: status_slug(recorded) });
+            return Err(DispatchError::NotRunning {
+                run_id: run_id.to_string(),
+                status: status_slug(recorded),
+            });
         }
     }
 
@@ -1286,14 +1404,19 @@ pub fn end(repo: &Path, run_id: RunId, status: RunStatus) -> Result<Ended, Dispa
     run.status = status;
     run.ended_at = Some(observed);
     run.envelope.at = version_at;
-    let json = serde_json::to_string_pretty(&run).map_err(|e| DispatchError::Serialize(e.to_string()))?;
+    let json =
+        serde_json::to_string_pretty(&run).map_err(|e| DispatchError::Serialize(e.to_string()))?;
     // Same atomicity argument `begin` makes: a mid-write kill must
     // never leave a torn manifest, and here it would additionally
     // destroy the only record of a run that DID happen.
     write_atomic(&manifest_path, json.as_bytes())?;
 
     persist_run(&store, &run)?;
-    Ok(Ended { run_id, manifest_path, run })
+    Ok(Ended {
+        run_id,
+        manifest_path,
+        run,
+    })
 }
 
 /// `canon runs end`'s CLI wrapper: `0` on a rewritten manifest, `2`
@@ -1308,7 +1431,12 @@ pub fn run_end(repo: &Path, run_id: RunId, status: RunStatus, json: bool) -> Exi
         Ok(ended) => {
             let progress = crate::progress_store::ProgressStore;
             if !json {
-                println!("dispatch {} ended `{}` -> {}", ended.run_id, status_slug(ended.run.status), ended.manifest_path.display());
+                println!(
+                    "dispatch {} ended `{}` -> {}",
+                    ended.run_id,
+                    status_slug(ended.run.status),
+                    ended.manifest_path.display()
+                );
                 println!("{}", progress.line());
             }
             let report = DispatchEndReport {
@@ -1318,12 +1446,17 @@ pub fn run_end(repo: &Path, run_id: RunId, status: RunStatus, json: bool) -> Exi
                 ended_at: ended.run.ended_at,
                 progress_store: Some(progress.location()),
             };
-            crate::next::finish(repo, "runs end", &crate::next::Scope::Repo, false, json, &report);
+            crate::next::finish(
+                repo,
+                "runs end",
+                &crate::next::Scope::Repo,
+                false,
+                json,
+                &report,
+            );
             ExitCode::SUCCESS
         }
-        Err(err) => {
-            ExitCode::from(err.to_cli_error().emit("canon runs end", json))
-        }
+        Err(err) => ExitCode::from(err.to_cli_error().emit("canon runs end", json)),
     }
 }
 
@@ -1372,7 +1505,11 @@ pub enum EdgeClass {
 impl EdgeClass {
     /// Every class, in the order both renderers list them: the plan
     /// holding first, then the two ways it does not.
-    pub const ALL: [EdgeClass; 3] = [EdgeClass::Satisfied, EdgeClass::DeclaredNotObserved, EdgeClass::ObservedNotDeclared];
+    pub const ALL: [EdgeClass; 3] = [
+        EdgeClass::Satisfied,
+        EdgeClass::DeclaredNotObserved,
+        EdgeClass::ObservedNotDeclared,
+    ];
 
     /// The report vocabulary — ONE set of strings shared by the human
     /// list headings, the `--json` per-edge `class` field, AND the
@@ -1421,18 +1558,33 @@ pub struct PlanActualDiff {
 }
 
 impl PlanActualDiff {
-    fn new(declared: BTreeSet<TaskEdge>, observed: BTreeSet<TaskEdge>, notes: Vec<crate::json_out::Warning>) -> Self {
-        Self { declared: declared.len(), observed: observed.len(), edges: classify(&declared, &observed), notes }
+    fn new(
+        declared: BTreeSet<TaskEdge>,
+        observed: BTreeSet<TaskEdge>,
+        notes: Vec<crate::json_out::Warning>,
+    ) -> Self {
+        Self {
+            declared: declared.len(),
+            observed: observed.len(),
+            edges: classify(&declared, &observed),
+            notes,
+        }
     }
 
     /// Every edge in `class`, in [`Self::edges`]' own total order.
     pub fn in_class(&self, class: EdgeClass) -> impl Iterator<Item = &TaskEdge> + '_ {
-        self.edges.iter().filter(move |classified| classified.class == class).map(|classified| &classified.edge)
+        self.edges
+            .iter()
+            .filter(move |classified| classified.class == class)
+            .map(|classified| &classified.edge)
     }
 
     /// How many edges fell into `class`.
     pub fn count(&self, class: EdgeClass) -> usize {
-        self.edges.iter().filter(|classified| classified.class == class).count()
+        self.edges
+            .iter()
+            .filter(|classified| classified.class == class)
+            .count()
     }
 }
 
@@ -1479,7 +1631,10 @@ fn classify(declared: &BTreeSet<TaskEdge>, observed: &BTreeSet<TaskEdge>) -> Vec
             } else {
                 EdgeClass::ObservedNotDeclared
             };
-            ClassifiedEdge { edge: edge.clone(), class }
+            ClassifiedEdge {
+                edge: edge.clone(),
+                class,
+            }
         })
         .collect();
     edges.sort_by_cached_key(|classified| edge_sort_key(&classified.edge));
@@ -1510,14 +1665,23 @@ fn task_id_field(record: &Value, field: &str) -> Option<TaskId> {
 fn declared_edges(tasks: &[Value]) -> BTreeSet<TaskEdge> {
     let mut edges = BTreeSet::new();
     for task in tasks {
-        let Some(to) = task_id_field(task, "task_id") else { continue };
-        let Some(depends_on) = task.get("depends_on").and_then(Value::as_array) else { continue };
+        let Some(to) = task_id_field(task, "task_id") else {
+            continue;
+        };
+        let Some(depends_on) = task.get("depends_on").and_then(Value::as_array) else {
+            continue;
+        };
         for dep in depends_on {
-            let Some(from) = dep.as_str().and_then(|s| TaskId::parse(s).ok()) else { continue };
+            let Some(from) = dep.as_str().and_then(|s| TaskId::parse(s).ok()) else {
+                continue;
+            };
             if from == to {
                 continue;
             }
-            edges.insert(TaskEdge { from, to: to.clone() });
+            edges.insert(TaskEdge {
+                from,
+                to: to.clone(),
+            });
         }
     }
     edges
@@ -1549,19 +1713,31 @@ fn observed_edges(runs: &[Value]) -> BTreeSet<TaskEdge> {
     // (`tests` builds such lists directly).
     let mut task_of: BTreeMap<&str, TaskId> = BTreeMap::new();
     for run in runs {
-        let (Some(run_id), Some(task)) = (str_field(run, "run_id"), task_id_field(run, "task_id")) else { continue };
+        let (Some(run_id), Some(task)) = (str_field(run, "run_id"), task_id_field(run, "task_id"))
+        else {
+            continue;
+        };
         task_of.entry(run_id).or_insert(task);
     }
 
     let mut edges = BTreeSet::new();
     for run in runs {
-        let Some(to) = task_id_field(run, "task_id") else { continue };
-        let Some(parent_run_id) = str_field(run, "parent_run_id") else { continue };
-        let Some(from) = task_of.get(parent_run_id) else { continue };
+        let Some(to) = task_id_field(run, "task_id") else {
+            continue;
+        };
+        let Some(parent_run_id) = str_field(run, "parent_run_id") else {
+            continue;
+        };
+        let Some(from) = task_of.get(parent_run_id) else {
+            continue;
+        };
         if *from == to {
             continue;
         }
-        edges.insert(TaskEdge { from: from.clone(), to });
+        edges.insert(TaskEdge {
+            from: from.clone(),
+            to,
+        });
     }
     edges
 }
@@ -1575,11 +1751,21 @@ fn observed_edges(runs: &[Value]) -> BTreeSet<TaskEdge> {
 /// corpus is still a useful report, and aborting would turn a
 /// read-only surface into a failure mode over a condition it does not
 /// own.
-fn read_kind(repo: &Path, kind: RecordKind, notes: &mut Vec<crate::json_out::Warning>) -> Vec<Value> {
+fn read_kind(
+    repo: &Path,
+    kind: RecordKind,
+    notes: &mut Vec<crate::json_out::Warning>,
+) -> Vec<Value> {
     match crate::query::run(repo, kind, None, None, None, None, false) {
         Ok(outcome) => outcome.records.into_iter().map(|record| record.0).collect(),
         Err(err) => {
-            notes.push(crate::json_out::Warning::new("DISPATCH_DIFF_RECORDS_UNAVAILABLE", format!("`{}` records unavailable ({err}) — that side of the diff is empty", kind.as_str())));
+            notes.push(crate::json_out::Warning::new(
+                "DISPATCH_DIFF_RECORDS_UNAVAILABLE",
+                format!(
+                    "`{}` records unavailable ({err}) — that side of the diff is empty",
+                    kind.as_str()
+                ),
+            ));
             Vec::new()
         }
     }
@@ -1653,30 +1839,52 @@ fn read_dispatch_manifests(repo: &Path, notes: &mut Vec<crate::json_out::Warning
                     paths.push(path);
                 }
             }
-            Err(e) => entry_errors.push(format!("a dispatch side-channel entry under {} could not be read ({e}) — skipped", dir.display())),
+            Err(e) => entry_errors.push(format!(
+                "a dispatch side-channel entry under {} could not be read ({e}) — skipped",
+                dir.display()
+            )),
         }
     }
     paths.sort();
     entry_errors.sort();
-    notes.extend(entry_errors.into_iter().map(|note| crate::json_out::Warning::new("DISPATCH_MANIFEST_UNREADABLE", note)));
+    notes.extend(
+        entry_errors
+            .into_iter()
+            .map(|note| crate::json_out::Warning::new("DISPATCH_MANIFEST_UNREADABLE", note)),
+    );
 
     let mut runs = Vec::with_capacity(paths.len());
     for path in paths {
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(e) => {
-                notes.push(crate::json_out::Warning::new("DISPATCH_MANIFEST_UNREADABLE", format!("unreadable dispatch manifest {} ({e}) — skipped", path.display())));
+                notes.push(crate::json_out::Warning::new(
+                    "DISPATCH_MANIFEST_UNREADABLE",
+                    format!(
+                        "unreadable dispatch manifest {} ({e}) — skipped",
+                        path.display()
+                    ),
+                ));
                 continue;
             }
         };
         let run: Run = match serde_json::from_str(&text) {
             Ok(run) => run,
             Err(e) => {
-                notes.push(crate::json_out::Warning::new("DISPATCH_MANIFEST_UNREADABLE", format!("dispatch manifest {} is not a readable Run record ({e}) — skipped", path.display())));
+                notes.push(crate::json_out::Warning::new(
+                    "DISPATCH_MANIFEST_UNREADABLE",
+                    format!(
+                        "dispatch manifest {} is not a readable Run record ({e}) — skipped",
+                        path.display()
+                    ),
+                ));
                 continue;
             }
         };
-        let filed_under = path.file_stem().and_then(|stem| stem.to_str()).and_then(|stem| RunId::parse(stem).ok());
+        let filed_under = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .and_then(|stem| RunId::parse(stem).ok());
         if filed_under != Some(run.run_id) {
             notes.push(crate::json_out::Warning::new(
                 "DISPATCH_MANIFEST_MISMATCH",
@@ -1690,7 +1898,13 @@ fn read_dispatch_manifests(repo: &Path, notes: &mut Vec<crate::json_out::Warning
             // string-keyed), but a `.expect()` on artifact-derived
             // content is exactly what this read-only surface must not
             // do — degrade with a note instead.
-            Err(e) => notes.push(crate::json_out::Warning::new("DISPATCH_MANIFEST_UNREADABLE", format!("dispatch manifest {} will not re-serialize ({e}) — skipped", path.display()))),
+            Err(e) => notes.push(crate::json_out::Warning::new(
+                "DISPATCH_MANIFEST_UNREADABLE",
+                format!(
+                    "dispatch manifest {} will not re-serialize ({e}) — skipped",
+                    path.display()
+                ),
+            )),
         }
     }
     runs
@@ -1736,7 +1950,11 @@ fn read_dispatch_manifests(repo: &Path, notes: &mut Vec<crate::json_out::Warning
 /// likewise, since a manifest is filed under (and re-checked against)
 /// its own `run_id`. A duplicate arriving anyway keeps the FIRST and
 /// notes the rest, rather than letting scan order pick.
-fn reconcile_runs(tier: Vec<Value>, manifests: Vec<Value>, notes: &mut Vec<crate::json_out::Warning>) -> Vec<Value> {
+fn reconcile_runs(
+    tier: Vec<Value>,
+    manifests: Vec<Value>,
+    notes: &mut Vec<crate::json_out::Warning>,
+) -> Vec<Value> {
     /// One `run_id`'s winning record plus the source it came from —
     /// named so the divergence note can say WHICH copy is being
     /// reported, rather than a bare bool.
@@ -1779,7 +1997,11 @@ fn reconcile_runs(tier: Vec<Value>, manifests: Vec<Value>, notes: &mut Vec<crate
     // Sorted: `divergences` is built in (tier, then manifest) scan
     // order, which is `BTreeMap` order for neither source.
     divergences.sort();
-    notes.extend(divergences.into_iter().map(|note| crate::json_out::Warning::new("DISPATCH_RUN_COPIES_DIVERGE", note)));
+    notes.extend(
+        divergences
+            .into_iter()
+            .map(|note| crate::json_out::Warning::new("DISPATCH_RUN_COPIES_DIVERGE", note)),
+    );
 
     let mut runs: Vec<Value> = by_run.into_values().map(|winner| winner.record).collect();
     runs.append(&mut unkeyed);
@@ -1806,8 +2028,12 @@ fn describe_divergence(left: &Value, right: &Value) -> String {
     let (Some(left), Some(right)) = (left.as_object(), right.as_object()) else {
         return "the whole record".to_string();
     };
-    let differing: BTreeSet<&str> =
-        left.keys().chain(right.keys()).map(std::string::String::as_str).filter(|field| left.get(*field) != right.get(*field)).collect();
+    let differing: BTreeSet<&str> = left
+        .keys()
+        .chain(right.keys())
+        .map(std::string::String::as_str)
+        .filter(|field| left.get(*field) != right.get(*field))
+        .collect();
     if differing.is_empty() {
         // Two objects that compare unequal must differ on some key,
         // so this is unreachable — but a note reading "differs on: "
@@ -1838,7 +2064,10 @@ pub fn diff(repo: &Path) -> PlanActualDiff {
 /// the data). [`PlanActualDiff::notes`] are NOT in here — [`run_diff`]
 /// puts them on stderr, keeping stdout a clean report.
 fn format_human(diff: &PlanActualDiff) -> String {
-    let mut out = format!("canon runs diff: declared={} observed={}", diff.declared, diff.observed);
+    let mut out = format!(
+        "canon runs diff: declared={} observed={}",
+        diff.declared, diff.observed
+    );
     for class in EdgeClass::ALL {
         out.push_str(&format!(" {}={}", class.as_str(), diff.count(class)));
     }
@@ -1889,8 +2118,20 @@ fn diff_report(diff: &PlanActualDiff) -> DispatchDiffReport<'_> {
             declared_not_observed: diff.count(EdgeClass::DeclaredNotObserved),
             observed_not_declared: diff.count(EdgeClass::ObservedNotDeclared),
         },
-        edges: diff.edges.iter().map(|classified| EdgeEntry { from: classified.edge.from.as_str(), to: classified.edge.to.as_str(), class: classified.class.as_str() }).collect(),
-        notes: diff.notes.iter().map(|note| note.message.as_str()).collect(),
+        edges: diff
+            .edges
+            .iter()
+            .map(|classified| EdgeEntry {
+                from: classified.edge.from.as_str(),
+                to: classified.edge.to.as_str(),
+                class: classified.class.as_str(),
+            })
+            .collect(),
+        notes: diff
+            .notes
+            .iter()
+            .map(|note| note.message.as_str())
+            .collect(),
     }
 }
 
@@ -1920,8 +2161,21 @@ fn diff_report(diff: &PlanActualDiff) -> DispatchDiffReport<'_> {
 pub fn run_diff(repo: &Path, json: bool) -> ExitCode {
     let report = diff(repo);
     if json {
-        let coded: Vec<crate::json_out::Warning> = report.notes.iter().map(|note| crate::json_out::Warning::new(&note.code, format!("canon runs diff: {}", note.message))).collect();
-        crate::json_out::data_with_meta("runs diff", &diff_report(&report), crate::json_out::warnings_meta(&coded));
+        let coded: Vec<crate::json_out::Warning> = report
+            .notes
+            .iter()
+            .map(|note| {
+                crate::json_out::Warning::new(
+                    &note.code,
+                    format!("canon runs diff: {}", note.message),
+                )
+            })
+            .collect();
+        crate::json_out::data_with_meta(
+            "runs diff",
+            &diff_report(&report),
+            crate::json_out::warnings_meta(&coded),
+        );
         return ExitCode::SUCCESS;
     }
     for note in &report.notes {
@@ -1943,17 +2197,50 @@ mod tests {
     fn atip_codestored_11_a_manifest_or_plan_document_the_system_fails_to_read_is_unavailable() {
         let eio = std::io::Error::from_raw_os_error(5);
         let path = "run.json".to_string();
-        let unavailable = DispatchError::ManifestUnavailable { path: path.clone(), detail: eio.to_string() }.to_cli_error();
-        assert_eq!((unavailable.code(), unavailable.exit(), unavailable.retryable()), ("DISPATCH_MANIFEST_UNAVAILABLE", 2, true));
-        let denied = DispatchError::Denied { path, detail: std::io::Error::from_raw_os_error(13).to_string() }.to_cli_error();
-        assert_eq!((denied.code(), denied.exit(), denied.retryable()), ("DISPATCH_MANIFEST_DENIED", 2, false));
+        let unavailable = DispatchError::ManifestUnavailable {
+            path: path.clone(),
+            detail: eio.to_string(),
+        }
+        .to_cli_error();
+        assert_eq!(
+            (
+                unavailable.code(),
+                unavailable.exit(),
+                unavailable.retryable()
+            ),
+            ("DISPATCH_MANIFEST_UNAVAILABLE", 2, true)
+        );
+        let denied = DispatchError::Denied {
+            path,
+            detail: std::io::Error::from_raw_os_error(13).to_string(),
+        }
+        .to_cli_error();
+        assert_eq!(
+            (denied.code(), denied.exit(), denied.retryable()),
+            ("DISPATCH_MANIFEST_DENIED", 2, false)
+        );
         for (detail, code, retryable) in [
             (eio.to_string(), "PLAN_CORPUS_UNAVAILABLE", true),
-            (std::io::Error::from_raw_os_error(13).to_string(), "PLAN_CORPUS_DENIED", false),
-            ("the plan has no table".to_string(), "PLAN_CORPUS_INVALID", false),
+            (
+                std::io::Error::from_raw_os_error(13).to_string(),
+                "PLAN_CORPUS_DENIED",
+                false,
+            ),
+            (
+                "the plan has no table".to_string(),
+                "PLAN_CORPUS_INVALID",
+                false,
+            ),
         ] {
-            let error = DispatchError::PlanCorpus { task_id: "c1#1".to_string(), detail }.to_cli_error();
-            assert_eq!((error.code(), error.exit(), error.retryable()), (code, 2, retryable));
+            let error = DispatchError::PlanCorpus {
+                task_id: "c1#1".to_string(),
+                detail,
+            }
+            .to_cli_error();
+            assert_eq!(
+                (error.code(), error.exit(), error.retryable()),
+                (code, 2, retryable)
+            );
         }
     }
 
@@ -1985,13 +2272,19 @@ mod tests {
             record.insert("task_id".to_string(), Value::String(task_id.to_string()));
         }
         if let Some(parent_run_id) = parent_run_id {
-            record.insert("parent_run_id".to_string(), Value::String(parent_run_id.to_string()));
+            record.insert(
+                "parent_run_id".to_string(),
+                Value::String(parent_run_id.to_string()),
+            );
         }
         Value::Object(record)
     }
 
     fn edge(from: &str, to: &str) -> TaskEdge {
-        TaskEdge { from: TaskId::parse(from).expect("test task id"), to: TaskId::parse(to).expect("test task id") }
+        TaskEdge {
+            from: TaskId::parse(from).expect("test task id"),
+            to: TaskId::parse(to).expect("test task id"),
+        }
     }
 
     /// A FULL `Run` manifest, exactly as [`begin`] writes one — the
@@ -1999,7 +2292,10 @@ mod tests {
     /// four-string object is precisely the invented-edge input its
     /// typed parse exists to refuse.
     fn run_manifest(run_id: RunId, task_id: Option<&str>, parent_run_id: Option<RunId>) -> Run {
-        let actor = Actor::new("canon".to_string(), RoleId::parse("implementer").expect("a literal role slug"));
+        let actor = Actor::new(
+            "canon".to_string(),
+            RoleId::parse("implementer").expect("a literal role slug"),
+        );
         let now = Utc::now();
         let run = Run::new(
             Envelope::current(RecordKind::Run, now, actor),
@@ -2029,13 +2325,23 @@ mod tests {
     /// `c#3.1 -> c#3.2` run only.
     fn one_of_each_class() -> PlanActualDiff {
         let tasks = vec![task("c#1.2", &["c#1.1"]), task("c#2.2", &["c#2.1"])];
-        let (satisfied_parent, satisfied_child) = (RunId::new().to_string(), RunId::new().to_string());
-        let (undeclared_parent, undeclared_child) = (RunId::new().to_string(), RunId::new().to_string());
+        let (satisfied_parent, satisfied_child) =
+            (RunId::new().to_string(), RunId::new().to_string());
+        let (undeclared_parent, undeclared_child) =
+            (RunId::new().to_string(), RunId::new().to_string());
         let runs = vec![
             run_record(&satisfied_parent, Some("c#1.1"), None),
-            run_record(&satisfied_child, Some("c#1.2"), Some(satisfied_parent.as_str())),
+            run_record(
+                &satisfied_child,
+                Some("c#1.2"),
+                Some(satisfied_parent.as_str()),
+            ),
             run_record(&undeclared_parent, Some("c#3.1"), None),
-            run_record(&undeclared_child, Some("c#3.2"), Some(undeclared_parent.as_str())),
+            run_record(
+                &undeclared_child,
+                Some("c#3.2"),
+                Some(undeclared_parent.as_str()),
+            ),
         ];
         PlanActualDiff::new(declared_edges(&tasks), observed_edges(&runs), Vec::new())
     }
@@ -2044,10 +2350,19 @@ mod tests {
     fn a_declared_dependency_that_actually_ran_is_satisfied() {
         let tasks = vec![task("c#1.1", &[]), task("c#1.2", &["c#1.1"])];
         let (parent, child) = (RunId::new().to_string(), RunId::new().to_string());
-        let runs = vec![run_record(&parent, Some("c#1.1"), None), run_record(&child, Some("c#1.2"), Some(parent.as_str()))];
+        let runs = vec![
+            run_record(&parent, Some("c#1.1"), None),
+            run_record(&child, Some("c#1.2"), Some(parent.as_str())),
+        ];
 
         let report = PlanActualDiff::new(declared_edges(&tasks), observed_edges(&runs), Vec::new());
-        assert_eq!(report.edges, vec![ClassifiedEdge { edge: edge("c#1.1", "c#1.2"), class: EdgeClass::Satisfied }]);
+        assert_eq!(
+            report.edges,
+            vec![ClassifiedEdge {
+                edge: edge("c#1.1", "c#1.2"),
+                class: EdgeClass::Satisfied
+            }]
+        );
         // One DISTINCT edge per side, and one union entry — a
         // satisfied edge is never double-counted.
         assert_eq!((report.declared, report.observed), (1, 1));
@@ -2058,17 +2373,32 @@ mod tests {
         let tasks = vec![task("c#2.2", &["c#2.1"])];
 
         let report = PlanActualDiff::new(declared_edges(&tasks), observed_edges(&[]), Vec::new());
-        assert_eq!(report.edges, vec![ClassifiedEdge { edge: edge("c#2.1", "c#2.2"), class: EdgeClass::DeclaredNotObserved }]);
+        assert_eq!(
+            report.edges,
+            vec![ClassifiedEdge {
+                edge: edge("c#2.1", "c#2.2"),
+                class: EdgeClass::DeclaredNotObserved
+            }]
+        );
         assert_eq!((report.declared, report.observed), (1, 0));
     }
 
     #[test]
     fn a_lineage_hop_the_plan_never_declared_is_observed_not_declared() {
         let (parent, child) = (RunId::new().to_string(), RunId::new().to_string());
-        let runs = vec![run_record(&parent, Some("c#3.1"), None), run_record(&child, Some("c#3.2"), Some(parent.as_str()))];
+        let runs = vec![
+            run_record(&parent, Some("c#3.1"), None),
+            run_record(&child, Some("c#3.2"), Some(parent.as_str())),
+        ];
 
         let report = PlanActualDiff::new(declared_edges(&[]), observed_edges(&runs), Vec::new());
-        assert_eq!(report.edges, vec![ClassifiedEdge { edge: edge("c#3.1", "c#3.2"), class: EdgeClass::ObservedNotDeclared }]);
+        assert_eq!(
+            report.edges,
+            vec![ClassifiedEdge {
+                edge: edge("c#3.1", "c#3.2"),
+                class: EdgeClass::ObservedNotDeclared
+            }]
+        );
         assert_eq!((report.declared, report.observed), (0, 1));
     }
 
@@ -2081,10 +2411,17 @@ mod tests {
     fn a_self_edge_is_dropped_by_both_sides() {
         let tasks = vec![task("c#4.1", &["c#4.1"])];
         let (parent, child) = (RunId::new().to_string(), RunId::new().to_string());
-        let runs = vec![run_record(&parent, Some("c#4.1"), None), run_record(&child, Some("c#4.1"), Some(parent.as_str()))];
+        let runs = vec![
+            run_record(&parent, Some("c#4.1"), None),
+            run_record(&child, Some("c#4.1"), Some(parent.as_str())),
+        ];
 
         let report = PlanActualDiff::new(declared_edges(&tasks), observed_edges(&runs), Vec::new());
-        assert!(report.edges.is_empty(), "a task is never its own antecedent: {:?}", report.edges);
+        assert!(
+            report.edges.is_empty(),
+            "a task is never its own antecedent: {:?}",
+            report.edges
+        );
         assert_eq!((report.declared, report.observed), (0, 0));
     }
 
@@ -2102,7 +2439,11 @@ mod tests {
             run_record(&unbound_root, None, None),
             // Bound to a task, but its parent names no task, so the
             // FROM end of the edge is unknowable.
-            run_record(&RunId::new().to_string(), Some("c#5.2"), Some(unbound_root.as_str())),
+            run_record(
+                &RunId::new().to_string(),
+                Some("c#5.2"),
+                Some(unbound_root.as_str()),
+            ),
             // Bound to a task with no parent: a legitimate root
             // dispatch, usable as a parent but never a child.
             run_record(&bound_root, Some("c#5.1"), None),
@@ -2111,7 +2452,11 @@ mod tests {
             run_record(&RunId::new().to_string(), None, Some(bound_root.as_str())),
             // A parent_run_id naming a run that is not in the corpus
             // at all.
-            run_record(&RunId::new().to_string(), Some("c#5.3"), Some(absent_parent.as_str())),
+            run_record(
+                &RunId::new().to_string(),
+                Some("c#5.3"),
+                Some(absent_parent.as_str()),
+            ),
         ];
 
         assert!(observed_edges(&runs).is_empty());
@@ -2126,7 +2471,11 @@ mod tests {
         let report = diff(dir.path());
         assert!(report.edges.is_empty());
         assert_eq!((report.declared, report.observed), (0, 0));
-        assert!(report.notes.is_empty(), "nothing is unreadable, so nothing degrades: {:?}", report.notes);
+        assert!(
+            report.notes.is_empty(),
+            "nothing is unreadable, so nothing degrades: {:?}",
+            report.notes
+        );
         assert_eq!(
             format_human(&report),
             "canon runs diff: declared=0 observed=0 satisfied=0 declared-not-observed=0 observed-not-declared=0\
@@ -2161,7 +2510,8 @@ mod tests {
 
     #[test]
     fn the_json_shape_keys_counts_by_the_same_class_vocabulary_each_edge_carries() {
-        let payload: Value = serde_json::to_value(diff_report(&one_of_each_class())).expect("--json emits valid JSON");
+        let payload: Value = serde_json::to_value(diff_report(&one_of_each_class()))
+            .expect("--json emits valid JSON");
 
         assert_eq!(payload["declared"], 2);
         assert_eq!(payload["observed"], 2);
@@ -2178,7 +2528,10 @@ mod tests {
         // keyed by the SAME strings the per-edge `class` field carries.
         for edge in payload["edges"].as_array().expect("edges is an array") {
             let class = edge["class"].as_str().expect("class is a string");
-            assert_eq!(payload["counts"][class], 1, "counts is not keyed by `{class}`");
+            assert_eq!(
+                payload["counts"][class], 1,
+                "counts is not keyed by `{class}`"
+            );
         }
     }
 
@@ -2189,20 +2542,46 @@ mod tests {
     #[test]
     fn ordering_is_total_and_independent_of_input_order() {
         let (root, child) = (RunId::new().to_string(), RunId::new().to_string());
-        let forward_tasks = vec![task("c#1.2", &["c#1.1"]), task("c#1.10", &["c#1.2"]), task("c#2.1", &["c#1.10"])];
-        let forward_runs = vec![run_record(&root, Some("c#1.1"), None), run_record(&child, Some("c#1.2"), Some(root.as_str()))];
+        let forward_tasks = vec![
+            task("c#1.2", &["c#1.1"]),
+            task("c#1.10", &["c#1.2"]),
+            task("c#2.1", &["c#1.10"]),
+        ];
+        let forward_runs = vec![
+            run_record(&root, Some("c#1.1"), None),
+            run_record(&child, Some("c#1.2"), Some(root.as_str())),
+        ];
         let reverse_tasks: Vec<Value> = forward_tasks.iter().rev().cloned().collect();
         let reverse_runs: Vec<Value> = forward_runs.iter().rev().cloned().collect();
 
-        let forward = PlanActualDiff::new(declared_edges(&forward_tasks), observed_edges(&forward_runs), Vec::new());
-        let reverse = PlanActualDiff::new(declared_edges(&reverse_tasks), observed_edges(&reverse_runs), Vec::new());
+        let forward = PlanActualDiff::new(
+            declared_edges(&forward_tasks),
+            observed_edges(&forward_runs),
+            Vec::new(),
+        );
+        let reverse = PlanActualDiff::new(
+            declared_edges(&reverse_tasks),
+            observed_edges(&reverse_runs),
+            Vec::new(),
+        );
         assert_eq!(format_human(&forward), format_human(&reverse));
-        assert_eq!(serde_json::to_string(&diff_report(&forward)).unwrap(), serde_json::to_string(&diff_report(&reverse)).unwrap());
+        assert_eq!(
+            serde_json::to_string(&diff_report(&forward)).unwrap(),
+            serde_json::to_string(&diff_report(&reverse)).unwrap()
+        );
 
-        let rendered: Vec<String> = forward.edges.iter().map(|classified| format!("{} -> {}", classified.edge.from, classified.edge.to)).collect();
+        let rendered: Vec<String> = forward
+            .edges
+            .iter()
+            .map(|classified| format!("{} -> {}", classified.edge.from, classified.edge.to))
+            .collect();
         assert_eq!(
             rendered,
-            vec!["c#1.1 -> c#1.2".to_string(), "c#1.2 -> c#1.10".to_string(), "c#1.10 -> c#2.1".to_string()],
+            vec![
+                "c#1.1 -> c#1.2".to_string(),
+                "c#1.2 -> c#1.10".to_string(),
+                "c#1.10 -> c#2.1".to_string()
+            ],
             "`#1.2` sorts before `#1.10`; a lexicographic compare would order them the other way"
         );
     }
@@ -2216,8 +2595,15 @@ mod tests {
     fn dispatch_side_channel_manifests_are_read_as_runs() {
         let dir = TempDir::new().expect("tempdir");
         let (parent, child) = (RunId::new(), RunId::new());
-        for run in [run_manifest(parent, Some("c#6.1"), None), run_manifest(child, Some("c#6.2"), Some(parent))] {
-            write_manifest(dir.path(), &format!("{}.json", run.run_id), &serde_json::to_string(&run).expect("manifest"));
+        for run in [
+            run_manifest(parent, Some("c#6.1"), None),
+            run_manifest(child, Some("c#6.2"), Some(parent)),
+        ] {
+            write_manifest(
+                dir.path(),
+                &format!("{}.json", run.run_id),
+                &serde_json::to_string(&run).expect("manifest"),
+            );
         }
         // A file that is not JSON at all is skipped WITH a note, never
         // aborting the read.
@@ -2226,8 +2612,15 @@ mod tests {
         let mut notes = Vec::new();
         let runs = read_dispatch_manifests(dir.path(), &mut notes);
         assert_eq!(runs.len(), 2);
-        assert_eq!(notes.len(), 1, "the torn manifest is the only note: {notes:?}");
-        assert_eq!(observed_edges(&runs), BTreeSet::from([edge("c#6.1", "c#6.2")]));
+        assert_eq!(
+            notes.len(),
+            1,
+            "the torn manifest is the only note: {notes:?}"
+        );
+        assert_eq!(
+            observed_edges(&runs),
+            BTreeSet::from([edge("c#6.1", "c#6.2")])
+        );
     }
 
     /// [`observed_edges`] reads four strings off a record, so untyped
@@ -2242,15 +2635,28 @@ mod tests {
         let (parent, child) = (RunId::new().to_string(), RunId::new().to_string());
         // Exactly the four strings the edge builder reads, in valid
         // JSON — and nothing else a `Run` requires.
-        for (run_id, task_id, parent_run_id) in [(&parent, "c#7.1", None), (&child, "c#7.2", Some(parent.as_str()))] {
+        for (run_id, task_id, parent_run_id) in [
+            (&parent, "c#7.1", None),
+            (&child, "c#7.2", Some(parent.as_str())),
+        ] {
             let record = run_record(run_id, Some(task_id), parent_run_id);
-            write_manifest(dir.path(), &format!("{run_id}.json"), &serde_json::to_string(&record).expect("record"));
+            write_manifest(
+                dir.path(),
+                &format!("{run_id}.json"),
+                &serde_json::to_string(&record).expect("record"),
+            );
         }
 
         let mut notes = Vec::new();
         let runs = read_dispatch_manifests(dir.path(), &mut notes);
-        assert!(runs.is_empty(), "a bare four-string object is not a Run: {runs:?}");
-        assert!(observed_edges(&runs).is_empty(), "non-Run JSON must not mint an edge");
+        assert!(
+            runs.is_empty(),
+            "a bare four-string object is not a Run: {runs:?}"
+        );
+        assert!(
+            observed_edges(&runs).is_empty(),
+            "non-Run JSON must not mint an edge"
+        );
         assert_eq!(notes.len(), 2, "each rejected file is named: {notes:?}");
     }
 
@@ -2264,15 +2670,30 @@ mod tests {
         let dir = TempDir::new().expect("tempdir");
         let (parent, child) = (RunId::new(), RunId::new());
         let parent_run = run_manifest(parent, Some("c#8.1"), None);
-        write_manifest(dir.path(), &format!("{parent}.json"), &serde_json::to_string(&parent_run).expect("manifest"));
+        write_manifest(
+            dir.path(),
+            &format!("{parent}.json"),
+            &serde_json::to_string(&parent_run).expect("manifest"),
+        );
         // A real `Run`, but copied under a run id that is not its own.
         let impostor = run_manifest(child, Some("c#8.2"), Some(parent));
-        write_manifest(dir.path(), &format!("{}.json", RunId::new()), &serde_json::to_string(&impostor).expect("manifest"));
+        write_manifest(
+            dir.path(),
+            &format!("{}.json", RunId::new()),
+            &serde_json::to_string(&impostor).expect("manifest"),
+        );
 
         let mut notes = Vec::new();
         let runs = read_dispatch_manifests(dir.path(), &mut notes);
-        assert_eq!(runs.len(), 1, "only the correctly-filed manifest is admitted: {runs:?}");
-        assert!(observed_edges(&runs).is_empty(), "the misfiled child must contribute no edge");
+        assert_eq!(
+            runs.len(),
+            1,
+            "only the correctly-filed manifest is admitted: {runs:?}"
+        );
+        assert!(
+            observed_edges(&runs).is_empty(),
+            "the misfiled child must contribute no edge"
+        );
         assert_eq!(notes.len(), 1, "the misfiled manifest is named: {notes:?}");
     }
 
@@ -2292,16 +2713,24 @@ mod tests {
         let absent = TempDir::new().expect("tempdir");
         let mut absent_notes = Vec::new();
         assert!(read_dispatch_manifests(absent.path(), &mut absent_notes).is_empty());
-        assert!(absent_notes.is_empty(), "never-dispatched-here is not a degrade: {absent_notes:?}");
+        assert!(
+            absent_notes.is_empty(),
+            "never-dispatched-here is not a degrade: {absent_notes:?}"
+        );
 
         let dir = TempDir::new().expect("tempdir");
         std::fs::create_dir_all(dir.path().join(".canon")).expect("the .canon dir");
-        std::fs::write(dir.path().join(DISPATCH_DIR), b"not a directory").expect("occupy the side-channel path");
+        std::fs::write(dir.path().join(DISPATCH_DIR), b"not a directory")
+            .expect("occupy the side-channel path");
 
         let mut notes = Vec::new();
         let runs = read_dispatch_manifests(dir.path(), &mut notes);
         assert!(runs.is_empty());
-        assert_eq!(notes.len(), 1, "an unlistable side-channel is reported, never silent: {notes:?}");
+        assert_eq!(
+            notes.len(),
+            1,
+            "an unlistable side-channel is reported, never silent: {notes:?}"
+        );
     }
 }
 
@@ -2332,8 +2761,11 @@ mod begin_tests {
     pub(crate) fn write_openspec_change(root: &Path, change_id: &str, rows: &str) {
         let change_dir = root.join(change_id);
         std::fs::create_dir_all(&change_dir).expect("creating the change dir");
-        std::fs::write(change_dir.join("proposal.md"), format!("# {change_id}\n\n## Why\n\nTo exercise --task resolution.\n"))
-            .expect("writing proposal.md");
+        std::fs::write(
+            change_dir.join("proposal.md"),
+            format!("# {change_id}\n\n## Why\n\nTo exercise --task resolution.\n"),
+        )
+        .expect("writing proposal.md");
         std::fs::write(change_dir.join("tasks.md"), rows).expect("writing tasks.md");
     }
 
@@ -2343,8 +2775,11 @@ mod begin_tests {
     /// resolve a task through.
     fn repo_with_plan_corpus() -> TempDir {
         let tmp = tempfile::tempdir().expect("a temp dir");
-        std::fs::write(tmp.path().join("canon.yaml"), "plans:\n  sources:\n    - dialect: openspec\n      root: plans\n")
-            .expect("writing canon.yaml");
+        std::fs::write(
+            tmp.path().join("canon.yaml"),
+            "plans:\n  sources:\n    - dialect: openspec\n      root: plans\n",
+        )
+        .expect("writing canon.yaml");
         write_openspec_change(
             &tmp.path().join("plans"),
             "demo-change",
@@ -2360,8 +2795,11 @@ mod begin_tests {
     /// cannot tell a real row from an invented one.
     fn repo_with_superpowers_corpus() -> TempDir {
         let tmp = tempfile::tempdir().expect("a temp dir");
-        std::fs::write(tmp.path().join("canon.yaml"), "plans:\n  sources:\n    - dialect: superpowers\n      root: plans\n")
-            .expect("writing canon.yaml");
+        std::fs::write(
+            tmp.path().join("canon.yaml"),
+            "plans:\n  sources:\n    - dialect: superpowers\n      root: plans\n",
+        )
+        .expect("writing canon.yaml");
         std::fs::create_dir_all(tmp.path().join("plans")).expect("creating the plans dir");
         std::fs::write(
             tmp.path().join("plans").join("sp-plan.md"),
@@ -2376,7 +2814,8 @@ mod begin_tests {
     /// unknown id.
     fn repo_without_plan_sources() -> TempDir {
         let tmp = tempfile::tempdir().expect("a temp dir");
-        std::fs::write(tmp.path().join("canon.yaml"), "project: demo\n").expect("writing canon.yaml");
+        std::fs::write(tmp.path().join("canon.yaml"), "project: demo\n")
+            .expect("writing canon.yaml");
         tmp
     }
 
@@ -2390,18 +2829,45 @@ mod begin_tests {
     #[test]
     fn a_dispatch_with_neither_flag_writes_todays_exact_manifest() {
         let tmp = repo_without_plan_sources();
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default())
-            .expect("a dispatch with no binding always succeeds");
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect("a dispatch with no binding always succeeds");
 
-        let manifest = std::fs::read_to_string(&begun.manifest_path).expect("the manifest was written");
-        assert!(!manifest.contains("task_id"), "a no-flag manifest must carry NO task_id key at all:\n{manifest}");
-        assert!(!manifest.contains("parent_run_id"), "a no-flag manifest must carry NO parent_run_id key at all:\n{manifest}");
+        let manifest =
+            std::fs::read_to_string(&begun.manifest_path).expect("the manifest was written");
+        assert!(
+            !manifest.contains("task_id"),
+            "a no-flag manifest must carry NO task_id key at all:\n{manifest}"
+        );
+        assert!(
+            !manifest.contains("parent_run_id"),
+            "a no-flag manifest must carry NO parent_run_id key at all:\n{manifest}"
+        );
 
-        let lineage = begun.run.lineage.clone().expect("a dispatch always records lineage");
-        let unbound = Run::new(begun.run.envelope.clone(), begun.run.run_id, None, None, begun.run.status, begun.run.started_at, begun.run.ended_at)
-            .with_injected_guidance(begun.run.injected_guidance.clone())
-            .with_lineage(lineage);
-        let expected = serde_json::to_string_pretty(&unbound).expect("a Run is always serializable");
+        let lineage = begun
+            .run
+            .lineage
+            .clone()
+            .expect("a dispatch always records lineage");
+        let unbound = Run::new(
+            begun.run.envelope.clone(),
+            begun.run.run_id,
+            None,
+            None,
+            begun.run.status,
+            begun.run.started_at,
+            begun.run.ended_at,
+        )
+        .with_injected_guidance(begun.run.injected_guidance.clone())
+        .with_lineage(lineage);
+        let expected =
+            serde_json::to_string_pretty(&unbound).expect("a Run is always serializable");
         assert_eq!(manifest, expected, "an unbound dispatch must write the run serialized without binding fields, byte for byte");
     }
 
@@ -2409,22 +2875,56 @@ mod begin_tests {
     fn an_unbound_dispatch_omits_binding_keys_but_records_deterministic_lineage() {
         let tmp = repo_without_plan_sources();
         let surface = resolve_surface(tmp.path(), ContextOptions::default());
-        let expected_context_digest = format!("sha256:{:x}", Sha256::digest(render_json(&surface).as_bytes()));
-        let first = begin(tmp.path(), &role(), &regime(), "omp-agent", &DispatchBinding::default(), &DispatchMetadata::default())
-            .expect("an unbound dispatch succeeds");
-        let second = begin(tmp.path(), &role(), &regime(), "different-agent", &DispatchBinding::default(), &DispatchMetadata::default())
-            .expect("a repeated dispatch succeeds");
+        let expected_context_digest = format!(
+            "sha256:{:x}",
+            Sha256::digest(render_json(&surface).as_bytes())
+        );
+        let first = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "omp-agent",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect("an unbound dispatch succeeds");
+        let second = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "different-agent",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect("a repeated dispatch succeeds");
 
-        let first_manifest: Value = serde_json::from_slice(&std::fs::read(&first.manifest_path).unwrap()).unwrap();
-        let second_manifest: Value = serde_json::from_slice(&std::fs::read(&second.manifest_path).unwrap()).unwrap();
+        let first_manifest: Value =
+            serde_json::from_slice(&std::fs::read(&first.manifest_path).unwrap()).unwrap();
+        let second_manifest: Value =
+            serde_json::from_slice(&std::fs::read(&second.manifest_path).unwrap()).unwrap();
         for manifest in [&first_manifest, &second_manifest] {
-            assert!(manifest.get("task_id").is_none(), "unbound dispatch must omit task_id");
-            assert!(manifest.get("parent_run_id").is_none(), "root dispatch must omit parent_run_id");
-            assert!(manifest["lineage"].get("provider").is_none(), "provider must not be inferred from agent_id");
+            assert!(
+                manifest.get("task_id").is_none(),
+                "unbound dispatch must omit task_id"
+            );
+            assert!(
+                manifest.get("parent_run_id").is_none(),
+                "root dispatch must omit parent_run_id"
+            );
+            assert!(
+                manifest["lineage"].get("provider").is_none(),
+                "provider must not be inferred from agent_id"
+            );
             assert!(manifest["lineage"].get("model").is_none());
             assert!(manifest["lineage"].get("skill").is_none());
-            assert_eq!(manifest["lineage"]["context"]["digest"], expected_context_digest);
-            assert_eq!(manifest["lineage"]["context"]["capability_version"], surface.capability_version);
+            assert_eq!(
+                manifest["lineage"]["context"]["digest"],
+                expected_context_digest
+            );
+            assert_eq!(
+                manifest["lineage"]["context"]["capability_version"],
+                surface.capability_version
+            );
             assert_eq!(manifest["lineage"]["policy"]["digest"], "sha256:absent");
         }
         assert_eq!(
@@ -2444,13 +2944,29 @@ mod begin_tests {
             skill_digest: Some("sha256:skill-digest".into()),
             ..DispatchMetadata::default()
         };
-        let begun = begin(tmp.path(), &role(), &regime(), "agent-provider-looking", &DispatchBinding::default(), &metadata)
-            .expect("declared metadata dispatches");
-        assert_eq!(begun.run.lineage.as_ref().unwrap().provider.as_deref(), Some("provider with spaces"));
-        assert_eq!(begun.run.lineage.as_ref().unwrap().model.as_deref(), Some("model/@declared"));
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "agent-provider-looking",
+            &DispatchBinding::default(),
+            &metadata,
+        )
+        .expect("declared metadata dispatches");
+        assert_eq!(
+            begun.run.lineage.as_ref().unwrap().provider.as_deref(),
+            Some("provider with spaces")
+        );
+        assert_eq!(
+            begun.run.lineage.as_ref().unwrap().model.as_deref(),
+            Some("model/@declared")
+        );
         assert_eq!(
             begun.run.lineage.as_ref().unwrap().skill,
-            Some(SkillSnapshot { id: "skill-id".into(), digest: Some("sha256:skill-digest".into()) })
+            Some(SkillSnapshot {
+                id: "skill-id".into(),
+                digest: Some("sha256:skill-digest".into())
+            })
         );
     }
 
@@ -2464,7 +2980,8 @@ mod begin_tests {
             prompt_system: Some(PathBuf::from("system.md")),
             ..ContextPackSpec::default()
         };
-        crate::context_pack::register_prompt_bundle(tmp.path(), "reviewer", "v1", &bundle_spec).unwrap();
+        crate::context_pack::register_prompt_bundle(tmp.path(), "reviewer", "v1", &bundle_spec)
+            .unwrap();
         let manifest = tmp.path().join("inputs.json");
         let explicit_spec = ContextPackSpec {
             manifest_version: 1,
@@ -2474,11 +2991,32 @@ mod begin_tests {
         std::fs::write(&manifest, serde_json::to_vec(&explicit_spec).unwrap()).unwrap();
         let metadata = DispatchMetadata {
             context_manifest: Some(PathBuf::from("inputs.json")),
-            prompt_bundle: Some(PromptBundleSelection { name: "reviewer".into(), version: "v1".into() }),
+            prompt_bundle: Some(PromptBundleSelection {
+                name: "reviewer".into(),
+                version: "v1".into(),
+            }),
             ..DispatchMetadata::default()
         };
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &metadata).unwrap();
-        let pack_id = begun.run.lineage.as_ref().unwrap().context.as_ref().unwrap().pack_id.clone().unwrap();
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &metadata,
+        )
+        .unwrap();
+        let pack_id = begun
+            .run
+            .lineage
+            .as_ref()
+            .unwrap()
+            .context
+            .as_ref()
+            .unwrap()
+            .pack_id
+            .clone()
+            .unwrap();
         let pack = crate::context_pack::show(tmp.path(), &pack_id).unwrap();
         assert_eq!(pack.selected_docs.len(), 1);
         assert_eq!(pack.selected_docs[0].path, "selected.md");
@@ -2495,43 +3033,104 @@ mod begin_tests {
             prompt_system: Some(PathBuf::from("system.md")),
             ..ContextPackSpec::default()
         };
-        crate::context_pack::register_prompt_bundle(tmp.path(), "reviewer", "v1", &bundle_spec).unwrap();
+        crate::context_pack::register_prompt_bundle(tmp.path(), "reviewer", "v1", &bundle_spec)
+            .unwrap();
         let bundle_path = tmp.path().join(".canon/prompts/reviewer/v1.json");
-        let mut bundle: Value = serde_json::from_slice(&std::fs::read(&bundle_path).unwrap()).unwrap();
+        let mut bundle: Value =
+            serde_json::from_slice(&std::fs::read(&bundle_path).unwrap()).unwrap();
         bundle["digest"] = Value::String("sha256:tampered".into());
         std::fs::write(&bundle_path, serde_json::to_vec(&bundle).unwrap()).unwrap();
         let metadata = DispatchMetadata {
-            prompt_bundle: Some(PromptBundleSelection { name: "reviewer".into(), version: "v1".into() }),
+            prompt_bundle: Some(PromptBundleSelection {
+                name: "reviewer".into(),
+                version: "v1".into(),
+            }),
             ..DispatchMetadata::default()
         };
-        let error = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &metadata).unwrap_err();
-        assert!(matches!(error, DispatchError::ContextPack(ContextPackError::PromptBundle { .. })));
+        let error = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &metadata,
+        )
+        .unwrap_err();
+        assert!(matches!(
+            error,
+            DispatchError::ContextPack(ContextPackError::PromptBundle { .. })
+        ));
         assert!(!tmp.path().join(DISPATCH_DIR).exists());
     }
 
     #[test]
     fn skill_digest_without_skill_id_is_rejected_before_writing() {
         let tmp = repo_without_plan_sources();
-        let metadata = DispatchMetadata { skill_digest: Some("sha256:orphan".into()), ..DispatchMetadata::default() };
-        let error = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &metadata)
-            .expect_err("a digest without an id is invalid usage");
+        let metadata = DispatchMetadata {
+            skill_digest: Some("sha256:orphan".into()),
+            ..DispatchMetadata::default()
+        };
+        let error = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &metadata,
+        )
+        .expect_err("a digest without an id is invalid usage");
         assert!(matches!(error, DispatchError::SkillDigestWithoutId));
         assert!(error.is_usage());
-        assert!(!tmp.path().join(DISPATCH_DIR).exists(), "usage refusal must not mint or write");
+        assert!(
+            !tmp.path().join(DISPATCH_DIR).exists(),
+            "usage refusal must not mint or write"
+        );
     }
 
     #[test]
     fn policy_digest_distinguishes_absence_from_raw_present_bytes() {
         let tmp = repo_without_plan_sources();
-        let absent = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default())
-            .expect("dispatch without policy succeeds");
-        let absent_digest = absent.run.lineage.as_ref().unwrap().policy.as_ref().unwrap().digest.clone();
+        let absent = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect("dispatch without policy succeeds");
+        let absent_digest = absent
+            .run
+            .lineage
+            .as_ref()
+            .unwrap()
+            .policy
+            .as_ref()
+            .unwrap()
+            .digest
+            .clone();
         std::fs::create_dir_all(tmp.path().join(".canon")).unwrap();
         let raw_policy = b"trust_required:\n  p1: human\n";
         std::fs::write(tmp.path().join(".canon/policy.yaml"), raw_policy).unwrap();
-        let present = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default())
-            .expect("dispatch with policy succeeds");
-        let present_digest = present.run.lineage.as_ref().unwrap().policy.as_ref().unwrap().digest.clone();
+        let present = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect("dispatch with policy succeeds");
+        let present_digest = present
+            .run
+            .lineage
+            .as_ref()
+            .unwrap()
+            .policy
+            .as_ref()
+            .unwrap()
+            .digest
+            .clone();
         assert_eq!(present_digest, sha256_digest(raw_policy));
         assert_ne!(absent_digest, present_digest);
         assert!(absent_digest.starts_with("sha256:"));
@@ -2547,11 +3146,25 @@ mod begin_tests {
         let task_id = TaskId::parse("demo-change#1.1").expect("a literal task id");
         let parent = RunId::new();
 
-        let binding = DispatchBinding { task_id: Some(task_id.clone()), parent_run_id: Some(parent), ..Default::default() };
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &binding, &DispatchMetadata::default()).expect("a task that exists in the corpus dispatches");
+        let binding = DispatchBinding {
+            task_id: Some(task_id.clone()),
+            parent_run_id: Some(parent),
+            ..Default::default()
+        };
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &binding,
+            &DispatchMetadata::default(),
+        )
+        .expect("a task that exists in the corpus dispatches");
 
-        let manifest = std::fs::read_to_string(&begun.manifest_path).expect("the manifest was written");
-        let round_tripped: Run = serde_json::from_str(&manifest).expect("the manifest deserializes as a Run");
+        let manifest =
+            std::fs::read_to_string(&begun.manifest_path).expect("the manifest was written");
+        let round_tripped: Run =
+            serde_json::from_str(&manifest).expect("the manifest deserializes as a Run");
         assert_eq!(round_tripped.task_id, Some(task_id));
         assert_eq!(round_tripped.parent_run_id, Some(parent));
     }
@@ -2565,8 +3178,20 @@ mod begin_tests {
     fn an_already_flipped_row_is_still_a_bindable_task() {
         let tmp = repo_with_plan_corpus();
         let task_id = TaskId::parse("demo-change#1.2").expect("a literal task id");
-        let binding = DispatchBinding { task_id: Some(task_id.clone()), parent_run_id: None, ..Default::default() };
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &binding, &DispatchMetadata::default()).expect("an already-done task is still a real task");
+        let binding = DispatchBinding {
+            task_id: Some(task_id.clone()),
+            parent_run_id: None,
+            ..Default::default()
+        };
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &binding,
+            &DispatchMetadata::default(),
+        )
+        .expect("an already-done task is still a real task");
         assert_eq!(begun.run.task_id, Some(task_id));
     }
 
@@ -2576,13 +3201,33 @@ mod begin_tests {
     #[test]
     fn validating_a_task_never_mutates_the_plan_document() {
         let tmp = repo_with_plan_corpus();
-        let tasks_md = tmp.path().join("plans").join("demo-change").join("tasks.md");
+        let tasks_md = tmp
+            .path()
+            .join("plans")
+            .join("demo-change")
+            .join("tasks.md");
         let before = std::fs::read_to_string(&tasks_md).expect("the fixture tasks.md");
 
-        let binding = DispatchBinding { task_id: Some(TaskId::parse("demo-change#1.1").expect("a literal task id")), parent_run_id: None, ..Default::default() };
-        begin(tmp.path(), &role(), &regime(), "canon", &binding, &DispatchMetadata::default()).expect("the dispatch succeeds");
+        let binding = DispatchBinding {
+            task_id: Some(TaskId::parse("demo-change#1.1").expect("a literal task id")),
+            parent_run_id: None,
+            ..Default::default()
+        };
+        begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &binding,
+            &DispatchMetadata::default(),
+        )
+        .expect("the dispatch succeeds");
 
-        assert_eq!(std::fs::read_to_string(&tasks_md).expect("tasks.md still readable"), before, "resolving a task must leave the document byte-identical");
+        assert_eq!(
+            std::fs::read_to_string(&tasks_md).expect("tasks.md still readable"),
+            before,
+            "resolving a task must leave the document byte-identical"
+        );
     }
 
     /// Task 1.2: loud, naming the id, and — the point of validating
@@ -2590,13 +3235,37 @@ mod begin_tests {
     #[test]
     fn an_unknown_row_fails_loud_naming_the_id_and_persists_no_manifest() {
         let tmp = repo_with_plan_corpus();
-        let binding = DispatchBinding { task_id: Some(TaskId::parse("demo-change#9.9").expect("a literal task id")), parent_run_id: None, ..Default::default() };
-        let err = begin(tmp.path(), &role(), &regime(), "canon", &binding, &DispatchMetadata::default()).expect_err("a row that is not in the document must be rejected");
+        let binding = DispatchBinding {
+            task_id: Some(TaskId::parse("demo-change#9.9").expect("a literal task id")),
+            parent_run_id: None,
+            ..Default::default()
+        };
+        let err = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &binding,
+            &DispatchMetadata::default(),
+        )
+        .expect_err("a row that is not in the document must be rejected");
 
-        assert!(matches!(err, DispatchError::TaskNotFound { .. }), "expected TaskNotFound, got {err:?}");
-        assert!(err.to_string().contains("demo-change#9.9"), "the message must name the rejected id: {err}");
-        assert!(err.is_usage(), "an unknown --task is a fixable invocation, exit 2");
-        assert!(!tmp.path().join(DISPATCH_DIR).exists(), "a rejected binding must leave no dispatch record behind");
+        assert!(
+            matches!(err, DispatchError::TaskNotFound { .. }),
+            "expected TaskNotFound, got {err:?}"
+        );
+        assert!(
+            err.to_string().contains("demo-change#9.9"),
+            "the message must name the rejected id: {err}"
+        );
+        assert!(
+            err.is_usage(),
+            "an unknown --task is a fixable invocation, exit 2"
+        );
+        assert!(
+            !tmp.path().join(DISPATCH_DIR).exists(),
+            "a rejected binding must leave no dispatch record behind"
+        );
     }
 
     /// The loop-exhaustion path: no configured source locates the
@@ -2604,12 +3273,30 @@ mod begin_tests {
     #[test]
     fn a_change_no_source_carries_fails_loud_naming_the_sources_consulted() {
         let tmp = repo_with_plan_corpus();
-        let binding = DispatchBinding { task_id: Some(TaskId::parse("no-such-change#1.1").expect("a literal task id")), parent_run_id: None, ..Default::default() };
-        let err = begin(tmp.path(), &role(), &regime(), "canon", &binding, &DispatchMetadata::default()).expect_err("an unknown change must be rejected");
+        let binding = DispatchBinding {
+            task_id: Some(TaskId::parse("no-such-change#1.1").expect("a literal task id")),
+            parent_run_id: None,
+            ..Default::default()
+        };
+        let err = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &binding,
+            &DispatchMetadata::default(),
+        )
+        .expect_err("an unknown change must be rejected");
 
-        assert!(matches!(err, DispatchError::TaskNotFound { .. }), "expected TaskNotFound, got {err:?}");
+        assert!(
+            matches!(err, DispatchError::TaskNotFound { .. }),
+            "expected TaskNotFound, got {err:?}"
+        );
         let message = err.to_string();
-        assert!(message.contains("no-such-change#1.1"), "the message must name the rejected id: {message}");
+        assert!(
+            message.contains("no-such-change#1.1"),
+            "the message must name the rejected id: {message}"
+        );
     }
 
     /// Task 1.2's second half: "there is nowhere for any id to be
@@ -2617,12 +3304,30 @@ mod begin_tests {
     #[test]
     fn a_repo_with_no_plan_sources_reports_distinctly_from_an_unknown_task() {
         let tmp = repo_without_plan_sources();
-        let binding = DispatchBinding { task_id: Some(TaskId::parse("demo-change#1.1").expect("a literal task id")), parent_run_id: None, ..Default::default() };
-        let err = begin(tmp.path(), &role(), &regime(), "canon", &binding, &DispatchMetadata::default()).expect_err("--task against no corpus must be rejected");
+        let binding = DispatchBinding {
+            task_id: Some(TaskId::parse("demo-change#1.1").expect("a literal task id")),
+            parent_run_id: None,
+            ..Default::default()
+        };
+        let err = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &binding,
+            &DispatchMetadata::default(),
+        )
+        .expect_err("--task against no corpus must be rejected");
 
-        assert!(matches!(err, DispatchError::NoPlanSources { .. }), "expected NoPlanSources, got {err:?}");
+        assert!(
+            matches!(err, DispatchError::NoPlanSources { .. }),
+            "expected NoPlanSources, got {err:?}"
+        );
         assert!(err.is_usage());
-        assert!(!tmp.path().join(DISPATCH_DIR).exists(), "a rejected binding must leave no dispatch record behind");
+        assert!(
+            !tmp.path().join(DISPATCH_DIR).exists(),
+            "a rejected binding must leave no dispatch record behind"
+        );
     }
 
     /// BLOCKER regression (`ReviewDispatch`): the superpowers dialect's
@@ -2635,15 +3340,38 @@ mod begin_tests {
     #[test]
     fn a_nonexistent_superpowers_row_is_rejected_even_though_its_change_doc_exists() {
         let tmp = repo_with_superpowers_corpus();
-        let binding = DispatchBinding { task_id: Some(TaskId::parse("sp-plan#9").expect("a literal task id")), parent_run_id: None, ..Default::default() };
-        let err = begin(tmp.path(), &role(), &regime(), "canon", &binding, &DispatchMetadata::default())
-            .expect_err("a section the plan doc does not have is not a bindable task");
+        let binding = DispatchBinding {
+            task_id: Some(TaskId::parse("sp-plan#9").expect("a literal task id")),
+            parent_run_id: None,
+            ..Default::default()
+        };
+        let err = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &binding,
+            &DispatchMetadata::default(),
+        )
+        .expect_err("a section the plan doc does not have is not a bindable task");
 
-        assert!(matches!(err, DispatchError::TaskNotFound { .. }), "expected TaskNotFound, got {err:?}");
+        assert!(
+            matches!(err, DispatchError::TaskNotFound { .. }),
+            "expected TaskNotFound, got {err:?}"
+        );
         let message = err.to_string();
-        assert!(message.contains("sp-plan#9"), "the message must name the rejected id: {message}");
-        assert!(message.contains("superpowers"), "the message must name the sources consulted: {message}");
-        assert!(!tmp.path().join(DISPATCH_DIR).exists(), "a rejected binding must leave no dispatch record behind");
+        assert!(
+            message.contains("sp-plan#9"),
+            "the message must name the rejected id: {message}"
+        );
+        assert!(
+            message.contains("superpowers"),
+            "the message must name the sources consulted: {message}"
+        );
+        assert!(
+            !tmp.path().join(DISPATCH_DIR).exists(),
+            "a rejected binding must leave no dispatch record behind"
+        );
     }
 
     /// The other half of the same blocker: tightening the check must
@@ -2654,8 +3382,20 @@ mod begin_tests {
     fn a_real_superpowers_row_is_bindable_in_the_dialect_that_cannot_flip() {
         let tmp = repo_with_superpowers_corpus();
         let task_id = TaskId::parse("sp-plan#1").expect("a literal task id");
-        let binding = DispatchBinding { task_id: Some(task_id.clone()), parent_run_id: None, ..Default::default() };
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &binding, &DispatchMetadata::default()).expect("a section the plan doc DOES have is bindable");
+        let binding = DispatchBinding {
+            task_id: Some(task_id.clone()),
+            parent_run_id: None,
+            ..Default::default()
+        };
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &binding,
+            &DispatchMetadata::default(),
+        )
+        .expect("a section the plan doc DOES have is bindable");
         assert_eq!(begun.run.task_id, Some(task_id));
     }
 
@@ -2671,8 +3411,16 @@ mod begin_tests {
             "plans:\n  sources:\n    - dialect: openspec\n      root: first\n    - dialect: openspec\n      root: second\n",
         )
         .expect("writing canon.yaml");
-        write_openspec_change(&tmp.path().join("first"), "shared-change", "- [ ] 1.1 Only in the first source\n");
-        write_openspec_change(&tmp.path().join("second"), "shared-change", "- [ ] 2.1 Only in the second source\n");
+        write_openspec_change(
+            &tmp.path().join("first"),
+            "shared-change",
+            "- [ ] 1.1 Only in the first source\n",
+        );
+        write_openspec_change(
+            &tmp.path().join("second"),
+            "shared-change",
+            "- [ ] 2.1 Only in the second source\n",
+        );
         tmp
     }
 
@@ -2681,10 +3429,21 @@ mod begin_tests {
     /// `PlanAdapter::parse` set, so a test can tell "the row is not
     /// there" apart from "the row is there and D8 disowns it".
     fn parsed_task_ids(root: &Path) -> Vec<TaskId> {
-        let entry = canon_ingest::find_plan_adapter("openspec").expect("the openspec dialect is registered");
-        let handle =
-            entry.adapter.resolve_source(&PlanSourceConfig { root: Some(root.to_path_buf()) }).expect("a configured root resolves");
-        entry.adapter.parse(&handle).tasks.into_iter().map(|task| task.task_id).collect()
+        let entry = canon_ingest::find_plan_adapter("openspec")
+            .expect("the openspec dialect is registered");
+        let handle = entry
+            .adapter
+            .resolve_source(&PlanSourceConfig {
+                root: Some(root.to_path_buf()),
+            })
+            .expect("a configured root resolves");
+        entry
+            .adapter
+            .parse(&handle)
+            .tasks
+            .into_iter()
+            .map(|task| task.task_id)
+            .collect()
     }
 
     /// BLOCKER regression (`ReReviewDispatch`, s41 `review-hardening`)
@@ -2709,14 +3468,37 @@ mod begin_tests {
             "the fixture's second source must really carry the row this test expects to be DISOWNED, not missing"
         );
 
-        let binding = DispatchBinding { task_id: Some(refused), parent_run_id: None, ..Default::default() };
-        let err =
-            begin(tmp.path(), &role(), &regime(), "canon", &binding, &DispatchMetadata::default()).expect_err("a row no import pass would persist is not bindable");
-        assert!(matches!(err, DispatchError::TaskNotFound { .. }), "expected TaskNotFound, got {err:?}");
+        let binding = DispatchBinding {
+            task_id: Some(refused),
+            parent_run_id: None,
+            ..Default::default()
+        };
+        let err = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &binding,
+            &DispatchMetadata::default(),
+        )
+        .expect_err("a row no import pass would persist is not bindable");
+        assert!(
+            matches!(err, DispatchError::TaskNotFound { .. }),
+            "expected TaskNotFound, got {err:?}"
+        );
         let message = err.to_string();
-        assert!(message.contains("shared-change#2.1"), "the message must name the rejected id: {message}");
-        assert!(err.is_usage(), "an unbindable --task is a fixable invocation, exit 2");
-        assert!(!tmp.path().join(DISPATCH_DIR).exists(), "a rejected binding must leave no dispatch record behind");
+        assert!(
+            message.contains("shared-change#2.1"),
+            "the message must name the rejected id: {message}"
+        );
+        assert!(
+            err.is_usage(),
+            "an unbindable --task is a fixable invocation, exit 2"
+        );
+        assert!(
+            !tmp.path().join(DISPATCH_DIR).exists(),
+            "a rejected binding must leave no dispatch record behind"
+        );
     }
 
     /// The other half of that inversion: mirroring the importer must
@@ -2729,9 +3511,20 @@ mod begin_tests {
     fn the_first_sources_row_still_binds_when_a_later_source_duplicates_its_change_id() {
         let tmp = repo_with_a_duplicated_change_id();
         let task_id = TaskId::parse("shared-change#1.1").expect("a literal task id");
-        let binding = DispatchBinding { task_id: Some(task_id.clone()), parent_run_id: None, ..Default::default() };
-        let begun =
-            begin(tmp.path(), &role(), &regime(), "canon", &binding, &DispatchMetadata::default()).expect("the row an import pass DOES persist is bindable");
+        let binding = DispatchBinding {
+            task_id: Some(task_id.clone()),
+            parent_run_id: None,
+            ..Default::default()
+        };
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &binding,
+            &DispatchMetadata::default(),
+        )
+        .expect("the row an import pass DOES persist is bindable");
         assert_eq!(begun.run.task_id, Some(task_id));
     }
 
@@ -2742,12 +3535,27 @@ mod begin_tests {
     #[test]
     fn a_row_no_source_carries_names_every_source_consulted_across_a_duplicate() {
         let tmp = repo_with_a_duplicated_change_id();
-        let missing = DispatchBinding { task_id: Some(TaskId::parse("shared-change#9.9").expect("a literal task id")), parent_run_id: None, ..Default::default() };
-        let err = begin(tmp.path(), &role(), &regime(), "canon", &missing, &DispatchMetadata::default()).expect_err("a row no source carries must be rejected");
+        let missing = DispatchBinding {
+            task_id: Some(TaskId::parse("shared-change#9.9").expect("a literal task id")),
+            parent_run_id: None,
+            ..Default::default()
+        };
+        let err = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &missing,
+            &DispatchMetadata::default(),
+        )
+        .expect_err("a row no source carries must be rejected");
         let message = err.to_string();
         for root in ["first", "second"] {
             let root_path = tmp.path().join(root).display().to_string();
-            assert!(message.contains("openspec") && message.contains(&root_path), "every source must be named before rejecting; missing `{root_path}` in: {message}");
+            assert!(
+                message.contains("openspec") && message.contains(&root_path),
+                "every source must be named before rejecting; missing `{root_path}` in: {message}"
+            );
         }
     }
 
@@ -2761,44 +3569,87 @@ mod begin_tests {
             skill_digest: Some("sha256:skill".into()),
             ..DispatchMetadata::default()
         };
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &metadata).expect("the dispatch begins");
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &metadata,
+        )
+        .expect("the dispatch begins");
         let lineage_before = serde_json::to_vec(begun.run.lineage.as_ref().unwrap()).unwrap();
         let ended = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("the run closes");
         let lineage_after = serde_json::to_vec(ended.run.lineage.as_ref().unwrap()).unwrap();
-        assert_eq!(lineage_after, lineage_before, "runs end must only change lifecycle fields");
-        let round_tripped: Run = serde_json::from_str(&std::fs::read_to_string(&ended.manifest_path).unwrap()).unwrap();
+        assert_eq!(
+            lineage_after, lineage_before,
+            "runs end must only change lifecycle fields"
+        );
+        let round_tripped: Run =
+            serde_json::from_str(&std::fs::read_to_string(&ended.manifest_path).unwrap()).unwrap();
         assert_eq!(round_tripped.lineage, ended.run.lineage);
     }
 
     #[test]
     fn beginning_then_ending_lands_a_terminal_status_and_an_ended_at() {
         let tmp = repo_without_plan_sources();
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
-        assert_eq!(begun.run.status, RunStatus::Running, "begin mints a Running run");
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect("the dispatch begins");
+        assert_eq!(
+            begun.run.status,
+            RunStatus::Running,
+            "begin mints a Running run"
+        );
         assert!(begun.run.ended_at.is_none(), "a begun run is not closed");
 
-        let ended = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("a running run closes");
+        let ended =
+            end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("a running run closes");
         assert_eq!(ended.run.status, RunStatus::Succeeded);
         let ended_at = ended.run.ended_at.expect("end always stamps ended_at");
-        assert!(ended_at >= begun.run.started_at, "a run cannot end before it started");
+        assert!(
+            ended_at >= begun.run.started_at,
+            "a run cannot end before it started"
+        );
 
-        let manifest = std::fs::read_to_string(&ended.manifest_path).expect("the manifest was rewritten in place");
-        let round_tripped: Run = serde_json::from_str(&manifest).expect("the manifest deserializes as a Run");
+        let manifest = std::fs::read_to_string(&ended.manifest_path)
+            .expect("the manifest was rewritten in place");
+        let round_tripped: Run =
+            serde_json::from_str(&manifest).expect("the manifest deserializes as a Run");
         assert_eq!(round_tripped.status, RunStatus::Succeeded);
         assert_eq!(round_tripped.ended_at, Some(ended_at));
-        assert_eq!(round_tripped.run_id, begun.run_id, "end rewrites the SAME manifest, never a new one");
+        assert_eq!(
+            round_tripped.run_id, begun.run_id,
+            "end rewrites the SAME manifest, never a new one"
+        );
     }
 
     #[test]
     fn ending_an_unknown_run_fails_loud_naming_the_id_and_the_path() {
         let tmp = repo_without_plan_sources();
         let missing = RunId::new();
-        let err = end(tmp.path(), missing, RunStatus::Succeeded).expect_err("a run that was never begun cannot be ended");
+        let err = end(tmp.path(), missing, RunStatus::Succeeded)
+            .expect_err("a run that was never begun cannot be ended");
 
-        assert!(matches!(err, DispatchError::NoSuchRun { .. }), "expected NoSuchRun, got {err:?}");
+        assert!(
+            matches!(err, DispatchError::NoSuchRun { .. }),
+            "expected NoSuchRun, got {err:?}"
+        );
         let message = err.to_string();
-        assert!(message.contains(&missing.to_string()), "the message must name the id: {message}");
-        assert!(message.contains(DISPATCH_DIR), "the message must name the path consulted: {message}");
+        assert!(
+            message.contains(&missing.to_string()),
+            "the message must name the id: {message}"
+        );
+        assert!(
+            message.contains(DISPATCH_DIR),
+            "the message must name the path consulted: {message}"
+        );
         assert!(err.is_usage());
     }
 
@@ -2807,18 +3658,43 @@ mod begin_tests {
     #[test]
     fn ending_an_already_ended_run_fails_loud_and_preserves_the_first_close() {
         let tmp = repo_without_plan_sources();
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
-        let first = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("the first close succeeds");
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect("the dispatch begins");
+        let first =
+            end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("the first close succeeds");
 
-        let err = end(tmp.path(), begun.run_id, RunStatus::Failed).expect_err("a second close must be rejected");
-        assert!(matches!(err, DispatchError::AlreadyEnded { .. }), "expected AlreadyEnded, got {err:?}");
-        assert!(err.to_string().contains("succeeded"), "the message must name the status already recorded: {err}");
+        let err = end(tmp.path(), begun.run_id, RunStatus::Failed)
+            .expect_err("a second close must be rejected");
+        assert!(
+            matches!(err, DispatchError::AlreadyEnded { .. }),
+            "expected AlreadyEnded, got {err:?}"
+        );
+        assert!(
+            err.to_string().contains("succeeded"),
+            "the message must name the status already recorded: {err}"
+        );
         assert!(err.is_usage());
 
-        let manifest = std::fs::read_to_string(&first.manifest_path).expect("the manifest survives the rejected close");
-        let round_tripped: Run = serde_json::from_str(&manifest).expect("the manifest deserializes as a Run");
-        assert_eq!(round_tripped.status, RunStatus::Succeeded, "the rejected close must not have rewritten the status");
-        assert_eq!(round_tripped.ended_at, first.run.ended_at, "the rejected close must not have rewritten ended_at");
+        let manifest = std::fs::read_to_string(&first.manifest_path)
+            .expect("the manifest survives the rejected close");
+        let round_tripped: Run =
+            serde_json::from_str(&manifest).expect("the manifest deserializes as a Run");
+        assert_eq!(
+            round_tripped.status,
+            RunStatus::Succeeded,
+            "the rejected close must not have rewritten the status"
+        );
+        assert_eq!(
+            round_tripped.ended_at, first.run.ended_at,
+            "the rejected close must not have rewritten ended_at"
+        );
     }
 
     /// The close lock file [`end`] locks, by the same construction
@@ -2837,14 +3713,23 @@ mod begin_tests {
         use std::io::{BufRead as _, BufReader};
         use std::process::{Command, Stdio};
         let mut child = Command::new(std::env::current_exe().expect("this test binary"))
-            .args(["--exact", "dispatch::begin_tests::hold_the_close_lock_helper", "--nocapture", "--test-threads", "1"])
+            .args([
+                "--exact",
+                "dispatch::begin_tests::hold_the_close_lock_helper",
+                "--nocapture",
+                "--test-threads",
+                "1",
+            ])
             .env(HOLD_ENV, lock)
             .stdout(Stdio::piped())
             .spawn()
             .expect("spawn the holder");
         let mut lines = BufReader::new(child.stdout.take().expect("the holder's stdout")).lines();
         loop {
-            let line = lines.next().expect("the holder says it holds the lock").expect("read the holder's stdout");
+            let line = lines
+                .next()
+                .expect("the holder says it holds the lock")
+                .expect("read the holder's stdout");
             if line.ends_with("HELD") {
                 break;
             }
@@ -2855,7 +3740,9 @@ mod begin_tests {
     /// Not a test: when `CANON_TEST_HOLD_CLOSE_LOCK` names a file this takes its OS lock, says so and waits to be killed.
     #[test]
     fn hold_the_close_lock_helper() {
-        let Some(path) = std::env::var_os(HOLD_ENV) else { return };
+        let Some(path) = std::env::var_os(HOLD_ENV) else {
+            return;
+        };
         let _lock = FileLock::acquire(Path::new(&path), Duration::ZERO).expect("take the lock");
         println!("HELD");
         loop {
@@ -2873,7 +3760,15 @@ mod begin_tests {
     #[test]
     fn a_close_already_in_flight_blocks_a_second_end_instead_of_overwriting_it() {
         let tmp = repo_without_plan_sources();
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect("the dispatch begins");
         let before = std::fs::read(&begun.manifest_path).expect("the begun manifest");
 
         // Stand in for the other process: it holds the OS lock across
@@ -2881,18 +3776,33 @@ mod begin_tests {
         let lock = lock_path_for(tmp.path(), begun.run_id);
         let mut holder = spawn_close_lock_holder(&lock);
 
-        let err = end(tmp.path(), begun.run_id, RunStatus::Failed).expect_err("a close already in flight must not be raced");
-        assert!(matches!(err, DispatchError::EndInProgress { .. }), "expected EndInProgress, got {err:?}");
-        assert!(!err.is_usage(), "a concurrent close is retryable machinery, exit 1 — never a flag to fix");
-        assert_eq!(std::fs::read(&begun.manifest_path).expect("the manifest survives"), before, "a blocked close must not touch a byte");
+        let err = end(tmp.path(), begun.run_id, RunStatus::Failed)
+            .expect_err("a close already in flight must not be raced");
+        assert!(
+            matches!(err, DispatchError::EndInProgress { .. }),
+            "expected EndInProgress, got {err:?}"
+        );
+        assert!(
+            !err.is_usage(),
+            "a concurrent close is retryable machinery, exit 1 — never a flag to fix"
+        );
+        assert_eq!(
+            std::fs::read(&begun.manifest_path).expect("the manifest survives"),
+            before,
+            "a blocked close must not touch a byte"
+        );
 
         // Once the holder is gone (killed: the OS lets go however the holder died) the close proceeds normally, and
         // leaves no lock file of its own behind.
         holder.kill().expect("stop the holder");
         holder.wait().expect("reap the holder");
-        let ended = end(tmp.path(), begun.run_id, RunStatus::Failed).expect("the close succeeds once the lock is free");
+        let ended = end(tmp.path(), begun.run_id, RunStatus::Failed)
+            .expect("the close succeeds once the lock is free");
         assert_eq!(ended.run.status, RunStatus::Failed);
-        assert!(!lock.exists(), "the lock file is removed on the success path");
+        assert!(
+            !lock.exists(),
+            "the lock file is removed on the success path"
+        );
     }
 
     /// A lock file nobody holds (what a killed close leaves behind) blocks nothing: the close
@@ -2900,11 +3810,20 @@ mod begin_tests {
     #[test]
     fn an_unheld_lock_file_does_not_block_the_close() {
         let tmp = repo_without_plan_sources();
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect("the dispatch begins");
         let lock = lock_path_for(tmp.path(), begun.run_id);
         std::fs::write(&lock, b"").expect("leave the file a dead holder leaves");
 
-        let ended = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("an unheld lock file blocks nothing");
+        let ended = end(tmp.path(), begun.run_id, RunStatus::Succeeded)
+            .expect("an unheld lock file blocks nothing");
         assert_eq!(ended.run.status, RunStatus::Succeeded);
         assert!(!lock.exists(), "the close removes the file it locked");
     }
@@ -2914,12 +3833,23 @@ mod begin_tests {
     #[test]
     fn a_rejected_close_still_releases_the_lock() {
         let tmp = repo_without_plan_sources();
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect("the dispatch begins");
         end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("the first close succeeds");
 
         end(tmp.path(), begun.run_id, RunStatus::Failed).expect_err("the second close is rejected");
         let lock = lock_path_for(tmp.path(), begun.run_id);
-        assert!(!lock.exists(), "a rejected close must not leave its lock file behind");
+        assert!(
+            !lock.exists(),
+            "a rejected close must not leave its lock file behind"
+        );
     }
 
     /// BLOCKER regression (`ReviewDispatch`): checking `ended_at`
@@ -2931,19 +3861,42 @@ mod begin_tests {
     #[test]
     fn a_terminal_status_with_no_ended_at_is_not_a_closeable_run() {
         let tmp = repo_without_plan_sources();
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect("the dispatch begins");
         // A hand edit / partial restore: terminal status, no timestamp.
         let mut inconsistent = begun.run.clone();
         inconsistent.status = RunStatus::Succeeded;
         inconsistent.ended_at = None;
-        let body = serde_json::to_string_pretty(&inconsistent).expect("a Run is always serializable");
+        let body =
+            serde_json::to_string_pretty(&inconsistent).expect("a Run is always serializable");
         std::fs::write(&begun.manifest_path, &body).expect("write the inconsistent manifest");
 
-        let err = end(tmp.path(), begun.run_id, RunStatus::Failed).expect_err("a terminal manifest is not a running run");
-        assert!(matches!(err, DispatchError::NotRunning { .. }), "expected NotRunning, got {err:?}");
-        assert!(err.to_string().contains("succeeded"), "the message must name the status recorded: {err}");
-        assert!(err.is_usage(), "a manifest to repair is a fixable invocation, exit 2");
-        assert_eq!(std::fs::read_to_string(&begun.manifest_path).expect("the manifest survives"), body, "a rejected close must not touch a byte");
+        let err = end(tmp.path(), begun.run_id, RunStatus::Failed)
+            .expect_err("a terminal manifest is not a running run");
+        assert!(
+            matches!(err, DispatchError::NotRunning { .. }),
+            "expected NotRunning, got {err:?}"
+        );
+        assert!(
+            err.to_string().contains("succeeded"),
+            "the message must name the status recorded: {err}"
+        );
+        assert!(
+            err.is_usage(),
+            "a manifest to repair is a fixable invocation, exit 2"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&begun.manifest_path).expect("the manifest survives"),
+            body,
+            "a rejected close must not touch a byte"
+        );
     }
 
     /// A `pending` run was never dispatched live by this CLI, so it has
@@ -2952,13 +3905,29 @@ mod begin_tests {
     #[test]
     fn a_pending_run_is_not_a_closeable_run() {
         let tmp = repo_without_plan_sources();
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect("the dispatch begins");
         let mut pending = begun.run.clone();
         pending.status = RunStatus::Pending;
-        std::fs::write(&begun.manifest_path, serde_json::to_string_pretty(&pending).expect("serializable")).expect("write");
+        std::fs::write(
+            &begun.manifest_path,
+            serde_json::to_string_pretty(&pending).expect("serializable"),
+        )
+        .expect("write");
 
-        let err = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect_err("a pending run has no live dispatch to close");
-        assert!(matches!(err, DispatchError::NotRunning { .. }), "expected NotRunning, got {err:?}");
+        let err = end(tmp.path(), begun.run_id, RunStatus::Succeeded)
+            .expect_err("a pending run has no live dispatch to close");
+        assert!(
+            matches!(err, DispatchError::NotRunning { .. }),
+            "expected NotRunning, got {err:?}"
+        );
         assert!(err.to_string().contains("pending"), "{err}");
     }
 
@@ -2968,19 +3937,41 @@ mod begin_tests {
     #[test]
     fn a_manifest_filed_under_another_run_id_is_not_closeable() {
         let tmp = repo_without_plan_sources();
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect("the dispatch begins");
         let mut impostor = begun.run.clone();
         impostor.run_id = RunId::new();
         let body = serde_json::to_string_pretty(&impostor).expect("a Run is always serializable");
         std::fs::write(&begun.manifest_path, &body).expect("write the misfiled manifest");
 
-        let err = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect_err("a misfiled manifest must not be closed");
-        assert!(matches!(err, DispatchError::RunIdMismatch { .. }), "expected RunIdMismatch, got {err:?}");
+        let err = end(tmp.path(), begun.run_id, RunStatus::Succeeded)
+            .expect_err("a misfiled manifest must not be closed");
+        assert!(
+            matches!(err, DispatchError::RunIdMismatch { .. }),
+            "expected RunIdMismatch, got {err:?}"
+        );
         let message = err.to_string();
-        assert!(message.contains(&begun.run_id.to_string()), "the message must name the id asked for: {message}");
-        assert!(message.contains(&impostor.run_id.to_string()), "the message must name the id found: {message}");
+        assert!(
+            message.contains(&begun.run_id.to_string()),
+            "the message must name the id asked for: {message}"
+        );
+        assert!(
+            message.contains(&impostor.run_id.to_string()),
+            "the message must name the id found: {message}"
+        );
         assert!(err.is_usage());
-        assert_eq!(std::fs::read_to_string(&begun.manifest_path).expect("the manifest survives"), body, "a rejected close must not touch a byte");
+        assert_eq!(
+            std::fs::read_to_string(&begun.manifest_path).expect("the manifest survives"),
+            body,
+            "a rejected close must not touch a byte"
+        );
     }
 
     #[test]
@@ -2988,14 +3979,20 @@ mod begin_tests {
         assert_eq!(parse_run_status("succeeded"), Ok(RunStatus::Succeeded));
         assert_eq!(parse_run_status("failed"), Ok(RunStatus::Failed));
         for rejected in ["running", "pending", "aborted", "Succeeded", ""] {
-            assert!(parse_run_status(rejected).is_err(), "{rejected:?} must not close a run");
+            assert!(
+                parse_run_status(rejected).is_err(),
+                "{rejected:?} must not close a run"
+            );
         }
     }
 
     #[test]
     fn the_binding_value_parsers_check_grammar_only() {
         parse_task_id("demo-change#1.1").unwrap();
-        assert!(parse_task_id("no-such-change#9.9").is_ok(), "grammar, not existence — existence is checked at dispatch time");
+        assert!(
+            parse_task_id("no-such-change#9.9").is_ok(),
+            "grammar, not existence — existence is checked at dispatch time"
+        );
         parse_task_id("missing-the-separator").unwrap_err();
         parse_run_id("01ARZ3NDEKTSV4RRFFQ69G5FAV").unwrap();
         parse_run_id("not-a-ulid").unwrap_err();
@@ -3017,7 +4014,11 @@ mod store_tests {
     /// `canon.yaml` holds no `storage:` key, so `run` records go to `.canon/progress.db`.
     fn repo_with_plans() -> TempDir {
         let tmp = tempfile::tempdir().expect("a temp dir");
-        std::fs::write(tmp.path().join("canon.yaml"), "plans:\n  sources:\n    - dialect: openspec\n      root: plans\n").expect("writing canon.yaml");
+        std::fs::write(
+            tmp.path().join("canon.yaml"),
+            "plans:\n  sources:\n    - dialect: openspec\n      root: plans\n",
+        )
+        .expect("writing canon.yaml");
         write_openspec_change(
             &tmp.path().join("plans"),
             "demo-change",
@@ -3032,7 +4033,11 @@ mod store_tests {
 
     /// Every version of every `Run` the progress db holds in `repo`.
     fn run_versions(repo: &Path) -> usize {
-        store_of(repo).query(&canon_store::tier::TierQuery::kind(RecordKind::Run)).expect("the progress db answers").records.len()
+        store_of(repo)
+            .query(&canon_store::tier::TierQuery::kind(RecordKind::Run))
+            .expect("the progress db answers")
+            .records
+            .len()
     }
 
     /// Every `Run` `canon query --kind run` resolves in `repo` —
@@ -3049,7 +4054,11 @@ mod store_tests {
     }
 
     fn binding_to(task_id: &str, parent: Option<RunId>) -> DispatchBinding {
-        DispatchBinding { task_id: Some(TaskId::parse(task_id).expect("a literal task id")), parent_run_id: parent, ..Default::default() }
+        DispatchBinding {
+            task_id: Some(TaskId::parse(task_id).expect("a literal task id")),
+            parent_run_id: parent,
+            ..Default::default()
+        }
     }
 
     /// Task 1.1 + 1.4: the acceptance criterion in one test — a
@@ -3059,14 +4068,33 @@ mod store_tests {
     #[test]
     fn a_dispatch_lands_in_both_the_manifest_and_the_progress_db() {
         let tmp = repo_with_plans();
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &binding_to("demo-change#1.1", None), &DispatchMetadata::default()).expect("the dispatch begins");
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &binding_to("demo-change#1.1", None),
+            &DispatchMetadata::default(),
+        )
+        .expect("the dispatch begins");
 
         assert!(begun.manifest_path.is_file(), "the manifest is written");
 
         let rows = queried_runs(tmp.path());
-        assert_eq!(rows.len(), 1, "exactly the dispatched run is queryable: {rows:?}");
-        assert_eq!(rows[0]["run_id"], serde_json::json!(begun.run_id.to_string()));
-        assert_eq!(rows[0]["task_id"], serde_json::json!("demo-change#1.1"), "the binding travels into the store, not just the manifest");
+        assert_eq!(
+            rows.len(),
+            1,
+            "exactly the dispatched run is queryable: {rows:?}"
+        );
+        assert_eq!(
+            rows[0]["run_id"],
+            serde_json::json!(begun.run_id.to_string())
+        );
+        assert_eq!(
+            rows[0]["task_id"],
+            serde_json::json!("demo-change#1.1"),
+            "the binding travels into the store, not just the manifest"
+        );
         assert_eq!(rows[0]["status"], serde_json::json!("running"));
     }
 
@@ -3076,15 +4104,36 @@ mod store_tests {
     #[test]
     fn a_progress_db_that_cannot_open_fails_the_dispatch_and_keeps_the_manifest() {
         let tmp = repo_with_plans();
-        std::fs::create_dir_all(tmp.path().join(".canon/progress.db")).expect("a directory where the db file belongs");
-        let error = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect_err("a store that cannot open takes no run record");
+        std::fs::create_dir_all(tmp.path().join(".canon/progress.db"))
+            .expect("a directory where the db file belongs");
+        let error = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect_err("a store that cannot open takes no run record");
         assert!(matches!(error, DispatchError::Store(_)), "{error:?}");
-        assert!(!error.is_usage(), "the invocation was fine; the machine failed under it (exit 1)");
+        assert!(
+            !error.is_usage(),
+            "the invocation was fine; the machine failed under it (exit 1)"
+        );
 
-        let manifests: Vec<_> = std::fs::read_dir(tmp.path().join(DISPATCH_DIR)).expect("the manifest directory exists").filter_map(Result::ok).collect();
-        assert_eq!(manifests.len(), 1, "the manifest was written before the store write");
-        let manifest = std::fs::read_to_string(manifests[0].path()).expect("the manifest was written");
-        let round_tripped: Run = serde_json::from_str(&manifest).expect("the manifest deserializes as a Run");
+        let manifests: Vec<_> = std::fs::read_dir(tmp.path().join(DISPATCH_DIR))
+            .expect("the manifest directory exists")
+            .filter_map(Result::ok)
+            .collect();
+        assert_eq!(
+            manifests.len(),
+            1,
+            "the manifest was written before the store write"
+        );
+        let manifest =
+            std::fs::read_to_string(manifests[0].path()).expect("the manifest was written");
+        let round_tripped: Run =
+            serde_json::from_str(&manifest).expect("the manifest deserializes as a Run");
         assert_eq!(round_tripped.status, RunStatus::Running);
     }
 
@@ -3096,18 +4145,46 @@ mod store_tests {
     #[test]
     fn closing_a_run_leaves_exactly_one_row_at_that_run_id() {
         let tmp = repo_with_plans();
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &binding_to("demo-change#1.1", None), &DispatchMetadata::default()).expect("the dispatch begins");
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &binding_to("demo-change#1.1", None),
+            &DispatchMetadata::default(),
+        )
+        .expect("the dispatch begins");
 
-        let ended = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("a running run closes, and the close reaches the store too, or the row stays `running`");
+        let ended = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect(
+            "a running run closes, and the close reaches the store too, or the row stays `running`",
+        );
 
         let versions = run_versions(tmp.path());
-        assert_eq!(versions, 2, "the progress db keeps both VERSIONS of the run");
+        assert_eq!(
+            versions, 2,
+            "the progress db keeps both VERSIONS of the run"
+        );
 
         let rows = queried_runs(tmp.path());
-        assert_eq!(rows.len(), 1, "but the reader resolves ONE row per run_id, never two: {rows:?}");
-        assert_eq!(rows[0]["run_id"], serde_json::json!(begun.run_id.to_string()));
-        assert_eq!(rows[0]["status"], serde_json::json!("succeeded"), "and it is the CLOSED version that wins the fold");
-        assert_eq!(rows[0]["ended_at"], serde_json::json!(ended.run.ended_at), "the close's own timestamp, not a re-derived one");
+        assert_eq!(
+            rows.len(),
+            1,
+            "but the reader resolves ONE row per run_id, never two: {rows:?}"
+        );
+        assert_eq!(
+            rows[0]["run_id"],
+            serde_json::json!(begun.run_id.to_string())
+        );
+        assert_eq!(
+            rows[0]["status"],
+            serde_json::json!("succeeded"),
+            "and it is the CLOSED version that wins the fold"
+        );
+        assert_eq!(
+            rows[0]["ended_at"],
+            serde_json::json!(ended.run.ended_at),
+            "the close's own timestamp, not a re-derived one"
+        );
     }
 
     /// What makes the fold above DECIDABLE rather than a coin flip.
@@ -3120,8 +4197,17 @@ mod store_tests {
     #[test]
     fn a_close_advances_the_record_version_timestamp_but_never_started_at() {
         let tmp = repo_with_plans();
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
-        let ended = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("a running run closes");
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect("the dispatch begins");
+        let ended =
+            end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("a running run closes");
 
         let ended_at = ended.run.ended_at.expect("end always stamps ended_at");
         assert_eq!(
@@ -3134,12 +4220,17 @@ mod store_tests {
             ended.run.envelope.at,
             begun.run.envelope.at
         );
-        assert_eq!(ended.run.started_at, begun.run.started_at, "the RUN's own clock is provenance and is never restamped");
+        assert_eq!(
+            ended.run.started_at, begun.run.started_at,
+            "the RUN's own clock is provenance and is never restamped"
+        );
 
         // Both homes carry the same advanced envelope, so
         // `reconcile_runs` has nothing spurious to report.
-        let manifest = std::fs::read_to_string(&ended.manifest_path).expect("the manifest was rewritten");
-        let round_tripped: Run = serde_json::from_str(&manifest).expect("the manifest deserializes as a Run");
+        let manifest =
+            std::fs::read_to_string(&ended.manifest_path).expect("the manifest was rewritten");
+        let round_tripped: Run =
+            serde_json::from_str(&manifest).expect("the manifest deserializes as a Run");
         assert_eq!(round_tripped.envelope.at, ended_at);
         assert_eq!(round_tripped.started_at, begun.run.started_at);
     }
@@ -3158,7 +4249,15 @@ mod store_tests {
     #[test]
     fn a_close_out_ranks_a_future_dated_running_version() {
         let tmp = repo_with_plans();
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect("the dispatch begins");
 
         // The running version as a clock 30 days fast would have left
         // it — in BOTH homes, since that is the state a real
@@ -3168,11 +4267,16 @@ mod store_tests {
         let future = Utc::now() + TimeDelta::days(30);
         let mut ahead = begun.run.clone();
         ahead.envelope.at = future;
-        std::fs::write(&begun.manifest_path, serde_json::to_string_pretty(&ahead).expect("a Run is always serializable"))
-            .expect("re-dating the running manifest");
-        persist_run(&store_of(tmp.path()), &ahead).expect("the future-dated running version must reach the store");
+        std::fs::write(
+            &begun.manifest_path,
+            serde_json::to_string_pretty(&ahead).expect("a Run is always serializable"),
+        )
+        .expect("re-dating the running manifest");
+        persist_run(&store_of(tmp.path()), &ahead)
+            .expect("the future-dated running version must reach the store");
 
-        let ended = end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("a running run closes");
+        let ended =
+            end(tmp.path(), begun.run_id, RunStatus::Succeeded).expect("a running run closes");
         assert_eq!(
             ended.run.envelope.at,
             future + TimeDelta::nanoseconds(1),
@@ -3180,8 +4284,16 @@ mod store_tests {
         );
 
         let rows = queried_runs(tmp.path());
-        assert_eq!(rows.len(), 1, "one run_id still resolves to one row: {rows:?}");
-        assert_eq!(rows[0]["status"], serde_json::json!("succeeded"), "and the fold resolves the CLOSED row, not the future-dated running one");
+        assert_eq!(
+            rows.len(),
+            1,
+            "one run_id still resolves to one row: {rows:?}"
+        );
+        assert_eq!(
+            rows[0]["status"],
+            serde_json::json!("succeeded"),
+            "and the fold resolves the CLOSED row, not the future-dated running one"
+        );
 
         // The two clocks part here, and each stays honest: the
         // version stamp is derived, `ended_at` is what was observed.
@@ -3195,9 +4307,14 @@ mod store_tests {
         // The nanosecond step has to survive the RFC3339 round trip
         // both homes take, or the order on disk is not the one
         // computed above.
-        let manifest = std::fs::read_to_string(&ended.manifest_path).expect("the manifest was rewritten");
-        let round_tripped: Run = serde_json::from_str(&manifest).expect("the manifest deserializes as a Run");
-        assert_eq!(round_tripped.envelope.at, ended.run.envelope.at, "RFC3339 `AutoSi` keeps all nine fractional digits");
+        let manifest =
+            std::fs::read_to_string(&ended.manifest_path).expect("the manifest was rewritten");
+        let round_tripped: Run =
+            serde_json::from_str(&manifest).expect("the manifest deserializes as a Run");
+        assert_eq!(
+            round_tripped.envelope.at, ended.run.envelope.at,
+            "RFC3339 `AutoSi` keeps all nine fractional digits"
+        );
         assert_eq!(round_tripped.ended_at, Some(ended_at));
     }
 
@@ -3205,14 +4322,28 @@ mod store_tests {
     /// byte for byte, is not an error; the same run id with other content
     /// is a new version the fold ranks, never a silent overwrite.
     #[test]
-    fn ingest_removal_05_rewriting_the_same_run_is_not_an_error_and_other_content_is_a_new_version() {
+    fn ingest_removal_05_rewriting_the_same_run_is_not_an_error_and_other_content_is_a_new_version()
+    {
         let tmp = repo_with_plans();
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &DispatchBinding::default(), &DispatchMetadata::default()).expect("the dispatch begins");
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &DispatchBinding::default(),
+            &DispatchMetadata::default(),
+        )
+        .expect("the dispatch begins");
         let store = store_of(tmp.path());
         let stored = run_versions(tmp.path());
-        persist_run(&store, &begun.run).expect("a byte-identical re-write is a no-op, not an error");
+        persist_run(&store, &begun.run)
+            .expect("a byte-identical re-write is a no-op, not an error");
         assert_eq!(queried_runs(tmp.path()).len(), 1, "no second row");
-        assert_eq!(run_versions(tmp.path()), stored, "a byte-identical re-write stores no second version");
+        assert_eq!(
+            run_versions(tmp.path()),
+            stored,
+            "a byte-identical re-write stores no second version"
+        );
         let mut other = begun.run.clone();
         other.envelope.actor.model = Some("another-model".into());
         other.envelope.at += TimeDelta::seconds(1);
@@ -3220,7 +4351,10 @@ mod store_tests {
         assert_eq!(run_versions(tmp.path()), stored + 1, "the other content is stored as a new version, neither dropped nor written over the first");
         let rows = queried_runs(tmp.path());
         assert_eq!(rows.len(), 1, "one run_id resolves to one row: {rows:?}");
-        assert!(rows[0].to_string().contains("another-model"), "the fold ranks the newer version first: {rows:?}");
+        assert!(
+            rows[0].to_string().contains("another-model"),
+            "the fold ranks the newer version first: {rows:?}"
+        );
     }
 
     /// [`close_version_at`]'s whole contract, including the two
@@ -3233,20 +4367,34 @@ mod store_tests {
         // version stamp IS the close instant — the common case,
         // deliberately unchanged.
         let later = recorded + TimeDelta::seconds(5);
-        assert_eq!(close_version_at(recorded, later), later, "a clock that moved forward needs no correction");
+        assert_eq!(
+            close_version_at(recorded, later),
+            later,
+            "a clock that moved forward needs no correction"
+        );
 
         // A regressed clock, and the exact tie: both still yield a
         // STRICTLY greater version than the one being superseded.
         for observed in [recorded, recorded - TimeDelta::hours(3)] {
             let version_at = close_version_at(recorded, observed);
-            assert!(version_at > recorded, "{version_at} must out-rank the version it supersedes, {recorded}");
-            assert_eq!(version_at, recorded + TimeDelta::nanoseconds(1), "and by the smallest step that does");
+            assert!(
+                version_at > recorded,
+                "{version_at} must out-rank the version it supersedes, {recorded}"
+            );
+            assert_eq!(
+                version_at,
+                recorded + TimeDelta::nanoseconds(1),
+                "and by the smallest step that does"
+            );
         }
 
         // `recorded` is hand-editable manifest data, so the top of
         // the representable range saturates rather than panicking —
         // there is no strictly greater instant to return.
-        assert_eq!(close_version_at(DateTime::<Utc>::MAX_UTC, recorded), DateTime::<Utc>::MAX_UTC);
+        assert_eq!(
+            close_version_at(DateTime::<Utc>::MAX_UTC, recorded),
+            DateTime::<Utc>::MAX_UTC
+        );
     }
 
     /// One run's diff-relevant body, as either source would carry it.
@@ -3270,7 +4418,10 @@ mod store_tests {
 
         let runs = reconcile_runs(Vec::new(), vec![manifest.clone()], &mut notes);
         assert_eq!(runs, vec![manifest]);
-        assert!(notes.is_empty(), "a run the tier simply does not hold is not a divergence: {notes:?}");
+        assert!(
+            notes.is_empty(),
+            "a run the tier simply does not hold is not a divergence: {notes:?}"
+        );
     }
 
     /// The healthy steady state after a dispatch: both homes hold the
@@ -3283,8 +4434,15 @@ mod store_tests {
         let mut notes = Vec::new();
 
         let runs = reconcile_runs(vec![record.clone()], vec![record.clone()], &mut notes);
-        assert_eq!(runs, vec![record], "one run_id yields one record, never two");
-        assert!(notes.is_empty(), "identical copies are agreement, not divergence: {notes:?}");
+        assert_eq!(
+            runs,
+            vec![record],
+            "one run_id yields one record, never two"
+        );
+        assert!(
+            notes.is_empty(),
+            "identical copies are agreement, not divergence: {notes:?}"
+        );
     }
 
     /// Task 1.3's core claim: where the two sources disagree the tier
@@ -3304,11 +4462,18 @@ mod store_tests {
         let mut notes = Vec::new();
 
         let runs = reconcile_runs(vec![tier.clone()], vec![manifest], &mut notes);
-        assert_eq!(runs, vec![tier], "the tier copy is the one the report reads");
+        assert_eq!(
+            runs,
+            vec![tier],
+            "the tier copy is the one the report reads"
+        );
         assert_eq!(notes.len(), 1, "exactly one divergence note: {notes:?}");
         let note = &notes[0].message;
         assert!(note.contains(&run_id), "the note must name the run: {note}");
-        assert!(note.contains("at, ended_at, status"), "the differing fields, sorted and named: {note}");
+        assert!(
+            note.contains("at, ended_at, status"),
+            "the differing fields, sorted and named: {note}"
+        );
     }
 
     /// Task 1.3 end to end through [`diff`]: with the run in BOTH
@@ -3318,12 +4483,31 @@ mod store_tests {
     #[test]
     fn a_dispatched_run_is_counted_once_across_tier_and_side_channel() {
         let tmp = repo_with_plans();
-        let parent = begin(tmp.path(), &role(), &regime(), "canon", &binding_to("demo-change#1.1", None), &DispatchMetadata::default()).expect("the parent dispatch begins");
-        let _child = begin(tmp.path(), &role(), &regime(), "canon", &binding_to("demo-change#1.2", Some(parent.run_id)), &DispatchMetadata::default())
-            .expect("the child dispatch begins");
+        let parent = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &binding_to("demo-change#1.1", None),
+            &DispatchMetadata::default(),
+        )
+        .expect("the parent dispatch begins");
+        let _child = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &binding_to("demo-change#1.2", Some(parent.run_id)),
+            &DispatchMetadata::default(),
+        )
+        .expect("the child dispatch begins");
 
         let report = diff(tmp.path());
-        assert!(report.notes.is_empty(), "two agreeing homes produce no diagnostic at all: {:?}", report.notes);
+        assert!(
+            report.notes.is_empty(),
+            "two agreeing homes produce no diagnostic at all: {:?}",
+            report.notes
+        );
         assert_eq!(report.observed, 1, "one lineage hop, counted once");
         assert_eq!(
             report.edges,
@@ -3345,21 +4529,50 @@ mod store_tests {
     #[test]
     fn a_stale_tier_copy_of_a_closed_run_surfaces_as_a_divergence_note() {
         let tmp = repo_with_plans();
-        let begun = begin(tmp.path(), &role(), &regime(), "canon", &binding_to("demo-change#1.1", None), &DispatchMetadata::default()).expect("the dispatch begins");
+        let begun = begin(
+            tmp.path(),
+            &role(),
+            &regime(),
+            "canon",
+            &binding_to("demo-change#1.1", None),
+            &DispatchMetadata::default(),
+        )
+        .expect("the dispatch begins");
 
         let closed_at = Utc::now();
         let mut closed = begun.run.clone();
         closed.status = RunStatus::Succeeded;
         closed.ended_at = Some(closed_at);
         closed.envelope.at = closed_at;
-        std::fs::write(&begun.manifest_path, serde_json::to_string_pretty(&closed).expect("a Run is always serializable"))
-            .expect("rewriting the manifest by hand");
+        std::fs::write(
+            &begun.manifest_path,
+            serde_json::to_string_pretty(&closed).expect("a Run is always serializable"),
+        )
+        .expect("rewriting the manifest by hand");
 
         let report = diff(tmp.path());
         let run_id = begun.run_id.to_string();
-        let divergences: Vec<&str> = report.notes.iter().map(|note| note.message.as_str()).filter(|note| note.contains(&run_id)).collect();
-        assert_eq!(divergences.len(), 1, "the disagreement must be reported, never hidden: {:?}", report.notes);
-        assert!(divergences[0].contains("ended_at"), "and the fields that moved: {}", divergences[0]);
-        assert!(divergences[0].contains("status"), "and the fields that moved: {}", divergences[0]);
+        let divergences: Vec<&str> = report
+            .notes
+            .iter()
+            .map(|note| note.message.as_str())
+            .filter(|note| note.contains(&run_id))
+            .collect();
+        assert_eq!(
+            divergences.len(),
+            1,
+            "the disagreement must be reported, never hidden: {:?}",
+            report.notes
+        );
+        assert!(
+            divergences[0].contains("ended_at"),
+            "and the fields that moved: {}",
+            divergences[0]
+        );
+        assert!(
+            divergences[0].contains("status"),
+            "and the fields that moved: {}",
+            divergences[0]
+        );
     }
 }

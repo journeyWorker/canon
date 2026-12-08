@@ -107,7 +107,11 @@ pub fn compute_dev_reward(signals: DevRewardSignals) -> (VerdictOutcome, f64) {
         reward += NO_ROLLBACK_WEIGHT;
     }
     let reward = crate::verdict_outcome::clamp_reward(reward);
-    let outcome = if reward >= 1.0 { VerdictOutcome::Success } else { VerdictOutcome::Pending };
+    let outcome = if reward >= 1.0 {
+        VerdictOutcome::Success
+    } else {
+        VerdictOutcome::Pending
+    };
     (outcome, reward)
 }
 
@@ -124,7 +128,11 @@ pub fn compute_dev_reward(signals: DevRewardSignals) -> (VerdictOutcome, f64) {
 pub fn dev_signals_from_verdicts(verdicts: &[VerdictRow]) -> DevRewardSignals {
     let mut signals = DevRewardSignals::default();
     match verdicts.last() {
-        Some(VerdictRow { polarity: Polarity::Success, becomes: Becomes::StrategyCandidate, .. }) => {
+        Some(VerdictRow {
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+            ..
+        }) => {
             // S4 collapses pr-merged/ci-pass/no-rollback (and the
             // human-approval-shortcut-shaped `ReviewPromotion`) into
             // this ONE shape once fully resolved favorably; a bare
@@ -135,7 +143,11 @@ pub fn dev_signals_from_verdicts(verdicts: &[VerdictRow]) -> DevRewardSignals {
             signals.ci_pass = true;
             signals.no_rollback = true;
         }
-        Some(VerdictRow { polarity: Polarity::Failure, becomes: Becomes::GuardrailCandidate, .. }) => {
+        Some(VerdictRow {
+            polarity: Polarity::Failure,
+            becomes: Becomes::GuardrailCandidate,
+            ..
+        }) => {
             // Both `CodeReviewFinding` and `CiFailOrPrRevert` collapse
             // here; canon cannot distinguish "PR never merged" from
             // "merged then reverted" — the ci-fail floor is the
@@ -143,7 +155,7 @@ pub fn dev_signals_from_verdicts(verdicts: &[VerdictRow]) -> DevRewardSignals {
             signals.ci_fail = true;
         }
         _ => {} // `Corrective`/other combos never occur for `dev` per
-        // S4's own table; stays the zero signal set (Pending).
+                // S4's own table; stays the zero signal set (Pending).
     }
     signals
 }
@@ -171,10 +183,22 @@ pub fn dev_reward_fn(verdicts: &[VerdictRow]) -> (VerdictOutcome, f64) {
 /// data exists (design Open Questions).
 pub fn default_reward_fn(verdicts: &[VerdictRow]) -> (VerdictOutcome, f64) {
     match verdicts.last().map(|v| v.polarity) {
-        Some(Polarity::Success) => (VerdictOutcome::Success, VerdictOutcome::Success.default_reward()),
-        Some(Polarity::Failure) => (VerdictOutcome::Failure, VerdictOutcome::Failure.default_reward()),
-        Some(Polarity::Corrective) => (VerdictOutcome::Success, VerdictOutcome::Success.default_reward()),
-        None => (VerdictOutcome::Pending, VerdictOutcome::Pending.default_reward()),
+        Some(Polarity::Success) => (
+            VerdictOutcome::Success,
+            VerdictOutcome::Success.default_reward(),
+        ),
+        Some(Polarity::Failure) => (
+            VerdictOutcome::Failure,
+            VerdictOutcome::Failure.default_reward(),
+        ),
+        Some(Polarity::Corrective) => (
+            VerdictOutcome::Success,
+            VerdictOutcome::Success.default_reward(),
+        ),
+        None => (
+            VerdictOutcome::Pending,
+            VerdictOutcome::Pending.default_reward(),
+        ),
     }
 }
 
@@ -189,7 +213,8 @@ pub fn default_reward_fn(verdicts: &[VerdictRow]) -> (VerdictOutcome, f64) {
 pub type RewardFn = fn(&[VerdictRow]) -> (VerdictOutcome, f64);
 
 fn role(slug: &'static str) -> RoleId {
-    RoleId::parse(slug).unwrap_or_else(|e| panic!("built-in role slug {slug:?} must be a valid RoleId: {e}"))
+    RoleId::parse(slug)
+        .unwrap_or_else(|e| panic!("built-in role slug {slug:?} must be a valid RoleId: {e}"))
 }
 
 /// The per-role reward function registry (task 1.1/1.2) — one entry
@@ -249,7 +274,10 @@ impl RewardRegistry {
     /// reward from its accumulated `verdicts` in one call — the shape
     /// [`crate::mark_verdict::mark_trajectory_verdict`]'s caller
     /// typically wants.
-    pub fn compute_for_trajectory(&self, trajectory: &Trajectory) -> Result<(VerdictOutcome, f64), crate::error::LearnError> {
+    pub fn compute_for_trajectory(
+        &self,
+        trajectory: &Trajectory,
+    ) -> Result<(VerdictOutcome, f64), crate::error::LearnError> {
         let role = trajectory.role()?;
         Ok(self.compute(&role, &trajectory.verdicts))
     }
@@ -277,50 +305,94 @@ mod tests {
 
     #[test]
     fn full_positive_triad_is_success_at_reward_one() {
-        let signals = DevRewardSignals { pr_merged: true, ci_pass: true, no_rollback: true, ..Default::default() };
+        let signals = DevRewardSignals {
+            pr_merged: true,
+            ci_pass: true,
+            no_rollback: true,
+            ..Default::default()
+        };
         assert_eq!(compute_dev_reward(signals), (VerdictOutcome::Success, 1.0));
     }
 
     #[test]
     fn partial_triad_stays_pending_at_its_accumulated_reward() {
-        let signals = DevRewardSignals { pr_merged: true, ci_pass: true, ..Default::default() };
+        let signals = DevRewardSignals {
+            pr_merged: true,
+            ci_pass: true,
+            ..Default::default()
+        };
         let (outcome, reward) = compute_dev_reward(signals);
         assert_eq!(outcome, VerdictOutcome::Pending);
-        assert!((reward - 0.7).abs() < f64::EPSILON, "expected 0.4+0.3=0.7, got {reward}");
+        assert!(
+            (reward - 0.7).abs() < f64::EPSILON,
+            "expected 0.4+0.3=0.7, got {reward}"
+        );
     }
 
     #[test]
     fn no_signals_at_all_is_pending_at_zero() {
-        assert_eq!(compute_dev_reward(DevRewardSignals::default()), (VerdictOutcome::Pending, 0.0));
+        assert_eq!(
+            compute_dev_reward(DevRewardSignals::default()),
+            (VerdictOutcome::Pending, 0.0)
+        );
     }
 
     #[test]
     fn rollback_floors_to_zero_point_one_regardless_of_other_positives() {
-        let signals = DevRewardSignals { pr_merged: true, ci_pass: true, no_rollback: true, rollback: true, ..Default::default() };
-        assert_eq!(compute_dev_reward(signals), (VerdictOutcome::RolledBack, FAILURE_FLOOR));
+        let signals = DevRewardSignals {
+            pr_merged: true,
+            ci_pass: true,
+            no_rollback: true,
+            rollback: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            compute_dev_reward(signals),
+            (VerdictOutcome::RolledBack, FAILURE_FLOOR)
+        );
     }
 
     #[test]
     fn ci_fail_floors_to_zero_point_one() {
-        let signals = DevRewardSignals { ci_fail: true, ..Default::default() };
-        assert_eq!(compute_dev_reward(signals), (VerdictOutcome::Failure, FAILURE_FLOOR));
+        let signals = DevRewardSignals {
+            ci_fail: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            compute_dev_reward(signals),
+            (VerdictOutcome::Failure, FAILURE_FLOOR)
+        );
     }
 
     #[test]
     fn rollback_takes_precedence_over_ci_fail() {
-        let signals = DevRewardSignals { rollback: true, ci_fail: true, ..Default::default() };
+        let signals = DevRewardSignals {
+            rollback: true,
+            ci_fail: true,
+            ..Default::default()
+        };
         assert_eq!(compute_dev_reward(signals).0, VerdictOutcome::RolledBack);
     }
 
     #[test]
     fn human_approval_shortcuts_to_success_at_one() {
-        let signals = DevRewardSignals { human_approval: true, ..Default::default() };
-        assert_eq!(compute_dev_reward(signals), (VerdictOutcome::Success, HUMAN_APPROVAL_REWARD));
+        let signals = DevRewardSignals {
+            human_approval: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            compute_dev_reward(signals),
+            (VerdictOutcome::Success, HUMAN_APPROVAL_REWARD)
+        );
     }
 
     #[test]
     fn ci_fail_takes_precedence_over_human_approval() {
-        let signals = DevRewardSignals { ci_fail: true, human_approval: true, ..Default::default() };
+        let signals = DevRewardSignals {
+            ci_fail: true,
+            human_approval: true,
+            ..Default::default()
+        };
         assert_eq!(compute_dev_reward(signals).0, VerdictOutcome::Failure);
     }
 
@@ -332,7 +404,11 @@ mod tests {
     // ---- VerdictRow -> DevRewardSignals adapter + registry dispatch ----
 
     fn verdict_row(role: &str, polarity: Polarity, becomes: Becomes) -> VerdictRow {
-        VerdictRow { role: RoleId::parse(role).unwrap(), polarity, becomes }
+        VerdictRow {
+            role: RoleId::parse(role).unwrap(),
+            polarity,
+            becomes,
+        }
     }
 
     #[test]
@@ -344,7 +420,10 @@ mod tests {
     #[test]
     fn a_dev_failure_guardrail_candidate_row_maps_to_the_floor() {
         let row = verdict_row("dev", Polarity::Failure, Becomes::GuardrailCandidate);
-        assert_eq!(dev_reward_fn(&[row]), (VerdictOutcome::Failure, FAILURE_FLOOR));
+        assert_eq!(
+            dev_reward_fn(&[row]),
+            (VerdictOutcome::Failure, FAILURE_FLOOR)
+        );
     }
 
     #[test]
@@ -358,7 +437,10 @@ mod tests {
         // followed by its later remediation.
         let finding = verdict_row("dev", Polarity::Failure, Becomes::GuardrailCandidate);
         let remediation = verdict_row("dev", Polarity::Success, Becomes::StrategyCandidate);
-        assert_eq!(dev_reward_fn(&[finding, remediation]), (VerdictOutcome::Success, 1.0));
+        assert_eq!(
+            dev_reward_fn(&[finding, remediation]),
+            (VerdictOutcome::Success, 1.0)
+        );
     }
 
     #[test]
@@ -369,22 +451,38 @@ mod tests {
         // 1.0 — assert content's registered fn is a DIFFERENT function
         // pointer AND produces the provisional default-convention value
         // (0.9), not coincidentally the same value for the wrong reason.
-        assert_ne!(registry.get(&RoleId::parse("content").unwrap()) as *const (), dev_reward_fn as *const ());
-        assert_eq!(registry.compute(&RoleId::parse("content").unwrap(), &[row]), (VerdictOutcome::Success, 0.9));
+        assert_ne!(
+            registry.get(&RoleId::parse("content").unwrap()) as *const (),
+            dev_reward_fn as *const ()
+        );
+        assert_eq!(
+            registry.compute(&RoleId::parse("content").unwrap(), &[row]),
+            (VerdictOutcome::Success, 0.9)
+        );
     }
 
     #[test]
     fn reviews_own_reward_source_is_the_corrective_clear_after_flagged_row() {
         let registry = RewardRegistry::builtin();
-        let row = verdict_row("review", Polarity::Corrective, Becomes::GuardrailWhatTheSampleCaught);
-        assert_eq!(registry.compute(&RoleId::parse("review").unwrap(), &[row]), (VerdictOutcome::Success, 0.9));
+        let row = verdict_row(
+            "review",
+            Polarity::Corrective,
+            Becomes::GuardrailWhatTheSampleCaught,
+        );
+        assert_eq!(
+            registry.compute(&RoleId::parse("review").unwrap(), &[row]),
+            (VerdictOutcome::Success, 0.9)
+        );
     }
 
     #[test]
     fn every_task_one_two_provisional_role_is_registered() {
         let registry = RewardRegistry::builtin();
         for slug in ["dev", "content", "design", "review", "planning", "test"] {
-            assert!(registry.fns.contains_key(&RoleId::parse(slug).unwrap()), "{slug} must have a registered RewardFn");
+            assert!(
+                registry.fns.contains_key(&RoleId::parse(slug).unwrap()),
+                "{slug} must have a registered RewardFn"
+            );
         }
     }
 
@@ -392,15 +490,29 @@ mod tests {
     fn an_unregistered_role_falls_back_to_the_default_convention_never_errors() {
         let registry = RewardRegistry::builtin();
         let row = verdict_row("sim", Polarity::Failure, Becomes::GuardrailCandidate);
-        assert_eq!(registry.compute(&RoleId::parse("sim").unwrap(), &[row]), (VerdictOutcome::Failure, 0.3));
+        assert_eq!(
+            registry.compute(&RoleId::parse("sim").unwrap(), &[row]),
+            (VerdictOutcome::Failure, 0.3)
+        );
     }
 
     #[test]
     fn compute_for_trajectory_resolves_role_from_the_regime_key() {
         let registry = RewardRegistry::builtin();
         let row = verdict_row("dev", Polarity::Success, Becomes::StrategyCandidate);
-        let trajectory =
-            Trajectory::new(TrajectoryId::new(), regime("dev"), "task", "ctx", vec![row], Utc::now(), vec![]).unwrap();
-        assert_eq!(registry.compute_for_trajectory(&trajectory).unwrap(), (VerdictOutcome::Success, 1.0));
+        let trajectory = Trajectory::new(
+            TrajectoryId::new(),
+            regime("dev"),
+            "task",
+            "ctx",
+            vec![row],
+            Utc::now(),
+            vec![],
+        )
+        .unwrap();
+        assert_eq!(
+            registry.compute_for_trajectory(&trajectory).unwrap(),
+            (VerdictOutcome::Success, 1.0)
+        );
     }
 }

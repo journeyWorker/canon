@@ -51,14 +51,23 @@ pub fn no_commit(message: impl Into<String>) -> CliError {
 /// What git said, as a message: its stderr for a failed exit, the whole error (the subcommand and the deadline or
 /// the limit) for a call that did not give an answer.
 fn why(error: &GitError) -> String {
-    if error.is_exit() { error.stderr_text() } else { error.to_string() }
+    if error.is_exit() {
+        error.stderr_text()
+    } else {
+        error.to_string()
+    }
 }
 
 /// One call of the code tree's git. `scratch` is where it keeps what it writes (see [`ScratchIndex`]: the run reads
 /// the repository and writes nothing in it, `.git` included, so a refusal changes nothing (atip/1 8.2) and a read
 /// command (`gate check`) does not grow `.git/objects`; a code tree is only ever compared as an id, never read
 /// back as an object, so its objects need not outlive the run). `-z` listings of a whole tree may be large.
-fn git(repo: &Path, scratch: Option<&ScratchIndex>, args: &[&str], stdin: Option<&[u8]>) -> Result<GitOutput, String> {
+fn git(
+    repo: &Path,
+    scratch: Option<&ScratchIndex>,
+    args: &[&str],
+    stdin: Option<&[u8]>,
+) -> Result<GitOutput, String> {
     let mut call = GitCall::new(repo).args(args);
     if let Some(scratch) = scratch {
         call = call.scratch(scratch);
@@ -78,9 +87,17 @@ fn text(out: GitOutput) -> String {
 
 /// `COMMIT_REQUIRED` unless `repo` is a git work tree.
 fn require_work_tree(repo: &Path) -> Result<(), CliError> {
-    GitCall::new(repo).args(["rev-parse", "--is-inside-work-tree"]).run().map(drop).map_err(|e| {
-        if e.is_exit() { no_commit("this directory is not a git work tree") } else { no_commit(format!("git could not compute the code tree: {e}")) }
-    })
+    GitCall::new(repo)
+        .args(["rev-parse", "--is-inside-work-tree"])
+        .run()
+        .map(drop)
+        .map_err(|e| {
+            if e.is_exit() {
+                no_commit("this directory is not a git work tree")
+            } else {
+                no_commit(format!("git could not compute the code tree: {e}"))
+            }
+        })
 }
 
 /// The full sha of `rev` (`git rev-parse --verify <rev>^{commit}`, run in
@@ -88,7 +105,23 @@ fn require_work_tree(repo: &Path) -> Result<(), CliError> {
 /// revision git does not know are all `COMMIT_REQUIRED`.
 pub fn resolve_rev(repo: &Path, rev: &str) -> Result<String, CliError> {
     let spec = format!("{rev}^{{commit}}");
-    git(repo, None, &["rev-parse", "--verify", "--quiet", &spec], None).map(text).map_err(|why| no_commit(format!("`{rev}` names no commit in this directory{}", if why.is_empty() { String::new() } else { format!(": {why}") })))
+    git(
+        repo,
+        None,
+        &["rev-parse", "--verify", "--quiet", &spec],
+        None,
+    )
+    .map(text)
+    .map_err(|why| {
+        no_commit(format!(
+            "`{rev}` names no commit in this directory{}",
+            if why.is_empty() {
+                String::new()
+            } else {
+                format!(": {why}")
+            }
+        ))
+    })
 }
 
 /// The revision every commit option defaults to.
@@ -116,9 +149,17 @@ pub struct Bound {
 /// revision git does not know the answer is `COMMIT_REQUIRED`.
 pub fn bind(repo: &Path, rev: &str) -> Result<Bound, CliError> {
     let sha = resolve_rev(repo, rev)?;
-    let sha = canon_model::Sha::parse(&sha).map_err(|e| no_commit(format!("`{rev}` resolves to `{sha}`, which is not a 40-digit sha: {e}")))?;
+    let sha = canon_model::Sha::parse(&sha).map_err(|e| {
+        no_commit(format!(
+            "`{rev}` resolves to `{sha}`, which is not a 40-digit sha: {e}"
+        ))
+    })?;
     let CodeTree { tree, dirty } = code_tree(repo, (rev != DEFAULT_REV).then_some(rev))?;
-    Ok(Bound { sha, code_tree: tree, worktree_dirty: dirty })
+    Ok(Bound {
+        sha,
+        code_tree: tree,
+        worktree_dirty: dirty,
+    })
 }
 
 /// The code tree of the working tree as it is now, for a record that carries
@@ -140,19 +181,32 @@ pub fn code_tree_if_committed(repo: &Path) -> Result<Option<String>, CliError> {
 /// the file or the key is absent). A malformed file or glob is `CONFIG_INVALID`.
 pub fn code_exclude(repo: &Path) -> Result<Vec<String>, CliError> {
     let bad = |why: String| crate::read_cause::config_error(why);
-    let defaults = || DEFAULT_EXCLUDE.iter().map(std::string::ToString::to_string).collect();
-    let Ok(raw) = std::fs::read_to_string(repo.join("canon.yaml")) else { return Ok(defaults()) };
-    let doc: serde_yaml::Value = serde_yaml::from_str(&raw).map_err(|e| bad(format!("parsing `canon.yaml`: {e}")))?;
-    let Some(code) = doc.get("code") else { return Ok(defaults()) };
+    let defaults = || {
+        DEFAULT_EXCLUDE
+            .iter()
+            .map(std::string::ToString::to_string)
+            .collect()
+    };
+    let Ok(raw) = std::fs::read_to_string(repo.join("canon.yaml")) else {
+        return Ok(defaults());
+    };
+    let doc: serde_yaml::Value =
+        serde_yaml::from_str(&raw).map_err(|e| bad(format!("parsing `canon.yaml`: {e}")))?;
+    let Some(code) = doc.get("code") else {
+        return Ok(defaults());
+    };
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
     struct RawCode {
         exclude: Option<Vec<String>>,
     }
-    let parsed: RawCode = serde_yaml::from_value(code.clone()).map_err(|e| bad(format!("canon.yaml `code:` section is malformed: {e}")))?;
+    let parsed: RawCode = serde_yaml::from_value(code.clone())
+        .map_err(|e| bad(format!("canon.yaml `code:` section is malformed: {e}")))?;
     let globs = parsed.exclude.unwrap_or_else(defaults);
     if let Some(empty) = globs.iter().find(|g| g.trim_matches('/').is_empty()) {
-        return Err(bad(format!("canon.yaml `code.exclude` has an empty glob `{empty}`")));
+        return Err(bad(format!(
+            "canon.yaml `code.exclude` has an empty glob `{empty}`"
+        )));
     }
     Ok(globs)
 }
@@ -160,11 +214,31 @@ pub fn code_exclude(repo: &Path) -> Result<Vec<String>, CliError> {
 /// Every file of the working tree, repo-relative with `/` separators: the tracked ones that are still there and the
 /// untracked ones `.gitignore` does not hide. `None` when git cannot list them.
 pub fn worktree_files(repo: &Path) -> Option<Vec<String>> {
-    let listed = |extra: &[&str]| GitCall::new(repo).args(["ls-files", "-z"]).args(extra).tree_listing().run().ok().map(|out| out.stdout);
-    let names = |bytes: &[u8]| -> Vec<String> { bytes.split(|&b| b == 0).filter(|name| !name.is_empty()).map(|name| String::from_utf8_lossy(name).into_owned()).collect() };
+    let listed = |extra: &[&str]| {
+        GitCall::new(repo)
+            .args(["ls-files", "-z"])
+            .args(extra)
+            .tree_listing()
+            .run()
+            .ok()
+            .map(|out| out.stdout)
+    };
+    let names = |bytes: &[u8]| -> Vec<String> {
+        bytes
+            .split(|&b| b == 0)
+            .filter(|name| !name.is_empty())
+            .map(|name| String::from_utf8_lossy(name).into_owned())
+            .collect()
+    };
     let present = names(&listed(&["--cached", "--others", "--exclude-standard"])?);
-    let gone: std::collections::HashSet<String> = names(&listed(&["--deleted"])?).into_iter().collect();
-    Some(present.into_iter().filter(|name| !gone.contains(name)).collect())
+    let gone: std::collections::HashSet<String> =
+        names(&listed(&["--deleted"])?).into_iter().collect();
+    Some(
+        present
+            .into_iter()
+            .filter(|name| !gone.contains(name))
+            .collect(),
+    )
 }
 
 /// A temporary index file, removed when dropped (also on error paths).
@@ -174,8 +248,14 @@ struct TempIndex(PathBuf);
 impl TempIndex {
     fn new() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-        let dir = std::env::temp_dir().join(format!("canon-index-{}-{nanos}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let dir = std::env::temp_dir().join(format!(
+            "canon-index-{}-{nanos}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
         Self(dir)
     }
 }
@@ -193,7 +273,10 @@ fn spec_root_prefixes(repo: &Path) -> Result<Vec<String>, CliError> {
     Ok(roots
         .iter()
         .filter_map(|r| r.root.strip_prefix(repo).ok())
-        .filter(|rel| rel.components().all(|c| matches!(c, std::path::Component::Normal(_))))
+        .filter(|rel| {
+            rel.components()
+                .all(|c| matches!(c, std::path::Component::Normal(_)))
+        })
         .map(|rel| rel.to_string_lossy().replace('\\', "/"))
         .filter(|rel| !rel.is_empty())
         .collect())
@@ -201,15 +284,29 @@ fn spec_root_prefixes(repo: &Path) -> Result<Vec<String>, CliError> {
 
 /// Write the tree of the temporary index after dropping everything that is not code.
 /// Returns the tree id and whether any code file is left.
-fn filtered_tree(repo: &Path, index: &ScratchIndex, exclude: &[String], roots: &[String]) -> Result<(String, bool), String> {
+fn filtered_tree(
+    repo: &Path,
+    index: &ScratchIndex,
+    exclude: &[String],
+    roots: &[String],
+) -> Result<(String, bool), String> {
     let listing = git(repo, Some(index), &["ls-files", "-z"], None)?.stdout;
     let mut drop = Vec::new();
     let mut kept = false;
-    let exclude: Vec<Glob> = exclude.iter().map(|glob| Glob::new(glob, Anchor::Anywhere)).collect();
+    let exclude: Vec<Glob> = exclude
+        .iter()
+        .map(|glob| Glob::new(glob, Anchor::Anywhere))
+        .collect();
     for path in listing.split(|&b| b == 0).filter(|p| !p.is_empty()) {
         let name = String::from_utf8_lossy(path);
-        let under = |dir: &str| name.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/'));
-        if under(".canon") || roots.iter().any(|r| under(r)) || exclude.iter().any(|glob| glob.matches(&name)) {
+        let under = |dir: &str| {
+            name.strip_prefix(dir)
+                .is_some_and(|rest| rest.starts_with('/'))
+        };
+        if under(".canon")
+            || roots.iter().any(|r| under(r))
+            || exclude.iter().any(|glob| glob.matches(&name))
+        {
             drop.extend_from_slice(path);
             drop.push(0);
         } else {
@@ -217,7 +314,12 @@ fn filtered_tree(repo: &Path, index: &ScratchIndex, exclude: &[String], roots: &
         }
     }
     if !drop.is_empty() {
-        git(repo, Some(index), &["update-index", "--force-remove", "-z", "--stdin"], Some(&drop))?;
+        git(
+            repo,
+            Some(index),
+            &["update-index", "--force-remove", "-z", "--stdin"],
+            Some(&drop),
+        )?;
     }
     Ok((text(git(repo, Some(index), &["write-tree"], None)?), kept))
 }
@@ -308,7 +410,14 @@ impl TreeDiffer {
             Ok(filtered_tree(repo, &index, &exclude, &roots)?.0)
         })()
         .map_err(fail)?;
-        Ok(Self { repo: repo.to_path_buf(), exclude, roots, _tmp: tmp, index, now })
+        Ok(Self {
+            repo: repo.to_path_buf(),
+            exclude,
+            roots,
+            _tmp: tmp,
+            index,
+            now,
+        })
     }
 
     /// The tree id of the working tree's code.
@@ -318,8 +427,21 @@ impl TreeDiffer {
 
     /// Every code file of the working tree, repo-relative with `/` separators.
     pub fn files(&self) -> Option<Vec<String>> {
-        let listing = git(&self.repo, Some(&self.index), &["ls-tree", "-r", "-z", "--name-only", &self.now], None).ok()?.stdout;
-        Some(listing.split(|&b| b == 0).filter(|p| !p.is_empty()).map(|p| String::from_utf8_lossy(p).into_owned()).collect())
+        let listing = git(
+            &self.repo,
+            Some(&self.index),
+            &["ls-tree", "-r", "-z", "--name-only", &self.now],
+            None,
+        )
+        .ok()?
+        .stdout;
+        Some(
+            listing
+                .split(|&b| b == 0)
+                .filter(|p| !p.is_empty())
+                .map(|p| String::from_utf8_lossy(p).into_owned())
+                .collect(),
+        )
     }
 
     /// The paths that differ between the code tree of commit `sha` and the working tree's: added, modified and
@@ -336,8 +458,27 @@ impl TreeDiffer {
         if old == self.now {
             return Some(Vec::new());
         }
-        let listing = git(&self.repo, Some(&self.index), &["diff-tree", "-r", "-z", "--no-renames", "--name-only", &old, &self.now], None).ok()?.stdout;
-        let mut paths: Vec<String> = listing.split(|&b| b == 0).filter(|p| !p.is_empty()).map(|p| String::from_utf8_lossy(p).into_owned()).collect();
+        let listing = git(
+            &self.repo,
+            Some(&self.index),
+            &[
+                "diff-tree",
+                "-r",
+                "-z",
+                "--no-renames",
+                "--name-only",
+                &old,
+                &self.now,
+            ],
+            None,
+        )
+        .ok()?
+        .stdout;
+        let mut paths: Vec<String> = listing
+            .split(|&b| b == 0)
+            .filter(|p| !p.is_empty())
+            .map(|p| String::from_utf8_lossy(p).into_owned())
+            .collect();
         paths.sort();
         paths.dedup();
         Some(paths)

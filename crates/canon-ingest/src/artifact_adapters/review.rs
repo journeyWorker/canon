@@ -48,7 +48,8 @@ use canon_model::envelope::RecordKind;
 use canon_model::records::Review;
 
 use crate::artifact_adapter::{
-    ArtifactAdapter, ArtifactEvent, ArtifactEventKind, ArtifactJoinKey, ArtifactParseOutcome, ArtifactSourceConfig, ArtifactSourceHandle,
+    ArtifactAdapter, ArtifactEvent, ArtifactEventKind, ArtifactJoinKey, ArtifactParseOutcome,
+    ArtifactSourceConfig, ArtifactSourceHandle,
 };
 
 #[derive(Debug)]
@@ -118,10 +119,12 @@ impl ArtifactAdapter for ReviewFlywheelAdapter {
         let mut skipped = 0usize;
         for raw in raws {
             match serde_json::from_value::<Review>(raw.0.clone()) {
-                Ok(record) if record.envelope.kind == RecordKind::Review => match Self::event(&record) {
-                    Some(event) => events.push(event),
-                    None => skipped += 1,
-                },
+                Ok(record) if record.envelope.kind == RecordKind::Review => {
+                    match Self::event(&record) {
+                        Some(event) => events.push(event),
+                        None => skipped += 1,
+                    }
+                }
                 _ => skipped += 1,
             }
         }
@@ -155,12 +158,20 @@ mod tests {
     }
 
     fn records(reviews: &[Review]) -> ArtifactSourceHandle {
-        ArtifactSourceHandle::Records(reviews.iter().map(|r| RawRecord(serde_json::to_value(r).unwrap())).collect())
+        ArtifactSourceHandle::Records(
+            reviews
+                .iter()
+                .map(|r| RawRecord(serde_json::to_value(r).unwrap()))
+                .collect(),
+        )
     }
 
     #[test]
     fn resolve_source_is_always_none() {
-        assert_eq!(ReviewFlywheelAdapter.resolve_source(&ArtifactSourceConfig::default()), None);
+        assert_eq!(
+            ReviewFlywheelAdapter.resolve_source(&ArtifactSourceConfig::default()),
+            None
+        );
     }
 
     #[test]
@@ -178,9 +189,18 @@ mod tests {
         let event = &outcome.events[0];
         assert_eq!(event.adapter_id, "review");
         assert_eq!(event.kind, ArtifactEventKind::NonVerdict);
-        assert_eq!(event.join_key, ArtifactJoinKey::Scenario(ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap()));
+        assert_eq!(
+            event.join_key,
+            ArtifactJoinKey::Scenario(ScenarioId::parse("world.firstbuy-hotdeal.26").unwrap())
+        );
         assert_eq!(event.area.as_deref(), Some("world"));
-        assert_eq!(event.authoring_role.as_ref().map(canon_model::RoleId::as_str), Some("dev"));
+        assert_eq!(
+            event
+                .authoring_role
+                .as_ref()
+                .map(canon_model::RoleId::as_str),
+            Some("dev")
+        );
         assert_eq!(event.detail["native_kind"], "review");
     }
 

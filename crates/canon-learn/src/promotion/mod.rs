@@ -32,11 +32,15 @@ pub mod promote;
 pub mod rollback;
 
 pub use crn::CrnPromotionGate;
-pub use demote::{DemotionPolicy, demote_strategy};
-pub use promote::{plan_promotion, promote_strategy, promote_strategy_approved, Promotion};
-pub use evaluation::{strategy_digest, PromotionApproval, PromotionEvaluation, PromotionEvaluationFields};
+pub use demote::{demote_strategy, DemotionPolicy};
+pub use evaluation::{
+    strategy_digest, PromotionApproval, PromotionEvaluation, PromotionEvaluationFields,
+};
 pub use occurrence::OccurrencePromotionGate;
-pub use rollback::{rollback_strategy, rollback_strategy_authenticated, AuthenticatedRollback, RollbackRecord};
+pub use promote::{plan_promotion, promote_strategy, promote_strategy_approved, Promotion};
+pub use rollback::{
+    rollback_strategy, rollback_strategy_authenticated, AuthenticatedRollback, RollbackRecord,
+};
 /// The git-tier file path for a promoted/demoted strategy:
 /// `<git_tier_root>/<role>/<strategy_id>.md` (S6 design decision 4).
 /// Shared by [`promote::promote_strategy`] (which writes it) and
@@ -112,7 +116,12 @@ impl PromotionDecision {
 /// which encoding a specific gate needs is what lets ONE signature serve
 /// both gate shapes without over-fitting to either.
 pub trait PromotionGate {
-    fn evaluate(&self, regime_key: &RegimeKey, samples: &[Trajectory], as_of: DateTime<Utc>) -> PromotionDecision;
+    fn evaluate(
+        &self,
+        regime_key: &RegimeKey,
+        samples: &[Trajectory],
+        as_of: DateTime<Utc>,
+    ) -> PromotionDecision;
 }
 
 /// Convenience for a live caller that wants "trailing window ending
@@ -122,7 +131,11 @@ pub trait PromotionGate {
 /// contract never reads a clock) is the ONE place in this crate a
 /// live promotion check reads the wall clock, mirroring `webhook.rs`'s
 /// own real-scheduler-passes-`Utc::now()` convention.
-pub fn evaluate_now(gate: &dyn PromotionGate, regime_key: &RegimeKey, samples: &[Trajectory]) -> PromotionDecision {
+pub fn evaluate_now(
+    gate: &dyn PromotionGate,
+    regime_key: &RegimeKey,
+    samples: &[Trajectory],
+) -> PromotionDecision {
     gate.evaluate(regime_key, samples, Utc::now())
 }
 
@@ -146,7 +159,7 @@ pub struct DemotionRecord {
 #[cfg(test)]
 mod tests {
     use canon_ingest::verdict::{Becomes, Polarity, VerdictRow};
-    use canon_model::ids::{RoleId, regime_key};
+    use canon_model::ids::{regime_key, RoleId};
     use chrono::Duration;
 
     use super::*;
@@ -154,11 +167,15 @@ mod tests {
 
     #[test]
     fn promotion_decision_reports_its_own_kind_and_reason() {
-        let promote = PromotionDecision::Promote { reason: "n_min corroborated".to_string() };
+        let promote = PromotionDecision::Promote {
+            reason: "n_min corroborated".to_string(),
+        };
         assert!(promote.is_promote());
         assert_eq!(promote.reason(), "n_min corroborated");
 
-        let reject = PromotionDecision::Reject { reason: "below n_min".to_string() };
+        let reject = PromotionDecision::Reject {
+            reason: "below n_min".to_string(),
+        };
         assert!(!reject.is_promote());
         assert_eq!(reject.reason(), "below n_min");
     }
@@ -170,19 +187,43 @@ mod tests {
     /// `gate.evaluate(..., Utc::now())` by hand.
     #[test]
     fn evaluate_now_threads_the_current_instant_into_a_pure_evaluate_call() {
-        let regime = RegimeKey::parse(regime_key("dev", "repo", "evaluate-now-fixture", "deadbeef")).unwrap();
-        let verdict = VerdictRow { role: RoleId::parse("dev").unwrap(), polarity: Polarity::Success, becomes: Becomes::StrategyCandidate };
+        let regime = RegimeKey::parse(regime_key(
+            "dev",
+            "repo",
+            "evaluate-now-fixture",
+            "deadbeef",
+        ))
+        .unwrap();
+        let verdict = VerdictRow {
+            role: RoleId::parse("dev").unwrap(),
+            polarity: Polarity::Success,
+            becomes: Becomes::StrategyCandidate,
+        };
         let now = Utc::now();
-        let sample = Trajectory::new(TrajectoryId::new(), regime.clone(), "task", "context", vec![verdict], now, vec![])
-            .unwrap()
-            .with_verdict_record(TrajectoryVerdict::new(VerdictOutcome::Success, VerdictOutcome::Success.default_reward()));
+        let sample = Trajectory::new(
+            TrajectoryId::new(),
+            regime.clone(),
+            "task",
+            "context",
+            vec![verdict],
+            now,
+            vec![],
+        )
+        .unwrap()
+        .with_verdict_record(TrajectoryVerdict::new(
+            VerdictOutcome::Success,
+            VerdictOutcome::Success.default_reward(),
+        ));
         let samples = [sample];
 
         let gate = OccurrencePromotionGate::new(1, Duration::days(1));
         let via_convenience = evaluate_now(&gate, &regime, &samples);
         let via_direct = gate.evaluate(&regime, &samples, Utc::now());
 
-        assert_eq!(via_convenience, via_direct, "evaluate_now must thread Utc::now() into a normal evaluate call, nothing else");
+        assert_eq!(
+            via_convenience, via_direct,
+            "evaluate_now must thread Utc::now() into a normal evaluate call, nothing else"
+        );
         assert!(via_convenience.is_promote(), "{via_convenience:?}");
     }
 }

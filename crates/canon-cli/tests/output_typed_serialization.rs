@@ -8,9 +8,9 @@
 //!   `true` or `{}`, a property with no type, or an object with no properties is
 //!   named in [`OPAQUE`] with the reason it keeps its own schema.
 
+mod harness;
 #[path = "support/hermetic.rs"]
 mod hermetic;
-mod harness;
 
 use std::path::Path;
 
@@ -41,7 +41,11 @@ fn sources(dir: &Path, out: &mut Vec<(String, String)>) {
             sources(&path, out);
         } else if path.extension().is_some_and(|e| e == "rs") {
             let text = std::fs::read_to_string(&path).expect("read source");
-            let live = text.split("#[cfg(test)]").next().expect("a piece").to_string();
+            let live = text
+                .split("#[cfg(test)]")
+                .next()
+                .expect("a piece")
+                .to_string();
             out.push((path.display().to_string(), live));
         }
     }
@@ -50,7 +54,15 @@ fn sources(dir: &Path, out: &mut Vec<(String, String)>) {
 /// The text of every call of a printing macro or `write_all`, up to its closing parenthesis.
 fn print_statements(text: &str) -> Vec<String> {
     let mut found = Vec::new();
-    for needle in ["println!(", "print!(", "eprintln!(", "eprint!(", "writeln!(", "write!(", ".write_all("] {
+    for needle in [
+        "println!(",
+        "print!(",
+        "eprintln!(",
+        "eprint!(",
+        "writeln!(",
+        "write!(",
+        ".write_all(",
+    ] {
         for (at, _) in text.match_indices(needle) {
             let start = at + needle.len();
             let (mut depth, mut end, mut in_str, mut escaped) = (1usize, text.len(), false, false);
@@ -79,7 +91,15 @@ fn print_statements(text: &str) -> Vec<String> {
 }
 
 fn prints_json(statement: &str) -> bool {
-    ["json!(", "serde_json::to_string", "serde_json::to_vec", "serde_json::to_writer", "to_string_pretty("].iter().any(|p| statement.contains(p))
+    [
+        "json!(",
+        "serde_json::to_string",
+        "serde_json::to_vec",
+        "serde_json::to_writer",
+        "to_string_pretty(",
+    ]
+    .iter()
+    .any(|p| statement.contains(p))
 }
 
 #[test]
@@ -102,15 +122,27 @@ fn no_source_prints_json_it_built_by_hand() {
             if !prints_json(&statement) {
                 continue;
             }
-            match PRINTS.iter().position(|(f, needle, _)| file.ends_with(f) && statement.contains(needle)) {
+            match PRINTS
+                .iter()
+                .position(|(f, needle, _)| file.ends_with(f) && statement.contains(needle))
+            {
                 Some(i) => allowed[i] = true,
-                None => problems.push(format!("{file}: prints hand-built JSON (use a typed Report through json_out): {}", statement.lines().next().unwrap_or_default())),
+                None => problems.push(format!(
+                    "{file}: prints hand-built JSON (use a typed Report through json_out): {}",
+                    statement.lines().next().unwrap_or_default()
+                )),
             }
         }
     }
-    assert!(statements > 0, "the scan found the print statements ({statements})");
+    assert!(
+        statements > 0,
+        "the scan found the print statements ({statements})"
+    );
     for (i, (file, needle, _)) in PRINTS.iter().enumerate() {
-        assert!(allowed[i], "PRINTS names `{needle}` in {file}, which prints no JSON now: drop the entry");
+        assert!(
+            allowed[i],
+            "PRINTS names `{needle}` in {file}, which prints no JSON now: drop the entry"
+        );
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
@@ -132,7 +164,9 @@ fn is_object(schema: &Value) -> bool {
 }
 
 fn has_shape(schema: &Value) -> bool {
-    ["type", "$ref", "enum", "const", "oneOf", "anyOf", "allOf"].iter().any(|k| schema.get(k).is_some())
+    ["type", "$ref", "enum", "const", "oneOf", "anyOf", "allOf"]
+        .iter()
+        .any(|k| schema.get(k).is_some())
 }
 
 /// Walks one schema document; `defs` names the definition being walked.
@@ -143,25 +177,47 @@ fn untyped(schema: &Value, at: &str, def: Option<&str>, destructive: bool, out: 
     }
     match schema {
         Value::Bool(true) => out.push(format!("{at}: the schema `true` accepts anything")),
-        Value::Object(map) if map.is_empty() => out.push(format!("{at}: the empty schema accepts anything")),
+        Value::Object(map) if map.is_empty() => {
+            out.push(format!("{at}: the empty schema accepts anything"))
+        }
         Value::Object(map) => {
             let opaque_ok = def.is_some_and(|d| OPAQUE.iter().any(|(name, _)| *name == d));
-            if is_object(schema) && !map.contains_key("properties") && !map.get("additionalProperties").is_some_and(Value::is_object) && !map.contains_key("oneOf") && !map.contains_key("anyOf") && !opaque_ok {
+            if is_object(schema)
+                && !map.contains_key("properties")
+                && !map
+                    .get("additionalProperties")
+                    .is_some_and(Value::is_object)
+                && !map.contains_key("oneOf")
+                && !map.contains_key("anyOf")
+                && !opaque_ok
+            {
                 out.push(format!("{at}: an object with no declared members"));
             }
             // A schema that only constrains (`{"required": [..]}` in a `oneOf`) names no type of its own.
-            if !has_shape(schema) && !map.contains_key("properties") && !map.contains_key("required") && !opaque_ok {
+            if !has_shape(schema)
+                && !map.contains_key("properties")
+                && !map.contains_key("required")
+                && !opaque_ok
+            {
                 out.push(format!("{at}: no type"));
             }
             for (key, child) in map {
                 match key.as_str() {
                     "properties" | "$defs" => {
                         for (name, member) in child.as_object().into_iter().flatten() {
-                            let def = if key == "$defs" { Some(name.as_str()) } else { def };
+                            let def = if key == "$defs" {
+                                Some(name.as_str())
+                            } else {
+                                def
+                            };
                             untyped(member, &format!("{at}/{name}"), def, destructive, out);
                         }
                     }
-                    "items" | "additionalProperties" if !child.is_boolean() || *child == Value::Bool(true) => untyped(child, &format!("{at}/{key}"), def, destructive, out),
+                    "items" | "additionalProperties"
+                        if !child.is_boolean() || *child == Value::Bool(true) =>
+                    {
+                        untyped(child, &format!("{at}/{key}"), def, destructive, out)
+                    }
                     "anyOf" | "oneOf" | "allOf" | "prefixItems" => {
                         for (i, member) in child.as_array().into_iter().flatten().enumerate() {
                             untyped(member, &format!("{at}/{key}[{i}]"), def, destructive, out);
@@ -183,14 +239,25 @@ fn no_report_schema_holds_an_untyped_value() {
         let destructive = spec()["operations"][operation]["effect"] == "destructive";
         for (name, schema) in group["schemas"].as_object().expect("schemas") {
             if name != "Input" {
-                untyped(schema, &format!("{operation} {name}"), Some(name), destructive, &mut problems);
+                untyped(
+                    schema,
+                    &format!("{operation} {name}"),
+                    Some(name),
+                    destructive,
+                    &mut problems,
+                );
             }
         }
     }
     for (def, reason) in OPAQUE {
         assert!(!reason.is_empty());
-        let used = groups.values().any(|group| group["schemas"].get(*def).is_some());
-        assert!(used, "OPAQUE names {def}, which no schema defines: drop the entry");
+        let used = groups
+            .values()
+            .any(|group| group["schemas"].get(*def).is_some());
+        assert!(
+            used,
+            "OPAQUE names {def}, which no schema defines: drop the entry"
+        );
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

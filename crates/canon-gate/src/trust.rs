@@ -55,7 +55,9 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use canon_model::{Actor, EvidenceRecord, FlaggedOverlay, ProjectId, RecordKind, ScenarioId, TrustLifecycle};
+use canon_model::{
+    Actor, EvidenceRecord, FlaggedOverlay, ProjectId, RecordKind, ScenarioId, TrustLifecycle,
+};
 use canon_store::git_tier::GitTier;
 
 use crate::context::{GateCheck, GateContext};
@@ -87,7 +89,9 @@ fn subject_of(record: &EvidenceRecord) -> String {
 /// proves the root loaded successfully once for this same
 /// `GateContext`, so this should not realistically fail independently.
 fn raw_evidence(ledger_root: &Path) -> Vec<canon_model::RawRecord> {
-    GitTier::new(ledger_root).read_history(RecordKind::Evidence).map_or_default(|read| read.records)
+    GitTier::new(ledger_root)
+        .read_history(RecordKind::Evidence)
+        .map_or_default(|read| read.records)
 }
 
 /// Every well-formed ledger [`Review`], indexed for [`TrustRung::classify`]'s
@@ -109,7 +113,9 @@ struct ReviewIndex {
 impl ReviewIndex {
     fn is_reviewed(&self, project_id: Option<&ProjectId>, scenario_id: &ScenarioId) -> bool {
         match project_id {
-            Some(project_id) => self.composite.contains(&(project_id.clone(), scenario_id.clone())),
+            Some(project_id) => self
+                .composite
+                .contains(&(project_id.clone(), scenario_id.clone())),
             None => self.bare.contains(scenario_id),
         }
     }
@@ -120,8 +126,12 @@ impl ReviewIndex {
 fn review_index(ctx: &GateContext) -> ReviewIndex {
     let mut index = ReviewIndex::default();
     for review in &ctx.reviews {
-        let Some(scenario_id) = &review.scenario_id else { continue };
-        index.composite.insert((review.project_id.clone(), scenario_id.clone()));
+        let Some(scenario_id) = &review.scenario_id else {
+            continue;
+        };
+        index
+            .composite
+            .insert((review.project_id.clone(), scenario_id.clone()));
         index.bare.insert(scenario_id.clone());
     }
     index
@@ -133,7 +143,10 @@ fn review_index(ctx: &GateContext) -> ReviewIndex {
 /// this function at all — it already failed [`GateContext::load`]'s
 /// deserialize and lives in `ctx.violations` instead.
 fn ladder_state_of(record: &EvidenceRecord) -> TrustLadderState {
-    TrustLadderState { lifecycle: record.lifecycle.unwrap_or(TrustLifecycle::Draft), flagged: record.flagged.clone().unwrap_or_else(FlaggedOverlay::clear) }
+    TrustLadderState {
+        lifecycle: record.lifecycle.unwrap_or(TrustLifecycle::Draft),
+        flagged: record.flagged.clone().unwrap_or_else(FlaggedOverlay::clear),
+    }
 }
 
 /// The always-on trust-ladder check (module doc): `reviewed` with no
@@ -159,7 +172,10 @@ impl GateCheck for TrustLadderCheck {
         for record in &ctx.evidence {
             let subject = subject_of(record);
             let state = ladder_state_of(record);
-            let has_review = record.scenario_id.as_ref().is_some_and(|sid| reviewed.is_reviewed(record.project_id.as_ref(), sid));
+            let has_review = record
+                .scenario_id
+                .as_ref()
+                .is_some_and(|sid| reviewed.is_reviewed(record.project_id.as_ref(), sid));
 
             match state.rung(has_review) {
                 TrustRung::UnreviewedPromotion => violations.push(Violation::new(
@@ -207,27 +223,40 @@ impl GateCheck for ReleaseTrustCheck {
             // policy applying to it is skipped before even attempting
             // the (potentially malformed-at-the-whole-record-level)
             // native-field deserialize below.
-            let Some(class) = raw.0.get("class").and_then(|v| v.as_str()) else { continue };
-            let Ok(Some(required)) = ctx.policy.trust_required_for(class, &raw.0, now) else { continue };
+            let Some(class) = raw.0.get("class").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            let Ok(Some(required)) = ctx.policy.trust_required_for(class, &raw.0, now) else {
+                continue;
+            };
 
             // A present-malformed native field fails this whole
             // record's deserialize (module doc) — already reported
             // once as `malformed-evidence` by `crate::ledger::LedgerCheck`;
             // this check silently skips it rather than reporting it a
             // second time under a different class.
-            let Ok(record) = serde_json::from_value::<EvidenceRecord>(raw.0.clone()) else { continue };
+            let Ok(record) = serde_json::from_value::<EvidenceRecord>(raw.0.clone()) else {
+                continue;
+            };
             let subject = subject_of(&record);
             let state = ladder_state_of(&record);
-            let has_review = record.scenario_id.as_ref().is_some_and(|sid| reviewed.is_reviewed(record.project_id.as_ref(), sid));
+            let has_review = record
+                .scenario_id
+                .as_ref()
+                .is_some_and(|sid| reviewed.is_reviewed(record.project_id.as_ref(), sid));
             let rung = state.rung(has_review);
             let achieved = rung.green();
 
             if achieved.is_none_or(|level| level < required) {
-                let achieved_str = achieved.map_or_else(|| rung.as_str(), super::trust_ladder::TrustLevel::as_str);
+                let achieved_str =
+                    achieved.map_or_else(|| rung.as_str(), super::trust_ladder::TrustLevel::as_str);
                 violations.push(Violation::new(
                     FailureClass::TrustBelowRequired,
                     subject,
-                    format!("class `{class}` requires `{}` trust; record achieves `{achieved_str}`", required.as_str()),
+                    format!(
+                        "class `{class}` requires `{}` trust; record achieves `{achieved_str}`",
+                        required.as_str()
+                    ),
                 ));
             }
         }
@@ -251,7 +280,10 @@ pub const HUMAN_ROLE: &str = "human";
 /// names itself (design decision 2's risk section: "clear-records
 /// require an attested actor field").
 pub fn is_human_actor(actor: &Actor) -> bool {
-    actor.role.as_ref().is_some_and(|role| role.as_str() == HUMAN_ROLE)
+    actor
+        .role
+        .as_ref()
+        .is_some_and(|role| role.as_str() == HUMAN_ROLE)
 }
 
 /// A flag-clear attempt was rejected — `clearing_actor` was not
@@ -272,7 +304,10 @@ pub struct FlagClearRejected {
 /// caller) — the ratchet has no bypass. Clearing an already-unflagged
 /// overlay is a harmless no-op, matching [`FlaggedOverlay::clear`]'s
 /// own idempotent shape.
-pub fn attempt_clear(current: &FlaggedOverlay, clearing_actor: &Actor) -> Result<FlaggedOverlay, FlagClearRejected> {
+pub fn attempt_clear(
+    current: &FlaggedOverlay,
+    clearing_actor: &Actor,
+) -> Result<FlaggedOverlay, FlagClearRejected> {
     if !current.flagged {
         return Ok(current.clone());
     }
@@ -281,18 +316,21 @@ pub fn attempt_clear(current: &FlaggedOverlay, clearing_actor: &Actor) -> Result
     } else {
         Err(FlagClearRejected {
             actor_agent_id: clearing_actor.agent_id.clone(),
-            actor_role: clearing_actor.role.as_ref().map(|role| role.as_str().to_string()),
+            actor_role: clearing_actor
+                .role
+                .as_ref()
+                .map(|role| role.as_str().to_string()),
         })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use canon_model::{Envelope, EvidenceVerdict, ProvenanceRef, RoleId};
     use canon_model::Review;
+    use canon_model::{Envelope, EvidenceVerdict, ProvenanceRef, RoleId};
+    use canon_policy::SchemaRegistry;
     use canon_store::tier::Tier;
     use chrono::Utc;
-    use canon_policy::SchemaRegistry;
     use tempfile::TempDir;
 
     use super::*;
@@ -301,7 +339,9 @@ mod tests {
     /// A named, fixed UTC constant (s21 design.md R5: never
     /// `Utc::now()` in a test call site of `GateContext::load`).
     fn fixed_now() -> chrono::DateTime<Utc> {
-        chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z").unwrap().with_timezone(&Utc)
+        chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc)
     }
 
     /// Write one `EvidenceRecord` through `tier` with its NATIVE
@@ -312,7 +352,15 @@ mod tests {
     /// top-level key when given — `EvidenceRecord`'s strict
     /// `Deserialize` silently drops it as an unknown field, exactly
     /// as a production write would look.
-    fn write_tagged_evidence(tier: &GitTier, project_id: Option<&str>, scenario_id: &str, actor_role: &str, lifecycle: TrustLifecycle, flagged: bool, class: Option<&str>) {
+    fn write_tagged_evidence(
+        tier: &GitTier,
+        project_id: Option<&str>,
+        scenario_id: &str,
+        actor_role: &str,
+        lifecycle: TrustLifecycle,
+        flagged: bool,
+        class: Option<&str>,
+    ) {
         let actor = Actor::new("test-agent", RoleId::parse(actor_role).unwrap());
         let mut record = EvidenceRecord::new(
             Envelope::new(1, RecordKind::Evidence, Utc::now(), actor.clone()),
@@ -322,7 +370,11 @@ mod tests {
             EvidenceVerdict::Faithful,
         )
         .with_lifecycle(lifecycle)
-        .with_flagged(if flagged { FlaggedOverlay::set(actor, Utc::now()) } else { FlaggedOverlay::clear() });
+        .with_flagged(if flagged {
+            FlaggedOverlay::set(actor, Utc::now())
+        } else {
+            FlaggedOverlay::clear()
+        });
         if let Some(project_id) = project_id {
             record = record.with_project_id(ProjectId::parse(project_id).unwrap());
         }
@@ -331,12 +383,18 @@ mod tests {
         if let Some(class) = class {
             body["class"] = serde_json::json!(class);
         }
-        tier.write(&canon_store::tier::RawWrite(canon_model::RawRecord(body))).expect("write one tagged evidence record");
+        tier.write(&canon_store::tier::RawWrite(canon_model::RawRecord(body)))
+            .expect("write one tagged evidence record");
     }
 
     fn write_review(tier: &GitTier, project_id: &str, scenario_id: &str, pin: &str) {
         let review = Review::new(
-            Envelope::new(1, RecordKind::Review, Utc::now(), Actor::new("reviewer-1", RoleId::parse("reviewer").unwrap())),
+            Envelope::new(
+                1,
+                RecordKind::Review,
+                Utc::now(),
+                Actor::new("reviewer-1", RoleId::parse("reviewer").unwrap()),
+            ),
             ProjectId::parse(project_id).unwrap(),
             ScenarioId::parse(scenario_id).unwrap(),
             "reviewer-1",
@@ -351,7 +409,15 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let gate_ctx = GateCtx::from_fixture(dir.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
-        write_tagged_evidence(&tier, None, "world.firstbuy-hotdeal.26", "implementer", TrustLifecycle::Reviewed, false, None);
+        write_tagged_evidence(
+            &tier,
+            None,
+            "world.firstbuy-hotdeal.26",
+            "implementer",
+            TrustLifecycle::Reviewed,
+            false,
+            None,
+        );
 
         let registry = SchemaRegistry::load();
         let ctx = GateContext::load(gate_ctx, &registry, fixed_now()).unwrap();
@@ -367,7 +433,15 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let gate_ctx = GateCtx::from_fixture(dir.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
-        write_tagged_evidence(&tier, None, "world.firstbuy-hotdeal.26", "implementer", TrustLifecycle::Reviewed, false, None);
+        write_tagged_evidence(
+            &tier,
+            None,
+            "world.firstbuy-hotdeal.26",
+            "implementer",
+            TrustLifecycle::Reviewed,
+            false,
+            None,
+        );
         write_review(&tier, "root", "world.firstbuy-hotdeal.26", "abc123pin");
 
         let registry = SchemaRegistry::load();
@@ -380,7 +454,15 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let gate_ctx = GateCtx::from_fixture(dir.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
-        write_tagged_evidence(&tier, None, "world.firstbuy-hotdeal.14", "implementer", TrustLifecycle::Ratified, true, None);
+        write_tagged_evidence(
+            &tier,
+            None,
+            "world.firstbuy-hotdeal.14",
+            "implementer",
+            TrustLifecycle::Ratified,
+            true,
+            None,
+        );
 
         let registry = SchemaRegistry::load();
         let ctx = GateContext::load(gate_ctx, &registry, fixed_now()).unwrap();
@@ -396,7 +478,12 @@ mod tests {
         let gate_ctx = GateCtx::from_fixture(dir.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         let record = EvidenceRecord::new(
-            Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("test-agent", RoleId::parse("implementer").unwrap())),
+            Envelope::new(
+                1,
+                RecordKind::Evidence,
+                Utc::now(),
+                Actor::new("test-agent", RoleId::parse("implementer").unwrap()),
+            ),
             None,
             Some(canon_model::ScenarioId::parse("cart.add.01").unwrap()),
             None,
@@ -417,7 +504,15 @@ mod tests {
         let gate_ctx = GateCtx::from_fixture(dir.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         write_review(&tier, "app-a", "world.firstbuy-hotdeal.26", "abc123pin");
-        write_tagged_evidence(&tier, Some("app-b"), "world.firstbuy-hotdeal.26", "implementer", TrustLifecycle::Reviewed, false, None);
+        write_tagged_evidence(
+            &tier,
+            Some("app-b"),
+            "world.firstbuy-hotdeal.26",
+            "implementer",
+            TrustLifecycle::Reviewed,
+            false,
+            None,
+        );
 
         let registry = SchemaRegistry::load();
         let ctx = GateContext::load(gate_ctx, &registry, fixed_now()).unwrap();
@@ -433,7 +528,15 @@ mod tests {
         let gate_ctx = GateCtx::from_fixture(dir.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
         write_review(&tier, "app-a", "world.firstbuy-hotdeal.26", "abc123pin");
-        write_tagged_evidence(&tier, Some("app-a"), "world.firstbuy-hotdeal.26", "implementer", TrustLifecycle::Reviewed, false, None);
+        write_tagged_evidence(
+            &tier,
+            Some("app-a"),
+            "world.firstbuy-hotdeal.26",
+            "implementer",
+            TrustLifecycle::Reviewed,
+            false,
+            None,
+        );
 
         let registry = SchemaRegistry::load();
         let ctx = GateContext::load(gate_ctx, &registry, fixed_now()).unwrap();
@@ -447,7 +550,15 @@ mod tests {
         let tier = GitTier::new(&gate_ctx.ledger_root);
         write_review(&tier, "app-a", "world.firstbuy-hotdeal.26", "abc123pin");
         // No `project_id` at all — pre-s15/legacy evidence.
-        write_tagged_evidence(&tier, None, "world.firstbuy-hotdeal.26", "implementer", TrustLifecycle::Reviewed, false, None);
+        write_tagged_evidence(
+            &tier,
+            None,
+            "world.firstbuy-hotdeal.26",
+            "implementer",
+            TrustLifecycle::Reviewed,
+            false,
+            None,
+        );
 
         let registry = SchemaRegistry::load();
         let ctx = GateContext::load(gate_ctx, &registry, fixed_now()).unwrap();
@@ -458,22 +569,46 @@ mod tests {
     fn class_below_required_release_trust_level_emits_trust_below_required() {
         let dir = TempDir::new().unwrap();
         std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
-        std::fs::write(dir.path().join(".canon").join("policy.yaml"), "trust_required:\n  p1: human\n  p2: agent\n").unwrap();
+        std::fs::write(
+            dir.path().join(".canon").join("policy.yaml"),
+            "trust_required:\n  p1: human\n  p2: agent\n",
+        )
+        .unwrap();
 
         let gate_ctx = GateCtx::from_fixture(dir.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
 
         // class "p1" requires human; this record only achieves agent (reviewed + review-record) -> violation.
-        write_tagged_evidence(&tier, None, "world.firstbuy-hotdeal.26", "implementer", TrustLifecycle::Reviewed, false, Some("p1"));
+        write_tagged_evidence(
+            &tier,
+            None,
+            "world.firstbuy-hotdeal.26",
+            "implementer",
+            TrustLifecycle::Reviewed,
+            false,
+            Some("p1"),
+        );
         write_review(&tier, "root", "world.firstbuy-hotdeal.26", "abc123pin");
 
         // class "p2" requires agent; this record ALSO achieves agent -> no violation (contrast case).
-        write_tagged_evidence(&tier, None, "world.firstbuy-hotdeal.27", "implementer", TrustLifecycle::Reviewed, false, Some("p2"));
+        write_tagged_evidence(
+            &tier,
+            None,
+            "world.firstbuy-hotdeal.27",
+            "implementer",
+            TrustLifecycle::Reviewed,
+            false,
+            Some("p2"),
+        );
         write_review(&tier, "root", "world.firstbuy-hotdeal.27", "def456pin");
 
         let registry = SchemaRegistry::load();
         let ctx = GateContext::load(gate_ctx, &registry, fixed_now()).unwrap();
-        assert!(ctx.policy.is_clean(), "diagnostics: {:?}", ctx.policy.diagnostics);
+        assert!(
+            ctx.policy.is_clean(),
+            "diagnostics: {:?}",
+            ctx.policy.diagnostics
+        );
 
         let violations = ReleaseTrustCheck.run(&ctx);
         assert_eq!(violations.len(), 1, "violations: {violations:?}");
@@ -496,7 +631,11 @@ mod tests {
         // test proves that, through the NORMAL dispatcher).
         let dir = TempDir::new().unwrap();
         std::fs::create_dir_all(dir.path().join(".canon")).unwrap();
-        std::fs::write(dir.path().join(".canon").join("policy.yaml"), "trust_required:\n  p1: human\n").unwrap();
+        std::fs::write(
+            dir.path().join(".canon").join("policy.yaml"),
+            "trust_required:\n  p1: human\n",
+        )
+        .unwrap();
 
         let gate_ctx = GateCtx::from_fixture(dir.path());
         let tier = GitTier::new(&gate_ctx.ledger_root);
@@ -511,7 +650,8 @@ mod tests {
             "lifecycle": "bogus-lifecycle",
             "class": "p1",
         });
-        tier.write(&canon_store::tier::RawWrite(canon_model::RawRecord(body))).expect("write one malformed-native-field record");
+        tier.write(&canon_store::tier::RawWrite(canon_model::RawRecord(body)))
+            .expect("write one malformed-native-field record");
 
         let registry = SchemaRegistry::load();
         let ctx = GateContext::load(gate_ctx, &registry, fixed_now()).unwrap();
@@ -523,7 +663,10 @@ mod tests {
 
     #[test]
     fn attempt_clear_rejects_an_agent_originated_actor() {
-        let overlay = FlaggedOverlay::set(Actor::new("agent-007", RoleId::parse("implementer").unwrap()), Utc::now());
+        let overlay = FlaggedOverlay::set(
+            Actor::new("agent-007", RoleId::parse("implementer").unwrap()),
+            Utc::now(),
+        );
         let forger = Actor::new("agent-007", RoleId::parse("implementer").unwrap());
 
         let err = attempt_clear(&overlay, &forger).unwrap_err();
@@ -533,7 +676,10 @@ mod tests {
 
     #[test]
     fn attempt_clear_rejects_an_unattributed_actor_even_if_it_names_itself_human() {
-        let overlay = FlaggedOverlay::set(Actor::new("agent-007", RoleId::parse("implementer").unwrap()), Utc::now());
+        let overlay = FlaggedOverlay::set(
+            Actor::new("agent-007", RoleId::parse("implementer").unwrap()),
+            Utc::now(),
+        );
         // `agent_id` free text SAYS "human-operator", but `role` is absent
         // (`Actor::new_unattributed`) — only a structured `role == "human"`
         // counts; free text never does.
@@ -544,7 +690,10 @@ mod tests {
 
     #[test]
     fn attempt_clear_honors_a_genuinely_human_attributed_actor() {
-        let overlay = FlaggedOverlay::set(Actor::new("agent-007", RoleId::parse("implementer").unwrap()), Utc::now());
+        let overlay = FlaggedOverlay::set(
+            Actor::new("agent-007", RoleId::parse("implementer").unwrap()),
+            Utc::now(),
+        );
         let operator = Actor::new("jane", RoleId::parse(HUMAN_ROLE).unwrap());
 
         let cleared = attempt_clear(&overlay, &operator).unwrap();

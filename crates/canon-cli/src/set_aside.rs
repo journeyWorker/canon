@@ -36,21 +36,47 @@ enum Start {
 
 /// The commit time that first added `change`'s brief, from committed history.
 fn brief_start(repo: &Path, change: &ChangeId) -> Start {
-    let path = format!("{}/{}/brief.md", canon_model::paths::CHANGES_DIR, change.as_str());
-    let Ok(out) = GitCall::new(repo).args(["log", "--diff-filter=A", "--format=%H %ct", "--", path.as_str()]).run() else {
+    let path = format!(
+        "{}/{}/brief.md",
+        canon_model::paths::CHANGES_DIR,
+        change.as_str()
+    );
+    let Ok(out) = GitCall::new(repo)
+        .args([
+            "log",
+            "--diff-filter=A",
+            "--format=%H %ct",
+            "--",
+            path.as_str(),
+        ])
+        .run()
+    else {
         return Start::Unavailable;
     };
     let listed = out.stdout_trimmed();
     let earliest = listed.lines().last().and_then(|line| {
         let (sha, time) = line.split_once(' ')?;
-        Some((sha.to_string(), DateTime::from_timestamp(time.trim().parse().ok()?, 0)?))
+        Some((
+            sha.to_string(),
+            DateTime::from_timestamp(time.trim().parse().ok()?, 0)?,
+        ))
     });
-    let shallow = GitCall::new(repo).args(["rev-parse", "--is-shallow-repository"]).run().map(|o| o.stdout_trimmed() == "true");
-    let Ok(shallow) = shallow else { return Start::Unavailable };
+    let shallow = GitCall::new(repo)
+        .args(["rev-parse", "--is-shallow-repository"])
+        .run()
+        .map(|o| o.stdout_trimmed() == "true");
+    let Ok(shallow) = shallow else {
+        return Start::Unavailable;
+    };
     if shallow {
         // A commit at the shallow boundary shows every file as added: its time is not when the brief began.
         let boundary = GitCall::new(repo)
-            .args(["rev-parse", "--path-format=absolute", "--git-path", "shallow"])
+            .args([
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-path",
+                "shallow",
+            ])
             .run()
             .ok()
             .and_then(|o| std::fs::read_to_string(o.stdout_trimmed()).ok())
@@ -68,7 +94,10 @@ fn brief_start(repo: &Path, change: &ChangeId) -> Start {
 }
 
 /// What a set of closed changes sets aside: the scenarios (with the closed changes that made each) and the tags that did not count.
-pub type Computed = (BTreeMap<(ProjectId, ScenarioId), Vec<ChangeId>>, Vec<IgnoredTag>);
+pub type Computed = (
+    BTreeMap<(ProjectId, ScenarioId), Vec<ChangeId>>,
+    Vec<IgnoredTag>,
+);
 
 /// Reads the `.feature` files of `repo` and answers [`Computed`] for `closed` (each change with the time its window ends).
 pub fn compute(repo: &Path, closed: &BTreeMap<ChangeId, DateTime<Utc>>) -> Computed {
@@ -77,17 +106,26 @@ pub fn compute(repo: &Path, closed: &BTreeMap<ChangeId, DateTime<Utc>>) -> Compu
     if closed.is_empty() {
         return (set, ignored);
     }
-    let Ok(roots) = crate::inventory::load_spec_roots(&repo.join("canon.yaml")) else { return (set, ignored) };
+    let Ok(roots) = crate::inventory::load_spec_roots(&repo.join("canon.yaml")) else {
+        return (set, ignored);
+    };
     let mut starts: BTreeMap<ChangeId, Start> = BTreeMap::new();
     for root in roots {
         for path in canon_fmt::util::feature_files(&root.root) {
-            let Some(file) = crate::inventory::feature_file_scan(&path) else { continue };
+            let Some(file) = crate::inventory::feature_file_scan(&path) else {
+                continue;
+            };
             for scenario in &file.scan.scenarios {
-                let Ok(scenario_id) = ScenarioId::parse(&scenario.scenario_id) else { continue };
+                let Ok(scenario_id) = ScenarioId::parse(&scenario.scenario_id) else {
+                    continue;
+                };
                 let tagged: Vec<ChangeId> = scenario
                     .flow_tags
                     .iter()
-                    .filter_map(|tag| tag.rsplit_once('.').and_then(|(change, _)| ChangeId::parse(change).ok()))
+                    .filter_map(|tag| {
+                        tag.rsplit_once('.')
+                            .and_then(|(change, _)| ChangeId::parse(change).ok())
+                    })
                     .fold(Vec::new(), |mut all, change| {
                         if !all.contains(&change) {
                             all.push(change);
@@ -105,10 +143,15 @@ pub fn compute(repo: &Path, closed: &BTreeMap<ChangeId, DateTime<Utc>>) -> Compu
                     let end = closed[change];
                     let reason = match created {
                         None => Some(IgnoredReason::NoCreationTime),
-                        Some(created) => match *starts.entry(change.clone()).or_insert_with(|| brief_start(repo, change)) {
+                        Some(created) => match *starts
+                            .entry(change.clone())
+                            .or_insert_with(|| brief_start(repo, change))
+                        {
                             Start::Unavailable => Some(IgnoredReason::HistoryUnavailable),
                             Start::Uncommitted => Some(IgnoredReason::OutsideWindow),
-                            Start::At(start) if created < start || created > end => Some(IgnoredReason::OutsideWindow),
+                            Start::At(start) if created < start || created > end => {
+                                Some(IgnoredReason::OutsideWindow)
+                            }
                             Start::At(_) => None,
                         },
                     };
@@ -119,7 +162,12 @@ pub fn compute(repo: &Path, closed: &BTreeMap<ChangeId, DateTime<Utc>>) -> Compu
                 }
                 if within.is_empty() {
                     for (change, reason) in reasons {
-                        ignored.push(IgnoredTag { project_id: root.id.clone(), scenario_id: scenario_id.clone(), change_id: change, reason });
+                        ignored.push(IgnoredTag {
+                            project_id: root.id.clone(),
+                            scenario_id: scenario_id.clone(),
+                            change_id: change,
+                            reason,
+                        });
                     }
                 } else {
                     set.insert((root.id.clone(), scenario_id), within);
@@ -138,7 +186,12 @@ pub fn attach(ctx: &mut GateContext) {
     if ctx.set_aside.closed.is_empty() {
         return;
     }
-    let closed: BTreeMap<ChangeId, DateTime<Utc>> = ctx.set_aside.closed.iter().map(|(change, closed)| (change.clone(), closed.at)).collect();
+    let closed: BTreeMap<ChangeId, DateTime<Utc>> = ctx
+        .set_aside
+        .closed
+        .iter()
+        .map(|(change, closed)| (change.clone(), closed.at))
+        .collect();
     let (scenarios, ignored) = compute(&ctx.ctx.repo, &closed);
     ctx.set_aside.scenarios = scenarios;
     ctx.set_aside.ignored = ignored;
@@ -146,11 +199,25 @@ pub fn attach(ctx: &mut GateContext) {
 }
 
 /// The scenarios closing `change` at `end` would set aside, besides the ones already set aside: sorted, for a report.
-pub fn scenarios_made_by(repo: &Path, ctx: &GateContext, change: &ChangeId, end: DateTime<Utc>) -> Vec<(ProjectId, ScenarioId)> {
-    let mut closed: BTreeMap<ChangeId, DateTime<Utc>> = ctx.set_aside.closed.iter().map(|(change, closed)| (change.clone(), closed.at)).collect();
+pub fn scenarios_made_by(
+    repo: &Path,
+    ctx: &GateContext,
+    change: &ChangeId,
+    end: DateTime<Utc>,
+) -> Vec<(ProjectId, ScenarioId)> {
+    let mut closed: BTreeMap<ChangeId, DateTime<Utc>> = ctx
+        .set_aside
+        .closed
+        .iter()
+        .map(|(change, closed)| (change.clone(), closed.at))
+        .collect();
     closed.insert(change.clone(), end);
     let (scenarios, _) = compute(repo, &closed);
-    scenarios.into_iter().filter(|(_, made_by)| made_by.contains(change)).map(|(key, _)| key).collect()
+    scenarios
+        .into_iter()
+        .filter(|(_, made_by)| made_by.contains(change))
+        .map(|(key, _)| key)
+        .collect()
 }
 
 /// The lines `canon gate check` prints under its advisory `closed_change` and `canon status` repeats: each closed
@@ -159,7 +226,12 @@ pub fn scenarios_made_by(repo: &Path, ctx: &GateContext, change: &ChangeId, end:
 pub fn lines(ctx: &GateContext) -> Vec<String> {
     let mut out = Vec::new();
     for (change, closed) in &ctx.set_aside.closed {
-        let made = ctx.set_aside.scenarios.values().filter(|by| by.contains(change)).count();
+        let made = ctx
+            .set_aside
+            .scenarios
+            .values()
+            .filter(|by| by.contains(change))
+            .count();
         out.push(format!(
             "`{}` is {} (approver {}, {}): {} — {made} scenario(s) set aside",
             change.as_str(),
@@ -170,7 +242,15 @@ pub fn lines(ctx: &GateContext) -> Vec<String> {
         ));
     }
     for ((project, scenario), by) in &ctx.set_aside.scenarios {
-        out.push(format!("scenario `{}` ({}) is set aside: made by closed change {}", scenario.as_str(), project.as_str(), by.iter().map(|c| format!("`{}`", c.as_str())).collect::<Vec<_>>().join(", ")));
+        out.push(format!(
+            "scenario `{}` ({}) is set aside: made by closed change {}",
+            scenario.as_str(),
+            project.as_str(),
+            by.iter()
+                .map(|c| format!("`{}`", c.as_str()))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
     }
     for tag in &ctx.set_aside.ignored {
         out.push(format!(

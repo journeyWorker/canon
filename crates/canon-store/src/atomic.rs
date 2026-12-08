@@ -39,17 +39,31 @@ use std::path::Path;
 /// synced, so the first record in a brand-new directory can vanish with that
 /// directory after a crash; every later write into it is covered.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let dir = path
-        .parent()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, format!("write_atomic: path has no parent directory: {}", path.display())))?;
+    let dir = path.parent().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "write_atomic: path has no parent directory: {}",
+                path.display()
+            ),
+        )
+    })?;
     // A bare file name has the parent `""`, which means the working directory.
-    let dir = if dir.as_os_str().is_empty() { Path::new(".") } else { dir };
+    let dir = if dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        dir
+    };
     std::fs::create_dir_all(dir)?;
 
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
     let tmp_name = format!(
         "{}.tmp.{}.{:x}",
-        path.file_name().and_then(|f| f.to_str()).unwrap_or("canon-store-record"),
+        path.file_name()
+            .and_then(|f| f.to_str())
+            .unwrap_or("canon-store-record"),
         std::process::id(),
         nanos
     );
@@ -63,7 +77,10 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
         trace::record(trace::Event::FileSync(tmp_path.clone()));
         std::fs::rename(&tmp_path, path)?;
         #[cfg(debug_assertions)]
-        trace::record(trace::Event::Rename { from: tmp_path.clone(), to: path.to_path_buf() });
+        trace::record(trace::Event::Rename {
+            from: tmp_path.clone(),
+            to: path.to_path_buf(),
+        });
         Ok(())
     })();
 
@@ -83,7 +100,12 @@ pub fn sync_dir(dir: &Path) -> io::Result<()> {
     if cfg!(unix) {
         std::fs::File::open(dir)
             .and_then(|handle| handle.sync_all())
-            .map_err(|e| io::Error::new(e.kind(), format!("could not sync directory {}: {e}", dir.display())))?;
+            .map_err(|e| {
+                io::Error::new(
+                    e.kind(),
+                    format!("could not sync directory {}: {e}", dir.display()),
+                )
+            })?;
         #[cfg(debug_assertions)]
         trace::record(trace::Event::DirSync(dir.to_path_buf()));
     }
@@ -135,9 +157,15 @@ mod tests {
 
         assert_eq!(std::fs::read(&path).unwrap(), br#"{"a":1}"#);
 
-        let leftovers: Vec<_> =
-            std::fs::read_dir(dir.path()).unwrap().filter_map(Result::ok).filter(|e| e.file_name().to_string_lossy().contains(".tmp.")).collect();
-        assert!(leftovers.is_empty(), "temp file(s) left behind after a successful write: {leftovers:?}");
+        let leftovers: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().contains(".tmp."))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "temp file(s) left behind after a successful write: {leftovers:?}"
+        );
     }
 
     #[test]
@@ -152,7 +180,11 @@ mod tests {
     #[test]
     fn creates_missing_parent_directories() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("kind=change").join("area=x").join("record.json");
+        let path = dir
+            .path()
+            .join("kind=change")
+            .join("area=x")
+            .join("record.json");
         write_atomic(&path, b"nested").unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"nested");
     }
@@ -185,10 +217,15 @@ mod tests {
         trace::take();
         write_atomic(&path, b"x").unwrap();
         let events = trace::take();
-        let [trace::Event::FileSync(synced), trace::Event::Rename { from, to }, trace::Event::DirSync(parent)] = events.as_slice() else {
+        let [trace::Event::FileSync(synced), trace::Event::Rename { from, to }, trace::Event::DirSync(parent)] =
+            events.as_slice()
+        else {
             panic!("expected file sync, rename, directory sync in that order, got {events:?}");
         };
-        assert_eq!(synced, from, "the file synced is the temp file that is then renamed");
+        assert_eq!(
+            synced, from,
+            "the file synced is the temp file that is then renamed"
+        );
         assert_eq!(to, &path);
         assert_eq!(parent, dir.path());
     }
@@ -206,13 +243,16 @@ mod tests {
     /// directory sync. Skipped (and says so) as root, who can open any directory, and on Windows.
     #[cfg(unix)]
     #[test]
-    fn tier_durability_05_an_unreadable_parent_fails_the_directory_sync_naming_the_directory_skipped_as_root() {
+    fn tier_durability_05_an_unreadable_parent_fails_the_directory_sync_naming_the_directory_skipped_as_root(
+    ) {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let parent = dir.path().join("closed");
         std::fs::create_dir(&parent).unwrap();
         std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o300)).unwrap();
-        let restore = |mode| std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(mode)).unwrap();
+        let restore = |mode| {
+            std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(mode)).unwrap()
+        };
         if std::fs::File::open(&parent).is_ok() {
             restore(0o700);
             eprintln!("skipped: running as root, who can open an unreadable directory");
@@ -222,15 +262,23 @@ mod tests {
         let err = write_atomic(&path, b"new").unwrap_err();
         restore(0o700);
         assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
-        assert!(err.to_string().contains(&parent.display().to_string()), "the error names the directory: {err}");
-        assert_eq!(std::fs::read(&path).unwrap(), b"new", "the rename had already placed the bytes: the error means not known to be on disk");
+        assert!(
+            err.to_string().contains(&parent.display().to_string()),
+            "the error names the directory: {err}"
+        );
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"new",
+            "the rename had already placed the bytes: the error means not known to be on disk"
+        );
     }
 
     /// tier.durability-release.02 (F4, failure path): in the source of the two writers, the trace module and every call that builds one of its events stand under
     /// `#[cfg(debug_assertions)]`, so a release build neither has them nor copies a path for them. The release build itself is held by `cargo build --release`
     /// and `cargo test --release --no-run` over this crate and `canon-gate`.
     #[test]
-    fn tier_durability_release_02_every_trace_call_in_the_writers_stands_under_cfg_debug_assertions() {
+    fn tier_durability_release_02_every_trace_call_in_the_writers_stands_under_cfg_debug_assertions(
+    ) {
         let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
         for file in ["src/atomic.rs", "../canon-gate/src/artifact_store.rs"] {
             let text = std::fs::read_to_string(manifest.join(file)).unwrap();
@@ -239,14 +287,30 @@ mod tests {
             let mut seen = 0;
             for (at, line) in lines.iter().enumerate() {
                 let trimmed = line.trim_start();
-                if trimmed.starts_with("//") || !(trimmed.contains("trace::record(") || trimmed.starts_with("pub mod trace")) {
+                if trimmed.starts_with("//")
+                    || !(trimmed.contains("trace::record(") || trimmed.starts_with("pub mod trace"))
+                {
                     continue;
                 }
                 seen += 1;
-                let attribute = lines[..at].iter().rev().find(|previous| !previous.trim().is_empty() && !previous.trim_start().starts_with("///")).map(|previous| previous.trim());
-                assert_eq!(attribute, Some("#[cfg(debug_assertions)]"), "{file}:{}: `{trimmed}` is not under #[cfg(debug_assertions)]", at + 1);
+                let attribute = lines[..at]
+                    .iter()
+                    .rev()
+                    .find(|previous| {
+                        !previous.trim().is_empty() && !previous.trim_start().starts_with("///")
+                    })
+                    .map(|previous| previous.trim());
+                assert_eq!(
+                    attribute,
+                    Some("#[cfg(debug_assertions)]"),
+                    "{file}:{}: `{trimmed}` is not under #[cfg(debug_assertions)]",
+                    at + 1
+                );
             }
-            assert!(seen > 0, "{file} holds no trace call: the inspection looks at nothing");
+            assert!(
+                seen > 0,
+                "{file} holds no trace call: the inspection looks at nothing"
+            );
         }
     }
 }

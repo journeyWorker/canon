@@ -107,10 +107,10 @@ use canon_model::{paths, ChangeId, SubjectStatus};
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::json_out::Report;
 use crate::brief_template::{guidance, heading_of, ChangeKind, Role, CHORE_CATEGORIES};
 use crate::cli_error::{CliError, CliErrorExt as _};
 use crate::context::resolve_repo_root;
+use crate::json_out::Report;
 use crate::language::{Language, Resolved, Shipped, Tally};
 
 /// Exit code for blocker findings (D4: a finding is exit 1).
@@ -173,7 +173,10 @@ pub const RULES: [(&str, Severity); 30] = [
 pub const COVERAGE_RULES: [&str; 2] = ["brief.flow-uncovered", "brief.flow-no-failure"];
 
 fn severity_of(rule: &str) -> Option<Severity> {
-    RULES.iter().find(|(id, _)| *id == rule).map(|(_, severity)| *severity)
+    RULES
+        .iter()
+        .find(|(id, _)| *id == rule)
+        .map(|(_, severity)| *severity)
 }
 
 /// One finding.
@@ -245,12 +248,21 @@ pub struct Evaluation {
 
 impl Evaluation {
     pub fn counts(&self) -> Counts {
-        let blockers = self.findings.iter().filter(|f| f.severity == Severity::Blocker).count();
-        Counts { blockers, advisories: self.findings.len() - blockers }
+        let blockers = self
+            .findings
+            .iter()
+            .filter(|f| f.severity == Severity::Blocker)
+            .count();
+        Counts {
+            blockers,
+            advisories: self.findings.len() - blockers,
+        }
     }
 
     fn has(&self, rules: &[&str]) -> bool {
-        self.findings.iter().any(|f| rules.contains(&f.rule.as_str()))
+        self.findings
+            .iter()
+            .any(|f| rules.contains(&f.rule.as_str()))
     }
 }
 
@@ -289,13 +301,21 @@ pub enum FlowError {
     NoFlowSteps { change: String },
     /// The brief defines steps, but not the one asked for.
     #[error("the brief of change `{change}` defines no flow step `{flow}` (it has {known})")]
-    UnknownFlowStep { change: String, flow: String, known: String },
+    UnknownFlowStep {
+        change: String,
+        flow: String,
+        known: String,
+    },
     /// The ledger cannot be read into a gate context.
     #[error(transparent)]
     Ledger(#[from] canon_gate::GateContextError),
     /// A spec root directory of canon.yaml cannot be read (`SPEC_ROOT_DENIED`, `SPEC_ROOT_INVALID`, `SPEC_ROOT_UNAVAILABLE`).
     #[error("spec root `{root}` cannot be read: {source}")]
-    SpecRootDir { root: String, #[source] source: std::io::Error },
+    SpecRootDir {
+        root: String,
+        #[source]
+        source: std::io::Error,
+    },
     /// No subject carries the id.
     #[error("no subject `{0}`")]
     NoSubject(String),
@@ -320,14 +340,29 @@ pub fn flow_scenarios(repo: &Path, change: &ChangeId) -> Result<FlowIndex, FlowE
         match canon_store::eio::read_dir(&root.root) {
             Ok(_) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(source) => return Err(FlowError::SpecRootDir { root: root.id.as_str().to_string(), source }),
+            Err(source) => {
+                return Err(FlowError::SpecRootDir {
+                    root: root.id.as_str().to_string(),
+                    source,
+                })
+            }
         }
         for path in canon_fmt::util::feature_files(&root.root) {
-            let Some(file) = crate::inventory::feature_file_scan(&path) else { continue };
+            let Some(file) = crate::inventory::feature_file_scan(&path) else {
+                continue;
+            };
             for scenario in &file.scan.scenarios {
                 let failure = scenario.case_tags.iter().any(|c| c == "failure");
-                for step in scenario.flow_tags.iter().filter_map(|t| t.strip_prefix(&prefix)) {
-                    let entry = FlowScenario { id: scenario.scenario_id.clone(), title: scenario.title.clone(), failure };
+                for step in scenario
+                    .flow_tags
+                    .iter()
+                    .filter_map(|t| t.strip_prefix(&prefix))
+                {
+                    let entry = FlowScenario {
+                        id: scenario.scenario_id.clone(),
+                        title: scenario.title.clone(),
+                        failure,
+                    };
                     let steps = index.entry(step.to_string()).or_default();
                     if !steps.iter().any(|s| s.id == entry.id) {
                         steps.push(entry);
@@ -368,13 +403,27 @@ impl FlowChangesIndex {
     /// The changes the `@flow:` tags of scenario `scenario_id` in spec
     /// root `project` name, in tag order. Empty for an untagged scenario,
     /// an unknown root or an unreadable spec configuration.
-    pub fn changes_of(&self, repo: &Path, project: &canon_model::ProjectId, scenario_id: &canon_model::ScenarioId) -> &[ChangeId] {
+    pub fn changes_of(
+        &self,
+        repo: &Path,
+        project: &canon_model::ProjectId,
+        scenario_id: &canon_model::ScenarioId,
+    ) -> &[ChangeId] {
         let roots = self.0.get_or_init(|| {
             let mut grouped: Vec<RootFlows> = Vec::new();
-            for root in crate::inventory::load_spec_roots(&repo.join("canon.yaml")).unwrap_or_default() {
-                match grouped.iter_mut().find(|group| group.id == root.id.as_str()) {
+            for root in
+                crate::inventory::load_spec_roots(&repo.join("canon.yaml")).unwrap_or_default()
+            {
+                match grouped
+                    .iter_mut()
+                    .find(|group| group.id == root.id.as_str())
+                {
                     Some(group) => group.roots.push(root.root),
-                    None => grouped.push(RootFlows { id: root.id.as_str().to_string(), roots: vec![root.root], flows: std::cell::OnceCell::new() }),
+                    None => grouped.push(RootFlows {
+                        id: root.id.as_str().to_string(),
+                        roots: vec![root.root],
+                        flows: std::cell::OnceCell::new(),
+                    }),
                 }
             }
             grouped
@@ -382,18 +431,28 @@ impl FlowChangesIndex {
         let Some(group) = roots.iter().find(|group| group.id == project.as_str()) else {
             return &[];
         };
-        group.flows.get_or_init(|| Self::walk(&group.roots)).get(scenario_id.as_str()).map_or(&[], Vec::as_slice)
+        group
+            .flows
+            .get_or_init(|| Self::walk(&group.roots))
+            .get(scenario_id.as_str())
+            .map_or(&[], Vec::as_slice)
     }
 
     fn walk(roots: &[std::path::PathBuf]) -> BTreeMap<String, Vec<ChangeId>> {
         let mut flows: BTreeMap<String, Vec<ChangeId>> = BTreeMap::new();
-        for path in roots.iter().flat_map(|root| canon_fmt::util::feature_files(root)) {
+        for path in roots
+            .iter()
+            .flat_map(|root| canon_fmt::util::feature_files(root))
+        {
             let Some(file) = crate::inventory::feature_file_scan(&path) else {
                 continue;
             };
             for scenario in &file.scan.scenarios {
                 for tag in &scenario.flow_tags {
-                    let Some(change) = tag.rsplit_once('.').and_then(|(change, _)| ChangeId::parse(change).ok()) else {
+                    let Some(change) = tag
+                        .rsplit_once('.')
+                        .and_then(|(change, _)| ChangeId::parse(change).ok())
+                    else {
                         continue;
                     };
                     let changes = flows.entry(scenario.scenario_id.clone()).or_default();
@@ -418,45 +477,79 @@ pub fn flow_ids(repo: &Path, change: &ChangeId) -> Vec<String> {
     };
     let brief = canon_ingest::brief::parse(&text);
     let secs = sections(&brief);
-    let mut sink = Out { findings: Vec::new() };
-    flow_and_detail(&mut sink, &secs).into_iter().map(|(id, _)| id).collect()
+    let mut sink = Out {
+        findings: Vec::new(),
+    };
+    flow_and_detail(&mut sink, &secs)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect()
 }
 
 /// The `<change>.<F-id>` value of the `@flow:` tag `canon scenarios create
 /// --flow <flow>` writes. The change is `change` when given, else the
 /// newest change `subject` adopted, else the repo's only live change.
 /// Refuses a flow id the change's brief does not define.
-pub fn flow_tag_value(repo: &Path, subject: Option<&canon_model::SubjectId>, change: Option<&ChangeId>, flow: &str) -> Result<String, FlowError> {
+pub fn flow_tag_value(
+    repo: &Path,
+    subject: Option<&canon_model::SubjectId>,
+    change: Option<&ChangeId>,
+    flow: &str,
+) -> Result<String, FlowError> {
     let change = match (change, subject) {
         (Some(change), _) => change.clone(),
         (None, Some(subject)) => newest_change_of(repo, subject)?,
-        (None, None) => resolve_change(repo, None).map(|(change, _)| change).map_err(FlowError::ChangeUnresolved)?,
+        (None, None) => resolve_change(repo, None)
+            .map(|(change, _)| change)
+            .map_err(FlowError::ChangeUnresolved)?,
     };
     let Some(path) = crate::brief::canon_brief(repo, &change) else {
-        return Err(FlowError::NoBrief { change: change.as_str().to_string() });
+        return Err(FlowError::NoBrief {
+            change: change.as_str().to_string(),
+        });
     };
-    if let Some(old) = std::fs::read_to_string(&path).ok().and_then(|text| canon_ingest::brief::parse(&text).old_format) {
-        return Err(FlowError::OldFormat { change: change.as_str().to_string(), what: old.describe() });
+    if let Some(old) = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|text| canon_ingest::brief::parse(&text).old_format)
+    {
+        return Err(FlowError::OldFormat {
+            change: change.as_str().to_string(),
+            what: old.describe(),
+        });
     }
     let ids = flow_ids(repo, &change);
     if ids.iter().any(|id| id == flow) {
         return Ok(format!("{}.{flow}", change.as_str()));
     }
     Err(if ids.is_empty() {
-        FlowError::NoFlowSteps { change: change.as_str().to_string() }
+        FlowError::NoFlowSteps {
+            change: change.as_str().to_string(),
+        }
     } else {
-        FlowError::UnknownFlowStep { change: change.as_str().to_string(), flow: flow.to_string(), known: ids.join(", ") }
+        FlowError::UnknownFlowStep {
+            change: change.as_str().to_string(),
+            flow: flow.to_string(),
+            known: ids.join(", "),
+        }
     })
 }
 
 /// The newest change `subject` adopted ([`canon_gate::spec_coverage::subject_change_ids`]'s last).
-pub fn newest_change_of(repo: &Path, subject: &canon_model::SubjectId) -> Result<ChangeId, FlowError> {
+pub fn newest_change_of(
+    repo: &Path,
+    subject: &canon_model::SubjectId,
+) -> Result<ChangeId, FlowError> {
     use canon_gate::spec_coverage::{latest_subjects, subject_change_ids};
     use canon_gate::{GateContext, GateCtx};
     let registry = canon_policy::SchemaRegistry::load();
     let ctx = GateContext::load(GateCtx::from_repo(repo), &registry, chrono::Utc::now())?;
-    let found = latest_subjects(&ctx).into_iter().find(|s| &s.subject_id == subject).ok_or_else(|| FlowError::NoSubject(subject.as_str().to_string()))?;
-    subject_change_ids(&ctx, found).pop().ok_or_else(|| FlowError::NoAdoptedChange(subject.as_str().to_string()))
+    let found = latest_subjects(&ctx)
+        .into_iter()
+        .find(|s| &s.subject_id == subject)
+        .ok_or_else(|| FlowError::NoSubject(subject.as_str().to_string()))?;
+    subject_change_ids(&ctx, found)
+        .pop()
+        .ok_or_else(|| FlowError::NoAdoptedChange(subject.as_str().to_string()))
 }
 
 // ───────────────────────────── document scan ─────────────────────────────
@@ -490,7 +583,16 @@ impl Section<'_> {
 }
 
 fn sections(brief: &Brief) -> Vec<Section<'_>> {
-    brief.sections.iter().map(|section| Section { key: section.key.to_string(), role: section.role, marker_line: section.line, lines: brief.section_lines(section).iter().collect() }).collect()
+    brief
+        .sections
+        .iter()
+        .map(|section| Section {
+            key: section.key.to_string(),
+            role: section.role,
+            marker_line: section.line,
+            lines: brief.section_lines(section).iter().collect(),
+        })
+        .collect()
 }
 
 fn excerpt(text: &str) -> String {
@@ -528,9 +630,24 @@ struct Out {
 }
 
 impl Out {
-    fn push(&mut self, rule: &str, section: Option<&str>, line: usize, excerpt: String, hint: String) {
+    fn push(
+        &mut self,
+        rule: &str,
+        section: Option<&str>,
+        line: usize,
+        excerpt: String,
+        hint: String,
+    ) {
         let severity = severity_of(rule).expect("every emitted rule is in RULES");
-        self.findings.push(Finding { rule: rule.to_string(), severity, section: section.map(str::to_string), line, excerpt, hint, matched: None });
+        self.findings.push(Finding {
+            rule: rule.to_string(),
+            severity,
+            section: section.map(str::to_string),
+            line,
+            excerpt,
+            hint,
+            matched: None,
+        });
     }
 
     fn push_hit(&mut self, hit: Hit, section: Option<&str>, line: usize, excerpt: String) {
@@ -552,7 +669,9 @@ pub fn evaluate(text: &str, resolved: &Resolved, flows: Option<&FlowIndex>) -> E
     let approval = crate::brief::approval_of(text);
     let approved = approval.approved();
     if let Some(old) = &brief.old_format {
-        let mut out = Out { findings: Vec::new() };
+        let mut out = Out {
+            findings: Vec::new(),
+        };
         out.push(
             OLD_FORMAT_RULE,
             None,
@@ -560,11 +679,22 @@ pub fn evaluate(text: &str, resolved: &Resolved, flows: Option<&FlowIndex>) -> E
             old.describe(),
             "this brief is in the format canon 0.30 and earlier wrote; run `canon migrate` (it previews first and writes nothing), and until then no section rule is applied and its waiver comments are not read".to_string(),
         );
-        return Evaluation { findings: out.findings, waivers: Vec::new(), legacy: false, old_format: true, empty_sections: Vec::new(), open_questions: 0, approval, approved };
+        return Evaluation {
+            findings: out.findings,
+            waivers: Vec::new(),
+            legacy: false,
+            old_format: true,
+            empty_sections: Vec::new(),
+            open_questions: 0,
+            approval,
+            approved,
+        };
     }
     let secs = sections(&brief);
     if secs.is_empty() {
-        let mut out = Out { findings: Vec::new() };
+        let mut out = Out {
+            findings: Vec::new(),
+        };
         out.push(
             "brief.legacy",
             None,
@@ -572,11 +702,26 @@ pub fn evaluate(text: &str, resolved: &Resolved, flows: Option<&FlowIndex>) -> E
             "fewer than two known section headings".to_string(),
             "a pre-0.19 brief is read as before; the structure and prose rules do not apply to it. `canon changes create` writes the PRD format".to_string(),
         );
-        return Evaluation { findings: out.findings, waivers: Vec::new(), legacy: true, old_format: false, empty_sections: Vec::new(), open_questions: 0, approval, approved };
+        return Evaluation {
+            findings: out.findings,
+            waivers: Vec::new(),
+            legacy: true,
+            old_format: false,
+            empty_sections: Vec::new(),
+            open_questions: 0,
+            approval,
+            approved,
+        };
     }
 
-    let kind = if brief.kind == canon_ingest::brief::Kind::Chore { ChangeKind::Chore } else { ChangeKind::Feature };
-    let mut out = Out { findings: Vec::new() };
+    let kind = if brief.kind == canon_ingest::brief::Kind::Chore {
+        ChangeKind::Chore
+    } else {
+        ChangeKind::Feature
+    };
+    let mut out = Out {
+        findings: Vec::new(),
+    };
     structure(&mut out, &secs, &brief.other_h2, kind);
     placeholders(&mut out, &secs, language);
     match kind {
@@ -588,18 +733,42 @@ pub fn evaluate(text: &str, resolved: &Resolved, flows: Option<&FlowIndex>) -> E
         }
         ChangeKind::Chore => chore_rules(&mut out, &secs),
     }
-    let judged: Vec<&Section> = secs.iter().filter(|s| kind == ChangeKind::Feature || kind.sections().iter().any(|k| k.key == s.key)).collect();
+    let judged: Vec<&Section> = secs
+        .iter()
+        .filter(|s| kind == ChangeKind::Feature || kind.sections().iter().any(|k| k.key == s.key))
+        .collect();
     for section in &judged {
-        let Some(scope) = scope_of(section) else { continue };
-        let Some(shipped) = crate::language::section_language(resolved, &section_tally(section)).prose_rules() else { continue };
+        let Some(scope) = scope_of(section) else {
+            continue;
+        };
+        let Some(shipped) =
+            crate::language::section_language(resolved, &section_tally(section)).prose_rules()
+        else {
+            continue;
+        };
         prose(&mut out, section, shipped, scope);
     }
     lengths(&mut out, &judged, resolved);
-    let open_questions = secs.iter().find(|s| s.key == "questions").map_or(0, |s| s.body().iter().filter(|l| !is_none_answer(&l.text)).count());
-    let empty_sections: Vec<String> = secs.iter().filter(|s| s.body().is_empty()).map(|s| s.key.clone()).collect();
+    let open_questions = secs.iter().find(|s| s.key == "questions").map_or(0, |s| {
+        s.body().iter().filter(|l| !is_none_answer(&l.text)).count()
+    });
+    let empty_sections: Vec<String> = secs
+        .iter()
+        .filter(|s| s.body().is_empty())
+        .map(|s| s.key.clone())
+        .collect();
 
     let (findings, waivers) = apply_waivers(out.findings, brief.frontmatter.as_ref());
-    Evaluation { findings, waivers, legacy: false, old_format: false, empty_sections, open_questions, approval, approved }
+    Evaluation {
+        findings,
+        waivers,
+        legacy: false,
+        old_format: false,
+        empty_sections,
+        open_questions,
+        approval,
+        approved,
+    }
 }
 
 /// Whether `text` is a chore brief ([`canon_ingest::brief::is_chore`]).
@@ -608,7 +777,10 @@ pub fn is_chore(text: &str) -> bool {
 }
 
 fn is_none_answer(line: &str) -> bool {
-    let word = line.trim().trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    let word = line
+        .trim()
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase();
     ["none", "n/a", "없음", "해당 없음"].contains(&word.as_str())
 }
 
@@ -621,17 +793,34 @@ fn structure(out: &mut Out, secs: &[Section], other_h2: &[(usize, String)], kind
         let heading = heading_of(expected.key);
         if found.is_empty() {
             let hint = match canon_ingest::brief::near_miss(heading, other_h2) {
-                Some((line, text)) => format!("`## {text}` on line {line} is not a known heading; rename it `## {heading}`"),
+                Some((line, text)) => format!(
+                    "`## {text}` on line {line} is not a known heading; rename it `## {heading}`"
+                ),
                 None => format!("add a `## {heading}` heading and write the section"),
             };
-            out.push("brief.section-missing", Some(expected.key), 1, format!("no `{}` section", expected.key), hint);
+            out.push(
+                "brief.section-missing",
+                Some(expected.key),
+                1,
+                format!("no `{}` section", expected.key),
+                hint,
+            );
         }
         for extra in found.iter().skip(1) {
-            out.push("brief.section-duplicate", Some(expected.key), extra.marker_line, format!("second `{heading}` heading"), "keep one section per key".to_string());
+            out.push(
+                "brief.section-duplicate",
+                Some(expected.key),
+                extra.marker_line,
+                format!("second `{heading}` heading"),
+                "keep one section per key".to_string(),
+            );
         }
     }
     let order = |key: &str| expected_sections.iter().position(|s| s.key == key);
-    let known: Vec<(&Section, usize)> = secs.iter().filter_map(|s| order(&s.key).map(|o| (s, o))).collect();
+    let known: Vec<(&Section, usize)> = secs
+        .iter()
+        .filter_map(|s| order(&s.key).map(|o| (s, o)))
+        .collect();
     if let Some(pair) = known.windows(2).find(|w| w[1].1 < w[0].1) {
         let section = pair[1].0;
         out.push(
@@ -639,7 +828,14 @@ fn structure(out: &mut Out, secs: &[Section], other_h2: &[(usize, String)], kind
             Some(&section.key),
             section.marker_line,
             format!("`{}` follows `{}`", section.key, pair[0].0.key),
-            format!("sections go in this order: {}", expected_sections.iter().map(|s| s.key).collect::<Vec<_>>().join(" → ")),
+            format!(
+                "sections go in this order: {}",
+                expected_sections
+                    .iter()
+                    .map(|s| s.key)
+                    .collect::<Vec<_>>()
+                    .join(" → ")
+            ),
         );
     }
 }
@@ -647,7 +843,10 @@ fn structure(out: &mut Out, secs: &[Section], other_h2: &[(usize, String)], kind
 /// The chore rule set's own rules: no flow, detail or acceptance; one
 /// valid category; invariants and checks that say something.
 fn chore_rules(out: &mut Out, secs: &[Section]) {
-    for section in secs.iter().filter(|s| ["flow", "detail", "acceptance"].contains(&s.key.as_str())) {
+    for section in secs
+        .iter()
+        .filter(|s| ["flow", "detail", "acceptance"].contains(&s.key.as_str()))
+    {
         out.push(
             "brief.chore-section",
             Some(&section.key),
@@ -659,21 +858,32 @@ fn chore_rules(out: &mut Out, secs: &[Section]) {
     if let Some(category) = secs.iter().find(|s| s.key == "category") {
         let body = category.body();
         if !body.is_empty() {
-            let joined = body.iter().map(|l| l.text.trim()).collect::<Vec<_>>().join(" ");
-            let value = joined.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+            let joined = body
+                .iter()
+                .map(|l| l.text.trim())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let value = joined
+                .trim_matches(|c: char| !c.is_alphanumeric())
+                .to_lowercase();
             if !CHORE_CATEGORIES.contains(&value.as_str()) {
                 out.push(
                     "brief.chore-category",
                     Some("category"),
                     body[0].no,
                     excerpt(&joined),
-                    format!("the category is exactly one of: {}", CHORE_CATEGORIES.join(", ")),
+                    format!(
+                        "the category is exactly one of: {}",
+                        CHORE_CATEGORIES.join(", ")
+                    ),
                 );
             }
         }
     }
     for key in ["invariants", "checks"] {
-        let Some(section) = secs.iter().find(|s| s.key == key) else { continue };
+        let Some(section) = secs.iter().find(|s| s.key == key) else {
+            continue;
+        };
         let body = section.body();
         if !body.is_empty() && body.iter().all(|l| is_none_answer(&l.text)) {
             out.push(
@@ -699,12 +909,27 @@ fn placeholders(out: &mut Out, secs: &[Section], language: &Language) {
                 Some(key),
                 section.marker_line,
                 "the section is empty".to_string(),
-                format!("write the section; if there is nothing to say, say so in one line. {}", guidance(language, key)).trim_end().to_string(),
+                format!(
+                    "write the section; if there is nothing to say, say so in one line. {}",
+                    guidance(language, key)
+                )
+                .trim_end()
+                .to_string(),
             );
         }
         for line in body {
-            if line.text.split(|c: char| !c.is_alphanumeric()).any(|w| w == "TODO" || w == "TBD") {
-                out.push("brief.placeholder", Some(&section.key), line.no, excerpt(&line.text), "resolve the TODO/TBD, or move it to the questions section".to_string());
+            if line
+                .text
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|w| w == "TODO" || w == "TBD")
+            {
+                out.push(
+                    "brief.placeholder",
+                    Some(&section.key),
+                    line.no,
+                    excerpt(&line.text),
+                    "resolve the TODO/TBD, or move it to the questions section".to_string(),
+                );
             }
         }
     }
@@ -724,7 +949,13 @@ fn flow_and_detail(out: &mut Out, secs: &[Section]) -> Vec<(String, usize)> {
         }
         if let Some(id) = leading_flow_id(&line.text) {
             if ids.iter().any(|(seen, _)| *seen == id) {
-                out.push("brief.flow-duplicate-id", Some("flow"), line.no, excerpt(&line.text), format!("`{id}` is already a step; ids are stable and unique"));
+                out.push(
+                    "brief.flow-duplicate-id",
+                    Some("flow"),
+                    line.no,
+                    excerpt(&line.text),
+                    format!("`{id}` is already a step; ids are stable and unique"),
+                );
             } else {
                 ids.push((id, line.no));
             }
@@ -739,24 +970,44 @@ fn flow_and_detail(out: &mut Out, secs: &[Section]) -> Vec<(String, usize)> {
             format!("write the flow as a numbered list whose items start with `F1`, `F2`, …: `1. F1 …` (under `## {}`)", heading_of("flow")),
         );
     }
-    let Some(detail) = secs.iter().find(|s| s.key == "detail") else { return ids };
+    let Some(detail) = secs.iter().find(|s| s.key == "detail") else {
+        return ids;
+    };
     let detail_body = detail.body();
     let headings: Vec<(String, usize)> = detail_body
         .iter()
         .filter(|l| l.text.trim_start().starts_with("###"))
-        .map(|l| (leading_flow_id(&l.text).unwrap_or_else(|| "?".to_string()), l.no))
+        .map(|l| {
+            (
+                leading_flow_id(&l.text).unwrap_or_else(|| "?".to_string()),
+                l.no,
+            )
+        })
         .collect();
     if !ids.is_empty() && !detail_body.is_empty() {
         let expected: Vec<&str> = ids.iter().map(|(id, _)| id.as_str()).collect();
         let actual: Vec<&str> = headings.iter().map(|(id, _)| id.as_str()).collect();
         if expected != actual {
-            let at = (0..headings.len()).find(|&i| expected.get(i) != Some(&actual[i])).and_then(|i| headings.get(i)).map_or(detail.marker_line, |h| h.1);
+            let at = (0..headings.len())
+                .find(|&i| expected.get(i) != Some(&actual[i]))
+                .and_then(|i| headings.get(i))
+                .map_or(detail.marker_line, |h| h.1);
             out.push(
                 "brief.detail-mismatch",
                 Some("detail"),
                 at,
-                format!("detail headings: {}", if actual.is_empty() { "none".to_string() } else { actual.join(", ") }),
-                format!("one `### <F-id> …` subheading per flow step, in order: {}", expected.join(", ")),
+                format!(
+                    "detail headings: {}",
+                    if actual.is_empty() {
+                        "none".to_string()
+                    } else {
+                        actual.join(", ")
+                    }
+                ),
+                format!(
+                    "one `### <F-id> …` subheading per flow step, in order: {}",
+                    expected.join(", ")
+                ),
             );
         }
     }
@@ -789,7 +1040,10 @@ fn coverage(out: &mut Out, secs: &[Section], ids: &[(String, usize)], index: &Fl
     }
 }
 
-fn apply_waivers(findings: Vec<Finding>, frontmatter: Option<&Frontmatter>) -> (Vec<Finding>, Vec<Waiver>) {
+fn apply_waivers(
+    findings: Vec<Finding>,
+    frontmatter: Option<&Frontmatter>,
+) -> (Vec<Finding>, Vec<Waiver>) {
     let mut kept = findings;
     let mut waivers = Vec::new();
     let mut invalid = Vec::new();
@@ -806,10 +1060,25 @@ fn apply_waivers(findings: Vec<Finding>, frontmatter: Option<&Frontmatter>) -> (
         });
     }
     for entry in frontmatter.iter().flat_map(|f| f.waivers.iter()) {
-        let rule = entry.rule.as_deref().map(str::trim).filter(|r| severity_of(r).is_some());
-        let section = entry.section.as_deref().map(str::trim).filter(|s| !s.is_empty());
-        let reason = entry.reason.as_deref().map(str::trim).filter(|r| !r.is_empty());
-        let needle_ok = entry.match_text.as_ref().is_none_or(|m| !m.trim().is_empty());
+        let rule = entry
+            .rule
+            .as_deref()
+            .map(str::trim)
+            .filter(|r| severity_of(r).is_some());
+        let section = entry
+            .section
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let reason = entry
+            .reason
+            .as_deref()
+            .map(str::trim)
+            .filter(|r| !r.is_empty());
+        let needle_ok = entry
+            .match_text
+            .as_ref()
+            .is_none_or(|m| !m.trim().is_empty());
         match (rule, section, reason) {
             (Some(rule), Some(section), Some(reason)) if needle_ok && entry.unknown_keys.is_empty() && entry.not_text.is_empty() => {
                 let match_text = entry.match_text.clone();
@@ -845,7 +1114,9 @@ fn apply_waivers(findings: Vec<Finding>, frontmatter: Option<&Frontmatter>) -> (
 
 const KO_EVALUATIVE: [&str; 5] = ["중요하", "핵심이", "필요가 있", "바람직하", "의미가 있"];
 const KO_CONNECTIVES: [&str; 5] = ["따라서", "결론적으로", "이처럼", "사실", "참고로"];
-const KO_COLLOQUIAL: [&str; 11] = ["세요", "어요", "아요", "해요", "에요", "예요", "네요", "군요", "나요", "까요", "죠"];
+const KO_COLLOQUIAL: [&str; 11] = [
+    "세요", "어요", "아요", "해요", "에요", "예요", "네요", "군요", "나요", "까요", "죠",
+];
 const KO_DEGREE: [&str; 4] = ["매우", "겨우", "무려", "고작"];
 const EN_EVALUATIVE: [&str; 3] = ["it is important", "it is crucial", "it is essential"];
 const EN_CONNECTIVES: [&str; 2] = ["therefore", "in conclusion"];
@@ -919,7 +1190,23 @@ const EN_AI_VOCABULARY: [(&str, bool); 19] = [
     ("plays a crucial role", false),
     ("testament to", false),
 ];
-const KO_AI_VOCABULARY: [&str; 15] = ["원활", "매끄러", "매끄럽", "견고", "탄탄", "유기적", "시너지", "혁신적", "패러다임", "북극성", "나침반", "초석", "토대", "청사진", "한 단계 도약"];
+const KO_AI_VOCABULARY: [&str; 15] = [
+    "원활",
+    "매끄러",
+    "매끄럽",
+    "견고",
+    "탄탄",
+    "유기적",
+    "시너지",
+    "혁신적",
+    "패러다임",
+    "북극성",
+    "나침반",
+    "초석",
+    "토대",
+    "청사진",
+    "한 단계 도약",
+];
 
 /// Undated decision-history phrases, matched as whole phrases
 /// (`prose.decision-history` (b)), kept to past-tense decision acts a
@@ -929,21 +1216,59 @@ const KO_AI_VOCABULARY: [&str; 15] = ["원활", "매끄러", "매끄럽", "견�
 /// on Korean-judged text, the English one on English-judged text; a date
 /// (`find_date`) is (a) in every language.
 const EN_DECISION_NOTES: [&str; 4] = ["we decided", "we agreed", "was decided", "it was agreed"];
-const KO_DECISION_NOTES: [&str; 11] = ["결정했다", "결정했고", "결정하여", "결정됐다", "결정되었다", "정해졌다", "합의했다", "확정했다", "기로 했다", "논의 결과", "운영자 결정"];
+const KO_DECISION_NOTES: [&str; 11] = [
+    "결정했다",
+    "결정했고",
+    "결정하여",
+    "결정됐다",
+    "결정되었다",
+    "정해졌다",
+    "합의했다",
+    "확정했다",
+    "기로 했다",
+    "논의 결과",
+    "운영자 결정",
+];
 const EN_MONTHS: [&str; 23] = [
-    "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December", "Jan", "Feb", "Mar", "Apr", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
 ];
 
 /// File extensions that make a bare token a file citation.
 const SOURCE_EXTENSIONS: [&str; 34] = [
-    "rs", "ts", "tsx", "js", "jsx", "mjs", "py", "go", "java", "kt", "swift", "rb", "php", "c", "h", "cc", "cpp", "cs", "md", "json", "yaml", "yml", "toml", "sql", "html", "css", "scss", "sh", "feature", "lock", "txt", "xml", "proto", "vue",
+    "rs", "ts", "tsx", "js", "jsx", "mjs", "py", "go", "java", "kt", "swift", "rb", "php", "c",
+    "h", "cc", "cpp", "cs", "md", "json", "yaml", "yml", "toml", "sql", "html", "css", "scss",
+    "sh", "feature", "lock", "txt", "xml", "proto", "vue",
 ];
 
 /// Imperative and hortative Korean endings `prose.ko-ending` reports
 /// (the polite `…요` endings in [`KO_COLLOQUIAL`] are `prose.colloquial`'s).
 /// Product names written `<name>.js`: not file citations. Any other `Name.js` is a file.
-const JS_PRODUCTS: [&str; 14] = ["next", "node", "vue", "nuxt", "three", "express", "ember", "chart", "backbone", "angular", "alpine", "d3", "p5", "react"];
-
+const JS_PRODUCTS: [&str; 14] = [
+    "next", "node", "vue", "nuxt", "three", "express", "ember", "chart", "backbone", "angular",
+    "alpine", "d3", "p5", "react",
+];
 
 /// `prose.parenthetical` fires on a section with at least
 /// [`PAREN_MIN`] asides and more than [`PAREN_PER_1000`] of them per
@@ -968,7 +1293,7 @@ const LENGTH_BUDGETS: [(&str, usize, usize); 8] = [
     ("detail", 2500, 3500),
     ("acceptance", 1000, 1800),
     ("questions", 800, 1200),
-        ("invariants", 800, 1500),
+    ("invariants", 800, 1500),
     ("checks", 800, 1500),
 ];
 /// `prose.length`'s budget for the sum of every section, `(ko, en)`.
@@ -992,16 +1317,22 @@ struct Block {
 
 impl Block {
     fn line_at(&self, offset: usize) -> usize {
-        self.starts.iter().rev().find(|(start, _)| *start <= offset).map_or(1, |(_, line)| *line)
+        self.starts
+            .iter()
+            .rev()
+            .find(|(start, _)| *start <= offset)
+            .map_or(1, |(_, line)| *line)
     }
 }
 
 fn is_list_item(text: &str) -> bool {
     let t = text.trim_start();
-    t.starts_with("- ") || t.starts_with("* ") || t.chars().take_while(char::is_ascii_digit).count() > 0 && {
-        let digits = t.chars().take_while(char::is_ascii_digit).count();
-        t[digits..].starts_with(". ") || t[digits..].starts_with(") ")
-    }
+    t.starts_with("- ")
+        || t.starts_with("* ")
+        || t.chars().take_while(char::is_ascii_digit).count() > 0 && {
+            let digits = t.chars().take_while(char::is_ascii_digit).count();
+            t[digits..].starts_with(". ") || t[digits..].starts_with(") ")
+        }
 }
 
 fn strip_list_marker(text: &str) -> &str {
@@ -1011,7 +1342,10 @@ fn strip_list_marker(text: &str) -> &str {
     }
     let digits = t.chars().take_while(char::is_ascii_digit).count();
     if digits > 0 {
-        if let Some(rest) = t[digits..].strip_prefix(". ").or_else(|| t[digits..].strip_prefix(") ")) {
+        if let Some(rest) = t[digits..]
+            .strip_prefix(". ")
+            .or_else(|| t[digits..].strip_prefix(") "))
+        {
             return rest;
         }
     }
@@ -1052,7 +1386,11 @@ fn blocks(section: &Section) -> Vec<Block> {
             out.extend(current.take());
         }
         let content = strip_list_marker(&line.text).trim();
-        let block = current.get_or_insert_with(|| Block { text: String::new(), starts: Vec::new(), item });
+        let block = current.get_or_insert_with(|| Block {
+            text: String::new(),
+            starts: Vec::new(),
+            item,
+        });
         if !block.text.is_empty() {
             block.text.push(' ');
         }
@@ -1077,14 +1415,20 @@ fn sentences(text: &str) -> Vec<(usize, &str)> {
             let end = at + c.len_utf8();
             let sentence = text[start..end].trim();
             if !sentence.is_empty() {
-                out.push((start + (text[start..end].len() - text[start..end].trim_start().len()), sentence));
+                out.push((
+                    start + (text[start..end].len() - text[start..end].trim_start().len()),
+                    sentence,
+                ));
             }
             start = end;
         }
     }
     let tail = text[start..].trim();
     if !tail.is_empty() {
-        out.push((start + (text[start..].len() - text[start..].trim_start().len()), tail));
+        out.push((
+            start + (text[start..].len() - text[start..].trim_start().len()),
+            tail,
+        ));
     }
     out
 }
@@ -1106,7 +1450,8 @@ fn plain(sentence: &str) -> String {
 }
 
 fn words(s: &str) -> impl Iterator<Item = &str> {
-    s.split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|w| !w.is_empty())
+    s.split(|c: char| !c.is_alphanumeric() && c != '\'')
+        .filter(|w| !w.is_empty())
 }
 
 /// `(rule, matched phrase)` hits of the closed lists for one sentence.
@@ -1120,7 +1465,13 @@ fn phrase_hits(shipped: Shipped, sentence: &str) -> Vec<(&'static str, String)> 
             }
             let lead = s.trim_start_matches(['"', '\'', '(', '“', '‘']);
             if let Some(word) = KO_CONNECTIVES.iter().find(|w| {
-                lead.strip_prefix(**w).is_some_and(|rest| rest.chars().next().is_none_or(|c| c.is_whitespace() || c == ',' || (c == '은' && rest.chars().nth(1).is_none_or(char::is_whitespace))))
+                lead.strip_prefix(**w).is_some_and(|rest| {
+                    rest.chars().next().is_none_or(|c| {
+                        c.is_whitespace()
+                            || c == ','
+                            || (c == '은' && rest.chars().nth(1).is_none_or(char::is_whitespace))
+                    })
+                })
             }) {
                 hits.push(("prose.connective", (*word).to_string()));
             }
@@ -1133,7 +1484,10 @@ fn phrase_hits(shipped: Shipped, sentence: &str) -> Vec<(&'static str, String)> 
             if let Some(ending) = KO_COLLOQUIAL.iter().find(|e| end.ends_with(**e)) {
                 hits.push(("prose.colloquial", format!("~{ending}")));
             }
-            if let Some(word) = s.split_whitespace().find_map(|w| KO_DEGREE.iter().find(|d| w.starts_with(**d))) {
+            if let Some(word) = s
+                .split_whitespace()
+                .find_map(|w| KO_DEGREE.iter().find(|d| w.starts_with(**d)))
+            {
                 hits.push(("prose.degree", (*word).to_string()));
             }
         }
@@ -1142,14 +1496,20 @@ fn phrase_hits(shipped: Shipped, sentence: &str) -> Vec<(&'static str, String)> 
             if let Some(phrase) = EN_EVALUATIVE.iter().find(|p| lower.contains(**p)) {
                 hits.push(("prose.evaluative", (*phrase).to_string()));
             }
-            if let Some(word) = EN_CONNECTIVES.iter().find(|w| lower.strip_prefix(**w).is_some_and(|rest| rest.chars().next().is_none_or(|c| !c.is_alphabetic()))) {
+            if let Some(word) = EN_CONNECTIVES.iter().find(|w| {
+                lower
+                    .strip_prefix(**w)
+                    .is_some_and(|rest| rest.chars().next().is_none_or(|c| !c.is_alphabetic()))
+            }) {
                 hits.push(("prose.connective", (*word).to_string()));
             }
             let mut ws = words(&lower);
             if ws.any(|w| w == "not") && ws.any(|w| w == "but") {
                 hits.push(("prose.contrast", "not X but Y".to_string()));
             }
-            let degree = words(&lower).find(|w| EN_DEGREE.contains(w)).map(str::to_string);
+            let degree = words(&lower)
+                .find(|w| EN_DEGREE.contains(w))
+                .map(str::to_string);
             if let Some(word) = degree {
                 hits.push(("prose.degree", word));
             }
@@ -1157,7 +1517,10 @@ fn phrase_hits(shipped: Shipped, sentence: &str) -> Vec<(&'static str, String)> 
     }
     if let Some(term) = match shipped {
         Shipped::En => en_ai_vocabulary(&s.to_lowercase()),
-        Shipped::Ko => KO_AI_VOCABULARY.iter().find(|w| s.contains(**w)).map(|w| (*w).to_string()),
+        Shipped::Ko => KO_AI_VOCABULARY
+            .iter()
+            .find(|w| s.contains(**w))
+            .map(|w| (*w).to_string()),
     } {
         hits.push(("prose.ai-vocabulary", term));
     }
@@ -1177,9 +1540,18 @@ struct Scope {
 
 fn scope_of(section: &Section) -> Option<Scope> {
     match (section.role, section.key.as_str()) {
-        (Role::Normative, _) => Some(Scope { structure: true, history: true }),
-        (_, "intent") => Some(Scope { structure: false, history: true }),
-        (Role::Question, _) => Some(Scope { structure: false, history: false }),
+        (Role::Normative, _) => Some(Scope {
+            structure: true,
+            history: true,
+        }),
+        (_, "intent") => Some(Scope {
+            structure: false,
+            history: true,
+        }),
+        (Role::Question, _) => Some(Scope {
+            structure: false,
+            history: false,
+        }),
         _ => None,
     }
 }
@@ -1200,7 +1572,11 @@ fn listed(values: &[String]) -> String {
 /// token a URL; neither is a file.
 fn is_path(candidate: &str) -> bool {
     let mut core = candidate.trim();
-    if core.is_empty() || core.contains("://") || !core.is_ascii() || core.contains(char::is_whitespace) {
+    if core.is_empty()
+        || core.contains("://")
+        || !core.is_ascii()
+        || core.contains(char::is_whitespace)
+    {
         return false;
     }
     let mut has_line = false;
@@ -1208,7 +1584,11 @@ fn is_path(candidate: &str) -> bool {
         let stripped = core
             .rsplit_once(':')
             .or_else(|| core.rsplit_once("#L"))
-            .filter(|(head, tail)| !head.is_empty() && tail.starts_with(|c: char| c.is_ascii_digit()) && tail.chars().all(|c| c.is_ascii_digit() || c == '-'));
+            .filter(|(head, tail)| {
+                !head.is_empty()
+                    && tail.starts_with(|c: char| c.is_ascii_digit())
+                    && tail.chars().all(|c| c.is_ascii_digit() || c == '-')
+            });
         match stripped {
             Some((head, _)) => {
                 core = head;
@@ -1218,14 +1598,25 @@ fn is_path(candidate: &str) -> bool {
         }
     }
     let core = core.trim_end_matches('/');
-    if !core.bytes().all(|b| b.is_ascii_alphanumeric() || b"_./-~@+".contains(&b)) || !core.bytes().any(|b| b.is_ascii_alphabetic()) {
+    if !core
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"_./-~@+".contains(&b))
+        || !core.bytes().any(|b| b.is_ascii_alphabetic())
+    {
         return false;
     }
     let last = core.rsplit('/').next().unwrap_or(core);
-    let has_ext = last.rsplit_once('.').is_some_and(|(stem, ext)| !stem.is_empty() && SOURCE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()));
+    let has_ext = last.rsplit_once('.').is_some_and(|(stem, ext)| {
+        !stem.is_empty() && SOURCE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
+    });
     let slashes = core.matches('/').count();
     // `Next.js`, `Node.js`: a product name, not a file; `App.js` is a file.
-    if slashes == 0 && !has_line && last.rsplit_once('.').is_some_and(|(stem, ext)| ext == "js" && JS_PRODUCTS.contains(&stem.to_ascii_lowercase().as_str())) {
+    if slashes == 0
+        && !has_line
+        && last.rsplit_once('.').is_some_and(|(stem, ext)| {
+            ext == "js" && JS_PRODUCTS.contains(&stem.to_ascii_lowercase().as_str())
+        })
+    {
         return false;
     }
     if core.starts_with('/') && !has_ext && !has_line {
@@ -1250,7 +1641,8 @@ fn is_identifier(span: &str) -> bool {
         || s.contains("->")
         || (s.contains('(') && s.ends_with(')'))
         || (s.contains('_') && b.iter().any(u8::is_ascii_alphabetic))
-        || b.windows(3).any(|w| w[1] == b'.' && w[0].is_ascii_alphabetic() && w[2].is_ascii_alphabetic())
+        || b.windows(3)
+            .any(|w| w[1] == b'.' && w[0].is_ascii_alphabetic() && w[2].is_ascii_alphabetic())
         || has_hump(b)
 }
 
@@ -1259,7 +1651,10 @@ fn is_identifier(span: &str) -> bool {
 /// hump, so `iPhone` and `eBay` are names; `macOS` and `iOS` have no hump.
 fn has_hump(b: &[u8]) -> bool {
     (1..b.len().saturating_sub(1)).any(|i| {
-        b[i - 1].is_ascii_lowercase() && b[i].is_ascii_uppercase() && b[i + 1].is_ascii_lowercase() && (b[0].is_ascii_uppercase() || i >= 2)
+        b[i - 1].is_ascii_lowercase()
+            && b[i].is_ascii_uppercase()
+            && b[i + 1].is_ascii_lowercase()
+            && (b[0].is_ascii_uppercase() || i >= 2)
     })
 }
 
@@ -1281,11 +1676,18 @@ fn citations(sentence: &str) -> Vec<String> {
             (_, None) => outside.push(c),
         }
     }
-    let mut found: Vec<String> = spans.into_iter().filter(|s| is_path(s) || is_identifier(s)).collect();
+    let mut found: Vec<String> = spans
+        .into_iter()
+        .filter(|s| is_path(s) || is_identifier(s))
+        .collect();
     for token in outside.split_whitespace() {
         let token = token.trim_start_matches(['(', '[', '{', '<', '"', '\'', '“', '‘']);
-        let ascii = token.split(|c: char| !c.is_ascii() || c.is_whitespace()).next().unwrap_or("");
-        let ascii = ascii.trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '}', '>', '"', '\'']);
+        let ascii = token
+            .split(|c: char| !c.is_ascii() || c.is_whitespace())
+            .next()
+            .unwrap_or("");
+        let ascii =
+            ascii.trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '}', '>', '"', '\'']);
         if is_path(ascii) {
             found.push(ascii.to_string());
         }
@@ -1314,7 +1716,9 @@ fn asides(text: &str) -> Vec<(usize, String)> {
                 depth -= 1;
                 if depth == 0 {
                     let inner = text[start + c_len_at(text, start)..at].trim();
-                    if !(inner.chars().count() <= PAREN_LABEL_CHARS && !inner.contains(char::is_whitespace)) {
+                    if !(inner.chars().count() <= PAREN_LABEL_CHARS
+                        && !inner.contains(char::is_whitespace))
+                    {
                         out.push((start, inner.to_string()));
                     }
                 }
@@ -1335,10 +1739,17 @@ fn c_len_at(text: &str, at: usize) -> usize {
 /// `October 21`, `21 October`.
 fn find_date(s: &str, english: bool) -> Option<String> {
     let ch: Vec<char> = s.chars().collect();
-    let run = |from: usize| ch[from.min(ch.len())..].iter().take_while(|c| c.is_ascii_digit()).count();
+    let run = |from: usize| {
+        ch[from.min(ch.len())..]
+            .iter()
+            .take_while(|c| c.is_ascii_digit())
+            .count()
+    };
     let text = |a: usize, b: usize| ch[a..b].iter().collect::<String>();
     for i in 0..ch.len() {
-        if !ch[i].is_ascii_digit() || (i > 0 && (ch[i - 1].is_alphanumeric() || matches!(ch[i - 1], '.' | '-' | '/'))) {
+        if !ch[i].is_ascii_digit()
+            || (i > 0 && (ch[i - 1].is_alphanumeric() || matches!(ch[i - 1], '.' | '-' | '/')))
+        {
             continue;
         }
         let n = run(i);
@@ -1380,7 +1791,9 @@ fn find_date(s: &str, english: bool) -> Option<String> {
         let day = |t: &str| {
             let t = t.trim_matches(|c: char| !c.is_alphanumeric());
             let digits = t.chars().take_while(char::is_ascii_digit).count();
-            (1..=2).contains(&digits) && (matches!(&t[digits..], "" | "st" | "nd" | "rd" | "th") || !t[digits..].is_ascii())
+            (1..=2).contains(&digits)
+                && (matches!(&t[digits..], "" | "st" | "nd" | "rd" | "th")
+                    || !t[digits..].is_ascii())
         };
         let month = |t: &str| EN_MONTHS.contains(&t.trim_matches(|c: char| !c.is_alphanumeric()));
         for (i, t) in tokens.iter().enumerate() {
@@ -1389,17 +1802,28 @@ fn find_date(s: &str, english: bool) -> Option<String> {
                 continue;
             }
             if tokens.get(i + 1).is_some_and(|n| day(n)) {
-                return Some(format!("{name} {}", tokens[i + 1].trim_matches(|c: char| !c.is_alphanumeric())));
+                return Some(format!(
+                    "{name} {}",
+                    tokens[i + 1].trim_matches(|c: char| !c.is_alphanumeric())
+                ));
             }
             let year = |t: &str| {
                 let t = t.trim_matches(|c: char| !c.is_alphanumeric());
-                t.len() == 4 && (t.starts_with("19") || t.starts_with("20")) && t.bytes().all(|b| b.is_ascii_digit())
+                t.len() == 4
+                    && (t.starts_with("19") || t.starts_with("20"))
+                    && t.bytes().all(|b| b.is_ascii_digit())
             };
             if tokens.get(i + 1).is_some_and(|n| year(n)) {
-                return Some(format!("{name} {}", tokens[i + 1].trim_matches(|c: char| !c.is_alphanumeric())));
+                return Some(format!(
+                    "{name} {}",
+                    tokens[i + 1].trim_matches(|c: char| !c.is_alphanumeric())
+                ));
             }
             if i > 0 && day(tokens[i - 1]) {
-                return Some(format!("{} {name}", tokens[i - 1].trim_matches(|c: char| !c.is_alphanumeric())));
+                return Some(format!(
+                    "{} {name}",
+                    tokens[i - 1].trim_matches(|c: char| !c.is_alphanumeric())
+                ));
             }
         }
     }
@@ -1415,10 +1839,16 @@ fn decision_history(shipped: Shipped, sentence: &str) -> Option<String> {
         return Some(date);
     }
     match shipped {
-        Shipped::Ko => KO_DECISION_NOTES.iter().find(|p| s.contains(**p)).map(|p| (*p).to_string()),
+        Shipped::Ko => KO_DECISION_NOTES
+            .iter()
+            .find(|p| s.contains(**p))
+            .map(|p| (*p).to_string()),
         Shipped::En => {
             let lower = s.to_lowercase();
-            EN_DECISION_NOTES.iter().find(|p| lower.contains(**p)).map(|p| (*p).to_string())
+            EN_DECISION_NOTES
+                .iter()
+                .find(|p| lower.contains(**p))
+                .map(|p| (*p).to_string())
         }
     }
 }
@@ -1428,8 +1858,15 @@ fn decision_history(shipped: Shipped, sentence: &str) -> Option<String> {
 fn en_ai_vocabulary(s: &str) -> Option<String> {
     EN_AI_VOCABULARY.iter().find_map(|(term, prefix)| {
         s.match_indices(term).find_map(|(at, _)| {
-            let before = s[..at].chars().next_back().is_none_or(|c| !c.is_alphanumeric());
-            let after = *prefix || s[at + term.len()..].chars().next().is_none_or(|c| !c.is_alphanumeric());
+            let before = s[..at]
+                .chars()
+                .next_back()
+                .is_none_or(|c| !c.is_alphanumeric());
+            let after = *prefix
+                || s[at + term.len()..]
+                    .chars()
+                    .next()
+                    .is_none_or(|c| !c.is_alphanumeric());
             (before && after).then(|| (*term).to_string())
         })
     })
@@ -1445,11 +1882,21 @@ fn ko_ending(sentence: &str, item: bool) -> Option<String> {
     if sentence.contains('→') || is_none_answer(sentence) {
         return None;
     }
-    let raw = sentence.trim().trim_end_matches(['.', '!', '。', '*', '=', ' ']);
-    if raw.ends_with(['`', '"', '\'', '”', '’', '」', '』', '>', '?', '？']) || sentence.trim_end().trim_end_matches(['*', '=']).ends_with(['?', '？']) {
+    let raw = sentence
+        .trim()
+        .trim_end_matches(['.', '!', '。', '*', '=', ' ']);
+    if raw.ends_with(['`', '"', '\'', '”', '’', '」', '』', '>', '?', '？'])
+        || sentence
+            .trim_end()
+            .trim_end_matches(['*', '='])
+            .ends_with(['?', '？'])
+    {
         return None;
     }
-    let terminated = sentence.trim_end().trim_end_matches(['*', '=']).ends_with(['.', '!', '。']);
+    let terminated = sentence
+        .trim_end()
+        .trim_end_matches(['*', '='])
+        .ends_with(['.', '!', '。']);
     let s = plain(&strip_asides(raw));
     let end = s.trim_end_matches(|c: char| !c.is_alphanumeric());
     let last = end.chars().next_back()?;
@@ -1479,7 +1926,9 @@ fn ko_ending(sentence: &str, item: bool) -> Option<String> {
     // 하자, 주자; outside list items the generic rule below reports it.
     if terminated && !end.contains(':') && end.ends_with('라') {
         if let Some(before) = end.chars().rev().nth(1) {
-            if ('\u{AC00}'..='\u{D7A3}').contains(&before) && (before as u32 - 0xAC00).is_multiple_of(28) {
+            if ('\u{AC00}'..='\u{D7A3}').contains(&before)
+                && (before as u32 - 0xAC00).is_multiple_of(28)
+            {
                 return tilde("라");
             }
         }
@@ -1495,7 +1944,11 @@ fn ko_ending(sentence: &str, item: bool) -> Option<String> {
 /// whose plain form ends in `니다` (아니다, 지니다, 다니다) is not polite.
 fn is_polite_ending(end: &str) -> bool {
     ["니다", "니까", "시다"].iter().any(|tail| {
-        end.strip_suffix(tail).and_then(|head| head.chars().next_back()).is_some_and(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c) && (c as u32 - 0xAC00) % 28 == 17)
+        end.strip_suffix(tail)
+            .and_then(|head| head.chars().next_back())
+            .is_some_and(|c| {
+                ('\u{AC00}'..='\u{D7A3}').contains(&c) && (c as u32 - 0xAC00) % 28 == 17
+            })
     })
 }
 
@@ -1519,7 +1972,14 @@ fn sentence_hits(shipped: Shipped, sentence: &str, item: bool, scope: Scope) -> 
     let mut hits = Vec::new();
     let cited = citations(sentence);
     if !cited.is_empty() {
-        hits.push(Hit { rule: "prose.code-citation", matched: cited.join(", "), hint: format!("matched {}; describe the behavior, and put provenance on one `Source:` line", listed(&cited)) });
+        hits.push(Hit {
+            rule: "prose.code-citation",
+            matched: cited.join(", "),
+            hint: format!(
+                "matched {}; describe the behavior, and put provenance on one `Source:` line",
+                listed(&cited)
+            ),
+        });
     }
     if scope.history {
         if let Some(note) = decision_history(shipped, sentence) {
@@ -1528,7 +1988,11 @@ fn sentence_hits(shipped: Shipped, sentence: &str, item: bool, scope: Scope) -> 
     }
     if shipped == Shipped::Ko {
         if let Some(ending) = ko_ending(sentence, item) {
-            hits.push(Hit { rule: "prose.ko-ending", hint: format!("ends in `{ending}`; write the plain declarative ending ~다"), matched: ending });
+            hits.push(Hit {
+                rule: "prose.ko-ending",
+                hint: format!("ends in `{ending}`; write the plain declarative ending ~다"),
+                matched: ending,
+            });
         }
     }
     hits
@@ -1540,7 +2004,11 @@ fn parentheticals(out: &mut Out, section: &Section, blocks: &[Block]) {
     let mut chars = 0;
     for block in blocks {
         chars += block.text.chars().count();
-        found.extend(asides(&block.text).into_iter().map(|(at, inner)| (block.line_at(at), inner)));
+        found.extend(
+            asides(&block.text)
+                .into_iter()
+                .map(|(at, inner)| (block.line_at(at), inner)),
+        );
     }
     let n = found.len();
     if n >= PAREN_MIN && n * 1000 > PAREN_PER_1000 * chars {
@@ -1559,18 +2027,33 @@ fn parentheticals(out: &mut Out, section: &Section, blocks: &[Block]) {
 
 /// The characters of a section's text `prose.length` measures.
 fn text_chars(section: &Section) -> usize {
-    section.body().iter().filter(|l| !crate::language::is_meta_line(&l.text)).map(|l| l.text.trim().chars().count()).sum()
+    section
+        .body()
+        .iter()
+        .filter(|l| !crate::language::is_meta_line(&l.text))
+        .map(|l| l.text.trim().chars().count())
+        .sum()
 }
 
 /// `prose.length`: each judged section against its budget, then the sum.
 fn lengths(out: &mut Out, secs: &[&Section], resolved: &Resolved) {
-    let pick = |shipped: Shipped, (ko, en): (usize, usize)| if shipped == Shipped::Ko { ko } else { en };
+    let pick =
+        |shipped: Shipped, (ko, en): (usize, usize)| if shipped == Shipped::Ko { ko } else { en };
     let mut total = 0;
     for section in secs {
         let chars = text_chars(section);
         total += chars;
-        let Some(shipped) = crate::language::section_language(resolved, &section_tally(section)).prose_rules() else { continue };
-        let Some(&(_, ko, en)) = LENGTH_BUDGETS.iter().find(|(key, _, _)| *key == section.key) else { continue };
+        let Some(shipped) =
+            crate::language::section_language(resolved, &section_tally(section)).prose_rules()
+        else {
+            continue;
+        };
+        let Some(&(_, ko, en)) = LENGTH_BUDGETS
+            .iter()
+            .find(|(key, _, _)| *key == section.key)
+        else {
+            continue;
+        };
         let budget = pick(shipped, (ko, en));
         if chars > budget {
             let first = section.body().first().map_or(section.marker_line, |l| l.no);
@@ -1599,8 +2082,19 @@ fn prose(out: &mut Out, section: &Section, shipped: Shipped, scope: Scope) {
         for (offset, sentence) in &all {
             let line = block.line_at(*offset);
             for (rule, phrase) in phrase_hits(shipped, sentence) {
-                let hint = format!("matched `{phrase}`; say what the system does or the user sees instead");
-                out.push_hit(Hit { rule, matched: phrase, hint }, key, line, excerpt(sentence));
+                let hint = format!(
+                    "matched `{phrase}`; say what the system does or the user sees instead"
+                );
+                out.push_hit(
+                    Hit {
+                        rule,
+                        matched: phrase,
+                        hint,
+                    },
+                    key,
+                    line,
+                    excerpt(sentence),
+                );
             }
             for hit in sentence_hits(shipped, sentence, block.item, scope) {
                 out.push_hit(hit, key, line, excerpt(sentence));
@@ -1623,17 +2117,43 @@ fn prose(out: &mut Out, section: &Section, shipped: Shipped, scope: Scope) {
                 Shipped::Ko => (KO_SENTENCE_CHARS, "characters"),
             };
             if longest > threshold {
-                out.push("prose.sentence-length", key, line, excerpt(sentence), format!("{longest} {unit}; threshold {threshold}"));
+                out.push(
+                    "prose.sentence-length",
+                    key,
+                    line,
+                    excerpt(sentence),
+                    format!("{longest} {unit}; threshold {threshold}"),
+                );
             }
         }
         if scope.structure && all.len() > PARAGRAPH_SENTENCES {
-            out.push("prose.paragraph-length", key, block.line_at(0), excerpt(&block.text), format!("{} sentences; threshold {PARAGRAPH_SENTENCES}", all.len()));
+            out.push(
+                "prose.paragraph-length",
+                key,
+                block.line_at(0),
+                excerpt(&block.text),
+                format!("{} sentences; threshold {PARAGRAPH_SENTENCES}", all.len()),
+            );
         }
     }
     // Table cells: the token rules read them, the sentence rules do not.
     for (line, cell) in table_cells(section) {
-        let mut hits: Vec<Hit> = phrase_hits(shipped, &cell).into_iter().filter(|(rule, _)| *rule == "prose.ai-vocabulary").map(|(rule, phrase)| Hit { rule, hint: format!("matched `{phrase}`; say what the system does or the user sees instead"), matched: phrase }).collect();
-        hits.extend(sentence_hits(shipped, &cell, true, scope).into_iter().filter(|hit| hit.rule != "prose.ko-ending"));
+        let mut hits: Vec<Hit> = phrase_hits(shipped, &cell)
+            .into_iter()
+            .filter(|(rule, _)| *rule == "prose.ai-vocabulary")
+            .map(|(rule, phrase)| Hit {
+                rule,
+                hint: format!(
+                    "matched `{phrase}`; say what the system does or the user sees instead"
+                ),
+                matched: phrase,
+            })
+            .collect();
+        hits.extend(
+            sentence_hits(shipped, &cell, true, scope)
+                .into_iter()
+                .filter(|hit| hit.rule != "prose.ko-ending"),
+        );
         for hit in hits {
             out.push_hit(hit, key, line, excerpt(&cell));
         }
@@ -1646,9 +2166,15 @@ fn prose(out: &mut Out, section: &Section, shipped: Shipped, scope: Scope) {
     if marked != 1 {
         let line = body[0].no;
         let (excerpt_text, hint) = if marked == 0 {
-            ("no key sentence".to_string(), "mark the one sentence a reader must not miss as `==**…**==`".to_string())
+            (
+                "no key sentence".to_string(),
+                "mark the one sentence a reader must not miss as `==**…**==`".to_string(),
+            )
         } else {
-            (format!("{marked} key sentences"), "keep one `==**…**==` per normative section".to_string())
+            (
+                format!("{marked} key sentences"),
+                "keep one `==**…**==` per normative section".to_string(),
+            )
         };
         out.push("prose.key-sentence", key, line, excerpt_text, hint);
     }
@@ -1660,10 +2186,18 @@ fn table_cells(section: &Section) -> Vec<(usize, String)> {
     let mut out = Vec::new();
     for line in &section.lines {
         let t = line.text.trim();
-        if !t.starts_with('|') || t.trim_matches(|c: char| matches!(c, '|' | '-' | ':' | ' ')).is_empty() {
+        if !t.starts_with('|')
+            || t.trim_matches(|c: char| matches!(c, '|' | '-' | ':' | ' '))
+                .is_empty()
+        {
             continue;
         }
-        out.extend(t.split('|').map(str::trim).filter(|c| !c.is_empty()).map(|c| (line.no, c.to_string())));
+        out.extend(
+            t.split('|')
+                .map(str::trim)
+                .filter(|c| !c.is_empty())
+                .map(|c| (line.no, c.to_string())),
+        );
     }
     out
 }
@@ -1716,8 +2250,15 @@ pub fn phase_of(repo: &Path, change: &ChangeId, text: &str) -> Phase {
     }
     let registry = canon_policy::SchemaRegistry::load();
     let ctx = GateCtx::from_repo(repo);
-    let Ok(ctx) = GateContext::load(ctx, &registry, chrono::Utc::now()) else { return Phase::Unknown };
-    let building = change_subjects(&ctx, change).iter().any(|s| matches!(s.status, SubjectStatus::Building | SubjectStatus::Verifying | SubjectStatus::Shipped));
+    let Ok(ctx) = GateContext::load(ctx, &registry, chrono::Utc::now()) else {
+        return Phase::Unknown;
+    };
+    let building = change_subjects(&ctx, change).iter().any(|s| {
+        matches!(
+            s.status,
+            SubjectStatus::Building | SubjectStatus::Verifying | SubjectStatus::Shipped
+        )
+    });
     if building {
         Phase::Building
     } else {
@@ -1744,16 +2285,26 @@ pub struct Checked {
 impl Checked {
     /// The resolution, as [`crate::language::for_brief`] returned it.
     pub fn resolved(&self) -> Resolved {
-        Resolved { language: self.language.clone(), source: self.language_source, note: self.language_note.clone() }
+        Resolved {
+            language: self.language.clone(),
+            source: self.language_source,
+            note: self.language_note.clone(),
+        }
     }
 }
 
 fn rel(repo: &Path, path: &Path) -> String {
-    path.strip_prefix(repo).unwrap_or(path).display().to_string()
+    path.strip_prefix(repo)
+        .unwrap_or(path)
+        .display()
+        .to_string()
 }
 
 /// The change to check: `requested`, or the repo's only live change.
-fn resolve_change(repo: &Path, requested: Option<&ChangeId>) -> Result<(ChangeId, PathBuf), CliError> {
+fn resolve_change(
+    repo: &Path,
+    requested: Option<&ChangeId>,
+) -> Result<(ChangeId, PathBuf), CliError> {
     if let Some(change) = requested {
         return crate::brief::canon_brief(repo, change)
             .map(|path| (change.clone(), path))
@@ -1772,7 +2323,12 @@ fn resolve_change(repo: &Path, requested: Option<&ChangeId>) -> Result<(ChangeId
         .map_or_default(|entries| entries.filter_map(Result::ok).collect::<Vec<_>>())
         .into_iter()
         .filter(|e| e.file_name() != "archive" && e.path().join("brief.md").is_file())
-        .filter_map(|e| Some((ChangeId::parse(e.file_name().to_str()?).ok()?, e.path().join("brief.md"))))
+        .filter_map(|e| {
+            Some((
+                ChangeId::parse(e.file_name().to_str()?).ok()?,
+                e.path().join("brief.md"),
+            ))
+        })
         .collect();
     live.sort_by(|a, b| a.0.as_str().cmp(b.0.as_str()));
     match live.len() {
@@ -1791,7 +2347,10 @@ fn resolve_change(repo: &Path, requested: Option<&ChangeId>) -> Result<(ChangeId
 /// `SPEC_ROOT_UNAVAILABLE` or `SPEC_ROOT_INVALID`, and the ledger is the repository's.
 fn flow_refusal(error: &FlowError) -> CliError {
     use crate::inventory::InventoryError;
-    let (message, hint) = (format!("cannot read the scenarios the flow steps point at: {error}"), "fix canon.yaml (`canon init-check` reports what is wrong), then run the command again");
+    let (message, hint) = (
+        format!("cannot read the scenarios the flow steps point at: {error}"),
+        "fix canon.yaml (`canon init-check` reports what is wrong), then run the command again",
+    );
     match error {
         FlowError::SpecRoots(InventoryError::Config(_)) => crate::cli_error::refused("CONFIG_INVALID", message).reason("SPECS").hint(atip::Hint::text("fix the `specs:` section of canon.yaml (`canon init-check` reports what is wrong), then run the command again")),
         FlowError::SpecRoots(InventoryError::Storage(open)) => crate::read_cause::store_cli_error(open),
@@ -1804,17 +2363,30 @@ fn flow_refusal(error: &FlowError) -> CliError {
 /// Reads and judges the brief of `requested` (or the only live change).
 pub fn check(repo: &Path, requested: Option<&ChangeId>) -> Result<Checked, CliError> {
     let (change, path) = resolve_change(repo, requested)?;
-    let text = canon_store::eio::read_to_string(&path).map_err(|e| crate::read_cause::brief_read_error(&e, format!("cannot read `{}`: {e}", rel(repo, &path))).hint(atip::Hint::text("check that brief.md is a readable UTF-8 file, then run the command again")))?;
+    let text = canon_store::eio::read_to_string(&path).map_err(|e| {
+        crate::read_cause::brief_read_error(&e, format!("cannot read `{}`: {e}", rel(repo, &path)))
+            .hint(atip::Hint::text(
+                "check that brief.md is a readable UTF-8 file, then run the command again",
+            ))
+    })?;
     check_text(repo, change, &path, &text)
 }
 
 /// Judges `text`, the brief of `change` read from `path`: [`check`] for a
 /// caller that has already read the file and must judge those same bytes.
-pub fn check_text(repo: &Path, change: ChangeId, path: &Path, text: &str) -> Result<Checked, CliError> {
-    let resolved = crate::language::for_brief(repo, text).map_err(|e| crate::read_cause::config_error(e.to_string()))?;
+pub fn check_text(
+    repo: &Path,
+    change: ChangeId,
+    path: &Path,
+    text: &str,
+) -> Result<Checked, CliError> {
+    let resolved = crate::language::for_brief(repo, text)
+        .map_err(|e| crate::read_cause::config_error(e.to_string()))?;
     let phase = phase_of(repo, &change, text);
     let flows = match phase {
-        Phase::Building if !is_chore(text) => Some(flow_scenarios(repo, &change).map_err(|e| flow_refusal(&e))?),
+        Phase::Building if !is_chore(text) => {
+            Some(flow_scenarios(repo, &change).map_err(|e| flow_refusal(&e))?)
+        }
         _ => None,
     };
     let mut evaluation = evaluate(text, &resolved, flows.as_ref());
@@ -1824,7 +2396,15 @@ pub fn check_text(repo: &Path, change: ChangeId, path: &Path, text: &str) -> Res
         evaluation.approved = false;
         evaluation.approval = approval;
     }
-    Ok(Checked { change, brief: rel(repo, path), language: resolved.language, language_source: resolved.source, language_note: resolved.note, phase, evaluation })
+    Ok(Checked {
+        change,
+        brief: rel(repo, path),
+        language: resolved.language,
+        language_source: resolved.source,
+        language_note: resolved.note,
+        phase,
+        evaluation,
+    })
 }
 
 /// One flow step of a brief: its id (`F1`), its text with the list marker
@@ -1886,7 +2466,11 @@ pub fn parse_sections(text: &str) -> Vec<BriefSection> {
                     }
                     let text = strip_list_marker(&line.text).trim().to_string();
                     match leading_flow_id(&line.text) {
-                        Some(id) => steps.push(FlowStep { id, text, line: line.no }),
+                        Some(id) => steps.push(FlowStep {
+                            id,
+                            text,
+                            line: line.no,
+                        }),
                         None => {
                             if let Some(last) = steps.last_mut() {
                                 last.text.push(' ');
@@ -1896,7 +2480,14 @@ pub fn parse_sections(text: &str) -> Vec<BriefSection> {
                     }
                 }
             }
-            BriefSection { key: section.key.clone(), role: section.role.as_str(), heading, line: section.marker_line, body, steps }
+            BriefSection {
+                key: section.key.clone(),
+                role: section.role.as_str(),
+                heading,
+                line: section.marker_line,
+                body,
+                steps,
+            }
         })
         .collect()
 }
@@ -1906,9 +2497,14 @@ pub fn parse_sections(text: &str) -> Vec<BriefSection> {
 /// scenarios the flow rules read cannot be (the guard's own
 /// spec-root check names that).
 pub fn guard_blockers(repo: &Path, change: &ChangeId) -> Vec<Finding> {
-    let Some(path) = crate::brief::canon_brief(repo, change) else { return Vec::new() };
-    let Ok(text) = std::fs::read_to_string(&path) else { return Vec::new() };
-    let language = crate::language::for_brief(repo, &text).unwrap_or_else(|_| crate::language::resolve(None, &crate::language::Tally::default()));
+    let Some(path) = crate::brief::canon_brief(repo, change) else {
+        return Vec::new();
+    };
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Vec::new();
+    };
+    let language = crate::language::for_brief(repo, &text)
+        .unwrap_or_else(|_| crate::language::resolve(None, &crate::language::Tally::default()));
     let flows = flow_scenarios(repo, change).ok();
     let mut findings = evaluate(&text, &language, flows.as_ref()).findings;
     findings.retain(|f| f.severity == Severity::Blocker);
@@ -1919,22 +2515,40 @@ pub fn guard_blockers(repo: &Path, change: &ChangeId) -> Vec<Finding> {
 /// advisory rule ids found (the one with the most findings first, ties by
 /// rule id: what the planner's polish step names). `None` for a legacy
 /// brief (read as before, nothing shown) or no brief.
-pub fn status_report(repo: &Path, change: &ChangeId, building: bool) -> Option<(Counts, Vec<String>)> {
+pub fn status_report(
+    repo: &Path,
+    change: &ChangeId,
+    building: bool,
+) -> Option<(Counts, Vec<String>)> {
     let path = crate::brief::canon_brief(repo, change)?;
     let text = std::fs::read_to_string(&path).ok()?;
     let language = crate::language::for_brief(repo, &text).ok()?;
-    let flows = if building && field(&text, "Approved:").is_some() { flow_scenarios(repo, change).ok() } else { None };
+    let flows = if building && field(&text, "Approved:").is_some() {
+        flow_scenarios(repo, change).ok()
+    } else {
+        None
+    };
     let evaluation = evaluate(&text, &language, flows.as_ref());
     if evaluation.legacy || evaluation.old_format {
         return None;
     }
     let mut per_rule: BTreeMap<&str, usize> = BTreeMap::new();
-    for f in evaluation.findings.iter().filter(|f| f.severity == Severity::Advisory) {
+    for f in evaluation
+        .findings
+        .iter()
+        .filter(|f| f.severity == Severity::Advisory)
+    {
         *per_rule.entry(f.rule.as_str()).or_default() += 1;
     }
     let mut rules: Vec<(&str, usize)> = per_rule.into_iter().collect();
     rules.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
-    Some((evaluation.counts(), rules.into_iter().map(|(rule, _)| rule.to_string()).collect()))
+    Some((
+        evaluation.counts(),
+        rules
+            .into_iter()
+            .map(|(rule, _)| rule.to_string())
+            .collect(),
+    ))
 }
 
 // ───────────────────────────── commands ─────────────────────────────
@@ -1991,26 +2605,52 @@ pub fn run_check(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
         };
         if counts.blockers > 0 {
             // The failure keeps the report in `data`.
-            let error = crate::cli_error::refused("BRIEF_CHECK_FAILED", format!("{} blocker(s) in {}", counts.blockers, checked.brief)).reason("BLOCKERS").hint(atip::Hint::text("fix each blocker in `findings`, then run `canon briefs check` again"));
+            let error = crate::cli_error::refused(
+                "BRIEF_CHECK_FAILED",
+                format!("{} blocker(s) in {}", counts.blockers, checked.brief),
+            )
+            .reason("BLOCKERS")
+            .hint(atip::Hint::text(
+                "fix each blocker in `findings`, then run `canon briefs check` again",
+            ));
             return error.emit_with_data("canon briefs check", true, &body);
         }
         crate::json_out::data("briefs check", &body);
     } else {
-        println!("canon briefs check: {} — {} blocker(s), {} advisory(ies)", checked.brief, counts.blockers, counts.advisories);
+        println!(
+            "canon briefs check: {} — {} blocker(s), {} advisory(ies)",
+            checked.brief, counts.blockers, counts.advisories
+        );
         println!("  language: {}", checked.resolved().describe());
         if checked.phase == Phase::Unknown {
             println!("  note: the ledger cannot be read, so the flow-coverage rules were skipped");
         }
         for f in &ev.findings {
             let section = f.section.as_deref().map_or_default(|s| format!(" [{s}]"));
-            println!("  {} {}{section} line {}: {}", f.severity.as_str(), f.rule, f.line, f.excerpt);
+            println!(
+                "  {} {}{section} line {}: {}",
+                f.severity.as_str(),
+                f.rule,
+                f.line,
+                f.excerpt
+            );
             println!("    hint: {}", f.hint);
         }
         for w in &ev.waivers {
             let severity = w.severity.map_or("unknown", Severity::as_str);
-            let state = if w.applied { "waived" } else { "waiver matches nothing" };
-            let only = w.match_text.as_ref().map_or_default(|m| format!(" match \"{m}\""));
-            println!("  {state}: {severity} {} [{}]{only} line {} — \"{}\"", w.rule, w.section, w.line, w.reason);
+            let state = if w.applied {
+                "waived"
+            } else {
+                "waiver matches nothing"
+            };
+            let only = w
+                .match_text
+                .as_ref()
+                .map_or_default(|m| format!(" match \"{m}\""));
+            println!(
+                "  {state}: {severity} {} [{}]{only} line {} — \"{}\"",
+                w.rule, w.section, w.line, w.reason
+            );
         }
     }
     if counts.blockers > 0 {
@@ -2035,7 +2675,10 @@ fn approve_step(ev: &Evaluation, fresh: &str) -> Step {
     } else {
         format!("{fresh}; show the human the brief (`canon briefs get --body`), ask them, and on their explicit approval record it with `canon briefs approve --approver <their name> --note \"<their words>\" --relayed-via <the question tool> --actor <your actor id> --digest <change>=<the digest shown>` (or they approve on `canon dashboard`); never unset your role to run it")
     };
-    Step { step: "approve", why }
+    Step {
+        step: "approve",
+        why,
+    }
 }
 
 /// The next one to three steps for `ev` (module doc). `delegated` are the steps a standing delegation gives (0.46, [`crate::delegation::steps`]): they
@@ -2052,7 +2695,10 @@ fn next_steps(ev: &Evaluation, delegated: Vec<Step>) -> Vec<Step> {
     }
     if ev.legacy {
         if !ev.approved {
-            steps.push(approve_step(ev, "the brief has no `Approved:` line; the human answers it"));
+            steps.push(approve_step(
+                ev,
+                "the brief has no `Approved:` line; the human answers it",
+            ));
         }
         return steps;
     }
@@ -2068,19 +2714,38 @@ fn next_steps(ev: &Evaluation, delegated: Vec<Step>) -> Vec<Step> {
         "brief.chore-category",
         "brief.chore-empty",
     ]) {
-        steps.push(Step { step: "shape", why: "sections are missing, out of order or still hold the template's placeholders".to_string() });
+        steps.push(Step {
+            step: "shape",
+            why: "sections are missing, out of order or still hold the template's placeholders"
+                .to_string(),
+        });
     }
     if ev.open_questions > 0 {
-        steps.push(Step { step: "clarify", why: format!("{} line(s) under the questions section are still open", ev.open_questions) });
+        steps.push(Step {
+            step: "clarify",
+            why: format!(
+                "{} line(s) under the questions section are still open",
+                ev.open_questions
+            ),
+        });
     }
     if ev.has(&["brief.flow-duplicate-id", "brief.detail-mismatch"]) {
-        steps.push(Step { step: "harden", why: "the step detail does not match the flow's step ids".to_string() });
+        steps.push(Step {
+            step: "harden",
+            why: "the step detail does not match the flow's step ids".to_string(),
+        });
     }
     if ev.has(&["brief.flow-uncovered", "brief.flow-no-failure"]) {
-        steps.push(Step { step: "align", why: "a flow step has no scenario, or no failure scenario".to_string() });
+        steps.push(Step {
+            step: "align",
+            why: "a flow step has no scenario, or no failure scenario".to_string(),
+        });
     }
     if ev.findings.iter().any(|f| f.rule.starts_with("prose.")) {
-        steps.push(Step { step: "polish", why: "prose advisories remain in the brief".to_string() });
+        steps.push(Step {
+            step: "polish",
+            why: "prose advisories remain in the brief".to_string(),
+        });
     }
     if ev.counts().blockers == 0 && !ev.approved {
         steps.extend(delegated);
@@ -2129,8 +2794,12 @@ fn delegation_view(repo: &Path, checked: &Checked) -> (Vec<Step>, Vec<crate::del
         return (Vec::new(), Vec::new());
     }
     let ev = &checked.evaluation;
-    let Ok(ctx) = crate::delegation::load_context(repo) else { return (Vec::new(), Vec::new()) };
-    let Some(digest) = crate::delegation::digest_of(repo, &checked.brief) else { return (Vec::new(), Vec::new()) };
+    let Ok(ctx) = crate::delegation::load_context(repo) else {
+        return (Vec::new(), Vec::new());
+    };
+    let Some(digest) = crate::delegation::digest_of(repo, &checked.brief) else {
+        return (Vec::new(), Vec::new());
+    };
     let entries = crate::delegation::entries(&ctx, &standing, &checked.change, &digest);
     let waiting = !ev.approved && !ev.old_format && !ev.legacy && ev.counts().blockers == 0;
     let steps = if waiting {
@@ -2144,7 +2813,10 @@ fn delegation_view(repo: &Path, checked: &Checked) -> (Vec<Step>, Vec<crate::del
                     Some(crate::role::Role::Planner) if !approves => "revise",
                     _ => "delegate",
                 };
-                Step { step: kind, why: format!("{} — {}", step.command, step.why) }
+                Step {
+                    step: kind,
+                    why: format!("{} — {}", step.command, step.why),
+                }
             })
             .collect()
     } else {
@@ -2197,19 +2869,55 @@ pub fn run_body(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
     };
     let bytes = match canon_store::eio::read(&path) {
         Ok(bytes) => bytes,
-        Err(e) => return fail("canon briefs get", json, &crate::read_cause::brief_read_error(&e, format!("cannot read `{}`: {e}", rel(&repo, &path))).hint(atip::Hint::text("check that brief.md is a readable UTF-8 file, then run the command again"))),
+        Err(e) => {
+            return fail(
+                "canon briefs get",
+                json,
+                &crate::read_cause::brief_read_error(
+                    &e,
+                    format!("cannot read `{}`: {e}", rel(&repo, &path)),
+                )
+                .hint(atip::Hint::text(
+                    "check that brief.md is a readable UTF-8 file, then run the command again",
+                )),
+            )
+        }
     };
     let Ok(text) = String::from_utf8(bytes) else {
-        return fail("canon briefs get", json, &crate::cli_error::failed("BRIEF_INVALID", format!("cannot read `{}`: it is not UTF-8", rel(&repo, &path))).reason("UNREADABLE").hint(atip::Hint::text("check that brief.md is a readable UTF-8 file, then run the command again")));
+        return fail(
+            "canon briefs get",
+            json,
+            &crate::cli_error::failed(
+                "BRIEF_INVALID",
+                format!("cannot read `{}`: it is not UTF-8", rel(&repo, &path)),
+            )
+            .reason("UNREADABLE")
+            .hint(atip::Hint::text(
+                "check that brief.md is a readable UTF-8 file, then run the command again",
+            )),
+        );
     };
     let digest = crate::brief_approve::approval_digest(&text);
     if json {
         let brief = rel(&repo, &path);
-        crate::json_out::data("briefs get", &BriefBodyReport { id: change.as_str(), change: change.as_str(), brief: &brief, body: &text, digest: &digest });
+        crate::json_out::data(
+            "briefs get",
+            &BriefBodyReport {
+                id: change.as_str(),
+                change: change.as_str(),
+                brief: &brief,
+                body: &text,
+                digest: &digest,
+            },
+        );
         return 0;
     }
     let mut out = std::io::stdout().lock();
-    let tail = if text.ends_with('\n') || text.is_empty() { "" } else { "\n" };
+    let tail = if text.ends_with('\n') || text.is_empty() {
+        ""
+    } else {
+        "\n"
+    };
     let _ = writeln!(out, "{text}{tail}digest: {digest}");
     0
 }
@@ -2236,19 +2944,48 @@ pub fn run_next(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
     };
     let (delegated_steps, delegation) = delegation_view(&repo, &checked);
     let next = next_steps(ev, delegated_steps);
-    let empty_sections: Vec<EmptySection> = ev.empty_sections.iter().map(|key| EmptySection { key: key.clone(), heading: heading_of(key), guidance: guidance(&checked.language, key) }).collect();
+    let empty_sections: Vec<EmptySection> = ev
+        .empty_sections
+        .iter()
+        .map(|key| EmptySection {
+            key: key.clone(),
+            heading: heading_of(key),
+            guidance: guidance(&checked.language, key),
+        })
+        .collect();
     if json {
         let approval_line = match &ev.approval {
-            crate::brief::Approval::Bound { line } | crate::brief::Approval::Unbound { line } | crate::brief::Approval::Changed { line, .. } => Some(line.as_str()),
+            crate::brief::Approval::Bound { line }
+            | crate::brief::Approval::Unbound { line }
+            | crate::brief::Approval::Changed { line, .. } => Some(line.as_str()),
             crate::brief::Approval::Missing | crate::brief::Approval::Reopened { .. } => None,
         };
         let relay = approval_line.and_then(crate::relay::parse_marker);
-        let approval = approval_line.and_then(crate::delegation::parse_marker).map(|delegation| ApprovalView { delegation });
-        let body = BriefShowReport { id: checked.change.as_str(), change: checked.change.as_str(), brief: &checked.brief, state, counts, empty_sections, next, relay, approval, delegation };
+        let approval = approval_line
+            .and_then(crate::delegation::parse_marker)
+            .map(|delegation| ApprovalView { delegation });
+        let body = BriefShowReport {
+            id: checked.change.as_str(),
+            change: checked.change.as_str(),
+            brief: &checked.brief,
+            state,
+            counts,
+            empty_sections,
+            next,
+            relay,
+            approval,
+            delegation,
+        };
         crate::json_out::data("briefs get", &body);
     } else {
-        println!("canon briefs get: {} — {state} ({} blocker(s), {} advisory(ies))", checked.brief, counts.blockers, counts.advisories);
-        if let crate::brief::Approval::Bound { line } | crate::brief::Approval::Unbound { line } | crate::brief::Approval::Changed { line, .. } = &ev.approval {
+        println!(
+            "canon briefs get: {} — {state} ({} blocker(s), {} advisory(ies))",
+            checked.brief, counts.blockers, counts.advisories
+        );
+        if let crate::brief::Approval::Bound { line }
+        | crate::brief::Approval::Unbound { line }
+        | crate::brief::Approval::Changed { line, .. } = &ev.approval
+        {
             if let Some(relay) = crate::relay::parse_marker(line) {
                 println!("  approval: {}", crate::relay::describe(&relay));
             }
@@ -2257,7 +2994,14 @@ pub fn run_next(repo: &Path, change: Option<&ChangeId>, json: bool) -> u8 {
             }
         }
         for entry in &delegation {
-            println!("  delegation: {} — {}", entry.to, entry.unmet.as_deref().map_or_else(|| "ready".to_string(), |reason| format!("not ready ({reason})")));
+            println!(
+                "  delegation: {} — {}",
+                entry.to,
+                entry.unmet.as_deref().map_or_else(
+                    || "ready".to_string(),
+                    |reason| format!("not ready ({reason})")
+                )
+            );
         }
         for section in &empty_sections {
             println!("  empty: ## {} — {}", section.heading, section.guidance);
@@ -2290,12 +3034,30 @@ mod tests {
 
     #[test]
     fn a_code_citation_is_a_path_a_path_with_a_line_or_a_code_identifier_in_a_span() {
-        assert_eq!(cited("The check lives in src/booking/seat_hold.rs:88 and reads it."), ["src/booking/seat_hold.rs:88"]);
-        assert_eq!(cited("It calls `SeatHold::release()` once."), ["SeatHold::release()"]);
-        assert_eq!(cited("The `hold_ttl_seconds` setting and the `holdTimer` field."), ["hold_ttl_seconds", "holdTimer"]);
-        assert_eq!(cited("Read docs/plan.md, crates/tide, ./run.sh and `Reminder.due_now`."), ["Reminder.due_now", "docs/plan.md", "./run.sh"]);
-        assert_eq!(cited("canon.yaml에서 `seat_hold.rs`를 읽는다."), ["seat_hold.rs", "canon.yaml"]);
-        assert_eq!(cited("src/lib.rs에서 읽는다 (web/src/a.ts:3-9)."), ["src/lib.rs", "web/src/a.ts:3-9"]);
+        assert_eq!(
+            cited("The check lives in src/booking/seat_hold.rs:88 and reads it."),
+            ["src/booking/seat_hold.rs:88"]
+        );
+        assert_eq!(
+            cited("It calls `SeatHold::release()` once."),
+            ["SeatHold::release()"]
+        );
+        assert_eq!(
+            cited("The `hold_ttl_seconds` setting and the `holdTimer` field."),
+            ["hold_ttl_seconds", "holdTimer"]
+        );
+        assert_eq!(
+            cited("Read docs/plan.md, crates/tide, ./run.sh and `Reminder.due_now`."),
+            ["Reminder.due_now", "docs/plan.md", "./run.sh"]
+        );
+        assert_eq!(
+            cited("canon.yaml에서 `seat_hold.rs`를 읽는다."),
+            ["seat_hold.rs", "canon.yaml"]
+        );
+        assert_eq!(
+            cited("src/lib.rs에서 읽는다 (web/src/a.ts:3-9)."),
+            ["src/lib.rs", "web/src/a.ts:3-9"]
+        );
         // UI text, flags, commands, prose with a slash, dates, routes and URLs are not citations.
         for miss in [
             "The `Save` button and the `Save draft` label.",
@@ -2314,7 +3076,11 @@ mod tests {
 
     #[test]
     fn asides_outside_code_count_unless_they_are_labels() {
-        let found: Vec<String> = asides("a (one two) b (F1) c (30초) d `f(x)` (see later) e （전각 설명）.").into_iter().map(|(_, s)| s).collect();
+        let found: Vec<String> =
+            asides("a (one two) b (F1) c (30초) d `f(x)` (see later) e （전각 설명）.")
+                .into_iter()
+                .map(|(_, s)| s)
+                .collect();
         assert_eq!(found, ["one two", "see later", "전각 설명"]);
         assert!(asides("an (unclosed aside and a closed one) (x").len() == 1);
     }
@@ -2322,32 +3088,86 @@ mod tests {
     #[test]
     fn dates_are_found_in_each_pattern() {
         let date = |s: &str, en: bool| find_date(s, en);
-        assert_eq!(date("On 2026-10-21 it changed.", true).as_deref(), Some("2026-10-21"));
-        assert_eq!(date("회의(2026.10.2)에서", false).as_deref(), Some("2026.10.2"));
-        assert_eq!(date("10월 21일 회의에서", false).as_deref(), Some("10월 21일"));
-        assert_eq!(date("2026년 10월 개편", false).as_deref(), Some("2026년 10월"));
-        assert_eq!(date("Changed Oct 21 by hand.", true).as_deref(), Some("Oct 21"));
-        assert_eq!(date("Shipped 21 October.", true).as_deref(), Some("21 October"));
-        assert_eq!(date("Planned for October 2026.", true).as_deref(), Some("October 2026"));
-        assert_eq!(date("We meet on May 5th.", true).as_deref(), Some("May 5th"));
-        for miss in ["Version 1.2.3 ships.", "May 5 attempts are allowed.", "Wait 10 seconds.", "3월에 한 번", "5개월 21일 동안", "2026 is a year.", "1/2 of the rows."] {
+        assert_eq!(
+            date("On 2026-10-21 it changed.", true).as_deref(),
+            Some("2026-10-21")
+        );
+        assert_eq!(
+            date("회의(2026.10.2)에서", false).as_deref(),
+            Some("2026.10.2")
+        );
+        assert_eq!(
+            date("10월 21일 회의에서", false).as_deref(),
+            Some("10월 21일")
+        );
+        assert_eq!(
+            date("2026년 10월 개편", false).as_deref(),
+            Some("2026년 10월")
+        );
+        assert_eq!(
+            date("Changed Oct 21 by hand.", true).as_deref(),
+            Some("Oct 21")
+        );
+        assert_eq!(
+            date("Shipped 21 October.", true).as_deref(),
+            Some("21 October")
+        );
+        assert_eq!(
+            date("Planned for October 2026.", true).as_deref(),
+            Some("October 2026")
+        );
+        assert_eq!(
+            date("We meet on May 5th.", true).as_deref(),
+            Some("May 5th")
+        );
+        for miss in [
+            "Version 1.2.3 ships.",
+            "May 5 attempts are allowed.",
+            "Wait 10 seconds.",
+            "3월에 한 번",
+            "5개월 21일 동안",
+            "2026 is a year.",
+            "1/2 of the rows.",
+        ] {
             assert_eq!(date(miss, true), None, "{miss}");
         }
         // A date wins over a phrase: one finding names the date.
-        assert_eq!(decision_history(Shipped::Ko, "2026-09-14 회의에서 결정했다.").as_deref(), Some("2026-09-14"));
-        assert_eq!(decision_history(Shipped::Ko, "회의에서 결정했다.").as_deref(), Some("결정했다"));
+        assert_eq!(
+            decision_history(Shipped::Ko, "2026-09-14 회의에서 결정했다.").as_deref(),
+            Some("2026-09-14")
+        );
+        assert_eq!(
+            decision_history(Shipped::Ko, "회의에서 결정했다.").as_deref(),
+            Some("결정했다")
+        );
     }
 
     #[test]
     fn the_closed_ai_vocabulary_matches_words_not_substrings() {
-        for hit in ["a seamless flow", "it leverages the cache", "a robust design", "let us delve into it", "the north star metric", "streamlining checkout"] {
+        for hit in [
+            "a seamless flow",
+            "it leverages the cache",
+            "a robust design",
+            "let us delve into it",
+            "the north star metric",
+            "streamlining checkout",
+        ] {
             assert!(en_ai_vocabulary(hit).is_some(), "{hit}");
         }
-        for miss in ["a smooth flow", "the lever moves", "unrobust is not a word", "a pivotally placed cornerstones"] {
+        for miss in [
+            "a smooth flow",
+            "the lever moves",
+            "unrobust is not a word",
+            "a pivotally placed cornerstones",
+        ] {
             assert!(en_ai_vocabulary(miss).is_none(), "{miss}");
         }
-        assert!(phrase_hits(Shipped::Ko, "원활한 경험이다.").iter().any(|(rule, _)| *rule == "prose.ai-vocabulary"));
-        assert!(!phrase_hits(Shipped::Ko, "서버가 응답한다.").iter().any(|(rule, _)| *rule == "prose.ai-vocabulary"));
+        assert!(phrase_hits(Shipped::Ko, "원활한 경험이다.")
+            .iter()
+            .any(|(rule, _)| *rule == "prose.ai-vocabulary"));
+        assert!(!phrase_hits(Shipped::Ko, "서버가 응답한다.")
+            .iter()
+            .any(|(rule, _)| *rule == "prose.ai-vocabulary"));
     }
 
     #[test]
@@ -2357,23 +3177,62 @@ mod tests {
         assert_eq!(end("서버가 응답합니다.", false).as_deref(), Some("~니다"));
         assert_eq!(end("다시 확인합시다.", false).as_deref(), Some("~시다"));
         assert_eq!(end("책을 다시 넣어라.", false).as_deref(), Some("~라"));
-        assert_eq!(end("서류를 함께 살펴보자.", false).as_deref(), Some("…살펴보자"), "a plain hortative outside a list item is the generic rule's");
-        assert_eq!(end("고객에게 문자를 보내자.", true), None, "a plain hortative ~자 is not detected in a list item (참가자, 하자, 주자)");
-        for fragment in ["알림 받는 사람: 주최자, 참가자.", "상품 하자.", "선두 주자.", "주최자와 참가자.", "거절 사유: 하라."] {
+        assert_eq!(
+            end("서류를 함께 살펴보자.", false).as_deref(),
+            Some("…살펴보자"),
+            "a plain hortative outside a list item is the generic rule's"
+        );
+        assert_eq!(
+            end("고객에게 문자를 보내자.", true),
+            None,
+            "a plain hortative ~자 is not detected in a list item (참가자, 하자, 주자)"
+        );
+        for fragment in [
+            "알림 받는 사람: 주최자, 참가자.",
+            "상품 하자.",
+            "선두 주자.",
+            "주최자와 참가자.",
+            "거절 사유: 하라.",
+        ] {
             assert_eq!(end(fragment, true), None, "{fragment}");
         }
-        for imperative in ["재고를 확인해라.", "요청은 로그로 남겨라.", "결과를 화면에 보여 줘라.", "사용자는 다시 시도하라.", "일찍 와라."] {
-            assert_eq!(end(imperative, true).as_deref(), Some("~라"), "{imperative}");
+        for imperative in [
+            "재고를 확인해라.",
+            "요청은 로그로 남겨라.",
+            "결과를 화면에 보여 줘라.",
+            "사용자는 다시 시도하라.",
+            "일찍 와라.",
+        ] {
+            assert_eq!(
+                end(imperative, true).as_deref(),
+                Some("~라"),
+                "{imperative}"
+            );
         }
         assert_eq!(end("사서를 부르십시오.", true).as_deref(), Some("~십시오"));
-        assert_eq!(end("이 규칙은 로그인 화면.", false).as_deref(), Some("…화면"));
-        assert_eq!(end("그렇게 해요.", false).as_deref(), None, "~요 in the colloquial list is prose.colloquial's");
+        assert_eq!(
+            end("이 규칙은 로그인 화면.", false).as_deref(),
+            Some("…화면")
+        );
+        assert_eq!(
+            end("그렇게 해요.", false).as_deref(),
+            None,
+            "~요 in the colloquial list is prose.colloquial's"
+        );
         assert_eq!(end("그렇게 하면 돼요.", false).as_deref(), Some("~요"));
         assert_eq!(end("그렇게 하면 된다는 말이에요.", false).as_deref(), None);
         assert_eq!(end("저장하세요.", false), None);
         assert_eq!(end("이 값은 좋지요.", false).as_deref(), Some("~요"));
         // Exempt: question, none answer, code or quote at the end, Latin end, flow step, aside-only tail.
-        for exempt in ["무엇이 필요한가?", "없음.", "값은 `ok`.", "버튼은 \"저장\".", "이 값은 API.", "보고 → 누르면 → 열립니다.", "응답한다 (확인합니다)."] {
+        for exempt in [
+            "무엇이 필요한가?",
+            "없음.",
+            "값은 `ok`.",
+            "버튼은 \"저장\".",
+            "이 값은 API.",
+            "보고 → 누르면 → 열립니다.",
+            "응답한다 (확인합니다).",
+        ] {
             assert_eq!(end(exempt, false), None, "{exempt}");
         }
         // A list fragment is exempt, a polite list item is not; an unterminated tail is only judged when polite.
@@ -2382,22 +3241,49 @@ mod tests {
         assert_eq!(end("영수증 화면", false), None);
         assert_eq!(end("영수증이 열립니다", false).as_deref(), Some("~니다"));
         // Plain forms that end in 니다 are not polite.
-        for plain in ["가정: 아니다.", "서버는 열쇠를 지니다.", "매일 학교에 다닌다.", "값이 다니다."] {
+        for plain in [
+            "가정: 아니다.",
+            "서버는 열쇠를 지니다.",
+            "매일 학교에 다닌다.",
+            "값이 다니다.",
+        ] {
             assert_eq!(end(plain, false), None, "{plain}");
         }
-        for polite in ["이것은 합니다.", "이것은 입니다.", "값이 없습니다.", "갑니다."] {
+        for polite in [
+            "이것은 합니다.",
+            "이것은 입니다.",
+            "값이 없습니다.",
+            "갑니다.",
+        ] {
             assert_eq!(end(polite, false).as_deref(), Some("~니다"), "{polite}");
         }
     }
 
     #[test]
     fn the_scope_of_a_section_follows_its_role_and_key() {
-        let line = Line { no: 1, text: String::new() };
-        let section = |key: &str, role| Section { key: key.to_string(), role, marker_line: 1, lines: vec![&line] };
+        let line = Line {
+            no: 1,
+            text: String::new(),
+        };
+        let section = |key: &str, role| Section {
+            key: key.to_string(),
+            role,
+            marker_line: 1,
+            lines: vec![&line],
+        };
         let scope = |s: &Section| scope_of(s).map(|s| (s.structure, s.history));
-        assert_eq!(scope(&section("detail", Role::Normative)), Some((true, true)));
-        assert_eq!(scope(&section("intent", Role::Context)), Some((false, true)));
-        assert_eq!(scope(&section("questions", Role::Question)), Some((false, false)));
+        assert_eq!(
+            scope(&section("detail", Role::Normative)),
+            Some((true, true))
+        );
+        assert_eq!(
+            scope(&section("intent", Role::Context)),
+            Some((false, true))
+        );
+        assert_eq!(
+            scope(&section("questions", Role::Question)),
+            Some((false, false))
+        );
         assert_eq!(scope(&section("out-of-scope", Role::Context)), None);
         assert_eq!(scope(&section("category", Role::Context)), None);
     }
