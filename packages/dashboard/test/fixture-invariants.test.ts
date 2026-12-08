@@ -18,7 +18,9 @@ import { duckdbAvailable, queryJson, sqlLiteral } from "./duckdb-cli";
 const SNAPSHOT = join(new URL("..", import.meta.url).pathname, "fixtures", "snapshot");
 
 function rows<T>(mart: string, select: string): T[] {
-  return queryJson<T>(`SELECT ${select} FROM read_parquet(${sqlLiteral(join(SNAPSHOT, `${mart}.parquet`))})`);
+  return queryJson<T>(
+    `SELECT ${select} FROM read_parquet(${sqlLiteral(join(SNAPSHOT, `${mart}.parquet`))})`,
+  );
 }
 
 function skipWithoutDuckdb(): boolean {
@@ -100,7 +102,10 @@ test("mart_role_memory fixture rows make hit_rate exactly the not-demoted share"
     // The claim the panel now makes in prose: `hit_rate` IS
     // `active_count / strategy_count`, rounded to 4 places by the view.
     const expected = Math.round((row.active_count / row.strategy_count) * 1e4) / 1e4;
-    expect({ role: row.role, hit_rate: row.hit_rate }).toEqual({ role: row.role, hit_rate: expected });
+    expect({ role: row.role, hit_rate: row.hit_rate }).toEqual({
+      role: row.role,
+      hit_rate: expected,
+    });
   }
   // A fixture of all-1.0 rows would never distinguish "not-demoted
   // share" from a constant.
@@ -126,7 +131,10 @@ test("mart_review_burndown fixture rows are a running opened - resolved event co
   let running = 0;
   for (const row of burndown) {
     running += row.divergence_opened - row.divergence_resolved;
-    expect({ day: row.day, total: row.divergence_open_running_total }).toEqual({ day: row.day, total: running });
+    expect({ day: row.day, total: row.divergence_open_running_total }).toEqual({
+      day: row.day,
+      total: running,
+    });
   }
   // The whole point of the caveat: the running total is an event count,
   // so it must be able to fall as well as rise. A monotonically rising
@@ -163,15 +171,25 @@ test("mart_review_rounds fixture rows satisfy the arithmetic the panel asserts",
     // each set of FILTERed counts partitions the round's findings. A
     // fixture violating this would render buckets that do not add up
     // under prose claiming they do.
-    expect({ label, sum: row.severity_blocker + row.severity_should_fix + row.severity_note }).toEqual({ label, sum: row.findings });
     expect({
       label,
-      sum: row.disposition_open + row.disposition_fixed + row.disposition_rejected + row.disposition_deferred,
+      sum: row.severity_blocker + row.severity_should_fix + row.severity_note,
+    }).toEqual({ label, sum: row.findings });
+    expect({
+      label,
+      sum:
+        row.disposition_open +
+        row.disposition_fixed +
+        row.disposition_rejected +
+        row.disposition_deferred,
     }).toEqual({ label, sum: row.findings });
     // The identity that makes the UNKNOWN bucket readable against the
     // count: every finding either carries a sourced `introduced_by` or
     // does not.
-    expect({ label, sum: row.introduced_by_sourced + row.introduced_by_unsourced }).toEqual({ label, sum: row.findings });
+    expect({ label, sum: row.introduced_by_sourced + row.introduced_by_unsourced }).toEqual({
+      label,
+      sum: row.findings,
+    });
     // `fix_of_fix` is the sourced set NARROWED by the join, so it can
     // never exceed it. A fixture where it did would contradict the
     // arithmetic the panel states beside its canonical sentence.
@@ -194,7 +212,11 @@ test("mart_review_rounds fixture exercises all three shapes of introduced_by", (
   // `sourced-none-matched` stops a reader equating `fix_of_fix` with
   // "the sourced ones"; `sourced-some-matched` is the only shape that
   // shows the join admitting anything at all.
-  expect([...new Set(rounds.map(shape))].sort()).toEqual(["all-unsourced", "sourced-none-matched", "sourced-some-matched"]);
+  expect([...new Set(rounds.map(shape))].sort()).toEqual([
+    "all-unsourced",
+    "sourced-none-matched",
+    "sourced-some-matched",
+  ]);
 
   // A round that reviewed an uncommitted worktree has no reviewed
   // commit, and that is the COMMON case — a fixture with a sha on every
@@ -266,13 +288,24 @@ test("mart_review_totals fixture rows are exactly the per-change sum of the mart
     });
     for (const column of SUMMED_COLUMNS) {
       const expected = mine.reduce((acc, r) => acc + r[column], 0);
-      expect({ change: total.change_id, column, value: total[column] }).toEqual({ change: total.change_id, column, value: expected });
+      expect({ change: total.change_id, column, value: total[column] }).toEqual({
+        change: total.change_id,
+        column,
+        value: expected,
+      });
     }
     // The identities the panel prints beside the numbers, at the
     // totals grain: a reader who copies one cell and checks it against
     // its neighbours must not find them inconsistent.
-    expect(total.severity_blocker + total.severity_should_fix + total.severity_note).toBe(total.findings);
-    expect(total.disposition_open + total.disposition_fixed + total.disposition_rejected + total.disposition_deferred).toBe(total.findings);
+    expect(total.severity_blocker + total.severity_should_fix + total.severity_note).toBe(
+      total.findings,
+    );
+    expect(
+      total.disposition_open +
+        total.disposition_fixed +
+        total.disposition_rejected +
+        total.disposition_deferred,
+    ).toBe(total.findings);
     expect(total.introduced_by_sourced + total.introduced_by_unsourced).toBe(total.findings);
     expect(total.fix_of_fix).toBeLessThanOrEqual(total.introduced_by_sourced);
   }
@@ -298,7 +331,9 @@ test("mart_review_totals fixture shows both shapes of highest_round, and a total
   const rounds = rows<ReviewRoundsRow>("mart_review_rounds", "*");
   const multi = totals.find((t) => t.rounds_recorded > 1);
   expect(multi).toBeDefined();
-  const biggest = Math.max(...rounds.filter((r) => r.change_id === multi!.change_id).map((r) => r.findings));
+  const biggest = Math.max(
+    ...rounds.filter((r) => r.change_id === multi!.change_id).map((r) => r.findings),
+  );
   expect(multi!.findings).toBeGreaterThan(biggest);
 
   // The fix-of-fix total is the second number the wrong release note

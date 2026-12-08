@@ -56,7 +56,9 @@ async function fetchOrThrow(url: URL, what: string): Promise<Response> {
 export async function loadSnapshot(baseUrl: string): Promise<LoadedSnapshot> {
   const base = resolveBaseUrl(baseUrl);
   const manifestUrl = new URL("manifest.json", base);
-  const manifest = (await (await fetchOrThrow(manifestUrl, "manifest.json")).json()) as SnapshotManifest;
+  const manifest = (await (
+    await fetchOrThrow(manifestUrl, "manifest.json")
+  ).json()) as SnapshotManifest;
 
   const { db, variant } = await getDuckDB();
   const conn = await db.connect();

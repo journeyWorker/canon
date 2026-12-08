@@ -34,7 +34,10 @@ const COLUMNS: ColumnDef[] = [
   { key: "latest_at", label: "Latest at" },
 ];
 
-export async function renderTrustMatrix(conn: AsyncDuckDBConnection, container: HTMLElement): Promise<void> {
+export async function renderTrustMatrix(
+  conn: AsyncDuckDBConnection,
+  container: HTMLElement,
+): Promise<void> {
   const result = await conn.query(QUERY);
   const rows = result.toArray().map((row) => row.toJSON() as Record<string, unknown>);
   renderTable(container, COLUMNS, rows);

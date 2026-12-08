@@ -70,10 +70,7 @@ function main(): void {
     tables: TABLES.map((table) => ({ table, file: `${table}.parquet` })),
   };
 
-  writeFileSync(
-    join(SNAPSHOT_DIR, "manifest.json"),
-    JSON.stringify(manifest, null, 2) + "\n",
-  );
+  writeFileSync(join(SNAPSHOT_DIR, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
 
   console.log(`wrote ${SNAPSHOT_DIR}/manifest.json`);
   console.log(manifest);

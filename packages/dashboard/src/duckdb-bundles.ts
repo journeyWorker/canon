@@ -44,7 +44,8 @@ let handlePromise: Promise<DuckDBHandle> | undefined;
 export function getDuckDB(): Promise<DuckDBHandle> {
   handlePromise ??= (async () => {
     const bundle = await duckdb.selectBundle(MANUAL_BUNDLES);
-    const variant: BundleVariant = bundle.mainModule === MANUAL_BUNDLES.eh?.mainModule ? "eh" : "mvp";
+    const variant: BundleVariant =
+      bundle.mainModule === MANUAL_BUNDLES.eh?.mainModule ? "eh" : "mvp";
     const worker = new Worker(bundle.mainWorker!);
     const logger = new duckdb.ConsoleLogger(duckdb.LogLevel.WARNING);
     const db = new duckdb.AsyncDuckDB(logger, worker);

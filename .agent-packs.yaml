@@ -1,0 +1,21 @@
+schema: agent-packs/1
+packs:
+  docs:
+    version: 2.0.0
+    config:
+      baseline: .docs-baseline.json
+      exclude:
+        - "docs/design/schemas/**"
+  writing:
+    version: 1.1.1
+    config:
+      baseline: .writing-baseline.json
+      exclude:
+        - "**/.git/**"
+        - "**/node_modules/**"
+        - "**/vendor/**"
+        - "**/dist/**"
+        - "**/build/**"
+        - "**/target/**"
+        - "**/.canon/**"
+        - "**/*.gen.md"

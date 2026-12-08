@@ -30,7 +30,9 @@
     "build": "bun run bundle-skills && bun build src/index.ts --outdir dist --target node --format esm",
     "dev": "bun src/index.ts",
     "start": "node dist/index.js",
-    "test": "bun test"
+    "test": "bun test",
+    "lint": "oxlint --deny-warnings .",
+    "fmt:check": "oxfmt --check src test scripts bin.js"
   },
   "dependencies": {},
   "optionalDependencies": {

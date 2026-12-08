@@ -15,7 +15,11 @@ export interface VNode {
 
 type Loose = Child | Child[] | null | false | undefined;
 
-export function h(tag: string, attrs: Record<string, string | boolean> = {}, ...children: Loose[]): VNode {
+export function h(
+  tag: string,
+  attrs: Record<string, string | boolean> = {},
+  ...children: Loose[]
+): VNode {
   const flat: Child[] = [];
   for (const child of children) {
     if (child === null || child === false || child === undefined) continue;
@@ -42,7 +46,13 @@ export function toDom(node: Child): Node {
   return el;
 }
 
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
 
 export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ESCAPES[c]);
@@ -51,7 +61,9 @@ export function escapeHtml(text: string): string {
 export function toHtml(node: Child): string {
   if (typeof node === "string") return escapeHtml(node);
   const attrs = Object.entries(node.attrs)
-    .flatMap(([name, value]) => (value === false ? [] : value === true ? [` ${name}`] : [` ${name}="${escapeHtml(value)}"`]))
+    .flatMap(([name, value]) =>
+      value === false ? [] : value === true ? [` ${name}`] : [` ${name}="${escapeHtml(value)}"`],
+    )
     .join("");
   return `<${node.tag}${attrs}>${node.children.map(toHtml).join("")}</${node.tag}>`;
 }

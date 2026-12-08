@@ -42,7 +42,11 @@ function installDom(): void {
   });
 }
 
-const status = { available: false, reason: "duckdb is not on PATH", fix: "install DuckDB (https://duckdb.org/docs/installation)" };
+const status = {
+  available: false,
+  reason: "duckdb is not on PATH",
+  fix: "install DuckDB (https://duckdb.org/docs/installation)",
+};
 
 afterEach(() => {
   mock.restore();

@@ -1,0 +1,323 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/journeyWorker/canon/docs/design/schemas/cli-commands-0-28.schema.json",
+  "title": "Canon 0.28: per-leaf command tables",
+  "type": "object",
+  "required": [
+    "$schema",
+    "schemaVersion",
+    "sharedOptions",
+    "batchExamples",
+    "leaves",
+    "migratedCommands",
+    "migratedOptions",
+    "resolvedQuestions",
+    "round2Decisions",
+    "ownerDecisions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "sharedOptions": {
+      "title": "Shared options",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "option",
+          "where",
+          "meaning"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "option": {
+            "title": "Option",
+            "type": "string"
+          },
+          "where": {
+            "title": "Where",
+            "type": "string"
+          },
+          "meaning": {
+            "title": "Meaning",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "batchExamples": {
+      "title": "Batch output examples",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "leaf",
+          "example"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "leaf": {
+            "title": "Leaf",
+            "type": "string"
+          },
+          "example": {
+            "title": "Example",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "leaves": {
+      "title": "Leaves",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "group",
+          "command",
+          "operand",
+          "requiredOptions",
+          "optionalOptions",
+          "constraintsAndNotes",
+          "effect",
+          "output",
+          "example"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "command": {
+            "title": "Command",
+            "type": "string"
+          },
+          "operand": {
+            "title": "Operand",
+            "type": "string"
+          },
+          "requiredOptions": {
+            "title": "Required options",
+            "type": "string"
+          },
+          "optionalOptions": {
+            "title": "Optional options",
+            "type": "string"
+          },
+          "constraintsAndNotes": {
+            "title": "Exclusive, dependent, notes",
+            "type": "string"
+          },
+          "effect": {
+            "title": "Effect; idempotency; roles",
+            "type": "string"
+          },
+          "output": {
+            "title": "Output",
+            "type": "string"
+          },
+          "example": {
+            "title": "Example",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "migratedCommands": {
+      "title": "0.27 → 0.28: Commands",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "v027",
+          "v028",
+          "rule"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "v027": {
+            "title": "0.27",
+            "type": "string"
+          },
+          "v028": {
+            "title": "0.28",
+            "type": "string"
+          },
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "migratedOptions": {
+      "title": "0.27 → 0.28: Options and behaviours",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "v027",
+          "v028",
+          "rule"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "v027": {
+            "title": "0.27",
+            "type": "string"
+          },
+          "v028": {
+            "title": "0.28",
+            "type": "string"
+          },
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "resolvedQuestions": {
+      "title": "Resolved questions",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "question",
+          "answer",
+          "decidedBy"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "number": {
+            "title": "#",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question (source)",
+            "type": "string"
+          },
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "decidedBy": {
+            "title": "Decided by",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "round2Decisions": {
+      "title": "Decided in round 2",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "was",
+          "decision",
+          "rows"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "number": {
+            "title": "#",
+            "type": "string"
+          },
+          "was": {
+            "title": "Was",
+            "type": "string"
+          },
+          "decision": {
+            "title": "Decision",
+            "type": "string"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ownerDecisions": {
+      "title": "Decided by the owner (2026-10-23)",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "question",
+          "recommendation",
+          "rowsThatChange"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "number": {
+            "title": "#",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "recommendation": {
+            "title": "Recommendation",
+            "type": "string"
+          },
+          "rowsThatChange": {
+            "title": "Rows that change",
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

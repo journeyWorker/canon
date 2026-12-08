@@ -1,0 +1,2003 @@
+{
+  "$schema": "schemas/cli-commands-0-28.schema.json",
+  "schemaVersion": 1,
+  "sharedOptions": [
+    {
+      "id": "repo-dir",
+      "option": "`--repo <DIR>`",
+      "where": "every leaf except `schema`, `selftest`, `completion`, `regime show`, `skills show`",
+      "meaning": "D5: absent = nearest ancestor holding `canon.yaml`; present = that directory. A leaf that needs canon state and finds none refuses `CONFIG_REQUIRED` (exit 2). `init` and `demo init` take the directory to set up as-is (O1)"
+    },
+    {
+      "id": "as-role-planner-implementer-reviewer-orchestrato",
+      "option": "`--as <ROLE>{planner,implementer,reviewer,orchestrator}`",
+      "where": "every leaf",
+      "meaning": "The role you act as. Overrides `CANON_ROLE`. Filters `schema` and `context` listings; is the default of attribution `--role`"
+    },
+    {
+      "id": "json",
+      "option": "`--json`",
+      "where": "every leaf",
+      "meaning": "Output only (D7). Success `{ok: true, data, meta}`, failure `{ok: false, error, meta}`, nothing on stderr (D3). Artifact and stream leaves keep their bytes without `--json` and have an enveloped `--json` form; the output column says which"
+    },
+    {
+      "id": "input-json-file",
+      "option": "`--input <JSON|FILE|->`",
+      "where": "every write or destructive leaf (47 leaves: the rows whose effect starts with `write` or `destructive`); no read leaf",
+      "meaning": "D7: the leaf's arguments as one JSON object (keys are option names in camelCase, `operands` an array), or a JSON array / NDJSON batch of them (see Batch output). A document can never carry `--commit` or `--plan-digest`. `--input -` refuses a terminal"
+    },
+    {
+      "id": "dry-run",
+      "option": "`--dry-run`",
+      "where": "only where a row lists it",
+      "meaning": "D6: one help string, and full validation: it refuses with the same code the real run would (T12). Listed on `init`, `skills install`, `gate install-hooks`, `inventory sync`, `plugin sync`, `artifacts store`, `ingest records`, `ingest plans`, `export`, `subject adopt`, `subject unadopt` (D6) and, kept from 0.27, `gate promote` and `strategy promote`"
+    },
+    {
+      "id": "commit-plan-digest-plan-digest",
+      "option": "`--commit`, `--plan-digest <PLAN_DIGEST>`",
+      "where": "exactly the five destructive leaves: `purge`, `artifacts move`, `migrate`, `ledger compact`, `tier age`",
+      "meaning": "D6: the bare run previews (exit 0, report with `planDigest` and `effects[]`); `--commit --plan-digest <DIGEST>` acts and refuses (`PLAN_STALE`, exit 2) when the plan changed since. Their `--dry-run` is removed. A destructive leaf's report always carries `planDigest`, `effects[]` and `committed`"
+    },
+    {
+      "id": "paging",
+      "option": "`[paging]`",
+      "where": "`query`, `export`, `finding list`, `divergence list`",
+      "meaning": "`--limit <N>=100`, `--cursor <CURSOR>`, `--all` (every record from the cursor on; conflicts `--limit`)"
+    },
+    {
+      "id": "staged",
+      "option": "`[staged]`",
+      "where": "`evidence add`, `evidence audit`, `finding add`, `finding close`, `divergence add`",
+      "meaning": "`--promote` or `--no-promote` (mutually exclusive): promote the record this run staged in the same run, or keep it staged, overriding `canon.yaml` `write.promote`"
+    },
+    {
+      "id": "bind",
+      "option": "`[bind]`",
+      "where": "`evidence add`, `evidence audit`",
+      "meaning": "`--artifact <PATH>...` (a file inside the repo, bound by sha256), `--report <FORMAT:PATH>...` (`junit`, `cucumber` or `swift-testing`), `--report-case <NAME>...`, `--max-artifact-mib <N>=25` (at least 1)"
+    }
+  ],
+  "batchExamples": [
+    {
+      "id": "scenario-new",
+      "leaf": "`scenario new`",
+      "example": "`canon scenario new --input '[{\"operands\":[\"auth.login.01\"],\"title\":\"Logs in\",\"case\":\"happy\"},{\"operands\":[\"auth.login.02\"],\"title\":\"Signs out\",\"case\":\"happy\"}]'`"
+    },
+    {
+      "id": "evidence-add",
+      "leaf": "`evidence add`",
+      "example": "`canon evidence add --input '[{\"scenarioId\":\"auth.login.01\",\"class\":\"test-run\",\"ref\":\"npm test\",\"role\":\"implementer\"},{\"scenarioId\":\"auth.login.02\",\"class\":\"test-run\",\"ref\":\"npm test\",\"role\":\"implementer\"}]'`"
+    },
+    {
+      "id": "finding-add",
+      "leaf": "`finding add`",
+      "example": "`canon finding add --input '[{\"changeId\":\"add-login\",\"round\":1,\"seq\":1,\"severity\":\"note\",\"actorId\":\"reviewer-1\",\"summary\":\"Token is logged\"},{\"changeId\":\"add-login\",\"round\":1,\"seq\":2,\"severity\":\"blocker\",\"actorId\":\"reviewer-1\",\"summary\":\"No rate limit\"}]'`"
+    },
+    {
+      "id": "divergence-add",
+      "leaf": "`divergence add`",
+      "example": "`canon divergence add --input '[{\"operands\":[\"auth.login.01\"],\"actorId\":\"reviewer-1\",\"role\":\"reviewer\"},{\"operands\":[\"auth.login.02\"],\"actorId\":\"reviewer-1\",\"role\":\"reviewer\"}]'`"
+    },
+    {
+      "id": "subject-new",
+      "leaf": "`subject new`",
+      "example": "`canon subject new --input '[{\"operands\":[\"payments\"],\"domain\":\"dev\",\"title\":\"Payments\"},{\"operands\":[\"billing\"],\"domain\":\"dev\",\"title\":\"Billing\"}]'`"
+    }
+  ],
+  "leaves": [
+    {
+      "id": "init",
+      "group": "Top-level leaves",
+      "command": "`canon init`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "`--check`; `--no-agents-md`; `--policy <LEVEL>{light,standard,strict}=strict`; `--no-policy`; `--harness <NAME>{claude,codex,omp,pi}...`; `--no-harness`; `--language <TAG>`; `--dry-run`",
+      "constraintsAndNotes": "`--check` conflicts only with init's mutating options (`--no-agents-md`, `--policy`, `--no-policy`, `--harness`, `--no-harness`, `--language`, `--dry-run`); `--json`, `--as` and `--repo` stay allowed; `--policy` conflicts `--no-policy`; `--harness` conflicts `--no-harness`. `--repo` here is the directory to set up: used as-is, default the current directory, no ancestor walk (O1). Never asks (0.35): without `--harness` and `--no-harness` it takes the detected harnesses (D6, 0.38)",
+      "effect": "write; replay-safe (a rerun refreshes the AGENTS.md block and missing `.gitignore` lines only); `--check` writes nothing (effectNote); roles O",
+      "output": "report `InitReport` (`data.steps[]`); with `--check` `InitCheckReport` (`data.sections[]`), exit 1 = a failed section",
+      "example": "`canon init --check --json`"
+    },
+    {
+      "id": "migrate",
+      "group": "Top-level leaves",
+      "command": "`canon migrate`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Preview by default; acts only with `--commit --plan-digest` (D6). Moves spec roots (`git mv`), rewrites `canon.yaml`, canon-owned hooks and scripts, the ledger layout and pins; backs up every rewritten file under `.canon/migrate-backup/<timestamp>/` (D9). Refused on uncommitted changes under a path it moves. Recovery from a 0.27 repo is two runnable steps (D9): `status`, `gate check` and `context` put `canon migrate --json` first in `meta.next`; the preview's own `meta.next[].argv` is `canon migrate --commit --plan-digest <the actual digest> --json`, with the digest filled in",
+      "effect": "destructive; replay-safe (a second run finds nothing to move; a stale digest is `PLAN_STALE`, exit 2); roles O",
+      "output": "report `MigrateReport` (`planDigest`, `effects[]`, `committed`); exit 1 = the index rebuild finds the corpus unclean",
+      "example": "`canon migrate`"
+    },
+    {
+      "id": "status",
+      "group": "Top-level leaves",
+      "command": "`canon status`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "`--fields <FIELDS>` (comma list of top-level report fields)",
+      "constraintsAndNotes": "Unknown field is `USAGE` (`field` `--fields`, `expected` the selectable fields), exit 2. `--as` filters `meta.next` and fills `data.waitingOn`",
+      "effect": "read; the stale scenario index is graded in memory, nothing is written; roles P I R O",
+      "output": "report `StatusReport`; the 0.27 top-level `next` becomes `meta.next` (D3, D9). Exits 0 whatever it finds; `unverifiable` (exit 1) only when nothing was examined (D3 coverage)",
+      "example": "`canon status`"
+    },
+    {
+      "id": "context",
+      "group": "Top-level leaves",
+      "command": "`canon context`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "`--fields <FIELDS>` (comma list of `capabilityVersion`, `kinds`, `families`, `commands`, `enums`, `joinKeys`, `policy`, `vocab`, `review`, `cel`)",
+      "constraintsAndNotes": "Unknown field is `USAGE` (`field` `--fields`), exit 2, in text mode too. Needs no `canon.yaml`. Never filtered or failed by `CANON_ROLE` (D3); `commands` is filtered only by `--as` (D2)",
+      "effect": "read; roles P I R O",
+      "output": "report `ContextReport` (the authoring surface; kind name is `evidence`, Q6)",
+      "example": "`canon context --fields kinds,commands`"
+    },
+    {
+      "id": "format",
+      "group": "Top-level leaves",
+      "command": "`canon format`",
+      "operand": "`[<DIR>]` — 0 or 1; default: every configured `specs.roots[]` entry (D12)",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "A relative `<DIR>` resolves under the repo root when `--repo` is given, else the current directory. The no-op `--check` and the `fmt` alias are gone (D8, D12); format keeps its name and behavior otherwise",
+      "effect": "read; roles P I R O",
+      "output": "report `FormatReport`; exit 1 = violations, or a corpus with 0 files (`unverifiable`, D3 coverage); exit 2 = `<DIR>` is not a directory",
+      "example": "`canon format`"
+    },
+    {
+      "id": "retrieve",
+      "group": "Top-level leaves",
+      "command": "`canon retrieve`",
+      "operand": "—",
+      "requiredOptions": "`--for-role <ROLE>`",
+      "optionalOptions": "`--regime <KEY>`; `--domain <NAME>`; `--subject <SUBJECT_ID>`; `--limit <N>=5`",
+      "constraintsAndNotes": "Exactly one scope: `--regime`, or `--domain` with optional `--subject` (`--subject` requires `--domain`; `--regime` conflicts both). With `--regime`, `--for-role` must equal the key's first segment. `--role` became `--for-role` because `--role` means only attribution (D12). `--limit` replaces `-k/--k` (D1 Renames)",
+      "effect": "read; roles P I R O",
+      "output": "report `RetrieveReport`; `data` is the array of guidance items, so the installed hook reads `(.data // .)` (D3, D9); `[]` when none",
+      "example": "`canon retrieve --for-role reviewer --domain dev --limit 20`"
+    },
+    {
+      "id": "query",
+      "group": "Top-level leaves",
+      "command": "`canon query`",
+      "operand": "—",
+      "requiredOptions": "`--kind <KIND>{change,task,scenario,run,handoff,review,divergence,trajectory,strategy_item,evidence,subject,finding,change_state}`",
+      "optionalOptions": "`--since <TIMESTAMP>`; `--plugin <PLUGIN_ID>`; `--history`; `--change <CHANGE_ID>`; `--status <STATUS>`; `--domain <NAME>`; `--include-sensitive`; `[paging]`; `--fields <FIELDS>`",
+      "constraintsAndNotes": "`--history` conflicts `--plugin`; `--change` only with kind `change` or `task`; `--status` only with `change`, `task` or `subject` (value must be in that kind's domain); `--domain` only with `subject`; each violation exit 2. `--canon-yaml` is gone (O2)",
+      "effect": "read; effectNote: appends one line to `.canon/audit/access.jsonl` (O7); roles P I R O",
+      "output": "report `QueryReport` (records verbatim, paging in `meta`)",
+      "example": "`canon query --kind evidence --since 2026-10-01 --limit 20`"
+    },
+    {
+      "id": "export",
+      "group": "Top-level leaves",
+      "command": "`canon export`",
+      "operand": "—",
+      "requiredOptions": "`--kind <KIND>` (same 14 values as `query`)",
+      "optionalOptions": "`--before <TIMESTAMP>` (strictly before); `--after <TIMESTAMP>` (at or after); `-o, --output <FILE>`; `--include-sensitive`; `[paging]`; `--fields <FIELDS>`; `--dry-run`",
+      "constraintsAndNotes": "`--fields` takes a comma list of `kind`, `at`, `id`, `digest`. `--dry-run` writes no `--output` file. `--out` is now `-o/--output` (D1 Renames)",
+      "effect": "write (the `--output` file, mode 0600, and an audit line, effectNote); replay-safe; roles O",
+      "output": "artifact `application/json` (the `canon.retention.export` manifest) on stdout, or the `--output` file with empty stdout; `--json` envelopes it: `ExportReport` (`data` = manifest, or `{output, kind, recordCount}` with `--output`) (D3)",
+      "example": "`canon export --kind evidence --output evidence.json`"
+    },
+    {
+      "id": "purge",
+      "group": "Top-level leaves",
+      "command": "`canon purge`",
+      "operand": "—",
+      "requiredOptions": "`--kind <KIND>{run,trajectory,session,event}`; `--before <TIMESTAMP>`",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Preview by default: the bare run prints `planDigest` and `effects[]`, exit 0. Acts only with `--commit --plan-digest <DIGEST>`, and only when the plan recomputed now has that digest (`PLAN_STALE`, exit 2). The target is named by `--kind` and `--before`, both required (D6). `--plan`/`--confirm` are gone. `--kind` lists only the four kinds purge accepts (Q1); since 0.39 `session` and `event` are retired record kinds that purge still takes for one release, so stored rows can be deleted, and read no routing (every configured tier is searched). `trajectory` needs the configured learn root to exist",
+      "effect": "destructive; replay-safe; effectNote: audit line; roles O",
+      "output": "report `PurgeReport` (`planDigest`, `effects[]`, `committed`; per-rung `matched`/`deleted`)",
+      "example": "`canon purge --kind run --before 2026-01-01`"
+    },
+    {
+      "id": "dashboard",
+      "group": "Top-level leaves",
+      "command": "`canon dashboard`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "`--snapshot <DIR>`; `--port <N>=4173` (0 = OS-assigned)",
+      "constraintsAndNotes": "Binds 127.0.0.1 only. `--snapshot` is now only this command's option (`report --snapshot` became `report snapshot <DIR>`)",
+      "effect": "write (regenerates `.canon/dashboard-snapshot`; `POST /api/briefs/approve` rewrites a brief, effectNote); long-running; replay-safe; roles O",
+      "output": "stream: with `--json`, one `DashboardReport` envelope (`url`, `briefsUrl`, `app`, `snapshot`, `snapshotAvailable`), then the server runs until a signal",
+      "example": "`canon dashboard --port 0`"
+    },
+    {
+      "id": "selftest",
+      "group": "Top-level leaves",
+      "command": "`canon selftest`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "`--suite <NAME>{trust-spine-gate,tiered-storage,typed-authoring-vocabulary,policy-expressions,format-authority,canon-context,artifact-ingest,spec-ledger-selftest,plugin-overlays,plan-import}`",
+      "constraintsAndNotes": "Default: every suite. `gate selftest` is `selftest --suite trust-spine-gate` (D1 Renames). Needs no repo",
+      "effect": "read; effectNote: scratch directories in the system temp dir, removed on exit; roles O",
+      "output": "report `SelftestReport` (`clean`, `suites[]`); exit 1 = a failed suite",
+      "example": "`canon selftest --suite trust-spine-gate`"
+    },
+    {
+      "id": "schema",
+      "group": "Top-level leaves",
+      "command": "`canon schema`",
+      "operand": "`[<PATH>...]` — zero or more command-path words; none lists every command",
+      "requiredOptions": "—",
+      "optionalOptions": "`--errors`; `--error <CODE>`",
+      "constraintsAndNotes": "`--errors`, `--error` and the operand conflict with each other. `--errors` lists every error code with meaning, exit, `retryable` and the fix; `--error <CODE>` shows one (D3). The tree is unfiltered; `--as <ROLE>` filters it (D1 Renames, D3). `--all` is gone: the bare listing is already complete. Never fails or filters on `CANON_ROLE`. Needs no repo or network. An unknown path is `UNKNOWN_COMMAND`, exit 2, with the nearest matches",
+      "effect": "read; roles P I R O",
+      "output": "report `SchemaReport` (since 0.34 the atip/1 documents: the tree of groups and commands with its `level`, a group's commands, or one command's document from the generated spec incl. its `input` schemas and examples, or `errors` with `--errors`, or one error code with `--error`)",
+      "example": "`canon schema --error CONFIG_REQUIRED`"
+    },
+    {
+      "id": "completion",
+      "group": "Top-level leaves",
+      "command": "`canon completion`",
+      "operand": "`<SHELL>{bash,zsh,fish}` — 1, required",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Reads the embedded spec; no repo (D2)",
+      "effect": "read; roles P I R O",
+      "output": "artifact `text/x-shellscript` on stdout; `--json` envelopes `{shell, script}`",
+      "example": "`canon completion zsh`"
+    },
+    {
+      "id": "policy-approve",
+      "group": "policy",
+      "command": "`canon policy approve`",
+      "operand": "—",
+      "requiredOptions": "`--approver <NAME>`",
+      "optionalOptions": "`--note <TEXT>`",
+      "constraintsAndNotes": "Human-only (D10): refuses the agent roles, `retryable: false`, hint addressed to the human. Writes `.canon/policy.approval.json` (the policy sha256, approver, time, note)",
+      "effect": "write; replay-safe (re-approving rewrites the one approval file); human only (D10)",
+      "output": "report `PolicyApproveReport`",
+      "example": "`canon policy approve --approver alice --note \"reviewed the starter policy\"`"
+    },
+    {
+      "id": "policy-show",
+      "group": "policy",
+      "command": "`canon policy show`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "—",
+      "effect": "read; roles O",
+      "output": "report `PolicyShowReport` (digest and approval: who, when, which bytes)",
+      "example": "`canon policy show`"
+    },
+    {
+      "id": "demo-init",
+      "group": "demo",
+      "command": "`canon demo init`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "`--repo` is the directory to scaffold: used as-is, default the current directory (O1). Refused with `CONFIG_EXISTS` (exit 2) when `canon.yaml` exists",
+      "effect": "write; once; scaffolds a repo whose gate starts RED; roles O",
+      "output": "report `DemoInitReport` (`repo`, `scenario`)",
+      "example": "`canon demo init --repo canon-demo`"
+    },
+    {
+      "id": "demo-review",
+      "group": "demo",
+      "command": "`canon demo review`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Needs a repo made by `demo init` (`DEMO_REQUIRED`, exit 2). Renamed from `demo add` (D1 Renames): it records the reviewer's review, the gate turns GREEN",
+      "effect": "write; appends (a new record every run); roles O",
+      "output": "report `DemoReviewReport`",
+      "example": "`canon demo review`"
+    },
+    {
+      "id": "context-pack-add",
+      "group": "context-pack",
+      "command": "`canon context-pack add`",
+      "operand": "—",
+      "requiredOptions": "`--manifest <FILE>` (repository-relative JSON, `manifestVersion: 1`)",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Renamed from `context-pack new` (D1 Renames; `new` is for authored units). The manifest is an input file, not an instance of the noun, so it stays an option (D1 r1). Needs git (`CONTEXT_GIT_REQUIRED`)",
+      "effect": "write; content-keyed (same content is a no-op; different bytes under one digest are `CONTEXT_OBJECT_CONFLICT`); roles O I",
+      "output": "report `ContextPackAddReport` (the complete pack manifest); text mode prints the pack id `sha256:<hex>`",
+      "example": "`canon context-pack add --manifest .canon/context-manifest.json`"
+    },
+    {
+      "id": "context-pack-show",
+      "group": "context-pack",
+      "command": "`canon context-pack show`",
+      "operand": "`<PACK_ID>` — 1, required, `sha256:<64 hex>` (D1 r1)",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Verifies the manifest and objects first; a tampered pack is `CONTEXT_PACK_CORRUPT`, exit 2",
+      "effect": "read; roles O I",
+      "output": "report `ContextPackShowReport` (the pack manifest)",
+      "example": "`canon context-pack show sha256:0000000000000000000000000000000000000000000000000000000000000000`"
+    },
+    {
+      "id": "context-pack-verify",
+      "group": "context-pack",
+      "command": "`canon context-pack verify`",
+      "operand": "`<PACK_ID>` — 1, required (D1 r1)",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "—",
+      "effect": "read; roles O I",
+      "output": "report `ContextPackVerifyReport` (`id`, `verified`); exit 1 = tampered",
+      "example": "`canon context-pack verify sha256:0000000000000000000000000000000000000000000000000000000000000000`"
+    },
+    {
+      "id": "adapter-authorize",
+      "group": "adapter",
+      "command": "`canon adapter authorize`",
+      "operand": "—",
+      "requiredOptions": "`--response <FILE>`",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "`--repo` is now optional with discovery (0.27: required, literal; D5). Reads `.canon/policy.yaml`; an absent policy means default denial. Never executes anything",
+      "effect": "read; roles O",
+      "output": "report `AdapterAuthorizeReport` (`executionAuthorized`, `executionPerformed`, `sandboxEnforced`, `reasons[]`, `capabilities`); exit 1 = not authorized, report kept in `data` (D3)",
+      "example": "`canon adapter authorize --response adapter-response.json`"
+    },
+    {
+      "id": "adapter-validate",
+      "group": "adapter",
+      "command": "`canon adapter validate`",
+      "operand": "—",
+      "requiredOptions": "`--response <FILE>`",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Context-pack join verification runs when a `canon.yaml` is found (given or discovered), and is skipped otherwise; no `CONFIG_REQUIRED` (D5: this leaf needs no canon state)",
+      "effect": "read; roles O",
+      "output": "report `AdapterValidateReport` (the normalized summary); exit 1 = invalid envelope; exit 2 = file missing or unreadable (D4)",
+      "example": "`canon adapter validate --response adapter-response.json`"
+    },
+    {
+      "id": "prompt-add",
+      "group": "prompt",
+      "command": "`canon prompt add`",
+      "operand": "`<NAME@VERSION>` — 1, required (D1 r1)",
+      "requiredOptions": "`--manifest <FILE>` (repository-relative JSON)",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "`--name`/`--version` are gone: the operand carries both, matching `dispatch begin --prompt-bundle` (D12). Labels may not be empty, `.`/`..`, or contain `/`, `\\` or NUL",
+      "effect": "write; content-keyed (same content is a no-op; different content under one `name@version` is `CONTEXT_OBJECT_CONFLICT`, exit 2); roles O",
+      "output": "report `PromptAddReport` (`name`, `version`, `digest`, `prompts`)",
+      "example": "`canon prompt add reviewer@v1 --manifest .canon/prompt-manifest.json`"
+    },
+    {
+      "id": "prompt-show",
+      "group": "prompt",
+      "command": "`canon prompt show`",
+      "operand": "`<NAME@VERSION>` — 1, required (D1 r1)",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Re-verifies the digest and file snapshots; unregistered is `PROMPT_BUNDLE_INVALID`, exit 2",
+      "effect": "read; roles O",
+      "output": "report `PromptShowReport` (the bundle)",
+      "example": "`canon prompt show reviewer@v1`"
+    },
+    {
+      "id": "feature-new",
+      "group": "feature",
+      "command": "`canon feature new`",
+      "operand": "`<SURFACE>` — 1, required, `<area>.<surface>` (D1 r1)",
+      "requiredOptions": "`--title <TEXT>`",
+      "optionalOptions": "`--actor <ACTOR_ID>=canon-scaffold` (env `CANON_ACTOR`); `--session <SESSION_ID>`; `--project <PROJECT_ID>`",
+      "constraintsAndNotes": "`--project` is needed only when the repo configures more than one spec root (D1). Creates `<root>/kind=feature/area=<area>/<surface>.feature` with zero scenarios",
+      "effect": "write; once (`FEATURE_EXISTS`, exit 2); roles P I",
+      "output": "report `FeatureNewReport` (`feature`)",
+      "example": "`canon feature new billing.invoice --title Invoices`"
+    },
+    {
+      "id": "scenario-new",
+      "group": "scenario",
+      "command": "`canon scenario new`",
+      "operand": "`<SCENARIO_ID>` — 1, required, `<area>.<surface>.<nn>` (D1 r1; was `<TAG>`, one leading `@` still accepted)",
+      "requiredOptions": "`--title <TEXT>`",
+      "optionalOptions": "`--subject <SUBJECT_ID>`; `--lane <NAME>`; `--case <NAME>`; `--flow <FLOW_ID>`; `--change <CHANGE_ID>`; `--actor <ACTOR_ID>=canon-scaffold` (env `CANON_ACTOR`); `--session <SESSION_ID>`; `--feature <FILE>`; `--project <PROJECT_ID>`",
+      "constraintsAndNotes": "`--change` requires `--flow`. `--flow` writes `@flow:<change>.<id>`; the change is `--change`, else the newest change of `--subject`, else the only live change. `--lane`/`--case` must be in the repo's activated vocabulary. `--feature` must resolve under a spec root. `--from` (NDJSON) is gone: a batch is `--input` with `operands` per element (D7)",
+      "effect": "write; once (`SCENARIO_TAG_EXISTS`, exit 2). Writes only the `.feature` file; roles P I",
+      "output": "report `ScenarioNewReport` (`scenarioId`, `feature`)",
+      "example": "`canon scenario new auth.login.02 --title \"Sign out\" --case happy`"
+    },
+    {
+      "id": "subject-new",
+      "group": "subject",
+      "command": "`canon subject new`",
+      "operand": "`<SUBJECT_ID>` — 1, required, kebab slug (D1 r1)",
+      "requiredOptions": "`--domain <NAME>`; `--title <TEXT>`",
+      "optionalOptions": "`--summary <TEXT>`; `--owner-role <ROLE>=implementer`; `--actor <ACTOR_ID>=canon`; `--session <SESSION_ID>`",
+      "constraintsAndNotes": "`--domain` must be in the repo's activated `domain` enum when one is declared. Creates the subject at status `proposed`",
+      "effect": "write; once (`SUBJECT_EXISTS`, exit 2); roles P O",
+      "output": "report `SubjectNewReport` (embeds the Subject record verbatim)",
+      "example": "`canon subject new payments --domain dev --title Payments`"
+    },
+    {
+      "id": "subject-show",
+      "group": "subject",
+      "command": "`canon subject show`",
+      "operand": "`<SUBJECT_ID>` — 1, required (D1 r1)",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Read half of the 0.27 `subject status` (D1 Renames: a noun such as `status` stays read-only). `--override-reason`, `--reason`, `--actor` do not exist here",
+      "effect": "read; roles O",
+      "output": "report `SubjectShowReport` (embeds the Subject record verbatim); `SUBJECT_NOT_FOUND` exit 2",
+      "example": "`canon subject show payments`"
+    },
+    {
+      "id": "subject-move",
+      "group": "subject",
+      "command": "`canon subject move`",
+      "operand": "`<SUBJECT_ID>` — 1, required (D1 r1)",
+      "requiredOptions": "`--to <STATE>{proposed,specced,building,verifying,shipped,retired}`",
+      "optionalOptions": "`--reason <TEXT>`; `--override-reason <TEXT>`; `--actor <ACTOR_ID>=canon`; `--session <SESSION_ID>`",
+      "constraintsAndNotes": "Valid steps: forward `proposed→specced→building→verifying→shipped`, `shipped→verifying` (needs `--reason`), any live state `→retired`; anything else `SUBJECT_CONFLICT`, exit 2. Shipping and reopening are gated: policy changed since approval, evidence, brief and chore-review gaps refuse with exit 2 (`SUBJECT_INVALID`, or the code of the gap's condition); only the `require_review` gaps (`unreviewed-promotion`, `open-blocker`) and the brief gap can be waived. `--override-reason` is available to every role (D12): it is recorded on the subject, echoed in `data.overrides[]` and listed by `status`",
+      "effect": "write; once (a move to the current state is refused, exit 2); effectNote: refreshes stale scenario-index records first; roles O",
+      "output": "report `SubjectMoveReport` (embeds the Subject record verbatim, `meta.next`)",
+      "example": "`canon subject move payments --to specced`"
+    },
+    {
+      "id": "subject-adopt",
+      "group": "subject",
+      "command": "`canon subject adopt`",
+      "operand": "`<SUBJECT_ID>` — 1, required (D1 r1: the group noun wins)",
+      "requiredOptions": "`--change <CHANGE_ID>`",
+      "optionalOptions": "`--dry-run`",
+      "constraintsAndNotes": "The change must already be imported (`CHANGE_NOT_FOUND`, exit 2); a change may belong to several subjects",
+      "effect": "write; replay-safe (an already-linked pair writes nothing, `unchanged`); roles P O",
+      "output": "report `SubjectAdoptReport`",
+      "example": "`canon subject adopt payments --change add-search`"
+    },
+    {
+      "id": "subject-unadopt",
+      "group": "subject",
+      "command": "`canon subject unadopt`",
+      "operand": "`<SUBJECT_ID>` — 1, required (D1 r1)",
+      "requiredOptions": "`--change <CHANGE_ID>`",
+      "optionalOptions": "`--dry-run`",
+      "constraintsAndNotes": "Refused (`SUBJECT_CONFLICT`, exit 2) when the change's brief carries an `Approved:` line or the subject owns a scenario tagged `@flow:<change>.*`",
+      "effect": "write; replay-safe (a pair that is not linked writes nothing); roles P O",
+      "output": "report `SubjectUnadoptReport`",
+      "example": "`canon subject unadopt payments --change add-search`"
+    },
+    {
+      "id": "change-new",
+      "group": "change",
+      "command": "`canon change new`",
+      "operand": "`<CHANGE_ID>` — 1, required, slug (D1 r1: it creates the change)",
+      "requiredOptions": "`--subject <SUBJECT_ID>`; `--title <TEXT>`",
+      "optionalOptions": "`--change-kind <CHANGE_KIND>{feature,chore}=feature`",
+      "constraintsAndNotes": "Writes `.canon/changes/<id>/brief.md`, records the change and adopts it into the subject. `--change-kind` is the brief template; `--kind` is reserved for record kinds (D12). On a shipped subject it adds a reopen step",
+      "effect": "write; once (`CHANGE_EXISTS`, exit 2); roles P",
+      "output": "report `ChangeNewReport` (`changeId`, `subjectId`, `brief`)",
+      "example": "`canon change new add-search --subject payments --title \"Add search\"`"
+    },
+    {
+      "id": "brief-show",
+      "group": "brief",
+      "command": "`canon brief show`",
+      "operand": "`[<CHANGE_ID>]` — 0 or 1; default: the repo's only live change (D1 r2)",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Replaces bare `canon brief` (D1 Renames; a group is never runnable, D2). No live change and none named is `BRIEF_REQUIRED`, exit 2",
+      "effect": "read; roles P R",
+      "output": "report `BriefShowReport` (state and the next one to three steps in `meta.next`)",
+      "example": "`canon brief show add-search`"
+    },
+    {
+      "id": "brief-check",
+      "group": "brief",
+      "command": "`canon brief check`",
+      "operand": "`[<CHANGE_ID>]` — 0 or 1; default: the only live change (D1 r2)",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Brief rules: blockers (structure) and advisories",
+      "effect": "read; roles P R",
+      "output": "report `BriefCheckReport`; exit 1 = blockers (flipped from 0.27's 2, D4), exit 2 = refused (no such change)",
+      "example": "`canon brief check add-search`"
+    },
+    {
+      "id": "brief-approve",
+      "group": "brief",
+      "command": "`canon brief approve`",
+      "operand": "`[<CHANGE_ID>]` — 0 or 1; default: the only live change (D1 r2)",
+      "requiredOptions": "`--approver <NAME>`; `--note <TEXT>` (the human's own words)",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Human-only (D10). Refused while `brief check` has blockers. Writes `Approved: <who> <when> — \"<words>\" (brief sha256:<digest>)` into the brief and records the policy approval",
+      "effect": "write; replay-safe (re-approving replaces the one `Approved:` line); human only (D10)",
+      "output": "report `BriefApproveReport`",
+      "example": "`canon brief approve add-search --approver alice --note \"approved as written\"`"
+    },
+    {
+      "id": "inventory-sync",
+      "group": "inventory",
+      "command": "`canon inventory sync`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "`--spec-root <DIR>`; `--dry-run`",
+      "constraintsAndNotes": "`--spec-root` overrides `specs.roots[]` entirely: one ad hoc root with the id `root`; a relative path resolves under the repo root",
+      "effect": "write; replay-safe (an unchanged corpus writes nothing); roles I O",
+      "output": "report `InventorySyncReport`; exit 2 = violations or duplicates in a root with nothing indexed (`INVENTORY_INVALID`, details in `error.details`); exit 1 = a root left unindexed after an earlier root was indexed (`INVENTORY_INCOMPLETE`)",
+      "example": "`canon inventory sync`"
+    },
+    {
+      "id": "gate-check",
+      "group": "gate",
+      "command": "`canon gate check`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "`--release`",
+      "constraintsAndNotes": "`--release` adds the release-scoped trust check, never drops one",
+      "effect": "read; roles P I R O",
+      "output": "report `GateCheckReport` (`clean`, `violations[]`, `advisories[]`); exit 1 = violations or `unverifiable` (nothing examined, `meta.coverage`, D3); exit 2 = `CONFIG_REQUIRED`/unreadable",
+      "example": "`canon gate check --release`"
+    },
+    {
+      "id": "gate-install-hooks",
+      "group": "gate",
+      "command": "`canon gate install-hooks`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "`--event <NAME>=PreToolUse`; `--matcher <TEXT>`; `--command <TEXT>=canon task done`; `--timeout <N>=30`; `--dry-run`",
+      "constraintsAndNotes": "The default hook command follows the rename (`gate task` → `task done`, D9). Merges one hook into both `.claude/settings.json` and `.codex/hooks.json`, and writes `.canon/scripts/canon-gate-pre-commit.sh` when no canon hook existed",
+      "effect": "write; replay-safe (`no diff, nothing written`); roles O",
+      "output": "report `GateInstallHooksReport` (`installed`, `preCommitScriptWritten`)",
+      "example": "`canon gate install-hooks --event PreToolUse`"
+    },
+    {
+      "id": "gate-promote",
+      "group": "gate",
+      "command": "`canon gate promote`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "`--kind <KIND>{evidence,finding,divergence}`; `--dry-run`",
+      "constraintsAndNotes": "Default: drains every staged kind. `--kind divergence` is the old `divergence promote` (D1 Renames; the three staged kinds are the ones `evidence add`, `finding add` and `finding close` and `divergence add` stage; `review` never stages). `--kind` here is a closed three-value subset of the record kinds",
+      "effect": "write; replay-safe (an already-committed staging id is `recovered`); roles I",
+      "output": "report `GatePromoteReport` (`dryRun`, `promoted[]`, `recovered[]`, `refused[]`); exit 2 = `PROMOTION_INVALID`, no `data`, one entry of `error.details` for each refused record",
+      "example": "`canon gate promote --kind evidence`"
+    },
+    {
+      "id": "task-done",
+      "group": "task",
+      "command": "`canon task done`",
+      "operand": "`<TASK_ID>` — 1, required, `<change_id>#<n>` (D1 r1)",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Flips the checkbox only when committed evidence supports it (fails closed); staged evidence does not count. Replaces `gate task` (D1 Renames)",
+      "effect": "write; replay-safe (an already `[x]` row is an exit-0 no-op, `unchanged`); roles I",
+      "output": "report `TaskDoneReport` (`taskId`, `flipped`, `document`); exit 2 = `TASK_EVIDENCE_REQUIRED`, no `data` (D4)",
+      "example": "`canon task done add-search#1`"
+    },
+    {
+      "id": "evidence-add",
+      "group": "evidence",
+      "command": "`canon evidence add`",
+      "operand": "—  (D1 r3: it can target a task, a scenario, or every scenario)",
+      "requiredOptions": "`--class <CLASS>` and `--ref <TEXT>`, each unless a `--report` is given (D12)",
+      "optionalOptions": "`--class <CLASS>` (free text: `test-run`, `review`; `audit` is refused with the hint `evidence audit`; default `test-run` when a `--report` is given); `--ref <TEXT>` (default the `--report` paths, comma-separated, when one is given); `--task <TASK_ID>`; `--scenario <SCENARIO_ID>`; `--all-scenarios`; `--project <PROJECT_ID>`; `--verdict <VERDICT>{faithful,not-applicable,divergent}`; `--summary <TEXT>`; `--command-result <TEXT>`; `--run <RUN_ID>`; `--surface-ref <PATH_OR_EFFECT>...`; `--actor <ACTOR_ID>=canon`; `--role <ROLE>`; `--session <SESSION_ID>`; `--rev <REV>=HEAD`; `--approver <NAME>`; `--approval-role <ROLE>{human}`; `--signature-file <FILE>`; `--approval-at <TIMESTAMP>`; `[bind]`; `--override-reason <TEXT>`; `[staged]`",
+      "constraintsAndNotes": "exactly one of: `--task`, `--scenario`, `--all-scenarios` (the first two may be given together). `--all-scenarios` conflicts `--scenario`, `--task`, `--report-case`, and the four approval options; it requires at least one `--report` and `--project` (only with several spec roots, D1); `--artifact` is then only `<scenario-id>=<path>`. `--project` is needed with `--scenario` only when several spec roots exist (D1). A bound report decides the verdict (D11). One scenario: `canon evidence add --scenario auth.login.01 --class test-run --ref \"npm test\" --role implementer`. `--command-result` requires `--summary`. Approval set: `--approver`, `--approval-role`, `--signature-file`, `--approval-at` all or none (`--rev` is then always set, default HEAD). `--override-reason <TEXT>` stays available to every role (D12): a waived refusal is recorded on the record, echoed in `data.overrides[]` and listed by `status`",
+      "effect": "write; content-keyed (an identical repeat is `unchanged`; `--all-scenarios` reports it per scenario); effectNote: refreshes stale scenario-index records first; roles I",
+      "output": "report `EvidenceAddReport` (`records[]`: staged/committed location, subject, outcome, `unchanged`); exit 2 = refused by the gate (fabrication marker, invalid atom, contradicting report, unapproved brief; a batch is judged before the first write, `PROMOTION_INVALID`, `field` `/<index>`); nothing is staged",
+      "example": "`canon evidence add --all-scenarios --report junit:a.xml --report junit:b.xml --role implementer`"
+    },
+    {
+      "id": "evidence-audit",
+      "group": "evidence",
+      "command": "`canon evidence audit`",
+      "operand": "`<SCENARIO_ID>` — 1, required (D1 r2)",
+      "requiredOptions": "`--ref <TEXT>`; `--evaluator <EVALUATOR_ID>`; `--evaluator-version <TEXT>`; `--evaluator-digest <DIGEST>` (64 lowercase hex); `--audit-result <RESULT>{confirmed,refuted,indeterminate}`",
+      "optionalOptions": "`--project <PROJECT_ID>`; `--summary <TEXT>`; `--command-result <TEXT>`; `--run <RUN_ID>`; `--actor <ACTOR_ID>=canon`; `--role <ROLE>`; `--session <SESSION_ID>`; `--rev <REV>=HEAD`; `[bind]`; `--override-reason <TEXT>`; `[staged]`",
+      "constraintsAndNotes": "No `--class` (the class is `audit`), no `--verdict` (derived: confirmed→faithful, refuted→divergent, indeterminate→not-applicable), no `--task`, `--surface-ref`, approval options or `--all-scenarios` (D1 Renames, Q3). `--command-result` requires `--summary`. `--override-reason` is available to every role and echoed in `data.overrides[]` (D12)",
+      "effect": "write; content-keyed; effectNote: refreshes stale scenario-index records first; roles I",
+      "output": "report `EvidenceAuditReport` (same shape as `EvidenceAddReport`)",
+      "example": "`canon evidence audit auth.login.01 --ref audit-report.json --evaluator eval-1 --evaluator-version 2.1 --evaluator-digest 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef --audit-result confirmed`"
+    },
+    {
+      "id": "evidence-approval-payload",
+      "group": "evidence",
+      "command": "`canon evidence approval-payload`",
+      "operand": "—  (D1 r3: task or scenario)",
+      "requiredOptions": "`--approver <NAME>`; `--approval-at <TIMESTAMP>`",
+      "optionalOptions": "`--task <TASK_ID>`; `--scenario <SCENARIO_ID>`; `--project <PROJECT_ID>`; `--run <RUN_ID>`; `--surface-ref <PATH_OR_EFFECT>...`; `--rev <REV>=HEAD`",
+      "constraintsAndNotes": "exactly one of: `--task`, `--scenario`; with both, the task id names the payload subject. `--project` is needed with `--scenario` only when several spec roots exist. The bytes are what an external `ssh-keygen -Y sign -n canon-approval-v1` signs",
+      "effect": "read; replay-safe (identical arguments give identical bytes); roles I O",
+      "output": "artifact `application/octet-stream` (the payload bytes, no trailing newline) on stdout; `--json` envelopes `EvidenceApprovalPayloadReport` (`payloadHex`, `payload`, `surface`, `effects`) (D3)",
+      "example": "`canon evidence approval-payload --scenario auth.login.01 --approver alice --approval-at 2030-01-01T00:00:00Z`"
+    },
+    {
+      "id": "artifacts-verify",
+      "group": "artifacts",
+      "command": "`canon artifacts verify`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "`--full`",
+      "constraintsAndNotes": "`--full` downloads and re-hashes every blob. An unusable or unreachable store is refused (exit 2), never a pass",
+      "effect": "read; roles O",
+      "output": "report `ArtifactsVerifyReport` (`backend`, `bound`, `stored`, `workingTreeOnly`, `problems[]`); exit 1 = a bound file is missing or altered",
+      "example": "`canon artifacts verify --full`"
+    },
+    {
+      "id": "artifacts-store",
+      "group": "artifacts",
+      "command": "`canon artifacts store`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "`--max-artifact-mib <N>=25` (at least 1); `--dry-run`",
+      "constraintsAndNotes": "Copies working-tree files whose hash still matches into `.canon/artifacts/sha256/` (or uploads to the object store); files over the limit, outside the repo or missing are listed in `notStored`. Renamed from `evidence vault` (D1 Renames). Runs `refresh_stale_index` first, so its effectNote names the index",
+      "effect": "write; replay-safe (everything counts as `alreadyStored`); effectNote: refreshes stale scenario-index records first; roles O",
+      "output": "report `ArtifactsStoreReport` (`boundFiles`, `stored[]`, `alreadyStored`, `notStored[]`); exit 0 whenever the pass ran",
+      "example": "`canon artifacts store --dry-run`"
+    },
+    {
+      "id": "finding-add",
+      "group": "finding",
+      "command": "`canon finding add`",
+      "operand": "—  (D1 r3: findings are filtered or created by change, round, seq)",
+      "requiredOptions": "`--change <CHANGE_ID>`; `--round <N>` (at least 1); `--seq <N>` (at least 1); `--severity <SEVERITY>{blocker,should-fix,note}`; `--actor <ACTOR_ID>` (the reviewer who raised it); `--summary <TEXT>`",
+      "optionalOptions": "`--disposition <DISPOSITION>{open,fixed,rejected,deferred}=open`; `--rev <REV>=HEAD` (the commit the round reviewed); `--resolution-rev <REV>` (default HEAD when fixed); `--introduced-rev <REV>` (no default); `--file-ref <TEXT>` (`path:120-134`); `--scenario <SCENARIO_ID>...`; `--role <ROLE>=reviewer`; `--session <SESSION_ID>`; `[staged]`",
+      "constraintsAndNotes": "`--disposition fixed` requires `--resolution-rev` (default HEAD satisfies it); only `fixed` may carry one. `--introduced-rev` has no default: it must be sourced, never guessed (D7b). `--reviewer` is gone: `--actor` is the reviewer (D1 Renames). Each `--scenario` must be indexed. Line breaks are refused in text options",
+      "effect": "write; content-keyed (an identical repeat is `unchanged`; a different finding under an occupied key is `FINDING_EXISTS`, exit 2; D10); roles R",
+      "output": "report `FindingAddReport` (`staged`, `committed`, `changeId`, `round`, `seq`, `severity`, `disposition`, `unsourced`)",
+      "example": "`canon finding add --change add-login --round 1 --seq 2 --severity should-fix --actor reviewer-1 --summary \"Token is logged\"`"
+    },
+    {
+      "id": "finding-close",
+      "group": "finding",
+      "command": "`canon finding close`",
+      "operand": "`<CHANGE_ID>` — 1, required (D1 r2; with `--round` and `--seq` it names the finding)",
+      "requiredOptions": "`--round <N>`; `--seq <N>`; `--disposition <DISPOSITION>{fixed,rejected,deferred}`",
+      "optionalOptions": "`--resolution-rev <REV>` (default HEAD when fixed); `--reason <TEXT>`; `--actor <ACTOR_ID>=canon`; `--role <ROLE>` (no default, 0.38: the declared role, else this, else none; only a reviewer closes `rejected` or `deferred`, `FINDING_ROLE_DENIED`); `--session <SESSION_ID>`; `[staged]`",
+      "constraintsAndNotes": "`fixed` requires `--resolution-rev`, only `fixed` may carry one; `rejected` and `deferred` require `--reason` (`FINDING_REASON_REQUIRED`). `--disposition open` is refused (0.37, `canon-0-37-option-values`: a finding is not reopened, a defect that came back is a new `finding add`; 0.28 to 0.36 reopened with it). Changes only disposition, resolution commit and reason. The finding must be committed (`FINDING_NOT_FOUND`, exit 2; still staged is `FINDING_CONFLICT`)",
+      "effect": "write; replay-safe (the same disposition again is `unchanged`; D10); roles R",
+      "output": "report `FindingCloseReport` (`staged`, `committed`, `changeId`, `round`, `seq`, `from`, `disposition`, `unchanged`)",
+      "example": "`canon finding close add-login --round 1 --seq 1 --disposition fixed`"
+    },
+    {
+      "id": "finding-list",
+      "group": "finding",
+      "command": "`canon finding list`",
+      "operand": "—  (D1 r3: it filters a collection)",
+      "requiredOptions": "`--change <CHANGE_ID>`",
+      "optionalOptions": "`--open`; `[paging]`; `--fields <FIELDS>` (comma list of finding field names, camelCase; `canon schema finding list` lists them)",
+      "constraintsAndNotes": "Unknown field is `USAGE` (field `--fields`), exit 2",
+      "effect": "read; roles P I R O",
+      "output": "report `FindingListReport` (`changeId`, `findings[]`, paging in `meta.page`)",
+      "example": "`canon finding list --change add-login --open`"
+    },
+    {
+      "id": "review-scenario",
+      "group": "review",
+      "command": "`canon review scenario`",
+      "operand": "`<SCENARIO_ID>...` — 1 or more, all or nothing (D1 r2)",
+      "requiredOptions": "`--actor <ACTOR_ID>` (the reviewer); `--upstream-ref <TEXT>` or `--original-spec-ref <TEXT>` (exactly one)",
+      "optionalOptions": "`--project <PROJECT_ID>`; `--rev <REV>=HEAD`; `--role <ROLE>`; `--session <SESSION_ID>`; `--review-outcome <REVIEW_OUTCOME>{signed,indeterminate,unavailable}=signed`; `--reviewer-provider <NAME>`; `--reviewer-model <NAME>`; `--reviewer-harness <NAME>`; `--artifact <PATH>...`; `--max-artifact-mib <N>=25`",
+      "constraintsAndNotes": "The two provenance options are mutually exclusive and one is required. Each scenario must be indexed (`SCENARIO_INDEX_REQUIRED` refuses the whole batch). Pins the scenario digest and what its latest evidence says. `--reviewer` is gone (`--actor` is the reviewer) and `--pin` became `--rev` (D1 Renames, D7b); `--scenario-ids-from` is gone (`--input` batch, D7). `--review-outcome` is the 0.27 `--outcome` (D12). Only `signed` counts; the others are recorded as review gaps. `--project` only with several spec roots (D1)",
+      "effect": "write; content-keyed (an identical repeat is `unchanged`); effectNote: refreshes stale scenario-index records first. Written directly, nothing to promote; roles R",
+      "output": "report `ReviewScenarioReport` (`reviews[]`: location, `scenarioId`, `unchanged`)",
+      "example": "`canon review scenario auth.login.01 auth.login.02 --actor reviewer-1 --original-spec-ref docs/prd.md`"
+    },
+    {
+      "id": "review-change",
+      "group": "review",
+      "command": "`canon review change`",
+      "operand": "`<CHANGE_ID>` — 1, required (D1 r2)",
+      "requiredOptions": "`--actor <ACTOR_ID>` (the reviewer); `--upstream-ref <TEXT>` or `--original-spec-ref <TEXT>` (exactly one)",
+      "optionalOptions": "`--project <PROJECT_ID>`; `--rev <REV>=HEAD`; `--role <ROLE>`; `--session <SESSION_ID>`; `--review-outcome <REVIEW_OUTCOME>{signed,indeterminate,unavailable}=signed`; `--reviewer-provider <NAME>`; `--reviewer-model <NAME>`; `--reviewer-harness <NAME>`; `--artifact <PATH>...`; `--max-artifact-mib <N>=25`",
+      "constraintsAndNotes": "Reviews a chore change (`REVIEW_ARGUMENT_INVALID` otherwise): pins the chore's brief, so an edit to the brief stales it. A chore needs exactly this one review before `subject move --to shipped`. `--project` stays (part of the record key) and is needed only with several spec roots (D1)",
+      "effect": "write; content-keyed; roles R",
+      "output": "report `ReviewChangeReport` (same shape as `ReviewScenarioReport`)",
+      "example": "`canon review change add-search --actor reviewer-1 --upstream-ref https://example.com/issues/42`"
+    },
+    {
+      "id": "divergence-add",
+      "group": "divergence",
+      "command": "`canon divergence add`",
+      "operand": "`<SCENARIO_ID>` — 1, required (D1 r2)",
+      "requiredOptions": "`--actor <ACTOR_ID>` (the reviewer); `--session <SESSION_ID>`",
+      "optionalOptions": "`--project <PROJECT_ID>`; `--rev <REV>=HEAD`; `--state <STATE>{open,still-divergent,resolved,deferred}=open`; `--reason <TEXT>`; `--expiry <TIMESTAMP>`; `--round <N>=1`; `--detail <TEXT>`; `--role <ROLE>`; `[staged]`",
+      "constraintsAndNotes": "`--state deferred` requires `--reason` and `--expiry`; with any other state they are ignored (as in 0.27). `--reviewer` is gone (`--actor`), `--sha` became `--rev` (D1 Renames, D7b), `--status` became `--state`. `--role` is now defaulted from `--as` like every attribution role (was required). `--project` only with several spec roots (D1)",
+      "effect": "write (staged, `run_seq` assigned by `gate promote --kind divergence`, or in the same run under `write: { promote: auto }`); content-keyed (identical repeat `unchanged`, D10); roles I R",
+      "output": "report `DivergenceAddReport`",
+      "example": "`canon divergence add auth.login.01 --actor reviewer-1 --role reviewer`"
+    },
+    {
+      "id": "divergence-defer",
+      "group": "divergence",
+      "command": "`canon divergence defer`",
+      "operand": "`<SCENARIO_ID>` — 1, required (D1 r2)",
+      "requiredOptions": "`--actor <ACTOR_ID>` (the reviewer); `--session <SESSION_ID>`; `--reason <TEXT>`; `--expiry <TIMESTAMP>`",
+      "optionalOptions": "`--project <PROJECT_ID>`; `--rev <REV>=HEAD`; `--round <N>=1`; `--role <ROLE>`",
+      "constraintsAndNotes": "Records a deferred divergence directly (staged and promoted in the same run); no staged-only mode",
+      "effect": "write; appends; roles I R",
+      "output": "report `DivergenceDeferReport`",
+      "example": "`canon divergence defer auth.login.01 --actor reviewer-1 --reason \"waiting on the vendor\" --expiry 2030-01-01 --role reviewer`"
+    },
+    {
+      "id": "divergence-resolve",
+      "group": "divergence",
+      "command": "`canon divergence resolve`",
+      "operand": "`<SCENARIO_ID>` — 1, required (D1 r2)",
+      "requiredOptions": "`--actor <ACTOR_ID>` (the reviewer); `--session <SESSION_ID>`",
+      "optionalOptions": "`--project <PROJECT_ID>`; `--rev <REV>=HEAD`; `--round <N>=1`; `--detail <TEXT>`; `--role <ROLE>`",
+      "constraintsAndNotes": "Records a resolved divergence directly (staged and promoted in the same run)",
+      "effect": "write; appends; roles I R",
+      "output": "report `DivergenceResolveReport`",
+      "example": "`canon divergence resolve auth.login.01 --actor reviewer-1 --role reviewer`"
+    },
+    {
+      "id": "divergence-accept",
+      "group": "divergence",
+      "command": "`canon divergence accept`",
+      "operand": "`<SCENARIO_ID>...` — 1 or more, all or nothing (D1 r2)",
+      "requiredOptions": "`--actor <ACTOR_ID>` (the accepting reviewer); `--reason <TEXT>`; `--tracking <TEXT>` (an issue URL or reference)",
+      "optionalOptions": "`--project <PROJECT_ID>`; `--expiry <TIMESTAMP>`; `--role <ROLE>`; `--session <SESSION_ID>`",
+      "constraintsAndNotes": "Human-only (D10): refuses the agent roles. `--role` must resolve to `reviewer` (`DIVERGENCE_DENIED`). Each scenario's latest evidence must be divergent, and neither `--actor` nor `--session` may match any evidence actor or session. The acceptance pins that evidence: new evidence ends it, and it lapses at `--expiry`. Not in D7b's `--rev` list: it pins evidence, not a commit. `--reviewer` is gone (`--actor`)",
+      "effect": "write; appends; effectNote: refreshes stale scenario-index records first; human only (D10)",
+      "output": "report `DivergenceAcceptReport`",
+      "example": "`canon divergence accept auth.login.01 --actor reviewer-1 --reason \"the engine drops the event\" --tracking https://example.com/engine/issues/118 --expiry 2030-01-01 --role reviewer`"
+    },
+    {
+      "id": "divergence-list",
+      "group": "divergence",
+      "command": "`canon divergence list`",
+      "operand": "—  (D1 r3: it filters a collection)",
+      "requiredOptions": "—",
+      "optionalOptions": "`--as-of <TIMESTAMP>`; `[paging]`; `--fields <FIELDS>` (comma list of scenario field names, camelCase: `projectId`, `scenarioId`, `state`, `reason`, `expiry`, `tracking`)",
+      "constraintsAndNotes": "`--as-of` (default now) governs only deferred expiry. Reads committed records only; staged ones are invisible. Renamed from `divergence status` (D1 Renames)",
+      "effect": "read; roles P I R O",
+      "output": "report `DivergenceListReport` (`asOf`, `summary`, `scenarios[]`); always exit 0",
+      "example": "`canon divergence list --as-of 2030-01-01`"
+    },
+    {
+      "id": "ingest-records",
+      "group": "ingest",
+      "command": "`canon ingest records`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "`--watch`; `--interval-secs <N>=30`; `--run <RUN_ID>`; `--dry-run`",
+      "constraintsAndNotes": "`--interval-secs` needs `--watch`. `--run` must be a dispatched, non-pending run (else exit 2, D4). Renamed from `ingest artifacts` (D1 Renames; \"artifact\" now means the blob store only)",
+      "effect": "write; replay-safe (derivation-keyed); roles O",
+      "output": "report `IngestRecordsReport`; with `--watch` one document per pass",
+      "example": "`canon ingest records --run 01ARZ3NDEKTSV4RRFFQ69G5FAV`"
+    },
+    {
+      "id": "ingest-plans",
+      "group": "ingest",
+      "command": "`canon ingest plans`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "`--dialect <NAME>`; `--plan-source <DIR>`; `--dry-run`",
+      "constraintsAndNotes": "`--dialect` and `--plan-source` both or neither (`requires` each way); the pair replaces the `plans:` scan and canon's native `.canon/changes/`. `--source` became `--plan-source` (D1 Renames, D12): no leaf has a bare `--source`. A pair given alone is exit 2 (was 1, D4). All unusable sources: exit 2 `INGEST_SOURCE_INVALID`",
+      "effect": "write; replay-safe (unchanged sources skipped); roles O",
+      "output": "report `IngestPlansReport`",
+      "example": "`canon ingest plans`"
+    },
+    {
+      "id": "strategy-promote",
+      "group": "strategy",
+      "command": "`canon strategy promote`",
+      "operand": "`<STRATEGY_ID>` — 1, required, ULID (D1 r1)",
+      "requiredOptions": "—",
+      "optionalOptions": "`--evaluation <FILE>`; `--approval <FILE>`; `--signature-file <FILE>`; `--dry-run`",
+      "constraintsAndNotes": "`--evaluation` and `--approval` both or neither; `--signature-file` requires `--approval`. By lifecycle: a quarantined strategy needs both, an active one neither (it re-renders its git-tier file); policy-pinned `approval.allowed_signers` are required on the approved path. Renamed from `learn promote`; `--signature` became `--signature-file` (D1 Renames). A blocked run on an active strategy demotes it (effectNote)",
+      "effect": "write; replay-safe (re-rendering an active strategy is idempotent); roles O",
+      "output": "report `StrategyPromoteReport` (`strategyId`, `path`, `dryRun`, `advisories[]`); exit 2 = `STRATEGY_PROMOTION_INVALID`; argument errors are exit 2 (D4)",
+      "example": "`canon strategy promote 01ARZ3NDEKTSV4RRFFQ69G5FAV --dry-run`"
+    },
+    {
+      "id": "strategy-approval-payload",
+      "group": "strategy",
+      "command": "`canon strategy approval-payload`",
+      "operand": "`<STRATEGY_ID>` — 1, required (D1 r1)",
+      "requiredOptions": "`--evaluation <FILE>`; `--approver <NAME>`; `--approval-at <TIMESTAMP>`",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "The bytes an external signer signs (`canon-learning-approval-v1`, subject `strategy:<id>`). Renamed from `learn approve`: `approve` is reserved for commands that record a human approval (D1 Renames, audit C5). `--approval-at` is signed into the payload, so identical arguments give identical bytes (D12)",
+      "effect": "read; replay-safe (0.27 declared `write` and embedded the current time); roles O",
+      "output": "artifact `application/octet-stream` (payload bytes) on stdout; `--json` envelopes `StrategyApprovalPayloadReport` (`payloadHex`, `approver`, `approvalAt`, `subject`, `instructions`) (D3). 0.27 printed JSON in text mode; this is a shape change",
+      "example": "`canon strategy approval-payload 01ARZ3NDEKTSV4RRFFQ69G5FAV --evaluation evaluation.json --approver alice --approval-at 2030-01-01T00:00:00Z`"
+    },
+    {
+      "id": "strategy-rollback",
+      "group": "strategy",
+      "command": "`canon strategy rollback`",
+      "operand": "`<STRATEGY_ID>` — 1, required (D1 r1)",
+      "requiredOptions": "`--reason <TEXT>`; `--actor <ACTOR_ID>` (must be a policy-pinned approver); `--signature-file <FILE>`; `--approval-at <TIMESTAMP>`",
+      "optionalOptions": "`--contradicting-trajectory <TRAJECTORY_ID>` (must exist in the trajectory store)",
+      "constraintsAndNotes": "The signature must verify over `strategy:<id>:rollback:<sha256(reason)>`. `--approved-at` became `--approval-at` (D1 Renames). `--actor` is required here, as in 0.27",
+      "effect": "write; replay-safe (an already rolled-back strategy returns the record, \"already rolled back; no additional write\"); roles O",
+      "output": "report `StrategyRollbackReport` (the rollback record, `meta.next`)",
+      "example": "`canon strategy rollback 01ARZ3NDEKTSV4RRFFQ69G5FAV --reason \"regressed in production\" --actor alice --signature-file approval.sig --approval-at 2030-01-01T00:00:00Z`"
+    },
+    {
+      "id": "dispatch-begin",
+      "group": "dispatch",
+      "command": "`canon dispatch begin`",
+      "operand": "—",
+      "requiredOptions": "`--regime <KEY>` (`<role>/<repo>/<area>/<hash>`, build one with `regime show`)",
+      "optionalOptions": "`--role <ROLE>` (the role the run acts as; default the role declared with `--as`); `--actor <ACTOR_ID>=canon`; `--session <SESSION_ID>`; `--provider <NAME>`; `--model <NAME>`; `--skill <SKILL_ID>`; `--skill-digest <DIGEST>`; `--manifest <FILE>`; `--prompt-bundle <NAME@VERSION>`; `--task <TASK_ID>`; `--parent-run <RUN_ID>`",
+      "constraintsAndNotes": "The run record is attributed to the role it acts as, so `--role` is the attribution `--role` (D12); it must equal the regime's first segment (`DISPATCH_ROLE_CONFLICT`, exit 2). `--skill-digest` requires `--skill`. `--task` is `<change>#<n>` and must exist in the plan corpus. `--manifest` is a repository-relative ContextPack input manifest (was `--context-manifest`). `--agent-id` became `--actor`, `--task` `--task`, `--parent-run` `--parent-run` (D1 Renames).",
+      "effect": "write; appends (each call mints a new run id); roles O",
+      "output": "report `DispatchBeginReport` (`runId`, `manifest`, `injectedGuidance[]`, `lineage`, `taskId`, `parentRunId`)",
+      "example": "`canon dispatch begin --role implementer --regime implementer/my-repo/api/abcdef012345 --task add-login#1`"
+    },
+    {
+      "id": "dispatch-diff",
+      "group": "dispatch",
+      "command": "`canon dispatch diff`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Diffs the declared plan DAG against the observed execution graph",
+      "effect": "read; roles O",
+      "output": "report `DispatchDiffReport` (`counts`, `declared`, `observed`, `edges[]`, `notes[]`); always exit 0",
+      "example": "`canon dispatch diff`"
+    },
+    {
+      "id": "dispatch-end",
+      "group": "dispatch",
+      "command": "`canon dispatch end`",
+      "operand": "`<RUN_ID>` — 1, required, ULID (D1 r1)",
+      "requiredOptions": "`--run-outcome <RUN_OUTCOME>{succeeded,failed}`",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "`--status` became `--run-outcome` (D1 Renames, D12): `--outcome` is not used, so one name never carries two value sets.",
+      "effect": "write; once (a second end is `DISPATCH_CONFLICT`, exit 2); roles O",
+      "output": "report `DispatchEndReport` (`runId`, `manifest`, `outcome`, `endedAt`)",
+      "example": "`canon dispatch end 01ARZ3NDEKTSV4RRFFQ69G5FAV --run-outcome succeeded`"
+    },
+    {
+      "id": "regime-show",
+      "group": "regime",
+      "command": "`canon regime show`",
+      "operand": "—",
+      "requiredOptions": "`--role-segment <NAME>`; `--repo-name <NAME>`; `--area <NAME>`; `--hash <HASH>` (6 to 64 lowercase hex, passed through)",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Builds the canonical regime key `<role>/<repo>/<area>/<hash>` (role, repo, area canonicalized to lowercase kebab). Renamed from `regime-key`; `--role` → `--role-segment`, `--repo` → `--repo-name` (D1 Renames, D5). Takes no `--repo`: it reads no repo",
+      "effect": "read; roles O",
+      "output": "report `RegimeShowReport` (`regimeKey`); invalid key `REGIME_KEY_INVALID`, exit 2; text mode prints the key line",
+      "example": "`canon regime show --role-segment reviewer --repo-name my-repo --area api --hash abcdef012345`"
+    },
+    {
+      "id": "plugin-sync",
+      "group": "plugin",
+      "command": "`canon plugin sync`",
+      "operand": "`<PLUGIN_ID>` — 1, required, a `.canon/plugins/<id>/plugin.yaml` id (D1 r1)",
+      "requiredOptions": "—",
+      "optionalOptions": "`--spec-root <DIR>`; `--dry-run`",
+      "constraintsAndNotes": "The plugin must resolve, have a registered overlay source and own at least one overlay. `--spec-root` as in `inventory sync`",
+      "effect": "write; replay-safe (content-digest dedup reports `deduped`); roles O",
+      "output": "report `PluginSyncReport` (`roots[]`); exit 1 = per-candidate write errors (`PLUGIN_SYNC_INCOMPLETE`)",
+      "example": "`canon plugin sync my-plugin`"
+    },
+    {
+      "id": "skills-install",
+      "group": "skills",
+      "command": "`canon skills install`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "`--skills-source <DIR>`; `--harness <NAME>{claude,codex,omp,pi}...`; `--no-harness`; `--dry-run`",
+      "constraintsAndNotes": "`--target` is gone: the consumer repo is `--repo` (D5). `--skills-source` was `--source` (D12). Source default `CANON_SKILLS_SOURCE`, else `canon/skills`. An explicit `--harness` or `--no-harness` also rewrites `skills.providers` in `canon.yaml`. Writes the short stub and lock (D10); prunes orphans whose bytes still match the lock and keeps modified ones",
+      "effect": "write; replay-safe (`unchanged`); roles O",
+      "output": "report `SkillsInstallReport` (`providers`, `selection`, `changed`, `configWritten`, `pruned[]`, `kept[]`, `ownedPaths[]`)",
+      "example": "`canon skills install --harness claude --harness codex`"
+    },
+    {
+      "id": "skills-check",
+      "group": "skills",
+      "command": "`canon skills check`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "`--skills-source <DIR>`; `--harness <NAME>{claude,codex,omp,pi}...`; `--no-harness`",
+      "constraintsAndNotes": "Also reports a skill or stub older than the binary (D10). `--target` is gone (D5)",
+      "effect": "read; roles O",
+      "output": "report `SkillsCheckReport` (`clean`, `statuses[]`, `orphans[]`, `remnants[]`, `outdated`); exit 1 = drift (`SKILLS_CHECK_FAILED`)",
+      "example": "`canon skills check`"
+    },
+    {
+      "id": "skills-doctor",
+      "group": "skills",
+      "command": "`canon skills doctor`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "`--skills-source <DIR>`; `--harness <NAME>{claude,codex,omp,pi}...`; `--no-harness`",
+      "constraintsAndNotes": "Diagnostics only; never edits. `--target` is gone (D5)",
+      "effect": "read; roles O",
+      "output": "report `SkillsDoctorReport` (`lines[]`); exit 0 for every diagnosis it reports; a refusal is exit 2 (`SKILLS_SOURCE_NOT_FOUND`: a `--skills-source` directory that does not exist; `CONFIG_INVALID`: a malformed `skills:` section); an I/O failure is exit 1 (`SKILLS_FAILED`)",
+      "example": "`canon skills doctor`"
+    },
+    {
+      "id": "skills-show",
+      "group": "skills",
+      "command": "`canon skills show`",
+      "operand": "`<NAME>` — 1, required: a guide embedded in the binary (D10; `canon` is the only name the plan fixes, O8)",
+      "requiredOptions": "—",
+      "optionalOptions": "`--full`",
+      "constraintsAndNotes": "Prints the version-matched guide built into the binary; no repo. The installed `SKILL.md` is a stub that points here (D10, Q9)",
+      "effect": "read; roles P I R O",
+      "output": "artifact `text/markdown` on stdout; `--json` envelopes `SkillsShowReport` (`name`, `version`, `markdown`) (D3, D10)",
+      "example": "`canon skills show canon --full`"
+    },
+    {
+      "id": "ledger-compact",
+      "group": "ledger",
+      "command": "`canon ledger compact`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Moves superseded versions of every record from `.canon/ledger` to `.canon/archive`; a record carrying a standing claim stays. Preview by default (D6); `--dry-run` is gone",
+      "effect": "destructive; replay-safe (a repeat finds nothing to move); roles O",
+      "output": "report `LedgerCompactReport` (`planDigest`, `effects[]`, `committed`, `kinds[]`)",
+      "example": "`canon ledger compact`"
+    },
+    {
+      "id": "report-build",
+      "group": "report",
+      "command": "`canon report build`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Writes `.canon/REPORT.md`; shells out to `duckdb` (missing: `REPORT_FAILED`, exit 1); scratch files under the system temp dir (effectNote)",
+      "effect": "write; replay-safe (byte-identical for unchanged inputs); roles O",
+      "output": "report `ReportBuildReport` (`path`)",
+      "example": "`canon report build`"
+    },
+    {
+      "id": "report-check",
+      "group": "report",
+      "command": "`canon report check`",
+      "operand": "—",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Byte-diffs `.canon/REPORT.md` against a fresh build; writes no repo file; `--check` was a mode that changed the effect and `meta.command` (D1 modes rule, Q3)",
+      "effect": "read; effectNote: scratch files under the system temp dir; roles O",
+      "output": "report `ReportCheckReport` (`state`: fresh, missing, drift); exit 1 = missing or drift (`REPORT_CHECK_FAILED`)",
+      "example": "`canon report check`"
+    },
+    {
+      "id": "report-snapshot",
+      "group": "report",
+      "command": "`canon report snapshot`",
+      "operand": "`<DIR>` — 1, required: the output directory (created if absent) (D1 Renames)",
+      "requiredOptions": "—",
+      "optionalOptions": "—",
+      "constraintsAndNotes": "Writes 10 `<mart>.parquet` files and `manifest.json` (carries `generated_at`) into `<DIR>` and prints a report on stdout; it is not an artifact on stdout (D3). `--snapshot <DIR>` is the old spelling",
+      "effect": "write; replay-safe (tables identical, `manifest.json` differs by `generated_at`); roles O",
+      "output": "report `ReportSnapshotReport` (`directory`, `tables[]`); the files are written into `<DIR>`",
+      "example": "`canon report snapshot snapshot-out`"
+    }
+  ],
+  "migratedCommands": [
+    {
+      "id": "adapter-authorize-response-f-repo-d-adapter-auth",
+      "v027": "`adapter authorize --response F --repo D`",
+      "v028": "`adapter authorize --response F`",
+      "rule": "`--repo` optional, discovered (D5)"
+    },
+    {
+      "id": "adapter-validate-adapter-validate",
+      "v027": "`adapter validate`",
+      "v028": "`adapter validate`",
+      "rule": "unchanged"
+    },
+    {
+      "id": "artifacts-migrate-to-b-dry-run-artifacts-move-ti",
+      "v027": "`artifacts migrate --to B [--dry-run]`",
+      "v028": "`artifacts move --tier B` (+ `--commit --plan-digest`)",
+      "rule": "D6; bare run previews"
+    },
+    {
+      "id": "artifacts-verify-full-artifacts-verify-full",
+      "v027": "`artifacts verify [--full]`",
+      "v028": "`artifacts verify [--full]`",
+      "rule": "unchanged"
+    },
+    {
+      "id": "brief-bare-brief-show-change-id",
+      "v027": "`brief` (bare)",
+      "v028": "`brief show [CHANGE_ID]`",
+      "rule": "a group is never runnable (D2)"
+    },
+    {
+      "id": "brief-approve-change-id-c-by-w-note-n-brief-appr",
+      "v027": "`brief approve [--change-id C] --by W --note N`",
+      "v028": "`brief approve [C] --approver W --note N`",
+      "rule": "operand (D1 r2); `--by` → `--approver`"
+    },
+    {
+      "id": "brief-check-change-id-c-brief-check-c",
+      "v027": "`brief check [--change-id C]`",
+      "v028": "`brief check [C]`",
+      "rule": "operand; exit 1 = blockers (D4)"
+    },
+    {
+      "id": "change-new-slug-kind-k-change-new-change-id-chan",
+      "v027": "`change new SLUG … [--kind K]`",
+      "v028": "`change new CHANGE_ID … [--change-kind K]`",
+      "rule": "`--kind` is reserved for record kinds (D12)"
+    },
+    {
+      "id": "context-context",
+      "v027": "`context`",
+      "v028": "`context`",
+      "rule": "`evidence_record` kind name → `evidence` (Q6); gains `commands`, `families`"
+    },
+    {
+      "id": "context-pack-new-manifest-f-context-pack-add-man",
+      "v027": "`context-pack new --manifest F`",
+      "v028": "`context-pack add --manifest F`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "context-pack-show-verify-id-context-pack-show-ve",
+      "v027": "`context-pack show|verify ID`",
+      "v028": "`context-pack show|verify PACK_ID`",
+      "rule": "placeholder rename only"
+    },
+    {
+      "id": "dashboard-dashboard",
+      "v027": "`dashboard`",
+      "v028": "`dashboard`",
+      "rule": "unchanged"
+    },
+    {
+      "id": "demo-add-demo-review",
+      "v027": "`demo add`",
+      "v028": "`demo review`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "demo-init-demo-init",
+      "v027": "`demo init`",
+      "v028": "`demo init`",
+      "rule": "unchanged"
+    },
+    {
+      "id": "dispatch-begin-agent-id-context-manifest-task-pa",
+      "v027": "`dispatch begin --agent-id --context-manifest --task --parent-run`",
+      "v028": "`dispatch begin --actor --manifest --task --parent-run`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "dispatch-diff-dispatch-diff",
+      "v027": "`dispatch diff`",
+      "v028": "`dispatch diff`",
+      "rule": "unchanged"
+    },
+    {
+      "id": "dispatch-end-run-id-r-status-s-dispatch-end-r-ru",
+      "v027": "`dispatch end --run-id R --status S`",
+      "v028": "`dispatch end R --run-outcome S`",
+      "rule": "operand (D1 r1); `--status` → `--run-outcome` (D12)"
+    },
+    {
+      "id": "divergence-accept-project-id-p-scenario-id-s-rev",
+      "v027": "`divergence accept --project-id P --scenario-id S… --reviewer W --reason … --tracking …`",
+      "v028": "`divergence accept S… --actor W --reason … --tracking …`",
+      "rule": "operands (D1 r2); `--project-id` only with several roots; human-only (D10)"
+    },
+    {
+      "id": "divergence-add-scenario-id-s-sha-h-status-x-revi",
+      "v027": "`divergence add --scenario-id S --sha H --status X --reviewer W --role R`",
+      "v028": "`divergence add S --rev H --state X --actor W [--role R]`",
+      "rule": "D1 r2, D7b, Renames"
+    },
+    {
+      "id": "divergence-defer-sha-h-reviewer-w-divergence-def",
+      "v027": "`divergence defer … --sha H --reviewer W`",
+      "v028": "`divergence defer S --rev H --actor W …`",
+      "rule": "as above"
+    },
+    {
+      "id": "divergence-promote-dry-run-gate-promote-kind-div",
+      "v027": "`divergence promote [--dry-run]`",
+      "v028": "`gate promote --kind divergence [--dry-run]`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "divergence-resolve-sha-h-reviewer-w-divergence-r",
+      "v027": "`divergence resolve … --sha H --reviewer W`",
+      "v028": "`divergence resolve S --rev H --actor W`",
+      "rule": "as above"
+    },
+    {
+      "id": "divergence-status-divergence-list",
+      "v027": "`divergence status`",
+      "v028": "`divergence list`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "evidence-add-kind-audit-evidence-audit-scenario",
+      "v027": "`evidence add --kind audit …`",
+      "v028": "`evidence audit SCENARIO_ID …`",
+      "rule": "D1 Renames, Q3"
+    },
+    {
+      "id": "evidence-add-kind-c-evidence-add-class-c",
+      "v027": "`evidence add --kind C …`",
+      "v028": "`evidence add --class C …`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "evidence-approval-payload-task-t-artifact-sha-h",
+      "v027": "`evidence approval-payload --task T --artifact-sha H --approval-by W`",
+      "v028": "`evidence approval-payload --task T --rev H --approver W`",
+      "rule": "D1 Renames, D7b; `--rev` optional"
+    },
+    {
+      "id": "evidence-vault-artifacts-store",
+      "v027": "`evidence vault`",
+      "v028": "`artifacts store`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "export-out-f-export-o-f-output-f",
+      "v027": "`export --out F`",
+      "v028": "`export -o F` / `--output F`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "feature-new-surface-feature-new-surface",
+      "v027": "`feature new SURFACE`",
+      "v028": "`feature new SURFACE`",
+      "rule": "unchanged"
+    },
+    {
+      "id": "finding-add-reviewer-w-reviewed-sha-h-resolution",
+      "v027": "`finding add --reviewer W --reviewed-sha H --resolution-sha H --introduced-by H`",
+      "v028": "`finding add --actor W --rev H --resolution-rev H --introduced-rev H`",
+      "rule": "D7b; `--rev` and `--resolution-rev` optional"
+    },
+    {
+      "id": "finding-close-change-id-c-round-n-seq-m-finding",
+      "v027": "`finding close --change-id C --round N --seq M …`",
+      "v028": "`finding close C --round N --seq M …`",
+      "rule": "operand (D1 r2); `--resolution-sha` → `--resolution-rev`"
+    },
+    {
+      "id": "finding-list-change-id-c-finding-list-change-c",
+      "v027": "`finding list --change-id C`",
+      "v028": "`finding list --change C`",
+      "rule": "unchanged (D1 r3)"
+    },
+    {
+      "id": "format-root-check-fmt-root-format-dir",
+      "v027": "`format ROOT [--check]` / `fmt ROOT`",
+      "v028": "`format [DIR]`",
+      "rule": "`fmt` alias and no-op `--check` removed; no operand means the configured spec roots (D8, D12)"
+    },
+    {
+      "id": "gate-check-gate-check",
+      "v027": "`gate check`",
+      "v028": "`gate check`",
+      "rule": "unchanged; `unverifiable` result (D3)"
+    },
+    {
+      "id": "gate-install-hooks-gate-install-hooks",
+      "v027": "`gate install-hooks`",
+      "v028": "`gate install-hooks`",
+      "rule": "default `--command` becomes `canon task done`; gains `--dry-run`"
+    },
+    {
+      "id": "gate-promote-gate-promote-kind-k",
+      "v027": "`gate promote`",
+      "v028": "`gate promote [--kind K]`",
+      "rule": "gains `--kind`"
+    },
+    {
+      "id": "gate-selftest-selftest-suite-trust-spine-gate",
+      "v027": "`gate selftest`",
+      "v028": "`selftest --suite trust-spine-gate`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "gate-task-task-id-task-done-task-id",
+      "v027": "`gate task TASK_ID`",
+      "v028": "`task done TASK_ID`",
+      "rule": "D1 Renames; installed hooks are rewritten by `migrate` (D9)"
+    },
+    {
+      "id": "ingest-artifacts-ingest-records",
+      "v027": "`ingest artifacts`",
+      "v028": "`ingest records`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "ingest-plans-source-d-ingest-plans-plan-source-d",
+      "v027": "`ingest plans --source D`",
+      "v028": "`ingest plans --plan-source D`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "ingest-sessions-canon-yaml-f-ingest-sessions-rep",
+      "v027": "`ingest sessions --canon-yaml F`",
+      "v028": "`ingest sessions --repo D`",
+      "rule": "D5"
+    },
+    {
+      "id": "init-check-config-init-check",
+      "v027": "`init --check-config`",
+      "v028": "`init --check`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "inventory-sync-inventory-sync-dry-run",
+      "v027": "`inventory sync`",
+      "v028": "`inventory sync [--dry-run]`",
+      "rule": "gains `--dry-run` (D6)"
+    },
+    {
+      "id": "learn-approve-id-principal-w-evaluation-f-strate",
+      "v027": "`learn approve ID --principal W --evaluation F`",
+      "v028": "`strategy approval-payload ID --approver W --evaluation F --approval-at T`",
+      "rule": "D1 Renames; `--approval-at` is signed into the bytes, which are an artifact (D3, D12)"
+    },
+    {
+      "id": "learn-promote-id-signature-f-strategy-promote-id",
+      "v027": "`learn promote ID --signature F`",
+      "v028": "`strategy promote ID --signature-file F`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "learn-rollback-id-approved-at-t-strategy-rollbac",
+      "v027": "`learn rollback ID --approved-at T …`",
+      "v028": "`strategy rollback ID --approval-at T …`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "ledger-compact-dry-run-ledger-compact-commit-pla",
+      "v027": "`ledger compact [--dry-run]`",
+      "v028": "`ledger compact` (+ `--commit --plan-digest`)",
+      "rule": "D6; bare run previews"
+    },
+    {
+      "id": "migrate-dry-run-migrate-commit-plan-digest",
+      "v027": "`migrate [--dry-run]`",
+      "v028": "`migrate` (+ `--commit --plan-digest`)",
+      "rule": "D6; bare run previews"
+    },
+    {
+      "id": "plugin-sync-plugin-id-plugin-sync-plugin-id-dry",
+      "v027": "`plugin sync PLUGIN_ID`",
+      "v028": "`plugin sync PLUGIN_ID [--dry-run]`",
+      "rule": "gains `--dry-run` (D6)"
+    },
+    {
+      "id": "policy-approve-by-w-policy-approve-approver-w",
+      "v027": "`policy approve --by W`",
+      "v028": "`policy approve --approver W`",
+      "rule": "D1 Renames; human-only (D10)"
+    },
+    {
+      "id": "policy-show-policy-show",
+      "v027": "`policy show`",
+      "v028": "`policy show`",
+      "rule": "unchanged"
+    },
+    {
+      "id": "prompt-add-name-n-version-v-manifest-f-prompt-ad",
+      "v027": "`prompt add --name N --version V --manifest F`",
+      "v028": "`prompt add N@V --manifest F`",
+      "rule": "operand (D1 r1); the Renames row `--version` → `--bundle-version` is deleted (D12)"
+    },
+    {
+      "id": "prompt-show-name-n-version-v-prompt-show-n-v",
+      "v027": "`prompt show --name N --version V`",
+      "v028": "`prompt show N@V`",
+      "rule": "as above"
+    },
+    {
+      "id": "purge-kind-k-before-t-plan-purge-kind-k-before-t",
+      "v027": "`purge --kind K --before T --plan`",
+      "v028": "`purge --kind K --before T`",
+      "rule": "bare run previews (D6)"
+    },
+    {
+      "id": "purge-kind-k-before-t-confirm-d-purge-kind-k-bef",
+      "v027": "`purge --kind K --before T --confirm D`",
+      "v028": "`purge --kind K --before T --commit --plan-digest D`",
+      "rule": "D6"
+    },
+    {
+      "id": "query-plugin-p-canon-yaml-f-query-plugin-p-repo",
+      "v027": "`query --plugin P --canon-yaml F`",
+      "v028": "`query --plugin P --repo D`",
+      "rule": "D1 Renames; `--canon-yaml` removal is O2"
+    },
+    {
+      "id": "regime-key-role-r-repo-n-area-a-hash-h-regime-sh",
+      "v027": "`regime-key --role R --repo N --area A --hash H`",
+      "v028": "`regime show --role-segment R --repo-name N --area A --hash H`",
+      "rule": "D1 Renames, D5"
+    },
+    {
+      "id": "report-report-build",
+      "v027": "`report`",
+      "v028": "`report build`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "report-check-report-check",
+      "v027": "`report --check`",
+      "v028": "`report check`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "report-snapshot-d-report-snapshot-d",
+      "v027": "`report --snapshot D`",
+      "v028": "`report snapshot D`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "retrieve-k-n-k-n-retrieve-limit-n",
+      "v027": "`retrieve -k N` / `--k N`",
+      "v028": "`retrieve --limit N`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "retrieve-role-r-retrieve-for-role-r",
+      "v027": "`retrieve --role R`",
+      "v028": "`retrieve --for-role R`",
+      "rule": "`--role` means only attribution (D12)"
+    },
+    {
+      "id": "review-add-scenario-id-s-reviewer-w-pin-p-outcom",
+      "v027": "`review add --scenario-id S… --reviewer W --pin P [--outcome O]`",
+      "v028": "`review scenario S… --actor W [--rev R] [--review-outcome O]`",
+      "rule": "D1 Renames, D7b, D12"
+    },
+    {
+      "id": "review-add-change-id-c-reviewer-w-pin-p-outcome",
+      "v027": "`review add --change-id C --reviewer W --pin P [--outcome O]`",
+      "v028": "`review change C --actor W [--rev R] [--review-outcome O]`",
+      "rule": "D1 Renames, D7b, D12"
+    },
+    {
+      "id": "scenario-new-tag-from-f-scenario-new-scenario-id",
+      "v027": "`scenario new TAG [--from F]`",
+      "v028": "`scenario new SCENARIO_ID` / `--input` batch",
+      "rule": "`--from` removed (D7)"
+    },
+    {
+      "id": "schema-all-schema-unfiltered-as-r-filters",
+      "v027": "`schema [--all]`",
+      "v028": "`schema` (unfiltered; `--as R` filters)",
+      "rule": "`--all` removed; `CANON_ROLE` no longer filters (D3)"
+    },
+    {
+      "id": "selftest-selftest-suite-n",
+      "v027": "`selftest`",
+      "v028": "`selftest [--suite N]`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "skills-check-doctor-install-target-d-source-s-sk",
+      "v027": "`skills check|doctor|install --target D --source S`",
+      "v028": "`skills check|doctor|install --repo D --skills-source S`",
+      "rule": "D5, D12"
+    },
+    {
+      "id": "skills-show-name-full",
+      "v027": "—",
+      "v028": "`skills show NAME [--full]`",
+      "rule": "new (D10; `show` because D1 bans `get`)"
+    },
+    {
+      "id": "completion-shell",
+      "v027": "—",
+      "v028": "`completion SHELL`",
+      "rule": "new (D2)"
+    },
+    {
+      "id": "status-status",
+      "v027": "`status`",
+      "v028": "`status`",
+      "rule": "top-level `next` moves to `meta.next` (D3)"
+    },
+    {
+      "id": "subject-adopt-change-id-subject-id-s-subject-ado",
+      "v027": "`subject adopt CHANGE_ID --subject-id S`",
+      "v028": "`subject adopt SUBJECT_ID --change C [--dry-run]`",
+      "rule": "operand (D1 r1); gains `--dry-run`"
+    },
+    {
+      "id": "subject-new-id-subject-new-subject-id",
+      "v027": "`subject new ID`",
+      "v028": "`subject new SUBJECT_ID`",
+      "rule": "placeholder rename only"
+    },
+    {
+      "id": "subject-status-id-subject-show-subject-id",
+      "v027": "`subject status ID`",
+      "v028": "`subject show SUBJECT_ID`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "subject-status-id-to-s-reason-override-reason-ac",
+      "v027": "`subject status ID --to S [--reason --override-reason --actor-id]`",
+      "v028": "`subject move SUBJECT_ID --to S [--reason --override-reason --actor]`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "subject-unadopt-change-id-subject-id-s-subject-u",
+      "v027": "`subject unadopt CHANGE_ID --subject-id S`",
+      "v028": "`subject unadopt SUBJECT_ID --change C [--dry-run]`",
+      "rule": "operand (D1 r1); gains `--dry-run`"
+    },
+    {
+      "id": "tier-age-dry-run-canon-yaml-f-tier-age-commit-pl",
+      "v027": "`tier age [--dry-run] [--canon-yaml F]`",
+      "v028": "`tier age` (+ `--commit --plan-digest`)",
+      "rule": "D6, D5 (O2)"
+    }
+  ],
+  "migratedOptions": [
+    {
+      "id": "agent-id-reviewer-as-an-id",
+      "v027": "`--agent-id`, `--reviewer` (as an id)",
+      "v028": "`--actor`",
+      "rule": "D1 Renames; `--actor` is required where `--reviewer` was (O9)"
+    },
+    {
+      "id": "by-principal-approval-by",
+      "v027": "`--by`, `--principal`, `--approval-by`",
+      "v028": "`--approver`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "pin-sha-artifact-sha-reviewed-sha",
+      "v027": "`--pin`, `--sha`, `--artifact-sha`, `--reviewed-sha`",
+      "v028": "`--rev` (default `HEAD`)",
+      "rule": "D1 Renames, D7b"
+    },
+    {
+      "id": "resolution-sha",
+      "v027": "`--resolution-sha`",
+      "v028": "`--resolution-rev` (default `HEAD` when fixed)",
+      "rule": "D7b"
+    },
+    {
+      "id": "introduced-by",
+      "v027": "`--introduced-by`",
+      "v028": "`--introduced-rev` (no default)",
+      "rule": "D7b"
+    },
+    {
+      "id": "approved-at-signature-approval-signature-file-co",
+      "v027": "`--approved-at`, `--signature`, `--approval-signature-file`, `--context-manifest`",
+      "v028": "`--approval-at`, `--signature-file`, `--manifest`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "version-on-prompt",
+      "v027": "`--version` on `prompt`",
+      "v028": "operand `NAME@VERSION`",
+      "rule": "D1 r1, D12"
+    },
+    {
+      "id": "out",
+      "v027": "`--out`",
+      "v028": "`-o, --output`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "k-k",
+      "v027": "`-k`, `--k`",
+      "v028": "`--limit`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "evidence-add-kind",
+      "v027": "`evidence add --kind`",
+      "v028": "`--class`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "dispatch-end-status-divergence-add-status",
+      "v027": "`dispatch end --status`, `divergence add --status`",
+      "v028": "`--run-outcome`, `--state`",
+      "rule": "D1 Renames, D12"
+    },
+    {
+      "id": "change-new-kind",
+      "v027": "`change new --kind`",
+      "v028": "`--change-kind`",
+      "rule": "D12"
+    },
+    {
+      "id": "review-add-outcome",
+      "v027": "`review add --outcome`",
+      "v028": "`--review-outcome`",
+      "rule": "D12"
+    },
+    {
+      "id": "retrieve-role",
+      "v027": "`retrieve --role`",
+      "v028": "`--for-role`",
+      "rule": "D12"
+    },
+    {
+      "id": "skills-install-check-doctor-source",
+      "v027": "`skills install|check|doctor --source`",
+      "v028": "`--skills-source`",
+      "rule": "D12"
+    },
+    {
+      "id": "format-check",
+      "v027": "`format --check`",
+      "v028": "removed",
+      "rule": "D12"
+    },
+    {
+      "id": "regime-key-role-repo",
+      "v027": "`regime-key --role`, `--repo`",
+      "v028": "`--role-segment`, `--repo-name`",
+      "rule": "D1 Renames, D5"
+    },
+    {
+      "id": "fields-repeatable-and-comma-list",
+      "v027": "`--fields` repeatable and comma list",
+      "v028": "`--fields <FIELDS>` (one comma list) only",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "ingest-plans-source",
+      "v027": "`ingest plans --source`",
+      "v028": "`--plan-source`",
+      "rule": "D1 Renames, D12"
+    },
+    {
+      "id": "init-check-config",
+      "v027": "`init --check-config`",
+      "v028": "`init --check`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "target-canon-yaml-on-skills-ingest-sessions",
+      "v027": "`--target`, `--canon-yaml` (on `skills *`, `ingest sessions`)",
+      "v028": "`--repo`",
+      "rule": "D5"
+    },
+    {
+      "id": "dry-run-on-artifacts-migrate-ledger-compact-migr",
+      "v027": "`--dry-run` on `artifacts migrate`, `ledger compact`, `migrate`, `tier age`",
+      "v028": "the bare run (preview) and `--commit --plan-digest`",
+      "rule": "D6"
+    },
+    {
+      "id": "purge-plan-purge-confirm",
+      "v027": "`purge --plan`, `purge --confirm`",
+      "v028": "the bare run and `--commit --plan-digest`",
+      "rule": "D6"
+    },
+    {
+      "id": "scenario-new-from-review-add-scenario-ids-from",
+      "v027": "`scenario new --from`, `review add --scenario-ids-from`",
+      "v028": "`--input <JSON|FILE|->` (batch)",
+      "rule": "D7"
+    },
+    {
+      "id": "artifacts-migrate-to",
+      "v027": "`artifacts migrate --to`",
+      "v028": "`artifacts move --tier`",
+      "rule": "D1 Renames"
+    },
+    {
+      "id": "gate-install-hooks-command-default-canon-gate-ta",
+      "v027": "`gate install-hooks --command` default `canon gate task`",
+      "v028": "default `canon task done`",
+      "rule": "D9"
+    },
+    {
+      "id": "schema-all",
+      "v027": "`schema --all`",
+      "v028": "removed",
+      "rule": "D3: the listing is unfiltered"
+    },
+    {
+      "id": "fmt-alias-of-format",
+      "v027": "`fmt` (alias of `format`)",
+      "v028": "removed",
+      "rule": "D8: no aliases"
+    },
+    {
+      "id": "canon-role-filters-schema-context-skills-show",
+      "v027": "`CANON_ROLE` filters `schema`, `context`, `skills show`",
+      "v028": "`--as` filters; the variable is only a default for attribution roles",
+      "rule": "D3"
+    }
+  ],
+  "resolvedQuestions": [
+    {
+      "id": "q-1",
+      "number": "1",
+      "question": "`brief show` operand: `--change` or `<CHANGE_ID>`? (Appendix, flow 1 step 4)",
+      "answer": "`canon brief show [<CHANGE_ID>]`, and the same for `brief check` and `brief approve`; the default is the repo's only live change, as in 0.27",
+      "decidedBy": "D1 r2"
+    },
+    {
+      "id": "q-2",
+      "number": "2",
+      "question": "Operand of `divergence add`, `defer`, `resolve`, `accept` (Appendix)",
+      "answer": "`<SCENARIO_ID>`; `accept` takes `<SCENARIO_ID>...` (all or nothing)",
+      "decidedBy": "D1 r2"
+    },
+    {
+      "id": "q-3",
+      "number": "3",
+      "question": "Required options of the four divergence leaves; Appendix lists `--commit` and `--reviewer` (Appendix)",
+      "answer": "`add` and `resolve`: `--actor`; `defer`: `--actor --reason --expiry`; `accept`: `--actor --reason --tracking`. `--project` is needed only with several spec roots. The Appendix's `--commit` is `--rev`, optional, default `HEAD`; `--commit` only switches destructive leaves. `--reviewer` is dropped (`--actor` is the reviewer). `--role` is defaulted from `--as` like every attribution role",
+      "decidedBy": "D1 (project-id, r2), D6, D7b, D1 Renames"
+    },
+    {
+      "id": "q-4",
+      "number": "4",
+      "question": "Operand of ordinary `evidence add`; may it repeat operands? (Appendix, flow 2 steps 3-4)",
+      "answer": "No operand. One of `--task`, `--scenario`, `--all-scenarios` selects the subject. Several scenarios: one call per scenario, `--all-scenarios` with `--report`, or an `--input` array/NDJSON batch",
+      "decidedBy": "D1 r3, D7"
+    },
+    {
+      "id": "q-5",
+      "number": "5",
+      "question": "`evidence add` required fields (Appendix, flow 2 step 3)",
+      "answer": "`--class` and `--ref`, each unless a `--report` is given (then `--class` defaults to `test-run` and `--ref` to the report paths), plus exactly the subject selection above. `--role` is conditionally required (header). `--class audit` is refused with the hint `evidence audit`. The generated D11 batch command is `canon evidence add --all-scenarios --report junit:a.xml --report junit:b.xml --role implementer`, runnable as written",
+      "decidedBy": "D1 Renames, D1 modes rule, D11, D12"
+    },
+    {
+      "id": "q-6",
+      "number": "6",
+      "question": "`evidence audit`: does it keep `--ref`? Exact requiredness (flow 2 step 5)",
+      "answer": "Operand `<SCENARIO_ID>`; required `--ref --evaluator --evaluator-version --evaluator-digest --audit-result`; `--project` only with several roots; no `--class`, `--verdict`, `--task`, `--surface-ref`, approval options",
+      "decidedBy": "D1 Renames, Q3"
+    },
+    {
+      "id": "q-7",
+      "number": "7",
+      "question": "`evidence approval-payload` operand and options (Appendix lists only `--commit --approver --approval-at`)",
+      "answer": "No operand; one of `--task` or `--scenario`; required `--approver --approval-at`; `--rev` optional, default `HEAD`",
+      "decidedBy": "D1 r3, D7b"
+    },
+    {
+      "id": "q-8",
+      "number": "8",
+      "question": "`finding add` operand (Appendix) and whether `--reviewer` remains (flow 3 step 3)",
+      "answer": "No operand; required `--change --round --seq --severity --actor --summary`; `--reviewer` is `--actor`; `--role` defaults to `reviewer`; `--rev` defaults to `HEAD`",
+      "decidedBy": "D1 r3, D1 Renames, D7b"
+    },
+    {
+      "id": "q-9",
+      "number": "9",
+      "question": "`finding close` key syntax (Appendix `<FINDING_KEY>`, flow 3 step 4: `login#1#1`)",
+      "answer": "There is no key string: `canon finding close <CHANGE_ID> --round <N> --seq <N> --disposition <D>`. The composite key string is internal storage and is never printed. `finding add` reports `changeId`, `round`, `seq`",
+      "decidedBy": "D1 r2"
+    },
+    {
+      "id": "q-10",
+      "number": "10",
+      "question": "`gate promote --kind`: required? values after merging divergence promotion? (Appendix, flow 2 step 6)",
+      "answer": "Optional. Values `evidence`, `finding`, `divergence`, the three kinds that are staged; absent drains all three. `divergence promote` is `gate promote --kind divergence`",
+      "decidedBy": "D1 Renames; the staged kinds are the ones `evidence add`, `finding add` and `finding close` and `divergence add` stage"
+    },
+    {
+      "id": "q-11",
+      "number": "11",
+      "question": "`strategy approval-payload` required options (Appendix)",
+      "answer": "Operand `<STRATEGY_ID>`; required `--evaluation --approver --approval-at` (the time is signed into the bytes, so the leaf is a pure read)",
+      "decidedBy": "D1 r1, D1 Renames, D12"
+    },
+    {
+      "id": "q-12",
+      "number": "12",
+      "question": "`purge` target (Appendix, review blocker)",
+      "answer": "No operand; the target is `--kind` (only `session`, `run`, `event`, `trajectory`) and `--before`, both required; acting needs `--commit --plan-digest`",
+      "decidedBy": "D1 r3, D6, Q1"
+    },
+    {
+      "id": "q-13",
+      "number": "13",
+      "question": "`review scenario`: `--reviewer`, `--pin`, project-id inference, `--pin` arity (Appendix, flow 3 step 2)",
+      "answer": "`<SCENARIO_ID>...`; required `--actor` and exactly one of `--upstream-ref` or `--original-spec-ref`; `--pin` is `--rev` (one value for the whole batch, optional, default `HEAD`); `--reviewer` is `--actor`; `--project` only with several roots; `--role` conditionally required (header)",
+      "decidedBy": "D1 r2, D1 Renames, D7b"
+    },
+    {
+      "id": "q-14",
+      "number": "14",
+      "question": "`review change` operand (Appendix)",
+      "answer": "`<CHANGE_ID>`; same options as `review scenario`",
+      "decidedBy": "D1 r2"
+    },
+    {
+      "id": "q-15",
+      "number": "15",
+      "question": "`subject status` final shape and requiredness (flow 4 step 3)",
+      "answer": "`subject move <SUBJECT_ID> --to <STATE>`; `--to` is the only required option; `--reason` is required for `shipped → verifying`; `--actor` default `canon`. The read half is `subject show <SUBJECT_ID>`",
+      "decidedBy": "D1 Renames, D1 verbs (`move`)"
+    },
+    {
+      "id": "q-16",
+      "number": "16",
+      "question": "Does the verb `move` contradict D1's denylist? (reviewers' blocker)",
+      "answer": "No: the plan's D1 now lists `move` as a verb (`artifacts move --tier`, `subject move --to`); `update`, `get`, `delete` are the unused ones",
+      "decidedBy": "D1 verbs"
+    },
+    {
+      "id": "q-17",
+      "number": "17",
+      "question": "`init`: provider values, root normalization, dry-run default (flow 1 step 1)",
+      "answer": "`--harness` is given once for each of `claude`, `codex`, `omp`, `pi` and `--no-harness` is none (0.38; 0.28 took one comma list, `--providers`); an unknown name is `USAGE`, exit 2, before anything is written. `--repo` is taken as given (no ancestor walk, default current directory). `init` is not preview-by-default: only `purge`, `artifacts move`, `migrate`, `ledger compact`, `tier age` are; `init --dry-run` is optional",
+      "decidedBy": "D6"
+    },
+    {
+      "id": "q-18",
+      "number": "18",
+      "question": "`subject new` requiredness (flow 1 step 2)",
+      "answer": "Operand `<SUBJECT_ID>`; required `--domain --title`; unchanged from 0.27",
+      "decidedBy": "no rule changes it"
+    },
+    {
+      "id": "q-19",
+      "number": "19",
+      "question": "`change new` operand and valid kind (flow 1 step 3)",
+      "answer": "`<CHANGE_ID>`; required `--subject --title`; `--kind` is `feature` (default) or `chore`",
+      "decidedBy": "D1 r1"
+    },
+    {
+      "id": "q-20",
+      "number": "20",
+      "question": "`brief approve`: is `--note` required, operand shape (flow 1 step 6)",
+      "answer": "Required `--approver` and `--note` (the human's own words); operand `[<CHANGE_ID>]`; human only",
+      "decidedBy": "D1 r2, D1 Renames, D10"
+    },
+    {
+      "id": "q-21",
+      "number": "21",
+      "question": "`scenario new`: repeatability and the replacement of `--from` (flow 1 step 7)",
+      "answer": "One `<SCENARIO_ID>` operand and `--title`; `--case`, `--flow` are single-valued. Many scenarios: `--input` with an array or NDJSON, each element carrying `operands`",
+      "decidedBy": "D7"
+    },
+    {
+      "id": "q-22",
+      "number": "22",
+      "question": "`dispatch begin`: valid regime and task grammar (flow 2 step 1)",
+      "answer": "`--regime` is `<role>/<repo>/<area>/<hash>` (`canon regime show` builds one; `--role` must equal its first segment); `--task` is `<change_id>#<n>` and must exist in the plan corpus",
+      "decidedBy": "D1 Renames; 0.27 rules unchanged"
+    },
+    {
+      "id": "q-23",
+      "number": "23",
+      "question": "`dispatch end`: closed outcome values (flow 2 step 2)",
+      "answer": "`--run-outcome {succeeded,failed}`, with the run id as operand",
+      "decidedBy": "D1 r1, D1 Renames, D12"
+    },
+    {
+      "id": "q-24",
+      "number": "24",
+      "question": "`retrieve`: envelope or bare array (flow 3 step 1)",
+      "answer": "Enveloped; `data` is the array of guidance items. The installed hook reads `(.data // .)` and works before and after",
+      "decidedBy": "D3, D9"
+    },
+    {
+      "id": "q-25",
+      "number": "25",
+      "question": "`divergence accept ... --override-reason`? (flow 4 step 5)",
+      "answer": "The leaf has no `--override-reason`. `accept` is human only: an agent role is refused and the hint tells it to ask the user. `--override-reason` itself stays available to every role on `evidence add`, `evidence audit` and `subject move`",
+      "decidedBy": "D10, D12"
+    },
+    {
+      "id": "q-26",
+      "number": "26",
+      "question": "Ship flow: is the second `gate check` required, and is `meta.next` authoritative? (flow 4 step 4)",
+      "answer": "`gate check` exit 0 with `clean` is the done criterion before and after `subject move --to shipped`; `meta.next[].argv` is the one place for next steps (the 0.27 top-level `next` of `status` moves there)",
+      "decidedBy": "D3, D4, D10"
+    },
+    {
+      "id": "q-27",
+      "number": "27",
+      "question": "`--project`: one stable inference rule (review finding)",
+      "answer": "With one configured spec root it is inferred; with several it is required, on every leaf that takes it: `evidence add`, `evidence audit`, `evidence approval-payload`, `review scenario`, `review change`, `divergence add`, `defer`, `resolve`, `accept`, `feature new`, `scenario new`. `--all-scenarios` follows the same rule",
+      "decidedBy": "D1"
+    },
+    {
+      "id": "q-28",
+      "number": "28",
+      "question": "`schemaVersion` grammar (review blocker)",
+      "answer": "`\"<major>.<minor>\"` per report, `\"1.0\"` in 0.28; the report is named by `meta.command`, the release by `meta.toolVersion`",
+      "decidedBy": "D3"
+    },
+    {
+      "id": "q-29",
+      "number": "29",
+      "question": "Output form per leaf (review blocker)",
+      "answer": "The Output column. Artifacts: `export`, `evidence approval-payload`, `strategy approval-payload`, `skills show`, `completion`; stream: `dashboard`, and the `--watch` forms of `ingest`; all others enveloped reports. `report snapshot` writes files into its directory and prints a report. Every write leaf also has the `Batch<Name>Report` variant (header)",
+      "decidedBy": "D3, D7"
+    },
+    {
+      "id": "q-30",
+      "number": "30",
+      "question": "`finding close` of an already closed finding, repeated `add` (review)",
+      "answer": "`close` to the current disposition is `unchanged`; an identical `finding add` is `unchanged`, a different one under an occupied key stays `FINDING_EXISTS`",
+      "decidedBy": "D10"
+    },
+    {
+      "id": "q-31",
+      "number": "31",
+      "question": "Batch output shape (round 2)",
+      "answer": "`Batch<Name>Report`: `data.items[]` with `index`, `status` (`written`, `unchanged`, `failed`, `skipped`), `data` or `error`; exit 0, 1 or 2 as in the header",
+      "decidedBy": "D2, D7"
+    },
+    {
+      "id": "q-32",
+      "number": "32",
+      "question": "`--input` framing (round 2)",
+      "answer": "The whole source is parsed as one JSON value first; only if that fails and the source is a file or stdin are non-empty lines parsed as NDJSON (`#` lines skipped). An object is one invocation (ordinary report), an array or NDJSON is a batch (Batch report), even with one element",
+      "decidedBy": "D7"
+    },
+    {
+      "id": "q-33",
+      "number": "33",
+      "question": "`error.field` for `--input` (round 2)",
+      "answer": "An RFC 6901 JSON pointer, `/items/<i>/<key>` for a batch element and `/<key>` for an object; an argv name for flags",
+      "decidedBy": "D3, D7"
+    },
+    {
+      "id": "q-34",
+      "number": "34",
+      "question": "Is `init --check` a mode that conflicts with everything? (round 2)",
+      "answer": "No: only with the mutating options; `--json`, `--as`, `--repo` stay. Example `canon init --check --json`",
+      "decidedBy": "D1 modes rule"
+    },
+    {
+      "id": "q-35",
+      "number": "35",
+      "question": "Migration recovery step (round 2)",
+      "answer": "Two runnable commands: `canon migrate --json`, then the preview's `canon migrate --commit --plan-digest <actual digest> --json`",
+      "decidedBy": "D9"
+    },
+    {
+      "id": "q-36",
+      "number": "36",
+      "question": "Explaining an error code (round 2)",
+      "answer": "`canon schema --errors --json` (meaning, exit, retryable, fix per code) and `canon schema --error <CODE>`",
+      "decidedBy": "D3"
+    }
+  ],
+  "round2Decisions": [
+    {
+      "id": "o3",
+      "number": "O3",
+      "was": "`prompt` operand against the `--bundle-version` rename",
+      "decision": "The operand `<NAME@VERSION>` wins; the `--version` → `--bundle-version` Renames row is deleted",
+      "rows": "`prompt add`, `prompt show`"
+    },
+    {
+      "id": "o4",
+      "number": "O4",
+      "was": "`--kind` meant a record kind and a brief template",
+      "decision": "`change new --change-kind {feature,chore}`; `--kind` is only a record kind (`query`, `export`, `purge`, and the declared subset on `gate promote`)",
+      "rows": "`change new`"
+    },
+    {
+      "id": "o5",
+      "number": "O5",
+      "was": "`--outcome` had two value sets",
+      "decision": "`dispatch end --run-outcome {succeeded,failed}`; `review scenario` and `review change --review-outcome {signed,indeterminate,unavailable}`",
+      "rows": "`dispatch end`, `review scenario`, `review change`"
+    },
+    {
+      "id": "o6",
+      "number": "O6",
+      "was": "`format` kept `--check`, a required operand and a scope exception",
+      "decision": "`format [<DIR>]` defaults to the configured spec roots; `--check` and `fmt` are gone",
+      "rows": "`format`"
+    },
+    {
+      "id": "o13",
+      "number": "O13",
+      "was": "D10 made `--override-reason` human-only",
+      "decision": "It stays available to every role; every waived refusal is recorded, echoed in `data.overrides[]` and listed by `status`. Human only: `brief approve`, `policy approve`, `divergence accept`",
+      "rows": "`evidence add`, `evidence audit`, `subject move`"
+    },
+    {
+      "id": "o14",
+      "number": "O14",
+      "was": "`strategy approval-payload` embedded the clock",
+      "decision": "`--approval-at <TIMESTAMP>` is required and signed into the bytes; the leaf is a replay-safe read",
+      "rows": "`strategy approval-payload`"
+    },
+    {
+      "id": "role-also-meant-a-filter-or-a-key-segment",
+      "number": "—",
+      "was": "`--role` also meant a filter or a key segment",
+      "decision": "`--role` is only attribution (default `--as`); `retrieve --for-role`; `regime show --role-segment`; `dispatch begin --role` is the role the run acts as, so it keeps `--role`",
+      "rows": "`retrieve`, `dispatch begin`, `regime show`"
+    },
+    {
+      "id": "bare-source-meant-two-things",
+      "number": "—",
+      "was": "bare `--source` meant two things",
+      "decision": "`--skills-source` (`skills install`, `check`, `doctor`) and `--plan-source` (`ingest plans`)",
+      "rows": "those rows"
+    },
+    {
+      "id": "skills-get-against-d1-s-verb-list",
+      "number": "—",
+      "was": "`skills get` against D1's verb list",
+      "decision": "`skills show <NAME>`",
+      "rows": "`skills show`"
+    },
+    {
+      "id": "fields-a-b",
+      "number": "—",
+      "was": "`--fields <A,B>`",
+      "decision": "`--fields <FIELDS>`, one comma list",
+      "rows": "`status`, `context`, `query`, `export`, `finding list`, `divergence list`"
+    }
+  ],
+  "ownerDecisions": [
+    {
+      "id": "o1",
+      "number": "O1",
+      "question": "D5 says an absent `--repo` means the nearest ancestor with `canon.yaml`, but `init` and `demo init` create that file.",
+      "recommendation": "They take the directory as given, default the current directory, with no ancestor walk (0.27 behaviour).",
+      "rowsThatChange": "`init`, `demo init`"
+    },
+    {
+      "id": "o2",
+      "number": "O2",
+      "question": "`query` and `tier age` also accept `--canon-yaml <FILE>`, a second way to name the context that D5 does not list among the options it replaces.",
+      "recommendation": "Remove it; `--repo <DIR>` is the one context option (D5's own principle).",
+      "rowsThatChange": "`query`, `tier age`"
+    },
+    {
+      "id": "o7",
+      "number": "O7",
+      "question": "`query`, `export` and `purge` append an access-audit line, and 0.27 also appends one on refused runs, which contradicts \"a refusal leaves the tree unchanged\" (D6, T12).",
+      "recommendation": "A refused run writes no audit line; a run that read or deleted records still does and says so in `effectNote`. `export --dry-run` writes neither the output file nor an audit line.",
+      "rowsThatChange": "`query`, `export`, `purge`"
+    },
+    {
+      "id": "o8",
+      "number": "O8",
+      "question": "`skills show <NAME>`: D10 fixes `canon` only.",
+      "recommendation": "The names are the guides embedded in the binary; `canon schema skills show` lists them as `possibleValues`.",
+      "rowsThatChange": "`skills get`"
+    },
+    {
+      "id": "o9",
+      "number": "O9",
+      "question": "Dropping `--reviewer` leaves one identity (`--actor`), whose 0.27 default is `canon`.",
+      "recommendation": "`--actor` is required wherever 0.27 required `--reviewer` or `--actor` (`review scenario`, `review change`, `finding add`, the four `divergence` writers, `strategy rollback`), and defaults to `canon` elsewhere.",
+      "rowsThatChange": "those rows"
+    },
+    {
+      "id": "o10",
+      "number": "O10",
+      "question": "D10 names three idempotency values, but `subject new`, `change new`, `feature new`, `scenario new`, `demo init`, `subject move`, `dispatch end` refuse a repeat (exit 2) and `dispatch begin`, `demo review` always append.",
+      "recommendation": "Add a fourth value `once` (repeat refused, tree unchanged) for the refusing ones; `appends` covers the others.",
+      "rowsThatChange": "those rows"
+    },
+    {
+      "id": "o11",
+      "number": "O11",
+      "question": "`--expiry` is RFC3339-only on `divergence add` and `defer` but also takes `YYYY-MM-DD` on `accept`; `--before`, `--after` and `--since` are RFC3339-only.",
+      "recommendation": "One `<TIMESTAMP>` grammar everywhere: RFC3339 or `YYYY-MM-DD` as UTC midnight (loosening, so no break).",
+      "rowsThatChange": "every timestamp option"
+    },
+    {
+      "id": "o12",
+      "number": "O12",
+      "question": "D10 makes a duplicate `add` and a repeated `close` no-ops, but is silent on `divergence defer`, `resolve`, `accept` (0.27: each appends a record).",
+      "recommendation": "Declare them `appends` now; make them `content-keyed` like `add` when S3 touches them.",
+      "rowsThatChange": "`divergence defer|resolve|accept`"
+    },
+    {
+      "id": "o15",
+      "number": "O15",
+      "question": "`skills install`, `skills check`, `skills doctor` `--skills-source` and the 0.27 `skills install` source default (`CANON_SKILLS_SOURCE`, else `canon/skills`) predate the embedded guide (D10).",
+      "recommendation": "Keep `--skills-source` as a developer override only; the default install writes the stub from the embedded text.",
+      "rowsThatChange": "`skills install`, `skills check`, `skills doctor`"
+    },
+    {
+      "id": "o16",
+      "number": "O16",
+      "question": "`--input` batches (D7) on the five destructive leaves: a plan digest binds one plan, and a document cannot carry `--commit`.",
+      "recommendation": "The destructive leaves take one object only; an array or NDJSON is refused (`INPUT_INVALID`, exit 2, nothing written).",
+      "rowsThatChange": "`purge`, `artifacts move`, `migrate`, `ledger compact`, `tier age`"
+    }
+  ]
+}

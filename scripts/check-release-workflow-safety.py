@@ -2312,7 +2312,13 @@ def main(argv: list[str] | None = None) -> int:
     #    build.
     allowed_root = {
         "ARCHITECTURE.md",
+        # Repository agent instructions (root entry point).
+        "AGENTS.md",
         ".gitignore",
+        # Agent pack configuration and the pack-docs and pack-writing baselines.
+        ".agent-packs.yaml",
+        ".docs-baseline.json",
+        ".writing-baseline.json",
         "Cargo.lock",
         "Cargo.toml",
         # Workspace clippy configuration (rust-coding-rules.md §1); clippy reads it from the root.
@@ -2329,6 +2335,9 @@ def main(argv: list[str] | None = None) -> int:
         # The Orca "Forca" workspace recipe (#66); Orca reads it from the root.
         "orca.yaml",
         "package.json",
+        # The oxlint and oxfmt configurations; both tools read them from the root.
+        ".oxlintrc.json",
+        ".oxfmtrc.json",
     }
     # `check=False` + reading only stdout would pass VACUOUSLY: in a source
     # tarball with git installed, `git ls-files` exits 128 with empty stdout,

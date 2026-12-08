@@ -1,0 +1,375 @@
+{
+  "$schema": "schemas/rust-coding-rules.schema.json",
+  "schemaVersion": 1,
+  "decisions": [
+    {
+      "id": "lints",
+      "topic": "Lints",
+      "decision": "Declared once in `[workspace.lints]`; every crate sets `lints.workspace = true`. `clippy.toml` holds the configuration. The pedantic group is not enabled as a whole; the lints in §1 are. A `clippy` CI job runs with `-D warnings` on the toolchain pinned in `rust-toolchain.toml`.",
+      "sameAsLute": "yes, plus the CI job canon lacks"
+    },
+    {
+      "id": "module-files",
+      "topic": "Module files",
+      "decision": "`foo/mod.rs` for every module with submodules. Already true: 10 `mod.rs`, 0 self-named. The lint keeps it that way.",
+      "sameAsLute": "yes"
+    },
+    {
+      "id": "visibility",
+      "topic": "Visibility",
+      "decision": "Private, `pub(crate)`, `pub`. No `pub(super)` or `pub(in …)`.",
+      "sameAsLute": "yes"
+    },
+    {
+      "id": "error-types",
+      "topic": "Error types",
+      "decision": "User mistakes are `CliError`s with stable codes. Rust error types are per failure domain, implement `std::error::Error`, and are written with `thiserror`. A `pub fn` does not return `Result<_, String>`. No `anyhow`.",
+      "sameAsLute": "differs: canon keeps `thiserror`"
+    },
+    {
+      "id": "panics",
+      "topic": "Panics",
+      "decision": "A panic means a bug. No `unwrap()` outside tests. `expect`/`unreachable!` say why the failure cannot happen. Poisoned locks propagate. No new `catch_unwind`.",
+      "sameAsLute": "yes"
+    },
+    {
+      "id": "unsafe",
+      "topic": "`unsafe`",
+      "decision": "`unsafe_code = \"deny\"`; each existing block gets `#[expect(unsafe_code, reason = \"…\")]` and a `SAFETY:` comment.",
+      "sameAsLute": "differs: canon has blocks today"
+    },
+    {
+      "id": "newtypes",
+      "topic": "Newtypes",
+      "decision": "Required for confusable values, units, invariants. Wire bytes do not change.",
+      "sameAsLute": "yes"
+    },
+    {
+      "id": "shared-derived-data",
+      "topic": "Shared derived data",
+      "decision": "Data derived from the whole corpus is computed once per command and borrowed; a per-item query never refolds a kind (§7).",
+      "sameAsLute": "canon-specific (lute #173 analogue)"
+    }
+  ],
+  "measuredCost": [
+    {
+      "id": "missing-debug-implementations",
+      "lint": "`missing_debug_implementations`",
+      "source": "MS M-PUBLIC-DEBUG",
+      "src": "263",
+      "tests": "0"
+    },
+    {
+      "id": "cast-possible-truncation",
+      "lint": "`cast_possible_truncation`",
+      "source": "§5 panic policy",
+      "src": "151",
+      "tests": "1"
+    },
+    {
+      "id": "cast-sign-loss",
+      "lint": "`cast_sign_loss`",
+      "source": "§5 panic policy",
+      "src": "131",
+      "tests": "1"
+    },
+    {
+      "id": "redundant-closure-for-method-calls",
+      "lint": "`redundant_closure_for_method_calls`",
+      "source": "pedantic",
+      "src": "102",
+      "tests": "34"
+    },
+    {
+      "id": "assertions-on-result-states",
+      "lint": "`assertions_on_result_states`",
+      "source": "MS",
+      "src": "100",
+      "tests": "3"
+    },
+    {
+      "id": "map-unwrap-or",
+      "lint": "`map_unwrap_or`",
+      "source": "pedantic",
+      "src": "60",
+      "tests": "6"
+    },
+    {
+      "id": "redundant-imports",
+      "lint": "`redundant_imports`",
+      "source": "MS",
+      "src": "47",
+      "tests": "0"
+    },
+    {
+      "id": "implicit-clone",
+      "lint": "`implicit_clone`",
+      "source": "pedantic",
+      "src": "45",
+      "tests": "0"
+    },
+    {
+      "id": "clone-on-ref-ptr",
+      "lint": "`clone_on_ref_ptr`",
+      "source": "MS M-AVOID-WRAPPERS",
+      "src": "23",
+      "tests": "19"
+    },
+    {
+      "id": "allow-attributes-without-reason",
+      "lint": "`allow_attributes_without_reason`",
+      "source": "MS M-LINT-OVERRIDE-EXPECT",
+      "src": "30",
+      "tests": "4"
+    },
+    {
+      "id": "wildcard-imports",
+      "lint": "`wildcard_imports`",
+      "source": "Google, MS M-NO-GLOB-REEXPORTS",
+      "src": "31",
+      "tests": "0"
+    },
+    {
+      "id": "allow-attributes",
+      "lint": "`allow_attributes`",
+      "source": "MS M-LINT-OVERRIDE-EXPECT",
+      "src": "30",
+      "tests": "0"
+    },
+    {
+      "id": "redundant-type-annotations",
+      "lint": "`redundant_type_annotations`",
+      "source": "MS",
+      "src": "1",
+      "tests": "24"
+    },
+    {
+      "id": "map-err-ignore",
+      "lint": "`map_err_ignore`",
+      "source": "MS M-FROM-ERROR",
+      "src": "20",
+      "tests": "0"
+    },
+    {
+      "id": "manual-let-else",
+      "lint": "`manual_let_else`",
+      "source": "pedantic",
+      "src": "15",
+      "tests": "0"
+    },
+    {
+      "id": "unwrap-used-production-job",
+      "lint": "`unwrap_used` (production job)",
+      "source": "Google, MS M-PANIC-ON-BUG",
+      "src": "14",
+      "tests": "—"
+    },
+    {
+      "id": "unsafe-code",
+      "lint": "`unsafe_code`",
+      "source": "MS M-UNSAFE",
+      "src": "10",
+      "tests": "0"
+    },
+    {
+      "id": "unneeded-field-pattern",
+      "lint": "`unneeded_field_pattern`",
+      "source": "MS",
+      "src": "9",
+      "tests": "0"
+    },
+    {
+      "id": "disallowed-methods-for-each",
+      "lint": "`disallowed_methods` (`for_each`)",
+      "source": "Google, Ed Page F-COMBINATOR",
+      "src": "7",
+      "tests": "0"
+    },
+    {
+      "id": "undocumented-unsafe-blocks",
+      "lint": "`undocumented_unsafe_blocks`",
+      "source": "MS M-UNSAFE",
+      "src": "5",
+      "tests": "0"
+    },
+    {
+      "id": "unnested-or-patterns",
+      "lint": "`unnested_or_patterns`",
+      "source": "pedantic",
+      "src": "5",
+      "tests": "0"
+    },
+    {
+      "id": "uninlined-format-args",
+      "lint": "`uninlined_format_args`",
+      "source": "pedantic",
+      "src": "4",
+      "tests": "1"
+    },
+    {
+      "id": "explicit-iter-loop",
+      "lint": "`explicit_iter_loop`",
+      "source": "pedantic",
+      "src": "4",
+      "tests": "1"
+    },
+    {
+      "id": "cast-possible-wrap",
+      "lint": "`cast_possible_wrap`",
+      "source": "§5 panic policy",
+      "src": "3",
+      "tests": "2"
+    },
+    {
+      "id": "semicolon-outside-block",
+      "lint": "`semicolon_outside_block`",
+      "source": "MS",
+      "src": "4",
+      "tests": "0"
+    },
+    {
+      "id": "semicolon-if-nothing-returned",
+      "lint": "`semicolon_if_nothing_returned`",
+      "source": "pedantic",
+      "src": "3",
+      "tests": "0"
+    },
+    {
+      "id": "as-pointer-underscore",
+      "lint": "`as_pointer_underscore`",
+      "source": "MS",
+      "src": "3",
+      "tests": "0"
+    },
+    {
+      "id": "if-then-some-else-none",
+      "lint": "`if_then_some_else_none`",
+      "source": "MS",
+      "src": "2",
+      "tests": "0"
+    },
+    {
+      "id": "enum-glob-use",
+      "lint": "`enum_glob_use`",
+      "source": "Google",
+      "src": "2",
+      "tests": "0"
+    },
+    {
+      "id": "deref-by-slicing-needless-for-each-unnecessary-s",
+      "lint": "`deref_by_slicing`, `needless_for_each`, `unnecessary_safety_comment`",
+      "source": "",
+      "src": "1 each",
+      "tests": "0"
+    },
+    {
+      "id": "the-remaining-lints-in-the-block",
+      "lint": "the remaining lints in the block",
+      "source": "",
+      "src": "0",
+      "tests": "0"
+    }
+  ],
+  "notEnabled": [
+    {
+      "id": "clippy-pedantic-as-a-group",
+      "lintOrGroup": "`clippy::pedantic` as a group",
+      "srcSites": "5,820 (all candidates)",
+      "reason": "Most of it is the lints below; the useful pedantic lints are enabled one by one."
+    },
+    {
+      "id": "indexing-slicing",
+      "lintOrGroup": "`indexing_slicing`",
+      "srcSites": "1,141",
+      "reason": "Indexes whose bounds the code itself establishes; `get(..).expect(..)` adds noise without finding bugs."
+    },
+    {
+      "id": "too-long-first-doc-paragraph",
+      "lintOrGroup": "`too_long_first_doc_paragraph`",
+      "srcSites": "738",
+      "reason": "Rustdoc is not published; the long module docs are deliberate design records."
+    },
+    {
+      "id": "must-use-candidate-return-self-not-must-use",
+      "lintOrGroup": "`must_use_candidate`, `return_self_not_must_use`",
+      "srcSites": "725 / 47",
+      "reason": "Crates have no external consumers (§4)."
+    },
+    {
+      "id": "expect-used-panic-unreachable",
+      "lintOrGroup": "`expect_used`, `panic`, `unreachable`",
+      "srcSites": "611 / 85 / 8",
+      "reason": "The sanctioned panic forms (§5)."
+    },
+    {
+      "id": "missing-errors-doc-missing-panics-doc",
+      "lintOrGroup": "`missing_errors_doc`, `missing_panics_doc`",
+      "srcSites": "334 / 67",
+      "reason": "Internal crates; conditions are documented where not obvious."
+    },
+    {
+      "id": "doc-markdown",
+      "lintOrGroup": "`doc_markdown`",
+      "srcSites": "272",
+      "reason": "Prose-heavy docs quote spec terms and ids that are not code."
+    },
+    {
+      "id": "assert-is-empty",
+      "lintOrGroup": "`assert_is_empty`",
+      "srcSites": "179",
+      "reason": "Test-only style."
+    },
+    {
+      "id": "format-push-string",
+      "lintOrGroup": "`format_push_string`",
+      "srcSites": "146",
+      "reason": "`write!` into a `String` returns a `Result` §5 would then need an `expect` for. Hot spots are found by profiling."
+    },
+    {
+      "id": "result-large-err",
+      "lintOrGroup": "`result_large_err`",
+      "srcSites": "43",
+      "reason": "Not in the block, but on by default. 0.30 fixed it at the root rather than allowing it: `CliError` keeps its hot fields inline and boxes the optional detail, and the few other large `Err`s are boxed."
+    },
+    {
+      "id": "cast-precision-loss",
+      "lintOrGroup": "`cast_precision_loss`",
+      "srcSites": "17",
+      "reason": "Integer-to-float feeds metrics and report ratios; the narrowing directions are covered."
+    },
+    {
+      "id": "clippy-cargo",
+      "lintOrGroup": "`clippy::cargo`",
+      "srcSites": "—",
+      "reason": "Crates are not published to crates.io; the npm package ships the binary."
+    },
+    {
+      "id": "mod-module-files",
+      "lintOrGroup": "`mod_module_files`",
+      "srcSites": "—",
+      "reason": "The opposite of §2."
+    }
+  ],
+  "panics": [
+    {
+      "id": "user-input-flags-canon-yaml-spec-files-briefs-po",
+      "situation": "User input: flags, `canon.yaml`, spec files, briefs, policy",
+      "response": "A `CliError` or a diagnostic. Never a panic."
+    },
+    {
+      "id": "input-from-outside-ledger-records-session-logs-t",
+      "situation": "Input from outside: ledger records, session logs, tier backends, git, file system",
+      "response": "An `Err` of a typed error (§4)."
+    },
+    {
+      "id": "a-broken-internal-invariant-a-bug",
+      "situation": "A broken internal invariant (a bug)",
+      "response": "A panic whose message states the invariant."
+    },
+    {
+      "id": "tests",
+      "situation": "Tests",
+      "response": "`unwrap()` is fine."
+    }
+  ]
+}
