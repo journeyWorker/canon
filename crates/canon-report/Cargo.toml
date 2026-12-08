@@ -15,16 +15,16 @@ name = "canon-report"
 path = "src/bin/canon-report.rs"
 
 [dependencies]
-arrow = "59.1.0"
+arrow.workspace = true
 canon-model.workspace = true
 canon-store.workspace = true
-chrono = { version = "0.4.45", features = ["serde"] }
-parquet = "59.1.0"
+chrono = { workspace = true, features = ["serde"] }
+parquet.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
-serde_yaml = "0.9"
+serde_yaml.workspace = true
 sha2.workspace = true
-tempfile = "3"
+tempfile.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

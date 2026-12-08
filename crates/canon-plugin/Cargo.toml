@@ -18,14 +18,14 @@ canon-model = { workspace = true }
 # P2's write path (write_namespaced/scan_namespaced_kind) -- the plugin-aware
 # writer's ONLY storage dependency (design.md D4).
 canon-store = { workspace = true }
-chrono = { version = "0.4.45", features = ["serde"] }
+chrono = { workspace = true, features = ["serde"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
-serde_yaml = "0.9"
+serde_yaml = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-tempfile = "3"
+tempfile = { workspace = true }
 
 [lints]
 workspace = true
