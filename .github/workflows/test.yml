@@ -16,6 +16,14 @@ name: Test
 # (`scripts/start-cost.py`, limits in `scripts/start-cost.json`), in the build each job makes: from 0.49 to 0.51 every call built the whole
 # catalog, and the tests took ten times as long with no test failing.
 #
+# `rust` is the stack standard's Rust job (STD-CI), called from journeyWorker/ci by commit SHA: `rust.yml` runs `cargo fmt --all --check`, `cargo clippy --workspace
+# --all-targets -- -D warnings`, `cargo deny --locked check`, `cargo nextest run --workspace` and the doc tests, with the features the call names. It replaced the job
+# `deny` and the first clippy step of `clippy`. It does not replace `offline` (the network namespace, `--offline`, the output witness, the DuckDB and Forgejo tests, the
+# three callers, canon's gate, the start cost), and it runs neither `-D clippy::unwrap_used` nor `scripts/check_visibility.sh` nor `scripts/check_git_boundary.py`:
+# those stay in the jobs below. The call has no `timeout-minutes` (a job that calls a workflow takes none; `rust.yml` limits its job to 60 minutes), skips itself in a
+# seeding run (its own `skip-tested-tree`) and keeps its own cache (Swatinem/rust-cache through the `rust-cache` action of journeyWorker/ci, saved by a push to main
+# and only restored by a pull request run), not the `canon-test-<job>-deps-` ones.
+#
 # Caches (0.42): every cache job restores on every run, by `canon-test-<job>-deps-<hash of rust-toolchain.toml>-<hash of Cargo.lock>-<hash of Cargo.toml>`
 # (its profiles, since 0.52: a profile change builds the dependencies anew), else the newest
 # `canon-test-<job>-deps-<same toolchain hash>-` one; a run on a new toolchain restores nothing and builds cold. Only a push to main saves one, and only when the restore was no exact match and the
@@ -24,7 +32,7 @@ name: Test
 # measured, rounded up to 5) and a pull request run is cancelled by the next push to the same pull request. The runners are pinned to `ubuntu-26.04`, the image
 # every time and size measured here comes from (the floating label moves to it between 2026-10-19 and 2026-11-19).
 #
-# Tested trees (0.44, `canon-0-44-ci-optimize`): a pull request run whose eight jobs (`offline`, `clippy`, `atip`, `bench-shape`, `deny`, `audit`, `launcher`, `platformer`)
+# Tested trees (0.44, `canon-0-44-ci-optimize`): a pull request run whose eight jobs (`offline`, `clippy`, `atip`, `bench-shape`, `rust`, `audit`, `launcher`, `platformer`)
 # are all green ends with the job `record`, which uploads the artifact `tested-<tree of the merge ref>` (14 days). The first job `tested`
 # runs on every run; on a push to main it asks `scripts/ci-tested.py` whether that artifact exists for the tree of the pushed commit and came from a green
 # `pull_request` run of this repository's test.yml, and says so in its output `tested`. Only `true` (not `false`, not empty, not a failed job) makes the run a
@@ -145,6 +153,21 @@ jobs:
           else
             echo "tested=false" >> "$GITHUB_OUTPUT"
           fi
+
+  # The stack standard's Rust checks (see the top of this file for what it covers and what stays in the jobs below). `rust.yml` is called at the commit v1.0.0 points
+  # to, a full SHA (STD-CI-1); the runner is the pinned `ubuntu-26.04` (a JSON array, no default: STD-CI-2); `cache: github` because these are GitHub-hosted runners.
+  # The called workflow reads the artifacts API (`skip-tested-tree`), so the call grants `actions: read`; a called workflow cannot hold more than its caller gives.
+  # `scripts/check-release-workflow-safety.py` (`ci_call_errors`) holds the call to the SHA, an allowed runner and those permissions, and `record` to waiting for it.
+  rust:
+    name: rust (journeyWorker/ci rust.yml)
+    permissions:
+      actions: read
+      contents: read
+    uses: journeyWorker/ci/.github/workflows/rust.yml@8318990a3855d72c27fadae2ac414b0239ebf8af # v1.0.0
+    with:
+      runs-on: '["ubuntu-26.04"]'
+      cache: github
+      features: remote-fake
 
   offline:
     name: cargo test --workspace (offline)
@@ -335,15 +358,15 @@ jobs:
             target/
           key: canon-test-offline-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('Cargo.toml') }}
 
-  # 0.30: the lint gate for rust-coding-rules.md. Every Rust job here runs the
+  # 0.30: the lint gate for rust-coding-rules.md, what `rust.yml` (the `rust` job) does not run. Every Rust job here runs the
   # toolchain `rust-toolchain.toml` pins; a floating stable adds lints
   # and would turn a clean tree red with no code change. Bumping the pin
   # re-checks the lint list (the `-D` flags below and `clippy.toml`) in the same
-  # change. Four steps, each fails on its own:
-  # everything incl. tests, no `unwrap` in production code, the visibility ban,
+  # change. Three steps, each fails on its own: no `unwrap` in production code
+  # (the whole-workspace clippy with tests is `rust.yml`'s), the visibility ban,
   # and the git boundary (0.39: no git call outside `canon_store::git`).
   clippy:
-    name: clippy and visibility rule
+    name: clippy without unwrap, visibility rule and git boundary
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     needs: tested
@@ -388,10 +411,6 @@ jobs:
         if: ${{ env.SEED != 'true' || steps.cache.outputs.cache-hit != 'true' }}
         run: cargo fetch --locked
 
-      - name: clippy, whole workspace with tests
-        if: ${{ env.SEED != 'true' || steps.cache.outputs.cache-hit != 'true' }}
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-
       - name: clippy, libraries and binaries without unwrap
         if: ${{ env.SEED != 'true' || steps.cache.outputs.cache-hit != 'true' }}
         id: build
@@ -405,7 +424,7 @@ jobs:
         if: env.SEED != 'true'
         run: python3 scripts/check_git_boundary.py
 
-      # Main only, when no cache of this exact key was restored, and only after the last clippy run (the one that builds the most) succeeded (see the top of this file).
+      # Main only, when no cache of this exact key was restored, and only after the clippy run succeeded (see the top of this file).
       - name: Keep only the dependency build
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' && steps.build.outcome == 'success' }}
         env:
@@ -637,35 +656,6 @@ jobs:
             target/
           key: canon-test-bench-shape-deps-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ hashFiles('Cargo.toml') }}
 
-  # `cargo deny --locked check` over `deny.toml` (rust-dev-guide DEP-1, DEP-2): RustSec advisories (`unmaintained = "all"` reaches transitive
-  # dependencies too; an ignored advisory carries its id and a reason in `deny.toml`), licenses, bans and sources. cargo-deny is the released 0.22.3
-  # (static musl build), checked against its sha256 before it runs. It reads the crate graph with `cargo metadata`, so the pinned toolchain is installed.
-  deny:
-    name: cargo deny check (advisories, licenses, bans, sources)
-    runs-on: ubuntu-26.04
-    # The longest run measured was 25 seconds (PR #202); the limit is three times that, rounded up to 5 minutes.
-    timeout-minutes: 5
-    needs: tested
-    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.tested.outputs.tested == 'true') }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Rust
-        uses: ./.github/actions/setup-rust
-
-      - name: Fetch cargo-deny 0.22.3
-        run: |
-          set -euo pipefail
-          dir="$RUNNER_TEMP/cargo-deny"
-          mkdir -p "$dir"
-          curl -fsSLo "$dir/cargo-deny.tgz" https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz
-          echo "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  $dir/cargo-deny.tgz" | sha256sum -c -
-          tar -xzf "$dir/cargo-deny.tgz" -C "$dir" --strip-components=1 cargo-deny-0.22.3-x86_64-unknown-linux-musl/cargo-deny
-          echo "$dir" >> "$GITHUB_PATH"
-
-      - name: cargo deny --locked check
-        run: cargo deny --locked check
-
   # `bun audit` over the three bun lockfiles: the root workspace (`packages/*`, the website and the dashboard among them), `examples/platformer` and
   # `tools/atip-check` (each has a lockfile of its own), every dependency in them, direct or transitive, dev or not. It reads the lockfile and the npm
   # advisory endpoint and installs nothing, so no package script runs here. bun is the one `package.json` pins (1.3.14 has `bun audit`), and a
@@ -679,6 +669,8 @@ jobs:
     if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.tested.outputs.tested == 'true') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -764,7 +756,7 @@ jobs:
   # file). Re-running failed jobs until they are green runs it again and replaces the marker. Nothing else uploads a `tested-` artifact.
   record:
     name: Record that this tree was tested
-    needs: [offline, clippy, atip, bench-shape, deny, audit, launcher, platformer]
+    needs: [offline, clippy, atip, bench-shape, rust, audit, launcher, platformer]
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
