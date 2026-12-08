@@ -64,8 +64,8 @@ fn names(remote: &Remote, path: &str, field: &str) -> Vec<String> {
     names
 }
 
-/// F1: `prepare` run again adds no account, organization, team or token; with the token file gone the server still answers
-/// `server.get`, and `prepare` makes the token again, which the running server takes up;
+/// F1: `prepare` run again adds no account, organization, team or token; with the token file gone `server.get` is `UPSTREAM_UNAVAILABLE` while
+/// `/schema` (the readiness probe) answers, and `prepare` makes the token again, which the running server takes up;
 /// `check` passes and names its six checks.
 #[test]
 #[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
@@ -95,16 +95,21 @@ fn remote_release051_01_prepare_twice_changes_nothing_a_lost_token_file_is_made_
     let token_file = remote.dir.path().join("admin-token");
     let old_token = std::fs::read_to_string(&token_file).expect("the token file");
     std::fs::remove_file(&token_file).expect("lose the token file");
-    // with no token file (a fresh install before its post-install hook) the server is up: server.get answers, and what
-    // needs the admin token is UPSTREAM_UNAVAILABLE until prepare writes it, which the running server then takes up
+    // with no token file (a fresh install before its post-install hook) the server is up, and what needs the admin token
+    // (server.get too) is UPSTREAM_UNAVAILABLE until prepare writes it, which the running server then takes up
     let alice = remote.user_token(ALICE, &["read:user", "write:repository"]);
     let request = json!({"repository": "acme:widget", "defaultBranch": "main"});
     let (status, answer) = remote.call("GET", "/server", &[], None);
-    assert_eq!(status, 200, "server.get without the token file: {answer}");
+    assert_eq!((status, answer["error"]["code"].as_str()), (503, Some("UPSTREAM_UNAVAILABLE")), "server.get without the token file: {answer}");
+    assert!(answer["error"]["message"].as_str().is_some_and(|message| message.contains("admin token file") && message.contains("prepare")), "{answer}");
+    let (status, _) = remote.call("GET", "/schema", &[], None);
+    assert_eq!(status, 200, "the readiness probe route answers before prepare has written the token");
     let (status, answer) = token_create(&remote, &[("Forgejo-Token", &alice)], &request);
     assert_eq!((status, answer["error"]["code"].as_str()), (503, Some("UPSTREAM_UNAVAILABLE")), "{answer}");
     let remade = remote.server_command(&prepare);
     assert!(remade.status.success(), "{}", String::from_utf8_lossy(&remade.stdout));
+    let (status, answer) = remote.call("GET", "/server", &[], None);
+    assert_eq!(status, 200, "server.get once prepare has written the token: {answer}");
     let (status, answer) = token_create(&remote, &[("Forgejo-Token", &alice)], &request);
     assert_eq!(status, 201, "the new token file is read with no restart: {answer}");
     let new_token = std::fs::read_to_string(&token_file).expect("the token file is written again");
@@ -282,4 +287,17 @@ fn atip_release052_09_no_401_carries_accept_query() {
     // a valid token reaches the route: the repository is not there
     let alice = remote.user_token(ALICE, &["read:user", "write:repository"]);
     assert_eq!(answer(Some(("Forgejo-Token", &alice))).0, 404);
+}
+
+/// INC-1634: the chart's Forgejo sets `REQUIRE_SIGNIN_VIEW`, which answers an anonymous `GET /version` with 403; `server.get`
+/// (the server's readiness) must still answer, with Forgejo's version, because the server asks with its admin token.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release0522_01_server_get_answers_when_forgejo_requires_sign_in_to_view() {
+    let remote = start();
+    let (status, anonymous) = remote_env::http("GET", &format!("{}/api/v1/version", remote.forgejo_url), &[], None);
+    assert_eq!(status, 403, "this Forgejo refuses an anonymous /version: {anonymous}");
+    let (status, answer) = remote.call("GET", "/server", &[], None);
+    assert_eq!(status, 200, "server.get: {answer}");
+    assert!(answer["data"]["forgejoVersion"].as_str().is_some_and(|version| !version.is_empty()), "{answer}");
 }

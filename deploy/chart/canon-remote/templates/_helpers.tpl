@@ -15,7 +15,7 @@ app.kubernetes.io/part-of: canon-remote
 - name: token
   secret:
     secretName: {{ .Values.canonServer.tokenSecret }}
-    {{- /* the post-install hook makes it; the server is up and ready before, so `helm --wait`, Flux and Argo CD finish */}}
+    {{- /* the post-install hook makes it; the readiness probe is `GET /v1/schema`, which needs neither Forgejo nor this token, so the pod is ready before the hook runs and `helm --wait`, Flux and Argo CD finish (`GET /v1/server` is 503 until the token exists) */}}
     optional: true
 {{- end -}}
 {{- define "canon-remote.mounts" -}}
