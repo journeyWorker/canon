@@ -108,10 +108,11 @@ What changed in each release, and what to do when upgrading, is in
 ## Layout
 
 ```
-crates/            Rust workspace (canon-model, canon-store, canon-ingest,
-                   canon-gate, canon-learn, canon-report, canon-cli)
-packages/          Bun workspace (cli launcher + prebuilt native binaries)
-docs/              Design docs and specs
+crates/            Rust workspace (12 crates: canon-model, canon-store, canon-ingest,
+                   canon-gate, canon-learn, canon-report, canon-cli, canon-fmt,
+                   canon-policy, canon-vocab, canon-plugin, canon-server)
+packages/          Bun workspace (cli launcher, prebuilt native binaries, dashboard, website)
+docs/              Design docs, CLI spec, remote guides, and research notes
 ```
 
 ## Storage
