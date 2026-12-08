@@ -70,7 +70,7 @@ Source: canon `origin/main` `fc4b78cfe`(0.52.1)의 `crates/canon-cli/src/delegat
 - 정책 승인 계약: 범위 키는 `delegation:`의 일부여서 정책 파일의 바이트(digest)가 바뀐다. `canon policy approve`를 사람이 다시 돌려야 한다(`held_keys`가 키 전체의 값을 비교하므로 범위를 넓히거나 좁혀도 `brief approve`는 승인하지 않고 `policyHeld`에 `delegation`을 담는다). 승인 줄의 형식, `approval-relay.json`, `Approved:` 줄의 digest 계산은 바뀌지 않는다.
 - 시작 정책의 `delegation:` 주석 예시(`policy_level.rs`의 `DELEGATION_DOC`)에 선택 키 셋을 주석으로 더한다. 새 저장소의 정책 digest만 바뀐다.
 
-#### 모델 변경: brief 프론트매터 `touches`
+**모델 변경: brief 프론트매터 `touches`**
 
 - 지금 brief의 프론트매터 키는 `kind`와 `waive` 둘이고 모르는 키는 문제다(`canon-ingest/src/brief.rs`, "unknown frontmatter key"). 범위로 삼을 수 있는 brief의 필드는 `kind`(`feature`, `chore`)와 chore의 `Category`(`refactor`, `dependency`, `build`, `ci`, `infra`)뿐이고, 삭제·연락·손·돈을 말하는 필드는 없다(조사).
 - 가장 작은 추가: 선택 프론트매터 키 `touches`, 값은 `deletion`, `contact`, `hands`, `money`의 목록. `touches: []`는 넷 모두 아니라는 선언이고, 키가 없으면 선언하지 않은 것이다. 값이 모르는 것이면 프론트매터 문제(0.31 이후의 규칙대로 `brief.frontmatter`)이고 `canon briefs check`의 blocker다.
