@@ -1,9 +1,15 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>journeyWorker/ci//renovate/default#v1.0.0"],
+  "platformAutomerge": false,
   "packageRules": [
     { "description": "Rust crates move together", "matchManagers": ["cargo"], "groupName": "cargo" },
     { "description": "bun workspaces move together", "matchManagers": ["bun", "npm"], "groupName": "bun" },
-    { "description": "GitHub Actions digests move together", "matchManagers": ["github-actions"], "groupName": "github-actions" }
+    {
+      "description": "GitHub Actions digests move together and wait for the canon owner: the release workflows have no test run of their own",
+      "matchManagers": ["github-actions"],
+      "groupName": "github-actions",
+      "automerge": false
+    }
   ]
 }
