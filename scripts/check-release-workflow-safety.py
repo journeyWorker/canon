@@ -2331,6 +2331,8 @@ def main(argv: list[str] | None = None) -> int:
         # The release notes (README.md only introduces the project); read by the docs tests and the README's Changelog link.
         "CHANGELOG.md",
         "bun.lock",
+        # The bun install configuration (the hoisted linker of the root workspace); bun reads it from the root.
+        "bunfig.toml",
         "canon.yaml",
         # The contributor command recipes (`just --list`); each mirrors a CI step.
         "justfile",
