@@ -2319,6 +2319,8 @@ def main(argv: list[str] | None = None) -> int:
         ".agent-packs.yaml",
         ".docs-baseline.json",
         ".writing-baseline.json",
+        # Renovate config extending journeyWorker/ci's shared preset (stack standard).
+        "renovate.json",
         "Cargo.lock",
         "Cargo.toml",
         # Workspace clippy configuration (rust-coding-rules.md §1); clippy reads it from the root.
