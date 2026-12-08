@@ -1,0 +1,7 @@
+# The root workspace (`packages/*`) installs hoisted, not isolated. Without this file bun 1.3 installs it isolated (`node_modules/.bun`), and with astro 7
+# the website's prerender chunks inline `satteri` (a dependency of @astrojs/starlight), whose loader requires its `@bruits/satteri-<platform>` binding
+# from the chunk's own directory, `packages/website/dist/.prerender/chunks`. An isolated node_modules keeps that binding inside its store, off the path up
+# from the chunk, and `astro build` stops with "Cannot find native binding". bun reads this file from the workspace root also when `bun install` runs inside
+# `packages/website` (the Vercel `installCommand`). bun.lock is the same under either linker.
+[install]
+linker = "hoisted"
