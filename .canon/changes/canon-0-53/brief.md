@@ -39,13 +39,13 @@ Source: canon `origin/main` `fc4b78cfe`(0.52.1)의 `crates/canon-cli/src/delegat
 ## User flow
 
 1. F1 오너가 정책에 범위를 가진 위임 항목을 적고 `canon policy approve`로 승인한다 → planner가 brief의 프론트매터에 `kind`와 `touches`를 적는다 → 독립 리뷰어가 `canon reviews brief`로 brief를 읽을 때 `touches`가 brief의 내용과 맞는지 대조한다.
-2. F1 orchestrator가 `canon briefs approve <slug> --as orchestrator --actor <id> --delegated`를 부른다 → 범위 안이면 0.52.1과 같은 순서로 승인되고, 밖이면 `DELEGATION_REQUIRED`와 맞지 않은 범위 키를 `reason`으로 받고 아무것도 쓰이지 않는다 → 사람이 승인하거나 brief를 고친다.
-3. F2 저장소의 담당자가 `canon init`으로 새 `canon.yaml`을 만들거나 0.53으로 올려 `canon migrate`를 돌린다 → 주석이 세 명령 이름을 모두 적는다.
-4. F3 리뷰어가 JUnit fixture의 변이를 다시 돌린다 → 시험이 이중 해독을 잡아 실패한다.
+2. F2 orchestrator가 `canon briefs approve <slug> --as orchestrator --actor <id> --delegated`를 부른다 → 범위 안이면 0.52.1과 같은 순서로 승인되고, 밖이면 `DELEGATION_REQUIRED`와 맞지 않은 범위 키를 `reason`으로 받고 아무것도 쓰이지 않는다 → 사람이 승인하거나 brief를 고친다.
+3. F3 저장소의 담당자가 `canon init`으로 새 `canon.yaml`을 만들거나 0.53으로 올려 `canon migrate`를 돌린다 → 주석이 세 명령 이름을 모두 적는다.
+4. F4 리뷰어가 JUnit fixture의 변이를 다시 돌린다 → 시험이 이중 해독을 잡아 실패한다.
 
 ## Step detail
 
-### F1 위임 범위(#197)
+### F1 정책 항목의 범위와 brief의 `touches`(#197)
 
 - 정책 항목의 새 선택 키(`crates/canon-cli/src/delegation.rs`의 `ENTRY_KEYS`는 `approver, to, acts, requires`이고 모르는 키를 거절한다. 이 목록에 셋을 더한다):
 
@@ -62,6 +62,8 @@ Source: canon `origin/main` `fc4b78cfe`(0.52.1)의 `crates/canon-cli/src/delegat
 
 - 한 역할에 항목은 하나다(0.46의 규칙, 바꾸지 않는다). 그래서 "맞는 항목"은 `to`가 선언한 역할인 항목 하나이고, "모든 맞는 항목의 범위 밖"은 그 항목의 범위 밖이다. 범위 키 셋은 AND다(질문 1).
 - 값의 규칙: `kinds`는 비어 있지 않은 목록이고 값은 `feature`, `chore` 중에서만(`canon_ingest::brief::Kind`). `untouched`는 비어 있지 않은 목록이고 값은 `deletion`, `contact`, `hands`, `money`. `when`은 키가 `cel` 하나인 매핑이다(`policy.yaml`의 다른 CEL과 같은 모양). 틀리면 항목이 무효이고 경고 `DELEGATION_INVALID`가 나오고(필드는 항목의 순번) 권한이 없다. 0.46의 규칙과 같다. `when`은 읽을 때 `canon_policy::compile`로 검증한다(문법, 모르는 필드). 실패하면 그 항목이 무효다.
+### F2 위임 승인의 판정(#197)
+
 - 판정은 `delegation::check`가 한 곳에서 한다. 읽는 순서는 `NO_GRANT`, `SCOPE_KINDS`, `SCOPE_UNDECLARED`, `SCOPE_UNTOUCHED`, `SCOPE_WHEN`, `POLICY_UNAPPROVED`, `NO_REVIEW`, `REVIEW_REVISE`, `SAME_ACTOR`, `OPEN_BLOCKER`다(`REASONS`가 6개에서 10개). 범위를 정책 승인보다 앞에 둔 까닭: 범위 밖은 brief의 성질이어서 정책을 승인해도 풀리지 않는다. 먼저 알려야 사람이 헛걸음하지 않는다. 범위의 값은 정책이 승인되기 전에도 읽지만 권한은 주지 않는다.
 - brief의 값은 승인 시점에 brief 본문에서 읽는다(`check_one`이 이미 `text`를 갖고 있다). 종류는 `canon_ingest::brief::parse`의 `kind`(`kind: chore` 프론트매터, 없으면 `feature`), 선언한 영향은 프론트매터의 `touches`다. ledger의 `Change` 레코드에서 읽지 않는다. 그 레코드는 가져올 때의 글로 쓰여서 brief를 나중에 고치면 낡는다. 승인 판정이 낡은 사실을 읽으면 안 된다.
 - `SCOPE_WHEN`의 CEL: 바인딩은 `RecordKind::Change`의 `canon_policy::bindings_for`다(`record`가 가장 최근 `Change` 레코드: `change_id`, `title`, `summary`, `status`, `subject_ids`, `at`, `actor`). 방언은 `canon-policy`가 평가하는 닫힌 방언 그대로다. 변수 `record` 하나, 함수는 `age_days`와 `has`뿐이고 연산자(`==`, `&&`, `||`, `!`, `in`)와 비교만 된다. `size`, `contains`, `startsWith`, `matches`는 없다. 새 함수를 더하지 않는다. `record.kind`는 레코드 종류(`change`)이고 brief의 종류가 아니다. brief의 종류는 `kinds`로만 가른다. `Change` 레코드가 없으면, 평가가 오류나 bool이 아닌 값이면 맞지 않은 것이다(`SCOPE_WHEN`, 문구가 이유를 적는다). 평가의 `now`는 호출자가 넘긴다(`canon_policy::evaluate`의 계약).
@@ -77,7 +79,7 @@ Source: canon `origin/main` `fc4b78cfe`(0.52.1)의 `crates/canon-cli/src/delegat
 - canon은 선언을 검증하지 못한다. 선언의 대조는 독립 계획 리뷰어의 일이다. `role-planner`와 `role-reviewer` 가이드에 "brief가 지우거나 없애는 것, 연락하는 사람, journey의 손, 돈을 `touches`에 적는다. 리뷰어는 `touches`를 brief의 내용과 대조해 맞지 않으면 blocker로 적는다"를 더한다. 지금의 `Category`는 chore 전용이고 닫힌 5개여서 쓰지 않는다.
 - 옛 canon(0.52.1 이하)은 `touches`를 모르는 키로 거절한다. 이 키는 0.53 이상에서만 쓴다. 키가 없는 brief의 digest와 판정은 바뀌지 않는다.
 
-### F2 skills 설정 주석(#195)
+### F3 skills 설정 주석(#195)
 
 - 표 한 곳(`crates/canon-cli/src/scaffold_comments.rs`)에서 두 행의 `current`를 바꾸고 옛 줄을 더한다. 줄 수는 그대로 둔다(행의 `current`와 `old`의 줄 수가 같아야 한다는 표의 규칙). 새 줄(둘째 줄은 구현자가 길이를 정해 표에 적는다. 표의 글이 맞다):
   - ``# (`[]` for none). `canon skills-install`, `canon skills-check` and `canon skills-doctor` ``
@@ -87,7 +89,7 @@ Source: canon `origin/main` `fc4b78cfe`(0.52.1)의 `crates/canon-cli/src/delegat
 - 일치 규칙과 미리보기는 0.52 F5와 같다: 줄 끝 문자를 뺀 바이트가 표의 옛 줄과 같을 때만 바꾸고, 손으로 고친 줄은 그대로다. 바꾼 줄마다 줄 번호, 옛 줄, 새 줄이 계획의 한 항목이다. 둘째 실행은 할 일이 없다. `migrate-revert`가 처음의 바이트로 돌린다.
 - 이 저장소 자신: 0.53 릴리스 뒤 `canon migrate`로 `canon.yaml`의 이 줄을 고친다(0.52.1에서 한 것과 같다).
 
-### F3 JUnit 시험(R2-1)
+### F4 JUnit 시험(R2-1)
 
 - 대상: `crates/canon-cli/src/evidence_attach.rs`의 `junit_entities_cdata_attributes_and_namespaces_decode_once`. fixture에 둘을 더한다. (1) 속성 값 하나에 `&amp;lt;b&amp;gt;`를 넣고 한 번 푼 글 `&lt;b&gt;`(글자 그대로)를 기대한다(리뷰의 제안 `name="a &amp;lt;b&amp;gt;"`). (2) `<system-out>`의 한 줄에 `[[ATTACHMENT|shots/x&amp;lt;y.png]]`를 넣고 경로 `shots/x&lt;y.png`를 기대한다.
 - 같은 fixture의 뒤 단언(개수 `(2, 2, 1)`, 첨부가 없는 케이스)은 그대로 두고 새 케이스가 개수를 늘리면 숫자를 고친다. 새 단언은 한 번 푼 글의 바이트를 본다.
@@ -95,20 +97,20 @@ Source: canon `origin/main` `fc4b78cfe`(0.52.1)의 `crates/canon-cli/src/delegat
 
 ## Acceptance
 
-==**시나리오는 아래 표의 순서로 둔다.**== 주제는 `release-053`, 흐름 태그는 `canon-0-53.F1`~`F3`, 시나리오 id는 `<area>.release053.<nn>`(0.52의 `<area>.release052.<nn>`과 같다)이고 구현자가 `canon scenarios create`로 만든다. 모든 시나리오는 기계가 읽는 값(코드, `reason`, 종료 코드, 멤버의 유무, 파일의 바이트, 개수)만 단언하고 문구는 단언하지 않는다.
+==**시나리오는 아래 표의 순서로 둔다.**== 주제는 `release-053`, 흐름 태그는 `canon-0-53.F1`~`F4`, 시나리오 id는 `<area>.release053.<nn>`(0.52의 `<area>.release052.<nn>`과 같다)이고 구현자가 `canon scenarios create`로 만든다. 모든 시나리오는 기계가 읽는 값(코드, `reason`, 종료 코드, 멤버의 유무, 파일의 바이트, 개수)만 단언하고 문구는 단언하지 않는다.
 
 | id | 흐름 | 시나리오(성공) | 실패 경로 |
 | --- | --- | --- | --- |
-| `review.release053.01` | F1 | `kinds: [chore]`인 항목 아래에서 `kind: chore` brief가 깨끗한 계획 리뷰 뒤 `--delegated`로 승인되고 줄의 바이트가 범위 없는 항목의 줄과 같은 모양이다 | `kind: feature` brief는 `DELEGATION_REQUIRED`, `reason` `SCOPE_KINDS`, 종료 코드 2이고 brief와 정책 승인 파일의 바이트가 그대로다 |
-| `review.release053.02` | F1 | `untouched: [deletion, contact, hands, money]` 아래에서 `touches: []`인 brief가 승인된다 | `touches` 키가 없으면 `SCOPE_UNDECLARED`, `touches: [deletion]`이면 `SCOPE_UNTOUCHED`, `touches: [money, contact]`도 `SCOPE_UNTOUCHED`이고 아무것도 쓰이지 않는다 |
-| `review.release053.03` | F1 | `when: {cel: '"a" in record.subject_ids'}`와 `a` 주제에 채택된 change의 brief가 승인된다 | 다른 주제는 `SCOPE_WHEN`. `Change` 레코드가 없는 brief, bool이 아닌 값을 내는 식, 평가 오류도 `SCOPE_WHEN`이고 승인되지 않는다 |
-| `review.release053.04` | F1 | 범위 키가 없는 항목은 0.52.1과 같다: 어떤 brief든 승인되고 `Approved:` 줄이 0.52.1의 줄과 바이트가 같다 | 범위 셋이 겹칠 때 첫 맞지 않은 키만 `reason`이다(`kinds`가 `untouched`보다 앞) |
-| `review.release053.05` | F1 | `briefs get --json`의 `data.delegation[]`가 범위 안이면 `ready: true`, 범위 밖이면 `ready: false`와 `unmet`에 `reason`을 낸다. `canon status`가 범위 안의 brief에 위임 단계를, 범위 밖에는 사람의 단계를 낸다 | 항목이 둘 이상이어도(한 역할에 하나라 서로 다른 역할의 둘) 각자의 범위로 따로 판정한다 |
+| `review.release053.01` | F2 | `kinds: [chore]`인 항목 아래에서 `kind: chore` brief가 깨끗한 계획 리뷰 뒤 `--delegated`로 승인되고 줄의 바이트가 범위 없는 항목의 줄과 같은 모양이다 | `kind: feature` brief는 `DELEGATION_REQUIRED`, `reason` `SCOPE_KINDS`, 종료 코드 2이고 brief와 정책 승인 파일의 바이트가 그대로다 |
+| `review.release053.02` | F2 | `untouched: [deletion, contact, hands, money]` 아래에서 `touches: []`인 brief가 승인된다 | `touches` 키가 없으면 `SCOPE_UNDECLARED`, `touches: [deletion]`이면 `SCOPE_UNTOUCHED`, `touches: [money, contact]`도 `SCOPE_UNTOUCHED`이고 아무것도 쓰이지 않는다 |
+| `review.release053.03` | F2 | `when: {cel: '"a" in record.subject_ids'}`와 `a` 주제에 채택된 change의 brief가 승인된다 | 다른 주제는 `SCOPE_WHEN`. `Change` 레코드가 없는 brief, bool이 아닌 값을 내는 식, 평가 오류도 `SCOPE_WHEN`이고 승인되지 않는다 |
+| `review.release053.04` | F2 | 범위 키가 없는 항목은 0.52.1과 같다: 어떤 brief든 승인되고 `Approved:` 줄이 0.52.1의 줄과 바이트가 같다 | 범위 셋이 겹칠 때 첫 맞지 않은 키만 `reason`이다(`kinds`가 `untouched`보다 앞) |
+| `review.release053.05` | F2 | `briefs get --json`의 `data.delegation[]`가 범위 안이면 `ready: true`, 범위 밖이면 `ready: false`와 `unmet`에 `reason`을 낸다. `canon status`가 범위 안의 brief에 위임 단계를, 범위 밖에는 사람의 단계를 낸다 | 항목이 둘 이상이어도(한 역할에 하나라 서로 다른 역할의 둘) 각자의 범위로 따로 판정한다 |
 | `review.release053.06` | F1 | 범위 키를 고치면 정책 digest가 바뀌어 `canon policy approve`를 다시 돌리기 전까지 `POLICY_UNAPPROVED`이고, 사람이 승인하면 새 범위가 선다 | 범위를 바꾼 정책 아래서 `canon briefs approve`(사람)는 정책 승인을 기록하지 않고 `policyHeld`에 `delegation`을 담는다 |
 | `review.release053.07` | F1 | 값이 올바른 `kinds`, `untouched`, `when` 항목이 유효하다 | 모르는 값(`kinds: [bug]`, `untouched: [tax]`), 빈 목록, `when`의 모르는 필드나 문법 오류, `when`이 `cel` 키 없는 매핑이면 경고 `DELEGATION_INVALID`(필드는 항목의 순번)이고 그 항목은 권한이 없다 |
 | `authoring.release053.08` | F1 | 프론트매터 `touches: [deletion]`, `touches: []`가 `canon briefs check`를 통과한다 | `touches: [tax]`나 목록이 아닌 값은 프론트매터 blocker이고 `canon briefs approve`가 거절한다. 키가 없는 brief의 digest와 판정은 0.52.1과 같다 |
-| `migrate.release053.09` | F2 | 0.52.1의 scaffold 주석을 가진 `canon.yaml`에서 migrate의 미리보기가 두 줄의 줄 번호, 옛 줄, 새 줄을 내고 commit 뒤 세 명령 이름이 모두 있다. `canon init`의 새 `canon.yaml`에도 같다. 0.48 이하의 옛 줄도 바뀐다. 둘째 실행은 할 일이 없다 | 손으로 고친 줄과 들여쓰기를 바꾼 줄은 바뀌지 않는다. `\r\n` 파일은 줄 끝이 그대로다. 옛 줄이 하나도 `canon init`에 남지 않는다 |
-| `evidence.release053.10` | F3 | JUnit fixture의 이중 이스케이프 속성과 `<system-out>`이 한 번만 풀려 `&lt;b&gt;`와 `shots/x&lt;y.png`가 나온다 | 리뷰의 변이(`unescape(..).unwrap_or(v)`)를 넣은 스크래치 복사본에서 이 시험이 실패한다 |
+| `migrate.release053.09` | F3 | 0.52.1의 scaffold 주석을 가진 `canon.yaml`에서 migrate의 미리보기가 두 줄의 줄 번호, 옛 줄, 새 줄을 내고 commit 뒤 세 명령 이름이 모두 있다. `canon init`의 새 `canon.yaml`에도 같다. 0.48 이하의 옛 줄도 바뀐다. 둘째 실행은 할 일이 없다 | 손으로 고친 줄과 들여쓰기를 바꾼 줄은 바뀌지 않는다. `\r\n` 파일은 줄 끝이 그대로다. 옛 줄이 하나도 `canon init`에 남지 않는다 |
+| `evidence.release053.10` | F4 | JUnit fixture의 이중 이스케이프 속성과 `<system-out>`이 한 번만 풀려 `&lt;b&gt;`와 `shots/x&lt;y.png`가 나온다 | 리뷰의 변이(`unescape(..).unwrap_or(v)`)를 넣은 스크래치 복사본에서 이 시험이 실패한다 |
 
 - 모든 표면에 실패 사례가 있고 시나리오마다 evidence와 다른 행위자의 review가 있다. `canon gate check`가 깨끗하다.
 - 절차: 이 변경은 feature이고 더하기만이다. `canon briefs check`가 종료 코드 0이다. 독립 플랜 리뷰가 `approve`이고 열린 P0, P1이 없으며 최신 digest에 묶여 있다. 승인은 journey의 위임 아래 orchestrator가 하되, 이 brief가 `touches` 개념을 만들므로 `touches`를 쓰지 않는다(0.53에는 아직 없다). 삭제·연락·손·돈은 없다.

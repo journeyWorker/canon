@@ -65,12 +65,21 @@ Source: canon `origin/main` `fc4b78cfe`(0.52.1)의 `crates/canon-ingest/src/plan
 
 ## Step detail
 
+### F1 `openspec`을 지우는 순서와 코드
+
 - 지우는 순서(커밋마다 시험이 통과한다): (0) 거절과 제거된 철자의 행을 먼저 낸다(방언은 아직 있다. 거절이 레지스트리 조회보다 앞선다). (1) 어댑터 둘, 레지스트리, fixture, 그 시험. (2) `brief.rs`의 외부 `proposal.md` 판정과 `status`의 `briefs[].source`. (3) migrate의 openspec 단계. (4) `canon init`의 주석 예시와 scaffold 표의 삭제 행. (5) 문서, 스킬, 적합성, 웹사이트, evals, CHANGELOG.
 - 외부 `proposal.md` 판정을 지우면 `status`의 `briefs[]`에서 `source` 멤버가 없어진다(0.52 brief가 "openspec 방언의 `proposal.md`만 안다"고 적은 그 코드). 멤버 제거는 깨짐이다. `openspec` 소스가 없어서 값이 나오던 저장소는 이미 없다.
 - scaffold 표(`scaffold_comments.rs`): `canon init`이 쓰던 주석 두 줄(`#   - dialect: openspec      # openspec/changes/<change>/proposal.md + tasks.md`, `#     root: .`. 0.28.0~0.52.1의 같은 줄)을 지우는 행을 더한다. 지금 표는 옛 줄과 새 줄의 줄 수가 같아야 해서 삭제를 못 한다. `current`가 빈 행을 삭제로 읽고 미리보기가 `new` 없는 줄 번호와 옛 줄을 낸다. 일치 규칙은 0.52와 같다(바이트가 같을 때만). 0.16.0이 쓴 활성 줄(`- dialect: openspec`)은 거절이 잡는다.
 - `openspec_change_slug`(핸드오프 레코드의 필드 이름)는 남긴다. 기록 스키마의 필드여서 바꾸려면 기록의 migrate가 따로 필요하고, 이미 쓴 기록은 역사다(질문 3).
 - `canon tasks done`의 외부 계획 경로(`PlanWriteBack::locate_task`의 openspec 구현)가 없어지고 canon 자신의 방언만 task를 뒤집는다. `plan_writeback.rs`의 trait은 canon과 superpowers가 쓰므로 남는다.
+### F2 제거된 철자의 거절
+
+- 거절의 코드, `reason`, 문구, 제거된 철자의 표는 Desired outcome의 "거절"이 정한다. 읽는 자리는 `plans.rs`의 `configured_plan_sources` 하나여서 모든 소비자가 같은 거절을 한다. 거절은 레지스트리 조회보다 앞선다.
 - 실패 경로: 거절이 방언의 제거와 같은 커밋에 들어가야 한다. 방언만 지우면 거절 문구가 "등록되지 않은 방언"으로 돌아간다. 한 군데라도 `openspec`을 적는 살아 있는 코드나 문서가 남으면 새 시험이 실패한다(아래).
+
+### F3 일회성 `--dialect openspec`
+
+- `canon ingest-plans --dialect openspec --plan-source <path>`는 F2와 같은 거절이다. 값은 되풀이하지 않고 표의 상수를 적는다.
 
 ## Acceptance
 
