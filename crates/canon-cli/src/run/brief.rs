@@ -32,7 +32,7 @@ pub fn run(cmd: BriefCommand) -> ExitCode {
             let call_args = crate::relay::Call { via: relayed_via.as_deref(), actor: actor.as_deref(), approver: Some(&approver), note: Some(&note) };
             let relay = match crate::relay::authorize("canon briefs approve", &call, &relay_call, &root, call_args) {
                 Ok(relay) => relay,
-                Err(e) => return ExitCode::from(denied_with_delegation(e, &root, &ids).emit("canon briefs approve", json)),
+                Err(e) => return ExitCode::from(denied_with_delegation(e, &root, &change_ids).emit("canon briefs approve", json)),
             };
             // The entries were checked by `validators::check` before this ran.
             let shown_digests: BTreeMap<String, String> = crate::brief_approve::shown_digests(&digests).unwrap_or_default();
@@ -44,8 +44,8 @@ pub fn run(cmd: BriefCommand) -> ExitCode {
 
 /// The refusal `canon briefs approve` makes for an agent role without the relay option (`ACTOR_DENIED`), naming the delegated call first when the
 /// policy delegates the approval to the declared role (0.46): the code, the exit and the field are the refusal's own.
-fn denied_with_delegation(error: crate::cli_error::CliError, root: &std::path::Path, ids: &str) -> crate::cli_error::CliError {
-    let call = crate::role::Role::current(None).and_then(|role| crate::delegation::denied_call(root, role, ids));
+fn denied_with_delegation(error: crate::cli_error::CliError, root: &std::path::Path, changes: &[canon_model::ChangeId]) -> crate::cli_error::CliError {
+    let call = crate::role::Role::current(None).and_then(|role| crate::delegation::denied_call(root, role, changes));
     match (error.code() == "ACTOR_DENIED", call, crate::cli_error::hint_text(&error).map(str::to_string)) {
         (true, Some(call), Some(hint)) => {
             let hint = format!("the owner delegated this approval to your role in .canon/policy.yaml (delegation): run `{call}`, which needs no human's answer once an independent plan review of the brief is clean (`canon briefs get <change>` says where it stands); otherwise, {hint}");
