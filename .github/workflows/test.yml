@@ -24,7 +24,7 @@ name: Test
 # measured, rounded up to 5) and a pull request run is cancelled by the next push to the same pull request. The runners are pinned to `ubuntu-26.04`, the image
 # every time and size measured here comes from (the floating label moves to it between 2026-10-19 and 2026-11-19).
 #
-# Tested trees (0.44, `canon-0-44-ci-optimize`): a pull request run whose seven jobs (`offline`, `clippy`, `atip`, `bench-shape`, `deny`, `launcher`, `platformer`)
+# Tested trees (0.44, `canon-0-44-ci-optimize`): a pull request run whose eight jobs (`offline`, `clippy`, `atip`, `bench-shape`, `deny`, `audit`, `launcher`, `platformer`)
 # are all green ends with the job `record`, which uploads the artifact `tested-<tree of the merge ref>` (14 days). The first job `tested`
 # runs on every run; on a push to main it asks `scripts/ci-tested.py` whether that artifact exists for the tree of the pushed commit and came from a green
 # `pull_request` run of this repository's test.yml, and says so in its output `tested`. Only `true` (not `false`, not empty, not a failed job) makes the run a
@@ -45,10 +45,12 @@ on:
       - "canon.yaml"
       - "packages/cli/**"
       - "packages/dashboard/**"
+      - "packages/*/package.json"
       - "package.json"
       - ".oxlintrc.json"
       - ".oxfmtrc.json"
       - "bun.lock"
+      - "bunfig.toml"
       - "examples/platformer/**"
       - "scripts/bench/**"
       - "deny.toml"
@@ -73,10 +75,12 @@ on:
       - "canon.yaml"
       - "packages/cli/**"
       - "packages/dashboard/**"
+      - "packages/*/package.json"
       - "package.json"
       - ".oxlintrc.json"
       - ".oxfmtrc.json"
       - "bun.lock"
+      - "bunfig.toml"
       - "examples/platformer/**"
       - "scripts/bench/**"
       - "deny.toml"
@@ -662,6 +666,38 @@ jobs:
       - name: cargo deny --locked check
         run: cargo deny --locked check
 
+  # `bun audit` over the three bun lockfiles: the root workspace (`packages/*`, the website and the dashboard among them), `examples/platformer` and
+  # `tools/atip-check` (each has a lockfile of its own), every dependency in them, direct or transitive, dev or not. It reads the lockfile and the npm
+  # advisory endpoint and installs nothing, so no package script runs here. bun is the one `package.json` pins (1.3.14 has `bun audit`), and a
+  # lockfile with any advisory open, at any severity, fails the step: the fix is a patched version, a direct one in the `package.json` or an `overrides`
+  # entry for a transitive one, and a regenerated lockfile. The three steps run whatever the one before found, so one run lists every lockfile.
+  audit:
+    name: bun audit (root workspace, examples/platformer, tools/atip-check)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    needs: tested
+    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.tested.outputs.tested == 'true') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+
+      - name: bun audit (root workspace)
+        run: bun audit
+
+      - name: bun audit (examples/platformer)
+        if: ${{ !cancelled() }}
+        working-directory: examples/platformer
+        run: bun audit
+
+      - name: bun audit (tools/atip-check)
+        if: ${{ !cancelled() }}
+        working-directory: tools/atip-check
+        run: bun audit
+
   launcher:
     name: "@journeykit/canon launcher (bun test)"
     runs-on: ubuntu-26.04
@@ -724,11 +760,11 @@ jobs:
         working-directory: examples/platformer
         run: bun run test:junit
 
-  # The last job of a pull request run: when the seven jobs above are all green, the tree of this merge ref is recorded as tested (see the top of this
+  # The last job of a pull request run: when the eight jobs above are all green, the tree of this merge ref is recorded as tested (see the top of this
   # file). Re-running failed jobs until they are green runs it again and replaces the marker. Nothing else uploads a `tested-` artifact.
   record:
     name: Record that this tree was tested
-    needs: [offline, clippy, atip, bench-shape, deny, launcher, platformer]
+    needs: [offline, clippy, atip, bench-shape, deny, audit, launcher, platformer]
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
