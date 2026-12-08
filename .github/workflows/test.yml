@@ -639,7 +639,8 @@ jobs:
   deny:
     name: cargo deny check (advisories, licenses, bans, sources)
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    # The longest run measured was 25 seconds (PR #202); the limit is three times that, rounded up to 5 minutes.
+    timeout-minutes: 5
     needs: tested
     if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.tested.outputs.tested == 'true') }}
     steps:
