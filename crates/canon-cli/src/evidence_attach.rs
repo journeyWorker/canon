@@ -162,7 +162,7 @@ impl BindError {
     fn caused_by(self, cause: impl std::error::Error + Send + Sync + 'static) -> Self {
         match self {
             BindError::Usage { message, hint, field, kind, .. } => BindError::Usage { message, hint, field, kind, source: Some(Box::new(cause)) },
-            other => other,
+            other @ BindError::Contradiction(_) => other,
         }
     }
 

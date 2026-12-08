@@ -107,7 +107,7 @@ pub fn refusal(cli: &Cli, root: &clap::Command, matches: &clap::ArgMatches, give
             EvidenceCommand::Add(args) => ("canon evidence add", crate::evidence::check_add(args)),
             EvidenceCommand::AddAll(args) => ("canon evidence add-all", crate::evidence::check_add_all(args)),
             EvidenceCommand::Audit(args) => ("canon evidence audit", crate::evidence::check_audit(args)),
-            _ => return None,
+            EvidenceCommand::ApprovalPayload(_) => return None,
         },
         Command::Finding { action: FindingCommand::Add(args) } => ("canon findings create", crate::finding::check_add(args)),
         Command::Review { action: ReviewCommand::Brief(args) } => ("canon reviews brief", crate::review::plan_digest_of(&args.change_id, &args.digest).map(|_| ())),

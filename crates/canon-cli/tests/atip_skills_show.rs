@@ -224,7 +224,7 @@ fn atip_skillsshow_10_the_first_line_of_every_help_is_the_pointer_and_the_line_b
     assert!(!points_at_both("Agents: \"canon schema --json\" describes every operation."));
     assert!(!points_at_both("Agents: \"canon skills list\" lists the guides and \"canon skills get <ID>\" shows one."));
     for (words, node) in tree_nodes() {
-        let help = node.clone().render_long_help().to_string();
+        let help = node.render_long_help().to_string();
         let mut lines = help.lines();
         assert!(points_at_both(lines.next().unwrap_or_default()), "`{words}`: the first line is the pointer");
         let below = lines.find(|line| !line.trim().is_empty()).unwrap_or_default();

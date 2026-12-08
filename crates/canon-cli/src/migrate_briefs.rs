@@ -260,7 +260,7 @@ fn rewrite(old: &str, brief: &Brief) -> Result<Rewrite, String> {
     for comment in &brief.comments {
         let first = comment.body.split_whitespace().next().unwrap_or_default();
         let canon = ["canon:section", "canon:hint", "canon:waive", "canon:kind"].contains(&first);
-        if !canon && !(is_approval_note(&comment.body) && comment.whole_line) {
+        if !(canon || is_approval_note(&comment.body) && comment.whole_line) {
             continue;
         }
         if !comment.whole_line {

@@ -180,7 +180,7 @@ impl Repo {
         files
             .into_iter()
             .map(|p| p.strip_prefix(self.path()).unwrap().to_path_buf())
-            .filter(|p| !p.starts_with(".git") && !(skip_backup && p.starts_with(".canon/migrate-backup")))
+            .filter(|p| !(p.starts_with(".git") || skip_backup && p.starts_with(".canon/migrate-backup")))
             .map(|p| {
                 let bytes = fs::read(self.path().join(&p)).unwrap();
                 (p, bytes)

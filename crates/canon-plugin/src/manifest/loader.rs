@@ -166,7 +166,7 @@ mod tests {
         assert_eq!(errs[0].code(), "E-PLUGIN-DUP-ID");
         match &errs[0] {
             PluginLoadError::DuplicateId { id, .. } => assert_eq!(id, "porting"),
-            other => panic!("expected DuplicateId, got {other:?}"),
+            other @ PluginLoadError::Manifest { .. } => panic!("expected DuplicateId, got {other:?}"),
         }
     }
 

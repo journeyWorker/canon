@@ -215,11 +215,11 @@ mod tests {
             findings: Vec::new(),
             violations,
             corpus_violations: Vec::new(),
-            tombstoned_scenarios: Default::default(),
+            tombstoned_scenarios: BTreeSet::default(),
             change_states: Vec::new(),
-            set_aside: Default::default(),
+            set_aside: SetAside::default(),
             code_tree: None,
-            derived: Default::default(),
+            derived: Derived::default(),
             now: Utc::now(),
         }
     }

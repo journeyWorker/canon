@@ -97,7 +97,7 @@ impl ProfileGraph {
                 return Err(ResolveError::ExtendsCycle(name));
             }
             chain.push(name.clone());
-            cur = self.profiles[&name].extends.clone();
+            cur.clone_from(&self.profiles[&name].extends);
         }
         chain.reverse();
         Ok(chain)
@@ -295,11 +295,11 @@ mod tests {
                         version: "0.1.0".into(),
                         kind: PluginKind::Core,
                         depends: vec![Depends { id: "consumer.missing".into(), range: "^1.0.0".into() }],
-                        exports: Default::default(),
+                        exports: BTreeMap::default(),
                         options: vec![],
                     },
                     directives: vec![],
-                    enums: Default::default(),
+                    enums: BTreeMap::default(),
                 },
             },
         );

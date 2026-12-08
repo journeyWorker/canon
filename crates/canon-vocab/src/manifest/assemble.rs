@@ -101,9 +101,9 @@ mod tests {
     fn plugin(id: &str, directives: Vec<DirectiveDecl>) -> InstalledPlugin {
         InstalledPlugin {
             loaded: LoadedPlugin {
-                manifest: PluginManifest { id: id.into(), version: "0.1.0".into(), kind: PluginKind::Core, depends: vec![], exports: Default::default(), options: vec![] },
+                manifest: PluginManifest { id: id.into(), version: "0.1.0".into(), kind: PluginKind::Core, depends: vec![], exports: BTreeMap::default(), options: vec![] },
                 directives,
-                enums: Default::default(),
+                enums: BTreeMap::default(),
             },
         }
     }
@@ -113,7 +113,7 @@ mod tests {
         let d = DirectiveDecl { name: "task".into(), attrs: vec![AttrDecl { name: "desc".into(), required: true, ty: crate::manifest::types::Type::Str, default: None }] };
         let mut installed = InstalledPlugins::default();
         installed.by_id.insert(CORE_PLUGIN_ID.into(), plugin(CORE_PLUGIN_ID, vec![d]));
-        let active = vec![ActivePlugin { id: CORE_PLUGIN_ID.into(), options: Default::default() }];
+        let active = vec![ActivePlugin { id: CORE_PLUGIN_ID.into(), options: BTreeMap::default() }];
         let (snap, errs) = assemble_snapshot(&active, &installed);
         assert!(errs.is_empty());
         assert!(snap.directive("task").is_some());
@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn missing_canon_core_on_disk_never_panics() {
         let installed = InstalledPlugins::default();
-        let active = vec![ActivePlugin { id: CORE_PLUGIN_ID.into(), options: Default::default() }];
+        let active = vec![ActivePlugin { id: CORE_PLUGIN_ID.into(), options: BTreeMap::default() }];
         let (snap, errs) = assemble_snapshot(&active, &installed);
         assert!(errs.is_empty(), "canon.core missing-on-disk is tolerated, not an assembly error");
         assert!(snap.directives.is_empty());

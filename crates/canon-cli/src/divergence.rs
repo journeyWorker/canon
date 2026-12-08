@@ -678,8 +678,8 @@ mod tests {
         let (project_id, scenario_id_a, role, sha) = ids();
         let scenario_id_b = ScenarioId::parse("world.firstbuy-hotdeal.27").unwrap();
 
-        assert_eq!(run_stage(commit_args(dir.path(), &project_id, &scenario_id_a, &sha, &role), DivergenceStatus::Open, Default::default()), 0);
-        assert_eq!(run_stage(commit_args(dir.path(), &project_id, &scenario_id_b, &sha, &role), DivergenceStatus::Open, Default::default()), 0);
+        assert_eq!(run_stage(commit_args(dir.path(), &project_id, &scenario_id_a, &sha, &role), DivergenceStatus::Open, PromoteFlag::default()), 0);
+        assert_eq!(run_stage(commit_args(dir.path(), &project_id, &scenario_id_b, &sha, &role), DivergenceStatus::Open, PromoteFlag::default()), 0);
 
         let code = crate::gate::run_promote(dir.path(), Some(RecordKind::Divergence), false, false);
         assert_eq!(code, 0);
@@ -717,7 +717,7 @@ mod tests {
         });
         let malformed_location = stage(&gate_ctx_root(&dir), &malformed).unwrap();
 
-        assert_eq!(run_stage(commit_args(dir.path(), &project_id, &scenario_id, &sha, &role), DivergenceStatus::Open, Default::default()), 0);
+        assert_eq!(run_stage(commit_args(dir.path(), &project_id, &scenario_id, &sha, &role), DivergenceStatus::Open, PromoteFlag::default()), 0);
 
         // The gate judges every staged record before it promotes one: the malformed record makes the run a refusal that wrote nothing, so the
         // well-formed one stays staged beside it and no `run_seq` was consumed.
@@ -763,7 +763,7 @@ mod tests {
         let deferred_id = ScenarioId::parse("world.firstbuy-hotdeal.51").unwrap();
 
         // Something else is mid-`stage`.
-        assert_eq!(run_stage(commit_args(dir.path(), &project_id, &ScenarioId::parse("world.firstbuy-hotdeal.50").unwrap(), &sha, &role), DivergenceStatus::Open, Default::default()), 0);
+        assert_eq!(run_stage(commit_args(dir.path(), &project_id, &ScenarioId::parse("world.firstbuy-hotdeal.50").unwrap(), &sha, &role), DivergenceStatus::Open, PromoteFlag::default()), 0);
         let gate_ctx = GateCtx::from_repo(dir.path());
         let staging_dir = crate::gate::evidence_staging_dir(&gate_ctx.ledger_root);
         let staged_before = files_with_bytes(&staging_dir);

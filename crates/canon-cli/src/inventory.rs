@@ -944,11 +944,11 @@ fn plan_one_root<'f>(
             "",
             candidate.source_digest.clone(),
         );
-        record.scenario_digest = candidate.scenario_digest.clone();
+        record.scenario_digest.clone_from(&candidate.scenario_digest);
         record.lane = lane;
         record.case = case;
         record.subject_id = subject_id;
-        record.steps = candidate.steps.clone();
+        record.steps.clone_from(&candidate.steps);
         records.push(record);
     }
 

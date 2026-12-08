@@ -399,7 +399,7 @@ fn judged(repo: &Path, ctx: &GateContext, code_tree: &CodeTreeMemo, subject: &Su
             let gap = (!needed.is_empty()).then(|| {
                 let mut gap = Gap::new(repo, ctx, format!("chore change `{}` approved", change.as_str()), since, needed, false, Some(change.clone()));
                 gap.hits = hits;
-                gap.exempt = exempt.clone();
+                gap.exempt.clone_from(&exempt);
                 gap
             });
             Judged { change, gap, exempt }

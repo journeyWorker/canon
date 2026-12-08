@@ -340,7 +340,7 @@ pub fn drive_validator(doc: &Value, validator: &Value) -> Vec<String> {
         let names: Vec<String> = arguments.iter().map(|name| pointer(doc, name)).collect();
         if outcome.ok || outcome.exit != 2 || outcome.code.as_deref() != Some(code) {
             problems.push(format!("{tag}: was not refused with {code}: exit {} code {:?} field {:?} {:?}", outcome.exit, outcome.code, outcome.field, outcome.message));
-        } else if outcome.field.as_ref().is_none_or(|field| !names.contains(field) && !(field.is_empty() && names.len() > 1 && outcome.reason.as_deref() == Some("VALIDATOR"))) {
+        } else if outcome.field.as_ref().is_none_or(|field| !(names.contains(field) || field.is_empty() && names.len() > 1 && outcome.reason.as_deref() == Some("VALIDATOR"))) {
             problems.push(format!("{tag}: was refused with {code} but its field {:?} is none of {arguments:?}", outcome.field));
         }
         if !outcome.changed.is_empty() {

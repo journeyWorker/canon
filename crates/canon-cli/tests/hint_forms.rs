@@ -153,10 +153,10 @@ fn atip_contract11_10_every_hint_the_binary_prints_for_a_bare_group_or_a_bad_opt
     let (mut seen, mut groups, mut problems) = (0, 0, Vec::new());
     for (path, is_group) in &all {
         let mut args: Vec<&str> = path.iter().map(String::as_str).collect();
-        if !is_group {
-            args.push("--no-such-option-for-the-test");
-        } else {
+        if is_group {
             groups += 1;
+        } else {
+            args.push("--no-such-option-for-the-test");
         }
         args.push("--json");
         let out = hermetic::canon().args(&args).current_dir(dir.path()).env_remove("CANON_ROLE").output().expect("spawn canon");

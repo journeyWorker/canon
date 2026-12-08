@@ -1293,11 +1293,11 @@ mod tests {
         let surface = resolve_surface(dir.path(), ContextOptions::default());
         match &surface.policy.trust_required["p1"] {
             PolicyFieldSurface::Flat { value } => assert_eq!(value, "human"),
-            other => panic!("expected a flat value, got {other:?}"),
+            other @ PolicyFieldSurface::Cel { .. } => panic!("expected a flat value, got {other:?}"),
         }
         match &surface.policy.trust_required["p2"] {
             PolicyFieldSurface::Cel { expression } => assert_eq!(expression, "record.verdict == 'divergent' ? 'human' : 'agent'"),
-            other => panic!("expected a cel expression, got {other:?}"),
+            other @ PolicyFieldSurface::Flat { .. } => panic!("expected a cel expression, got {other:?}"),
         }
     }
 

@@ -1314,7 +1314,7 @@ fn asides(text: &str) -> Vec<(usize, String)> {
                 depth -= 1;
                 if depth == 0 {
                     let inner = text[start + c_len_at(text, start)..at].trim();
-                    if !(inner.chars().count() <= PAREN_LABEL_CHARS && !inner.contains(char::is_whitespace)) {
+                    if inner.chars().count() > PAREN_LABEL_CHARS || inner.contains(char::is_whitespace) {
                         out.push((start, inner.to_string()));
                     }
                 }
