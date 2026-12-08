@@ -17,7 +17,7 @@ name: Test
 # catalog, and the tests took ten times as long with no test failing.
 #
 # `rust` is the stack standard's Rust job (STD-CI), called from journeyWorker/ci by commit SHA: `rust.yml` runs `cargo fmt --all --check`, `cargo clippy --workspace
-# --all-targets -- -D warnings`, `cargo deny --locked check`, `cargo nextest run --workspace` and the doc tests, with the features the call names. It replaced the job
+# --all-targets -- -D warnings`, `cargo deny --locked check`, `cargo nextest run --workspace` and the doc tests, in the default features, as the jobs it replaced ran. It replaced the job
 # `deny` and the first clippy step of `clippy`. It does not replace `offline` (the network namespace, `--offline`, the output witness, the DuckDB and Forgejo tests, the
 # three callers, canon's gate, the start cost), and it runs neither `-D clippy::unwrap_used` nor `scripts/check_visibility.sh` nor `scripts/check_git_boundary.py`:
 # those stay in the jobs below. The call has no `timeout-minutes` (a job that calls a workflow takes none; `rust.yml` limits its job to 60 minutes), skips itself in a
@@ -158,6 +158,8 @@ jobs:
   # to, a full SHA (STD-CI-1); the runner is the pinned `ubuntu-26.04` (a JSON array, no default: STD-CI-2); `cache: github` because these are GitHub-hosted runners.
   # The called workflow reads the artifacts API (`skip-tested-tree`), so the call grants `actions: read`; a called workflow cannot hold more than its caller gives.
   # `scripts/check-release-workflow-safety.py` (`ci_call_errors`) holds the call to the SHA, an allowed runner and those permissions, and `record` to waiting for it.
+  # No `features`: the removed clippy and `deny` jobs ran the default features, and so does `offline`; only `atip` builds `remote-fake`, and `features` would also compile out
+  # the test `a_build_without_the_remote_fake_feature_ignores_canon_remote_fake` (it asserts the release shape) from the clippy, nextest and doc-test runs the call makes.
   rust:
     name: rust (journeyWorker/ci rust.yml)
     permissions:
@@ -167,7 +169,6 @@ jobs:
     with:
       runs-on: '["ubuntu-26.04"]'
       cache: github
-      features: remote-fake
 
   offline:
     name: cargo test --workspace (offline)
