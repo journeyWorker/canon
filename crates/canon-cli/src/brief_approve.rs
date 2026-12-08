@@ -270,6 +270,7 @@ struct Checked {
     /// The ref the call gave (`--relay-ref`).
     want_ref: Option<String>,
     /// `Some(ref)` when the entry of `digest` is to be replaced by `ref` (deleted for `None`); `None` when it already is what the call gives.
+    #[expect(clippy::option_option, reason = "three cases: the entry is left as it is, replaced by a ref, or deleted")]
     entry: Option<Option<String>>,
     /// The `Approved:` line (and the policy approval with it) is written; a call that only changes the ref leaves them.
     write_line: bool,

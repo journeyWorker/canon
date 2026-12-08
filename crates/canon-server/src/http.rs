@@ -146,9 +146,8 @@ pub fn serve(service: &Service, served: &Served, listen: &str) -> Result<(), Str
                 reply.add_header(header);
             }
         }
-        if request.respond(reply).is_err() {
-            continue;
-        }
+        // A client that went away is no reason to stop serving the next one.
+        let _ = request.respond(reply);
     }
     Ok(())
 }

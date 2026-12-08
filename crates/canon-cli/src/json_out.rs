@@ -161,6 +161,7 @@ impl Report for NoData {
 
 /// `Some(Some(dir))`: the leaf took `--repo dir`; `Some(None)`: it takes `--repo` and was not given one;
 /// `None` (never set, or [`set_repo_unused`]): the command names no repo, so `meta.context` is absent.
+#[expect(clippy::option_option, reason = "the three states are named in the doc comment above")]
 static REPO: OnceLock<Option<Option<PathBuf>>> = OnceLock::new();
 static WARNINGS: std::sync::Mutex<Vec<Warning>> = std::sync::Mutex::new(Vec::new());
 static FIRST_NEXT: std::sync::Mutex<Vec<crate::status::NextStep>> = std::sync::Mutex::new(Vec::new());

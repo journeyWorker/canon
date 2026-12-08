@@ -1379,6 +1379,7 @@ where
     T::deserialize(deserializer).map(Some)
 }
 
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's `skip_serializing_if` calls the function with a reference")]
 fn is_false(value: &bool) -> bool {
     !*value
 }

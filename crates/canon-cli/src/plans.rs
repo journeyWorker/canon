@@ -561,6 +561,7 @@ fn open_store(repo: &Path, canon_yaml_path: &Path) -> Result<(Store, PathBuf), P
 }
 
 /// One source's persisted/unwritten tallies.
+#[expect(clippy::struct_field_names, reason = "each field pairs a persisted count with its unwritten count")]
 struct Persisted {
     changes_persisted: usize,
     changes_unwritten: usize,

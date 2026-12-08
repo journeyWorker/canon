@@ -571,6 +571,7 @@ impl Drop for StagedBlob<'_> {
 /// Copy `reader` into `file`, returning the sha256 of the bytes copied.
 fn copy_hashed(reader: &mut impl Read, file: &mut File) -> std::io::Result<String> {
     let mut hasher = Sha256::new();
+    #[expect(clippy::large_stack_arrays, reason = "one 64 KiB read buffer, used by this call only")]
     let mut buffer = [0u8; 64 * 1024];
     loop {
         let read = reader.read(&mut buffer)?;

@@ -592,7 +592,7 @@ fn summarize_review(policy: &PolicyResolution, kinds: &BTreeMap<String, KindSurf
 }
 
 fn status_slugs(statuses: &[SubjectStatus]) -> Vec<String> {
-    statuses.iter().map(|s| subject_status_slug(s).to_string()).collect()
+    statuses.iter().map(|s| subject_status_slug(*s).to_string()).collect()
 }
 
 /// The outline's one-line `require_review` summary.
@@ -848,7 +848,7 @@ fn summarize_risk_tier(rule: &RiskTierRule) -> RiskTierSurface {
 /// `canon subjects move` and `canon query --status` accept, so the
 /// surface prints values an operator can paste straight back into
 /// `policy.yaml`.
-fn subject_status_slug(status: &SubjectStatus) -> &'static str {
+fn subject_status_slug(status: SubjectStatus) -> &'static str {
     match status {
         SubjectStatus::Proposed => "proposed",
         SubjectStatus::Specced => "specced",

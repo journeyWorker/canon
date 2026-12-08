@@ -217,7 +217,7 @@ impl PromotionEvaluation {
         let pairs = self.paired_metrics.get("pairs").copied().ok_or(PromotionEvidenceError::PairCountMissing)?;
         let uplift = self.paired_metrics.get("uplift").copied().ok_or(PromotionEvidenceError::UpliftMissing)?;
         let regressions = self.paired_metrics.get("regressions").copied().ok_or(PromotionEvidenceError::RegressionCountMissing)?;
-        if pairs <= 0.0 || pairs != self.baseline_result_digests.len() as f64 || uplift <= 0.0 || regressions != 0.0 {
+        if pairs <= 0.0 || (pairs - self.baseline_result_digests.len() as f64).abs() > f64::EPSILON || uplift <= 0.0 || regressions != 0.0 {
             return Err(PromotionEvidenceError::NoMeasuredUplift);
         }
         let derived_pass = pairs > 0.0 && uplift > 0.0 && regressions == 0.0;

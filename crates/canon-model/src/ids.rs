@@ -672,7 +672,7 @@ impl JsonSchema for ReviewId {
 }
 
 /// `pr`: a GitHub pull-request number. Half of the combined `sha`/`pr`
-/// join-spine row (["Joins": "reward signals ↔ trajectory"] on
+/// join-spine row (`["Joins": "reward signals ↔ trajectory"]` on
 /// [`Sha`]) — a positive integer, never a bare `u32` threaded through
 /// signatures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

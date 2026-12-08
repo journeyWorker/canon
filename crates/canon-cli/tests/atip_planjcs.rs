@@ -502,7 +502,7 @@ fn atip_planjcs_08_only_a_run_that_writes_takes_the_lock() {
     assert!(canon_cli::write_lock::POLICY.iter().all(|(path, _, reason)| !path.is_empty() && !reason.is_empty()), "every row has its reason");
     let (dir, args, _) = lock_repo();
     let root = dir.path();
-    let _held = FileLock::acquire(&lock_file(root), Duration::ZERO).unwrap();
+    let held = FileLock::acquire(&lock_file(root), Duration::ZERO).unwrap();
     let short = [("CANON_TEST_REPO_LOCK_WAIT_MS".to_string(), "200".to_string())];
     let mut preview = args;
     preview.push("--json".to_string());
@@ -514,7 +514,7 @@ fn atip_planjcs_08_only_a_run_that_writes_takes_the_lock() {
     assert_eq!(json_of(&writer)["error"]["code"], "REPO_LOCK_UNAVAILABLE", "a writer waits for the lock: {}", text(&writer));
     assert_eq!(writer.status.code(), Some(2));
     assert!(!root.join(".canon/ledger/kind=subject").exists(), "and wrote nothing");
-    drop(_held);
+    drop(held);
 
     // A run that polls holds the lock for each pass, not for the polling: a writer is not blocked by a watcher that is running.
     let mut watcher = spawn(root, &words(&["ingest-records", "--watch", "--interval-secs", "1", "--json"]), &[]);

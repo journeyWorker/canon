@@ -245,8 +245,6 @@ fn hive_partition_value(path: &Path, key: &str) -> Option<String> {
 mod tests {
     use std::path::PathBuf;
 
-    use canon_model::ids::RoleId;
-
     use super::*;
     use crate::verdict::{Becomes, Polarity, attach_regime_key, derive_verdict};
 
@@ -469,10 +467,6 @@ mod tests {
 
     #[test]
     fn authoring_role_stays_none_for_every_kind_the_adapter_emits() {
-        // ReviewPromotion is a ledger concept, never emitted by this
-        // adapter — RoleId import used only to keep this contract
-        // documented for a future reader diffing against `verdict.rs`.
-        let _unused_marker: Option<RoleId> = None;
         let outcome = parse_fixture();
         assert!(outcome.events.iter().all(|e| e.authoring_role.is_none()));
     }

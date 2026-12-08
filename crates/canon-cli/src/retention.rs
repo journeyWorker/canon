@@ -816,7 +816,7 @@ mod tests {
         let mut sink = CountingSink::default();
         write_audit_line(&mut sink, &json!({"operation": "query", "result_counts": {"matched": 3, "deleted": 0}})).unwrap();
         assert_eq!(sink.calls, 1, "the JSON and the newline go out together");
-        assert!(sink.bytes.ends_with(b"\n") && sink.bytes.iter().filter(|b| **b == b'\n').count() == 1);
+        assert!(sink.bytes.ends_with(b"\n") && String::from_utf8_lossy(&sink.bytes).matches('\n').count() == 1);
         let parsed: serde_json::Value = serde_json::from_slice(&sink.bytes).unwrap();
         assert_eq!(parsed["operation"], "query");
     }

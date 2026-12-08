@@ -204,6 +204,7 @@ const SAMPLES: &[(&str, &str, &str)] = &[
 ];
 
 /// A value of `argument` that is not in `excluded` (an enum's other member, a string that is none of them).
+#[expect(clippy::maybe_infinite_iter, reason = "the counter ends at the first name that is not excluded")]
 pub fn other_value(doc: &Value, example: &[String], argument: &Value, excluded: &BTreeSet<String>) -> Option<String> {
     if let Some(members) = argument["possibleValues"].as_array() {
         return members.iter().filter_map(Value::as_str).find(|member| !excluded.contains(*member)).map(str::to_string);
