@@ -2,7 +2,7 @@
 
 The full release notes before 0.32 are readable with `git show e304d13b:README.md`.
 
-## 0.52.1 — 2026-12-08
+## 0.52.1 (2026-12-08)
 
 A security patch: no command, report, schema or stored file changes (`canon-0-52-1-security`).
 
