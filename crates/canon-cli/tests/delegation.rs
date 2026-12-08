@@ -674,7 +674,7 @@ fn review_release053_05_briefs_get_and_status_judge_each_entry_on_its_own_scope(
     assert_eq!((shown["data"]["delegation"][0]["ready"].clone(), shown["data"]["delegation"][0]["unmet"].clone()), (false.into(), "SCOPE_KINDS".into()), "{shown}");
     // The change is the subject's scope once a scenario answers to it; then the status asks the human, and the delegation names no step.
     ok(r, &["scenarios", "create", "--id", "cart.add.01", "--title", "t", "--subject", "s", "--flow", "F1", "--change", "a", "--json"]);
-    let status = json(&ok(r, &["status", "--as", "orchestrator", "--json"]));
+    let status = json(&ok(r, &["status", "--json"]));
     let next = status["meta"]["next"].as_array().cloned().unwrap_or_default();
     assert!(next.iter().any(|step| step["x-canon"]["actor"] == "human"), "the human's step stays: {next:?}");
     assert!(!mentions(&next, "orchestrator", "briefs.approve", true), "{next:?}");
