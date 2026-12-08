@@ -174,8 +174,9 @@ impl Forgejo {
 
     /// Forgejo's version.
     pub fn version(&self) -> Result<String, ForgejoError> {
-        // public: `server.get` answers before `prepare` has written the admin token
-        let (_, value) = self.with_auth(Auth::None).expect("GET", "/version", None, &[200])?;
+        // with the admin credential: the chart's Forgejo sets `REQUIRE_SIGNIN_VIEW`, so an anonymous
+        // `/version` is 403; before `prepare` has written the token the server is not ready
+        let (_, value) = self.expect("GET", "/version", None, &[200])?;
         Ok(value["version"].as_str().unwrap_or_default().to_string())
     }
 
