@@ -1,14 +1,49 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>journeyWorker/ci//renovate/default#v1.0.0"],
+  "extends": [
+    "github>journeyWorker/ci//renovate/default#v1.0.0"
+  ],
   "platformAutomerge": false,
   "packageRules": [
-    { "description": "Rust crates move together", "matchManagers": ["cargo"], "groupName": "cargo" },
-    { "description": "bun workspaces move together", "matchManagers": ["bun", "npm"], "groupName": "bun" },
+    {
+      "description": "Rust crates move together",
+      "matchManagers": [
+        "cargo"
+      ],
+      "groupName": "cargo"
+    },
+    {
+      "description": "bun workspaces move together",
+      "matchManagers": [
+        "bun",
+        "npm"
+      ],
+      "groupName": "bun"
+    },
     {
       "description": "GitHub Actions digests move together and wait for the canon owner: the release workflows have no test run of their own",
-      "matchManagers": ["github-actions"],
+      "matchManagers": [
+        "github-actions"
+      ],
       "groupName": "github-actions",
+      "automerge": false
+    },
+    {
+      "description": "The release image and the Rust toolchain wait for the canon owner: deploy/image is built only at release, and a toolchain bump must move rust-toolchain.toml, rust-version, alpine_image and the Dockerfile FROM together, which no Renovate PR does",
+      "matchFileNames": [
+        "deploy/**",
+        "rust-toolchain.toml",
+        "**/Dockerfile"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "Rust toolchain and base images wait for the canon owner",
+      "matchDepNames": [
+        "rust",
+        "alpine",
+        "rust-lang/rust"
+      ],
       "automerge": false
     }
   ]
