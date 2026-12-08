@@ -1,5 +1,7 @@
 # Eval 6 결과: canon 0.18.0 on omp, 출하된 subject의 범위 확장 (2026-10-14)
 
+> 조사 기록, 값 갱신 없음
+
 `PROTOCOL-6.md` 기준. 레포 `nyan-omp-019`, 로그 `run-j-omp-019-t{1,2}.log`, 세션 `~/.omp/agent/sessions/-Workspace-canon-dogfood-nyan-omp-019/` (메인 + 서브에이전트 5: ArtV2, TestsEnemiesBosses, TestsWeaponsEvoChest, TestsE2E, ReviewerV2).
 
 ## 인수 기준

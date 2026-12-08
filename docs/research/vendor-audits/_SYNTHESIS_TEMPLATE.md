@@ -1,5 +1,7 @@
 # Vendor Audit — <vendor> — Synthesis
 
+> Research record, values not updated
+
 Rollup of the N per-surface audits at `docs/research/vendor-audits/<vendor>/`.
 Every claim cites a source audit (`[<slug>.md §X.Y]`) or is prefixed
 "Synthesis note:" with an explicit rationale.

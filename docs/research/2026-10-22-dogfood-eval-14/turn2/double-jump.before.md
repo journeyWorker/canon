@@ -1,5 +1,7 @@
 # 공중 두 번째 점프
 
+> 조사 기록, 값 갱신 없음
+
 <!-- canon:section intent role=context -->
 ## 의도
 

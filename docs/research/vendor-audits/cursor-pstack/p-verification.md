@@ -1,5 +1,7 @@
 # Surface — p-verification
 
+> Research record, values not updated
+
 **Vendor paths**: `vendors/cursor-plugins/pstack/skills/create-verification-skill`, `vendors/cursor-plugins/pstack/skills/maintain-verification-skill`, `vendors/cursor-plugins/pstack/skills/create-formal-verification-skill`, `vendors/cursor-plugins/pstack/skills/maintain-formal-verification-skill`, `vendors/cursor-plugins/pstack/skills/benchmark-checklist`, `vendors/cursor-plugins/pstack/skills/blast-radius`, `vendors/cursor-plugins/pstack/skills/correct`, `vendors/cursor-plugins/pstack/skills/show-me-your-work`, `vendors/cursor-plugins/pstack/skills/interrogate`, `vendors/cursor-plugins/pstack/skills/arena`, `vendors/cursor-plugins/pstack/skills/swarm`, `vendors/cursor-plugins/pstack/skills/tdd`
 
 **Scale**: 12 skill files / approximately 500 lines of workflow guidance

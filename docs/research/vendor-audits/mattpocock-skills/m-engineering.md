@@ -1,5 +1,7 @@
 # Surface — m-engineering
 
+> Research record, values not updated
+
 **Vendor paths**: `vendors/mattpocock-skills/skills/engineering/README.md`, `vendors/mattpocock-skills/skills/engineering/*/SKILL.md`, and supporting files under `vendors/mattpocock-skills/skills/engineering/`
 **Scale**: 20 engineering skill directories plus supporting templates and references; approximately 20 primary `SKILL.md` files and several companion documents. LOC was not mechanically measured.
 **Primary language(s)**: Markdown, Bash templates, and embedded TypeScript examples.

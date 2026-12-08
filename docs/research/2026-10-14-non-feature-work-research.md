@@ -1,5 +1,7 @@
 # Non-feature work in spec-driven and agentic-development systems
 
+> Research record, values not updated
+
 Research date: 2026-10-14. Sources are linked to primary documentation, repositories, or the originating author. A claim marked **[UNVERIFIED]** means the primary source reviewed does not define that point; it is not a claim that the tool cannot do it.
 
 ## Comparison

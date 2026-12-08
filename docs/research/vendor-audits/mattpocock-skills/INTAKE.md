@@ -1,5 +1,7 @@
 # Intake — mattpocock-skills
 
+> Research record, values not updated
+
 **GO.**
 
 Small composable engineering/productivity skills from one author's daily use, explicitly positioned against process-owning frameworks (GSD, BMAD, Spec-Kit). Health: 299k stars, 4 contributors, ≥100 commits in the last 90 days, pushed 2026-10-19. License: MIT.

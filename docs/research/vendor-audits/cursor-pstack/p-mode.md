@@ -1,5 +1,7 @@
 # Surface — p-mode
 
+> Research record, values not updated
+
 **Vendor paths**: `vendors/cursor-plugins/pstack/skills/poteto-mode/`, `vendors/cursor-plugins/pstack/skills/poteto-help/`, `vendors/cursor-plugins/pstack/skills/setup-pstack/`  
 **Scale**: 46 files, approximately 2,500 lines across one main mode, 23 playbooks, setup/help skills, scripts, and orchestration support.  
 **Primary language(s)**: Markdown, TypeScript, shell, JSON.  

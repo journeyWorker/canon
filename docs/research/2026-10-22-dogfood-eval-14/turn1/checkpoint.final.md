@@ -1,5 +1,7 @@
 # 체크포인트 깃발
 
+> 조사 기록, 값 갱신 없음
+
 <!-- canon:section intent role=context -->
 ## 의도
 

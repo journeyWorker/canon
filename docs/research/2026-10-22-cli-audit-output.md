@@ -1,5 +1,7 @@
 # canon CLI audit — output, JSON contract, errors, exit codes, versioning
 
+> Research record, values not updated
+
 Auditor: OutputAudit. Binary: installed `canon 0.25.0` (main e347991f). Skill: `cli-interface-design`
 (Output + JSON contract + Errors sections). Scratch repo: `git init` + `canon init --providers=omp` + subject
 `login`/`logout`, feature + 6 scenarios, 2 changes (one approved brief), evidence, review, findings, divergences,
