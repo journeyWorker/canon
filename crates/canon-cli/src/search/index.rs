@@ -48,7 +48,7 @@ impl From<rusqlite::Error> for IndexError {
 
 /// A count or index as the SQLite integer that stores it; one past the largest SQLite integer is an error, never a clamp.
 fn to_sql(value: usize) -> Result<i64, IndexError> {
-    i64::try_from(value).map_err(|_| IndexError(format!("the index database cannot hold {value}: it is past the largest integer SQLite stores")))
+    i64::try_from(value).map_err(|error| IndexError(format!("the index database cannot hold {value}: {error}")))
 }
 
 /// The count or index stored in `column` of a row; a negative value is an error, never a zero.
