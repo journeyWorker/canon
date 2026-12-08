@@ -1,7 +1,6 @@
 //! Shared helpers of the grammar test suite (`tests/grammar_t*.rs`, 0.28 T3-T12):
 //! the generated spec as data, the per-leaf table (`docs/design/cli-commands-0.28.md`)
-//! and the vocabulary (`docs/design/cli-vocabulary.tsv`) parsed, and a scratch
-//! repository the leaves run in.
+//! parsed, and a scratch repository the leaves run in.
 //!
 //! Each test binary uses a subset, so dead-code warnings are expected here.
 #![expect(dead_code, reason = "each test binary that includes this module uses a subset")]
