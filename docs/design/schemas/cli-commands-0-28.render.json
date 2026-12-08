@@ -1,5 +1,5 @@
 {
-  "$schema": "https://github.com/KantoRegion/skills/skills/document-standard/schemas/render.schema.json",
+  "$schema": "./render.schema.json",
   "schemaVersion": 1,
   "kind": "cli-commands-0-28",
   "tables": [
