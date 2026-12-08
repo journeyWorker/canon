@@ -21,7 +21,7 @@ Feature: remote release0522
     When the path the chart's readinessProbe names is asked with no credential
     Then it answers 200, so the pod is ready before the prepare hook runs
 
-  # canon: {"schema":1,"at":"2026-12-08T16:46:31Z","actor":{"agent_id":"canon-scaffold","role":"planner"}}
+  # canon: {"schema":1,"at":"2026-12-08T22:48:44Z","actor":{"agent_id":"canon-scaffold","role":"planner"}}
   @subject:release-052
   @case:failure
   @flow:canon-0-52-2-server-ready.F2
@@ -31,7 +31,7 @@ Feature: remote release0522
     When server.get is asked, and prepare is run again, and server.get is asked again
     Then the first is 503 UPSTREAM_UNAVAILABLE naming the admin token file and prepare, and the second is 200
 
-  # canon: {"schema":1,"at":"2026-12-08T16:46:31Z","actor":{"agent_id":"canon-scaffold","role":"planner"}}
+  # canon: {"schema":1,"at":"2026-12-08T22:49:16Z","actor":{"agent_id":"canon-scaffold","role":"planner"}}
   @subject:release-052
   @case:failure
   @flow:canon-0-52-2-server-ready.F1

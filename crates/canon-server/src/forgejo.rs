@@ -168,7 +168,7 @@ impl Forgejo {
 
     /// Forgejo's version.
     pub fn version(&self) -> Result<String, ForgejoError> {
-        // with the client's credential: the chart's Forgejo sets `REQUIRE_SIGNIN_VIEW`, so an anonymous `/version` is 403;
+        // with the credential the client was made with (the server's admin token file, `Service::new`): the chart's Forgejo sets `REQUIRE_SIGNIN_VIEW`, so an anonymous `/version` is 403;
         // before `prepare` has written the token the call is `UPSTREAM_UNAVAILABLE`, naming the token file
         let (_, value) = self.expect("GET", "/version", None, &[200])?;
         Ok(value["version"].as_str().unwrap_or_default().to_string())
