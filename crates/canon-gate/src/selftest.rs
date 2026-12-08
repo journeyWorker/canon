@@ -425,11 +425,7 @@ impl SelftestReport {
     /// parity.py's own two-way exit-code contract, reused (`GateReport::exit_code`'s
     /// identical shape): `0` clean, `1` on any fixture mismatch.
     pub fn exit_code(&self) -> i32 {
-        if self.is_clean() {
-            0
-        } else {
-            1
-        }
+        i32::from(!self.is_clean())
     }
 
     pub fn format_human(&self) -> String {

@@ -917,7 +917,7 @@ fn atip_claim20_21_a_paged_preview_puts_the_commit_step_first_and_the_next_page_
     let preview = repo.preview(&["--limit", "1"]);
     assert_eq!(commit_step_leads(&preview), Ok(()), "{preview}");
 
-    let mut swapped = preview.clone();
+    let mut swapped = preview;
     swapped["meta"]["next"].as_array_mut().expect("steps").swap(0, 1);
     let failure = commit_step_leads(&swapped).expect_err("the order test fails an answer whose first step is the next page");
     assert!(failure.starts_with("meta.next[0]"), "{failure}");

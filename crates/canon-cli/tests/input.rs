@@ -716,7 +716,7 @@ fn flags_on_the_command_line_apply_to_every_element() {
     let repo = dir.path();
     // `--dry-run` on the command line makes the whole batch a preview
     let before = tree(repo);
-    let out = canon(repo, home.path(), &["inventory", "sync", "--dry-run", "--input", r#"[{}]"#, "--json"], None);
+    let out = canon(repo, home.path(), &["inventory", "sync", "--dry-run", "--input", r"[{}]", "--json"], None);
     let body = json_of(&out);
     assert_eq!(out.status.code(), Some(0), "{body}");
     assert_eq!(body["data"]["items"].as_array().unwrap().len(), 1);

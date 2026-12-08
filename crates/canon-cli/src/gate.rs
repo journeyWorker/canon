@@ -645,7 +645,7 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
         Ok(Some(atom)) => match typed_path_evidence(&repo, &atom, &raw_records, &task_id) {
             Ok(pair) => pair,
             Err(e) => {
-                return crate::cli_error::failed("TASK_EVIDENCE_INVALID", e.clone()).hint(atip::Hint::text("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`")).emit("canon tasks done", json);
+                return crate::cli_error::failed("TASK_EVIDENCE_INVALID", e).hint(atip::Hint::text("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`")).emit("canon tasks done", json);
             }
         },
         Ok(None) => {
@@ -653,13 +653,13 @@ pub fn run_task(repo: &Path, task_id_str: &str, json: bool) -> u8 {
             let notes = match notes_of(same_task_id, &task_id) {
                 Ok(n) => n,
                 Err(e) => {
-                    return crate::cli_error::failed("TASK_EVIDENCE_INVALID", e.clone()).hint(atip::Hint::text("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`")).emit("canon tasks done", json);
+                    return crate::cli_error::failed("TASK_EVIDENCE_INVALID", e).hint(atip::Hint::text("fix the evidence row under the task in its plan document (the message names it), or re-record it with `canon evidence add`")).emit("canon tasks done", json);
                 }
             };
             (canon_gate::history::evidence_history(&gate_context).to_vec(), notes)
         }
         Err(e) => {
-            return crate::cli_error::refused("TYPED_ATOMS_INVALID", e.clone()).hint(atip::Hint::text("fix the typed evidence atom in the plan task (the message names it), then run the command again")).emit("canon tasks done", json);
+            return crate::cli_error::refused("TYPED_ATOMS_INVALID", e).hint(atip::Hint::text("fix the typed evidence atom in the plan task (the message names it), then run the command again")).emit("canon tasks done", json);
         }
     };
 
@@ -1067,7 +1067,7 @@ pub fn run_promote(repo: &Path, kind: Option<RecordKind>, dry_run: bool, json: b
         }
     }
     let staging = GitTier::new(evidence_staging_dir(&ctx.ledger_root));
-    let committed = GitTier::new(ctx.ledger_root.clone());
+    let committed = GitTier::new(ctx.ledger_root);
     let drain = |dry_run: bool| match kind {
         Some(kind) => canon_gate::promote_only(kind, &staging, &committed, dry_run),
         None => gate_promote(&staging, &committed, dry_run),

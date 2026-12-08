@@ -418,7 +418,7 @@ fn f5_policy_unapproved_and_a_brief_check_blocker_come_in_their_order() {
     assert!(listed["data"]["errors"].as_array().unwrap().iter().any(|e| e["code"] == "DELEGATION_REQUIRED"), "the code is registered");
     let entry = json(&ok(r, &["schema", "--error", "DELEGATION_REQUIRED", "--json"]))["data"]["error"].clone();
     let mut reasons: Vec<&str> = entry["reasons"].as_array().unwrap().iter().map(|v| v["reason"].as_str().unwrap()).collect();
-    reasons.sort();
+    reasons.sort_unstable();
     assert_eq!(reasons, vec!["NO_GRANT", "NO_REVIEW", "OPEN_BLOCKER", "POLICY_UNAPPROVED", "REVIEW_REVISE", "SAME_ACTOR"]);
 }
 

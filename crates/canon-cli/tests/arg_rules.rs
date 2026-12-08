@@ -151,10 +151,10 @@ fn drive_rule_with(doc: &Value, at: usize, find: Find<'_>) -> Vec<String> {
     // A call that meets it is not refused for it.
     match find(doc, &provision.example, Goal::Satisfy(at)) {
         None => {
-            if !matches!(rule.rule, RuleKind::AtLeastOne | RuleKind::ExactlyOne | RuleKind::AtMostOne | RuleKind::Requires | RuleKind::Forbids) {
-                problems.push(format!("{tag}: no call meets it"));
-            } else {
+            if matches!(rule.rule, RuleKind::AtLeastOne | RuleKind::ExactlyOne | RuleKind::AtMostOne | RuleKind::Requires | RuleKind::Forbids) {
                 problems.push(format!("{tag}: no call meets it and exercises it"));
+            } else {
+                problems.push(format!("{tag}: no call meets it"));
             }
         }
         Some(found) => {
@@ -250,7 +250,7 @@ pub fn drive_domain(doc: &Value, argument: &Value) -> Vec<String> {
         let code = if own_bound { code } else { "INPUT_INVALID" };
         let tag = format!("`{path}` --{name} {value:?} ({} {domain})", if inside { "inside" } else { "outside" });
         let mut assignment = base.clone();
-        assignment.insert(name.to_string(), vec![value.clone()]);
+        assignment.insert(name.to_string(), vec![value]);
         if let Err(problem) = rule_support::repair(doc, &provision.example, &rules, &mut assignment, name) {
             problems.push(format!("{tag}: {problem}"));
             continue;

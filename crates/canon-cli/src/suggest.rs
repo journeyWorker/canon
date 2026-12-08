@@ -51,7 +51,7 @@ fn ranked<'a>(received: &str, candidates: impl Iterator<Item = (&'a str, &'a str
             found.push((d, order, shown));
         }
     }
-    found.sort();
+    found.sort_unstable();
     found.dedup_by(|a, b| a.2 == b.2);
     found.into_iter().take(LIMIT).map(|(_, _, shown)| shown.to_string()).collect()
 }

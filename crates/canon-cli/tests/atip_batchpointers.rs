@@ -128,7 +128,7 @@ fn atip_batchpointers_01_a_preflight_refusal_is_the_items_code_at_its_index_with
         (out.status.code(), body["error"]["code"].as_str().unwrap_or_default().to_string(), body["error"]["field"].as_str().unwrap_or_default().to_string())
     };
     assert_eq!((exit, code.as_str(), field.as_str()), (Some(2), "INPUT_CONFLICT", "/1/id"));
-    let (exit, body) = run_batch(repo, &leaf, &[good.clone(), json!(3)]);
+    let (exit, body) = run_batch(repo, &leaf, &[good, json!(3)]);
     assert_eq!((exit, body["error"]["reason"].as_str(), body["error"]["field"].as_str()), (Some(2), Some("NOT_OBJECT"), Some("/1")), "{body}");
     assert_eq!(tree(repo), before);
 }

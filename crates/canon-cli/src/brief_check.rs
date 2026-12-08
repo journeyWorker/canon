@@ -2316,7 +2316,7 @@ mod tests {
     fn asides_outside_code_count_unless_they_are_labels() {
         let found: Vec<String> = asides("a (one two) b (F1) c (30초) d `f(x)` (see later) e （전각 설명）.").into_iter().map(|(_, s)| s).collect();
         assert_eq!(found, ["one two", "see later", "전각 설명"]);
-        assert!(asides("an (unclosed aside and a closed one) (x").len() == 1);
+        assert_eq!(asides("an (unclosed aside and a closed one) (x").len(), 1);
     }
 
     #[test]

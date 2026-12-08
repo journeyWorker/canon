@@ -318,7 +318,7 @@ mod tests {
         let n = name(&c, "00000000");
         assert_eq!(n.key.len(), 17);
         assert!(n.key.starts_with('h'));
-        assert!(name(&components(RecordKind::Handoff, &json!({"id": "Short/one"})).unwrap(), "00000000").key == "+53hort+2fone");
+        assert_eq!(name(&components(RecordKind::Handoff, &json!({"id": "Short/one"})).unwrap(), "00000000").key, "+53hort+2fone");
     }
 
     #[test]

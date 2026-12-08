@@ -126,7 +126,7 @@ impl Server {
             forgejo_version: data["forgejoVersion"].as_str().unwrap_or_default().to_string(),
         };
         if info.surface != remote::SURFACE {
-            return Err(refused("REMOTE_SERVER_UNSUPPORTED", format!("the canon server speaks surface {} and this canon {}", info.surface, remote::SURFACE)).received(info.surface.clone()));
+            return Err(refused("REMOTE_SERVER_UNSUPPORTED", format!("the canon server speaks surface {} and this canon {}", info.surface, remote::SURFACE)).received(info.surface));
         }
         if !info.layouts.contains(&u64::from(remote::LAYOUT)) {
             return Err(refused("REMOTE_LAYOUT_UNSUPPORTED", format!("the canon server serves layouts {:?} and this canon reads layout {}", info.layouts, remote::LAYOUT)));

@@ -733,7 +733,7 @@ pub(crate) fn admit_source_candidates(
     let mut accepted_changes = Vec::with_capacity(changes.len());
     for change in changes {
         if seen_change_ids.contains(&change.change_id) {
-            duplicate_change_ids.insert(change.change_id.clone());
+            duplicate_change_ids.insert(change.change_id);
         } else {
             seen_change_ids.insert(change.change_id.clone());
             accepted_changes.push(change);

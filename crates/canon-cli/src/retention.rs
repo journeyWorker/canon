@@ -361,15 +361,15 @@ pub fn run_purge(repo: &Path, kind: RecordKind, before: DateTime<Utc>, mode: &Mo
         let registry_matched: usize = outcome.stores.iter().map(|r| r.matched).sum();
         let registry_deleted: usize = outcome.stores.iter().map(|r| r.deleted).sum();
         let learn_counts = if let Some(store) = learn_store {
-            if !commit {
-                Some((learn_preflight.expect("trajectory preflight count"), 0))
-            } else {
+            if commit {
                 let count = store.purge_before(before, false).map_err(|err| RetentionError::PartialPurge {
                     matched: registry_matched + learn_preflight.unwrap_or(0),
                     deleted: registry_deleted,
                     reason: format!("learn parquet store failed after tier deletion: {err}"),
                 })?;
                 Some((learn_preflight.unwrap_or(count), count))
+            } else {
+                Some((learn_preflight.expect("trajectory preflight count"), 0))
             }
         } else {
             None

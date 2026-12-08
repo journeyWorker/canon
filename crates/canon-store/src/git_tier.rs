@@ -299,7 +299,7 @@ impl GitTier {
             return Ok(Vec::new());
         }
         let mut candidates: Vec<Candidate> = Vec::new();
-        for entry in walkdir::WalkDir::new(&kind_dir).sort_by_file_name().into_iter() {
+        for entry in walkdir::WalkDir::new(&kind_dir).sort_by_file_name() {
             let entry = entry.map_err(|err| StoreError::Policy(format!("failed to scan `{}`: {err}", kind_dir.display())))?;
             let file_type = entry.file_type();
             if file_type.is_symlink() {
@@ -908,7 +908,7 @@ mod tests {
         let edited_path = dir.path().join(&edited);
         let same_size_garbage = vec![b'x'; usize::try_from(std::fs::metadata(&edited_path).unwrap().len()).unwrap()];
         std::fs::write(&edited_path, same_size_garbage).unwrap();
-        set_age(&edited_path, hour - std::time::Duration::from_secs(5));
+        set_age(&edited_path, hour.checked_sub(std::time::Duration::from_secs(5)).unwrap());
         std::fs::remove_file(dir.path().join(&gone)).unwrap();
         tier.write(&change_named("added-change")).unwrap();
 
@@ -1035,7 +1035,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let tier = GitTier::new(dir.path());
         let envelope = Envelope::new(1, RecordKind::Change, Utc::now(), actor());
-        let change = Change::new(envelope.clone(), ChangeId::parse("s2-tiered-storage").unwrap(), "S2", "x", ChangeStatus::Proposed);
+        let change = Change::new(envelope, ChangeId::parse("s2-tiered-storage").unwrap(), "S2", "x", ChangeStatus::Proposed);
         tier.write(&change).unwrap();
         let err = tier.write(&change).unwrap_err();
         assert!(matches!(err, StoreError::DuplicatePath { .. }), "expected DuplicatePath, got {err:?}");

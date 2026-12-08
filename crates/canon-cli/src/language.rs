@@ -330,15 +330,12 @@ fn script_of(language: &Language) -> Script {
 /// it has too few letters to read.
 pub fn resolve(declared: Option<&Language>, brief: &Tally) -> Resolved {
     let detected = brief.script();
-    match declared {
-        Some(language) => {
-            let note = detected.filter(|script| *script != script_of(language)).map(|script| format!("the text reads as {}", script.tag()));
-            Resolved { language: language.clone(), source: Source::Configured, note }
-        }
-        None => {
-            let language = detected.map_or_else(Language::unset, |script| Language { tag: script.tag().to_string() });
-            Resolved { language, source: Source::Detected, note: None }
-        }
+    if let Some(language) = declared {
+        let note = detected.filter(|script| *script != script_of(language)).map(|script| format!("the text reads as {}", script.tag()));
+        Resolved { language: language.clone(), source: Source::Configured, note }
+    } else {
+        let language = detected.map_or_else(Language::unset, |script| Language { tag: script.tag().to_string() });
+        Resolved { language, source: Source::Detected, note: None }
     }
 }
 

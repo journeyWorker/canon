@@ -79,7 +79,7 @@ fn name(option: &Value) -> &str {
 fn every_option_says_what_it_is() {
     let mut problems = Vec::new();
     for (leaf, option) in all_options() {
-        if option["reserved"] != true && !option["help"].as_str().is_some_and(|h| !h.trim().is_empty()) {
+        if option["reserved"] != true && option["help"].as_str().is_none_or(|h| h.trim().is_empty()) {
             problems.push(format!("`{leaf}` --{}: no help", name(option)));
         }
     }

@@ -218,7 +218,7 @@ pub fn validate_body(kind: RecordKind, raw: &RawRecord) -> Result<(), EvidenceVi
         // (S2 assignment's S1-interface note: "the ledger-read loop
         // calls it directly") rather than re-deriving the same
         // scenario_id-grammar + verdict-enum checks a second time.
-        RecordKind::Evidence => canon_model::validate_evidence(raw).map(|_| ()),
+        RecordKind::Evidence => canon_model::validate_evidence(raw),
         RecordKind::Subject => try_deserialize!(Subject),
         // s43: the `disposition` ⇔ `resolution_sha` biconditional is
         // enforced by `Finding`'s OWN `Deserialize` (canon-model keeps

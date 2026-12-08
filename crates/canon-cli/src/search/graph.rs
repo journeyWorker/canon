@@ -277,7 +277,7 @@ pub fn build(corpus: &Corpus) -> Graph {
     let brief_id = |brief: &BriefNode| format!("brief:{}#{}", brief.change, brief.name);
     for brief in &corpus.briefs {
         let id = brief_id(brief);
-        nodes.insert(id.clone(), Node { id: id.clone(), kind: "brief".to_string(), title: brief.title.clone(), body: brief.text.clone(), placeholder: false, refs: 0 });
+        nodes.insert(id.clone(), Node { id, kind: "brief".to_string(), title: brief.title.clone(), body: brief.text.clone(), placeholder: false, refs: 0 });
     }
 
     // Lookup tables for the reference fields.

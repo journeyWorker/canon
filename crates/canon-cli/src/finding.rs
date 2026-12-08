@@ -722,7 +722,7 @@ pub fn run_add(repo: &Path, args: &FindingArgs) -> u8 {
     let natural_key = match resolve_partition(RecordKind::Finding, &body) {
         Ok(key) => key.natural_key,
         Err(violation) => {
-            return crate::cli_error::refused("FINDING_ARGUMENT_INVALID", violation.detail.clone()).hint(atip::Hint::text("`canon schema findings.create` lists the accepted arguments and their forms")).emit("canon findings create", args.json);
+            return crate::cli_error::refused("FINDING_ARGUMENT_INVALID", violation.detail).hint(atip::Hint::text("`canon schema findings.create` lists the accepted arguments and their forms")).emit("canon findings create", args.json);
         }
     };
 
@@ -1772,14 +1772,14 @@ mod tests {
         let (dir, head) = git_repo();
         let mut raised = args("s44-spec-derived-worklist", 1, 1);
         raised.file_ref = Some("crates/canon-cli/src/finding.rs:1-2".to_string());
-        raised.introduced_rev = Some(head.clone().to_string());
+        raised.introduced_rev = Some(head.to_string());
         raised.introduced_unknown = false;
-        raised.rev = head.clone().to_string();
+        raised.rev = head.to_string();
         assert_eq!(run_add(dir.path(), &raised), 0);
         promote_staged(dir.path());
 
         let mut close = close_args("s44-spec-derived-worklist", 1, 1, FindingDisposition::Fixed);
-        close.resolution_rev = Some(head.clone().to_string());
+        close.resolution_rev = Some(head.to_string());
         close.actor_id = "someone-who-fixed-it".to_string();
         assert_eq!(run_close(dir.path(), &close), 0);
 

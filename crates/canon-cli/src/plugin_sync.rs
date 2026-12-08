@@ -142,7 +142,7 @@ impl PortingOverlaySource {
 }
 
 impl OverlaySource for PortingOverlaySource {
-    fn plugin_id(&self) -> &str {
+    fn plugin_id(&self) -> &'static str {
         "porting"
     }
 

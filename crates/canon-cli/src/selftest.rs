@@ -78,11 +78,7 @@ impl SelftestReport {
     /// --suite trust-spine-gate`'s `SelftestReport::exit_code`): `0` clean, `1` on any
     /// suite failure.
     pub fn exit_code(&self) -> u8 {
-        if self.is_clean() {
-            0
-        } else {
-            1
-        }
+        u8::from(!self.is_clean())
     }
 
     pub fn format_human(&self) -> String {

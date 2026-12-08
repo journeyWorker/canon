@@ -108,7 +108,7 @@ fn plant_refused_task(git_root: &std::path::Path) -> std::path::PathBuf {
         "the planted file must sit at exactly the path its own content resolves to, or it is refused by the LAYOUT gate instead"
     );
     assert!(
-        canon_store::partition::validate_body(RecordKind::Task, &RawRecord(body.clone())).is_err(),
+        canon_store::partition::validate_body(RecordKind::Task, &RawRecord(body)).is_err(),
         "this test is only meaningful while a `kind=task` body with no `actor` fails its schema — if `Envelope.actor` ever becomes optional, the plant needs a new omission"
     );
     path

@@ -730,17 +730,14 @@ fn resolve_subject_tag(scanned: &ScannedScenario, root_id: &ProjectId, diagnosti
             first
         ));
     }
-    match SubjectId::parse(first) {
-        Ok(id) => Some(id),
-        Err(_) => {
-            diagnostics.push(format!(
-                "scenario `{}` under root `{}` has a malformed `@subject:{}` tag (not a kebab-case subject slug) — indexed without the subject join",
-                scanned.scenario_id.as_str(),
-                root_id.as_str(),
-                first
-            ));
-            None
-        }
+    if let Ok(id) = SubjectId::parse(first) { Some(id) } else {
+        diagnostics.push(format!(
+            "scenario `{}` under root `{}` has a malformed `@subject:{}` tag (not a kebab-case subject slug) — indexed without the subject join",
+            scanned.scenario_id.as_str(),
+            root_id.as_str(),
+            first
+        ));
+        None
     }
 }
 

@@ -603,12 +603,12 @@ fn latest_records(ctx: &GateContext) -> Vec<&EvidenceRecord> {
     let by_scenario: Vec<&EvidenceRecord> = ctx.evidence.iter().filter(|r| r.scenario_id.is_some()).collect();
     let mut latest: BTreeSet<*const EvidenceRecord> = BTreeSet::new();
     for record in latest_by_key(&by_task, |r| r.task_id.clone()) {
-        latest.insert(*record as *const canon_model::EvidenceRecord);
+        latest.insert(std::ptr::from_ref::<canon_model::EvidenceRecord>(*record));
     }
     for record in latest_by_key(&by_scenario, |r| (r.project_id.clone(), r.scenario_id.clone())) {
-        latest.insert(*record as *const canon_model::EvidenceRecord);
+        latest.insert(std::ptr::from_ref::<canon_model::EvidenceRecord>(*record));
     }
-    let declared = ctx.evidence.iter().filter(|r| latest.contains(&(*r as *const canon_model::EvidenceRecord)));
+    let declared = ctx.evidence.iter().filter(|r| latest.contains(&std::ptr::from_ref::<canon_model::EvidenceRecord>(*r)));
     let audits = crate::audit::latest_audits(ctx).into_values();
     declared.chain(audits).filter(|r| !r.attachments.is_empty()).collect()
 }
@@ -1107,7 +1107,7 @@ mod tests {
         assert!(stored_blob(dir.path(), &a).matches(&a), "the other writer's blob survives the rollback");
         let mut left: Vec<String> = std::fs::read_dir(store_dir(dir.path())).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
         left.sort();
-        let mut expected = vec![a.clone(), b.clone()];
+        let mut expected = vec![a, b];
         expected.sort();
         assert_eq!(left, expected, "A's blob and B's blocking directory only: no temp file is left");
     }

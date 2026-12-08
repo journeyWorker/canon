@@ -244,33 +244,27 @@ pub fn code_tree(repo: &Path, rev: Option<&str>) -> Result<CodeTree, CliError> {
     let index = ScratchIndex::open(repo, &tmp.0).map_err(|e| fail(why(&e)))?;
     let build = |source: Option<&str>| -> Result<(String, bool), String> {
         let _ = std::fs::remove_file(index.index_file());
-        match source {
-            Some(sha) => {
+        if let Some(sha) = source {
+            git(repo, Some(&index), &["read-tree", sha], None)?;
+        } else {
+            if let Some(sha) = &head {
                 git(repo, Some(&index), &["read-tree", sha], None)?;
             }
-            None => {
-                if let Some(sha) = &head {
-                    git(repo, Some(&index), &["read-tree", sha], None)?;
-                }
-                git(repo, Some(&index), &["add", "-A", "--", "."], None)?;
-            }
+            git(repo, Some(&index), &["add", "-A", "--", "."], None)?;
         }
         filtered_tree(repo, &index, &exclude, &roots)
     };
-    match rev {
-        Some(rev) => {
-            let sha = resolve_rev(repo, rev)?;
-            let (tree, _) = build(Some(&sha)).map_err(fail)?;
-            Ok(CodeTree { tree, dirty: false })
-        }
-        None => {
-            let (tree, any) = build(None).map_err(fail)?;
-            let dirty = match &head {
-                Some(sha) => build(Some(sha)).map_err(fail)?.0 != tree,
-                None => any,
-            };
-            Ok(CodeTree { tree, dirty })
-        }
+    if let Some(rev) = rev {
+        let sha = resolve_rev(repo, rev)?;
+        let (tree, _) = build(Some(&sha)).map_err(fail)?;
+        Ok(CodeTree { tree, dirty: false })
+    } else {
+        let (tree, any) = build(None).map_err(fail)?;
+        let dirty = match &head {
+            Some(sha) => build(Some(sha)).map_err(fail)?.0 != tree,
+            None => any,
+        };
+        Ok(CodeTree { tree, dirty })
     }
 }
 

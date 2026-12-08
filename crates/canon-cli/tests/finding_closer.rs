@@ -345,7 +345,7 @@ fn finding_closer_10_a_finding_closed_by_0_37_lists_without_an_error_as_written(
     // 0.37 wrote the closing version with the actor `canon` and the default role `reviewer`.
     let mut envelope = Envelope::new(1, RecordKind::Finding, Utc::now() + chrono::Duration::seconds(5), Actor::new("canon", RoleId::parse("reviewer").unwrap()));
     envelope.at = Utc::now() + chrono::Duration::seconds(5);
-    let open = Finding::new(envelope.clone(), ChangeId::parse(CHANGE).unwrap(), 1, 1, FindingSeverity::Blocker, "rev-a", "needs a guard");
+    let open = Finding::new(envelope, ChangeId::parse(CHANGE).unwrap(), 1, 1, FindingSeverity::Blocker, "rev-a", "needs a guard");
     let closed = open.fixed_by(Sha::parse("c".repeat(40)).unwrap());
     let ledger = GitTier::new(dir.path().join(".canon/ledger"));
     ledger.write(&closed).unwrap();

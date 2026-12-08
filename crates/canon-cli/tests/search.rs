@@ -692,7 +692,7 @@ fn search_query_07_scenario_bodies_evidence_companions_and_brief_sections_are_se
     assert_eq!(one("examplesword", "scenario:"), ["scenario:root_loop.run.02"]);
     assert_eq!(one("summaryword", "evidence:"), ["evidence:root_scenario_loop.run.01"]);
     assert_eq!(one("commandword", "evidence:"), ["evidence:root_scenario_loop.run.01"]);
-    assert!(one("refword", "evidence:").len() == 1);
+    assert_eq!(one("refword", "evidence:").len(), 1);
     assert_eq!(one("briefsectionword", "brief:"), ["brief:loop-change#outcome"]);
     assert_eq!(one("flowstepword", "brief:"), ["brief:loop-change#F1", "brief:loop-change#flow"], "the step and the section it is in");
 }

@@ -291,7 +291,7 @@ fn finding_add_34_an_object_is_one_report_and_an_array_is_a_batch() {
     assert_eq!(statuses(&body), ["written", "written"]);
     assert_eq!(body["data"]["items"][1]["data"]["seq"], 3);
     let mut seqs: Vec<u64> = committed(r, "finding").iter().map(|f| f["seq"].as_u64().unwrap()).collect();
-    seqs.sort();
+    seqs.sort_unstable();
     assert_eq!(seqs, [1, 2, 3]);
 }
 

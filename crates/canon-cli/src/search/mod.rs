@@ -195,7 +195,7 @@ pub(crate) fn run_search(args: SearchArgs) -> ExitCode {
     };
     let hits: Vec<SearchHit> = seeds.iter().enumerate().map(|(n, seed)| SearchHit { id: seed.id.clone(), kind: seed.kind.clone(), rank: n + 1, score: (seed.score * 1e6).round() / 1e6, title: seed.title.clone(), snippet: snippet(query, &seed.title, &seed.body), placeholder: false }).collect();
     let counts = SearchCounts { matched, hits: hits.len(), neighbors: neighbors.len(), edges: edges.len() };
-    let report = SearchReport { query: query.to_string(), hits, neighbors, edges, counts, index: index.info.clone() };
+    let report = SearchReport { query: query.to_string(), hits, neighbors, edges, counts, index: index.info };
     if json {
         crate::json_out::data("search", &report);
     } else {
@@ -298,7 +298,7 @@ pub(crate) fn run_trace(args: TraceArgs) -> ExitCode {
         Err(error) => return index_failed(command, json, &error),
     };
     let archived = chain.items.iter().filter(|item| item.archived).count();
-    let report = TraceReport { operand: id.trim().to_string(), resolved_as: chain.resolved_as, counts: TraceCounts { items: chain.items.len(), archived }, chain: chain.items, index: index.info.clone() };
+    let report = TraceReport { operand: id.trim().to_string(), resolved_as: chain.resolved_as, counts: TraceCounts { items: chain.items.len(), archived }, chain: chain.items, index: index.info };
     if json {
         crate::json_out::data("trace", &report);
     } else {

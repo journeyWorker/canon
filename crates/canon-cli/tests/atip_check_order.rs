@@ -281,7 +281,7 @@ fn atip_checkorder_03_a_missing_required_argument_is_answered_after_a_failure_to
                 continue;
             }
             // A failure to parse beside it answers first.
-            let mut with_unknown = words.clone();
+            let mut with_unknown = words;
             with_unknown.push("--zz-first".to_string());
             let outcome = run(doc, &assignment, &with_unknown);
             if answer(&outcome) != (Some("INPUT_INVALID".to_string()), Some("/zzFirst".to_string())) {
@@ -290,7 +290,7 @@ fn atip_checkorder_03_a_missing_required_argument_is_answered_after_a_failure_to
             // A broken domain of another argument, written first on the line and last, answers after it.
             if let Some((name, value)) = breakable(doc).into_iter().find(|(name, _)| !missing.contains(name)) {
                 let mut broken = assignment.clone();
-                broken.insert(name.clone(), vec![value]);
+                broken.insert(name, vec![value]);
                 for reversed in [false, true] {
                     let call = render(doc, &broken, reversed);
                     let outcome = run(doc, &broken, &call);

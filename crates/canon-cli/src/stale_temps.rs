@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime};
 use canon_gate::artifact_store::{is_sha256_hex, store_dir};
 
 /// A temp file is stale when it was last modified before `now` minus this. A constant: an option would open a way to delete a live write.
-pub(crate) const STALE_AFTER: Duration = Duration::from_secs(5 * 60);
+pub(crate) const STALE_AFTER: Duration = Duration::from_mins(5);
 
 /// Prefix of a staging temp file's name.
 const PREFIX: &str = ".tmp-";
@@ -132,7 +132,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let dir = store(root.path());
         let old = format!(".tmp-{SHA}-1-1");
-        aged(&dir.join(&old), b"abcd", Some(Duration::from_secs(6 * 60)));
+        aged(&dir.join(&old), b"abcd", Some(Duration::from_mins(6)));
         aged(&dir.join(format!(".tmp-{SHA}-2-2")), b"young", Some(Duration::from_secs(60)));
         aged(&dir.join(format!(".tmp-{SHA}-3-3")), b"future", None);
         aged(&dir.join(".tmp-x"), b"mine", Some(Duration::from_secs(3600)));
@@ -161,7 +161,7 @@ mod tests {
         let dir = store(root.path());
         let name = format!(".tmp-{SHA}-1-1");
         let path = dir.join(&name);
-        aged(&path, b"abcd", Some(Duration::from_secs(6 * 60)));
+        aged(&path, b"abcd", Some(Duration::from_mins(6)));
         let listed = find(root.path(), SystemTime::now()).unwrap();
         let temp = &listed[0];
 
@@ -189,7 +189,7 @@ mod tests {
         // Gone: not counted, not an error.
         assert_eq!(remove(temp, SystemTime::now()).unwrap(), None);
         // Stale: deleted, with its bytes.
-        aged(&path, b"abcd", Some(Duration::from_secs(6 * 60)));
+        aged(&path, b"abcd", Some(Duration::from_mins(6)));
         assert_eq!(remove(temp, SystemTime::now()).unwrap(), Some(4));
         assert!(!path.exists());
     }

@@ -450,13 +450,10 @@ impl Planner {
 /// space-joined mirrors the one hand-authored fixture in this workspace.
 fn stage(pending: &mut Vec<Pending>, planned: Planned, spec: &ScenarioSpec, prov_line: &str) {
     let axes = ScenarioAxes { subject: spec.subject.as_ref().map(SubjectId::as_str), lane: spec.lane.as_deref(), case: spec.case.as_deref(), flow: planned.flow_tag.as_deref() };
-    let at = match pending.iter().position(|p| p.path == planned.feature_path) {
-        Some(at) => at,
-        None => {
-            let content = if planned.existing.trim().is_empty() { format!("Feature: {} {}\n{prov_line}\n", spec.tag.area(), spec.tag.surface()) } else { planned.existing };
-            pending.push(Pending { path: planned.feature_path, content });
-            pending.len() - 1
-        }
+    let at = if let Some(at) = pending.iter().position(|p| p.path == planned.feature_path) { at } else {
+        let content = if planned.existing.trim().is_empty() { format!("Feature: {} {}\n{prov_line}\n", spec.tag.area(), spec.tag.surface()) } else { planned.existing };
+        pending.push(Pending { path: planned.feature_path, content });
+        pending.len() - 1
     };
     pending[at].content = append_scenario_block(&pending[at].content, spec.tag.as_str(), &spec.title, prov_line, axes);
 }
@@ -606,12 +603,12 @@ pub fn run_feature_new(
     let root = match resolve_spec_root("canon features create", &roots, project) {
         Ok(root) => root,
         Err(msg) => {
-            return crate::cli_error::refused("SPEC_ROOT_REQUIRED", msg.clone()).hint(atip::Hint::text("pass --project <id> naming a configured spec root (`specs.roots[]` in canon.yaml)")).emit("canon features create", json);
+            return crate::cli_error::refused("SPEC_ROOT_REQUIRED", msg).hint(atip::Hint::text("pass --project <id> naming a configured spec root (`specs.roots[]` in canon.yaml)")).emit("canon features create", json);
         }
     };
 
     if let Err(msg) = refuse_pre_0_17(&repo_root, root) {
-        return crate::cli_error::refused("LAYOUT_MIGRATION_REQUIRED", msg.clone()).hint(atip::Hint::text("run `canon migrate` to move the repository to the current layout")).emit("canon features create", json);
+        return crate::cli_error::refused("LAYOUT_MIGRATION_REQUIRED", msg).hint(atip::Hint::text("run `canon migrate` to move the repository to the current layout")).emit("canon features create", json);
     }
 
     let feature_path = resolve_feature_path(root, &area_surface.area, &area_surface.surface);

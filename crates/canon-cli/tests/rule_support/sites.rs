@@ -171,7 +171,7 @@ pub fn problems(found: &[(String, usize)], classified: &[Site], docs: &[&Value])
                 }
             }
             Kind::Domain { command, argument } => {
-                if !doc(command).is_some_and(|doc| super::search::argument(doc, argument).is_some_and(|argument| argument.get("domain").is_some())) {
+                if doc(command).is_none_or(|doc| super::search::argument(doc, argument).is_none_or(|argument| argument.get("domain").is_none())) {
                     problems.push(format!("{}: `{command}` declares no domain for `{argument}`", site.key));
                 }
             }

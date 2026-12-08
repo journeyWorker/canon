@@ -97,7 +97,7 @@ pub fn resolve(output: &Output) -> Result<Resolved, String> {
 /// [`resolve`] against `schema`, the output's report schema already built.
 fn resolve_with(output: &Output, schema: Value) -> Result<Resolved, String> {
     let mut schemas = Map::new();
-    atip::project::add_schema(&mut schemas, output.report, schema).map_err(|problem| problem.clone())?;
+    atip::project::add_schema(&mut schemas, output.report, schema)?;
     let members = member_names(&schemas, output.report, output.records);
     if let Some(missing) = output.keep.iter().find(|name| !members.iter().any(|member| member == *name)) {
         return Err(format!("`{}` keeps `{missing}`, which its record does not declare", output.command));

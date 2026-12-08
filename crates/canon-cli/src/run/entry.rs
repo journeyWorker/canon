@@ -196,7 +196,7 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
         }
         // `--input` twice is a framing failure of the request (`SYNTAX` at the document), not two arguments held exclusive.
         ErrorKind::ArgumentConflict if string(ContextKind::InvalidArg).is_some_and(|arg| first_word(arg).starts_with("--input")) => {
-            usage = crate::cli_error::refused("INPUT_INVALID", message.clone()).reason("SYNTAX").field("");
+            usage = crate::cli_error::refused("INPUT_INVALID", message).reason("SYNTAX").field("");
         }
         _ => {
             let raw = string(ContextKind::InvalidArg).map(first_word);

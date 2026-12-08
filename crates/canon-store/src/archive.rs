@@ -213,7 +213,7 @@ fn classify_evidence(raw: &RawRecord) -> Judged {
     // `live_bindings_of` and the acceptance's `sha`: the latest record
     // that carries an `evidence_sha`, which may not be the latest.
     if let (Some(scenario), Some(_)) = (&scenario, &record.evidence_sha) {
-        groups.push((format!("ev|{audit}|sha|{project}|{scenario}"), rank.clone()));
+        groups.push((format!("ev|{audit}|sha|{project}|{scenario}"), rank));
     }
     // Promotion's next `run_seq`: `1 + max(run_seq)` per (role, surface).
     if let (Some(run_seq), Some(role)) = (raw.0.get("run_seq").and_then(Value::as_u64), record.envelope.actor.role.as_ref()) {
@@ -712,7 +712,7 @@ mod tests {
 
         let held: Vec<u64> = {
             let mut seqs: Vec<u64> = tier.read(&TierQuery::kind(RecordKind::Divergence)).unwrap().records.iter().map(|r| r.0["run_seq"].as_u64().unwrap()).collect();
-            seqs.sort();
+            seqs.sort_unstable();
             seqs
         };
         assert_eq!(held, vec![2, 3], "run_seq 3 wins the fold; run_seq 2 is the latest acceptance `acceptance::held` reads; run_seq 1 is history");

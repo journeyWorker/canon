@@ -506,13 +506,13 @@ pub fn plan(repo: &Path, ledger_root: &Path, ledger_prefix: &Path) -> Result<Pla
         let rewritten = match rewrite(&text, &brief) {
             Ok(rewritten) => rewritten,
             Err(why) => {
-                plan.kept.push(Kept { effect: Effect::path("keep", found.path.clone()).detail(format!("left in the old format: {why}")) });
+                plan.kept.push(Kept { effect: Effect::path("keep", found.path).detail(format!("left in the old format: {why}")) });
                 continue;
             }
         };
         let new = reader::parse(&rewritten.text);
         if new.old_format.is_some() || new.frontmatter.as_ref().is_some_and(|f| !f.problems.is_empty()) {
-            plan.kept.push(Kept { effect: Effect::path("keep", found.path.clone()).detail("left in the old format: the rewrite would not read as a 0.31 brief; fix it by hand") });
+            plan.kept.push(Kept { effect: Effect::path("keep", found.path).detail("left in the old format: the rewrite would not read as a 0.31 brief; fix it by hand") });
             continue;
         }
         let approval = crate::brief::approval_of(&text);
@@ -576,7 +576,7 @@ pub fn plan(repo: &Path, ledger_root: &Path, ledger_prefix: &Path) -> Result<Pla
         }
         plan.briefs.push(BriefEntry {
             path: found.path.clone(),
-            change: found.change.clone(),
+            change: found.change,
             old_text: text,
             new_text: text_out,
             old_digest,

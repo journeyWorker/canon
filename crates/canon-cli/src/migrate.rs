@@ -385,7 +385,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     let names = match migrate_names::plan(&repo) {
         Ok(names) => names,
         Err(e) => {
-            return preview_refusal(e.clone(), "fix what the message names, then run `canon migrate` again").emit("canon migrate", json);
+            return preview_refusal(e, "fix what the message names, then run `canon migrate` again").emit("canon migrate", json);
         }
     };
     let renamed_config = step.text.clone();
@@ -403,7 +403,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
     let config = match render_config(&renamed_config, &plan, plan.roots.len(), plan.drop_source.is_some()) {
         Ok(config) => config,
         Err(e) => {
-            return crate::cli_error::refused("CONFIG_INVALID", e.clone()).reason("CANON_YAML").hint(atip::Hint::text("fix what the message names, then run `canon migrate` again")).emit("canon migrate", json);
+            return crate::cli_error::refused("CONFIG_INVALID", e).reason("CANON_YAML").hint(atip::Hint::text("fix what the message names, then run `canon migrate` again")).emit("canon migrate", json);
         }
     };
     // The renamed ledger is judged in a scratch copy (the review pins, the chore reviews of the briefs).
@@ -807,7 +807,7 @@ fn plan_roots(repo: &Path, doc: &Value, plan: &mut Plan) -> Result<(), String> {
             // stopped before writing canon.yaml, so only that edit is left.
             // (An entry without `root:` already resolves to `.canon/specs`.)
             if let (true, true, Some(index)) = (moves_home && written.is_some(), to.is_dir(), index) {
-                let config = Some(RootConfigEdit::Entry { index, new_root: new_rel.clone(), former: old_rel.clone(), explicit_root: true });
+                let config = Some(RootConfigEdit::Entry { index, new_root: new_rel, former: old_rel, explicit_root: true });
                 plan.roots.push(RootMove { id, from: None, to, config, emptied: vec![old_path.join("features"), old_path.clone()] });
             }
             continue;
@@ -822,20 +822,20 @@ fn plan_roots(repo: &Path, doc: &Value, plan: &mut Plan) -> Result<(), String> {
                 rel(repo, &to)
             ));
         }
-        let config = if !moves_home {
-            None
-        } else {
+        let config = if moves_home {
             match (index, written.is_some()) {
-                (Some(index), explicit_root) => Some(RootConfigEdit::Entry { index, new_root: new_rel.clone(), former: old_rel.clone(), explicit_root }),
-                (None, _) => Some(RootConfigEdit::Section { new_root: new_rel.clone(), former: old_rel.clone() }),
+                (Some(index), explicit_root) => Some(RootConfigEdit::Entry { index, new_root: new_rel, former: old_rel, explicit_root }),
+                (None, _) => Some(RootConfigEdit::Section { new_root: new_rel, former: old_rel }),
             }
+        } else {
+            None
         };
         let mut emptied = Vec::new();
         if from.parent() != Some(old_path.as_path()) {
             emptied.push(old_path.join("features"));
         }
         if moves_home {
-            emptied.push(old_path.clone());
+            emptied.push(old_path);
         }
         plan.moved_paths.push(from.clone());
         plan.roots.push(RootMove { id, from: Some(from), to, config, emptied });
@@ -910,7 +910,7 @@ fn plan_changes(repo: &Path, doc: &Value, plan: &mut Plan) -> Result<(), String>
                     }
                     preflight_change(repo, &dir)?;
                     plan.moved_paths.push(dir.clone());
-                    plan.changes.push(ChangeMove { change: change.change_id.clone(), from: dir, to });
+                    plan.changes.push(ChangeMove { change: change.change_id, from: dir, to });
                 }
                 Err(why) => {
                     *staying += 1;
@@ -922,7 +922,7 @@ fn plan_changes(repo: &Path, doc: &Value, plan: &mut Plan) -> Result<(), String>
                     let text = fs::read_to_string(&proposal).unwrap_or_default();
                     if let Some(approval) = field(&text, "Approved:") {
                         let brief = canon_changes.join(&id).join("brief.md");
-                        let recorded = fs::read_to_string(&brief).ok().is_some_and(|brief| field(&brief, "Approved:").is_some());
+                        let recorded = fs::read_to_string(&brief).is_ok_and(|brief| field(&brief, "Approved:").is_some());
                         if recorded {
                             continue;
                         }
@@ -1032,7 +1032,7 @@ fn plan_unfinished(repo: &Path, canon_changes: &Path, versions: &BTreeMap<String
             plan.renames.push(ChangeMove { change, from: proposal, to: brief });
             continue;
         }
-        let pointer = fs::read_to_string(&brief).ok().is_some_and(|text| field(&text, "Source:").is_some());
+        let pointer = fs::read_to_string(&brief).is_ok_and(|text| field(&text, "Source:").is_some());
         if brief.is_file() && !pointer && versions.get(change.as_str()).is_some_and(|v| v.latest_actor == "canon-plan-import-openspec") {
             plan.reimport.push((change, dir));
         }

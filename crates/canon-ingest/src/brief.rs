@@ -315,29 +315,23 @@ fn scan(text: &str, first_body_line: usize) -> (Vec<Line>, Vec<Comment>) {
         let mut rest = raw;
         loop {
             match open.take() {
-                Some(mut comment) => match rest.find("-->") {
-                    Some(at) => {
-                        comment.body.push_str(&rest[..at]);
-                        rest = &rest[at + 3..];
-                        comments.push(Comment { line: comment.line, end_line: no, whole_line: comment.starts_clean && rest.trim().is_empty(), body: comment.body.trim().to_string() });
-                    }
-                    None => {
-                        comment.body.push_str(rest);
-                        comment.body.push(' ');
-                        open = Some(comment);
-                        break;
-                    }
+                Some(mut comment) => if let Some(at) = rest.find("-->") {
+                    comment.body.push_str(&rest[..at]);
+                    rest = &rest[at + 3..];
+                    comments.push(Comment { line: comment.line, end_line: no, whole_line: comment.starts_clean && rest.trim().is_empty(), body: comment.body.trim().to_string() });
+                } else {
+                    comment.body.push_str(rest);
+                    comment.body.push(' ');
+                    open = Some(comment);
+                    break;
                 },
-                None => match rest.find("<!--") {
-                    Some(at) => {
-                        out.push_str(&rest[..at]);
-                        open = Some(Open { line: no, starts_clean: out.trim().is_empty(), body: String::new() });
-                        rest = &rest[at + 4..];
-                    }
-                    None => {
-                        out.push_str(rest);
-                        break;
-                    }
+                None => if let Some(at) = rest.find("<!--") {
+                    out.push_str(&rest[..at]);
+                    open = Some(Open { line: no, starts_clean: out.trim().is_empty(), body: String::new() });
+                    rest = &rest[at + 4..];
+                } else {
+                    out.push_str(rest);
+                    break;
                 },
             }
         }

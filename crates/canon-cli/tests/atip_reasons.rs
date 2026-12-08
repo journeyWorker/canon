@@ -518,7 +518,7 @@ fn atip_reasons_07_the_emit_assertion_checks_every_detail_entry() {
         let answered = std::panic::catch_unwind(|| top.emit("canon status", false));
         assert!(answered.is_err(), "a detail entry with a reason its code does not register was answered");
     }
-    let fine = good.clone().details(vec![good.clone(), canon_cli::cli_error::refused("SUBJECT_INVALID", "d").reason("FALSE_SUCCESS")]);
+    let fine = good.clone().details(vec![good, canon_cli::cli_error::refused("SUBJECT_INVALID", "d").reason("FALSE_SUCCESS")]);
     assert!(std::panic::catch_unwind(|| fine.emit("canon status", false)).is_ok(), "registered reasons in details are answered");
 }
 

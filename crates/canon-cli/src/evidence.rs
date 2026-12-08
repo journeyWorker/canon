@@ -918,7 +918,7 @@ fn ensure_scenario_indexed(repo: &Path, args: &ApprovalPayloadArgs) -> Result<()
     let (Some(scenario), Some(project)) = (&args.scenario_id, &args.project_id) else {
         return Ok(());
     };
-    let context = load_gate_context(repo).map_err(|e| ApprovalRefusal::Refused(crate::read_cause::repo_error(e.clone())))?;
+    let context = load_gate_context(repo).map_err(|e| ApprovalRefusal::Refused(crate::read_cause::repo_error(e)))?;
     if canon_gate::spec_coverage::all_scenarios(&context).iter().any(|s| &s.project_id == project && &s.scenario_id == scenario) {
         return Ok(());
     }
@@ -1100,7 +1100,7 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
     let mut gate_context = match load_gate_context_refreshed(&repo) {
         Ok(ctx) => ctx,
         Err(e) => {
-            return crate::read_cause::repo_error(e.clone()).emit(&args.full(), args.json);
+            return crate::read_cause::repo_error(e).emit(&args.full(), args.json);
         }
     };
     let refusals = match brief_refusals(&repo, &gate_context, &crate::brief_check::FlowChangesIndex::lazy(), args.task_id.as_ref(), args.project_id.as_ref().zip(args.scenario_id.as_ref())) {
@@ -1241,7 +1241,7 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
     if let Some(existing) = repeat_of_latest(&ledger_root, &body) {
         crate::say!(args.json, "canon evidence add: unchanged — an identical record for {subject} ({outcome}) is already {}; nothing written", existing.describe());
         if args.json {
-            let entry = EvidenceRecordEntry { landing: existing.landing(), subject: subject.clone(), outcome: outcome.clone(), next: Some(next.clone()), unchanged: None };
+            let entry = EvidenceRecordEntry { landing: existing.landing(), subject, outcome, next: Some(next), unchanged: None };
             crate::json_out::mark_unchanged();
             crate::json_out::data(args.command(), &EvidenceAddReport { records: vec![entry], skipped: None, brief_skipped: None, cases_without_scenario_id: None, reports: None, stale_reviews: Vec::new(), overrides: overrides_of(args, &refusals) });
         }
@@ -1284,10 +1284,10 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
             crate::say!(args.json, "canon evidence add: {} for {} ({outcome}) — {}, {}", settled.landed(&receipt.location), subject, settled.suffix(), next);
             let stale = print_stale_reviews(&stale_reviews, matches!(settled, crate::gate::StagedOutcome::Promoted { .. }), args.json);
             if settled.exit_code() == 0 {
-                let record = EvidenceRecordEntry { landing: settled.landing(&receipt.location), subject: subject.clone(), outcome: outcome.clone(), next: Some(next.clone()), unchanged: None };
+                let record = EvidenceRecordEntry { landing: settled.landing(&receipt.location), subject: subject.clone(), outcome, next: Some(next), unchanged: None };
                 let scope = match &args.task_id {
                     Some(_) => crate::next::Scope::Repo,
-                    None => crate::next::Scope::Scenarios(vec![subject.clone()]),
+                    None => crate::next::Scope::Scenarios(vec![subject]),
                 };
                 let staged = matches!(settled, crate::gate::StagedOutcome::Staged);
                 crate::next::finish(&repo, args.command(), &scope, staged, args.json, &EvidenceAddReport { records: vec![record], skipped: None, brief_skipped: None, cases_without_scenario_id: None, reports: None, stale_reviews: stale, overrides: overrides_of(args, &refusals) });
@@ -1630,7 +1630,7 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     let mut gate_context = match load_gate_context_refreshed(repo) {
         Ok(ctx) => ctx,
         Err(e) => {
-            return crate::read_cause::repo_error(e.clone()).emit(operation, args.json);
+            return crate::read_cause::repo_error(e).emit(operation, args.json);
         }
     };
     let mut indexed: Vec<&ScenarioId> =

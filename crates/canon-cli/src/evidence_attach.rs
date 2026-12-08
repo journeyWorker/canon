@@ -1921,7 +1921,7 @@ mod tests {
     /// case's own `<system-out>`. The names, groups, outcomes and attachments come out decoded exactly once.
     #[test]
     fn junit_entities_cdata_attributes_and_namespaces_decode_once() {
-        let report = r##"<?xml version="1.0" encoding="UTF-8"?>
+        let report = r#"<?xml version="1.0" encoding="UTF-8"?>
 <j:testsuites xmlns:j="urn:junit:report">
   <j:testsuite name="cart &amp; checkout" tests="5" failures="2" skipped="1">
     <j:system-out>[[ATTACHMENT|suite-level.png]]</j:system-out>
@@ -1944,7 +1944,7 @@ at cart.rs:10 <1> != <2> && more
     <j:testcase classname="cart" name="cart.add.04 skipped"><j:skipped message="not on &amp;ios"/></j:testcase>
     <j:testcase name="cart.add.05 error &amp; skip"><j:skipped/><j:error message="x &#38; y"/></j:testcase>
   </j:testsuite>
-</j:testsuites>"##;
+</j:testsuites>"#;
         let cases = parse_junit(report).unwrap();
 
         let rows: Vec<(&str, &str, ReportOutcome)> = cases.iter().map(|c| (c.name.as_str(), c.group.as_str(), c.outcome)).collect();

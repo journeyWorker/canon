@@ -214,7 +214,7 @@ fn tampered_candidate_evaluation_and_signature_leave_zero_active_writes() -> Tes
     assert_eq!(strategies.find_by_id(&candidate.id)?.unwrap().lifecycle, Some(StrategyLifecycle::Quarantined));
     assert!(!target.exists());
 
-    let mut tampered_approval = approval.clone();
+    let mut tampered_approval = approval;
     tampered_approval.signature = Some("-----BEGIN SSH SIGNATURE-----\ntampered\n-----END SSH SIGNATURE-----\n".to_string());
     promote_strategy_approved(&strategies, &candidate.id, &git_tier, &evaluation, &tampered_approval).unwrap_err();
     assert_eq!(strategies.find_by_id(&candidate.id)?.unwrap().lifecycle, Some(StrategyLifecycle::Quarantined));

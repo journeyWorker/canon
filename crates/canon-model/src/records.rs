@@ -2740,7 +2740,7 @@ mod tests {
     #[test]
     fn evidence_attachments_round_trip_and_reject_a_malformed_digest() {
         let envelope = Envelope::new(1, RecordKind::Evidence, Utc::now(), Actor::new("agent", RoleId::parse("implementer").unwrap()));
-        let unbound = EvidenceRecord::new(envelope.clone(), None, Some(ScenarioId::parse("a.b.01").unwrap()), None, EvidenceVerdict::Faithful);
+        let unbound = EvidenceRecord::new(envelope, None, Some(ScenarioId::parse("a.b.01").unwrap()), None, EvidenceVerdict::Faithful);
         assert!(serde_json::to_value(&unbound).unwrap().get("attachments").is_none());
 
         let bound = unbound.with_attachments(vec![EvidenceAttachment {
@@ -3161,7 +3161,7 @@ mod tests {
         review.pins.as_mut().unwrap().checks = Some(vec![CheckPin { role: Some("implementer".into()), verdict: EvidenceVerdict::Faithful, checks: vec!["junit:cart.add.01".into()] }]);
         let json = serde_json::to_value(&review).unwrap();
         assert_eq!(json["outcome"], "indeterminate");
-        assert_eq!(serde_json::from_value::<Review>(json.clone()).unwrap(), review);
+        assert_eq!(serde_json::from_value::<Review>(json).unwrap(), review);
 
         review.artifacts.push(ReviewArtifact { path: "reports/title.png".into(), sha256: "a".repeat(64) });
         let json = serde_json::to_value(&review).unwrap();

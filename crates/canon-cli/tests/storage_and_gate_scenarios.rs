@@ -166,7 +166,7 @@ fn evidence_add_121_an_approval_payload_prints_the_exact_bytes_to_sign_and_write
 
     let human = repo.canon(&args);
     assert_eq!(human.status.code(), Some(0), "{}", text(&human));
-    let payload = String::from_utf8(human.stdout.clone()).unwrap();
+    let payload = String::from_utf8(human.stdout).unwrap();
     let doc: Value = serde_json::from_str(&payload).unwrap_or_else(|e| panic!("the payload is one JSON document ({e}): {payload}"));
     assert_eq!((doc["namespace"].as_str(), doc["subject"].as_str(), doc["project"].as_str(), doc["actor"].as_str()), (Some("canon-approval-v1"), Some("game.run.01"), Some("root"), Some("alice")), "{payload}");
     assert!(doc["timestamp"].as_str().unwrap().starts_with("2026-10-26T00:00:00"), "{payload}");

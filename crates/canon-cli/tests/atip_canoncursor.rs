@@ -602,7 +602,7 @@ fn atip_canoncursor_16_a_cursor_continues_the_same_call_written_in_another_order
         let cases: Vec<(&str, Vec<String>)> = vec![
             ("the options in the reverse order, a value apart from its option, the page size and the cursor apart from their options", [words.clone(), apart(&reversed), vec!["--limit".into(), "1".into(), "--cursor".into(), cursor.clone()]].concat()),
             ("each option as --name=value, the cursor first", [words.clone(), vec![format!("--cursor={cursor}")], joined(&options), vec!["--limit=1".into()]].concat()),
-            ("the cursor and the page size between the options", [words.clone(), joined(&reversed[..1]), vec![format!("--cursor={cursor}"), "--limit=1".into()], joined(&reversed[1..])].concat()),
+            ("the cursor and the page size between the options", [words, joined(&reversed[..1]), vec![format!("--cursor={cursor}"), "--limit=1".into()], joined(&reversed[1..])].concat()),
         ];
         for (what, call) in cases {
             let out = json(&run(repo.path(), &call, &[]));

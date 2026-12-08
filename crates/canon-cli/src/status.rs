@@ -1511,29 +1511,26 @@ fn subject_steps(
     // told it awaits an answer.
     for brief in summary.draft_briefs.iter().filter(|brief| brief.enforced) {
         let draft = brief.change.as_deref().unwrap_or_default();
-        match (brief.change.as_deref(), brief.findings.as_ref().filter(|counts| counts.blockers > 0)) {
-            (Some(change), Some(counts)) => next.push(NextStep {
-                actor: StepActor::Agent,
-                role: Some(Role::Planner),
-                command: format!("canon briefs check {change}"),
-                why: format!("{id}: `{draft}` is a pending draft with {} blocker(s): write the brief in {} until `canon briefs check` is clean; only then does the human answer it; {id} is not blocked meanwhile", counts.blockers, brief.report_in()),
-            }),
-            _ => {
-                // Advisories never block the human's answer: the planner's
-                // polish step comes first, the human step stays after it.
-                next.extend(polish_step(id, brief, true));
-                next.extend(delegation_steps(ctx, brief));
-                next.push(NextStep {
-                    actor: StepActor::Human,
-                    role: None,
-                    command: format!("show the pending draft's brief in {} to the human and ask; {id} is not blocked meanwhile", brief.report_in()),
-                    why: format!(
-                        "{id}: `{draft}` is a pending draft ({}) and not yet part of the subject's scope: reopen, evidence and ship do not read it until the human approves it or a scenario is tagged `@flow:{draft}.*`, and then the subject cannot ship until the human answers; {}",
-                        brief.unanswered(),
-                        brief.record()
-                    ),
-                });
-            }
+        if let (Some(change), Some(counts)) = (brief.change.as_deref(), brief.findings.as_ref().filter(|counts| counts.blockers > 0)) { next.push(NextStep {
+            actor: StepActor::Agent,
+            role: Some(Role::Planner),
+            command: format!("canon briefs check {change}"),
+            why: format!("{id}: `{draft}` is a pending draft with {} blocker(s): write the brief in {} until `canon briefs check` is clean; only then does the human answer it; {id} is not blocked meanwhile", counts.blockers, brief.report_in()),
+        }); } else {
+            // Advisories never block the human's answer: the planner's
+            // polish step comes first, the human step stays after it.
+            next.extend(polish_step(id, brief, true));
+            next.extend(delegation_steps(ctx, brief));
+            next.push(NextStep {
+                actor: StepActor::Human,
+                role: None,
+                command: format!("show the pending draft's brief in {} to the human and ask; {id} is not blocked meanwhile", brief.report_in()),
+                why: format!(
+                    "{id}: `{draft}` is a pending draft ({}) and not yet part of the subject's scope: reopen, evidence and ship do not read it until the human approves it or a scenario is tagged `@flow:{draft}.*`, and then the subject cannot ship until the human answers; {}",
+                    brief.unanswered(),
+                    brief.record()
+                ),
+            });
         }
     }
     // The pending-draft step is not a gap: it must not hold back the advance.

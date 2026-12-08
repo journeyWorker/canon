@@ -3519,7 +3519,7 @@ mod tests {
         let joined = derived_joined(&removed, "review", &regime_key, key.clone(), Some("platformer"), Kind::NonVerdict, "2026-07-21T08:00:00Z");
         assert_eq!(joined.scenario_title, None, "an ingest after the deletion attaches no title");
 
-        for records in [[live.clone(), tombstone.clone(), re_added.clone()], [re_added.clone(), tombstone.clone(), live.clone()]] {
+        for records in [[live.clone(), tombstone.clone(), re_added.clone()], [re_added, tombstone.clone(), live.clone()]] {
             let index = ScenarioTitleIndex::from_records(&records);
             assert_eq!(index.title_for(&key, Some("platformer")), Some(title), "a re-added scenario's live generation supersedes its tombstone");
         }

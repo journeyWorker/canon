@@ -144,7 +144,7 @@ fn dispatched_run_corpus(git_root: &std::path::Path) {
     tier.write(&Run::new(
         Envelope::new(1, RecordKind::Run, at(2026, 5, 1, 11), Actor::new_unattributed("claude-code")),
         run_id,
-        Some(session_id.clone()),
+        Some(session_id),
         None,
         RunStatus::Succeeded,
         at(2026, 5, 1, 10),
@@ -238,7 +238,7 @@ fn subjects_counts_scenarios_once_across_a_status_lifecycle() {
     tier.write(&EvidenceRecord::new(
         Envelope::new(1, RecordKind::Evidence, at(2026, 5, 2, 14), actor("dev")),
         None,
-        Some(covered.clone()),
+        Some(covered),
         None,
         EvidenceVerdict::Faithful,
     ))
@@ -340,7 +340,7 @@ fn trust_matrix_and_scope_status_yield_one_row_per_task_after_a_checkbox_flip() 
 
     tier.write(&EvidenceRecord::new(
         Envelope::new(1, RecordKind::Evidence, at(2026, 5, 3, 11), actor("dev")),
-        Some(task_id.clone()),
+        Some(task_id),
         None,
         None,
         EvidenceVerdict::Faithful,
@@ -455,7 +455,7 @@ fn scope_status_reports_each_projects_own_coverage_for_a_shared_scenario_id() {
     tier.write(
         &Task::new(
             Envelope::new(RecordKind::Task.schema_version(), RecordKind::Task, at(2026, 5, 5, 9), actor("planner")),
-            task_id.clone(),
+            task_id,
             "coverage fan-out task",
             TaskStatus::Done,
             None,
@@ -536,12 +536,12 @@ fn trust_matrix_breaks_an_equal_at_task_tie_the_same_way_canon_query_does() {
     tier.write(
         &Task::new(
             Envelope::new(RecordKind::Task.schema_version(), RecordKind::Task, tied_at, actor("planner")),
-            task_id.clone(),
+            task_id,
             "generation tie task",
             TaskStatus::Done,
             None,
         )
-        .with_scenario_refs(vec![scenario_id.clone()])
+        .with_scenario_refs(vec![scenario_id])
         .with_depends_on(vec![TaskId::parse("fold-tie#0").unwrap()]),
     )
     .unwrap();
@@ -1104,7 +1104,7 @@ fn review_rounds_counts_a_refixed_finding_once_at_its_latest_disposition() {
     tier.write(
         &Finding::new(
             Envelope::new(1, RecordKind::Finding, at(2026, 6, 2, 9), actor("reviewer")),
-            change.clone(),
+            change,
             2,
             1,
             FindingSeverity::ShouldFix,

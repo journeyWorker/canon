@@ -155,7 +155,7 @@ fn plant_divergence_resolved_in_git(git_root: &Path) {
         "2026-07-01T09:40:00Z".parse().unwrap(),
         Actor::new("s15-fixture", RoleId::parse("test").unwrap()),
     );
-    let divergence = Divergence::new(DivergenceFields { envelope, project_id: ProjectId::parse("acme-repo").unwrap(), scenario_id: ScenarioId::parse("world.firstbuy-hotdeal.27").unwrap(), sha: Sha::parse("b".repeat(40)).unwrap(), status: DivergenceStatus::Resolved, run_seq: TotalOrder::new(1), round: 1, reviewer: "reviewer-1".into(), detail: "".into() });
+    let divergence = Divergence::new(DivergenceFields { envelope, project_id: ProjectId::parse("acme-repo").unwrap(), scenario_id: ScenarioId::parse("world.firstbuy-hotdeal.27").unwrap(), sha: Sha::parse("b".repeat(40)).unwrap(), status: DivergenceStatus::Resolved, run_seq: TotalOrder::new(1), round: 1, reviewer: "reviewer-1".into(), detail: String::new() });
     GitTier::new(git_root).write(&divergence).expect("write divergence fixture into the git tier");
 }
 

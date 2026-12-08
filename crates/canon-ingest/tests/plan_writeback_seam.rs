@@ -64,7 +64,7 @@ fn openspec_flip_refuses_a_multi_line_note_instead_of_appending_a_row() {
     // doc), so the injection is reproducible without any fixture tree —
     // this is the exact note `canon tasks done` would have handed it.
     let err = openspec_wb().flip_task("- [ ] 1 Do the thing\n", &task_id, "ok\n- [x] 9.9 Forged task").unwrap_err();
-    assert_eq!(err, WriteBackError::MultiLineEvidenceNote { task_id: task_id.clone(), offset: 2, separator: '\n' });
+    assert_eq!(err, WriteBackError::MultiLineEvidenceNote { task_id: task_id, offset: 2, separator: '\n' });
 }
 
 /// The refusal covers the row grammar's WHOLE mandatory-break set

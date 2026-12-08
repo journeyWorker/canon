@@ -933,7 +933,7 @@ fn authoring_migrate_22_commit_rewrites_every_brief_keeps_approvals_and_a_second
     let (new_versions, old_versions): (Vec<_>, Vec<_>) = versions.iter().partition(|(_, v)| v["pins"]["scenario_digest"] == new_pin.as_str());
     assert_eq!((new_versions.len(), old_versions.len()), (1, 1), "{versions:?}");
     assert_eq!(old_versions[0].1, old_review, "the old version is untouched");
-    let mut expected = old_review.clone();
+    let mut expected = old_review;
     expected["pins"]["scenario_digest"] = Value::from(new_pin.as_str());
     assert_eq!(new_versions[0].1, expected, "every field but the pin is as before");
     assert!(!new_versions[0].0.contains("archive") && old_versions[0].0.contains("archive"), "{versions:?}");
@@ -960,7 +960,7 @@ fn authoring_migrate_22_commit_rewrites_every_brief_keeps_approvals_and_a_second
     let prose = |t: &str| t.lines().filter(|l| !l.trim().is_empty() && !l.starts_with("## ") && !l.starts_with("<!--") && !l.starts_with("Approved:")).map(str::to_string).collect::<Vec<_>>();
     for change in ["a", "b", "c", "d"] {
         let new_text = read_brief(r, change);
-        let body = if new_text.starts_with("---\n") { new_text.split("\n---\n\n").nth(1).unwrap_or_default().to_string() } else { new_text.clone() };
+        let body = if new_text.starts_with("---\n") { new_text.split("\n---\n\n").nth(1).unwrap_or_default().to_string() } else { new_text };
         assert_eq!(prose(&body), prose(&before[change]), "{change}");
     }
     // A second run has nothing to do.

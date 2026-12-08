@@ -913,7 +913,7 @@ mod tests {
         // A finding exactly at the cap is left untouched — canon's own
         // corpus tops out at 485 chars, inside the cap by design.
         let exact = "y".repeat(EVIDENCE_TEXT_MAX_CHARS);
-        let line = event_with(ArtifactEventKind::CodeReviewFinding, serde_json::json!({"detail": exact.clone()})).evidence_line();
+        let line = event_with(ArtifactEventKind::CodeReviewFinding, serde_json::json!({"detail": exact})).evidence_line();
         assert_eq!(line, format!("code-review finding: {exact}"));
     }
 

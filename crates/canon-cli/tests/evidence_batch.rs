@@ -717,7 +717,7 @@ fn review_scenario_one_invocation_signs_off_several_scenarios() {
 
     let written = reviews(repo);
     let mut ids: Vec<&str> = written.iter().map(|r| r["scenario_id"].as_str().unwrap()).collect();
-    ids.sort();
+    ids.sort_unstable();
     assert_eq!(ids, ["shop.cart.01", "shop.cart.02", "shop.cart.03"]);
     assert!(written.iter().all(|r| r["reviewer"] == "reviewer-2" && r["pin"] == written[0]["pin"] && r["artifacts"][0]["path"] == "shot.png"), "{written:?}");
     let digests: std::collections::BTreeSet<&str> = written.iter().map(|r| r["pins"]["scenario_digest"].as_str().unwrap()).collect();

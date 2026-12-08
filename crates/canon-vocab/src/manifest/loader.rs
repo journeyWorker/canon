@@ -146,7 +146,7 @@ fn read_directives(path: &Path, dst: &mut Vec<DirectiveDecl>, errs: &mut Vec<Loa
                 errs.push(LoadError::DuplicateAttr { directive: d.name.clone(), attr });
             }
             if dst.iter().any(|existing| existing.name == d.name) {
-                errs.push(LoadError::DuplicateId { kind: "directive".into(), id: d.name.clone() });
+                errs.push(LoadError::DuplicateId { kind: "directive".into(), id: d.name });
                 continue;
             }
             dst.push(d);

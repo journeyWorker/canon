@@ -310,12 +310,9 @@ pub fn run(matches: &clap::ArgMatches, as_role: Option<Role>) -> u8 {
     };
     let data = match as_role {
         None => data,
-        Some(role) => match crate::spec::for_role(data, role) {
-            Some(data) => data,
-            None => {
-                let field = if arguments.contains_key("collection") { "/collection" } else { "/operation" };
-                return crate::cli_error::refused("OPERATION_NOT_FOUND", format!("the {} holds no operation for the role `{}`", &field[1..], role.as_str())).field(field).hint(atip::Hint::text(format!("canon schema --as {} --json", role.as_str()))).emit(CMD, json);
-            }
+        Some(role) => if let Some(data) = crate::spec::for_role(data, role) { data } else {
+            let field = if arguments.contains_key("collection") { "/collection" } else { "/operation" };
+            return crate::cli_error::refused("OPERATION_NOT_FOUND", format!("the {} holds no operation for the role `{}`", &field[1..], role.as_str())).field(field).hint(atip::Hint::text(format!("canon schema --as {} --json", role.as_str()))).emit(CMD, json);
         },
     };
     if json {

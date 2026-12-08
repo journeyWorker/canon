@@ -348,7 +348,7 @@ fn canonical_check_and_doctor_report_omp_pi_drift_and_remnant() {
     fs::create_dir_all(&legacy).unwrap();
 
     let check = skills::check(Some(&source), &target, names("omp,pi").as_deref()).unwrap();
-    assert!(check.providers == vec![skills::Provider::Omp, skills::Provider::Pi]);
+    assert_eq!(check.providers, vec![skills::Provider::Omp, skills::Provider::Pi]);
     assert!(check
         .statuses
         .iter()
@@ -934,7 +934,7 @@ fn skills_install_56_install_and_doctor_print_the_owned_path_globs() {
         assert_eq!(globs[..2], [".claude/skills/canon/**", ".agents/skills/canon/**"], "the selected providers' projections come first, in provider order: {out}");
         let rest = &globs[2..];
         let mut sorted = rest.to_vec();
-        sorted.sort();
+        sorted.sort_unstable();
         assert_eq!(rest, sorted.as_slice(), "every other path is sorted: {out}");
         for named in [".canon/ledger/**", ".canon/artifacts/**", ".canon/migrate-backup/**"] {
             assert!(rest.contains(&named), "{named} is listed: {out}");

@@ -581,7 +581,7 @@ pub fn run_brief(repo: &Path, args: &PlanArgs) -> u8 {
     if let Some(existing) = repeat {
         let stored_id = stored_review_id(ledger_root, &existing);
         crate::say!(args.json, "{COMMAND}: unchanged — an identical plan review of {} is already {}; nothing written", checked.change.as_str(), existing.describe());
-        let entry = ReviewEntry { location: existing.committed.clone(), deduped: None, scenario_id: Some(checked.change.as_str().to_string()), review_id: stored_id.clone(), unchanged: Some(true) };
+        let entry = ReviewEntry { location: existing.committed, deduped: None, scenario_id: Some(checked.change.as_str().to_string()), review_id: stored_id.clone(), unchanged: Some(true) };
         crate::json_out::mark_unchanged();
         crate::next::finish(&repo, "reviews brief", &scope, false, args.json, &report(entry, stored_id));
         return 0;

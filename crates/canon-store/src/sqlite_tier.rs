@@ -798,7 +798,7 @@ mod tests {
         let tier = SqliteTier::connect(&path).unwrap();
         let a = change(Utc::now(), "rekey-a");
         let receipt = tier.write(&a).unwrap();
-        let from = ("change".to_string(), "rekey-a".to_string(), receipt.digest.clone());
+        let from = ("change".to_string(), "rekey-a".to_string(), receipt.digest);
         let to = ("change".to_string(), "rekey-a2".to_string(), "deadbeef".to_string());
         RekeyFixture { _dir: dir, path, tier, a, from, to }
     }

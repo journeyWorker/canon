@@ -621,7 +621,7 @@ fn a_declared_idempotent_write_leaf_is_a_no_op_the_second_time() {
         let c = case(&name, base.path(), home.path());
         let first = run_case(&c, home.path());
         if first.status.code() != Some(0) {
-            found.push((name.clone(), format!("the example does not run to success: exit {:?}: {}", first.status.code(), String::from_utf8_lossy(&first.stdout))));
+            found.push((name, format!("the example does not run to success: exit {:?}: {}", first.status.code(), String::from_utf8_lossy(&first.stdout))));
             continue;
         }
         ran.insert(name.clone());
@@ -645,7 +645,7 @@ fn a_declared_idempotent_write_leaf_is_a_no_op_the_second_time() {
             }
         } else {
             if second.status.code() != Some(0) {
-                found.push((name.clone(), format!("the second run exits {:?}: {}", second.status.code(), String::from_utf8_lossy(&second.stdout))));
+                found.push((name, format!("the second run exits {:?}: {}", second.status.code(), String::from_utf8_lossy(&second.stdout))));
                 continue;
             }
             // A replay-safe or content-keyed leaf says its no-op: `unchanged` is true, in `data` (or in
@@ -671,7 +671,7 @@ fn a_declared_idempotent_write_leaf_is_a_no_op_the_second_time() {
             }
         }
         if !diff.is_empty() {
-            found.push((name.clone(), format!("the second run changed {diff:?}")));
+            found.push((name, format!("the second run changed {diff:?}")));
         }
     }
     for (name, prefix, _) in IDEMPOTENCY_ALLOWED_DIFF {

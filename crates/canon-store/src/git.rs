@@ -341,7 +341,7 @@ impl<'a> GitCall<'a> {
             read_limited(Stream::Stdout, pipe, self.output_limit, events.clone());
         }
         if let Some(pipe) = child.stderr.take() {
-            read_limited(Stream::Stderr, pipe, self.output_limit, events.clone());
+            read_limited(Stream::Stderr, pipe, self.output_limit, events);
         }
 
         let mut status = None;

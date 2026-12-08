@@ -42,9 +42,7 @@ fn main() {
 
     if let Some(dist) = std::env::var_os(DIST_ENV) {
         let dist = PathBuf::from(dist);
-        if !dist.join("index.html").is_file() {
-            panic!("{DIST_ENV}={} has no index.html: build the app first (`bun install --frozen-lockfile && bun run --cwd packages/dashboard build`)", dist.display());
-        }
+        assert!(dist.join("index.html").is_file(), "{DIST_ENV}={} has no index.html: build the app first (`bun install --frozen-lockfile && bun run --cwd packages/dashboard build`)", dist.display());
         let dist = dist.canonicalize().expect("the app directory resolves");
         println!("cargo:rerun-if-changed={}", dist.display());
         let gz_dir = out.join("dashboard");

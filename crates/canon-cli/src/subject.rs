@@ -235,7 +235,7 @@ fn find_subject(registry: &Store, id: &SubjectId) -> Result<Option<Subject>, Str
     let target = id.as_str();
     for raw in latest_records(registry, RecordKind::Subject).map_err(|e| e.to_string())? {
         if raw.0.get("subject_id").and_then(Value::as_str) == Some(target) {
-            let subject: Subject = serde_json::from_value(raw.0.clone()).map_err(|e| format!("stored subject `{target}` is malformed: {e}"))?;
+            let subject: Subject = serde_json::from_value(raw.0).map_err(|e| format!("stored subject `{target}` is malformed: {e}"))?;
             return Ok(Some(subject));
         }
     }
@@ -249,7 +249,7 @@ fn find_change(registry: &Store, id: &ChangeId) -> Result<Option<Change>, String
     let target = id.as_str();
     for raw in latest_records(registry, RecordKind::Change).map_err(|e| e.to_string())? {
         if raw.0.get("change_id").and_then(Value::as_str) == Some(target) {
-            let change: Change = serde_json::from_value(raw.0.clone()).map_err(|e| format!("stored change `{target}` is malformed: {e}"))?;
+            let change: Change = serde_json::from_value(raw.0).map_err(|e| format!("stored change `{target}` is malformed: {e}"))?;
             return Ok(Some(change));
         }
     }
@@ -483,7 +483,7 @@ pub fn run_new(repo: &Path, new: &NewSubject, actor: Actor, json: bool) -> u8 {
 
     let repo = resolve_repo_root(repo);
     if let Some(violation) = domain_membership_violation(&repo, domain) {
-        return crate::cli_error::refused("SUBJECT_ARGUMENT_INVALID", violation.clone()).hint(atip::Hint::text("`canon schema subjects.create` lists the accepted arguments and their forms")).emit("canon subjects create", json);
+        return crate::cli_error::refused("SUBJECT_ARGUMENT_INVALID", violation).hint(atip::Hint::text("`canon schema subjects.create` lists the accepted arguments and their forms")).emit("canon subjects create", json);
     }
     let canon_yaml_path = resolve_canon_yaml(&repo);
     let registry = match crate::stores::open_store(&canon_yaml_path) {
@@ -499,7 +499,7 @@ pub fn run_new(repo: &Path, new: &NewSubject, actor: Actor, json: bool) -> u8 {
         }
         Ok(None) => {}
         Err(e) => {
-            return crate::read_cause::repo_error(e.clone()).emit("canon subjects create", json);
+            return crate::read_cause::repo_error(e).emit("canon subjects create", json);
         }
     }
 
@@ -966,7 +966,7 @@ pub fn run_move(
             return crate::cli_error::refused("SUBJECT_NOT_FOUND", format!("subject `{}` does not exist", subject_id.as_str())).hint(atip::Hint::text("`canon subjects create --id <id> --domain <domain> --title <title>` creates it; check the id against the subjects `canon status` lists")).emit("canon subjects move", json);
         }
         Err(e) => {
-            return crate::read_cause::repo_error(e.clone()).emit("canon subjects move", json);
+            return crate::read_cause::repo_error(e).emit("canon subjects move", json);
         }
     };
 
@@ -1024,7 +1024,7 @@ pub fn run_move(
                 Some(ctx)
             }
             Err(e) => {
-                return crate::read_cause::repo_error(e.clone()).emit("canon subjects move", json);
+                return crate::read_cause::repo_error(e).emit("canon subjects move", json);
             }
         }
     } else {
@@ -1210,7 +1210,7 @@ pub fn run_show(repo: &Path, subject_id: &SubjectId, json: bool) -> u8 {
     let subject = match find_subject(&registry, subject_id) {
         Ok(Some(s)) => s,
         Ok(None) => return crate::cli_error::refused("SUBJECT_NOT_FOUND", format!("subject `{}` does not exist", subject_id.as_str())).hint(atip::Hint::text("`canon subjects create --id <id> --domain <domain> --title <title>` creates it; check the id against the subjects `canon status` lists")).emit("canon subjects get", json),
-        Err(e) => return crate::read_cause::repo_error(e.clone()).emit("canon subjects get", json),
+        Err(e) => return crate::read_cause::repo_error(e).emit("canon subjects get", json),
     };
     // The cache effect `effectNote` declares, after every refusal: a subject that does not exist leaves the index as it was (spec 12.2).
     crate::inventory::refresh_stale_index(&repo, "canon subjects get");

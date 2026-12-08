@@ -395,12 +395,9 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
                         .map(|m| m.path)
                         .filter(|leaf| (leaf.starts_with("remote ") || canon_cli::remote::write::codes_of(leaf).contains(code)) && declares(leaf, code))
                         .collect(),
-                    None => match defaults.get(name.as_str()) {
-                        Some(prefixes) => prefixes.iter().flat_map(|p| leaves_under(p)).collect(),
-                        None => {
-                            problems.push(format!("{name}:{}: `{code}` has no `emit(\"canon …\")` within {EMIT_WINDOW} lines and the file has no FILE_DEFAULTS entry", i + 1));
-                            continue;
-                        }
+                    None => if let Some(prefixes) = defaults.get(name.as_str()) { prefixes.iter().flat_map(|p| leaves_under(p)).collect() } else {
+                        problems.push(format!("{name}:{}: `{code}` has no `emit(\"canon …\")` within {EMIT_WINDOW} lines and the file has no FILE_DEFAULTS entry", i + 1));
+                        continue;
                     },
                 };
                 if targets.is_empty() {

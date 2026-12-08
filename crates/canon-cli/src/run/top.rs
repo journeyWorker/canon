@@ -115,35 +115,32 @@ pub(crate) fn run_fmt(dir: Option<&std::path::Path>, repo: &crate::cli::RepoArgs
         report.files_checked += one.files_checked;
         report.violations.extend(one.violations);
     };
-    match dir {
-        Some(dir) => {
-            let resolved = match repo.given() {
-                Some(_) if !dir.is_absolute() => repo.join(dir),
-                _ => dir.to_path_buf(),
-            };
-            // A corpus root that is not a directory holds no files to find wrong: it must not read as clean.
-            if !resolved.is_dir() {
-                let error = crate::read_cause::repo_io_error(format!("`{}` is not a directory, so there is no corpus to check", resolved.display()))
-                    .field("DIR").hint(atip::Hint::text("pass the corpus directory, e.g. `canon format .canon/specs`, relative to the current directory or to --repo"));
+    if let Some(dir) = dir {
+        let resolved = match repo.given() {
+            Some(_) if !dir.is_absolute() => repo.join(dir),
+            _ => dir.to_path_buf(),
+        };
+        // A corpus root that is not a directory holds no files to find wrong: it must not read as clean.
+        if !resolved.is_dir() {
+            let error = crate::read_cause::repo_io_error(format!("`{}` is not a directory, so there is no corpus to check", resolved.display()))
+                .field("DIR").hint(atip::Hint::text("pass the corpus directory, e.g. `canon format .canon/specs`, relative to the current directory or to --repo"));
+            return ExitCode::from(error.emit("canon format", json));
+        }
+        check("dir", dir.display().to_string(), &resolved, &mut coverage);
+    } else {
+        let roots = match crate::inventory::load_spec_roots(&repo.join("canon.yaml")) {
+            Ok(roots) => roots,
+            Err(err) => {
+                let error = crate::read_cause::config_error(err.to_string()).hint(atip::Hint::text("fix `specs.roots` in canon.yaml (`canon init-check` reports what is wrong), or pass the corpus directory: `canon format <DIR>`"));
                 return ExitCode::from(error.emit("canon format", json));
             }
-            check("dir", dir.display().to_string(), &resolved, &mut coverage);
-        }
-        None => {
-            let roots = match crate::inventory::load_spec_roots(&repo.join("canon.yaml")) {
-                Ok(roots) => roots,
-                Err(err) => {
-                    let error = crate::read_cause::config_error(err.to_string()).hint(atip::Hint::text("fix `specs.roots` in canon.yaml (`canon init-check` reports what is wrong), or pass the corpus directory: `canon format <DIR>`"));
-                    return ExitCode::from(error.emit("canon format", json));
-                }
-            };
-            for root in roots {
-                let shown = root.root.strip_prefix(&**repo).unwrap_or(&root.root).display().to_string();
-                if root.root.is_dir() {
-                    check(root.id.as_str(), shown, &root.root, &mut coverage);
-                } else {
-                    coverage.skip(shown, format!("spec root `{}` is not a directory", root.id.as_str()));
-                }
+        };
+        for root in roots {
+            let shown = root.root.strip_prefix(&**repo).unwrap_or(&root.root).display().to_string();
+            if root.root.is_dir() {
+                check(root.id.as_str(), shown, &root.root, &mut coverage);
+            } else {
+                coverage.skip(shown, format!("spec root `{}` is not a directory", root.id.as_str()));
             }
         }
     }
@@ -256,29 +253,26 @@ pub(crate) fn run_retrieve(repo: &std::path::Path, role: &RoleId, regime: Option
 /// with nothing on stdout, so the hook's own `|| exit 0` degrades it to
 /// a silent no-op rather than passing a malformed `--regime` on.
 pub(crate) fn run_regime_show(role: &str, repo: &str, area: &str, hash: &str, json: bool) -> ExitCode {
-    match RegimeKey::parse(regime_key(role, repo, area, hash)) {
-        Ok(valid) => {
-            if json {
-                crate::json_out::data("regime-show", &crate::retrieve::RegimeShowReport { regime_key: valid.as_str() });
-            } else {
-                println!("{}", valid.as_str());
-            }
-            ExitCode::SUCCESS
+    if let Ok(valid) = RegimeKey::parse(regime_key(role, repo, area, hash)) {
+        if json {
+            crate::json_out::data("regime-show", &crate::retrieve::RegimeShowReport { regime_key: valid.as_str() });
+        } else {
+            println!("{}", valid.as_str());
         }
-        Err(_) => {
-            // The argument at fault: a segment that canonicalizing leaves empty, else the hash.
-            let empty = |segment: &str| segment.chars().all(|c| c.is_whitespace() || c == '/');
-            let field = if empty(role) {
-                "--role-segment"
-            } else if empty(repo) {
-                "--repo-name"
-            } else if empty(area) {
-                "--area"
-            } else {
-                "--hash"
-            };
-            ExitCode::from(crate::cli_error::refused("INPUT_INVALID", format!("the regime key is not valid: `{field}` is empty once canonicalized, or the hash is not one")).reason("INVALID_VALUE").field(field).hint(atip::Hint::text("a regime key is <role>/<repo>/<area>/<hash>; `canon schema regime-show` lists the inputs")).emit("canon regime-show", json))
-        }
+        ExitCode::SUCCESS
+    } else {
+        // The argument at fault: a segment that canonicalizing leaves empty, else the hash.
+        let empty = |segment: &str| segment.chars().all(|c| c.is_whitespace() || c == '/');
+        let field = if empty(role) {
+            "--role-segment"
+        } else if empty(repo) {
+            "--repo-name"
+        } else if empty(area) {
+            "--area"
+        } else {
+            "--hash"
+        };
+        ExitCode::from(crate::cli_error::refused("INPUT_INVALID", format!("the regime key is not valid: `{field}` is empty once canonicalized, or the hash is not one")).reason("INVALID_VALUE").field(field).hint(atip::Hint::text("a regime key is <role>/<repo>/<area>/<hash>; `canon schema regime-show` lists the inputs")).emit("canon regime-show", json))
     }
 }
 

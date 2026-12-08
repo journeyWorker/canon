@@ -2399,7 +2399,7 @@ mod begin_tests {
 
         let lineage = begun.run.lineage.clone().expect("a dispatch always records lineage");
         let unbound = Run::new(begun.run.envelope.clone(), begun.run.run_id, None, None, begun.run.status, begun.run.started_at, begun.run.ended_at)
-            .with_injected_guidance(begun.run.injected_guidance.clone())
+            .with_injected_guidance(begun.run.injected_guidance)
             .with_lineage(lineage);
         let expected = serde_json::to_string_pretty(&unbound).expect("a Run is always serializable");
         assert_eq!(manifest, expected, "an unbound dispatch must write the run serialized without binding fields, byte for byte");
@@ -3213,7 +3213,7 @@ mod store_tests {
         persist_run(&store, &begun.run).expect("a byte-identical re-write is a no-op, not an error");
         assert_eq!(queried_runs(tmp.path()).len(), 1, "no second row");
         assert_eq!(run_versions(tmp.path()), stored, "a byte-identical re-write stores no second version");
-        let mut other = begun.run.clone();
+        let mut other = begun.run;
         other.envelope.actor.model = Some("another-model".into());
         other.envelope.at += TimeDelta::seconds(1);
         persist_run(&store, &other).expect("other content is a new version");

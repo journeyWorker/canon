@@ -354,7 +354,7 @@ fn plan_files(repo: &Path, ledger: &Path, plan: &mut Plan) -> Result<(), String>
                 if renamed.to.exists() && std::fs::read(&renamed.to).ok().as_deref() != Some(new_bytes.as_slice()) {
                     return Err(format!("`{}` would move to `{}`, which already exists with other content; nothing was moved", rel(repo, &file), rel(repo, &renamed.to)));
                 }
-                destinations.insert(renamed.to.clone(), new_bytes.clone());
+                destinations.insert(renamed.to.clone(), new_bytes);
                 if let Ok(body) = serde_json::from_slice::<Value>(&old_bytes) {
                     if is_staging {
                         staged.push((file.clone(), old_bytes.clone()));
@@ -1116,7 +1116,7 @@ pub fn run_revert(repo_args: &crate::cli::RepoArgs, backup: Option<&Path>, mode:
     }
     // both progress database names: refused by name before anything else is read, as every opener of the file does
     if canon_store::storage::progress_db_state(&repo) == canon_store::storage::ProgressDbState::Both {
-        return crate::progress_db::refusal(&canon_store::storage::ProgressDbRefusal { repo: repo.clone(), state: canon_store::storage::ProgressDbState::Both }).emit("canon migrate-revert", json);
+        return crate::progress_db::refusal(&canon_store::storage::ProgressDbRefusal { repo, state: canon_store::storage::ProgressDbState::Both }).emit("canon migrate-revert", json);
     }
     let dir = match find_backup(&repo, backup) {
         Ok(dir) => dir,

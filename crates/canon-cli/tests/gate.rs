@@ -476,7 +476,7 @@ fn risk_gate_rejects_tampered_signature_old_artifact_and_divergent_generation() 
     let signature = alice.signature.as_mut().unwrap();
     let body_start = signature.find('\n').unwrap() + 1;
     let replacement = if signature.as_bytes()[body_start] == b'A' { "B" } else { "A" };
-    signature.replace_range(body_start..body_start + 1, replacement);
+    signature.replace_range(body_start..=body_start, replacement);
     let bob = repo.approval("bob", &repo.bob, Stamp { task, artifact: &repo.auth_sha, run_id: run, at }, &signed_paths);
     repo.write_record(Stamp { task, artifact: &repo.auth_sha, run_id: run, at }, EvidenceVerdict::Faithful, paths, vec![alice, bob]);
     let tampered = repo.gate();

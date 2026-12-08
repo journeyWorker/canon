@@ -48,10 +48,10 @@ fn without_removed_blocks(text: &str) -> String {
         if marker && line.contains(" begin") {
             inside = true;
         }
-        if !inside {
-            out.push_str(line);
-        } else {
+        if inside {
             out.push('\n');
+        } else {
+            out.push_str(line);
         }
         if marker && line.contains(" end") {
             inside = false;
