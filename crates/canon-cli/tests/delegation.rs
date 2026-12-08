@@ -590,8 +590,8 @@ fn review_release053_02_untouched_takes_an_empty_declaration_and_refuses_an_abse
     refused_with(r, &["b"], "orchestrator", "orch-1", "SCOPE_UNDECLARED");
     refused_with(r, &["c"], "orchestrator", "orch-1", "SCOPE_UNTOUCHED");
     refused_with(r, &["d"], "orchestrator", "orch-1", "SCOPE_UNTOUCHED");
-    refused_with(r, &["a", "c"], "orchestrator", "orch-1", "SCOPE_UNTOUCHED");
     clean(r, "a");
+    refused_with(r, &["a", "c"], "orchestrator", "orch-1", "SCOPE_UNTOUCHED");
     approved_under_scope(r, "a");
     // A value the entry does not keep out is fine.
     let some = repo_with(Some(&scoped("    untouched: [deletion]\n")));
@@ -672,7 +672,7 @@ fn review_release053_05_briefs_get_and_status_judge_each_entry_on_its_own_scope(
     assert!(!mentions(&steps, "orchestrator", "briefs.approve", true), "{steps:?}");
     let shown = json(&ok(r, &["briefs", "get", "a", "--json"]));
     assert_eq!((shown["data"]["delegation"][0]["ready"].clone(), shown["data"]["delegation"][0]["unmet"].clone()), (false.into(), "SCOPE_KINDS".into()), "{shown}");
-    assert!(json(&ok(r, &["status", "--json"]))["meta"]["next"].as_array().is_some_and(|next| next.iter().any(|step| step["operation"] == "briefs.approve" && step["x-canon"]["role"] != "orchestrator")), "the human's step stays");
+    assert!(json(&ok(r, &["status", "--json"]))["meta"]["next"].as_array().is_some_and(|next| next.iter().any(|step| step["operation"] == "briefs.approve" && step["x-canon"]["actor"] == "human")), "the human's step stays");
 }
 
 /// review.release053.06 (F1): editing the scope changes the policy digest, so the delegation gives nothing (`POLICY_UNAPPROVED`) until a human approves
