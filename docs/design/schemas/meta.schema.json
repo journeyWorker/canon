@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/KantoRegion/skills/skills/document-standard/schemas/meta.schema.json",
+  "title": "행 데이터 사이드카",
+  "description": "JSONL 파일 `<이름>.jsonl` 옆의 `<이름>.meta.json`. 본문을 열지 않고 그 데이터가 무엇인지, 행이 어떤 스키마를 따르는지, 어디서 왔는지 알게 한다.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "schemaVersion",
+    "kind",
+    "rowSchema",
+    "rows"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "title": "종류",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "desc": {
+      "title": "설명",
+      "type": "string",
+      "minLength": 1,
+      "description": "무엇의 데이터인지 한 문장"
+    },
+    "rowSchema": {
+      "title": "행 스키마",
+      "type": "string",
+      "minLength": 1,
+      "description": "한 줄이 따르는 스키마. git에서는 사본의 상대 경로, NAS에서는 정본 `$id`"
+    },
+    "rows": {
+      "title": "행 수",
+      "type": "integer",
+      "minimum": 0
+    },
+    "sha256": {
+      "title": "sha256",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "JSONL 파일 바이트의 sha256. 다른 색인(bibliotheca INDEX 등)이 이미 갖고 있으면 그 색인이 정본이므로 적지 않는다"
+    },
+    "sources": {
+      "title": "출처",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "url"
+            ]
+          },
+          {
+            "required": [
+              "path"
+            ]
+          },
+          {
+            "required": [
+              "ref"
+            ]
+          }
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ref": {
+            "type": "string",
+            "pattern": "^(session|git|memory|guillotine|inside|buzz|nas):\\S+$"
+          },
+          "fetchedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
