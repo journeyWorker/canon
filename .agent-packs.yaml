@@ -6,6 +6,7 @@ packs:
       baseline: .docs-baseline.json
       exclude:
         - "docs/design/schemas/**"
+        - "docs/research/**"
   writing:
     version: 1.2.0
     config:
