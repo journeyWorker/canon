@@ -637,6 +637,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::write_mode::PromoteFlag;
     use canon_gate::GateCtx;
 
     #[test]

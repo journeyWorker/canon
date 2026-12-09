@@ -89,7 +89,7 @@ impl ProfileGraph {
         let mut chain = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
         let mut cur = Some(selected.to_string());
-        while let Some(name) = cur {
+        while let Some(name) = cur.take() {
             if !self.profiles.contains_key(&name) {
                 return Err(ResolveError::UnknownProfile(name));
             }

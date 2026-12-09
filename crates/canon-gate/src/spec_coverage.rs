@@ -484,6 +484,7 @@ pub(crate) fn scope_decision<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Derived, set_aside::SetAside};
     use canon_model::DivergenceFields;
     use crate::policy::{PolicyField, StalenessPolicy};
     use canon_model::{

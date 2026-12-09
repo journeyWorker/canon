@@ -827,6 +827,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::{Derived, set_aside::SetAside};
     use crate::policy::{PolicyField, PolicyResolution, StalenessPolicy};
 
     /// One store transaction under the repo's lock.

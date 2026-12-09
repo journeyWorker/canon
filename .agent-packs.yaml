@@ -1,7 +1,7 @@
 schema: agent-packs/1
 packs:
   docs:
-    version: 3.2.1
+    version: 3.4.0
     config:
       baseline: .docs-baseline.json
       exclude:
@@ -21,7 +21,7 @@ packs:
         - "**/.canon/**"
         - "**/*.gen.md"
   rust:
-    version: 2.0.0
+    version: 2.0.1
     # the lints canon allows repo-wide, one row each with its reason (the table "Not enabled, and why")
     decisions: docs/design/rust-coding-rules.gen.md
     config:

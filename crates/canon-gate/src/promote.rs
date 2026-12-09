@@ -452,7 +452,7 @@ pub enum NaturalKeyRule {
     /// problem: the count s43 exists to make trustworthy would be short
     /// by one, with nothing anywhere saying so. (Naming a specific
     /// downstream reader here would invert the dependency this crate
-    /// deliberately does not have — the `gate` layer of `.agent-packs.yaml` admits the model and the store only.)
+    /// deliberately does not have — see `gate_independence`.)
     ///
     /// # The one exemption, and why it is not a weaker rule
     /// A finding is raised `open` and closed later, so its DISPOSITION

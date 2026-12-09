@@ -312,6 +312,7 @@ mod tests {
     use crate::context::GateCtx;
     use crate::policy::{PolicyField, PolicyResolution, StalenessPolicy};
     use super::*;
+    use crate::{Derived, set_aside::SetAside};
 
     fn git(dir: &Path, args: &[&str]) -> String {
         GitCall::new(dir).args(args).run().unwrap_or_else(|error| panic!("{error}")).stdout_trimmed()

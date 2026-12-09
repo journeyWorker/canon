@@ -209,6 +209,8 @@ impl GateCheck for EvidenceBindingCheck {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
+    use crate::{Derived, set_aside::SetAside};
     use crate::policy::{PolicyField, PolicyResolution, StalenessPolicy};
     use canon_model::{
         Actor, Envelope, EvidenceAttachment, EvidenceVerdict, RecordKind, ReportFormat, RoleId,

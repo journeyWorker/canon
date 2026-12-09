@@ -468,9 +468,9 @@ pub fn authorize_response<P: AsRef<Path>, R: AsRef<Path>>(response_path: P, repo
     let policy_path = repo.as_ref().join(".canon/policy.yaml");
     let text = fs::read_to_string(&policy_path).unwrap_or_default();
     let root: serde_yaml::Value = serde_yaml::from_str(&text).map_err(|e| AdapterError::Policy(format!("malformed policy: {e}")))?;
-    let root = if root.is_null() { serde_yaml::Value::Mapping(Mapping::default()) } else { root };
+    let root = if root.is_null() { serde_yaml::Value::Mapping(serde_yaml::Mapping::default()) } else { root };
     let root = root.as_mapping().ok_or_else(|| AdapterError::Policy("malformed policy: expected mapping".into()))?;
-    let policy = root.get(serde_yaml::Value::String("adapter_capabilities".into())).cloned().unwrap_or_else(|| serde_yaml::Value::Mapping(Mapping::default()));
+    let policy = root.get(serde_yaml::Value::String("adapter_capabilities".into())).cloned().unwrap_or_else(|| serde_yaml::Value::Mapping(serde_yaml::Mapping::default()));
     let policy: CapabilityPolicy = serde_yaml::from_value(policy).map_err(|e| AdapterError::Policy(format!("malformed adapter_capabilities policy: {e}")))?;
     let mut reasons = Vec::new();
     if !policy.runtime_enforced { reasons.push("runtime_enforced=false; no enforcement adapter is available".into()); }

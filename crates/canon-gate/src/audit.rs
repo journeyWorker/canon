@@ -222,6 +222,8 @@ mod tests {
     use chrono::Utc;
 
     use super::*;
+    use std::collections::BTreeSet;
+    use crate::{Derived, set_aside::SetAside};
     use crate::context::GateCtx;
     use crate::ledger::latest_verdicts;
     use crate::policy::{AuditRate, PolicyField, PolicyResolution, StalenessPolicy};

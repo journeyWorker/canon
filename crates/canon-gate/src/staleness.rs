@@ -611,6 +611,8 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use std::collections::{BTreeMap, BTreeSet};
+    use crate::{Derived, set_aside::SetAside};
     use canon_policy::SchemaRegistry;
     use crate::context::GateCtx;
     use crate::policy::{PolicyField, PolicyResolution, StalenessPolicy};
