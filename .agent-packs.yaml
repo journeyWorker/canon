@@ -22,8 +22,8 @@ packs:
         - "**/*.gen.md"
   rust:
     version: 2.0.1
-    # the lints canon allows repo-wide, one row each with its reason (the table "Not enabled, and why")
-    decisions: docs/design/rust-coding-rules.gen.md
+    # the lints canon allows repo-wide, one row each with its reason
+    decisions: docs/rust-lint-decisions.md
     config:
       # Crate layers, read from the normal and build dependencies of `cargo metadata` (dev-dependencies are not in the graph).
       # Crates of one layer may depend on each other. `store` holds the crates that rest on the model alone. `gate`, `report` and

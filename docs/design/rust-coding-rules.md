@@ -43,7 +43,7 @@ See the summary decisions table in [0. Decisions](rust-coding-rules.gen.md#decis
   `[workspace.lints.clippy]`, and each of the 11 crates gets
   `[lints] workspace = true` (MS M-CARGO-WORKSPACE).
 - Every lint is `warn` except `unsafe_code`, which is `deny`, and the lints
-  allowed repo-wide (each has its row under "Not enabled, and why", the
+  allowed repo-wide (each has its row in `docs/rust-lint-decisions.md`, the
   decisions note of `pack-rust`). The CI job's `-D warnings` turns warnings
   into failures; no crate-level `#![deny]` is added (*Design Patterns*
   "`#![deny(warnings)]`").
@@ -86,7 +86,7 @@ style = { level = "warn", priority = -1 }
 suspicious = { level = "warn", priority = -1 }
 # nursery, one by one
 redundant_clone = "warn"
-# allowed repo-wide, each with a row under "Not enabled, and why"
+# allowed repo-wide, each with a row in docs/rust-lint-decisions.md
 assert_is_empty = "allow"
 case_sensitive_file_extension_comparisons = "allow"
 cast_precision_loss = "allow"
@@ -177,7 +177,7 @@ Total: 1,113 sites in `src` plus 96 in `tests`, plus the 14 production
 
 ### Not enabled, and why
 
-See the allowed lints and reasons in [Not enabled, and why](rust-coding-rules.gen.md#not-enabled-indexing-slicing) (`rust-coding-rules.json`).
+See the lints left off without an `allow` in [Not enabled, and why](rust-coding-rules.gen.md#not-enabled-indexing-slicing) (`rust-coding-rules.json`), and the lints allowed repo-wide in [`docs/rust-lint-decisions.md`](../rust-lint-decisions.md).
 
 ## 2. Module files
 

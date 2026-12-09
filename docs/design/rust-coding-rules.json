@@ -5,7 +5,7 @@
     {
       "id": "lints",
       "topic": "Lints",
-      "decision": "Declared once in `[workspace.lints]`; every crate sets `lints.workspace = true`. `clippy.toml` holds the configuration. The `cargo`, `complexity`, `correctness`, `pedantic`, `perf`, `style` and `suspicious` groups are `warn`, and the lints in §1 are set one by one on top. A lint the code cannot meet is `allow` repo-wide with its row in \"Not enabled, and why\", the decisions note of `pack-rust`; one site that cannot meet a lint is `#[expect]` with a reason. A `clippy` CI job runs with `-D warnings` on the toolchain pinned in `rust-toolchain.toml`.",
+      "decision": "Declared once in `[workspace.lints]`; every crate sets `lints.workspace = true`. `clippy.toml` holds the configuration. The `cargo`, `complexity`, `correctness`, `pedantic`, `perf`, `style` and `suspicious` groups are `warn`, and the lints in §1 are set one by one on top. A lint the code cannot meet is `allow` repo-wide with its row in `docs/rust-lint-decisions.md`, the decisions note of `pack-rust`; one site that cannot meet a lint is `#[expect]` with a reason. A `clippy` CI job runs with `-D warnings` on the toolchain pinned in `rust-toolchain.toml`.",
       "sameAsLute": "yes, plus the CI job canon lacks"
     },
     {
@@ -278,130 +278,16 @@
       "reason": "Indexes whose bounds the code itself establishes; `get(..).expect(..)` adds noise without finding bugs."
     },
     {
-      "id": "too-long-first-doc-paragraph",
-      "lintOrGroup": "`too_long_first_doc_paragraph`",
-      "srcSites": "859",
-      "reason": "Rustdoc is not published; the long module docs are deliberate design records."
-    },
-    {
-      "id": "must-use-candidate",
-      "lintOrGroup": "`must_use_candidate`",
-      "srcSites": "999",
-      "reason": "Crates have no external consumers (§4)."
-    },
-    {
-      "id": "return-self-not-must-use",
-      "lintOrGroup": "`return_self_not_must_use`",
-      "srcSites": "48",
-      "reason": "Crates have no external consumers (§4)."
-    },
-    {
       "id": "expect-used-panic-unreachable",
       "lintOrGroup": "`expect_used`, `panic`, `unreachable`",
       "srcSites": "611 / 85 / 8",
       "reason": "The sanctioned panic forms (§5)."
     },
     {
-      "id": "missing-errors-doc",
-      "lintOrGroup": "`missing_errors_doc`",
-      "srcSites": "450",
-      "reason": "Internal crates; conditions are documented where not obvious."
-    },
-    {
-      "id": "missing-panics-doc",
-      "lintOrGroup": "`missing_panics_doc`",
-      "srcSites": "80",
-      "reason": "Internal crates; conditions are documented where not obvious."
-    },
-    {
-      "id": "doc-markdown",
-      "lintOrGroup": "`doc_markdown`",
-      "srcSites": "234",
-      "reason": "Prose-heavy docs quote spec terms and ids that are not code."
-    },
-    {
-      "id": "assert-is-empty",
-      "lintOrGroup": "`assert_is_empty`",
-      "srcSites": "185",
-      "reason": "Test-only style."
-    },
-    {
-      "id": "format-push-string",
-      "lintOrGroup": "`format_push_string`",
-      "srcSites": "141",
-      "reason": "`write!` into a `String` returns a `Result` §5 would then need an `expect` for. Hot spots are found by profiling."
-    },
-    {
-      "id": "format-collect",
-      "lintOrGroup": "`format_collect`",
-      "srcSites": "34",
-      "reason": "The same trade as `format_push_string`: the `fold` with `write!` it suggests needs an `expect` for the `Result`."
-    },
-    {
       "id": "result-large-err",
       "lintOrGroup": "`result_large_err`",
       "srcSites": "43",
       "reason": "Not in the block, but on by default. 0.30 fixed it at the root rather than allowing it: `CliError` keeps its hot fields inline and boxes the optional detail, and the few other large `Err`s are boxed."
-    },
-    {
-      "id": "cast-precision-loss",
-      "lintOrGroup": "`cast_precision_loss`",
-      "srcSites": "17",
-      "reason": "Integer-to-float feeds metrics and report ratios; the narrowing directions are covered."
-    },
-    {
-      "id": "multiple-crate-versions",
-      "lintOrGroup": "`multiple_crate_versions`",
-      "srcSites": "—",
-      "reason": "The duplicates are transitive versions of dependencies canon does not choose; `cargo deny` (`bans.multiple-versions`) reports them."
-    },
-    {
-      "id": "match-same-arms",
-      "lintOrGroup": "`match_same_arms`",
-      "srcSites": "62",
-      "reason": "Arms that share a body stay apart where each names a variant with its own meaning, so a new variant is added to one arm and not folded into another."
-    },
-    {
-      "id": "similar-names",
-      "lintOrGroup": "`similar_names`",
-      "srcSites": "15",
-      "reason": "Paired domain names (a record and its id, a left and a right side) read better than invented ones."
-    },
-    {
-      "id": "items-after-statements",
-      "lintOrGroup": "`items_after_statements`",
-      "srcSites": "10",
-      "reason": "A helper stays beside the one statement that uses it."
-    },
-    {
-      "id": "too-many-lines",
-      "lintOrGroup": "`too_many_lines`",
-      "srcSites": "36",
-      "reason": "Command handlers and table-driven code read top to bottom; splitting by line count scatters them."
-    },
-    {
-      "id": "needless-pass-by-value",
-      "lintOrGroup": "`needless_pass_by_value`",
-      "srcSites": "26",
-      "reason": "The flagged parameters are argument structs and plan values (`CommitArgs`, `InitOptions`, `RelayArgs`, `ProjectId`) that a handler receives for the one call; the lint's reference would push a clone to the caller or the next owner."
-    },
-    {
-      "id": "struct-excessive-bools",
-      "lintOrGroup": "`struct_excessive_bools`",
-      "srcSites": "7",
-      "reason": "The structs mirror the CLI switches (`InitArgs`, `SchemaArgs`) and the flags of a status record; two-variant enums would change the argument names and the JSON the commands print."
-    },
-    {
-      "id": "unnecessary-wraps",
-      "lintOrGroup": "`unnecessary_wraps`",
-      "srcSites": "8",
-      "reason": "Mostly test helpers whose return type is the one their callers or a clap `value_parser` need, and a reader that returns the `Result` its callers match on."
-    },
-    {
-      "id": "case-sensitive-file-extension-comparisons",
-      "lintOrGroup": "`case_sensitive_file_extension_comparisons`",
-      "srcSites": "16",
-      "reason": "The extensions compared (`.json`, `.jsonl`, `.md`) are lowercase in every file canon and its tests write; a case-insensitive match would accept names canon never writes."
     },
     {
       "id": "mod-module-files",
