@@ -164,3 +164,5 @@ Source: canon `origin/main` `fc4b78cfe`(0.52.1)의 `crates/canon-ingest/src/plan
 - 다른 저장소의 `canon.yaml`을 고치는 일(질문 1가 누가 하는지를 묻는다).
 - superpowers 방언의 write-back, `plans.sources`에 새 방언을 더하는 일.
 - `openspec_change_slug` 필드의 이름을 바꾸는 일, `.canon/policy.yaml`의 주석을 고치는 일, 승인된 brief와 CHANGELOG와 ledger의 역사.
+
+Approved: journey 2026-12-09T03:40:44Z — "journey approved in guillotine #568: option 승인. "nyang-quest와 tactus 는 그.. dogfood 프로젝트다. canon 의 작동 테스트용이므로 신경쓰지 않아도 된다."" (relayed by orchestrator canon-PER via guillotine) (code tree 0ad214bcf5de4fff3fdbb1b957b34764ced8f78f) (brief sha256:b3b61711b020db0f91c88cda1dcfc1f028d13f942bf88d3499e0564b24a09b59)

@@ -1,8 +1,8 @@
 {
   "policy_digest": "sha256:cb86210466b05fdec9a37d3f717703b15af87ac5b9c2f833999ac5c5e8ba2d17",
   "approved_by": "journey",
-  "approved_at": "2026-12-09T03:39:48Z",
-  "note": "journey approved in guillotine #553: option 승인",
+  "approved_at": "2026-12-09T03:40:44Z",
+  "note": "journey approved in guillotine #568: option 승인. \"nyang-quest와 tactus 는 그.. dogfood 프로젝트다. canon 의 작동 테스트용이므로 신경쓰지 않아도 된다.\"",
   "relay": {
     "role": "orchestrator",
     "actor": "canon-PER",
