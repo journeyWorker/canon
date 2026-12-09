@@ -62,7 +62,7 @@ impl Server {
     fn call(&self, method: &str, path: &str, auth: Auth<'_>, body: Option<&Value>) -> Result<Value, CliError> {
         #[cfg(feature = "remote-fake")]
         if let Some(envelope) = super::fake::answer(method, path, auth, body) {
-            return self.opened(&envelope);
+            return Self::opened(&envelope);
         }
         let url = format!("{}/{}{path}", self.base, remote::SURFACE);
         let result = match (method, body, auth) {
@@ -83,11 +83,11 @@ impl Server {
         let status = response.status().as_u16();
         let text = response.body_mut().read_to_string().map_err(|e| self.unavailable(&e.to_string()))?;
         let envelope: Value = serde_json::from_str(&text).map_err(|e| self.unavailable(&format!("HTTP {status} with a body that is not an atip envelope: {e}")))?;
-        self.opened(&envelope)
+        Self::opened(&envelope)
     }
 
     /// The data of the server's envelope, or its error said by its own code.
-    fn opened(&self, envelope: &Value) -> Result<Value, CliError> {
+    fn opened(envelope: &Value) -> Result<Value, CliError> {
         if envelope["ok"] == true {
             return Ok(envelope["data"].clone());
         }
