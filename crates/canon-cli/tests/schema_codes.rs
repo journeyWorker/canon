@@ -2,7 +2,7 @@
 //!
 //! - every registered code literal in a source file is attributed to the
 //!   command named by the `emit("canon <command>", …)` call that follows it
-//!   (within [`EMIT_WINDOW`] lines);
+//!   (within [`EMIT_WINDOW`] logical lines: a statement or item, however rustfmt wrapped it);
 //! - a code with no such call (a helper that builds the error for its caller)
 //!   goes to the commands in [`FILE_DEFAULTS`] for its file;
 //! - transport codes shared by operations are checked through the ATIP catalog's implied codes.
@@ -21,7 +21,7 @@ use std::sync::LazyLock;
 use canon_cli::cli_error::all_codes;
 use canon_cli::schema::META;
 
-/// How many lines after a code literal its `emit("canon …")` may sit.
+/// How many logical lines after a code literal's own its `emit("canon …")` may sit (see [`logical_lines`]).
 const EMIT_WINDOW: usize = 6;
 
 /// Files that are not error sites: the registry and the generated table, and
@@ -192,14 +192,14 @@ const CALL_SITES: &[(&str, &[&str], &[&str])] = &[
     ("change_state::closed_refusal(", &["CHANGE_CONFLICT"], &["briefs approve", "scenarios create", "dashboard"]),
 ];
 
-/// Whether `line` calls a helper that can answer `code`.
+/// Whether the logical line `line` calls a helper that can answer `code`.
 fn helper_answers(line: &str, code: &str) -> bool {
-    HELPER_SITES
+    HELPERS
         .iter()
-        .any(|(marker, codes)| line.contains(marker) && codes.contains(&code))
-        || CALL_SITES
+        .any(|(marker, codes)| line.contains(marker.as_str()) && codes.contains(&code))
+        || CALLS
             .iter()
-            .any(|(marker, codes, _)| line.contains(marker) && codes.contains(&code))
+            .any(|(marker, codes, _)| line.contains(marker.as_str()) && codes.contains(&code))
 }
 
 /// Codes registered ahead of the commands that emit them (none: every code is emitted).
@@ -593,6 +593,25 @@ const WARNING_SITES: &[&str] = &[
     "warning(",
 ];
 
+/// A [`CALL_SITES`] row with its marker squashed: the marker, the codes the call can answer, the commands that make it.
+type CallSite = (String, &'static [&'static str], &'static [&'static str]);
+
+/// The markers above as [`Logical::text`] reads source: without whitespace outside string literals.
+static HELPERS: LazyLock<Vec<(String, &'static [&'static str])>> = LazyLock::new(|| {
+    HELPER_SITES
+        .iter()
+        .map(|(marker, codes)| (squash(marker), *codes))
+        .collect()
+});
+static CALLS: LazyLock<Vec<CallSite>> = LazyLock::new(|| {
+    CALL_SITES
+        .iter()
+        .map(|(marker, codes, commands)| (squash(marker), *codes, *commands))
+        .collect()
+});
+static WARNINGS: LazyLock<Vec<String>> =
+    LazyLock::new(|| WARNING_SITES.iter().map(|marker| squash(marker)).collect());
+
 /// Codes of the parse: the operation is wrong or missing. The parse can fail before any leaf is known.
 const PARSER_CODES: &[&str] = &["OPERATION_NOT_FOUND", "OPERATION_REQUIRED"];
 
@@ -605,22 +624,203 @@ fn src_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
 }
 
-/// A file's non-test, non-comment lines.
-fn code_lines(file: &Path) -> Vec<String> {
+/// One logical line of a source file: a statement, item or match arm as a reader sees it, whatever way rustfmt wrapped it.
+struct Logical {
+    /// Its first physical line, 1-based.
+    line: usize,
+    /// That physical line as written, indent included: `fn` items are found by it.
+    head: String,
+    /// Its text without whitespace outside string literals and without a trailing comma before a closing bracket, so a wrapped call
+    /// reads as its one-line form.
+    text: String,
+}
+
+/// `text` as [`Logical::text`] reads it.
+fn squash(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                in_string = false;
+            }
+            out.push(c);
+        } else if c == '\'' && chars.get(i + 1) == Some(&'"') && chars.get(i + 2) == Some(&'\'') {
+            out.extend(&chars[i..i + 3]);
+            i += 2;
+        } else if c == '"' {
+            in_string = true;
+            out.push(c);
+        } else if !c.is_whitespace() {
+            out.push(c);
+        }
+        i += 1;
+    }
+    for closer in [")", "]", "}"] {
+        out = out.replace(&format!(",{closer}"), closer);
+    }
+    out
+}
+
+/// Whether the line that follows continues the unit before it: a wrapped method chain, a wrapped operator, or a value that
+/// starts on the line after `=` or `=>`.
+fn continues(unit: &str, following: &str) -> bool {
+    let following = following.trim_start();
+    let before = unit.trim_end();
+    ["&&", "||", "==", "!=", "+"]
+        .iter()
+        .any(|op| following.starts_with(op))
+        || (following.starts_with('.') && !following.starts_with(".."))
+        || following.starts_with('?')
+        || before.ends_with('=')
+        || before.ends_with("=>")
+}
+
+/// A file's non-test, non-comment code as logical lines. A physical line ends a logical line unless a parenthesis or bracket is
+/// open, or the next line continues it ([`continues`]); lines of closing brackets only are dropped, and a line that opens a block
+/// (`… {`) is joined to the next. rustfmt moves none of those boundaries: wrapping a call, chain or match arm changes the physical
+/// lines a statement takes and no logical line, so what the scan attributes does not depend on the width rustfmt wraps at.
+fn logical_lines(file: &Path) -> Vec<Logical> {
     let text = fs::read_to_string(file).unwrap_or_else(|e| panic!("read {}: {e}", file.display()));
-    let live = text
+    let live: Vec<char> = text
         .split("#[cfg(test)]")
         .next()
-        .expect("split yields one piece");
-    live.lines()
-        .map(|l| {
-            if l.trim_start().starts_with("//") {
-                String::new()
-            } else {
-                l.to_string()
+        .expect("split yields one piece")
+        .chars()
+        .collect();
+    let mut units: Vec<Logical> = Vec::new();
+    let mut raw = String::new();
+    let (mut line, mut unit_line, mut depth, mut i) = (1, 1, 0_i32, 0);
+    let mut finish = |raw: &mut String, unit_line: usize| {
+        let unit = std::mem::take(raw);
+        let squashed = squash(&unit);
+        if squashed.chars().all(|c| "}])\\;,".contains(c)) {
+            return;
+        }
+        match units.last_mut() {
+            Some(open) if open.text.ends_with('{') => open.text.push_str(&squashed),
+            _ => units.push(Logical {
+                line: unit_line,
+                head: unit.lines().next().unwrap_or_default().to_string(),
+                text: squashed,
+            }),
+        }
+    };
+    while i < live.len() {
+        let c = live[i];
+        let next = live.get(i + 1).copied();
+        if c == '/' && next == Some('/') {
+            while i < live.len() && live[i] != '\n' {
+                i += 1;
             }
+            continue;
+        }
+        if c == '/' && next == Some('*') {
+            i += 2;
+            while i < live.len() && !(live[i] == '*' && live.get(i + 1) == Some(&'/')) {
+                line += usize::from(live[i] == '\n');
+                i += 1;
+            }
+            i += 2;
+            continue;
+        }
+        if !c.is_whitespace() && raw.trim().is_empty() {
+            unit_line = line;
+        }
+        // a string literal, raw or not: copied whole, its newlines and brackets are not the code's
+        let raw_hashes = (c == 'r' && i.checked_sub(1).is_none_or(|p| !is_word(live[p])))
+            .then(|| {
+                let hashes = live[i + 1..].iter().take_while(|&&h| h == '#').count();
+                (live.get(i + 1 + hashes) == Some(&'"')).then_some(hashes)
+            })
+            .flatten();
+        if c == '"' || raw_hashes.is_some() {
+            let hashes = raw_hashes.unwrap_or(0);
+            let mut end = i + 1 + if raw_hashes.is_some() { hashes + 1 } else { 0 };
+            while end < live.len() {
+                if raw_hashes.is_none() && live[end] == '\\' {
+                    end += 2;
+                    continue;
+                }
+                if live[end] == '"'
+                    && live[end + 1..].iter().take_while(|&&h| h == '#').count() >= hashes
+                {
+                    end += 1 + hashes;
+                    break;
+                }
+                end += 1;
+            }
+            let end = end.min(live.len());
+            raw.extend(&live[i..end]);
+            line += live[i..end].iter().filter(|&&n| n == '\n').count();
+            i = end;
+            continue;
+        }
+        if c == '\'' {
+            // a character literal (`'x'`, `'\n'`) is copied whole; a lifetime is a lone quote
+            let end = match (next, live.get(i + 2).copied()) {
+                (Some('\\'), _) => live[i + 2..]
+                    .iter()
+                    .position(|&q| q == '\'')
+                    .map(|p| i + 3 + p),
+                (Some(_), Some('\'')) => Some(i + 3),
+                _ => None,
+            };
+            if let Some(end) = end {
+                raw.extend(&live[i..end]);
+                i = end;
+                continue;
+            }
+        }
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = (depth - 1).max(0),
+            _ => {}
+        }
+        if c == '\n' {
+            line += 1;
+            let rest: String = live[i + 1..].iter().take(400).collect();
+            let following = rest
+                .lines()
+                .find(|l| !l.trim().is_empty() && !l.trim_start().starts_with("//"))
+                .unwrap_or_default();
+            if depth > 0 || (!raw.trim().is_empty() && continues(&raw, following)) {
+                raw.push(c);
+            } else {
+                finish(&mut raw, unit_line);
+            }
+        } else {
+            raw.push(c);
+        }
+        i += 1;
+    }
+    finish(&mut raw, unit_line);
+    units
+}
+
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// The logical lines in which the emit of the code on `lines[from]` is looked for: up to [`EMIT_WINDOW`] lines after it, and not past
+/// the start of the next function (a code is emitted by the function that builds it or by its caller, never by the function written next).
+fn emit_window(lines: &[Logical], from: usize) -> &[Logical] {
+    let end = (from + 1 + EMIT_WINDOW).min(lines.len());
+    let stop = (from + 1..end)
+        .find(|&j| {
+            let signature = lines[j].head.split('(').next().unwrap_or_default();
+            signature.split_whitespace().any(|word| word == "fn")
         })
-        .collect()
+        .unwrap_or(end);
+    &lines[from..stop]
 }
 
 /// The command a line's `emit("canon <command> …"` or
@@ -766,15 +966,16 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
         if IGNORED.contains(&name.as_str()) {
             continue;
         }
-        let lines = code_lines(&file);
+        let lines = logical_lines(&file);
         // `gate::promote_after_stage(command, incomplete, …)` emits `PROMOTION_FAILED` and the `<SUBJECT>_INCOMPLETE` code it is given under
         // the command its caller passes.
+        let promote = squash("promote_after_stage(\"canon ");
         for line in &lines {
-            if let Some(i) = line.find("promote_after_stage(\"canon ") {
-                let rest = &line[i + "promote_after_stage(\"".len()..];
+            if let Some(i) = line.text.find(&promote) {
+                let rest = &line.text[i + "promote_after_stage(\"".len()..];
                 let end = rest.find('"').expect("closing quote");
                 let incomplete = rest[end + 1..]
-                    .trim_start_matches(", \"")
+                    .trim_start_matches(",\"")
                     .split('"')
                     .next()
                     .expect("the incomplete code literal")
@@ -787,27 +988,26 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
         }
         let mut file_has_codes = false;
         let mut function = "";
-        for (i, line) in lines.iter().enumerate() {
+        for (i, unit) in lines.iter().enumerate() {
+            let line = unit.text.as_str();
             if let Some((name, _)) =
                 ["fn ", "pub fn ", "pub(crate) fn "]
                     .iter()
                     .find_map(|prefix| {
-                        line.strip_prefix(prefix)
+                        unit.head
+                            .strip_prefix(prefix)
                             .and_then(|head| head.split_once('('))
                     })
             {
                 function = name;
             }
-            // A warning call may wrap: the code literal is then alone on the line after `warn_err!(`.
-            let wrapped = i > 0
-                && lines[i - 1].trim_end().ends_with('(')
-                && WARNING_SITES
+            let warning_site = WARNINGS.iter().any(|marker| line.contains(marker.as_str()));
+            let maybe_helper = HELPERS
+                .iter()
+                .any(|(marker, _)| line.contains(marker.as_str()))
+                || CALLS
                     .iter()
-                    .any(|marker| lines[i - 1].contains(marker));
-            let maybe_helper = HELPER_SITES.iter().any(|(marker, _)| line.contains(marker))
-                || CALL_SITES
-                    .iter()
-                    .any(|(marker, _, _)| line.contains(marker));
+                    .any(|(marker, _, _)| line.contains(marker.as_str()));
             for code in codes
                 .iter()
                 .zip(&needles)
@@ -816,7 +1016,7 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
                 })
                 .map(|(c, _)| c)
             {
-                if wrapped || WARNING_SITES.iter().any(|marker| line.contains(marker)) {
+                if warning_site {
                     warned.insert(code);
                     continue;
                 }
@@ -824,7 +1024,7 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
                     continue;
                 }
                 // The `_INCOMPLETE` code a `promote_after_stage("canon …", code, …)` call is given is the call's command's, added below with the promoters.
-                if line.contains("promote_after_stage(\"canon ") {
+                if line.contains(&promote) {
                     continue;
                 }
                 file_has_codes = true;
@@ -836,23 +1036,22 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
                     continue;
                 }
                 // A call of a function that answers codes for the command its caller is: the commands the table names, whatever the file's defaults are.
-                if let Some((_, _, commands)) = CALL_SITES
-                    .iter()
-                    .find(|(marker, codes, _)| line.contains(marker) && codes.contains(code))
-                {
+                if let Some((_, _, commands)) = CALLS.iter().find(|(marker, codes, _)| {
+                    line.contains(marker.as_str()) && codes.contains(code)
+                }) {
                     for target in commands.iter().flat_map(|command| leaves_under(command)) {
                         table.get_mut(target).expect("leaf has a row").insert(code);
                     }
                     continue;
                 }
-                let window = &lines[i..(i + 1 + EMIT_WINDOW).min(lines.len())];
+                let window = emit_window(&lines, i);
                 let spliced = SPLICED
                     .iter()
                     .find(|(c, _)| c == code)
                     .map(|(_, command)| command.to_string());
                 let targets: Vec<&'static str> = match window
                     .iter()
-                    .find_map(|l| emitted_command(l))
+                    .find_map(|l| emitted_command(&l.text))
                     .or(spliced)
                 {
                     // Bare `canon` is usage, every command has it; a caller-supplied
@@ -870,7 +1069,7 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
                     Some(command) if command.is_empty() || command == "<caller>" => continue,
                     Some(command) => match command.strip_suffix(" {") {
                         Some(prefix) => {
-                            let verbs = TEMPLATED.iter().find(|(p, _)| *p == prefix).unwrap_or_else(|| panic!("{name}:{}: templated emit under `{prefix}` needs a TEMPLATED entry", i + 1));
+                            let verbs = TEMPLATED.iter().find(|(p, _)| *p == prefix).unwrap_or_else(|| panic!("{name}:{}: templated emit under `{prefix}` needs a TEMPLATED entry", unit.line));
                             verbs.1.iter().flat_map(|c| leaves_under(c)).collect()
                         }
                         None => leaves_under(&command),
@@ -890,7 +1089,7 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
                     None => match defaults.get(name.as_str()) {
                         Some(prefixes) => prefixes.iter().flat_map(|p| leaves_under(p)).collect(),
                         None => {
-                            problems.push(format!("{name}:{}: `{code}` has no `emit(\"canon …\")` within {EMIT_WINDOW} lines and the file has no FILE_DEFAULTS entry", i + 1));
+                            problems.push(format!("{name}:{}: `{code}` has no `emit(\"canon …\")` within {EMIT_WINDOW} logical lines and the file has no FILE_DEFAULTS entry", unit.line));
                             continue;
                         }
                     },
@@ -898,7 +1097,7 @@ fn scan() -> (Table, BTreeSet<&'static str>) {
                 if targets.is_empty() {
                     problems.push(format!(
                         "{name}:{}: `{code}` is attributed to no command",
-                        i + 1
+                        unit.line
                     ));
                 }
                 for target in targets {
