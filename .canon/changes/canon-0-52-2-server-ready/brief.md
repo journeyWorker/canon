@@ -93,3 +93,5 @@ The call carries `Authorization: token <admin token>` read from `adminTokenFile`
 
 - Searched `forca memory search "REQUIRE_SIGNIN_VIEW"`: no entry about canon-server or Forgejo settings (one unrelated guideline). `forca lost-tech search "canon-server readiness"`: no technique.
 - Read: `.canon/changes/canon-0-52-1-security/brief.md`, `skill://canon`, atip 0.8.0 `http.rs` (discovery routes admitted by `schema`).
+
+Approved: journey 2026-12-09T03:52:26Z — "journey approved in guillotine #584: option 승인" (relayed by orchestrator canon-PER via guillotine) (code tree ed7168b1a9d7c7f68e477899f31d56ca40ac2c7e) (brief sha256:2bb3fe44726f1e4590842df8dbea97ff07e8ae62bd1871c5f8d200e1a7c91f2d)
