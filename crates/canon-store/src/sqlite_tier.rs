@@ -380,7 +380,7 @@ impl SqliteTier {
                 let key = (kinds[i].as_str().to_string(), keys[i].clone(), digests[i].clone());
                 if let Some(&first) = seen.get(&key) {
                     if bodies[first] != bodies[i] {
-                        return Err(StoreError::KeyConflict { location: self.location(kinds[i], &keys[i], &digests[i]) });
+                        return Err(StoreError::KeyConflict { location: Self::location(kinds[i], &keys[i], &digests[i]) });
                     }
                     continue;
                 }
@@ -396,7 +396,7 @@ impl SqliteTier {
                         .get::<sqlx::types::Json<serde_json::Value>, _>("body")
                         .0;
                     if stored != bodies[i] {
-                        return Err(StoreError::KeyConflict { location: self.location(kinds[i], &keys[i], &digests[i]) });
+                        return Err(StoreError::KeyConflict { location: Self::location(kinds[i], &keys[i], &digests[i]) });
                     }
                 }
             }
@@ -407,12 +407,12 @@ impl SqliteTier {
         Ok((0..records.len())
             .map(|i| {
                 let inserted = landed.contains(&(kinds[i].as_str().to_string(), keys[i].clone(), digests[i].clone()));
-                WriteReceipt { kind: kinds[i], location: self.location(kinds[i], &keys[i], &digests[i]), digest: digests[i].clone(), deduped: !inserted }
+                WriteReceipt { kind: kinds[i], location: Self::location(kinds[i], &keys[i], &digests[i]), digest: digests[i].clone(), deduped: !inserted }
             })
             .collect())
     }
 
-    fn location(&self, kind: RecordKind, key: &str, digest: &str) -> String {
+    fn location(kind: RecordKind, key: &str, digest: &str) -> String {
         format!("sqlite.records_history[{}={key}]_{digest}", kind.as_str())
     }
 
@@ -464,7 +464,7 @@ impl SqliteTier {
                 let moves_onto_itself = change.from == change.to;
                 if let (Some(held), false) = (&held, moves_onto_itself) {
                     if *held != change.body {
-                        return Err(StoreError::KeyConflict { location: self.location_of(&change.to) });
+                        return Err(StoreError::KeyConflict { location: Self::location_of(&change.to) });
                     }
                     sqlx::query(delete_sql()).bind(&change.from.0).bind(&change.from.1).bind(&change.from.2).execute(&mut *tx).await.map_err(|e| StoreError::Sql(e.to_string()))?;
                     continue;
@@ -486,7 +486,7 @@ impl SqliteTier {
         })
     }
 
-    fn location_of(&self, key: &(String, String, String)) -> String {
+    fn location_of(key: &(String, String, String)) -> String {
         format!("sqlite.records_history[{}={}]_{}", key.0, key.1, key.2)
     }
 

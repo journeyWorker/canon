@@ -91,11 +91,11 @@ impl Server {
         if envelope["ok"] == true {
             return Ok(envelope["data"].clone());
         }
-        Err(self.passed(&envelope["error"]))
+        Err(Self::passed(&envelope["error"]))
     }
 
     /// The server's error said by its own code.
-    fn passed(&self, error: &Value) -> CliError {
+    fn passed(error: &Value) -> CliError {
         let code = error["code"].as_str().unwrap_or_default();
         let message = error["message"].as_str().unwrap_or("the canon server refused the request");
         let Some(code) = PASSED.iter().copied().find(|known| *known == code) else {

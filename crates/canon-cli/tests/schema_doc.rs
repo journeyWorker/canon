@@ -524,7 +524,7 @@ fn atip_schemadoc_11_every_help_starts_with_the_line_that_points_at_schema() {
     root.build();
     let mut all = Vec::new();
     nodes(&root, "", &mut all);
-    for (words, node) in all {
+    for (words, mut node) in all {
         assert!(points_at_schema(&node.render_long_help().to_string()), "`{words}`");
     }
 }

@@ -678,7 +678,7 @@ impl GitTier {
     /// The refusal of a write whose path is taken: the same bytes is a
     /// duplicate write, other bytes is a key conflict (an 8-hex digest
     /// collision or a tampered file), never a silent no-op.
-    fn occupied(&self, kind: RecordKind, relative: &Path, absolute: &Path, raw: &RawRecord) -> Result<StoreError, StoreError> {
+    fn occupied(kind: RecordKind, relative: &Path, absolute: &Path, raw: &RawRecord) -> Result<StoreError, StoreError> {
         let same = std::fs::read(absolute)? == serde_json::to_vec_pretty(&raw.0)?;
         Ok(if same { StoreError::DuplicatePath { kind, location: relative.display().to_string() } } else { StoreError::KeyConflict { location: relative.display().to_string() } })
     }
@@ -706,7 +706,7 @@ impl GitTier {
         let bytes = serde_json::to_vec_pretty(&raw.0)?;
 
         if absolute.exists() {
-            return Err(self.occupied(kind, &relative, &absolute, &raw)?);
+            return Err(Self::occupied(kind, &relative, &absolute, &raw)?);
         }
         // A path the archive already holds with other bytes would make the
         // later move refuse; refuse before anything is written.
