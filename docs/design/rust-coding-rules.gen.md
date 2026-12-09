@@ -73,6 +73,10 @@
 | <a id="not-enabled-similar-names"></a>`similar_names` | 15 | Paired domain names (a record and its id, a left and a right side) read better than invented ones. |
 | <a id="not-enabled-items-after-statements"></a>`items_after_statements` | 10 | A helper stays beside the one statement that uses it. |
 | <a id="not-enabled-too-many-lines"></a>`too_many_lines` | 36 | Command handlers and table-driven code read top to bottom; splitting by line count scatters them. |
+| <a id="not-enabled-needless-pass-by-value"></a>`needless_pass_by_value` | 26 | The flagged parameters are argument structs and plan values (`CommitArgs`, `InitOptions`, `RelayArgs`, `ProjectId`) that a handler receives for the one call; the lint's reference would push a clone to the caller or the next owner. |
+| <a id="not-enabled-struct-excessive-bools"></a>`struct_excessive_bools` | 7 | The structs mirror the CLI switches (`InitArgs`, `SchemaArgs`) and the flags of a status record; two-variant enums would change the argument names and the JSON the commands print. |
+| <a id="not-enabled-unnecessary-wraps"></a>`unnecessary_wraps` | 8 | Mostly test helpers whose return type is the one their callers or a clap `value_parser` need, and a reader that returns the `Result` its callers match on. |
+| <a id="not-enabled-case-sensitive-file-extension-comparisons"></a>`case_sensitive_file_extension_comparisons` | 16 | The extensions compared (`.json`, `.jsonl`, `.md`) are lowercase in every file canon and its tests write; a case-insensitive match would accept names canon never writes. |
 | <a id="not-enabled-mod-module-files"></a>`mod_module_files` | — | The opposite of §2. |
 
 ## 5. Panics, expect and unwrap
