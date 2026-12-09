@@ -170,3 +170,5 @@ Source: canon `origin/main` `fc4b78cfe`(0.52.1)의 `crates/canon-cli/src/delegat
 - canon이 `touches`의 진실을 검증하는 일(리뷰어의 일이다). `touches`는 계획이 예상한 것만 가린다. 구현 중에 나타난 삭제, 연락, 손, 돈은 승인 뒤의 일이어서 이 게이트가 막지 못한다. 그 때는 구현자가 brief를 고쳐 새 승인을 받는다(승인된 brief를 고치면 승인이 낡는다).
 - `Category`를 feature까지 넓히는 일, brief의 종류를 늘리는 일.
 - 다른 저장소의 정책을 쓰는 일(effectrum, pelago는 각자 0.53으로 올린 뒤 정책에 쓴다).
+
+Approved: journey 2026-12-09T03:39:48Z — "journey approved in guillotine #553: option 승인" (relayed by orchestrator canon-PER via guillotine) (code tree 0ad214bcf5de4fff3fdbb1b957b34764ced8f78f) (brief sha256:9b7b47b2ff699fd3f15a5bfa54dfff9be5fda3b6119dbbc7b77f55f3acd22efc)
