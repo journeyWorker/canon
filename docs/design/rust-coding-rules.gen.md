@@ -6,7 +6,7 @@
 
 | Topic | Decision | Same as lute? |
 | --- | --- | --- |
-| <a id="decision-lints"></a>Lints | Declared once in `[workspace.lints]`; every crate sets `lints.workspace = true`. `clippy.toml` holds the configuration. The `cargo`, `complexity`, `correctness`, `pedantic`, `perf`, `style` and `suspicious` groups are `warn`, and the lints in §1 are set one by one on top. A lint the code cannot meet is `allow` repo-wide with its row in "Not enabled, and why", the decisions note of `pack-rust`; one site that cannot meet a lint is `#[expect]` with a reason. A `clippy` CI job runs with `-D warnings` on the toolchain pinned in `rust-toolchain.toml`. | yes, plus the CI job canon lacks |
+| <a id="decision-lints"></a>Lints | Declared once in `[workspace.lints]`; every crate sets `lints.workspace = true`. `clippy.toml` holds the configuration. The `cargo`, `complexity`, `correctness`, `pedantic`, `perf`, `style` and `suspicious` groups are `warn`, and the lints in §1 are set one by one on top. A lint the code cannot meet is `allow` repo-wide with its row in `docs/rust-lint-decisions.md`, the decisions note of `pack-rust`; one site that cannot meet a lint is `#[expect]` with a reason. A `clippy` CI job runs with `-D warnings` on the toolchain pinned in `rust-toolchain.toml`. | yes, plus the CI job canon lacks |
 | <a id="decision-module-files"></a>Module files | `foo/mod.rs` for every module with submodules. Already true: 10 `mod.rs`, 0 self-named. The lint keeps it that way. | yes |
 | <a id="decision-visibility"></a>Visibility | Private, `pub(crate)`, `pub`. No `pub(super)` or `pub(in …)`. | yes |
 | <a id="decision-error-types"></a>Error types | User mistakes are `CliError`s with stable codes. Rust error types are per failure domain, implement `std::error::Error`, and are written with `thiserror`. A `pub fn` does not return `Result<_, String>`. No `anyhow`. | differs: canon keeps `thiserror` |
@@ -56,27 +56,8 @@
 | Lint or group | src sites | Reason |
 | --- | --- | --- |
 | <a id="not-enabled-indexing-slicing"></a>`indexing_slicing` | 1,141 | Indexes whose bounds the code itself establishes; `get(..).expect(..)` adds noise without finding bugs. |
-| <a id="not-enabled-too-long-first-doc-paragraph"></a>`too_long_first_doc_paragraph` | 859 | Rustdoc is not published; the long module docs are deliberate design records. |
-| <a id="not-enabled-must-use-candidate"></a>`must_use_candidate` | 999 | Crates have no external consumers (§4). |
-| <a id="not-enabled-return-self-not-must-use"></a>`return_self_not_must_use` | 48 | Crates have no external consumers (§4). |
 | <a id="not-enabled-expect-used-panic-unreachable"></a>`expect_used`, `panic`, `unreachable` | 611 / 85 / 8 | The sanctioned panic forms (§5). |
-| <a id="not-enabled-missing-errors-doc"></a>`missing_errors_doc` | 450 | Internal crates; conditions are documented where not obvious. |
-| <a id="not-enabled-missing-panics-doc"></a>`missing_panics_doc` | 80 | Internal crates; conditions are documented where not obvious. |
-| <a id="not-enabled-doc-markdown"></a>`doc_markdown` | 234 | Prose-heavy docs quote spec terms and ids that are not code. |
-| <a id="not-enabled-assert-is-empty"></a>`assert_is_empty` | 185 | Test-only style. |
-| <a id="not-enabled-format-push-string"></a>`format_push_string` | 141 | `write!` into a `String` returns a `Result` §5 would then need an `expect` for. Hot spots are found by profiling. |
-| <a id="not-enabled-format-collect"></a>`format_collect` | 34 | The same trade as `format_push_string`: the `fold` with `write!` it suggests needs an `expect` for the `Result`. |
 | <a id="not-enabled-result-large-err"></a>`result_large_err` | 43 | Not in the block, but on by default. 0.30 fixed it at the root rather than allowing it: `CliError` keeps its hot fields inline and boxes the optional detail, and the few other large `Err`s are boxed. |
-| <a id="not-enabled-cast-precision-loss"></a>`cast_precision_loss` | 17 | Integer-to-float feeds metrics and report ratios; the narrowing directions are covered. |
-| <a id="not-enabled-multiple-crate-versions"></a>`multiple_crate_versions` | — | The duplicates are transitive versions of dependencies canon does not choose; `cargo deny` (`bans.multiple-versions`) reports them. |
-| <a id="not-enabled-match-same-arms"></a>`match_same_arms` | 62 | Arms that share a body stay apart where each names a variant with its own meaning, so a new variant is added to one arm and not folded into another. |
-| <a id="not-enabled-similar-names"></a>`similar_names` | 15 | Paired domain names (a record and its id, a left and a right side) read better than invented ones. |
-| <a id="not-enabled-items-after-statements"></a>`items_after_statements` | 10 | A helper stays beside the one statement that uses it. |
-| <a id="not-enabled-too-many-lines"></a>`too_many_lines` | 36 | Command handlers and table-driven code read top to bottom; splitting by line count scatters them. |
-| <a id="not-enabled-needless-pass-by-value"></a>`needless_pass_by_value` | 26 | The flagged parameters are argument structs and plan values (`CommitArgs`, `InitOptions`, `RelayArgs`, `ProjectId`) that a handler receives for the one call; the lint's reference would push a clone to the caller or the next owner. |
-| <a id="not-enabled-struct-excessive-bools"></a>`struct_excessive_bools` | 7 | The structs mirror the CLI switches (`InitArgs`, `SchemaArgs`) and the flags of a status record; two-variant enums would change the argument names and the JSON the commands print. |
-| <a id="not-enabled-unnecessary-wraps"></a>`unnecessary_wraps` | 8 | Mostly test helpers whose return type is the one their callers or a clap `value_parser` need, and a reader that returns the `Result` its callers match on. |
-| <a id="not-enabled-case-sensitive-file-extension-comparisons"></a>`case_sensitive_file_extension_comparisons` | 16 | The extensions compared (`.json`, `.jsonl`, `.md`) are lowercase in every file canon and its tests write; a case-insensitive match would accept names canon never writes. |
 | <a id="not-enabled-mod-module-files"></a>`mod_module_files` | — | The opposite of §2. |
 
 ## 5. Panics, expect and unwrap
