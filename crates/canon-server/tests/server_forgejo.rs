@@ -64,8 +64,7 @@ fn names(remote: &Remote, path: &str, field: &str) -> Vec<String> {
     names
 }
 
-/// F1: `prepare` run again adds no account, organization, team or token; with the token file gone the server still answers
-/// `server.get`, and `prepare` makes the token again, which the running server takes up;
+/// F1: `prepare` run again adds no account, organization, team or token; with the token file gone the server stays up and `prepare` makes the token again, which the running server takes up;
 /// `check` passes and names its six checks.
 #[test]
 #[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
@@ -95,12 +94,12 @@ fn remote_release051_01_prepare_twice_changes_nothing_a_lost_token_file_is_made_
     let token_file = remote.dir.path().join("admin-token");
     let old_token = std::fs::read_to_string(&token_file).expect("the token file");
     std::fs::remove_file(&token_file).expect("lose the token file");
-    // with no token file (a fresh install before its post-install hook) the server is up: server.get answers, and what
-    // needs the admin token is UPSTREAM_UNAVAILABLE until prepare writes it, which the running server then takes up
+    // with no token file (a fresh install before its post-install hook) the server is up, and what needs the admin token
+    // (server.get too) is UPSTREAM_UNAVAILABLE until prepare writes it, which the running server then takes up
     let alice = remote.user_token(ALICE, &["read:user", "write:repository"]);
     let request = json!({"repository": "acme:widget", "defaultBranch": "main"});
     let (status, answer) = remote.call("GET", "/server", &[], None);
-    assert_eq!(status, 200, "server.get without the token file: {answer}");
+    assert_eq!((status, answer["error"]["code"].as_str()), (503, Some("UPSTREAM_UNAVAILABLE")), "server.get without the token file: {answer}");
     let (status, answer) = token_create(&remote, &[("Forgejo-Token", &alice)], &request);
     assert_eq!((status, answer["error"]["code"].as_str()), (503, Some("UPSTREAM_UNAVAILABLE")), "{answer}");
     let remade = remote.server_command(&prepare);
@@ -282,4 +281,71 @@ fn atip_release052_09_no_401_carries_accept_query() {
     // a valid token reaches the route: the repository is not there
     let alice = remote.user_token(ALICE, &["read:user", "write:repository"]);
     assert_eq!(answer(Some(("Forgejo-Token", &alice))).0, 404);
+}
+
+/// INC-1634: the chart's Forgejo sets `REQUIRE_SIGNIN_VIEW`, which answers an anonymous `GET /version` with 403; `server.get`
+/// (the server's readiness) must still answer, with Forgejo's version, because the server asks with its admin token.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release0522_01_server_get_answers_when_forgejo_requires_sign_in_to_view() {
+    let remote = start();
+    let (status, anonymous) = remote_env::http("GET", &format!("{}/api/v1/version", remote.forgejo_url), &[], None);
+    assert_eq!(status, 403, "this Forgejo refuses an anonymous /version: {anonymous}");
+    let (status, answer) = remote.call("GET", "/server", &[], None);
+    assert_eq!(status, 200, "server.get: {answer}");
+    assert!(answer["data"]["forgejoVersion"].as_str().is_some_and(|version| !version.is_empty()), "{answer}");
+}
+
+/// The path the chart's readiness probe asks, read from the template (`readinessProbe:` then its `httpGet: {path: …}`).
+fn chart_probe_path() -> String {
+    let template = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/chart/canon-remote/templates/deployment.yaml");
+    let text = std::fs::read_to_string(&template).unwrap_or_else(|e| panic!("read {}: {e}", template.display()));
+    let block = text.split_once("readinessProbe:").expect("the chart's deployment has a readinessProbe").1;
+    let path = block.split_once("path:").expect("the readinessProbe is an httpGet with a path").1;
+    path.split([',', '}', '\n']).next().expect("a path").trim().to_string()
+}
+
+/// A fresh install before its `prepare` hook: the pod's readiness probe, the path the chart's template names, passes with no
+/// credential and no token file, so `helm --wait`, Flux and Argo CD go on to run `prepare`. A probe on a route that needs the token
+/// (`/v1/server`, 0.52.1's) would leave the pod unready until a hook that runs only after it is ready.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release0522_02_the_charts_readiness_probe_passes_before_prepare_has_written_the_token() {
+    let remote = start();
+    std::fs::remove_file(remote.dir.path().join("admin-token")).expect("lose the token file");
+    let probe = chart_probe_path();
+    let (status, answer) = remote.call("GET", probe.strip_prefix("/v1").expect("the probe is a /v1 route"), &[], None);
+    assert_eq!(status, 200, "the chart's readiness probe {probe} before prepare: {answer}");
+}
+
+/// Before `prepare` has written the token, `server.get` is `UPSTREAM_UNAVAILABLE` and names the missing token file and `prepare`; once
+/// `prepare` has run it answers, with no restart.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release0522_03_before_prepare_server_get_names_the_missing_token_file() {
+    let remote = start();
+    std::fs::remove_file(remote.dir.path().join("admin-token")).expect("lose the token file");
+    let (status, answer) = remote.call("GET", "/server", &[], None);
+    assert_eq!((status, answer["error"]["code"].as_str()), (503, Some("UPSTREAM_UNAVAILABLE")), "{answer}");
+    let message = answer["error"]["message"].as_str().unwrap_or_default();
+    assert!(message.contains("admin token file") && message.contains("prepare"), "{answer}");
+    let password_file = remote.dir.path().join(format!("{ADMIN}.password"));
+    let prepared = remote.server_command(&["prepare", "--admin-user", ADMIN, "--admin-password-file", password_file.to_str().expect("UTF-8")]);
+    assert!(prepared.status.success(), "{}", String::from_utf8_lossy(&prepared.stderr));
+    let (status, answer) = remote.call("GET", "/server", &[], None);
+    assert_eq!(status, 200, "server.get once prepare has written the token: {answer}");
+}
+
+/// The probe does not follow Forgejo: with Forgejo down the probe route still answers 200 (a rollout does not wait on Forgejo, which
+/// `GET /v1/server` reports), and `server.get` is `UPSTREAM_UNAVAILABLE`.
+#[test]
+#[ignore = "runs a local Forgejo 17; CI's remote step runs it with --ignored"]
+fn remote_release0522_04_with_forgejo_down_the_probe_passes_and_server_get_is_upstream_unavailable() {
+    let mut remote = start();
+    remote.stop_forgejo();
+    let probe = chart_probe_path();
+    let (status, _) = remote.call("GET", probe.strip_prefix("/v1").expect("the probe is a /v1 route"), &[], None);
+    assert_eq!(status, 200, "the probe {probe} with Forgejo down");
+    let (status, answer) = remote.call("GET", "/server", &[], None);
+    assert_eq!((status, answer["error"]["code"].as_str()), (503, Some("UPSTREAM_UNAVAILABLE")), "{answer}");
 }

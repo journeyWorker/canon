@@ -74,13 +74,15 @@ fn rfc3339(seconds: i64) -> String {
 
 impl Service {
     /// The service of `config` at `version`. Its Forgejo calls carry the admin token `prepare` writes, read from
-    /// `adminTokenFile` at each call, so the server is up (and `server.get` answers) before the first `prepare` has run.
+    /// `adminTokenFile` at each call, so the server starts before the first `prepare` has run; until then every call
+    /// that needs Forgejo, `server.get` included, is `UPSTREAM_UNAVAILABLE` naming the missing token file.
     pub fn new(config: Config, version: &str) -> Service {
         let forgejo = Forgejo::new(&config.forgejo_url, Auth::TokenFile(config.admin_token_file.clone()));
         Service { config, forgejo, version: version.to_string() }
     }
 
-    /// `server.get`.
+    /// `server.get`: the server's versions and Forgejo's, read with the admin token (the chart's Forgejo answers an
+    /// anonymous `/version` with 403, `REQUIRE_SIGNIN_VIEW`).
     ///
     /// # Errors
     /// `UPSTREAM_UNAVAILABLE`.
