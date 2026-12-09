@@ -459,7 +459,7 @@ fn atip_canoncursor_01_the_next_call_holds_the_explicit_arguments_and_the_cursor
             seen += page["meta"]["page"]["returned"].as_u64().unwrap();
             match page["meta"]["next"].get(0) {
                 Some(step) if page["meta"]["page"].get("nextCursor").is_some() => {
-                    call = step::argv(step)
+                    call = step::argv(step);
                 }
                 _ => {
                     assert_eq!(

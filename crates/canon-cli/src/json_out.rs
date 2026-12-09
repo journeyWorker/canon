@@ -416,7 +416,7 @@ fn split_extra(extra: Value) -> Extra {
         match key.as_str() {
             "warnings" => {
                 out.warnings = serde_json::from_value(value)
-                    .expect("`warnings` holds `{code, message}` objects")
+                    .expect("`warnings` holds `{code, message}` objects");
             }
             "coverage" => out.coverage = Some(value),
             "page" => {
@@ -424,7 +424,7 @@ fn split_extra(extra: Value) -> Extra {
                     returned: value["returned"].as_u64().unwrap_or(0),
                     next_cursor: value["nextCursor"].as_str().map(str::to_string),
                     total: value["total"].as_u64(),
-                })
+                });
             }
             "x-canon" => {
                 if let Value::Object(object) = value {

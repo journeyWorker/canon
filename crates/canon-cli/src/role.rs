@@ -128,7 +128,7 @@ fn policy_roles(repo: &std::path::Path) -> Vec<String> {
                             }
                         }
                         Some("role" | "roles" | "required_roles" | "require_roles") => {
-                            collect_strings(child, out)
+                            collect_strings(child, out);
                         }
                         _ => {}
                     }

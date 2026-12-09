@@ -291,7 +291,7 @@ impl Tally {
             for c in token.chars() {
                 match c {
                     '\u{AC00}'..='\u{D7A3}' | '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' => {
-                        self.hangul += 1
+                        self.hangul += 1;
                     }
                     '\u{3040}'..='\u{30FF}' => self.kana += 1,
                     '\u{4E00}'..='\u{9FFF}' | '\u{3400}'..='\u{4DBF}' => self.han += 1,

@@ -577,7 +577,7 @@ fn atip_schemadoc_05_help_defaults_equal_the_documented_defaults_and_a_name_mean
                     problems.push(format!(
                         "--{name} is `{}` {} on `{}` and `{}` {} on `{command}`",
                         first.0, first.1, first.2, shape.0, shape.1
-                    ))
+                    ));
                 }
                 Some(_) => {}
                 None => {
@@ -828,7 +828,7 @@ fn atip_schemadoc_08_a_dangling_ref_and_a_schema_that_does_not_compile_are_found
         catalog
             .operations
             .get_mut("findings.close")
-            .expect("findings.close")["outputs"][0]["schemaRef"] = json!("#/schemas/NoSuchReport")
+            .expect("findings.close")["outputs"][0]["schemaRef"] = json!("#/schemas/NoSuchReport");
     });
     assert!(
         found(&dangling, "NoSuchReport"),
@@ -920,7 +920,7 @@ fn atip_schemadoc_10_an_unparsable_example_a_placeholder_and_a_bad_input_schema_
         catalog
             .operations
             .get_mut("findings.close")
-            .expect("findings.close")["examples"][0]["nosuch"] = json!(true)
+            .expect("findings.close")["examples"][0]["nosuch"] = json!(true);
     });
     assert!(
         !unknown.is_empty(),
@@ -930,7 +930,7 @@ fn atip_schemadoc_10_an_unparsable_example_a_placeholder_and_a_bad_input_schema_
         catalog
             .operations
             .get_mut("findings.close")
-            .expect("findings.close")["examples"][0]["id"] = json!("<CHANGE>_1_1")
+            .expect("findings.close")["examples"][0]["id"] = json!("<CHANGE>_1_1");
     });
     assert!(
         !placeholder.is_empty(),
@@ -940,7 +940,7 @@ fn atip_schemadoc_10_an_unparsable_example_a_placeholder_and_a_bad_input_schema_
         catalog
             .operations
             .get_mut("findings.close")
-            .expect("findings.close")["examples"][0]["disposition"] = json!("nosuch")
+            .expect("findings.close")["examples"][0]["disposition"] = json!("nosuch");
     });
     assert!(!wrong.is_empty(), "an example the schema refuses is found");
     // An integer written as a JSON number passes its schema; written as a numeric string it does not.

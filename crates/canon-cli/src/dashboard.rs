@@ -527,7 +527,7 @@ fn handle_connection(stream: TcpStream, server: &Server) {
             write_reply(&mut stream, &Reply { status: 200, body });
         }
         ("GET", "/api/briefs") => {
-            write_reply(&mut stream, &crate::dashboard_briefs::list(&server.repo))
+            write_reply(&mut stream, &crate::dashboard_briefs::list(&server.repo));
         }
         (_, "/api/briefs/approve") => match approve_guards(&head, server.port) {
             Err(reply) => {

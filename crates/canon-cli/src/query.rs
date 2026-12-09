@@ -795,7 +795,7 @@ pub fn format_human_with_sensitive(outcome: &QueryOutcome, _include_sensitive: b
             }
         }
         Some(ReferenceCheck::Unchecked(reason)) => {
-            out.push_str(&format!("references not checked: {reason}\n"))
+            out.push_str(&format!("references not checked: {reason}\n"));
         }
         None => {}
     }

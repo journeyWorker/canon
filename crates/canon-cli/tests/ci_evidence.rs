@@ -1061,7 +1061,7 @@ fn gate_ci_run_01_a_complete_ci_record_of_the_current_code_passes() {
 #[test]
 fn gate_ci_run_02_a_newer_record_of_a_person_is_no_ci_run() {
     assert_three_readers(REQUIRE, "no_ci_run", "uncovered-cell", |repo| {
-        person_records(repo, "game.run.01")
+        person_records(repo, "game.run.01");
     });
 
     // The next CI record answers it.
@@ -1097,8 +1097,8 @@ fn gate_ci_run_03_a_ci_record_of_another_code_tree_is_other_code_tree() {
 fn gate_ci_run_04_a_ci_record_of_a_dirty_work_tree_is_dirty_worktree() {
     assert_three_readers(REQUIRE, "dirty_worktree", "uncovered-cell", |repo| {
         rewrite_newest(repo, "game.run.01", |body| {
-            body["worktree_dirty"] = json!(true)
-        })
+            body["worktree_dirty"] = json!(true);
+        });
     });
 }
 
@@ -1414,7 +1414,7 @@ fn gate_ci_run_12_a_malformed_ci_is_a_malformed_record_and_an_unknown_key_is_rea
     assert_eq!(read(repo)["violations"], 0, "{}", read(repo));
 
     rewrite_newest(repo, "game.run.01", |body| {
-        body["ci"]["future"] = json!({"signature": "x"})
+        body["ci"]["future"] = json!({"signature": "x"});
     });
     let extra = read(repo);
     assert_eq!(
@@ -1425,7 +1425,7 @@ fn gate_ci_run_12_a_malformed_ci_is_a_malformed_record_and_an_unknown_key_is_rea
     assert_eq!(canon(repo, &["gate", "check"]).status.code(), Some(0));
 
     rewrite_newest(repo, "game.run.01", |body| {
-        body["ci"]["attempt"] = json!("two")
+        body["ci"]["attempt"] = json!("two");
     });
     let broken = read(repo);
     assert_eq!(broken["violations"], 1, "{broken}");

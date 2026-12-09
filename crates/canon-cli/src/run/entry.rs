@@ -314,11 +314,11 @@ pub(crate) fn usage_parts(error: &clap::Error, root: &clap::Command) -> (String,
         _ if missing_command => {
             usage =
                 crate::cli_error::refused("OPERATION_REQUIRED", format!("`{at}` needs a command"))
-                    .expected(children)
+                    .expected(children);
         }
         ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => {
             usage = crate::cli_error::refused("INPUT_INVALID", format!("`{at}` needs arguments"))
-                .reason("MISSING_ARGUMENT")
+                .reason("MISSING_ARGUMENT");
         }
         ErrorKind::UnknownArgument => {
             let arg = first_word(string(ContextKind::InvalidArg).unwrap_or_default());

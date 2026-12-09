@@ -158,7 +158,7 @@ impl ArtifactAdapter for NativeDivergenceFlywheelAdapter {
         for raw in raws {
             match serde_json::from_value::<Divergence>(raw.0.clone()) {
                 Ok(record) if record.envelope.kind == RecordKind::Divergence => {
-                    events.push(Self::event(&record))
+                    events.push(Self::event(&record));
                 }
                 _ => skipped += 1,
             }

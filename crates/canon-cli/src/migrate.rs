@@ -629,7 +629,7 @@ pub fn run(repo: &crate::cli::RepoArgs, mode: &Mode, relay_args: RelayArgs, json
                     approver: relay_args.approver.as_ref().map(|a| a.trim().to_string()),
                     answer: relay_args.note.as_ref().map(|n| n.trim().to_string()),
                     ..found
-                })
+                });
             }
             Err(error) => return error.emit("canon migrate", json),
         }

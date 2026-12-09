@@ -265,14 +265,14 @@ impl StorageConfig {
                                 text()
                                     .filter(|url| is_http_url(url))
                                     .ok_or_else(|| invalid(&field, "an http(s) URL"))?,
-                            )
+                            );
                         }
                         "git" => {
                             git = Some(
                                 text()
                                     .filter(|url| is_http_url(url))
                                     .ok_or_else(|| invalid(&field, "an http(s) URL"))?,
-                            )
+                            );
                         }
                         "product" => {
                             product = Some(
@@ -282,7 +282,7 @@ impl StorageConfig {
                                             && !product.split('/').any(str::is_empty)
                                     })
                                     .ok_or_else(|| invalid(&field, "`<host>/<owner>/<name>`"))?,
-                            )
+                            );
                         }
                         _ => {
                             return Err(invalid(

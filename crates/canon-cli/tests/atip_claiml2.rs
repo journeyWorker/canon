@@ -100,7 +100,7 @@ fn repo_with_a_finding() -> tempfile::TempDir {
                 .status
                 .success(),
             "git {args:?}"
-        )
+        );
     };
     git(&["init", "-q"]);
     git(&[

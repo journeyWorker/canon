@@ -307,7 +307,7 @@ pub(crate) fn marker_lines(text: &str) -> Result<(MarkerSpans, MarkerSpans), Str
             (Some((open_ch, open_run)), Some((ch, run, true)))
                 if ch == open_ch && run >= open_run =>
             {
-                open_fence = None
+                open_fence = None;
             }
             (Some(_), _) => {}
             (None, None) if line.trim() == AGENTS_BEGIN => begins.push(span),
@@ -535,7 +535,7 @@ fn skills_section(skills: Option<&InitSkills>) -> String {
     let mut out = String::from(skills::SKILLS_CONFIG_COMMENT);
     match skills {
         Some(chosen) if chosen.recorded => {
-            out.push_str(&skills::skills_config_block(&chosen.providers))
+            out.push_str(&skills::skills_config_block(&chosen.providers));
         }
         _ => out.push_str("# skills:\n#   providers: [claude, codex]\n"),
     }
@@ -1183,7 +1183,7 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
         .is_some();
     match crate::write_mode::configured_promote_mode(&canon_yaml_path) {
         Ok(mode) if write_present => {
-            report.push_str(&format!("[PASS] write (promote: {})\n", mode.as_str()))
+            report.push_str(&format!("[PASS] write (promote: {})\n", mode.as_str()));
         }
         Ok(_) => report.push_str("[not configured] write (promote: manual)\n"),
         Err(e) => {
@@ -1206,7 +1206,7 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
     // `language:` (0.19 D6): absent reads as `en`, so it is not a failure.
     match crate::language::from_yaml(&text) {
         Ok(language) if text.lines().any(|l| l.starts_with("language:")) => {
-            report.push_str(&format!("[PASS] language ({})\n", language.tag))
+            report.push_str(&format!("[PASS] language ({})\n", language.tag));
         }
         Ok(_) => {}
         Err(e) => {

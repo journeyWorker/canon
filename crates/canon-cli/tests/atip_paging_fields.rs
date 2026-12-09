@@ -913,7 +913,8 @@ fn atip_paging_07_a_declaration_or_schema_that_breaks_the_contract_is_found() {
     seeded.push((
         "uniqueItems on the record array",
         seeded_problems(|catalog| {
-            schema(catalog, "FindingListReport")["properties"]["items"]["uniqueItems"] = json!(true)
+            schema(catalog, "FindingListReport")["properties"]["items"]["uniqueItems"] =
+                json!(true);
         }),
     ));
     seeded.push((
@@ -941,7 +942,7 @@ fn atip_paging_07_a_declaration_or_schema_that_breaks_the_contract_is_found() {
                 fields(catalog)[member]
                     .as_array_mut()
                     .expect("a list")
-                    .push(json!(path))
+                    .push(json!(path));
             }),
         ));
     }
@@ -1304,7 +1305,7 @@ fn atip_paging_11_a_schema_that_cannot_hold_a_projection_and_a_meta_member_outsi
             .schemas
             .get_mut("findings.list")
             .expect("the schemas of findings.list")["schemas"]["FindingRow"]["enum"] =
-            json!([{ "round": 1, "seq": 1 }])
+            json!([{ "round": 1, "seq": 1 }]);
     });
     assert!(
         !problems.is_empty(),

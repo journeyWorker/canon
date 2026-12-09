@@ -510,7 +510,7 @@ fn atip_claim14_04_the_catalog_rules_find_an_implied_argument_an_implied_code_or
                 c.operations.get_mut("findings.close").unwrap()["arguments"]
                     .as_array_mut()
                     .unwrap()
-                    .push(serde_json::json!({ "name": "json", "valueType": "boolean" }))
+                    .push(serde_json::json!({ "name": "json", "valueType": "boolean" }));
             }),
             "cat.argument-name-reserved-for-cli",
         ),
@@ -520,7 +520,7 @@ fn atip_claim14_04_the_catalog_rules_find_an_implied_argument_an_implied_code_or
                 c.operations.get_mut(&with_fields).unwrap()["arguments"]
                     .as_array_mut()
                     .unwrap()
-                    .push(serde_json::json!("fields"))
+                    .push(serde_json::json!("fields"));
             }),
             "cat.fields-listed-and-implied",
         ),
@@ -530,7 +530,7 @@ fn atip_claim14_04_the_catalog_rules_find_an_implied_argument_an_implied_code_or
                 c.operations.get_mut("findings.close").unwrap()["errors"]
                     .as_array_mut()
                     .unwrap()
-                    .push(serde_json::json!("INTERNAL"))
+                    .push(serde_json::json!("INTERNAL"));
             }),
             "cat.implied-code-listed",
         ),
@@ -540,7 +540,7 @@ fn atip_claim14_04_the_catalog_rules_find_an_implied_argument_an_implied_code_or
                 c.operations.get_mut("findings.close").unwrap()["errors"]
                     .as_array_mut()
                     .unwrap()
-                    .push(serde_json::json!("INPUT_INVALID"))
+                    .push(serde_json::json!("INPUT_INVALID"));
             }),
             "cat.implied-code-listed",
         ),
@@ -550,7 +550,7 @@ fn atip_claim14_04_the_catalog_rules_find_an_implied_argument_an_implied_code_or
                 c.operations.get_mut("findings.close").unwrap()["errors"]
                     .as_array_mut()
                     .unwrap()
-                    .push(serde_json::json!("BATCH_INCOMPLETE"))
+                    .push(serde_json::json!("BATCH_INCOMPLETE"));
             }),
             "cat.implied-code-listed",
         ),
@@ -560,7 +560,7 @@ fn atip_claim14_04_the_catalog_rules_find_an_implied_argument_an_implied_code_or
                 c.operations.get_mut("purge").unwrap()["errors"]
                     .as_array_mut()
                     .unwrap()
-                    .push(serde_json::json!("PLAN_STALE"))
+                    .push(serde_json::json!("PLAN_STALE"));
             }),
             "cat.implied-code-listed",
         ),
@@ -568,7 +568,7 @@ fn atip_claim14_04_the_catalog_rules_find_an_implied_argument_an_implied_code_or
             "`required: false` on an argument",
             seeded_problems(|c| {
                 c.operations.get_mut("findings.close").unwrap()["arguments"][0]["required"] =
-                    serde_json::json!(false)
+                    serde_json::json!(false);
             }),
             "cat.default-member",
         ),
@@ -576,7 +576,7 @@ fn atip_claim14_04_the_catalog_rules_find_an_implied_argument_an_implied_code_or
             "`repeatable: false` on an argument",
             seeded_problems(|c| {
                 c.operations.get_mut("findings.close").unwrap()["arguments"][0]["repeatable"] =
-                    serde_json::json!(false)
+                    serde_json::json!(false);
             }),
             "cat.default-member",
         ),
@@ -584,7 +584,7 @@ fn atip_claim14_04_the_catalog_rules_find_an_implied_argument_an_implied_code_or
             "`input.batch: false`",
             seeded_problems(|c| {
                 c.operations.get_mut("findings.close").unwrap()["input"]["batch"] =
-                    serde_json::json!(false)
+                    serde_json::json!(false);
             }),
             "cat.default-member",
         ),
@@ -592,7 +592,7 @@ fn atip_claim14_04_the_catalog_rules_find_an_implied_argument_an_implied_code_or
             "an output at schemaVersion 1.0",
             seeded_problems(|c| {
                 c.operations.get_mut("findings.close").unwrap()["outputs"][0]["schemaVersion"] =
-                    serde_json::json!("1.0")
+                    serde_json::json!("1.0");
             }),
             "cat.default-member",
         ),
@@ -719,7 +719,7 @@ fn atip_claim14_06_commit_without_plan_digest_is_refused_and_a_destructive_docum
             c.operations.get_mut("purge").unwrap()["arguments"]
                 .as_array_mut()
                 .unwrap()
-                .retain(|argument| argument.as_str() != Some(name) && argument["name"] != name)
+                .retain(|argument| argument.as_str() != Some(name) && argument["name"] != name);
         })
     };
     assert_found(
@@ -769,7 +769,7 @@ fn atip_claim14_07_schemas_answers_exactly_the_referenced_schemas_and_the_derive
         "an extra schema",
         &seeded_problems(|c| {
             c.schemas.get_mut("findings.close").unwrap()["schemas"]["Extra"] =
-                serde_json::json!({ "type": "string" })
+                serde_json::json!({ "type": "string" });
         }),
         "cat.schema-unreached",
     );
@@ -777,7 +777,7 @@ fn atip_claim14_07_schemas_answers_exactly_the_referenced_schemas_and_the_derive
         "a changed `Input`",
         &seeded_problems(|c| {
             c.schemas.get_mut("findings.close").unwrap()["schemas"]["Input"]
-                ["additionalProperties"] = serde_json::json!(true)
+                ["additionalProperties"] = serde_json::json!(true);
         }),
         "cat.input-differs",
     );
@@ -785,7 +785,7 @@ fn atip_claim14_07_schemas_answers_exactly_the_referenced_schemas_and_the_derive
         "a ref that does not resolve",
         &seeded_problems(|c| {
             c.schemas.get_mut("findings.close").unwrap()["schemas"]["FindingCloseReport"]["$ref"] =
-                serde_json::json!("#/schemas/Nope")
+                serde_json::json!("#/schemas/Nope");
         }),
         "cat.schema-does-not-compile",
     );
@@ -793,7 +793,7 @@ fn atip_claim14_07_schemas_answers_exactly_the_referenced_schemas_and_the_derive
         "a schema that does not compile",
         &seeded_problems(|c| {
             c.schemas.get_mut("findings.close").unwrap()["schemas"]["FindingCloseReport"] =
-                serde_json::json!({ "type": "nosuchtype" })
+                serde_json::json!({ "type": "nosuchtype" });
         }),
         "cat.schema-does-not-compile",
     );

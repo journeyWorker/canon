@@ -483,7 +483,7 @@ impl GitTier {
                             .since
                             .is_none_or(|since| crate::tier::raw_record_at(&raw) >= since) =>
                     {
-                        each(raw)
+                        each(raw);
                     }
                     Ok(_) => {}
                     Err(violation) => violations.push(violation),

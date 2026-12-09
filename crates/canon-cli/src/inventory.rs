@@ -1864,7 +1864,7 @@ mod tests {
                 .open(&path)
                 .unwrap()
                 .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(secs))
-                .unwrap()
+                .unwrap();
         };
         age(3600);
         let before = scan_feature_corpus_detailed(dir.path());

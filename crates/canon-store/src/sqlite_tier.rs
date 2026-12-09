@@ -1068,8 +1068,8 @@ mod tests {
         let gap_path = path.clone();
         REKEY_GAP.with(|gap| {
             *gap.borrow_mut() = Some(Box::new(move || {
-                *record.borrow_mut() = Some(write_from_another_connection(&gap_path, "gap-rekey"))
-            }))
+                *record.borrow_mut() = Some(write_from_another_connection(&gap_path, "gap-rekey"));
+            }));
         });
         tier.rekey(&[RowRekey {
             from,

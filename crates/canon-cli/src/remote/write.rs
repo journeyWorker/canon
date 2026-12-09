@@ -602,7 +602,7 @@ fn put_back(session: &Session, paths: &[String]) {
                 .run()
                 .is_ok() =>
             {
-                from_index.push(path.as_str())
+                from_index.push(path.as_str());
             }
             None => {
                 let _ = std::fs::remove_file(&file);

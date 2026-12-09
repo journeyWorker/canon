@@ -469,7 +469,7 @@ fn tier_local_03_remote_settings_are_applied_with_a_warning_for_the_rows_that_ar
             assert!(
                 warning_fields(doc).len() == 1 && names(doc, "CANON_R2_BUCKET"),
                 "{rung}: trajectory entries are dropped without a warning: {doc}"
-            )
+            );
         };
         only_the_bucket(&doc);
         let (out, doc) = commit(repo, &digest_of(&doc));
