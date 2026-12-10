@@ -13,6 +13,7 @@
     "oxlint": "^1.97.0"
   },
   "overrides": {
+    "css-what": "^8.1.0",
     "nanoid": "^3.3.18",
     "postcss": "^8.5.23",
     "source-map-js": "^1.2.2"
