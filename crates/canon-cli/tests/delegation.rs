@@ -419,7 +419,7 @@ fn f5_policy_unapproved_and_a_brief_check_blocker_come_in_their_order() {
     let entry = json(&ok(r, &["schema", "--error", "DELEGATION_REQUIRED", "--json"]))["data"]["error"].clone();
     let mut reasons: Vec<&str> = entry["reasons"].as_array().unwrap().iter().map(|v| v["reason"].as_str().unwrap()).collect();
     reasons.sort();
-    assert_eq!(reasons, vec!["NO_GRANT", "NO_REVIEW", "OPEN_BLOCKER", "POLICY_UNAPPROVED", "REVIEW_REVISE", "SAME_ACTOR"]);
+    assert_eq!(reasons, vec!["NO_GRANT", "NO_REVIEW", "OPEN_BLOCKER", "POLICY_UNAPPROVED", "REVIEW_REVISE", "SAME_ACTOR", "SCOPE_KINDS", "SCOPE_UNDECLARED", "SCOPE_UNTOUCHED", "SCOPE_WHEN"]);
 }
 
 // ── F6: finding it ──
@@ -472,6 +472,45 @@ fn f6_status_names_the_delegated_steps_only_with_an_entry_and_the_denied_hint_na
     assert!(text(&denied).contains("--delegated"));
 }
 
+/// The `ACTOR_DENIED` of a human approval attempted as `orchestrator`, for `changes`.
+fn denied_as_orchestrator(r: &Path, changes: &[&str]) -> Output {
+    let mut args = vec!["briefs", "approve"];
+    args.extend(changes);
+    args.extend(["--as", "orchestrator", "--approver", "Ana", "--note", "x", "--json"]);
+    run(r, &args)
+}
+
+/// The refusal of a human approval as an agent role names the delegated call only for briefs inside the entry's scope (0.53: `denied_call`
+/// reads the scope): one brief outside it, among others, leaves the hint as it was. A brief or a ledger the scope cannot read is the refusal
+/// of the call with its own code, never the old hint.
+#[test]
+fn f6_the_denied_hint_names_the_delegated_call_only_for_briefs_inside_the_scope_and_an_unreadable_brief_refuses() {
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    put(r, "b", &chore(None));
+    for (changes, names_call) in [(vec!["b"], true), (vec!["a"], false), (vec!["b", "a"], false), (vec!["b", "c"], false)] {
+        let denied = denied_as_orchestrator(r, &changes);
+        assert_eq!(code(&denied), "ACTOR_DENIED", "{changes:?}: {}", text(&denied));
+        assert_eq!(text(&denied).contains("--delegated"), names_call, "{changes:?}: {}", text(&denied));
+    }
+    // No brief, a directory where the brief belongs, and a brief that is no UTF-8 text: the scope cannot be read, so the call is refused for that.
+    let none = denied_as_orchestrator(r, &["nope"]);
+    assert_eq!((none.status.code(), code(&none)), (Some(2), "BRIEF_NOT_FOUND".to_string()), "{}", text(&none));
+    std::fs::remove_file(brief_path(r, "c")).unwrap();
+    std::fs::create_dir(brief_path(r, "c")).unwrap();
+    let directory = denied_as_orchestrator(r, &["b", "c"]);
+    assert_eq!((code(&directory), reason(&directory)), ("BRIEF_INVALID".to_string(), "UNREADABLE".to_string()), "{}", text(&directory));
+    std::fs::remove_dir(brief_path(r, "c")).unwrap();
+    std::fs::write(brief_path(r, "c"), [0xff, 0xfe, 0x00]).unwrap();
+    let binary = denied_as_orchestrator(r, &["c"]);
+    assert_eq!((code(&binary), reason(&binary)), ("BRIEF_INVALID".to_string(), "UNREADABLE".to_string()), "{}", text(&binary));
+    // An entry with no scope reads no brief: the hint names the call whatever the id is.
+    let plain = repo_with(Some(ENTRY));
+    let denied = denied_as_orchestrator(plain.path(), &["nope"]);
+    assert_eq!(code(&denied), "ACTOR_DENIED", "{}", text(&denied));
+    assert!(text(&denied).contains("--delegated"));
+}
+
 // ── F7: reading it later ──
 
 #[test]
@@ -510,4 +549,352 @@ fn f2_an_uppercase_hex_digest_is_stored_canonical_and_the_review_is_accepted_by_
     assert_eq!(found["data"]["records"][0]["plan"]["digest"].as_str().unwrap(), shown, "the record stores the canonical digest");
     let approved = approve_delegated(r, &["a"], "orchestrator", "orch-1");
     assert!(approved.status.success(), "{}", text(&approved));
+}
+
+// ── 0.53 (`canon-0-53`): the scope of an entry (#197) ──
+
+const UNTOUCHED_ALL: &str = "    untouched: [deletion, contact, hands, money]\n";
+
+/// The entry of `ENTRY` with the scope lines `extra` added.
+fn scoped(extra: &str) -> String {
+    format!("{ENTRY}{extra}")
+}
+
+/// A filled-in chore brief (`kind: chore`), with `touches` in its frontmatter when `touches` is given.
+fn chore(touches: Option<&str>) -> String {
+    let front = touches.map_or(String::new(), |touches| format!("touches: {touches}\n"));
+    format!(
+        "---\nkind: chore\n{front}---\n\n# Bump the client\n\n\
+## Intent\n\nBump the client\n\nThe client has a security fix.\n\n\
+## Category\n\ndependency\n\n\
+## Invariants\n\n- Requests and responses stay byte-identical. ==**No behavior changes.**==\n\n\
+## Checks\n\n- The suite runs again at the chore commit. ==**The suite is the check.**==\n\n\
+## Out of scope\n\nNone.\n"
+    )
+}
+
+/// The feature brief with the frontmatter lines `front`.
+fn declaring(front: &str) -> String {
+    format!("---\n{front}\n---\n\n{}", brief())
+}
+
+fn put(r: &Path, change: &str, text: &str) {
+    std::fs::write(brief_path(r, change), text).unwrap();
+}
+
+/// A clean plan review of `change` by `rev-1`, round 1.
+fn clean(r: &Path, change: &str) {
+    review_id(&plan_review(r, change, "rev-1", "1", "approve"));
+}
+
+/// The delegated approval of `change` succeeds; its `Approved:` line.
+fn approved_under_scope(r: &Path, change: &str) -> String {
+    let out = approve_delegated(r, &[change], "orchestrator", "orch-1");
+    assert!(out.status.success(), "{}", text(&out));
+    approved_line(r, change)
+}
+
+/// A line with every word that holds a digit (a time, a digest, an id, an actor) replaced: what is left is the line's shape.
+fn shape(line: &str) -> String {
+    line.split(' ').map(|word| if word.chars().any(|c| c.is_ascii_digit()) { "#" } else { word }).collect::<Vec<_>>().join(" ")
+}
+
+/// review.release053.01 (F2): under `kinds: [chore]` a clean-reviewed chore brief is approved with a line shaped as an unscoped entry's; a
+/// feature brief is `SCOPE_KINDS` and nothing is written.
+#[test]
+fn review_release053_01_kinds_takes_a_chore_brief_and_refuses_a_feature_one() {
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    put(r, "a", &chore(None));
+    clean(r, "a");
+    clean(r, "b");
+    let line = approved_under_scope(r, "a");
+    let plain = repo_with(Some(ENTRY));
+    clean(plain.path(), "a");
+    assert_eq!(shape(&line), shape(&approved_under_scope(plain.path(), "a")), "the line carries no scope");
+    // The feature brief has a clean review and is refused for its kind alone; the brief and the policy approval stay as they were.
+    refused_with(r, &["b"], "orchestrator", "orch-1", "SCOPE_KINDS");
+}
+
+/// review.release053.02 (F2): under `untouched` a brief that declares `touches: []` is approved; no key is `SCOPE_UNDECLARED`; a value of the
+/// entry is `SCOPE_UNTOUCHED` whether it comes alone or after another. None of them needs a plan review, the scope is read first.
+#[test]
+fn review_release053_02_untouched_takes_an_empty_declaration_and_refuses_an_absent_or_a_matching_one() {
+    let dir = repo_with(Some(&scoped(UNTOUCHED_ALL)));
+    let r = dir.path();
+    put(r, "a", &declaring("touches: []"));
+    put(r, "c", &declaring("touches: [deletion]"));
+    ok(r, &["changes", "create", "--id", "d", "--subject", "s", "--title", "d"]);
+    put(r, "d", &declaring("touches: [money, contact]"));
+    refused_with(r, &["b"], "orchestrator", "orch-1", "SCOPE_UNDECLARED");
+    refused_with(r, &["c"], "orchestrator", "orch-1", "SCOPE_UNTOUCHED");
+    refused_with(r, &["d"], "orchestrator", "orch-1", "SCOPE_UNTOUCHED");
+    clean(r, "a");
+    refused_with(r, &["a", "c"], "orchestrator", "orch-1", "SCOPE_UNTOUCHED");
+    approved_under_scope(r, "a");
+    // A value the entry does not keep out is fine.
+    let some = repo_with(Some(&scoped("    untouched: [deletion]\n")));
+    put(some.path(), "a", &declaring("touches: [money]"));
+    clean(some.path(), "a");
+    approved_under_scope(some.path(), "a");
+}
+
+/// review.release053.03 (F2): `when` over the subject of the change: a brief of a change adopted by subject `s` is approved; another subject,
+/// a brief with no `Change` record, an expression that is not a bool and one that errors are `SCOPE_WHEN`.
+#[test]
+fn review_release053_03_when_reads_the_change_record_and_a_record_that_is_missing_or_a_value_that_is_no_bool_refuses() {
+    let when = |cel: &str| scoped(&format!("    when: {{cel: '{cel}'}}\n"));
+    let dir = repo_with(Some(&when("\"s\" in record.subject_ids")));
+    let r = dir.path();
+    clean(r, "a");
+    approved_under_scope(r, "a");
+    for cel in ["\"other\" in record.subject_ids", "record.change_id", "1 / 0 == 1"] {
+        set_policy(r, &when(cel));
+        refused_with(r, &["b"], "orchestrator", "orch-1", "SCOPE_WHEN");
+    }
+    // No `Change` record: a brief that was never adopted.
+    set_policy(r, &when("\"s\" in record.subject_ids"));
+    let lone = brief_path(r, "lone");
+    std::fs::create_dir_all(lone.parent().unwrap()).unwrap();
+    std::fs::write(&lone, brief()).unwrap();
+    refused_with(r, &["lone"], "orchestrator", "orch-1", "SCOPE_WHEN");
+}
+
+/// review.release053.04 (F2): an entry with no scope key is 0.52.1's: a chore, a feature and one that declares `touches: [money]` are approved
+/// with the same line; when several keys fail only the first in the order `kinds`, `untouched`, `when` is the reason.
+#[test]
+fn review_release053_04_an_unscoped_entry_takes_every_brief_and_the_first_failing_key_is_the_reason() {
+    let dir = repo_with(Some(ENTRY));
+    let r = dir.path();
+    put(r, "b", &chore(None));
+    put(r, "c", &declaring("touches: [money]"));
+    for change in ["a", "b", "c"] {
+        clean(r, change);
+    }
+    let lines: Vec<String> = ["a", "b", "c"].iter().map(|change| shape(&approved_under_scope(r, change))).collect();
+    assert!(lines.iter().all(|line| line == &lines[0]), "{lines:?}");
+    assert!(!lines[0].contains("kinds") && !lines[0].contains("scope"), "{}", lines[0]);
+
+    let all = scoped(&format!("    kinds: [chore]\n{UNTOUCHED_ALL}    when: {{cel: '\"nope\" in record.subject_ids'}}\n"));
+    let dir = repo_with(Some(&all));
+    let r = dir.path();
+    put(r, "b", &chore(Some("[money]")));
+    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_KINDS");
+    refused_with(r, &["b"], "orchestrator", "orch-1", "SCOPE_UNTOUCHED");
+    put(r, "b", &chore(Some("[]")));
+    refused_with(r, &["b"], "orchestrator", "orch-1", "SCOPE_WHEN");
+}
+
+/// review.release053.05 (F2): `briefs get` and `status` judge each entry on its own scope: with an orchestrator entry for chores and a planner
+/// entry for features, a feature brief is ready for the planner only; a brief outside every entry gives no delegated step.
+#[test]
+fn review_release053_05_briefs_get_and_status_judge_each_entry_on_its_own_scope() {
+    let two = format!("{ENTRY}    kinds: [chore]\n  - approver: Ana\n    to: planner\n    acts: [brief-approve]\n    requires: clean-plan-review\n    kinds: [feature]\n");
+    let dir = repo_with(Some(&two));
+    let r = dir.path();
+    put(r, "b", &chore(None));
+    clean(r, "a");
+    clean(r, "b");
+    let entries = |change: &str| -> Vec<(String, bool, Option<String>)> {
+        json(&ok(r, &["briefs", "get", change, "--json"]))["data"]["delegation"].as_array().unwrap().iter().map(|e| (e["to"].as_str().unwrap().to_string(), e["ready"].as_bool().unwrap(), e["unmet"].as_str().map(str::to_string))).collect()
+    };
+    assert_eq!(entries("a"), vec![("orchestrator".into(), false, Some("SCOPE_KINDS".into())), ("planner".into(), true, None)]);
+    assert_eq!(entries("b"), vec![("orchestrator".into(), true, None), ("planner".into(), false, Some("SCOPE_KINDS".into()))]);
+    assert!(mentions(&next_steps(r, "planner"), "planner", "briefs.approve", true), "the planner is named for the feature brief");
+    assert!(mentions(&next_steps(r, "orchestrator"), "orchestrator", "briefs.approve", true), "the orchestrator for the chore brief");
+
+    // Only chores are delegated and the one brief is a feature: no delegated step, and the human's approval stays.
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    clean(r, "a");
+    let steps = next_steps(r, "orchestrator");
+    assert!(!mentions(&steps, "orchestrator", "briefs.approve", true), "{steps:?}");
+    let shown = json(&ok(r, &["briefs", "get", "a", "--json"]));
+    assert_eq!((shown["data"]["delegation"][0]["ready"].clone(), shown["data"]["delegation"][0]["unmet"].clone()), (false.into(), "SCOPE_KINDS".into()), "{shown}");
+    // The human's step stays (the text status prints it as `human: ...`), and no role is named a delegated step.
+    let plain = String::from_utf8_lossy(&ok(r, &["status"]).stdout).to_string();
+    assert!(plain.lines().any(|line| line.trim_start().starts_with("human: ")), "the human's step stays: {plain}");
+    for role in ["orchestrator", "planner", "reviewer"] {
+        let next = next_steps(r, role);
+        assert!(!mentions(&next, role, "briefs.approve", true) && !mentions(&next, "reviewer", "briefs.get", false), "{role}: {next:?}");
+    }
+}
+
+/// The changes the steps of `role` under `operation` name: `id` of `briefs check`, `changes` of `briefs approve`.
+fn named(steps: &[Value], role: &str, operation: &str) -> Vec<String> {
+    let strings = |value: &Value| -> Vec<String> { value.as_array().map_or_else(|| value.as_str().map(str::to_string).into_iter().collect(), |list| list.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()) };
+    steps.iter().filter(|s| s["x-canon"]["role"] == role && s["operation"] == operation).flat_map(|s| strings(&s["arguments"]["id"]).into_iter().chain(strings(&s["arguments"]["changes"]))).collect()
+}
+
+/// review.release053.05 (F2): `status` judges each entry on its own scope, brief by brief. With an orchestrator entry for chores and a planner
+/// entry for features, the orchestrator is told to approve the chore brief and never the feature one, and the planner the other way round; a
+/// brief outside every entry gives no delegated step, no `briefs check` for the planner either.
+#[test]
+fn review_release053_05_status_names_each_role_for_the_briefs_of_its_own_entry_only() {
+    let two = format!("{ENTRY}    kinds: [chore]\n  - approver: Ana\n    to: planner\n    acts: [brief-approve]\n    requires: clean-plan-review\n    kinds: [feature]\n");
+    let dir = repo_with(Some(&two));
+    let r = dir.path();
+    put(r, "b", &chore(None));
+    clean(r, "a");
+    clean(r, "b");
+    let orchestrator = next_steps(r, "orchestrator");
+    let planner = next_steps(r, "planner");
+    assert_eq!(named(&orchestrator, "orchestrator", "briefs.approve"), vec!["b"], "{orchestrator:?}");
+    assert_eq!(named(&planner, "planner", "briefs.approve"), vec!["a"], "{planner:?}");
+
+    // One entry, for chores; the feature briefs are outside it and wait for the human alone.
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    clean(r, "a");
+    for role in ["orchestrator", "planner", "reviewer"] {
+        let steps = next_steps(r, role);
+        assert!(named(&steps, role, "briefs.approve").is_empty() && named(&steps, role, "briefs.check").is_empty(), "{role}: {steps:?}");
+    }
+}
+
+/// review.release053.06 (F1): editing the scope changes the policy digest, so the delegation gives nothing (`POLICY_UNAPPROVED`) until a human approves
+/// the policy; a human's `briefs approve` in between holds `delegation` back and records no policy approval.
+#[test]
+fn review_release053_06_a_changed_scope_needs_the_policy_approved_again() {
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    put(r, "b", &chore(None));
+    clean(r, "a");
+    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_KINDS");
+    // A policy edited after its approval does not hide the scope: the brief is outside it whatever the owner approves, so the scope is
+    // read first and the human is not sent to approve a policy that would not help.
+    write_policy(r, &scoped("    kinds: [chore]\n# edited\n"));
+    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_KINDS");
+    // The owner widens the scope in the file only.
+    write_policy(r, &scoped("    kinds: [chore, feature]\n"));
+    let approval = std::fs::read(r.join(".canon/policy.approval.json")).unwrap();
+    refused_with(r, &["a"], "orchestrator", "orch-1", "POLICY_UNAPPROVED");
+    let human = json(&ok(r, &["briefs", "approve", "b", "--approver", "Ana", "--note", "Go.", "--json"]));
+    assert_eq!(human["data"]["policyHeld"], serde_json::json!(["delegation"]), "{human}");
+    assert_eq!(std::fs::read(r.join(".canon/policy.approval.json")).unwrap(), approval, "the human's brief approval records no policy approval");
+    ok(r, &["policy", "approve", "--approver", "Ana", "--note", "ok"]);
+    approved_under_scope(r, "a");
+}
+
+/// review.release053.07 (F1): an entry with valid `kinds`, `untouched` and `when` is valid; each wrong one is a `DELEGATION_INVALID` warning at its
+/// position and gives no grant.
+#[test]
+fn review_release053_07_a_wrong_scope_key_makes_the_entry_invalid_and_a_right_one_does_not() {
+    let valid = scoped(&format!("    kinds: [feature, chore]\n{UNTOUCHED_ALL}    when: {{cel: '\"s\" in record.subject_ids'}}\n"));
+    let dir = repo_with(Some(&valid));
+    assert_eq!(invalid_positions(&json(&ok(dir.path(), &["status", "--json"]))), Vec::<usize>::new());
+    refused_with(dir.path(), &["a"], "orchestrator", "orch-1", "SCOPE_UNDECLARED");
+    for extra in [
+        "    kinds: [bug]\n",
+        "    kinds: []\n",
+        "    kinds: feature\n",
+        "    untouched: [tax]\n",
+        "    untouched: []\n",
+        "    when: {cel: 'record.no_such_field == 1'}\n",
+        "    when: {cel: '1 +'}\n",
+        "    when: {if: 'true'}\n",
+        "    when: {cel: 'true', also: 1}\n",
+        "    when: 'true'\n",
+    ] {
+        let dir = repo_with(Some(&scoped(extra)));
+        let status = json(&ok(dir.path(), &["status", "--json"]));
+        assert_eq!(invalid_positions(&status), vec![0], "{extra}: {status}");
+        refused_with(dir.path(), &["a"], "orchestrator", "orch-1", "NO_GRANT");
+    }
+}
+
+/// authoring.release053.08 (F1): `touches: [deletion]` and `touches: []` pass `briefs check`; a value outside the four or a non-list is a
+/// frontmatter blocker and `briefs approve` refuses the brief.
+#[test]
+fn authoring_release053_08_touches_is_checked_in_the_frontmatter() {
+    let dir = repo_with(None);
+    let r = dir.path();
+    for front in ["touches: [deletion]", "touches: []", "touches: [money, hands, contact, deletion]"] {
+        put(r, "a", &declaring(front));
+        let out = run(r, &["briefs", "check", "a", "--json"]);
+        assert_eq!(out.status.code(), Some(0), "{front}: {}", text(&out));
+    }
+    for front in ["touches: [tax]", "touches: deletion", "touches:"] {
+        put(r, "a", &declaring(front));
+        let out = run(r, &["briefs", "check", "a", "--json"]);
+        assert_ne!(out.status.code(), Some(0), "{front}: {}", text(&out));
+        assert!(text(&out).contains("brief.frontmatter-invalid"), "{front}: {}", text(&out));
+        let approve = run(r, &["briefs", "approve", "a", "--approver", "Ana", "--note", "Go.", "--json"]);
+        assert_eq!((code(&approve), reason(&approve)), ("BRIEF_INVALID".to_string(), "BLOCKERS".to_string()), "{front}: {}", text(&approve));
+    }
+}
+
+/// The paragraph of `guide` that carries the `touches` rule (the one that names the frontmatter key), on one line.
+fn touches_paragraph(guide: &str) -> String {
+    let found: Vec<String> = guide.split("\n\n").map(|paragraph| paragraph.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|paragraph| paragraph.contains("frontmatter `touches`")).collect();
+    assert_eq!(found.len(), 1, "one paragraph carries the rule: {found:?}");
+    found.into_iter().next().unwrap()
+}
+
+/// authoring.release053.11 (F1): the planner's guide tells the planner to write `touches` from the four values, the reviewer's tells the
+/// reviewer to compare it with the brief and to raise a `blocker` when it is wrong, and the scaffold `canon changes create` writes has no
+/// `touches` key (a default `touches: []` would make the declaration boilerplate).
+#[test]
+fn authoring_release053_11_the_guides_carry_the_touches_rule_and_the_scaffold_does_not_write_it() {
+    let dir = repo_with(None);
+    let r = dir.path();
+    let values = ["deletion", "contact", "hands", "money"];
+    let guide = |role: &str| String::from_utf8_lossy(&ok(r, &["skills", "get", role]).stdout).to_string();
+    let planner = touches_paragraph(&guide("role-planner"));
+    assert!(planner.starts_with("Write the brief's frontmatter `touches`") && planner.contains("`touches: []`") && values.iter().all(|value| planner.contains(value)), "{planner}");
+    assert!(planner.contains("never writes `touches` for you"), "the planner is told the scaffold leaves the key to them: {planner}");
+    let reviewer = touches_paragraph(&guide("role-reviewer"));
+    assert!(reviewer.starts_with("Check the brief's frontmatter `touches`") && reviewer.contains("against what the brief says") && values.iter().all(|value| reviewer.contains(value)), "{reviewer}");
+    assert!(reviewer.contains("is a `blocker`"), "a wrong declaration is a blocker: {reviewer}");
+    ok(r, &["changes", "create", "--id", "feature-one", "--subject", "s", "--title", "one"]);
+    ok(r, &["changes", "create", "--id", "chore-one", "--subject", "s", "--title", "two", "--change-kind", "chore"]);
+    for change in ["feature-one", "chore-one"] {
+        assert!(!read(r, change).contains("touches"), "{change}'s scaffold writes no touches");
+    }
+}
+
+/// The guide `canon skills get canon-policy` serves for the `delegation:` key names the scope keys this release added, the reasons they give and
+/// the `touches` key a brief declares, and no longer says that an entry has the four keys only.
+#[test]
+fn f6_the_policy_guide_describes_the_scope_keys_of_an_entry() {
+    let dir = repo_with(None);
+    let guide = String::from_utf8_lossy(&ok(dir.path(), &["skills", "get", "canon-policy"]).stdout).to_string();
+    let guide: String = guide.split_whitespace().collect::<Vec<_>>().join(" ");
+    for word in ["kinds", "untouched", "when", "touches", "SCOPE_KINDS", "SCOPE_UNDECLARED", "SCOPE_UNTOUCHED", "SCOPE_WHEN", "record.change_id", "record.subject_ids", "canon policy approve"] {
+        assert!(guide.contains(word), "the policy guide does not name `{word}`");
+    }
+    assert!(!guide.contains("All four keys are required"), "the four keys are the required ones; the scope keys are optional");
+}
+
+/// review.release053.12 (F2): adding `touches: []` to a brief that declared nothing changes its digest, the review of the old text reads as
+/// `NO_REVIEW`, and a review of the new one lets the approval through; before that, the same refusal again.
+#[test]
+fn review_release053_12_declaring_touches_on_an_old_brief_needs_a_new_plan_review() {
+    let dir = repo_with(Some(&scoped(UNTOUCHED_ALL)));
+    let r = dir.path();
+    let old = shown_digest(r, "a");
+    clean(r, "a");
+    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_UNDECLARED");
+    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_UNDECLARED");
+    put(r, "a", &declaring("touches: []"));
+    assert_ne!(shown_digest(r, "a"), old);
+    refused_with(r, &["a"], "orchestrator", "orch-1", "NO_REVIEW");
+    review_id(&plan_review(r, "a", "rev-1", "2", "approve"));
+    approved_under_scope(r, "a");
+}
+
+/// review.release053.13 (F2): a brief refused for its scope is approved by a human with `--approver` and `--note`, and the line is the human's; the
+/// delegated call on it is still outside the scope.
+#[test]
+fn review_release053_13_a_human_approves_what_the_scope_refused() {
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    clean(r, "a");
+    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_KINDS");
+    let human = run(r, &["briefs", "approve", "a", "--approver", "Ana", "--note", "Go.", "--json"]);
+    assert!(human.status.success(), "{}", text(&human));
+    let line = approved_line(r, "a");
+    assert!(line.starts_with("Approved: Ana ") && !line.contains("(delegated"), "{line}");
+    let again = approve_delegated(r, &["a"], "orchestrator", "orch-1");
+    assert_eq!((again.status.code(), code(&again), reason(&again)), (Some(2), "DELEGATION_REQUIRED".to_string(), "SCOPE_KINDS".to_string()), "{}", text(&again));
 }

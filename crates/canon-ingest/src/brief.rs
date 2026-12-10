@@ -23,7 +23,9 @@
 //! The lines from a `---` on the first line to the next `---` line are YAML,
 //! not prose: [`Brief::lines`] holds them blank, so no sentence rule, length
 //! count or language detection reads them. The keys are `kind` (`chore`) and
-//! `waive` (a list of `rule`, `section`, `reason` and optionally `match`).
+//! `waive` (a list of `rule`, `section`, `reason` and optionally `match`) and `touches` (0.53: a list of
+//! `deletion`, `contact`, `hands`, `money`, what the brief says it deletes, whom it contacts, whose hands it needs, what it costs;
+//! `[]` declares none of the four, no key declares nothing).
 //! [`Brief::frontmatter`] reports what could not be read.
 //!
 //! # The old format
@@ -73,6 +75,13 @@ pub enum Kind {
 }
 
 impl Kind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Feature => "feature",
+            Kind::Chore => "chore",
+        }
+    }
+
     pub fn parse(raw: &str) -> Option<Kind> {
         match raw {
             "feature" => Some(Kind::Feature),
@@ -86,6 +95,32 @@ impl Kind {
         match self {
             Kind::Feature => &FEATURE_SECTIONS,
             Kind::Chore => &CHORE_SECTIONS,
+        }
+    }
+}
+
+/// What a brief declares it touches in its `touches` frontmatter key (0.53): the four things a delegation can leave to a human.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Touch {
+    Deletion,
+    Contact,
+    Hands,
+    Money,
+}
+
+impl Touch {
+    pub const ALL: [Touch; 4] = [Touch::Deletion, Touch::Contact, Touch::Hands, Touch::Money];
+
+    pub fn parse(raw: &str) -> Option<Touch> {
+        Self::ALL.into_iter().find(|touch| touch.as_str() == raw)
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Touch::Deletion => "deletion",
+            Touch::Contact => "contact",
+            Touch::Hands => "hands",
+            Touch::Money => "money",
         }
     }
 }
@@ -203,8 +238,10 @@ pub struct Frontmatter {
     pub kind: Option<Kind>,
     /// The `waive` entries; empty when [`Self::problems`] is not.
     pub waivers: Vec<WaiverEntry>,
+    /// The `touches` it declares (0.53): `None` when the key is absent (nothing declared), `Some([])` for `touches: []` (none of the four).
+    pub touches: Option<Vec<Touch>>,
     /// `(line, message)`: YAML that does not parse, an unknown key, an
-    /// unknown kind, a `waive` that is not a list. Then no waiver is read.
+    /// unknown kind, a `waive` that is not a list, a `touches` that is not a list of the four values. Then no waiver is read.
     pub problems: Vec<(usize, String)>,
 }
 
@@ -394,7 +431,15 @@ fn parse_frontmatter(text: &str, end_line: usize) -> Frontmatter {
                 }
                 None => out.problems.push((waive_line, "`waive` must be a list of entries with `rule`, `section`, `reason`".to_string())),
             },
-            Some(other) => out.problems.push((1, format!("unknown frontmatter key `{other}`; the keys are `kind` and `waive`"))),
+            Some("touches") => {
+                let touches_line = text.lines().position(|l| l.starts_with("touches:")).map_or(1, |i| i + 1);
+                let listed: Option<Vec<Touch>> = value.as_sequence().and_then(|items| items.iter().map(|item| item.as_str().and_then(Touch::parse)).collect());
+                match listed {
+                    Some(touches) => out.touches = Some(touches),
+                    None => out.problems.push((touches_line, "`touches` must be a list of `deletion`, `contact`, `hands`, `money` (`[]` for none of them)".to_string())),
+                }
+            }
+            Some(other) => out.problems.push((1, format!("unknown frontmatter key `{other}`; the keys are `kind`, `waive` and `touches`"))),
             None => out.problems.push((1, "a frontmatter key that is not text".to_string())),
         }
     }
@@ -611,6 +656,21 @@ mod tests {
         ] {
             let fm = parse(text).frontmatter.unwrap();
             assert!(fm.waivers.is_empty() && fm.problems.iter().any(|(_, m)| m.contains(want)), "{text:?}: {:?}", fm.problems);
+        }
+    }
+
+    #[test]
+    fn touches_is_none_when_absent_empty_when_declared_empty_and_a_problem_when_it_holds_anything_else() {
+        let read = |text: &str| parse(text).frontmatter.unwrap();
+        assert_eq!(parse("# t\n").frontmatter.map(|fm| fm.touches), None, "no frontmatter declares nothing");
+        assert_eq!(read("---\nkind: chore\n---\n# t\n").touches, None, "no key declares nothing");
+        let empty = read("---\ntouches: []\n---\n# t\n");
+        assert_eq!((empty.touches, empty.problems.is_empty()), (Some(Vec::new()), true));
+        let some = read("---\ntouches: [money, deletion]\n---\n# t\n");
+        assert_eq!(some.touches, Some(vec![Touch::Money, Touch::Deletion]));
+        for bad in ["touches: [tax]", "touches: deletion", "touches: [deletion, 3]", "touches:", "touches: {a: 1}"] {
+            let fm = read(&format!("---\n{bad}\n---\n# t\n"));
+            assert!(fm.touches.is_none() && fm.problems.iter().any(|(line, m)| *line == 2 && m.contains("`touches` must be a list")), "{bad}: {:?}", fm.problems);
         }
     }
 

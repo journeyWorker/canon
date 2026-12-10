@@ -383,6 +383,14 @@ brief does not wait for a human: an independent reviewer records a plan review (
 next round. The earlier round no longer counts once the brief changes. After round 3 with P0 or P1 findings still open, stop and
 report to the owner. The orchestrator then approves with `canon briefs approve <slug> --as orchestrator --actor <id> --delegated`.
 
+Write the brief's frontmatter `touches` (0.53) from what the brief says: a list of `deletion` (it deletes or retires data, or a
+feature, command, option or record kind users used; a chore that removes an internal source file is not that), `contact` (it
+sends a message, mail, public issue or post to a person), `hands` (a step only the owner can do: run on a device, log in, click an
+approval) and `money` (a paid service, a purchased limit, a payment setting). `touches: []` says none of the four; no key says
+nothing was declared, and a `delegation:` entry with `untouched` refuses such a brief (`SCOPE_UNDECLARED`) until you add the key, which
+changes the brief and needs a new plan review. `canon changes create` never writes `touches` for you: read the brief, then write it.
+A brief outside the entry's scope (`SCOPE_KINDS`, `SCOPE_UNTOUCHED`, `SCOPE_WHEN`) waits for the human.
+
 When no human can answer one of the brief's questions, write the question
 into Questions and assumptions, state the assumption you will build on, and
 say so in your report. That applies to the brief's questions, never to the
