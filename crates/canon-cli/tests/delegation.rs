@@ -720,6 +720,38 @@ fn review_release053_07_a_wrong_scope_key_makes_the_entry_invalid_and_a_right_on
         "    when: {if: 'true'}\n",
         "    when: {cel: 'true', also: 1}\n",
         "    when: 'true'\n",
+/// The changes the steps of `role` under `operation` name: `id` of `briefs check`, `changes` of `briefs approve`.
+fn named(steps: &[Value], role: &str, operation: &str) -> Vec<String> {
+    let strings = |value: &Value| -> Vec<String> { value.as_array().map_or_else(|| value.as_str().map(str::to_string).into_iter().collect(), |list| list.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()) };
+    steps.iter().filter(|s| s["x-canon"]["role"] == role && s["operation"] == operation).flat_map(|s| strings(&s["arguments"]["id"]).into_iter().chain(strings(&s["arguments"]["changes"]))).collect()
+}
+
+/// review.release053.05 (F2): `status` judges each entry on its own scope, brief by brief. With an orchestrator entry for chores and a planner
+/// entry for features, the orchestrator is told to approve the chore brief and never the feature one, and the planner the other way round; a
+/// brief outside every entry gives no delegated step, no `briefs check` for the planner either.
+#[test]
+fn review_release053_05_status_names_each_role_for_the_briefs_of_its_own_entry_only() {
+    let two = format!("{ENTRY}    kinds: [chore]\n  - approver: Ana\n    to: planner\n    acts: [brief-approve]\n    requires: clean-plan-review\n    kinds: [feature]\n");
+    let dir = repo_with(Some(&two));
+    let r = dir.path();
+    put(r, "b", &chore(None));
+    clean(r, "a");
+    clean(r, "b");
+    let orchestrator = next_steps(r, "orchestrator");
+    let planner = next_steps(r, "planner");
+    assert_eq!(named(&orchestrator, "orchestrator", "briefs.approve"), vec!["b"], "{orchestrator:?}");
+    assert_eq!(named(&planner, "planner", "briefs.approve"), vec!["a"], "{planner:?}");
+
+    // One entry, for chores; the feature briefs are outside it and wait for the human alone.
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    clean(r, "a");
+    for role in ["orchestrator", "planner", "reviewer"] {
+        let steps = next_steps(r, role);
+        assert!(named(&steps, role, "briefs.approve").is_empty() && named(&steps, role, "briefs.check").is_empty(), "{role}: {steps:?}");
+    }
+}
+
     ] {
         let dir = repo_with(Some(&scoped(extra)));
         let status = json(&ok(dir.path(), &["status", "--json"]));
