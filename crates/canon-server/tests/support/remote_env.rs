@@ -366,9 +366,7 @@ impl Remote {
         remote.write_forgejo_config(forgejo_port);
         remote.start_forgejo();
         let admin_password = remote.make_admin();
-        remote
-            .passwords
-            .insert(ADMIN.to_string(), admin_password.clone());
+        remote.passwords.insert(ADMIN.to_string(), admin_password);
         std::fs::write(
             &remote.config,
             format!(

@@ -535,7 +535,9 @@ fn run_batch(
     }
     if wants_json || json {
         let data = BatchReport { items: report };
-        return if let Some(error) = &failure { ExitCode::from(error.emit_with_data(label, true, &data)) } else {
+        return if let Some(error) = &failure {
+            ExitCode::from(error.emit_with_data(label, true, &data))
+        } else {
             crate::json_out::data(label, &data);
             crate::remote::write::end_for_call(ExitCode::SUCCESS)
         };

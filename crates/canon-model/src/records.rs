@@ -1534,6 +1534,10 @@ where
     T::deserialize(deserializer).map(Some)
 }
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's `skip_serializing_if` calls the function with a reference"
+)]
 fn is_false(value: &bool) -> bool {
     !*value
 }
@@ -3054,7 +3058,7 @@ mod tests {
             Actor::new("agent", RoleId::parse("implementer").unwrap()),
         );
         let unbound = EvidenceRecord::new(
-            envelope.clone(),
+            envelope,
             None,
             Some(ScenarioId::parse("a.b.01").unwrap()),
             None,
@@ -3579,10 +3583,7 @@ mod tests {
         }]);
         let json = serde_json::to_value(&review).unwrap();
         assert_eq!(json["outcome"], "indeterminate");
-        assert_eq!(
-            serde_json::from_value::<Review>(json.clone()).unwrap(),
-            review
-        );
+        assert_eq!(serde_json::from_value::<Review>(json).unwrap(), review);
 
         review.artifacts.push(ReviewArtifact {
             path: "reports/title.png".into(),

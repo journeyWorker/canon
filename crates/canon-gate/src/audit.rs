@@ -307,11 +307,11 @@ mod tests {
     use chrono::Utc;
 
     use super::*;
-    use std::collections::BTreeSet;
-    use crate::{Derived, set_aside::SetAside};
     use crate::context::GateCtx;
     use crate::ledger::latest_verdicts;
     use crate::policy::{AuditRate, PolicyField, PolicyResolution, StalenessPolicy};
+    use crate::{set_aside::SetAside, Derived};
+    use std::collections::BTreeSet;
 
     fn require_audit(rate: f64, seed: &str) -> RequireAudit {
         RequireAudit {

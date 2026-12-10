@@ -368,26 +368,21 @@ fn dispatch_secret_scan_17_a_quoted_value_in_guidance_is_refused_like_the_same_t
         std::fs::write(d.join("g.json"), manifest.to_string()).unwrap();
         let out = canon(d, &["context-packs", "create", "--manifest", "g.json"]);
         let b = body(&out);
-        match rule {
-            Some(rule) => {
-                let message = b["error"]["message"].as_str().unwrap();
-                assert!(
-                    message.contains("s-1") && message.contains("line 1") && message.contains(rule),
-                    "guidance `{text}`: {b}"
-                );
-                let from_file = from_file.unwrap_err();
-                let message = from_file["message"].as_str().unwrap();
-                assert!(
-                    message.contains("doc.md")
-                        && message.contains("line 1")
-                        && message.contains(rule),
-                    "file `{text}`: {from_file}"
-                );
-            }
-            None => {
-                assert_eq!(b["ok"], true, "guidance `{text}`: {b}");
-                assert!(from_file.is_ok(), "file `{text}`");
-            }
+        if let Some(rule) = rule {
+            let message = b["error"]["message"].as_str().unwrap();
+            assert!(
+                message.contains("s-1") && message.contains("line 1") && message.contains(rule),
+                "guidance `{text}`: {b}"
+            );
+            let from_file = from_file.unwrap_err();
+            let message = from_file["message"].as_str().unwrap();
+            assert!(
+                message.contains("doc.md") && message.contains("line 1") && message.contains(rule),
+                "file `{text}`: {from_file}"
+            );
+        } else {
+            assert_eq!(b["ok"], true, "guidance `{text}`: {b}");
+            assert!(from_file.is_ok(), "file `{text}`");
         }
     }
     // The title is scanned too.

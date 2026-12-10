@@ -1056,7 +1056,7 @@ fn ensure_scenario_indexed(repo: &Path, args: &ApprovalPayloadArgs) -> Result<()
         return Ok(());
     };
     let context = load_gate_context(repo)
-        .map_err(|e| ApprovalRefusal::Refused(crate::read_cause::repo_error(e.clone())))?;
+        .map_err(|e| ApprovalRefusal::Refused(crate::read_cause::repo_error(e)))?;
     if canon_gate::spec_coverage::all_scenarios(&context)
         .iter()
         .any(|s| &s.project_id == project && &s.scenario_id == scenario)
@@ -1275,7 +1275,7 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
     let mut gate_context = match load_gate_context_refreshed(&repo) {
         Ok(ctx) => ctx,
         Err(e) => {
-            return crate::read_cause::repo_error(e.clone()).emit(&args.full(), args.json);
+            return crate::read_cause::repo_error(e).emit(&args.full(), args.json);
         }
     };
     let refusals = match brief_refusals(
@@ -1479,9 +1479,9 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
         if args.json {
             let entry = EvidenceRecordEntry {
                 landing: existing.landing(),
-                subject: subject.clone(),
-                outcome: outcome.clone(),
-                next: Some(next.clone()),
+                subject,
+                outcome,
+                next: Some(next),
                 unchanged: None,
             };
             crate::json_out::mark_unchanged();
@@ -1594,13 +1594,13 @@ pub fn run_add(repo: &Path, args: &EvidenceArgs) -> u8 {
                 let record = EvidenceRecordEntry {
                     landing: settled.landing(&receipt.location),
                     subject: subject.clone(),
-                    outcome: outcome.clone(),
-                    next: Some(next.clone()),
+                    outcome,
+                    next: Some(next),
                     unchanged: None,
                 };
                 let scope = match &args.task_id {
                     Some(_) => crate::next::Scope::Repo,
-                    None => crate::next::Scope::Scenarios(vec![subject.clone()]),
+                    None => crate::next::Scope::Scenarios(vec![subject]),
                 };
                 let staged = matches!(settled, crate::gate::StagedOutcome::Staged);
                 crate::next::finish(
@@ -2138,7 +2138,7 @@ fn run_add_all(repo: &Path, args: &EvidenceArgs, promote: bool, attachments: Att
     let mut gate_context = match load_gate_context_refreshed(repo) {
         Ok(ctx) => ctx,
         Err(e) => {
-            return crate::read_cause::repo_error(e.clone()).emit(operation, args.json);
+            return crate::read_cause::repo_error(e).emit(operation, args.json);
         }
     };
     let mut indexed: Vec<&ScenarioId> = canon_gate::spec_coverage::latest_scenarios(&gate_context)

@@ -300,7 +300,7 @@ fn atip_batchpointers_01_a_preflight_refusal_is_the_items_code_at_its_index_with
         (exit, code.as_str(), field.as_str()),
         (Some(2), "INPUT_CONFLICT", "/1/id")
     );
-    let (exit, body) = run_batch(repo, &leaf, &[good.clone(), json!(3)]);
+    let (exit, body) = run_batch(repo, &leaf, &[good, json!(3)]);
     assert_eq!(
         (
             exit,

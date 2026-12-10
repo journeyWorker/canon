@@ -465,7 +465,10 @@ fn canonical_check_and_doctor_report_omp_pi_drift_and_remnant() {
     fs::create_dir_all(&legacy).unwrap();
 
     let check = skills::check(Some(&source), &target, names("omp,pi").as_deref()).unwrap();
-    assert_eq!(check.providers, vec![skills::Provider::Omp, skills::Provider::Pi]);
+    assert_eq!(
+        check.providers,
+        vec![skills::Provider::Omp, skills::Provider::Pi]
+    );
     assert!(check
         .statuses
         .iter()

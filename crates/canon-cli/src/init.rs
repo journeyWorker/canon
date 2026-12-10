@@ -842,7 +842,7 @@ pub(crate) fn run_init_in(repo: &Path, options: InitOptions, json: bool, emit_da
         match merge_agents_md(existing.as_deref()) {
             Ok(merged) => Some((existing, merged)),
             Err(e) => {
-                return crate::cli_error::refused("INIT_AGENTS_MD_CONFLICT", e.clone()).hint(atip::Hint::text("resolve the conflict in AGENTS.md by hand, or run `canon init --no-agents-md`")).emit(log.command(), json);
+                return crate::cli_error::refused("INIT_AGENTS_MD_CONFLICT", e).hint(atip::Hint::text("resolve the conflict in AGENTS.md by hand, or run `canon init --no-agents-md`")).emit(log.command(), json);
             }
         }
     } else {
@@ -1163,9 +1163,7 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
         .ok()
         .and_then(|doc| doc.get("plans").cloned())
         .is_some();
-    if !plans_present {
-        report.push_str("[not configured] plans\n");
-    } else {
+    if plans_present {
         match crate::plans::load_plan_sources_from_config(&canon_yaml_path, repo) {
             Ok(_) => report.push_str("[PASS] plans\n"),
             Err(e) => {
@@ -1173,6 +1171,8 @@ pub fn run_check_config(repo: &Path, json: bool) -> u8 {
                 report.push_str(&format!("[FAIL] plans: {e}\n"));
             }
         }
+    } else {
+        report.push_str("[not configured] plans\n");
     }
 
     // `write:` (0.16 D2): absent is the `manual` default, so it is

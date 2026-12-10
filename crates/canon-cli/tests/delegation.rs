@@ -800,7 +800,7 @@ fn f5_policy_unapproved_and_a_brief_check_blocker_come_in_their_order() {
         .iter()
         .map(|v| v["reason"].as_str().unwrap())
         .collect();
-    reasons.sort();
+    reasons.sort_unstable();
     assert_eq!(
         reasons,
         vec![

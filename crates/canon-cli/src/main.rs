@@ -24,22 +24,20 @@ fn main() -> ExitCode {
     install_panic_hook();
     // A bug must not end the process with Rust's exit 101 and a backtrace on stderr: it is the `INTERNAL`
     // error (exit 1), in the JSON envelope when `--json` is in argv.
-    match std::panic::catch_unwind(run) {
-        Ok(code) => code,
-        Err(_) => {
-            let message = PANIC
-                .lock()
-                .map(|mut slot| slot.take())
-                .ok()
-                .flatten()
-                .unwrap_or_else(|| "a panic with no message".to_string());
-            let error =
-                canon_cli::cli_error::failed("INTERNAL", format!("canon hit a bug: {message}"))
-                    .hint(atip::Hint::text(format!(
-                        "report it at {ISSUES} with the command line you ran and this message"
-                    )));
-            ExitCode::from(error.emit("canon", atip::argv_wants_json()))
-        }
+    if let Ok(code) = std::panic::catch_unwind(run) {
+        code
+    } else {
+        let message = PANIC
+            .lock()
+            .map(|mut slot| slot.take())
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| "a panic with no message".to_string());
+        let error = canon_cli::cli_error::failed("INTERNAL", format!("canon hit a bug: {message}"))
+            .hint(atip::Hint::text(format!(
+                "report it at {ISSUES} with the command line you ran and this message"
+            )));
+        ExitCode::from(error.emit("canon", atip::argv_wants_json()))
     }
 }
 
@@ -104,9 +102,10 @@ fn relocate_json(args: Vec<OsString>) -> Vec<OsString> {
 
 fn run() -> ExitCode {
     #[cfg(debug_assertions)]
-    if std::env::var_os("CANON_TEST_PANIC").is_some() {
-        panic!("CANON_TEST_PANIC asked for a panic");
-    }
+    assert!(
+        std::env::var_os("CANON_TEST_PANIC").is_none(),
+        "CANON_TEST_PANIC asked for a panic"
+    );
     let mut command = cli::command();
     command.build();
     let args = canon_cli::run::entry::hoist_tool_wide_options(

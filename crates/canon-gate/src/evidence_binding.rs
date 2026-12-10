@@ -211,14 +211,14 @@ impl GateCheck for EvidenceBindingCheck {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeSet;
-    use crate::{Derived, set_aside::SetAside};
     use crate::policy::{PolicyField, PolicyResolution, StalenessPolicy};
+    use crate::{set_aside::SetAside, Derived};
     use canon_model::{
         Actor, Envelope, EvidenceAttachment, EvidenceVerdict, RecordKind, ReportFormat, RoleId,
         SpecDigest, Subject, SubjectId,
     };
     use chrono::{Duration, Utc};
+    use std::collections::BTreeSet;
 
     fn project() -> ProjectId {
         ProjectId::parse("p").unwrap()

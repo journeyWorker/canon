@@ -1521,7 +1521,7 @@ fn flags_on_the_command_line_apply_to_every_element() {
             "sync",
             "--dry-run",
             "--input",
-            r#"[{}]"#,
+            r"[{}]",
             "--json",
         ],
         None,

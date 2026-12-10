@@ -2864,7 +2864,7 @@ mod begin_tests {
             begun.run.started_at,
             begun.run.ended_at,
         )
-        .with_injected_guidance(begun.run.injected_guidance.clone())
+        .with_injected_guidance(begun.run.injected_guidance)
         .with_lineage(lineage);
         let expected =
             serde_json::to_string_pretty(&unbound).expect("a Run is always serializable");
@@ -4344,7 +4344,7 @@ mod store_tests {
             stored,
             "a byte-identical re-write stores no second version"
         );
-        let mut other = begun.run.clone();
+        let mut other = begun.run;
         other.envelope.actor.model = Some("another-model".into());
         other.envelope.at += TimeDelta::seconds(1);
         persist_run(&store, &other).expect("other content is a new version");

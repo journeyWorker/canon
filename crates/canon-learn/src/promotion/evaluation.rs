@@ -263,7 +263,7 @@ impl PromotionEvaluation {
             .copied()
             .ok_or(PromotionEvidenceError::RegressionCountMissing)?;
         if pairs <= 0.0
-            || pairs != self.baseline_result_digests.len() as f64
+            || (pairs - self.baseline_result_digests.len() as f64).abs() > f64::EPSILON
             || uplift <= 0.0
             || regressions != 0.0
         {

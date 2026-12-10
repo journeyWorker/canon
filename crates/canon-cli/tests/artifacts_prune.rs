@@ -1458,7 +1458,7 @@ fn atip_claim20_21_a_paged_preview_puts_the_commit_step_first_and_the_next_page_
     let preview = repo.preview(&["--limit", "1"]);
     assert_eq!(commit_step_leads(&preview), Ok(()), "{preview}");
 
-    let mut swapped = preview.clone();
+    let mut swapped = preview;
     swapped["meta"]["next"]
         .as_array_mut()
         .expect("steps")

@@ -833,7 +833,7 @@ fn atip_input13_09_the_next_page_is_the_next_arguments_as_given_and_only_the_pag
     let mut all = without(&next, "--limit=");
     all.push("--all".to_string());
     assert_eq!(seqs(&run_argv(repo, &all, &[])), [2, 3]);
-    let mut projected = next.clone();
+    let mut projected = next;
     projected.push("--fields=summary".to_string());
     let body = json_of(&run_argv(repo, &projected, &[]));
     let kept = body["data"]["items"][0].clone();
@@ -935,11 +935,7 @@ fn atip_input13_10_a_changed_filter_an_explicit_default_or_a_changed_environment
     explicit.push("--repo=.".to_string());
     refused("--repo given with its default", explicit, &[]);
     // The environment the cursor was issued under.
-    refused(
-        "CANON_ROLE set",
-        next.clone(),
-        &[("CANON_ROLE", "reviewer")],
-    );
+    refused("CANON_ROLE set", next, &[("CANON_ROLE", "reviewer")]);
     let issued_under_role = first_page(repo, &[], &[("CANON_ROLE", "reviewer")]);
     refused("CANON_ROLE dropped", issued_under_role.clone(), &[]);
     refused(

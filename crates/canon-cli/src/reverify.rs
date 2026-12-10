@@ -548,7 +548,7 @@ fn judged(
                         Some(change.clone()),
                     );
                     gap.hits = hits;
-                    gap.exempt = exempt.clone();
+                    gap.exempt.clone_from(&exempt);
                     gap
                 });
                 Judged {

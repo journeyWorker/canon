@@ -203,32 +203,29 @@ fn gate_check_and_status_advise_until_the_current_policy_is_approved() {
             .filter_map(|w| w["code"].as_str())
             .filter(|code| code.starts_with("POLICY_"))
             .collect();
-        match expect {
-            Some(code) => {
-                assert_eq!(policy_codes, [code], "status --json: {doc}");
-                for warning in doc["data"]["warnings"].as_array().unwrap() {
-                    let line = format!("warning: {}", warning.as_str().unwrap());
-                    assert!(
-                        stdout(&status).lines().any(|l| l == line),
-                        "--json carries the same warning as the text: {}",
-                        stdout(&status)
-                    );
-                }
-                assert_eq!(
-                    stdout(&gate).contains("unreviewed-promotion policy"),
-                    gate_exit == 1,
-                    "gate check: {}",
-                    stdout(&gate)
-                );
-            }
-            None => {
+        if let Some(code) = expect {
+            assert_eq!(policy_codes, [code], "status --json: {doc}");
+            for warning in doc["data"]["warnings"].as_array().unwrap() {
+                let line = format!("warning: {}", warning.as_str().unwrap());
                 assert!(
-                    !stdout(&gate).contains("unreviewed-promotion policy"),
-                    "gate check: {}",
-                    stdout(&gate)
+                    stdout(&status).lines().any(|l| l == line),
+                    "--json carries the same warning as the text: {}",
+                    stdout(&status)
                 );
-                assert!(policy_codes.is_empty(), "status --json: {doc}");
             }
+            assert_eq!(
+                stdout(&gate).contains("unreviewed-promotion policy"),
+                gate_exit == 1,
+                "gate check: {}",
+                stdout(&gate)
+            );
+        } else {
+            assert!(
+                !stdout(&gate).contains("unreviewed-promotion policy"),
+                "gate check: {}",
+                stdout(&gate)
+            );
+            assert!(policy_codes.is_empty(), "status --json: {doc}");
         }
     };
 

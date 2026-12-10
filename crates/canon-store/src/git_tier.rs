@@ -381,10 +381,7 @@ impl GitTier {
             return Ok(Vec::new());
         }
         let mut candidates: Vec<Candidate> = Vec::new();
-        for entry in walkdir::WalkDir::new(&kind_dir)
-            .sort_by_file_name()
-            .into_iter()
-        {
+        for entry in walkdir::WalkDir::new(&kind_dir).sort_by_file_name() {
             let entry = entry.map_err(|err| {
                 StoreError::Policy(format!("failed to scan `{}`: {err}", kind_dir.display()))
             })?;
@@ -866,7 +863,6 @@ impl GitTier {
     /// duplicate write, other bytes is a key conflict (an 8-hex digest
     /// collision or a tampered file), never a silent no-op.
     fn occupied(
-        &self,
         kind: RecordKind,
         relative: &Path,
         absolute: &Path,
@@ -908,7 +904,7 @@ impl GitTier {
         let bytes = serde_json::to_vec_pretty(&raw.0)?;
 
         if absolute.exists() {
-            return Err(self.occupied(kind, &relative, &absolute, &raw)?);
+            return Err(Self::occupied(kind, &relative, &absolute, &raw)?);
         }
         // A path the archive already holds with other bytes would make the
         // later move refuse; refuse before anything is written.
@@ -1164,7 +1160,10 @@ mod tests {
         let same_size_garbage =
             vec![b'x'; usize::try_from(std::fs::metadata(&edited_path).unwrap().len()).unwrap()];
         std::fs::write(&edited_path, same_size_garbage).unwrap();
-        set_age(&edited_path, hour - std::time::Duration::from_secs(5));
+        set_age(
+            &edited_path,
+            hour.checked_sub(std::time::Duration::from_secs(5)).unwrap(),
+        );
         std::fs::remove_file(dir.path().join(&gone)).unwrap();
         tier.write(&change_named("added-change")).unwrap();
 
@@ -1353,7 +1352,7 @@ mod tests {
         let tier = GitTier::new(dir.path());
         let envelope = Envelope::new(1, RecordKind::Change, Utc::now(), actor());
         let change = Change::new(
-            envelope.clone(),
+            envelope,
             ChangeId::parse("s2-tiered-storage").unwrap(),
             "S2",
             "x",

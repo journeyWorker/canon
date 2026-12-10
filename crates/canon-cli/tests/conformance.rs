@@ -404,7 +404,10 @@ fn in_ledger_record_path(bytes: &[u8], suffix: usize) -> bool {
 
 /// A unified-style line diff (`-` expected, `+` actual) with
 /// `DIFF_CONTEXT` lines of context around each hunk.
-#[expect(clippy::many_single_char_names, reason = "the textbook names of a line diff: a, b, i, j, k")]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "the textbook names of a line diff: a, b, i, j, k"
+)]
 fn unified_diff(expected: &str, actual: &str) -> String {
     let a: Vec<&str> = expected.split_inclusive('\n').collect();
     let b: Vec<&str> = actual.split_inclusive('\n').collect();

@@ -904,7 +904,9 @@ fn resolve_subject_tag(
             first
         ));
     }
-    if let Ok(id) = SubjectId::parse(first) { Some(id) } else {
+    if let Ok(id) = SubjectId::parse(first) {
+        Some(id)
+    } else {
         diagnostics.push(format!(
             "scenario `{}` under root `{}` has a malformed `@subject:{}` tag (not a kebab-case subject slug) — indexed without the subject join",
             scanned.scenario_id.as_str(),
@@ -1164,7 +1166,9 @@ fn plan_one_root<'f>(
             "",
             candidate.source_digest.clone(),
         );
-        record.scenario_digest.clone_from(&candidate.scenario_digest);
+        record
+            .scenario_digest
+            .clone_from(&candidate.scenario_digest);
         record.lane = lane;
         record.case = case;
         record.subject_id = subject_id;

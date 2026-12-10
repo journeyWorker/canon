@@ -518,9 +518,7 @@ pub fn run_purge(
         let registry_matched: usize = outcome.stores.iter().map(|r| r.matched).sum();
         let registry_deleted: usize = outcome.stores.iter().map(|r| r.deleted).sum();
         let learn_counts = if let Some(store) = learn_store {
-            if !commit {
-                Some((learn_preflight.expect("trajectory preflight count"), 0))
-            } else {
+            if commit {
                 let count = store.purge_before(before, false).map_err(|err| {
                     RetentionError::PartialPurge {
                         matched: registry_matched + learn_preflight.unwrap_or(0),
@@ -529,6 +527,8 @@ pub fn run_purge(
                     }
                 })?;
                 Some((learn_preflight.unwrap_or(count), count))
+            } else {
+                Some((learn_preflight.expect("trajectory preflight count"), 0))
             }
         } else {
             None
@@ -1229,9 +1229,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(sink.calls, 1, "the JSON and the newline go out together");
-        assert!(
-            sink.bytes.ends_with(b"\n") && sink.bytes.iter().filter(|b| **b == b'\n').count() == 1
-        );
+        assert!(sink.bytes.ends_with(b"\n") && sink.bytes.split(|b| *b == b'\n').count() == 2);
         let parsed: serde_json::Value = serde_json::from_slice(&sink.bytes).unwrap();
         assert_eq!(parsed["operation"], "query");
     }

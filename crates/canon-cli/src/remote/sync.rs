@@ -176,7 +176,7 @@ pub fn sync(
         }
         return Ok(RemoteSyncReport {
             id: access.default.clone(),
-            product_branch: access.default.clone(),
+            product_branch: access.default,
             created: false,
             merged: Vec::new(),
             imported: 0,
@@ -201,15 +201,14 @@ pub fn sync(
     }
     let held = copy.remote_tip(&product_branch);
     let created = held.is_none();
-    let tip = match held {
-        Some(tip) => tip,
-        None => {
-            let start = copy.head().unwrap_or_else(|| default_tip.clone());
-            push_once(copy, &start, &product_branch)?;
-            copy.fetch(None)
-                .map_err(|failure| failure.error(&access.settings.url))?;
-            start
-        }
+    let tip = if let Some(tip) = held {
+        tip
+    } else {
+        let start = copy.head().unwrap_or_else(|| default_tip.clone());
+        push_once(copy, &start, &product_branch)?;
+        copy.fetch(None)
+            .map_err(|failure| failure.error(&access.settings.url))?;
+        start
     };
     let base = branch_base(root, &access.default).unwrap_or_default();
     let newest =
@@ -434,25 +433,22 @@ pub fn publish(root: &Path) -> Result<RemotePublishReport, CliError> {
     let others: Vec<&str> = merging.iter().map(String::as_str).collect();
     let message = trailers(root, &branch, Op::Publish)
         .message(&format!("canon remote publish: {} file(s)", files.len()));
-    match land_paths(copy, &branch, &base, &others, &files, &message)? {
-        Some(landed) => {
-            if merging.is_some() {
-                let _ = copy.git().args(["merge", "--quit"]).run();
-            }
-            advance(copy, &branch, &base, &landed, &[]);
-            Ok(RemotePublishReport {
-                id: landed.commit,
-                files,
-                pushed: true,
-            })
+    if let Some(landed) = land_paths(copy, &branch, &base, &others, &files, &message)? {
+        if merging.is_some() {
+            let _ = copy.git().args(["merge", "--quit"]).run();
         }
-        None => {
-            crate::json_out::mark_unchanged();
-            Ok(RemotePublishReport {
-                id: base,
-                files: Vec::new(),
-                pushed: false,
-            })
-        }
+        advance(copy, &branch, &base, &landed, &[]);
+        Ok(RemotePublishReport {
+            id: landed.commit,
+            files,
+            pushed: true,
+        })
+    } else {
+        crate::json_out::mark_unchanged();
+        Ok(RemotePublishReport {
+            id: base,
+            files: Vec::new(),
+            pushed: false,
+        })
     }
 }

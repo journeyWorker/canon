@@ -2022,12 +2022,17 @@ fn subject_steps(
     // told it awaits an answer.
     for brief in summary.draft_briefs.iter().filter(|brief| brief.enforced) {
         let draft = brief.change.as_deref().unwrap_or_default();
-        if let (Some(change), Some(counts)) = (brief.change.as_deref(), brief.findings.as_ref().filter(|counts| counts.blockers > 0)) { next.push(NextStep {
+        if let (Some(change), Some(counts)) = (
+            brief.change.as_deref(),
+            brief.findings.as_ref().filter(|counts| counts.blockers > 0),
+        ) {
+            next.push(NextStep {
             actor: StepActor::Agent,
             role: Some(Role::Planner),
             command: format!("canon briefs check {change}"),
             why: format!("{id}: `{draft}` is a pending draft with {} blocker(s): write the brief in {} until `canon briefs check` is clean; only then does the human answer it; {id} is not blocked meanwhile", counts.blockers, brief.report_in()),
-        }); } else {
+        });
+        } else {
             // Advisories never block the human's answer: the planner's
             // polish step comes first, the human step stays after it.
             next.extend(polish_step(id, brief, true));

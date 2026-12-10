@@ -374,7 +374,7 @@ fn tampered_candidate_evaluation_and_signature_leave_zero_active_writes() -> Tes
     );
     assert!(!target.exists());
 
-    let mut tampered_approval = approval.clone();
+    let mut tampered_approval = approval;
     tampered_approval.signature =
         Some("-----BEGIN SSH SIGNATURE-----\ntampered\n-----END SSH SIGNATURE-----\n".to_string());
     promote_strategy_approved(

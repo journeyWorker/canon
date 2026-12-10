@@ -233,10 +233,10 @@ mod tests {
     use chrono::Utc;
 
     use super::*;
-    use std::collections::BTreeSet;
-    use crate::{Derived, set_aside::SetAside};
     use crate::context::GateCtx;
     use crate::policy::{PolicyField, PolicyResolution, StalenessPolicy};
+    use crate::{set_aside::SetAside, Derived};
+    use std::collections::BTreeSet;
 
     fn record(task: &str, role: &str, verdict: EvidenceVerdict) -> EvidenceRecord {
         let envelope = Envelope::new(

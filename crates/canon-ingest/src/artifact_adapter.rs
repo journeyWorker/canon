@@ -1100,7 +1100,7 @@ mod tests {
         let exact = "y".repeat(EVIDENCE_TEXT_MAX_CHARS);
         let line = event_with(
             ArtifactEventKind::CodeReviewFinding,
-            serde_json::json!({"detail": exact.clone()}),
+            serde_json::json!({"detail": exact}),
         )
         .evidence_line();
         assert_eq!(line, format!("code-review finding: {exact}"));

@@ -141,11 +141,11 @@ mod tests {
                     version: "0.1.0".into(),
                     kind: PluginKind::Core,
                     depends: vec![],
-                    exports: Default::default(),
+                    exports: BTreeMap::default(),
                     options: vec![],
                 },
                 directives,
-                enums: Default::default(),
+                enums: BTreeMap::default(),
             },
         }
     }
@@ -167,7 +167,7 @@ mod tests {
             .insert(CORE_PLUGIN_ID.into(), plugin(CORE_PLUGIN_ID, vec![d]));
         let active = vec![ActivePlugin {
             id: CORE_PLUGIN_ID.into(),
-            options: Default::default(),
+            options: BTreeMap::default(),
         }];
         let (snap, errs) = assemble_snapshot(&active, &installed);
         assert!(errs.is_empty());
@@ -179,7 +179,7 @@ mod tests {
         let installed = InstalledPlugins::default();
         let active = vec![ActivePlugin {
             id: CORE_PLUGIN_ID.into(),
-            options: Default::default(),
+            options: BTreeMap::default(),
         }];
         let (snap, errs) = assemble_snapshot(&active, &installed);
         assert!(

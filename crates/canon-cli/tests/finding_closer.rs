@@ -537,7 +537,7 @@ fn finding_closer_10_a_finding_closed_by_0_37_lists_without_an_error_as_written(
     );
     envelope.at = Utc::now() + chrono::Duration::seconds(5);
     let open = Finding::new(
-        envelope.clone(),
+        envelope,
         ChangeId::parse(CHANGE).unwrap(),
         1,
         1,

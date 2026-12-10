@@ -467,7 +467,7 @@ fn plan_files(repo: &Path, ledger: &Path, plan: &mut Plan) -> Result<(), String>
                 {
                     return Err(format!("`{}` would move to `{}`, which already exists with other content; nothing was moved", rel(repo, &file), rel(repo, &renamed.to)));
                 }
-                destinations.insert(renamed.to.clone(), new_bytes.clone());
+                destinations.insert(renamed.to.clone(), new_bytes);
                 if let Ok(body) = serde_json::from_slice::<Value>(&old_bytes) {
                     if is_staging {
                         staged.push((file.clone(), old_bytes.clone()));
@@ -1593,7 +1593,7 @@ pub fn run_revert(
     if canon_store::storage::progress_db_state(&repo) == canon_store::storage::ProgressDbState::Both
     {
         return crate::progress_db::refusal(&canon_store::storage::ProgressDbRefusal {
-            repo: repo.clone(),
+            repo,
             state: canon_store::storage::ProgressDbState::Both,
         })
         .emit("canon migrate-revert", json);
