@@ -720,45 +720,6 @@ fn review_release053_05_briefs_get_and_status_judge_each_entry_on_its_own_scope(
     }
 }
 
-/// review.release053.06 (F1): editing the scope changes the policy digest, so the delegation gives nothing (`POLICY_UNAPPROVED`) until a human approves
-/// the policy; a human's `briefs approve` in between holds `delegation` back and records no policy approval.
-#[test]
-fn review_release053_06_a_changed_scope_needs_the_policy_approved_again() {
-    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
-    let r = dir.path();
-    put(r, "b", &chore(None));
-    clean(r, "a");
-    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_KINDS");
-    // The owner widens the scope in the file only.
-    write_policy(r, &scoped("    kinds: [chore, feature]\n"));
-    let approval = std::fs::read(r.join(".canon/policy.approval.json")).unwrap();
-    refused_with(r, &["a"], "orchestrator", "orch-1", "POLICY_UNAPPROVED");
-    let human = json(&ok(r, &["briefs", "approve", "b", "--approver", "Ana", "--note", "Go.", "--json"]));
-    assert_eq!(human["data"]["policyHeld"], serde_json::json!(["delegation"]), "{human}");
-    assert_eq!(std::fs::read(r.join(".canon/policy.approval.json")).unwrap(), approval, "the human's brief approval records no policy approval");
-    ok(r, &["policy", "approve", "--approver", "Ana", "--note", "ok"]);
-    approved_under_scope(r, "a");
-}
-
-/// review.release053.07 (F1): an entry with valid `kinds`, `untouched` and `when` is valid; each wrong one is a `DELEGATION_INVALID` warning at its
-/// position and gives no grant.
-#[test]
-fn review_release053_07_a_wrong_scope_key_makes_the_entry_invalid_and_a_right_one_does_not() {
-    let valid = scoped(&format!("    kinds: [feature, chore]\n{UNTOUCHED_ALL}    when: {{cel: '\"s\" in record.subject_ids'}}\n"));
-    let dir = repo_with(Some(&valid));
-    assert_eq!(invalid_positions(&json(&ok(dir.path(), &["status", "--json"]))), Vec::<usize>::new());
-    refused_with(dir.path(), &["a"], "orchestrator", "orch-1", "SCOPE_UNDECLARED");
-    for extra in [
-        "    kinds: [bug]\n",
-        "    kinds: []\n",
-        "    kinds: feature\n",
-        "    untouched: [tax]\n",
-        "    untouched: []\n",
-        "    when: {cel: 'record.no_such_field == 1'}\n",
-        "    when: {cel: '1 +'}\n",
-        "    when: {if: 'true'}\n",
-        "    when: {cel: 'true', also: 1}\n",
-        "    when: 'true'\n",
 /// The changes the steps of `role` under `operation` name: `id` of `briefs check`, `changes` of `briefs approve`.
 fn named(steps: &[Value], role: &str, operation: &str) -> Vec<String> {
     let strings = |value: &Value| -> Vec<String> { value.as_array().map_or_else(|| value.as_str().map(str::to_string).into_iter().collect(), |list| list.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()) };
@@ -791,6 +752,49 @@ fn review_release053_05_status_names_each_role_for_the_briefs_of_its_own_entry_o
     }
 }
 
+/// review.release053.06 (F1): editing the scope changes the policy digest, so the delegation gives nothing (`POLICY_UNAPPROVED`) until a human approves
+/// the policy; a human's `briefs approve` in between holds `delegation` back and records no policy approval.
+#[test]
+fn review_release053_06_a_changed_scope_needs_the_policy_approved_again() {
+    let dir = repo_with(Some(&scoped("    kinds: [chore]\n")));
+    let r = dir.path();
+    put(r, "b", &chore(None));
+    clean(r, "a");
+    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_KINDS");
+    // A policy edited after its approval does not hide the scope: the brief is outside it whatever the owner approves, so the scope is
+    // read first and the human is not sent to approve a policy that would not help.
+    write_policy(r, &scoped("    kinds: [chore]\n# edited\n"));
+    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_KINDS");
+    // The owner widens the scope in the file only.
+    write_policy(r, &scoped("    kinds: [chore, feature]\n"));
+    let approval = std::fs::read(r.join(".canon/policy.approval.json")).unwrap();
+    refused_with(r, &["a"], "orchestrator", "orch-1", "POLICY_UNAPPROVED");
+    let human = json(&ok(r, &["briefs", "approve", "b", "--approver", "Ana", "--note", "Go.", "--json"]));
+    assert_eq!(human["data"]["policyHeld"], serde_json::json!(["delegation"]), "{human}");
+    assert_eq!(std::fs::read(r.join(".canon/policy.approval.json")).unwrap(), approval, "the human's brief approval records no policy approval");
+    ok(r, &["policy", "approve", "--approver", "Ana", "--note", "ok"]);
+    approved_under_scope(r, "a");
+}
+
+/// review.release053.07 (F1): an entry with valid `kinds`, `untouched` and `when` is valid; each wrong one is a `DELEGATION_INVALID` warning at its
+/// position and gives no grant.
+#[test]
+fn review_release053_07_a_wrong_scope_key_makes_the_entry_invalid_and_a_right_one_does_not() {
+    let valid = scoped(&format!("    kinds: [feature, chore]\n{UNTOUCHED_ALL}    when: {{cel: '\"s\" in record.subject_ids'}}\n"));
+    let dir = repo_with(Some(&valid));
+    assert_eq!(invalid_positions(&json(&ok(dir.path(), &["status", "--json"]))), Vec::<usize>::new());
+    refused_with(dir.path(), &["a"], "orchestrator", "orch-1", "SCOPE_UNDECLARED");
+    for extra in [
+        "    kinds: [bug]\n",
+        "    kinds: []\n",
+        "    kinds: feature\n",
+        "    untouched: [tax]\n",
+        "    untouched: []\n",
+        "    when: {cel: 'record.no_such_field == 1'}\n",
+        "    when: {cel: '1 +'}\n",
+        "    when: {if: 'true'}\n",
+        "    when: {cel: 'true', also: 1}\n",
+        "    when: 'true'\n",
     ] {
         let dir = repo_with(Some(&scoped(extra)));
         let status = json(&ok(dir.path(), &["status", "--json"]));
@@ -800,10 +804,6 @@ fn review_release053_05_status_names_each_role_for_the_briefs_of_its_own_entry_o
 }
 
 /// authoring.release053.08 (F1): `touches: [deletion]` and `touches: []` pass `briefs check`; a value outside the four or a non-list is a
-    // A policy edited after its approval does not hide the scope: the brief is outside it whatever the owner approves, so the scope is
-    // read first and the human is not sent to approve a policy that would not help.
-    write_policy(r, &scoped("    kinds: [chore]\n# edited\n"));
-    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_KINDS");
 /// frontmatter blocker and `briefs approve` refuses the brief.
 #[test]
 fn authoring_release053_08_touches_is_checked_in_the_frontmatter() {
@@ -824,21 +824,46 @@ fn authoring_release053_08_touches_is_checked_in_the_frontmatter() {
     }
 }
 
-/// authoring.release053.11 (F1): the planner's and the reviewer's guides carry the `touches` rule, and the scaffold `canon changes create` writes
-/// has no `touches` key (a default `touches: []` would make the declaration boilerplate).
+/// The paragraph of `guide` that carries the `touches` rule (the one that names the frontmatter key), on one line.
+fn touches_paragraph(guide: &str) -> String {
+    let found: Vec<String> = guide.split("\n\n").map(|paragraph| paragraph.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|paragraph| paragraph.contains("frontmatter `touches`")).collect();
+    assert_eq!(found.len(), 1, "one paragraph carries the rule: {found:?}");
+    found.into_iter().next().unwrap()
+}
+
+/// authoring.release053.11 (F1): the planner's guide tells the planner to write `touches` from the four values, the reviewer's tells the
+/// reviewer to compare it with the brief and to raise a `blocker` when it is wrong, and the scaffold `canon changes create` writes has no
+/// `touches` key (a default `touches: []` would make the declaration boilerplate).
 #[test]
-fn authoring_release053_11_the_guides_carry_touches_and_the_scaffold_does_not_write_it() {
+fn authoring_release053_11_the_guides_carry_the_touches_rule_and_the_scaffold_does_not_write_it() {
     let dir = repo_with(None);
     let r = dir.path();
-    for role in ["role-planner", "role-reviewer"] {
-        let guide = String::from_utf8_lossy(&ok(r, &["skills", "get", role]).stdout).to_string();
-        assert!(guide.contains("touches"), "{role}");
-    }
+    let values = ["deletion", "contact", "hands", "money"];
+    let guide = |role: &str| String::from_utf8_lossy(&ok(r, &["skills", "get", role]).stdout).to_string();
+    let planner = touches_paragraph(&guide("role-planner"));
+    assert!(planner.starts_with("Write the brief's frontmatter `touches`") && planner.contains("`touches: []`") && values.iter().all(|value| planner.contains(value)), "{planner}");
+    assert!(planner.contains("never writes `touches` for you"), "the planner is told the scaffold leaves the key to them: {planner}");
+    let reviewer = touches_paragraph(&guide("role-reviewer"));
+    assert!(reviewer.starts_with("Check the brief's frontmatter `touches`") && reviewer.contains("against what the brief says") && values.iter().all(|value| reviewer.contains(value)), "{reviewer}");
+    assert!(reviewer.contains("is a `blocker`"), "a wrong declaration is a blocker: {reviewer}");
     ok(r, &["changes", "create", "--id", "feature-one", "--subject", "s", "--title", "one"]);
     ok(r, &["changes", "create", "--id", "chore-one", "--subject", "s", "--title", "two", "--change-kind", "chore"]);
     for change in ["feature-one", "chore-one"] {
         assert!(!read(r, change).contains("touches"), "{change}'s scaffold writes no touches");
     }
+}
+
+/// The guide `canon skills get canon-policy` serves for the `delegation:` key names the scope keys this release added, the reasons they give and
+/// the `touches` key a brief declares, and no longer says that an entry has the four keys only.
+#[test]
+fn f6_the_policy_guide_describes_the_scope_keys_of_an_entry() {
+    let dir = repo_with(None);
+    let guide = String::from_utf8_lossy(&ok(dir.path(), &["skills", "get", "canon-policy"]).stdout).to_string();
+    let guide: String = guide.split_whitespace().collect::<Vec<_>>().join(" ");
+    for word in ["kinds", "untouched", "when", "touches", "SCOPE_KINDS", "SCOPE_UNDECLARED", "SCOPE_UNTOUCHED", "SCOPE_WHEN", "record.change_id", "record.subject_ids", "canon policy approve"] {
+        assert!(guide.contains(word), "the policy guide does not name `{word}`");
+    }
+    assert!(!guide.contains("All four keys are required"), "the four keys are the required ones; the scope keys are optional");
 }
 
 /// review.release053.12 (F2): adding `touches: []` to a brief that declared nothing changes its digest, the review of the old text reads as
@@ -873,16 +898,3 @@ fn review_release053_13_a_human_approves_what_the_scope_refused() {
     let again = approve_delegated(r, &["a"], "orchestrator", "orch-1");
     assert_eq!((again.status.code(), code(&again), reason(&again)), (Some(2), "DELEGATION_REQUIRED".to_string(), "SCOPE_KINDS".to_string()), "{}", text(&again));
 }
-/// The guide `canon skills get canon-policy` serves for the `delegation:` key names the scope keys this release added, the reasons they give and
-/// the `touches` key a brief declares, and no longer says that an entry has the four keys only.
-#[test]
-fn f6_the_policy_guide_describes_the_scope_keys_of_an_entry() {
-    let dir = repo_with(None);
-    let guide = String::from_utf8_lossy(&ok(dir.path(), &["skills", "get", "canon-policy"]).stdout).to_string();
-    let guide: String = guide.split_whitespace().collect::<Vec<_>>().join(" ");
-    for word in ["kinds", "untouched", "when", "touches", "SCOPE_KINDS", "SCOPE_UNDECLARED", "SCOPE_UNTOUCHED", "SCOPE_WHEN", "record.change_id", "record.subject_ids", "canon policy approve"] {
-        assert!(guide.contains(word), "the policy guide does not name `{word}`");
-    }
-    assert!(!guide.contains("All four keys are required"), "the four keys are the required ones; the scope keys are optional");
-}
-
