@@ -52,7 +52,7 @@ so the delegation stops until a human runs `canon policy approve`; `canon briefs
 along with a brief (`policyHeld` names it). `canon init` writes no entry, only a commented example. To withdraw a
 delegation, delete the entry and run `canon policy approve`; an `Approved:` line already written stays.
 
-#### The scope of an entry (0.53)
+### The scope of a `delegation:` entry (0.53)
 
 The scope keys limit which briefs an entry takes. An entry with none takes every brief, as in 0.52.1, and writes the same `Approved:`
 line; a scope is not written in the line, the policy digest in it binds the scope. The keys are AND: the brief must be inside every
