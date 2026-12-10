@@ -761,6 +761,10 @@ fn review_release053_05_status_names_each_role_for_the_briefs_of_its_own_entry_o
 }
 
 /// authoring.release053.08 (F1): `touches: [deletion]` and `touches: []` pass `briefs check`; a value outside the four or a non-list is a
+    // A policy edited after its approval does not hide the scope: the brief is outside it whatever the owner approves, so the scope is
+    // read first and the human is not sent to approve a policy that would not help.
+    write_policy(r, &scoped("    kinds: [chore]\n# edited\n"));
+    refused_with(r, &["a"], "orchestrator", "orch-1", "SCOPE_KINDS");
 /// frontmatter blocker and `briefs approve` refuses the brief.
 #[test]
 fn authoring_release053_08_touches_is_checked_in_the_frontmatter() {
