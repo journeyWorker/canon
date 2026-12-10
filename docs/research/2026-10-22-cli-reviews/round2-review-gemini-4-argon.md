@@ -1,3 +1,5 @@
+> Research record, values not updated
+
 **Verdict: Ready after small fixes.** The 76-leaf normative table (`cli-commands-0.28.md`), the 3-part operand rule, `--rev` defaulting to `HEAD` with `codeTree` (D7b), and the Orca adoptions (D10) resolve all Round 1 blockers and eliminate every command-construction guess across the six agent flows. Before starting S0, fix three contradictions between `plan.md` D12 and the table rows (O13 `--override-reason` role access, O4/O6/O14 unapplied recommendations, and `--all-scenarios` single-root `--project-id` inference) and two T3/D3 mechanical collisions detailed below.
 
 ---

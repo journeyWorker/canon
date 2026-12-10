@@ -1,5 +1,7 @@
 # Surface — <slug>
 
+> Research record, values not updated
+
 **Vendor paths**: `vendors/<vendor>/<path1>`, `vendors/<vendor>/<path2>`
 **Scale**: <file count> files / <approx LOC>
 **Primary language(s)**: TypeScript / Go / etc.

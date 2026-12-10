@@ -1,5 +1,7 @@
 # Surface — p-reasoning
 
+> Research record, values not updated
+
 **Vendor paths:** `vendors/cursor-plugins/pstack/skills/architect`, `vendors/cursor-plugins/pstack/skills/how`, `vendors/cursor-plugins/pstack/skills/why`, `vendors/cursor-plugins/pstack/skills/figure-it-out`, `vendors/cursor-plugins/pstack/skills/in-your-own-words`, `vendors/cursor-plugins/pstack/skills/sharpen`, `vendors/cursor-plugins/pstack/skills/teach`, `vendors/cursor-plugins/pstack/skills/recall`, `vendors/cursor-plugins/pstack/skills/reflect`, `vendors/cursor-plugins/pstack/skills/ketchup`, `vendors/cursor-plugins/pstack/skills/bro`, `vendors/cursor-plugins/pstack/skills/unslop`, `vendors/cursor-plugins/pstack/skills/no-comments`, `vendors/cursor-plugins/pstack/skills/technical-writing`, `vendors/cursor-plugins/pstack/skills/typescript-best-practice…
 **Scale:** 18 primary `SKILL.md` files, plus supporting references; LOC not measured in this audit
 **Primary language(s):** Markdown, with TypeScript guidance and shell-command examples

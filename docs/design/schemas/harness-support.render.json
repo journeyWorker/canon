@@ -1,0 +1,43 @@
+{
+  "$schema": "./render.schema.json",
+  "schemaVersion": 1,
+  "kind": "harness-support",
+  "tables": [
+    {
+      "id": "harnesses",
+      "title": "What each harness gives you",
+      "rows": "$.harnesses[*]",
+      "anchor": "harness",
+      "columns": [
+        {
+          "title": "Harness",
+          "value": "$.harness"
+        },
+        {
+          "title": "In-harness subagents",
+          "value": "$.subagents"
+        },
+        {
+          "title": "Isolation",
+          "value": "$.isolation"
+        },
+        {
+          "title": "Ask the human",
+          "value": "$.askHuman"
+        },
+        {
+          "title": "Hooks",
+          "value": "$.hooks"
+        },
+        {
+          "title": "Skipped",
+          "value": "$.skipped"
+        },
+        {
+          "title": "Last reviewed",
+          "value": "$.reviewed"
+        }
+      ]
+    }
+  ]
+}

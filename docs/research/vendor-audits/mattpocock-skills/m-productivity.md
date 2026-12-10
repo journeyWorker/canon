@@ -1,5 +1,7 @@
 # Surface — m-productivity
 
+> Research record, values not updated
+
 **Vendor paths**: `vendors/mattpocock-skills/skills/productivity`, `vendors/mattpocock-skills/skills/misc`, `vendors/mattpocock-skills/skills/in-progress`, `vendors/mattpocock-skills/skills/deprecated`  
 **Scale**: 45 files / approximately 1,100 LOC across 20 productivity files, 10 misc files, 16 in-progress files, and 1 deprecated README  
 **Primary language(s)**: Markdown skill documents, YAML provider metadata, one shell script, one CommonJS configuration file  

@@ -1,5 +1,7 @@
 # How large agent-used CLIs solve canon's CLI-grammar axes (primary-source research)
 
+> Research record, values not updated
+
 Date: 2026-10-22. Author: BigCliResearch. Scope: gh, kubectl, docker, cargo (rustfmt/clippy), Biome, oxc (oxfmt/oxlint), Terraform, flyctl, AWS CLI v2, Cloudflare wrangler + the new `cf` CLI, Google `gws`, plus prettier / ESLint / ruff / deno where they fill a gap.
 Every claim cites a source key `[Sn]` (URL list at the end). `[INFERENCE]` = my conclusion, not stated by a source. Where a doc page was cut by the fetch tool, I paged through it; where I could not verify, I say so.
 

@@ -1,5 +1,7 @@
 # 일시 정지 메뉴 확인 단계
 
+> 조사 기록, 값 갱신 없음
+
 Source: 일시 정지 메뉴와 화면 전환 코드(src/hud/PauseMenu.tsx, src/App.tsx), 입력, 시뮬레이션, 기록 코드(src/engine), 기존 HUD 테스트(tests/hud.test.tsx).
 
 <!-- canon:section intent role=context -->

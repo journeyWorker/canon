@@ -1,5 +1,7 @@
 # Surface — p-harness
 
+> Research record, values not updated
+
 **Vendor paths**: `vendors/cursor-plugins/pstack/agents/`, `vendors/cursor-plugins/pstack/automations/benny/`, `vendors/cursor-plugins/pstack/docs/guide/`, `vendors/cursor-plugins/pstack/docs/harness/`, `vendors/cursor-plugins/pstack/_vendor_cursor-plugin/plugin.json`  
 **Scale**: 15 files in the requested surface / approximately 1,300 LOC of operational documentation and agent definitions  
 **Primary language(s)**: Markdown, YAML, JSON  

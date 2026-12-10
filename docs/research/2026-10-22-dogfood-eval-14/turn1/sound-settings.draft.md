@@ -1,5 +1,7 @@
 # 사운드 설정
 
+> 조사 기록, 값 갱신 없음
+
 <!-- canon:section intent role=context -->
 ## 의도
 

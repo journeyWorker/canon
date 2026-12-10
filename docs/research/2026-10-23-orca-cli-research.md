@@ -1,5 +1,7 @@
 # Orca CLI research for canon 0.28
 
+> Research record, values not updated
+
 Scope: what `orca` (agent-driven CLI of the Orca editor) does, per axis, and what canon 0.28 should adopt, adapt or skip.
 
 ## Sources and conventions

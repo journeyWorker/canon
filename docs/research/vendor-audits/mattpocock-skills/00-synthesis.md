@@ -1,5 +1,7 @@
 # Vendor Audit — mattpocock-skills — Synthesis
 
+> Research record, values not updated
+
 Rollup of the 3 per-surface audits at `docs/research/vendor-audits/mattpocock-skills/`
 (`m-engineering.md`, `m-productivity.md`, `m-meta.md`). Every claim cites a
 source audit (`[<slug>.md §X.Y]`) plus the vendor `path:line`, or is prefixed

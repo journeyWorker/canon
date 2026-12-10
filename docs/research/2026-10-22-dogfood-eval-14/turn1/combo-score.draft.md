@@ -1,5 +1,7 @@
 # 도토리 콤보 점수
 
+> 조사 기록, 값 갱신 없음
+
 <!-- canon:section intent role=context -->
 ## 의도
 

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/journeyWorker/canon/docs/design/schemas/harness-support.schema.json",
+  "title": "What each harness gives the orchestrator",
+  "type": "object",
+  "required": [
+    "$schema",
+    "schemaVersion",
+    "harnesses"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "harnesses": {
+      "title": "Harnesses",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "harness",
+          "subagents",
+          "isolation",
+          "askHuman",
+          "hooks",
+          "skipped",
+          "reviewed"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "harness": {
+            "type": "string",
+            "minLength": 1
+          },
+          "subagents": {
+            "type": "string",
+            "minLength": 1
+          },
+          "isolation": {
+            "type": "string",
+            "minLength": 1
+          },
+          "askHuman": {
+            "type": "string",
+            "minLength": 1
+          },
+          "hooks": {
+            "type": "string",
+            "minLength": 1
+          },
+          "skipped": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reviewed": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The date the row was last checked by hand against the harness"
+          }
+        }
+      }
+    }
+  }
+}

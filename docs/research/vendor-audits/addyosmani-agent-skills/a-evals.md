@@ -1,5 +1,7 @@
 # Surface — a-evals
 
+> Research record, values not updated
+
 **Vendor paths**: `vendors/addyosmani-agent-skills/evals/cases`, `vendors/addyosmani-agent-skills/evals/fixtures`, `vendors/addyosmani-agent-skills/evals/plugin`, `vendors/addyosmani-agent-skills/scripts/run-evals.js`, `vendors/addyosmani-agent-skills/scripts/run-evals-test.js`  
 **Scale**: 26 case files, 28 fixture directories/files, 6 plugin cases, 2 runner/test files, 1 protocol README, approximately 3,500 LOC across the evaluated surface  
 **Primary language(s)**: JSON, Markdown, JavaScript (Node.js)  
