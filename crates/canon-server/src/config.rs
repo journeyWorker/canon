@@ -252,7 +252,7 @@ mod tests {
         ] {
             match Config::parse(&text, "c.yaml") {
                 Err(ConfigError::Invalid { field: found, .. }) => {
-                    assert_eq!(found, field, "{text}")
+                    assert_eq!(found, field, "{text}");
                 }
                 other => panic!("{text}: {other:?}"),
             }

@@ -1552,7 +1552,7 @@ fn summarize(
         evidenced += usize::from(has);
         match canon_gate::acceptance::held(ctx, scenario) {
             Some(canon_gate::acceptance::Held::Holds(acceptance)) if diverged => {
-                accepted_divergences.push(acceptance.line())
+                accepted_divergences.push(acceptance.line());
             }
             _ => divergent += usize::from(diverged),
         }

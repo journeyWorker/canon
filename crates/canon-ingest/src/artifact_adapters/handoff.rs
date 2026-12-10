@@ -223,7 +223,7 @@ impl ArtifactAdapter for HandoffAdapter {
         for raw in raws {
             match serde_json::from_value::<Handoff>(raw.0.clone()) {
                 Ok(record) if record.envelope.kind == RecordKind::Handoff => {
-                    events.extend(Self::events_for(&record))
+                    events.extend(Self::events_for(&record));
                 }
                 _ => skipped += 1,
             }

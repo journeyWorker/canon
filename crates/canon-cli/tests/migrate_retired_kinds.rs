@@ -390,10 +390,10 @@ fn tier_retired_22_a_change_after_the_preview_makes_the_commit_stale_and_deletes
     // Each change lands after the preview, and the preview's digest then deletes nothing.
     let changes: [RepoChange; 3] = [
         ("a new kind=session file", |r| {
-            r.write(".canon/ledger/kind=session/late.json", "{}")
+            r.write(".canon/ledger/kind=session/late.json", "{}");
         }),
         ("a changed kind=event file", |r| {
-            r.write(".canon/ledger/kind=event/e-one.json", "{\"changed\":true}")
+            r.write(".canon/ledger/kind=event/e-one.json", "{\"changed\":true}");
         }),
         ("a new session row", |r| {
             let db = rusqlite::Connection::open(r.path().join(".canon/hot.db")).unwrap();

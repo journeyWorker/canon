@@ -1117,39 +1117,35 @@ fn atip_provideroption_13_a_command_that_declares_other_names_a_pattern_or_the_o
     };
     let found = seed("skills-check", &|doc| {
         harness_option_mut(doc)["possibleValues"] =
-            json!(["claude", "codex", "omp", "pi", "gemini"])
+            json!(["claude", "codex", "omp", "pi", "gemini"]);
     });
     assert!(!found.is_empty(), "{found:?}");
     let found = seed("init", &|doc| {
         harness_option_mut(doc)["possibleValues"] =
-            json!(["claude", "claude", "codex", "omp", "pi"])
+            json!(["claude", "claude", "codex", "omp", "pi"]);
     });
     assert!(!found.is_empty(), "{found:?}");
-    let found =
-        seed(
-            "skills-doctor",
-            &|doc| {
-                harness_option_mut(doc)["domain"] =
-                    json!({ "pattern": "^(claude|codex|omp|pi)(,(claude|codex|omp|pi))*$" })
-            },
-        );
+    let found = seed("skills-doctor", &|doc| {
+        harness_option_mut(doc)["domain"] =
+            json!({ "pattern": "^(claude|codex|omp|pi)(,(claude|codex|omp|pi))*$" });
+    });
     assert!(!found.is_empty(), "{found:?}");
     let found = seed("skills-install", &|doc| {
-        harness_option_mut(doc)["repeatable"] = json!(false)
+        harness_option_mut(doc)["repeatable"] = json!(false);
     });
     assert!(!found.is_empty(), "{found:?}");
     let found = seed("skills-install", &|doc| {
         doc["options"]
             .as_array_mut()
             .expect("options")
-            .push(json!({ "name": "providers", "valueType": "string" }))
+            .push(json!({ "name": "providers", "valueType": "string" }));
     });
     assert!(!found.is_empty(), "{found:?}");
     let found = seed("skills-check", &|doc| {
         doc["options"]
             .as_array_mut()
             .expect("options")
-            .retain(|option| option["name"] != "no-harness")
+            .retain(|option| option["name"] != "no-harness");
     });
     assert!(!found.is_empty(), "{found:?}");
     let found = seed("init", &|doc| doc["constraints"] = json!([]));

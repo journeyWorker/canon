@@ -255,7 +255,7 @@ fn json_files(dir: &Path, out: &mut Vec<PathBuf>) {
         match entry.file_type() {
             Ok(kind) if kind.is_dir() => json_files(&path, out),
             Ok(kind) if kind.is_file() && path.extension().is_some_and(|e| e == "json") => {
-                out.push(path)
+                out.push(path);
             }
             _ => {}
         }

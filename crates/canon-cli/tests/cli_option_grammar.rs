@@ -408,7 +408,7 @@ fn json_repo_and_as_mean_the_same_everywhere() {
                 }
             }
             (None, false) => {
-                problems.push(format!("`{path}`: no --repo (only {NO_REPO:?} take none)"))
+                problems.push(format!("`{path}`: no --repo (only {NO_REPO:?} take none)"));
             }
             (Some(_), true) => problems.push(format!("`{path}`: takes --repo, but needs no repo")),
             (None, true) => {}

@@ -178,7 +178,7 @@ fn untyped(schema: &Value, at: &str, def: Option<&str>, destructive: bool, out: 
     match schema {
         Value::Bool(true) => out.push(format!("{at}: the schema `true` accepts anything")),
         Value::Object(map) if map.is_empty() => {
-            out.push(format!("{at}: the empty schema accepts anything"))
+            out.push(format!("{at}: the empty schema accepts anything"));
         }
         Value::Object(map) => {
             let opaque_ok = def.is_some_and(|d| OPAQUE.iter().any(|(name, _)| *name == d));
@@ -216,7 +216,7 @@ fn untyped(schema: &Value, at: &str, def: Option<&str>, destructive: bool, out: 
                     "items" | "additionalProperties"
                         if !child.is_boolean() || *child == Value::Bool(true) =>
                     {
-                        untyped(child, &format!("{at}/{key}"), def, destructive, out)
+                        untyped(child, &format!("{at}/{key}"), def, destructive, out);
                     }
                     "anyOf" | "oneOf" | "allOf" | "prefixItems" => {
                         for (i, member) in child.as_array().into_iter().flatten().enumerate() {

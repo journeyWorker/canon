@@ -1414,7 +1414,7 @@ pub fn parse_junit(text: &str) -> Result<Vec<ReportCase>, ReportParseError> {
             Event::Start(e) if e.local_name().as_ref() == "testcase" => open = Some(testcase(&e)?),
             Event::Empty(e) if e.local_name().as_ref() == "testcase" => cases.push(testcase(&e)?),
             Event::Start(e) if e.local_name().as_ref() == "system-out" && open.is_some() => {
-                system_out = Some(String::new())
+                system_out = Some(String::new());
             }
             Event::Text(t) => {
                 if let Some(buffer) = system_out.as_mut() {
@@ -1751,7 +1751,7 @@ pub fn parse_swift_testing(text: &str) -> Result<Vec<ReportCase>, ReportParseErr
                     }
                     Some("testSkipped") => entry.skipped = true,
                     Some("issueRecorded") => {
-                        entry.failed |= payload.get("issue").is_some_and(issue_is_failure)
+                        entry.failed |= payload.get("issue").is_some_and(issue_is_failure);
                     }
                     _ => {}
                 }

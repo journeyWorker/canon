@@ -201,7 +201,7 @@ fn walk(
             }
         }
         Expr::Comprehension(comprehension) => {
-            walk_comprehension(comprehension, bindings, locals, diagnostics)
+            walk_comprehension(comprehension, bindings, locals, diagnostics);
         }
     }
 }

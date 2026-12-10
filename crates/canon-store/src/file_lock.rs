@@ -60,7 +60,7 @@ impl FileLock {
                 match file.try_lock() {
                     Ok(()) => break,
                     Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
-                        std::thread::sleep(POLL)
+                        std::thread::sleep(POLL);
                     }
                     Err(TryLockError::WouldBlock) => return Err(FileLockError::Busy(wait)),
                     Err(TryLockError::Error(e)) => return Err(e.into()),

@@ -251,7 +251,7 @@ mod tests {
         std::fs::create_dir(&parent).unwrap();
         std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o300)).unwrap();
         let restore = |mode| {
-            std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(mode)).unwrap()
+            std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(mode)).unwrap();
         };
         if std::fs::File::open(&parent).is_ok() {
             restore(0o700);

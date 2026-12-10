@@ -1825,10 +1825,10 @@ mod tests {
     fn rev_flags() -> [(&'static str, FlagMutation); 3] {
         [
             ("--rev", |a: &mut FindingArgs, r: &str| {
-                a.rev = r.to_string()
+                a.rev = r.to_string();
             }),
             ("--introduced-rev", |a: &mut FindingArgs, r: &str| {
-                a.introduced_rev = Some(r.to_string())
+                a.introduced_rev = Some(r.to_string());
             }),
             ("--resolution-rev", |a: &mut FindingArgs, r: &str| {
                 a.disposition = FindingDisposition::Fixed;
@@ -1912,10 +1912,10 @@ mod tests {
                 a.resolution_rev = Some("HEAD".to_string());
             }),
             (3, |a: &mut FindingArgs| {
-                a.disposition = FindingDisposition::Rejected
+                a.disposition = FindingDisposition::Rejected;
             }),
             (4, |a: &mut FindingArgs| {
-                a.disposition = FindingDisposition::Deferred
+                a.disposition = FindingDisposition::Deferred;
             }),
         ] {
             let mut authored = args("s43-findings-are-records", 9, seq);

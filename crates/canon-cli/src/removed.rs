@@ -640,9 +640,9 @@ pub fn step_hint(root: &Command, removed: &Removed, args: &[String]) -> Option<a
         if matches!(typed, "round" | "seq") && target == "findings close" {
             let held = value(&mut i);
             if typed == "round" {
-                finding.0 = held
+                finding.0 = held;
             } else {
-                finding.1 = held
+                finding.1 = held;
             }
             continue;
         }

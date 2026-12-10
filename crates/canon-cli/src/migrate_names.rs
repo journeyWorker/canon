@@ -301,7 +301,7 @@ fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in entries {
         match entry.file_type() {
             Ok(t) if t.is_dir() && entry.file_name() != "_staging" => {
-                files_under(&entry.path(), out)
+                files_under(&entry.path(), out);
             }
             Ok(t) if t.is_file() => out.push(entry.path()),
             _ => {}
@@ -1530,7 +1530,8 @@ pub fn revert_apply(repo: &Path, plan: &RevertPlan) -> Result<(), String> {
             Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(&target)
                 .map_err(|e| format!("could not clear {path}: {e}"))?,
             Ok(_) => {
-                std::fs::remove_file(&target).map_err(|e| format!("could not clear {path}: {e}"))?
+                std::fs::remove_file(&target)
+                    .map_err(|e| format!("could not clear {path}: {e}"))?;
             }
             Err(_) => {}
         }

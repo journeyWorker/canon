@@ -302,7 +302,7 @@ fn report_generation_15_a_directory_or_junk_at_the_progress_path_fails_build_che
             (|path: &Path| fs::create_dir_all(path.join("nested")).unwrap()) as fn(&Path),
         ),
         ("a file that is no database", |path: &Path| {
-            fs::write(path, "not a sqlite database, just text\n".repeat(64)).unwrap()
+            fs::write(path, "not a sqlite database, just text\n".repeat(64)).unwrap();
         }),
     ] {
         let dir = repo_with_progress_path();

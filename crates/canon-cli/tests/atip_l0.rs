@@ -166,7 +166,7 @@ fn voids(value: &Value, at: &str, found: &mut Vec<String>) {
             }
         }
         Value::Object(map) if map.is_empty() && !at.ends_with("/arguments") => {
-            found.push(format!("{at} is {{}}"))
+            found.push(format!("{at} is {{}}"));
         }
         // `coverage` says what a check examined: its content is canon's own (an empty `skipped` is information).
         Value::Object(_) if at.ends_with("meta/coverage") => {}

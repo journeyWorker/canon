@@ -658,7 +658,7 @@ fn gate_code_scopes_08_no_key_no_scope_and_no_recorded_tree_are_judged_as_in_0_3
 
     // Evidence that recorded no tree: asked for although its scope is untouched.
     let dir = repo_custom(SCOPES, true, |r| {
-        later_evidence(r, "core.engine.01", None, None)
+        later_evidence(r, "core.engine.01", None, None);
     });
     let r = dir.path();
     approve(r);

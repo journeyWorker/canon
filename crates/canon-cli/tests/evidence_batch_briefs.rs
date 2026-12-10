@@ -547,7 +547,7 @@ fn evidence_add_129_the_reason_follows_the_brief_and_a_rerun_after_approval_reco
                 UNTAGGED[3],
                 "shop.cart.07",
             ],
-        )
+        );
     };
     let codes = |out: &Output| -> Vec<(String, String)> {
         assert_eq!(out.status.code(), Some(0), "{}{}", stdout(out), stderr(out));

@@ -254,7 +254,8 @@ fn atip_check_40_a_fixture_that_is_not_one_for_the_catalog_is_found() {
         (
             "a request under another operation",
             stale(&|f| {
-                f["operations"]["query"]["ok"] = json!([{ "operation": "status", "arguments": {} }])
+                f["operations"]["query"]["ok"] =
+                    json!([{ "operation": "status", "arguments": {} }]);
             }),
         ),
         (
@@ -273,7 +274,7 @@ fn atip_check_40_a_fixture_that_is_not_one_for_the_catalog_is_found() {
             "a registry copied by hand",
             stale(&|f| {
                 f["registry"] =
-                    json!([{ "code": "INTERNAL", "refused": false, "retryable": false }])
+                    json!([{ "code": "INTERNAL", "refused": false, "retryable": false }]);
             }),
         ),
         (
